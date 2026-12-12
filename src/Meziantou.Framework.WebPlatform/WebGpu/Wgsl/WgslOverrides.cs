@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Wgsl;
 
 /// <summary>
@@ -173,8 +175,21 @@ internal sealed class WgslOverrideValues
         return null;
     }
 
+    private void ValidateStatementOnNewStack(WgslStatement? statement)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            ValidateStatement(statement);
+            return true;
+        });
+
     private void ValidateStatement(WgslStatement? statement)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            ValidateStatementOnNewStack(statement);
+            return;
+        }
+
         switch (statement)
         {
             case WgslCompoundStatement compound:
@@ -259,8 +274,21 @@ internal sealed class WgslOverrideValues
         }
     }
 
+    private void ValidateExpressionOnNewStack(WgslExpression expression)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            ValidateExpression(expression);
+            return true;
+        });
+
     private void ValidateExpression(WgslExpression expression)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            ValidateExpressionOnNewStack(expression);
+            return;
+        }
+
         if (expression.Constant is not null)
             return;
 
@@ -310,9 +338,14 @@ internal sealed class WgslOverrideValues
     // The value of an operand that is known at the creation of the pipeline
     private WgslConst? ValueOf(WgslExpression expression) => expression.Constant ?? (expression.IsOverride ? Evaluate(expression) : null);
 
+    private WgslConst EvaluateOnNewStack(WgslExpression expression) => StackGuard.RunOnNewStack(() => Evaluate(expression));
+
     /// <summary>Evaluates an override-expression (or a const-expression). Throws a <see cref="WgslConstEvalException"/> when it cannot be evaluated.</summary>
     public WgslConst Evaluate(WgslExpression expression)
     {
+        if (!StackGuard.HasSufficientStack)
+            return EvaluateOnNewStack(expression);
+
         if (expression.Constant is { } constant)
             return constant;
 

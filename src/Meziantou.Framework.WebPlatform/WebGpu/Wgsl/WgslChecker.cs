@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Wgsl;
 
@@ -24,6 +25,12 @@ internal sealed partial class WgslChecker
     private readonly HashSet<string> _enabled = new(StringComparer.Ordinal);
     private readonly HashSet<string> _languageFeatures = new(StringComparer.Ordinal);
     private readonly Dictionary<int, WgslValueDeclaration> _overrideIds = [];
+
+    /// <summary>
+    /// The maximum nesting of the arrays and the structures of a type: the limit of Chromium, more than the minimum of 15 of the
+    /// specification (https://gpuweb.github.io/gpuweb/wgsl/#limits).
+    /// </summary>
+    internal const int MaxTypeNesting = 255;
 
     /// <summary>The function whose body is checked, or null at module scope.</summary>
     private WgslFunctionDeclaration? _function;
@@ -301,8 +308,21 @@ internal sealed partial class WgslChecker
 
     // ---- Module-scope declarations (resolved on demand: they may be used before they are declared)
 
+    private void ResolveOnNewStack(WgslDeclaration declaration)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            Resolve(declaration);
+            return true;
+        });
+
     private void Resolve(WgslDeclaration declaration)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            ResolveOnNewStack(declaration);
+            return;
+        }
+
         if (_states.TryGetValue(declaration, out var state))
         {
             if (state == ResolveState.Resolving)
@@ -366,6 +386,7 @@ internal sealed partial class WgslChecker
             }
 
             var memberType = ResolveType(memberDeclaration.TypeExpression);
+            CheckTypeNesting(memberDeclaration.TypeExpression, memberType);
             if ((!memberType.IsStorable && memberType is not WgslArrayType) || memberType is WgslBufferType)
             {
                 _diagnostics.Fail(memberDeclaration.TypeExpression.Offset, memberDeclaration.TypeExpression.Length, $"the type {memberType.Name} cannot be used as a structure member");
@@ -388,7 +409,7 @@ internal sealed partial class WgslChecker
 
             var member = new WgslStructMember { Name = memberDeclaration.Name, Type = memberType, Index = i, Declaration = memberDeclaration };
             ApplyMemberAttributes(member, memberDeclaration);
-            type.Members.Add(member);
+            type.AddMember(member);
         }
 
         WgslLayout.ComputeStructLayout(type, this, _diagnostics);
@@ -1192,9 +1213,14 @@ internal sealed partial class WgslChecker
         return null;
     }
 
+    private WgslType? TryResolveTypeOnNewStack(WgslIdentifierExpression identifier) => StackGuard.RunOnNewStack(() => TryResolveType(identifier));
+
     /// <summary>Resolves an identifier that names a type, or returns null when it does not name a type.</summary>
     private WgslType? TryResolveType(WgslIdentifierExpression identifier)
     {
+        if (!StackGuard.HasSufficientStack)
+            return TryResolveTypeOnNewStack(identifier);
+
         var name = identifier.Name;
         var template = identifier.TemplateArguments;
         if (Lookup(name) is { } declaration)
@@ -1255,6 +1281,15 @@ internal sealed partial class WgslChecker
         return result;
     }
 
+    /// <summary>Checks that a type can be nested in another array or structure: the operations on the types recurse through them.</summary>
+    private void CheckTypeNesting(WgslNode node, WgslType elementType)
+    {
+        if (elementType.NestingDepth >= MaxTypeNesting)
+        {
+            _diagnostics.Fail(node.Offset, node.Length, "the nesting of the type is too deep");
+        }
+    }
+
     private WgslType ResolveTypeGenerator(WgslIdentifierExpression identifier, string name, List<WgslExpression> template)
     {
         switch (name)
@@ -1280,6 +1315,7 @@ internal sealed partial class WgslChecker
                 }
 
                 var element = ResolveType(template[0]);
+                CheckTypeNesting(template[0], element);
                 if (!element.IsStorable || !element.HasCreationFixedFootprint || element is WgslBufferType)
                 {
                     _diagnostics.Fail(template[0].Offset, template[0].Length, $"the type {element.Name} cannot be an array element");
@@ -1575,12 +1611,26 @@ internal sealed partial class WgslChecker
             states[function] = false;
             foreach (var callee in function.Callees)
             {
-                Visit(callee);
+                if (StackGuard.HasSufficientStack)
+                {
+                    Visit(callee);
+                }
+                else
+                {
+                    VisitOnNewStack(callee);
+                }
             }
 
             states[function] = true;
             sorted.Add(function);
         }
+
+        void VisitOnNewStack(WgslFunctionDeclaration function)
+            => StackGuard.RunOnNewStack(() =>
+            {
+                Visit(function);
+                return true;
+            });
     }
 
     private static void ComputeTransitiveUses(WgslFunctionDeclaration function)

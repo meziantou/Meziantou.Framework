@@ -49,6 +49,12 @@ public sealed class GpuQueue : GpuObjectBase
                 device.Lose(GpuDeviceLostReason.Unknown, ex.Message);
                 return;
             }
+            catch (InsufficientExecutionStackException)
+            {
+                // A browser application cannot continue a deep recursion on another stack, and the commands are partly executed
+                device.Lose(GpuDeviceLostReason.Unknown, "The shaders are too complex for the remaining stack.");
+                return;
+            }
 
             foreach (var texture in commandBuffer.Resources.Textures)
             {

@@ -18,6 +18,10 @@ internal static class StackGuard
     // The stack of the thread that continues a recursion (as the threads of the workers)
     private const int StackSize = 16 * 1024 * 1024;
 
+    /// <summary>Makes the current thread unable to start another one, as in a browser application (for the tests).</summary>
+    [field: ThreadStatic]
+    internal static bool SimulatesBrowser { get; set; }
+
     /// <summary>Whether the stack of the current thread has enough space for another level of a recursion.</summary>
     public static bool HasSufficientStack => RuntimeHelpers.TryEnsureSufficientExecutionStack();
 
@@ -30,7 +34,7 @@ internal static class StackGuard
     public static T RunOnNewStack<T>(Func<T> function)
     {
         // A browser application cannot start a thread: the recursion stops instead of overflowing the stack
-        if (OperatingSystem.IsBrowser())
+        if (OperatingSystem.IsBrowser() || SimulatesBrowser)
             throw new InsufficientExecutionStackException();
 
         var currentGlobalDocument = Document.CurrentGlobalDocumentOrNull;

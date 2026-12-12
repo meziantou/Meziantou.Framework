@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Wgsl;
 
 internal sealed partial class WgslChecker
@@ -119,8 +121,13 @@ internal sealed partial class WgslChecker
         }
     }
 
+    private Behavior CheckStatementOnNewStack(WgslStatement statement) => StackGuard.RunOnNewStack(() => CheckStatement(statement));
+
     private Behavior CheckStatement(WgslStatement statement)
     {
+        if (!StackGuard.HasSufficientStack)
+            return CheckStatementOnNewStack(statement);
+
         switch (statement)
         {
             case WgslCompoundStatement compound:

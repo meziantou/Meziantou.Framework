@@ -1,4 +1,5 @@
 #pragma warning disable MA0048 // File name must match type name: the compiled shaders
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Wgsl;
 
 namespace Meziantou.Framework.WebPlatform.WebGpu;
@@ -157,6 +158,15 @@ internal sealed partial class ShaderCompiler
     private readonly Dictionary<WgslType, ShaderTypeLayout> _layouts = [];
     private ShaderFunction? _currentFunction;
 
+    /// <summary>
+    /// The number of nested statements and expressions between two checks of the stack of the running shader: the closures
+    /// recurse as deep as the syntax tree, and most shaders are too shallow to need a check.
+    /// </summary>
+    private const int StackCheckInterval = 32;
+
+    /// <summary>The number of statements and expressions of the current function that contain the one being compiled.</summary>
+    private int _nesting;
+
     private ShaderCompiler(WgslFunctionDeclaration entryPoint, WgslOverrideValues overrides)
     {
         _program = new ShaderProgram { EntryPoint = entryPoint };
@@ -304,15 +314,64 @@ internal sealed partial class ShaderCompiler
 
         _functions[declaration] = compiled;
         var outer = _currentFunction;
+        var outerNesting = _nesting;
         _currentFunction = compiled;
-        compiled.Body = CompileStatement(declaration.Body);
+        _nesting = 0;
+
+        // The length of a chain of function calls is not limited: each call checks the stack
+        compiled.Body = GuardStack(CompileStatement(declaration.Body));
         _currentFunction = outer;
+        _nesting = outerNesting;
         return compiled;
     }
 
+    // ---- Stack of the running shader
+
+    /// <summary>Enters a statement or an expression; returns whether its closure must check the stack.</summary>
+    private bool EnterNesting()
+    {
+        _nesting++;
+        return _nesting % StackCheckInterval == 0;
+    }
+
+    private void LeaveNesting() => _nesting--;
+
+    /// <summary>Runs a closure on another stack when the stack of the current thread is nearly exhausted.</summary>
+    private static ShaderStatement GuardStack(ShaderStatement statement) => (execution, mask) =>
+    {
+        if (StackGuard.HasSufficientStack)
+        {
+            statement(execution, mask);
+        }
+        else
+        {
+            RunOnNewStack(statement, execution, mask);
+        }
+    };
+
+    private static void RunOnNewStack(ShaderStatement statement, ShaderExecution execution, ulong[] mask)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            statement(execution, mask);
+            return true;
+        });
+
     // ---- Statements
 
-    private ShaderStatement CompileStatement(WgslStatement statement) => statement switch
+    private ShaderStatement CompileStatementOnNewStack(WgslStatement statement) => StackGuard.RunOnNewStack(() => CompileStatement(statement));
+
+    private ShaderStatement CompileStatement(WgslStatement statement)
+    {
+        if (!StackGuard.HasSufficientStack)
+            return CompileStatementOnNewStack(statement);
+
+        var guardsStack = EnterNesting();
+        var compiled = CompileStatementCore(statement);
+        LeaveNesting();
+        return guardsStack ? GuardStack(compiled) : compiled;
+    }
+
+    private ShaderStatement CompileStatementCore(WgslStatement statement) => statement switch
     {
         WgslCompoundStatement compound => CompileCompound(compound.Statements),
         WgslReturnStatement returnStatement => CompileReturn(returnStatement),

@@ -1,3 +1,5 @@
+using Meziantou.Framework.WebPlatform.Infra;
+
 namespace Meziantou.Framework.WebPlatform.Wgsl;
 
 /// <summary>
@@ -14,7 +16,8 @@ internal sealed class WgslParser
 
     /// <summary>
     /// The maximum depth of the tree of an expression: the chains of binary operators, indexes and members are not nested, but
-    /// the checker and the compiler recurse through them, so a deeper tree would overflow the stack.
+    /// the checker and the compiler recurse through them. These recursions are guarded by <see cref="StackGuard"/>; the limit
+    /// bounds the number of stacks they use.
     /// </summary>
     public const int MaxExpressionDepth = 1024;
 
@@ -663,8 +666,13 @@ internal sealed class WgslParser
         return compound;
     }
 
+    private WgslStatement? ParseStatementOnNewStack() => StackGuard.RunOnNewStack(() => ParseStatement());
+
     private WgslStatement? ParseStatement()
     {
+        if (!StackGuard.HasSufficientStack)
+            return ParseStatementOnNewStack();
+
         var start = Current.Offset;
         if (Accept(";"))
             return null;
@@ -1152,8 +1160,13 @@ internal sealed class WgslParser
 
     // ---- Expressions (https://gpuweb.github.io/gpuweb/wgsl/#operator-precedence-associativity)
 
+    private WgslExpression ParseExpressionOnNewStack() => StackGuard.RunOnNewStack(() => ParseExpression());
+
     private WgslExpression ParseExpression()
     {
+        if (!StackGuard.HasSufficientStack)
+            return ParseExpressionOnNewStack();
+
         Enter();
         try
         {

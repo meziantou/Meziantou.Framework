@@ -1219,10 +1219,10 @@
     "reftest": "PASS"
   },
   "css/css-transforms/perspective-svg-child-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-transforms/perspective-svg-child-002.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-transforms/perspective-transforms-equivalence.html": {
     "reftest": "PASS"

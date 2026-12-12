@@ -260,7 +260,29 @@ internal sealed partial class Painter
         }
 
         // The SVG viewport established by a nested svg element or by a symbol (https://svgwg.org/svg2-draft/coords.html#EstablishingANewSVGViewport)
-        var elementTransform = SvgUserSpace.GetTransform(element, context.Viewport);
+        var elementTransform = SvgUserSpace.GetTransform(element, context.Viewport, out var projection);
+        var saveCount = _builder.SaveCount;
+        var previousBuilderTransform = _svgBuilderTransform;
+        if (projection is not null)
+        {
+            // The plane of the element in a perspective: the projection applies to the painting of the element and of its descendants
+            if (parentToGroup.Invert() is not { } groupToParent)
+                return;
+
+            _builder.Save();
+            _builder.Transform(DisplayMatrix.FromMatrix4x4(CssTransforms.Multiply(CssTransforms.Multiply(parentToGroup.ToMatrix(), projection), groupToParent.ToMatrix())));
+            elementTransform = SvgAffine.Identity;
+        }
+
+        PaintSvgElementContent(element, style, parentToGroup, elementTransform, context, isInstanceRoot);
+        _builder.RestoreTo(saveCount);
+        _svgBuilderTransform = previousBuilderTransform;
+    }
+
+    /// <summary>Paints an SVG element whose transform in the user space of its parent is given.</summary>
+    private void PaintSvgElementContent(Element element, ComputedStyle style, SvgAffine parentToGroup, SvgAffine elementTransform, SvgPaintContext context, bool isInstanceRoot)
+    {
+        var localName = element.LocalName;
         SvgAffine toGroup;
         PhysicalRect? viewportRect = null;
         if (localName is "svg" or "symbol")
@@ -307,8 +329,6 @@ internal sealed partial class Painter
         if (!painted)
             return;
 
-        var saveCount = _builder.SaveCount;
-        var previousBuilderTransform = _svgBuilderTransform;
         var frameToRoot = elementTransform.Then(parentToGroup).Then(_svgBuilderTransform);
         PendingMask? mask = null;
         var maskSaveCount = -1;
@@ -370,9 +390,6 @@ internal sealed partial class Painter
             _builder.RestoreTo(maskSaveCount);
             PaintMask(mask);
         }
-
-        _builder.RestoreTo(saveCount);
-        _svgBuilderTransform = previousBuilderTransform;
     }
 
     /// <summary>

@@ -13,9 +13,9 @@ description: "The pass rate of the web-platform-tests of css, per section."
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 192,885 | 193,832 | 0 | 99.5% |
 | [Tentative](#tentative-tests) | 5,133 | 5,564 | 0 | 92% |
-| [Reftests](#reftests) | 26,447 | 26,932 | 1 | 98% |
+| [Reftests](#reftests) | 26,449 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,727** | **227,591** | **1** | **99%** |
+| **All** | **225,729** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 28 (14 passed by two browsers or more)
 - **TEST BUG**: 503 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 189 (15 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 187 (13 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -227,7 +227,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-tables`](css-tables.md#reftests) | 176 | 178 | 0 | 99% |
 | [`css-text`](css-text.md#reftests) | 1,602 | 1,659 | 0 | 97% |
 | [`css-text-decor`](css-text-decor.md#reftests) | 331 | 339 | 0 | 98% |
-| [`css-transforms`](css-transforms.md#reftests) | 794 | 797 | 0 | 99.6% |
+| [`css-transforms`](css-transforms.md#reftests) | 796 | 797 | 0 | 99.8% |
 | [`css-transitions`](css-transitions.md#reftests) | 6 | 6 | 0 | 100% |
 | [`css-typed-om`](css-typed-om.md#reftests) | 5 | 5 | 0 | 100% |
 | [`css-ui`](css-ui.md#reftests) | 962 | 965 | 0 | 99.6% |
@@ -248,7 +248,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`reference`](reference.md#reftests) | 3 | 3 | 0 | 100% |
 | [`selectors`](selectors.md#reftests) | 344 | 344 | 0 | 100% |
 | [`WOFF2`](WOFF2.md#reftests) | 293 | 298 | 0 | 98% |
-| **Total (76 directories)** | **26,447** | **26,932** | **1** | **98%** |
+| **Total (76 directories)** | **26,449** | **26,932** | **1** | **98%** |
 
 ## Crash tests
 

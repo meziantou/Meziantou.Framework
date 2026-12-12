@@ -30,6 +30,43 @@ public sealed class SvgPaintingTests : IDisposable
 
     private static DisplayItem[] Items(Document document) => document.GetDisplayList()!.Items.ToArray();
 
+    [Theory]
+    // The plane at z = -200px in a perspective of 200px is scaled by 0.5 around the origin of the perspective
+    [InlineData("", "transform: perspective(200px) translateZ(-200px); transform-origin: 100px 100px", 70, 70, 60)]
+    [InlineData("perspective: 200px", "transform: translateZ(-200px)", 70, 70, 60)]
+    [InlineData("perspective: 200px; perspective-origin: 0 0", "transform: translateZ(-200px)", 20, 20, 60)]
+    [InlineData("perspective: 200px; perspective-origin: 0 0; padding: 10px", "transform: translateZ(-200px)", 25, 25, 60)]
+    // Without perspective, the translation along the z axis has no effect
+    [InlineData("", "transform: translateZ(-200px)", 40, 40, 120)]
+    // Behind the viewer
+    [InlineData("perspective: 200px", "transform: translateZ(300px)", 0, 0, 0)]
+    public void Transform3D_IsProjectedInThePerspective(string svgStyle, string rectStyle, double x, double y, double size)
+    {
+        var document = Parse($"<svg width=200 height=200 style='display: block; {svgStyle}'><rect x=40 y=40 width=120 height=120 fill=green style='{rectStyle}'/></svg>");
+        var rect = document.QuerySelector("rect")!.GetBoundingClientRect();
+        Assert.Equal(size, rect.Width, 6);
+        Assert.Equal(size, rect.Height, 6);
+        if (size > 0)
+        {
+            Assert.Equal(x, rect.X, 6);
+            Assert.Equal(y, rect.Y, 6);
+            Assert.Equal("rect", document.ElementFromPoint(x + 1, y + 1)!.LocalName);
+            Assert.NotEqual("rect", document.ElementFromPoint(x - 1, y - 1)!.LocalName);
+        }
+    }
+
+    [Fact]
+    public void Transform3D_NotParallelPlaneIsPaintedWithAProjection()
+    {
+        var document = Parse("<svg width=200 height=200 style='display: block; perspective: 200px'><g style='transform: rotateY(45deg); transform-origin: 100px 100px'><rect width=200 height=200 fill=green /></g></svg>");
+        var projection = Assert.Single(Items(document).OfType<TransformItem>(), item => item.Matrix.Matrix3d is not null).Matrix;
+        Assert.Equal(new PhysicalOffset(100, 100), projection.Apply(new PhysicalOffset(100, 100)));
+
+        // The left edge is nearer to the viewer than the right edge
+        Assert.True(projection.Apply(new PhysicalOffset(0, 0)).Y < 0);
+        Assert.True(projection.Apply(new PhysicalOffset(200, 0)).Y > 0);
+    }
+
     [Fact]
     public void LinearGradient_ObjectBoundingBoxShader()
     {

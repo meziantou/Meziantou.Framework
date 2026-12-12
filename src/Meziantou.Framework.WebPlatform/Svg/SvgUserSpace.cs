@@ -323,18 +323,34 @@ internal static class SvgUserSpace
     /// Returns the transform of an element in the user space of its parent (https://drafts.csswg.org/css-transforms-1/#transform-rendering):
     /// the <c>translate</c>, <c>rotate</c>, <c>scale</c>, offset path (<see cref="MotionPath"/>) and <c>transform</c> properties
     /// (the transform attribute is the presentation attribute of <c>transform</c>) around <c>transform-origin</c>, in the
-    /// reference box of <c>transform-box</c>.
+    /// reference box of <c>transform-box</c>. A 3D transform is projected on the plane of the parent, with the <c>perspective</c> of
+    /// the parent element.
     /// </summary>
-    public static SvgAffine GetTransform(Element element, SvgOutermostViewport? outermost = null)
+    public static SvgAffine GetTransform(Element element, SvgOutermostViewport? outermost = null) => GetTransform(element, outermost, out _);
+
+    /// <summary>Returns the transform of an element in the user space of its parent (see <see cref="GetTransform(Element, SvgOutermostViewport?)"/>).</summary>
+    /// <param name="element">The element.</param>
+    /// <param name="outermost">The viewport of the outermost svg element, or null.</param>
+    /// <param name="projection">
+    /// The 4x4 matrix in column-major order of the transform when it is not affine (the plane of the element is not parallel to the
+    /// one of its parent, in a perspective): the returned transform is its approximation around the transform origin. Null for an
+    /// affine transform.
+    /// </param>
+    public static SvgAffine GetTransform(Element element, SvgOutermostViewport? outermost, out double[]? projection)
     {
         // https://svgwg.org/specs/animations/#AnimateMotionElement: the supplemental transform of the animateMotion elements is
         // applied after the transform of the element (in the user space of its parent)
-        var transform = GetTransformWithoutMotion(element, outermost);
-        return element.NodeDocument.SmilOrNull?.GetMotionTransform(element) is { } motion ? transform.Then(motion) : transform;
+        var transform = GetTransformWithoutMotion(element, outermost, out projection);
+        if (element.NodeDocument.SmilOrNull?.GetMotionTransform(element) is not { } motion)
+            return transform;
+
+        projection = projection is null ? null : CssTransforms.Multiply(motion.ToMatrix(), projection);
+        return transform.Then(motion);
     }
 
-    private static SvgAffine GetTransformWithoutMotion(Element element, SvgOutermostViewport? outermost)
+    private static SvgAffine GetTransformWithoutMotion(Element element, SvgOutermostViewport? outermost, out double[]? projection)
     {
+        projection = null;
         if (GetStyle(element) is not { } style)
         {
             // A disconnected element has no style: its transform attribute
@@ -388,7 +404,74 @@ internal static class SvgUserSpace
         double[]? ToMatrix(string value)
             => value == "none" ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] : CssTransforms.ToMatrix(CssParser.ParseListOfComponentValues(value), CssCalcContext.Default, (reference.Width, reference.Height), out _);
 
-        return SvgAffine.Translation(-originX, -originY).Then(SvgAffine.FromMatrix(matrix)).Then(SvgAffine.Translation(originX, originY));
+        // The points of the plane of the element stay in the plane of its parent: the perspectives have no effect
+        if (matrix[2] == 0 && matrix[6] == 0 && matrix[14] == 0 && matrix[3] == 0 && matrix[7] == 0 && matrix[15] == 1)
+            return SvgAffine.Translation(-originX, -originY).Then(SvgAffine.FromMatrix(matrix)).Then(SvgAffine.Translation(originX, originY));
+
+        matrix = CssTransforms.Multiply(CssTransforms.Multiply(SvgAffine.Translation(originX, originY).ToMatrix(), matrix), SvgAffine.Translation(-originX, -originY).ToMatrix());
+        if (GetParentPerspectiveMatrix(element, outermost) is { } perspective)
+        {
+            matrix = CssTransforms.Multiply(perspective, matrix);
+        }
+
+        // Flattened in the plane of the parent
+        projection = [matrix[0], matrix[1], 0, matrix[3], matrix[4], matrix[5], 0, matrix[7], 0, 0, 1, 0, matrix[12], matrix[13], 0, matrix[15]];
+        var w = (matrix[3] * originX) + (matrix[7] * originY) + matrix[15];
+        if (matrix[3] == 0 && matrix[7] == 0)
+        {
+            projection = null;
+        }
+
+        // An element behind the viewer is not visible
+        if (!(w > 0))
+            return new SvgAffine(0, 0, 0, 0, 0, 0);
+
+        var x = ((matrix[0] * originX) + (matrix[4] * originY) + matrix[12]) / w;
+        var y = ((matrix[1] * originX) + (matrix[5] * originY) + matrix[13]) / w;
+        var a = (matrix[0] - (x * matrix[3])) / w;
+        var b = (matrix[1] - (y * matrix[3])) / w;
+        var c = (matrix[4] - (x * matrix[7])) / w;
+        var d = (matrix[5] - (y * matrix[7])) / w;
+        return new SvgAffine(a, b, c, d, x - (a * originX) - (c * originY), y - (b * originX) - (d * originY));
+    }
+
+    /// <summary>
+    /// Returns the matrix of the <c>perspective</c> of the parent of an element (https://drafts.csswg.org/css-transforms-2/#perspective-property)
+    /// in the user space of the children of the parent, or null when it has none. The origin is in the border box of an outermost
+    /// svg element, and in the reference box of the transforms of the other elements.
+    /// </summary>
+    private static double[]? GetParentPerspectiveMatrix(Element element, SvgOutermostViewport? outermost)
+    {
+        if (element.ParentNode is not SvgElement parent || GetStyle(parent) is not { } style || LayoutTransforms.GetPerspectiveDistance(style, zoom: 1) is not { } distance)
+            return null;
+
+        double originX, originY;
+        SvgAffine contentTransform;
+        if (parent is SvgSvgElement svg && IsOutermost(svg))
+        {
+            if (CssomViewGeometry.GetLayoutEngine(svg) is not { IsInLayout: false } engine || engine.GetFragments(svg) is not [var fragment, ..])
+                return null;
+
+            (originX, originY) = LayoutTransforms.GetPerspectiveOrigin(style, fragment.Size, style.Layout.EffectiveZoom);
+            var content = fragment.ContentBoxRect;
+            originX -= content.X;
+            originY -= content.Y;
+            contentTransform = GetOutermostContentTransform(svg, outermost);
+        }
+        else
+        {
+            var reference = GetTransformReferenceBox(parent, style.GetComputedValue("transform-box"), outermost);
+            (originX, originY) = LayoutTransforms.GetPerspectiveOrigin(style, new PhysicalSize(reference.Width, reference.Height), zoom: 1);
+            originX += reference.X;
+            originY += reference.Y;
+            contentTransform = parent is SvgSvgElement nested ? GetNestedViewportTransform(nested, outermost) : SvgAffine.Identity;
+        }
+
+        if (contentTransform.Invert() is not { } inverse)
+            return null;
+
+        var origin = inverse.Apply(originX, originY);
+        return LayoutTransforms.GetPerspectiveMatrix(distance, origin.X, origin.Y);
     }
 
     /// <summary>

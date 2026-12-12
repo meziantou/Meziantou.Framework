@@ -5831,6 +5831,10 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   instances of the `use` shadow trees (the instances are not elements), `::first-letter` in the SVG texts, the CSS linked
   parameters. The attributes are painted with the animated values of the SMIL animations (see
   [animations.md](animations.md#svg-animations-smil)).
+- The 3D transforms of the SVG elements are projected on the plane of their parent, with the `perspective` of the parent
+  element (`SvgUserSpace.GetTransform`). A plane that is not parallel to the one of its parent is painted with its projection,
+  but the geometry APIs and the hit testing use an affine approximation around the transform origin. There is no 3D rendering
+  context in the SVG content (`transform-style: preserve-3d`), and `backface-visibility` does not apply to it.
 
 ### Resolved values (`Css/Layout/LayoutResolvedValues.cs`)
 

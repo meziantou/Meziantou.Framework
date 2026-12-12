@@ -184,6 +184,21 @@ public sealed class EditingCommandsTests : IDisposable
     }
 
     [Theory]
+    [InlineData("<table><tr><th>a<th><b>[b</b><th><b>c]</b></table>", "delete", false, "<table><tbody><tr><th>a</th><th><b>de</b></th><th><br></th></tr></tbody></table>")]
+    [InlineData("<table><tr><th>a<th><b>[b</b><th><b>c]</b></table>", "forwardDelete", false, "<table><tbody><tr><th>a</th><th><b>de</b></th><th><br></th></tr></tbody></table>")]
+    [InlineData("<table><tr><th>a<th><b>[b</b><th><b>c]</b></table>", "delete", true, "<table><tbody><tr><th>a</th><th><span style=\"font-weight: bold;\">de</span></th><th><br></th></tr></tbody></table>")]
+    [InlineData("<table><tr><th>a<th>[b<th>c]</table>", "delete", false, "<table><tbody><tr><th>a</th><th>de</th><th><br></th></tr></tbody></table>")]
+    [InlineData("<address><i>[a]</i></address>", "delete", false, "<address><i>de</i></address>")]
+    public void Deletion_KeepsTheInlineElementOfAStateThatTheBlockHasToo(string html, string command, bool styleWithCss, string expected)
+    {
+        var (document, host) = Load(html);
+        document.ExecCommand("styleWithCSS", showUI: false, styleWithCss ? "true" : "false");
+        Assert.True(document.ExecCommand(command));
+        Assert.True(document.ExecCommand("insertText", showUI: false, "de"));
+        Assert.Equal(expected, host.InnerHtml);
+    }
+
+    [Theory]
     [InlineData("<p>[foo</p><p>bar]</p>", "p")]
     [InlineData("<p>[foo</p>bar]", "")]
     [InlineData("<h1>[foo</h1><h2>bar]</h2>", "")]

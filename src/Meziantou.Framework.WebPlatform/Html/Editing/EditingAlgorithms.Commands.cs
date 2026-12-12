@@ -2036,6 +2036,7 @@ internal sealed partial class EditingAlgorithms
         }
 
         var overrides = RecordCurrentOverrides();
+        var redundantStates = overrides.FindAll(item => item.State is true && _state.GetStateOverride(range, RedundantStateOverridePrefix + item.Command) is true).ConvertAll(static item => item.Command);
         CollapseTo(node, offset);
         CanonicalizeWhitespace(node, offset);
         node = range.StartContainer;
@@ -2066,6 +2067,7 @@ internal sealed partial class EditingAlgorithms
 
         RemovePaddingLineBreakAfterInsertedText(keptLineBreak);
         RestoreStatesAndValues(overrides);
+        RestoreRedundantStates(redundantStates);
         CanonicalizeWhitespace(range.StartContainer, (int)range.StartOffset, fixCollapsedSpace: false);
         CanonicalizeWhitespace(range.EndContainer, (int)range.EndOffset, fixCollapsedSpace: false);
 

@@ -3125,6 +3125,9 @@ specification, the browsers are followed, as the tests expect:
 - `insertHTML` splits the inline elements of the caret, except the links, when the fragment has elements and only inline contents
   (`<u>b</u>` in `<b>a[]c</b>` gives `<b>a</b><u>b</u><b>c</b>`), and `insertHTML` and `insertImage` at a caret leave the white space
   around it as it is;
+- the text typed after the deletion of a bold or italic text gets the inline element of this state again, also when its block has
+  the state (`<th><b>[a]</b></th>` gives `<th><b>b</b></th>`): the states that the specification records do not tell whether
+  there was an element;
 - `delete`, `forwardDelete` and `insertText` do nothing (they return false) when a boundary point of the selection is in a `select` element;
 - the sequence of white space that contains a line feed in a block whose line feeds collapse (`white-space: normal` or `nowrap`) is
   rendered as one space: `delete` and `forwardDelete` remove it whole;

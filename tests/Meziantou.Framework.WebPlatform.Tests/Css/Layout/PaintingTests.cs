@@ -154,6 +154,16 @@ public sealed class PaintingTests : IDisposable
         var dump = Dump(document);
         Assert.Contains("draw-rounded-rect (2, 2, 9x9", dump, StringComparison.Ordinal);
         Assert.Contains("draw-rounded-rect (41, 2, 9x9", dump, StringComparison.Ordinal);
+        Assert.Empty(document.GetDisplayList()!.Items.ToArray().OfType<SaveLayerItem>());
+    }
+
+    [Fact]
+    public void FormControls_DisabledSwitchIsTranslucent()
+    {
+        var document = Parse("<fieldset disabled><input id=a type=checkbox switch></fieldset>");
+        var layer = Assert.Single(document.GetDisplayList()!.Items.ToArray().OfType<SaveLayerItem>());
+        Assert.Equal(0.4, layer.Opacity);
+        Assert.Same(document.GetElementById("a"), layer.Source);
     }
 
     [Fact]

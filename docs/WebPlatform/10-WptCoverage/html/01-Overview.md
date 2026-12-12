@@ -13,9 +13,9 @@ description: "The pass rate of the web-platform-tests of html, per section."
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 153,457 | 153,934 | 34 | 99.6% |
 | [Tentative](#tentative-tests) | 2,919 | 5,461 | 172 | 53% |
-| [Reftests](#reftests) | 1,438 | 1,504 | 69 | 96% |
+| [Reftests](#reftests) | 1,448 | 1,504 | 69 | 96% |
 | [Crash tests](#crash-tests) | 218 | 218 | 2 | 100% |
-| **All** | **158,032** | **161,117** | **277** | **98%** |
+| **All** | **158,042** | **161,117** | **277** | **98%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 2 (1 passed by two browsers or more)
 - **TEST BUG**: 148 (29 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 635 (104 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 625 (94 passed by two browsers or more)
 - **REQUIRES**: 153 (36 passed by two browsers or more)
   - `media`: 9
   - `user-input`: 144
@@ -85,11 +85,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`infrastructure`](infrastructure.md#reftests) | 1 | 1 | 0 | 100% |
 | [`interaction`](interaction.md#reftests) | 1 | 1 | 0 | 100% |
 | [`obsolete`](obsolete.md#reftests) | 2 | 2 | 0 | 100% |
-| [`rendering`](rendering.md#reftests) | 333 | 356 | 0 | 94% |
+| [`rendering`](rendering.md#reftests) | 343 | 356 | 0 | 96% |
 | [`semantics`](semantics.md#reftests) | 336 | 372 | 69 | 90% |
 | [`syntax`](syntax.md#reftests) | 22 | 22 | 0 | 100% |
 | [`the-xhtml-syntax`](the-xhtml-syntax.md#reftests) | 2 | 2 | 0 | 100% |
-| **Total (11 directories)** | **1,438** | **1,504** | **69** | **96%** |
+| **Total (11 directories)** | **1,448** | **1,504** | **69** | **96%** |
 
 ## Crash tests
 

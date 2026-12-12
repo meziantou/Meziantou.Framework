@@ -11,9 +11,9 @@ description: "The results of the web-platform-tests of html/rendering, and why t
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 11,374 | 11,403 | 0 | 99.7% |
 | [Tentative](#tentative-tests) | 294 | 327 | 0 | 90% |
-| [Reftests](#reftests) | 333 | 356 | 0 | 94% |
+| [Reftests](#reftests) | 343 | 356 | 0 | 96% |
 | [Crash tests](#crash-tests) | 25 | 25 | 0 | 100% |
-| **All** | **12,026** | **12,111** | **0** | **99%** |
+| **All** | **12,036** | **12,111** | **0** | **99%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 16 (6 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 14 (12 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 4 (2 passed by two browsers or more)
 - **OUT OF SCOPE**: 2 (2 passed by two browsers or more)
 
 ## Stable tests
@@ -503,16 +503,16 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`widgets/input-checkbox-switch-appearance-none.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-appearance-none.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/input-checkbox-switch-indeterminate.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-indeterminate.html) | Pass | 1 / 1 | CS |  |  |
 | [`widgets/input-checkbox-switch-other-types.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-other-types.html) | Pass | 1 / 1 | CS |  |  |
-| [`widgets/input-checkbox-switch-states-checked-disabled.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-checked-disabled.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | the disabled appearance of a switch (`<input type=checkbox switch disabled>`, https://github.com/whatwg/html/pull/9546): a disabled switch is painted as an enabled one, so `input-checkbox-switch-states-rtl-checked.html` and `input-checkbox-switch-states-rtl-checked-disabled-ref.html` render identically; the other tests fail through their chained mismatch references to that test |
-| [`widgets/input-checkbox-switch-states-checked.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-checked.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | the disabled appearance of a switch (`<input type=checkbox switch disabled>`, https://github.com/whatwg/html/pull/9546): a disabled switch is painted as an enabled one, so `input-checkbox-switch-states-rtl-checked.html` and `input-checkbox-switch-states-rtl-checked-disabled-ref.html` render identically; the other tests fail through their chained mismatch references to that test |
-| [`widgets/input-checkbox-switch-states-disabled.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-disabled.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | the disabled appearance of a switch (`<input type=checkbox switch disabled>`, https://github.com/whatwg/html/pull/9546): a disabled switch is painted as an enabled one, so `input-checkbox-switch-states-rtl-checked.html` and `input-checkbox-switch-states-rtl-checked-disabled-ref.html` render identically; the other tests fail through their chained mismatch references to that test |
-| [`widgets/input-checkbox-switch-states-rtl-checked.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-rtl-checked.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | the disabled appearance of a switch (`<input type=checkbox switch disabled>`, https://github.com/whatwg/html/pull/9546): a disabled switch is painted as an enabled one, so `input-checkbox-switch-states-rtl-checked.html` and `input-checkbox-switch-states-rtl-checked-disabled-ref.html` render identically; the other tests fail through their chained mismatch references to that test |
-| [`widgets/input-checkbox-switch-states-rtl-disabled.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-rtl-disabled.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | the disabled appearance of a switch (`<input type=checkbox switch disabled>`, https://github.com/whatwg/html/pull/9546): a disabled switch is painted as an enabled one, so `input-checkbox-switch-states-rtl-checked.html` and `input-checkbox-switch-states-rtl-checked-disabled-ref.html` render identically; the other tests fail through their chained mismatch references to that test |
-| [`widgets/input-checkbox-switch-states-rtl.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-rtl.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | the disabled appearance of a switch (`<input type=checkbox switch disabled>`, https://github.com/whatwg/html/pull/9546): a disabled switch is painted as an enabled one, so `input-checkbox-switch-states-rtl-checked.html` and `input-checkbox-switch-states-rtl-checked-disabled-ref.html` render identically; the other tests fail through their chained mismatch references to that test |
-| [`widgets/input-checkbox-switch-states-vertical-checked.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-vertical-checked.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | the disabled appearance of a switch (`<input type=checkbox switch disabled>`, https://github.com/whatwg/html/pull/9546): a disabled switch is painted as an enabled one, so `input-checkbox-switch-states-rtl-checked.html` and `input-checkbox-switch-states-rtl-checked-disabled-ref.html` render identically; the other tests fail through their chained mismatch references to that test |
-| [`widgets/input-checkbox-switch-states-vertical-rtl.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-vertical-rtl.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | the disabled appearance of a switch (`<input type=checkbox switch disabled>`, https://github.com/whatwg/html/pull/9546): a disabled switch is painted as an enabled one, so `input-checkbox-switch-states-rtl-checked.html` and `input-checkbox-switch-states-rtl-checked-disabled-ref.html` render identically; the other tests fail through their chained mismatch references to that test |
-| [`widgets/input-checkbox-switch-states-vertical.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-vertical.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | the disabled appearance of a switch (`<input type=checkbox switch disabled>`, https://github.com/whatwg/html/pull/9546): a disabled switch is painted as an enabled one, so `input-checkbox-switch-states-rtl-checked.html` and `input-checkbox-switch-states-rtl-checked-disabled-ref.html` render identically; the other tests fail through their chained mismatch references to that test |
-| [`widgets/input-checkbox-switch-states.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | the disabled appearance of a switch (`<input type=checkbox switch disabled>`, https://github.com/whatwg/html/pull/9546): a disabled switch is painted as an enabled one, so `input-checkbox-switch-states-rtl-checked.html` and `input-checkbox-switch-states-rtl-checked-disabled-ref.html` render identically; the other tests fail through their chained mismatch references to that test |
+| [`widgets/input-checkbox-switch-states-checked-disabled.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-checked-disabled.html) | Pass | 1 / 1 | FS |  |  |
+| [`widgets/input-checkbox-switch-states-checked.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-checked.html) | Pass | 1 / 1 | FS |  |  |
+| [`widgets/input-checkbox-switch-states-disabled.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-disabled.html) | Pass | 1 / 1 | FS |  |  |
+| [`widgets/input-checkbox-switch-states-rtl-checked.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-rtl-checked.html) | Pass | 1 / 1 | FS |  |  |
+| [`widgets/input-checkbox-switch-states-rtl-disabled.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-rtl-disabled.html) | Pass | 1 / 1 | FS |  |  |
+| [`widgets/input-checkbox-switch-states-rtl.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-rtl.html) | Pass | 1 / 1 | FS |  |  |
+| [`widgets/input-checkbox-switch-states-vertical-checked.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-vertical-checked.html) | Pass | 1 / 1 | FS |  |  |
+| [`widgets/input-checkbox-switch-states-vertical-rtl.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-vertical-rtl.html) | Pass | 1 / 1 | FS |  |  |
+| [`widgets/input-checkbox-switch-states-vertical.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states-vertical.html) | Pass | 1 / 1 | FS |  |  |
+| [`widgets/input-checkbox-switch-states.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-states.html) | Pass | 1 / 1 | FS |  |  |
 | [`widgets/input-checkbox-switch.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch.html) | Pass | 1 / 1 | CS |  |  |
 | [`widgets/input-checkbox-zero-size.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-zero-size.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/input-date-baseline-min-height.html`](https://wpt.fyi/results/html/rendering/widgets/input-date-baseline-min-height.html) | Pass | 1 / 1 | CFS |  |  |

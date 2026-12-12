@@ -5638,7 +5638,7 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   `progress`, `meter`, the text controls, the `select` elements, the buttons and the color wells, after the rollback of `revert`, as in the browsers: WPT
   `css/css-ui/compute-kind-widget-generated`), a simple
   deterministic look for the checkboxes, the switches (a rounded track, filled with the accent color when checked, and a
-  disc at its inline-start side, at its inline-end side when checked; `indeterminate` does not apply), the radio buttons,
+  disc at its inline-start side, at its inline-end side when checked; `indeterminate` does not apply; translucent when it is disabled), the radio buttons,
   the sliders, the color wells, the progress bars and the meters, and, as in Chromium, a thin rounded frame (1px, radius
   2px) along the border box of the text fields, the `textarea` and `select` elements, the buttons (also
   `::file-selector-button` and `::scroll-button()`) and the color wells, over their native background in the same shape (`Painter.PaintNativeFrame`:

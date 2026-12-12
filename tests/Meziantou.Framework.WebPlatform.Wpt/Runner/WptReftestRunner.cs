@@ -19,7 +19,7 @@ internal sealed record WptReftestResult(string Status, string? Message, IReadOnl
 internal static class WptReftestRunner
 {
     /// <summary>The maximum depth of the chains of references (the comparisons already made are skipped, so the cycles end).</summary>
-    private const int MaxDepth = 8;
+    private const int MaxDepth = 100;
 
     /// <summary>The number of reftests that must use a reference for its rendering to be shared by the tests (e.g. the green squares of css/reference).</summary>
     private const int SharedReferenceUseCount = 16;

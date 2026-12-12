@@ -556,6 +556,16 @@ public sealed partial class DomEventLoop
 
     private readonly List<WeakReference<Document>> _documentsWithRenderedCanvases = [];
 
+    /// <summary>The documents changed by the paint events of the last rendering update, which the next one displays.</summary>
+    private readonly List<WeakReference<Document>> _documentsDisplayingFrame = [];
+
+    /// <summary>The paint events of the current rendering update changed a document: the next rendering update displays the changes.</summary>
+    internal void AddDocumentDisplayingFrame(Document document)
+    {
+        _documentsDisplayingFrame.Add(new WeakReference<Document>(document));
+        RequestRenderingUpdate();
+    }
+
     /// <summary>Registers a document whose canvases record the snapshots of their drawable elements and fire paint events when the rendering is updated (https://github.com/WICG/html-in-canvas).</summary>
     internal void AddDocumentWithRenderedCanvases(Document document)
     {
@@ -813,6 +823,19 @@ public sealed partial class DomEventLoop
         // The container query lists (https://github.com/w3c/csswg-drafts/pull/13551) are evaluated like the media query lists
         Css.Om.ContainerQueryList.EvaluateAndReportChanges(_containerQueryLists);
 
+        // The changes made by the paint events of the previous rendering update are displayed by this one
+        _documentsDisplayingFrame.RemoveAll(reference =>
+        {
+            if (!reference.TryGetTarget(out var document))
+                return true;
+
+            if (document.IsSkippedByRenderingUpdate(renderingUpdate))
+                return false;
+
+            document.GetLayoutEngine().EndFrame();
+            return true;
+        });
+
         // https://html.spec.whatwg.org/multipage/images.html#img-environment-changes: "The user agent may at any time run the
         // following algorithm to update an img element's image in order to react to changes in the environment": the environment
         // of the documents with such images is checked at each rendering opportunity, although nothing reads their styles (e.g.
@@ -935,6 +958,13 @@ public sealed partial class DomEventLoop
             window.RunAnimationFrameCallbacks(frameTimestamp);
         }
 
+        // The timers that the callbacks set without delay are due: as in the browsers, they run before the tasks that the next
+        // steps of the rendering update queue (e.g. the intersection observer tasks)
+        if (windows.Length > 0)
+        {
+            PromoteOwnDueTimers();
+        }
+
         // The animations played by the animation frame callbacks start at the time of this frame
         foreach (var window in windows)
         {
@@ -1042,15 +1072,25 @@ public sealed partial class DomEventLoop
 
         // https://drafts.csswg.org/css-view-transitions-1/#perform-pending-transition-operations: the old state of a pending view
         // transition is captured, and the frame of an animating one is handled
+        Document[] transitionDocuments = [];
         if (_documentsWithViewTransitions.Count > 0)
         {
-            var transitionDocuments = TakeRenderableDocuments(_documentsWithViewTransitions, renderingUpdate);
+            transitionDocuments = TakeRenderableDocuments(_documentsWithViewTransitions, renderingUpdate);
             foreach (var document in transitionDocuments)
             {
                 if (document.IsFullyActive)
                 {
                     document.PerformPendingTransitionOperations();
                 }
+            }
+        }
+
+        // This frame is the first one that renders the animations created by the update of the styles and by the view transitions
+        foreach (var document in animatedDocuments.Concat(styleDocuments).Concat(cssDocuments).Concat(transitionDocuments).Distinct())
+        {
+            if (document is { IsFullyActive: true, AnimationsOrNull: { } renderedAnimations })
+            {
+                renderedAnimations.RecordFrameReadyTimes();
             }
         }
 

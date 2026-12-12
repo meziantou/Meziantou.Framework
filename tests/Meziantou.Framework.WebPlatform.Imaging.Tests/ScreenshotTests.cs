@@ -228,6 +228,47 @@ public sealed class ScreenshotTests : IDisposable
     }
 
     [Fact]
+    public void Gradient_PixelCentersOnAHardStopHaveTheColorAfterIt()
+    {
+        // The centers of the pixels of the diagonal of each box are at 50% of its gradient
+        var context = _pages.Load("""
+            <style>
+              body { margin: 0 }
+              div { position: absolute; background: linear-gradient(45deg, red 50%, lime 50%) }
+            </style>
+            <div style="left: 0; top: 0; width: 50px; height: 50px"></div>
+            <div style="left: 60px; top: 10px; width: 47px; height: 47px"></div>
+            <div style="left: 120px; top: 30px; width: 90px; height: 90px"></div>
+            """, width: 220, height: 120);
+        using var screenshot = context.TakeScreenshot();
+        foreach (var (left, top, size) in ((int, int, int)[])[(0, 0, 50), (60, 10, 47), (120, 30, 90)])
+        {
+            for (var i = 0; i < size; i++)
+            {
+                Assert.Equal(Colors.Lime, screenshot.GetPixel(left + i, top + i));
+                if (i > 0)
+                {
+                    Assert.Equal(Colors.Red, screenshot.GetPixel(left + i - 1, top + i));
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("will-change: transform", true)]
+    [InlineData("will-change: transform; transform: translate(10px, 0)", true)]
+    [InlineData("transform: translate(10px, 0)", false)]
+    [InlineData("", false)]
+    public void WillChangeTransform_DropsTheFractionalPositionOfTheBox(string declarations, bool snapped)
+    {
+        // The clip path is not snapped to the pixels: its edges are antialiased when the position of the box is fractional
+        var context = _pages.Load("<style>body { margin: 0; background: white } div { position: absolute; left: 20.4px; top: 10px; width: 30px; height: 30px; background: black; clip-path: rect(0 20px 30px 10px); " + declarations + " }</style><div></div>");
+        using var screenshot = context.TakeScreenshot();
+        var edges = Enumerable.Range(0, 100).Select(x => screenshot.GetPixel(x, 20)).Where(color => color != Colors.White && color != Colors.Black);
+        Assert.Equal(snapped, !edges.Any());
+    }
+
+    [Fact]
     public void Element_NotRendered()
     {
         var context = _pages.Load("<div id=hidden style='display: none'></div>");

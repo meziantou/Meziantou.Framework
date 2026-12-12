@@ -301,7 +301,8 @@ internal sealed partial class Painter
         // https://github.com/WICG/html-in-canvas: the snapshot of a drawable element refers to the bitmap of a canvas (as in
         // Chromium): the drawings made after the snapshot was recorded (e.g. by the paint event of a nested canvas, fired before
         // the one of its drawable ancestor) are drawn with it. The snapshot only records where the bitmap is drawn
-        if (_skipsCanvasDrawables && canvas.RenderingContext is not ImageBitmapRenderingContext)
+        // (so does the frame of a rendering update painted before its paint events, see PaintFrame)
+        if (_refersToCanvases || (_skipsCanvasDrawables && canvas.RenderingContext is not ImageBitmapRenderingContext))
         {
             var target = SnapToDevicePixels((fragment.ReplacedContentRect ?? fragment.ContentBoxRect).Translate(offset));
             if (target.IsEmpty)
@@ -315,33 +316,7 @@ internal sealed partial class Painter
             return;
         }
 
-        PaintImage? image;
-        bool opaque;
-        switch (canvas.RenderingContext)
-        {
-            case CanvasRenderingContext2D context:
-                image = context.Bitmap.GetSnapshot();
-                opaque = false;
-                break;
-
-            case ImageBitmapRenderingContext context:
-                image = context.OutputBitmap?.GetPaintImage(backend);
-                opaque = !context.Alpha;
-                break;
-
-            case ICanvasPixelContext context:
-                // The painting presents the drawing buffer (https://registry.khronos.org/webgl/specs/latest/1.0/#2.2) or the
-                // current texture (https://gpuweb.github.io/gpuweb/#abstract-opdef-update-the-rendering-of-the-webgpu-canvas)
-                image = context.Present().GetPaintImage(backend);
-                opaque = context.IsOpaque;
-                break;
-
-            default:
-                image = canvas.PlaceholderFrame?.Image;
-                opaque = false;
-                break;
-        }
-
+        var image = canvas.GetDisplayedImage(backend, out var opaque);
         var destination = SnapToDevicePixels((fragment.ReplacedContentRect ?? fragment.ContentBoxRect).Translate(offset));
         if (destination.IsEmpty)
             return;

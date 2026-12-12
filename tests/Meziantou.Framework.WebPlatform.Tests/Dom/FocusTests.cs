@@ -556,6 +556,9 @@ public sealed class FocusTests : IDisposable
             <div class=lanes style="reading-flow: grid-lanes-flow">
               <button id=f1 style="height: 60px"></button><button id=f2 style="height: 20px"></button><button id=f3 style="height: 30px"></button><button id=f4 style="height: 60px"></button><button id=f5 style="height: 20px"></button>
             </div>
+            <div class=lanes style="reading-flow: grid-lanes-flow">
+              <button id=m1 style="height: 20px; grid-column: 1"></button><button id=m2 style="height: 100px; grid-column: 1"></button><button id=m3 style="height: 20px; width: 100px; grid-column: 1 / span 2; margin-top: -100px"></button><button id=m4 style="height: 20px; grid-column: 3"></button>
+            </div>
             """);
 
         string[] expected =
@@ -567,6 +570,8 @@ public sealed class FocusTests : IDisposable
             // grid-lanes-flow: a row is formed by the first item of each track, and the items that are mostly in the extent of
             // these items (f4: 20px to 80px; f5: 30px to 50px), read by track
             "f1", "f2", "f4", "f3", "f5",
+            // (m3 is painted at 20px, over m2: it is the first item of the second track)
+            "m1", "m3", "m4", "m2",
             "body",
         ];
         Assert.Equal(expected, PressTab(document, expected.Length));

@@ -646,6 +646,58 @@ public sealed class ImagingRenderingBackendTests
     }
 
     [Fact]
+    public void PixelConversions_RoundAlphaTiesDown_ChangesOnlyTheTies()
+    {
+        // Every 16-bit alpha, converted by the vectorized loop and by the scalar tail
+        var pixels = new Rgba64[65536 + 1];
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = new Rgba64(1, 32768, 65535, (ushort)i);
+        }
+
+        PixelConversions.RoundAlphaTiesDown(pixels);
+        var bytes = new byte[pixels.Length * 4];
+        PixelConversions.ToBytes(pixels, bytes);
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            Assert.Equal((1, 32768, 65535), (pixels[i].R, pixels[i].G, pixels[i].B));
+            var alpha = (ushort)i;
+            var isTie = alpha % 257 is >= 128 and <= 130;
+            Assert.Equal(isTie ? alpha / 257 : PixelConversions.ToByte(alpha), bytes[(i * 4) + 3]);
+        }
+    }
+
+    [Fact]
+    public void PixelConversions_FromBytes_IsTheInverseOfToBytes()
+    {
+        // The lengths around the width of the vectors, from unaligned starts; the pixels after the bytes are not written
+        var bytes = new byte[2048];
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            bytes[i] = (byte)(i * 7);
+        }
+
+        foreach (var length in (int[])[0, 1, 2, 3, 4, 5, 7, 8, 9, 16, 17, 256])
+        {
+            for (var start = 0; start < 3; start++)
+            {
+                var source = bytes.AsSpan(start, length * 4);
+                var pixels = new Rgba64[length + 1];
+                PixelConversions.FromBytes(source, pixels.AsSpan(0, length));
+                for (var i = 0; i < length; i++)
+                {
+                    Assert.Equal(new Rgba64((ushort)(source[i * 4] * 257), (ushort)(source[(i * 4) + 1] * 257), (ushort)(source[(i * 4) + 2] * 257), (ushort)(source[(i * 4) + 3] * 257)), pixels[i]);
+                }
+
+                Assert.Equal(default, pixels[length]);
+                var result = new byte[length * 4];
+                PixelConversions.ToBytes(pixels.AsSpan(0, length), result);
+                Assert.Equal(source.ToArray(), result);
+            }
+        }
+    }
+
+    [Fact]
     public void PixelConversions_ToBytes_RoundsEveryComponent()
     {
         // Every 16-bit value, in each of the components, converted by the vectorized loop and by the scalar tail

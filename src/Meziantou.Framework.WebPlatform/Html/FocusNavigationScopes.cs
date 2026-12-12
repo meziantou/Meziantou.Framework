@@ -677,7 +677,7 @@ internal sealed class FocusNavigationScopes
     }
 
     /// <summary>
-    /// Returns the tracks and the margin boxes in the stacking axis of the items of a grid lanes container (in order-modified
+    /// Returns the tracks and the border boxes in the stacking axis of the items of a grid lanes container (in order-modified
     /// document order), from its last layout; null when the container is not laid out. The items that are not laid out have no area.
     /// </summary>
     private List<(Element Element, GridLanesItemArea? Area)>? GetGridLanesItemAreas(Element container, List<Element> items)
@@ -728,7 +728,7 @@ internal sealed class FocusNavigationScopes
     /// (https://github.com/w3c/csswg-drafts/issues/14290: "follows the visual order in which items are laid out along the grid axis,
     /// taking writing mode into account"), whose reading rows are not specified yet. As in Chromium (the tentative WPT tests): a reading
     /// row starts with the first unread item of each track (from the start edge of the stacking axis), its bounds are the union of their
-    /// margin boxes in the stacking axis, and it contains the unread items that have at least two thirds of their size in the bounds; the
+    /// border boxes in the stacking axis (an item with a negative margin is read where it is painted), and it contains the unread items that have at least two thirds of their size in the bounds; the
     /// items of a row are read by their first track, then from the start edge of the stacking axis.
     /// </summary>
     private List<Element> SortGridLanesItemsByFlow(Element container, List<Element> items)

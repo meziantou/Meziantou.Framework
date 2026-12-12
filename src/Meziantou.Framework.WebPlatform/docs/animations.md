@@ -76,6 +76,9 @@ var all = document.GetAnimations(); // the animations of the document, in compos
 
 The script API is the same: `element.animate()`, `new Animation()`, `new KeyframeEffect()`, `document.timeline`...
 
+A played animation is pending until a frame renders it, at its initial current time. The next frame resolves its `Ready` task:
+the start time is the time of the first frame, so the current time is then the duration of a frame, as in the browsers.
+
 ## Events
 
 The events are queued by the animation frames and dispatched in the order of their scheduled time, then of the

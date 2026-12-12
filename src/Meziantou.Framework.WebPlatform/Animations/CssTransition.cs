@@ -259,6 +259,12 @@ public sealed class CssTransition : Animation
         {
             scheduledTime = Timeline?.ToOriginRelativeTime(startTime + ((delay + elapsedTime) / PlaybackRate));
         }
+        else if (HasPendingTask)
+        {
+            // The transition starts at the time of the frame that renders it first: its transitionrun event is sorted with the events
+            // of this frame (e.g. after the transitioncancel event of the transition that it replaces)
+            scheduledTime = Timeline?.ToOriginRelativeTime(Timeline.CurrentTimeValue);
+        }
 
         // The events of a phase change are dispatched in the order of the table, even when an event would occur earlier than the
         // previous one (e.g. the end event at the interval start after the start event at the interval end when seeking backwards)

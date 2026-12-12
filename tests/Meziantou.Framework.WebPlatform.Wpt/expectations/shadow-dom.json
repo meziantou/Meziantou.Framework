@@ -728,16 +728,10 @@
     "total": 1
   },
   "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-negative-margin-column.tentative.html": {
-    "total": 1,
-    "failures": {
-      "A spanner is emitted through a non-owning lane before its owner: column, forward": "FAIL"
-    }
+    "total": 1
   },
   "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-negative-margin-row.tentative.html": {
-    "total": 1,
-    "failures": {
-      "A spanner is emitted through a non-owning lane before its owner: row, forward": "FAIL"
-    }
+    "total": 1
   },
   "shadow-dom/focus-navigation/reading-flow/grid-lanes-cross-track-reading-flow-spanning-non-focusable-column.tentative.html": {
     "total": 1

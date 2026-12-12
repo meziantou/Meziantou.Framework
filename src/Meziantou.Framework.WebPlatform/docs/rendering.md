@@ -282,10 +282,18 @@ sample is published with Native AOT on CI), and the same document gives the same
 - **Pixels**: the screenshots and the surfaces that are not canvases (the snapshots of the view transitions, the SVG images
   drawn as images) are images of 16 bits per component (`Rgba64`, straight alpha), and so are the layers they draw: the
   opacity groups, the blend modes and the filters are not rounded to 8 bits between the operations. The pixels are rounded
-  to 8 bits once, when they are read (`ReadPixels`, the screenshots: `PixelConversions.ToByte`), to the nearest level with
+  to 8 bits once (the blurred shadows are also rounded to premultiplied 8-bit components, as in the browsers), when they are read (`ReadPixels`, the screenshots: `PixelConversions.ToByte`), to the nearest level with
   a bias of 1/256 of a level, so that a coverage of a half rounded on a layer then on the canvas gives the same level as on
   the canvas directly. The bitmap of a canvas (`RenderingSurfaceOptions.IsCanvasBitmap`) has 8 bits per component by default,
-  or half-float components when `colorType: "float16"` is requested. The drawing of a paint worklet
+  or half-float components when `colorType: "float16"` is requested. The elements of `drawElementImage()` and the images with
+  their drop shadow (`filter`, the layers, the shadow of `drawImage()`), with `source-over` and a global alpha of 1, are
+  composited with the precision of the page (`RenderingSurface.DrawWithPagePrecision`): they have the colors of the same
+  element or filter in the page. The first one converts the bitmap to 16 bits per component (up to 16 megapixels), until the
+  canvas is resized (`CanvasBitmap.UsePagePrecision`): the drawings that precede it are rounded to 8 bits, and from then on only
+  the pixels that are read, displayed or drawn into another canvas are rounded (an alpha halfway between two levels is rounded
+  down, so that an opacity of 0.5 gives the same color on a white page), so the pixels do not depend on when they are read. The bitmap of a canvas whose
+  content is drawable (`content=drawable`) when its context is created has this precision from the start
+  (`RenderingSurfaceOptions.KeepsPagePrecision`) and is displayed with it: the elements are drawn over the other drawings as they are in the page. The drawing of a paint worklet
   (`DisplayListShader.IsCanvasRecording`) uses a pattern whose tile has
   8-bit samples (`PatternTilePrecision.EightBit`). The colors of the display lists are converted to the color space of the surface (sRGB or
   Display P3) and clipped to its gamut, and a color whose alpha rounds to 0 in 8 bits is transparent.
@@ -469,7 +477,7 @@ operations (see [Paint worklet images](#paint-worklet-images)).
   browsers, nothing is drawn with a non-invertible transformation matrix.
 - **Paths** (`CanvasPath`): the current default path is stored in the coordinates of the canvas (its points are transformed
   when they are added), a `Path2D` in the coordinates where it is drawn. The arcs, the ellipses and the corners of
-  `roundRect()` are cubic Bézier curves; the angles of `arc()` and `ellipse()` are normalized as Blink does (an end angle 2π
+  `roundRect()` are cubic Bézier curves (of at most 45deg, as the corners of the boxes, so that a circle has the same pixels); the angles of `arc()` and `ellipse()` are normalized as Blink does (an end angle 2π
   after the start angle is a full ellipse); `arcTo()`, `rect()` and `roundRect()` follow the steps of the specification; the
   zero-length segments are pruned before a stroke. A `Path2D` is also created from SVG path data. `isPointInPath()` and
   `isPointInStroke()` use the SVG geometry (`SvgShapeGeometry`: the fill rules, the line widths, caps, joins and dashes).
@@ -701,9 +709,10 @@ edge), `path()`,
 `shape()`, the geometry boxes and the `clipPath` elements), the masks (`mask-image` with images, gradients and `mask`
 elements, `mask-mode`, `mask-repeat`, `mask-position`, `mask-size`, `mask-origin`, `mask-clip`, `mask-composite`,
 `mask-border`, `mask-type`), also on the SVG elements, and the effects of the root element on the background of the canvas.
-`will-change` has no visual effect: it creates the stacking contexts and the containing blocks of the properties it names
+`will-change` creates the stacking contexts and the containing blocks of the properties it names
 (as the animations that are current or in effect do for the properties they target), and `background-attachment: fixed`
-behaves as `scroll` in a box that is transformed or names a transform property in `will-change`.
+behaves as `scroll` in a box that is transformed or names a transform property in `will-change`, and such a box drops the
+fractional part of its position in the layout: its clip paths are on the same pixels as its backgrounds.
 The boxes are transformed by their offset path too (`offset-path`, `offset-distance`, `offset-rotate`, `offset-anchor`,
 `offset-position`: see [layout.md](layout.md)), and the checkboxes and radio buttons that are not checked have the `Field`
 color of their color scheme.

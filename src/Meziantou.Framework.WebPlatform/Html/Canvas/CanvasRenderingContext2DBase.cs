@@ -1130,20 +1130,29 @@ public abstract partial class CanvasRenderingContext2DBase
     /// Whether the shadow and the shape are composited as one image when no filter applies and the operator is source-over: the
     /// image of the shape over its shadow, with premultiplied 8-bit components, as Chromium draws the shadow of an image (<c>drawImage()</c>).
     /// </param>
-    private void DrawShape(Action<DisplayListBuilder> addItems, Action<DisplayListBuilder>? addShadowItems = null, bool shadowItemsAreFiltered = false, bool mergeShadow = false)
+    /// <param name="isPageContent">Whether the shape is content of the page, which is composited with the precision of the page.</param>
+    private void DrawShape(Action<DisplayListBuilder> addItems, Action<DisplayListBuilder>? addShadowItems = null, bool shadowItemsAreFiltered = false, bool mergeShadow = false, bool isPageContent = false)
     {
         if (!Bitmap.HasPixels)
             return;
+
+        var filters = GetFilters();
+        var merged = mergeShadow && ShadowIsMergedWithDrawing && filters is null && addShadowItems is null
+            ? new DropShadowFilter(new PhysicalOffset(_state.ShadowOffsetX, _state.ShadowOffsetY), _state.ShadowBlur / 2, _state.ShadowColor)
+            : null;
+        if (!HasOpenLayers && (isPageContent || IsImageWithDropShadow(merged is null ? filters : [merged])))
+        {
+            Bitmap.UsePagePrecision();
+        }
 
         var builder = Builder;
         builder.Save();
         AddClip(builder);
         var mode = _state.BlendMode;
-        var filters = GetFilters();
 
         // The shadow is drawn in the coordinates of the canvas: its offset and its blur are not affected by the current
         // transformation matrix (the standard deviation of the Gaussian blur is half the shadow blur)
-        if (mergeShadow && ShadowIsMergedWithDrawing && filters is null && addShadowItems is null)
+        if (merged is not null)
         {
             // With source-over, Chromium draws an image with its shadow through a drop shadow filter: the image over its shadow
             // is one image of 8-bit components (the backend rounds the result of a drop shadow so), composited once. The drawing
@@ -1151,7 +1160,6 @@ public abstract partial class CanvasRenderingContext2DBase
             // reference of a filtered layer that draws its drop shadow with the shadow of drawImage() would differ from it by 1
             // level (WPT html/canvas/element/layers/2d.layer.opaque-canvas.ctx-filter.html). With the other operators, Chromium
             // composites the shadow, then the image, as the drawing model does.
-            var merged = new DropShadowFilter(new PhysicalOffset(_state.ShadowOffsetX, _state.ShadowOffsetY), _state.ShadowBlur / 2, _state.ShadowColor);
             builder.SaveLayer(new SaveLayerItem(1, mode, [merged]));
             addItems(builder);
             builder.Restore();
@@ -1197,6 +1205,14 @@ public abstract partial class CanvasRenderingContext2DBase
         builder.Restore();
         OnDrawn();
     }
+
+    /// <summary>
+    /// Returns whether a drawing is an image with its drop shadow, composited as is over the canvas: it is composited with the
+    /// precision of the page, so that it has the colors of the same CSS or SVG filter in the page (the light end of a blurred
+    /// shadow would be 1 level darker). The images of the paint worklets are drawn on one 8-bit image, with its precision.
+    /// </summary>
+    private bool IsImageWithDropShadow(DisplayFilter[]? filters)
+        => filters is [.., DropShadowFilter or FilterGraph { Primitives: [.., DropShadowPrimitive] }] && _state.BlendMode == BlendMode.Normal && _state.GlobalAlpha == 1;
 
     /// <summary>Intersects the clip of the display list with the clip region of the drawing state.</summary>
     private void AddClip(DisplayListBuilder builder)

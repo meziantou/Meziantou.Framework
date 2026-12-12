@@ -494,7 +494,8 @@ internal sealed class DocumentAnimations
                     (null, null) => 0,
                     (null, _) => -1,
                     (_, null) => 1,
-                    var (x, y) => x.Value.CompareTo(y.Value),
+                    // (rounded to the nanosecond: a time computed from the start time of an animation has rounding errors)
+                    var (x, y) => Math.Round(x.Value, 6, MidpointRounding.ToEven).CompareTo(Math.Round(y.Value, 6, MidpointRounding.ToEven)),
                 };
 
                 // The playback events of the animations (e.g. cancel) are dispatched before the events of the CSS animations and

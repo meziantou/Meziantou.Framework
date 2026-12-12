@@ -360,7 +360,6 @@
       "Delete at \"<table><tr>{<td>cell1</td>}<td>cell2</td></tr><tr>{<td>cell3</td>}<td>cell4</td></tr></table>\"": "FAIL",
       "Delete at \"<table><tr>{<td>cell1</td>}{<td>cell2</td>}</tr><tr><td>cell3</td><td>cell4</td></tr></table>\"": "FAIL",
       "Delete at \"<table><tr>{<td>cell1</td>}{<td>cell2</td>}</tr><tr>{<td>cell3</td>}{<td>cell4</td>}</tr></table>\"": "FAIL",
-      "Meta + Delete at \"<p>abc []def</p>\"": "FAIL",
       "Meta + Delete at \"<p>abc []def</p>\" - comparing innerHTML": "FAIL",
       "Shift + Delete at \"<p>abc []def   </p>\" - comparing innerHTML": "FAIL"
     }

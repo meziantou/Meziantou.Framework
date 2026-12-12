@@ -36,6 +36,10 @@ internal sealed class FragmentSlicer
     private Dictionary<FlowMap, FlowMap>? _extendedMaps;
     private double[]? _noOpenOffsets;
 
+    // The edges of the boxes with box-decoration-break: clone around the fragment that is sliced (see CloneRestart)
+    private double _clonedStartEdges;
+    private double _clonedEndEdges;
+
     /// <summary>
     /// The first fragmentainer after the last column spanner that was met: the in-flow content that follows a spanner is in the
     /// columns after it, even when a negative margin places it before the spanner in the strip.
@@ -438,6 +442,13 @@ internal sealed class FragmentSlicer
         var siblingEnd = first;
         var isBlockFlow = box.Box.IsBlockContainer && !box.Box.EstablishesIndependentChildrenLayout;
 
+        var (outerStartEdges, outerEndEdges) = (_clonedStartEdges, _clonedEndEdges);
+        if (clone)
+        {
+            _clonedStartEdges += startEdges;
+            _clonedEndEdges += endEdges;
+        }
+
         // The floats that continue in each fragmentainer (placed again at its start, see GetResumedFloatShift)
         Dictionary<int, List<(bool StartSide, double MarginStart, double MarginEnd)>>? resumedFloats = null;
         for (var i = 0; i < children.Length; i++)
@@ -574,6 +585,8 @@ internal sealed class FragmentSlicer
                 }
             }
         }
+
+        (_clonedStartEdges, _clonedEndEdges) = (outerStartEdges, outerEndEdges);
 
         // https://drafts.csswg.org/css-break-3/#break-decoration: the edges of the box at the breaks
         var blockStart = _writingDirection.BlockStart;
@@ -735,6 +748,11 @@ internal sealed class FragmentSlicer
             if (index < first)
             {
                 slice.DisableOverflowClip();
+            }
+
+            if (clone && !isPastEnd && map.GetCloneRestart(index) is { } restart && unclampedTop < restart.Position - 0.01 && bottom > restart.Position + 0.01)
+            {
+                slice.SplitDecorations(restart.End - outerEndEdges - sliceTop, restart.ContentStart - startEdges - outerStartEdges - sliceTop, box.Border, box.Padding);
             }
 
             if (box.GapGeometry is { } gaps && index >= first && map.GetRange(index) is var (rangeStart, rangeEnd))

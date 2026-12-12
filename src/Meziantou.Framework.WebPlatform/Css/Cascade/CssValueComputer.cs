@@ -1201,7 +1201,9 @@ internal static partial class CssValueComputer
             result = EvaluateLength(value, context, percentageBasis: parent);
         }
 
-        return FormatPixels(ClampFontSize(result ?? parent));
+        var fontSize = ClampFontSize(result ?? parent);
+        style.UnroundedFontSize = fontSize;
+        return FormatPixels(fontSize);
     }
 
     /// <summary>Clamps a font size to the range of the computed font sizes (from 0 to <see cref="MaximumFontSize"/>); NaN is 0.</summary>

@@ -64,6 +64,9 @@ internal sealed partial class Painter
     /// <summary>The canvases of the snapshot of a drawable element, whose bitmap is drawn when the snapshot is drawn (see <see cref="PaintCanvas"/>), or null.</summary>
     private List<LiveCanvasImage>? _liveCanvasImages;
 
+    /// <summary>Whether the bitmaps of all the canvases are drawn when the display list is (see <see cref="PaintFrame"/>).</summary>
+    private bool _refersToCanvases;
+
     /// <summary>The root of the fragment tree of the document.</summary>
     private BoxFragment? _rootFragment;
 
@@ -338,6 +341,20 @@ internal sealed partial class Painter
         => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret);
 
     /// <summary>
+    /// Paints the frame of a rendering update before its paint events are fired (https://github.com/WICG/html-in-canvas): the
+    /// bitmaps of the canvases are not painted, they are drawn when the frame is displayed (see <see cref="LiveCanvasImage"/>).
+    /// </summary>
+    /// <param name="engine">The layout of the document.</param>
+    /// <param name="document">The document.</param>
+    /// <param name="root">The fragment of the document.</param>
+    /// <param name="viewportScrollOffset">The scroll position of the viewport.</param>
+    /// <param name="baseColor">The color below the canvas.</param>
+    /// <param name="hidesAnimatedCaret">Whether a caret that blinks is in its hidden phase: it is not painted.</param>
+    /// <param name="canvases">The list to which the canvases of the document are added.</param>
+    internal static DisplayList PaintFrame(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool hidesAnimatedCaret, List<LiveCanvasImage> canvases)
+        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out _, out _, canvases: canvases);
+
+    /// <summary>
     /// Paints the whole document (a full page screenshot): the fragment tree of the document from its origin (the fixed
     /// positioned elements are where the layout of the current scroll position put them), in a viewport of
     /// <paramref name="size"/> (the scrolling area of the viewport), without the scrollbars of the viewport.
@@ -456,14 +473,14 @@ internal sealed partial class Painter
         return builder.ToDisplayList(size ?? fragment.Size);
     }
 
-    private static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalOffset rootOrigin = default, PhysicalSize? fullPageSize = null)
+    private static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalOffset rootOrigin = default, PhysicalSize? fullPageSize = null, List<LiveCanvasImage>? canvases = null)
     {
         var kind = capture ? WebPlatformTelemetry.PaintKindCapture : fullPageSize is null ? WebPlatformTelemetry.PaintKindViewport : WebPlatformTelemetry.PaintKindFullPage;
         var measure = WebPlatformTelemetry.StartPaint(kind);
         DisplayList? displayList = null;
         try
         {
-            displayList = PaintCore(engine, document, root, viewportScrollOffset, baseColor, capture, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, rootOrigin, fullPageSize);
+            displayList = PaintCore(engine, document, root, viewportScrollOffset, baseColor, capture, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, rootOrigin, fullPageSize, canvases);
             return displayList;
         }
         finally
@@ -472,7 +489,7 @@ internal sealed partial class Painter
         }
     }
 
-    private static DisplayList PaintCore(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalOffset rootOrigin, PhysicalSize? fullPageSize)
+    private static DisplayList PaintCore(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalOffset rootOrigin, PhysicalSize? fullPageSize, List<LiveCanvasImage>? canvases)
     {
         // The display list of a document is the one of its viewport, with the gutters of its classic scrollbars: the scrollport
         // (the root fragment) is at its place in the viewport, the canvas extends under the gutters, and the scrollbars are
@@ -482,7 +499,7 @@ internal sealed partial class Painter
         var viewportSize = fullPageSize ?? (capture ? root.Size : new PhysicalSize(Math.Max(root.Size.Width, environment.Width), Math.Max(root.Size.Height, environment.Height)));
         var origin = capture ? root.GetOffsetInRoot() : rootOrigin;
         var hasGutters = !capture && fullPageSize is null && (root.Offset != PhysicalOffset.Zero || root.Size != viewportSize);
-        var painter = new Painter(engine, document, origin) { _rootFragment = root };
+        var painter = new Painter(engine, document, origin) { _rootFragment = root, _refersToCanvases = canvases is not null, _liveCanvasImages = canvases };
         var builder = painter._builder;
 
         // https://drafts.csswg.org/css-view-transitions-1/#view-transition-painting-order: "the boxes generated by any element with
@@ -1019,6 +1036,11 @@ internal sealed partial class Painter
                 // boxes that are not transformed (as in the browsers; in a transformed group, they would be snapped from the
                 // fractional position of the box). The root of a 3D rendering context keeps its matrix: its perspective and the
                 // depth of its plane apply to the planes of its descendants
+                if (!has3D && DropsFractionalOffset(box))
+                {
+                    origin = SnapLayoutOffset(offset, origin, translationOffset);
+                }
+
                 origin = new PhysicalOffset(origin.X - translation.X, origin.Y - translation.Y);
                 translationOffset = new PhysicalOffset(translationOffset.X + translation.X, translationOffset.Y + translation.Y);
             }
@@ -1047,12 +1069,15 @@ internal sealed partial class Painter
 
             isTransformed = true;
         }
-        else if (box.Kind != ContainerBoxKind.Viewport && !box.IsAnonymous && !box.IsInlineBox
-            && Array.Exists(box.Style.Layout.WillChangeProperties, static property => property is "transform" or "translate" or "rotate" or "scale" or "offset-path"))
+        else if (box.Kind != ContainerBoxKind.Viewport && WillChangeTransform(box))
         {
             // https://github.com/w3c/csswg-drafts/issues/6951: as in the browsers, a box that declares a transform with
             // will-change is treated as a transformed box by the fixed backgrounds
             isTransformed = true;
+            if (!has3D && !ignoresTransform && DropsFractionalOffset(box))
+            {
+                origin = SnapLayoutOffset(offset, origin, translationOffset);
+            }
         }
 
         var group = new Group(fragment, origin, _group, baseSaveCount, _builder.SaveCount) { IsTransformed = isTransformed, Has3DTransform = has3D, DeferredClips = deferredClips, Translation = translationOffset };
@@ -1431,19 +1456,18 @@ internal sealed partial class Painter
         // backgrounds of the rows, the row groups, the columns and the column groups are painted in the cells.
         if (box.Kind != ContainerBoxKind.TableWrapper && !IsTablePart(box))
         {
-            var hasShadow = style.GetComputedValue("box-shadow") is not ("none" or "");
-            if (hasShadow)
+            if (fragment.DecorationParts is { } parts)
             {
-                PaintSlicedBoxShadows(fragment, offset, inset: false);
+                foreach (var (decoration, decorationOffset) in parts)
+                {
+                    PaintBoxDecorations(decoration, offset + decorationOffset);
+                }
+            }
+            else
+            {
+                PaintBoxDecorations(fragment, offset);
             }
 
-            PaintBackground(fragment, offset);
-            if (hasShadow)
-            {
-                PaintSlicedBoxShadows(fragment, offset, inset: true);
-            }
-
-            PaintBorder(fragment, offset);
             if (box.LayoutState is FramesetState { Borders.Count: > 0 } frameset)
             {
                 PaintFramesetBorders(fragment, offset, frameset);
@@ -1775,6 +1799,46 @@ internal sealed partial class Painter
             return Math.Clamp(percentage / 100, 0, 1);
 
         return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var opacity) ? Math.Clamp(opacity, 0, 1) : 1;
+    }
+
+    /// <summary>Paints the shadows, the background and the borders of a box.</summary>
+    private void PaintBoxDecorations(BoxFragment fragment, PhysicalOffset offset)
+    {
+        var hasShadow = fragment.Box.Style.GetComputedValue("box-shadow") is not ("none" or "");
+        if (hasShadow)
+        {
+            PaintSlicedBoxShadows(fragment, offset, inset: false);
+        }
+
+        PaintBackground(fragment, offset);
+        if (hasShadow)
+        {
+            PaintSlicedBoxShadows(fragment, offset, inset: true);
+        }
+
+        PaintBorder(fragment, offset);
+    }
+
+    /// <summary>Returns whether <c>will-change</c> declares a transform of a box.</summary>
+    private static bool WillChangeTransform(ContainerBox box)
+        => !box.IsAnonymous && !box.IsInlineBox && Array.Exists(box.Style.Layout.WillChangeProperties, static property => property is "transform" or "translate" or "rotate" or "scale" or "offset-path");
+
+    /// <summary>
+    /// Returns whether <c>will-change</c> declares a transform of a box, apart from its animations: the groups of the view transitions,
+    /// whose transform is animated, keep the fractional position of the element that they show.
+    /// </summary>
+    private static bool DropsFractionalOffset(ContainerBox box) => WillChangeTransform(box) && box.Style.GetComputedValue("will-change") != "auto";
+
+    /// <summary>
+    /// Returns the origin of the coordinates of a group from which the position of its box in the layout is on a device pixel: as in
+    /// the browsers, the box that declares a transform with <c>will-change</c> drops the fractional part of this position as the
+    /// transformed boxes do, so that its clips are on the same pixels as its backgrounds. The translations are kept.
+    /// </summary>
+    private PhysicalOffset SnapLayoutOffset(PhysicalOffset offset, PhysicalOffset origin, PhysicalOffset translation)
+    {
+        var x = offset.X - origin.X - translation.X;
+        var y = offset.Y - origin.Y - translation.Y;
+        return new PhysicalOffset(origin.X + x - SnapToDevicePixels(x), origin.Y + y - SnapToDevicePixels(y));
     }
 
     /// <summary>Returns the blend mode of a &lt;blend-mode&gt; keyword (https://drafts.fxtf.org/compositing-1/#ltblendmodegt), or <see cref="BlendMode.Normal"/>.</summary>

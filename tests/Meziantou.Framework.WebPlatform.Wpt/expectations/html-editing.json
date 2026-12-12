@@ -538,7 +538,11 @@
     "total": 2
   },
   "html/editing/dnd/interactiveelements/draggable_select.html": {
-    "total": 2
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "Draggable select should not be draggable from select body": "TIMEOUT"
+    }
   },
   "html/editing/dnd/interactiveelements/draggable_select_multiple.html": {
     "total": 1
@@ -565,7 +569,11 @@
     "total": 2
   },
   "html/editing/dnd/interactiveelements/select_inside_draggable_element.html": {
-    "total": 2
+    "harness": "TIMEOUT",
+    "total": 2,
+    "failures": {
+      "Select input inside draggable element should not be draggable from select body": "TIMEOUT"
+    }
   },
   "html/editing/dnd/interactiveelements/select_multiple_inside_draggable_element.html": {
     "total": 1

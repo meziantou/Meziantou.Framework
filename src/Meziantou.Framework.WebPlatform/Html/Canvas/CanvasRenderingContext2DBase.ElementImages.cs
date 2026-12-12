@@ -129,7 +129,7 @@ public abstract partial class CanvasRenderingContext2DBase
                 }
 
                 builder.Restore();
-            });
+            }, isPageContent: true);
         }
 
         if (options?.PreserveElementGeometry == true)

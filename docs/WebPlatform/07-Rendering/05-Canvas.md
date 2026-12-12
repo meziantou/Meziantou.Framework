@@ -335,6 +335,10 @@ using var screenshot = canvas.TakeScreenshot();
   at the canvases whose drawable elements changed, in reverse tree order. [RequestPaint](cref:Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement.RequestPaint)
   fires it at the next rendering update even when nothing changed. `DrawElementImage()` draws the last snapshot, and throws
   an `InvalidStateError` before the first one.
+- The changes of the document made by the `paint` event are displayed by the next rendering update, while its drawings on the
+  canvases are displayed immediately: until then, a screenshot of the viewport shows the document as it was before the event
+  (the computed styles and the layout are the current ones). A change made after the rendering update makes the screenshot
+  show the current state, and the documents of the iframes are always painted in their current state.
 - A snapshot refers to the canvases of the element (as in Chromium): `DrawElementImage()` draws their current bitmap, so the
   drawings made by the `paint` event of a nested canvas, which fires first, are drawn with the snapshot recorded by the same
   rendering update, and a change of their bitmap fires the `paint` event of the canvas. A change in the document of an iframe

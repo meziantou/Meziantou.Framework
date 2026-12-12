@@ -345,6 +345,7 @@ internal sealed class BoxFragment : Fragment
         public BoxFragment? UnfragmentedFragment;
         public BoxFragment? StitchedBox;
         public double StitchedOffset;
+        public (BoxFragment Fragment, PhysicalOffset Offset)[]? DecorationParts;
         public GapGeometry? GapGeometry;
         public LogicalRect[]? ColumnRects;
         public MathFragmentData? MathData;
@@ -430,6 +431,40 @@ internal sealed class BoxFragment : Fragment
     {
         get => _rareData?.StitchedOffset ?? 0;
         private set => GetRareData(value != 0)?.StitchedOffset = value;
+    }
+
+    /// <summary>
+    /// The boxes of the decorations (background, borders, shadows) of a fragment of a box with <c>box-decoration-break: clone</c>
+    /// that ends after monolithic content sliced by the pages and starts again in the same page (see <see cref="CloneRestart"/>),
+    /// with their offsets in this fragment, or null when they are the ones of this fragment. They have no children and are not in
+    /// the fragment tree.
+    /// </summary>
+    internal (BoxFragment Fragment, PhysicalOffset Offset)[]? DecorationParts => _rareData?.DecorationParts;
+
+    /// <summary>Splits the decorations of the fragment (see <see cref="DecorationParts"/>).</summary>
+    /// <param name="end">The block offset where the first box ends, after its block-end edges.</param>
+    /// <param name="start">The block offset where the second box starts, before its block-start edges.</param>
+    /// <param name="border">The borders of the box that is not broken.</param>
+    /// <param name="padding">The paddings of the box that is not broken.</param>
+    internal void SplitDecorations(double end, double start, Sides<double> border, Sides<double> padding)
+    {
+        var writingDirection = WritingDirection;
+        var size = writingDirection.ToLogical(Size);
+        var (blockStart, blockEnd) = (writingDirection.BlockStart, writingDirection.BlockEnd);
+        var edges = writingDirection.ToLogical(border);
+        var paddingEdges = writingDirection.ToLogical(padding);
+        GetRareData(hasValue: true)!.DecorationParts =
+        [
+            Create(0, Math.Max(0, end), Border.With(blockEnd, edges.BlockEnd), Padding.With(blockEnd, paddingEdges.BlockEnd), isFirst: IsFirstFragment, isLast: false),
+            Create(start, Math.Max(0, size.Block - start), Border.With(blockStart, edges.BlockStart), Padding.With(blockStart, paddingEdges.BlockStart), isFirst: false, isLast: IsLastFragment),
+        ];
+
+        (BoxFragment, PhysicalOffset) Create(double offset, double blockSize, Sides<double> partBorder, Sides<double> partPadding, bool isFirst, bool isLast)
+        {
+            var partSize = writingDirection.ToPhysical(new LogicalSize(size.Inline, blockSize));
+            var part = CreateSlice(partSize, partBorder, partPadding, default, children: null, outOfFlowChildren: null, isFirst, isLast, firstBaseline: null, lastBaseline: null);
+            return (part, writingDirection.ToPhysical(new LogicalOffset(0, offset), Size, partSize));
+        }
     }
 
     /// <summary>

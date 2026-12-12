@@ -282,11 +282,11 @@ public sealed class CanvasTests : IDisposable
     [InlineData(0, 0, false, 0)]
     public void Arc_SweepsLikeTheBrowsers(double startAngle, double endAngle, bool counterclockwise, double expectedSweep)
     {
-        // A unit circle: the arc ends at the angle start + sweep, after one cubic Bézier curve per quarter turn
+        // A unit circle: the arc ends at the angle start + sweep, after one cubic Bézier curve per eighth of a turn
         var path = new CanvasPath();
         path.Arc(0, 0, 1, startAngle, endAngle, counterclockwise, DisplayMatrix.Identity);
         var curves = path.Verbs.Count(verb => verb == PathVerb.CubicTo);
-        Assert.Equal((int)Math.Ceiling(Math.Round(Math.Abs(expectedSweep) / (Math.PI / 2), 6, MidpointRounding.AwayFromZero)), curves);
+        Assert.Equal((int)Math.Ceiling(Math.Round(Math.Abs(expectedSweep) / (Math.PI / 4), 6, MidpointRounding.AwayFromZero)), curves);
         var end = path.LastPoint;
         Assert.Equal(Math.Cos(startAngle + expectedSweep), end.X, 6);
         Assert.Equal(Math.Sin(startAngle + expectedSweep), end.Y, 6);

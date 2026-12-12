@@ -161,6 +161,10 @@ public sealed class KeyboardInput
                 InsertKeyText(element, key.Text);
             }
         }
+        else if (key.Key is "Backspace" or "Delete" && _modifiers.Contains("Meta"))
+        {
+            // As in the browsers, Backspace and Delete edit nothing while Meta is pressed
+        }
         else if (key.Key == "Backspace")
         {
             // Control (Alt on macOS) deletes a word

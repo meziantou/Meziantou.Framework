@@ -11,15 +11,14 @@ description: "The results of the web-platform-tests of css/css-tables, and why t
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 633 | 648 | 0 | 98% |
 | [Tentative](#tentative-tests) | 330 | 336 | 0 | 98% |
-| [Reftests](#reftests) | 175 | 178 | 0 | 98% |
+| [Reftests](#reftests) | 176 | 178 | 0 | 99% |
 | [Crash tests](#crash-tests) | 42 | 42 | 0 | 100% |
-| **All** | **1,180** | **1,204** | **0** | **98%** |
+| **All** | **1,181** | **1,204** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 7 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
@@ -340,7 +339,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/collapsed-borders-painting-order-013.html`](https://wpt.fyi/results/css/css-tables/tentative/collapsed-borders-painting-order-013.html) | Pass | 1 / 1 | CFS |  |  |
 | [`tentative/padding-percentage.html`](https://wpt.fyi/results/css/css-tables/tentative/padding-percentage.html) | Pass | 1 / 1 | CFS |  |  |
 | [`tentative/paint/background-image-column-collapsed.html`](https://wpt.fyi/results/css/css-tables/tentative/paint/background-image-column-collapsed.html) | Pass | 1 / 1 | CF |  |  |
-| [`tentative/paint/background-image-column.html`](https://wpt.fyi/results/css/css-tables/tentative/paint/background-image-column.html) | Fail | 0 / 1 | CF | BUG | 19 pixels on the hard color stop at 75% of the `linear-gradient(45deg, ...)` differ by 23 (silver 192 and darkgray 169 swapped): the line of that stop passes exactly through the centers of a diagonal of pixels (x - y = -20 in the 50x230 gradient box), so the side of the stop each center falls on depends on the rounding of its position on the gradient line, which is computed from the background positioning area of the column (translated into each cell) in the test and from the box of a div in the reference; no fuzziness is allowed |
+| [`tentative/paint/background-image-column.html`](https://wpt.fyi/results/css/css-tables/tentative/paint/background-image-column.html) | Pass | 1 / 1 | CF |  |  |
 | [`tentative/paint/background-image-row-collapsed.html`](https://wpt.fyi/results/css/css-tables/tentative/paint/background-image-row-collapsed.html) | Pass | 1 / 1 | C |  |  |
 | [`tentative/paint/background-image-row.html`](https://wpt.fyi/results/css/css-tables/tentative/paint/background-image-row.html) | Pass | 1 / 1 | CF |  |  |
 | [`tentative/paint/collapsed-border-large-cell.html`](https://wpt.fyi/results/css/css-tables/tentative/paint/collapsed-border-large-cell.html) | Pass | 1 / 1 | CF |  |  |

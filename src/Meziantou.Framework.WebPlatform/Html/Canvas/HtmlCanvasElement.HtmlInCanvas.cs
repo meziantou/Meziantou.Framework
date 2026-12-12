@@ -62,34 +62,7 @@ internal sealed class ElementSnapshot(DisplayList content, PhysicalSize size, do
 
     private DisplayList GetCurrentContent()
     {
-        if (Canvases is null)
-            return Content;
-
-        var items = new List<DisplayItem>(Content.Count + (Canvases.Length * 4));
-        foreach (var item in Content.Items)
-        {
-            items.Add(item);
-            if (item is not SaveItem || Array.Find(Canvases, canvas => ReferenceEquals(canvas.Marker, item)) is not { } canvas)
-                continue;
-
-            // (the marker is an empty save and restore: the bitmap is drawn in it)
-            if (canvas.Canvas.GetLiveImage() is not { Width: > 0, Height: > 0 } image)
-                continue;
-
-            if (canvas.Clip is { } clip)
-            {
-                items.Add(SaveItem.Instance);
-                items.Add(new ClipRectItem(clip));
-            }
-
-            items.Add(new DrawImageItem(image, new PhysicalRect(0, 0, image.Width, image.Height), canvas.Destination, canvas.Sampling) { Source = canvas.Canvas });
-            if (canvas.Clip is not null)
-            {
-                items.Add(RestoreItem.Instance);
-            }
-        }
-
-        return new DisplayList([.. items], Content.Size);
+        return Canvases is null ? Content : LiveCanvasImage.Draw(Content, Canvases, static canvas => (canvas.GetLiveImage(), false));
     }
 
     /// <summary>Returns a snapshot that draws the current bitmaps of the canvases of the element, even after they change (for an element image).</summary>
@@ -130,7 +103,53 @@ internal sealed class ElementSnapshot(DisplayList content, PhysicalSize size, do
 /// <param name="Destination">The rectangle of the bitmap (<c>object-fit</c>, <c>object-position</c>).</param>
 /// <param name="Clip">The content box of the canvas when it clips the bitmap, or null.</param>
 /// <param name="Sampling">The sampling of the bitmap (<c>image-rendering</c>).</param>
-internal sealed record LiveCanvasImage(SaveItem Marker, HtmlCanvasElement Canvas, PhysicalRect Destination, PhysicalRect? Clip, ImageSampling Sampling);
+internal sealed record LiveCanvasImage(SaveItem Marker, HtmlCanvasElement Canvas, PhysicalRect Destination, PhysicalRect? Clip, ImageSampling Sampling)
+{
+    /// <summary>Returns a display list with the current bitmaps of its canvases.</summary>
+    /// <param name="content">The display list, with the markers of the canvases.</param>
+    /// <param name="canvases">The canvases.</param>
+    /// <param name="getImage">Returns the bitmap of a canvas, or null, and whether it is drawn over black.</param>
+    public static DisplayList Draw(DisplayList content, IReadOnlyCollection<LiveCanvasImage> canvases, Func<HtmlCanvasElement, (PaintImage? Image, bool Opaque)> getImage)
+    {
+        var markers = new Dictionary<DisplayItem, LiveCanvasImage>(ReferenceEqualityComparer.Instance);
+        foreach (var canvas in canvases)
+        {
+            markers.Add(canvas.Marker, canvas);
+        }
+
+        var items = new List<DisplayItem>(content.Count + (canvases.Count * 4));
+        foreach (var item in content.Items)
+        {
+            items.Add(item);
+            if (!markers.TryGetValue(item, out var canvas))
+                continue;
+
+            // (the marker is an empty save and restore: the bitmap is drawn in it)
+            var (image, opaque) = getImage(canvas.Canvas);
+            if (opaque)
+            {
+                items.Add(new DrawRectItem(canvas.Destination, new DisplayPaint(DisplayColor.Black)) { Source = canvas.Canvas });
+            }
+
+            if (image is not { Width: > 0, Height: > 0 })
+                continue;
+
+            if (canvas.Clip is { } clip)
+            {
+                items.Add(SaveItem.Instance);
+                items.Add(new ClipRectItem(clip));
+            }
+
+            items.Add(new DrawImageItem(image, new PhysicalRect(0, 0, image.Width, image.Height), canvas.Destination, canvas.Sampling) { Source = canvas.Canvas });
+            if (canvas.Clip is not null)
+            {
+                items.Add(RestoreItem.Instance);
+            }
+        }
+
+        return new DisplayList([.. items], content.Size);
+    }
+}
 
 // HTML-in-canvas (https://github.com/WICG/html-in-canvas): the content attribute, the paint event, the snapshots of the drawable
 // elements and their canvas transforms
@@ -752,6 +771,33 @@ public partial class HtmlCanvasElement
     /// <summary>Returns the places where the bitmaps of the canvases of a snapshot are drawn (they are not in the dump of its display list).</summary>
     private static string GetCanvasesKey(List<LiveCanvasImage>? canvases)
         => canvases is null ? "" : string.Join(';', canvases.Select(canvas => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{canvas.Destination.X},{canvas.Destination.Y},{canvas.Destination.Width},{canvas.Destination.Height} {canvas.Clip} {canvas.Sampling}")));
+
+    /// <summary>Returns the bitmap that the canvas displays in its document, or null.</summary>
+    /// <param name="backend">The rendering backend of the document.</param>
+    /// <param name="opaque">Whether the bitmap is displayed over black (its context has no alpha channel).</param>
+    internal PaintImage? GetDisplayedImage(RenderingBackend backend, out bool opaque)
+    {
+        switch (RenderingContext)
+        {
+            case CanvasRenderingContext2D context:
+                opaque = false;
+                return context.Bitmap.GetSnapshot();
+
+            case ImageBitmapRenderingContext context:
+                opaque = !context.Alpha;
+                return context.OutputBitmap?.GetPaintImage(backend);
+
+            case ICanvasPixelContext context:
+                // The painting presents the drawing buffer (https://registry.khronos.org/webgl/specs/latest/1.0/#2.2) or the
+                // current texture (https://gpuweb.github.io/gpuweb/#abstract-opdef-update-the-rendering-of-the-webgpu-canvas)
+                opaque = context.IsOpaque;
+                return context.Present().GetPaintImage(backend);
+
+            default:
+                opaque = false;
+                return PlaceholderFrame?.Image;
+        }
+    }
 
     /// <summary>
     /// Returns the current bitmap of the canvas, which the snapshots of the drawable elements draw (see <see cref="LiveCanvasImage"/>),

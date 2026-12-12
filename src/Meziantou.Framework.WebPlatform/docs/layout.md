@@ -3495,7 +3495,11 @@ page box and the fragment of its page area) and `Paint()` their display lists (s
   (`FragmentationFlow.SlicesMonolithicContent`) and shows the rest of it (`FragmentSlicer` places a copy of its fragment in
   each next page, at a negative offset; the page area clips it), and the content after it follows it. As in Blink, whose
   page grows over the monolithic content, the boxes with `box-decoration-break: clone` do not repeat their edges at these
-  slices (`FragmentationFlow.StartsInMonolithicSlice`; a box with a definite block size consumes the whole page), and the
+  slices (`FragmentationFlow.StartsInMonolithicSlice`; a box with a definite block size consumes the whole page). In the page where
+  the monolithic content ends, as in Gecko, these boxes end after it and start again in the rest of the page when the content
+  after it fits there (`FlowCursor.RestartClonedBoxes`, `CloneRestart`): they keep one fragment per page, whose decorations are
+  painted in two parts (`BoxFragment.DecorationParts`), so the geometry APIs return one rectangle for that page. They are not
+  split beside floats and parallel flows, nor when the box ends in that page. The
   repeated table headers are placed over the rest of the monolithic content of a row (the rows after it follow the header
   or the end of the monolithic content, and the row ends with the content of its cells, which follows the slices). The content that
   overflows a monolithic box (that does not clip it) adds pages, as in the browsers: the flow continues until its end
@@ -5419,7 +5423,8 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   intervals of half a pixel: the curves are steep near black and have angles at the primary hues of `hsl`); a stop with a
   missing component (`none`) has the component of the other stop of the segment on each of its sides; the colors that
   depend on `currentcolor` (`color-mix()`, the relative colors) are computed with the color of the element; the stops
-  outside of the line extend it, the repeating gradients use the repeat spread (the conic ones are replicated over the
+  outside of the line extend it, a pixel whose center is on a hard stop has the color after it (the backend moves the hard
+  stops back by 10^-9, as the position of the center on the line is rounded), the repeating gradients use the repeat spread (the conic ones are replicated over the
   turn). The positions and the sizes are clamped to ±2^25px (the largest length of Blink), and a radial gradient whose center
   or stops are further than 10^6px from its box (e.g. `calc(infinity * 1px)`) is painted as a solid color when its box has a
   single color (the single-precision numbers of the shaders cannot place its stops).

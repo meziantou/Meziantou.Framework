@@ -70,12 +70,53 @@ internal static class PixelConversions
         }
     }
 
+    /// <summary>
+    /// Lowers the alphas that are halfway between two 8-bit levels, so that <see cref="ToBytes"/> rounds them down rather than up
+    /// (the other alphas give the same byte): the pixels, composited on a light page, then have the color of their content composited
+    /// on the page directly, whose ties are rounded up (an opacity of 0.5 on white is 128, where an alpha of 128/255 gives 127).
+    /// </summary>
+    public static void RoundAlphaTiesDown(Span<Rgba64> pixels)
+    {
+        var components = unsafe(MemoryMarshal.Cast<Rgba64, ushort>(pixels));
+        var i = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            var offset = Vector128.Create((ushort)0, 0, 0, AlphaTieOffset, 0, 0, 0, AlphaTieOffset);
+            for (; i <= components.Length - Vector128<ushort>.Count; i += Vector128<ushort>.Count)
+            {
+                Vector128.SubtractSaturate(Vector128.Create(components.Slice(i, Vector128<ushort>.Count)), offset).CopyTo(components[i..]);
+            }
+        }
+
+        for (i += 3; i < components.Length; i += 4)
+        {
+            components[i] = (ushort)Math.Max(components[i] - AlphaTieOffset, 0);
+        }
+    }
+
+    /// <summary>The bias of <see cref="ToByte"/> in 16-bit units, and the same bias downward.</summary>
+    private const ushort AlphaTieOffset = 3;
+
     /// <summary>Converts 8-bit RGBA bytes to 16-bit pixels.</summary>
     public static void FromBytes(ReadOnlySpan<byte> bytes, Span<Rgba64> destination)
     {
-        for (var i = 0; i < destination.Length; i++)
+        // The components are in the order of the bytes (R, G, B, A): each byte v becomes v * 257, which is v repeated twice
+        var components = unsafe(MemoryMarshal.Cast<Rgba64, ushort>(destination));
+        bytes = bytes[..components.Length];
+        var i = 0;
+        if (Vector128.IsHardwareAccelerated)
         {
-            destination[i] = new Rgba64((ushort)(bytes[(i * 4) + 0] * 257), (ushort)(bytes[(i * 4) + 1] * 257), (ushort)(bytes[(i * 4) + 2] * 257), (ushort)(bytes[(i * 4) + 3] * 257));
+            for (; i <= components.Length - Vector128<byte>.Count; i += Vector128<byte>.Count)
+            {
+                var (low, high) = Vector128.Widen(Vector128.Create(bytes.Slice(i, Vector128<byte>.Count)));
+                (low * Vector128.Create((ushort)257)).CopyTo(components[i..]);
+                (high * Vector128.Create((ushort)257)).CopyTo(components[(i + Vector128<ushort>.Count)..]);
+            }
+        }
+
+        for (; i < components.Length; i++)
+        {
+            components[i] = (ushort)(bytes[i] * 257);
         }
     }
 }

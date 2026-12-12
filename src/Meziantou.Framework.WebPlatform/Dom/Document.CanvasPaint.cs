@@ -57,14 +57,27 @@ public partial class Document
 
         // The snapshots draw the current bitmaps of their canvases: the drawings of the paint event of a nested canvas (fired
         // first) change the snapshot of its drawable ancestor recorded by this rendering update
+        var hasFrame = false;
         for (var i = results.Count - 1; i >= 0; i--)
         {
             var (canvas, changed, fires) = results[i];
             if (canvas.UpdateCanvasImages(changed) | canvas.TakeChangedDrawables(changed) | fires)
             {
+                // "DOM changes made in the paint event will not show up until the subsequent rendering update"
+                if (!hasFrame)
+                {
+                    hasFrame = true;
+                    engine.PaintFrameBeforePaintEvents();
+                }
+
                 canvas.MarkContainingDrawableChanged();
                 canvas.FireEvent(new CanvasPaintEvent("paint", new CanvasPaintEventInit { ChangedElements = changed }));
             }
+        }
+
+        if (hasFrame && engine.DisplayFrameAfterPaintEvents())
+        {
+            EventLoop?.AddDocumentDisplayingFrame(this);
         }
     }
 

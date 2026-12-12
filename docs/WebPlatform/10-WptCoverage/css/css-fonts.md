@@ -11,15 +11,14 @@ description: "The results of the web-platform-tests of css/css-fonts, and why th
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 8,691 | 8,714 | 0 | 99.7% |
 | [Tentative](#tentative-tests) | 27 | 27 | 0 | 100% |
-| [Reftests](#reftests) | 365 | 390 | 0 | 94% |
+| [Reftests](#reftests) | 366 | 390 | 0 | 94% |
 | [Crash tests](#crash-tests) | 12 | 12 | 0 | 100% |
-| **All** | **9,095** | **9,143** | **0** | **99%** |
+| **All** | **9,096** | **9,143** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 21 (5 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 6 (2 passed by two browsers or more)
 - **TEST RUNNER**: 6 (4 passed by two browsers or more)
@@ -522,7 +521,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`math-script-level-and-math-style/math-script-level-auto-and-math-style-003.tentative.html`](https://wpt.fyi/results/css/css-fonts/math-script-level-and-math-style/math-script-level-auto-and-math-style-003.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`math-script-level-and-math-style/math-script-level-auto-and-math-style-004.tentative.html`](https://wpt.fyi/results/css/css-fonts/math-script-level-and-math-style/math-script-level-auto-and-math-style-004.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`math-script-level-and-math-style/math-script-level-auto-and-math-style-005.tentative.html`](https://wpt.fyi/results/css/css-fonts/math-script-level-and-math-style/math-script-level-auto-and-math-style-005.tentative.html) | Pass | 1 / 1 | CFS |  |  |
-| [`math-script-level-and-math-style/math-script-level-font-size-clamping-001.tentative.html`](https://wpt.fyi/results/css/css-fonts/math-script-level-and-math-style/math-script-level-font-size-clamping-001.tentative.html) | Fail | 0 / 1 | CFS | BUG | the computed values of the lengths are rounded to 6 decimals: the font size of the element with `math-depth: add(8)` is `0.774904px` instead of 12 × 0.71⁸ = 0.7749042374949131px, so its child with `math-depth: add(-8)` gets 0.774904 / 0.71⁸ = `11.999996px` instead of 12px. Its Ahem square is 11.999996 px high and wide, and its bottom and right edges are antialiased: 24 pixels differ from the 12px square of the reference |
+| [`math-script-level-and-math-style/math-script-level-font-size-clamping-001.tentative.html`](https://wpt.fyi/results/css/css-fonts/math-script-level-and-math-style/math-script-level-font-size-clamping-001.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`metrics-override-normal-keyword.html`](https://wpt.fyi/results/css/css-fonts/metrics-override-normal-keyword.html) | Pass | 1 / 1 | CFS |  |  |
 | [`metrics-override-small-lineheight.html`](https://wpt.fyi/results/css/css-fonts/metrics-override-small-lineheight.html) | Pass | 1 / 1 | F |  |  |
 | [`oblique-last-resort-weight-selection.html`](https://wpt.fyi/results/css/css-fonts/oblique-last-resort-weight-selection.html) | Pass | 1 / 1 | CS |  |  |

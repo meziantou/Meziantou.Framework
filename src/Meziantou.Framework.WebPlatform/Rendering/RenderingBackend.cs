@@ -134,6 +134,12 @@ internal sealed record RenderingSurfaceOptions(bool HasAlpha = true, RenderingCo
     /// </summary>
     public bool IsCanvasBitmap { get; init; }
 
+    /// <summary>
+    /// Whether the content of the page is drawn on the canvas bitmap: unless it is too large, a bitmap of 8 bits per component
+    /// keeps the precision of the page, and only the pixels that are read are rounded.
+    /// </summary>
+    public bool KeepsPagePrecision { get; init; }
+
     /// <summary>The default options: a transparent sRGB surface.</summary>
     public static RenderingSurfaceOptions Default { get; } = new();
 }
@@ -167,6 +173,13 @@ internal abstract class RenderingSurface : IDisposable
     /// </summary>
     public abstract void Draw(DisplayList displayList);
 
+    /// <summary>
+    /// Rasterizes a display list over the pixels of the surface as <see cref="Draw"/>, but the drawings of the display list are
+    /// composited with each other and with the pixels of the surface with the precision of the surfaces of the pages. The surface keeps
+    /// this precision for the next drawings: only the pixels that are read are rounded to the components of the bitmap of a canvas.
+    /// </summary>
+    public virtual void DrawWithPagePrecision(DisplayList displayList) => Draw(displayList);
+
     /// <summary>Replaces all the pixels of the surface with a color (transparent black clears it).</summary>
     public abstract void Clear(DisplayColor color);
 
@@ -182,6 +195,12 @@ internal abstract class RenderingSurface : IDisposable
 
     /// <summary>Returns an immutable copy of the pixels of the surface, e.g. to draw a canvas into another canvas or into a page.</summary>
     public abstract RenderingImage CreateSnapshot();
+
+    /// <summary>
+    /// Returns an immutable copy of the pixels of the surface as <see cref="CreateSnapshot"/>, but rounded to the components of the
+    /// bitmap of the canvas when the surface has the precision of the page (see <see cref="DrawWithPagePrecision"/>).
+    /// </summary>
+    public virtual RenderingImage CreateRoundedSnapshot() => CreateSnapshot();
 
     /// <summary>Releases the pixels of the surface.</summary>
     public void Dispose()

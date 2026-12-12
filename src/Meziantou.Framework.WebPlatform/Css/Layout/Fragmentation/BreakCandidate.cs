@@ -208,6 +208,17 @@ internal readonly record struct BreakCandidate(double Position, double ContentEn
 }
 
 /// <summary>
+/// The place in a page where the monolithic content sliced by the previous pages ends, in boxes with
+/// <c>box-decoration-break: clone</c>: as in Gecko, where the page of the monolithic content is considered to grow over
+/// it, the boxes end their fragment after this content, and start another one in the rest of the page.
+/// </summary>
+/// <param name="Position">The position of the strip of the content after the monolithic content.</param>
+/// <param name="End">The offset in the page where the fragments end, after the block-end edges of the boxes.</param>
+/// <param name="ContentStart">The offset in the page of the content after the monolithic content, after the block-start edges of the boxes.</param>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct CloneRestart(double Position, double End, double ContentStart);
+
+/// <summary>
 /// The line boxes of a block container whose breaks may violate <c>orphans</c> or <c>widows</c>
 /// (https://drafts.csswg.org/css-break-3/#widows-orphans). As in Blink, the line boxes are counted in each fragment of the
 /// block container: a break needs <c>orphans</c> line boxes before it in the fragmentainer and <c>widows</c> after it; when

@@ -11,19 +11,19 @@ description: "The pass rate of the web-platform-tests of html, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 153,459 | 153,934 | 34 | 99.6% |
-| [Tentative](#tentative-tests) | 2,918 | 5,461 | 172 | 53% |
-| [Reftests](#reftests) | 1,421 | 1,504 | 69 | 94% |
+| [Stable](#stable-tests) | 153,457 | 153,934 | 34 | 99.6% |
+| [Tentative](#tentative-tests) | 2,919 | 5,461 | 172 | 53% |
+| [Reftests](#reftests) | 1,438 | 1,504 | 69 | 96% |
 | [Crash tests](#crash-tests) | 218 | 218 | 2 | 100% |
-| **All** | **158,016** | **161,117** | **277** | **98%** |
+| **All** | **158,032** | **161,117** | **277** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 17 (1 passed by two browsers or more)
-- **TEST BUG**: 146 (27 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 638 (104 passed by two browsers or more)
+- **BUG**: 2 (1 passed by two browsers or more)
+- **TEST BUG**: 148 (29 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 635 (104 passed by two browsers or more)
 - **REQUIRES**: 153 (36 passed by two browsers or more)
   - `media`: 9
   - `user-input`: 144
@@ -39,7 +39,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`cross-origin-embedder-policy`](cross-origin-embedder-policy.md) | 571 | 585 | 0 | 98% |
 | [`cross-origin-opener-policy`](cross-origin-opener-policy.md) | 652 | 652 | 0 | 100% |
 | [`dom`](dom.md) | 70,634 | 70,658 | 0 | 99.9% |
-| [`editing`](editing.md) | 864 | 876 | 0 | 99% |
+| [`editing`](editing.md) | 862 | 876 | 0 | 98% |
 | [`infrastructure`](infrastructure.md) | 1,520 | 1,523 | 0 | 99.8% |
 | [`interaction`](interaction.md) | 273 | 274 | 0 | 99.6% |
 | [`links`](links.md) | 6 | 6 | 0 | 100% |
@@ -51,7 +51,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-xhtml-syntax`](the-xhtml-syntax.md) | 25,607 | 25,607 | 0 | 100% |
 | [`user-activation`](user-activation.md) | 101 | 110 | 0 | 92% |
 | [`webappapis`](webappapis.md) | 3,651 | 3,654 | 1 | 99.9% |
-| **Total (17 directories)** | **153,459** | **153,934** | **34** | **99.6%** |
+| **Total (17 directories)** | **153,457** | **153,934** | **34** | **99.6%** |
 
 ## Tentative tests
 
@@ -59,7 +59,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|--:|--:|--:|--:|
 | [`anonymous-iframe`](anonymous-iframe.md#tentative-tests) | 56 | 57 | 0 | 98% |
 | [`browsers`](browsers.md#tentative-tests) | 39 | 65 | 0 | 60% |
-| [`canvas`](canvas.md#tentative-tests) | 621 | 792 | 0 | 78% |
+| [`canvas`](canvas.md#tentative-tests) | 622 | 792 | 0 | 79% |
 | [`capability-delegation`](capability-delegation.md#tentative-tests) | 9 | 17 | 0 | 53% |
 | [`cross-origin-embedder-policy`](cross-origin-embedder-policy.md#tentative-tests) | 0 | 12 | 0 | 0% |
 | [`cross-origin-opener-policy`](cross-origin-opener-policy.md#tentative-tests) | 5 | 6 | 0 | 83% |
@@ -72,14 +72,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`syntax`](syntax.md#tentative-tests) | 125 | 130 | 0 | 96% |
 | [`user-activation`](user-activation.md#tentative-tests) | 2 | 5 | 0 | 40% |
 | [`webappapis`](webappapis.md#tentative-tests) | 3 | 30 | 0 | 10% |
-| **Total (15 directories)** | **2,918** | **5,461** | **172** | **53%** |
+| **Total (15 directories)** | **2,919** | **5,461** | **172** | **53%** |
 
 ## Reftests
 
 | Directory | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [`browsers`](browsers.md#reftests) | 4 | 4 | 0 | 100% |
-| [`canvas`](canvas.md#reftests) | 567 | 591 | 0 | 96% |
+| [`canvas`](canvas.md#reftests) | 584 | 591 | 0 | 99% |
 | [`dom`](dom.md#reftests) | 127 | 127 | 0 | 100% |
 | [`editing`](editing.md#reftests) | 26 | 26 | 0 | 100% |
 | [`infrastructure`](infrastructure.md#reftests) | 1 | 1 | 0 | 100% |
@@ -89,7 +89,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`semantics`](semantics.md#reftests) | 336 | 372 | 69 | 90% |
 | [`syntax`](syntax.md#reftests) | 22 | 22 | 0 | 100% |
 | [`the-xhtml-syntax`](the-xhtml-syntax.md#reftests) | 2 | 2 | 0 | 100% |
-| **Total (11 directories)** | **1,421** | **1,504** | **69** | **94%** |
+| **Total (11 directories)** | **1,438** | **1,504** | **69** | **96%** |
 
 ## Crash tests
 

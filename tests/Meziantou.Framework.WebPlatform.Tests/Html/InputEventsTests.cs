@@ -114,6 +114,20 @@ public sealed class InputEventsTests : IDisposable
     }
 
     [Fact]
+    public void UserEdit_DeletionForwardBeforeATextNode_TheTargetRangeIsInTheTextNode()
+    {
+        var document = Load("<div id=host contenteditable><p>abc</p><p id=p>def</p></div>");
+        var host = (HtmlElement)document.GetElementById("host")!;
+        var events = RecordInputEvents(host);
+        host.Focus();
+        document.GetSelection()!.Collapse(document.GetElementById("p"), 0);
+
+        Editing.UserEdit(host, "deleteContentForward", data: null);
+        Assert.Equal("<p>abc</p><p id=\"p\">ef</p>", host.InnerHtml);
+        Assert.Equal("beforeinput deleteContentForward null [#text:0-#text:1]", events[0]);
+    }
+
+    [Fact]
     public void UserEdit_TargetRangesAreClearedAfterTheDispatch()
     {
         var document = Load("<div id=host contenteditable>hello</div>");

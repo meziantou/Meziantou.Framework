@@ -1158,7 +1158,15 @@ public partial class Animation : EventTarget, IRealmBoundPlatformObject
         if (_effect is KeyframeEffect { Target.NodeDocument.BrowsingContext: null })
             return false;
 
-        // (the animations played by the animation frame callbacks of the previous frame start at its time, see RecordFrameReadyTime)
+        // "An animation is ready at the first moment where [...] the user agent has completed any setup required to begin the
+        // playback of each animation's associated effect including rendering the first frame of any keyframe effects": the animation
+        // starts at the time of the frame that renders it first, and its ready promise is resolved by the next rendering update
+        if (_pendingTask == PendingTask.Play && _frameReadyTime is null && _timeline.IsMonotonicallyIncreasing)
+        {
+            RecordFrameReadyTime();
+            return false;
+        }
+
         if (_frameReadyTime is { } frameReadyTime && _pendingTask == PendingTask.Play && ReferenceEquals(frameReadyTime.Timeline, _timeline))
         {
             readyTime = frameReadyTime.Time;

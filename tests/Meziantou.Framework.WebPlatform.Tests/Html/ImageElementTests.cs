@@ -355,10 +355,10 @@ public sealed class ImageElementTests : IDisposable
     [Fact]
     public void DataUrl_TheNaturalSizeIsKnownAtOnce_AndTheLoadEventIsFiredByATask()
     {
-        const string Png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==";
+        const string Url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==";
         var document = Load("<div id=d></div>");
         var events = new List<string>();
-        document.GetElementById("d")!.InnerHtml = $"<img id=a src='{Png}' style='padding: 1px'><img id=lazy loading=lazy src='{Png}#lazy'><img id=broken src='data:image/png,x'>";
+        document.GetElementById("d")!.InnerHtml = $"<img id=a src='{Url}' style='padding: 1px'><img id=lazy loading=lazy src='{Url}#lazy'><img id=broken src='data:image/png,x'>";
         var image = (HtmlImageElement)document.GetElementById("a")!;
         image.AddEventListener("load", _ => events.Add("load"));
         Assert.Equal(1u, image.NaturalWidth);
@@ -369,7 +369,7 @@ public sealed class ImageElementTests : IDisposable
 
         _contexts.EventLoop.RunUntilIdle();
         Assert.Equal(["load"], events);
-        Assert.Equal(Png, image.CurrentSrc);
+        Assert.Equal(Url, image.CurrentSrc);
     }
 
     [Fact]

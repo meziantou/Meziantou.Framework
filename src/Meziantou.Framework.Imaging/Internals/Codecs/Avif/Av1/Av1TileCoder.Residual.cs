@@ -810,18 +810,18 @@ internal ref partial struct Av1TileCoder
                 return 0;
 
             var mag = Math.Min((int)neighbors[1], 3) + Math.Min((int)neighbors[stride], 3) + Math.Min((int)neighbors[stride + 1], 3) + Math.Min((int)neighbors[2], 3) + Math.Min((int)neighbors[2 * stride], 3);
-            return Math.Min((mag + 1) >> 1, 4) + Av1Tables.CoeffBaseCtxOffset[(((txSz * 5) + Math.Min(row, 4)) * 5) + Math.Min(col, 4)];
+            return GetBaseSumContext(mag) + GetCoeffBaseContextOffset(txSz, txClass, row, col);
         }
 
         if (txClass is Av1Constants.TxClassHoriz)
         {
             var mag = Math.Min((int)neighbors[1], 3) + Math.Min((int)neighbors[stride], 3) + Math.Min((int)neighbors[2], 3) + Math.Min((int)neighbors[3], 3) + Math.Min((int)neighbors[4], 3);
-            return Math.Min((mag + 1) >> 1, 4) + Av1Tables.CoeffBasePosCtxOffset[Math.Min(col, 2)];
+            return GetBaseSumContext(mag) + GetCoeffBaseContextOffset(txSz, txClass, row, col);
         }
         else
         {
             var mag = Math.Min((int)neighbors[1], 3) + Math.Min((int)neighbors[stride], 3) + Math.Min((int)neighbors[2 * stride], 3) + Math.Min((int)neighbors[3 * stride], 3) + Math.Min((int)neighbors[4 * stride], 3);
-            return Math.Min((mag + 1) >> 1, 4) + Av1Tables.CoeffBasePosCtxOffset[Math.Min(row, 2)];
+            return GetBaseSumContext(mag) + GetCoeffBaseContextOffset(txSz, txClass, row, col);
         }
     }
 
@@ -836,15 +836,39 @@ internal ref partial struct Av1TileCoder
             _ => neighbors[2 * stride],
         };
 
-        mag = Math.Min((mag + 1) >> 1, 6);
+        return GetRangeSumContext(mag) + GetCoeffBrContextOffset(txClass, row, col);
+    }
+
+    // The part of the context of coeff_base that follows from the sum of the neighbors, each one at most 3
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int GetBaseSumContext(int sum) => Math.Min((sum + 1) >> 1, 4);
+
+    // The part of the context of coeff_base that follows from the position (the one of the DC coefficient of a
+    // two-dimensional transform is not used: its context is 0)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int GetCoeffBaseContextOffset(int txSz, int txClass, int row, int col) => txClass switch
+    {
+        TxClass2D => Av1Tables.CoeffBaseCtxOffset[(((txSz * 5) + Math.Min(row, 4)) * 5) + Math.Min(col, 4)],
+        Av1Constants.TxClassHoriz => Av1Tables.CoeffBasePosCtxOffset[Math.Min(col, 2)],
+        _ => Av1Tables.CoeffBasePosCtxOffset[Math.Min(row, 2)],
+    };
+
+    // The part of the context of coeff_br that follows from the sum of the neighbors
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int GetRangeSumContext(int sum) => Math.Min((sum + 1) >> 1, 6);
+
+    // The part of the context of coeff_br that follows from the position
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int GetCoeffBrContextOffset(int txClass, int row, int col)
+    {
         if ((row | col) is 0)
-            return mag;
+            return 0;
 
         return txClass switch
         {
-            TxClass2D => row < 2 && col < 2 ? mag + 7 : mag + 14,
-            Av1Constants.TxClassHoriz => col is 0 ? mag + 7 : mag + 14,
-            _ => row is 0 ? mag + 7 : mag + 14,
+            TxClass2D => row < 2 && col < 2 ? 7 : 14,
+            Av1Constants.TxClassHoriz => col is 0 ? 7 : 14,
+            _ => row is 0 ? 7 : 14,
         };
     }
 

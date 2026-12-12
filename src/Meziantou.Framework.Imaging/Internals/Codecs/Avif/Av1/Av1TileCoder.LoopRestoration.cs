@@ -143,19 +143,44 @@ internal ref partial struct Av1TileCoder
         }
     }
 
-    // Section 5.11.58 "Read loop restoration unit syntax", written: the encoder only selects the Wiener filter
+    // Section 5.11.58 "Read loop restoration unit syntax", written: the inverse of ReadLrUnit
     private void WriteLrUnit(int plane, ReadOnlySpan<sbyte> unit)
     {
         int restorationType = unit[0];
-        Debug.Assert(restorationType is Av1Constants.RestoreNone or Av1Constants.RestoreWiener);
         if (_header.FrameRestorationType[plane] is Av1Constants.RestoreWiener)
         {
+            Debug.Assert(restorationType is Av1Constants.RestoreNone or Av1Constants.RestoreWiener);
             WriteSymbol(Av1CdfLayout.UseWiener, Av1CdfLayout.UseWienerSize, restorationType is Av1Constants.RestoreWiener ? 1 : 0);
+        }
+        else if (_header.FrameRestorationType[plane] is Av1Constants.RestoreSgrproj)
+        {
+            Debug.Assert(restorationType is Av1Constants.RestoreNone or Av1Constants.RestoreSgrproj);
+            WriteSymbol(Av1CdfLayout.UseSgrproj, Av1CdfLayout.UseSgrprojSize, restorationType is Av1Constants.RestoreSgrproj ? 1 : 0);
         }
         else
         {
             Debug.Assert(_header.FrameRestorationType[plane] is Av1Constants.RestoreSwitchable);
             WriteSymbol(Av1CdfLayout.RestorationType, Av1CdfLayout.RestorationTypeSize, restorationType);
+        }
+
+        if (restorationType is Av1Constants.RestoreSgrproj)
+        {
+            int set = unit[7];
+            WriteLiteral(set, Av1Constants.SgrprojParamsBits);
+            for (var i = 0; i < 2; i++)
+            {
+                int v = unit[8 + i];
+                if (Av1Tables.SgrParams[(set * 4) + (i * 2)] is not 0)
+                {
+                    int min = Av1Tables.SgrprojXqdMin[i];
+                    int max = Av1Tables.SgrprojXqdMax[i];
+                    EncodeUnsignedSubexpWithRefBool(max + 1 - min, Av1Constants.SgrprojPrjSubexpK, _refSgrXqd[plane][i] - min, v - min);
+                }
+
+                _refSgrXqd[plane][i] = v;
+            }
+
+            return;
         }
 
         if (restorationType is not Av1Constants.RestoreWiener)

@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 5,525 | 5,642 | 0 | 98% |
 | [Tentative](#tentative-tests) | 622 | 792 | 0 | 79% |
-| [Reftests](#reftests) | 579 | 591 | 0 | 98% |
+| [Reftests](#reftests) | 580 | 591 | 0 | 98% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **6,745** | **7,044** | **0** | **96%** |
+| **All** | **6,746** | **7,044** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 5 (0 passed by two browsers or more)
+- **BUG**: 4 (0 passed by two browsers or more)
 - **TEST BUG**: 15 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 95 (4 passed by two browsers or more)
 - **REQUIRES**: 7 (1 passed by two browsers or more)
@@ -3703,7 +3703,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/draw-element-image/nested-drawable-filter.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/nested-drawable-filter.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/nested-drawable.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/nested-drawable.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/non-opaque-element.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/non-opaque-element.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`element/manual/draw-element-image/opacity-animation.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/opacity-animation.tentative.html) | Fail | 0 / 1 | C | BUG | HTML-in-canvas: the snapshot is recorded with the opacity 0 of the first keyframe: the `ready` promise of the CSS animations resolves in the "update animations and send events" step of the rendering update that starts them (current time 0), and the `requestPaint()` of `waitForCanvasPaint()`, called from it, fires the paint event at the paint step of the same rendering update, where the test expects a later frame (opacity 0.5 after the 1 ms of the 0.001% keyframe) |
+| [`element/manual/draw-element-image/opacity-animation.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/opacity-animation.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/opacity-zero-ancestor.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/opacity-zero-ancestor.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/percent-sizing.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/percent-sizing.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/privacy/selection-alone-with-decorations-painted.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/privacy/selection-alone-with-decorations-painted.tentative.html) | Pass | 1 / 1 | C |  |  |

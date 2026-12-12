@@ -1049,15 +1049,25 @@ public sealed partial class DomEventLoop
 
         // https://drafts.csswg.org/css-view-transitions-1/#perform-pending-transition-operations: the old state of a pending view
         // transition is captured, and the frame of an animating one is handled
+        Document[] transitionDocuments = [];
         if (_documentsWithViewTransitions.Count > 0)
         {
-            var transitionDocuments = TakeRenderableDocuments(_documentsWithViewTransitions, renderingUpdate);
+            transitionDocuments = TakeRenderableDocuments(_documentsWithViewTransitions, renderingUpdate);
             foreach (var document in transitionDocuments)
             {
                 if (document.IsFullyActive)
                 {
                     document.PerformPendingTransitionOperations();
                 }
+            }
+        }
+
+        // This frame is the first one that renders the animations created by the update of the styles and by the view transitions
+        foreach (var document in animatedDocuments.Concat(styleDocuments).Concat(cssDocuments).Concat(transitionDocuments).Distinct())
+        {
+            if (document is { IsFullyActive: true, AnimationsOrNull: { } renderedAnimations })
+            {
+                renderedAnimations.RecordFrameReadyTimes();
             }
         }
 

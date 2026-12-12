@@ -1872,6 +1872,24 @@ public sealed class CanvasTests : IDisposable
         }
     }
 
+    [Fact]
+    public void DrawElementImage_HalfOpacityOnATransparentCanvasHasTheColorOfThePage()
+    {
+        var page = _pages.Load("""
+            <style>body { margin: 0 } canvas, body > div { position: absolute; top: 0 } div { width: 50px; height: 50px; background: green; opacity: 0.5 }</style>
+            <canvas id=c width=50 height=50 content=drawable style="left: 0"><div drawable id=d></div></canvas>
+            <div style="left: 50px"></div>
+            """, scriptingEnabled: true);
+        var context = (CanvasRenderingContext2D)((HtmlCanvasElement)page.Document!.GetElementById("c")!).GetContext("2d")!;
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+        page.EventLoop.RunUntilIdle();
+        context.DrawElementImage(page.Document.GetElementById("d")!, 0, 0);
+
+        using var screenshot = page.TakeScreenshot();
+        Assert.Equal(new Rgba32(128, 192, 128, 255), screenshot.GetPixel(75, 25));
+        Assert.Equal(new Rgba32(128, 192, 128, 255), screenshot.GetPixel(25, 25));
+    }
+
 #pragma warning disable WEBPLATEXP0017 // The canvas layers are a proposal
     [Theory]
     [InlineData(false)]

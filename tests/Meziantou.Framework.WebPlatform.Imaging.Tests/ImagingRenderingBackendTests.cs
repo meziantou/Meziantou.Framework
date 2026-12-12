@@ -646,6 +646,28 @@ public sealed class ImagingRenderingBackendTests
     }
 
     [Fact]
+    public void PixelConversions_RoundAlphaTiesDown_ChangesOnlyTheTies()
+    {
+        // Every 16-bit alpha, converted by the vectorized loop and by the scalar tail
+        var pixels = new Rgba64[65536 + 1];
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = new Rgba64(1, 32768, 65535, (ushort)i);
+        }
+
+        PixelConversions.RoundAlphaTiesDown(pixels);
+        var bytes = new byte[pixels.Length * 4];
+        PixelConversions.ToBytes(pixels, bytes);
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            Assert.Equal((1, 32768, 65535), (pixels[i].R, pixels[i].G, pixels[i].B));
+            var alpha = (ushort)i;
+            var isTie = alpha % 257 is >= 128 and <= 130;
+            Assert.Equal(isTie ? alpha / 257 : PixelConversions.ToByte(alpha), bytes[(i * 4) + 3]);
+        }
+    }
+
+    [Fact]
     public void PixelConversions_FromBytes_IsTheInverseOfToBytes()
     {
         // The lengths around the width of the vectors, from unaligned starts; the pixels after the bytes are not written

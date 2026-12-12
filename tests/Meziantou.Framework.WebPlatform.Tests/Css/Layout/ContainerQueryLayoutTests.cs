@@ -228,11 +228,12 @@ public sealed class ContainerQueryLayoutTests : IDisposable
         var document = ParseAnimationNextToFloat("animation-name: narrow");
         var target = document.GetElementById("target")!;
         RunFrame(TimeSpan.FromMilliseconds(1000d / 60));
+        RunFrame(TimeSpan.FromMilliseconds(1000d / 60));
         var events = RecordAnimationEvents(target);
         ((HtmlElement)document.Body!.FirstElementChild!).Style.SetProperty("width", "300px");
         Assert.Equal("0px", Get(document, "target", "width"));
 
-        RunFrame(TimeSpan.FromMilliseconds(1000d / 60)); // The animation starts
+        RunFrame(TimeSpan.FromMilliseconds(1000d / 60)); // The animation is rendered first: it starts at the time of this frame
         var animation = Assert.IsType<CssAnimation>(Assert.Single(target.GetAnimations()));
         Assert.Equal("narrow", animation.AnimationName);
         for (var i = 0; i < 4; i++)
@@ -241,7 +242,7 @@ public sealed class ContainerQueryLayoutTests : IDisposable
         }
 
         Assert.Same(animation, Assert.Single(target.GetAnimations()));
-        Assert.Equal(1000d, animation.CurrentTime!.Value.Value);
+        Assert.Equal(1000d, (double)animation.CurrentTime!.Value.Value, 6);
         Assert.Equal("100px", Get(document, "target", "width"));
         Assert.Equal(["animationcancel:wide", "animationstart:narrow"], events);
     }
@@ -252,6 +253,7 @@ public sealed class ContainerQueryLayoutTests : IDisposable
         var document = ParseAnimationNextToFloat("animation-duration: 20s; animation-play-state: paused");
         var target = document.GetElementById("target")!;
         var animation = Assert.IsType<CssAnimation>(Assert.Single(target.GetAnimations()));
+        RunFrame(TimeSpan.FromMilliseconds(1000));
         RunFrame(TimeSpan.FromMilliseconds(1000));
         var events = RecordAnimationEvents(target);
         ((HtmlElement)document.Body!.FirstElementChild!).Style.SetProperty("width", "300px");
@@ -277,11 +279,13 @@ public sealed class ContainerQueryLayoutTests : IDisposable
         floatElement.Style.SetProperty("width", "300px");
         Assert.Equal("0px", Get(document, "target", "width"));
         RunFrame(TimeSpan.FromMilliseconds(1000d / 60));
+        RunFrame(TimeSpan.FromMilliseconds(1000d / 60));
         var events = RecordAnimationEvents(target);
 
         // The container is wide again: the animation of the narrow style is canceled
         floatElement.Style.SetProperty("width", "100px");
         Assert.Equal("wide", Assert.IsType<CssAnimation>(Assert.Single(target.GetAnimations())).AnimationName);
+        RunFrame(TimeSpan.FromMilliseconds(1000d / 60));
         RunFrame(TimeSpan.FromMilliseconds(1000d / 60));
         Assert.Equal(["animationcancel:narrow", "animationstart:wide"], events);
     }

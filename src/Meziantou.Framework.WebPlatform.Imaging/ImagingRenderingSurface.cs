@@ -113,6 +113,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
             for (var y = 0; y < Height; y++)
             {
                 wideImage.Frames[0].ProcessPixelRows((row, y), static (accessor, state) => accessor.GetRowSpan(state.y).CopyTo(state.row));
+                PixelConversions.RoundAlphaTiesDown(row.AsSpan(0, width));
                 _image.Frames[0].ProcessPixelRows((row, y), static (accessor, state) => PixelConversions.ToBytes(state.row.AsSpan(0, accessor.Width), unsafe(MemoryMarshal.AsBytes(accessor.GetRowSpan(state.y)))));
             }
         }

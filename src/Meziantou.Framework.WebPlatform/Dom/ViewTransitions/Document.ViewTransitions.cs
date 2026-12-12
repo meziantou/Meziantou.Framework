@@ -573,7 +573,8 @@ public partial class Document
                 if (effect.Animation is not { } animation || animation.Timeline is not DocumentTimeline)
                     continue;
 
-                if (animation.PlayStateValue is AnimationPlayState.Running or AnimationPlayState.Paused || animations.HasPendingEvents(animation))
+                // (a reversed animation whose play is pending is finished already: it is rendered, and is ready at the next frame)
+                if (animation.PlayStateValue is AnimationPlayState.Running or AnimationPlayState.Paused || animation.HasPendingTask || animations.HasPendingEvents(animation))
                     return true;
             }
         }

@@ -2494,7 +2494,7 @@
     "total": 12
   },
   "html/canvas/element/manual/draw-element-image/opacity-animation.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/opacity-zero-ancestor.tentative.html": {
     "reftest": "PASS"

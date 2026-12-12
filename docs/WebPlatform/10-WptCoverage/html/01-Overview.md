@@ -13,15 +13,15 @@ description: "The pass rate of the web-platform-tests of html, per section."
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 153,457 | 153,934 | 34 | 99.6% |
 | [Tentative](#tentative-tests) | 2,919 | 5,461 | 172 | 53% |
-| [Reftests](#reftests) | 1,433 | 1,504 | 69 | 95% |
+| [Reftests](#reftests) | 1,434 | 1,504 | 69 | 95% |
 | [Crash tests](#crash-tests) | 218 | 218 | 2 | 100% |
-| **All** | **158,027** | **161,117** | **277** | **98%** |
+| **All** | **158,028** | **161,117** | **277** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 7 (1 passed by two browsers or more)
+- **BUG**: 6 (1 passed by two browsers or more)
 - **TEST BUG**: 148 (29 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 635 (104 passed by two browsers or more)
 - **REQUIRES**: 153 (36 passed by two browsers or more)
@@ -79,7 +79,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Directory | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [`browsers`](browsers.md#reftests) | 4 | 4 | 0 | 100% |
-| [`canvas`](canvas.md#reftests) | 579 | 591 | 0 | 98% |
+| [`canvas`](canvas.md#reftests) | 580 | 591 | 0 | 98% |
 | [`dom`](dom.md#reftests) | 127 | 127 | 0 | 100% |
 | [`editing`](editing.md#reftests) | 26 | 26 | 0 | 100% |
 | [`infrastructure`](infrastructure.md#reftests) | 1 | 1 | 0 | 100% |
@@ -89,7 +89,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`semantics`](semantics.md#reftests) | 336 | 372 | 69 | 90% |
 | [`syntax`](syntax.md#reftests) | 22 | 22 | 0 | 100% |
 | [`the-xhtml-syntax`](the-xhtml-syntax.md#reftests) | 2 | 2 | 0 | 100% |
-| **Total (11 directories)** | **1,433** | **1,504** | **69** | **95%** |
+| **Total (11 directories)** | **1,434** | **1,504** | **69** | **95%** |
 
 ## Crash tests
 

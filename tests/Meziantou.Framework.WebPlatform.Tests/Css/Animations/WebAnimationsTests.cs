@@ -39,7 +39,7 @@ public sealed class WebAnimationsTests : IDisposable
     ];
 
     [Fact]
-    public void Animate_IsPendingUntilTheNextFrame()
+    public void Animate_IsPendingUntilItsFirstFrameIsRendered()
     {
         var document = Load("<div id=target></div>");
         var animation = document.GetElementById("target")!.Animate(OpacityKeyframes(), 1000);
@@ -49,10 +49,19 @@ public sealed class WebAnimationsTests : IDisposable
         Assert.Equal(0d, animation.CurrentTime!.Value.Value);
         Assert.False(animation.Ready.IsCompleted);
 
+        // The first frame renders the animation at the time 0
+        Advance(20);
+        var firstFrame = (double)document.Timeline.CurrentTime!.Value.Value;
+        Assert.True(animation.Pending);
+        Assert.Equal(0d, animation.CurrentTime!.Value.Value);
+        Assert.False(animation.Ready.IsCompleted);
+
+        // The animation is ready at the next frame, and started at the time of the first one
         Advance(20);
         Assert.False(animation.Pending);
         Assert.True(animation.Ready.IsCompletedSuccessfully);
-        Assert.NotNull(animation.StartTime);
+        Assert.Equal(firstFrame, (double)animation.StartTime!.Value.Value);
+        Assert.Equal((double)document.Timeline.CurrentTime!.Value.Value - firstFrame, (double)animation.CurrentTime!.Value.Value);
         Assert.Same(document.Timeline, animation.Timeline);
     }
 

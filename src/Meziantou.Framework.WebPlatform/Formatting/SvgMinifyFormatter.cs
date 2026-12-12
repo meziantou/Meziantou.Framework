@@ -231,11 +231,13 @@ public sealed partial class SvgMinifyFormatter : XmlFormatter
     /// The boxes of the paths are compared, with the width of their stroke: the paths whose boxes overlap are kept, as the fill of
     /// the merged path could be different where they overlap. A path is also kept when it has children, an identifier or an
     /// attribute other than <c>class</c>, <c>style</c>, <c>transform</c> and the presentation attributes, when its paint is a
-    /// gradient or a pattern, and when it has a filter, a mask, a clipping path or markers. The paths are all kept when a style
+    /// gradient or a pattern, when it has a filter, a mask, a clipping path or markers, and when a <c>use</c> element of the
+    /// document also draws it, as it can give it another paint or a wider stroke. The paths are all kept when a style
     /// sheet sets one of these properties or animates the elements, or matches the elements by their siblings or by the pointer
     /// (<c>:hover</c>), when a style sheet sets the stroke and has conditional rules (<c>@media</c>), and when the document has
     /// an external style sheet. The content of a <c>template</c> element, and the elements that are not in a document, have no
-    /// computed values: their paths are kept. The scripts are not taken into account.
+    /// computed values: their paths are kept. The scripts, and the <c>use</c> elements of the other documents, are not taken
+    /// into account.
     /// </remarks>
     public bool MergePaths { get; init; }
 

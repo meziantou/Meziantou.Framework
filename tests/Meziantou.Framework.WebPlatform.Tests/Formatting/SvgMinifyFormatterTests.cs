@@ -507,6 +507,14 @@ public sealed class SvgMinifyFormatterTests
     [InlineData("<style>.a{filter:blur(1px)}</style><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/>", null)]
     [InlineData("<style>.a:hover{fill:red}</style><path class=\"a\" d=\"M0 0H10V10z\"/><path class=\"a\" d=\"M20 0H30V10z\"/>", null)]
     [InlineData("<style>path+path{fill:red}</style><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/>", null)]
+    // A use element draws the paths with the properties that it has: a gradient, a wider stroke
+    [InlineData("<linearGradient id=\"a\"/><g id=\"b\"><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/></g><use href=\"#b\" fill=\"url(#a)\"/>", null)]
+    [InlineData("<defs><g id=\"b\"><g fill=\"red\"><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/></g></g></defs><g stroke=\"red\" stroke-width=\"30\"><use href=\"#b\"/></g>", null)]
+    [InlineData("<symbol id=\"a\"><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/></symbol><g id=\"b\"><use href=\"#a\"/></g><use href=\"#b\" stroke=\"red\"/>", null)]
+    [InlineData("<g id=\"a\"><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/></g><g id=\"b\"/><use href=\"#b\"><set attributeName=\"href\" to=\"#a\"/></use>", null)]
+    [InlineData("<g id=\"a\"><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/></g><filter id=\"b\"><feImage href=\"#a\" stroke=\"red\"/></filter>", null)]
+    [InlineData("<g id=\"a\"><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/></g><g id=\"b\"><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/></g><a href=\"#b\"><use href=\"#a\"/><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/></a>", "<g id=\"a\"><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/></g><g id=\"b\"><path d=\"M0 0H10V10zM20 0H30V10z\"/></g><a href=\"#b\"><use href=\"#a\"/><path d=\"M0 0H10V10zM20 0H30V10z\"/></a>")]
+    [InlineData("<metadata><use href=\"#a\"/></metadata><g id=\"a\"><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/></g>", "<g id=\"a\"><path d=\"M0 0H10V10zM20 0H30V10z\"/></g>")]
     // The stroke is not known when it depends on a condition, unlike a color
     [InlineData("<style>@media (width>9in){path{stroke:red;stroke-width:99}}</style><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/>", null)]
     [InlineData("<linearGradient id=\"a\"/><style>@media (width>9in){path{fill:url(#a)}}</style><path d=\"M0 0H10V10z\"/><path d=\"M20 0H30V10z\"/>", null)]

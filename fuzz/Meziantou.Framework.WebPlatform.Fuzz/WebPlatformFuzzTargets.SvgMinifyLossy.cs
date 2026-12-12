@@ -57,7 +57,7 @@ public static partial class WebPlatformFuzzTargets
     [
         .. SvgMinifyHtmlTokens, "id=\"first\"", "id=\"b\"", "href=\"#first\"", "fill=\"url(#first)\"", "style=\"clip-path:url('#first')\"", "aria-labelledby=\"a first\"",
         "begin=\"first.end+1s\"", "#first{fill:red}", "clipPathUnits=\"objectBoundingBox\"", "gradientUnits=\"userSpaceOnUse\"", "stroke-linejoin=\"round\"", "<polyline points=\"",
-        "<clipPath ", "<rect width=\"4\" height=\"4\"/>", "<path d=\"M0 0H4V4z\"/>", "onclick=\"a\"", "<script>", "</script>", "1.23456", "0.005", "-.125",
+        "<clipPath ", "<rect width=\"4\" height=\"4\"/>", "<path d=\"M0 0H4V4z\"/>", "<use href=\"#first\" fill=\"url(#b)\"/>", "onclick=\"a\"", "<script>", "</script>", "1.23456", "0.005", "-.125",
     ];
 
     /// <summary>Minifies an SVG document with the options that are not set by default, and checks the minified markup.</summary>
@@ -73,7 +73,9 @@ public static partial class WebPlatformFuzzTargets
 
         var paths = document.ToXml(SvgPathMinifier);
         FuzzAssert.Equal(paths, Parse(paths).ToXml(SvgPathMinifier), $"The markup of {FuzzAssert.Format(input)} with merged paths is minified again");
-        AssertSameShapes(Parse(document.ToXml(SvgMinifier)), Parse(paths), input, paths);
+        var reference = Parse(document.ToXml(SvgMinifier));
+        AssertSameShapes(reference, Parse(paths), input, paths);
+        AssertSameReusedShapes(reference, Parse(paths), input, paths);
 
         var rounded = document.ToXml(SvgRoundedPathMinifier);
         AssertRenderedRectangles(Parse(document.ToXml(SvgStructureMinifier)), Parse(rounded), input, rounded);
@@ -99,7 +101,9 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.Equal(minified, HtmlDocumentParser.ParseDocument(minified).ToHtml(HtmlSvgLossyMinifier), $"The minified markup of {FuzzAssert.Format(input)} is minified again");
 
         var paths = document.ToHtml(HtmlSvgPathMinifier);
-        AssertSameShapes(HtmlDocumentParser.ParseDocument(document.ToHtml(HtmlSvgMinifier)), HtmlDocumentParser.ParseDocument(paths), input, paths);
+        var reference = HtmlDocumentParser.ParseDocument(document.ToHtml(HtmlSvgMinifier));
+        AssertSameShapes(reference, HtmlDocumentParser.ParseDocument(paths), input, paths);
+        AssertSameReusedShapes(reference, HtmlDocumentParser.ParseDocument(paths), input, paths);
 
         MarkElements(document);
         var identifiers = document.ToHtml(HtmlSvgIdentifierMinifier);
@@ -162,6 +166,35 @@ public static partial class WebPlatformFuzzTargets
 
             static List<SvgPathCommand> Parse(List<double> points, bool closed)
                 => SvgPathData.Parse("M" + string.Join(' ', points.Select(point => point.ToString("R", CultureInfo.InvariantCulture))) + (closed ? "Z" : ""), out _);
+        }
+    }
+
+    /// <summary>Checks that each <c>use</c> element draws as many shapes: it can give them a paint that depends on the box of each one, so they are not merged.</summary>
+    private static void AssertSameReusedShapes(Document expected, Document actual, string input, string minified)
+    {
+        var expectedCounts = CountReusedShapes(expected);
+        var actualCounts = CountReusedShapes(actual);
+        FuzzAssert.True(expectedCounts.SequenceEqual(actualCounts), $"The shapes of {FuzzAssert.Format(input)} that a use element draws are merged: {FuzzAssert.Format(minified)}");
+
+        static List<int> CountReusedShapes(Document document)
+        {
+            var counts = new Dictionary<Element, int>(ReferenceEqualityComparer.Instance);
+            var result = new List<int>();
+            foreach (var use in document.GetElementsByTagNameNS(Namespaces.Svg, "use"))
+            {
+                if ((use.GetAttribute("href") ?? use.GetAttribute("xlink:href"))?.Trim(' ', '\t', '\n', '\f', '\r') is not ['#', _, ..] href || document.GetElementById(href[1..]) is not { } target)
+                    continue;
+
+                if (!counts.TryGetValue(target, out var count))
+                {
+                    count = target.GetElementsByTagNameNS(Namespaces.Svg, "*").Count(element => element.LocalName is "path" or "rect" or "line" or "polyline" or "polygon");
+                    counts.Add(target, count);
+                }
+
+                result.Add(count);
+            }
+
+            return result;
         }
     }
 
@@ -383,6 +416,7 @@ public static partial class WebPlatformFuzzTargets
             "<style>#first{fill:red}</style><g id=\"first\"/><g id=\"second\"/><use href=\"#first\"/><use href=\"#second\"/><use href=\"#a%20b\"/><g id=\"a b\"/>",
             "<g fill=\"red\"><path id=\"second\" d=\"M0 0H1\" fill=\"red\"/></g><rect width=\"10\" height=\"10\"><animate attributeName=\"width\" to=\"20\"/></rect>",
             "<marker id=\"m\"/><g marker-mid=\"url(#m)\"><rect width=\"10\" height=\"10\"/><polyline points=\"0 0 5 0 10 0\"/></g>",
+            "<linearGradient id=\"b\"/><defs><g id=\"first\"><path d=\"M0 0H4V4z\"/><path d=\"M9 0h4v4z\"/></g></defs><use href=\"#first\" fill=\"url(#b)\"/><path d=\"M0 0H4V4z\"/><path d=\"M9 0h4v4z\"/>",
             "<metadata><linearGradient id=\"first\"/><metadata id=\"b\"/></metadata><metadata id=\"a\"/><rect id=\"a\" width=\"2\" height=\"3\" fill=\"url(#first)\"/><use href=\"#a\"/>",
             "<metadata><title><g id=\"first\">t</g></title><path id=\"b\" d=\"M0 0H4\"/></metadata><g aria-labelledby=\"first\"><rect width=\"2\" height=\"3\"/></g>",
             "<rect x=\".5\" y=\"7\" width=\".5\" height=\"10\"/><rect x=\"1.4\" y=\"7\" width=\".1\" height=\"10\"/><rect x=\"1.4\" y=\"1.4\" width=\"1.4\" height=\".05\"/>",

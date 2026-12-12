@@ -171,7 +171,7 @@ public sealed partial class SvgMinifyFormatter
         /// <summary>
         /// Merges the consecutive paths that have the same attributes, and whose boxes (with their stroke) do not overlap: each
         /// path is drawn as it was, as its fill does not depend on the other ones. The paths are kept when something in the
-        /// document depends on their number, their bounding box or their ends.
+        /// document depends on their number, their bounding box or their ends, and when a <c>use</c> element draws them too.
         /// </summary>
         private void MergePaths()
         {
@@ -186,10 +186,11 @@ public sealed partial class SvgMinifyFormatter
             if (facts.HasConditionalRules && (facts.HasStyleSheetFragments || facts.DeclaredProperties.Overlaps(StrokeProperties)))
                 return;
 
+            var reusedElements = GetReusedElements();
             foreach (var container in _analysis.Elements)
             {
                 // The computed values are only known for the elements of the document
-                if (!container.IsSvgNamespace || !PathContainers.Contains(container.LocalName) || _analysis.RemovedElements.Contains(container) || !container.IsConnected)
+                if (!container.IsSvgNamespace || !PathContainers.Contains(container.LocalName) || _analysis.RemovedElements.Contains(container) || !container.IsConnected || reusedElements.Contains(container))
                     continue;
 
                 PathGroup? group = null;
@@ -224,6 +225,51 @@ public sealed partial class SvgMinifyFormatter
                     _analysis.RemovedElements.Add(path.Element);
                 }
             }
+        }
+
+        /// <summary>
+        /// Returns the elements that are drawn somewhere else in the document, by a <c>use</c> or a <c>feImage</c> element. There,
+        /// they inherit the properties of this element: their fill can be a gradient, and their stroke can be wider.
+        /// </summary>
+        private HashSet<Element> GetReusedElements()
+        {
+            var identifiers = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var element in _analysis.Elements)
+            {
+                if (!element.IsSvgNamespace || _analysis.RemovedElements.Contains(element))
+                    continue;
+
+                // The reference can also be the value of an animation (<set attributeName="href" to="#a"/>)
+                var isAnimation = AnimationElements.Contains(element.LocalName);
+                if (!isAnimation && element.LocalName is not ("use" or "feImage"))
+                    continue;
+
+                for (var i = 0; i < element.AttributeCount; i++)
+                {
+                    if (isAnimation ? element.GetAttributeLocalName(i) is "values" or "to" or "from" or "by" : element.GetAttributeLocalName(i) == "href")
+                    {
+                        ReplaceIdentifierReferences(element, i, element.GetAttributeValue(i), (id, _) =>
+                        {
+                            identifiers.Add(id);
+                            return null;
+                        });
+                    }
+                }
+            }
+
+            var result = new HashSet<Element>(ReferenceEqualityComparer.Instance);
+            if (identifiers.Count == 0)
+                return result;
+
+            foreach (var element in _analysis.Elements)
+            {
+                if (element.GetAttributeValue("id") is { } id && identifiers.Contains(id) && !result.Contains(element))
+                {
+                    result.UnionWith(EnumerateElements(element));
+                }
+            }
+
+            return result;
         }
 
         private bool IsWritten(Node node) => node switch

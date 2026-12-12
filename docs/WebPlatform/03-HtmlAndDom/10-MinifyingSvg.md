@@ -178,7 +178,7 @@ These options are off by default, as they change more than the text of the docum
 | [Precision](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.Precision) | Rounds the coordinates and the sizes to a number of digits after the decimal point | The size of the `viewBox` |
 | [TransformPrecision](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.TransformPrecision) | Rounds the arguments of the transforms | Use more digits than for the coordinates |
 | [ConvertShapesToPaths](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.ConvertShapesToPaths) | Writes the `rect` without rounded corners, `line`, `polyline` and `polygon` elements as `path` elements when they are shorter | The scripts, and the style sheets of the page that uses the document, that look for these elements |
-| [MergePaths](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.MergePaths) | Merges the consecutive paths that have the same attributes and do not overlap | The scripts, and the style sheets of the page that uses the document, that look for the paths |
+| [MergePaths](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.MergePaths) | Merges the consecutive paths that have the same attributes and do not overlap | The scripts, and the style sheets of the page that uses the document, that look for the paths; the other files that draw its elements with `use` |
 | [ShortenIdentifiers](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.ShortenIdentifiers) | Renames the identifiers `a`, `b`... and removes the ones that nothing references | The other files that reference the identifiers |
 | [RemoveTitles](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.RemoveTitles) | Removes the `title` elements | The accessible name and the tooltips |
 | [RemoveDescriptions](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.RemoveDescriptions) | Removes the `desc` elements | The accessible description |
@@ -242,7 +242,8 @@ document has a script, a `textPath` or an `mpath` element, and when one of its a
 Two paths are merged only when their boxes do not overlap, with the width of their stroke: where two paths overlap, the
 fill of the merged path could be different. A path is kept when it has an `id`, children, or an attribute other
 than `class`, `style`, `transform` and the presentation attributes, when its paint is a gradient or a pattern, and when
-it has a filter, a mask, a clipping path or markers.
+it has a filter, a mask, a clipping path or markers. The paths that a `use` element also draws are kept too: they inherit
+its properties, so it can fill each of them with a gradient, or give them a wider stroke.
 
 Both options do nothing when the document has an external style sheet or a style sheet that matches the elements by their
 siblings. [MergePaths](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.MergePaths) does nothing either when a style sheet uses `:hover` or another pseudo-class that depends on

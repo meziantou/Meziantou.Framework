@@ -6,7 +6,7 @@
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.Http</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>2.1.15</Version>
+    <Version>2.1.16</Version>
     <Description>Provide an HTTP message handler that upgrades requests from http to https when an HSTS policy is set for the domain</Description>
     <PackageTags>http, https, hsts, security, httpclient</PackageTags>
   </PropertyGroup>

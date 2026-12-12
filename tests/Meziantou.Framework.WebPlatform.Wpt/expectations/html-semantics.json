@@ -4429,44 +4429,7 @@
     "total": 1
   },
   "html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html": {
-    "total": 49,
-    "failures": {
-      "<button command> without commandfor follows the link": "FAIL",
-      "<button commandfor> without command follows the link": "FAIL",
-      "<button type=button>, in form follows the link": "FAIL",
-      "<button type=button>, no form follows the link": "FAIL",
-      "<button type=reset>, no form follows the link": "FAIL",
-      "<button type=submit>, no form follows the link": "FAIL",
-      "<button> commandfor/command=--custom, added during click": "FAIL",
-      "<button> commandfor/command=--custom, present before click": "FAIL",
-      "<button> commandfor/command=--custom, removed during click": "FAIL",
-      "<button> commandfor/command=show-popover, added during click": "FAIL",
-      "<button> commandfor/command=show-popover, present before click": "FAIL",
-      "<button> commandfor/command=show-popover, removed during click": "FAIL",
-      "<button> popovertarget, added during click": "FAIL",
-      "<button> popovertarget, present before click": "FAIL",
-      "<button> popovertarget, removed during click": "FAIL",
-      "<button> type=reset in form, removed during click": "FAIL",
-      "<button> type=submit in form, removed during click": "FAIL",
-      "<button>, no form follows the link": "FAIL",
-      "<input type=button>, in form follows the link": "FAIL",
-      "<input type=button>, no form follows the link": "FAIL",
-      "<input type=reset>, no form follows the link": "FAIL",
-      "<input type=submit>, no form follows the link": "FAIL",
-      "<input type=text> follows the link": "FAIL",
-      "<input> popovertarget, added during click": "FAIL",
-      "<input> popovertarget, present before click": "FAIL",
-      "<input> popovertarget, removed during click": "FAIL",
-      "<input> type=reset in form, removed during click": "FAIL",
-      "<input> type=submit in form, removed during click": "FAIL",
-      "Inner label that gains a control during click clicks the control, and the outer link is not followed": "FAIL",
-      "Inner label that loses its control during click does not click it, and the outer link is followed": "FAIL",
-      "Inner link that gains href during click is followed instead of the outer link": "FAIL",
-      "Inner link that loses href during click is not followed, and the outer link is followed": "FAIL",
-      "Link that gains href during click on <button> is followed": "FAIL",
-      "Link that gains href during click on <input> is followed": "FAIL",
-      "Link that gains href during click on a <span> is followed": "FAIL"
-    }
+    "total": 49
   },
   "html/semantics/forms/the-datalist-element/datalistoptions.html": {
     "total": 2

@@ -1354,6 +1354,14 @@ public partial class HtmlInputElement : IEditableTextControl
     // As in browsers, a hidden input has no activation behavior (e.g. a click on it activates its label ancestor)
     internal override bool HasActivationBehavior => _type != InputType.Hidden;
 
+    // As in the browsers, the controls that do nothing do not handle the click, nor the ones that only show a popover
+    internal override bool HandlesActivation => _type switch
+    {
+        InputType.Submit or InputType.Image or InputType.Reset => FormOwner is not null || Css.Selectors.HtmlElementStates.IsActuallyDisabled(this),
+        InputType.Checkbox or InputType.Radio or InputType.Color or InputType.File or InputType.Date or InputType.Month or InputType.Week or InputType.Time or InputType.DateTimeLocal => true,
+        _ => Css.Selectors.HtmlElementStates.IsActuallyDisabled(this),
+    };
+
     internal override bool HasLegacyPreActivationBehavior => _type is InputType.Checkbox or InputType.Radio;
 
     /// <summary>

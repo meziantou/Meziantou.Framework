@@ -99,6 +99,8 @@ public partial class HtmlAnchorElement
     // The hyperlinks without an href attribute have no activation behavior (they are not the activation target of a click)
     internal override bool HasActivationBehavior => HasAttribute("href");
 
+    internal override bool IsHyperlinkElement => true;
+
     internal override void ActivationBehavior(Event @event)
     {
         // Not in the spec, but as in the browsers: an editable link does not follow its hyperlink
@@ -205,6 +207,8 @@ public partial class HtmlAreaElement
 
     // The hyperlinks without an href attribute have no activation behavior (they are not the activation target of a click)
     internal override bool HasActivationBehavior => HasAttribute("href");
+
+    internal override bool IsHyperlinkElement => true;
 
     internal override void ActivationBehavior(Event @event) => HyperlinkElementUtils.ActivationBehavior(this);
 }
@@ -317,6 +321,8 @@ public partial class MathMLAnchorElement
     // https://w3c.github.io/mathml-core/#the-a-element: the attributes have the same semantics as for the HTML a element,
     // which is a hyperlink when it has an href attribute (https://html.spec.whatwg.org/multipage/links.html#links-created-by-a-and-area-elements)
     internal override bool HasActivationBehavior => HasAttribute("href");
+
+    internal override bool IsHyperlinkElement => true;
 
     internal override void ActivationBehavior(Event @event) => HyperlinkElementUtils.ActivationBehavior(this);
 
@@ -440,6 +446,8 @@ public partial class SvgAElement
     // https://svgwg.org/svg2-draft/linking.html#AElement: the element is a hyperlink when it has an href (or xlink:href)
     // attribute, followed when it is activated (https://svgwg.org/svg2-draft/linking.html#processingIRI)
     internal override bool HasActivationBehavior => HasAttribute("href") || HasAttributeNS("http://www.w3.org/1999/xlink", "href");
+
+    internal override bool IsHyperlinkElement => true;
 
     internal override void ActivationBehavior(Event @event) => HyperlinkElementUtils.ActivationBehavior(this);
 

@@ -3438,6 +3438,10 @@ input.Wheel(120, 80, deltaX: 0, deltaY: 100);
   nearest common ancestor of the targets of the press and of the release (the capture target when the pointer was
   captured); the second click at the same position within 500 ms is followed by `dblclick`, and the release of the
   secondary button by `contextmenu` (after the release, as on Windows).
+- **Activation behavior.** As in the browsers (not in the DOM standard, which chooses it before), the activation target of a
+  `click` is chosen after its listeners have run: a listener can add or remove the `href` of a link. A click on a control that
+  does nothing, or that only shows a popover or runs a command, also follows the hyperlink that contains the control
+  ([whatwg/html#10032](https://github.com/whatwg/html/issues/10032)).
 - **Pointer capture.** `Element.SetPointerCapture()`, `ReleasePointerCapture()` and `HasPointerCapture()`;
   `gotpointercapture` and `lostpointercapture` are fired before the next event of the pointer (at the document when the
   capture target was removed), and the capture is released after `pointerup` and `pointercancel`. A touch implicitly

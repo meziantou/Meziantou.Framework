@@ -10,10 +10,10 @@ description: "The results of the web-platform-tests of html/semantics, and why t
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 20,554 | 20,721 | 33 | 99% |
-| [Tentative](#tentative-tests) | 883 | 1,746 | 34 | 51% |
+| [Tentative](#tentative-tests) | 918 | 1,746 | 34 | 53% |
 | [Reftests](#reftests) | 336 | 372 | 69 | 90% |
 | [Crash tests](#crash-tests) | 145 | 145 | 2 | 100% |
-| **All** | **21,918** | **22,984** | **138** | **95%** |
+| **All** | **21,953** | **22,984** | **138** | **96%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 60 (15 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 306 (47 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 305 (46 passed by two browsers or more)
 - **REQUIRES**: 2 (1 passed by two browsers or more)
   - `media`: 2
 - **TEST RUNNER**: 3 (0 passed by two browsers or more)
@@ -2365,7 +2365,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forms/customizable-combobox/datalist-popover.tentative.html`](https://wpt.fyi/results/html/semantics/forms/customizable-combobox/datalist-popover.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the customizable combobox (an `<input list>` showing its `<datalist>` as a popover when focused or clicked) |
 | [`forms/form-submission-0/jsurl-form-submit.tentative.html`](https://wpt.fyi/results/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`forms/textfieldselection/selection-readonly-keyboard.tentative.html`](https://wpt.fyi/results/html/semantics/forms/textfieldselection/selection-readonly-keyboard.tentative.html) | Pass | 5 / 5 | CF |  |  |
-| [`forms/the-button-element/controls-inside-link-activation.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html) | Fail | 14 / 49 | CS | NOT IMPLEMENTED | the tentative activation behavior of the controls inside a link (activating a control that has no activation behavior follows the link) |
+| [`forms/the-button-element/controls-inside-link-activation.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html) | Pass | 49 / 49 | CS |  |  |
 | [`forms/the-input-element/checkbox-defaultIndeterminate.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-input-element/checkbox-defaultIndeterminate.tentative.html) | Fail | 3 / 21 | none | NOT IMPLEMENTED | 18 of 21 subtests: the `defaultindeterminate` content attribute of checkboxes and the `defaultIndeterminate` IDL attribute, with the dirty indeterminateness flag used by cloning and form reset (proposal whatwg/html#13224) |
 | [`forms/the-label-element/proxy-modifier-click-to-associated-element.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-label-element/proxy-modifier-click-to-associated-element.tentative.html) | Pass | 4 / 4 | CS |  |  |
 | [`forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html) | Fail | 0 / 12 | none | NOT IMPLEMENTED | the tentative `<rangegroup>` element (`HTMLRangeGroupElement`, https://open-ui.org/components/enhanced-range-input.explainer/): a form-associated, listed but not submittable element whose explicit and aggregate disabled states (from its range inputs, except the ones in its first `legend` child) disable its descendant form controls |

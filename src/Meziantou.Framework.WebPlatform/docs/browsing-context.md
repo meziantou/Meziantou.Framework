@@ -3786,8 +3786,9 @@ flag of `WebPlatformFeatures` that hides it (see [Disabling features](#disabling
   `setPositionState()` (validated as the specification says), `setMicrophoneActive()`, `setCameraActive()` and
   `setScreenshareActive()`. `MediaSession.SessionChanged` gets the `MediaSession` each time it changes (its metadata
   or an attribute of its metadata, its playback state, its position state, its action handlers, its capture states),
-  and the host calls `MediaSession.HandleAction()` to run the handler of an action from a task. Not done: the artwork
-  images are not fetched, and the media elements are not controlled when the page has no action handler.
+  and the host calls `MediaSession.HandleAction()` to run the handler of an action from a task. With
+  `MediaSession.ArtworkFetched`, the largest image of the artwork (according to `sizes`) is fetched, and its content is given
+  to the host when its format is supported. Not done: the media elements are not controlled when the page has no action handler.
 - **Sensors** ([Generic Sensor API](https://w3c.github.io/sensors/), [Accelerometer](https://w3c.github.io/accelerometer/),
   [Gyroscope](https://w3c.github.io/gyroscope/), [Magnetometer](https://w3c.github.io/magnetometer/),
   [Ambient Light Sensor](https://w3c.github.io/ambient-light/), [Orientation Sensor](https://w3c.github.io/orientation-sensor/),

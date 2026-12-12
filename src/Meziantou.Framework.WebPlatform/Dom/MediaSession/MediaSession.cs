@@ -15,6 +15,18 @@ public sealed class MediaSessionOptions
     /// The first argument is the context of the window (see <see cref="CallbackContext"/>): its <see cref="CallbackContext.Window"/> is never null.
     /// </summary>
     public Action<CallbackContext, MediaSession>? SessionChanged { get; init; }
+
+    /// <summary>
+    /// Gets or sets the callback invoked when the artwork of a media session has been fetched
+    /// (https://w3c.github.io/mediasession/#fetch-image-algorithm): the host shows it in its media controls. The fetched image
+    /// is the largest one of <see cref="MediaMetadata.Artwork"/>, according to <see cref="MediaImage.Sizes"/> (the first one
+    /// when no size is specified). The callback is not invoked when the fetch fails, when the format of the image is not
+    /// supported, or when the metadata changed during the fetch. It is invoked on the thread of the event loop, and must not
+    /// block it. The default is null: the artwork is not fetched.
+    /// The first argument is the context of the window (see <see cref="CallbackContext"/>): its <see cref="CallbackContext.Window"/> is never null.
+    /// The second argument is the media session, the third one the image, and the last one its encoded content.
+    /// </summary>
+    public Action<CallbackContext, MediaSession, MediaImage, ReadOnlyMemory<byte>>? ArtworkFetched { get; init; }
 }
 
 /// <summary>The playback state of a media session (https://w3c.github.io/mediasession/#enumdef-mediasessionplaybackstate).</summary>
@@ -384,7 +396,7 @@ public sealed class MediaMetadata
         {
             if (reference.TryGetTarget(out var session) && ReferenceEquals(session.Metadata, this))
             {
-                session.OnChanged();
+                session.OnMetadataChanged();
             }
         }
     }
@@ -461,6 +473,7 @@ public sealed class MediaSession
 {
     private readonly Window _window;
     private readonly Dictionary<MediaSessionAction, MediaSessionActionHandler> _actionHandlers = [];
+    private string? _artworkUrl;
 
     internal MediaSession(Window window) => _window = window;
 
@@ -478,7 +491,7 @@ public sealed class MediaSession
             field?.Detach(this);
             field = value;
             value?.Attach(this);
-            OnChanged();
+            OnMetadataChanged();
         }
     }
 
@@ -627,6 +640,86 @@ public sealed class MediaSession
             }
         });
         return true;
+    }
+
+    /// <summary>https://w3c.github.io/mediasession/#update-metadata-algorithm</summary>
+    internal void OnMetadataChanged()
+    {
+        OnChanged();
+        FetchArtwork();
+    }
+
+    /// <summary>
+    /// https://w3c.github.io/mediasession/#fetch-image-algorithm. The image is not fetched again when the metadata changes but
+    /// not the preferred image.
+    /// </summary>
+    private void FetchArtwork()
+    {
+        if (_window.Options.MediaSession?.ArtworkFetched is not { } artworkFetched)
+            return;
+
+        var image = GetPreferredArtworkImage(Metadata?.Artwork ?? []);
+        if (image?.Src == _artworkUrl)
+            return;
+
+        // The other fetch is ignored: its URL is no longer the one of the artwork
+        _artworkUrl = image?.Src;
+        if (image is null || UrlParser.Parse(image.Src, baseUrl: null) is not { } url)
+            return;
+
+        var request = SubresourceFetching.CreateRequest(_window.Document, url, RequestDestination.Image, cors: false, referrerPolicy: "", initiator: null);
+
+        // As the favicons, the artwork is fetched for the user interface of the user agent: it has no resource timing entry
+        SubresourceFetching.Fetch(_window.Document, request, resource =>
+        {
+            if (_artworkUrl != image.Src || resource is null)
+                return;
+
+            var bytes = resource.ContentBytes ?? Encoding.UTF8.GetBytes(resource.Content ?? "");
+            if (ImageHeaders.TryGetImageInfo(bytes.Span, resource.MimeType?.Essence ?? "", out _))
+            {
+                artworkFetched(CallbackContext.For(_window), this, image, bytes);
+            }
+        }, reportTiming: false);
+    }
+
+    /// <summary>https://w3c.github.io/mediasession/#preferred-artwork-image: the largest image, or the first one when the sizes are not specified.</summary>
+    private static MediaImage? GetPreferredArtworkImage(IReadOnlyList<MediaImage> artwork)
+    {
+        MediaImage? preferred = null;
+        var preferredArea = -1L;
+        foreach (var image in artwork)
+        {
+            var area = GetLargestArea(image.Sizes);
+            if (area > preferredArea)
+            {
+                preferred = image;
+                preferredArea = area;
+            }
+        }
+
+        return preferred;
+
+        // https://html.spec.whatwg.org/multipage/semantics.html#attr-link-sizes
+        static long GetLargestArea(string sizes)
+        {
+            var result = 0L;
+            foreach (var size in sizes.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (Infra.InfraAscii.EqualsIgnoreAsciiCase(size, "any"))
+                    return long.MaxValue;
+
+                var separator = size.IndexOfAny(['x', 'X']);
+                if (separator > 0
+                    && int.TryParse(size.AsSpan(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out var width)
+                    && int.TryParse(size.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var height))
+                {
+                    result = Math.Max(result, (long)width * height);
+                }
+            }
+
+            return result;
+        }
     }
 
     /// <summary>The media session changed: the host is notified.</summary>

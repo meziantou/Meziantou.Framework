@@ -737,7 +737,8 @@ public sealed partial record BrowsingContextOptions
     /// <summary>
     /// Gets or sets the host hooks of the Media Session API (https://w3c.github.io/mediasession/, <c>navigator.mediaSession</c>):
     /// <see cref="MediaSessionOptions.SessionChanged"/> receives the metadata, the playback state, the position state and the
-    /// action handlers of the pages, to show them in media controls. The default is null: the media session is shown nowhere.
+    /// action handlers of the pages, to show them in media controls, and <see cref="MediaSessionOptions.ArtworkFetched"/> the
+    /// image of the artwork. The default is null: the media session is shown nowhere.
     /// </summary>
     public MediaSessionOptions? MediaSession { get; init; }
 

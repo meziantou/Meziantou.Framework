@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,571 | 2,295,595 | 78 | 99% |
+| [Stable](#stable-tests) | 2,280,573 | 2,295,595 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,628 | 40,252 | 173 | 84% |
 | [Reftests](#reftests) | 29,593 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,982** | **2,368,337** | **323** | **99%** |
+| **All** | **2,345,984** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,171 (239 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,422 (255 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,421 (254 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -195,7 +195,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediacapture-record`](mediacapture-record.md) | 756 | 759 | 0 | 99.6% |
 | [`mediacapture-region`](mediacapture-region.md) | 6 | 6 | 0 | 100% |
 | [`mediacapture-streams`](mediacapture-streams.md) | 482 | 493 | 0 | 98% |
-| [`mediasession`](mediasession.md) | 128 | 130 | 0 | 98% |
+| [`mediasession`](mediasession.md) | 130 | 130 | 0 | 100% |
 | [`merchant-validation`](merchant-validation.md) | 0 | 4 | 0 | 0% |
 | [`mimesniff`](mimesniff.md) | 2,680 | 3,894 | 0 | 69% |
 | [`mixed-content`](mixed-content.md) | 2,275 | 2,275 | 0 | 100% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,571** | **2,295,595** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,573** | **2,295,595** | **78** | **99%** |
 
 ## Tentative tests
 

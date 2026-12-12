@@ -6,12 +6,7 @@
     "total": 70
   },
   "mediasession/media-session-artwork-fetch.https.html": {
-    "harness": "TIMEOUT",
-    "total": 4,
-    "failures": {
-      "Set cross origin media metadata": "NOTRUN",
-      "Set same origin media metadata": "TIMEOUT"
-    }
+    "total": 4
   },
   "mediasession/mediametadata.html": {
     "total": 20

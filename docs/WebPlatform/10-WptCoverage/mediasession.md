@@ -9,17 +9,11 @@ description: "The results of the web-platform-tests of mediasession, and why the
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 128 | 130 | 0 | 98% |
+| [Stable](#stable-tests) | 130 | 130 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **128** | **130** | **0** | **98%** |
-
-## Failure reasons
-
-The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
-
-- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
+| **All** | **130** | **130** | **0** | **100%** |
 
 ## Stable tests
 
@@ -27,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`artwork-url-encoding-euc-kr.html`](https://wpt.fyi/results/mediasession/artwork-url-encoding-euc-kr.html) | Pass | 1 / 1 | FS |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/mediasession/idlharness.window.js) | Pass | 70 / 70 | none |  |  |
-| [`media-session-artwork-fetch.https.html`](https://wpt.fyi/results/mediasession/media-session-artwork-fetch.https.html) | Timeout | 2 / 4 | CFS | NOT IMPLEMENTED | the images of the artwork of the media session are not fetched (the host gets their URLs, `MediaSessionOptions.SessionChanged`), so the service worker sees no request |
+| [`media-session-artwork-fetch.https.html`](https://wpt.fyi/results/mediasession/media-session-artwork-fetch.https.html) | Pass | 4 / 4 | CFS |  |  |
 | [`mediametadata.html`](https://wpt.fyi/results/mediasession/mediametadata.html) | Pass | 20 / 20 | C |  |  |
 | [`playbackstate.html`](https://wpt.fyi/results/mediasession/playbackstate.html) | Pass | 3 / 3 | CFS |  |  |
 | [`positionstate.html`](https://wpt.fyi/results/mediasession/positionstate.html) | Pass | 12 / 12 | CFS |  |  |

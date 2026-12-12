@@ -5013,6 +5013,38 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void MediaSession_FetchesTheLargestImageOfTheArtwork()
+    {
+        const string Png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==";
+        var fetched = new List<string>();
+        var options = new BrowsingContextOptions
+        {
+            MediaSession = new MediaSessionOptions
+            {
+                ArtworkFetched = (_, session, image, content) => fetched.Add($"{session.Metadata!.Title} {image.Sizes} {content.Length}"),
+            },
+        };
+
+        var document = Load($$"""
+            <script>
+              window.png = '{{Png}}';
+              const artwork = [{ src: png + '#1', sizes: '16x16' }, { src: png + '#2', sizes: '32x32 64X64' }, { src: png + '#3', sizes: '48x48' }, { src: png + '#4', sizes: 'invalid' }];
+              navigator.mediaSession.metadata = new MediaMetadata({ title: 'replaced', artwork: [{ src: png }] });
+              navigator.mediaSession.metadata = new MediaMetadata({ title: 'a', artwork });
+            </script>
+            """, options);
+        Assert.Equal(["a 32x32 64X64 67"], fetched);
+
+        // The image is not fetched again when the preferred one is the same, and an unsupported image is ignored
+        Run(document, "navigator.mediaSession.metadata.title = 'b'");
+        Run(document, "navigator.mediaSession.metadata.artwork = [{ src: 'data:text/plain,text' }]");
+        Assert.Single(fetched);
+
+        Run(document, "navigator.mediaSession.metadata.artwork = [{ src: png + '#5' }, { src: png + '#6', sizes: 'any' }]");
+        Assert.Equal(["a 32x32 64X64 67", "b any 67"], fetched);
+    }
+
+    [Fact]
     public void MediaMetadata_Artwork_IsFrozen()
     {
         var document = Load("<script></script>");

@@ -10944,6 +10944,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class MediaSessionOptions
     {
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.CallbackContext, Meziantou.Framework.WebPlatform.Dom.MediaSession, Meziantou.Framework.WebPlatform.Dom.MediaImage, System.ReadOnlyMemory<byte>>? ArtworkFetched { get => throw null; init { } }
         public System.Action<Meziantou.Framework.WebPlatform.Dom.CallbackContext, Meziantou.Framework.WebPlatform.Dom.MediaSession>? SessionChanged { get => throw null; init { } }
     }
 

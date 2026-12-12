@@ -97,6 +97,13 @@ internal sealed class DocumentState(Document? document)
     public bool IsInitialAboutBlank { get; init; } = document?.IsInitialAboutBlank ?? false;
 
     /// <summary>
+    /// Whether the container of the navigable navigated it to the document (e.g. the <c>src</c> attribute of an iframe), and
+    /// not the document itself or another one. It is the only document whose opaque origin is the declared origin of the
+    /// container (see <see cref="PermissionsPolicyAllowlist.SrcOrigin"/>), also when a traversal or a reload loads it again.
+    /// </summary>
+    public bool IsContainerNavigation { get; set; } = document?.IsInitialAboutBlank ?? false;
+
+    /// <summary>
     /// https://html.spec.whatwg.org/multipage/browsing-the-web.html#document-state-history-policy-container: the policy
     /// container of a document whose URL requires storing the policy container in history (a local URL that is not a
     /// <c>blob:</c> URL), which a traversal or a reload gives to the document it loads again, or null.

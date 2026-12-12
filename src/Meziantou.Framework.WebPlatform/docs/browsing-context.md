@@ -2092,7 +2092,7 @@ with the document:
   document is same origin with the container document). The attribute is read when the document is created: changing it
   affects the next document of the iframe. The documents of `about:blank`, `about:srcdoc`, `javascript:`, `blob:` and
   `data:` URLs have no header: their policy is their inherited policy (a `data:` document and a sandboxed document have
-  an opaque origin, which only the `*` and `'src'` allowlists match).
+  an opaque origin, which only the `*` allowlist matches, and the `'src'` one for the document that the `iframe` loads).
 - The declared policy: the `Permissions-Policy` header of the response, a structured field dictionary
   (`fullscreen=(self "https://a.example"), geolocation=(), camera=*`): the allowlist of a feature is `*`, `self`, and
   source expressions as strings (an origin, a scheme such as `"https:"`, or a host with wildcards such as
@@ -2137,9 +2137,10 @@ Differences from the specification and from the browsers:
 
 - The declared origin of a sandboxed `iframe` (or of a `data:` URL) is a new opaque origin, which is same origin with no
   document: as specified, the `'src'` allowlist of its `allow` attribute (`<iframe sandbox allow="autoplay">`) would
-  delegate nothing. As in Chromium, and as the web-platform-tests expect, `'src'` then matches the opaque origin of the
-  documents of the iframe (the policy of the container document must also allow an opaque origin: no declaration, or
-  `*`).
+  delegate nothing. As the web-platform-tests expect, `'src'` then matches the opaque origin of the document that the
+  attributes of the iframe load, also when a traversal or a reload loads it again, but not the one of the documents that the
+  iframe navigates to afterwards, which Chromium allows too (the policy of the container document must also allow an opaque
+  origin: no declaration, or `*`).
 - The origins of an `allow` attribute are compared exactly: the specification stores their serialization as source
   expressions, so an origin such as `https://*.example.com` (which the URL parser accepts) would be a wildcard; as in
   Chromium, the wildcards are only supported in the header.

@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of permissions-policy, and w
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 591 | 611 | 0 | 97% |
+| [Stable](#stable-tests) | 592 | 611 | 0 | 97% |
 | [Tentative](#tentative-tests) | 34 | 59 | 0 | 58% |
 | [Reftests](#reftests) | 0 | 1 | 0 | 0% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **625** | **671** | **0** | **93%** |
+| **All** | **626** | **671** | **0** | **93%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 12 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 13 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (0 passed by two browsers or more)
@@ -75,7 +74,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`permissions-policy-nested-header-policy-disallowed-for-all.https.sub.html`](https://wpt.fyi/results/permissions-policy/permissions-policy-nested-header-policy-disallowed-for-all.https.sub.html) | Pass | 6 / 6 | C |  |  |
 | [`permissions-policy-nested-local-frame-delegation.https.sub.html`](https://wpt.fyi/results/permissions-policy/permissions-policy-nested-local-frame-delegation.https.sub.html) | Pass | 3 / 3 | C |  |  |
 | [`permissions-policy-opaque-origin-history.https.html`](https://wpt.fyi/results/permissions-policy/permissions-policy-opaque-origin-history.https.html) | Pass | 1 / 1 | C |  |  |
-| [`permissions-policy-opaque-origin.https.html`](https://wpt.fyi/results/permissions-policy/permissions-policy-opaque-origin.https.html) | Fail | 0 / 1 | FS | BUG | the `'src'` keyword of the `allow` attribute of a sandboxed iframe matches every opaque origin, as in Chromium (where the test fails too): the document that the iframe navigates to still gets the feature, although it is not the document of the `src` attribute |
+| [`permissions-policy-opaque-origin.https.html`](https://wpt.fyi/results/permissions-policy/permissions-policy-opaque-origin.https.html) | Pass | 1 / 1 | FS |  |  |
 | [`picture-in-picture-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html`](https://wpt.fyi/results/permissions-policy/picture-in-picture-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html) | Pass | 2 / 2 | CF |  |  |
 | [`picture-in-picture-allowed-by-permissions-policy-attribute.https.sub.html`](https://wpt.fyi/results/permissions-policy/picture-in-picture-allowed-by-permissions-policy-attribute.https.sub.html) | Pass | 2 / 2 | CFS |  |  |
 | [`picture-in-picture-allowed-by-permissions-policy.https.sub.html`](https://wpt.fyi/results/permissions-policy/picture-in-picture-allowed-by-permissions-policy.https.sub.html) | Pass | 3 / 3 | CFS |  |  |

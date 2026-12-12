@@ -267,10 +267,7 @@
     "total": 1
   },
   "permissions-policy/permissions-policy-opaque-origin.https.html": {
-    "total": 1,
-    "failures": {
-      "permissions-policy-opaque-origin": "FAIL"
-    }
+    "total": 1
   },
   "permissions-policy/picture-in-picture-allowed-by-permissions-policy-attribute-redirect-on-load.https.sub.html": {
     "total": 2

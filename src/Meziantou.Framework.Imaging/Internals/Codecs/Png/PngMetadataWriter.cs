@@ -25,7 +25,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <item><description>
 /// text entries in order: <c>tEXt</c> for Latin-1 values without language tag or translated keyword, <c>iTXt</c> (UTF-8)
 /// otherwise; a value of at least <see cref="CompressionThreshold"/> bytes is compressed (<c>zTXt</c>, or a compressed
-/// <c>iTXt</c>) when the compression level is not <see cref="CompressionLevel.NoCompression"/> and compression makes it smaller.
+/// <c>iTXt</c>) when the compression level is not <see cref="PngZlib.StoredLevel"/> and compression makes it smaller.
 /// </description></item>
 /// <item><description>
 /// the raw chunks of <see cref="MetadataWritePlan.PngChunks"/> placed before the palette, in order; the encoder writes the
@@ -45,13 +45,13 @@ internal sealed class PngMetadataWriter
     private const string XmpKeyword = "XML:com.adobe.xmp";
 
     private readonly MetadataWritePlan _plan;
-    private readonly CompressionLevel _compressionLevel;
+    private readonly int _compressionLevel;
     private readonly AllocationScope _scope;
     private readonly List<Item> _items = [];
 
     /// <summary>Plans the chunks of the metadata.</summary>
     /// <exception cref="UnsupportedImageFeatureException">A payload is too large for a PNG chunk.</exception>
-    public PngMetadataWriter(MetadataWritePlan plan, CompressionLevel compressionLevel, AllocationScope scope)
+    public PngMetadataWriter(MetadataWritePlan plan, int compressionLevel, AllocationScope scope)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(scope);
@@ -319,7 +319,7 @@ internal sealed class PngMetadataWriter
     /// <summary>Compresses a text payload when it is long enough and compression makes it smaller.</summary>
     private ImageOutputBuffer? TryCompress(ReadOnlySpan<byte> text)
     {
-        if (text.Length < CompressionThreshold || _compressionLevel == CompressionLevel.NoCompression)
+        if (text.Length < CompressionThreshold || _compressionLevel == PngZlib.StoredLevel)
             return null;
 
         var compressed = Compress(text);
@@ -337,7 +337,7 @@ internal sealed class PngMetadataWriter
         try
         {
             using (var output = new BufferWriterStream(buffer))
-            using (var zlib = PngZlib.Create(output, _compressionLevel, leaveOpen: true))
+            using (var zlib = new PngZlibStream(output, _compressionLevel, leaveOpen: true))
             {
                 zlib.Write(data);
             }

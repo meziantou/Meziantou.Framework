@@ -6,9 +6,9 @@ using Meziantou.Framework.Imaging.Metadata;
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
-/// The encoding state of a static PNG or an APNG written with <see cref="PngOptimization.MinimumSize"/>: the candidate
+/// The encoding state of a static PNG or an APNG written at the effort 9 (<see cref="PngEncoder.Effort"/>): the candidate
 /// encodings are compressed to a byte counter (<see cref="PngImageDataEncoder.StartSource"/>) and the smallest is written.
-/// It also writes the still images of <see cref="PngOptimization.Layout"/>, which only chooses the layout, from the analysis
+/// It also writes the still images of <see cref="PngPixelLayout.Narrowest"/> at the other efforts, which only chooses the layout, from the analysis
 /// alone: the candidate with the smallest unfiltered data, compressed once with the filter strategy and the level of the
 /// encoder.
 /// </summary>
@@ -50,7 +50,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     private static readonly PngFilter[] AllFilters = [PngFilter.None, PngFilter.Sub, PngFilter.Up, PngFilter.Average, PngFilter.Paeth, PngFilter.Adaptive];
 
     // The zlib levels of the last search stage: the deflater of a lower level is sometimes smaller (other match strategies)
-    private static readonly CompressionLevel[] Levels = [CompressionLevel.SmallestSize, CompressionLevel.Optimal, CompressionLevel.Fastest];
+    private static readonly int[] Levels = [PngZlib.SmallestLevel, PngZlib.DefaultLevel, PngZlib.FastestLevel];
 
     private readonly PngEncoder _encoder;
     private readonly bool _layoutOnly;
@@ -105,9 +105,9 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     {
         _encoder = (PngEncoder)options.Encoder;
         _animated = options.Capabilities.IsAnimated;
-        _layoutOnly = _encoder.Optimization == PngOptimization.Layout;
+        _layoutOnly = _encoder.Effort != PngZlib.SearchEffort;
         if (_layoutOnly && _animated)
-            throw new ArgumentException("PngOptimization.Layout only optimizes still images.", nameof(options));
+            throw new ArgumentException("PngPixelLayout.Narrowest only applies to still images.", nameof(options));
 
         _expectedFrameCount = options.ExpectedFrameCount ?? throw new ArgumentException("PNG output requires an expected frame count.", nameof(options));
         if (!_animated && _expectedFrameCount != 1)
@@ -117,7 +117,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         _wideFormat = _isWide16 ? PixelFormat.Rgba64 : PixelFormat.Rgba32;
         _canvasRegion = new Rectangle(0, 0, options.CanvasSize.Width, options.CanvasSize.Height);
         _filters = _encoder.Filter == PngFilter.Adaptive ? AllFilters : [_encoder.Filter];
-        _metadata = new PngMetadataWriter(options.Metadata, _layoutOnly ? _encoder.CompressionLevel : CompressionLevel.SmallestSize, options.Scope);
+        _metadata = new PngMetadataWriter(options.Metadata, _layoutOnly ? PngZlib.GetLevel(_encoder.Effort) : PngZlib.SmallestLevel, options.Scope);
         var width = options.CanvasSize.Width;
         try
         {
@@ -500,7 +500,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     }
 
     /// <summary>
-    /// Gets the candidate of <see cref="PngOptimization.Layout"/>: the smallest unfiltered data (a filter type byte and
+    /// Gets the candidate of <see cref="PngPixelLayout.Narrowest"/>: the smallest unfiltered data (a filter type byte and
     /// the samples of each row) with the <c>PLTE</c> and <c>tRNS</c> chunks it adds; the first one on a tie, which puts
     /// the layouts without a palette and the smaller bit depths first.
     /// </summary>
@@ -552,7 +552,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     }
 
     /// <summary>
-    /// Adds a layout trial at SmallestSize, and again at Optimal, the level of the default encoder, for the layout of the
+    /// Adds a layout trial at the zlib level 9, and again at 6, the level of the default encoder, for the layout of the
     /// pixel format, which the default encoder writes: the layout chosen is never larger than its output.
     /// </summary>
     private void AddLevels(Trial trial)
@@ -560,7 +560,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         _trials.Add(trial);
         if (_unoptimizedLayout is { } unoptimized && trial.Layout.IsSameAs(unoptimized))
         {
-            _trials.Add(new Trial(trial.Layout, trial.Image, trial.Region, trial.Over, trial.Filter, trial.Tag, CompressionLevel.Optimal) { Group = trial.Group, PreviousImage = trial.PreviousImage });
+            _trials.Add(new Trial(trial.Layout, trial.Image, trial.Region, trial.Over, trial.Filter, trial.Tag, PngZlib.DefaultLevel) { Group = trial.Group, PreviousImage = trial.PreviousImage });
         }
     }
 
@@ -575,7 +575,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
             if (_layoutOnly)
             {
                 // Compressed once, with the settings of the encoder
-                _plan = _plan with { Level = _encoder.CompressionLevel };
+                _plan = _plan with { Level = PngZlib.GetLevel(_encoder.Effort) };
                 EndPlan();
                 return;
             }
@@ -719,7 +719,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
 
         // The filter strategy and the level of the default encoder, which a still image is never larger than, then the layout
         // trials of the image, at no cost (ReuseLayoutTrials)
-        AddFilterTrial(GetNaturalFilter(_layout!, _filters), CompressionLevel.Optimal);
+        AddFilterTrial(GetNaturalFilter(_layout!, _filters), PngZlib.DefaultLevel);
         foreach (var known in _layoutTrials)
         {
             if (!known.IsAbandoned && known.Layout == _layout && known.Image == _frame && known.Region == _plan.Region && _plan.Over is null && known.Level != Levels[0])
@@ -759,7 +759,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         return _trials.Count > count;
     }
 
-    private void AddFilterTrial(PngFilter filter, CompressionLevel level)
+    private void AddFilterTrial(PngFilter filter, int level)
     {
         if ((!_plan.HasSize || filter != _plan.Filter || level != _plan.Level) && !_trials.Exists(trial => trial.Filter == filter && trial.Level == level))
         {
@@ -941,7 +941,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
         return true;
     }
 
-    private void StartData(PngImageDataEncoder data, bool frameData, PngFilter filter, CompressionLevel level)
+    private void StartData(PngImageDataEncoder data, bool frameData, PngFilter filter, int level)
     {
         if (frameData)
         {
@@ -1024,7 +1024,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
             _ => ("has a sample that needs more bits than the layout stores", "Bit depth reduction"),
         };
 
-        return new UnsupportedImageFeatureException(string.Create(CultureInfo.InvariantCulture, $"The pixel ({x}, {y}) {what}: the layout of the PNG file ({_layout}) was chosen by PngOptimization.MinimumSize from the images known before its header, the first image for a sequential writer. Save the whole image at once, write a first image that needs every color, alpha value and bit of the animation, or select PngOptimization.None."), ImageFormat.Png, feature);
+        return new UnsupportedImageFeatureException(string.Create(CultureInfo.InvariantCulture, $"The pixel ({x}, {y}) {what}: the layout of the PNG file ({_layout}) was chosen at the PngEncoder.Effort 9 from the images known before its header, the first image for a sequential writer. Save the whole image at once, write a first image that needs every color, alpha value and bit of the animation, or lower the effort."), ImageFormat.Png, feature);
     }
 
     private void DisposeState()
@@ -1052,7 +1052,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     }
 
     /// <summary>A candidate encoding of an image, compressed to a counter.</summary>
-    private sealed class Trial(PngOptimizedLayout layout, ImageFrame image, Rectangle region, PngCanvasReference? over, PngFilter filter, int tag, CompressionLevel level = CompressionLevel.SmallestSize)
+    private sealed class Trial(PngOptimizedLayout layout, ImageFrame image, Rectangle region, PngCanvasReference? over, PngFilter filter, int tag, int level = PngZlib.SmallestLevel)
     {
         public PngOptimizedLayout Layout { get; } = layout;
 
@@ -1064,7 +1064,7 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
 
         public PngFilter Filter { get; } = filter;
 
-        public CompressionLevel Level { get; } = level;
+        public int Level { get; } = level;
 
         /// <summary>Gets the image of the layout trial that the trial measures; the smallest trial of an image counts.</summary>
         public int Group { get; init; }
@@ -1094,10 +1094,10 @@ internal sealed class PngOptimizedEncoderSession : ImageEncoderSession
     /// <param name="Size">The bytes of the image data.</param>
     /// <param name="Level">The zlib compression level.</param>
     [StructLayout(LayoutKind.Auto)]
-    private readonly record struct FramePlan(Rectangle Region, PngCanvasReference? Over, PngFilter Filter, byte PreviousDispose, Rectangle PreviousRegion, bool HasSize, long Size, CompressionLevel Level = CompressionLevel.SmallestSize);
+    private readonly record struct FramePlan(Rectangle Region, PngCanvasReference? Over, PngFilter Filter, byte PreviousDispose, Rectangle PreviousRegion, bool HasSize, long Size, int Level = PngZlib.SmallestLevel);
 
     /// <summary>A frame written once the next one chose the disposal of this one.</summary>
-    private sealed record PendingFrame(Rectangle Region, bool Over, PngFilter Filter, CompressionLevel Level, (ushort Numerator, ushort Denominator) Delay, bool FrameData, int Index);
+    private sealed record PendingFrame(Rectangle Region, bool Over, PngFilter Filter, int Level, (ushort Numerator, ushort Denominator) Delay, bool FrameData, int Index);
 
     /// <summary>The comparison of a frame with one canvas.</summary>
     [StructLayout(LayoutKind.Auto)]

@@ -101,27 +101,27 @@ public class PngBenchmarks : IDisposable
 
     [Benchmark]
     [Workload("2048x1536 Rgb24 -> PNG (adaptive filters, fastest zlib)", ReturnsOutputBytes = true)]
-    public long SaveLarge8Fastest() => ImageWorkloads.Encode(_large8, new PngEncoder { CompressionLevel = System.IO.Compression.CompressionLevel.Fastest }, _output);
+    public long SaveLarge8Fastest() => ImageWorkloads.Encode(_large8, new PngEncoder { Effort = 1 }, _output);
 
     [Benchmark]
-    [Workload("2048x1536 Rgb24 -> PNG, smallest of every layout and filter, then zlib levels (PngOptimization.MinimumSize)", ReturnsOutputBytes = true)]
-    public long SaveLarge8MinimumSize() => ImageWorkloads.Encode(_large8, new PngEncoder { Optimization = PngOptimization.MinimumSize }, _output);
+    [Workload("2048x1536 Rgb24 -> PNG, smallest of every layout and filter, then zlib levels (effort 9)", ReturnsOutputBytes = true)]
+    public long SaveLarge8MinimumSize() => ImageWorkloads.Encode(_large8, new PngEncoder { Effort = 9 }, _output);
 
     [Benchmark]
-    [Workload("1024x768 Rgba64 -> PNG in the narrowest exact layout (16-bit RGBA, PngOptimization.Layout)", ReturnsOutputBytes = true)]
-    public long SaveLarge16Layout() => ImageWorkloads.Encode(_large16, new PngEncoder { Optimization = PngOptimization.Layout }, _output);
+    [Workload("1024x768 Rgba64 -> PNG in the narrowest exact layout (16-bit RGBA, PngPixelLayout.Narrowest)", ReturnsOutputBytes = true)]
+    public long SaveLarge16Layout() => ImageWorkloads.Encode(_large16, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest }, _output);
 
     [Benchmark]
-    [Workload("2048x1536 Rgb24 of 256 colors -> PNG in the narrowest exact layout (palette found, PngOptimization.Layout)", ReturnsOutputBytes = true)]
-    public long SaveFewColorsLayout() => ImageWorkloads.Encode(_fewColors, new PngEncoder { Optimization = PngOptimization.Layout }, _output);
+    [Workload("2048x1536 Rgb24 of 256 colors -> PNG in the narrowest exact layout (palette found, PngPixelLayout.Narrowest)", ReturnsOutputBytes = true)]
+    public long SaveFewColorsLayout() => ImageWorkloads.Encode(_fewColors, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest }, _output);
 
     [Benchmark]
     [Workload("2048x1536 Bgra32 -> PNG (adaptive filters, fastest zlib)", ReturnsOutputBytes = true)]
-    public long SaveBgra32Fastest() => ImageWorkloads.Encode(_bgra32, new PngEncoder { CompressionLevel = System.IO.Compression.CompressionLevel.Fastest }, _output);
+    public long SaveBgra32Fastest() => ImageWorkloads.Encode(_bgra32, new PngEncoder { Effort = 1 }, _output);
 
     [Benchmark]
     [Workload("2048x1536 Rgb24 of 16 colors -> 4-bit indexed PNG (fastest zlib)", ReturnsOutputBytes = true)]
-    public long SavePalette4BitFastest() => ImageWorkloads.Encode(_sixteenColors, new PngEncoder { PixelLayout = PngPixelLayout.Indexed, CompressionLevel = System.IO.Compression.CompressionLevel.Fastest }, _output);
+    public long SavePalette4BitFastest() => ImageWorkloads.Encode(_sixteenColors, new PngEncoder { PixelLayout = PngPixelLayout.Indexed, Effort = 1 }, _output);
 
     [Benchmark]
     [Workload("2048x1536 RGB8 PNG with a tRNS color key -> Rgba32")]
@@ -141,7 +141,7 @@ public class PngBenchmarks : IDisposable
 
     [Benchmark]
     [Workload("2048x1536 Rgb24 -> Adam7-interlaced PNG (adaptive filters, fastest zlib)", ReturnsOutputBytes = true)]
-    public long SaveInterlaced8() => ImageWorkloads.Encode(_large8, new PngEncoder { Interlaced = true, CompressionLevel = System.IO.Compression.CompressionLevel.Fastest }, _output);
+    public long SaveInterlaced8() => ImageWorkloads.Encode(_large8, new PngEncoder { Interlaced = true, Effort = 1 }, _output);
 
     [Benchmark]
     [Workload("1024x768 RGBA16 PNG -> Rgba64")]

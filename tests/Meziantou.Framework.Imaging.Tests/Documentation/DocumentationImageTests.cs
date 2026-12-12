@@ -447,7 +447,7 @@ public sealed class DocumentationImageTests : IDisposable
         using (var image = Image.Load(actualPath))
         using (var stream = File.Create(temporaryPath))
         {
-            image.Save(stream, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+            image.Save(stream, new PngEncoder { Effort = 9 });
         }
 
         File.Move(temporaryPath, expectedPath, overwrite: true);

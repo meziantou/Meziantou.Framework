@@ -22,11 +22,11 @@ internal sealed class PngEncoderCodec : ImageEncoderCodec
     public override ImageEncoderSession CreateSession(ImageEncoderSessionOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        // The layout analysis only applies to still images: the default session writes animations, as with None
+        // The layout analysis only applies to still images: the default session writes animations, as with Auto
         return options.Encoder switch
         {
-            PngEncoder { Optimization: PngOptimization.MinimumSize } => new PngOptimizedEncoderSession(options),
-            PngEncoder { Optimization: PngOptimization.Layout } when !options.Capabilities.IsAnimated => new PngOptimizedEncoderSession(options),
+            PngEncoder { Effort: PngZlib.SearchEffort } => new PngOptimizedEncoderSession(options),
+            PngEncoder { PixelLayout: PngPixelLayout.Narrowest } when !options.Capabilities.IsAnimated => new PngOptimizedEncoderSession(options),
             _ => new Session(options),
         };
     }
@@ -208,7 +208,7 @@ internal sealed class PngEncoderCodec : ImageEncoderCodec
 
             // The indexed layout is replaced once the palette is final: its bit depth follows the number of colors
             _layout = PngEncodedLayout.Get(options.PixelFormat);
-            _metadata = new PngMetadataWriter(options.Metadata, _encoder.CompressionLevel, options.Scope);
+            _metadata = new PngMetadataWriter(options.Metadata, PngZlib.GetLevel(_encoder.Effort), options.Scope);
             var size = options.CanvasSize;
             try
             {
@@ -242,7 +242,7 @@ internal sealed class PngEncoderCodec : ImageEncoderCodec
                 }
                 else
                 {
-                    _imageData = new PngImageDataEncoder(options.Scope, options.PixelFormat, size.Width, size.Height, _encoder.Interlaced, _encoder.Filter, _encoder.CompressionLevel, _indexedRows);
+                    _imageData = new PngImageDataEncoder(options.Scope, options.PixelFormat, size.Width, size.Height, _encoder.Interlaced, _encoder.Filter, PngZlib.GetLevel(_encoder.Effort), _indexedRows);
                 }
             }
             catch
@@ -617,7 +617,7 @@ internal sealed class PngEncoderCodec : ImageEncoderCodec
                     _wideRows!.SetFrame(_frame);
                 }
 
-                data.StartSource(_scanlines, filter, _encoder.CompressionLevel, _frameData, _sequenceNumber, count: false);
+                data.StartSource(_scanlines, filter, PngZlib.GetLevel(_encoder.Effort), _frameData, _sequenceNumber, count: false);
                 return;
             }
 

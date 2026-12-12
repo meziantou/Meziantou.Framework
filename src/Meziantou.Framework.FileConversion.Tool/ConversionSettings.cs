@@ -51,7 +51,7 @@ internal sealed class ConversionSettings
 
     public bool JpegXlLossless { get; init; }
 
-    public CompressionLevel? PngCompressionLevel { get; init; }
+    public int? PngEffort { get; init; }
 
     public TiffCompression? TiffCompression { get; init; }
 
@@ -229,7 +229,7 @@ internal sealed class ConversionSettings
             PngEncoder png => new PngEncoder
             {
                 AnimationMode = png.AnimationMode,
-                CompressionLevel = PngCompressionLevel ?? png.CompressionLevel,
+                Effort = PngEffort ?? png.Effort,
             },
             TiffEncoder tiff => new TiffEncoder
             {
@@ -245,7 +245,7 @@ internal sealed class ConversionSettings
     {
         ImageFormat.Jpeg => JpegQuality is not null,
         ImageFormat.WebP => WebPQuality is not null || WebPLossless,
-        ImageFormat.Png => PngCompressionLevel is not null,
+        ImageFormat.Png => PngEffort is not null,
         ImageFormat.Avif => AvifQuality is not null || AvifEffort is not null || AvifLossless,
         ImageFormat.Heic => HeicQuality is not null,
         ImageFormat.JpegXl => JpegXlQuality is not null || JpegXlLossless,

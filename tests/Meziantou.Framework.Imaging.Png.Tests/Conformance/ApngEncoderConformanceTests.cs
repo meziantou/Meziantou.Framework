@@ -24,13 +24,13 @@ public sealed class ApngEncoderConformanceTests
     [
         new PngEncoder { AnimationMode = PngAnimationMode.Animated },
         new PngEncoder { AnimationMode = PngAnimationMode.Animated, Interlaced = true, Filter = PngFilter.Paeth },
-        new PngEncoder { AnimationMode = PngAnimationMode.Animated, Filter = PngFilter.None, CompressionLevel = System.IO.Compression.CompressionLevel.NoCompression },
+        new PngEncoder { AnimationMode = PngAnimationMode.Animated, Filter = PngFilter.None, Effort = 0 },
     ];
 
     private static readonly PngEncoder[] MinimumSizeEncoders =
     [
-        new PngEncoder { AnimationMode = PngAnimationMode.Animated, Optimization = PngOptimization.MinimumSize },
-        new PngEncoder { AnimationMode = PngAnimationMode.Animated, Optimization = PngOptimization.MinimumSize, Interlaced = true },
+        new PngEncoder { AnimationMode = PngAnimationMode.Animated, Effort = 9 },
+        new PngEncoder { AnimationMode = PngAnimationMode.Animated, Effort = 9, Interlaced = true },
     ];
 
     private static readonly PngEncoder[] OptimizedFrameEncoders =
@@ -123,7 +123,7 @@ public sealed class ApngEncoderConformanceTests
         {
             using var stream = new MemoryStream();
             image.Save(stream, encoder);
-            var context = $"{id} as {pixelFormat} (filter {encoder.Filter}, {encoder.CompressionLevel}, interlaced {encoder.Interlaced})";
+            var context = $"{id} as {pixelFormat} (filter {encoder.Filter}, effort {encoder.Effort}, interlaced {encoder.Interlaced})";
             ApngOutputVerifier.Verify(stream.ToArray(), image, context: context);
 
             // The verifier compares with the imported pixels; compare with the corpus references themselves too
@@ -204,8 +204,8 @@ public sealed class ApngEncoderConformanceTests
         var expectation = IndexedPngExpectation.Create(stills.Select(still => still.Pixels));
         foreach (var source in Encoders)
         {
-            var encoder = new PngEncoder { AnimationMode = PngAnimationMode.Animated, PixelLayout = PngPixelLayout.Indexed, Interlaced = source.Interlaced, Filter = source.Filter, CompressionLevel = source.CompressionLevel };
-            var context = $"{id} as {pixelFormat} (indexed, filter {encoder.Filter}, {encoder.CompressionLevel}, interlaced {encoder.Interlaced})";
+            var encoder = new PngEncoder { AnimationMode = PngAnimationMode.Animated, PixelLayout = PngPixelLayout.Indexed, Interlaced = source.Interlaced, Filter = source.Filter, Effort = source.Effort };
+            var context = $"{id} as {pixelFormat} (indexed, filter {encoder.Filter}, effort {encoder.Effort}, interlaced {encoder.Interlaced})";
             using var stream = new MemoryStream();
             if (!expectation.IsStorable)
             {

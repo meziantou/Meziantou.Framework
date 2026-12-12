@@ -44,8 +44,8 @@ public class ImageComparerBenchmark
 
         using var converted = HasAlpha ? null : image.CloneAs<Rgb24>();
         var source = (Image?)converted ?? image;
-        _expected = new SnapshotData("png", Encode(source, new PngEncoder { CompressionLevel = CompressionLevel.Optimal }));
-        _actual = new SnapshotData("png", Encode(source, new PngEncoder { CompressionLevel = CompressionLevel.Fastest }));
+        _expected = new SnapshotData("png", Encode(source, new PngEncoder { Effort = 5 }));
+        _actual = new SnapshotData("png", Encode(source, new PngEncoder { Effort = 1 }));
         if (_expected.Data.AsSpan().SequenceEqual(_actual.Data))
             throw new InvalidOperationException("The two compression levels must give different files.");
 

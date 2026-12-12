@@ -5,7 +5,7 @@ using System.Runtime.Intrinsics;
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
-/// The exact properties of the pixels of every image known before the header of a <see cref="Formats.PngOptimization.MinimumSize"/>
+/// The exact properties of the pixels of every image known before the header of a <see cref="Formats.PngPixelLayout.Narrowest"/> or effort 9
 /// output, and the candidate layouts (<see cref="PngOptimizedLayout"/>) that store all of them.
 /// </summary>
 /// <remarks>

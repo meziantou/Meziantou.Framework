@@ -182,11 +182,11 @@ public sealed partial class FaultInjectionTests
                 return KeepAnimation(image);
             case "png-minimum-size":
                 // The analysis, the candidate encodings compressed to a counter, and the canvas copies of the animations
-                encoder = new PngEncoder { MetadataHandling = MetadataHandling.Strip, Optimization = PngOptimization.MinimumSize };
+                encoder = new PngEncoder { MetadataHandling = MetadataHandling.Strip, Effort = 9 };
                 return image;
             case "png-layout":
                 // The analysis of the still images, then the rows converted to the chosen layout
-                encoder = new PngEncoder { MetadataHandling = MetadataHandling.Strip, Optimization = PngOptimization.Layout };
+                encoder = new PngEncoder { MetadataHandling = MetadataHandling.Strip, PixelLayout = PngPixelLayout.Narrowest };
                 return image;
             case "png-indexed":
                 // The palette pass of every image before the header, then the mapping and the packing of the rows

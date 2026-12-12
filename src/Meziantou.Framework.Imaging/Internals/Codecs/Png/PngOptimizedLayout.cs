@@ -5,7 +5,7 @@ using System.Runtime.Intrinsics;
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
-/// A color type and a bit depth chosen by <see cref="Formats.PngOptimization.MinimumSize"/> for the pixels of a file, and the
+/// A color type and a bit depth chosen by the effort 9 (<see cref="Formats.PngEncoder.Effort"/>) or by <see cref="Formats.PngPixelLayout.Narrowest"/> for the pixels of a file, and the
 /// conversion of wide rows to its scanlines.
 /// </summary>
 /// <remarks>

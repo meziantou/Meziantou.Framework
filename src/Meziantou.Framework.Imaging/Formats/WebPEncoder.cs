@@ -65,8 +65,8 @@ public sealed class WebPEncoder : ImageEncoder
     /// <remarks>
     /// The quality selects the quantizer index (100 is the finest quantizer, still lossy: chroma subsampling, color conversion
     /// and rounding remain) and the loop-filter strength. It is not a target distortion or file size. Its scale is not
-    /// libwebp's: measured on photographs, <c>cwebp -q 75</c> matches a quality of about 80, <c>-q 50</c> about 70 and
-    /// <c>-q 25</c> about 54; lower values of this scale are coarser than the same <c>cwebp</c> values.
+    /// libwebp's: measured on photographs and graphics, <c>cwebp -q 75</c> matches a quality of about 81, <c>-q 50</c> about 73 and
+    /// <c>-q 25</c> about 58; lower values of this scale are coarser than the same <c>cwebp</c> values.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not between 0 and 100.</exception>
     public int Quality
@@ -126,7 +126,7 @@ public sealed class WebPEncoder : ImageEncoder
 
     /// <summary>
     /// Gets the compression effort, from 0 (fastest, largest output) to 9 (slowest, smallest output). Defaults to 5. The effort
-    /// never changes the decoded pixels of lossless output; for lossy output it changes the mode decisions, not the quality setting.
+    /// never changes the decoded pixels of lossless output; for lossy output it changes the mode decisions and, from 6, the choice of the coefficients, not the quality setting.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not between 0 and 9.</exception>
     public int Effort

@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
@@ -375,6 +377,61 @@ internal static class Vp8EncoderKernels
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static Vector128<int> Wrap(Vector128<int> value) => Vector128.ShiftRightArithmetic(Vector128.ShiftLeft(value, 16), 16);
     }
+
+    /// <summary>Gets a byte of a vector, without a bounds check on the index (0 to 15).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static byte GetByte(in Vector128<byte> vector, int index)
+    {
+        Debug.Assert(index is >= 0 and < 16);
+        return unsafe(Unsafe.Add(ref Unsafe.As<Vector128<byte>, byte>(ref Unsafe.AsRef(in vector)), index));
+    }
+
+    /// <summary>Computes the sum of 16 bytes.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int Sum(ReadOnlySpan<byte> values)
+    {
+        var vector = Vector128.Create(values);
+        return Vector128.Sum(Vector128.WidenLower(vector) + Vector128.WidenUpper(vector));
+    }
+
+    /// <summary>Counts the coefficients of the residual of two column-major blocks by magnitude: 31 bins of 8, then the larger ones.</summary>
+    public static void CountCoefficients(Vector128<byte> source, Vector128<byte> prediction, Span<int> bins)
+    {
+        ForwardDct(source, prediction, out var c0, out var c1, out var c2, out var c3);
+        var limit = Vector128.Create((ushort)31);
+        var low = Vector128.Min(Vector128.ShiftRightLogical(Vector128.Narrow(Vector128.Abs(c0), Vector128.Abs(c1)).AsUInt16(), 3), limit);
+        var high = Vector128.Min(Vector128.ShiftRightLogical(Vector128.Narrow(Vector128.Abs(c2), Vector128.Abs(c3)).AsUInt16(), 3), limit);
+        var indices = Vector128.Narrow(low, high);
+        bins = bins[..32];
+        for (var i = 0; i < 16; i++)
+        {
+            bins[GetByte(indices, i) & 31]++;
+        }
+    }
+
+    /// <summary>Gets the index of the first of the smallest of 12 scores.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int IndexOfMinimum(ReadOnlySpan<float> scores)
+    {
+        var s0 = Vector128.Create(scores[..4]);
+        var s1 = Vector128.Create(scores.Slice(4, 4));
+        var s2 = Vector128.Create(scores.Slice(8, 4));
+        var minimum = Vector128.Min(Vector128.Min(s0, s1), s2);
+        minimum = Vector128.Min(minimum, Vector128.Shuffle(minimum, Vector128.Create(2, 3, 0, 1)));
+        minimum = Vector128.Min(minimum, Vector128.Shuffle(minimum, Vector128.Create(1, 0, 3, 2)));
+        var mask = Vector128.Equals(s0, minimum).ExtractMostSignificantBits() | (Vector128.Equals(s1, minimum).ExtractMostSignificantBits() << 4) | (Vector128.Equals(s2, minimum).ExtractMostSignificantBits() << 8);
+        return BitOperations.TrailingZeroCount(mask);
+    }
+
+    /// <summary>Adds the inverse DCT of raster-order levels to a column-major prediction.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<byte> Reconstruct(Vector128<byte> prediction, Vector128<short> low, Vector128<short> high, in BlockQuantizer quantizer)
+        => InverseDctAdd(
+            prediction,
+            Dequantize(Vector128.WidenLower(low), quantizer.StepFirst),
+            Dequantize(Vector128.WidenUpper(low), quantizer.Step),
+            Dequantize(Vector128.WidenLower(high), quantizer.Step),
+            Dequantize(Vector128.WidenUpper(high), quantizer.Step));
 
     /// <summary>Computes the sum of the squared differences of two blocks of 16 pixels.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

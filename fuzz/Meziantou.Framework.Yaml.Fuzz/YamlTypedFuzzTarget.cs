@@ -86,6 +86,13 @@ internal static class YamlTypedFuzzTarget
         }
 
         var written = Write(reflection.Value, options)!;
+
+        // The UTF-8 bytes read the same values as the text, and the UTF-8 overloads write the bytes of the text
+        if (utf8 is not null)
+        {
+            FuzzAssert.Equal(written, Write(Read(() => YamlSerializer.Deserialize<TypedPayload>(utf8, options)).Value, options), "The text and the UTF-8 bytes read different values");
+        }
+
         if (written.StartsWith(TagErrorPrefix, StringComparison.Ordinal))
         {
             // Only a directive gives such a tag: the verbatim form of the input is a local tag or a URI
@@ -93,12 +100,6 @@ internal static class YamlTypedFuzzTarget
             AssertCannotWriteTag(() => YamlSerializer.SerializeToUtf8Bytes(reflection.Value, options), "SerializeToUtf8Bytes");
             AssertCannotWriteTag(() => YamlSerializer.Serialize(generated.Value, context), "Serialize with the generated metadata");
             return;
-        }
-
-        // The UTF-8 bytes read the same values as the text, and the UTF-8 overloads write the bytes of the text
-        if (utf8 is not null)
-        {
-            FuzzAssert.Equal(written, Write(Read(() => YamlSerializer.Deserialize<TypedPayload>(utf8, options)).Value, options), "The text and the UTF-8 bytes read different values");
         }
 
         AssertUtf8(written, YamlSerializer.SerializeToUtf8Bytes(reflection.Value, options), "SerializeToUtf8Bytes");
@@ -226,7 +227,10 @@ internal static class YamlTypedFuzzTarget
     private const string TagErrorPrefix = "error: ";
     private const string TagErrorMessage = "it is neither a local tag nor a URI";
 
-    /// <summary>Writes the value, or gets the error of a node whose tag needs a %TAG directive, which the serializer does not write.</summary>
+    /// <summary>
+    /// Writes the value. When a tag needs a %TAG directive, which the serializer does not write, gets the error followed by
+    /// the members without their nodes and by the nodes, which write the directive, so that every value is still compared.
+    /// </summary>
     private static string? Write(TypedPayload? value, YamlSerializerOptions options)
     {
         try
@@ -235,7 +239,34 @@ internal static class YamlTypedFuzzTarget
         }
         catch (YamlException ex) when (ex.Message.Contains(TagErrorMessage, StringComparison.Ordinal))
         {
-            return TagErrorPrefix + ex.Message;
+            return TagErrorPrefix + ex.Message + "\n" + WriteNodesSeparately(value!, options);
+        }
+    }
+
+    private static string WriteNodesSeparately(TypedPayload value, YamlSerializerOptions options)
+    {
+        var node = value.Node;
+        var nodeMapping = value.NodeMapping;
+        var extra = value.NodeExtensible?.Extra;
+        try
+        {
+            value.Node = null;
+            value.NodeMapping = null;
+            if (value.NodeExtensible is not null)
+            {
+                value.NodeExtensible.Extra = [];
+            }
+
+            return $"{YamlSerializer.Serialize(value, options)}\nNode: {node}\nNodeMapping: {nodeMapping}\nExtra: {extra}";
+        }
+        finally
+        {
+            value.Node = node;
+            value.NodeMapping = nodeMapping;
+            if (value.NodeExtensible is not null)
+            {
+                value.NodeExtensible.Extra = extra!;
+            }
         }
     }
 
@@ -398,6 +429,7 @@ internal static class YamlTypedFuzzTarget
             "FrozenSet: [a, b, c, d, e, f, g, h, i, j, k, l, aa, bb, ccc]\nImmutableSet: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, -1]\nQueue: [3, 2, 1]\n",
             "%TAG !e! tag.com,2000:app/\n---\nNode: {a: !e!foo [1]}\n",
             "%TAG !e! tag.com,2000:app/\n---\nNodeMapping: {!e!foo k: v}\n",
+            "%TAG !e! tag.com,2000:app/\n---\nName: n\nNode: !e!foo [1]\nNodeMapping: {? !e!foo [a] : b}\nNodeExtensible: {Id: 1, extra: !e!foo x}\n",
             "%TAG !e! tag:example.com,2000:app/\n---\nNode: !e!foo x\n",
             "Node: {a: [1, 2], b: !local c, &x d: *x}\nNodeMapping: {k: v}\n",
             "Node: |\n  text\nNodeMapping: [1]\n",

@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
+using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
 
@@ -329,7 +330,7 @@ internal static partial class Accessibility
         return type switch
         {
             "button" or "image" or "reset" or "submit" => "button",
-            "checkbox" => "checkbox",
+            "checkbox" => FormControlContents.IsSwitch(element) ? "switch" : "checkbox",
             "radio" => "radio",
             "range" => "slider",
             "number" => "spinbutton",

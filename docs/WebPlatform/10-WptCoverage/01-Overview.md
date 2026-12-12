@@ -50,19 +50,19 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,505 | 2,295,594 | 78 | 99% |
+| [Stable](#stable-tests) | 2,280,512 | 2,295,594 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,513 | 40,252 | 173 | 83% |
 | [Reftests](#reftests) | 29,559 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,767** | **2,368,336** | **323** | **99%** |
+| **All** | **2,345,774** | **2,368,336** | **323** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 36 (16 passed by two browsers or more)
-- **TEST BUG**: 1,169 (238 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,512 (329 passed by two browsers or more)
+- **TEST BUG**: 1,170 (238 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,510 (328 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -156,7 +156,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`gyroscope`](gyroscope.md) | 55 | 55 | 0 | 100% |
 | [`hr-time`](hr-time.md) | 129 | 133 | 0 | 97% |
 | [`html`](html/01-Overview.md) | 153,457 | 153,934 | 34 | 99.6% |
-| [`html-aam`](html-aam.md) | 766 | 776 | 0 | 99% |
+| [`html-aam`](html-aam.md) | 773 | 776 | 0 | 99.6% |
 | [`html-media-capture`](html-media-capture.md) | 22 | 22 | 0 | 100% |
 | [`idle-detection`](idle-detection.md) | 76 | 78 | 0 | 97% |
 | [`imagebitmap-renderingcontext`](imagebitmap-renderingcontext.md) | 20 | 20 | 0 | 100% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,505** | **2,295,594** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,512** | **2,295,594** | **78** | **99%** |
 
 ## Tentative tests
 

@@ -1873,9 +1873,10 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Arc_HasTheShapeAndTheColorsOfABoxWithRoundedCorners(bool drawsElement)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Arc_HasTheShapeAndTheColorsOfABoxWithRoundedCorners(bool drawsElement, bool readsPixels)
     {
         // The element drawn over the circle is composited with the pixels of the circle before they are rounded to 8 bits
         var page = _pages.Load("""
@@ -1896,6 +1897,12 @@ public sealed class CanvasTests : IDisposable
         context.BeginPath();
         context.Arc(50, 50, 50, 0, 2 * Math.PI);
         context.Fill();
+        if (readsPixels)
+        {
+            // (the pixels that are read are rounded, not the ones of the canvas)
+            _ = context.GetImageData(0, 0, 100, 100);
+        }
+
         if (drawsElement)
         {
             context.DrawElementImage(page.Document.GetElementById("d")!, 0, 0);
@@ -2046,6 +2053,60 @@ public sealed class CanvasTests : IDisposable
             {
                 Assert.Equal(screenshot.GetPixel(x, y + 140), screenshot.GetPixel(x, y));
             }
+        }
+    }
+
+    [Theory]
+    [InlineData("black")]
+    [InlineData("rgba(10, 200, 30, 0.3)")]
+    public void DropShadow_ReadingThePixelsDoesNotChangeThem(string shadowColor)
+    {
+        Assert.Equal(Draw(reads: false), Draw(reads: true));
+
+        byte[] Draw(bool reads)
+        {
+            var (_, _, context) = Create();
+            context.FillStyle = "rgba(0, 0, 0, 0.5)";
+            context.FillRect(0, 0, 30, 30);
+            Read();
+            context.Filter = $"drop-shadow(3px 3px 2px {shadowColor})";
+            context.FillStyle = "rgba(200, 100, 50, 0.5)";
+            context.FillRect(20, 20, 20, 20);
+            Read();
+            context.FillRect(25, 25, 20, 20);
+            Read();
+            context.Filter = "none";
+            context.FillRect(10, 10, 30, 30);
+            return context.GetImageData(0, 0, 60, 60).Data.ToArray();
+
+            void Read()
+            {
+                if (reads)
+                {
+                    _ = context.GetImageData(0, 0, 1, 1);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void DropShadow_DrawImageOfTheCanvasDrawsThePixelsThatAreRead()
+    {
+        var (_, canvas, context) = Create(60, 60);
+        context.Filter = "drop-shadow(3px 3px 2px rgba(10, 200, 30, 0.5))";
+        context.FillStyle = "rgba(200, 100, 50, 0.5)";
+        context.FillRect(10, 10, 30, 30);
+        var (_, copy, copyContext) = Create(60, 60);
+        copyContext.PutImageData(context.GetImageData(0, 0, 60, 60), 0, 0);
+        Assert.Equal(DrawOnWhite(copy), DrawOnWhite(canvas));
+
+        byte[] DrawOnWhite(HtmlCanvasElement source)
+        {
+            var (_, _, target) = Create(60, 60);
+            target.FillStyle = "white";
+            target.FillRect(0, 0, 60, 60);
+            target.DrawImage(source, 0, 0);
+            return target.GetImageData(0, 0, 60, 60).Data.ToArray();
         }
     }
 

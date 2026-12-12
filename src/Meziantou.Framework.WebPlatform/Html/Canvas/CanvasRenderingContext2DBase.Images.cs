@@ -318,7 +318,7 @@ public abstract partial class CanvasRenderingContext2DBase
         {
             case CanvasRenderingContext2DBase context2D:
                 context2D.ThrowIfLayersAreOpen();
-                return context2D.Bitmap.GetSnapshot() is { } snapshot ? new UsableImage(snapshot, width, height, context2D.Bitmap.IsOriginClean) : null;
+                return context2D.Bitmap.GetRoundedSnapshot() is { } snapshot ? new UsableImage(snapshot, width, height, context2D.Bitmap.IsOriginClean) : null;
 
             case ImageBitmapRenderingContext bitmapRenderer:
             {

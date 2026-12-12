@@ -17,16 +17,15 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
     /// <summary>The maximum number of pixels of a surface (the limit of the canvases of the browsers is of the same order).</summary>
     private const long MaxPixelCount = 268_435_456;
 
-    /// <summary>The maximum number of pixels of a canvas that is drawn through a copy of wider components (128 MiB).</summary>
+    /// <summary>The maximum number of pixels of a canvas with the precision of the page (128 MiB).</summary>
     private const long MaxWidePixelCount = 16_777_216;
 
-    /// <summary>The maximum number of pixels of the copy that is kept for the next drawings (32 MiB).</summary>
-    private const long MaxKeptWidePixelCount = 4_194_304;
-
     private readonly ImagingRenderingBackend _backend;
-    private readonly Image<Rgba32>? _image;
-    private readonly Image<Rgba64>? _wideImage;
-    private Image<Rgba64>? _pageImage;
+    private Image<Rgba32>? _image;
+    private Image<Rgba64>? _wideImage;
+
+    /// <summary>Whether the 16-bit image is the one of a canvas of 8-bit components: the alpha ties of the pixels that are read are rounded down.</summary>
+    private bool _isWideCanvas;
     private readonly Image<RgbaHalf>? _halfImage;
     private readonly RenderingColorSpace _colorSpace;
     private readonly bool _hasAlpha;
@@ -66,12 +65,15 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
                     return new ImagingRenderingSurface(backend, image: null, wideImage: null, options, halfImage);
                 }
 
-                var image = options.HasAlpha ? new Image<Rgba32>(width, height) : new Image<Rgba32>(width, height, new Rgba32(0, 0, 0, 255));
-                return new ImagingRenderingSurface(backend, image, wideImage: null, options);
+                if (!options.KeepsPagePrecision || (long)width * height > MaxWidePixelCount)
+                {
+                    var image = options.HasAlpha ? new Image<Rgba32>(width, height) : new Image<Rgba32>(width, height, new Rgba32(0, 0, 0, 255));
+                    return new ImagingRenderingSurface(backend, image, wideImage: null, options);
+                }
             }
 
             var wideImage = options.HasAlpha ? new Image<Rgba64>(width, height) : new Image<Rgba64>(width, height, new Rgba64(0, 0, 0, ushort.MaxValue));
-            return new ImagingRenderingSurface(backend, image: null, wideImage, options);
+            return new ImagingRenderingSurface(backend, image: null, wideImage, options) { _isWideCanvas = options.IsCanvasBitmap };
         }
         catch (Exception exception) when (exception is OutOfMemoryException or OverflowException or ImageResourceLimitException)
         {
@@ -91,43 +93,37 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
     public override void DrawWithPagePrecision(DisplayList displayList)
     {
         ArgumentNullException.ThrowIfNull(displayList);
-        if (_image is null || (long)Width * Height > MaxWidePixelCount)
+        if (_image is not null && (long)Width * Height <= MaxWidePixelCount)
         {
-            Draw(displayList);
-            return;
+            WidenImage(_image);
         }
 
-        // The 16-bit components of 8-bit ones give them back: the pixels that are not drawn do not change
-        var wideImage = _pageImage ??= new Image<Rgba64>(Width, Height);
+        Draw(displayList);
+    }
+
+    /// <summary>Replaces the 8-bit image of the surface with a 16-bit one: the pixels that are not drawn do not change, as their components give back the 8-bit ones.</summary>
+    private void WidenImage(Image<Rgba32> image)
+    {
         var width = Width;
+        var wideImage = new Image<Rgba64>(width, Height);
         var row = ArrayPool<Rgba64>.Shared.Rent(width);
         try
         {
             for (var y = 0; y < Height; y++)
             {
-                _image.Frames[0].ProcessPixelRows((row, y), static (accessor, state) => PixelConversions.FromBytes(unsafe(MemoryMarshal.AsBytes(accessor.GetRowSpan(state.y))), state.row.AsSpan(0, accessor.Width)));
+                image.Frames[0].ProcessPixelRows((row, y), static (accessor, state) => PixelConversions.FromBytes(unsafe(MemoryMarshal.AsBytes(accessor.GetRowSpan(state.y))), state.row.AsSpan(0, accessor.Width)));
                 wideImage.Frames[0].ProcessPixelRows((row, y), static (accessor, state) => state.row.AsSpan(0, accessor.Width).CopyTo(accessor.GetRowSpan(state.y)));
-            }
-
-            _backend.Rasterize(wideImage.Frames[0], displayList, _colorSpace, WebPlatformTelemetry.RasterTargetSurface);
-            for (var y = 0; y < Height; y++)
-            {
-                wideImage.Frames[0].ProcessPixelRows((row, y), static (accessor, state) => accessor.GetRowSpan(state.y).CopyTo(state.row));
-                PixelConversions.RoundAlphaTiesDown(row.AsSpan(0, width));
-                _image.Frames[0].ProcessPixelRows((row, y), static (accessor, state) => PixelConversions.ToBytes(state.row.AsSpan(0, accessor.Width), unsafe(MemoryMarshal.AsBytes(accessor.GetRowSpan(state.y)))));
             }
         }
         finally
         {
             ArrayPool<Rgba64>.Shared.Return(row);
-            if ((long)Width * Height > MaxKeptWidePixelCount)
-            {
-                _pageImage.Dispose();
-                _pageImage = null;
-            }
         }
 
-        MakeOpaque();
+        _wideImage = wideImage;
+        _isWideCanvas = true;
+        _image = null;
+        image.Dispose();
     }
 
     /// <inheritdoc/>
@@ -242,12 +238,22 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
             }
             else
             {
-                _wideImage!.Frames[0].ProcessPixelRows((buffer, area), static (accessor, state) =>
+                var roundedRow = _isWideCanvas ? new Rgba64[area.Width] : null;
+                _wideImage!.Frames[0].ProcessPixelRows((buffer, area, roundedRow), static (accessor, state) =>
                 {
-                    var (buffer, area) = state;
+                    var (buffer, area, roundedRow) = state;
                     for (var row = 0; row < area.Height; row++)
                     {
-                        PixelConversions.ToBytes(accessor.GetRowSpan(area.Y + row).Slice(area.X, area.Width), buffer.AsSpan(row * area.Width * 4, area.Width * 4));
+                        ReadOnlySpan<Rgba64> pixels = accessor.GetRowSpan(area.Y + row).Slice(area.X, area.Width);
+                        if (roundedRow is not null)
+                        {
+                            // (a copy: the pixels of the surface do not change)
+                            pixels.CopyTo(roundedRow);
+                            PixelConversions.RoundAlphaTiesDown(roundedRow);
+                            pixels = roundedRow;
+                        }
+
+                        PixelConversions.ToBytes(pixels, buffer.AsSpan(row * area.Width * 4, area.Width * 4));
                     }
                 });
             }
@@ -363,6 +369,17 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
     /// <inheritdoc/>
     public override RenderingImage CreateSnapshot() => new ImagingRenderingImage(_image is not null ? _image.Clone() : _wideImage is not null ? _wideImage.Clone() : _halfImage!.Clone(), _colorSpace, isPremultipliedBitmap: _image is not null);
 
+    /// <inheritdoc/>
+    public override RenderingImage CreateRoundedSnapshot()
+    {
+        if (!_isWideCanvas)
+            return CreateSnapshot();
+
+        var bytes = new byte[checked(Width * Height * 4)];
+        ReadPixels(0, 0, Width, Height, bytes);
+        return new ImagingRenderingImage(Image.ImportPixelBytes<Rgba32>(bytes, Width, Height, Width * 4), _colorSpace, isPremultipliedBitmap: true);
+    }
+
     /// <summary>The intersection of a rectangle with the surface.</summary>
     private (int X, int Y, int Width, int Height) Intersect(int x, int y, int width, int height)
     {
@@ -446,7 +463,6 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
             _image?.Dispose();
             _wideImage?.Dispose();
             _halfImage?.Dispose();
-            _pageImage?.Dispose();
         }
     }
 }

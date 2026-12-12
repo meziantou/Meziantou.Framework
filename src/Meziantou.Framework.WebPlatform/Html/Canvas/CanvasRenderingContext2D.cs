@@ -83,14 +83,20 @@ internal static class CanvasContexts
     /// Creates a 2D context for a canvas of the given size (https://html.spec.whatwg.org/multipage/canvas.html#2d-context-creation-algorithm),
     /// or returns null when there is no rendering backend or the canvas feature is disabled.
     /// </summary>
-    public static CanvasBitmap? CreateBitmap(GlobalScope? global, RenderingBackend? backend, int width, int height, CanvasRenderingContext2DSettings settings)
+    /// <param name="global">The global object of the canvas.</param>
+    /// <param name="backend">The rendering backend, or null for the one of <paramref name="global"/>.</param>
+    /// <param name="width">The width of the canvas.</param>
+    /// <param name="height">The height of the canvas.</param>
+    /// <param name="settings">The settings of the context.</param>
+    /// <param name="keepsPagePrecision">Whether the content of the page is drawn on the canvas (see <see cref="RenderingSurfaceOptions.KeepsPagePrecision"/>).</param>
+    public static CanvasBitmap? CreateBitmap(GlobalScope? global, RenderingBackend? backend, int width, int height, CanvasRenderingContext2DSettings settings, bool keepsPagePrecision = false)
     {
         backend ??= global?.Options.RenderingBackend;
         if (backend is null || (global is not null && !global.Options.EffectiveFeatures.CanvasEnabled))
             return null;
 
         var colorSpace = settings.ColorSpace is PredefinedColorSpace.DisplayP3 or PredefinedColorSpace.DisplayP3Linear ? RenderingColorSpace.DisplayP3 : RenderingColorSpace.Srgb;
-        return new CanvasBitmap(backend, width, height, new RenderingSurfaceOptions(settings.Alpha, colorSpace, settings.WillReadFrequently) { ColorType = settings.ColorType });
+        return new CanvasBitmap(backend, width, height, new RenderingSurfaceOptions(settings.Alpha, colorSpace, settings.WillReadFrequently) { ColorType = settings.ColorType, KeepsPagePrecision = keepsPagePrecision });
     }
 
     /// <summary>

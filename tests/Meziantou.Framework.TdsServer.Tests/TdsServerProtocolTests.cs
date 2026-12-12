@@ -542,6 +542,103 @@ public sealed class TdsServerProtocolTests
     }
 
     [Fact]
+    public async Task SqlClient_ResultSet_TextAndNText_AreReadBySqlClient()
+    {
+        var longValue = new string('é', 9000);
+
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("Text", TdsColumnType.Text));
+        resultSet.Columns.Add(new TdsColumn("NText", TdsColumnType.NText));
+        resultSet.Columns.Add(new TdsColumn("Id", TdsColumnType.Int32));
+        resultSet.Rows.Add(["café € 日", "café € 日", 1]);
+        resultSet.Rows.Add([longValue, longValue, 2]);
+        resultSet.Rows.Add(["", "", 3]);
+        resultSet.Rows.Add([null, null, 4]);
+        resultSet.Rows.Add([1.5m, 1.5m, 5]);
+
+        var rows = await ReadResultSetAsync(resultSet, (reader, _) => string.Join('|', Enumerable.Range(0, reader.FieldCount).Select(i => reader.GetDataTypeName(i) + ":" + (reader.IsDBNull(i) ? "NULL" : Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture)))));
+
+        Assert.Equal(
+            [
+                "text:café € ?|ntext:café € 日|int:1",
+                "text:" + longValue + "|ntext:" + longValue + "|int:2",
+                "text:|ntext:|int:3",
+                "text:NULL|ntext:NULL|int:4",
+                "text:1.5|ntext:1.5|int:5",
+            ],
+            rows);
+    }
+
+    [Fact]
+    public async Task SqlClient_StreamedRows_TextAndNText_DoNotNeedALength()
+    {
+        var resultSet = CreateStreamedResultSet(ReadRowsAsync(), new TdsColumn("Text", TdsColumnType.Text), new TdsColumn("NText", TdsColumnType.NText));
+
+        var rows = await ReadResultSetAsync(resultSet, (reader, _) => reader.GetString(0) + "|" + reader.GetString(1));
+
+        Assert.Equal(["a|b", new string('c', 9000) + "|" + new string('d', 9000)], rows);
+
+        static async IAsyncEnumerable<IReadOnlyList<object?>> ReadRowsAsync()
+        {
+            yield return ["a", "b"];
+            await Task.CompletedTask;
+            yield return [new string('c', 9000), new string('d', 9000)];
+        }
+    }
+
+    [Fact]
+    public async Task SqlClient_OutputParameters_TextAndNText_AreReadBySqlClient()
+    {
+        var longValue = new string('é', 9000);
+        var result = new TdsQueryResult();
+        result.OutputParameters.Add(new TdsOutputParameter("@text", TdsColumnType.Text, "café"));
+        result.OutputParameters.Add(new TdsOutputParameter("@ntext", TdsColumnType.NText, longValue));
+        var options = new TdsServerOptions();
+        options.AddTcpListener(0, IPAddress.Loopback);
+        using var server = new TdsServer(
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(result));
+        await server.StartAsync();
+
+        await using var connection = new SqlConnection(CreateConnectionString(Assert.Single(server.Ports)));
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "GetTexts";
+        command.CommandType = CommandType.StoredProcedure;
+        var text = command.Parameters.Add(new SqlParameter("@text", SqlDbType.VarChar, -1) { Direction = ParameterDirection.Output });
+        var ntext = command.Parameters.Add(new SqlParameter("@ntext", SqlDbType.NVarChar, -1) { Direction = ParameterDirection.Output });
+        _ = await command.ExecuteNonQueryAsync();
+
+        Assert.Equal("café", text.Value);
+        Assert.Equal(longValue, ntext.Value);
+    }
+
+    [Theory]
+    [InlineData(TdsColumnType.Text, TdsClientProtocol.Tds71, new byte[] { 0x23, 0xFF, 0xFF, 0xFF, 0x7F, 0x09, 0x04, 0xD0, 0x00, 0x34, 0x00, 0x00 }, new byte[] { 0x01, 0x00, 0x00, 0x00, 0xE9 })]
+    [InlineData(TdsColumnType.Text, TdsClientProtocol.Tds74, new byte[] { 0x23, 0xFF, 0xFF, 0xFF, 0x7F, 0x09, 0x04, 0xD0, 0x00, 0x34, 0x01, 0x00, 0x00 }, new byte[] { 0x01, 0x00, 0x00, 0x00, 0xE9 })]
+    [InlineData(TdsColumnType.NText, TdsClientProtocol.Tds71, new byte[] { 0x63, 0xFE, 0xFF, 0xFF, 0x7F, 0x09, 0x04, 0xD0, 0x00, 0x34, 0x00, 0x00 }, new byte[] { 0x02, 0x00, 0x00, 0x00, 0xE9, 0x00 })]
+    [InlineData(TdsColumnType.NText, TdsClientProtocol.Tds74, new byte[] { 0x63, 0xFE, 0xFF, 0xFF, 0x7F, 0x09, 0x04, 0xD0, 0x00, 0x34, 0x01, 0x00, 0x00 }, new byte[] { 0x02, 0x00, 0x00, 0x00, 0xE9, 0x00 })]
+    public void ResponseSerializer_TextAndNText_UseTheirTdsType(TdsColumnType columnType, uint tdsVersion, byte[] expectedTypeInfoAndTableName, byte[] expectedValue)
+    {
+        var resultSet = new TdsResultSet();
+        resultSet.Columns.Add(new TdsColumn("V", columnType));
+        resultSet.Rows.Add(["é"]);
+        resultSet.Rows.Add([null]);
+        var result = new TdsQueryResult();
+        result.ResultSets.Add(resultSet);
+        var protocol = new TdsClientProtocol(tdsVersion, IsJsonSupported: false);
+
+        var response = TdsResponseSerializer.CreateQueryResponse(result, payloadSizePerPacket: 4088, protocol);
+
+        // After COLMETADATA, the column count, the user type and the flags: the type, the table name, the column name, a row
+        // with a text pointer, a timestamp and the value, then a row with no text pointer, and the DONE token
+        var position = 3 + (protocol.IsTds72OrLater ? 4 : 2) + 2;
+        byte[] expected = [.. expectedTypeInfoAndTableName, 0x01, 0x56, 0x00, 0xD1, 0x10, .. new byte[16 + 8], .. expectedValue, 0xD1, 0x00, 0xFD];
+        Assert.Equal(expected, response.AsSpan(position, expected.Length).ToArray());
+    }
+
+    [Fact]
     public async Task SqlClient_ResultSet_VarChar_ReplacesCharactersOutsideTheCodePage()
     {
         var resultSet = new TdsResultSet();
@@ -3055,6 +3152,8 @@ public sealed class TdsServerProtocolTests
             TdsColumnType.Char => "char",
             TdsColumnType.VarChar => "varchar",
             TdsColumnType.NChar => "nchar",
+            TdsColumnType.Text => "text",
+            TdsColumnType.NText => "ntext",
             _ => throw new InvalidOperationException($"Unknown column type {columnType}"),
         };
     }
@@ -6775,6 +6874,46 @@ public sealed class TdsServerProtocolTests
             using var bulkCopy = new SqlBulkCopy(connection) { DestinationTableName = "Table" };
             await bulkCopy.WriteToServerAsync(table);
         }
+    }
+
+    [Fact]
+    public async Task SqlClient_BulkCopy_TextAndNTextColumns_ReceiveTheRows()
+    {
+        var longValue = new string('é', 9000);
+        var rows = new List<IReadOnlyList<object?>>();
+        var options = new TdsServerOptions
+        {
+            BulkLoadHandler = new TdsBulkLoadHandler
+            {
+                GetTableColumns = (context, cancellationToken) => ValueTask.FromResult<IReadOnlyList<TdsColumn>?>([new TdsColumn("Text", TdsColumnType.Text), new TdsColumn("NText", TdsColumnType.NText)]),
+                LoadRows = (context, cancellationToken) =>
+                {
+                    rows.AddRange(context.Rows);
+                    return ValueTask.FromResult(TdsBulkLoadResult.Success());
+                },
+            },
+        };
+        await using var server = await ConnectionServer.StartAsync(
+            hosted: false,
+            options,
+            (context, cancellationToken) => ValueTask.FromResult(TdsAuthenticationResult.Success("master")),
+            (context, cancellationToken) => ValueTask.FromResult(new TdsQueryResult()));
+        await using var connection = new SqlConnection(CreateConnectionString(server.Port));
+        await connection.OpenAsync();
+
+        using var table = new DataTable();
+        table.Columns.Add("Text", typeof(string));
+        table.Columns.Add("NText", typeof(string));
+        table.Rows.Add("café", "日本");
+        table.Rows.Add(longValue, longValue);
+        table.Rows.Add(DBNull.Value, DBNull.Value);
+        using var bulkCopy = new SqlBulkCopy(connection) { DestinationTableName = "Table" };
+        await bulkCopy.WriteToServerAsync(table);
+
+        Assert.HasCount(3, rows);
+        Assert.Equal(["café", "日本"], rows[0]);
+        Assert.Equal([longValue, longValue], rows[1]);
+        Assert.Equal([null, null], rows[2]);
     }
 
     private static TdsQueryResult CreateStreamedResult(IAsyncEnumerable<IReadOnlyList<object?>> rows, params TdsColumn[] columns)

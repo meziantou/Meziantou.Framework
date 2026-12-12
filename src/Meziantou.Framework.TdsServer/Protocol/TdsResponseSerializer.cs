@@ -233,7 +233,13 @@ internal static class TdsResponseSerializer
             WriteTypeInfo(writer, column, encoding);
             if (encoding.LegacyType is not LegacyType.None and not LegacyType.NVarChar)
             {
-                // TableName, for text, ntext and image: a US_VARCHAR before TDS 7.2. The column belongs to no table.
+                // TableName, for text, ntext and image: a US_VARCHAR, after the number of parts of the name since TDS 7.2,
+                // which is at least 1 (MS-TDS 2.2.7.4). The column belongs to no table, so the name is empty.
+                if (protocol.IsTds72OrLater)
+                {
+                    writer.Write((byte)1);
+                }
+
                 writer.Write((ushort)0);
             }
 
@@ -421,8 +427,15 @@ internal static class TdsResponseSerializer
         var name = parameter.Name.StartsWith('@', StringComparison.Ordinal) ? parameter.Name : "@" + parameter.Name;
         var value = parameter.Value is DBNull ? null : parameter.Value;
 
-        // Output parameters are always nullable, so they use the nullable variants of the types.
-        var column = new TdsColumn(name, parameter.Type, isNullable: true);
+        // Output parameters are always nullable, so they use the nullable variants of the types. SQL Server has no text and
+        // ntext output parameters: the types that replace them are sent instead.
+        var type = parameter.Type switch
+        {
+            TdsColumnType.Text => TdsColumnType.VarChar,
+            TdsColumnType.NText => TdsColumnType.NVarChar,
+            _ => parameter.Type,
+        };
+        var column = new TdsColumn(name, type, isNullable: true);
         var encoding = GetColumnEncoding(column, value is null ? [] : [value], protocol);
 
         writer.Write((byte)0xAC); // RETURNVALUE
@@ -486,6 +499,11 @@ internal static class TdsResponseSerializer
         if (!protocol.IsTds73OrLater && GetLegacyTemporalFormat(column.ColumnType) is { } format)
         {
             return new ColumnEncoding(UsePartialLength: false, Scale: 0, (ushort)(format.Length * sizeof(char)), LegacyType: LegacyType.NVarChar);
+        }
+
+        if (column.ColumnType is TdsColumnType.Text or TdsColumnType.NText)
+        {
+            return new ColumnEncoding(UsePartialLength: false, Scale: 0, DeclaredLength: 0, LegacyType: column.ColumnType is TdsColumnType.Text ? LegacyType.Text : LegacyType.NText);
         }
 
         var encoding = GetColumnEncoding(column, values, protocol.IsJsonSupported);
@@ -1633,10 +1651,10 @@ internal static class TdsResponseSerializer
     public readonly record struct EncodedColumn(TdsColumn Column, ColumnEncoding Encoding);
 
     /// <param name="IsJsonSentAsText">Whether a json column is sent as nvarchar(max), because the client cannot read the json type.</param>
-    /// <param name="LegacyType">The type the column is sent as, because the TDS version of the client does not have its type.</param>
+    /// <param name="LegacyType">The type the column is sent as, because the TDS version of the client does not have its type, or because it is a text or ntext column.</param>
     public readonly record struct ColumnEncoding(bool UsePartialLength, byte Scale, ushort DeclaredLength, bool IsJsonSentAsText = false, LegacyType LegacyType = LegacyType.None);
 
-    /// <summary>The type of an older TDS version a column is sent as, when the TDS version of the client does not have its type.</summary>
+    /// <summary>The type of an older TDS version a column is sent as, when the TDS version of the client does not have its type, or when the column has this type.</summary>
     public enum LegacyType
     {
         /// <summary>The column is sent as its own type.</summary>
@@ -1645,10 +1663,10 @@ internal static class TdsResponseSerializer
         /// <summary>A date, time, datetime2 or datetimeoffset column, sent as nvarchar before TDS 7.3.</summary>
         NVarChar,
 
-        /// <summary>A max column, json or xml, sent as ntext before TDS 7.2.</summary>
+        /// <summary>An ntext column, or a max column, json or xml, sent as ntext before TDS 7.2.</summary>
         NText,
 
-        /// <summary>A varchar(max) column, sent as text before TDS 7.2.</summary>
+        /// <summary>A text column, or a varchar(max) column, sent as text before TDS 7.2.</summary>
         Text,
 
         /// <summary>A varbinary(max) column, sent as image before TDS 7.2.</summary>

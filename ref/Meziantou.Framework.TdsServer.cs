@@ -171,6 +171,8 @@ namespace Meziantou.Framework.Tds.Handler
         Char = 23,
         VarChar = 24,
         NChar = 25,
+        Text = 26,
+        NText = 27,
     }
 
     public sealed class TdsConnectionClosedContext

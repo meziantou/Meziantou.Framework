@@ -84,6 +84,7 @@ The type of a column sets the SQL Server type the client receives, and how the v
 | [Money](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Money), [SmallMoney](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.SmallMoney) | `money`, `smallmoney` | A `decimal`, or any convertible number |
 | [NVarChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NVarChar), [NChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NChar) | `nvarchar`, `nchar` | A `string`; other values are converted with the invariant culture |
 | [VarChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.VarChar), [Char](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Char) | `varchar`, `char` | A `string`; other values are converted with the invariant culture. The text is encoded with code page 1252 (see below) |
+| [Text](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Text), [NText](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NText) | `text`, `ntext` | As [VarChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.VarChar) and [NVarChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NVarChar) (see below) |
 | [Binary](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Binary) | `varbinary` | A `byte[]`; other values are sent as the UTF-8 bytes of their text |
 | `Guid` | `uniqueidentifier` | A `Guid`, or its text |
 | [Date](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Date) | `date` | A `DateOnly`, a `DateTime` or a `DateTimeOffset` (date part) |
@@ -106,6 +107,10 @@ The type of a column sets the SQL Server type the client receives, and how the v
 - [Char](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Char) and [NChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NChar) columns have a fixed length, and their values are padded with spaces, as SQL Server
   stores them. The length is the [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength) of the column, or else the length of the longest value. It
   cannot exceed 8,000 bytes (`char(8000)`, `nchar(4000)`).
+- [Text](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Text) and [NText](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NText) are the legacy types `text` and `ntext`, for the clients that expect them. Prefer
+  [VarChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.VarChar) and [NVarChar](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NVarChar), which hold values of any length too. A [Text](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Text) value is encoded with
+  code page 1252. These columns ignore [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength). SQL Server has no `text` and `ntext` output parameters, so
+  these output parameters are sent as `varchar` and `nvarchar`.
 - `datetime` counts time in 1/300 seconds. As SQL Server does, the time of a `DateTime` column is rounded to the nearest
   1/300 second, which the client reads rounded to the millisecond: 12:30:45.123 and 12:30:45.997 are read unchanged,
   12:30:45.002 is read as 12:30:45.003, and 12:30:45.999 as 12:30:46, so 23:59:59.999 becomes midnight of the next day.

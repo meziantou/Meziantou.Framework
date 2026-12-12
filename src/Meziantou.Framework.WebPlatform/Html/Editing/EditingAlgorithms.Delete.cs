@@ -911,6 +911,7 @@ if (_activeRange is null)
     /// <list type="bullet">
     /// <item>a deletion backward at a caret in a Text node deletes the previous code point (not the grapheme cluster);</item>
     /// <item>the range of a deletion at a caret that deletes a line break or an atomic inline (e.g. an img) is the range of this node in its parent;</item>
+    /// <item>the range of a deletion forward at a caret that is before a Text node is in this Text node;</item>
     /// <item>a boundary point of the range of a selection that is before or after a Text node (that is not white space) is in this Text node, and the range in list items is the one that is deleted (see <see cref="GetRangeInListItems"/>).</item>
     /// </list>
     /// </summary>
@@ -963,6 +964,12 @@ if (_activeRange is null)
             && (backward || IsAncestor(GetBlockNodeOf(endNode), text) || IsAncestor(GetBlockNodeOf(text), endNode)))
         {
             (startNode, startOffset) = (text.ParentNode!, NodeIndex(next));
+        }
+
+        // A caret that is before the Text node whose first characters are deleted is in this Text node
+        if (deletion && !backward && startNode is not Text && endNode is Text && endOffset > 0 && ChildAt(startNode, startOffset) == endNode)
+        {
+            (startNode, startOffset) = (endNode, 0);
         }
 
         if (endNode is Text && endOffset == 0 && endNode.PreviousSibling is Element previous && (IsHtmlElement(previous, "br") || IsAtomicElement(previous)))

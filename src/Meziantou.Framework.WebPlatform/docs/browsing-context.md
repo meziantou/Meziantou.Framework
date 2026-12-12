@@ -3220,7 +3220,8 @@ and `data`. `getTargetRanges()` of `beforeinput` returns the range of the select
 a character (`deleteContentBackward`, `deleteContentForward`) or by a word (`deleteWordBackward`, `deleteWordForward`: Control
 or Alt with Backspace or Delete) as `Selection.modify()` extends it, adjusted as the browsers do: Backspace in a Text node
 targets the previous code point (not the grapheme cluster), the range of a line break or of an atomic inline (e.g. an `img`)
-that is deleted is the range of the node in its parent, a boundary point of a selection that is next to a Text node is in the
+that is deleted is the range of the node in its parent, the range of a Delete at a caret that is before a Text node is in the
+Text node, a boundary point of a selection that is next to a Text node is in the
 Text node, and the range of a selection of list items is the one that is deleted (the contents of the items); as in Chromium,
 the ranges are empty once the event is dispatched. The deletion of a selection that is not collapsed is always
 `deleteContentBackward` or `deleteContentForward`. The data of a paste in editable content is in `dataTransfer` (`text/plain` and `text/html`, read-only; `data` is null),
@@ -3506,8 +3507,8 @@ values of [UI Events](https://w3c.github.io/uievents-key/) (a character, or the 
 them explicitly. The keys are dispatched as trusted `keydown`, `keypress` and `keyup` events to the focused element of the
 top-level browsing context (the body of the focused document when the viewport is focused), and the library runs their
 default actions: the insertion of the text of the key in a text control or in editable content (`beforeinput` and `input`),
-Backspace and Delete, the sequential focus navigation of Tab, the activation of the focused element by Enter and Space
-(and the implicit submission of the forms), the caret movements of the arrow keys, Home and End, the close requests of
+Backspace and Delete (which edit nothing while Meta is pressed), the sequential focus navigation of Tab, the activation of the
+focused element by Enter and Space (and the implicit submission of the forms), the caret movements of the arrow keys, Home and End, the close requests of
 Escape, and the clipboard shortcuts (Control or Meta with C, X and V; the other keys pressed with Control or Meta type no
 text). A key that is already pressed repeats (`repeat`), a letter typed while Shift is pressed is an uppercase letter, and
 the pressed modifier keys are the modifiers of the keyboard and pointer events (`UserInput.Modifiers`). `InsertText(text)`

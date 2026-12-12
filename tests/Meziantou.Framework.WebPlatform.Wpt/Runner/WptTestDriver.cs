@@ -482,6 +482,10 @@ internal static class WptTestDriver
         {
             InsertText(element, key, modifiers.Contains("Shift"));
         }
+        else if (key is "Backspace" or "Delete" && modifiers.Contains("Meta"))
+        {
+            // As the keyboard of the library (KeyboardInput): Backspace and Delete edit nothing while Meta is pressed
+        }
         else if (key == "Backspace")
         {
             DeleteBackward(element, word: modifiers.Contains("Control") || modifiers.Contains("Alt"));

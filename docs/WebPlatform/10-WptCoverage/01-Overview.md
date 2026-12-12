@@ -51,16 +51,16 @@ The features of `REQUIRES`:
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,505 | 2,295,594 | 78 | 99% |
-| [Tentative](#tentative-tests) | 33,512 | 40,252 | 173 | 83% |
+| [Tentative](#tentative-tests) | 33,513 | 40,252 | 173 | 83% |
 | [Reftests](#reftests) | 29,539 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,746** | **2,368,336** | **323** | **99%** |
+| **All** | **2,345,747** | **2,368,336** | **323** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 54 (18 passed by two browsers or more)
+- **BUG**: 53 (18 passed by two browsers or more)
 - **TEST BUG**: 1,169 (238 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,515 (329 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
@@ -365,7 +365,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`idle-detection`](idle-detection.md#tentative-tests) | 14 | 15 | 0 | 93% |
 | [`IndexedDB`](IndexedDB.md#tentative-tests) | 0 | 4 | 0 | 0% |
 | [`input-device-capabilities`](input-device-capabilities.md#tentative-tests) | 0 | 6 | 0 | 0% |
-| [`input-events`](input-events.md#tentative-tests) | 2,541 | 3,007 | 0 | 85% |
+| [`input-events`](input-events.md#tentative-tests) | 2,542 | 3,007 | 0 | 85% |
 | [`is-input-pending`](is-input-pending.md#tentative-tests) | 0 | 3 | 0 | 0% |
 | [`largest-contentful-paint`](largest-contentful-paint.md#tentative-tests) | 4 | 8 | 0 | 50% |
 | [`long-animation-frame`](long-animation-frame.md#tentative-tests) | 1 | 21 | 0 | 5% |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (109 directories)** | **33,512** | **40,252** | **173** | **83%** |
+| **Total (109 directories)** | **33,513** | **40,252** | **173** | **83%** |
 
 ## Reftests
 

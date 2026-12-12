@@ -504,6 +504,32 @@ public sealed class UserInputTests : IDisposable
         Assert.Equal("a\nd", textArea.Value);
     }
 
+    [Theory]
+    [InlineData("Backspace")]
+    [InlineData("Delete")]
+    public void Keyboard_BackspaceAndDeleteWithMeta_EditNothing(string key)
+    {
+        var document = Load("<textarea id=a>abcd</textarea><div id=b contenteditable>abcd</div>");
+        var textArea = (HtmlTextAreaElement)document.GetElementById("a")!;
+        var host = (HtmlElement)document.GetElementById("b")!;
+        var events = new List<string>();
+        document.AddEventListener("beforeinput", e => events.Add(e.Type));
+        document.AddEventListener("input", e => events.Add(e.Type));
+        var keyboard = document.BrowsingContext!.Input.Keyboard;
+        keyboard.Down("Meta");
+
+        textArea.Focus();
+        textArea.SetSelectionRange(2, 2);
+        keyboard.Press(key);
+        host.Focus();
+        document.GetSelection()!.Collapse(host.FirstChild, 2);
+        keyboard.Press(key);
+
+        Assert.Equal("abcd", textArea.Value);
+        Assert.Equal("abcd", host.InnerHtml);
+        Assert.Empty(events);
+    }
+
     [Fact]
     public void Keyboard_DateControl_EditsTheFields()
     {

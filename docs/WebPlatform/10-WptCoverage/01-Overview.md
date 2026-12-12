@@ -61,8 +61,8 @@ The features of `REQUIRES`:
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 36 (16 passed by two browsers or more)
-- **TEST BUG**: 1,170 (238 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,439 (271 passed by two browsers or more)
+- **TEST BUG**: 1,171 (239 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,438 (270 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144

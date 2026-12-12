@@ -3016,7 +3016,7 @@ are editing hosts that can be focused.
 `document.execCommand()`, `queryCommandEnabled()`, `queryCommandIndeterm()`, `queryCommandState()`,
 `queryCommandSupported()` and `queryCommandValue()` implement the editing specification
 (https://w3c.github.io/editing/docs/execCommand/): the commands edit the DOM at the active range (the range of the
-selection) when its boundary points are in an editing host, and fire `input` at the editing host with the `inputType` of
+selection, which may be in a shadow tree, as in the browsers) when its boundary points are in an editing host, and fire `input` at the editing host with the `inputType` of
 the command (e.g. `formatBold`, `insertParagraph`, `deleteContentBackward`; no `beforeinput`, as in Chromium, also for
 the `cut` and `paste` commands). The methods throw an `InvalidStateError` in a document that is not an HTML document.
 While a text control is focused, the commands apply to its value (see [Text controls](#text-controls)). As in Chromium

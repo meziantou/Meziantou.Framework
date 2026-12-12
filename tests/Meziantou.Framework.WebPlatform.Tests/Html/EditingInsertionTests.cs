@@ -290,11 +290,36 @@ public sealed class EditingInsertionTests : IDisposable
         var editingHost = shadowRoot.QuerySelector("div")!;
         document.GetSelection()!.Collapse(editingHost.FirstChild, 0);
 
-        // The selection in a shadow tree is not exposed to the commands, but the user types in it
-        Assert.False(document.ExecCommand("insertText", showUI: false, "X"));
         Editing.UserEdit(editingHost, "insertText", "A");
         Assert.Equal("Aeditable", editingHost.InnerHtml);
+
+        // The commands edit the selection too, although it is not exposed (rangeCount is 0)
+        Assert.True(document.QueryCommandEnabled("insertText"));
+        Assert.True(document.ExecCommand("insertText", showUI: false, "X"));
+        Assert.Equal("AXeditable", editingHost.InnerHtml);
         Assert.Equal("abc", host.InnerHtml);
+    }
+
+    [Fact]
+    public void ToggleList_InEditingHostOfShadowTree()
+    {
+        var (document, _) = Load("abc[]");
+        var shadowHost = document.CreateElement("div");
+        document.Body!.AppendChild(shadowHost);
+        var shadowRoot = shadowHost.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open });
+        shadowRoot.InnerHtml = "<div contenteditable><ul><li>a</li><li>b</li></ul></div>";
+        var editingHost = shadowRoot.QuerySelector("div")!;
+        var items = shadowRoot.QuerySelectorAll("li");
+        document.GetSelection()!.SetBaseAndExtent(items[0].FirstChild!, 0, items[1].FirstChild!, 1);
+
+        Assert.True(document.QueryCommandState("insertUnorderedList"));
+        Assert.True(document.ExecCommand("insertUnorderedList"));
+        Assert.Equal("<div>a</div><div>b</div>", editingHost.InnerHtml);
+
+        // The selectAll command selects the content of the editing host
+        Assert.True(document.ExecCommand("selectAll"));
+        Assert.True(document.ExecCommand("insertText", showUI: false, "c"));
+        Assert.Equal("c", editingHost.TextContent);
     }
 
     [Theory]

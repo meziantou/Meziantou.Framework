@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of clipboard-apis, and why t
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 205 | 209 | 0 | 98% |
-| [Tentative](#tentative-tests) | 33 | 46 | 0 | 72% |
+| [Tentative](#tentative-tests) | 36 | 46 | 0 | 78% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **238** | **255** | **0** | **93%** |
+| **All** | **241** | **255** | **0** | **95%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 7 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 4 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -82,7 +82,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`async-unsanitized-html-formats-write-read.tentative.https.html`](https://wpt.fyi/results/clipboard-apis/async-unsanitized-html-formats-write-read.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | inlining the computed style of the elements in the unsanitized `text/html` read (a Chromium-specific expectation) |
 | [`async-unsanitized-plaintext-formats-write-read.tentative.https.html`](https://wpt.fyi/results/clipboard-apis/async-unsanitized-plaintext-formats-write-read.tentative.https.html) | Pass | 1 / 1 | CF |  |  |
 | [`async-unsanitized-standard-html-read-fail.tentative.https.html`](https://wpt.fyi/results/clipboard-apis/async-unsanitized-standard-html-read-fail.tentative.https.html) | Pass | 4 / 4 | C |  |  |
-| [`clipboard-copy-selection-style-opacity.tentative.https.html`](https://wpt.fyi/results/clipboard-apis/clipboard-copy-selection-style-opacity.tentative.https.html) | Fail | 0 / 3 | CFS | NOT IMPLEMENTED | dropping `opacity` from the inline style of the copied `text/html` (the tentative behavior of w3c/clipboard-apis#246): the copied `<span>` keeps `opacity: 0.5` |
+| [`clipboard-copy-selection-style-opacity.tentative.https.html`](https://wpt.fyi/results/clipboard-apis/clipboard-copy-selection-style-opacity.tentative.https.html) | Pass | 3 / 3 | CFS |  |  |
 | [`downloadurl-list-custom-clipboard-data.tentative.https.html`](https://wpt.fyi/results/clipboard-apis/downloadurl-list-custom-clipboard-data.tentative.https.html) | Pass | 1 / 1 | none |  |  |
 | [`permissions-policy/clipboard-read/clipboard-read-disabled-by-permissions-policy.tentative.https.sub.html`](https://wpt.fyi/results/clipboard-apis/permissions-policy/clipboard-read/clipboard-read-disabled-by-permissions-policy.tentative.https.sub.html) | Pass | 3 / 3 | CFS |  |  |
 | [`permissions-policy/clipboard-read/clipboard-read-enabled-by-permissions-policy.tentative.https.sub.html`](https://wpt.fyi/results/clipboard-apis/permissions-policy/clipboard-read/clipboard-read-enabled-by-permissions-policy.tentative.https.sub.html) | Fail | 1 / 2 | C | TEST BUG | the test expects `navigator.clipboard.readText()` to resolve, so it assumes that the system clipboard holds text when the test starts: `readText()` rejects with a `NotFoundError` when the clipboard has no text item (https://w3c.github.io/clipboard-apis/#dom-clipboard-readtext), and the clipboard of the runner is empty (the permission and the policy allow the read) |

@@ -51,10 +51,10 @@ The features of `REQUIRES`:
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,571 | 2,295,595 | 78 | 99% |
-| [Tentative](#tentative-tests) | 33,625 | 40,252 | 173 | 84% |
+| [Tentative](#tentative-tests) | 33,628 | 40,252 | 173 | 84% |
 | [Reftests](#reftests) | 29,593 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,979** | **2,368,337** | **323** | **99%** |
+| **All** | **2,345,982** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,171 (239 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,423 (256 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,422 (255 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -330,7 +330,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`ai`](ai.md#tentative-tests) | 0 | 487 | 0 | 0% |
 | [`bluetooth`](bluetooth.md#tentative-tests) | 164 | 209 | 0 | 78% |
 | [`clear-site-data`](clear-site-data.md#tentative-tests) | 12 | 12 | 0 | 100% |
-| [`clipboard-apis`](clipboard-apis.md#tentative-tests) | 33 | 46 | 0 | 72% |
+| [`clipboard-apis`](clipboard-apis.md#tentative-tests) | 36 | 46 | 0 | 78% |
 | [`compression`](compression.md#tentative-tests) | 0 | 3 | 0 | 0% |
 | [`connection-allowlist`](connection-allowlist.md#tentative-tests) | 342 | 370 | 0 | 92% |
 | [`console`](console.md#tentative-tests) | 1 | 1 | 0 | 100% |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (109 directories)** | **33,625** | **40,252** | **173** | **84%** |
+| **Total (109 directories)** | **33,628** | **40,252** | **173** | **84%** |
 
 ## Reftests
 

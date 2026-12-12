@@ -3315,7 +3315,8 @@ caret of a focused editing host is where it was clicked instead of at its start.
 
 `EditContext`, composition (IME), the white space normalization of the browsers for the insertion commands (the one of `delete` and `forwardDelete` is implemented), the drop of dragged content in editable content (`insertFromDrop`, `deleteByDrag`), `insertFromPasteAsQuotation`,
 and the formatting context of the copied HTML (the browsers add the inline ancestors of the selection, or their
-computed styles, to the `text/html` data; the library copies the serialization of the selected range, wrapped in the
+computed styles, to the `text/html` data; the library copies the serialization of the selected range, without the `opacity`
+of the inline styles, as in the browsers ([w3c/clipboard-apis#246](https://github.com/w3c/clipboard-apis/issues/246)), wrapped in the
 ancestors of its common ancestor up to the outermost `math` element when it is in MathML, as Chrome does, so that the
 pasted markup stays MathML).
 

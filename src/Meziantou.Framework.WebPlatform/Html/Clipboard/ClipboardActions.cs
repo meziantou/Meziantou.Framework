@@ -289,7 +289,9 @@ internal static class ClipboardActions
 
         // The text of the selection is its rendered text, as in the browsers
         var text = RenderedText.GetRenderedText(range) ?? range.ToString();
-        var html = HtmlSerializer.SerializeChildren(CloneSelectedContents(range));
+        var contents = CloneSelectedContents(range);
+        RemoveInlineOpacity(contents);
+        var html = HtmlSerializer.SerializeChildren(contents);
         return new SystemClipboardItem(
         [
             new SystemClipboardRepresentation("text/plain", Encoding.UTF8.GetBytes(InfraString.ToScalarValueString(text))),
@@ -340,6 +342,29 @@ internal static class ClipboardActions
         var fragment = contents.NodeDocument.CreateDocumentFragment();
         fragment.AppendChild(wrapped);
         return fragment;
+    }
+
+    /// <summary>
+    /// As in the browsers, the opacity of the inline styles is not copied (https://github.com/w3c/clipboard-apis/issues/246):
+    /// the pasted content would be partially or totally invisible.
+    /// </summary>
+    private static void RemoveInlineOpacity(DocumentFragment contents)
+    {
+        for (var node = contents.FirstChild; node is not null; node = node.GetNextInTreeOrder(contents))
+        {
+            if (node is not Element element || !element.HasAttribute("style"))
+                continue;
+
+            var style = element.GetInlineStyle();
+            if (style.GetPropertyValue("opacity").Length == 0)
+                continue;
+
+            style.RemoveProperty("opacity");
+            if (style.Length == 0)
+            {
+                element.RemoveAttribute("style");
+            }
+        }
     }
 
     /// <summary>The value and the selection of a text control (the selection is empty when it does not apply to the type of the input).</summary>

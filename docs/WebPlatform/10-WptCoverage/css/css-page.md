@@ -11,15 +11,14 @@ description: "The results of the web-platform-tests of css/css-page, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 145 | 150 | 0 | 97% |
 | [Tentative](#tentative-tests) | 15 | 16 | 0 | 94% |
-| [Reftests](#reftests) | 227 | 231 | 0 | 98% |
+| [Reftests](#reftests) | 228 | 231 | 0 | 99% |
 | [Crash tests](#crash-tests) | 11 | 11 | 0 | 100% |
-| **All** | **398** | **408** | **0** | **98%** |
+| **All** | **399** | **408** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 6 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -160,7 +159,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`monolithic-overflow-029-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-029-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`monolithic-overflow-030-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-030-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`monolithic-overflow-031-print.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-031-print.html) | Pass | 1 / 1 | CFS? |  |  |
-| [`monolithic-overflow-032-print.tentative.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-032-print.tentative.html) | Fail | 0 / 1 | FS? | BUG | the monolithic content that does not fit in an empty page is sliced, and a box with `box-decoration-break: clone` does not repeat its edges at the slices, but Blink and Gecko (as the comment of the test says; Gecko passes, Blink fails) also end the fragment of the box right after the monolithic content (with its block-end edges) and start a new fragment of the box after it in the same page (with its block-start edges): the content after the monolithic content is placed after the end of the monolithic content without these edges (the third and next pages differ). The fragmentation places one fragment of a box per page (FragmentSlicer, keyed by the fragmentainer index): two fragments of the same box in a page is not supported (it needs a fragmentainer that starts inside a page, after the end of the monolithic content, as Blink does by growing the page over it) |
+| [`monolithic-overflow-032-print.tentative.html`](https://wpt.fyi/results/css/css-page/monolithic-overflow-032-print.tentative.html) | Pass | 1 / 1 | FS? |  |  |
 | [`page-background-001-print.html`](https://wpt.fyi/results/css/css-page/page-background-001-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`page-background-002-print.html`](https://wpt.fyi/results/css/css-page/page-background-002-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`page-background-003-print.html`](https://wpt.fyi/results/css/css-page/page-background-003-print.html) | Pass | 1 / 1 | S? |  |  |

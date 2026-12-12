@@ -19,7 +19,7 @@ internal sealed class FlowMap
     /// <param name="From">The first position of the piece.</param>
     /// <param name="Index">The index of the fragmentainer.</param>
     /// <param name="Origin">The position of the strip at the block-start edge of the fragmentainer (a position of the piece is at the offset <c>position - Origin</c>).</param>
-    /// <param name="IsBreak">Whether the piece starts at a break: the content that ends at <paramref name="From"/> is in the previous piece.</param>
+    /// <param name="IsBreak">Whether the piece starts at a break (or where cloned boxes start another fragment in the same fragmentainer, see <see cref="CloneRestart"/>): the content that ends at <paramref name="From"/> is in the previous piece.</param>
     /// <param name="Sequence">The order of the break in the content (<see cref="BreakCandidate.Sequence"/>), or 0.</param>
     [StructLayout(LayoutKind.Auto)]
     public readonly record struct Piece(double From, int Index, double Origin, bool IsBreak, int Sequence = 0);
@@ -116,10 +116,21 @@ internal sealed class FlowMap
         return 0;
     }
 
+    private Dictionary<int, CloneRestart>? _cloneRestarts;
+
+    /// <summary>
+    /// Records that the boxes with <c>box-decoration-break: clone</c> that contain a position end a fragment before it and start
+    /// another one after it in the same fragmentainer, after monolithic content sliced by the pages (see <see cref="CloneRestart"/>).
+    /// </summary>
+    public void AddCloneRestart(int index, CloneRestart restart) => (_cloneRestarts ??= [])[index] = restart;
+
+    /// <summary>Returns where the boxes with <c>box-decoration-break: clone</c> start another fragment in a fragmentainer (see <see cref="AddCloneRestart"/>), or null.</summary>
+    public CloneRestart? GetCloneRestart(int index) => _cloneRestarts is not null && _cloneRestarts.TryGetValue(index, out var restart) ? restart : null;
+
     /// <summary>Returns a copy of the map.</summary>
     public FlowMap Clone()
     {
-        var result = new FlowMap { _truncations = _truncations is null ? null : [.. _truncations], _startShifts = _startShifts is null ? null : [.. _startShifts], _breakEnds = _breakEnds is null ? null : [.. _breakEnds] };
+        var result = new FlowMap { _truncations = _truncations is null ? null : [.. _truncations], _startShifts = _startShifts is null ? null : [.. _startShifts], _breakEnds = _breakEnds is null ? null : [.. _breakEnds], _cloneRestarts = _cloneRestarts is null ? null : new(_cloneRestarts) };
         result._pieces.AddRange(_pieces);
         return result;
     }
@@ -254,7 +265,7 @@ internal sealed class FlowMap
     /// </summary>
     public FlowMap Extend(List<Fragmentainer> fragmentainers)
     {
-        var result = new FlowMap { _truncations = _truncations, _startShifts = _startShifts, _breakEnds = _breakEnds };
+        var result = new FlowMap { _truncations = _truncations, _startShifts = _startShifts, _breakEnds = _breakEnds, _cloneRestarts = _cloneRestarts };
         result._pieces.AddRange(_pieces);
         var next = double.PositiveInfinity;
         for (var i = _pieces.Count - 1; i > 0; i--)

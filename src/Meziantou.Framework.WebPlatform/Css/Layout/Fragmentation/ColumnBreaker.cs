@@ -462,6 +462,58 @@ internal static partial class ColumnBreaker
         public void SetLeadingEnd(double end) => _leadingEnd = end;
 
         /// <summary>
+        /// Shifts the content that follows, in the current page, monolithic content sliced by the previous pages: the boxes with
+        /// <c>box-decoration-break: clone</c> that contain the possible break between them end their fragment before it, and start
+        /// another one after it (see <see cref="CloneRestart"/>). The page has no such break when the content after it does not
+        /// fit, or when the flow has contents beside it (floats, parallel flows).
+        /// </summary>
+        private void RestartClonedBoxes(double blockSize)
+        {
+            if (!_flow.StartsInMonolithicSlice(_index) || _flow.Groups is { Count: > 0 } || _flow.OwnFloats is { Count: > 0 })
+                return;
+
+            // (the edges of the boxes around a parallel flow are repeated by the flow of its container)
+            if (_flow.OwnerItem is { Group: var ownerGroup } && (ownerGroup is null || ownerGroup.CloneStartEdges + ownerGroup.CloneEndEdges > Epsilon))
+                return;
+
+            // (the sliced content may be in another parallel flow)
+            if (_flow.ClampToValidPosition(_position, _position - 1) is var valid && Math.Abs(valid - _position) < Epsilon)
+                return;
+
+            if (FindFirstValid(_flow, _candidateIndex, _position, _end) is not { } unresolved)
+                return;
+
+            // (the first break is between the monolithic content and its next sibling: not in the empty block size of a box, nor
+            // before the end of a box)
+            var candidate = unresolved.ResolveRepeated();
+            if (candidate.Appeal == BreakAppeal.Forced || candidate.IsBeforeEndEdges || unresolved.Repeated is not null || candidate.CloneStartEdges + candidate.CloneEndEdges <= Epsilon)
+                return;
+
+            var end = GetOffset(_flow.GetContentEndBefore(candidate)) + candidate.CloneEndEdges;
+            var contentStart = end + candidate.CloneStartEdges;
+            var shift = contentStart - GetOffset(candidate.Position);
+            var hasContentAfter = GetOffset(_end) + shift <= blockSize + Epsilon;
+            foreach (var range in _flow.Ranges)
+            {
+                if (range.Position < candidate.Position - Epsilon && range.RangeEnd > _position + Epsilon)
+                    return;
+
+                hasContentAfter |= range.Position >= candidate.Position - Epsilon && GetOffset(range.Position) + shift + MinimumContentProgress + range.CloneEndEdges <= blockSize + Epsilon;
+            }
+
+            if (!hasContentAfter && FindFirstValid(_flow, _candidateIndex, candidate.Position, _end) is { } next)
+            {
+                hasContentAfter = GetOffset(_flow.GetContentEndBefore(next)) + shift + next.CloneEndEdges <= blockSize + Epsilon;
+            }
+
+            if (!hasContentAfter)
+                return;
+
+            _pieces.Add((candidate.Position, GetOrigin(candidate.Position) - shift));
+            _map.AddCloneRestart(_index, new CloneRestart(candidate.Position, end, contentStart));
+        }
+
+        /// <summary>
         /// Places the content of the flow in the next fragmentainer (https://drafts.csswg.org/css-break-3/#best-breaks): it ends at
         /// the forced break it contains, else at the latest possible break that keeps its content in it, preferring the breaks that
         /// violate no rule; when no possible break fits (monolithic content taller than the fragmentainer), the fragmentainer
@@ -478,6 +530,7 @@ internal static partial class ColumnBreaker
             }
 
             ApplyFloatShift(blockSize);
+            RestartClonedBoxes(blockSize);
             _startOffset = GetOffset(_position);
             if (_flow.RepeatedTables is { } tables)
             {
@@ -1651,6 +1704,15 @@ internal static partial class ColumnBreaker
             item.Appeal = result.Appeal == BreakAppeal.Forced || (result.Appeal == BreakAppeal.OrphansWidows && !item.IsDefiniteBox) ? BreakAppeal.Perfect : result.Appeal;
             item.AdvancedIndex = _index;
             item.IsMonolithicSlice = result.IsMonolithicSlice;
+            if (item.IsDefiniteBox && !item.CanGrow && item.Map?.GetCloneRestart(_index) is { } restart)
+            {
+                // The edges repeated in the middle of the page do not consume the block size of the box
+                var contentEnd = restart.End - item.Group!.OwnCloneEnd;
+                var position = contentEnd + GetOrigin(_position);
+                AddShift(position, restart.ContentStart - contentEnd);
+                _map.AddCloneRestart(_index, restart with { Position = position });
+            }
+
             // (the contents of the box are not placed while its parallel flows continue, e.g. the items of a grid item that is a grid
             // container: the box grows with them)
             item.IsContentPlaced = result.IsFinished || (!item.IsMonolithic && result.Position >= item.IntrinsicEnd - Epsilon && !result.HasUnfinishedFlows);
@@ -1817,7 +1879,8 @@ internal static partial class ColumnBreaker
             {
                 if (_pieces[i].From <= position + Epsilon)
                 {
-                    _map.Add(_pieces[i].From, _index, _pieces[i].Origin, isBreak: false);
+                    // (the content that ends where the cloned boxes start another fragment is before it, as at a break)
+                    _map.Add(_pieces[i].From, _index, _pieces[i].Origin, isBreak: _map.GetCloneRestart(_index) is { } restart && Math.Abs(restart.Position - _pieces[i].From) <= Epsilon);
                 }
             }
 

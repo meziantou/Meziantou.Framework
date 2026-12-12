@@ -358,6 +358,50 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal(new PhysicalSize(300, 400), page.Size);
     }
 
+    [Theory]
+    [InlineData("", 30)]
+    [InlineData("height: 600px", 80)]
+    public void Pages_ClonedBoxStartsAnotherFragmentAfterSlicedMonolithicContent(string style, double lastBlockSize)
+    {
+        // The monolithic content ends at 60px in the second page: the box ends there, and starts again in the rest of the page.
+        // The edges repeated there do not consume its specified height
+        var document = Parse($"""
+            <div id=b style='box-decoration-break: clone; border: solid; border-width: 10px 0; {style}'>
+              <div id=m style='contain: size; height: 250px'></div>
+              <div id=a style='height: 300px'></div>
+            </div>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(
+            [(0, new PhysicalRect(0, 0, 300, 200)), (1, new PhysicalRect(0, 0, 300, 200)), (2, new PhysicalRect(0, 0, 300, 200)), (3, new PhysicalRect(0, 0, 300, lastBlockSize))],
+            GetPageRects(pages, document.GetElementById("b")!));
+        Assert.Equal(
+            [(1, new PhysicalRect(0, 80, 300, 110)), (2, new PhysicalRect(0, 10, 300, 180)), (3, new PhysicalRect(0, 10, 300, 10))],
+            GetPageRects(pages, document.GetElementById("a")!));
+
+        var parts = Find(pages[1].Content)!.DecorationParts!;
+        Assert.Equal(2, parts.Length);
+        Assert.Equal((0, 70, 0, 10), (parts[0].Offset.Y, parts[0].Fragment.Size.Height, parts[0].Fragment.Border.Top, parts[0].Fragment.Border.Bottom));
+        Assert.Equal((70, 130, 10, 10), (parts[1].Offset.Y, parts[1].Fragment.Size.Height, parts[1].Fragment.Border.Top, parts[1].Fragment.Border.Bottom));
+        Assert.Null(Find(pages[0].Content)!.DecorationParts);
+        Assert.Null(Find(pages[2].Content)!.DecorationParts);
+
+        BoxFragment? Find(Fragment fragment)
+        {
+            if (fragment is BoxFragment box && box.Box.Element?.Id == "b")
+                return box;
+
+            foreach (var child in fragment.ChildrenSpan)
+            {
+                if (Find(child) is { } result)
+                    return result;
+            }
+
+            return null;
+        }
+    }
+
     [Fact]
     public void Pages_ContentOverflowingMonolithicBoxAddsPages()
     {

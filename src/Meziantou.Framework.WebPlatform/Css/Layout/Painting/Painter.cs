@@ -1456,19 +1456,18 @@ internal sealed partial class Painter
         // backgrounds of the rows, the row groups, the columns and the column groups are painted in the cells.
         if (box.Kind != ContainerBoxKind.TableWrapper && !IsTablePart(box))
         {
-            var hasShadow = style.GetComputedValue("box-shadow") is not ("none" or "");
-            if (hasShadow)
+            if (fragment.DecorationParts is { } parts)
             {
-                PaintSlicedBoxShadows(fragment, offset, inset: false);
+                foreach (var (decoration, decorationOffset) in parts)
+                {
+                    PaintBoxDecorations(decoration, offset + decorationOffset);
+                }
+            }
+            else
+            {
+                PaintBoxDecorations(fragment, offset);
             }
 
-            PaintBackground(fragment, offset);
-            if (hasShadow)
-            {
-                PaintSlicedBoxShadows(fragment, offset, inset: true);
-            }
-
-            PaintBorder(fragment, offset);
             if (box.LayoutState is FramesetState { Borders.Count: > 0 } frameset)
             {
                 PaintFramesetBorders(fragment, offset, frameset);
@@ -1800,6 +1799,24 @@ internal sealed partial class Painter
             return Math.Clamp(percentage / 100, 0, 1);
 
         return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var opacity) ? Math.Clamp(opacity, 0, 1) : 1;
+    }
+
+    /// <summary>Paints the shadows, the background and the borders of a box.</summary>
+    private void PaintBoxDecorations(BoxFragment fragment, PhysicalOffset offset)
+    {
+        var hasShadow = fragment.Box.Style.GetComputedValue("box-shadow") is not ("none" or "");
+        if (hasShadow)
+        {
+            PaintSlicedBoxShadows(fragment, offset, inset: false);
+        }
+
+        PaintBackground(fragment, offset);
+        if (hasShadow)
+        {
+            PaintSlicedBoxShadows(fragment, offset, inset: true);
+        }
+
+        PaintBorder(fragment, offset);
     }
 
     /// <summary>Returns whether <c>will-change</c> declares a transform of a box.</summary>

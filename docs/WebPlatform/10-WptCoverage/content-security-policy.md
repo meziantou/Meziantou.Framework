@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of content-security-policy, 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 4,378 | 4,415 | 0 | 99% |
+| [Stable](#stable-tests) | 4,383 | 4,415 | 0 | 99% |
 | [Tentative](#tentative-tests) | 45 | 332 | 0 | 14% |
 | [Reftests](#reftests) | 8 | 8 | 0 | 100% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **4,431** | **4,755** | **0** | **93%** |
+| **All** | **4,436** | **4,755** | **0** | **93%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 15 (9 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 23 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 21 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -695,8 +695,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`script-src/script-src-strict_dynamic_in_img-src.html`](https://wpt.fyi/results/content-security-policy/script-src/script-src-strict_dynamic_in_img-src.html) | Pass | 1 / 1 | CFS |  |  |
 | [`script-src/script-src-strict_dynamic_javascript_uri.html`](https://wpt.fyi/results/content-security-policy/script-src/script-src-strict_dynamic_javascript_uri.html) | Pass | 1 / 1 | CFS |  |  |
 | [`script-src/script-src-strict_dynamic_meta_tag.html`](https://wpt.fyi/results/content-security-policy/script-src/script-src-strict_dynamic_meta_tag.html) | Pass | 4 / 4 | CFS |  |  |
-| [`script-src/script-src-strict_dynamic_modulepreload_integrity_mismatch.html`](https://wpt.fyi/results/content-security-policy/script-src/script-src-strict_dynamic_modulepreload_integrity_mismatch.html) | Fail | 2 / 6 | CS | NOT IMPLEMENTED | a parser-inserted module script allowed by `strict-dynamic` through a policy hash of its `integrity` attribute runs the module of a `modulepreload` entry whose integrity was not verified against that metadata (the module map hit skips the integrity check of the script element); the test expects it to be blocked with a `script-src-elem` violation |
-| [`script-src/script-src-strict_dynamic_modulepreload_parser_inserted_module.html`](https://wpt.fyi/results/content-security-policy/script-src/script-src-strict_dynamic_modulepreload_parser_inserted_module.html) | Fail | 2 / 3 | CFS | NOT IMPLEMENTED | 1 of 3 subtests: a parser-inserted module script that `strict-dynamic` blocks runs the module that a `modulepreload` of the same URL put in the module map: "fetch a single module script" returns the module of the module map without fetching it (https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-single-module-script), so the content security policy of the request is not checked; the test expects it to be blocked with a `script-src-elem` violation, as `script-src-strict_dynamic_modulepreload_integrity_mismatch.html` |
+| [`script-src/script-src-strict_dynamic_modulepreload_integrity_mismatch.html`](https://wpt.fyi/results/content-security-policy/script-src/script-src-strict_dynamic_modulepreload_integrity_mismatch.html) | Pass | 6 / 6 | CS |  |  |
+| [`script-src/script-src-strict_dynamic_modulepreload_parser_inserted_module.html`](https://wpt.fyi/results/content-security-policy/script-src/script-src-strict_dynamic_modulepreload_parser_inserted_module.html) | Pass | 3 / 3 | CFS |  |  |
 | [`script-src/script-src-strict_dynamic_new_function.html`](https://wpt.fyi/results/content-security-policy/script-src/script-src-strict_dynamic_new_function.html) | Pass | 1 / 1 | CFS |  |  |
 | [`script-src/script-src-strict_dynamic_non_parser_inserted.html`](https://wpt.fyi/results/content-security-policy/script-src/script-src-strict_dynamic_non_parser_inserted.html) | Pass | 4 / 4 | CFS |  |  |
 | [`script-src/script-src-strict_dynamic_non_parser_inserted_incorrect_nonce.html`](https://wpt.fyi/results/content-security-policy/script-src/script-src-strict_dynamic_non_parser_inserted_incorrect_nonce.html) | Pass | 1 / 1 | CFS |  |  |

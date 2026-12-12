@@ -317,6 +317,36 @@ public sealed class LinkPreloadTests : IDisposable
         Assert.Equal(3, Requests.Count);
     }
 
+    [Theory]
+    // A parser-inserted script is not allowed by 'strict-dynamic', although the preload is
+    [InlineData("", "error")]
+    // The integrity metadata that allow the script do not match the preloaded module (the hash of an empty module)
+    [InlineData("integrity='sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='", "error")]
+    [InlineData("nonce=abc", "load")]
+    public async Task ModulePreload_TheContentSecurityPolicyChecksTheScriptElements(string attributes, string expected)
+    {
+        var document = Load($"""
+            <!doctype html>
+            <meta http-equiv=Content-Security-Policy content="script-src 'strict-dynamic' 'nonce-abc' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='">
+            <script nonce=abc>
+              const link = document.createElement('link');
+              link.rel = 'modulepreload';
+              link.href = 'a.mjs';
+              document.head.append(link);
+            </script>
+            <script id=script type=module src=a.mjs {attributes}></script>
+            <script nonce=abc>
+              for (const type of ['load', 'error'])
+                document.getElementById('script').addEventListener(type, () => document.title += type);
+            </script>
+            """);
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, document.Title);
+        Assert.Equal(expected == "load" ? "module," : "undefined", TestScriptEngines.Evaluate(_engine, document.DefaultView!, "String(window.log)"));
+        Assert.Equal(["Script Cors a.mjs"], Requests);
+    }
+
     [Fact]
     public void Prefetch_SendsARequestWithItsPurpose()
     {

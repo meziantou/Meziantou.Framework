@@ -423,6 +423,12 @@ internal sealed class JavaScriptModuleLoader(JavaScriptScriptEngine owner) : JsM
         var key = (url, type);
         if (map.TryGetValue(key, out var entry))
         {
+            if (initiator is HtmlScriptElement script && destination is null)
+            {
+                var onAllowed = onLoaded;
+                onLoaded = loaded => onAllowed(loaded.PreloadedBody is not { } body || ModuleFetching.CanUsePreloadedModule(window, url, fetchOptions, script, body) ? loaded : new ModuleMapEntry { FetchFailed = true, Url = url });
+            }
+
             if (entry.IsFetching)
             {
                 entry.Waiters.Add(onLoaded);
@@ -493,6 +499,7 @@ internal sealed class JavaScriptModuleLoader(JavaScriptScriptEngine owner) : JsM
                     entry.Url = fetched.Url;
                     entry.SourceText = fetched.SourceText;
                     entry.ReferrerPolicy = fetched.ReferrerPolicy;
+                    entry.PreloadedBody = fetched.PreloadedBody;
                     var hostDefined = new ScriptHostDefined { BaseUrl = fetched.Url, FetchOptions = fetchOptions.WithResponseReferrerPolicy(fetched.ReferrerPolicy), IsModule = true };
                     try
                     {
@@ -641,6 +648,9 @@ internal sealed class JavaScriptModuleLoader(JavaScriptScriptEngine owner) : JsM
 
         /// <summary>The policy of the <c>Referrer-Policy</c> header of the response (the empty string when there is none).</summary>
         public string ReferrerPolicy { get; set; } = "";
+
+        /// <summary>The body of the response of a module preload, when the script elements must be checked before they run it (see <see cref="ModuleFetching.CanUsePreloadedModule"/>), or null.</summary>
+        public ReadOnlyMemory<byte>? PreloadedBody { get; set; }
 
         public JsModule? Module { get; set; }
 

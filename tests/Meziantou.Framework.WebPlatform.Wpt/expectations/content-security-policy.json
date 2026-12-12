@@ -2136,19 +2136,10 @@
     "total": 4
   },
   "content-security-policy/script-src/script-src-strict_dynamic_modulepreload_integrity_mismatch.html": {
-    "total": 6,
-    "failures": {
-      "Parser-inserted data: module script with unverified integrity hitting a `modulepreload` entry is blocked with `strict-dynamic`.": "FAIL",
-      "Parser-inserted external module script with dummy integrity hitting a `modulepreload` entry with dummy integrity is blocked with `strict-dynamic`.": "FAIL",
-      "Parser-inserted external module script with policy hash hitting a `modulepreload` entry with dummy integrity is blocked with `strict-dynamic`.": "FAIL",
-      "Parser-inserted external module script with unverified integrity hitting a `modulepreload` entry is blocked with `strict-dynamic`.": "FAIL"
-    }
+    "total": 6
   },
   "content-security-policy/script-src/script-src-strict_dynamic_modulepreload_parser_inserted_module.html": {
-    "total": 3,
-    "failures": {
-      "Parser-inserted external module script that is also `modulepreload`ed is not allowed with `strict-dynamic`.": "FAIL"
-    }
+    "total": 3
   },
   "content-security-policy/script-src/script-src-strict_dynamic_new_function.html": {
     "total": 1

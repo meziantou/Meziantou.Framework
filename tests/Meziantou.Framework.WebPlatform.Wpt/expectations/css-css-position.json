@@ -36,10 +36,7 @@
     "reftest": "PASS"
   },
   "css/css-position/backdrop-tree-abiding-slotted.html": {
-    "total": 1,
-    "failures": {
-      "::backdrop is tree-abiding and should be allowed after ::slotted()": "FAIL"
-    }
+    "total": 1
   },
   "css/css-position/backdrop-ua-style.html": {
     "total": 1

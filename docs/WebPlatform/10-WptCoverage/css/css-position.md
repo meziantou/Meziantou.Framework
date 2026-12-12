@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of css/css-position, and why
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,602 | 1,606 | 0 | 99.7% |
+| [Stable](#stable-tests) | 1,603 | 1,606 | 0 | 99.8% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 250 | 258 | 0 | 97% |
 | [Crash tests](#crash-tests) | 30 | 30 | 0 | 100% |
-| **All** | **1,882** | **1,894** | **0** | **99%** |
+| **All** | **1,883** | **1,894** | **0** | **99%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 5 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 4 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (1 passed by two browsers or more)
 - **TEST RUNNER**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -38,7 +38,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animations/top-composition.html`](https://wpt.fyi/results/css/css-position/animations/top-composition.html) | Pass | 50 / 50 | CFS |  |  |
 | [`animations/top-interpolation.html`](https://wpt.fyi/results/css/css-position/animations/top-interpolation.html) | Pass | 144 / 144 | CFS |  |  |
 | [`backdrop-inherit-computed.html`](https://wpt.fyi/results/css/css-position/backdrop-inherit-computed.html) | Pass | 4 / 4 | CFS |  |  |
-| [`backdrop-tree-abiding-slotted.html`](https://wpt.fyi/results/css/css-position/backdrop-tree-abiding-slotted.html) | Fail | 0 / 1 | CS | NOT IMPLEMENTED | `::backdrop` after `::slotted()` (the tree-abiding pseudo-elements of the slotted elements) |
+| [`backdrop-tree-abiding-slotted.html`](https://wpt.fyi/results/css/css-position/backdrop-tree-abiding-slotted.html) | Pass | 1 / 1 | CS |  |  |
 | [`backdrop-ua-style.html`](https://wpt.fyi/results/css/css-position/backdrop-ua-style.html) | Pass | 1 / 1 | FS |  |  |
 | [`box-insets-top-right-bottom-left.html`](https://wpt.fyi/results/css/css-position/box-insets-top-right-bottom-left.html) | Pass | 8 / 8 | CFS |  |  |
 | [`inheritance.html`](https://wpt.fyi/results/css/css-position/inheritance.html) | Pass | 12 / 12 | CFS |  |  |

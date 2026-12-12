@@ -64,6 +64,8 @@ public sealed class SelectorTests
     [InlineData("::part(a) + ::part(b)", false)]
     [InlineData("::slotted(a):hover", false)]
     [InlineData("::slotted(a)::picker-icon", true)]
+    [InlineData("::slotted(a)::backdrop", true)]
+    [InlineData("::slotted(a)::part(b)", false)]
     [InlineData("::picker(SELECT)::before", true)]
     [InlineData("::picker(foo)", false)]
     [InlineData("::picker(select)::slotted(a)", false)]

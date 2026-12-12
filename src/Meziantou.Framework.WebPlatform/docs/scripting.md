@@ -61,7 +61,8 @@ Console.WriteLine(document.Body!.InnerHtml); // <ul id="list"><li>a</li><li>b</l
   and the active script of the promise jobs and the continuation state of the schedulers (`HostMakeJobCallback`,
   `HostCallJobCallback`), the rejection tracking (`HostPromiseRejectionTracker`), the generic and timeout jobs (the
   cleanup of a `FinalizationRegistry`, `Atomics.waitAsync()`: tasks and timers of the event loop of the realm,
-  `HostEnqueueGenericJob`, `HostEnqueueTimeoutJob`), the module loading and `import.meta`. The functions of the WebIDL bindings run in the
+  `HostEnqueueGenericJob`, `HostEnqueueTimeoutJob`), the `[[CanBlock]]` of the agents (`Atomics.wait()` throws a `TypeError`
+  in the windows and the service workers, and blocks in the dedicated and shared workers), the module loading and `import.meta`. The functions of the WebIDL bindings run in the
   realm of their caller.
 - The incumbent settings object (https://html.spec.whatwg.org/multipage/webappapis.html#incumbent) is the realm of the
   topmost running script (the realm of the code of an indirect `eval` is the realm of the `eval` function, as in browsers),

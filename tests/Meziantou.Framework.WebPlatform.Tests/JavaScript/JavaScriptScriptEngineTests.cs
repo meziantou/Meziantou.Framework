@@ -199,6 +199,35 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task AtomicsWait_OnlyTheWorkersCanBlock()
+    {
+        // The windows only have shared memory when they are cross-origin isolated
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, UnhandledScriptError = (_, error) => _errors.Add(error) });
+        var document = context.Navigate("https://example.com/", _ => new DocumentResource("""
+            <script>
+              const source = `
+                let result;
+                try { result = Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 1); } catch (e) { result = e.name; }`;
+              const run = new Function(source + '; return result;');
+              const worker = new Worker(URL.createObjectURL(new Blob([source + '; postMessage(result);'], { type: 'text/javascript' })));
+              worker.onmessage = e => document.title = run() + '|' + e.data;
+            </script>
+            """)
+        {
+            Headers = [new("Content-Type", "text/html"), new("Cross-Origin-Opener-Policy", "same-origin"), new("Cross-Origin-Embedder-Policy", "require-corp")],
+        });
+        var stopwatch = Stopwatch.StartNew();
+        while (document.Title.Length == 0 && stopwatch.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+            await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.Empty(_errors);
+        Assert.Equal("TypeError|not-equal", document.Title);
+    }
+
+    [Fact]
     public void FullscreenEventHandlerContentAttributes()
     {
         var document = Load("""

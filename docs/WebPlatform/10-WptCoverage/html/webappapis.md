@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of html/webappapis, and why 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,651 | 3,654 | 1 | 99.9% |
+| [Stable](#stable-tests) | 3,652 | 3,654 | 1 | 99.9% |
 | [Tentative](#tentative-tests) | 3 | 30 | 0 | 10% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **3,657** | **3,687** | **1** | **99%** |
+| **All** | **3,658** | **3,687** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 2 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 5 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
@@ -289,7 +289,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scripting/processing-model-2/compile-error-same-origin.html`](https://wpt.fyi/results/html/webappapis/scripting/processing-model-2/compile-error-same-origin.html) | Pass | 2 / 2 | CFS |  |  |
 | [`scripting/processing-model-2/compile-error.html`](https://wpt.fyi/results/html/webappapis/scripting/processing-model-2/compile-error.html) | Pass | 2 / 2 | CFS |  |  |
 | [`scripting/processing-model-2/integration-with-the-javascript-agent-formalism/atomics-wait-async.https.any.js`](https://wpt.fyi/results/html/webappapis/scripting/processing-model-2/integration-with-the-javascript-agent-formalism/atomics-wait-async.https.any.js) | Pass | 4 / 4 | CFS |  |  |
-| [`scripting/processing-model-2/integration-with-the-javascript-agent-formalism/requires-failure.https.any.js`](https://wpt.fyi/results/html/webappapis/scripting/processing-model-2/integration-with-the-javascript-agent-formalism/requires-failure.https.any.js) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the Window agent's [[CanBlock]] is not false, so `Atomics.wait()` does not throw a `TypeError` on the main thread |
+| [`scripting/processing-model-2/integration-with-the-javascript-agent-formalism/requires-failure.https.any.js`](https://wpt.fyi/results/html/webappapis/scripting/processing-model-2/integration-with-the-javascript-agent-formalism/requires-failure.https.any.js) | Pass | 1 / 1 | CFS |  |  |
 | [`scripting/processing-model-2/integration-with-the-javascript-agent-formalism/requires-success.any.js`](https://wpt.fyi/results/html/webappapis/scripting/processing-model-2/integration-with-the-javascript-agent-formalism/requires-success.any.js) | Pass | 2 / 2 | C |  |  |
 | [`scripting/processing-model-2/integration-with-the-javascript-job-queue/promise-job-detached-iframe.html`](https://wpt.fyi/results/html/webappapis/scripting/processing-model-2/integration-with-the-javascript-job-queue/promise-job-detached-iframe.html) | Pass | 14 / 14 | CFS |  |  |
 | [`scripting/processing-model-2/integration-with-the-javascript-job-queue/promise-job-entry-different-function-realm.html`](https://wpt.fyi/results/html/webappapis/scripting/processing-model-2/integration-with-the-javascript-job-queue/promise-job-entry-different-function-realm.html) | Pass | 5 / 5 | CF |  |  |

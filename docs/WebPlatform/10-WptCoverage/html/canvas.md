@@ -10,16 +10,16 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 5,525 | 5,642 | 0 | 98% |
-| [Tentative](#tentative-tests) | 621 | 792 | 0 | 78% |
+| [Tentative](#tentative-tests) | 622 | 792 | 0 | 79% |
 | [Reftests](#reftests) | 567 | 591 | 0 | 96% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **6,732** | **7,044** | **0** | **96%** |
+| **All** | **6,733** | **7,044** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 15 (0 passed by two browsers or more)
+- **BUG**: 14 (0 passed by two browsers or more)
 - **TEST BUG**: 15 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 98 (4 passed by two browsers or more)
 - **REQUIRES**: 7 (1 passed by two browsers or more)
@@ -3284,7 +3284,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/draw-element-image/onpaint-changedElements.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-changedElements.tentative.html) | Pass | 2 / 2 | C |  |  |
 | [`element/manual/draw-element-image/onpaint-css-animation.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-css-animation.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/onpaint-display-none.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-display-none.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`element/manual/draw-element-image/onpaint-fires-post-intersection-observation-steps.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-fires-post-intersection-observation-steps.tentative.html) | Fail | 0 / 1 | C | BUG | the order of the intersection observer task and of the timers: the observations are computed before the paint event and delivered after it, as expected, but the event loop queues a due timer after the running task: the `setTimeout(0)` set by the `requestAnimationFrame()` callback of a rendering update runs after the intersection observer task queued later by the same rendering update, so the second observation (made after the style change of the paint event) is delivered before the test checks that only one was delivered (`[onpaint, intersection, intersection]` instead of `[onpaint, intersection]`) |
+| [`element/manual/draw-element-image/onpaint-fires-post-intersection-observation-steps.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-fires-post-intersection-observation-steps.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/onpaint-fires-post-resize-observer.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-fires-post-resize-observer.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/onpaint-iframe-nested-invalidation.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-iframe-nested-invalidation.tentative.html) | Pass | 8 / 8 | C |  |  |
 | [`element/manual/draw-element-image/onpaint-iframe-post-tree-order.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/onpaint-iframe-post-tree-order.tentative.html) | Pass | 2 / 2 | C |  |  |

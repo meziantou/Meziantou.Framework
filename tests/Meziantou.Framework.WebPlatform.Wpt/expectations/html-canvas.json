@@ -2440,10 +2440,7 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/onpaint-fires-post-intersection-observation-steps.tentative.html": {
-    "total": 1,
-    "failures": {
-      "intersection observations should be calculated before onpaint, but should be delivered after onpaint": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/onpaint-fires-post-resize-observer.tentative.html": {
     "total": 1

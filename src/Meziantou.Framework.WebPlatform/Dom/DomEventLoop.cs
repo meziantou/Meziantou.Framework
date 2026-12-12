@@ -935,6 +935,13 @@ public sealed partial class DomEventLoop
             window.RunAnimationFrameCallbacks(frameTimestamp);
         }
 
+        // The timers that the callbacks set without delay are due: as in the browsers, they run before the tasks that the next
+        // steps of the rendering update queue (e.g. the intersection observer tasks)
+        if (windows.Length > 0)
+        {
+            PromoteOwnDueTimers();
+        }
+
         // The animations played by the animation frame callbacks start at the time of this frame
         foreach (var window in windows)
         {

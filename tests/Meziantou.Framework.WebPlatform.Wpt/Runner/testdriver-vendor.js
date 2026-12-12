@@ -25,9 +25,21 @@
     setTimeout(resolve, 100);
   });
 
+  // WebDriver performs the commands one after the other: a click or an action sequence that a test starts without waiting for the
+  // previous one runs after it (otherwise their ticks would be interleaved, e.g. a modifier key released by the previous one)
+  let lastInput = null;
+  const runInput = (run) => {
+    const input = lastInput === null ? new Promise(run) : lastInput.then(() => new Promise(run));
+    const completed = input.then(() => {}, () => {}).then(() => {
+      if (lastInput === completed) lastInput = null;
+    });
+    lastInput = completed;
+    return input;
+  };
+
   // The click is performed from a task of the event loop (the microtasks run after each event listener)
   internal.click = function (element, coords) {
-    return new Promise((resolve, reject) => __wpt_click(element, coords.x, coords.y, resolve, (message) => reject(new Error(message)))).then(afterRendering);
+    return runInput((resolve, reject) => __wpt_click(element, coords.x, coords.y, resolve, (message) => reject(new Error(message)))).then(afterRendering);
   };
 
   // The command of WebDriver resolves after the tasks that the keys queued (e.g. the input and change events of a select element)
@@ -548,7 +560,7 @@
   internal.action_sequence = function (actions, context) {
     // The browsing context of the actions: the positions relative to the viewport are relative to its viewport
     const target = context === null || context === undefined ? window : context;
-    return new Promise((resolve, reject) => {
+    return runInput((resolve, reject) => {
       const sequence = __wpt_actions_create(target);
       const ticks = Math.max(0, ...actions.map(source => source.actions.length));
       for (let tick = 0; tick < ticks; tick++) {

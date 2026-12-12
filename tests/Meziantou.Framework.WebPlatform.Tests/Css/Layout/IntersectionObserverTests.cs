@@ -61,6 +61,24 @@ public sealed class IntersectionObserverTests : IDisposable
     }
 
     [Fact]
+    public void Notification_RunsAfterTheTimersSetByTheAnimationFrameCallbacks()
+    {
+        // The intersection is computed later in the rendering update: its task is queued after the timer that is due
+        var document = Parse("<div id=target style='width: 100px; height: 100px'></div>");
+        var log = new List<string>();
+        var observer = new IntersectionObserver((_, _) => log.Add("intersection"));
+        var window = document.DefaultView!;
+        window.RequestAnimationFrame(_ =>
+        {
+            log.Add("frame");
+            observer.Observe(Get(document, "target"));
+            _contexts.EventLoop.QueueTimer(TimeSpan.Zero, () => log.Add("timer"));
+        });
+        RunFrames();
+        Assert.Equal(["frame", "timer", "intersection"], log);
+    }
+
+    [Fact]
     public void ImplicitRoot_TheIntersectionWithTheViewportIsNotifiedWhenItChanges()
     {
         var document = Parse("<div style='height: 700px'></div><div id=target style='width: 100px; height: 100px'></div><div style='height: 1000px'></div>");

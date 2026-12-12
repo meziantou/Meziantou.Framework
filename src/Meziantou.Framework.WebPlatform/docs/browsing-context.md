@@ -2526,7 +2526,8 @@ script, which only runs when a [script engine](scripting.md) is configured), `Re
 [performance timeline](#performance-timeline)) are
 implemented as specified: the map of active timers, the nesting level clamping (4 ms after 5 nested timers), the
 ordering of the timers that have the same timeout. The callbacks run from the tasks of the `DomEventLoop`, and their
-exceptions are reported to the window.
+exceptions are reported to the window. The timers that the animation frame callbacks set without delay run before the tasks
+that the rest of the rendering update queues (e.g. the intersection observer tasks), as in the browsers.
 
 There is no rendering: the animation frame callbacks run at a fixed rate (60 frames per second), once the document is
 not [render-blocked](#render-blocking). The clock is the

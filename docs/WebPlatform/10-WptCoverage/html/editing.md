@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of html/editing, and why the
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 864 | 876 | 0 | 99% |
+| [Stable](#stable-tests) | 862 | 876 | 0 | 98% |
 | [Tentative](#tentative-tests) | 1 | 1 | 0 | 100% |
 | [Reftests](#reftests) | 26 | 26 | 0 | 100% |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **892** | **904** | **0** | **99%** |
+| **All** | **890** | **904** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1 (1 passed by two browsers or more)
+- **TEST BUG**: 3 (3 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 - **TEST RUNNER**: 2 (0 passed by two browsers or more)
 
@@ -94,7 +94,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`dnd/interactiveelements/draggable_input_submit.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_input_submit.html) | Pass | 2 / 2 | CFS |  |  |
 | [`dnd/interactiveelements/draggable_input_text.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_input_text.html) | Pass | 2 / 2 | none |  |  |
 | [`dnd/interactiveelements/draggable_readonly_input_text.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_readonly_input_text.html) | Pass | 2 / 2 | none |  |  |
-| [`dnd/interactiveelements/draggable_select.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_select.html) | Pass | 2 / 2 | CS |  |  |
+| [`dnd/interactiveelements/draggable_select.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_select.html) | Timeout | 1 / 2 | CS | TEST BUG | 1 of 2 subtests, that also times out in Firefox: the test releases the mouse button at the bottom edge of the `<select>` (y = 106, where its box ends), so the `mouseup` event goes to the root element (as it does in Chromium when the drag is done alone) and not to the element where the test waits for it |
 | [`dnd/interactiveelements/draggable_select_multiple.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_select_multiple.html) | Pass | 1 / 1 | FS |  |  |
 | [`dnd/interactiveelements/draggable_textarea.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/draggable_textarea.html) | Pass | 2 / 2 | none |  |  |
 | [`dnd/interactiveelements/input_button_inside_draggable_element.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/input_button_inside_draggable_element.html) | Pass | 2 / 2 | CFS |  |  |
@@ -103,7 +103,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`dnd/interactiveelements/input_submit_inside_draggable_element.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/input_submit_inside_draggable_element.html) | Pass | 2 / 2 | CFS |  |  |
 | [`dnd/interactiveelements/input_text_inside_draggable_element.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/input_text_inside_draggable_element.html) | Pass | 2 / 2 | none |  |  |
 | [`dnd/interactiveelements/readonly_input_text_inside_draggable_element.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/readonly_input_text_inside_draggable_element.html) | Pass | 2 / 2 | S |  |  |
-| [`dnd/interactiveelements/select_inside_draggable_element.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/select_inside_draggable_element.html) | Pass | 2 / 2 | CS |  |  |
+| [`dnd/interactiveelements/select_inside_draggable_element.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/select_inside_draggable_element.html) | Timeout | 1 / 2 | CS | TEST BUG | 1 of 2 subtests, that also times out in Firefox: the test releases the mouse button at the bottom edge of the `<select>` (y = 106, where its box ends), so the `mouseup` event goes to the root element (as it does in Chromium when the drag is done alone) and not to the element where the test waits for it |
 | [`dnd/interactiveelements/select_multiple_inside_draggable_element.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/select_multiple_inside_draggable_element.html) | Pass | 1 / 1 | F |  |  |
 | [`dnd/interactiveelements/textarea_inside_draggable_element.html`](https://wpt.fyi/results/html/editing/dnd/interactiveelements/textarea_inside_draggable_element.html) | Pass | 2 / 2 | none |  |  |
 | [`dnd/js-file-fallback-text-only.html`](https://wpt.fyi/results/html/editing/dnd/js-file-fallback-text-only.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the fallback of the dragged `File` objects created by the scripts to their names as text (the behavior when the Chromium feature `DragAndDropJSFileObject` is disabled) |

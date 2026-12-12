@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.DnsClient.Protocol;
@@ -11,13 +12,28 @@ internal ref struct DnsWireReader
     /// <summary>The length of the stack buffer that holds a name in presentation format; longer names use a pooled buffer.</summary>
     private const int StackNameBufferLength = 256;
 
+    /// <summary>The largest offset a compression pointer can refer to.</summary>
+    private const int MaxPointerOffset = 0x3FFF;
+
     private readonly ReadOnlySpan<byte> _message;
+
+    /// <summary>The names already decoded from the message, or a null reference to decode every name.</summary>
+    private readonly ref DnsNameCache _cache;
+
     private int _position;
 
     public DnsWireReader(ReadOnlySpan<byte> message)
     {
         _message = message;
         _position = 0;
+    }
+
+    /// <param name="message">The whole message.</param>
+    /// <param name="cache">The cache of the names of <paramref name="message"/>. It must not be shared with another message.</param>
+    public DnsWireReader(ReadOnlySpan<byte> message, ref DnsNameCache cache)
+        : this(message)
+    {
+        _cache = ref cache;
     }
 
     public readonly int Position => _position;
@@ -99,18 +115,65 @@ internal ref struct DnsWireReader
         if (length > _message.Length - _position)
             throw new DnsProtocolException($"DNS record data length {length} exceeds the message boundary.");
 
-        var window = new DnsWireReader(_message[..(_position + length)]) { _position = _position };
+        var window = new DnsWireReader(_message[..(_position + length)], ref _cache) { _position = _position };
         _position += length;
         return window;
     }
 
     public string ReadDomainName()
     {
+        if (Unsafe.IsNullRef(ref _cache))
+            return DecodeDomainName(out _, out _);
+
+        var startPosition = _position;
+        var startsWithPointer = TryPeekPointer(out var nameOffset);
+        if (startsWithPointer)
+        {
+            if (_cache.TryGetValue(nameOffset, _message.Length, maxPointers: DnsName.MaxLabels, out var cachedName))
+            {
+                _position += 2;
+                return cachedName;
+            }
+        }
+        else
+        {
+            nameOffset = startPosition;
+        }
+
+        var name = DecodeDomainName(out var pointerCount, out var endOffset);
+
+        // A name cut by the end of the message or of the window has no end offset: the same offset can give a longer name
+        // when it is read from the whole message. The root name does not allocate.
+        if (endOffset >= 0 && name.Length > 0 && nameOffset <= MaxPointerOffset)
+        {
+            _cache.Add(nameOffset, endOffset, startsWithPointer ? pointerCount - 1 : pointerCount, name);
+        }
+
+        return name;
+    }
+
+    /// <summary>Gets the target of the compression pointer at the current position, if there is a valid one.</summary>
+    private readonly bool TryPeekPointer(out int offset)
+    {
+        if (_message.Length - _position >= 2 && (_message[_position] & 0xC0) is 0xC0)
+        {
+            offset = BinaryPrimitives.ReadUInt16BigEndian(_message[_position..]) & MaxPointerOffset;
+            return offset < _position;
+        }
+
+        offset = 0;
+        return false;
+    }
+
+    /// <param name="pointerCount">The number of compression pointers of the name.</param>
+    /// <param name="endOffset">The offset after the last byte read to decode the name, or -1 when the message ends before the root label.</param>
+    private string DecodeDomainName(out int pointerCount, out int endOffset)
+    {
         // Most names fit on the stack. An escaped name can reach about 4 characters per byte: when the stack buffer
         // is too small, the name is read again from the same position into a buffer that fits any name.
         var startPosition = _position;
         Span<char> buffer = stackalloc char[StackNameBufferLength];
-        var length = ReadDomainNameCore(buffer, _message, ref _position, maxPointers: DnsName.MaxLabels);
+        var length = ReadDomainNameCore(buffer, _message, ref _position, maxPointers: DnsName.MaxLabels, out pointerCount, out endOffset);
         if (length >= 0)
             return new string(buffer[..length]);
 
@@ -118,7 +181,7 @@ internal ref struct DnsWireReader
         var rented = ArrayPool<char>.Shared.Rent(DnsName.MaxPresentationLength);
         try
         {
-            length = ReadDomainNameCore(rented, _message, ref _position, maxPointers: DnsName.MaxLabels);
+            length = ReadDomainNameCore(rented, _message, ref _position, maxPointers: DnsName.MaxLabels, out pointerCount, out endOffset);
             Debug.Assert(length >= 0);
             return new string(rented, 0, length);
         }
@@ -135,13 +198,15 @@ internal ref struct DnsWireReader
     }
 
     /// <returns>The number of characters written to <paramref name="buffer"/>, or -1 when the name does not fit in it.</returns>
-    private static int ReadDomainNameCore(Span<char> buffer, ReadOnlySpan<byte> message, ref int position, int maxPointers)
+    private static int ReadDomainNameCore(Span<char> buffer, ReadOnlySpan<byte> message, ref int position, int maxPointers, out int pointerCount, out int endOffset)
     {
         var charsWritten = 0;
         var jumped = false;
         var originalPosition = -1;
-        var pointerCount = 0;
+        var readEnd = 0;
         var nameLength = 1; // the terminating root label
+        pointerCount = 0;
+        endOffset = -1;
 
         while (position < message.Length)
         {
@@ -151,6 +216,7 @@ internal ref struct DnsWireReader
             if (length is 0)
             {
                 position++;
+                endOffset = Math.Max(readEnd, position);
                 break;
             }
 
@@ -175,6 +241,8 @@ internal ref struct DnsWireReader
                     originalPosition = position + 2;
                 }
 
+                // The pointers go backwards, but the labels they refer to can extend past the pointers
+                readEnd = Math.Max(readEnd, position + 2);
                 position = pointer;
                 jumped = true;
                 continue;

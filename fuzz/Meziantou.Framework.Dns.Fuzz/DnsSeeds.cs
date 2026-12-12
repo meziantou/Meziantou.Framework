@@ -749,12 +749,13 @@ internal static partial class DnsSeeds
         nameError.Authorities.Add(Record("example.com", DnsQueryType.SOA, new DnsSoaRecordData { PrimaryNameServer = "ns.example.com", ResponsibleMailbox = "hostmaster.example.com", Serial = 2026010101, Refresh = 3600, Retry = 600, Expire = 604800, Minimum = 300 }));
         yield return ("response-nxdomain", DnsMessageEncoder.EncodeResponse(nameError));
 
-        // The edge cases of the wire format: a pointer back to the question name, a pointer chain, a forward pointer
-        // (rejected), a label holding a dot, a binary label, a truncated header and record, a record longer than its data
+        // The edge cases of the wire format: a pointer back to the question name, a pointer chain, a pointer to a name
+        // that the end of the record data cut the first time it was read, a forward pointer (rejected), a label holding a dot, a binary label, a truncated header and record, a record longer than its data
         byte[] header = [0xAB, 0xCD, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00];
         byte[] question = [7, .. "example"u8, 3, .. "com"u8, 0, 0x00, 0x01, 0x00, 0x01];
         yield return ("pointer-to-question", [.. header, .. question, 3, .. "www"u8, 0xC0, 0x0C, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x04, 192, 0, 2, 1]);
         yield return ("pointer-chain", [.. header, .. question, 3, .. "www"u8, 0xC0, 0x0C, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x02, 0xC0, 0x1D]);
+        yield return ("pointer-to-name-cut-by-record-data", [.. header[..7], 0x03, 0x00, 0x00, 0x00, 0x00, .. question, 0xC0, 0x0C, 0x00, 0x05, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x02, 1, (byte)'a', 1, (byte)'b', 0, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x04, 192, 0, 2, 1, 0xC0, 0x29, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x04, 192, 0, 2, 2]);
         yield return ("forward-pointer", [.. header[..5], 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x0E, 1, (byte)'a', 0, 0x00, 0x01, 0x00, 0x01]);
         yield return ("label-with-dot", [.. header[..5], 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 8, .. "evil.com"u8, 0, 0x00, 0x01, 0x00, 0x01]);
         yield return ("binary-label", [.. header[..5], 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 3, (byte)'a', 0xFF, (byte)'\\', 0, 0x00, 0x01, 0x00, 0x01]);

@@ -36,10 +36,11 @@ any `IHostApplicationBuilder`; [MapMeziantouDefaultEndpoints](cref:Meziantou.Asp
   missing registration or a scoped service injected into a singleton makes `builder.Build()` throw instead of failing
   on the first request.
 - **OpenTelemetry**: logs (with the formatted message and the scopes), metrics (ASP.NET Core, `HttpClient`, the .NET
-  runtime and the `Meziantou.*` meters) and traces (ASP.NET Core with SignalR, `HttpClient`, the `Meziantou.*` sources
-  and a source named after the application). The `/health` and `/alive` requests are not traced. The service name is
+  runtime and the `Meziantou.*` meters) and traces (ASP.NET Core with SignalR and Blazor, `HttpClient`, the
+  `Meziantou.*` sources and a source named after the application). The `/health` and `/alive` requests are not traced. The service name is
   `OTEL_SERVICE_NAME` when it is set, the application name otherwise, and the service version is the version of the
   entry assembly. The OTLP exporter is enabled when `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
+  The telemetry is the one .NET emits; see [Built-in telemetry](02-Options.md#built-in-telemetry).
 - **Health checks**: a `self` check tagged `live`.
 - **OpenAPI**: `AddOpenApi`, for the document served by [MapMeziantouDefaultEndpoints](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouServiceDefaults.MapMeziantouDefaultEndpoints).
 - **HTTP clients**: service discovery, the standard resilience handler (retries, timeouts, circuit breaker) and a

@@ -216,12 +216,7 @@
     "total": 1
   },
   "service-workers/service-worker/about-blank-replacement.https.html": {
-    "total": 7,
-    "failures": {
-      "Initial about:blank is controlled, exposed to clients.matchAll(), and matches final Client.": "FAIL",
-      "Initial about:blank modified by parent is controlled, exposed to clients.matchAll(), and matches final Client.": "FAIL",
-      "Popup initial about:blank is controlled, exposed to clients.matchAll(), and matches final Client.": "FAIL"
-    }
+    "total": 7
   },
   "service-workers/service-worker/activate-event-after-install-state-change.https.html": {
     "total": 1

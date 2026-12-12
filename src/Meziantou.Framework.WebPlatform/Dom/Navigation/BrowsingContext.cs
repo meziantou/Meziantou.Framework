@@ -2276,7 +2276,7 @@ public sealed partial class BrowsingContext : IDisposable
 
                 // https://html.spec.whatwg.org/multipage/browsing-the-web.html#create-navigation-params-by-fetching: the reserved
                 // environment of the new document, which a service worker may control
-                ReservedClient = new ReservedClient(url.SerializeOrigin()),
+                ReservedClient = CreateReservedClient(url),
                 ReplacesClientId = Document.IsInitialAboutBlank ? null : Document.EnvironmentId,
                 // A reload loads the active entry again (https://fetch.spec.whatwg.org/#concept-request-reload-navigation-flag),
                 // a traversal another entry of the session history
@@ -3274,18 +3274,16 @@ public sealed partial class BrowsingContext : IDisposable
 
         document.ReadyState = DocumentReadyState.Loading;
         document.StartRenderBlockingPeriod();
-        InitializeServiceWorkerClient(document, parameters.ReservedClient);
-        document.EnvironmentHasStorageAccess = parameters.HasStorageAccess;
-
         // The window of an initial about:blank document is reused by a same origin-domain document, unless the credentialless
         // attribute of the iframe changed since the initial document was created (https://wicg.github.io/anonymous-iframe/#spec-window-reuse).
         // The result of the XSLT transformation of a document replaces it in its window.
+        var reusesWindow = (parameters.XsltSourceDocument is { RelevantWindow: not null } && ReferenceEquals(parameters.XsltSourceDocument, activeDocument))
+            || (!switchesGroup && activeDocument.IsInitialAboutBlank && Document.IsSameOriginDomain(activeDocument, document) && activeDocument.IsCredentialless == document.IsCredentialless);
+        InitializeServiceWorkerClient(document, parameters.ReservedClient, reusesWindow ? activeDocument : null);
+        document.EnvironmentHasStorageAccess = parameters.HasStorageAccess;
+
         Window window;
-        if (parameters.XsltSourceDocument is { RelevantWindow: { } sourceWindow } && ReferenceEquals(parameters.XsltSourceDocument, activeDocument))
-        {
-            window = sourceWindow;
-        }
-        else if (!switchesGroup && activeDocument.IsInitialAboutBlank && Document.IsSameOriginDomain(activeDocument, document) && activeDocument.IsCredentialless == document.IsCredentialless)
+        if (reusesWindow)
         {
             window = activeDocument.RelevantWindow!;
         }
@@ -3372,16 +3370,42 @@ public sealed partial class BrowsingContext : IDisposable
     }
 
     /// <summary>
+    /// Creates the reserved client of a navigation to a URL. The document of a URL that is same origin with the initial
+    /// <c>about:blank</c> document reuses its window, so its client: the reserved client has its id, as in Firefox
+    /// (https://github.com/w3c/ServiceWorker/issues/1385). It is discarded by a redirect to another origin: a redirect back to
+    /// the origin gets a new client.
+    /// </summary>
+    private ReservedClient CreateReservedClient(UrlRecord url)
+    {
+        var origin = url.SerializeOrigin();
+        if (Document is { IsInitialAboutBlank: true, Origin.IsOpaque: false } initialDocument && initialDocument.Origin.Serialize() == origin)
+            return new ReservedClient(origin, initialDocument.EnvironmentId);
+
+        return new ReservedClient(origin);
+    }
+
+    /// <summary>
     /// The environment of a new document as a service worker client (https://w3c.github.io/ServiceWorker/#control-and-use-window-client):
     /// the document of a navigation gets the id and the active service worker of its reserved client when it has its origin;
     /// an <c>about:blank</c>, <c>about:srcdoc</c> or <c>blob:</c> document is controlled by the service worker of its parent
-    /// (or creator) when it has its origin.
+    /// (or creator) when it has its origin. A document that reuses the window of the previous document keeps the id of its
+    /// environment (https://html.spec.whatwg.org/multipage/document-lifecycle.html#initialise-the-document-object).
     /// </summary>
-    private void InitializeServiceWorkerClient(Document document, ReservedClient? reservedClient)
+    private void InitializeServiceWorkerClient(Document document, ReservedClient? reservedClient, Document? documentOfReusedWindow)
     {
+        if (documentOfReusedWindow is not null)
+        {
+            document.EnvironmentId = documentOfReusedWindow.EnvironmentId;
+        }
+
         if (reservedClient is not null && !document.Origin.IsOpaque && reservedClient.Origin == document.Origin.Serialize())
         {
-            document.EnvironmentId = reservedClient.Id;
+            // The id of the initial about:blank document is only the one of the documents that reuse its window (set above)
+            if (!reservedClient.HasIdOfInitialDocument)
+            {
+                document.EnvironmentId = reservedClient.Id;
+            }
+
             document.ActiveServiceWorker = reservedClient.ActiveServiceWorker;
             return;
         }

@@ -146,7 +146,7 @@ public sealed partial class BrowsingContext
             UserActivation = request.UserActivation,
             IsFormSubmission = request.IsFormSubmission,
             CookieContext = request.CookieContext,
-            ReservedClient = new ReservedClient(url.SerializeOrigin()),
+            ReservedClient = CreateReservedClient(url),
             ReplacesClientId = request.ReplacesClientId,
             IsReloadNavigation = request.IsReloadNavigation,
             IsHistoryNavigation = request.IsHistoryNavigation,

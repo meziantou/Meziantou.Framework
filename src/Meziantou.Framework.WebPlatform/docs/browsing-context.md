@@ -4161,8 +4161,10 @@ await context.WaitUntilIdleAsync();
 - Not implemented: the idle termination of the service workers and
   the timeouts of their events, the removal of the controller of the clients by `Clear-Site-Data` (the registrations are unregistered), the storage partitioning by top-level site, the `cookieStore` of the
   service workers, and the reserved clients (`clients.get(event.resultingClientId)` resolves with `undefined` until the
-  document or the worker of the navigation exists, and the document that replaces the initial `about:blank` document of
-  an iframe is another client).
+  document or the worker of the navigation exists).
+- The document that replaces the initial `about:blank` document of an iframe or a popup and reuses its window is the same
+  client: `event.resultingClientId` is the id of the client of the initial document, as in Firefox. When the document is
+  finally of another origin (a redirect, a sandboxing policy), it is another client.
 
 ## Cookies
 

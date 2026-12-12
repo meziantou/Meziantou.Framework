@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of service-workers, and why 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,168 | 3,212 | 4 | 99% |
+| [Stable](#stable-tests) | 3,171 | 3,212 | 4 | 99% |
 | [Tentative](#tentative-tests) | 29 | 33 | 0 | 88% |
 | [Reftests](#reftests) | 1 | 1 | 0 | 100% |
 | [Crash tests](#crash-tests) | 2 | 3 | 0 | 67% |
-| **All** | **3,200** | **3,249** | **4** | **98%** |
+| **All** | **3,203** | **3,249** | **4** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 17 (3 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
 - **TEST RUNNER**: 6 (3 passed by two browsers or more)
@@ -58,7 +57,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`service-worker/ServiceWorkerGlobalScope/service-worker-error-event.https.html`](https://wpt.fyi/results/service-workers/service-worker/ServiceWorkerGlobalScope/service-worker-error-event.https.html) | Pass | 1 / 1 | CF |  |  |
 | [`service-worker/ServiceWorkerGlobalScope/unregister.https.html`](https://wpt.fyi/results/service-workers/service-worker/ServiceWorkerGlobalScope/unregister.https.html) | Pass | 4 / 4 | S |  |  |
 | [`service-worker/ServiceWorkerGlobalScope/update.https.html`](https://wpt.fyi/results/service-workers/service-worker/ServiceWorkerGlobalScope/update.https.html) | Pass | 1 / 1 | CFS |  |  |
-| [`service-worker/about-blank-replacement.https.html`](https://wpt.fyi/results/service-workers/service-worker/about-blank-replacement.https.html) | Fail | 4 / 7 | F | BUG | the document that replaces the initial about:blank document of an iframe or a popup reuses its Window, but its client has the id of the reserved client of the navigation (`FetchEvent.resultingClientId`) instead of the id of the environment of the initial document, which the window keeps (https://html.spec.whatwg.org/multipage/document-lifecycle.html#initialise-the-document-object). Keeping the id of the initial document breaks `clients.get(resultingClientId)` in clients-get-resultingClientId.https.html, clients-get.https.html and navigation-redirect.https.html, whose iframes navigate away from their initial about:blank document (Chrome and Safari fail the same three subtests of this test); the other subtests pass |
+| [`service-worker/about-blank-replacement.https.html`](https://wpt.fyi/results/service-workers/service-worker/about-blank-replacement.https.html) | Pass | 7 / 7 | F |  |  |
 | [`service-worker/activate-event-after-install-state-change.https.html`](https://wpt.fyi/results/service-workers/service-worker/activate-event-after-install-state-change.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`service-worker/activation-after-registration.https.html`](https://wpt.fyi/results/service-workers/service-worker/activation-after-registration.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`service-worker/activation.https.html`](https://wpt.fyi/results/service-workers/service-worker/activation.https.html) | Pass | 4 / 4 | CFS |  |  |

@@ -306,10 +306,22 @@ public sealed class WgslTests
         Assert.Equal(WgslParser.MaxExpressionDepth - 2, ((WgslScalarConst)result.Values!.Get(declaration)!).Int);
     }
 
-    private static void RunOnANearlyExhaustedStack(Action action)
+    [Fact]
+    public void Compile_NearlyExhaustedStackWithoutThreads()
+    {
+        var text = "";
+        RunOnANearlyExhaustedStack(() => text = CompileError("fn f() { _ = 1; }").Text, simulatesBrowser: true);
+        Assert.Equal("the shader is too complex", text);
+    }
+
+    internal static void RunOnANearlyExhaustedStack(Action action, bool simulatesBrowser = false)
     {
         Exception? exception = null;
-        var thread = new Thread(() => Recurse(() => exception = Record.Exception(action)), maxStackSize: 1024 * 1024);
+        var thread = new Thread(() =>
+        {
+            StackGuard.SimulatesBrowser = simulatesBrowser;
+            Recurse(() => exception = Record.Exception(action));
+        }, maxStackSize: 1024 * 1024);
         thread.Start();
         thread.Join();
         Assert.Null(exception);

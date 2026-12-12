@@ -1,6 +1,7 @@
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
+using Meziantou.Framework.WebPlatform.WebGpu;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
@@ -64,6 +65,51 @@ public sealed class WebGpuTests : IDisposable
             """);
 
         Assert.Equal("true,true,false,true,4,268435456,rgba8unorm,true,OperationError,true,4,OperationError", result);
+    }
+
+    [Fact]
+    public async Task NearlyExhaustedStackWithoutThreads_ReportsErrors()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions());
+        var document = context.Navigate("https://example.com/", _ => "");
+        var adapter = await Complete(document.DefaultView!.Navigator.Gpu.RequestAdapter());
+        var device = await Complete(adapter!.RequestDevice());
+        var module = device.CreateShaderModule(new GpuShaderModuleDescriptor { Code = "@compute @workgroup_size(1) fn main() { var a = 1; a++; } @vertex fn vertex() -> @builtin(position) vec4f { return vec4f(); }" });
+        var compute = new GpuComputePipelineDescriptor { Layout = GpuAutoLayoutMode.Auto, Compute = new GpuProgrammableStage { Module = module } };
+        var render = new GpuRenderPipelineDescriptor { Layout = GpuAutoLayoutMode.Auto, Vertex = new GpuVertexState { Module = module }, DepthStencil = new GpuDepthStencilState { Format = GpuTextureFormat.Depth32float, DepthWriteEnabled = true, DepthCompare = GpuCompareFunction.Always } };
+
+        // The module is already compiled: the creation of the pipelines checks its functions
+        device.PushErrorScope(GpuErrorFilter.Internal);
+        RunWithoutStack(() => device.CreateComputePipeline(compute));
+        Assert.IsType<GpuInternalError>(await Complete(device.PopErrorScope()));
+        device.PushErrorScope(GpuErrorFilter.Internal);
+        RunWithoutStack(() => device.CreateRenderPipeline(render));
+        Assert.IsType<GpuInternalError>(await Complete(device.PopErrorScope()));
+
+        Task<GpuComputePipeline>? computeTask = null;
+        Task<GpuRenderPipeline>? renderTask = null;
+        RunWithoutStack(() => computeTask = device.CreateComputePipelineAsync(compute));
+        RunWithoutStack(() => renderTask = device.CreateRenderPipelineAsync(render));
+        Assert.Equal(GpuPipelineErrorReason.Internal, (await Assert.ThrowsAsync<GpuPipelineError>(() => Complete(computeTask!))).Reason);
+        Assert.Equal(GpuPipelineErrorReason.Internal, (await Assert.ThrowsAsync<GpuPipelineError>(() => Complete(renderTask!))).Reason);
+
+        // The shader is compiled and run by the submission
+        var encoder = device.CreateCommandEncoder();
+        var pass = encoder.BeginComputePass();
+        pass.SetPipeline(device.CreateComputePipeline(compute));
+        pass.DispatchWorkgroups(1);
+        pass.End();
+        var commands = encoder.Finish();
+        RunWithoutStack(() => device.Queue.Submit([commands]));
+        Assert.Equal(GpuDeviceLostReason.Unknown, (await Complete(device.Lost)).Reason);
+
+        static void RunWithoutStack(Action action) => WgslTests.RunOnANearlyExhaustedStack(action, simulatesBrowser: true);
+
+        Task<T> Complete<T>(Task<T> task)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            return task;
+        }
     }
 
     [Fact]

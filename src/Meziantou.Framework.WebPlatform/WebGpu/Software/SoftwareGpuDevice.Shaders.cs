@@ -220,6 +220,10 @@ internal sealed partial class SoftwareGpuDevice
         {
             throw new GpuBackendDeviceLostException(lost.Message);
         }
+        catch (AggregateException ex) when (ex.InnerExceptions.OfType<InsufficientExecutionStackException>().Any())
+        {
+            throw new GpuBackendDeviceLostException("The shaders are too complex for the remaining stack.");
+        }
     }
 
     private static void SetVector(uint[] register, int componentOffset, int lanes, int lane, uint x, uint y, uint z)

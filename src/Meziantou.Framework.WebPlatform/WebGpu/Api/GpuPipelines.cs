@@ -53,6 +53,22 @@ public abstract class GpuPipelineBase : GpuObjectBase
         }
     }
 
+    /// <summary>
+    /// Validates the descriptor of a pipeline, and returns its error. A browser application cannot continue a deep recursion on
+    /// another stack: the pipeline is valid but cannot be created, which is an internal error.
+    /// </summary>
+    private protected static GpuError? GetCreationError(Func<string?> validate)
+    {
+        try
+        {
+            return validate() is { } error ? new GpuValidationError(error) : null;
+        }
+        catch (InsufficientExecutionStackException)
+        {
+            return new GpuInternalError("The shaders of the pipeline are too complex for the remaining stack.");
+        }
+    }
+
     private static GpuLayoutEntry? FindEntry(GpuPipelineLayout layout, WgslVariableDeclaration variable)
         => variable.Group >= 0 && variable.Group < layout.BindGroupLayouts.Length && variable.Binding >= 0 ? layout.BindGroupLayouts[variable.Group].FindEntry((uint)variable.Binding) : null;
 
@@ -280,13 +296,13 @@ public sealed class GpuComputePipeline : GpuPipelineBase
     internal static (GpuComputePipeline Pipeline, GpuError? Error) Create(GpuDevice device, GpuComputePipelineDescriptor descriptor)
     {
         var pipeline = new GpuComputePipeline(device, descriptor.Label);
-        var error = pipeline.Validate(descriptor);
+        var error = GetCreationError(() => pipeline.Validate(descriptor));
         if (error is not null || device.IsLost)
         {
             pipeline.Invalidate();
         }
 
-        return (pipeline, error is null ? null : new GpuValidationError(error));
+        return (pipeline, error);
     }
 
     private string? Validate(GpuComputePipelineDescriptor descriptor)
@@ -412,13 +428,13 @@ public sealed class GpuRenderPipeline : GpuPipelineBase
         }
 
         var pipeline = new GpuRenderPipeline(device, descriptor);
-        var error = pipeline.Validate();
+        var error = GetCreationError(pipeline.Validate);
         if (error is not null || device.IsLost)
         {
             pipeline.Invalidate();
         }
 
-        return (pipeline, error is null ? null : new GpuValidationError(error));
+        return (pipeline, error);
     }
 
     private string? Validate()

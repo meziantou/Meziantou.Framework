@@ -31,6 +31,7 @@ public sealed class SelectorTests
     [InlineData("::before::column::scroll-marker", true)]
     [InlineData("::column:hover", false)]
     [InlineData("::-webkit-scrollbar", true)]
+    [InlineData("::-webkit-input-placeholder", true)]
     [InlineData("::unknown", false)]
     [InlineData(":unknown", false)]
     [InlineData(":is()", true)]

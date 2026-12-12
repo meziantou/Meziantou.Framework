@@ -162,7 +162,7 @@ browsing context (with a color depth of 24), and `window.devicePixelRatio` is `V
 - **Pseudo-elements**: the rules of the pseudo-elements (`::before`, `::after`, `::marker`, `::placeholder`,
   `::backdrop`, `::highlight(name)`...) apply to `GetComputedStyle(element, "::name")` (the `-webkit-` prefixed aliases,
   e.g. `::-webkit-file-upload-button`, are only supported in the selectors: their declarations are empty, as in
-  browsers). The pseudo-elements inherit from their originating element, except the highlight pseudo-elements (see
+  browsers; `::-webkit-input-placeholder` is parsed as `::placeholder`, as in Gecko). The pseudo-elements inherit from their originating element, except the highlight pseudo-elements (see
   [Highlights](#highlights)) and the pseudo-elements of a [view transition](view-transitions.md#pseudo-elements)
   (`::view-transition-group(name)`...), which originate from the root element of the transition (the document element,
   or the element of a scoped view transition) and inherit from their parent in the view transition tree; the dynamic

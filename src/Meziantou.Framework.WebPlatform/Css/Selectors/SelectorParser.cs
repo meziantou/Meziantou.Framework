@@ -1275,6 +1275,13 @@ internal sealed class SelectorParser
         if (GetIdent(value) is { } ident)
         {
             var name = InfraAscii.ToAsciiLowercase(ident);
+            // The legacy alias of ::placeholder, with the specificity and the serialization of the standard pseudo-element, as in
+            // Gecko (https://github.com/whatwg/compat/issues/65)
+            if (name == "-webkit-input-placeholder")
+            {
+                name = "placeholder";
+            }
+
             if (PseudoElements.Contains(name) || name.StartsWith("-webkit-", StringComparison.Ordinal))
                 return new PseudoElementSelector(name);
 

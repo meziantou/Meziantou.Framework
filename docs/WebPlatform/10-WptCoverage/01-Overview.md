@@ -52,9 +52,9 @@ The features of `REQUIRES`:
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,515 | 2,295,594 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,513 | 40,252 | 173 | 83% |
-| [Reftests](#reftests) | 29,571 | 30,291 | 70 | 98% |
+| [Reftests](#reftests) | 29,572 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,789** | **2,368,336** | **323** | **99%** |
+| **All** | **2,345,790** | **2,368,336** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,170 (238 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,496 (314 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,495 (313 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -445,7 +445,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animation-worklet`](animation-worklet.md#reftests) | 10 | 15 | 0 | 67% |
 | [`apng`](apng.md#reftests) | 1 | 1 | 0 | 100% |
 | [`avif`](avif.md#reftests) | 2 | 2 | 0 | 100% |
-| [`compat`](compat.md#reftests) | 32 | 34 | 0 | 94% |
+| [`compat`](compat.md#reftests) | 33 | 34 | 0 | 97% |
 | [`content-dpr`](content-dpr.md#reftests) | 5 | 5 | 0 | 100% |
 | [`content-security-policy`](content-security-policy.md#reftests) | 8 | 8 | 0 | 100% |
 | [`contenteditable`](contenteditable.md#reftests) | 1 | 1 | 0 | 100% |
@@ -486,7 +486,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 194 | 254 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (45 directories)** | **29,571** | **30,291** | **70** | **98%** |
+| **Total (45 directories)** | **29,572** | **30,291** | **70** | **98%** |
 
 ## Crash tests
 

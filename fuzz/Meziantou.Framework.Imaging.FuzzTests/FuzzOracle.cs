@@ -785,10 +785,12 @@ internal static class FuzzOracle
     /// <summary>Returns an empty string, or "name: description" for a violated property; throws for exceptions.</summary>
     private static string CheckLossyAvif(Image image, int variant)
     {
-        using var still = image.CloneFrame(0);
-        still.Crop(new Rectangle(0, 0, Math.Min(still.Width, 40), Math.Min(still.Height, 40)));
-        using var converted = still.CloneAs<Rgba32>(Conversion);
         var option = variant / 12;
+        using var still = image.CloneFrame(0);
+
+        // The superblocks of the highest effort have 128 samples: its image has more than one, when the input is wide enough
+        still.Crop(new Rectangle(0, 0, Math.Min(still.Width, option % 10 is 9 ? 136 : 40), Math.Min(still.Height, 40)));
+        using var converted = still.CloneAs<Rgba32>(Conversion);
         var encoder = new AvifEncoder
         {
             MetadataHandling = MetadataHandling.Strip,

@@ -28,9 +28,11 @@ internal ref partial struct Av1TileCoder
     }
 
     // The values of the tape of the workspace: a symbol and its distribution, a literal, a bit coded with a probability
-    // that is not adapted, or the start of a superblock (negative: its row and its column of 4x4 blocks)
+    // that is not adapted, the 64x64 block whose CDEF index is written, or the start of a superblock (negative: its row and
+    // its column of 4x4 blocks)
     private const int TapeLiteralFlag = 1 << 30;
     private const int TapeBoolFlag = 1 << 29;
+    private const int TapeCdefFlag = 1 << 28;
 
     /// <summary>Creates the coder of the tiles of a frame to encode.</summary>
     public Av1TileCoder(Av1FrameBuffer frame, Av1FrameState state, Av1EncoderWorkspace workspace, Av1SymbolEncoder encoder, Av1TileScratch scratch, Av1ReferenceFrames references, Av1InterScratch? interScratch, Span<ushort> cdf, CancellationToken cancellationToken)
@@ -119,6 +121,10 @@ internal ref partial struct Av1TileCoder
                 cdf[0] = (ushort)((value >> 1) & 0x7FFF);
                 cdf[2] = 0;
                 encoder.WriteSymbol(cdf, value & 1);
+            }
+            else if ((value & TapeCdefFlag) is not 0)
+            {
+                encoder.WriteLiteral(_cdefIdx[value & ~TapeCdefFlag], _header.CdefBits);
             }
             else
             {
@@ -478,10 +484,12 @@ internal ref partial struct Av1TileCoder
         if (_cdefIdx[index] is not -1)
             return;
 
-        // A frame codes one pair of strengths until the search of the strengths of each 64x64 block exists
+        // The strengths are chosen once the frame is filtered: the tape keeps the block, whose index is written then
         Debug.Assert(_header.CdefBits is 0);
         const sbyte Value = 0;
-        WriteLiteral(Value, _header.CdefBits);
+        if (_sink is SymbolSink.Tape)
+            _workspace!.AppendTape(TapeCdefFlag | index);
+
         if (_sink is not (SymbolSink.Range or SymbolSink.Tape))
             return;
 
@@ -721,7 +729,6 @@ internal ref partial struct Av1TileCoder
             var coeffBaseOffset = Av1CdfLayout.CoeffBase + ((((txSzCtx * Av1Constants.PlaneTypes) + ptype) * Av1Constants.SigCoefContexts) * Av1CdfLayout.CoeffBaseSize);
             var coeffBaseEobOffset = Av1CdfLayout.CoeffBaseEob + ((((txSzCtx * Av1Constants.PlaneTypes) + ptype) * Av1Constants.SigCoefContextsEob) * Av1CdfLayout.CoeffBaseEobSize);
             var coeffBrOffset = Av1CdfLayout.CoeffBr + ((((Math.Min(txSzCtx, Av1Constants.Tx32x32) * Av1Constants.PlaneTypes) + ptype) * Av1Constants.LevelContexts) * Av1CdfLayout.CoeffBrSize);
-            const int MaxCodedLevel = Av1Constants.NumBaseLevels + Av1Constants.CoeffBaseRange + 1;
             var levelStride = width + Av1TileScratch.LevelMapPadding;
             var levelMap = _scratch.LevelMap[..((height + Av1TileScratch.LevelMapPadding) * levelStride)];
             levelMap.Clear();
@@ -874,7 +881,6 @@ internal ref partial struct Av1TileCoder
     internal static int GetLevelsCost2D<TPosition>(ReadOnlySpan<ushort> costs, int eobCtx, ReadOnlySpan<TPosition> scan, ReadOnlySpan<int> levels, Span<byte> map, ReadOnlySpan<ushort> positions, int bwl)
         where TPosition : unmanaged, IBinaryInteger<TPosition>
     {
-        const int MaxCodedLevel = Av1Constants.NumBaseLevels + Av1Constants.CoeffBaseRange + 1;
         var stride = (1 << bwl) + Av1TileScratch.LevelMapPadding;
         var eobCosts = Av1CoefficientCosts.GetEobCosts(costs);
         var baseCosts = Av1CoefficientCosts.GetBaseCosts(costs);

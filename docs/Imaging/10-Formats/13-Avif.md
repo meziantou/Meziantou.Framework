@@ -101,7 +101,9 @@ public static void SaveAvif(string photoPath, string avifPath, string losslessPa
 
 ## Encoding time
 
-Encoding a large image takes time: a lower [Effort](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder.Effort) encodes faster, with larger files. A large still image with
+Encoding a large image takes time: a lower [Effort](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder.Effort) encodes faster, with larger files. The effort 9
+is for the smallest lossy still images, such as images encoded once and downloaded many times: it takes up to 4 times
+as long as the effort 8. A large still image with
 [GridTileSize](cref:Meziantou.Framework.Imaging.Formats.AvifEncoder.GridTileSize) (512 x 512 is a common tile size) is coded tile by tile, with bounded memory; with
 [ImageConfiguration.MaxDegreeOfParallelism](cref:Meziantou.Framework.Imaging.ImageConfiguration.MaxDegreeOfParallelism) above 1, the tiles are coded concurrently and the file is identical. Lossy
 output can show the edges of the tiles.

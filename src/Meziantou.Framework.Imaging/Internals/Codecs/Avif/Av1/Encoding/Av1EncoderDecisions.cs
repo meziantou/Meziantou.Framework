@@ -21,6 +21,14 @@ internal struct Av1EncoderDecisions
     /// <summary>Whether the partitions into a half and two quarters, and into four strips, are evaluated.</summary>
     public bool ExtendedPartitions;
 
+    /// <summary>
+    /// Whether the search gives up the partitions that cannot be the best one: the partitions into three and four parts are
+    /// tried when the two halves of their direction cost within 1% of the best partition, and the blocks of a partition are
+    /// not searched any more once the ones before them cost more than another partition. Measured on 4 images: half the
+    /// instructions, for files less than 1% larger at equal quality.
+    /// </summary>
+    public bool PartitionPruning;
+
     /// <summary>The number of luma modes that are encoded, after all of them are ranked by their prediction error.</summary>
     public int LumaModeCandidates;
 
@@ -29,6 +37,15 @@ internal struct Av1EncoderDecisions
 
     /// <summary>Whether the angle deltas of the best directional mode are evaluated.</summary>
     public bool AngleDeltas;
+
+    /// <summary>
+    /// The number of luma directional modes whose angle deltas are all encoded, from the one that costs the least without
+    /// angle delta; 0 to evaluate the angle deltas as <see cref="AngleDeltas"/> says, for the best mode when it is directional.
+    /// </summary>
+    public int LumaAngleModes;
+
+    /// <summary>The number of chroma directional modes whose angle deltas are evaluated: 0 for no chroma angle delta.</summary>
+    public int ChromaAngleModes;
 
     /// <summary>Whether the recursive filter intra modes are evaluated.</summary>
     public bool FilterIntra;
@@ -63,11 +80,38 @@ internal struct Av1EncoderDecisions
     public int TransformSizeDepth;
 
     /// <summary>
+    /// The number of luma modes of a block that are encoded with every transform type, for each size of transform
+    /// blocks, from the mode that costs the least with a DCT; 0 to split the transform blocks of the best mode with a DCT,
+    /// then to search the types of its best size.
+    /// </summary>
+    public int TransformSearchModes;
+
+    /// <summary>
+    /// Whether an intra block that has coefficients is also searched without any, as a skipped
+    /// block, with the modes whose prediction alone is the best.
+    /// </summary>
+    public bool SkippedIntraBlocks;
+
+    /// <summary>
+    /// Whether the superblocks have 128x128 samples rather than 64x64, which a smooth picture codes with fewer partitions.
+    /// </summary>
+    public bool LargeSuperblocks;
+
+    /// <summary>
     /// Whether the units of a lossy frame may be restored by a Wiener filter (loop restoration). The filter recovers what
     /// a narrow search leaves: measured on the avif-quality report, 0.1 to 0.2 dB for 1% of the bytes at the efforts 0 to
-    /// 2, and nothing above, where it would only cost its flags.
+    /// 2, and nothing above, where it would only cost its flags, unless <see cref="SelfGuidedRestoration"/> is set too.
     /// </summary>
     public bool LoopRestoration;
+
+    /// <summary>
+    /// Whether a unit of the loop restoration may have a self-guided filter rather than a Wiener filter, and whether a plane
+    /// that gains nothing from either has no restoration, which costs no flag.
+    /// </summary>
+    public bool SelfGuidedRestoration;
+
+    /// <summary>Whether CDEF has up to 8 pairs of strengths, which each 64x64 block chooses from, rather than one.</summary>
+    public bool BlockCdefStrengths;
 
     /// <summary>
     /// How the parameters of the in-loop filters are searched: 0 for a few values, 1 for every value from the middle one by
@@ -118,13 +162,48 @@ internal struct Av1EncoderDecisions
     public bool OptimizeLevels;
 
     /// <summary>
+    /// Whether the optimization of the levels starts from the nearest level rather than from a level that is rounded down,
+    /// repeats while it lowers a level, then drops the last levels of a block, or all of them, when they cost more together
+    /// than the error they save.
+    /// </summary>
+    public bool ThoroughLevelOptimization;
+
+    /// <summary>
     /// Returns the cost of a candidate: its rate (in units of 1/256 bit) for a lossless frame; otherwise its squared error
     /// plus <see cref="Lambda"/> times its rate, in units of 1/256 of a squared sample difference.
     /// </summary>
     public readonly long GetCost(long distortion, long rate) => Lambda is 0 ? rate : (distortion << 8) + ((rate * Lambda) >> 10);
 
     /// <summary>Returns the limits of an effort, 0 (fastest) to 9 (smallest output).</summary>
-    public static Av1EncoderDecisions Create(int effort)
+    /// <param name="effort">The effort.</param>
+    /// <param name="isLossyStillPicture">
+    /// Whether the encoder codes a single lossy frame. The highest effort searches more for it, for up to 1.6 times the encoding
+    /// time: measured against libaom (<c>cpu-used</c> 0) on 12 photographs and smooth images at 7 qualities, its files went
+    /// from 8.5% larger to 3.2% larger at equal SSIMULACRA 2, from 6.3% larger to 0.4% smaller at equal RGB PSNR, and from 32%
+    /// larger to 2% smaller at the lowest quality. The same search made lossless images no smaller, and image sequences
+    /// 2% smaller to 4% larger at the same quality setting.
+    /// </param>
+    public static Av1EncoderDecisions Create(int effort, bool isLossyStillPicture)
+    {
+        var decisions = Create(effort);
+        if (effort >= 9 && isLossyStillPicture)
+        {
+            decisions.LoopRestoration = true;
+            decisions.SelfGuidedRestoration = true;
+            decisions.BlockCdefStrengths = true;
+            decisions.LargeSuperblocks = true;
+            decisions.SkippedIntraBlocks = true;
+            decisions.LumaAngleModes = 2;
+            decisions.ChromaAngleModes = 1;
+            decisions.TransformSearchModes = 3;
+            decisions.ThoroughLevelOptimization = true;
+            decisions.PartitionPruning = true;
+        }
+
+        return decisions;
+    }
+
+    private static Av1EncoderDecisions Create(int effort)
     {
         return effort switch
         {

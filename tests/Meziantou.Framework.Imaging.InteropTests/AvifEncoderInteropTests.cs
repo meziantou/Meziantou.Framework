@@ -58,6 +58,8 @@ public sealed class AvifEncoderInteropTests
     [InlineData("lossy", 8, "420", 0)]
     [InlineData("lossy", 8, "420", 5)]
     [InlineData("lossy", 8, "420", 9)]
+    [InlineData("lossy", 10, "422", 9)]
+    [InlineData("lossy", 12, "400", 9)]
     [InlineData("lossy", 10, "420", 4)]
     [InlineData("lossy", 12, "420", 2)]
     [InlineData("lossy", 8, "422", 6)]
@@ -297,10 +299,14 @@ public sealed class AvifEncoderInteropTests
     [InlineData(10, "422", 2, 45, 300, 280)]
     [InlineData(12, "400", 0, 50, 260, 200)]
     [InlineData(8, "420", 2, 75, 4100, 80)]
+    [InlineData(8, "420", 9, 30, 300, 280)]
+    [InlineData(10, "444", 9, 45, 200, 130)]
     public async Task TheReferenceDecodersRestoreTheUnitsOfTheLibrary(int bitDepth, string format, int effort, int quality, int width, int height)
     {
-        // A lossy image at an effort that looks for the Wiener filters of its loop restoration units, which are coded with
-        // its superblocks (in two tiles for the widest image): the two reference decoders apply them as the library does
+        // A lossy image at an effort that looks for the filters of its loop restoration units, which are coded with its
+        // superblocks (in two tiles for the widest image): Wiener filters, and self-guided ones at the effort 9, where the
+        // superblocks have 128 samples and the blocks choose their strengths of CDEF. The two reference decoders apply them
+        // as the library does
         var ffmpeg = await RequiredTools.FFmpegAsync();
         var dav1d = new Av1ReferenceDecoder(ffmpeg, Av1ReferenceDecoder.Dav1d);
         var libaom = new Av1ReferenceDecoder(ffmpeg, Av1ReferenceDecoder.Libaom);

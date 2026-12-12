@@ -82,6 +82,8 @@ The script API is the same: `document.startViewTransition(callback | { update, t
   `match-element` (the identity of the element); the generated names start with `-ua-` and cannot be selected by name.
   The root element is named `root` by the user agent style sheet. The pseudo-elements that generate boxes (e.g.
   `::backdrop`) can be named too. A named element is a stacking context, and its used `transform-style` is `flat`.
+  It is also a [backdrop root](https://drafts.fxtf.org/filter-effects-2/#BackdropRoot): the `backdrop-filter` of its
+  descendants does not filter what is painted behind it.
 - `view-transition-class`: the classes matched by the pseudo-element selectors (the ones of the new element when there is
   one).
 - `view-transition-group` (`normal`, `contain`, `nearest`, a name): the group of the element is nested in the

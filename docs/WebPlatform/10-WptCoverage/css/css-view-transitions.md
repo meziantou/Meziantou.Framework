@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of css/css-view-transitions,
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 1,430 | 1,438 | 0 | 99% |
 | [Tentative](#tentative-tests) | 27 | 43 | 0 | 63% |
-| [Reftests](#reftests) | 329 | 341 | 0 | 96% |
+| [Reftests](#reftests) | 330 | 341 | 0 | 97% |
 | [Crash tests](#crash-tests) | 37 | 37 | 0 | 100% |
-| **All** | **1,823** | **1,859** | **0** | **98%** |
+| **All** | **1,824** | **1,859** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 9 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 17 (4 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 16 (3 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -538,7 +538,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`transformed-element-scroll-transform.html`](https://wpt.fyi/results/css/css-view-transitions/transformed-element-scroll-transform.html) | Pass | 1 / 1 | CFS |  |  |
 | [`transition-in-empty-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/transition-in-empty-iframe.html) | Pass | 1 / 1 | CFS |  |  |
 | [`update-callback-called-once.html`](https://wpt.fyi/results/css/css-view-transitions/update-callback-called-once.html) | Pass | 1 / 1 | CFS |  |  |
-| [`view-transition-name-is-backdrop-filter-root.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-is-backdrop-filter-root.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the backdrop root (https://drafts.fxtf.org/filter-effects-2/#BackdropRoot) of `view-transition-name`: the `backdrop-filter` of a descendant of the named element filters the content painted behind the named element |
+| [`view-transition-name-is-backdrop-filter-root.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-is-backdrop-filter-root.html) | Pass | 1 / 1 | CFS |  |  |
 | [`view-transition-name-is-grouping.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-is-grouping.html) | Pass | 1 / 1 | CFS |  |  |
 | [`view-transition-name-on-document-root.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-on-document-root.html) | Pass | 1 / 1 | CFS |  |  |
 | [`view-transition-name-removed-mid-transition.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-removed-mid-transition.html) | Pass | 1 / 1 | CFS |  |  |

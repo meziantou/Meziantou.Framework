@@ -1652,7 +1652,7 @@
     "crashtest": "PASS"
   },
   "css/css-view-transitions/view-transition-name-is-backdrop-filter-root.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-view-transitions/view-transition-name-is-grouping.html": {
     "reftest": "PASS"

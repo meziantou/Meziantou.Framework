@@ -70,7 +70,10 @@ internal sealed partial class Painter
         // will-change of a property that creates a backdrop root creates one (an isolated group, as the composited layers of the
         // browsers). It is only a layer when a descendant filters the backdrop: a layer that nothing reads would only round the
         // colors of its translucent contents twice (e.g. a ::view-transition-group(), whose animation has backdrop-filter)
-        isolate |= _backdropFilterAncestors?.Contains(fragment) == true && WillChangeBackdropRoot(style);
+        // (https://drafts.csswg.org/css-view-transitions-1/#named-and-transitioning: an element with a view-transition-name is one
+        // too; the document element, which the user agent style sheet names, is the root of the backdrops anyway)
+        isolate |= _backdropFilterAncestors?.Contains(fragment) == true
+            && (WillChangeBackdropRoot(style) || (style.GetComputedValue("view-transition-name") is not ("none" or "") && !ReferenceEquals(fragment.Box.Element, fragment.Box.Element?.NodeDocument.DocumentElement)));
         if (opacity >= 1 && blendMode == BlendMode.Normal && !isolate && !hasFilter && !hasBackdropFilter && clipPathValue is "none" or "" && !hasMaskLayers && !hasMaskBorder)
             return;
 

@@ -51,10 +51,10 @@ The features of `REQUIRES`:
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,571 | 2,295,595 | 78 | 99% |
-| [Tentative](#tentative-tests) | 33,589 | 40,252 | 173 | 83% |
+| [Tentative](#tentative-tests) | 33,590 | 40,252 | 173 | 83% |
 | [Reftests](#reftests) | 29,593 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,943** | **2,368,337** | **323** | **99%** |
+| **All** | **2,345,944** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,171 (239 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,425 (258 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,424 (257 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -384,7 +384,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`payment-request`](payment-request.md#tentative-tests) | 0 | 4 | 0 | 0% |
 | [`performance-timeline`](performance-timeline.md#tentative-tests) | 6 | 10 | 0 | 60% |
 | [`permissions-policy`](permissions-policy.md#tentative-tests) | 34 | 59 | 0 | 58% |
-| [`pointerevents`](pointerevents.md#tentative-tests) | 32 | 51 | 0 | 63% |
+| [`pointerevents`](pointerevents.md#tentative-tests) | 33 | 51 | 0 | 65% |
 | [`preload`](preload.md#tentative-tests) | 196 | 196 | 0 | 100% |
 | [`push-api`](push-api.md#tentative-tests) | 0 | 6 | 0 | 0% |
 | [`referrer-policy`](referrer-policy.md#tentative-tests) | 12 | 12 | 0 | 100% |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (109 directories)** | **33,589** | **40,252** | **173** | **83%** |
+| **Total (109 directories)** | **33,590** | **40,252** | **173** | **83%** |
 
 ## Reftests
 

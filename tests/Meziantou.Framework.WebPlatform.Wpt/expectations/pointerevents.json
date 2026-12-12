@@ -825,10 +825,7 @@
     "total": 1
   },
   "pointerevents/pointermove_after_pointerover_target_removed.tentative.html": {
-    "total": 4,
-    "failures": {
-      "\"pointermove\" should not be fired when the preceding \"pointerover\" caused removing its target": "FAIL"
-    }
+    "total": 4
   },
   "pointerevents/pointerup_after_pointerdown_target_removed.html?mouse": {
     "total": 1

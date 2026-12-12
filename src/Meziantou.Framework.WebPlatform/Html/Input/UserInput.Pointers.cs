@@ -484,12 +484,13 @@ public sealed partial class UserInput
         }
 
         // A listener of the boundary events may have removed the target: the event is then fired at its nearest ancestor that
-        // is connected
+        // is connected, except a pointermove event, which is not fired, as in the browsers
+        // (WPT pointerevents/pointermove_after_pointerover_target_removed.tentative.html)
         if (!target.IsConnected)
         {
             target = pointer.PreviousTarget;
-            if (target is null)
-                return null;
+            if (target is null || type == "pointermove")
+                return target;
         }
 
         // https://w3c.github.io/pointerevents/#implicit-pointer-capture: the direct manipulation devices capture the pointer

@@ -43,6 +43,23 @@ public sealed class UserInputTests : IDisposable
     }
 
     [Fact]
+    public void Mouse_PointerMoveIsNotFiredWhenAPointerOverListenerRemovesTheTarget()
+    {
+        var document = Load("<div id=a><div id=b style='height: 100%'></div></div>");
+        var mouse = document.BrowsingContext!.Input.Mouse;
+        var b = document.GetElementById("b")!;
+        b.AddEventListener("pointerover", _ => b.Remove());
+        var events = Log(document, "pointerover", "pointermove", "mousemove");
+        mouse.Move(50, 50);
+        Assert.DoesNotContain("pointermove@a", events);
+        Assert.DoesNotContain("pointermove@b", events);
+
+        events.Clear();
+        mouse.Move(51, 50);
+        Assert.Contains("pointermove@a", events);
+    }
+
+    [Fact]
     public void Mouse_ClickFiresPointerEventsWithTheAttributesOfTheMouse()
     {
         var document = Load("<div id=a></div>");

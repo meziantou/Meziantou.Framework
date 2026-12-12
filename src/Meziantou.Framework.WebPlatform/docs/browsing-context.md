@@ -3426,7 +3426,8 @@ input.Wheel(120, 80, deltaX: 0, deltaY: 100);
   listener can observe it; its coalesced events list (and the one of `pointermove`) has one event (the moves are not
   coalesced), and the predicted events list is empty. The press of another button of a pressed mouse is a `pointermove`
   (chorded buttons). When a listener removes the target of a pointer, its next events (and the click) are fired at the
-  nearest ancestor that stays connected, and a `pointerover` is fired at the next target even if it is the same. When
+  nearest ancestor that stays connected (except the `pointermove` whose `pointerover` removed the target, which is not fired),
+  and a `pointerover` is fired at the next target even if it is the same. When
   the layout or the scroll positions change under a mouse or a pen that does not move, its boundary events are fired
   by the next rendering update of the event loop.
 - **Compatibility mouse events.** The mouse events of the mouse and of the pens follow each pointer event

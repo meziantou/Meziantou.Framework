@@ -975,7 +975,8 @@ Console.WriteLine(style.GetPropertyValue("--size")); // e.g. 20px for 2em
   [dependency cycle](https://drafts.css-houdini.org/css-properties-values-api/#dependency-cycles-via-relative-units):
   the property, the registered property and the custom properties between them are invalid at computed-value time.
 - **Animations**: the registered properties are interpolated by their syntax (the lists `+` and `#` item by item when
-  they have the same length), the unregistered custom properties discretely.
+  they have the same length; two different functions of `<transform-function>` by their common primitive, else as matrices), the
+  unregistered custom properties discretely. The `mix()` function is not produced for the matrices that depend on the size of a box.
 - **Not supported**: the Typed OM reification (`computedStyleMap()`), and the `ident()` function.
 
 ## Fonts

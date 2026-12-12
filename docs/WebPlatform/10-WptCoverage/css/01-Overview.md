@@ -11,11 +11,11 @@ description: "The pass rate of the web-platform-tests of css, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 192,876 | 193,832 | 0 | 99.5% |
+| [Stable](#stable-tests) | 192,877 | 193,832 | 0 | 99.5% |
 | [Tentative](#tentative-tests) | 5,130 | 5,564 | 0 | 92% |
 | [Reftests](#reftests) | 26,445 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,713** | **227,591** | **1** | **99%** |
+| **All** | **225,714** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 28 (14 passed by two browsers or more)
 - **TEST BUG**: 504 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 197 (19 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 196 (18 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -80,7 +80,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-paint-api`](css-paint-api.md) | 29 | 30 | 0 | 97% |
 | [`css-parser-api`](css-parser-api.md) | 71 | 71 | 0 | 100% |
 | [`css-position`](css-position.md) | 1,605 | 1,606 | 0 | 99.9% |
-| [`css-properties-values-api`](css-properties-values-api.md) | 1,236 | 1,336 | 0 | 93% |
+| [`css-properties-values-api`](css-properties-values-api.md) | 1,237 | 1,336 | 0 | 93% |
 | [`css-pseudo`](css-pseudo.md) | 759 | 808 | 0 | 94% |
 | [`css-rhythm`](css-rhythm.md) | 181 | 183 | 0 | 99% |
 | [`css-ruby`](css-ruby.md) | 105 | 110 | 0 | 95% |
@@ -115,7 +115,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediaqueries`](mediaqueries.md) | 1,694 | 1,699 | 0 | 99.7% |
 | [`motion`](motion.md) | 4,974 | 4,974 | 0 | 100% |
 | [`selectors`](selectors.md) | 6,151 | 6,151 | 0 | 100% |
-| **Total (81 directories)** | **192,876** | **193,832** | **0** | **99.5%** |
+| **Total (81 directories)** | **192,877** | **193,832** | **0** | **99.5%** |
 
 ## Tentative tests
 

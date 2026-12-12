@@ -186,10 +186,7 @@
     }
   },
   "css/css-properties-values-api/animation/custom-property-transition-transform-function-matrix.html": {
-    "total": 1,
-    "failures": {
-      "A custom property of type <transform-function> can yield a CSS Transition between different function types": "FAIL"
-    }
+    "total": 1
   },
   "css/css-properties-values-api/animation/custom-property-transition-transform-function-none.tentative.html": {
     "total": 1

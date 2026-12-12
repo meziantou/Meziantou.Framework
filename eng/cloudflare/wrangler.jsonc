@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "meziantou-framework",
+  "compatibility_date": "2026-12-11",
+  // Cloudflare manages the DNS record and the certificate of the custom domain.
+  "routes": [{ "pattern": "framework.meziantou.net", "custom_domain": true }],
+  "assets": {
+    // Output of Meziantou.DocumentationGenerator (docgen.json)
+    "directory": "../../artifacts/docs",
+    // The published packages link to folder URLs, and the pages link to .html files. This mode serves /foo/ from
+    // foo/index.html, and redirects /foo to /foo/ when it is a folder and /foo.html to /foo.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

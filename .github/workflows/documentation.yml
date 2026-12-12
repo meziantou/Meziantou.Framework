@@ -13,6 +13,7 @@ on:
       - 'docs/**'
       - 'docgen.json'
       - 'dotnet-tools.json'
+      - 'eng/cloudflare/**'
       - '.github/actions/pack/**'
       - '.github/workflows/documentation.yml'
 
@@ -62,6 +63,14 @@ jobs:
       # from main is minified: minification slows the build, and pull requests only check the site builds.
       - name: Build documentation
         run: dotnet Meziantou.DocumentationGenerator build --site-minify-html ${{ github.ref == 'refs/heads/main' }}
+      - name: Install wrangler
+        working-directory: eng/cloudflare
+        run: npm ci
+      # Checks the configuration and the limits of Cloudflare on the number and the size of the files. It needs no
+      # secret, so it also runs on the pull requests.
+      - name: Validate Cloudflare Workers deployment
+        working-directory: eng/cloudflare
+        run: npm run wrangler -- deploy --dry-run
       - parallel:
           - uses: actions/upload-artifact@v7.0.2
             with:
@@ -80,50 +89,22 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: build_documentation
     runs-on: ubuntu-26.04
-    permissions:
-      # Lists the artifacts of the run, to wait for the uploaded site before deploying it
-      actions: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
+    timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # eng/cloudflare/wrangler.jsonc reads the site from this folder
       - uses: actions/download-artifact@v8.0.2
         with:
           name: documentation
           path: artifacts/docs
-      # deploy-pages fails when several artifacts of the run have the name it deploys, so each attempt and each deploy
-      # uses its own name. Otherwise, re-running the job fails because the artifact of the previous attempt remains.
-      - uses: actions/upload-pages-artifact@v5.0.0
-        with:
-          name: github-pages-${{ github.run_attempt }}
-          path: artifacts/docs
-      # deploy-pages looks the artifact up right away, and the artifacts API often lists it only a few seconds after the
-      # upload: deploy-pages then reports that no artifact has this name, or the Pages deployment fails at once.
-      - uses: $/.github/actions/wait-for-artifact
-        with:
-          name: github-pages-${{ github.run_attempt }}
-      # GitHub Pages sometimes keeps a deployment queued or syncing for more than 10 minutes, the maximum timeout of
-      # deploy-pages, which then cancels it. A second deployment usually succeeds.
-      - name: Deploy to GitHub Pages
-        id: deployment
-        continue-on-error: true
-        uses: actions/deploy-pages@v5.0.1
-        with:
-          artifact_name: github-pages-${{ github.run_attempt }}
-      - if: steps.deployment.outcome == 'failure'
-        uses: actions/upload-pages-artifact@v5.0.0
-        with:
-          name: github-pages-${{ github.run_attempt }}-retry
-          path: artifacts/docs
-      - if: steps.deployment.outcome == 'failure'
-        uses: $/.github/actions/wait-for-artifact
-        with:
-          name: github-pages-${{ github.run_attempt }}-retry
-      - name: Deploy to GitHub Pages (retry)
-        id: deployment_retry
-        if: steps.deployment.outcome == 'failure'
-        uses: actions/deploy-pages@v5.0.1
-        with:
-          artifact_name: github-pages-${{ github.run_attempt }}-retry
+      - name: Install wrangler
+        working-directory: eng/cloudflare
+        run: npm ci
+      - name: Deploy to Cloudflare Workers
+        working-directory: eng/cloudflare
+        run: npm run wrangler -- deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 67153cc74361d5bdf8f64339c6ba9aaa

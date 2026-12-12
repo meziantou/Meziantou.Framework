@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "scripts": {
+    "wrangler": "wrangler"
+  },
+  "devDependencies": {
+    "wrangler": "4.173.1"
+  }
+}

@@ -186,6 +186,22 @@ public sealed class ScrollSnapTests : IDisposable
     }
 
     [Fact]
+    public void ScrollIntoView_WithoutAlignment_UsesTheSnapAlignmentOfTheTarget()
+    {
+        var document = Parse(VerticalScroller(type: "none", itemStyle: "height: 50px; scroll-snap-align: center"));
+        var scroller = document.GetElementById("scroller")!;
+        var target = document.GetElementById("item5")!;
+        _ = target.ScrollIntoView();
+        Assert.Equal(225, scroller.ScrollTop);
+
+        // An explicit alignment is used as it is
+        _ = target.ScrollIntoView(new ScrollIntoViewOptions { Block = ScrollLogicalPosition.Start });
+        Assert.Equal(250, scroller.ScrollTop);
+        _ = target.ScrollIntoView(alignToTop: false);
+        Assert.Equal(200, scroller.ScrollTop);
+    }
+
+    [Fact]
     public void ScrollSnapType_OnTheRootElementAppliesToTheViewport()
     {
         var items = string.Concat(Enumerable.Range(0, 10).Select(_ => "<div style='height: 600px; scroll-snap-align: start'></div>"));

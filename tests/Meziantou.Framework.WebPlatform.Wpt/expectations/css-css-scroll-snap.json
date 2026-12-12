@@ -309,10 +309,10 @@
     "total": 4
   },
   "css/css-scroll-snap/scroll-target-align-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-scroll-snap/scroll-target-align-002.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-scroll-snap/scroll-target-align-003.html": {
     "reftest": "PASS"

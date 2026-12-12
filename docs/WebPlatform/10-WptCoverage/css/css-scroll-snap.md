@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of css/css-scroll-snap, and 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 793 | 798 | 0 | 99% |
 | [Tentative](#tentative-tests) | 85 | 88 | 0 | 97% |
-| [Reftests](#reftests) | 24 | 26 | 0 | 92% |
+| [Reftests](#reftests) | 26 | 26 | 0 | 100% |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **905** | **915** | **0** | **99%** |
+| **All** | **907** | **915** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 4 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 4 (3 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -237,8 +237,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scroll-snap-root-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-root-001.html) | Pass | 1 / 1 | CF |  |  |
 | [`scroll-snap-root-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-root-002.html) | Pass | 1 / 1 | CF |  |  |
 | [`scroll-snap-root-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-snap-root-003.html) | Pass | 1 / 1 | CFS |  |  |
-| [`scroll-target-align-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-001.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the optional use of the scroll snap alignment of the target (`scroll-snap-align: center`) by the scroll to the fragment when the scroll container has `scroll-snap-type: none` (test flagged `may`): the target is aligned at the start of the scrollport (with its `scroll-margin` and the `scroll-padding`), the green stripe is in the first quarter instead of the second one; only Firefox passes |
-| [`scroll-target-align-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-002.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the optional use of the scroll snap alignment of the target (`scroll-snap-align: center`) by `scrollIntoView()` when the scroll container has `scroll-snap-type: none` (test flagged `may`): the target is aligned at the start of the scrollport (with its `scroll-margin` and the `scroll-padding`), the green stripe is in the first quarter instead of the second one; only Firefox passes |
+| [`scroll-target-align-001.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`scroll-target-align-002.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scroll-target-align-003.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scroll-target-align-004.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scroll-target-align-005.html`](https://wpt.fyi/results/css/css-scroll-snap/scroll-target-align-005.html) | Pass | 1 / 1 | CFS |  |  |

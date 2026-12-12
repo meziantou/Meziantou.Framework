@@ -375,10 +375,10 @@ public partial class Element
         return true;
     }
 
-    /// <summary>Scrolls the element into view (https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview), aligning its top with the top of its scrolling boxes.</summary>
+    /// <summary>Scrolls the element into view (https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview), aligning its top with the top of its scrolling boxes, or as its <c>scroll-snap-align</c> in the nearest one.</summary>
     /// <seealso href="https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview"/>
     [IdlMember("scrollIntoView", "https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview")]
-    public Task ScrollIntoView() => ScrollIntoView(alignToTop: true);
+    public Task ScrollIntoView() => ScrollIntoViewCore(ScrollBehavior.Auto, ScrollLogicalPosition.Start, ScrollLogicalPosition.Nearest, container: null, usesSnapAlignment: true);
 
     /// <summary>
     /// Scrolls the element into view (https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview): its block-start edge is
@@ -417,7 +417,7 @@ public partial class Element
         _ = ScrollIntoViewCore(ScrollBehavior.Auto, position, position, container: null, ifNeeded: true);
     }
 
-    private Task ScrollIntoViewCore(ScrollBehavior behavior, ScrollLogicalPosition block, ScrollLogicalPosition inline, Element? container, bool ifNeeded = false)
+    private Task ScrollIntoViewCore(ScrollBehavior behavior, ScrollLogicalPosition block, ScrollLogicalPosition inline, Element? container, bool ifNeeded = false, bool usesSnapAlignment = false)
     {
         // "If the element does not have any associated box, or is not available to user-agent features, then return a resolved Promise"
         var document = NodeDocument;
@@ -428,7 +428,7 @@ public partial class Element
         if (engine.EnsureLayout() is null)
             return Task.CompletedTask;
 
-        return Css.Layout.ScrollIntoView.Run(engine, this, behavior, block, inline, container, snapsToTarget: !ifNeeded, ifNeeded: ifNeeded);
+        return Css.Layout.ScrollIntoView.Run(engine, this, behavior, block, inline, container, snapsToTarget: !ifNeeded, ifNeeded: ifNeeded, usesSnapAlignment: usesSnapAlignment);
     }
 
     /// <summary>

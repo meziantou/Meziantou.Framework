@@ -1490,7 +1490,8 @@ contents of a replaced element or a form control, and it is not a never-rendered
   snap the programmatic scrolls: `scrollTo()`, `scroll()`, `scrollLeft`/`scrollTop` and `scrollIntoView()` (with the focus and
   the fragment navigations) to the closest snap position, `scrollBy()` to the snap position ahead in its direction
   (`scroll-snap-stop: always` is not passed over), using `scroll-snap-align`, `scroll-margin` and `scroll-padding`
-  (`proximity` snaps within a third of the snapport). The containers re-snap after each layout change (to the same snap
+  (`proximity` snaps within a third of the snapport). `scrollIntoView()` without argument and the fragment navigations align
+  the target as its `scroll-snap-align` in its nearest scroll container, even when it does not snap. The containers re-snap after each layout change (to the same snap
   targets, the focused one, then the targeted one first), and fire `scrollsnapchanging` and `scrollsnapchange` (`SnapEvent`).
   The scroll containers and the viewport are scrolled to their initial scroll target (`scroll-initial-target`) until a scroll
   operation scrolls them.

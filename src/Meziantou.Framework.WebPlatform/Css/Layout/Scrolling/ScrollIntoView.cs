@@ -28,7 +28,12 @@ internal static class ScrollIntoView
     /// (the focus: the alignment of <c>focus()</c> is <c>center</c>, but the browsers do not scroll to a target that is visible,
     /// see <see cref="GetScrollDelta"/>).
     /// </param>
-    public static Task Run(LayoutEngine engine, Element target, ScrollBehavior behavior, ScrollLogicalPosition block, ScrollLogicalPosition inline, Element? container, ScrollState? lastScrollingBox = null, PhysicalRect? targetRect = null, bool snapsToTarget = false, bool ifNeeded = false)
+    /// <param name="usesSnapAlignment">
+    /// Whether the nearest scroll container of the target aligns it with its <c>scroll-snap-align</c> instead of the given
+    /// alignment, even when it is not a scroll snap container (<c>scrollIntoView()</c> without alignment, the navigation to a
+    /// fragment): https://drafts.csswg.org/css-scroll-snap-1/#choosing allows it, and the browsers do it.
+    /// </param>
+    public static Task Run(LayoutEngine engine, Element target, ScrollBehavior behavior, ScrollLogicalPosition block, ScrollLogicalPosition inline, Element? container, ScrollState? lastScrollingBox = null, PhysicalRect? targetRect = null, bool snapsToTarget = false, bool ifNeeded = false, bool usesSnapAlignment = false)
     {
         // https://drafts.csswg.org/css-contain-2/#cv-notes: an element that is not available to the user-agent features (in the
         // skipped contents of content-visibility: hidden) is not scrolled to, "as if it did not have a layout box"; the
@@ -153,7 +158,15 @@ internal static class ScrollIntoView
                         Math.Max(0, scrollport.Height - state.Scrollport.Height + visualViewport.Height));
                 }
 
-                var delta = GetScrollDelta(rect, scrollport, state.WritingDirection, block, inline, ifNeeded ? borderRect : null);
+                var (blockAlignment, inlineAlignment) = (block, inline);
+                if (usesSnapAlignment && isNearestScrollContainer)
+                {
+                    var align = fragments[0].Box.Style.Layout.Overflow.ScrollSnapAlign;
+                    blockAlignment = align.Block == SnapAlignment.None ? block : LayoutEngine.ToScrollPosition(align.Block);
+                    inlineAlignment = align.Inline == SnapAlignment.None ? inline : LayoutEngine.ToScrollPosition(align.Inline);
+                }
+
+                var delta = GetScrollDelta(rect, scrollport, state.WritingDirection, blockAlignment, inlineAlignment, ifNeeded ? borderRect : null);
                 if (visualViewport is not null)
                 {
                     visualDelta = visualViewport.GetReachableDelta(delta);

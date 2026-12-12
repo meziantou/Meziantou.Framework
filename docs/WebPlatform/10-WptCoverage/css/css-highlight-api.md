@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of css/css-highlight-api, an
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 178 | 178 | 0 | 100% |
 | [Tentative](#tentative-tests) | 13 | 86 | 0 | 15% |
-| [Reftests](#reftests) | 110 | 114 | 0 | 96% |
+| [Reftests](#reftests) | 113 | 114 | 0 | 99% |
 | [Crash tests](#crash-tests) | 5 | 5 | 0 | 100% |
-| **All** | **306** | **383** | **0** | **80%** |
+| **All** | **309** | **383** | **0** | **81%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 7 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -70,9 +70,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`custom-highlight-universal-painting-002.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-painting-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`custom-highlight-universal-painting-003.html`](https://wpt.fyi/results/css/css-highlight-api/custom-highlight-universal-painting-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`highlight-fallback-not-tinted.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-fallback-not-tinted.html) | Pass | 1 / 1 | CFS |  |  |
-| [`highlight-image-currentcolor.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-image-currentcolor.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the highlight overlay of the replaced elements: the custom highlights whose range contains an image paint nothing over it (the highlights are only painted for the text fragments); only Chrome passes |
-| [`highlight-image-stacked.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-image-stacked.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the highlight overlay of the replaced elements: the custom highlights whose range contains an image paint nothing over it (the highlights are only painted for the text fragments); only Chrome passes |
-| [`highlight-image.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-image.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the highlight overlay of the replaced elements: a custom highlight whose range contains an image paints nothing over it (the highlights are only painted for the text fragments) |
+| [`highlight-image-currentcolor.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-image-currentcolor.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-image-stacked.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-image-stacked.html) | Pass | 1 / 1 | C |  |  |
+| [`highlight-image.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-image.html) | Pass | 1 / 1 | CFS |  |  |
 | [`highlight-priority-painting.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-priority-painting.html) | Pass | 1 / 1 | CFS |  |  |
 | [`highlight-text-across-elements.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text-across-elements.html) | Pass | 1 / 1 | CFS |  |  |
 | [`highlight-text-cascade.html`](https://wpt.fyi/results/css/css-highlight-api/highlight-text-cascade.html) | Pass | 1 / 1 | CS |  |  |

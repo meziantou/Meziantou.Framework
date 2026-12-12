@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/selectors, and why th
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 6,151 | 6,151 | 0 | 100% |
 | [Tentative](#tentative-tests) | 100 | 118 | 0 | 85% |
-| [Reftests](#reftests) | 343 | 344 | 0 | 99.7% |
+| [Reftests](#reftests) | 344 | 344 | 0 | 100% |
 | [Crash tests](#crash-tests) | 19 | 20 | 0 | 95% |
-| **All** | **6,613** | **6,633** | **0** | **99.6%** |
+| **All** | **6,614** | **6,633** | **0** | **99.7%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 3 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -805,7 +805,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`remove-hovered-element.html`](https://wpt.fyi/results/css/selectors/remove-hovered-element.html) | Pass | 1 / 1 | CF |  |  |
 | [`root-siblings.html`](https://wpt.fyi/results/css/selectors/root-siblings.html) | Pass | 1 / 1 | CFS |  |  |
 | [`scope-without-scoping.html`](https://wpt.fyi/results/css/selectors/scope-without-scoping.html) | Pass | 1 / 1 | CFS |  |  |
-| [`selection-image-001.html`](https://wpt.fyi/results/css/selectors/selection-image-001.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the selection of a replaced element (`img::selection`): the highlight is only painted over the text |
+| [`selection-image-001.html`](https://wpt.fyi/results/css/selectors/selection-image-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`selection-image-002.html`](https://wpt.fyi/results/css/selectors/selection-image-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`selector-placeholder-shown-type-change-001.html`](https://wpt.fyi/results/css/selectors/selector-placeholder-shown-type-change-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`selector-placeholder-shown-type-change-002.html`](https://wpt.fyi/results/css/selectors/selector-placeholder-shown-type-change-002.html) | Pass | 1 / 1 | CFS |  |  |

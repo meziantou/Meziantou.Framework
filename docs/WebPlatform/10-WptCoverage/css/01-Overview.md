@@ -13,9 +13,9 @@ description: "The pass rate of the web-platform-tests of css, per section."
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 192,860 | 193,832 | 0 | 99% |
 | [Tentative](#tentative-tests) | 5,130 | 5,564 | 0 | 92% |
-| [Reftests](#reftests) | 26,437 | 26,932 | 1 | 98% |
+| [Reftests](#reftests) | 26,442 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,689** | **227,591** | **1** | **99%** |
+| **All** | **225,694** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 28 (14 passed by two browsers or more)
 - **TEST BUG**: 504 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 209 (29 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 204 (26 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -195,7 +195,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-forms`](css-forms.md#reftests) | 6 | 17 | 0 | 35% |
 | [`css-gaps`](css-gaps.md#reftests) | 572 | 578 | 0 | 99% |
 | [`css-grid`](css-grid.md#reftests) | 1,798 | 1,825 | 0 | 99% |
-| [`css-highlight-api`](css-highlight-api.md#reftests) | 110 | 114 | 0 | 96% |
+| [`css-highlight-api`](css-highlight-api.md#reftests) | 113 | 114 | 0 | 99% |
 | [`css-image-animation`](css-image-animation.md#reftests) | 22 | 22 | 0 | 100% |
 | [`css-images`](css-images.md#reftests) | 484 | 495 | 0 | 98% |
 | [`css-inline`](css-inline.md#reftests) | 379 | 387 | 0 | 98% |
@@ -213,7 +213,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-painting`](css-painting.md#reftests) | 1 | 1 | 0 | 100% |
 | [`css-position`](css-position.md#reftests) | 250 | 258 | 0 | 97% |
 | [`css-properties-values-api`](css-properties-values-api.md#reftests) | 7 | 7 | 0 | 100% |
-| [`css-pseudo`](css-pseudo.md#reftests) | 264 | 280 | 0 | 94% |
+| [`css-pseudo`](css-pseudo.md#reftests) | 265 | 280 | 0 | 95% |
 | [`css-rhythm`](css-rhythm.md#reftests) | 18 | 18 | 0 | 100% |
 | [`css-ruby`](css-ruby.md#reftests) | 127 | 143 | 0 | 89% |
 | [`css-scroll-anchoring`](css-scroll-anchoring.md#reftests) | 4 | 4 | 0 | 100% |
@@ -246,9 +246,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`motion`](motion.md#reftests) | 107 | 107 | 0 | 100% |
 | [`printing`](printing.md#reftests) | 39 | 42 | 0 | 93% |
 | [`reference`](reference.md#reftests) | 3 | 3 | 0 | 100% |
-| [`selectors`](selectors.md#reftests) | 343 | 344 | 0 | 99.7% |
+| [`selectors`](selectors.md#reftests) | 344 | 344 | 0 | 100% |
 | [`WOFF2`](WOFF2.md#reftests) | 293 | 298 | 0 | 98% |
-| **Total (76 directories)** | **26,437** | **26,932** | **1** | **98%** |
+| **Total (76 directories)** | **26,442** | **26,932** | **1** | **98%** |
 
 ## Crash tests
 

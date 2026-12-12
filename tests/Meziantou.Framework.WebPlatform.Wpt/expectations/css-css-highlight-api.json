@@ -158,13 +158,13 @@
     "reftest": "PASS"
   },
   "css/css-highlight-api/highlight-image-currentcolor.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-highlight-api/highlight-image-stacked.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-highlight-api/highlight-image.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-highlight-api/highlight-opacity-computed.tentative.html": {
     "total": 5,

@@ -5607,9 +5607,9 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   the whole fragment, also the text that is not highlighted, as Blink when several highlights apply ("UAs should avoid
   painting text shadows over text in adjacent elements"; for a selection alone, Blink paints the shadows of the selected
   text over the text that is not selected, which WPT `css/css-pseudo/highlight-painting-002.html` expects); the decorations
-  of a highlight have no shadow. Not done:
-  `::spelling-error` and `::grammar-error` (no spelling nor grammar checking), the highlights of the
-  replaced elements and of the text of the form controls, but the selection of the value of a text control
+  of a highlight have no shadow. The highlights that contain a replaced element paint their background color over it, in the
+  order of their priorities (as in the browsers, an opaque `::selection` is translucent there). Not done:
+  `::spelling-error` and `::grammar-error` (no spelling nor grammar checking), the highlights of the text of the form controls, but the selection of the value of a text control
   ([text field selection](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#textFieldSelection):
   `select()`, `setSelectionRange()`...), which is highlighted in the lines of its inner editor with the `::selection` of the
   control when it is not collapsed, also when the control is not focused (as Gecko; Blink focuses the control in

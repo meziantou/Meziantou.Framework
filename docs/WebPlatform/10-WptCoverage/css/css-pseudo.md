@@ -11,9 +11,9 @@ description: "The results of the web-platform-tests of css/css-pseudo, and why t
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 759 | 808 | 0 | 94% |
 | [Tentative](#tentative-tests) | 98 | 101 | 0 | 97% |
-| [Reftests](#reftests) | 264 | 280 | 0 | 94% |
+| [Reftests](#reftests) | 265 | 280 | 0 | 95% |
 | [Crash tests](#crash-tests) | 26 | 26 | 0 | 100% |
-| **All** | **1,147** | **1,215** | **0** | **94%** |
+| **All** | **1,148** | **1,215** | **0** | **94%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 9 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 14 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 13 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -110,7 +110,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`active-selection-025.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-025.html) | Pass | 1 / 1 | C |  |  |
 | [`active-selection-027.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-027.html) | Pass | 1 / 1 | none |  |  |
 | [`active-selection-031.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-031.html) | Pass | 1 / 1 | C |  |  |
-| [`active-selection-041.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-041.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the selection of a replaced element (`img::selection`): the highlight is only painted over the text |
+| [`active-selection-041.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-041.html) | Pass | 1 / 1 | CFS |  |  |
 | [`active-selection-043.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-043.html) | Pass | 1 / 1 | FS |  |  |
 | [`active-selection-045.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-045.html) | Pass | 1 / 1 | FS |  |  |
 | [`active-selection-051.html`](https://wpt.fyi/results/css/css-pseudo/active-selection-051.html) | Pass | 1 / 1 | CFS |  |  |

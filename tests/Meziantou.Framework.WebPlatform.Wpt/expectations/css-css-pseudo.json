@@ -51,7 +51,7 @@
     "reftest": "PASS"
   },
   "css/css-pseudo/active-selection-041.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-pseudo/active-selection-043.html": {
     "reftest": "PASS"

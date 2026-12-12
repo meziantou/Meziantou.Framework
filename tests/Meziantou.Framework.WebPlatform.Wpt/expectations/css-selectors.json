@@ -2336,7 +2336,7 @@
     "reftest": "PASS"
   },
   "css/selectors/selection-image-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/selectors/selection-image-002.html": {
     "reftest": "PASS"

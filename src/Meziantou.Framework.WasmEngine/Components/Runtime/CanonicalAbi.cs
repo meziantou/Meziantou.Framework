@@ -417,12 +417,86 @@ internal static class CanonicalAbi
 
         var size = ElemSize(cx, elementType);
         var values = new ComponentValue[length];
+        if (IsMultiByteNumber(elementType.Kind))
+        {
+            LoadNumbers(cx.Bytes.Slice((int)pointer, (int)(length * size)), values, elementType.Kind);
+            return ComponentValue.FromListArray(values);
+        }
+
         for (ulong i = 0; i < length; i++)
         {
             values[i] = Load(cx, pointer + i * size, elementType);
         }
 
         return ComponentValue.FromListArray(values);
+    }
+
+    private static bool IsMultiByteNumber(ComponentValueTypeKind kind) => kind is ComponentValueTypeKind.U16 or ComponentValueTypeKind.S16 or ComponentValueTypeKind.U32 or ComponentValueTypeKind.S32 or ComponentValueTypeKind.U64 or ComponentValueTypeKind.S64 or ComponentValueTypeKind.F32 or ComponentValueTypeKind.F64;
+
+    /// <summary>Loads the elements of a list of numbers (see <see cref="IsMultiByteNumber"/>), as <see cref="Load"/> does for each element.</summary>
+    private static void LoadNumbers(ReadOnlySpan<byte> bytes, ComponentValue[] values, ComponentValueTypeKind kind)
+    {
+        switch (kind)
+        {
+            case ComponentValueTypeKind.U16:
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = ComponentValue.FromU16(BinaryPrimitives.ReadUInt16LittleEndian(bytes.Slice(i * 2, 2)));
+                }
+
+                break;
+            case ComponentValueTypeKind.S16:
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = ComponentValue.FromS16(BinaryPrimitives.ReadInt16LittleEndian(bytes.Slice(i * 2, 2)));
+                }
+
+                break;
+            case ComponentValueTypeKind.U32:
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = ComponentValue.FromU32(BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(i * 4, 4)));
+                }
+
+                break;
+            case ComponentValueTypeKind.S32:
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = ComponentValue.FromS32(BinaryPrimitives.ReadInt32LittleEndian(bytes.Slice(i * 4, 4)));
+                }
+
+                break;
+            case ComponentValueTypeKind.U64:
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = ComponentValue.FromU64(BinaryPrimitives.ReadUInt64LittleEndian(bytes.Slice(i * 8, 8)));
+                }
+
+                break;
+            case ComponentValueTypeKind.S64:
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = ComponentValue.FromS64(BinaryPrimitives.ReadInt64LittleEndian(bytes.Slice(i * 8, 8)));
+                }
+
+                break;
+            case ComponentValueTypeKind.F32:
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = DecodeF32(BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(i * 4, 4)));
+                }
+
+                break;
+            case ComponentValueTypeKind.F64:
+                for (var i = 0; i < values.Length; i++)
+                {
+                    values[i] = DecodeF64(BinaryPrimitives.ReadUInt64LittleEndian(bytes.Slice(i * 8, 8)));
+                }
+
+                break;
+            default:
+                throw new InvalidOperationException("Unexpected type " + kind.ToString());
+        }
     }
 
     private static ComponentValue LoadRecord(LiftLowerContext cx, ulong pointer, ComponentRecordType record)
@@ -958,9 +1032,85 @@ internal static class CanonicalAbi
         }
 
         var size = ElemSize(cx, elementType);
+        if (IsMultiByteNumber(elementType.Kind) && value.Object is ComponentValue[] values)
+        {
+            StoreNumbers(cx, values, pointer, elementType, (int)size);
+            return;
+        }
+
         for (var i = 0; i < length; i++)
         {
             Store(cx, value.GetListElement(i), elementType, pointer + ((ulong)i * size));
+        }
+    }
+
+    /// <summary>Stores the elements of a list of numbers (see <see cref="IsMultiByteNumber"/>), as <see cref="Store"/> does for each element.</summary>
+    private static void StoreNumbers(LiftLowerContext cx, ComponentValue[] values, ulong pointer, ComponentValueType elementType, int size)
+    {
+        var expectedKind = elementType.Kind switch
+        {
+            ComponentValueTypeKind.U16 => ComponentValueKind.U16,
+            ComponentValueTypeKind.S16 => ComponentValueKind.S16,
+            ComponentValueTypeKind.U32 => ComponentValueKind.U32,
+            ComponentValueTypeKind.S32 => ComponentValueKind.S32,
+            ComponentValueTypeKind.U64 => ComponentValueKind.U64,
+            ComponentValueTypeKind.S64 => ComponentValueKind.S64,
+            ComponentValueTypeKind.F32 => ComponentValueKind.F32,
+            _ => ComponentValueKind.F64,
+        };
+
+        // The elements before the first one of another kind are stored, then Store throws for that element
+        var count = 0;
+        while (count < values.Length && values[count].Kind == expectedKind)
+        {
+            count++;
+        }
+
+        var bytes = cx.Bytes.Slice((int)pointer, count * size);
+        switch (elementType.Kind)
+        {
+            case ComponentValueTypeKind.U16 or ComponentValueTypeKind.S16:
+                for (var i = 0; i < count; i++)
+                {
+                    BinaryPrimitives.WriteUInt16LittleEndian(bytes.Slice(i * 2, 2), (ushort)values[i].Bits);
+                }
+
+                break;
+            case ComponentValueTypeKind.U32 or ComponentValueTypeKind.S32:
+                for (var i = 0; i < count; i++)
+                {
+                    BinaryPrimitives.WriteUInt32LittleEndian(bytes.Slice(i * 4, 4), (uint)values[i].Bits);
+                }
+
+                break;
+            case ComponentValueTypeKind.U64 or ComponentValueTypeKind.S64:
+                for (var i = 0; i < count; i++)
+                {
+                    BinaryPrimitives.WriteUInt64LittleEndian(bytes.Slice(i * 8, 8), values[i].Bits);
+                }
+
+                break;
+            case ComponentValueTypeKind.F32:
+                for (var i = 0; i < count; i++)
+                {
+                    BinaryPrimitives.WriteUInt32LittleEndian(bytes.Slice(i * 4, 4), CanonicalizeF32((uint)values[i].Bits));
+                }
+
+                break;
+            case ComponentValueTypeKind.F64:
+                for (var i = 0; i < count; i++)
+                {
+                    BinaryPrimitives.WriteUInt64LittleEndian(bytes.Slice(i * 8, 8), CanonicalizeF64(values[i].Bits));
+                }
+
+                break;
+            default:
+                throw new InvalidOperationException("Unexpected type " + elementType);
+        }
+
+        if (count < values.Length)
+        {
+            Store(cx, values[count], elementType, pointer + ((ulong)count * (ulong)size));
         }
     }
 

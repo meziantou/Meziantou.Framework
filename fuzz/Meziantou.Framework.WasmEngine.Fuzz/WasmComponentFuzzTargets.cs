@@ -246,6 +246,15 @@ internal static class WasmComponentFuzzTargets
         yield return new FuzzSeed("string-utf16", new byte[] { 12, 1, 8, 0, 0, 0, 2, 0, 0, 0, (byte)'h', 0, (byte)'i', 0 });
         yield return new FuzzSeed("string-latin1", new byte[] { 12, 2, 8, 0, 0, 0, 2, 0, 0, 0, (byte)'h', (byte)'i' });
         yield return new FuzzSeed("list-u8", new byte[] { 13, 2, 0, 8, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3 });
+        yield return new FuzzSeed("list-u16", new byte[] { 13, 4, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 255, 255 });
+        yield return new FuzzSeed("list-s16", new byte[] { 13, 3, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 128, 255, 127 });
+        yield return new FuzzSeed("list-u32", new byte[] { 13, 6, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255 });
+        yield return new FuzzSeed("list-s32", new byte[] { 13, 5, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 128, 255, 255, 255, 127 });
+        yield return new FuzzSeed("list-u64", new byte[] { 13, 8, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255 });
+        yield return new FuzzSeed("list-s64", new byte[] { 13, 7, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 255, 255, 255, 255, 255, 255, 255, 127 });
+        yield return new FuzzSeed("list-f32", new byte[] { 13, 9, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 160, 127, 0, 0, 0, 128 });
+        yield return new FuzzSeed("list-f64", new byte[] { 13, 10, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 244, 127, 0, 0, 0, 0, 0, 0, 0, 128 });
+        yield return new FuzzSeed("fixed-list-u32", new byte[] { 21, 6, 1, 0, 1, 0, 0, 0, 255, 255, 255, 255 });
         yield return new FuzzSeed("record", new byte[] { 14, 2, 6, 12, 0, 7, 0, 0, 0, 16, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte)'o', (byte)'k' });
         yield return new FuzzSeed("variant", new byte[] { 16, 2, 255, 10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF8, 0x3F });
         yield return new FuzzSeed("option-result", new byte[] { 19, 20, 11, 12, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x41, 0, 0, 0 });

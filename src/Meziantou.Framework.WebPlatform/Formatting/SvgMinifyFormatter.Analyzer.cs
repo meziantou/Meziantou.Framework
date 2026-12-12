@@ -1,0 +1,967 @@
+using System.Collections.Frozen;
+using Meziantou.Framework.WebPlatform.Css.Cascade;
+using Meziantou.Framework.WebPlatform.Css.Syntax;
+using Meziantou.Framework.WebPlatform.Css.Values;
+using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
+
+namespace Meziantou.Framework.WebPlatform.Formatting;
+
+public sealed partial class SvgMinifyFormatter
+{
+    /// <summary>The namespaces of the editors and of the metadata vocabularies, which the renderers ignore.</summary>
+    private static readonly FrozenSet<string> EditorNamespaces = FrozenSet.Create(StringComparer.Ordinal,
+        "http://inkscape.sourceforge.net/DTD/sodipodi-0.dtd",
+        "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd",
+        "http://www.inkscape.org/namespaces/inkscape",
+        "http://www.bohemiancoding.com/sketch/ns",
+        "http://ns.adobe.com/AdobeIllustrator/10.0/",
+        "http://ns.adobe.com/Graphs/1.0/",
+        "http://ns.adobe.com/AdobeSVGViewerExtensions/3.0/",
+        "http://ns.adobe.com/Variables/1.0/",
+        "http://ns.adobe.com/SaveForWeb/1.0/",
+        "http://ns.adobe.com/Extensibility/1.0/",
+        "http://ns.adobe.com/Flows/1.0/",
+        "http://ns.adobe.com/ImageReplacement/1.0/",
+        "http://ns.adobe.com/GenericCustomNamespace/1.0/",
+        "http://ns.adobe.com/XPath/1.0/",
+        "http://schemas.microsoft.com/visio/2003/SVGExtensions/",
+        "http://taptrix.com/vectorillustrator/svg_extensions",
+        "http://www.figma.com/figma/ns",
+        "http://purl.org/dc/elements/1.1/",
+        "http://creativecommons.org/ns#",
+        "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        "http://www.serif.com/",
+        "http://www.vector.evaxdesign.sk",
+        "http://www.corel.com/coreldraw/odm/2003",
+        "https://boxy-svg.com");
+
+    /// <summary>The text content elements: their text is rendered, and its whitespace is significant.</summary>
+    private static readonly FrozenSet<string> TextContentElements = FrozenSet.Create(StringComparer.Ordinal, "text", "tspan", "textPath", "tref", "altGlyph");
+
+    /// <summary>The elements whose text is significant: the text content elements, and the elements whose text is read (titles, style sheets, scripts, HTML content).</summary>
+    private static readonly FrozenSet<string> TextElements = FrozenSet.Create(StringComparer.Ordinal,
+        "text", "tspan", "textPath", "tref", "altGlyph", "title", "desc", "style", "script", "foreignObject", "metadata");
+
+    /// <summary>The SMIL animation elements.</summary>
+    private static readonly FrozenSet<string> AnimationElements = FrozenSet.Create(StringComparer.Ordinal, "animate", "set", "animateColor", "animateMotion", "animateTransform", "discard");
+
+    /// <summary>The CSS-wide keywords that do not set a value: the property keeps the inherited value, or the one of another origin.</summary>
+    private static readonly FrozenSet<string> NonPinningKeywords = FrozenSet.Create(StringComparer.OrdinalIgnoreCase, "inherit", "unset", "revert", "revert-layer");
+
+    /// <summary>The nodes and the attributes that are not written, determined before the document is written.</summary>
+    /// <param name="formatter">The options of the minification.</param>
+    /// <param name="html">Whether the node is written as HTML (see <see cref="Minifier"/>).</param>
+    private sealed class Analysis(SvgMinifyFormatter formatter, bool html)
+    {
+        public HashSet<Element> RemovedElements { get; } = new(ReferenceEqualityComparer.Instance);
+
+        public HashSet<(Element Element, int Index)> RemovedAttributes { get; } = [];
+
+        /// <summary>The namespaces of the elements and attributes that are written, or null when the namespace declarations are all written.</summary>
+        public HashSet<string?>? UsedNamespaces { get; set; }
+
+        /// <summary>
+        /// The path data attributes (<c>d</c>, <c>path</c>) that are written as is: an animation or a style sheet may
+        /// interpolate them with other path data, which requires the same segments.
+        /// </summary>
+        public HashSet<string> InterpolatedPathDataAttributes { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The segments of the path data that can be replaced or removed.</summary>
+        public PathSimplification PathSimplification { get; set; }
+
+        /// <summary>Whether the value of every attribute is written as is: an external style sheet or <c>attr()</c> may read any of them.</summary>
+        public bool KeepAttributeValues { get; set; }
+
+        /// <summary>The names of the attributes that the attribute selectors test: their value is written as is, so the selectors match the same elements.</summary>
+        public HashSet<string>? SelectedAttributes { get; set; }
+
+        /// <summary>
+        /// Whether a style sheet may match the elements by their siblings or their children (<c>:nth-child()</c>, <c>+</c>,
+        /// <c>:empty</c>...): the elements and the whitespace whose removal could change the matching are kept.
+        /// </summary>
+        public bool KeepStructure { get; set; }
+
+        /// <summary>Whether the value of an attribute is written as is because a style sheet may test or read it.</summary>
+        public bool IsAttributeValueKept(string localName) => KeepAttributeValues || (SelectedAttributes is { } selected && selected.Contains(localName));
+
+        /// <summary>Whether the attribute is not written: it is in the namespace of an editor, or it has no effect.</summary>
+        public bool IsAttributeRemoved(Element element, int index)
+        {
+            var ns = element.GetAttributeNamespace(index);
+            if (formatter.RemoveEditorData && ns is not null && EditorNamespaces.Contains(ns))
+                return true;
+
+            if (html && element.IsSvgNamespace && IsRemovedInHtml(element, index, ns))
+                return true;
+
+            return RemovedAttributes.Count > 0 && RemovedAttributes.Contains((element, index));
+        }
+
+        /// <summary>
+        /// Whether an attribute of an SVG element written as HTML is a namespace declaration, which the HTML parser does not
+        /// read, or an attribute of an editor. The HTML parser puts the prefixed attributes in no namespace (but the
+        /// <c>xlink:</c>, <c>xml:</c> and <c>xmlns:xlink</c> ones): their prefix is resolved with the <c>xmlns:</c> attributes.
+        /// </summary>
+        private bool IsRemovedInHtml(Element element, int index, string? ns)
+        {
+            if (ns == Namespaces.Xmlns)
+                return IsNamespaceDeclarationRemoved(element.GetAttributeValue(index));
+
+            if (ns is not null)
+                return false;
+
+            // An attribute selector can test the attributes of no namespace
+            var name = element.GetAttributeLocalName(index);
+            var colon = name.IndexOf(':', StringComparison.Ordinal);
+            if (colon <= 0 || (SelectedAttributes is { } selected && selected.Contains(name)))
+                return false;
+
+            var prefix = name.AsSpan(0, colon);
+            if (prefix is "xmlns")
+                return IsNamespaceDeclarationRemoved(element.GetAttributeValue(index));
+
+            return formatter.RemoveEditorData && IsEditorPrefix(element, prefix);
+
+            bool IsNamespaceDeclarationRemoved(string value) => formatter.RemoveUnusedNamespaces || (formatter.RemoveEditorData && EditorNamespaces.Contains(value));
+        }
+
+        /// <summary>Whether a text node is not written because it is empty, or because it is whitespace that is not rendered.</summary>
+        public bool IsTextRemoved(Text text)
+        {
+            if (text.Data.Length == 0)
+                return true;
+
+            // Whitespace makes an element without element children not match :empty
+            return formatter.CollapseWhitespace && text.ParentNode is Element parent && IsWhitespace(text.Data) && IsWhitespaceInsignificant(parent) &&
+                !(KeepStructure && parent.FirstElementChild is null);
+        }
+
+        private static bool IsWhitespace(string value)
+        {
+            foreach (var c in value)
+            {
+                if (!InfraAscii.IsAsciiWhitespace(c))
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Whether the whitespace of the children of an element is not rendered: the element is an SVG element, and neither it
+        /// nor its SVG ancestors render or read their text (the SVG elements of an HTML content are checked up to it).
+        /// </summary>
+        private static bool IsWhitespaceInsignificant(Element element)
+        {
+            if (!element.IsSvgNamespace)
+                return false;
+
+            for (Node? node = element; node is Element { IsSvgNamespace: true } ancestor; node = node.ParentNode)
+            {
+                if (TextElements.Contains(ancestor.LocalName))
+                    return false;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>The features of the document that determine which attributes can be removed.</summary>
+    private sealed class DocumentFacts
+    {
+        /// <summary>Whether the document has a style sheet that is not read (an external style sheet, an @import rule): the attributes are not removed.</summary>
+        public bool HasUnknownStyleSheets { get; set; }
+
+        /// <summary>Whether a style sheet uses <c>revert</c>, <c>revert-layer</c> or <c>attr()</c>, which could read the attributes: the attributes are not removed.</summary>
+        public bool HasAttributeDependentValues { get; set; }
+
+        /// <summary>Whether a style sheet uses <c>attr()</c>, which reads the text of an attribute: the attribute values are written as is.</summary>
+        public bool ReadsAttributeValues { get; set; }
+
+        /// <summary>Whether a style sheet has a selector that depends on the siblings or the children of the elements.</summary>
+        public bool HasStructuralSelectors { get; set; }
+
+        /// <summary>Whether a style sheet declares the <c>all</c> property or a custom property, which can change any property.</summary>
+        public bool DeclaresAnyProperty { get; set; }
+
+        public HashSet<string> DeclaredProperties { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The names of the attributes tested by the attribute selectors (in lowercase).</summary>
+        public HashSet<string> SelectedAttributes { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The names of the attributes animated by the SMIL animations.</summary>
+        public HashSet<string> AnimatedAttributes { get; } = new(StringComparer.Ordinal);
+
+        public bool HasAnimations { get; set; }
+
+        /// <summary>Whether markers may be drawn on the vertices of the paths: the document has a <c>marker</c> element, a marker property, or an external style sheet.</summary>
+        public bool HasMarkers { get; set; }
+
+        /// <summary>Whether the document has an <c>animateMotion</c> element, which may move an element along the vertices of a path.</summary>
+        public bool HasMotionAnimations { get; set; }
+
+        /// <summary>
+        /// Collects the facts of a document, and of the tree of the written node when it is not in the document (a detached
+        /// element, a document fragment, a shadow tree): the style sheets of both may apply to the written node.
+        /// </summary>
+        public static DocumentFacts Collect(Document document, Node treeRoot)
+        {
+            var facts = new DocumentFacts();
+            if (document.AdoptedStyleSheets.Count > 0)
+            {
+                facts.HasUnknownStyleSheets = true;
+            }
+
+            for (var child = document.FirstChild; child is not null; child = child.NextSibling)
+            {
+                if (child is ProcessingInstruction { Target: "xml-stylesheet" })
+                {
+                    facts.HasUnknownStyleSheets = true;
+                }
+            }
+
+            foreach (var element in EnumerateElements(document))
+            {
+                facts.AddElement(element);
+            }
+
+            if (!ReferenceEquals(treeRoot, document))
+            {
+                foreach (var element in EnumerateElements(treeRoot))
+                {
+                    facts.AddElement(element);
+                }
+            }
+
+            if (facts.HasUnknownStyleSheets || facts.DeclaredProperties.Overlaps(["marker", "marker-start", "marker-mid", "marker-end"]))
+            {
+                facts.HasMarkers = true;
+            }
+
+            return facts;
+        }
+
+        private void AddElement(Element element)
+        {
+            for (var i = 0; i < element.AttributeCount; i++)
+            {
+                var attributeName = element.GetAttributeLocalName(i);
+                if (attributeName.StartsWith("marker", StringComparison.Ordinal) ||
+                    (attributeName == "style" && element.GetAttributeValue(i).Contains("marker", StringComparison.OrdinalIgnoreCase)))
+                {
+                    HasMarkers = true;
+                }
+            }
+
+            if (element.IsSvgNamespace)
+            {
+                var localName = element.LocalName;
+                if (localName == "style")
+                {
+                    AddStyleSheet(element.GetChildTextContent());
+                }
+                else if (localName == "marker")
+                {
+                    HasMarkers = true;
+                }
+                else if (AnimationElements.Contains(localName))
+                {
+                    HasAnimations = true;
+                    if (localName == "animateMotion")
+                    {
+                        HasMotionAnimations = true;
+                    }
+
+                    if (element.GetAttributeValue("attributeName") is { } attributeName)
+                    {
+                        AnimatedAttributes.Add(InfraAscii.StripLeadingAndTrailingAsciiWhitespace(attributeName).ToString());
+                    }
+                }
+            }
+            else if (element.IsHtmlNamespace)
+            {
+                if (element.LocalName == "style")
+                {
+                    AddStyleSheet(element.GetChildTextContent());
+                }
+                else if (element.LocalName == "link" && IsStyleSheetLink(element.GetAttributeValue("rel")))
+                {
+                    HasUnknownStyleSheets = true;
+                }
+            }
+        }
+
+        private static bool IsStyleSheetLink(string? rel)
+        {
+            if (rel is null)
+                return false;
+
+            foreach (var range in rel.AsSpan().SplitAny(" \t\n\f\r"))
+            {
+                if (InfraAscii.EqualsIgnoreAsciiCase(rel.AsSpan()[range], "stylesheet"))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Reads the tokens of a style sheet: the declared properties, the attribute selectors and the structural selectors.</summary>
+        private void AddStyleSheet(string text)
+        {
+            var tokenizer = new CssTokenizer(text);
+            var bracketDepth = 0;
+            string? identifier = null;
+            while (tokenizer.ConsumeToken() is { Type: not CssTokenType.EndOfFile } token)
+            {
+                switch (token.Type)
+                {
+                    case CssTokenType.Whitespace:
+                        // An identifier followed by whitespace and a colon is a property
+                        continue;
+
+                    case CssTokenType.AtKeyword when InfraAscii.EqualsIgnoreAsciiCase(token.Value, "import"):
+                        HasUnknownStyleSheets = true;
+                        break;
+
+                    case CssTokenType.LeftSquareBracket:
+                        bracketDepth++;
+                        break;
+
+                    case CssTokenType.RightSquareBracket:
+                        bracketDepth = Math.Max(0, bracketDepth - 1);
+                        break;
+
+                    case CssTokenType.Colon when identifier is not null:
+                        AddDeclaredProperty(identifier);
+                        break;
+
+                    case CssTokenType.Ident:
+                        if (bracketDepth > 0)
+                        {
+                            SelectedAttributes.Add(token.Value);
+                        }
+
+                        if (InfraAscii.EqualsIgnoreAsciiCase(token.Value, "revert") || InfraAscii.EqualsIgnoreAsciiCase(token.Value, "revert-layer"))
+                        {
+                            HasAttributeDependentValues = true;
+                        }
+
+                        if (IsStructuralPseudoClass(token.Value))
+                        {
+                            HasStructuralSelectors = true;
+                        }
+
+                        break;
+
+                    case CssTokenType.Function:
+                        if (InfraAscii.EqualsIgnoreAsciiCase(token.Value, "attr"))
+                        {
+                            HasAttributeDependentValues = true;
+                            ReadsAttributeValues = true;
+                        }
+
+                        if (token.Value.StartsWith("nth-", StringComparison.OrdinalIgnoreCase) || InfraAscii.EqualsIgnoreAsciiCase(token.Value, "has"))
+                        {
+                            HasStructuralSelectors = true;
+                        }
+
+                        break;
+
+                    case CssTokenType.Delim when token.IsDelim('+') || token.IsDelim('~'):
+                        HasStructuralSelectors = true;
+                        break;
+                }
+
+                identifier = token.Type == CssTokenType.Ident ? token.Value : null;
+            }
+
+            static bool IsStructuralPseudoClass(string name) =>
+                InfraAscii.EqualsIgnoreAsciiCase(name, "first-child") || InfraAscii.EqualsIgnoreAsciiCase(name, "last-child") || InfraAscii.EqualsIgnoreAsciiCase(name, "only-child") ||
+                InfraAscii.EqualsIgnoreAsciiCase(name, "first-of-type") || InfraAscii.EqualsIgnoreAsciiCase(name, "last-of-type") || InfraAscii.EqualsIgnoreAsciiCase(name, "only-of-type") ||
+                InfraAscii.EqualsIgnoreAsciiCase(name, "empty");
+        }
+
+        private void AddDeclaredProperty(string name)
+        {
+            if (CssPropertyRegistry.IsCustomProperty(name) || InfraAscii.EqualsIgnoreAsciiCase(name, "all"))
+            {
+                DeclaresAnyProperty = true;
+                return;
+            }
+
+            name = InfraAscii.ToAsciiLowercase(name);
+            DeclaredProperties.Add(name);
+            if (CssPropertyRegistry.Get(name) is { } definition)
+            {
+                if (definition.AliasOf is { } alias)
+                {
+                    DeclaredProperties.Add(alias);
+                    definition = CssPropertyRegistry.Get(alias) ?? definition;
+                }
+
+                if (definition.IsShorthand)
+                {
+                    DeclaredProperties.UnionWith(CssPropertyRegistry.GetLonghandsRecursive(definition));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a prefix is bound to the namespace of an editor by an <c>xmlns:</c> attribute of no namespace of the element or
+    /// of its closest ancestor that declares it: the HTML parser keeps the prefixed attributes and elements of the SVG content
+    /// with their prefix, and their declarations as attributes.
+    /// </summary>
+    private static bool IsEditorPrefix(Element element, ReadOnlySpan<char> prefix)
+    {
+        for (Node? node = element; node is Element current; node = node.ParentNode)
+        {
+            for (var i = 0; i < current.AttributeCount; i++)
+            {
+                var name = current.GetAttributeLocalName(i);
+                if (name.Length == prefix.Length + 6 && name.StartsWith("xmlns:", StringComparison.Ordinal) && name.AsSpan(6).SequenceEqual(prefix) && current.GetAttributeNamespace(i) is null)
+                    return EditorNamespaces.Contains(current.GetAttributeValue(i));
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Enumerates the elements of a subtree in tree order, with the content of the template elements.</summary>
+    private static IEnumerable<Element> EnumerateElements(Node root, Func<Element, bool>? skipSubtree = null)
+    {
+        var stack = new Stack<Node>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (node is Element element)
+            {
+                // The subtree is skipped before the element is returned, so the caller sees what skipSubtree marked
+                var skip = skipSubtree is not null && skipSubtree(element);
+                yield return element;
+                if (skip)
+                    continue;
+            }
+
+            if (node is HtmlTemplateElement template)
+            {
+                stack.Push(template.Content);
+            }
+
+            for (var child = node.LastChild; child is not null; child = child.PreviousSibling)
+            {
+                if (child is Element or DocumentFragment)
+                {
+                    stack.Push(child);
+                }
+            }
+        }
+    }
+
+    /// <summary>Determines the nodes and attributes that are not written.</summary>
+    /// <param name="formatter">The options of the minification.</param>
+    /// <param name="root">The node that is written.</param>
+    /// <param name="html">Whether the node is written as HTML (see <see cref="Minifier"/>).</param>
+    /// <param name="removeComments">Whether the comments are removed.</param>
+    private sealed class Analyzer(SvgMinifyFormatter formatter, Node root, bool html, bool removeComments)
+    {
+        private readonly Analysis _analysis = new(formatter, html);
+
+        /// <summary>The elements that are written, in tree order (before the empty containers are removed).</summary>
+        private readonly List<Element> _elements = [];
+
+        private DocumentFacts? _facts;
+
+        private DocumentFacts Facts => _facts ??= DocumentFacts.Collect(root as Document ?? root.NodeDocument, root.GetRootNode());
+
+        public Analysis Analyze()
+        {
+            var facts = Facts;
+            _analysis.KeepAttributeValues = facts.HasUnknownStyleSheets || facts.ReadsAttributeValues;
+            _analysis.SelectedAttributes = facts.SelectedAttributes;
+            _analysis.KeepStructure = facts.HasStructuralSelectors || facts.HasUnknownStyleSheets;
+            // In HTML, only the SVG elements are minified
+            foreach (var element in EnumerateElements(root, IsRemovedSubtree))
+            {
+                if (!_analysis.RemovedElements.Contains(element) && (!html || element.IsSvgNamespace))
+                {
+                    _elements.Add(element);
+                }
+            }
+
+            if (formatter.RemoveDefaultAttributes)
+            {
+                RemoveDefaultAttributes();
+            }
+
+            if (formatter.RemoveEmptyContainers)
+            {
+                RemoveEmptyContainers();
+            }
+
+            // The HTML parser does not read the namespace declarations: they are all removed (see Analysis.IsAttributeRemoved)
+            if (formatter.RemoveUnusedNamespaces && !html)
+            {
+                CollectUsedNamespaces();
+            }
+
+            if (formatter.ShortenPathData)
+            {
+                AnalyzePathData();
+            }
+
+            return _analysis;
+        }
+
+        /// <summary>Determines the path data that is written as is, and the segments that can be simplified.</summary>
+        private void AnalyzePathData()
+        {
+            var facts = Facts;
+            foreach (var name in (ReadOnlySpan<string>)["d", "path"])
+            {
+                if (facts.AnimatedAttributes.Contains(name))
+                {
+                    _analysis.InterpolatedPathDataAttributes.Add(name);
+                }
+            }
+
+            // The d property can be animated or transitioned by a style sheet
+            if (facts.DeclaredProperties.Contains("d") || facts.HasUnknownStyleSheets)
+            {
+                _analysis.InterpolatedPathDataAttributes.Add("d");
+            }
+
+            _analysis.PathSimplification = !formatter.SimplifyPathData ? PathSimplification.None
+                : facts.HasMarkers || facts.HasMotionAnimations ? PathSimplification.KeepVertices
+                : PathSimplification.All;
+        }
+
+        /// <summary>
+        /// Marks the metadata and the elements of the editors as removed: their subtree is not written. They are kept when a
+        /// style sheet may match the elements by their siblings or their children, as removing them would change the matching.
+        /// </summary>
+        private bool IsRemovedSubtree(Element element)
+        {
+            if (ReferenceEquals(element, root) || _analysis.KeepStructure)
+                return false;
+
+            var removed = (formatter.RemoveMetadata && element.IsSvgNamespace && element.LocalName == "metadata") ||
+                (formatter.RemoveEditorData && IsEditorElement(element));
+            if (removed && !HasActiveDescendants(element))
+            {
+                _analysis.RemovedElements.Add(element);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether the element is in the namespace of an editor. In HTML, the prefixed elements of the SVG content are SVG
+        /// elements whose local name has the prefix (<c>sodipodi:namedview</c>).
+        /// </summary>
+        private bool IsEditorElement(Element element)
+        {
+            if (element.NamespaceUri is { } ns && EditorNamespaces.Contains(ns))
+                return true;
+
+            return html && element.IsSvgNamespace && element.LocalName.IndexOf(':', StringComparison.Ordinal) is var colon and > 0 &&
+                IsEditorPrefix(element, element.LocalName.AsSpan(0, colon));
+        }
+
+        /// <summary>
+        /// Whether a subtree has elements that apply wherever they are in the document: the style sheets, the scripts and the
+        /// animations (which can reference an element with <c>href</c>).
+        /// </summary>
+        private static bool HasActiveDescendants(Element element)
+        {
+            foreach (var descendant in EnumerateElements(element))
+            {
+                if ((descendant.IsSvgNamespace || descendant.IsHtmlNamespace) && descendant.LocalName is "style" or "script" or "link")
+                    return true;
+
+                if (descendant.IsSvgNamespace && AnimationElements.Contains(descendant.LocalName))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Removes the <c>g</c> and <c>defs</c> elements that have no attributes and whose children are not written. The
+        /// elements are visited in reverse tree order, so the children are visited before their parent.
+        /// </summary>
+        private void RemoveEmptyContainers()
+        {
+            if (_analysis.KeepStructure)
+                return;
+
+            for (var i = _elements.Count - 1; i >= 0; i--)
+            {
+                var element = _elements[i];
+                if (ReferenceEquals(element, root) || !element.IsSvgNamespace || element.LocalName is not ("g" or "defs") ||
+                    element.ParentNode is Element { IsSvgNamespace: true, LocalName: "switch" })
+                {
+                    continue;
+                }
+
+                if (HasWrittenAttributes(element) || HasWrittenChildren(element))
+                    continue;
+
+                _analysis.RemovedElements.Add(element);
+            }
+
+            bool HasWrittenAttributes(Element element)
+            {
+                for (var i = 0; i < element.AttributeCount; i++)
+                {
+                    // The namespace declarations of an empty element are not used
+                    if (element.GetAttributeNamespace(i) != Namespaces.Xmlns && !_analysis.IsAttributeRemoved(element, i))
+                        return true;
+                }
+
+                return false;
+            }
+
+            bool HasWrittenChildren(Element element)
+            {
+                for (var child = element.FirstChild; child is not null; child = child.NextSibling)
+                {
+                    var removed = child switch
+                    {
+                        Element childElement => _analysis.RemovedElements.Contains(childElement),
+                        Text text => _analysis.IsTextRemoved(text),
+                        Comment => removeComments,
+                        _ => false,
+                    };
+
+                    if (!removed)
+                        return true;
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>Collects the namespaces of the elements and attributes that are written.</summary>
+        private void CollectUsedNamespaces()
+        {
+            var namespaces = new HashSet<string?>(StringComparer.Ordinal);
+            foreach (var element in _elements)
+            {
+                // The descendants of a removed element are removed, or not enumerated
+                if (_analysis.RemovedElements.Contains(element))
+                    continue;
+
+                namespaces.Add(element.NamespaceUri);
+                for (var i = 0; i < element.AttributeCount; i++)
+                {
+                    var ns = element.GetAttributeNamespace(i);
+                    if (ns is not null && ns != Namespaces.Xmlns && !_analysis.IsAttributeRemoved(element, i))
+                    {
+                        namespaces.Add(ns);
+                    }
+                }
+            }
+
+            _analysis.UsedNamespaces = namespaces;
+        }
+
+        /// <summary>
+        /// Removes the attributes whose value is the default one, and the presentation attributes that do not change the computed
+        /// value of their property. The computed values are compared in a copy of the document without its style sheets: an
+        /// attribute is not removed when a style sheet could make it matter.
+        /// </summary>
+        private void RemoveDefaultAttributes()
+        {
+            // The computed values are only known for the nodes of a document
+            var document = root as Document ?? root.NodeDocument;
+            if (!(root is Document || root.IsConnected))
+                return;
+
+            var facts = Facts;
+            if (facts.HasUnknownStyleSheets || facts.HasAttributeDependentValues)
+                return;
+
+            // The elements that render text and are written (the ones of the metadata are not): the text content elements, and
+            // the foreignObject elements, whose content inherits the white-space-collapse property that xml:space sets
+            var hasTextContent = _elements.Exists(element => element.IsSvgNamespace && (TextContentElements.Contains(element.LocalName) || element.LocalName == "foreignObject"));
+            var candidates = new List<(Element Element, int Index, string Property)>();
+            foreach (var element in _elements)
+            {
+                if (!element.IsSvgNamespace)
+                    continue;
+
+                // The computed values are only known for the elements of the document, not for the content of a template
+                var isConnected = element.IsConnected;
+                for (var i = 0; i < element.AttributeCount; i++)
+                {
+                    if (_analysis.IsAttributeRemoved(element, i))
+                        continue;
+
+                    var ns = element.GetAttributeNamespace(i);
+                    var localName = element.GetAttributeLocalName(i);
+                    if (facts.SelectedAttributes.Contains(localName))
+                        continue;
+
+                    if (ns == Namespaces.Xml)
+                    {
+                        // https://svgwg.org/svg2-draft/text.html#WhiteSpace: xml:space only changes the whitespace of the rendered text
+                        if (localName == "space" && !hasTextContent)
+                        {
+                            _analysis.RemovedAttributes.Add((element, i));
+                        }
+
+                        continue;
+                    }
+
+                    if (ns is not null)
+                        continue;
+
+                    var value = element.GetAttributeValue(i);
+                    if (CssSubstitution.MayContainSubstitution(value))
+                        continue;
+
+                    if (IsDefaultAttributeValue(element, localName, value))
+                    {
+                        _analysis.RemovedAttributes.Add((element, i));
+                    }
+                    else if (isConnected && IsPresentationAttribute(element, localName) && !facts.AnimatedAttributes.Contains(localName))
+                    {
+                        candidates.Add((element, i, localName));
+                    }
+                }
+            }
+
+            if (candidates.Count == 0)
+                return;
+
+            // The copy of the document has no style sheets: the computed values only depend on the attributes, the style
+            // attributes and the user agent style sheet
+            var copy = (Document)document.CloneNode(subtree: true);
+            var copies = new Dictionary<Element, Element>(ReferenceEqualityComparer.Instance);
+            MapElements(document, copy, copies);
+            foreach (var element in EnumerateElements(copy).Where(element => element.LocalName == "style" && (element.IsSvgNamespace || element.IsHtmlNamespace)).ToList())
+            {
+                element.Remove();
+            }
+
+            // The ancestors of the written element are not written: an inherited value must be set by the written element or one of its descendants
+            var writtenRoot = root is Element rootElement ? copies.GetValueOrDefault(rootElement) : null;
+            var engine = copy.GetStyleEngine();
+            foreach (var (element, index, property) in candidates)
+            {
+                if (!copies.TryGetValue(element, out var copyElement) || CssPropertyRegistry.Get(property) is not { } definition)
+                    continue;
+
+                if (definition.AliasOf is { } alias)
+                {
+                    definition = CssPropertyRegistry.Get(alias);
+                    if (definition is null)
+                        continue;
+                }
+
+                List<string> longhands = definition.IsShorthand ? CssPropertyRegistry.GetLonghandsRecursive(definition) : [definition.Name];
+                if (longhands.Count == 0)
+                    continue;
+
+                var inherited = longhands.Exists(name => CssPropertyRegistry.Get(name)?.Inherited == true);
+                if (inherited && !CanRemoveInheritedProperty(facts, copyElement, writtenRoot, longhands, engine))
+                    continue;
+
+                var before = GetComputedValues(engine, copyElement, longhands);
+                var value = element.GetAttributeValue(index);
+                copyElement.RemoveAttributeNS(null, property);
+                if (GetComputedValues(engine, copyElement, longhands) == before)
+                {
+                    _analysis.RemovedAttributes.Add((element, index));
+                }
+                else
+                {
+                    copyElement.SetAttributeNS(null, property, value);
+                }
+            }
+
+            static string GetComputedValues(StyleEngine engine, Element element, List<string> properties)
+            {
+                var style = engine.GetStyle(element);
+                return properties.Count == 1 ? style.GetComputedValue(properties[0]) : string.Join('\n', properties.Select(style.GetComputedValue));
+            }
+        }
+
+        /// <summary>
+        /// Whether the attribute of an inherited property can be removed: no style sheet nor animation changes the property,
+        /// and an ancestor sets it (a presentation attribute or a style attribute), so the value that the element inherits
+        /// without the attribute does not depend on where the document is used (e.g. a <c>use</c> element of another document,
+        /// or an HTML document that inlines the SVG). The elements between them have no identifier, so a <c>use</c> element
+        /// cannot reference them. When an element is written without its ancestors, the ancestor must be the written element or
+        /// one of its descendants (<paramref name="writtenRoot"/>).
+        /// </summary>
+        private static bool CanRemoveInheritedProperty(DocumentFacts facts, Element element, Element? writtenRoot, List<string> properties, StyleEngine engine)
+        {
+            if (facts.HasAnimations || facts.DeclaresAnyProperty || properties.Exists(facts.DeclaredProperties.Contains))
+                return false;
+
+            for (var node = (Node)element; node is Element current; node = node.ParentNode)
+            {
+                if (!ReferenceEquals(current, element) && properties.TrueForAll(property => IsSet(current, property)))
+                    return true;
+
+                if (ReferenceEquals(current, writtenRoot) || current.HasAttribute("id"))
+                    return false;
+            }
+
+            return false;
+
+            bool IsSet(Element ancestor, string property)
+            {
+                if (!engine.GetStyle(ancestor).TryGetCascadedValue(property, out var cascaded))
+                    return false;
+
+                var text = cascaded.Value.ComputationValue ?? cascaded.Value.Value;
+                return text is not null && !CssSubstitution.MayContainSubstitution(text) && !NonPinningKeywords.Contains(text.Trim());
+            }
+        }
+
+        /// <summary>Whether the attribute is a presentation attribute of the element (https://svgwg.org/svg2-draft/styling.html#PresentationAttributes).</summary>
+        private static bool IsPresentationAttribute(Element element, string name)
+        {
+            if (name is "d" or "transform" or "pathLength" || !PresentationalHints.IsSvgPresentationAttribute(element, name))
+                return false;
+
+            // The fill attribute of the animation elements and the width and height attributes of a nested svg element are not
+            // presentation attributes (https://github.com/w3c/svgwg/issues/1057): the ones of the outermost svg element are not
+            // removed either, as they are also its natural size
+            return !(name == "fill" && AnimationElements.Contains(element.LocalName)) && !(name is "width" or "height" && element.LocalName == "svg");
+        }
+
+        /// <summary>
+        /// Whether the attribute has the value it has when it is not specified. The attributes of the gradients, patterns and
+        /// filters that reference another one (with <c>href</c>) are not removed: they would be inherited from it.
+        /// </summary>
+        private static bool IsDefaultAttributeValue(Element element, string name, string value)
+        {
+            var localName = element.LocalName;
+            if (localName is "linearGradient" or "radialGradient" or "pattern" or "filter" && (element.HasAttribute("href") || element.HasAttributeNS(Namespaces.XLink, "href")))
+                return false;
+
+            var trimmed = InfraAscii.StripLeadingAndTrailingAsciiWhitespace(value);
+            return (localName, name) switch
+            {
+                ("svg" or "symbol" or "image" or "marker" or "pattern" or "view" or "feImage", "preserveAspectRatio") => IsDefaultPreserveAspectRatio(trimmed),
+                ("linearGradient" or "radialGradient", "gradientUnits") => trimmed.SequenceEqual("objectBoundingBox"),
+                ("linearGradient" or "radialGradient", "spreadMethod") => trimmed.SequenceEqual("pad"),
+                ("linearGradient", "x1" or "y1" or "y2") => IsZeroLength(trimmed),
+                ("linearGradient", "x2") => IsLength(trimmed, 100, "%"),
+                ("radialGradient", "cx" or "cy" or "r") => IsLength(trimmed, 50, "%"),
+                ("radialGradient", "fr") => IsZeroLength(trimmed),
+                ("pattern", "patternUnits") => trimmed.SequenceEqual("objectBoundingBox"),
+                ("pattern", "patternContentUnits") => trimmed.SequenceEqual("userSpaceOnUse"),
+                ("pattern", "x" or "y") => IsZeroLength(trimmed),
+                ("clipPath", "clipPathUnits") => trimmed.SequenceEqual("userSpaceOnUse"),
+                ("mask", "maskUnits") => trimmed.SequenceEqual("objectBoundingBox"),
+                ("mask", "maskContentUnits") => trimmed.SequenceEqual("userSpaceOnUse"),
+                ("mask" or "filter", "x" or "y") => IsLength(trimmed, -10, "%"),
+                ("mask" or "filter", "width" or "height") => IsLength(trimmed, 120, "%"),
+                ("filter", "filterUnits") => trimmed.SequenceEqual("objectBoundingBox"),
+                ("filter", "primitiveUnits") => trimmed.SequenceEqual("userSpaceOnUse"),
+                ("marker", "markerUnits") => trimmed.SequenceEqual("strokeWidth"),
+                ("marker", "refX" or "refY") => IsZeroLength(trimmed),
+                ("marker", "markerWidth" or "markerHeight") => IsLength(trimmed, 3, ""),
+                ("line", "x1" or "y1" or "x2" or "y2") => IsZeroLength(trimmed),
+                _ => false,
+            };
+
+            static bool IsDefaultPreserveAspectRatio(ReadOnlySpan<char> value)
+            {
+                var position = 0;
+                var tokens = 0;
+                while (position < value.Length)
+                {
+                    var start = position;
+                    while (position < value.Length && !InfraAscii.IsAsciiWhitespace(value[position]))
+                    {
+                        position++;
+                    }
+
+                    var token = value[start..position];
+                    var expected = tokens == 0 ? "xMidYMid" : "meet";
+                    if (tokens > 1 || !token.SequenceEqual(expected))
+                        return false;
+
+                    tokens++;
+                    while (position < value.Length && InfraAscii.IsAsciiWhitespace(value[position]))
+                    {
+                        position++;
+                    }
+                }
+
+                return tokens > 0;
+            }
+        }
+
+        /// <summary>Whether the value is a single number of value 0, with or without unit (all the zero lengths are equal).</summary>
+        private static bool IsZeroLength(ReadOnlySpan<char> value) => TryReadLength(value, out var number, out _) && number.IsZero;
+
+        private static bool IsLength(ReadOnlySpan<char> value, int expected, string unit)
+        {
+            if (!TryReadLength(value, out var number, out var actualUnit) || !actualUnit.SequenceEqual(unit))
+                return false;
+
+            var text = expected.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var position = 0;
+            return SvgDecimal.TryRead(text, ref position, out var expectedNumber) && number == expectedNumber;
+        }
+
+        private static bool TryReadLength(ReadOnlySpan<char> value, out SvgDecimal number, out ReadOnlySpan<char> unit)
+        {
+            unit = default;
+            var position = 0;
+            if (!SvgDecimal.TryRead(value, ref position, out number))
+                return false;
+
+            unit = value[position..];
+            if (unit is "%")
+                return true;
+
+            foreach (var c in unit)
+            {
+                if (!char.IsAsciiLetter(c))
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>Maps the elements of a document to the elements of its copy (the trees have the same shape).</summary>
+        private static void MapElements(Node original, Node copy, Dictionary<Element, Element> map)
+        {
+            var stack = new Stack<(Node Original, Node Copy)>();
+            stack.Push((original, copy));
+            while (stack.Count > 0)
+            {
+                var (node, nodeCopy) = stack.Pop();
+                if (node is Element element && nodeCopy is Element elementCopy)
+                {
+                    map[element] = elementCopy;
+                }
+
+                if (node is HtmlTemplateElement template && nodeCopy is HtmlTemplateElement templateCopy)
+                {
+                    stack.Push((template.Content, templateCopy.Content));
+                }
+
+                var child = node.FirstChild;
+                var childCopy = nodeCopy.FirstChild;
+                while (child is not null && childCopy is not null)
+                {
+                    stack.Push((child, childCopy));
+                    child = child.NextSibling;
+                    childCopy = childCopy.NextSibling;
+                }
+            }
+        }
+    }
+}

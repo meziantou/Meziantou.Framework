@@ -296,6 +296,8 @@ public partial class Element : Node
         get => ReferenceEquals(NamespaceUri, Namespaces.Html);
     }
 
+    internal bool IsSvgNamespace => NamespaceUri == Namespaces.Svg;
+
     /// <summary>Returns whether this element is an HTML element with the given tag id.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal bool IsHtml(TagId tagId) => TagId == tagId && IsHtmlNamespace;

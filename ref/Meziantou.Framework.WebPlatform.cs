@@ -12130,6 +12130,8 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.Node ReplaceChild(Meziantou.Framework.WebPlatform.Dom.Node node, Meziantou.Framework.WebPlatform.Dom.Node child) => throw null;
         public string ToHtml(Meziantou.Framework.WebPlatform.Formatting.HtmlFormatter? formatter = null) => throw null;
         public void ToHtml(System.IO.TextWriter output, Meziantou.Framework.WebPlatform.Formatting.HtmlFormatter? formatter = null) { }
+        public string ToXml(Meziantou.Framework.WebPlatform.Formatting.XmlFormatter? formatter = null) => throw null;
+        public void ToXml(System.IO.TextWriter output, Meziantou.Framework.WebPlatform.Formatting.XmlFormatter? formatter = null) { }
     }
 
     public static class NodeEnumerableExtensions
@@ -20266,6 +20268,7 @@ namespace Meziantou.Framework.WebPlatform.Formatting
         public bool RemoveAttributeQuotes { get => throw null; init { } }
         public bool RemoveComments { get => throw null; init { } }
         public bool RemoveScriptTypeAttribute { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter? SvgElementFormatter { get => throw null; init { } }
         public bool TrimTrailingWhitespaceInPreformattedText { get => throw null; init { } }
         protected override Meziantou.Framework.WebPlatform.Formatting.HtmlMarkupWriter CreateWriter(System.IO.TextWriter output) => throw null;
     }
@@ -20276,6 +20279,32 @@ namespace Meziantou.Framework.WebPlatform.Formatting
         public int MaxIndentationDepth { get => throw null; init { } }
         public string NewLine { get => throw null; init { } }
         protected override Meziantou.Framework.WebPlatform.Formatting.HtmlMarkupWriter CreateWriter(System.IO.TextWriter output) => throw null;
+    }
+
+    public sealed class SvgMinifyFormatter : Meziantou.Framework.WebPlatform.Formatting.XmlFormatter
+    {
+        public bool CollapseWhitespace { get => throw null; init { } }
+        public bool RemoveComments { get => throw null; init { } }
+        public bool RemoveDefaultAttributes { get => throw null; init { } }
+        public bool RemoveDocumentType { get => throw null; init { } }
+        public bool RemoveEditorData { get => throw null; init { } }
+        public bool RemoveEmptyContainers { get => throw null; init { } }
+        public bool RemoveMetadata { get => throw null; init { } }
+        public bool RemoveUnusedNamespaces { get => throw null; init { } }
+        public bool ShortenColors { get => throw null; init { } }
+        public bool ShortenNumbers { get => throw null; init { } }
+        public bool ShortenPathData { get => throw null; init { } }
+        public bool ShortenTransforms { get => throw null; init { } }
+        public bool SimplifyPathData { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Formatting.CssFormatter? StyleAttributeFormatter { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Formatting.CssFormatter? StyleElementFormatter { get => throw null; init { } }
+    }
+
+    public abstract class XmlFormatter
+    {
+        public static Meziantou.Framework.WebPlatform.Formatting.XmlFormatter Default { get => throw null; }
+        public string Format(Meziantou.Framework.WebPlatform.Dom.Node node) => throw null;
+        public void Format(Meziantou.Framework.WebPlatform.Dom.Node node, System.IO.TextWriter output) { }
     }
 }
 namespace Meziantou.Framework.WebPlatform.Media

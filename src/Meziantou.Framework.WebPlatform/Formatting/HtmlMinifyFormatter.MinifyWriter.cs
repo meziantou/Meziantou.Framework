@@ -12,8 +12,14 @@ public sealed partial class HtmlMinifyFormatter
         /// <summary>The minified value of the text nodes whose value changes (an empty value removes the node).</summary>
         private readonly Dictionary<Text, string> _texts = new(ReferenceEqualityComparer.Instance);
 
+        /// <summary>The minification of the SVG content, or null when it is written as is.</summary>
+        private SvgMinifyFormatter.Minifier? _svg;
+
         /// <summary>Whether the last attribute written is an unquoted value that ends with a solidus.</summary>
         private bool _lastAttributeEndsWithSolidus;
+
+        /// <summary>Whether the last attribute written is an unquoted value: a solidus that follows it is part of the value.</summary>
+        private bool _lastAttributeIsUnquoted;
 
         public override void Write(Node node)
         {
@@ -22,6 +28,12 @@ public sealed partial class HtmlMinifyFormatter
             {
                 var document = node as Document ?? node.NodeDocument;
                 new WhitespaceAnalyzer(_formatter, document, _texts).Analyze(node);
+            }
+
+            if (_formatter.SvgElementFormatter is { } svgFormatter && SvgMinifyFormatter.ContainsSvgElements(node))
+            {
+                _svg = new SvgMinifyFormatter.Minifier(svgFormatter, node, html: true, _formatter.RemoveComments,
+                    svgFormatter.StyleElementFormatter ?? StyleElementFormatter, svgFormatter.StyleAttributeFormatter ?? StyleAttributeFormatter);
             }
 
             base.Write(node);
@@ -37,7 +49,27 @@ public sealed partial class HtmlMinifyFormatter
             Output.Write('<');
             Output.Write(GetSerializedTagName(element));
             _lastAttributeEndsWithSolidus = false;
-            WriteAttributes(element);
+            _lastAttributeIsUnquoted = false;
+            if (_svg is { } svg && element.IsSvgNamespace)
+            {
+                WriteSvgAttributes(element, svg);
+            }
+            else
+            {
+                WriteAttributes(element);
+            }
+
+            if (IsSelfClosing(element))
+            {
+                // The solidus that follows an unquoted value is part of the value
+                if (_lastAttributeIsUnquoted)
+                {
+                    Output.Write(' ');
+                }
+
+                Output.Write("/>");
+                return;
+            }
 
             // Not needed by the HTML parser (the solidus is part of the value), but a few tools read "/>" as a self-closing tag
             if (_lastAttributeEndsWithSolidus)
@@ -50,15 +82,49 @@ public sealed partial class HtmlMinifyFormatter
 
         protected override void WriteEndTag(Element element)
         {
-            if (CanOmitEndTag(element))
+            if (CanOmitEndTag(element) || IsSelfClosing(element))
                 return;
 
             base.WriteEndTag(element);
         }
 
+        /// <summary>
+        /// Writes the attributes of an SVG element that are written, with their minified value. The <c>is</c> and
+        /// <c>customelementregistry</c> attributes that <see cref="HtmlMarkupWriter.WriteAttributes"/> adds are only written
+        /// for the HTML elements.
+        /// </summary>
+        private void WriteSvgAttributes(Element element, SvgMinifyFormatter.Minifier svg)
+        {
+            for (var i = 0; i < element.AttributeCount; i++)
+            {
+                if (svg.GetAttributeValue(element, i) is { } value)
+                {
+                    WriteAttribute(element, GetSerializedAttributeName(element, i), value);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether an SVG element of the minified SVG content is written as a self-closing tag: it has no content, and the HTML
+        /// parser reads the self-closing flag of its start tag. The parser reads it in the SVG content, except in the children
+        /// of the HTML integration points (<c>foreignObject</c>, <c>desc</c> and <c>title</c>): their start tags are read as
+        /// HTML, where only the <c>svg</c> and <c>math</c> elements can be self-closing.
+        /// </summary>
+        private bool IsSelfClosing(Element element)
+        {
+            if (_svg is null || !element.IsSvgNamespace)
+                return false;
+
+            if (element.LocalName != "svg" && !(element.ParentNode is Element { IsSvgNamespace: true } parent && parent.LocalName is not ("foreignObject" or "desc" or "title")))
+                return false;
+
+            return GetFirstChild(element) is null;
+        }
+
         protected override void WriteAttribute(Element element, string serializedName, string value)
         {
             _lastAttributeEndsWithSolidus = false;
+            _lastAttributeIsUnquoted = false;
             if (_formatter.RemoveScriptTypeAttribute && serializedName == "type" && element.IsHtml(TagId.Script) && IsClassicScriptType(element, value))
                 return;
 
@@ -83,6 +149,7 @@ public sealed partial class HtmlMinifyFormatter
             {
                 WriteMinimallyEscaped(value, quote: null, isText: false);
                 _lastAttributeEndsWithSolidus = value[^1] == '/';
+                _lastAttributeIsUnquoted = true;
                 return;
             }
 
@@ -171,12 +238,23 @@ public sealed partial class HtmlMinifyFormatter
             Output.Write(span[start..]);
         }
 
-        private string GetText(Text text) => _texts.TryGetValue(text, out var value) ? value : text.Data;
+        private string GetText(Text text)
+        {
+            if (_texts.TryGetValue(text, out var value))
+                return value;
+
+            // The formatted style sheet of an SVG style element is written in place of its first text node
+            if (_svg is { } svg && text.ParentNode is Element { IsSvgNamespace: true } parent && svg.GetFormattedStyleSheet(parent) is { } css)
+                return css;
+
+            return text.Data;
+        }
 
         private bool IsRemoved(Node node) => node switch
         {
             Comment => _formatter.RemoveComments,
-            Text text => GetText(text).Length == 0,
+            Text text => _svg is { } svg && text.ParentNode is Element { IsSvgNamespace: true } ? !svg.ShouldWriteText(text) : GetText(text).Length == 0,
+            Element element => _svg is { } svg && svg.IsElementRemoved(element),
             _ => false,
         };
 

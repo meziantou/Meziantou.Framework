@@ -1,6 +1,6 @@
 ---
 title: Serializing and formatting
-description: Write a document or a node back as HTML, minified, indented, with formatted CSS or with your own rules.
+description: Write a document or a node back as HTML, minified, indented, with formatted CSS or with your own rules, or as XML.
 ---
 
 ## Write a node as HTML
@@ -83,7 +83,8 @@ tags that some tools expect (`["html", "head"]`).
 The whitespace that matters depends on the styles: a space between two inline elements is rendered, a space between two
 blocks is not. The minifier computes the `display` and `white-space` of the elements from the style sheets of the
 document, and keeps the whitespace that is significant for any media query. The content of `pre`, `textarea`, `script`
-and `style`, and of the SVG and MathML elements, is not modified.
+and `style`, and of the SVG and MathML elements, is not modified. To minify the SVG elements too, set
+[SvgElementFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlMinifyFormatter.SvgElementFormatter): see [Minify the SVG of an HTML page](10-MinifyingSvg.md#minify-the-svg-of-an-html-page).
 
 ## Indent
 
@@ -118,6 +119,27 @@ Assert.Equal("<style>h1{color:#f00;margin:0px}</style><h1 style=font-weight:bold
 
 The CSS is parsed then written back, so what a browser drops is dropped: the comments, the invalid rules and the
 declarations of unsupported properties. This is why the two options are off by default.
+
+## Write a node as XML
+
+[ToXml](cref:Meziantou.Framework.WebPlatform.Dom.Node.ToXml) writes a node as XML, the markup of `XMLSerializer.serializeToString()` in the browsers: the elements
+without content are written `<body/>`, and the namespace declarations that the elements and attributes need are added.
+Use it for the XML and SVG documents, which are not HTML:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Formatting/SvgMinifyFormatterTests.cs;region=WebPlatform_WriteXml;format=md-fenced-code-block;dedent=true -->
+```csharp
+var document = new DomParser().ParseFromString("<note xmlns='urn:notes'><to>Alice &amp; Bob</to><body/></note>", DomParserSupportedType.ApplicationXml);
+
+var xml = document.ToXml();
+Assert.Equal("""<note xmlns="urn:notes"><to>Alice &amp; Bob</to><body/></note>""", xml);
+
+using var writer = new StringWriter();
+document.DocumentElement!.FirstElementChild!.ToXml(writer);
+Assert.Equal("""<to xmlns="urn:notes">Alice &amp; Bob</to>""", writer.ToString());
+```
+<!-- endref -->
+
+To write an SVG document with fewer characters, use a [SvgMinifyFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter): see [Minifying SVG](10-MinifyingSvg.md).
 
 ## Write your own formatter
 

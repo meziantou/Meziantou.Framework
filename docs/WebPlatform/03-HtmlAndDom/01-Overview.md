@@ -89,9 +89,10 @@ The members have the names of the web API, adapted to the .NET guidelines: `quer
 - [Querying documents](03-QueryingDocuments.md): CSS selectors, typed queries, LINQ tree walks and XPath.
 - [Modifying documents](04-ModifyingDocuments.md): create, change, move and remove nodes, and listen to events.
 - [Serializing and formatting](05-SerializingAndFormatting.md): write HTML back, minified, indented or with your own
-  rules.
+  rules, and write XML.
 - [Sanitizing HTML](06-SanitizingHtml.md): insert untrusted markup without scripts.
 - [Custom elements](07-CustomElements.md): define elements with .NET classes.
 - [Accessibility](08-Accessibility.md): the role, the accessible name and the states of the elements, and snapshots of the accessibility tree.
 - [Transforming XML with XSLT](09-TransformingWithXslt.md): XSLT 1.0 stylesheets, with XSLTProcessor and in the XML
   documents of a navigation.
+- [Minifying SVG](10-MinifyingSvg.md): write SVG documents, and the SVG of HTML pages, with fewer characters and the same rendering.

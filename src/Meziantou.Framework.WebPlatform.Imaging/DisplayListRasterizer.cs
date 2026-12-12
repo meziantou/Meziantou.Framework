@@ -581,7 +581,8 @@ internal sealed partial class DisplayListRasterizer
     {
         if (blur > 0)
         {
-            canvas.Filter(new D.BlurFilter(Math.Min(blur, MaxDeviation)), (this, antiAlias, state, draw), static (c, s) => s.Item1.Paint(c, s.antiAlias, 0, s.state, s.draw));
+            // The blurred shadows are rounded to premultiplied 8-bit components, as the results of the filters (see CreateRoundedFilter)
+            canvas.Filter(new D.FilterChain([new D.BlurFilter(Math.Min(blur, MaxDeviation)), new D.QuantizeFilter(8)]), (this, antiAlias, state, draw), static (c, s) => s.Item1.Paint(c, s.antiAlias, 0, s.state, s.draw));
             return;
         }
 

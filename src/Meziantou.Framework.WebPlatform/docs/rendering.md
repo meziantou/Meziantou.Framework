@@ -282,7 +282,7 @@ sample is published with Native AOT on CI), and the same document gives the same
 - **Pixels**: the screenshots and the surfaces that are not canvases (the snapshots of the view transitions, the SVG images
   drawn as images) are images of 16 bits per component (`Rgba64`, straight alpha), and so are the layers they draw: the
   opacity groups, the blend modes and the filters are not rounded to 8 bits between the operations. The pixels are rounded
-  to 8 bits once, when they are read (`ReadPixels`, the screenshots: `PixelConversions.ToByte`), to the nearest level with
+  to 8 bits once (the blurred shadows are also rounded to premultiplied 8-bit components, as in the browsers), when they are read (`ReadPixels`, the screenshots: `PixelConversions.ToByte`), to the nearest level with
   a bias of 1/256 of a level, so that a coverage of a half rounded on a layer then on the canvas gives the same level as on
   the canvas directly. The bitmap of a canvas (`RenderingSurfaceOptions.IsCanvasBitmap`) has 8 bits per component by default,
   or half-float components when `colorType: "float16"` is requested. The elements of `drawElementImage()` and the images with
@@ -704,9 +704,10 @@ edge), `path()`,
 `shape()`, the geometry boxes and the `clipPath` elements), the masks (`mask-image` with images, gradients and `mask`
 elements, `mask-mode`, `mask-repeat`, `mask-position`, `mask-size`, `mask-origin`, `mask-clip`, `mask-composite`,
 `mask-border`, `mask-type`), also on the SVG elements, and the effects of the root element on the background of the canvas.
-`will-change` has no visual effect: it creates the stacking contexts and the containing blocks of the properties it names
+`will-change` creates the stacking contexts and the containing blocks of the properties it names
 (as the animations that are current or in effect do for the properties they target), and `background-attachment: fixed`
-behaves as `scroll` in a box that is transformed or names a transform property in `will-change`.
+behaves as `scroll` in a box that is transformed or names a transform property in `will-change`, and such a box drops the
+fractional part of its position in the layout: its clip paths are on the same pixels as its backgrounds.
 The boxes are transformed by their offset path too (`offset-path`, `offset-distance`, `offset-rotate`, `offset-anchor`,
 `offset-position`: see [layout.md](layout.md)), and the checkboxes and radio buttons that are not checked have the `Field`
 color of their color scheme.

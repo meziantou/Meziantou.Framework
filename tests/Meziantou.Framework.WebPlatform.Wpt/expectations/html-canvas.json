@@ -2361,7 +2361,7 @@
     "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/ink-overflow.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/inline-drawable.tentative.html": {
     "reftest": "PASS"
@@ -9260,7 +9260,7 @@
     "total": 9
   },
   "html/canvas/offscreen/manual/draw-element-image/ink-overflow-worker.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/offscreen/manual/draw-element-image/offscreenCanvas-drawElementImage-worker.tentative.html": {
     "total": 1

@@ -52,15 +52,15 @@ The features of `REQUIRES`:
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,505 | 2,295,594 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,513 | 40,252 | 173 | 83% |
-| [Reftests](#reftests) | 29,554 | 30,291 | 70 | 98% |
+| [Reftests](#reftests) | 29,556 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,762** | **2,368,336** | **323** | **99%** |
+| **All** | **2,345,764** | **2,368,336** | **323** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 41 (16 passed by two browsers or more)
+- **BUG**: 39 (16 passed by two browsers or more)
 - **TEST BUG**: 1,169 (238 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,512 (329 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
@@ -461,7 +461,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forced-colors-mode`](forced-colors-mode.md#reftests) | 48 | 49 | 0 | 98% |
 | [`fullscreen`](fullscreen.md#reftests) | 6 | 6 | 0 | 100% |
 | [`gif`](gif.md#reftests) | 1 | 1 | 0 | 100% |
-| [`html`](html/01-Overview.md#reftests) | 1,434 | 1,504 | 69 | 95% |
+| [`html`](html/01-Overview.md#reftests) | 1,436 | 1,504 | 69 | 95% |
 | [`html-ruby-extensions`](html-ruby-extensions.md#reftests) | 84 | 84 | 0 | 100% |
 | [`infrastructure`](infrastructure.md#reftests) | 38 | 61 | 0 | 62% |
 | [`intersection-observer`](intersection-observer.md#reftests) | 1 | 1 | 0 | 100% |
@@ -486,7 +486,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 194 | 254 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (45 directories)** | **29,554** | **30,291** | **70** | **98%** |
+| **Total (45 directories)** | **29,556** | **30,291** | **70** | **98%** |
 
 ## Crash tests
 

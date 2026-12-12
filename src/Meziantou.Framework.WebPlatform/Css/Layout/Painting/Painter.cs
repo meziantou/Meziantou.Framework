@@ -1019,6 +1019,11 @@ internal sealed partial class Painter
                 // boxes that are not transformed (as in the browsers; in a transformed group, they would be snapped from the
                 // fractional position of the box). The root of a 3D rendering context keeps its matrix: its perspective and the
                 // depth of its plane apply to the planes of its descendants
+                if (!has3D && DropsFractionalOffset(box))
+                {
+                    origin = SnapLayoutOffset(offset, origin, translationOffset);
+                }
+
                 origin = new PhysicalOffset(origin.X - translation.X, origin.Y - translation.Y);
                 translationOffset = new PhysicalOffset(translationOffset.X + translation.X, translationOffset.Y + translation.Y);
             }
@@ -1047,12 +1052,15 @@ internal sealed partial class Painter
 
             isTransformed = true;
         }
-        else if (box.Kind != ContainerBoxKind.Viewport && !box.IsAnonymous && !box.IsInlineBox
-            && Array.Exists(box.Style.Layout.WillChangeProperties, static property => property is "transform" or "translate" or "rotate" or "scale" or "offset-path"))
+        else if (box.Kind != ContainerBoxKind.Viewport && WillChangeTransform(box))
         {
             // https://github.com/w3c/csswg-drafts/issues/6951: as in the browsers, a box that declares a transform with
             // will-change is treated as a transformed box by the fixed backgrounds
             isTransformed = true;
+            if (!has3D && !ignoresTransform && DropsFractionalOffset(box))
+            {
+                origin = SnapLayoutOffset(offset, origin, translationOffset);
+            }
         }
 
         var group = new Group(fragment, origin, _group, baseSaveCount, _builder.SaveCount) { IsTransformed = isTransformed, Has3DTransform = has3D, DeferredClips = deferredClips, Translation = translationOffset };
@@ -1775,6 +1783,28 @@ internal sealed partial class Painter
             return Math.Clamp(percentage / 100, 0, 1);
 
         return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var opacity) ? Math.Clamp(opacity, 0, 1) : 1;
+    }
+
+    /// <summary>Returns whether <c>will-change</c> declares a transform of a box.</summary>
+    private static bool WillChangeTransform(ContainerBox box)
+        => !box.IsAnonymous && !box.IsInlineBox && Array.Exists(box.Style.Layout.WillChangeProperties, static property => property is "transform" or "translate" or "rotate" or "scale" or "offset-path");
+
+    /// <summary>
+    /// Returns whether <c>will-change</c> declares a transform of a box, apart from its animations: the groups of the view transitions,
+    /// whose transform is animated, keep the fractional position of the element that they show.
+    /// </summary>
+    private static bool DropsFractionalOffset(ContainerBox box) => WillChangeTransform(box) && box.Style.GetComputedValue("will-change") != "auto";
+
+    /// <summary>
+    /// Returns the origin of the coordinates of a group from which the position of its box in the layout is on a device pixel: as in
+    /// the browsers, the box that declares a transform with <c>will-change</c> drops the fractional part of this position as the
+    /// transformed boxes do, so that its clips are on the same pixels as its backgrounds. The translations are kept.
+    /// </summary>
+    private PhysicalOffset SnapLayoutOffset(PhysicalOffset offset, PhysicalOffset origin, PhysicalOffset translation)
+    {
+        var x = offset.X - origin.X - translation.X;
+        var y = offset.Y - origin.Y - translation.Y;
+        return new PhysicalOffset(origin.X + x - SnapToDevicePixels(x), origin.Y + y - SnapToDevicePixels(y));
     }
 
     /// <summary>Returns the blend mode of a &lt;blend-mode&gt; keyword (https://drafts.fxtf.org/compositing-1/#ltblendmodegt), or <see cref="BlendMode.Normal"/>.</summary>

@@ -1873,6 +1873,30 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void DrawElementImage_BlurredShadowOnATransparentCanvasHasTheColorsOfThePage()
+    {
+        var page = _pages.Load("""
+            <style>body { margin: 0 } canvas, body > div { position: absolute; top: 0 } canvas { left: 0 } div { width: 40px; height: 40px; box-shadow: 0 0 20px 5px hotpink }</style>
+            <canvas id=c width=100 height=100 content=drawable><div drawable id=d></div></canvas>
+            <div style="left: 130px; top: 30px"></div>
+            """, scriptingEnabled: true);
+        var context = (CanvasRenderingContext2D)((HtmlCanvasElement)page.Document!.GetElementById("c")!).GetContext("2d")!;
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+        page.EventLoop.RunUntilIdle();
+        context.DrawElementImage(page.Document.GetElementById("d")!, -30, -30, 100, 100, 0, 0);
+
+        using var screenshot = page.TakeScreenshot();
+        Assert.NotEqual(new Rgba32(255, 255, 255, 255), screenshot.GetPixel(25, 50));
+        for (var y = 0; y < 100; y++)
+        {
+            for (var x = 0; x < 100; x++)
+            {
+                Assert.Equal(screenshot.GetPixel(x + 100, y), screenshot.GetPixel(x, y));
+            }
+        }
+    }
+
+    [Fact]
     public void DrawElementImage_HalfOpacityOnATransparentCanvasHasTheColorOfThePage()
     {
         var page = _pages.Load("""

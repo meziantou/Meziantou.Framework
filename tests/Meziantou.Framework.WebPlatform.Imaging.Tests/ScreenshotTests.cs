@@ -254,6 +254,20 @@ public sealed class ScreenshotTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("will-change: transform", true)]
+    [InlineData("will-change: transform; transform: translate(10px, 0)", true)]
+    [InlineData("transform: translate(10px, 0)", false)]
+    [InlineData("", false)]
+    public void WillChangeTransform_DropsTheFractionalPositionOfTheBox(string declarations, bool snapped)
+    {
+        // The clip path is not snapped to the pixels: its edges are antialiased when the position of the box is fractional
+        var context = _pages.Load("<style>body { margin: 0; background: white } div { position: absolute; left: 20.4px; top: 10px; width: 30px; height: 30px; background: black; clip-path: rect(0 20px 30px 10px); " + declarations + " }</style><div></div>");
+        using var screenshot = context.TakeScreenshot();
+        var edges = Enumerable.Range(0, 100).Select(x => screenshot.GetPixel(x, 20)).Where(color => color != Colors.White && color != Colors.Black);
+        Assert.Equal(snapped, !edges.Any());
+    }
+
     [Fact]
     public void Element_NotRendered()
     {

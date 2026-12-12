@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 5,525 | 5,642 | 0 | 98% |
 | [Tentative](#tentative-tests) | 622 | 792 | 0 | 79% |
-| [Reftests](#reftests) | 580 | 591 | 0 | 98% |
+| [Reftests](#reftests) | 582 | 591 | 0 | 98% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **6,746** | **7,044** | **0** | **96%** |
+| **All** | **6,748** | **7,044** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 4 (0 passed by two browsers or more)
+- **BUG**: 2 (0 passed by two browsers or more)
 - **TEST BUG**: 15 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 95 (4 passed by two browsers or more)
 - **REQUIRES**: 7 (1 passed by two browsers or more)
@@ -3689,7 +3689,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/draw-element-image/global-alpha-basic.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/global-alpha-basic.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/iframe-local.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/iframe-local.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/iframe.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/iframe.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`element/manual/draw-element-image/ink-overflow.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/ink-overflow.tentative.html) | Fail | 0 / 1 | C | BUG | HTML-in-canvas: two causes. (1) The edges of the color grids of the second and the fourth canvases (260 pixels of the columns x=269, x=289 and x=369, difference 85): the reference is at a fractional position (x=269.333, the second column of `grid: 256px / 1fr 1fr 1fr`) and its `clip-path: rect()` (the clip of the canvas imitated on the wrapper with `translate()` and `will-change: transform`) is not snapped: it cuts the snapped background of the grid with an antialiased edge (2/3 or 1/3 coverage), where the canvas, and the snapshot drawn into it, are snapped to x=269; snapping the translated `will-change` boxes breaks css/css-view-transitions/fractional-translation-from-transform.html and css/css-transforms/backface-visibility-hidden-animated-002.html, which expect their fractional position. (2) The pixels of the blurred `box-shadow` (4254 pixels, difference 1): the canvas bitmap is 8-bit (premultiplied, Rgba32) where the page is painted with 16-bit components: the drawable element, drawn into the canvas, then the canvas drawn onto the page, round the colors twice |
+| [`element/manual/draw-element-image/ink-overflow.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/ink-overflow.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/inline-drawable.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/inline-drawable.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/inline-fixed-containment.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/inline-fixed-containment.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/inline-fragments-drawable.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/inline-fragments-drawable.tentative.html) | Pass | 1 / 1 | C |  |  |
@@ -4016,7 +4016,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`offscreen/layers/2d.layer.shadow-from-outside-canvas.short-distance.ctx-filter.w.html`](https://wpt.fyi/results/html/canvas/offscreen/layers/2d.layer.shadow-from-outside-canvas.short-distance.ctx-filter.w.html) | Pass | 1 / 1 | C |  |  |
 | [`offscreen/layers/2d.layer.shadow-from-outside-canvas.short-distance.layer-filter.tentative.html`](https://wpt.fyi/results/html/canvas/offscreen/layers/2d.layer.shadow-from-outside-canvas.short-distance.layer-filter.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`offscreen/layers/2d.layer.shadow-from-outside-canvas.short-distance.layer-filter.tentative.w.html`](https://wpt.fyi/results/html/canvas/offscreen/layers/2d.layer.shadow-from-outside-canvas.short-distance.layer-filter.tentative.w.html) | Pass | 1 / 1 | C |  |  |
-| [`offscreen/manual/draw-element-image/ink-overflow-worker.tentative.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/draw-element-image/ink-overflow-worker.tentative.html) | Fail | 0 / 1 | C | BUG | HTML-in-canvas: two causes. (1) The edges of the color grids of the second and the fourth canvases (260 pixels of the columns x=269, x=289 and x=369, difference 85): the reference is at a fractional position (x=269.333, the second column of `grid: 256px / 1fr 1fr 1fr`) and its `clip-path: rect()` (the clip of the canvas imitated on the wrapper with `translate()` and `will-change: transform`) is not snapped: it cuts the snapped background of the grid with an antialiased edge (2/3 or 1/3 coverage), where the canvas, and the snapshot drawn into it, are snapped to x=269; snapping the translated `will-change` boxes breaks css/css-view-transitions/fractional-translation-from-transform.html and css/css-transforms/backface-visibility-hidden-animated-002.html, which expect their fractional position. (2) The pixels of the blurred `box-shadow` (4254 pixels, difference 1): the canvas bitmap is 8-bit (premultiplied, Rgba32) where the page is painted with 16-bit components: the drawable element, drawn into the canvas, then the canvas drawn onto the page, round the colors twice |
+| [`offscreen/manual/draw-element-image/ink-overflow-worker.tentative.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/draw-element-image/ink-overflow-worker.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`offscreen/manual/draw-element-image/scale-worker.tentative.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/draw-element-image/scale-worker.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`offscreen/manual/layers/unclosed-layers.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/layers/unclosed-layers.html) | Pass | 1 / 1 | C |  |  |
 | [`offscreen/manual/layers/unclosed-layers.w.html`](https://wpt.fyi/results/html/canvas/offscreen/manual/layers/unclosed-layers.w.html) | Pass | 1 / 1 | C |  |  |

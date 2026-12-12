@@ -210,6 +210,11 @@ public sealed class InMemoryHttpCacheStore : IHttpCacheStore
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// The returned entries are copies that can be modified without affecting the store, but their
+    /// <see cref="HttpCachePersistenceEntry.SerializedResponse"/> shares the memory held by the store. The underlying buffer
+    /// must not be modified, for instance through <see cref="System.Runtime.InteropServices.MemoryMarshal"/>.
+    /// </remarks>
     public ValueTask<IReadOnlyCollection<HttpCachePersistenceEntry>> GetEntriesAsync(string primaryKey, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(primaryKey);
@@ -237,8 +242,10 @@ public sealed class InMemoryHttpCacheStore : IHttpCacheStore
         }
 
         // The entries are handed out as clones: HttpCachePersistenceEntry is public and mutable, so a
-        // caller must not be able to reach into what the store holds. The payload is shared instead of copied: it is
-        // exposed as a ReadOnlyMemory<byte>, and the store owns the array since it copied it when the entry was added.
+        // caller must not be able to reach into what the store holds. The payload is shared instead of copied, as copying
+        // it is most of the cost of a lookup. The store copied it when the entry was added, and it is exposed as a
+        // ReadOnlyMemory<byte>: only a caller that gets the underlying array (MemoryMarshal) can change it, which the
+        // documentation of the method forbids.
         var clonedEntries = new HttpCachePersistenceEntry[entries.Length];
         for (var i = 0; i < entries.Length; i++)
         {

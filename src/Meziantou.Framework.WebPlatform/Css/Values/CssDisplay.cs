@@ -105,6 +105,23 @@ internal static class CssDisplay
         return Syntax.CssParser.ParseListOfComponentValues(display[start..^1]) is [Syntax.CssPreservedToken { Type: Syntax.CssTokenType.Ident } name] ? name.Value : null;
     }
 
+    /// <summary>https://drafts.csswg.org/css-display/#inlinify: the display of a canonical value is inline-level (a block container becomes an <c>inline-block</c>).</summary>
+    public static string Inlinify(string display) => display switch
+    {
+        _ when display.StartsWith(LayoutFunctionPrefix, StringComparison.Ordinal) => "inline " + display,
+        "block" or "flow-root" => "inline-block",
+        "run-in" => "inline",
+        "table" => "inline-table",
+        "flex" => "inline-flex",
+        "grid" => "inline-grid",
+        "grid-lanes" => "inline-grid-lanes",
+        "-webkit-box" => "-webkit-inline-box",
+        "block ruby" => "ruby",
+        "block math" => "math",
+        "list-item" or "flow-root list-item" => "inline flow-root list-item",
+        _ => display,
+    };
+
     /// <summary>https://drafts.csswg.org/css-display/#blockify: the display of a canonical value is block-level.</summary>
     public static string Blockify(string display) => display switch
     {

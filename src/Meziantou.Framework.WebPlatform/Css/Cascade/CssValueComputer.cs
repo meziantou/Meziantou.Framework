@@ -1614,6 +1614,11 @@ internal static partial class CssValueComputer
             // its display computes to inline-block. If the box has a specified display of run-in, its display computes to block."
             if (!blockify && display is "inline" or "run-in" && parent is not null && parent.GetComputedValue("writing-mode") != style.GetComputedValue("writing-mode"))
                 return display == "inline" ? "inline-block" : "block";
+
+            // https://drafts.csswg.org/css-ruby-1/#anon-gen-inlinize: the in-flow block-level boxes directly contained by a ruby
+            // container or an internal ruby box "are forced to be inline-level, and their display value computed accordingly"
+            if (!blockify && parentDisplay is "ruby" or "block ruby" or "ruby-base" or "ruby-text" or "ruby-base-container" or "ruby-text-container")
+                return CssDisplay.Inlinify(display);
         }
 
         return blockify ? CssDisplay.Blockify(display) : display;

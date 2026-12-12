@@ -2150,7 +2150,7 @@ an atomic inline laid out while its parent collects its items rents another inst
   the bidi runs (a composition is one text item; its own bidi reordering is not isolated). Ruby: the line breaks inside the bases
   ([break-within](https://drafts.csswg.org/css-ruby-1/#break-within)), `ruby-merge`, the expansion of the ruby columns by the
   justification of a line, `inter-character` (laid out as `over`), the order of the segments by
-  the `direction` of their containers, the inlinification of the computed `display` (only the boxes are inlinified),
+  the `direction` of their containers,
   `ruby-position` in `::first-line`, and the space after the last line of a block container used by the annotations of the
   first line of the next one.
 

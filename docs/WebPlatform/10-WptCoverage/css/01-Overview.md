@@ -13,9 +13,9 @@ description: "The pass rate of the web-platform-tests of css, per section."
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 192,870 | 193,832 | 0 | 99.5% |
 | [Tentative](#tentative-tests) | 5,130 | 5,564 | 0 | 92% |
-| [Reftests](#reftests) | 26,444 | 26,932 | 1 | 98% |
+| [Reftests](#reftests) | 26,445 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,706** | **227,591** | **1** | **99%** |
+| **All** | **225,707** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 28 (14 passed by two browsers or more)
 - **TEST BUG**: 504 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 201 (23 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 200 (22 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -215,7 +215,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-properties-values-api`](css-properties-values-api.md#reftests) | 7 | 7 | 0 | 100% |
 | [`css-pseudo`](css-pseudo.md#reftests) | 265 | 280 | 0 | 95% |
 | [`css-rhythm`](css-rhythm.md#reftests) | 18 | 18 | 0 | 100% |
-| [`css-ruby`](css-ruby.md#reftests) | 127 | 143 | 0 | 89% |
+| [`css-ruby`](css-ruby.md#reftests) | 128 | 143 | 0 | 90% |
 | [`css-scroll-anchoring`](css-scroll-anchoring.md#reftests) | 4 | 4 | 0 | 100% |
 | [`css-scroll-snap`](css-scroll-snap.md#reftests) | 26 | 26 | 0 | 100% |
 | [`css-scrollbars`](css-scrollbars.md#reftests) | 31 | 31 | 0 | 100% |
@@ -248,7 +248,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`reference`](reference.md#reftests) | 3 | 3 | 0 | 100% |
 | [`selectors`](selectors.md#reftests) | 344 | 344 | 0 | 100% |
 | [`WOFF2`](WOFF2.md#reftests) | 293 | 298 | 0 | 98% |
-| **Total (76 directories)** | **26,444** | **26,932** | **1** | **98%** |
+| **Total (76 directories)** | **26,445** | **26,932** | **1** | **98%** |
 
 ## Crash tests
 

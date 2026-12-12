@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-contain, and why 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 506 | 511 | 0 | 99% |
+| [Stable](#stable-tests) | 507 | 511 | 0 | 99% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 437 | 442 | 0 | 99% |
 | [Crash tests](#crash-tests) | 71 | 71 | 0 | 100% |
-| **All** | **1,014** | **1,024** | **0** | **99%** |
+| **All** | **1,015** | **1,024** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 2 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 6 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -64,7 +64,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-visibility/content-visibility-071.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-071.html) | Pass | 6 / 6 | CFS |  |  |
 | [`content-visibility/content-visibility-072.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-072.html) | Pass | 5 / 5 | CFS |  |  |
 | [`content-visibility/content-visibility-077.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-077.html) | Pass | 1 / 1 | CFS |  |  |
-| [`content-visibility/content-visibility-080.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-080.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the non-standard `document.caretRangeFromPoint()` |
+| [`content-visibility/content-visibility-080.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-080.html) | Pass | 1 / 1 | CFS |  |  |
 | [`content-visibility/content-visibility-081.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-081.html) | Pass | 1 / 1 | CFS |  |  |
 | [`content-visibility/content-visibility-086.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-086.html) | Pass | 1 / 1 | CFS |  |  |
 | [`content-visibility/content-visibility-087.html`](https://wpt.fyi/results/css/css-contain/content-visibility/content-visibility-087.html) | Pass | 1 / 1 | CFS |  |  |

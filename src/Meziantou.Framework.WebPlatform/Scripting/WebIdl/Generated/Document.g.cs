@@ -782,6 +782,15 @@ internal static class Binding_Document<TAdapter, TValue> where TAdapter : struct
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.AriaNotificationOptions)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AriaNotificationOptions(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AriaNotificationOptions(r, a[1]);
         o.AriaNotify(a0, a1); return r.Adapter.Undefined;
     }
+    #pragma warning disable WEBPLATEXP0033 // The binding exposes the experimental Web IDL member
+    private static TValue Op_caretRangeFromPoint(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
+    {
+        var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Document>(t, Binding);
+        var a0 = r.IsMissing(a, 0) ? (double)(double)(0d) : r.ToDouble(a[0], restricted: true);
+        var a1 = r.IsMissing(a, 1) ? (double)(double)(0d) : r.ToDouble(a[1], restricted: true);
+        var result = o.CaretRangeFromPoint(a0, a1); return r.WrapFor(o, t, result);
+    }
+    #pragma warning restore WEBPLATEXP0033
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "implementation", Get_implementation, null);
@@ -1018,6 +1027,7 @@ internal static class Binding_Document<TAdapter, TValue> where TAdapter : struct
         r.DefineOperation(instanceTarget, "createNSResolver", 1, Op_createNSResolver);
         r.DefineOperation(instanceTarget, "evaluate", 2, Op_evaluate);
         r.DefineOperation(instanceTarget, "ariaNotify", 1, Op_ariaNotify);
+        r.DefineOperation(instanceTarget, "caretRangeFromPoint", 0, Op_caretRangeFromPoint);
     }
     private static void DefineUnforgeableMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue instance)
     {

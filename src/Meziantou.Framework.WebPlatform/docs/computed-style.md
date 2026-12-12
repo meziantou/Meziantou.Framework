@@ -1338,7 +1338,8 @@ contents of a replaced element or a form control, and it is not a never-rendered
   an SVG element or of another element; in a text field or a `textarea`, the offset in its value, from the line boxes of
   its inner editor (see [text controls](layout.md#replaced-elements-csslayoutreplaced): the line whose block range contains
   the point, else the closest one, and the closest boundary of the clusters along it, at the scroll position of the value).
-  `CaretPosition.getClientRect()` is the caret rectangle (as tall as the line box in a text control).
+  `CaretPosition.getClientRect()` is the caret rectangle (as tall as the line box in a text control). The non-standard
+  `document.caretRangeFromPoint()` returns the position as a collapsed range, at the start of a replaced element or of a text control.
 - `Selection.modify()` moves the selection over the line boxes (see [caret navigation](layout.md#caret-navigation-csslayoutcaret)):
   by characters (the grapheme clusters of the rendered text; `left`/`right` are visual in bidi text), words (UAX #29 word
   boundaries: to the end of the word forward, to its start backward), sentences, lines and paragraphs (keeping the inline

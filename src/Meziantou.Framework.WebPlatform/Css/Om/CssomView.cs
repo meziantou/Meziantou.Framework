@@ -520,6 +520,34 @@ public partial class Document
         return new CaretPosition(node, offset, ReferenceEquals(node, caretNode) ? textControlCaret : null);
     }
 
+    /// <summary>
+    /// Returns a collapsed range at the caret position at a point of the viewport (see <see cref="CaretPositionFromPoint"/>), or
+    /// null when the point is outside of the viewport or the document has no browsing context. No specification defines this
+    /// method of the browsers: the position at a point of a replaced element or of a text control is the start of the element.
+    /// </summary>
+    /// <seealso href="https://developer.mozilla.org/docs/Web/API/Document/caretRangeFromPoint#syntax"/>
+    [IdlMember("caretRangeFromPoint", "https://developer.mozilla.org/docs/Web/API/Document/caretRangeFromPoint#syntax")]
+    [Experimental(ExperimentalApis.CaretRangeFromPoint, UrlFormat = ExperimentalApis.UrlFormat)]
+    public Range? CaretRangeFromPoint(double x = 0, double y = 0)
+    {
+        if (CaretPositionFromPoint(x, y) is not { } position)
+            return null;
+
+        var node = position.OffsetNode;
+        var offset = position.Offset;
+        if (node is HtmlInputElement or HtmlTextAreaElement)
+        {
+            offset = 0;
+        }
+        else if (ElementFromPoint(x, y) is { } element && ReferenceEquals(element.ParentNode, node) && GetLayoutEngine().GetFragments(element) is [BoxFragment { Box.Kind: ContainerBoxKind.Replaced }, ..])
+        {
+            node = element;
+            offset = 0;
+        }
+
+        return new Range(node, offset, node, offset);
+    }
+
     // The media query lists of the document, in creation order (https://drafts.csswg.org/cssom-view/#evaluate-media-queries-and-report-changes).
     // They are weak references: a media query list with event listeners is also kept alive by _mediaQueryListsWithListeners.
     private List<WeakReference<MediaQueryList>>? _mediaQueryLists;

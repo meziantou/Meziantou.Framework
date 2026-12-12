@@ -104,4 +104,7 @@ internal static class ExperimentalApis
 
     /// <summary>The <c>rel</c>, <c>relList</c> and <c>referrerPolicy</c> attributes of <c>MathMLAnchorElement</c> (https://github.com/w3c/mathml-core/pull/325).</summary>
     public const string MathMLAnchorElementRel = "WEBPLATEXP0032";
+
+    /// <summary><c>document.caretRangeFromPoint()</c>, which the browsers implement but no specification defines.</summary>
+    public const string CaretRangeFromPoint = "WEBPLATEXP0033";
 }

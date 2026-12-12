@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of css/cssom, and why the te
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 4,426 | 4,432 | 0 | 99.8% |
-| [Tentative](#tentative-tests) | 34 | 45 | 0 | 76% |
+| [Tentative](#tentative-tests) | 45 | 45 | 0 | 100% |
 | [Reftests](#reftests) | 9 | 12 | 0 | 75% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **4,488** | **4,508** | **0** | **99.5%** |
+| **All** | **4,499** | **4,508** | **0** | **99.8%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 6 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -300,9 +300,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`CSSContainerRule.tentative.html`](https://wpt.fyi/results/css/cssom/CSSContainerRule.tentative.html) | Pass | 2 / 2 | CFS |  |  |
 | [`CSSStyleSheet-constructable-disallow-import.tentative.html`](https://wpt.fyi/results/css/cssom/CSSStyleSheet-constructable-disallow-import.tentative.html) | Pass | 4 / 4 | CFS |  |  |
-| [`caretRangeFromPoint-replace-document.tentative.html`](https://wpt.fyi/results/css/cssom/caretRangeFromPoint-replace-document.tentative.html) | Fail | 0 / 1 | FS | NOT IMPLEMENTED | the non-standard `document.caretRangeFromPoint()` |
-| [`caretRangeFromPoint-textarea-transform.tentative.html`](https://wpt.fyi/results/css/cssom/caretRangeFromPoint-textarea-transform.tentative.html) | Fail | 0 / 2 | FS | NOT IMPLEMENTED | the non-standard `document.caretRangeFromPoint()` |
-| [`caretRangeFromPoint.tentative.html`](https://wpt.fyi/results/css/cssom/caretRangeFromPoint.tentative.html) | Fail | 0 / 8 | F | NOT IMPLEMENTED | the non-standard `document.caretRangeFromPoint()` |
+| [`caretRangeFromPoint-replace-document.tentative.html`](https://wpt.fyi/results/css/cssom/caretRangeFromPoint-replace-document.tentative.html) | Pass | 1 / 1 | FS |  |  |
+| [`caretRangeFromPoint-textarea-transform.tentative.html`](https://wpt.fyi/results/css/cssom/caretRangeFromPoint-textarea-transform.tentative.html) | Pass | 2 / 2 | FS |  |  |
+| [`caretRangeFromPoint.tentative.html`](https://wpt.fyi/results/css/cssom/caretRangeFromPoint.tentative.html) | Pass | 8 / 8 | F |  |  |
 | [`cssstyledeclaration-cssfontrule.tentative.html`](https://wpt.fyi/results/css/cssom/cssstyledeclaration-cssfontrule.tentative.html) | Pass | 1 / 1 | FS |  |  |
 | [`getComputedStyle-getter-v-properties.tentative.html`](https://wpt.fyi/results/css/cssom/getComputedStyle-getter-v-properties.tentative.html) | Pass | 10 / 10 | CFS |  |  |
 | [`getComputedStyle-width-scroll.tentative.html`](https://wpt.fyi/results/css/cssom/getComputedStyle-width-scroll.tentative.html) | Pass | 1 / 1 | F |  |  |

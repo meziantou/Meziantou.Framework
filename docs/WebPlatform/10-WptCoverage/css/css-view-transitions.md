@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-view-transitions,
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,428 | 1,438 | 0 | 99% |
+| [Stable](#stable-tests) | 1,430 | 1,438 | 0 | 99% |
 | [Tentative](#tentative-tests) | 27 | 43 | 0 | 63% |
 | [Reftests](#reftests) | 326 | 341 | 0 | 96% |
 | [Crash tests](#crash-tests) | 37 | 37 | 0 | 100% |
-| **All** | **1,818** | **1,859** | **0** | **98%** |
+| **All** | **1,820** | **1,859** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 9 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 21 (7 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 20 (7 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -28,7 +28,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`auto-name-get-animations.html`](https://wpt.fyi/results/css/css-view-transitions/auto-name-get-animations.html) | Pass | 1 / 1 | S |  |  |
-| [`caret-position-from-point-pseudo-element.html`](https://wpt.fyi/results/css/css-view-transitions/caret-position-from-point-pseudo-element.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the non-standard `document.caretRangeFromPoint()` (the `caretPositionFromPoint()` assertions that precede it pass) |
+| [`caret-position-from-point-pseudo-element.html`](https://wpt.fyi/results/css/css-view-transitions/caret-position-from-point-pseudo-element.html) | Pass | 2 / 2 | C |  |  |
 | [`clear-pseudo-elements-nested-style-update.html`](https://wpt.fyi/results/css/css-view-transitions/clear-pseudo-elements-nested-style-update.html) | Pass | 1 / 1 | CFS |  |  |
 | [`composite-accumulate.html`](https://wpt.fyi/results/css/css-view-transitions/composite-accumulate.html) | Pass | 1 / 1 | CFS |  |  |
 | [`computed-style-no-active-transition.html`](https://wpt.fyi/results/css/css-view-transitions/computed-style-no-active-transition.html) | Pass | 3 / 3 | C |  |  |

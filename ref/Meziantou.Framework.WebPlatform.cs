@@ -5852,6 +5852,8 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public void CaptureEvents() { }
         public Meziantou.Framework.WebPlatform.Dom.CaretPosition? CaretPositionFromPoint(double x, double y, Meziantou.Framework.WebPlatform.Dom.CaretPositionFromPointOptions? options = null) => throw null;
         public void Clear() { }
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0033", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public Meziantou.Framework.WebPlatform.Dom.Range? CaretRangeFromPoint(double x = 0d, double y = 0d) => throw null;
         public void Close() { }
         public Meziantou.Framework.WebPlatform.Dom.DomPoint ConvertPointFromNode(Meziantou.Framework.WebPlatform.Dom.DomPointInit point, Meziantou.Framework.WebPlatform.Dom.GeometryNode from, Meziantou.Framework.WebPlatform.Dom.ConvertCoordinateOptions? options = null) => throw null;
         public Meziantou.Framework.WebPlatform.Dom.DomQuad ConvertQuadFromNode(Meziantou.Framework.WebPlatform.Dom.DomQuadInit quad, Meziantou.Framework.WebPlatform.Dom.GeometryNode from, Meziantou.Framework.WebPlatform.Dom.ConvertCoordinateOptions? options = null) => throw null;

@@ -256,6 +256,31 @@ public sealed class CssomViewTests : IDisposable
     }
 
     [Fact]
+    public void CaretRangeFromPoint_CollapsedRangeAtTheCaretPosition()
+    {
+#pragma warning disable WEBPLATEXP0033 // caretRangeFromPoint() is not specified
+        var document = Parse("<div id=d>abcd</div><video id=c width=50 height=50 style='display: block'></video><textarea id=t style='display: block'>abc</textarea>");
+        var text = document.GetElementById("d")!.FirstChild!;
+        var range = document.CaretRangeFromPoint(21, 5)!;
+        Assert.Same(text, range.StartContainer);
+        Assert.Equal(2u, range.StartOffset);
+        Assert.True(range.Collapsed);
+
+        // The start of the replaced elements and of the text controls
+        foreach (var (id, y) in new[] { ("c", 35d), ("t", 70d) })
+        {
+            range = document.CaretRangeFromPoint(30, y)!;
+            Assert.Same(document.GetElementById(id), range.StartContainer);
+            Assert.Equal(0u, range.StartOffset);
+            Assert.True(range.Collapsed);
+        }
+
+        Assert.Null(document.CaretRangeFromPoint(-1, 5));
+        Assert.Null(document.Implementation.CreateHtmlDocument("").CaretRangeFromPoint(0, 0));
+#pragma warning restore WEBPLATEXP0033
+    }
+
+    [Fact]
     public void ElementsFromPoint_RetargetsTheElementsOfShadowTrees()
     {
         var document = Parse("<div id=host></div>");

@@ -381,6 +381,7 @@ internal sealed partial class IdlModel
         AddShadowRootGetSelection(model);
         AddShadowRootElementFromPoint(model);
         AddWindowFind(model);
+        AddCaretRangeFromPoint(model);
         AddMathMLAnchorElementRel(model);
         AddMouseEventFromToElement(model);
         AddTrustedHtmlParserOptions(model);
@@ -1343,6 +1344,39 @@ internal sealed partial class IdlModel
             Source = "html",
             DeclaringDefinition = definition.Name,
             ExperimentalApi = "WindowFind",
+        });
+    }
+
+    /// <summary>
+    /// document.caretRangeFromPoint() (https://developer.mozilla.org/docs/Web/API/Document/caretRangeFromPoint), which the
+    /// browsers implement and that no specification defines (CSSOM View defines caretPositionFromPoint()):
+    /// <code>
+    /// partial interface Document {
+    ///   Range? caretRangeFromPoint(optional double x = 0, optional double y = 0);
+    /// };
+    /// </code>
+    /// </summary>
+    private static void AddCaretRangeFromPoint(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("Document", out var definition) || definition.Members.Exists(m => m.Name == "caretRangeFromPoint"))
+            return;
+
+        using var zeroValue = JsonDocument.Parse("""{"type":"number","value":"0"}""");
+        var zero = zeroValue.RootElement.Clone();
+        definition.Members.Add(new IdlMember
+        {
+            Kind = IdlMemberKind.Operation,
+            Name = "caretRangeFromPoint",
+            Type = new IdlType { Name = "Range", Nullable = true },
+            Arguments =
+            [
+                new IdlArgument { Name = "x", Type = new IdlType { Name = "double" }, Optional = true, Default = zero },
+                new IdlArgument { Name = "y", Type = new IdlType { Name = "double" }, Optional = true, Default = zero },
+            ],
+            Href = "https://developer.mozilla.org/docs/Web/API/Document/caretRangeFromPoint#syntax",
+            Source = "cssom-view",
+            DeclaringDefinition = definition.Name,
+            ExperimentalApi = "CaretRangeFromPoint",
         });
     }
 

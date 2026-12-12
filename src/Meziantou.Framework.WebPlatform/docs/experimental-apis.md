@@ -347,3 +347,13 @@ setting it when a value is given. Its API and behavior may change.
 `MathMLAnchorElement.Rel`, `MathMLAnchorElement.RelList` and `MathMLAnchorElement.ReferrerPolicy` reflect the `rel` and
 `referrerpolicy` attributes of the MathML `a` element, as the members of `HtmlAnchorElement`. The browsers implement them, and
 they are proposed for MathML Core ([w3c/mathml-core#325](https://github.com/w3c/mathml-core/pull/325)).
+
+<a id="WEBPLATEXP0033"></a>
+
+## WEBPLATEXP0033: document.caretRangeFromPoint()
+
+`Document.CaretRangeFromPoint()` implements
+[`document.caretRangeFromPoint()`](https://developer.mozilla.org/docs/Web/API/Document/caretRangeFromPoint), which the browsers
+implement but no specification defines: the caret position at a point of the viewport, as a collapsed range. The position at a
+point of a replaced element or of a text control is the start of the element. Use the standard
+`Document.CaretPositionFromPoint()`, which also returns the positions in the text controls and in the shadow trees.

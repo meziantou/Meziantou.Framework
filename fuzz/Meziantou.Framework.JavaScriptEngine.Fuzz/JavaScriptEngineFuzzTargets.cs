@@ -170,7 +170,8 @@ public static partial class JavaScriptEngineFuzzTargets
     {
         var code = FuzzText.Decode(data);
         var started = Stopwatch.GetTimestamp();
-        var expected = RunScript(realm => realm.Execute(code, "script.js"));
+        string? stackTrace = null;
+        var expected = RunScript(realm => realm.Execute(code, "script.js"), onCaught: exception => stackTrace = exception.JavaScriptStackTrace);
 
         // A built-in function does not count statements: a script whose built-in functions take long (the digits of a BigInt
         // of millions of bits) runs once, or the four runs would make a slow unit (fuzz regression)
@@ -179,7 +180,16 @@ public static partial class JavaScriptEngineFuzzTargets
 
         if (JsPreparedScript.TryParse(code, "script.js", lineOffset: 0, columnOffset: 0, out var script, out var error))
         {
-            CheckSameOutcome(expected, RunScript(realm => realm.Execute(script)), "The prepared script and the script run differently");
+            // The stack of an error is formatted when it is read: it is the same when it is read after the jobs, which reuse the
+            // frames of the script
+            string? lateStackTrace = null;
+            var prepared = RunScript(realm => realm.Execute(script), onCompleted: exception => lateStackTrace = exception.JavaScriptStackTrace);
+            CheckSameOutcome(expected, prepared, "The prepared script and the script run differently");
+            if (expected.Kind is ScriptOutcomeKind.Exception && prepared.Kind is ScriptOutcomeKind.Exception)
+            {
+                FuzzAssert.Equal(stackTrace, lateStackTrace, "The stack of the error depends on when it is read");
+            }
+
             CheckSameOutcome(expected, RunScript(realm => realm.Execute(script)), "The prepared script runs differently in a second engine");
         }
         else
@@ -199,12 +209,14 @@ public static partial class JavaScriptEngineFuzzTargets
 
     private static string FormatSyntaxError(JsSyntaxErrorException error) => string.IsNullOrEmpty(error.Message) ? "SyntaxError" : "SyntaxError: " + error.Message;
 
-    // Runs a script in a fresh engine, where the clock and Math.random are fixed so that two runs give the same result
-    private static ScriptOutcome RunScript(Func<JsRealm, JsValue> run, JsEngineOptions? options = null)
+    // Runs a script in a fresh engine, where the clock and Math.random are fixed so that two runs give the same result. The
+    // exception of the script is given to onCaught before the jobs run, and to onCompleted after them
+    private static ScriptOutcome RunScript(Func<JsRealm, JsValue> run, JsEngineOptions? options = null, Action<JsException>? onCaught = null, Action<JsException>? onCompleted = null)
     {
         using var engine = CreateEngine(loader: null, FixedTimeProvider.Instance, options: options);
         var realm = CreateDeterministicRealm(engine);
         ScriptOutcome outcome;
+        JsException? error = null;
         try
         {
             var value = run(realm);
@@ -212,6 +224,8 @@ public static partial class JavaScriptEngineFuzzTargets
         }
         catch (JsException exception)
         {
+            error = exception;
+            onCaught?.Invoke(exception);
             outcome = new ScriptOutcome(ScriptOutcomeKind.Exception, exception.Message, exception.Location);
         }
         catch (JsTerminationException exception)
@@ -220,6 +234,11 @@ public static partial class JavaScriptEngineFuzzTargets
         }
 
         Run(() => RunJobs(engine));
+        if (error is not null)
+        {
+            onCompleted?.Invoke(error);
+        }
+
         return outcome;
     }
 

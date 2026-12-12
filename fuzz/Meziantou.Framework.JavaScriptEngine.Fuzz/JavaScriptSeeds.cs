@@ -16,6 +16,7 @@ internal static class JavaScriptSeeds
         ("regexp-literal", "/(?<y>\\d{4})-(?<m>\\d{2})/u.exec('2026-10').groups.y.replace(/\\d/g, 'x')"),
         ("labels", "outer: for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) { if (j == 1) continue outer; if (i == 2) break outer; } }"),
         ("exceptions", "try { null.x } catch ({ message }) { message } finally { 1 }"),
+        ("exception-stack", "function create(n) { return n === 0 ? new RangeError('x') : create(n - 1); }\nconst later = () => create(3).stack;\nPromise.resolve().then(later).then(later);\nconst e = create(12); e.message = 'y'; throw e;"),
         ("switch", "switch (3) { case 1: break; case 3: let x = 1; default: x }"),
         ("proxy-reflect", "const p = new Proxy({}, { get: (t, k) => Reflect.ownKeys({ [k]: 1 }) }); p.a"),
         ("symbols", "const s = Symbol('d'); ({ [s]: 1, [Symbol.toPrimitive]() { return 1; } }) + 1"),

@@ -1,0 +1,3 @@
+	%TAG !e! ta?g:example.com,2000:app/
+---
+- !e!foo "bar"

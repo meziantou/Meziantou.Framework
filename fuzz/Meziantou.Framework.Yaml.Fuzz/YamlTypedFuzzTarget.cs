@@ -85,7 +85,15 @@ internal static class YamlTypedFuzzTarget
             return;
         }
 
-        var written = YamlSerializer.Serialize(reflection.Value, options);
+        var written = Write(reflection.Value, options)!;
+        if (written.StartsWith(TagErrorPrefix, StringComparison.Ordinal))
+        {
+            // Only a directive gives such a tag: the verbatim form of the input is a local tag or a URI
+            FuzzAssert.True(yaml.Contains("%TAG", StringComparison.Ordinal), $"A tag that does not come from a directive cannot be written: {written}");
+            AssertCannotWriteTag(() => YamlSerializer.SerializeToUtf8Bytes(reflection.Value, options), "SerializeToUtf8Bytes");
+            AssertCannotWriteTag(() => YamlSerializer.Serialize(generated.Value, context), "Serialize with the generated metadata");
+            return;
+        }
 
         // The UTF-8 bytes read the same values as the text, and the UTF-8 overloads write the bytes of the text
         if (utf8 is not null)
@@ -215,7 +223,35 @@ internal static class YamlTypedFuzzTarget
         return true;
     }
 
-    private static string? Write(TypedPayload? value, YamlSerializerOptions options) => value is null ? null : YamlSerializer.Serialize(value, options);
+    private const string TagErrorPrefix = "error: ";
+    private const string TagErrorMessage = "it is neither a local tag nor a URI";
+
+    /// <summary>Writes the value, or gets the error of a node whose tag needs a %TAG directive, which the serializer does not write.</summary>
+    private static string? Write(TypedPayload? value, YamlSerializerOptions options)
+    {
+        try
+        {
+            return value is null ? null : YamlSerializer.Serialize(value, options);
+        }
+        catch (YamlException ex) when (ex.Message.Contains(TagErrorMessage, StringComparison.Ordinal))
+        {
+            return TagErrorPrefix + ex.Message;
+        }
+    }
+
+    private static void AssertCannotWriteTag(Action write, string name)
+    {
+        try
+        {
+            write();
+        }
+        catch (YamlException ex) when (ex.Message.Contains(TagErrorMessage, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        throw new FuzzAssertionException($"{name} writes a tag that Serialize rejects");
+    }
 
     private static ReadResult Read(Func<TypedPayload?> read)
     {
@@ -360,6 +396,9 @@ internal static class YamlTypedFuzzTarget
             "ImmutableArray: null\nImmutableList: []\nFrozenDictionary: {a: 1, a: 2}\nFrozenIntDictionary: {1: a, 0x1: b}\nStack: []\nBag: ~\n",
             "FrozenDictionary: {<<: {a: 1, b: 2}, a: 3}\nImmutableArray: [1, nope]\n",
             "FrozenSet: [a, b, c, d, e, f, g, h, i, j, k, l, aa, bb, ccc]\nImmutableSet: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, -1]\nQueue: [3, 2, 1]\n",
+            "%TAG !e! tag.com,2000:app/\n---\nNode: {a: !e!foo [1]}\n",
+            "%TAG !e! tag.com,2000:app/\n---\nNodeMapping: {!e!foo k: v}\n",
+            "%TAG !e! tag:example.com,2000:app/\n---\nNode: !e!foo x\n",
             "Node: {a: [1, 2], b: !local c, &x d: *x}\nNodeMapping: {k: v}\n",
             "Node: |\n  text\nNodeMapping: [1]\n",
             "Node: !!binary aGVsbG8=\nNodeMapping: null\n",

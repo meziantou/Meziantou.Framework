@@ -403,6 +403,8 @@ public sealed class YamlReader : YamlReaderWriterBase
     /// <returns>The buffered YAML for the node.</returns>
     /// <remarks>
     /// This method consumes the buffered node from <paramref name="reader"/> and advances it past the node.
+    /// A tag that is neither a local tag nor a URI, such as <c>tag.com,2000:foo</c>, can only be written with a handle: the
+    /// buffered YAML then starts with the <c>%TAG</c> directives that declare the handles and with <c>---</c>.
     /// It is primarily used by polymorphic deserialization implementations.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="reader"/> or <paramref name="discriminatorPropertyName"/> is <see langword="null"/>.</exception>
@@ -421,7 +423,7 @@ public sealed class YamlReader : YamlReaderWriterBase
         var yamlWriter = CreateBufferWriter(builder, reader.Options);
 
         WriteBufferedNode(reader, yamlWriter, comparer, discriminatorPropertyName, isRootMapping: true, removeDiscriminator: false, removeRootTag: false, ref discriminatorValue);
-        return builder.ToString();
+        return GetBufferedText(builder, yamlWriter);
     }
 
     /// <summary>
@@ -440,6 +442,8 @@ public sealed class YamlReader : YamlReaderWriterBase
     /// type must not see it again: it is not a member of that type, and a type that is itself polymorphic would try to
     /// resolve it against its own derived types. Only the first matching entry of the root mapping is removed.
     /// This method consumes the buffered node from <paramref name="reader"/> and advances it past the node.
+    /// A tag that is neither a local tag nor a URI, such as <c>tag.com,2000:foo</c>, can only be written with a handle: the
+    /// buffered YAML then starts with the <c>%TAG</c> directives that declare the handles and with <c>---</c>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="reader"/> is <see langword="null"/>.</exception>
     public static string BufferCurrentNodeToStringAndRemoveDiscriminator(
@@ -465,7 +469,7 @@ public sealed class YamlReader : YamlReaderWriterBase
             removeDiscriminator: true,
             removeRootTag: removeTag,
             ref discriminatorValue);
-        return builder.ToString();
+        return GetBufferedText(builder, yamlWriter);
     }
 
     /// <summary>
@@ -633,6 +637,8 @@ public sealed class YamlReader : YamlReaderWriterBase
     /// <returns>The buffered YAML for the node.</returns>
     /// <remarks>
     /// This method consumes the buffered node from <paramref name="reader"/> and advances it past the node.
+    /// A tag that is neither a local tag nor a URI, such as <c>tag.com,2000:foo</c>, can only be written with a handle: the
+    /// buffered YAML then starts with the <c>%TAG</c> directives that declare the handles and with <c>---</c>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="reader"/> is <see langword="null"/>.</exception>
     public static string BufferCurrentNodeToString(YamlReader reader)
@@ -644,7 +650,7 @@ public sealed class YamlReader : YamlReaderWriterBase
 
         string? unused = null;
         WriteBufferedNode(reader, yamlWriter, StringComparer.Ordinal, discriminatorPropertyName: string.Empty, isRootMapping: false, removeDiscriminator: false, removeRootTag: false, ref unused);
-        return builder.ToString();
+        return GetBufferedText(builder, yamlWriter);
     }
 
     /// <summary>Advances to the next token.</summary>
@@ -707,6 +713,13 @@ public sealed class YamlReader : YamlReaderWriterBase
     /// </remarks>
     private static YamlWriter CreateBufferWriter(StringBuilder builder, YamlSerializerOptions options)
         => new(builder, options, forceBlockStyle: true);
+
+    /// <summary>Gets the text of a buffered node, after the %TAG directives of its tags that have no verbatim form.</summary>
+    private static string GetBufferedText(StringBuilder builder, YamlWriter writer)
+    {
+        var directives = writer.GetTagDirectivesText();
+        return directives is null ? builder.ToString() : directives + builder.ToString();
+    }
 
     private static void WriteBufferedNode(
         YamlReader reader,
@@ -781,16 +794,8 @@ public sealed class YamlReader : YamlReaderWriterBase
                         throw YamlThrowHelper.ThrowExpectedScalarKey(reader);
                     }
 
-                    if (reader.Anchor is not null)
-                    {
-                        writer.WriteAnchor(reader.Anchor);
-                    }
-
-                    if (reader.Tag is not null)
-                    {
-                        writer.WriteResolvedTag(reader.Tag);
-                    }
-
+                    var keyAnchor = reader.Anchor;
+                    var keyTag = reader.Tag;
                     var key = reader.ScalarValue ?? string.Empty;
                     var keyStyle = reader.ScalarStyle;
                     reader.Read();
@@ -808,6 +813,17 @@ public sealed class YamlReader : YamlReaderWriterBase
                             reader.Read();
                             continue;
                         }
+                    }
+
+                    // The properties of a removed key are not the ones of the next key
+                    if (keyAnchor is not null)
+                    {
+                        writer.WriteAnchor(keyAnchor);
+                    }
+
+                    if (keyTag is not null)
+                    {
+                        writer.WriteResolvedTag(keyTag);
                     }
 
                     writer.WritePropertyName(key, keyStyle);

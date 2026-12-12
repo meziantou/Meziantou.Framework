@@ -160,6 +160,8 @@ Assert.Equal("""
   starts the tag is written, even when `suppressDocumentTags` is `true`. Without one, such as for a node written alone,
   a new directive is written, with the handle `!t!`. A tag of one character, such as `a`, cannot be written: a
   directive needs a prefix and a suffix. Writing it throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException).
+- [YamlSerializer.Serialize](cref:Meziantou.Framework.Yaml.YamlSerializer.Serialize) does not write `%TAG` directives. Serializing a node with a tag that needs one, alone or as a member of
+  an object, throws a [YamlException](cref:Meziantou.Framework.Yaml.YamlException): write the node with [WriteTo](cref:Meziantou.Framework.Yaml.Nodes.YamlNode.WriteTo) or `ToString` instead.
 - [DeepClone](cref:Meziantou.Framework.Yaml.Nodes.YamlNode.DeepClone) copies a node and all its children; a stream and a document have their own.
 
 ## Keep the formatting

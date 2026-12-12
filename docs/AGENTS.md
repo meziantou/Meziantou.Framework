@@ -1,8 +1,16 @@
 # Documentation
 
 This folder holds the content of the documentation site of the libraries of this repository. It is written for the
-people who use the libraries: how to do things with them, not how they are implemented. The site is not generated or
-published yet; only the Markdown content lives here.
+people who use the libraries: how to do things with them, not how they are implemented.
+
+[Meziantou.DocumentationGenerator](https://github.com/meziantou/Meziantou.DocumentationGenerator) generates the site
+(`docgen.json`), and `.github/workflows/documentation.yml` deploys it to <https://framework.meziantou.net> on every push
+to `main`. The site is hosted on
+[Cloudflare Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/), in the `meziantou-framework`
+Worker that `eng/cloudflare/wrangler.jsonc` configures. Pull requests only build the site and run
+`wrangler deploy --dry-run`. The deployment requires the `CLOUDFLARE_API_TOKEN` repository secret, a Cloudflare API token
+created from the "Edit Cloudflare Workers" template, with access to the `meziantou.net` zone. To test the hosting
+configuration locally, build the site, then run `npm ci` and `npm run wrangler -- dev` in `eng/cloudflare`.
 
 These instructions complete the repository-level `AGENTS.md`.
 

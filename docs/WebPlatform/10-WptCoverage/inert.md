@@ -9,17 +9,11 @@ description: "The results of the web-platform-tests of inert, and why the tests 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 110 | 113 | 0 | 97% |
+| [Stable](#stable-tests) | 113 | 113 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **110** | **113** | **0** | **97%** |
-
-## Failure reasons
-
-The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
-
-- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
+| **All** | **113** | **113** | **0** | **100%** |
 
 ## Stable tests
 
@@ -49,7 +43,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`inert-resize-handle.html`](https://wpt.fyi/results/inert/inert-resize-handle.html) | Pass | 1 / 1 | CS |  |  |
 | [`inert-scrollbar-hittest.html`](https://wpt.fyi/results/inert/inert-scrollbar-hittest.html) | Pass | 1 / 1 | CS |  |  |
 | [`inert-svg-hittest.html`](https://wpt.fyi/results/inert/inert-svg-hittest.html) | Pass | 2 / 2 | CFS |  |  |
-| [`inert-with-fullscreen-element.html`](https://wpt.fyi/results/inert/inert-with-fullscreen-element.html) | Fail | 0 / 3 | CF | NOT IMPLEMENTED | the inertness of the nodes outside of the fullscreen element (the test observes it with `window.find()`): the HTML Standard only makes the nodes that a modal dialog blocks inert, so the text outside of the fullscreen element is found |
+| [`inert-with-fullscreen-element.html`](https://wpt.fyi/results/inert/inert-with-fullscreen-element.html) | Pass | 3 / 3 | CF |  |  |
 | [`inert-with-modal-dialog-001.html`](https://wpt.fyi/results/inert/inert-with-modal-dialog-001.html) | Pass | 4 / 4 | CFS |  |  |
 | [`inert-with-modal-dialog-002.html`](https://wpt.fyi/results/inert/inert-with-modal-dialog-002.html) | Pass | 3 / 3 | CFS |  |  |
 | [`inert-with-modal-dialog-003.html`](https://wpt.fyi/results/inert/inert-with-modal-dialog-003.html) | Pass | 3 / 3 | CF |  |  |

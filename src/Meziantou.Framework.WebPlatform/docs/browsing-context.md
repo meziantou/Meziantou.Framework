@@ -2760,7 +2760,7 @@ neither has `display: none`, the element is not in the contents of a replaced el
 it is not in a never-rendered SVG element, no ancestor skips its contents (`content-visibility: hidden`, the contents of a
 closed `details` element other than its summary), and (as in browsers) the element is not `visibility: hidden`. An
 element with `display: contents` delegates its rendering to its children. An element is focusable when it is rendered, it is not
-actually disabled, it is not inert (the `inert` attribute, a document blocked by a modal dialog, or a computed `interactivity`
+actually disabled, it is not inert (the `inert` attribute, a document blocked by a modal dialog or a fullscreen element, or a computed `interactivity`
 of `inert`, https://drafts.csswg.org/css-ui-4/#inertness: the user agent style sheet sets it on the `[inert]` elements,
 `!important`, and resets it to `auto` on the modal dialogs and the fullscreen elements), it does not delegate
 its focus, and it has a tabindex value or is focusable by default (`a` and SVG `a` with `href`, `button`, `input` that is
@@ -2936,10 +2936,10 @@ var context = new BrowsingContext(new BrowsingContextOptions
   dimensions of the screen): `resize` is then fired by the resize steps of the next rendering update, and
   `BrowsingContextOptions.ExitFullscreen` is called when the top-level document exits fullscreen (the viewport gets the
   size of the options back).
-- **Not done.** The `allowWithoutGesture` permission, the screen orientation lock that fullscreen releases, the
-  `toggle-fullscreen`, `request-fullscreen` and `exit-fullscreen` commands of the buttons (an Open UI proposal), and the
-  inertness of the rest of the document while an element is fullscreen (as in the browsers; HTML only makes the documents
-  that a modal dialog blocks inert).
+- **Inertness.** As in the browsers (the HTML Standard only defines it for the modal dialogs), the nodes outside of the
+  fullscreen element are inert, and the element escapes the inertness of its ancestors. A modal dialog has priority.
+- **Not done.** The `allowWithoutGesture` permission, the screen orientation lock that fullscreen releases, and the
+  `toggle-fullscreen`, `request-fullscreen` and `exit-fullscreen` commands of the buttons (an Open UI proposal).
 
 `WebPlatformFeatures.FullscreenEnabled` hides the API from the scripts.
 

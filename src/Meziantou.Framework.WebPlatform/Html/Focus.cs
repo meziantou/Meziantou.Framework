@@ -557,7 +557,8 @@ internal static class FocusModel
     /// <summary>
     /// Whether the node is inert (https://html.spec.whatwg.org/multipage/interaction.html#inert): it is in the subtree of an
     /// element with the inert attribute (in the flat tree), or its document is blocked by a modal dialog and it is not in the
-    /// subtree of the dialog (the dialog escapes the inertness of its ancestors). As in the browsers, the nodes of the
+    /// subtree of the dialog (the dialog escapes the inertness of its ancestors). As in the browsers (the HTML Standard does not
+    /// define it), the fullscreen element of a document without modal dialog blocks it in the same way. The nodes of the
     /// document of an inert navigable container are not inert: the hit testing and the sequential focus navigation do not
     /// enter the container, but the scripts of the document can focus its elements, and the sequential focus navigation
     /// moves within the document and leaves it. An element whose <c>interactivity</c> is <c>inert</c>
@@ -571,17 +572,17 @@ internal static class FocusModel
         if (node.IsConnected && (node as Element ?? HtmlElement.GetFlatTreeParent(node) as Element) is { } styled && styled.NodeDocument.GetStyleEngine().GetStyle(styled).GetComputedValue("interactivity") == "inert")
             return true;
 
-        var modalDialog = node.IsConnected ? node.NodeDocument.GetBlockingModalDialog() : null;
+        var blockingElement = node.IsConnected ? node.NodeDocument.GetBlockingModalDialog() ?? node.NodeDocument.FullscreenElementInternal : null;
         for (Node? current = node; current is not null; current = HtmlElement.GetFlatTreeParent(current))
         {
             if (current is HtmlElement htmlElement && (htmlElement.HasAttributeWithLocalName("inert") || IsInertSelectButton(htmlElement)))
                 return true;
 
-            if (modalDialog is not null && ReferenceEquals(current, modalDialog))
+            if (blockingElement is not null && ReferenceEquals(current, blockingElement))
                 return false;
         }
 
-        return modalDialog is not null;
+        return blockingElement is not null;
     }
 
     /// <summary>

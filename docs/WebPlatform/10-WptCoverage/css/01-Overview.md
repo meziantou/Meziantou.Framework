@@ -11,19 +11,19 @@ description: "The pass rate of the web-platform-tests of css, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 192,877 | 193,832 | 0 | 99.5% |
-| [Tentative](#tentative-tests) | 5,130 | 5,564 | 0 | 92% |
-| [Reftests](#reftests) | 26,445 | 26,932 | 1 | 98% |
+| [Stable](#stable-tests) | 192,884 | 193,832 | 0 | 99.5% |
+| [Tentative](#tentative-tests) | 5,133 | 5,564 | 0 | 92% |
+| [Reftests](#reftests) | 26,446 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,714** | **227,591** | **1** | **99%** |
+| **All** | **225,725** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 28 (14 passed by two browsers or more)
-- **TEST BUG**: 504 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 196 (18 passed by two browsers or more)
+- **TEST BUG**: 503 (126 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 191 (17 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -36,7 +36,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|--:|--:|--:|--:|
 | [`compositing`](compositing.md) | 163 | 167 | 0 | 98% |
 | [`css-align`](css-align.md) | 5,476 | 5,476 | 0 | 100% |
-| [`css-anchor-position`](css-anchor-position.md) | 13,639 | 13,649 | 0 | 99.9% |
+| [`css-anchor-position`](css-anchor-position.md) | 13,646 | 13,649 | 0 | 99.9% |
 | [`css-animations`](css-animations.md) | 1,217 | 1,219 | 0 | 99.8% |
 | [`css-backgrounds`](css-backgrounds.md) | 3,430 | 3,434 | 0 | 99.8% |
 | [`css-borders`](css-borders.md) | 4,494 | 4,494 | 0 | 100% |
@@ -115,13 +115,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediaqueries`](mediaqueries.md) | 1,694 | 1,699 | 0 | 99.7% |
 | [`motion`](motion.md) | 4,974 | 4,974 | 0 | 100% |
 | [`selectors`](selectors.md) | 6,151 | 6,151 | 0 | 100% |
-| **Total (81 directories)** | **192,877** | **193,832** | **0** | **99.5%** |
+| **Total (81 directories)** | **192,884** | **193,832** | **0** | **99.5%** |
 
 ## Tentative tests
 
 | Directory | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [`css-anchor-position`](css-anchor-position.md#tentative-tests) | 21 | 24 | 0 | 88% |
+| [`css-anchor-position`](css-anchor-position.md#tentative-tests) | 24 | 24 | 0 | 100% |
 | [`css-animations`](css-animations.md#tentative-tests) | 237 | 237 | 0 | 100% |
 | [`css-borders`](css-borders.md#tentative-tests) | 381 | 414 | 0 | 92% |
 | [`css-break`](css-break.md#tentative-tests) | 68 | 68 | 0 | 100% |
@@ -166,7 +166,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fill-stroke`](fill-stroke.md#tentative-tests) | 0 | 14 | 0 | 0% |
 | [`mediaqueries`](mediaqueries.md#tentative-tests) | 37 | 109 | 0 | 34% |
 | [`selectors`](selectors.md#tentative-tests) | 100 | 118 | 0 | 85% |
-| **Total (45 directories)** | **5,130** | **5,564** | **0** | **92%** |
+| **Total (45 directories)** | **5,133** | **5,564** | **0** | **92%** |
 
 ## Reftests
 
@@ -174,7 +174,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|--:|--:|--:|--:|
 | [`compositing`](compositing.md#reftests) | 58 | 60 | 0 | 97% |
 | [`css-align`](css-align.md#reftests) | 67 | 70 | 0 | 96% |
-| [`css-anchor-position`](css-anchor-position.md#reftests) | 241 | 247 | 0 | 98% |
+| [`css-anchor-position`](css-anchor-position.md#reftests) | 242 | 247 | 0 | 98% |
 | [`css-animations`](css-animations.md#reftests) | 37 | 37 | 0 | 100% |
 | [`css-backgrounds`](css-backgrounds.md#reftests) | 588 | 597 | 0 | 98% |
 | [`css-borders`](css-borders.md#reftests) | 375 | 383 | 0 | 98% |
@@ -248,7 +248,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`reference`](reference.md#reftests) | 3 | 3 | 0 | 100% |
 | [`selectors`](selectors.md#reftests) | 344 | 344 | 0 | 100% |
 | [`WOFF2`](WOFF2.md#reftests) | 293 | 298 | 0 | 98% |
-| **Total (76 directories)** | **26,445** | **26,932** | **1** | **98%** |
+| **Total (76 directories)** | **26,446** | **26,932** | **1** | **98%** |
 
 ## Crash tests
 

@@ -9,18 +9,17 @@ description: "The results of the web-platform-tests of css/css-anchor-position, 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 13,639 | 13,649 | 0 | 99.9% |
-| [Tentative](#tentative-tests) | 21 | 24 | 0 | 88% |
-| [Reftests](#reftests) | 241 | 247 | 0 | 98% |
+| [Stable](#stable-tests) | 13,646 | 13,649 | 0 | 99.9% |
+| [Tentative](#tentative-tests) | 24 | 24 | 0 | 100% |
+| [Reftests](#reftests) | 242 | 247 | 0 | 98% |
 | [Crash tests](#crash-tests) | 43 | 43 | 0 | 100% |
-| **All** | **13,944** | **13,963** | **0** | **99.8%** |
+| **All** | **13,955** | **13,963** | **0** | **99.9%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 9 (4 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 5 (1 passed by two browsers or more)
+- **TEST BUG**: 8 (4 passed by two browsers or more)
 
 ## Stable tests
 
@@ -115,8 +114,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`anchor-scroll-006.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-006.html) | Pass | 3 / 3 | CFS |  |  |
 | [`anchor-scroll-007.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-007.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-scroll-010.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-010.html) | Pass | 1 / 1 | CFS |  |  |
-| [`anchor-scroll-011.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-011.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the end of a scroll as an anchor recalculation point (w3c/csswg-drafts#14112): once scrolling stops, the positioned element is not laid out again with the current scroll offsets (only the default scroll shift is applied). The CSS Working Group resolved it ("Once the UA is confident that the scroll operation has stopped, MUST ensure the layout is consistent with a full relayout"), but the specification is not edited yet (the issue has the Needs Edits label) |
-| [`anchor-scroll-012.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-012.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the end of a scroll as an anchor recalculation point (w3c/csswg-drafts#14112): once scrolling stops, the positioned element is not laid out again with the current scroll offsets (only the default scroll shift is applied). The CSS Working Group resolved it ("Once the UA is confident that the scroll operation has stopped, MUST ensure the layout is consistent with a full relayout"), but the specification is not edited yet (the issue has the Needs Edits label) |
+| [`anchor-scroll-011.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-011.html) | Pass | 1 / 1 | C |  |  |
+| [`anchor-scroll-012.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-012.html) | Pass | 1 / 1 | C |  |  |
 | [`anchor-scroll-013.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-013.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-scroll-014.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-014.html) | Pass | 1 / 1 | CF |  |  |
 | [`anchor-scroll-cleanup.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-cleanup.html) | Pass | 3 / 3 | CFS |  |  |
@@ -225,10 +224,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`position-area-in-position-try.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-in-position-try.html) | Pass | 64 / 64 | CFS |  |  |
 | [`position-area-interpolation.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-interpolation.html) | Pass | 42 / 42 | CFS |  |  |
 | [`position-area-parsing.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-parsing.html) | Pass | 2,125 / 2,125 | CFS |  |  |
-| [`position-area-scrolling-005.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-005.html) | Fail | 5 / 7 | C | NOT IMPLEMENTED | the end of a scroll as an anchor recalculation point (w3c/csswg-drafts#14112): once scrolling stops, the positioned element is not laid out again with the current scroll offsets (only the default scroll shift is applied). The CSS Working Group resolved it ("Once the UA is confident that the scroll operation has stopped, MUST ensure the layout is consistent with a full relayout"), but the specification is not edited yet (the issue has the Needs Edits label) |
+| [`position-area-scrolling-005.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-005.html) | Pass | 7 / 7 | C |  |  |
 | [`position-area-scrolling-006.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-006.html) | Pass | 5 / 5 | CS |  |  |
 | [`position-area-scrolling-007.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-007.html) | Pass | 4 / 4 | CFS |  |  |
-| [`position-area-scrolling-008.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-008.html) | Fail | 1 / 4 | CS | NOT IMPLEMENTED | the end of a scroll as an anchor recalculation point (w3c/csswg-drafts#14112): once scrolling stops, the positioned element is not laid out again with the current scroll offsets (only the default scroll shift is applied). The CSS Working Group resolved it ("Once the UA is confident that the scroll operation has stopped, MUST ensure the layout is consistent with a full relayout"), but the specification is not edited yet (the issue has the Needs Edits label) |
+| [`position-area-scrolling-008.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-008.html) | Pass | 4 / 4 | CS |  |  |
 | [`position-area-value.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-value.html) | Pass | 7 / 7 | CFS |  |  |
 | [`position-area-with-insets.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-with-insets.html) | Pass | 5 / 5 | CFS |  |  |
 | [`position-area-wm-dir.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-wm-dir.html) | Pass | 44 / 44 | CFS |  |  |
@@ -301,7 +300,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`anchor-scope-display-contents.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scope-display-contents.tentative.html) | Pass | 12 / 12 | CFS |  |  |
 | [`position-area-scrolling-001.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-001.tentative.html) | Pass | 3 / 3 | CFS |  |  |
-| [`position-area-scrolling-002.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-002.tentative.html) | Fail | 3 / 6 | C | TEST BUG | "Reattach at 40,60" expects the boxes reattached in the same animation frame (`display: none`, a forced style update, then `display: block`) to keep the scroll offsets remembered before (the layout at 0,0, e1 at x=100), as its comment says ("there will be no anchor recalculation point" before the ResizeObserver events of an earlier draft); https://drafts.csswg.org/css-anchor-position-1/#anchor-recalculation-point now says that an anchor recalculation point occurs "whenever that element begins generating boxes (aka switches from display:none [...]) identical to when it starts running CSS animations", so the boxes are laid out with the remembered scroll offsets 40,60 (e1 at x=80); the subtest also expects `offsetLeft` right after `container.style.display = "flow-root"` (no recalculation point) not to include the default scroll shift that the previous subtest includes at the same scroll position (x=100 instead of 60), Chromium's snapshot of the scroll offsets taken once per frame; tentative, Firefox fails it with the result of the specification (e1 x = 80) |
+| [`position-area-scrolling-002.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-002.tentative.html) | Pass | 6 / 6 | C |  |  |
 | [`position-area-scrolling-003.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/position-area-scrolling-003.tentative.html) | Pass | 3 / 3 | C |  |  |
 
 ## Reftests
@@ -396,7 +395,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`anchor-scroll-nested.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-nested.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-scroll-overflow-hidden.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-overflow-hidden.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-scroll-position-try-012.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-012.html) | Pass | 1 / 1 | CF |  |  |
-| [`anchor-scroll-position-try-015.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-015.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the position fallback is not determined again at the end of a scroll: the anchored box laid out with its `flip-block` option after the first scroll (150px tall below the anchor) keeps its size after the second one, where the updated tentative test expects it to grow to the 200px below the anchor once the scrolling ends (the box is only laid out again when its shifted margin box overflows its inset-modified containing block) |
+| [`anchor-scroll-position-try-015.tentative.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-position-try-015.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`anchor-scroll-scrollable-anchor.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-scrollable-anchor.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-scroll-to-sticky-001.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-scroll-to-sticky-002.html`](https://wpt.fyi/results/css/css-anchor-position/anchor-scroll-to-sticky-002.html) | Pass | 1 / 1 | CFS |  |  |

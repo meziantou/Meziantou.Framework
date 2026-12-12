@@ -24,6 +24,24 @@ internal sealed class AnchorPositionState
     /// </summary>
     public bool HasProvisionalRememberedScrollOffsets;
 
+    /// <summary>
+    /// Whether the next layout takes the current scroll offsets of the anchor references in the horizontal axis (the end of a
+    /// scroll, see <see cref="LayoutEngine.RecalculateAnchorsAfterScroll"/>).
+    /// </summary>
+    public bool RefreshesHorizontalScrollOffsets;
+
+    /// <summary>Whether the next layout takes the current scroll offsets of the anchor references in the vertical axis.</summary>
+    public bool RefreshesVerticalScrollOffsets;
+
+    /// <summary>
+    /// Whether the box started or stopped compensating for the scroll in the horizontal axis since the last rendering update, which
+    /// takes the scroll offsets of the axis again.
+    /// </summary>
+    public bool HorizontalCompensationChanged;
+
+    /// <summary>Whether the box started or stopped compensating for the scroll in the vertical axis since the last rendering update.</summary>
+    public bool VerticalCompensationChanged;
+
     /// <summary>The last successful position option (https://drafts.csswg.org/css-anchor-position-1/#last-successful-position-option), or null.</summary>
     public string? LastSuccessfulOption;
 
@@ -93,6 +111,9 @@ internal sealed partial class LayoutEngine
 {
     private Dictionary<(Element Element, string? PseudoElement), AnchorPositionState>? _anchorPositionStates;
     private List<AnchorPositionState>? _anchorPositionedBoxes;
+
+    /// <summary>Whether a scroll ended since the last update of the anchor-positioned boxes (see <see cref="RecalculateAnchorsAfterScroll"/>).</summary>
+    private bool _scrollEndedSinceAnchorUpdate;
     private bool _checkingAnchorRelevance;
 
     /// <summary>Returns the state of an anchor-positioned element (or pseudo-element), created on first use.</summary>
@@ -445,6 +466,36 @@ internal sealed partial class LayoutEngine
     }
 
     /// <summary>
+    /// The end of the scrolls is an anchor recalculation point (https://github.com/w3c/csswg-drafts/issues/14112, resolved but not
+    /// in the specification yet): "Once the UA is confident that the scroll operation has stopped, MUST ensure the layout is
+    /// consistent with a full relayout". The boxes that remember other scroll offsets than the current ones of their default
+    /// anchor box are laid out again with the current ones, instead of being moved by their default scroll shift. As in Chromium,
+    /// the offsets of an axis without scroll compensation are kept.
+    /// </summary>
+    private void RecalculateAnchorsAfterScroll(List<AnchorPositionState> boxes)
+    {
+        if (!_scrollEndedSinceAnchorUpdate)
+            return;
+
+        foreach (var scrollState in EnumerateScrollStates())
+        {
+            if (scrollState.SmoothScroll is not null || scrollState.UserGestureStart is not null)
+                return;
+        }
+
+        _scrollEndedSinceAnchorUpdate = false;
+        foreach (var state in boxes)
+        {
+            if (state.RememberedScrollOffsets.Count > 0 && state.Fragment is { } fragment && fragment.AnchorScrollShift != PhysicalOffset.Zero)
+            {
+                state.RefreshesHorizontalScrollOffsets |= fragment.AnchorScrollShift.X != 0;
+                state.RefreshesVerticalScrollOffsets |= fragment.AnchorScrollShift.Y != 0;
+                SetNeedsLayout();
+            }
+        }
+    }
+
+    /// <summary>
     /// At the start of a rendering update (after the scroll steps, before the animation frame callbacks, as the browsers take the
     /// snapshot of the scroll offsets "each frame, before style recalc"): the position fallback of the anchor-positioned boxes is determined again when their
     /// default scroll shift makes them overflow their inset-modified containing block (https://drafts.csswg.org/css-anchor-position-1/#fallback-apply:
@@ -474,6 +525,19 @@ internal sealed partial class LayoutEngine
             }
         }
 
+        foreach (var state in boxes)
+        {
+            if (state.HorizontalCompensationChanged || state.VerticalCompensationChanged)
+            {
+                state.RefreshesHorizontalScrollOffsets |= state.HorizontalCompensationChanged;
+                state.RefreshesVerticalScrollOffsets |= state.VerticalCompensationChanged;
+                state.HorizontalCompensationChanged = false;
+                state.VerticalCompensationChanged = false;
+                SetNeedsLayout();
+            }
+        }
+
+        RecalculateAnchorsAfterScroll(boxes);
         if (NeedsLayout)
             return;
 

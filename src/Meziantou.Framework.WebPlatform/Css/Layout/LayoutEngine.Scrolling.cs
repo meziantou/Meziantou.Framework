@@ -425,6 +425,7 @@ internal sealed partial class LayoutEngine
             return;
 
         state.ChangedSinceScrollEnd = false;
+        _scrollEndedSinceAnchorUpdate = true;
         QueuePendingScrollEvent(state.Element ?? (EventTarget)_document, "scrollend");
     }
 

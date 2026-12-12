@@ -4246,8 +4246,8 @@ that are 0, the default alignment of `position-area`, the center of the default 
   whose styles declare `position-try-fallbacks` are laid out by every rendering update (`StyleEngine.MayHavePositionTryFallbacks`),
   as the browsers render from the start.
 - **Scroll compensation** (`LayoutEngine.AnchorPositioning.cs`, `AnchorPositionState` per element): the anchor references remember the
-  scroll offsets of their scroll containers at the anchor recalculation points (the box starts generating boxes, or the position
-  fallback is determined again). A box with a default anchor that it references (`position-area`, `anchor-center`, or an `anchor()` of
+  scroll offsets of their scroll containers at the anchor recalculation points (the box starts generating boxes, the position
+  fallback is determined again, or, in the axes the box compensates for, a scroll ends, https://github.com/w3c/csswg-drafts/issues/14112). A box with a default anchor that it references (`position-area`, `anchor-center`, or an `anchor()` of
   the axis in the scrolling context of the default anchor box: same nearest scroll container scrollable in the axis) is moved after
   the layout and after each scroll by its default scroll shift (`BoxFragment.AnchorScrollShift`, part of its offset like the sticky
   offset, so `offsetTop`/`getBoundingClientRect()`/the hit testing see it): the movement of the default anchor box since the layout

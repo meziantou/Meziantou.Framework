@@ -95,6 +95,9 @@ public sealed class YamlReaderBufferingTests
     [InlineData("!<tag:example.com,2024:x> value\n")]
     [InlineData("- !<tag:example.com,2024:a%21b%3E%20c> 1\n- !local%21tag x\n- !%E2%9C%93 y\n- ! 42\n- !<!verbatim-local> z\n- &a !!str b\n")]
     [InlineData("%TAG !e! tag:example.com,2024:app/\n---\n- !e!foo bar\n- !e!%5Bx%5D baz\n")]
+    [InlineData("%TAG !e! tag.com,2024:app/\n---\n- !e!foo bar\n- !e!%5Bx%5D {!e!k key: !e!v }\n- !<tag:example.com,2024:x> [!e!foo]\n")]
+    [InlineData("%TAG !a! ta?g:x/\n%TAG !b! %2Cx\n%TAG !c! %23\n%TAG !d! %F0%9F%98%80\n---\n!a!map\n!b!y &k key: !c!y v\n!d!y other: !d!%F0%9F%98%80 |\n  text\n")]
+    [InlineData("%TAG !e! x\n---\n!e!%21y%2C%25 'scalar'\n")]
     [InlineData("&a {}\n")]
     [InlineData("!tag []\n")]
     [InlineData("&a !tag {}\n")]
@@ -114,6 +117,17 @@ public sealed class YamlReaderBufferingTests
         }
     }
 
+    [Fact]
+    public void BufferCurrentNodeToString_DeclaresTheTagsThatAreNotUris()
+    {
+        var reader = YamlReader.Create("%TAG !e! tag.com,2024:app/\n---\n- !e!foo a\n- !e!bar b\n- c\n");
+        Assert.True(reader.Read());
+
+        var buffered = YamlReader.BufferCurrentNodeToString(reader);
+
+        Assert.Equal("%TAG !t! tag.com,2024:app/\n---\n- !t!foo a\n- !t!bar b\n- c", buffered.ReplaceLineEndings("\n").TrimEnd());
+    }
+
     // Sequences whose items are buffered one by one
     [Theory]
     [InlineData("- $type: dog\n  Name: Rex\n- $type: cat\n  Name: Mittens\n")]
@@ -124,6 +138,8 @@ public sealed class YamlReaderBufferingTests
     [InlineData("- $type: dog\n  Nothing: ~\n  Empty:\n  Text: 'single'\n  More: \"double\\n\"\n  Tagged: !!str 12\n  Number: 0x1F\n")]
     [InlineData("- !dog\n  Name: Rex\n  Multi: a\n    b\n\n    c\n- plain scalar\n- [1, [2, [3]]]\n- {}\n- []\n- !!str\n")]
     [InlineData("- !dog\n  $type: dog\n- &a !cat {$type: cat}\n")]
+    [InlineData("%TAG !e! tag.com,2024:app/\n---\n- !e!dog {$type: dog, Name: !e!name Rex}\n- !e!cat {$type: cat}\n")]
+    [InlineData("- {&a $type: dog, Name: Rex}\n- {!k $type: cat, Name: Tom}\n- {&b !k $type: cat}\n")]
     [InlineData("- $type: [not, a, scalar]\n")]
     [InlineData("- Nested:\n    $type: cat\n  $type: dog\n  $type: second\n")]
     public void BufferCurrentNodeAndRemoveDiscriminator_ReadsTheTokensOfTheNodeWrittenBackToText(string yaml)

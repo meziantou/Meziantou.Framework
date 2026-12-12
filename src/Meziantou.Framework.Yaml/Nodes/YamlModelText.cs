@@ -306,7 +306,7 @@ internal static class YamlModelText
         => !Emitter.HasVerbatimForm(tag) && FindTagDirective(declared, tag) is null && CreateTagDirective(tag, declared, added: null) is not null;
 
     // The emitter writes a tag with the handle of a directive whose prefix starts it, followed by a non-empty suffix
-    private static TagDirective? FindTagDirective(IEnumerable<TagDirective>? directives, string tag)
+    internal static TagDirective? FindTagDirective(IEnumerable<TagDirective>? directives, string tag)
     {
         if (directives is not null)
         {
@@ -321,14 +321,18 @@ internal static class YamlModelText
     }
 
     // A new directive whose prefix ends at the last ':', '/' or '#' before the end of the tag, so that the tags that
-    // share it share the directive. A tag of one character has no prefix and suffix: the emitter throws.
-    private static TagDirective? CreateTagDirective(string tag, TagDirectiveCollection? declared, List<TagDirective>? added)
+    // share it share the directive. A tag of one character has no prefix and suffix: there is no directive.
+    internal static TagDirective? CreateTagDirective(string tag, TagDirectiveCollection? declared, List<TagDirective>? added)
     {
         if (tag.Length < 2)
             return null;
 
         var separator = tag.AsSpan(0, tag.Length - 1).LastIndexOfAny(":/#");
-        var prefix = tag[..(separator >= 0 ? separator + 1 : 1)];
+        var prefixLength = separator >= 0 ? separator + 1 : char.IsSurrogatePair(tag, 0) ? 2 : 1;
+        if (prefixLength == tag.Length)
+            return null;
+
+        var prefix = tag[..prefixLength];
         for (var i = 0; ; i++)
         {
             var handle = i == 0 ? "!t!" : string.Create(CultureInfo.InvariantCulture, $"!t{i}!");

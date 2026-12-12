@@ -884,6 +884,10 @@ public class YamlNodeTest
         Assert.Equal("%TAG !t! y\n--- !t!-light v", new YamlValue("v") { Tag = "y-light" }.ToString().ReplaceLineEndings("\n"));
         Assert.Throws<YamlException>(() => new YamlValue("v") { Tag = "a" }.ToString());
 
+        // A prefix does not end between the two surrogates of a character
+        Assert.Equal("\U0001F600b", YamlStream.Load(new StringReader(new YamlValue("v") { Tag = "\U0001F600b" }.ToString()))[0].Contents!.Tag);
+        Assert.Throws<YamlException>(() => new YamlValue("v") { Tag = "\U0001F600" }.ToString());
+
         root["c"] = new YamlValue("z") { Tag = "other.org,2000:baz" };
         Assert.Equal("%TAG !e! tag.com,2000:app/\n%TAG !u! tag:example.com,2000:\n%TAG !t! other.org,2000:\n---\na: !e!foo x\nb: !u!bar y\nc: !t!baz z\n", WriteTo(stream, suppressDocumentTags: false));
 

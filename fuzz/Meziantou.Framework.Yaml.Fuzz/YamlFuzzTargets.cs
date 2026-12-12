@@ -213,6 +213,8 @@ public static class YamlFuzzTargets
         ("tags", "- !dog\n  $type: dog\n- &a !cat {$type: cat}\n- !!str\n- [1, [2, [3]]]\n"),
         ("discriminator-not-a-scalar", "- Name: Rex\n  $type: [not, a, scalar]\n"),
         ("nested-and-duplicate-discriminators", "Nested:\n  $type: cat\n$TYPE: dog\n$type: second\n? {$type: key}\n: value\n"),
+        ("tags-that-are-not-uris", "%TAG !e! tag.com,2000:app/\n%TAG !f! x\n---\n- !e!dog {$type: dog, !e!k Name: !f!name Rex}\n- !e!foo bar\n- !f!seq [!f!%21%2C a]\n"),
+        ("discriminator-key-with-properties", "- {&a $type: dog, Name: Rex}\n- {!k $type: cat, Name: Tom}\n- {&b !k $type: cat}\n"),
         ("merge-keys", "- &d {Age: 5}\n- {$type: cat, <<: *d, Lives: 9}\n- $type: dog\n  <<: &e {Friends: [{$type: cat}]}\n"),
         ("merge-alias-before-redefinition", "- $type: dog\n  Friends:\n    - &d {$type: cat, Age: 1}\n    - {$type: dog, <<: *d}\n    - &d {$type: cat, Age: 2}\n    - {$type: dog, <<: *d}\n- {$type: dog, <<: *d}\n"),
     ];

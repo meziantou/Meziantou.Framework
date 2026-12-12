@@ -1,7 +1,9 @@
 using System.Buffers;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Meziantou.Framework.Yaml.Nodes;
 using Meziantou.Framework.Yaml.Serialization.References;
+using Meziantou.Framework.Yaml.Tokens;
 
 namespace Meziantou.Framework.Yaml.Serialization;
 
@@ -45,6 +47,9 @@ public sealed class YamlWriter : YamlReaderWriterBase
     private ScalarStyle _stringStyle;
     private bool _suppressNextNewLine;
     private readonly bool _forceBlockStyle;
+
+    // The directives of the tags of a buffered node that have no verbatim form: see GetTagDirectivesText
+    private List<TagDirective>? _tagDirectives;
 
     // The options that the writer reads for every node, read once
     private bool _writeIndented;
@@ -277,10 +282,61 @@ public sealed class YamlWriter : YamlReaderWriterBase
     /// which is not valid YAML syntax on its own. The tag is written back in a form that reads as the same resolved
     /// tag: the <c>!!</c> shorthand for a core tag, the <c>!</c> shorthand for a local tag, and the verbatim
     /// <c>!&lt;...&gt;</c> form for any other tag. Characters a tag cannot contain are written as URI escapes.
+    /// A tag that is neither a local tag nor a URI has no verbatim form and needs a directive before the document. The copy
+    /// of a buffered node declares it with <see cref="GetTagDirectivesText"/>. Any other writer throws: the start of the
+    /// document is already written.
     /// </remarks>
+    /// <exception cref="YamlException">The tag is neither a local tag nor a URI, and this writer does not copy a buffered node.</exception>
     internal void WriteResolvedTag(string tag)
     {
-        _pendingTag = FormatResolvedTag(tag);
+        if (Emitter.HasVerbatimForm(tag))
+        {
+            _pendingTag = FormatResolvedTag(tag);
+            return;
+        }
+
+        if (!_forceBlockStyle)
+            throw new YamlException($"The tag '{tag}' cannot be written: it is neither a local tag nor a URI, so it needs a %TAG directive, which the serializer does not write. YamlNode.WriteTo writes the directive.");
+
+        _pendingTag = FormatTagWithDirective(tag);
+    }
+
+    private string FormatTagWithDirective(string tag)
+    {
+        var directive = YamlModelText.FindTagDirective(_tagDirectives, tag);
+        if (directive is null)
+        {
+            directive = YamlModelText.CreateTagDirective(tag, declared: null, _tagDirectives)
+                ?? throw new YamlException($"The tag '{tag}' cannot be written: it is neither a local tag nor a URI, and it is too short for a %TAG directive.");
+            (_tagDirectives ??= []).Add(directive);
+        }
+
+        var builder = new StringBuilder(directive.Handle, tag.Length + 8);
+        AppendTagUri(builder, tag.AsSpan(directive.Prefix.Length), allowFlowIndicators: false);
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// Gets the %TAG directives and the document start marker to write before the copy of a buffered node, or
+    /// <see langword="null"/> when none of its tags needs a directive.
+    /// </summary>
+    internal string? GetTagDirectivesText()
+    {
+        if (_tagDirectives is null)
+            return null;
+
+        var builder = new StringBuilder();
+        foreach (var directive in _tagDirectives)
+        {
+            builder.Append("%TAG ").Append(directive.Handle).Append(' ');
+
+            // The first character of a prefix cannot be a flow indicator
+            AppendTagUri(builder, directive.Prefix, allowFlowIndicators: directive.Prefix is not [',' or '[' or ']', ..]);
+            builder.Append('\n');
+        }
+
+        builder.Append("---\n");
+        return builder.ToString();
     }
 
     private static string FormatResolvedTag(string tag)

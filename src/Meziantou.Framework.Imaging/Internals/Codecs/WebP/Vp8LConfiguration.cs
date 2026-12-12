@@ -16,5 +16,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// Whether at least half the pixels repeat their left or top neighbor: the parses of other images only search the left and
 /// top neighbors (<see cref="Vp8LEncoderTools"/>).
 /// </param>
+/// <param name="SubtractGreen">
+/// Whether green is subtracted from red and blue before the predictor, or <see langword="null"/> to estimate it from the
+/// residuals (<see cref="Vp8LEncoder.IsSubtractGreenCheaper"/>).
+/// </param>
 [StructLayout(LayoutKind.Auto)]
-internal readonly record struct Vp8LConfiguration(Vp8LTransformMode Mode, int TransformBits, bool EntropyPredictors, bool Flat = true);
+internal readonly record struct Vp8LConfiguration(Vp8LTransformMode Mode, int TransformBits, bool EntropyPredictors, bool Flat = true, bool? SubtractGreen = null);

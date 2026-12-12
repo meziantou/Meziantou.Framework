@@ -198,6 +198,10 @@ public static partial class ImagingFuzzTargets
         yield return new FuzzSeed("sharp-yuv-stripes", (byte[])[0xE3, 5, 0, 20, 15, 0, 255, 0, 0, 255, 0, 0, 255, 255, 0, 255, 0, 255, 255, 255, 0, 255]);
         yield return new FuzzSeed("lossy-dithered-sharp", (byte[])[0x77, 3, 4, 17, 11, 0, 0x00, 0x10, 0x00, 0x80, 0xFF, 0xFF, 0x7F, 0x7F, 0x12, 0x34, 0x56, 0x78]);
         yield return new FuzzSeed("animation", (byte[])[0x00, 4, 0, 6, 5, 2, 10, 20, 30, 255, 40, 50, 60, 0, 70, 80, 90, 128]);
+
+        // Lossless images of several tiles, at the efforts that make prefix code groups and parse with their costs
+        yield return new FuzzSeed("lossless-groups", (byte[])[0x00, 5, 0, 23, 23, 0, 10, 20, 30, 255, 10, 20, 30, 255, 200, 7, 91, 255, 33, 180, 5, 255, 10, 20, 30, 255]);
+        yield return new FuzzSeed("lossless-smallest", (byte[])[0x00, 9, 0, 23, 22, 0, 1, 2, 3, 255, 90, 14, 203, 128, 7, 77, 177, 0, 1, 2, 3, 255, 4, 4, 4, 255, 250, 3, 99, 255]);
         yield return new FuzzSeed("eight-bit-dithering", (byte[])[0x04, 5, 0, 12, 9, 0, 1, 2, 3, 4, 250, 128, 64, 32]);
     }
 

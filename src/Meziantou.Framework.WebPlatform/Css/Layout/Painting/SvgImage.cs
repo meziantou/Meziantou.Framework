@@ -28,8 +28,13 @@ internal sealed class SvgImage
     private readonly string _hostColorScheme;
     private string? _rootPreserveAspectRatio;
 
-    private SvgImage(Document document, RenderingBackend? backend, MediaEnvironment environment, int depth)
+    private readonly (TimeProvider Clock, long Start)? _animationClock;
+    private double? _animationTime;
+    private bool _needsFrames;
+
+    private SvgImage(Document document, RenderingBackend? backend, MediaEnvironment environment, int depth, (TimeProvider Clock, long Start)? animationClock)
     {
+        _animationClock = animationClock;
         Document = document;
         _hostColorScheme = environment.PrefersColorScheme;
         Backend = backend;
@@ -122,7 +127,7 @@ internal sealed class SvgImage
             return null;
         }
 
-        var result = new SvgImage(document, host.RenderingBackend, environment, depth)
+        var result = new SvgImage(document, host.RenderingBackend, environment, depth, image.AnimationClock)
         {
             NaturalSize = ImageHeaders.GetSvgNaturalSize(root.GetAttributeValue("width"), root.GetAttributeValue("height"), root.GetAttributeValue("viewBox")),
         };
@@ -155,6 +160,33 @@ internal sealed class SvgImage
 
         return result;
     }
+
+    /// <summary>
+    /// Samples the SVG animations (SMIL) of the image at a position of its timeline, which begins when the image is available, as
+    /// the one of the animated raster images (https://svgwg.org/svg2-draft/conform.html#secure-animated-mode). Returns the delay in
+    /// milliseconds until its next frame, or null when its animations are over or it has none.
+    /// </summary>
+    /// <param name="playback">The position of the animation of the element that displays the image, or null for the timeline shared by the elements.</param>
+    public double? Animate(ImageAnimationPlayback? playback)
+    {
+        if (_animationClock is not var (clock, start) || Document.SmilOrNull is not { } animations)
+            return null;
+
+        var position = playback?.Position ?? clock.GetElapsedTime(start).TotalMilliseconds;
+
+        // The values do not change after the end of the animations
+        if (_animationTime is not { } time || position < time || (position > time && _needsFrames))
+        {
+            _animationTime = position;
+            _needsFrames = animations.SeekImage(position);
+            _displayLists.Clear();
+        }
+
+        return _needsFrames && playback is not { IsPlaying: false } ? FrameDuration : null;
+    }
+
+    /// <summary>The duration of a frame of the animations, in milliseconds.</summary>
+    private const double FrameDuration = 1000d / 60;
 
     private bool _synthesizesViewBox;
 

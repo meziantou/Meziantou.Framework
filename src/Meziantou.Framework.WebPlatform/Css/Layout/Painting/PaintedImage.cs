@@ -154,6 +154,8 @@ internal abstract class PaintedImage
             if (SvgImage.Get(image, document) is not { } svgImage)
                 return null;
 
+            painter?.AnimateSvgImage(svgImage, image, style);
+
             // The natural size of the document is divided by the density of the Content-DPR header of the response
             var svgPaintedImage = SvgPaintedImage.Create(svgImage, style, CssLinkParameters.Resolve(style, url, linkParameters, document));
             return image.ContentDpr == 1 ? svgPaintedImage : new ScaledImage(svgPaintedImage, 1 / image.ContentDpr);

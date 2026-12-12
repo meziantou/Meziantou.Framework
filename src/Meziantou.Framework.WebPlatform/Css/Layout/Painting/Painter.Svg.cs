@@ -817,6 +817,7 @@ internal sealed partial class Painter
         {
             if (SvgImage.Get(image, _document) is { } svgImage)
             {
+                AnimateSvgImage(svgImage, image, style);
                 var (destination, rootPreserveAspectRatio) = GetSvgImageDestination(element.GetAnimatedAttributeValue("preserveAspectRatio"), svgImage, viewport);
                 var linkParameters = CssLinkParameters.Resolve(style, image.Url, urlModifiers: null, _document);
                 new PaintedImage.SvgPaintedImage(svgImage, 1, CssValueComputer.GetUsedColorScheme(style), rootPreserveAspectRatio, linkParameters).Draw(_builder, destination, source);

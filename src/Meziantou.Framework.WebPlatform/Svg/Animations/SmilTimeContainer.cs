@@ -359,6 +359,23 @@ internal sealed class SmilAnimations(Document document)
         return false;
     }
 
+    /// <summary>
+    /// Seeks the timelines of the document of an SVG image, which has no clock, and applies the animated values; returns whether
+    /// the values change after this time.
+    /// </summary>
+    /// <param name="milliseconds">The time of the timelines, in milliseconds.</param>
+    public bool SeekImage(double milliseconds)
+    {
+        PrepareSeek();
+        var time = SmilTime.FromMilliseconds(milliseconds);
+        foreach (var container in _containers.ToArray())
+        {
+            container.SetElapsed(time);
+        }
+
+        return OnFrame();
+    }
+
     /// <summary>Updates the timelines and applies the animated values.</summary>
     public void Update()
     {

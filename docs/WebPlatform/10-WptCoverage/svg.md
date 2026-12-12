@@ -11,9 +11,9 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 15,779 | 15,804 | 0 | 99.8% |
 | [Tentative](#tentative-tests) | 114 | 119 | 0 | 96% |
-| [Reftests](#reftests) | 684 | 725 | 0 | 94% |
+| [Reftests](#reftests) | 685 | 725 | 0 | 94% |
 | [Crash tests](#crash-tests) | 57 | 57 | 0 | 100% |
-| **All** | **16,634** | **16,705** | **0** | **99.5%** |
+| **All** | **16,635** | **16,705** | **0** | **99.5%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 4 (0 passed by two browsers or more)
 - **TEST BUG**: 22 (2 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 21 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 20 (0 passed by two browsers or more)
 - **TEST RUNNER**: 5 (4 passed by two browsers or more)
 
 ## Stable tests
@@ -946,7 +946,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`embedded/image-preserveaspectratio-ignores-svg-root-viewbox.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-ignores-svg-root-viewbox.html) | Pass | 1 / 1 | S |  |  |
 | [`embedded/image-preserveaspectratio-meet-svg-viewbox-only.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-meet-svg-viewbox-only.html) | Pass | 1 / 1 | FS |  |  |
 | [`embedded/image-preserveaspectratio-meet-svg-with-size.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-meet-svg-with-size.html) | Pass | 1 / 1 | FS |  |  |
-| [`embedded/image-preserveaspectratio-none-animated-viewbox.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-none-animated-viewbox.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the animations of the SVG images: an SVG image is sampled at the begin of its timeline, so the `<set>` of the root's `viewBox` at 0.2s is never applied and the red left half stays visible |
+| [`embedded/image-preserveaspectratio-none-animated-viewbox.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-none-animated-viewbox.html) | Pass | 1 / 1 | CFS |  |  |
 | [`embedded/image-preserveaspectratio-none-shared-document.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-none-shared-document.html) | Pass | 1 / 1 | CFS |  |  |
 | [`embedded/image-preserveaspectratio-none-svg-viewbox-only.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-none-svg-viewbox-only.html) | Pass | 1 / 1 | CFS |  |  |
 | [`embedded/image-preserveaspectratio-overrides-svg-root.html`](https://wpt.fyi/results/svg/embedded/image-preserveaspectratio-overrides-svg-root.html) | Pass | 1 / 1 | FS |  |  |

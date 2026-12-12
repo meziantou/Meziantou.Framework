@@ -52,9 +52,9 @@ The features of `REQUIRES`:
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,571 | 2,295,595 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,538 | 40,252 | 173 | 83% |
-| [Reftests](#reftests) | 29,590 | 30,291 | 70 | 98% |
+| [Reftests](#reftests) | 29,591 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,889** | **2,368,337** | **323** | **99%** |
+| **All** | **2,345,890** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,171 (239 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,436 (268 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,435 (267 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -480,13 +480,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`selection`](selection.md#reftests) | 25 | 25 | 0 | 100% |
 | [`service-workers`](service-workers.md#reftests) | 1 | 1 | 0 | 100% |
 | [`shadow-dom`](shadow-dom.md#reftests) | 28 | 28 | 0 | 100% |
-| [`svg`](svg.md#reftests) | 684 | 725 | 0 | 94% |
+| [`svg`](svg.md#reftests) | 685 | 725 | 0 | 94% |
 | [`trusted-types`](trusted-types.md#reftests) | 1 | 1 | 0 | 100% |
 | [`web-animations`](web-animations.md#reftests) | 18 | 18 | 0 | 100% |
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 194 | 254 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (45 directories)** | **29,590** | **30,291** | **70** | **98%** |
+| **Total (45 directories)** | **29,591** | **30,291** | **70** | **98%** |
 
 ## Crash tests
 

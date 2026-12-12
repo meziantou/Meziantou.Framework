@@ -151,6 +151,10 @@ The properties of `CssStyleProperties` that the browsers implement but no specif
   because the web-platform-tests still use it. Use `FitTolerance`.
 - `WebkitBoxDirection`: `-webkit-box-direction`, a property of the legacy `-webkit-box` layout that the
   [Compatibility Standard](https://compat.spec.whatwg.org/) does not define.
+- `WebkitBoxDecorationBreak` and `WebkitTextEmphasisColor`: `-webkit-box-decoration-break` and `-webkit-text-emphasis-color`,
+  legacy name aliases of `box-decoration-break` and `text-emphasis-color` that the Compatibility Standard does not define.
+- `WebkitTapHighlightColor`: `-webkit-tap-highlight-color`, the color of the highlight of a tapped link. The library has no tap
+  highlight: the property only has a computed value.
 
 <a id="WEBPLATEXP0014"></a>
 

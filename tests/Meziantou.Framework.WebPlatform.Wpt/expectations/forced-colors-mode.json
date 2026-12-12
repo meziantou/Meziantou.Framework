@@ -129,11 +129,7 @@
     "reftest": "PASS"
   },
   "forced-colors-mode/forced-colors-mode-40.html": {
-    "total": 17,
-    "failures": {
-      "Forced colors aren't applied at computed value time for -webkit-tap-highlight-color": "FAIL",
-      "Forced colors aren't applied at computed value time for -webkit-text-emphasis-color": "FAIL"
-    }
+    "total": 17
   },
   "forced-colors-mode/forced-colors-mode-41.html": {
     "total": 9

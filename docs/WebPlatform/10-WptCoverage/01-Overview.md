@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,515 | 2,295,594 | 78 | 99% |
+| [Stable](#stable-tests) | 2,280,518 | 2,295,595 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,513 | 40,252 | 173 | 83% |
-| [Reftests](#reftests) | 29,572 | 30,291 | 70 | 98% |
+| [Reftests](#reftests) | 29,573 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,790** | **2,368,336** | **323** | **99%** |
+| **All** | **2,345,794** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,170 (238 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,495 (313 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,493 (311 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -111,7 +111,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`cors`](cors.md) | 459 | 459 | 0 | 100% |
 | [`cpu-performance`](cpu-performance.md) | 1 | 1 | 0 | 100% |
 | [`credential-management`](credential-management.md) | 121 | 161 | 0 | 75% |
-| [`css`](css/01-Overview.md) | 192,853 | 193,831 | 0 | 99% |
+| [`css`](css/01-Overview.md) | 192,854 | 193,832 | 0 | 99% |
 | [`custom-elements`](custom-elements.md) | 4,951 | 4,957 | 0 | 99.8% |
 | [`delegated-ink`](delegated-ink.md) | 1 | 1 | 0 | 100% |
 | [`density-size-correction`](density-size-correction.md) | 6 | 6 | 0 | 100% |
@@ -144,7 +144,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`FileAPI`](FileAPI.md) | 1,630 | 1,633 | 0 | 99.8% |
 | [`focus`](focus.md) | 47 | 55 | 0 | 85% |
 | [`font-access`](font-access.md) | 6 | 14 | 0 | 43% |
-| [`forced-colors-mode`](forced-colors-mode.md) | 38 | 41 | 0 | 93% |
+| [`forced-colors-mode`](forced-colors-mode.md) | 40 | 41 | 0 | 98% |
 | [`fs`](fs.md) | 675 | 711 | 0 | 95% |
 | [`fullscreen`](fullscreen.md) | 237 | 242 | 0 | 98% |
 | [`gamepad`](gamepad.md) | 88 | 92 | 0 | 96% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,515** | **2,295,594** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,518** | **2,295,595** | **78** | **99%** |
 
 ## Tentative tests
 
@@ -449,7 +449,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-dpr`](content-dpr.md#reftests) | 5 | 5 | 0 | 100% |
 | [`content-security-policy`](content-security-policy.md#reftests) | 8 | 8 | 0 | 100% |
 | [`contenteditable`](contenteditable.md#reftests) | 1 | 1 | 0 | 100% |
-| [`css`](css/01-Overview.md#reftests) | 26,430 | 26,932 | 1 | 98% |
+| [`css`](css/01-Overview.md#reftests) | 26,431 | 26,932 | 1 | 98% |
 | [`custom-elements`](custom-elements.md#reftests) | 2 | 4 | 0 | 50% |
 | [`density-size-correction`](density-size-correction.md#reftests) | 18 | 20 | 0 | 90% |
 | [`dom`](dom.md#reftests) | 5 | 5 | 0 | 100% |
@@ -486,7 +486,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 194 | 254 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (45 directories)** | **29,572** | **30,291** | **70** | **98%** |
+| **Total (45 directories)** | **29,573** | **30,291** | **70** | **98%** |
 
 ## Crash tests
 

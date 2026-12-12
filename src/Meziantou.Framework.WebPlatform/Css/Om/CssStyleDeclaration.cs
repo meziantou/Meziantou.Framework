@@ -1724,6 +1724,48 @@ public sealed partial class CssStyleProperties : CssStyleDeclaration
         get => GetPropertyValue("flow-tolerance");
         set => SetProperty("flow-tolerance", value ?? "");
     }
+
+    /// <summary>Gets or sets the <c>-webkit-box-decoration-break</c> property of the declaration block.</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-webkit_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("WebkitBoxDecorationBreak", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("webkitBoxDecorationBreak", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-webkit_cased_attribute")]
+    [IdlMember("-webkit-box-decoration-break", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    [Experimental(ExperimentalApis.NonStandardCssProperties, UrlFormat = ExperimentalApis.UrlFormat)]
+    public string WebkitBoxDecorationBreak
+    {
+        get => GetPropertyValue("-webkit-box-decoration-break");
+        set => SetProperty("-webkit-box-decoration-break", value ?? "");
+    }
+
+    /// <summary>Gets or sets the <c>-webkit-tap-highlight-color</c> property of the declaration block.</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-webkit_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("WebkitTapHighlightColor", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("webkitTapHighlightColor", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-webkit_cased_attribute")]
+    [IdlMember("-webkit-tap-highlight-color", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    [Experimental(ExperimentalApis.NonStandardCssProperties, UrlFormat = ExperimentalApis.UrlFormat)]
+    public string WebkitTapHighlightColor
+    {
+        get => GetPropertyValue("-webkit-tap-highlight-color");
+        set => SetProperty("-webkit-tap-highlight-color", value ?? "");
+    }
+
+    /// <summary>Gets or sets the <c>-webkit-text-emphasis-color</c> property of the declaration block.</summary>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-webkit_cased_attribute"/>
+    /// <seealso href="https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute"/>
+    [IdlMember("WebkitTextEmphasisColor", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-camel_cased_attribute")]
+    [IdlMember("webkitTextEmphasisColor", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-webkit_cased_attribute")]
+    [IdlMember("-webkit-text-emphasis-color", "https://drafts.csswg.org/cssom/#dom-cssstyleproperties-dashed_attribute")]
+    [Experimental(ExperimentalApis.NonStandardCssProperties, UrlFormat = ExperimentalApis.UrlFormat)]
+    public string WebkitTextEmphasisColor
+    {
+        get => GetPropertyValue("-webkit-text-emphasis-color");
+        set => SetProperty("-webkit-text-emphasis-color", value ?? "");
+    }
 }
 
 /// <summary>https://drafts.csswg.org/css-fonts-5/#cssfontfacedescriptors</summary>

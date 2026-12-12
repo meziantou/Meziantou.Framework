@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of forced-colors-mode, and w
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 38 | 41 | 0 | 93% |
+| [Stable](#stable-tests) | 40 | 41 | 0 | 98% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 48 | 49 | 0 | 98% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **86** | **90** | **0** | **96%** |
+| **All** | **88** | **90** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -34,7 +34,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forced-colors-mode-20.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-20.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-21.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-21.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-27.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-27.html) | Pass | 1 / 1 | none |  |  |
-| [`forced-colors-mode-40.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-40.html) | Fail | 15 / 17 | CS | NOT IMPLEMENTED | the non-standard `-webkit-tap-highlight-color` property and the `-webkit-text-emphasis-color` alias of `text-emphasis-color` (`computedStyleMap().get()` throws for an unknown property); the computed values of the 15 other properties are not forced, as expected |
+| [`forced-colors-mode-40.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-40.html) | Pass | 17 / 17 | CS |  |  |
 | [`forced-colors-mode-41.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-41.html) | Pass | 9 / 9 | none |  |  |
 | [`forced-colors-mode-50.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-50.html) | Pass | 1 / 1 | none |  |  |
 | [`forced-colors-mode-51.html`](https://wpt.fyi/results/forced-colors-mode/forced-colors-mode-51.html) | Pass | 1 / 1 | none |  |  |

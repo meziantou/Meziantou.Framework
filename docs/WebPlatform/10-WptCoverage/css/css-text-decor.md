@@ -11,9 +11,9 @@ description: "The results of the web-platform-tests of css/css-text-decor, and w
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 1,376 | 1,376 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 330 | 339 | 0 | 97% |
+| [Reftests](#reftests) | 331 | 339 | 0 | 98% |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **1,715** | **1,724** | **0** | **99%** |
+| **All** | **1,716** | **1,724** | **0** | **99.5%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 3 (2 passed by two browsers or more)
 - **TEST BUG**: 3 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 3 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -139,7 +139,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text-decoration-inset-one-value.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-one-value.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-decoration-inset-orthogonal-block-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-orthogonal-block-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-decoration-inset-overline.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-overline.html) | Pass | 1 / 1 | CFS |  |  |
-| [`text-decoration-inset-percentage-clone.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-clone.html) | Fail | 0 / 1 | CS | NOT IMPLEMENTED | the `-webkit-box-decoration-break` alias, which the test uses for WebKit (it is in no specification): the declaration is dropped and the box keeps `slice`, so the 20% inset refers to the decorated text of both lines (200px) and only applies at the start of the first line and at the end of the last one |
+| [`text-decoration-inset-percentage-clone.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-clone.html) | Pass | 1 / 1 | CS |  |  |
 | [`text-decoration-inset-percentage-equivalence.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-equivalence.html) | Pass | 1 / 1 | CS |  |  |
 | [`text-decoration-inset-percentage-negative-grow.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-grow.html) | Pass | 1 / 1 | CS |  |  |
 | [`text-decoration-inset-percentage-negative-incremental.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-inset-percentage-negative-incremental.html) | Pass | 1 / 1 | CS |  |  |

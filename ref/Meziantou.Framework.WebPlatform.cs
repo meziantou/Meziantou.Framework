@@ -1716,6 +1716,8 @@ namespace Meziantou.Framework.WebPlatform.Css.Om
         public string WebkitBorderTopRightRadius { get => throw null; set { } }
         public string WebkitBoxAlign { get => throw null; set { } }
         [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0013", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public string WebkitBoxDecorationBreak { get => throw null; set { } }
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0013", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
         public string WebkitBoxDirection { get => throw null; set { } }
         public string WebkitBoxFlex { get => throw null; set { } }
         public string WebkitBoxOrdinalGroup { get => throw null; set { } }
@@ -1750,6 +1752,10 @@ namespace Meziantou.Framework.WebPlatform.Css.Om
         public string WebkitOrder { get => throw null; set { } }
         public string WebkitPerspective { get => throw null; set { } }
         public string WebkitPerspectiveOrigin { get => throw null; set { } }
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0013", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public string WebkitTapHighlightColor { get => throw null; set { } }
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0013", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public string WebkitTextEmphasisColor { get => throw null; set { } }
         public string WebkitTextFillColor { get => throw null; set { } }
         public string WebkitTextSizeAdjust { get => throw null; set { } }
         public string WebkitTextStroke { get => throw null; set { } }

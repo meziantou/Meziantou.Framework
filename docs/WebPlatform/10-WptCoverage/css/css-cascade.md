@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-cascade, and why 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,882 | 1,882 | 0 | 100% |
+| [Stable](#stable-tests) | 1,883 | 1,883 | 0 | 100% |
 | [Tentative](#tentative-tests) | 2 | 2 | 0 | 100% |
 | [Reftests](#reftests) | 52 | 52 | 0 | 100% |
 | [Crash tests](#crash-tests) | 8 | 8 | 0 | 100% |
-| **All** | **1,944** | **1,944** | **0** | **100%** |
+| **All** | **1,945** | **1,945** | **0** | **100%** |
 
 ## Stable tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`all-prop-initial-xml.html`](https://wpt.fyi/results/css/css-cascade/all-prop-initial-xml.html) | Pass | 601 / 601 | CFS |  |  |
+| [`all-prop-initial-xml.html`](https://wpt.fyi/results/css/css-cascade/all-prop-initial-xml.html) | Pass | 602 / 602 | CFS |  |  |
 | [`all-prop-revert-layer-noop.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-layer-noop.html) | Pass | 114 / 114 | CFS |  |  |
 | [`all-prop-revert-layer.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-layer.html) | Pass | 378 / 378 | FS |  |  |
 | [`all-prop-revert-noop.html`](https://wpt.fyi/results/css/css-cascade/all-prop-revert-noop.html) | Pass | 114 / 114 | CFS |  |  |

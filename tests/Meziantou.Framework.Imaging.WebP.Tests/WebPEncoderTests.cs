@@ -1207,6 +1207,44 @@ public sealed class WebPEncoderTests
         Assert.True(sizes[1] < sizes[0], $"one group: {sizes[0]} bytes, entropy image: {sizes[1]} bytes");
     }
 
+    [Theory]
+    [InlineData(512, 512, 3, "E25F85A39A9ADF2FC6307D7CA3C72278AF79E413333F4330AED3116C415E9F4D")]
+    [InlineData(512, 512, 5, "201C78FDB42C585E74DB161AEA7778428D6F4A9676EBEE944F46DCEA25B58E49")]
+    [InlineData(512, 512, 7, "12D9ABD05B11C6506FBFBB540FB54F1497FD6F276139EDA9F5086B227E678B10")]
+    [InlineData(512, 512, 9, "5236AFFA4FC89ADA24A5C30A462696A01807F4EAAB6E96516BCDD106B213219D")]
+    [InlineData(1000, 333, 5, "38D7072996E1B36B82F88982817C76569F511B1D8A93F799A922BA64B78546C2")]
+    [InlineData(1000, 333, 9, "C76EAC029F171999E56F9C34590EA991536E1B50B1F31CABCCA4AEB1FF9D1E62")]
+    [InlineData(96, 64, 5, "316D38683646E80564A3C3FB5EE2554852AE224A02412B634BCCE07368DA67AD")]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void LosslessTuningDoesNotChangeTheAlphaPlanes(int width, int height, int effort, string expectedHash)
+    {
+        // The alpha plane of a lossy frame keeps the choices it was tuned with. Areas of constant values, ramps, soft noise and
+        // texture get different prefix code groups, and the constant components occur more than 255 times in the tiles
+        var random = new Random(6459);
+        var argb = new uint[width * height];
+        for (var i = 0; i < argb.Length; i++)
+        {
+            var x = i % width;
+            var y = i / width;
+            var area = (((x / 48) * 5) + ((y / 40) * 3)) % 4;
+            var alpha = area switch
+            {
+                0 => 255,
+                1 => (x + y) & 0xFF,
+                2 => 100 + random.Next(40),
+                _ => (x * y / 7) & 0x7F,
+            };
+            argb[i] = 0xFF000000u | ((uint)alpha << 8);
+        }
+
+        var scope = new AllocationScope(ImageResourceLimits.Default);
+        using var writer = new LsbBitWriter(scope);
+        Vp8LEncoder.EncodeImageStream(scope, writer, argb, width, height, effort, CancellationToken.None);
+        writer.Finish();
+
+        Assert.Equal(expectedHash, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(writer.WrittenSpan)));
+    }
+
     [Fact]
     public void LosslessEntropyImageUsesSmallTiles()
     {

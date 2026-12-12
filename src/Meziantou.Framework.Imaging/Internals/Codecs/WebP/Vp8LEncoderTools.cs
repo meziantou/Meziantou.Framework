@@ -25,6 +25,12 @@ internal sealed record Vp8LEncoderTools
     /// <summary>Gets a value indicating whether the first parse looks one pixel ahead before taking a match.</summary>
     public required bool Lazy { get; init; }
 
+    /// <summary>
+    /// Gets a value indicating whether the tiles of the entropy image are made larger until the histograms of all of them would
+    /// fit in 8 bytes per pixel (or 1 MiB). The histograms are not stored anymore: this only keeps the output of the alpha planes.
+    /// </summary>
+    public bool LimitEntropyTiles { get; init; }
+
     /// <summary>Gets the number of parses with a cost model after the first one.</summary>
     public required int CostModelRounds { get; init; }
 
@@ -175,6 +181,7 @@ internal sealed record Vp8LEncoderTools
                 _ => Vp8LPredictorSearch.AllModes,
             },
             Color = effort >= 3 ? Vp8LColorSearch.Entropy : Vp8LColorSearch.None,
+            LimitEntropyTiles = true,
             MatcherChainDepth = effort switch
             {
                 0 => 4,

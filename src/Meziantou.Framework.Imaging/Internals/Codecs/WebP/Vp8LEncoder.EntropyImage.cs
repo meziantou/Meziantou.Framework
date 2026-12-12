@@ -24,6 +24,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal sealed partial class Vp8LEncoder
 {
+    /// <summary>The largest tiles <see cref="Vp8LEncoderTools.LimitEntropyTiles"/> gives.</summary>
+    private const int MaxLimitedEntropyImageBits = 7;
+
     /// <summary>Chooses the meta prefix codes of the main image.</summary>
     /// <returns>The plan, or <see langword="null"/> when a single group is estimated smaller.</returns>
     private EntropyImagePlan? PlanEntropyImage(ReadOnlySpan<uint> pixels, int width, int height, ReadOnlySpan<uint> tokens, int cacheBits, ReadOnlySpan<uint> total)
@@ -48,11 +51,14 @@ internal sealed partial class Vp8LEncoder
     /// <summary>Builds the plan of each candidate tile size, keeping the one estimated smallest in <paramref name="best"/>.</summary>
     private EntropyImagePlan? PlanBestEntropyImage(ReadOnlySpan<uint> pixels, int width, int height, ReadOnlySpan<uint> tokens, int cacheBits, int[] candidates, double bestBits, ref EntropyImagePlan? best)
     {
-        foreach (var bits in candidates)
+        var previousBits = 0;
+        foreach (var candidate in candidates)
         {
-            if (Vp8LDecoder.DivRoundUp(width, bits) == 1 && Vp8LDecoder.DivRoundUp(height, bits) == 1)
+            var bits = _tools.LimitEntropyTiles ? LimitTiles(candidate, width, height, HistogramSize(cacheBits)) : candidate;
+            if (bits == previousBits || (Vp8LDecoder.DivRoundUp(width, bits) == 1 && Vp8LDecoder.DivRoundUp(height, bits) == 1))
                 continue;
 
+            previousBits = bits;
             var plan = BuildEntropyImagePlan(pixels, width, height, tokens, cacheBits, bits);
             if (plan is not null && plan.EstimatedBits < bestBits)
             {
@@ -67,6 +73,17 @@ internal sealed partial class Vp8LEncoder
         }
 
         return best;
+
+        static int LimitTiles(int bits, int width, int height, int size)
+        {
+            var budget = Math.Max(1L << 20, 8L * width * height);
+            while (bits < MaxLimitedEntropyImageBits && (long)Vp8LDecoder.DivRoundUp(width, bits) * Vp8LDecoder.DivRoundUp(height, bits) * size * sizeof(ushort) > budget)
+            {
+                bits++;
+            }
+
+            return bits;
+        }
     }
 
     /// <summary>
@@ -236,29 +253,29 @@ internal sealed partial class Vp8LEncoder
         // The bits per green, red and blue symbol of a tile: its Shannon information, at least one bit per symbol
         static void MeasureBitsPerSymbol(TileSymbols tiles, int tile, int greenSize, Span<float> result)
         {
-            var (symbols, counts) = tiles.Get(tile);
+            var entries = tiles.Get(tile);
             Span<double> bits = stackalloc double[3];
             Span<int> totals = stackalloc int[3];
             Span<int> used = stackalloc int[3];
             bits.Clear();
             totals.Clear();
             used.Clear();
-            for (var i = 0; i < symbols.Length; i++)
+            for (var i = 0; entries.TryRead(ref i, out var symbol, out var count);)
             {
-                var alphabet = GetAlphabet(symbols[i], greenSize);
+                var alphabet = GetAlphabet(symbol, greenSize);
                 if (alphabet < 3)
                 {
-                    totals[alphabet] += counts[i];
+                    totals[alphabet] += count;
                     used[alphabet]++;
                 }
             }
 
-            for (var i = 0; i < symbols.Length; i++)
+            for (var i = 0; entries.TryRead(ref i, out var symbol, out var count);)
             {
-                var alphabet = GetAlphabet(symbols[i], greenSize);
+                var alphabet = GetAlphabet(symbol, greenSize);
                 if (alphabet < 3)
                 {
-                    bits[alphabet] += Math.Max(counts[i] * (Log2Count(totals[alphabet]) - Log2Count(counts[i])), counts[i]);
+                    bits[alphabet] += Math.Max(count * (Log2Count(totals[alphabet]) - Log2Count(count)), count);
                 }
             }
 
@@ -475,11 +492,11 @@ internal sealed partial class Vp8LEncoder
     private static void SumCosts(TileSymbols tiles, int tile, ReadOnlySpan<float> costs, Span<float> sums)
     {
         sums.Clear();
-        var (symbols, counts) = tiles.Get(tile);
-        for (var i = 0; i < symbols.Length; i++)
+        var entries = tiles.Get(tile);
+        for (var i = 0; entries.TryRead(ref i, out var symbol, out var occurrences);)
         {
-            var symbolCosts = costs.Slice(symbols[i] * sums.Length, sums.Length);
-            float count = counts[i];
+            var symbolCosts = costs.Slice(symbol * sums.Length, sums.Length);
+            float count = occurrences;
             var group = 0;
             if (Vector128.IsHardwareAccelerated)
             {
@@ -560,7 +577,7 @@ internal sealed partial class Vp8LEncoder
     /// <remarks>
     /// Only the symbols a tile uses are stored, 3 bytes each: a histogram of thousands of mostly unused entries per tile is
     /// neither kept nor scanned, and small tiles are affordable. A symbol that occurs more than 255 times in a tile has several
-    /// entries. The entries are in chunks rented as the rows of tiles are collected: their number is only known at the end (a
+    /// entries, one after the other (<see cref="TileEntries.TryRead"/> adds them). The entries are in chunks rented as the rows of tiles are collected: their number is only known at the end (a
     /// pixel starts at most 4 symbols, but the tiles of a photograph use about 2 distinct ones per pixel).
     /// </remarks>
     [StructLayout(LayoutKind.Auto)]
@@ -762,18 +779,30 @@ internal sealed partial class Vp8LEncoder
                 }
 
                 rowCounts[tile] = 0;
+                if (encoder._tools.LimitEntropyTiles)
+                {
+                    // The order of the additions changes the rounding of the costs: the alpha planes keep theirs
+                    symbols[start..used].Sort();
+                }
+
                 chunkUsed = used;
-                for (var i = start; i < used; i++)
+                foreach (var symbol in symbols[start..used])
+                {
+                    chunkUsed += (occurrences[symbol] - 1) / byte.MaxValue;
+                }
+
+                // From the last symbol, as the entries of the repeated symbols move the next ones
+                var write = chunkUsed;
+                for (var i = used - 1; i >= start; i--)
                 {
                     var symbol = symbols[i];
-                    var count = occurrences[symbol];
-                    occurrences[symbol] = 0;
-                    counts[i] = (byte)Math.Min(count, byte.MaxValue);
-                    for (count -= counts[i]; count > 0; count -= byte.MaxValue)
+                    for (var count = occurrences[symbol]; count > 0; count -= byte.MaxValue)
                     {
-                        symbols[chunkUsed] = symbol;
-                        counts[chunkUsed++] = (byte)Math.Min(count, byte.MaxValue);
+                        symbols[--write] = symbol;
+                        counts[write] = (byte)Math.Min(count, byte.MaxValue);
                     }
+
+                    occurrences[symbol] = 0;
                 }
 
                 _starts[(row * _tilesX) + tile] = start;
@@ -802,6 +831,26 @@ internal sealed partial class Vp8LEncoder
         public ReadOnlySpan<ushort> Symbols { get; } = symbols;
 
         public ReadOnlySpan<byte> Counts { get; } = counts;
+
+        /// <summary>Reads the symbol at <paramref name="index"/> with the sum of its entries, and moves to the next symbol.</summary>
+        public bool TryRead(ref int index, out int symbol, out int count)
+        {
+            if (index >= Symbols.Length)
+            {
+                symbol = 0;
+                count = 0;
+                return false;
+            }
+
+            symbol = Symbols[index];
+            count = Counts[index++];
+            while (index < Symbols.Length && Symbols[index] == symbol)
+            {
+                count += Counts[index++];
+            }
+
+            return true;
+        }
 
         public void Deconstruct(out ReadOnlySpan<ushort> symbols, out ReadOnlySpan<byte> counts)
         {

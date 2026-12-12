@@ -237,14 +237,45 @@ public sealed class InMemoryHttpCacheStore : IHttpCacheStore
         }
 
         // The entries are handed out as clones: HttpCachePersistenceEntry is public and mutable, so a
-        // caller must not be able to reach into what the store holds.
+        // caller must not be able to reach into what the store holds. The payload is shared instead of copied: it is
+        // exposed as a ReadOnlyMemory<byte>, and the store owns the array since it copied it when the entry was added.
         var clonedEntries = new HttpCachePersistenceEntry[entries.Length];
         for (var i = 0; i < entries.Length; i++)
         {
-            clonedEntries[i] = entries[i].Clone();
+            clonedEntries[i] = CloneSharingPayload(entries[i]);
         }
 
         return ValueTask.FromResult<IReadOnlyCollection<HttpCachePersistenceEntry>>(clonedEntries);
+    }
+
+    /// <summary>Copies an entry as <see cref="HttpCachePersistenceEntry.Clone"/> does, except that the copy shares the payload of the entry.</summary>
+    private static HttpCachePersistenceEntry CloneSharingPayload(HttpCachePersistenceEntry entry)
+    {
+        return new HttpCachePersistenceEntry
+        {
+            SecondaryKeyMatchNone = entry.SecondaryKeyMatchNone,
+            SecondaryKeyHeaders = entry.SecondaryKeyHeaders is null ? null : new Dictionary<string, string>(entry.SecondaryKeyHeaders, entry.SecondaryKeyHeaders.Comparer),
+            NoVarySearch = entry.NoVarySearch,
+            NormalizedQuery = entry.NormalizedQuery,
+            RequestTime = entry.RequestTime,
+            ResponseTime = entry.ResponseTime,
+            ResponseDate = entry.ResponseDate,
+            AgeValue = entry.AgeValue,
+            MaxAge = entry.MaxAge,
+            SharedMaxAge = entry.SharedMaxAge,
+            Expires = entry.Expires,
+            MustRevalidate = entry.MustRevalidate,
+            ProxyRevalidate = entry.ProxyRevalidate,
+            ResponseNoCache = entry.ResponseNoCache,
+            Public = entry.Public,
+            Private = entry.Private,
+            NoTransform = entry.NoTransform,
+            Immutable = entry.Immutable,
+            StaleIfError = entry.StaleIfError,
+            ETag = entry.ETag,
+            LastModified = entry.LastModified,
+            SerializedResponse = entry.SerializedResponse,
+        };
     }
 
     /// <inheritdoc />

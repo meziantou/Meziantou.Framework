@@ -1,2 +1,3 @@
 title: Mailboxes (mbox, Maildir, Apple Mail, Thunderbird)
-description: Read and write the mailboxes of Unix mail tools, Thunderbird and Apple Mail: mbox files, Maildir folders, .emlx files and .msf summaries.
+slug: mailboxes
+description: "Read and write the mailboxes of Unix mail tools, Thunderbird and Apple Mail: mbox files, Maildir folders, .emlx files and .msf summaries."

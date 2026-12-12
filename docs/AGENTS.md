@@ -71,6 +71,9 @@ title: Loading and saving
 description: Load images from files, streams and memory, identify them, save them, and protect your application.
 ```
 
+Quote a value that contains `: ` (`description: "Read Outlook data files: folders, emails and contacts."`). Otherwise the
+file is not valid YAML: the site ignores all of it, and uses the folder name for the display name and the URL.
+
 The `images` folders have none: they are not shown.
 
 `packageIds` lists the NuGet packages the folder documents, as a block list sorted ordinally, after `description`:

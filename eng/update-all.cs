@@ -1239,7 +1239,15 @@ SortedDictionary<string, string>? GetDocumentationUrls(FullPath rootPath)
         var isSection = folder.Parent == docsRootPath;
         var folderFile = folder / FolderFileName;
         var relativePath = folderFile.MakePathRelativeTo(rootPath).Replace('\\', '/');
-        var ids = File.Exists(folderFile) ? ParsePackageIds(relativePath, File.ReadAllLines(folderFile)) : null;
+        var lines = File.Exists(folderFile) ? File.ReadAllLines(folderFile) : null;
+        if (lines is not null)
+        {
+            // The documentation generator ignores the whole file, including the title and the slug, when a value is not
+            // valid YAML, such as a plain description that contains ': '. The URLs would then differ from the site.
+            _ = ReadYamlScalar(relativePath, lines, "description");
+        }
+
+        var ids = lines is not null ? ParsePackageIds(relativePath, lines) : null;
         if (ids is null)
         {
             if (isSection)
@@ -1387,7 +1395,7 @@ SortedDictionary<string, string>? GetDocumentationUrls(FullPath rootPath)
 
         if (!isSupported)
         {
-            ReportError(relativePath, $"write '{key}' as a plain or quoted value on one line, without a comment or an escape sequence: the project URLs of the packages are computed from it");
+            ReportError(relativePath, $"write '{key}' as a plain or quoted value on one line, without a comment or an escape sequence, and quote it when it contains ': ': the documentation generator ignores a file that is not valid YAML, and the project URLs of the packages are computed from it");
             return null;
         }
 

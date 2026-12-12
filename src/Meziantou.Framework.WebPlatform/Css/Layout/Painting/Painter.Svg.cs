@@ -508,11 +508,14 @@ internal sealed partial class Painter
     private static PhysicalRect? GetSvgObjectBoundingBox(Element element, SvgOutermostViewport viewport)
         => element is SvgElement svgElement && SvgBoundingBox.ComputeContent(svgElement, viewport) is { } box ? new PhysicalRect(box.MinX, box.MinY, box.MaxX - box.MinX, box.MaxY - box.MinY) : null;
 
-    /// <summary>Whether an SVG element has a clip path, a mask, a filter, a blend mode or an isolation.</summary>
+    /// <summary>
+    /// Whether an SVG element has a clip path, a mask, a filter, a blend mode or an isolation, or declares with <c>will-change</c>
+    /// a property that makes it a stacking context, which is an isolated group (https://drafts.csswg.org/css-will-change/#valdef-will-change-custom-ident).
+    /// </summary>
     private static bool HasSvgEffects(ComputedStyle style)
         => style.GetComputedValue("clip-path") is not ("none" or "") || style.GetComputedValue("mask-image") is not ("none" or "")
             || style.GetComputedValue("filter") is not ("none" or "") || style.GetComputedValue("mix-blend-mode") is not ("normal" or "")
-            || style.GetComputedValue("isolation") == "isolate";
+            || style.GetComputedValue("isolation") == "isolate" || WillChangeBackdropRoot(style);
 
     /// <summary>Whether the edges of the shapes of a style are antialiased (https://svgwg.org/svg2-draft/painting.html#ShapeRendering: crispEdges and optimizeSpeed turn it off).</summary>
     private static bool IsSvgAntiAliased(ComputedStyle style) => style.GetComputedValue("shape-rendering") is not ("crispedges" or "crispEdges" or "optimizespeed" or "optimizeSpeed");

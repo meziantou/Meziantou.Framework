@@ -11,9 +11,9 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 15,779 | 15,804 | 0 | 99.8% |
 | [Tentative](#tentative-tests) | 114 | 119 | 0 | 96% |
-| [Reftests](#reftests) | 682 | 725 | 0 | 94% |
+| [Reftests](#reftests) | 683 | 725 | 0 | 94% |
 | [Crash tests](#crash-tests) | 57 | 57 | 0 | 100% |
-| **All** | **16,632** | **16,705** | **0** | **99.5%** |
+| **All** | **16,633** | **16,705** | **0** | **99.5%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 4 (0 passed by two browsers or more)
 - **TEST BUG**: 22 (2 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 23 (3 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 22 (2 passed by two browsers or more)
 - **TEST RUNNER**: 5 (4 passed by two browsers or more)
 
 ## Stable tests
@@ -1301,7 +1301,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`render/reftests/blending-svg-root-position-sticky.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root-position-sticky.html) | Pass | 1 / 1 | CFS |  |  |
 | [`render/reftests/blending-svg-root.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-root.html) | Pass | 1 / 1 | CFS |  |  |
 | [`render/reftests/blending-svg-stacking-context.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-stacking-context.html) | Pass | 1 / 1 | CS |  |  |
-| [`render/reftests/blending-svg-will-change-opacity.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-will-change-opacity.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | `will-change: opacity` on an SVG `g` element does not make it an isolated group (only clip-path, mask, filter, mix-blend-mode and `isolation: isolate` do, https://drafts.fxtf.org/compositing-1/#csscompositingrules_SVG): the `mix-blend-mode: difference` rect inside it blends with the green background behind the `svg` element (all 40000 pixels differ) |
+| [`render/reftests/blending-svg-will-change-opacity.html`](https://wpt.fyi/results/svg/render/reftests/blending-svg-will-change-opacity.html) | Pass | 1 / 1 | CF |  |  |
 | [`render/reftests/change-sync-for-nested-use.html`](https://wpt.fyi/results/svg/render/reftests/change-sync-for-nested-use.html) | Pass | 1 / 1 | CFS |  |  |
 | [`render/reftests/filter-effects-on-pattern.html`](https://wpt.fyi/results/svg/render/reftests/filter-effects-on-pattern.html) | Pass | 1 / 1 | CFS |  |  |
 | [`render/reftests/nested-svg-overflow-clip.html`](https://wpt.fyi/results/svg/render/reftests/nested-svg-overflow-clip.html) | Pass | 1 / 1 | CFS |  |  |

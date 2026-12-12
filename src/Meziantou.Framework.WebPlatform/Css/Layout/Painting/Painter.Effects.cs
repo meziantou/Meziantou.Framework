@@ -306,7 +306,7 @@ internal sealed partial class Painter
     private (PendingMask? Mask, int MaskSaveCount) ApplySvgEffects(Element element, ComputedStyle style, double opacity, SvgOutermostViewport viewport)
     {
         var blendMode = ParseBlendMode(style.GetComputedValue("mix-blend-mode"));
-        var isolate = style.GetComputedValue("isolation") == "isolate";
+        var isolate = style.GetComputedValue("isolation") == "isolate" || WillChangeBackdropRoot(style);
         var hasFilter = FilterEffects.HasFilter(style);
         var clipPathValue = style.GetComputedValue("clip-path");
 

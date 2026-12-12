@@ -125,6 +125,16 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.Contains("draw-path M0 50L100 50 stroke #000000 width=2", dump, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("will-change: opacity", true)]
+    [InlineData("isolation: isolate", true)]
+    [InlineData("will-change: color", false)]
+    public void WillChange_IsolatesTheGroup(string style, bool isIsolated)
+    {
+        var document = Parse("<svg width=100 height=100 style='display: block'><rect width=100 height=100 fill='rgb(255, 0, 0)' /><g style='" + style + "'><rect width=50 height=50 fill='rgb(0, 255, 0)' style='mix-blend-mode: multiply' /></g></svg>");
+        Assert.Equal(isIsolated, Items(document).OfType<SaveLayerItem>().Any(item => item.Source is SvgElement { LocalName: "g" }));
+    }
+
     [Fact]
     public void Markers_ArePaintedAtTheVerticesWithTheirOrientation()
     {

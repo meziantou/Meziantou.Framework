@@ -185,7 +185,17 @@ public static partial class TdsServerFuzzTargets
             protocol = protocol with { TdsVersion = TdsClientProtocol.Tds72 };
         }
 
+        // Nor does it read text and ntext columns, which the server describes as varchar(max) and nvarchar(max)
         var resultSet = result.ResultSets[0];
+        for (var i = 0; i < resultSet.Columns.Count; i++)
+        {
+            var column = resultSet.Columns[i];
+            if (column.ColumnType is TdsColumnType.Text or TdsColumnType.NText)
+            {
+                resultSet.Columns[i] = new TdsColumn(column.Name, column.ColumnType is TdsColumnType.Text ? TdsColumnType.VarChar : TdsColumnType.NVarChar, column.IsNullable);
+            }
+        }
+
         var source = new TdsQueryResult();
         source.ResultSets.Add(resultSet);
         byte[] response;

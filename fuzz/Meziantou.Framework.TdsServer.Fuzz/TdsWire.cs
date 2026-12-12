@@ -460,8 +460,13 @@ internal static class TdsWire
                         var column = ReadTypeInfo(ref reader, (flags & 0x0001) != 0, client);
                         if (column.Type is 0x63 or 0x23 or 0x22)
                         {
-                            // The table of a text column, a US_VARCHAR before TDS 7.2
-                            _ = reader.ReadUtf16(reader.ReadUInt16() * 2);
+                            // The table of a text column: a US_VARCHAR, after the number of parts of the name since TDS 7.2
+                            var tableNamePartCount = client.IsTds72OrLater ? reader.ReadByte() : 1;
+                            FuzzAssert.True(tableNamePartCount is >= 1 and <= 4, $"Invalid number of parts of a table name {tableNamePartCount}");
+                            for (var part = 0; part < tableNamePartCount; part++)
+                            {
+                                _ = reader.ReadUtf16(reader.ReadUInt16() * 2);
+                            }
                         }
 
                         column.Name = reader.ReadUtf16(reader.ReadByte() * 2);
@@ -496,6 +501,7 @@ internal static class TdsWire
                     _ = client.IsTds72OrLater ? reader.ReadUInt32() : reader.ReadUInt16(); // user type
                     var returnValueFlags = reader.ReadUInt16();
                     var returnValueColumn = ReadTypeInfo(ref reader, (returnValueFlags & 0x0001) != 0, client);
+                    FuzzAssert.True(!client.IsTds72OrLater || returnValueColumn.Type is not (0x23 or 0x63), "An output parameter cannot be a text or an ntext");
                     _ = ReadValue(ref reader, returnValueColumn, payloadSizePerPacket);
                     FuzzAssert.True(client.IsTds72OrLater || ordinalOrLength == reader.Position - returnValueStart, $"The RETURNVALUE token announces {ordinalOrLength} bytes, not the {reader.Position - returnValueStart} of its fields");
                     break;
@@ -530,7 +536,7 @@ internal static class TdsWire
         var type = reader.ReadByte();
         FuzzAssert.True(client.IsTds73OrLater || type is not (0x28 or 0x29 or 0x2A or 0x2B), $"The type 0x{type:X2} of TDS 7.3 must not be sent to a client of TDS 0x{client.TdsVersion:X8}");
         FuzzAssert.True(client.IsTds72OrLater || type is not (0xF1 or 0xF4), $"The type 0x{type:X2} of TDS 7.2 must not be sent to a client of TDS 0x{client.TdsVersion:X8}");
-        FuzzAssert.True(!client.IsTds72OrLater || type is not (0x63 or 0x23 or 0x22), $"The server sends the text type 0x{type:X2} only to a client older than TDS 7.2");
+        FuzzAssert.True(!client.IsTds72OrLater || type is not 0x22, "The server sends the image type only to a client older than TDS 7.2");
         var column = new DecodedColumn { Type = type, IsNullable = isNullable };
         switch (type)
         {

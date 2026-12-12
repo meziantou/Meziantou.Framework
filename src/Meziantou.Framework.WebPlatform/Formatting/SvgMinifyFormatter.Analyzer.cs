@@ -58,6 +58,12 @@ public sealed partial class SvgMinifyFormatter
 
         public HashSet<(Element Element, int Index)> RemovedAttributes { get; } = [];
 
+        /// <summary>The new names of the identifiers that are renamed.</summary>
+        public Dictionary<string, string> Identifiers { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The values of the attributes whose numbers are rounded (but for the path data and the transforms).</summary>
+        public Dictionary<(Element Element, int Index), string> RoundedValues { get; } = [];
+
         /// <summary>The namespaces of the elements and attributes that are written, or null when the namespace declarations are all written.</summary>
         public HashSet<string?>? UsedNamespaces { get; set; }
 
@@ -69,6 +75,11 @@ public sealed partial class SvgMinifyFormatter
 
         /// <summary>The segments of the path data that can be replaced or removed.</summary>
         public PathSimplification PathSimplification { get; set; }
+
+        /// <summary>The elements that are not removed by the options that remove subtrees, in tree order (in HTML, only the SVG elements).</summary>
+        public required List<Element> Elements { get; init; }
+
+        public required DocumentFacts Facts { get; init; }
 
         /// <summary>Whether the value of every attribute is written as is: an external style sheet or <c>attr()</c> may read any of them.</summary>
         public bool KeepAttributeValues { get; set; }
@@ -84,6 +95,9 @@ public sealed partial class SvgMinifyFormatter
 
         /// <summary>Whether the value of an attribute is written as is because a style sheet may test or read it.</summary>
         public bool IsAttributeValueKept(string localName) => KeepAttributeValues || (SelectedAttributes is { } selected && selected.Contains(localName));
+
+        /// <summary>Returns the value of an attribute, with its numbers rounded.</summary>
+        public string GetValue(Element element, int index) => RoundedValues.Count > 0 && RoundedValues.TryGetValue((element, index), out var value) ? value : element.GetAttributeValue(index);
 
         /// <summary>Whether the attribute is not written: it is in the namespace of an editor, or it has no effect.</summary>
         public bool IsAttributeRemoved(Element element, int index)
@@ -125,6 +139,9 @@ public sealed partial class SvgMinifyFormatter
 
             bool IsNamespaceDeclarationRemoved(string value) => formatter.RemoveUnusedNamespaces || (formatter.RemoveEditorData && EditorNamespaces.Contains(value));
         }
+
+        /// <summary>Whether the coordinates of an element may be fractions of a bounding box: they are not rounded.</summary>
+        public bool IsInBoundingBoxUnits(Element element) => Facts.HasBoundingBoxReferences || (Facts.HasBoundingBoxContent && DocumentFacts.IsInBoundingBoxUnits(element));
 
         /// <summary>Whether a text node is not written because it is empty, or because it is whitespace that is not rendered.</summary>
         public bool IsTextRemoved(Text text)
@@ -170,6 +187,8 @@ public sealed partial class SvgMinifyFormatter
     /// <summary>The features of the document that determine which attributes can be removed.</summary>
     private sealed class DocumentFacts
     {
+        private readonly HashSet<string> _identifiers = new(StringComparer.Ordinal);
+
         /// <summary>Whether the document has a style sheet that is not read (an external style sheet, an @import rule): the attributes are not removed.</summary>
         public bool HasUnknownStyleSheets { get; set; }
 
@@ -200,6 +219,33 @@ public sealed partial class SvgMinifyFormatter
 
         /// <summary>Whether the document has an <c>animateMotion</c> element, which may move an element along the vertices of a path.</summary>
         public bool HasMotionAnimations { get; set; }
+
+        /// <summary>Whether the document has a script or an event handler attribute.</summary>
+        public bool HasScripts { get; set; }
+
+        /// <summary>Whether the document has an element that uses the geometry of a <c>path</c> element, and of no other shape (<c>textPath</c>, <c>mpath</c>).</summary>
+        public bool HasPathReferences { get; set; }
+
+        /// <summary>Whether the document has a <c>clipPath</c>, <c>mask</c> or <c>pattern</c> element whose content is in fractions of a bounding box.</summary>
+        public bool HasBoundingBoxContent { get; set; }
+
+        /// <summary>Whether the content of these elements has a <c>use</c> element: any element may be in fractions of a bounding box.</summary>
+        public bool HasBoundingBoxReferences { get; set; }
+
+        /// <summary>Whether a style sheet has rules that only apply under a condition (<c>@media</c>, <c>@container</c>, <c>@supports</c>): the computed values can be different where the document is rendered.</summary>
+        public bool HasConditionalRules { get; set; }
+
+        /// <summary>Whether a style sheet has a URL with a fragment, such as the one of a gradient.</summary>
+        public bool HasStyleSheetFragments { get; set; }
+
+        /// <summary>The identifiers that several elements have: they reference the first one, so removing it changes the references.</summary>
+        public HashSet<string> DuplicateIdentifiers { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The identifiers that the style sheets contain: the names of the elements in the selectors, the pseudo-classes, the properties, the keywords...</summary>
+        public HashSet<string> StyleSheetKeywords { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The identifiers of elements that the style sheets may reference: the <c>#id</c> selectors (and the hexadecimal colors), and the fragments of the URLs.</summary>
+        public HashSet<string> StyleSheetReferences { get; } = new(StringComparer.Ordinal);
 
         /// <summary>
         /// Collects the facts of a document, and of the tree of the written node when it is not in the document (a detached
@@ -247,16 +293,35 @@ public sealed partial class SvgMinifyFormatter
             for (var i = 0; i < element.AttributeCount; i++)
             {
                 var attributeName = element.GetAttributeLocalName(i);
+                if (attributeName == "id" && !_identifiers.Add(element.GetAttributeValue(i)))
+                {
+                    DuplicateIdentifiers.Add(element.GetAttributeValue(i));
+                }
+
                 if (attributeName.StartsWith("marker", StringComparison.Ordinal) ||
                     (attributeName == "style" && element.GetAttributeValue(i).Contains("marker", StringComparison.OrdinalIgnoreCase)))
                 {
                     HasMarkers = true;
                 }
+
+                if ((attributeName.Length > 2 && attributeName.StartsWith("on", StringComparison.Ordinal)) ||
+                    (attributeName == "href" && InfraAscii.StripLeadingAndTrailingAsciiWhitespace(element.GetAttributeValue(i)).StartsWith("javascript:", StringComparison.OrdinalIgnoreCase)))
+                {
+                    HasScripts = true;
+                }
+            }
+
+            if (element.LocalName == "script" && (element.IsSvgNamespace || element.IsHtmlNamespace))
+            {
+                HasScripts = true;
             }
 
             if (element.IsSvgNamespace)
             {
                 var localName = element.LocalName;
+                HasBoundingBoxContent |= HasBoundingBoxUnits(element);
+                HasBoundingBoxReferences |= HasBoundingBoxContent && localName == "use" && IsInBoundingBoxUnits(element);
+                HasPathReferences |= localName is "textPath" or "mpath";
                 if (localName == "style")
                 {
                     AddStyleSheet(element.GetChildTextContent());
@@ -292,6 +357,51 @@ public sealed partial class SvgMinifyFormatter
             }
         }
 
+        /// <summary>Whether the content of an element is in fractions of the bounding box of the element that references it.</summary>
+        public static bool HasBoundingBoxUnits(Element element)
+        {
+            var attribute = element.LocalName switch
+            {
+                "clipPath" => "clipPathUnits",
+                "mask" => "maskContentUnits",
+                "pattern" => "patternContentUnits",
+                _ => null,
+            };
+
+            return attribute is not null && element.GetAttributeValue(attribute) is { } units && InfraAscii.StripLeadingAndTrailingAsciiWhitespace(units) is "objectBoundingBox";
+        }
+
+        /// <summary>Whether an ancestor of an element has its content in fractions of a bounding box.</summary>
+        public static bool IsInBoundingBoxUnits(Element element)
+        {
+            for (var node = element.ParentNode; node is Element ancestor; node = node.ParentNode)
+            {
+                if (ancestor.IsSvgNamespace && HasBoundingBoxUnits(ancestor))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Returns whether a declaration block declares one of the properties.</summary>
+        public static bool DeclaresProperty(string declarations, FrozenSet<string> properties)
+        {
+            var tokenizer = new CssTokenizer(declarations);
+            string? identifier = null;
+            while (tokenizer.ConsumeToken() is { Type: not CssTokenType.EndOfFile } token)
+            {
+                if (token.Type == CssTokenType.Whitespace)
+                    continue;
+
+                if (token.Type == CssTokenType.Colon && identifier is not null && properties.Contains(InfraAscii.ToAsciiLowercase(identifier)))
+                    return true;
+
+                identifier = token.Type == CssTokenType.Ident ? token.Value : null;
+            }
+
+            return false;
+        }
+
         private static bool IsStyleSheetLink(string? rel)
         {
             if (rel is null)
@@ -324,6 +434,10 @@ public sealed partial class SvgMinifyFormatter
                         HasUnknownStyleSheets = true;
                         break;
 
+                    case CssTokenType.AtKeyword when InfraAscii.EqualsIgnoreAsciiCase(token.Value, "media") || InfraAscii.EqualsIgnoreAsciiCase(token.Value, "container") || InfraAscii.EqualsIgnoreAsciiCase(token.Value, "supports"):
+                        HasConditionalRules = true;
+                        break;
+
                     case CssTokenType.LeftSquareBracket:
                         bracketDepth++;
                         break;
@@ -336,7 +450,21 @@ public sealed partial class SvgMinifyFormatter
                         AddDeclaredProperty(identifier);
                         break;
 
+                    case CssTokenType.Hash:
+                        StyleSheetReferences.Add(token.Value);
+                        break;
+
+                    case CssTokenType.Url or CssTokenType.String when token.Value.Contains('#', StringComparison.Ordinal):
+                        HasStyleSheetFragments = true;
+                        ReplaceUrlFragment(token.Value, canReplace: false, (id, _) =>
+                        {
+                            StyleSheetReferences.Add(id);
+                            return null;
+                        });
+                        break;
+
                     case CssTokenType.Ident:
+                        StyleSheetKeywords.Add(token.Value);
                         if (bracketDepth > 0)
                         {
                             SelectedAttributes.Add(token.Value);
@@ -465,16 +593,21 @@ public sealed partial class SvgMinifyFormatter
     /// <param name="root">The node that is written.</param>
     /// <param name="html">Whether the node is written as HTML (see <see cref="Minifier"/>).</param>
     /// <param name="removeComments">Whether the comments are removed.</param>
-    private sealed class Analyzer(SvgMinifyFormatter formatter, Node root, bool html, bool removeComments)
+    private sealed partial class Analyzer(SvgMinifyFormatter formatter, Node root, bool html, bool removeComments)
     {
-        private readonly Analysis _analysis = new(formatter, html);
+        private readonly Analysis _analysis = new(formatter, html)
+        {
+            Elements = [],
+            Facts = DocumentFacts.Collect(root as Document ?? root.NodeDocument, root.GetRootNode()),
+        };
+
+        /// <summary>The elements that are only kept because of their identifiers (see <see cref="IsReferenceable"/>).</summary>
+        private readonly List<Element> _referenceableElements = [];
 
         /// <summary>The elements that are written, in tree order (before the empty containers are removed).</summary>
-        private readonly List<Element> _elements = [];
+        private List<Element> Elements => _analysis.Elements;
 
-        private DocumentFacts? _facts;
-
-        private DocumentFacts Facts => _facts ??= DocumentFacts.Collect(root as Document ?? root.NodeDocument, root.GetRootNode());
+        private DocumentFacts Facts => _analysis.Facts;
 
         public Analysis Analyze()
         {
@@ -487,18 +620,45 @@ public sealed partial class SvgMinifyFormatter
             {
                 if (!_analysis.RemovedElements.Contains(element) && (!html || element.IsSvgNamespace))
                 {
-                    _elements.Add(element);
+                    Elements.Add(element);
                 }
             }
 
-            if (formatter.RemoveDefaultAttributes)
+            // The identifiers and the rounded values are determined first, as they change the attributes that can be removed
+            if (formatter.ShortenIdentifiers)
             {
-                RemoveDefaultAttributes();
+                RemoveUnreferencedIdentifiers();
             }
 
+            if (formatter.Precision is { } precision && formatter.ShortenNumbers)
+            {
+                RoundValues(precision);
+            }
+
+            // A removed attribute can be the last reference to an element (fill="url(#a)" style="fill:red"), and more attributes
+            // can be removed when an element has no identifier anymore. The number of passes is limited, as each one computes the
+            // styles of the document.
+            var pass = 0;
+            do
+            {
+                if (formatter.RemoveDefaultAttributes)
+                {
+                    RemoveDefaultAttributes();
+                }
+
+                pass++;
+            }
+            while (formatter.ShortenIdentifiers && pass <= MaxIdentifierPasses && RemoveUnreferencedIdentifiers());
+
+            // A removed container has no attributes, so it references no element
             if (formatter.RemoveEmptyContainers)
             {
                 RemoveEmptyContainers();
+            }
+
+            if (formatter.ShortenIdentifiers)
+            {
+                RenameIdentifiers();
             }
 
             // The HTML parser does not read the namespace declarations: they are all removed (see Analysis.IsAttributeRemoved)
@@ -507,13 +667,56 @@ public sealed partial class SvgMinifyFormatter
                 CollectUsedNamespaces();
             }
 
-            if (formatter.ShortenPathData)
-            {
-                AnalyzePathData();
-            }
-
+            AnalyzePathData();
             return _analysis;
         }
+
+        /// <summary>Rounds the coordinates and the sizes of the elements, but for the path data.</summary>
+        private void RoundValues(int precision)
+        {
+            foreach (var element in Elements)
+            {
+                if (!element.IsSvgNamespace || _analysis.IsInBoundingBoxUnits(element))
+                    continue;
+
+                for (var i = 0; i < element.AttributeCount; i++)
+                {
+                    var name = element.GetAttributeLocalName(i);
+                    if (element.GetAttributeNamespace(i) is not null || !IsRoundedAttribute(element, name) || _analysis.IsAttributeValueKept(name) || _analysis.IsAttributeRemoved(element, i))
+                        continue;
+
+                    // An element whose size is zero is not rendered
+                    var isSize = name is "width" or "height" or "r" or "rx" or "ry" or "stroke-width";
+                    var value = element.GetAttributeValue(i);
+                    var rounded = name == "points" ? SvgValueMinifier.MinifyNumberList(value, precision) : SvgValueMinifier.MinifyLengths(value, precision, keepNonZero: isSize);
+                    if (rounded is not null)
+                    {
+                        _analysis.RoundedValues.Add((element, i), rounded);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether an attribute is a coordinate or a size in the user space whose error does not depend on the rest of the
+        /// document: not the numbers that are repeated or added (the dashes, the offsets of the glyphs, the tiles of the
+        /// patterns), the ones that scale the content (<c>viewBox</c>, <c>font-size</c>), nor the fractions (the opacities, the
+        /// gradients in bounding box units).
+        /// </summary>
+        private static bool IsRoundedAttribute(Element element, string name) => (element.LocalName, name) switch
+        {
+            (_, "stroke-width") => true,
+            ("rect", "x" or "y" or "width" or "height" or "rx" or "ry") => true,
+            ("circle", "cx" or "cy" or "r") => true,
+            ("ellipse", "cx" or "cy" or "rx" or "ry") => true,
+            ("line", "x1" or "y1" or "x2" or "y2") => true,
+            ("polyline" or "polygon", "points") => true,
+            ("image" or "use", "x" or "y" or "width" or "height") => true,
+            ("text" or "tspan", "x" or "y") => true,
+            ("linearGradient", "x1" or "y1" or "x2" or "y2") or ("radialGradient", "cx" or "cy" or "r" or "fx" or "fy" or "fr") =>
+                element.GetAttributeValue("gradientUnits") is { } units && InfraAscii.StripLeadingAndTrailingAsciiWhitespace(units) is "userSpaceOnUse",
+            _ => false,
+        };
 
         /// <summary>Determines the path data that is written as is, and the segments that can be simplified.</summary>
         private void AnalyzePathData()
@@ -533,29 +736,71 @@ public sealed partial class SvgMinifyFormatter
                 _analysis.InterpolatedPathDataAttributes.Add("d");
             }
 
-            _analysis.PathSimplification = !formatter.SimplifyPathData ? PathSimplification.None
+            _analysis.PathSimplification = !formatter.ShortenPathData || !formatter.SimplifyPathData ? PathSimplification.None
                 : facts.HasMarkers || facts.HasMotionAnimations ? PathSimplification.KeepVertices
                 : PathSimplification.All;
         }
 
         /// <summary>
-        /// Marks the metadata and the elements of the editors as removed: their subtree is not written. They are kept when a
-        /// style sheet may match the elements by their siblings or their children, as removing them would change the matching.
+        /// Marks the metadata, the titles, the descriptions and the elements of the editors as removed: their subtree is not
+        /// written. They are kept when a style sheet may match the elements by their siblings or their children, as removing them
+        /// would change the matching.
         /// </summary>
         private bool IsRemovedSubtree(Element element)
         {
-            if (ReferenceEquals(element, root) || _analysis.KeepStructure)
+            if (ReferenceEquals(element, root) || _analysis.KeepStructure || !IsRemovableElement(element) || HasActiveDescendants(element))
                 return false;
 
-            var removed = (formatter.RemoveMetadata && element.IsSvgNamespace && element.LocalName == "metadata") ||
-                (formatter.RemoveEditorData && IsEditorElement(element));
-            if (removed && !HasActiveDescendants(element))
+            if (IsReferenceable(element))
             {
-                _analysis.RemovedElements.Add(element);
-                return true;
+                _referenceableElements.Add(element);
+                return false;
+            }
+
+            _analysis.RemovedElements.Add(element);
+            return true;
+        }
+
+        /// <summary>Whether the options remove an element of this type: the metadata, the titles, the descriptions and the elements of the editors.</summary>
+        private bool IsRemovableElement(Element element) => (element.IsSvgNamespace && element.LocalName switch
+        {
+            "metadata" => formatter.RemoveMetadata,
+            "title" => formatter.RemoveTitles,
+            "desc" => formatter.RemoveDescriptions,
+            _ => false,
+        }) || (formatter.RemoveEditorData && IsEditorElement(element));
+
+        /// <summary>
+        /// Whether removing a subtree that is not rendered can change the element that a reference resolves to: the subtree has
+        /// an identifier that another element has, or an element with an identifier, such as a gradient, or an HTML element that
+        /// labels another one (the content of a title is HTML in an HTML document). The identifier of a removable element does
+        /// not keep the subtree: the element is removed from it anyway.
+        /// </summary>
+        private bool IsReferenceable(Element element)
+        {
+            foreach (var descendant in EnumerateElements(element))
+            {
+                var index = descendant.FindAttribute(@namespace: null, "id");
+                if (index < 0 || _analysis.IsAttributeRemoved(descendant, index))
+                    continue;
+
+                if (Facts.DuplicateIdentifiers.Contains(descendant.GetAttributeValue(index)) || ((descendant.IsSvgNamespace || descendant.IsHtmlNamespace) && !IsRemovableElement(descendant) && !IsEditorElement(descendant)))
+                    return true;
             }
 
             return false;
+        }
+
+        /// <summary>Removes the subtrees that were kept because of their identifiers (see <see cref="IsReferenceable"/>), once these identifiers are removed.</summary>
+        private void RemoveUnreferenceableElements()
+        {
+            foreach (var element in _referenceableElements)
+            {
+                if (!_analysis.RemovedElements.Contains(element) && !IsReferenceable(element))
+                {
+                    _analysis.RemovedElements.UnionWith(EnumerateElements(element));
+                }
+            }
         }
 
         /// <summary>
@@ -598,9 +843,9 @@ public sealed partial class SvgMinifyFormatter
             if (_analysis.KeepStructure)
                 return;
 
-            for (var i = _elements.Count - 1; i >= 0; i--)
+            for (var i = Elements.Count - 1; i >= 0; i--)
             {
-                var element = _elements[i];
+                var element = Elements[i];
                 if (ReferenceEquals(element, root) || !element.IsSvgNamespace || element.LocalName is not ("g" or "defs") ||
                     element.ParentNode is Element { IsSvgNamespace: true, LocalName: "switch" })
                 {
@@ -649,7 +894,7 @@ public sealed partial class SvgMinifyFormatter
         private void CollectUsedNamespaces()
         {
             var namespaces = new HashSet<string?>(StringComparer.Ordinal);
-            foreach (var element in _elements)
+            foreach (var element in Elements)
             {
                 // The descendants of a removed element are removed, or not enumerated
                 if (_analysis.RemovedElements.Contains(element))
@@ -687,11 +932,11 @@ public sealed partial class SvgMinifyFormatter
 
             // The elements that render text and are written (the ones of the metadata are not): the text content elements, and
             // the foreignObject elements, whose content inherits the white-space-collapse property that xml:space sets
-            var hasTextContent = _elements.Exists(element => element.IsSvgNamespace && (TextContentElements.Contains(element.LocalName) || element.LocalName == "foreignObject"));
+            var hasTextContent = Elements.Exists(element => element.IsSvgNamespace && !_analysis.RemovedElements.Contains(element) && (TextContentElements.Contains(element.LocalName) || element.LocalName == "foreignObject"));
             var candidates = new List<(Element Element, int Index, string Property)>();
-            foreach (var element in _elements)
+            foreach (var element in Elements)
             {
-                if (!element.IsSvgNamespace)
+                if (!element.IsSvgNamespace || _analysis.RemovedElements.Contains(element))
                     continue;
 
                 // The computed values are only known for the elements of the document, not for the content of a template
@@ -720,7 +965,7 @@ public sealed partial class SvgMinifyFormatter
                     if (ns is not null)
                         continue;
 
-                    var value = element.GetAttributeValue(i);
+                    var value = _analysis.GetValue(element, i);
                     if (CssSubstitution.MayContainSubstitution(value))
                         continue;
 
@@ -748,6 +993,17 @@ public sealed partial class SvgMinifyFormatter
                 element.Remove();
             }
 
+            // The attributes of the copy are the ones that are written: the rounded values, without the attributes that are removed
+            foreach (var ((element, index), value) in _analysis.RoundedValues)
+            {
+                copies.GetValueOrDefault(element)?.SetAttributeNS(null, element.GetAttributeLocalName(index), value);
+            }
+
+            foreach (var (element, index) in _analysis.RemovedAttributes)
+            {
+                copies.GetValueOrDefault(element)?.RemoveAttributeNS(element.GetAttributeNamespace(index), element.GetAttributeLocalName(index));
+            }
+
             // The ancestors of the written element are not written: an inherited value must be set by the written element or one of its descendants
             var writtenRoot = root is Element rootElement ? copies.GetValueOrDefault(rootElement) : null;
             var engine = copy.GetStyleEngine();
@@ -772,7 +1028,7 @@ public sealed partial class SvgMinifyFormatter
                     continue;
 
                 var before = GetComputedValues(engine, copyElement, longhands);
-                var value = element.GetAttributeValue(index);
+                var value = _analysis.GetValue(element, index);
                 copyElement.RemoveAttributeNS(null, property);
                 if (GetComputedValues(engine, copyElement, longhands) == before)
                 {
@@ -915,7 +1171,7 @@ public sealed partial class SvgMinifyFormatter
             return SvgDecimal.TryRead(text, ref position, out var expectedNumber) && number == expectedNumber;
         }
 
-        private static bool TryReadLength(ReadOnlySpan<char> value, out SvgDecimal number, out ReadOnlySpan<char> unit)
+        public static bool TryReadLength(ReadOnlySpan<char> value, out SvgDecimal number, out ReadOnlySpan<char> unit)
         {
             unit = default;
             var position = 0;

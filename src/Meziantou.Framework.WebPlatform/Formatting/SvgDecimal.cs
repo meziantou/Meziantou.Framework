@@ -71,6 +71,9 @@ internal readonly struct SvgDecimal : IEquatable<SvgDecimal>
 
     public static SvgDecimal Half => new(5, -1);
 
+    /// <summary>The value <c>10^exponent</c>.</summary>
+    public static SvgDecimal PowerOfTen(int exponent) => new(BigInteger.One, exponent);
+
     /// <summary>
     /// Reads a number at <paramref name="position"/>: an optional sign, digits with an optional fractional part (a decimal
     /// point is only read when a digit follows it), and an optional exponent (only read when digits follow it), as
@@ -194,6 +197,39 @@ internal readonly struct SvgDecimal : IEquatable<SvgDecimal>
     public static SvgDecimal Negate(SvgDecimal value) => -value;
 
     public static SvgDecimal Multiply(SvgDecimal left, SvgDecimal right) => left * right;
+
+    public SvgDecimal Abs() => Sign < 0 ? -this : this;
+
+    /// <summary>
+    /// Returns the closest value with at most <paramref name="digits"/> digits after the decimal point. When two values are as
+    /// close, the highest one is returned, whatever the sign: two values keep their difference when it has no more digits.
+    /// </summary>
+    public SvgDecimal Round(int digits)
+    {
+        if (Exponent >= -digits)
+            return this;
+
+        // A value that is much lower than the last digit: the sum below would have a lot of digits
+        if (BigInteger.Log10(BigInteger.Abs(Mantissa)) + Exponent < -digits - 1)
+            return Zero;
+
+        return (this + new SvgDecimal(5, -digits - 1)).Floor(digits);
+    }
+
+    /// <summary>Returns the highest value with at most <paramref name="digits"/> digits after the decimal point that is not greater than the value (see <see cref="IsArithmeticSafe"/>).</summary>
+    public SvgDecimal Floor(int digits)
+    {
+        if (Exponent >= -digits)
+            return this;
+
+        var quotient = BigInteger.DivRem(Mantissa, BigInteger.Pow(10, -digits - Exponent), out var remainder);
+        return new SvgDecimal(remainder.Sign < 0 ? quotient - 1 : quotient, -digits);
+    }
+
+    /// <summary>Returns the lowest value with at most <paramref name="digits"/> digits after the decimal point that is not lower than the value (see <see cref="IsArithmeticSafe"/>).</summary>
+    public SvgDecimal Ceiling(int digits) => -(-this).Floor(digits);
+
+    public double ToDouble() => double.Parse(ToString(), NumberStyles.Float, CultureInfo.InvariantCulture);
 
     public bool Equals(SvgDecimal other) => Exponent == other.Exponent && Mantissa.Equals(other.Mantissa);
 

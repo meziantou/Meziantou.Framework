@@ -1,6 +1,6 @@
 ---
 title: Minifying SVG
-description: Write an SVG document, or the SVG of an HTML page, with fewer characters and the same rendering, without its comments, metadata and editor data, and with shorter path data, numbers and colors.
+description: Write an SVG document, or the SVG of an HTML page, with fewer characters and the same rendering, without its comments, metadata and editor data, and with shorter path data, numbers and colors. Round the numbers, merge the paths and rename the identifiers for a smaller output.
 ---
 
 Parse the SVG document, then write it with [ToXml](cref:Meziantou.Framework.WebPlatform.Dom.Node.ToXml) and a [SvgMinifyFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter):
@@ -24,9 +24,9 @@ Assert.Equal("""<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" v
 ```
 <!-- endref -->
 
-The output is rendered as the document: the minifier never rounds a number, and it keeps the identifiers, the titles and
-the descriptions. The formatter is immutable: create it once and share it between threads. It never changes the
-document.
+By default, the output is rendered as the document: the minifier rounds no number, and it keeps the identifiers, the
+titles and the descriptions. Set the [options that are off by default](#get-a-smaller-output) to get a smaller output.
+The formatter is immutable: create it once and share it between threads. It never changes the document.
 
 ## What the minifier does
 
@@ -55,7 +55,9 @@ tests (`[fill="#ff0000"]`) is written as it is. So are the values of all the att
 external style sheet or a style sheet that uses `attr()`.
 
 A `metadata` element or an editor element that contains a `style`, `script` or animation element is kept: a style
-sheet applies wherever it is in the document, and an animation can target another element.
+sheet applies wherever it is in the document, and an animation can target another element. It is also kept when removing
+it could change the element that a reference finds: it contains an element with an `id`, such as a gradient, or it has the
+same `id` as another element.
 
 Removing an element changes the position of its siblings, and removing the whitespace of an element without element
 children makes it match `:empty`. So when a style sheet has a selector that depends on the siblings or the children of
@@ -167,8 +169,101 @@ A page with an external style sheet (`<link rel="stylesheet">`) gets much less m
 that style sheet, so it writes the values of the attributes and the path data as they are, and keeps the `metadata`
 elements and the empty containers.
 
+## Get a smaller output
+
+These options are off by default, as they change more than the text of the document:
+
+| Option | Effect | What to check |
+| --- | --- | --- |
+| [Precision](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.Precision) | Rounds the coordinates and the sizes to a number of digits after the decimal point | The size of the `viewBox` |
+| [TransformPrecision](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.TransformPrecision) | Rounds the arguments of the transforms | Use more digits than for the coordinates |
+| [ConvertShapesToPaths](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.ConvertShapesToPaths) | Writes the `rect` without rounded corners, `line`, `polyline` and `polygon` elements as `path` elements when they are shorter | The scripts, and the style sheets of the page that uses the document, that look for these elements |
+| [MergePaths](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.MergePaths) | Merges the consecutive paths that have the same attributes and do not overlap | The scripts, and the style sheets of the page that uses the document, that look for the paths; the other files that draw its elements with `use` |
+| [ShortenIdentifiers](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.ShortenIdentifiers) | Renames the identifiers `a`, `b`... and removes the ones that nothing references | The other files that reference the identifiers |
+| [RemoveTitles](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.RemoveTitles) | Removes the `title` elements | The accessible name and the tooltips |
+| [RemoveDescriptions](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.RemoveDescriptions) | Removes the `desc` elements | The accessible description |
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Formatting/SvgMinifyFormatterTests.cs;region=WebPlatform_MinifySvgLossy;format=md-fenced-code-block;dedent=true -->
+```csharp
+var document = new DomParser().ParseFromString("""
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+      <title>Menu</title>
+      <linearGradient id="background-gradient"><stop stop-color="#336699"/></linearGradient>
+      <circle id="background" cx="12" cy="12" r="11.98765" fill="url(#background-gradient)"/>
+      <rect x="6" y="7" width="12.0001" height="2"/>
+      <rect x="6" y="11" width="12.0001" height="2"/>
+      <rect x="6" y="15" width="12.0001" height="2"/>
+    </svg>
+    """, DomParserSupportedType.ImageSvgXml);
+
+var formatter = new SvgMinifyFormatter
+{
+    Precision = 2,
+    TransformPrecision = 5,
+    ConvertShapesToPaths = true,
+    MergePaths = true,
+    ShortenIdentifiers = true,
+    RemoveTitles = true,
+    RemoveDescriptions = true,
+};
+
+var minified = document.ToXml(formatter);
+Assert.Equal("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><linearGradient id="a"><stop stop-color="#369"/></linearGradient><circle cx="12" cy="12" r="11.99" fill="url(#a)"/><path d="M6 7h12v2H6zm0 4h12v2H6zm0 4h12v2H6z"/></svg>""", minified);
+```
+<!-- endref -->
+
+### Round the numbers
+
+[Precision](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.Precision) applies to the numbers as they are written, before the transforms and the `viewBox` scale them. Two digits are enough for
+an icon whose `viewBox` is `0 0 24 24`. A drawing whose `viewBox` is `0 0 1 1`, or whose content has a `scale(100)`
+transform, needs more.
+
+The path data, the attributes of the shapes, the positions of the texts, `stroke-width`, and the gradients in
+`userSpaceOnUse` units are rounded:
+
+- The absolute coordinates of a path are rounded, so the errors of the relative segments are not added. A point moves by
+  about half a unit of the last digit at most along each axis.
+- A small change can move an arc a lot when it is almost half an ellipse or almost a full one. The minifier compares
+  the rounded arc with the original one, and keeps more digits for the ends of an arc that would move too much.
+- A width, a height, a radius or a `stroke-width` that is not zero is not rounded to zero, as the element would not be
+  drawn.
+
+The other numbers are exact: the ones with a unit other than `px`, the opacities, the `viewBox`, the size of the `svg`
+elements, the dashes, `font-size`, the parameters of the filters, the content in `objectBoundingBox` units, and the
+numbers of the style sheets and of the animations.
+
+### Change the elements
+
+A shape is converted only when the document does not depend on its type or its attributes. It is kept when a style sheet
+has a selector such as `rect` or `[width]`, when an animation targets its attributes, when it has an `id` and the
+document has a script, a `textPath` or an `mpath` element, and when one of its attributes has an error or a unit other than
+`px`. A `rect` is also kept when the document has markers, as the browsers do not draw them on a rectangle.
+
+Two paths are merged only when their boxes do not overlap, with the width of their stroke: where two paths overlap, the
+fill of the merged path could be different. A path is kept when it has an `id`, children, or an attribute other
+than `class`, `style`, `transform` and the presentation attributes, when its paint is a gradient or a pattern, and when
+it has a filter, a mask, a clipping path or markers. The paths that a `use` element also draws are kept too: they inherit
+its properties, so it can fill each of them with a gradient, or give them a wider stroke.
+
+Both options do nothing when the document has an external style sheet or a style sheet that matches the elements by their
+siblings. [MergePaths](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.MergePaths) does nothing either when a style sheet uses `:hover` or another pseudo-class that depends on
+the user, as it would match all the merged paths, nor when a style sheet that has conditional rules (`@media`) sets the
+stroke, as the stroke may be wider where the document is rendered.
+
+### Rename the identifiers
+
+The references of the SVG elements are renamed with the identifiers: `href`, `url(#...)`, the ARIA attributes, and the
+`begin` and `end` attributes of the animations. An identifier keeps its name when a style sheet, an HTML element or an
+element that is not written references it. All the identifiers are kept when the document has a script, an event handler
+attribute (`onclick`), an external style sheet, or a style sheet that tests the `id` attribute or uses `attr()`.
+
+The minifier does not know the references of the other files. Do not set [ShortenIdentifiers](cref:Meziantou.Framework.WebPlatform.Formatting.SvgMinifyFormatter.ShortenIdentifiers) for a sprite, whose elements are used
+with `icons.svg#home`. Two minified documents have the same identifiers, so they conflict when they are inlined in the
+same HTML page. To avoid that, minify the page with
+[SvgElementFormatter](cref:Meziantou.Framework.WebPlatform.Formatting.HtmlMinifyFormatter.SvgElementFormatter): the identifiers are then unique in the page.
+
 ## What the minifier does not do
 
-The minifier only applies the transformations that keep the rendering exact. It does not round the numbers, simplify
-the paths with a tolerance (removing the points that are close to a line, or replacing the curves that are close to an
-arc), convert the shapes to paths, merge the paths, shorten the identifiers or remove the `title` and `desc` elements.
+The minifier does not simplify the paths with a tolerance: it does not remove the points that are close to a line, nor
+replace the curves that are close to an arc. It does not convert the `circle` and `ellipse` elements to paths, which would
+be longer, and it does not apply the transforms to the coordinates.

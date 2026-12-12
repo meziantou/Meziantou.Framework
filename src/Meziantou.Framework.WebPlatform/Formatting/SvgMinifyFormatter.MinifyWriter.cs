@@ -55,6 +55,10 @@ public sealed partial class SvgMinifyFormatter
 
         protected override string? GetAttributeValue(Element element, int index) => CurrentMinifier.GetAttributeValue(element, index);
 
+        protected override string GetLocalName(Element element) => CurrentMinifier.GetElementLocalName(element);
+
+        protected override string GetAttributeLocalName(Element element, int index) => CurrentMinifier.GetAttributeLocalName(element, index);
+
         /// <summary>Writes the value of an attribute with the quote that needs no escaping, and only the characters that must be escaped.</summary>
         protected override void WriteAttributeValue(string value)
         {

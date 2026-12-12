@@ -200,6 +200,8 @@ public sealed class HtmlMinifyFormatterTests
     [InlineData("<svg><rect x=\"1\" y=\"1\"/><circle r=\"1.50\" fill=\"none\"/></svg>", "<svg><rect x=1 y=1 /><circle r=1.5 fill=none /></svg>")]
     [InlineData("<svg><g fill=\"red\"><rect fill=\"red\" opacity=\"1\"/></g></svg>", "<svg><g fill=red><rect/></g></svg>")]
     [InlineData("<svg><metadata>m</metadata><!-- c --><rect/></svg>", "<svg><rect/></svg>")]
+    [InlineData("<svg><metadata><title><b>m</b></title></metadata><rect/></svg>", "<svg><rect/></svg>")]
+    [InlineData("<svg aria-labelledby=a><metadata><title><b id=a>m</b></title></metadata><rect/></svg>", "<svg aria-labelledby=a><metadata><title><b id=a>m</b></title></metadata><rect/></svg>")]
     [InlineData("<svg><text> a  b &lt; c </text><title></title><desc> d </desc></svg>", "<svg><text> a  b &lt; c </text><title/><desc> d </desc></svg>")]
     [InlineData("<svg><foreignObject><svg></svg></foreignObject><foreignObject><p>a</p></foreignObject></svg>", "<svg><foreignObject><svg/></foreignObject><foreignObject><p>a</p></foreignObject></svg>")]
     [InlineData("<svg xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" xmlns:sodipodi=\"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd\" inkscape:version=\"1.3\"><sodipodi:namedview pagecolor=\"#fff\"/><g inkscape:label=\"Layer\"><rect width=\"10\"/></g></svg>", "<svg><g><rect width=10 /></g></svg>")]
@@ -230,6 +232,25 @@ public sealed class HtmlMinifyFormatterTests
         {
             SvgElementFormatter = new SvgMinifyFormatter { RemoveUnusedNamespaces = false, RemoveEmptyContainers = false, ShortenNumbers = false },
         }));
+    }
+
+    [Fact]
+    public void Minify_InlineSvg_LossyOptions()
+    {
+        // The identifiers that the HTML elements have or reference are kept, and the new ones are unique in the page
+        const string Html = "<p id=\"a\"><a href=\"#menu\">b</a></p><svg><linearGradient id=\"gradient\"></linearGradient><g id=\"menu\" fill=\"url(#gradient)\"></g></svg><svg><title>c</title><rect width=\"4.001\" height=\"4\"></rect><rect x=\"10\" width=\"4\" height=\"4\"></rect></svg>";
+        Assert.Equal("<p id=a><a href=#menu>b</a></p><svg><linearGradient id=b /><g id=menu fill=url(#b) /></svg><svg><path d=\"M0 0h4v4H0zM10 0h4v4h-4z\"/></svg>", Minify(Html, new HtmlMinifyFormatter
+        {
+            SvgElementFormatter = new SvgMinifyFormatter { Precision = 2, ConvertShapesToPaths = true, MergePaths = true, ShortenIdentifiers = true, RemoveTitles = true },
+        }));
+    }
+
+    [Fact]
+    public void Minify_InlineSvg_ShortenIdentifiers_AnchorName()
+    {
+        // The fragment of a URL references the first element that has the name when no element has the identifier
+        var formatter = new HtmlMinifyFormatter { SvgElementFormatter = new SvgMinifyFormatter { ShortenIdentifiers = true } };
+        Assert.Equal("<a name=a></a><svg><g id=b /><use href=#b /></svg>", Minify("<a name=\"a\"></a><svg><g id=\"first\"/><use href=\"#first\"/></svg>", formatter));
     }
 
     [Fact]

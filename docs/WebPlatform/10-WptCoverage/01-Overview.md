@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,518 | 2,295,595 | 78 | 99% |
+| [Stable](#stable-tests) | 2,280,519 | 2,295,595 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,513 | 40,252 | 173 | 83% |
 | [Reftests](#reftests) | 29,573 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,794** | **2,368,337** | **323** | **99%** |
+| **All** | **2,345,795** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,170 (238 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,493 (311 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,492 (310 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -281,7 +281,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`visual-viewport`](visual-viewport.md) | 37 | 37 | 0 | 100% |
 | [`wai-aria`](wai-aria.md) | 524 | 524 | 0 | 100% |
 | [`wasm`](wasm.md) | 191,549 | 191,593 | 0 | 99.9% |
-| [`web-animations`](web-animations.md) | 4,305 | 4,368 | 0 | 99% |
+| [`web-animations`](web-animations.md) | 4,306 | 4,368 | 0 | 99% |
 | [`web-based-payment-handler`](web-based-payment-handler.md) | 68 | 75 | 0 | 91% |
 | [`web-extensions`](web-extensions.md) | 0 | 0 | 7 | – |
 | [`web-locks`](web-locks.md) | 384 | 385 | 0 | 99.7% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,518** | **2,295,595** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,519** | **2,295,595** | **78** | **99%** |
 
 ## Tentative tests
 

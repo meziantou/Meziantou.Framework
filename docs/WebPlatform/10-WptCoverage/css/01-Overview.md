@@ -11,17 +11,17 @@ description: "The pass rate of the web-platform-tests of css, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 192,852 | 193,831 | 0 | 99% |
+| [Stable](#stable-tests) | 192,853 | 193,831 | 0 | 99% |
 | [Tentative](#tentative-tests) | 5,108 | 5,564 | 0 | 92% |
 | [Reftests](#reftests) | 26,427 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,649** | **227,590** | **1** | **99%** |
+| **All** | **225,650** | **227,590** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 32 (17 passed by two browsers or more)
+- **BUG**: 31 (16 passed by two browsers or more)
 - **TEST BUG**: 503 (126 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 230 (42 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
@@ -74,7 +74,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-mixins`](css-mixins.md) | 548 | 552 | 0 | 99% |
 | [`css-multicol`](css-multicol.md) | 1,618 | 1,619 | 0 | 99.9% |
 | [`css-nesting`](css-nesting.md) | 126 | 126 | 0 | 100% |
-| [`css-overflow`](css-overflow.md) | 1,203 | 1,206 | 0 | 99.7% |
+| [`css-overflow`](css-overflow.md) | 1,204 | 1,206 | 0 | 99.8% |
 | [`css-overscroll-behavior`](css-overscroll-behavior.md) | 109 | 109 | 0 | 100% |
 | [`css-page`](css-page.md) | 145 | 150 | 0 | 97% |
 | [`css-paint-api`](css-paint-api.md) | 29 | 30 | 0 | 97% |
@@ -115,7 +115,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediaqueries`](mediaqueries.md) | 1,694 | 1,699 | 0 | 99.7% |
 | [`motion`](motion.md) | 4,974 | 4,974 | 0 | 100% |
 | [`selectors`](selectors.md) | 6,151 | 6,151 | 0 | 100% |
-| **Total (81 directories)** | **192,852** | **193,831** | **0** | **99%** |
+| **Total (81 directories)** | **192,853** | **193,831** | **0** | **99%** |
 
 ## Tentative tests
 

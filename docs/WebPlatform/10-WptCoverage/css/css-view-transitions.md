@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of css/css-view-transitions,
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 1,430 | 1,438 | 0 | 99% |
 | [Tentative](#tentative-tests) | 27 | 43 | 0 | 63% |
-| [Reftests](#reftests) | 326 | 341 | 0 | 96% |
+| [Reftests](#reftests) | 329 | 341 | 0 | 96% |
 | [Crash tests](#crash-tests) | 37 | 37 | 0 | 100% |
-| **All** | **1,820** | **1,859** | **0** | **98%** |
+| **All** | **1,823** | **1,859** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 9 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 20 (7 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 17 (4 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -298,8 +298,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`inline-child-with-filter.html`](https://wpt.fyi/results/css/css-view-transitions/inline-child-with-filter.html) | Pass | 1 / 1 | CFS |  |  |
 | [`inline-child-with-overflow-shadow.html`](https://wpt.fyi/results/css/css-view-transitions/inline-child-with-overflow-shadow.html) | Pass | 1 / 1 | CFS |  |  |
 | [`inline-element-size.html`](https://wpt.fyi/results/css/css-view-transitions/inline-element-size.html) | Pass | 1 / 1 | CFS |  |  |
-| [`inline-with-block-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-new.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the capture of an inline box split by a block child (its fragments before the block, the block and after it): only its first fragment is painted in the image, whose size is the bounding box of the fragments |
-| [`inline-with-block-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-old.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the capture of an inline box split by a block child (its fragments before the block, the block and after it): only its first fragment is painted in the image, whose size is the bounding box of the fragments |
+| [`inline-with-block-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-with-block-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-old.html) | Pass | 1 / 1 | CFS |  |  |
 | [`inline-with-offset-from-containing-block.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-offset-from-containing-block.html) | Pass | 1 / 1 | CFS |  |  |
 | [`japanese-tag.html`](https://wpt.fyi/results/css/css-view-transitions/japanese-tag.html) | Fail | 0 / 1 | CFS | TEST BUG | the test has no encoding declaration and its view transition names are Japanese: decoded as windows-1252 (UTF-8 is not detected for a document of the network, as in the browsers: `encoding-detection/utf-8.html`), the names contain code points that are not identifier code points (U+00A0, U+0081…), so the declarations and the selectors are invalid; the browsers pass with the same decoding because they accept every non-ASCII code point in an identifier |
 | [`massive-element-below-and-on-top-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-and-on-top-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
@@ -324,7 +324,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`massive-element-right-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
 | [`match-element-name.html`](https://wpt.fyi/results/css/css-view-transitions/match-element-name.html) | Pass | 1 / 1 | CFS |  |  |
 | [`modify-style-via-cssom.html`](https://wpt.fyi/results/css/css-view-transitions/modify-style-via-cssom.html) | Pass | 1 / 1 | CFS |  |  |
-| [`multiline-span-with-overflowing-text-and-box-decorations.html`](https://wpt.fyi/results/css/css-view-transitions/multiline-span-with-overflowing-text-and-box-decorations.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the capture of an inline box fragmented on several lines: only its first fragment is painted in the image, whose size is the bounding box of the fragments |
+| [`multiline-span-with-overflowing-text-and-box-decorations.html`](https://wpt.fyi/results/css/css-view-transitions/multiline-span-with-overflowing-text-and-box-decorations.html) | Pass | 1 / 1 | CFS |  |  |
 | [`named-element-with-fix-pos-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/named-element-with-fix-pos-child-new.html) | Pass | 1 / 1 | CS |  |  |
 | [`named-element-with-fix-pos-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/named-element-with-fix-pos-child-old.html) | Pass | 1 / 1 | CS |  |  |
 | [`names-are-tree-scoped.html`](https://wpt.fyi/results/css/css-view-transitions/names-are-tree-scoped.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the view transition names are not tree-scoped: the name declared by the style sheet of a shadow tree is captured as a name of the document |

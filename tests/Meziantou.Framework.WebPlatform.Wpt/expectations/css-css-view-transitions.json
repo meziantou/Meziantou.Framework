@@ -324,10 +324,10 @@
     "crashtest": "PASS"
   },
   "css/css-view-transitions/inline-with-block-child-new.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-view-transitions/inline-with-block-child-old.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-view-transitions/inline-with-offset-from-containing-block.html": {
     "reftest": "PASS"
@@ -420,7 +420,7 @@
     "total": 3
   },
   "css/css-view-transitions/multiline-span-with-overflowing-text-and-box-decorations.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-view-transitions/named-element-with-fix-pos-child-new.html": {
     "reftest": "PASS"

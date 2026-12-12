@@ -99,6 +99,8 @@ The script API is the same: `document.startViewTransition(callback | { update, t
   device pixel ratio (multiplied by the scale of the transform of the element, up to 8). The bitmap covers the ink overflow
   (the bounds of the display list), limited to 4096 device pixels per side around the part of the element that is in the
   viewport; its natural size is the size of the border box. The image of the root element is the whole document (the
+- **Inline boxes**: the image of an inline box on several lines, or split around blocks, has all its fragments and these
+  blocks. Its size is the one of their bounding box.
   canvas background and the top layer) in the snapshot containing block, over the canvas color of a top-level document (as
   in the browsers, so it is opaque). Without rendering backend, the image is the display list itself.
 - **Image of the new state**: live. The element is painted in place of the content of its `::view-transition-new()`

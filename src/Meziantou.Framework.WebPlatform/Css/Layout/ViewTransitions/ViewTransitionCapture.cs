@@ -409,7 +409,12 @@ internal static class ViewTransitionCapture
         if (fragments.Count == 1)
             return new Geometry(fragment.Size, GetTransformToSnapshotContainingBlock(engine, fragment, scopeElement), fragment.Border, fragment);
 
-        // An inline box on several lines: the bounding box of its fragments
+        // An inline box on several lines, or split around blocks: the bounding box of its fragments and of these blocks
+        if (named.PseudoElement is null)
+        {
+            fragments = engine.GetFragmentsWithSplitBlocks(named.Element);
+        }
+
         var bounds = LayoutEngine.MapToRoot(fragment, fragment.BorderBoxRect).Bounds;
         for (var i = 1; i < fragments.Count; i++)
         {
@@ -636,7 +641,26 @@ internal static class ViewTransitionCapture
         if (fragment is null)
             return Painter.PaintViewTransitionRootCapture(engine, document, root, engine.ViewportScrollState.Offset, engine.GetCanvasBaseColor());
 
-        return Painter.PaintViewTransitionCapture(engine, document, fragment, origin, order);
+        return Painter.PaintViewTransitionCapture(engine, document, fragment, origin + GetOffsetInBorderBoxes(engine, fragment), order);
+    }
+
+    /// <summary>
+    /// Returns the offset of the first fragment of a captured element in the bounding box of its fragments, the origin of its
+    /// image: zero, except for an inline box on several lines or split around blocks.
+    /// </summary>
+    private static PhysicalOffset GetOffsetInBorderBoxes(LayoutEngine engine, BoxFragment fragment)
+    {
+        if (!fragment.Box.IsInlineBox || (fragment.NextFragmentOfBox is null && fragment.Box.Continuation is null) || fragment.Box.Element is not { } element)
+            return PhysicalOffset.Zero;
+
+        var offset = fragment.GetOffsetInRoot();
+        var bounds = new PhysicalRect(offset, fragment.Size);
+        foreach (var other in fragment.Box.PseudoElement is { } pseudoElement ? engine.GetFragments(element, pseudoElement) : engine.GetFragmentsWithSplitBlocks(element))
+        {
+            bounds = bounds.Union(new PhysicalRect(other.GetOffsetInRoot(), other.Size));
+        }
+
+        return offset - bounds.Offset;
     }
 
     /// <summary>
@@ -664,7 +688,7 @@ internal static class ViewTransitionCapture
             translation += offset;
         }
 
-        var position = engine.ToViewport(fragment.GetOffsetInRoot() + translation);
+        var position = engine.ToViewport(fragment.GetOffsetInRoot() - GetOffsetInBorderBoxes(engine, fragment) + translation);
         var x = ((position.X * ratio) - Math.Floor(position.X * ratio)) / ratio;
         var y = ((position.Y * ratio) - Math.Floor(position.Y * ratio)) / ratio;
         return new PhysicalOffset(x < 1e-6 ? 0 : x, y < 1e-6 ? 0 : y);

@@ -458,7 +458,23 @@ internal sealed partial class Painter
         var begin = order is null ? -1 : order.FindIndex(item => item.Marker == PaintItemMarker.BeginStackingContext && ReferenceEquals(item.Fragment, fragment));
         if (begin >= 0)
         {
-            items.AddRange(order!.GetRange(begin, FindEndOfStackingContext(order, begin) - begin + 1));
+            var end = FindEndOfStackingContext(order!, begin);
+            items.AddRange(order!.GetRange(begin, end - begin + 1));
+
+            // The other fragments of an inline box (on several lines, or split around blocks) are other stacking contexts, unless
+            // they are painted in the group of the first one
+            if (!canvasDrawable && fragment.Box.IsInlineBox && (fragment.NextFragmentOfBox is not null || fragment.Box.Continuation is not null))
+            {
+                for (var i = end + 1; i < order.Count; i++)
+                {
+                    if (order[i] is { Marker: PaintItemMarker.BeginStackingContext, Fragment: BoxFragment other } && painter.IsPartOfCaptureRoot(other.Box))
+                    {
+                        end = FindEndOfStackingContext(order, i);
+                        items.AddRange(order.GetRange(i, end - i + 1));
+                        i = end;
+                    }
+                }
+            }
         }
         else
         {
@@ -648,7 +664,7 @@ internal sealed partial class Painter
     {
         var box = fragment.Box;
         if (_skipsCanvasDrawables)
-            return box.IsCanvasDrawable && !IsCanvasDrawableRoot(box);
+            return box.IsCanvasDrawable && !IsPartOfCaptureRoot(box);
 
         if (box.IsViewTransitionRoot)
             return _isViewTransitionCapture;
@@ -658,10 +674,10 @@ internal sealed partial class Painter
     }
 
     /// <summary>
-    /// Whether a box is the one of the drawable element whose snapshot is painted (<see cref="_captureRoot"/>), or a part of it:
-    /// all the fragments of an inline drawable element on several lines are painted.
+    /// Whether a box is the one of the element whose image is painted (<see cref="_captureRoot"/>), or a part of it: all the
+    /// fragments of an inline element on several lines, or split around blocks, are painted.
     /// </summary>
-    private bool IsCanvasDrawableRoot(LayoutBox box)
+    private bool IsPartOfCaptureRoot(LayoutBox box)
     {
         for (var part = _captureRoot?.Box as ContainerBox; part is not null; part = part.Continuation)
         {
@@ -962,7 +978,7 @@ internal sealed partial class Painter
     {
         // The image of an element captured by a view transition: "if the referenced element has a transform applied to it (or its
         // ancestors), then the transform is ignored", "effects applied to the element from its ancestors are ignored"
-        var isCaptureRoot = ReferenceEquals(fragment, _captureRoot) || (_skipsCanvasDrawables && IsCanvasDrawableRoot(fragment.Box));
+        var isCaptureRoot = ReferenceEquals(fragment, _captureRoot) || IsPartOfCaptureRoot(fragment.Box);
         var ignoresTransform = isCaptureRoot && !_skipsCanvasDrawables;
         List<ClipEntry>? deferredClips = null;
         if (!isCaptureRoot)

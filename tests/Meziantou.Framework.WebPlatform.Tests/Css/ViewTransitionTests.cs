@@ -155,6 +155,28 @@ public sealed class ViewTransitionTests : IDisposable
     }
 
     [Fact]
+    public void Painting_TheImageOfAnInlineBoxHasAllItsFragments()
+    {
+        var document = Load("""
+            <style>
+              body { margin: 0 }
+              span { view-transition-name: target; background: rgb(1, 2, 3) }
+              .block { background: rgb(4, 5, 6); width: 100px; height: 20px }
+              ::view-transition-old(*) { animation: none; opacity: 1 }
+              ::view-transition-new(*) { display: none }
+            </style>
+            <div style="width: 300px">x<span id=target>before<div class=block></div>after</span></div>
+            """);
+        var transition = document.StartViewTransition();
+        AdvanceFrames();
+        Assert.True(transition.Ready.IsCompletedSuccessfully);
+
+        // The two parts of the inline box and the block between them
+        var list = document.GetDisplayList()!.Dump();
+        Assert.Equal(3, list.Split("fill #010203").Length);
+        Assert.Contains("fill #040506", list, StringComparison.Ordinal);
+    }
+    [Fact]
     public void SkipTransition_CallsTheCallbackAndRejectsReady()
     {
         var document = Load(Page);

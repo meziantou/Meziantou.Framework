@@ -199,6 +199,22 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
     }
 
     [Fact]
+    public void FullscreenEventHandlerContentAttributes()
+    {
+        var document = Load("""
+            <div id=target onfullscreenchange="log.push(event.type)" onfullscreenerror="log.push(event.type)"></div>
+            <script>
+              const log = [];
+              target.dispatchEvent(new Event('fullscreenchange'));
+              target.dispatchEvent(new Event('fullscreenerror'));
+              document.title = log.join() + ' ' + typeof target.onfullscreenchange;
+            </script>
+            """);
+        Assert.Empty(_errors);
+        Assert.Equal("fullscreenchange,fullscreenerror function", document.Title);
+    }
+
+    [Fact]
     public async Task Random_WorkersUseGeneratorOfBrowsingContext()
     {
         async Task<string[]> RunAsync(int seed)

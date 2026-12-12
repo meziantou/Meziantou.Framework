@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of trusted-types, and why th
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,783 | 2,785 | 0 | 99.9% |
+| [Stable](#stable-tests) | 2,785 | 2,785 | 0 | 100% |
 | [Tentative](#tentative-tests) | 1,010 | 1,031 | 0 | 98% |
 | [Reftests](#reftests) | 1 | 1 | 0 | 100% |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **3,795** | **3,818** | **0** | **99%** |
+| **All** | **3,797** | **3,818** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -193,7 +193,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`trusted-types-duplicate-names.html`](https://wpt.fyi/results/trusted-types/trusted-types-duplicate-names.html) | Pass | 1 / 1 | CFS |  |  |
 | [`trusted-types-eval-reporting-no-unsafe-eval.html`](https://wpt.fyi/results/trusted-types/trusted-types-eval-reporting-no-unsafe-eval.html) | Pass | 3 / 3 | CFS |  |  |
 | [`trusted-types-eval-reporting-report-only.html`](https://wpt.fyi/results/trusted-types/trusted-types-eval-reporting-report-only.html) | Pass | 3 / 3 | CFS |  |  |
-| [`trusted-types-event-handlers.html`](https://wpt.fyi/results/trusted-types/trusted-types-event-handlers.html) | Fail | 113 / 115 | CFS | NOT IMPLEMENTED | the `onfullscreenchange` and `onfullscreenerror` event handler content attributes of the elements (Fullscreen API) |
+| [`trusted-types-event-handlers.html`](https://wpt.fyi/results/trusted-types/trusted-types-event-handlers.html) | Pass | 115 / 115 | CFS |  |  |
 | [`trusted-types-navigation.html`](https://wpt.fyi/results/trusted-types/trusted-types-navigation.html) | Pass | 36 / 36 | FS |  |  |
 | [`trusted-types-report-only.html`](https://wpt.fyi/results/trusted-types/trusted-types-report-only.html) | Pass | 5 / 5 | CFS |  |  |
 | [`trusted-types-reporting-check-report-DedicatedWorker-create-policy.html`](https://wpt.fyi/results/trusted-types/trusted-types-reporting-check-report-DedicatedWorker-create-policy.html) | Pass | 4 / 4 | CF |  |  |

@@ -486,10 +486,7 @@
     "total": 1
   },
   "css/css-view-transitions/navigation/no-view-transition-with-cross-origin-redirect.sub.html": {
-    "total": 1,
-    "failures": {
-      "navigation with a  same-origin final url with cross-origin redirects": "FAIL"
-    }
+    "total": 1
   },
   "css/css-view-transitions/navigation/no-view-transition-with-csp-sandbox.html": {
     "total": 1

@@ -3754,8 +3754,8 @@ public sealed partial class BrowsingContext : IDisposable
     /// with the activation of the navigation when the new document has the same origin, and with the outbound view transition
     /// when the navigation can trigger a cross-document view transition
     /// (https://drafts.csswg.org/css-view-transitions-2/#navigation-can-trigger-a-cross-document-view-transition: the old
-    /// document opts in with <c>@view-transition { navigation: auto }</c>, the navigation is not a reload and the documents have
-    /// the same origin). The old state is then captured, and given to the new document (its inbound view transition params).
+    /// document opts in with <c>@view-transition { navigation: auto }</c>, the navigation is not a reload, the documents have
+    /// the same origin and the new one was not created via cross-origin redirects). The old state is then captured, and given to the new document (its inbound view transition params).
     /// </summary>
     private void FirePageSwap(Document oldDocument, Document newDocument, NavigationHistoryBehavior historyHandling, SessionHistoryEntry? traversalEntry)
     {
@@ -3767,8 +3767,11 @@ public sealed partial class BrowsingContext : IDisposable
             : (ReferenceEquals(traversalEntry, ActiveEntry) ? NavigationType.Reload : NavigationType.Traverse);
         var sameOrigin = OriginRecord.IsSameOrigin(oldDocument.Origin, newDocument.Origin);
 
+        // (a document restored from the session history has a latest entry)
+        var createdViaCrossOriginRedirects = newDocument.LoadTimingInfo is { HasCrossOriginRedirects: true } && newDocument.LatestEntry is null;
+
         ViewTransition? transition = null;
-        if (sameOrigin && navigationType != NavigationType.Reload)
+        if (sameOrigin && !createdViaCrossOriginRedirects && navigationType != NavigationType.Reload)
         {
             transition = oldDocument.SetupOutboundViewTransition();
         }
@@ -3778,9 +3781,8 @@ public sealed partial class BrowsingContext : IDisposable
             return;
 
         // https://html.spec.whatwg.org/multipage/browsing-the-web.html#fire-the-pageswap-event: no activation for a new document
-        // that was created via cross-origin redirects (a document restored from the session history has a latest entry)
+        // that was created via cross-origin redirects
         NavigationActivation? activation = null;
-        var createdViaCrossOriginRedirects = newDocument.LoadTimingInfo is { HasCrossOriginRedirects: true } && newDocument.LatestEntry is null;
         if (sameOrigin && !createdViaCrossOriginRedirects && Options.EffectiveFeatures.NavigationApiEnabled)
         {
             var navigation = oldWindow.Navigation;

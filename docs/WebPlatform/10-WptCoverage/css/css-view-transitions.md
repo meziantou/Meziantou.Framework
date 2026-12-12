@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-view-transitions,
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,430 | 1,438 | 0 | 99% |
+| [Stable](#stable-tests) | 1,431 | 1,438 | 0 | 99.5% |
 | [Tentative](#tentative-tests) | 27 | 43 | 0 | 63% |
 | [Reftests](#reftests) | 330 | 341 | 0 | 97% |
 | [Crash tests](#crash-tests) | 37 | 37 | 0 | 100% |
-| **All** | **1,824** | **1,859** | **0** | **98%** |
+| **All** | **1,825** | **1,859** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 9 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 16 (3 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 15 (2 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -69,7 +69,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`navigation/hide-before-reveal.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/hide-before-reveal.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/mismatched-snapshot-containing-block-size-skips.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/mismatched-snapshot-containing-block-size-skips.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/navigation-auto-excludes-reload.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/navigation-auto-excludes-reload.html) | Pass | 1 / 1 | CFS |  |  |
-| [`navigation/no-view-transition-with-cross-origin-redirect.sub.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/no-view-transition-with-cross-origin-redirect.sub.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the cross-origin redirects of a navigation are not tracked ("was created via cross-origin redirects"): a same-origin navigation through a cross-origin redirect has a view transition |
+| [`navigation/no-view-transition-with-cross-origin-redirect.sub.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/no-view-transition-with-cross-origin-redirect.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/no-view-transition-with-csp-sandbox.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/no-view-transition-with-csp-sandbox.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/old_vt_promises_bfcache.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/old_vt_promises_bfcache.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/opt-in-removed-during-transition.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/opt-in-removed-during-transition.html) | Pass | 1 / 1 | CFS |  |  |

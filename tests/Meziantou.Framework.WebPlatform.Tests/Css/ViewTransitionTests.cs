@@ -461,6 +461,32 @@ public sealed class ViewTransitionTests : IDisposable
         var view = document.DefaultView!;
         Assert.Null(scope.ActiveViewTransition);
         Assert.Equal("none", view.GetComputedStyle(scope).GetPropertyValue("view-transition-scope"));
+    [Theory]
+    [InlineData("https://example.com/redirect", true)]
+    [InlineData("https://other.example/redirect", false)]
+    public void CrossDocumentTransition_IsNotTriggeredThroughACrossOriginRedirect(string redirect, bool expected)
+    {
+        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock, DocumentLoader = new RedirectLoader(), Viewport = new ViewportOptions { Width = 800, Height = 600 } });
+        context.Navigate("https://example.com/old");
+        _contexts.EventLoop.RunUntilIdle();
+        AdvanceFrames();
+
+        context.Navigate(redirect);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("https://example.com/new", context.Document.Url);
+        AdvanceFrames(2);
+        Assert.Equal(expected, context.Document.ActiveViewTransition is not null);
+    }
+
+    /// <summary>Redirects the <c>/redirect</c> URLs to <c>https://example.com/new</c>, and serves the other URLs a page that opts in to the cross-document view transitions.</summary>
+    private sealed class RedirectLoader : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+            => new(request.Url.EndsWith("/redirect", StringComparison.Ordinal)
+                ? new DocumentResource("") { StatusCode = 302, Headers = [new("Location", "https://example.com/new")] }
+                : DocumentResource.Create("<!DOCTYPE html><style>@view-transition { navigation: auto }</style>", "text/html"));
+    }
+
 
         var transition = scope.StartViewTransition(() =>
         {

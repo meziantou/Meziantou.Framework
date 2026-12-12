@@ -1187,7 +1187,7 @@
     "reftest": "PASS"
   },
   "css/css-fonts/math-script-level-and-math-style/math-script-level-font-size-clamping-001.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-fonts/math-script-level-and-math-style/math-style-001.tentative.html": {
     "total": 3

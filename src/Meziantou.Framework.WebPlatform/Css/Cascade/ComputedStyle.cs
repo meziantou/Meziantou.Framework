@@ -252,7 +252,26 @@ internal sealed partial class ComputedStyle
     internal bool MayHaveNonInheritedValue(string property) => IsHighlight || UnvisitedStyle is not null || MayHaveCascadedValue(property);
 
     /// <summary>The computed font size in pixels.</summary>
-    public double FontSize => double.IsNaN(_fontSize) ? _fontSize = CssValueComputer.ParsePixels(GetComputedValue("font-size")) ?? CssValueComputer.MediumFontSize : _fontSize;
+    public double FontSize => double.IsNaN(_fontSize) ? _fontSize = GetFontSize() : _fontSize;
+
+    /// <summary>The font size that <see cref="CssValueComputer"/> computed, before it is rounded to be serialized, or NaN.</summary>
+    internal double UnroundedFontSize { get; set; } = double.NaN;
+
+    /// <summary>
+    /// The computed value is serialized with 6 decimals: the font size is the value before this rounding, that the style computed
+    /// or inherited, so that the font sizes computed from it do not accumulate the errors (e.g. <c>math-depth: add(8)</c> then
+    /// <c>add(-8)</c> gives the initial font size back).
+    /// </summary>
+    private double GetFontSize()
+    {
+        var value = GetComputedValue("font-size");
+        var rounded = CssValueComputer.ParsePixels(value) ?? CssValueComputer.MediumFontSize;
+        var unrounded = !double.IsNaN(UnroundedFontSize) ? UnroundedFontSize : Parent?.FontSize ?? rounded;
+
+        // A difference that small is a rounding error (1.5875cm is 60.00000000000001px); a larger one than the precision of the
+        // serialization is another value (e.g. of an animation)
+        return Math.Abs(unrounded - rounded) > 1e-9 && CssValueComputer.FormatPixels(unrounded) == value ? unrounded : rounded;
+    }
 
     /// <summary>The font size of the parent (the initial font size for the root).</summary>
     public double ParentFontSize => Parent?.FontSize ?? CssValueComputer.MediumFontSize;

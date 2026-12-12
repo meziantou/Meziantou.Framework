@@ -599,6 +599,8 @@ like the imported style sheets (`DocumentRequest.Initiator` is null), when the d
   `scriptScriptPercentScaleDown` of the OpenType MATH table of the inherited first available font for the first two levels
   (0.71 per level otherwise, https://w3c.github.io/mathml-core/#the-math-script-level-property). The float of a child of a
   MathML box whose display is `math`/`block math` does not blockify its display (`float` does not apply there).
+- `font-size`: the computed value is serialized with 6 decimals, but the font sizes that are relative to it (`em`, `math-depth`)
+  are computed from the value before this rounding: a `math-depth` increased then decreased gives the same font size.
 - The default font size of the `monospace` generic family is 13px, as in the browsers (16px for the other families): when
   `font-family` is `monospace` alone, a `font-size` keyword (declared or inherited) is mapped with that default (`medium` is
   13px, the table of Blink and WebKit), and a size that is relative to the one of the parent (a percentage, `em`, `ex`...,

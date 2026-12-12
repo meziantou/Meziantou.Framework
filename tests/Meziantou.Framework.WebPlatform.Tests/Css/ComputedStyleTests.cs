@@ -1743,6 +1743,10 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("<math style='font-size: 100px'><mrow id=target scriptlevel=2></mrow></math>", "font-size", "55px")]
     [InlineData("<math style='font-size: 100px; font-family: Ahem'><msup><mi></mi><mi id=target></mi></msup></math>", "font-size", "71px")]
     [InlineData("<math style='font-size: 100px'><mover accent=true><mi></mi><mi id=target></mi></mover></math>", "font-size", "100px")]
+    // The font sizes are not rounded between the elements
+    [InlineData("<div style='font-size: 60px; math-depth: 0'><div style='font-size: math; math-depth: 8'><div id=target style='font-size: math; math-depth: 0'></div></div></div>", "font-size", "60px")]
+    [InlineData("<div style='font-size: 60px; math-depth: 0'><div style='font-size: math; math-depth: 8'><div><div id=target style='font-size: math; math-depth: 0'></div></div></div></div>", "font-size", "60px")]
+    [InlineData("<div style='font-size: 1.5875cm'><div id=target style='width: 1em'></div></div>", "width", "60px")]
     public void MathML_MathDepth(string html, string property, string expected) => Assert.Equal(expected, Get(html, property));
 
     // ----------------------------------------------------------------------------------------------------------------

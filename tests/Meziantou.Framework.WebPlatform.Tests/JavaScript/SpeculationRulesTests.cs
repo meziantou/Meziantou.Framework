@@ -346,6 +346,34 @@ public sealed class SpeculationRulesTests : IDisposable
         Assert.Empty(_errors);
     }
 
+    [Theory]
+    [InlineData(false, "same-origin true,cross-origin false")]
+    [InlineData(true, "same-origin true,cross-origin true")]
+    public async Task Prerender_NestedCrossOriginFrames_WaitForTheActivationUnlessTheirContainerDocumentOptedIn(bool optIn, string expected)
+    {
+        KeyValuePair<string, string> optInHeader = new("Supports-Loading-Mode", "prerender-cross-origin-frames");
+        _loader.Resources["https://example.com/next.html"] = new DocumentResource("""
+            <script>const log = []; onmessage = e => { log.push(e.data); document.title = log.join(); };</script>
+            <iframe src="https://middle.example/middle.html"></iframe>
+            """) { Headers = [optInHeader] };
+        _loader.Resources["https://middle.example/middle.html"] = new DocumentResource("""
+            <iframe src="https://middle.example/nested.html"></iframe>
+            <iframe src="https://nested.example/nested.html"></iframe>
+            """) { Headers = optIn ? [optInHeader] : [] };
+        _loader.Resources["https://middle.example/nested.html"] = new DocumentResource("<script>top.postMessage('same-origin ' + document.prerendering, '*');</script>");
+        _loader.Resources["https://nested.example/nested.html"] = new DocumentResource("<script>top.postMessage('cross-origin ' + document.prerendering, '*');</script>");
+        var context = Load("""
+            <script type="speculationrules">{ "prerender": [{ "urls": ["next.html"] }] }</script>
+            """);
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        context.Document.DefaultView!.Location.Href = "https://example.com/next.html";
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, string.Join(',', context.Document.Title.Split(',').OrderDescending(StringComparer.Ordinal)));
+        Assert.Empty(_errors);
+    }
+
     [Fact]
     public async Task Prerender_ActivatedInAHiddenBrowsingContext_StaysHidden()
     {

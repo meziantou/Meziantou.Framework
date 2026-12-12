@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of speculation-rules, and wh
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 588 | 630 | 1 | 93% |
+| [Stable](#stable-tests) | 590 | 630 | 1 | 94% |
 | [Tentative](#tentative-tests) | 55 | 99 | 0 | 56% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **643** | **729** | **1** | **88%** |
+| **All** | **645** | **729** | **1** | **88%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 10 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 28 (1 passed by two browsers or more)
 - **TEST RUNNER**: 7 (0 passed by two browsers or more)
@@ -94,7 +93,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`prerender/cookies.https.html`](https://wpt.fyi/results/speculation-rules/prerender/cookies.https.html) | Pass | 1 / 1 | C |  |  |
 | [`prerender/credentialed-prerender-not-opt-in.https.html`](https://wpt.fyi/results/speculation-rules/prerender/credentialed-prerender-not-opt-in.https.html) | Pass | 1 / 1 | C |  |  |
 | [`prerender/credentialed-prerender-opt-in.https.html`](https://wpt.fyi/results/speculation-rules/prerender/credentialed-prerender-opt-in.https.html) | Pass | 1 / 1 | C |  |  |
-| [`prerender/cross-origin-iframe-prerender-nesting.https.html`](https://wpt.fyi/results/speculation-rules/prerender/cross-origin-iframe-prerender-nesting.https.html) | Timeout | 0 / 2 | none | BUG | the nested cross-origin iframes of a prerendered page whose responses opt in with `Supports-Loading-Mode: prerender-cross-origin-frames`: the test never gets the message of the innermost frame and times out. The library follows Chromium (a frame cross-origin with the prerendered document waits for the activation unless the response of its parent opted in); the specification only delays the navigations that are not same site with their initiator and checks the opt-in of the top-level document (https://wicg.github.io/nav-speculation/prerendering.html#navigation-fetch-changes), under which the `www2` frame of the frame without opt-in is not delayed and the test reports an error; it also fails in Chromium |
+| [`prerender/cross-origin-iframe-prerender-nesting.https.html`](https://wpt.fyi/results/speculation-rules/prerender/cross-origin-iframe-prerender-nesting.https.html) | Pass | 2 / 2 | none |  |  |
 | [`prerender/cross-origin-iframe-prerender.https.html`](https://wpt.fyi/results/speculation-rules/prerender/cross-origin-iframe-prerender.https.html) | Pass | 2 / 2 | none |  |  |
 | [`prerender/cross-origin-iframe.https.html`](https://wpt.fyi/results/speculation-rules/prerender/cross-origin-iframe.https.html) | Pass | 2 / 2 | none |  |  |
 | [`prerender/cross-origin-isolated.https.html`](https://wpt.fyi/results/speculation-rules/prerender/cross-origin-isolated.https.html) | Pass | 2 / 2 | C |  |  |

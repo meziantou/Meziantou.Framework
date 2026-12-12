@@ -2574,7 +2574,7 @@ public sealed partial class BrowsingContext : IDisposable
             return;
 
         // https://wicg.github.io/nav-speculation/prerendering.html#navigate-delay-cross-origin-iframes: the document of a
-        // child navigable of a prerendering traversable that is cross-origin with the prerendered document is created when
+        // child navigable of a prerendering traversable that is cross-origin with its container document is created when
         // the page is activated (its request is sent), unless its container document opted in
         if (!resumedAfterPrerendering && IsPrerenderingChildResponseDelayed(url, resource, out var prerenderingDocument))
         {

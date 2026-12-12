@@ -1339,8 +1339,8 @@ The speculation rules of the documents ([speculative loading](https://html.spec.
   session history entry, and `window.open()` returns null. `BroadcastChannel.postMessage()`,
   `navigator.serviceWorker.register()`, `ServiceWorkerRegistration.update()` and `unregister()`,
   `ServiceWorker.postMessage()`, `navigator.locks.request()` and `query()` and `navigator.storage.persist()` are delayed
-  until the activation, and the documents of the cross-origin and sandboxed
-  iframes are created at the activation (their requests are sent), unless the response of their container document has
+  until the activation, and the documents of the sandboxed iframes and of the iframes that are cross-origin with their
+  container document are created at the activation (their requests are sent), unless the response of their container document has
   `Supports-Loading-Mode: prerender-cross-origin-frames` (as in Chromium). The prerendering is canceled when a response
   of its top-level navigation is not an ok response that creates a document, or is cross-origin without
   `Supports-Loading-Mode: credentialed-prerender`, and when its rule is removed. A document in a prerendering traversable

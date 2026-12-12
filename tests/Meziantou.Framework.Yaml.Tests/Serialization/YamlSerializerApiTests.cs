@@ -1254,6 +1254,46 @@ public class YamlSerializerApiTests
     }
 
     [Theory]
+    [InlineData("!e!foo x")]
+    [InlineData("!e!foo [a]")]
+    [InlineData("!e!foo {a: b}")]
+    [InlineData("{a: [b, !e!foo c]}")]
+    [InlineData("{!e!foo a: b}")]
+    [InlineData("{? !e!foo [a] : b}")]
+    public void YamlNode_TagThatIsNotAUri_IsNotWrittenInAFormThatCannotBeReadBack(string content)
+    {
+        // Such a tag needs a %TAG directive, which the serializer does not write
+        var node = YamlSerializer.Deserialize<YamlNode>("%TAG !e! tag.com,2000:app/\n---\n" + content + "\n")!;
+        foreach (var referenceHandling in (YamlReferenceHandling[])[YamlReferenceHandling.None, YamlReferenceHandling.PreserveMinimal])
+        {
+            var options = new YamlSerializerOptions { ReferenceHandling = referenceHandling };
+            var exception = Assert.Throws<YamlException>(() => YamlSerializer.Serialize(node, options));
+            Assert.Contains("The tag 'tag.com,2000:app/foo' cannot be written", exception.Message);
+            Assert.Throws<YamlException>(() => YamlSerializer.Serialize(new YamlNodePayload { Content = node }, options));
+            Assert.Throws<YamlException>(() => YamlSerializer.SerializeToUtf8Bytes(node, options));
+            Assert.Throws<YamlException>(() => YamlSerializer.Serialize(new StringWriter(), node, options));
+            Assert.Throws<YamlException>(() => YamlSerializer.Serialize(new MemoryStream(), node, options));
+        }
+
+        // The node itself writes the directive, and the serializer works again after the error
+        var yaml = node.ToString();
+        Assert.StartsWith("%TAG !t! tag.com,2000:app/", yaml);
+        Assert.Equal(yaml, YamlSerializer.Deserialize<YamlNode>(yaml)!.ToString());
+        Assert.Equal("!!str a\n", YamlSerializer.Serialize(new YamlValue("a")));
+    }
+
+    [Fact]
+    public void YamlNode_TagOfADirectiveWithAUriPrefix_RoundTrips()
+    {
+        var node = YamlSerializer.Deserialize<YamlNode>("%TAG !e! tag:example.com,2000:app/\n---\n!e!foo x\n");
+
+        var yaml = YamlSerializer.Serialize(node);
+
+        Assert.Equal("!<tag:example.com,2000:app/foo> x\n", yaml);
+        Assert.Equal("tag:example.com,2000:app/foo", YamlSerializer.Deserialize<YamlNode>(yaml)!.Tag);
+    }
+
+    [Theory]
     [InlineData("{[a, b]: c}")]
     [InlineData("{[]: c, {}: d, [a]: [], {a: b}: {}}")]
     [InlineData("{{a: b, c: d}: e, x: y}")]

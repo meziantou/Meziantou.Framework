@@ -523,6 +523,152 @@ public sealed class DnsWireFormatTests
     }
 
     [Fact]
+    public void ReadDomainName_PointerToACachedName_ReusesTheString()
+    {
+        // "www.a\.b" at offset 0, "x." followed by a pointer to "a\.b" at offset 9, then pointers to these names
+        byte[] data = [3, (byte)'w', (byte)'w', (byte)'w', 3, (byte)'a', (byte)'.', (byte)'b', 0, 1, (byte)'x', 0xC0, 0x04, 0xC0, 0x00, 0xC0, 0x09, 0xC0, 0x04, 0xC0, 0x04, 0xAB, 0xCD];
+        var cache = default(DnsNameCache);
+        var reader = new DnsWireReader(data, ref cache);
+
+        var first = reader.ReadDomainName();
+        var second = reader.ReadDomainName();
+        Assert.Equal(@"www.a\.b", first);
+        Assert.Equal(@"x.a\.b", second);
+        Assert.Same(first, reader.ReadDomainName());
+        Assert.Same(second, reader.ReadWindow(2).ReadDomainName());
+
+        // A name first reached through a pointer is cached too
+        var third = reader.ReadDomainName();
+        Assert.Equal(@"a\.b", third);
+        Assert.Same(third, reader.ReadDomainName());
+        Assert.Equal(21, reader.Position);
+        Assert.Equal(0xABCD, reader.ReadUInt16());
+    }
+
+    [Fact]
+    public void ReadDomainName_MoreNamesThanTheCacheHolds_AreDecoded()
+    {
+        var data = new List<byte>();
+        for (var i = 0; i < 20; i++)
+        {
+            data.AddRange([1, (byte)('a' + i), 0]);
+        }
+
+        for (var i = 0; i < 20; i++)
+        {
+            data.AddRange([0xC0, (byte)(i * 3)]);
+        }
+
+        var cache = default(DnsNameCache);
+        var reader = new DnsWireReader([.. data], ref cache);
+        for (var i = 0; i < 40; i++)
+        {
+            Assert.Equal(((char)('a' + (i % 20))).ToString(), reader.ReadDomainName());
+        }
+
+        Assert.Equal(data.Count, reader.Position);
+    }
+
+    [Fact]
+    public void ReadDomainName_CachedNameLongerThanTheWindow_ThrowsDnsProtocolException()
+    {
+        // The label at offset 0 contains a pointer to itself, and ends after the window that contains the pointer
+        byte[] data = [4, (byte)'a', 0xC0, 0x00, (byte)'b', 0];
+        Assert.Throws<DnsProtocolException>(() =>
+        {
+            var cache = default(DnsNameCache);
+            Assert.Equal(@"a\192\000b", new DnsWireReader(data, ref cache).ReadDomainName());
+
+            var reader = new DnsWireReader(data, ref cache);
+            reader.Skip(2);
+            return reader.ReadWindow(2).ReadDomainName();
+        });
+    }
+
+    [Fact]
+    public void ReadDomainName_NameCutByTheWindow_IsNotReused()
+    {
+        // The name at offset 0 is "a" in a window of 2 bytes, but "a.b" in the whole message
+        byte[] data = [1, (byte)'a', 1, (byte)'b', 0, 0xC0, 0x00];
+        var cache = default(DnsNameCache);
+        var reader = new DnsWireReader(data, ref cache);
+
+        Assert.Equal("a", reader.ReadWindow(2).ReadDomainName());
+        reader.Skip(3);
+        Assert.Equal("a.b", reader.ReadDomainName());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadDomainName_PointerToANameWithTheMaximumNumberOfPointers_ThrowsDnsProtocolException(bool useCache)
+    {
+        // "a", a chain of pointers to it, then "b." followed by a pointer to the end of the chain, and a pointer to "b.a"
+        static byte[] CreateMessage(int chainLength)
+        {
+            var data = new List<byte> { 1, (byte)'a', 0 };
+            var target = 0;
+            for (var i = 0; i < chainLength; i++)
+            {
+                var offset = data.Count;
+                data.AddRange([(byte)(0xC0 | (target >> 8)), (byte)target]);
+                target = offset;
+            }
+
+            var nameOffset = data.Count;
+            data.AddRange([1, (byte)'b', (byte)(0xC0 | (target >> 8)), (byte)target]);
+            data.AddRange([(byte)(0xC0 | (nameOffset >> 8)), (byte)nameOffset]);
+            return [.. data];
+        }
+
+        static string ReadLastName(int chainLength, bool useCache)
+        {
+            var cache = default(DnsNameCache);
+            var data = CreateMessage(chainLength);
+            var reader = useCache ? new DnsWireReader(data, ref cache) : new DnsWireReader(data);
+            for (var i = 0; i < chainLength + 1; i++)
+            {
+                Assert.Equal("a", reader.ReadDomainName());
+            }
+
+            Assert.Equal("b.a", reader.ReadDomainName());
+            return reader.ReadDomainName();
+        }
+
+        // Besides the chain, the last name has two pointers
+        Assert.Equal("b.a", ReadLastName(DnsName.MaxLabels - 2, useCache));
+        Assert.Throws<DnsProtocolException>(() => ReadLastName(DnsName.MaxLabels - 1, useCache));
+    }
+
+    [Fact]
+    public void DecodeResponse_RepeatedOwnerNames_AreEqual()
+    {
+        var writer = new DnsWireWriter(512);
+        writer.WriteBytes([0x12, 0x34, 0x81, 0x80, 0, 1, 0, 3, 0, 0, 0, 0]);
+        writer.WriteDomainName("www.example.com");
+        writer.WriteUInt16((ushort)DnsQueryType.A);
+        writer.WriteUInt16((ushort)DnsQueryClass.IN);
+        for (byte i = 1; i <= 3; i++)
+        {
+            writer.WriteUInt16(0xC00C); // The name of the question
+            writer.WriteUInt16((ushort)DnsQueryType.A);
+            writer.WriteUInt16((ushort)DnsQueryClass.IN);
+            writer.WriteUInt32(60);
+            writer.WriteUInt16(4);
+            writer.WriteBytes([192, 0, 2, i]);
+        }
+
+        var response = DnsMessageEncoder.DecodeResponse(writer.ToArray());
+        Assert.Equal("www.example.com", response.Questions[0].Name);
+        Assert.HasCount(3, response.Answers);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal("www.example.com", response.Answers[i].Name);
+            Assert.Equal(IPAddress.Parse($"192.0.2.{i + 1}"), ((DnsARecord)response.Answers[i]).Address);
+        }
+    }
+
+    [Fact]
     public void ReadDomainName_ExceedingMaximumLength_ThrowsDnsProtocolException()
     {
         var data = new List<byte>();

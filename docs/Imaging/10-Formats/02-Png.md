@@ -25,11 +25,10 @@ pixel values to reduce them: an opaque [Rgba32](cref:Meziantou.Framework.Imaging
 | Option | What it does | Default |
 | --- | --- | --- |
 | [AnimationMode](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.AnimationMode) | [Auto](cref:Meziantou.Framework.Imaging.Formats.PngAnimationMode.Auto) writes an APNG when the image is animated (several frames, a poster or animation settings); [Animated](cref:Meziantou.Framework.Imaging.Formats.PngAnimationMode.Animated) always writes an APNG; [Static](cref:Meziantou.Framework.Imaging.Formats.PngAnimationMode.Static) rejects animated images | [Auto](cref:Meziantou.Framework.Imaging.Formats.PngAnimationMode.Auto) |
-| [PixelLayout](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.PixelLayout) | [Indexed](cref:Meziantou.Framework.Imaging.Formats.PngPixelLayout.Indexed) writes a palette of the colors of the image, each with its own alpha | [Auto](cref:Meziantou.Framework.Imaging.Formats.PngAnimationMode.Auto) |
+| [PixelLayout](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.PixelLayout) | [Indexed](cref:Meziantou.Framework.Imaging.Formats.PngPixelLayout.Indexed) writes a palette of the colors of the image, each with its own alpha; [Narrowest](cref:Meziantou.Framework.Imaging.Formats.PngPixelLayout.Narrowest) writes the narrowest exact layout that the pixels of a still image allow | [Auto](cref:Meziantou.Framework.Imaging.Formats.PngAnimationMode.Auto) |
 | [AllowColorReduction](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.AllowColorReduction) | Lets [Indexed](cref:Meziantou.Framework.Imaging.Formats.PngPixelLayout.Indexed) reduce the colors of an image that does not fit in 256 colors | `false` |
 | [Quantization](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.Quantization) | How [Indexed](cref:Meziantou.Framework.Imaging.Formats.PngPixelLayout.Indexed) reduces colors: number of colors, dithering, fixed palette (see [Color reduction](../06-Processing/08-ColorReduction.md)) | 256 colors, no dithering |
-| [Optimization](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.Optimization) | [MinimumSize](cref:Meziantou.Framework.Imaging.Formats.PngOptimization.MinimumSize) searches the lossless options and writes the smallest file it finds; [Layout](cref:Meziantou.Framework.Imaging.Formats.PngOptimization.Layout) only chooses the layout of a still image from its pixels | [None](cref:Meziantou.Framework.Imaging.Formats.PngOptimization.None) |
-| [CompressionLevel](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.CompressionLevel) | The zlib level; `Fastest` uses zlib level 2, whose Huffman codes fit the data (level 1 writes fixed codes, a third larger on photographs); ignored by [MinimumSize](cref:Meziantou.Framework.Imaging.Formats.PngOptimization.MinimumSize) | `Optimal` |
+| [Effort](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.Effort) | The compression effort, from 0 (fastest, largest output) to 9 (slowest, smallest output): 0 does not compress, 1 to 8 select the zlib levels 2 to 9 (level 1 writes fixed Huffman codes, a third larger on photographs), and 9 searches the lossless options and writes the smallest file it finds | 5 |
 | [Filter](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.Filter) | The row filter strategy, or one fixed filter for every row | [Adaptive](cref:Meziantou.Framework.Imaging.Formats.PngFilter.Adaptive) |
 | [Interlaced](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.Interlaced) | Adam7 interlacing: a viewer can show the image while it downloads (see [Show an image while it downloads](../05-LoadingAndSaving/06-ShowImagesWhileTheyDownload.md)) | `false` |
 | [DurationRounding](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.DurationRounding) | [RoundToNearest](cref:Meziantou.Framework.Imaging.Formats.FrameDurationRounding.RoundToNearest) rounds the delays an APNG cannot store exactly (16-bit fractions); [RequireExact](cref:Meziantou.Framework.Imaging.Formats.FrameDurationRounding.RequireExact) throws | [RequireExact](cref:Meziantou.Framework.Imaging.Formats.FrameDurationRounding.RequireExact) |
@@ -94,7 +93,7 @@ public static void SavePalettePng(string inputPath, string outputPath)
 
 ## Write the smallest file
 
-`Optimization = PngOptimization.MinimumSize` tries the layouts the pixels need (grayscale, a transparent color key, a
+`Effort = 9` tries the layouts the pixels need (grayscale, a transparent color key, a
 palette, 8 instead of 16 bits), every filter strategy and, for the smallest one, several zlib levels, and for an animation the rectangle that
 changed in each frame. The pixels, alpha values, frames, durations and metadata stay exact; encoding takes several times
 longer:
@@ -108,7 +107,7 @@ public static void SaveSmallestPng(string inputPath, string outputPath)
     // The layout the pixels need (grayscale, a color key, a palette, 8 instead of 16 bits...), the best filters and
     // zlib level, and for an animation the frame regions that changed. The pixels, alpha values, frames, durations and
     // metadata are stored exactly; only the encoding changes, and it takes several times longer.
-    image.Save(outputPath, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+    image.Save(outputPath, new PngEncoder { Effort = 9 });
 }
 ```
 <!-- endref -->
@@ -117,12 +116,12 @@ The file may load with another pixel format than the one it was written from ([R
 [Rgba32](cref:Meziantou.Framework.Imaging.Rgba32) for a palette or a color key), with the same pixel values. A sequential writer chooses the layout from the first
 image and rejects a later frame that the layout cannot store.
 
-`Optimization = PngOptimization.Layout` is the inexpensive part of that search: it reads the pixels of a still image once
+`PixelLayout = PngPixelLayout.Narrowest` is the inexpensive part of that search: it reads the pixels of a still image once
 and writes the narrowest exact layout they allow (grayscale of 1 to 16 bits, no alpha for an opaque image, 8 instead of 16
-bits, or a palette with `tRNS` for at most 256 colors), with the filters and the zlib level of the settings. The palette
+bits, or a palette with `tRNS` for at most 256 colors), with the filters and the effort of the settings. The palette
 is chosen when its indexes and its `PLTE` and `tRNS` chunks are smaller than the samples. It costs about one more pass
-over the pixels, and the file loads with the pixel format of its layout too. An animation is written as without
-optimization.
+over the pixels, and the file loads with the pixel format of its layout too. An animation is written as with
+[Auto](cref:Meziantou.Framework.Imaging.Formats.PngPixelLayout.Auto).
 
 ## Animations
 
@@ -130,9 +129,9 @@ Every frame of an image is written as a full frame with new control data, so the
 of the source file never survive an edit. [OptimizeFrames](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.OptimizeFrames) writes each frame after the first one as the
 rectangle that differs from the canvas it is drawn on instead, with the disposal of the previous frame (`NONE`,
 `BACKGROUND` or `PREVIOUS`) that gives the smallest rectangle, and `OVER` blending (its unchanged pixels transparent) when
-the layout has a transparent value and it gives the frame exactly; the layout, the filters and the compression level are
+the layout has a transparent value and it gives the frame exactly; the layout, the filters and the effort are
 those of the other settings, and palette indexes have 8 bits. The frames, their durations and the play count are the
-same; the frame data is kept until the next frame is given. [PngOptimization.MinimumSize](cref:Meziantou.Framework.Imaging.Formats.PngOptimization.MinimumSize) always writes such rectangles,
+same; the frame data is kept until the next frame is given. The effort 9 always writes such rectangles,
 chosen by compressing the candidates. Delays are stored exactly by default: a duration that is not a fraction with
 16-bit numerator and denominator throws, unless [DurationRounding](cref:Meziantou.Framework.Imaging.Formats.PngEncoder.DurationRounding) is [RoundToNearest](cref:Meziantou.Framework.Imaging.Formats.FrameDurationRounding.RoundToNearest). A poster frame
 ([PosterFrame](cref:Meziantou.Framework.Imaging.Image.PosterFrame)) is written as the default image, which viewers that do not play APNG show.

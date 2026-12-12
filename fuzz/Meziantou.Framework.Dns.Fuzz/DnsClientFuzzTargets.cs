@@ -37,13 +37,16 @@ internal static class DnsClientFuzzTargets
     /// The options do not change whether a message decodes, nor anything but the TTLs (reduced by the age) and the raw
     /// data. The counts match the header, the response code takes its extended bits from the first OPT record, and every
     /// name is a valid presentation-format name that encodes back to a wire name that decodes to the same text. The
-    /// canonical order of these names (<c>DnsNameComparer</c>) is a total order that agrees with its equality.
+    /// canonical order of these names (<c>DnsNameComparer</c>) is a total order that agrees with its equality. Reusing the
+    /// names reached by a compression pointer (<c>DnsNameCache</c>) changes neither the message nor the error.
     /// </summary>
     public static void Response(ReadOnlySpan<byte> data)
     {
         var options = FuzzInput.ReadByte(ref data);
         var preserveRawRecordData = (options & 1) is not 0;
         var age = FuzzInput.Pick(Ages, (byte)(options >> 1));
+
+        CheckNameCache(data);
 
         DnsResponseMessage plain;
         try
@@ -114,6 +117,32 @@ internal static class DnsClientFuzzTargets
         }
 
         CheckComparer(names, wireNames);
+    }
+
+    /// <summary>Checks that decoding a message gives the same message, or the same error, with and without the name cache.</summary>
+    private static void CheckNameCache(ReadOnlySpan<byte> data)
+    {
+        // DecodeResponse rejects the messages without a whole header before it creates the reader
+        if (data.Length < 12)
+            return;
+
+        var cache = default(DnsNameCache);
+        var expected = Decode(new DnsWireReader(data));
+        var actual = Decode(new DnsWireReader(data, ref cache));
+        FuzzAssert.Equal(expected, actual, "Reusing the decoded names must not change the decoded message");
+
+        static string Decode(DnsWireReader reader)
+        {
+            try
+            {
+                var response = DnsMessageEncoder.DecodeResponse(reader, preserveRawRecordData: false, ageInSeconds: 0);
+                return DnsMessageText.Format(response, normalizeNames: false, includeResponseCode: true, presentationNames: true, parseServerUnknownTypesAsUnknown: false);
+            }
+            catch (DnsProtocolException ex)
+            {
+                return "Error: " + ex.Message;
+            }
+        }
     }
 
     /// <summary>

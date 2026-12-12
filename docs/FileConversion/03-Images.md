@@ -54,7 +54,7 @@ Each format has its options. They only apply to the files of their format:
 | `--avif-quality`, `--avif-effort`, `--avif-lossless` | AVIF | The quality (0 to 100), the compression effort (0, the fastest, to 9, the smallest), or a lossless image |
 | `--heic-quality` | HEIC | 0 to 100 |
 | `--jxl-quality`, `--jxl-lossless` | JPEG XL | 0 to 100, or a lossless image |
-| `--png-compression-level` | PNG | `Optimal`, `Fastest`, `NoCompression` or `SmallestSize` |
+| `--png-effort` | PNG | The compression effort (0, the fastest, to 9, the smallest) |
 | `--tiff-compression` | TIFF | `Deflate`, `Lzw`, `PackBits`, `Jpeg`, `None`... |
 | `--gif-max-colors` | GIF | 2 to 256 colors |
 

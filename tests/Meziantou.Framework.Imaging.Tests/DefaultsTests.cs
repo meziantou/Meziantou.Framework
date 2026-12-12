@@ -60,8 +60,7 @@ public sealed class DefaultsTests
         Assert.Equal(ImageFormat.Png, png.Format);
         Assert.Equal(PngAnimationMode.Auto, png.AnimationMode);
         Assert.Equal(PngPixelLayout.Auto, png.PixelLayout);
-        Assert.Equal(PngOptimization.None, png.Optimization);
-        Assert.Equal(CompressionLevel.Optimal, png.CompressionLevel);
+        Assert.Equal(5, png.Effort);
         Assert.Equal(PngFilter.Adaptive, png.Filter);
         Assert.False(png.Interlaced);
         Assert.False(png.OptimizeFrames);
@@ -156,8 +155,9 @@ public sealed class DefaultsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new GifEncoder { Quantization = new QuantizeOptions { MaxColors = 1 } });
         Assert.Throws<ArgumentOutOfRangeException>(() => new GifEncoder { Quantization = new QuantizeOptions { MaxColors = 257 } });
         Assert.Throws<ArgumentOutOfRangeException>(() => new PngEncoder { Filter = (PngFilter)42 });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PngEncoder { PixelLayout = (PngPixelLayout)2 });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new PngEncoder { Optimization = (PngOptimization)3 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PngEncoder { PixelLayout = (PngPixelLayout)3 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PngEncoder { Effort = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new PngEncoder { Effort = 10 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new PngEncoder { MetadataHandling = (MetadataHandling)42 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new AvifEncoder { Quality = 101 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new AvifEncoder { Effort = 10 });

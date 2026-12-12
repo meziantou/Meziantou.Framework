@@ -17,13 +17,15 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// (<see cref="HtmlMinifyFormatter.SvgElementFormatter"/>) is minified to itself, and keeps the rendered SVG elements and the
 /// geometry of the paths. The input of the value target is a kind of value (the first byte) and a value, whose rewritten value
 /// is shorter, is parsed to the same numbers, path, transform or color, and is not rewritten again. The simplified path data
-/// has the same geometry: the same subpaths, with the same length and the same points along them.
+/// has the same geometry: the same subpaths, with the same length and the same points along them. The rounded values have the
+/// same numbers, up to the error of the rounding.
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
     // The default attributes are found by computing the styles of the elements: the cost grows with the size of the document
     private const int SvgMinifyMaxLength = 4096;
     private const int SvgMinifyValueMaxLength = 1024;
+    private const int SvgMinifyValueKinds = 13;
 
     private static readonly SvgMinifyFormatter SvgMinifier = new();
 
@@ -77,20 +79,20 @@ public static partial class WebPlatformFuzzTargets
             }
         }
 
-        static bool IsWellFormedXml(string markup)
-        {
-            try
-            {
-                _ = XmlDocumentParser.ParseDocument(markup);
-                return true;
-            }
-            catch (XmlException)
-            {
-                return false;
-            }
-        }
-
         static int CountRenderedElements(Document document, string name) => GetRenderedElements(document, name).Count();
+    }
+
+    private static bool IsWellFormedXml(string markup)
+    {
+        try
+        {
+            _ = XmlDocumentParser.ParseDocument(markup);
+            return true;
+        }
+        catch (XmlException)
+        {
+            return false;
+        }
     }
 
     /// <summary>The tokens of the HTML target: the ones of the SVG documents, and the HTML markup around the SVG content.</summary>
@@ -145,13 +147,14 @@ public static partial class WebPlatformFuzzTargets
             ancestor.NamespaceUri is not (Namespaces.Svg or Namespaces.Html) ||
             (ancestor.NamespaceUri == Namespaces.Svg && (ancestor.LocalName == "metadata" || ancestor.LocalName.Contains(':', StringComparison.Ordinal)))));
 
-    /// <summary>Minifies a value of an SVG attribute: the first byte is the kind of value, the rest is the value.</summary>
+    /// <summary>Minifies a value of an SVG attribute: the first byte is the kind of value and the precision of the rounded values, the rest is the value.</summary>
     public static void SvgMinifyValue(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
             return;
 
-        var kind = data[0] % 7;
+        var kind = data[0] % SvgMinifyValueKinds;
+        var precision = data[0] / SvgMinifyValueKinds % 4;
         var value = FuzzText.Decode(data[1..]);
         var result = kind switch
         {
@@ -161,7 +164,13 @@ public static partial class WebPlatformFuzzTargets
             3 => SvgValueMinifier.MinifyLengths(value),
             4 => SvgValueMinifier.MinifyColor(value),
             5 => SvgValueMinifier.MinifyPathData(value, PathSimplification.All),
-            _ => SvgValueMinifier.MinifyPathData(value, PathSimplification.KeepVertices),
+            6 => SvgValueMinifier.MinifyPathData(value, PathSimplification.KeepVertices),
+            7 => SvgValueMinifier.MinifyPathData(value, PathSimplification.None, precision),
+            8 => SvgValueMinifier.MinifyPathData(value, PathSimplification.All, precision),
+            9 => SvgValueMinifier.MinifyPathData(value, PathSimplification.KeepVertices, precision),
+            10 => SvgValueMinifier.MinifyTransform(value, precision),
+            11 => SvgValueMinifier.MinifyNumberList(value, precision),
+            _ => SvgValueMinifier.MinifyLengths(value, precision, keepNonZero: true),
         };
 
         if (result is null)
@@ -205,11 +214,74 @@ public static partial class WebPlatformFuzzTargets
                 FuzzAssert.Equal(null, SvgValueMinifier.MinifyLengths(result), $"The lengths {FuzzAssert.Format(result)} are rewritten again");
                 break;
 
+            case 7:
+                AssertRoundedPathData(value, result, precision);
+                FuzzAssert.Equal(null, SvgValueMinifier.MinifyPathData(result, PathSimplification.None, precision), $"The path data {FuzzAssert.Format(result)} is rounded again");
+                break;
+
+            case 8:
+                FuzzAssert.Equal(null, SvgValueMinifier.MinifyPathData(result, PathSimplification.All, precision), $"The path data {FuzzAssert.Format(result)} is rounded again");
+                break;
+
+            case 9:
+                AssertSameVertices(value, result, MaxEndPointError * Math.Pow(10, -precision));
+                FuzzAssert.Equal(null, SvgValueMinifier.MinifyPathData(result, PathSimplification.KeepVertices, precision), $"The path data {FuzzAssert.Format(result)} is rounded again");
+                break;
+
+            case 10:
+                FuzzAssert.True(SvgTransform.TryParseList(value, out var exactTransforms), $"The transform {FuzzAssert.Format(value)} is not valid");
+                FuzzAssert.True(SvgTransform.TryParseList(result, out var roundedTransforms), $"The transform {FuzzAssert.Format(value)} is rounded to an invalid transform: {FuzzAssert.Format(result)}");
+                FuzzAssert.Equal(null, SvgValueMinifier.MinifyTransform(result, precision), $"The transform {FuzzAssert.Format(result)} is rounded again");
+                FuzzAssert.Equal(exactTransforms.Count, roundedTransforms.Count, $"The transform {FuzzAssert.Format(value)} is rounded to another list: {FuzzAssert.Format(result)}");
+                break;
+
+            case 11:
+                FuzzAssert.True(SvgParsing.TryParseNumberList(value, out var exactNumbers), $"The number list {FuzzAssert.Format(value)} is not valid");
+                FuzzAssert.True(SvgParsing.TryParseNumberList(result, out var roundedNumbers), $"The number list {FuzzAssert.Format(value)} is rounded to an invalid list: {FuzzAssert.Format(result)}");
+                AssertRounded(exactNumbers, roundedNumbers);
+                FuzzAssert.Equal(null, SvgValueMinifier.MinifyNumberList(result, precision), $"The number list {FuzzAssert.Format(result)} is rounded again");
+                break;
+
+            case 12:
+                AssertRounded(ReadNumbers(value), ReadNumbers(result));
+                FuzzAssert.Equal(null, SvgValueMinifier.MinifyLengths(result, precision, keepNonZero: true), $"The lengths {FuzzAssert.Format(result)} are rounded again");
+                break;
+
             default:
                 FuzzAssert.Equal(ParseColor(value), ParseColor(result), $"The color {FuzzAssert.Format(value)} is rewritten as another color: {FuzzAssert.Format(result)}");
                 FuzzAssert.True(ParseColor(result) is not null, $"The color {FuzzAssert.Format(value)} is rewritten as an invalid color: {FuzzAssert.Format(result)}");
                 FuzzAssert.Equal(null, SvgValueMinifier.MinifyColor(result), $"The color {FuzzAssert.Format(result)} is rewritten again");
                 break;
+        }
+
+        // Each number moves by at most half a unit of the last digit
+        void AssertRounded(List<float> exact, List<float> rounded)
+        {
+            var message = $"The numbers of {FuzzAssert.Format(value)} are rounded to other numbers: {FuzzAssert.Format(result)}";
+            FuzzAssert.Equal(exact.Count, rounded.Count, message);
+            for (var i = 0; i < exact.Count; i++)
+            {
+                FuzzAssert.True(Math.Abs((double)exact[i] - rounded[i]) <= (0.5 * Math.Pow(10, -precision)) + (2.4e-7 * Math.Max(1, Math.Abs(exact[i]))), message);
+                FuzzAssert.True(kind != 12 || exact[i] == 0 || rounded[i] != 0, message);
+            }
+        }
+
+        static List<float> ReadNumbers(string value)
+        {
+            var numbers = new List<float>();
+            var position = 0;
+            while (position < value.Length && SvgParsing.TryParseNumber(value, ref position, out var number))
+            {
+                numbers.Add((float)number);
+                while (position < value.Length && (value[position] == '%' || char.IsAsciiLetter(value[position])))
+                {
+                    position++;
+                }
+
+                SvgParsing.SkipCommaWhitespace(value, ref position);
+            }
+
+            return numbers;
         }
 
         static (double A, double B, double C, double D, double E, double F) GetMatrix(List<SvgTransform> transforms)
@@ -425,8 +497,8 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    /// <summary>Checks that two path data have the same vertices: the same number of segments, with the same end points.</summary>
-    private static void AssertSameVertices(string expected, string actual)
+    /// <summary>Checks that two path data have the same vertices: the same number of segments, with the same end points up to a maximum error along each axis.</summary>
+    private static void AssertSameVertices(string expected, string actual, double maxError = 0)
     {
         var expectedSegments = GetAbsoluteSegments(SvgPathData.Parse(expected, out _));
         var actualSegments = GetAbsoluteSegments(SvgPathData.Parse(actual, out _));
@@ -439,7 +511,7 @@ public static partial class WebPlatformFuzzTargets
             FuzzAssert.Equal(expectedType is 'M' or 'Z' ? expectedType : '-', actualType is 'M' or 'Z' ? actualType : '-', $"The vertex {i.ToString(CultureInfo.InvariantCulture)} of {FuzzAssert.Format(expected)} is rewritten: {FuzzAssert.Format(actual)}");
             if (expectedType != 'Z')
             {
-                var tolerance = (i + 2) * 2.4e-7 * magnitude;
+                var tolerance = maxError + ((i + 2) * 2.4e-7 * magnitude);
                 for (var j = 1; j <= 2; j++)
                 {
                     FuzzAssert.True(!double.IsFinite(expectedValues[^j]) || Math.Abs(expectedValues[^j] - actualValues[^j]) <= tolerance,
@@ -604,6 +676,13 @@ public static partial class WebPlatformFuzzTargets
             (5, "M 0 0 L 0 0 Z M 5 5 L 10 10"), (5, "M 0 0 L 10 0 L 10 10 L 0 0 Z"), (5, "M 0 0 L 10 0 L 10 10 Z M 0 0 L -10 0"), (5, "M 0 0 L 10 0 Z M 0 0 Z"),
             (5, "M 0 0 M 10 10 L 20 20"), (5, "M 0 0 L 10 10 M 20 20"), (5, "M 0 0 C 2 0 8 0 10 0 S 20 10 20 20"), (5, "M 0 0 L 3e38 0 l 3e38 0"),
             (6, "M 0 0 C 2 0 8 0 10 0 L 20 0"), (6, "M 0 0 C 10 10 20 10 30 0"), (6, "M 0 0 L 0 0 L 10 0"), (6, "M 0 0 L 10 0 L 10 10 L 0 0 Z"), (6, "M 0 0 M 10 10"),
+            (7, "M 0.123456 0.654321 L 10.987654 20.123456"), (7 + (2 * SvgMinifyValueKinds), "M 0 0 l 0.333333 1 l 0.333333 1 l 0.333334 1"), (7 + SvgMinifyValueKinds, "M -0.25 0 h 1 h 1"),
+            (7 + SvgMinifyValueKinds, "M 0 0 C 1.111 2.222 3.333 4.444 5.555 5.555 S 7.777 8.888 9.999 9.999"), (7 + SvgMinifyValueKinds, "M 0 0 Q 1.111 2.222 3.333 3.333 T 6.666 6.666"),
+            (7 + (2 * SvgMinifyValueKinds), "M 10 5 A 5 5 0 1 1 10 4.9999 Z"), (7 + (2 * SvgMinifyValueKinds), "M 0 0 A 100.004 100.004 0 0 1 199.996 0"), (7, "M 0 0 A 100.5 100.5 0 0 1 200 0"),
+            (7, "m9.995 35 a18 18 45.5 0 0 -26.5 -24.04 h8 h29"), (7 + (2 * SvgMinifyValueKinds), "M 0.123456 0 V 5 A 100.004 100.004 0 0 1 199.996 5 L 200.123456 10.123456"),
+            (8 + (2 * SvgMinifyValueKinds), "M 0 0 L 5 0.001 L 10 0"), (8 + SvgMinifyValueKinds, "M 0 0 C 1.04 0.02 3.01 0 4.04 0"), (9 + SvgMinifyValueKinds, "M 0 0 C 1.04 0.02 3.01 0 4.04 0 L 8 0.01"),
+            (10 + (3 * SvgMinifyValueKinds), "matrix(0.70710678 0.70710678 -0.70710678 0.70710678 10.123456 0)"), (10 + SvgMinifyValueKinds, "scale(0.0001) rotate(45.00001 0.00001 0)"),
+            (11 + (2 * SvgMinifyValueKinds), "0.001,0 1.23456,-1.235 1,1"), (12 + (2 * SvgMinifyValueKinds), "1.23456px"), (12 + SvgMinifyValueKinds, "0.001, 1.23456em"),
         ];
 
         for (var i = 0; i < values.Length; i++)

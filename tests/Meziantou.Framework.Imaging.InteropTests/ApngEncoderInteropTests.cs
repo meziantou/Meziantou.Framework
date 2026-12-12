@@ -64,7 +64,7 @@ public sealed class ApngEncoderInteropTests
         var ffmpeg = await RequiredTools.FFmpegAsync();
         using var image = CreateAnimation(format, poster, seed: ((int)format * 11) + (poster ? 1 : 0));
         var name = $"minimum-size-{format}-{(poster ? "poster" : "frame0")}-{(interlaced ? "adam7" : "progressive")}";
-        var path = await SaveAsync(image, new PngEncoder { Optimization = PngOptimization.MinimumSize, Interlaced = interlaced }, name);
+        var path = await SaveAsync(image, new PngEncoder { Effort = 9, Interlaced = interlaced }, name);
         OptimizedPngOutputVerifier.VerifyAnimation(await File.ReadAllBytesAsync(path, XunitCancellationToken), image, name);
         await AssertFFmpegDecodesRgba16Async(ffmpeg, path, image, name);
     }
@@ -109,7 +109,7 @@ public sealed class ApngEncoderInteropTests
 
         image.Animation = new AnimationMetadata();
         var name = $"minimum-size-delta-{(transparentBackground ? "transparent" : "opaque")}";
-        var path = await SaveAsync(image, new PngEncoder { Optimization = PngOptimization.MinimumSize }, name);
+        var path = await SaveAsync(image, new PngEncoder { Effort = 9 }, name);
         var reference = OptimizedPngOutputVerifier.VerifyAnimation(await File.ReadAllBytesAsync(path, XunitCancellationToken), image, name);
         Assert.All(reference.Animation!.Frames.Skip(1), frame => Assert.False(frame.IsFullCanvasSource(Width * 3, Height * 3)));
         await AssertFFmpegDecodesRgba16Async(ffmpeg, path, image, name);

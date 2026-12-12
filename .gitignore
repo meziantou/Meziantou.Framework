@@ -317,3 +317,6 @@ artifacts/
 
 # The layers of the map bundles, written by the tool before packing
 /src/Meziantou.Framework.Geo.Maps.Data/data/
+
+# Cloudflare wrangler (eng/cloudflare)
+.wrangler/

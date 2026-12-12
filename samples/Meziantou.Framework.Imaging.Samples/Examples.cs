@@ -1339,7 +1339,7 @@ internal static class Examples
         // The layout the pixels need (grayscale, a color key, a palette, 8 instead of 16 bits...), the best filters and
         // zlib level, and for an animation the frame regions that changed. The pixels, alpha values, frames, durations and
         // metadata are stored exactly; only the encoding changes, and it takes several times longer.
-        image.Save(outputPath, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+        image.Save(outputPath, new PngEncoder { Effort = 9 });
     }
     #endregion
 

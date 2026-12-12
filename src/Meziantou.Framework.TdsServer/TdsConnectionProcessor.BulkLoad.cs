@@ -146,6 +146,15 @@ internal sealed partial class TdsConnectionProcessor
     /// </summary>
     private static byte[] CreateTableMetadataResponse(IReadOnlyList<TdsColumn> columns, bool readsColumnAliases, int transactionCount, int payloadSizePerPacket, TdsClientProtocol protocol)
     {
+        // The client sends the rows with the types of the columns, and the bulk load parser does not read text and ntext: ask
+        // for the types that replace them, which carry the same values.
+        columns = columns.Select(column => column.ColumnType switch
+        {
+            TdsColumnType.Text => new TdsColumn(column.Name, TdsColumnType.VarChar, column.IsNullable),
+            TdsColumnType.NText => new TdsColumn(column.Name, TdsColumnType.NVarChar, column.IsNullable),
+            _ => column,
+        }).ToArray();
+
         var transactionCountResultSet = new TdsResultSet();
         transactionCountResultSet.Columns.Add(new TdsColumn("TranCount", TdsColumnType.Int32));
         transactionCountResultSet.Rows.Add([transactionCount]);

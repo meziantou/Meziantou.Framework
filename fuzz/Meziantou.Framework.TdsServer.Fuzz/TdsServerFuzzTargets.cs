@@ -1021,7 +1021,7 @@ public static partial class TdsServerFuzzTargets
             TdsColumnType.Decimal => other ? (object)int64 : CreateDecimal(bytes, ReadBytes(ref data, 5)),
             TdsColumnType.Money => other ? (object)int32 : int64 / 10000m,
             TdsColumnType.SmallMoney => other ? (object)(short)int32 : int32 / 10000m,
-            TdsColumnType.NVarChar or TdsColumnType.Variant or TdsColumnType.UserDefined or TdsColumnType.Table or TdsColumnType.Xml => other ? (object)int32 : CreateText(bytes[0], ref data),
+            TdsColumnType.NVarChar or TdsColumnType.Variant or TdsColumnType.UserDefined or TdsColumnType.Table or TdsColumnType.Xml or TdsColumnType.Text or TdsColumnType.NText => other ? (object)int32 : CreateText(bytes[0], ref data),
 
             // A varchar value has one byte per character: repeat it past the 8000 bytes of a varchar(8000). A char or
             // nchar value is short, as its column cannot be longer than 8000 bytes.
@@ -1154,6 +1154,15 @@ public static partial class TdsServerFuzzTargets
                     FuzzAssert.Equal(expectedLength, decodedColumn.Length, $"The json column {expectedColumn.Name} must be a (max) or ntext column");
                 }
 
+                if (expectedColumn.ColumnType is TdsColumnType.Text or TdsColumnType.NText)
+                {
+                    FuzzAssert.Equal(expectedColumn.ColumnType is TdsColumnType.Text ? (byte)0x23 : (byte)0x63, decodedColumn.Type, $"The type of the {expectedColumn.ColumnType} column {expectedColumn.Name}");
+                }
+                else if (protocol.IsTds72OrLater)
+                {
+                    FuzzAssert.True(decodedColumn.Type is not (0x23 or 0x63), $"The {expectedColumn.ColumnType} column {expectedColumn.Name} must be sent as text or ntext only before TDS 7.2");
+                }
+
                 var fixedLength = GetFixedTextLength(resultSet, column, protocol);
                 if (fixedLength > 0)
                 {
@@ -1245,11 +1254,11 @@ public static partial class TdsServerFuzzTargets
             }),
 
             // char, varchar and text values are encoded with code page 1252
-            TdsColumnType.Char or TdsColumnType.VarChar => RoundTrip(TdsWire.Windows1252, Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""),
+            TdsColumnType.Char or TdsColumnType.VarChar or TdsColumnType.Text => RoundTrip(TdsWire.Windows1252, Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""),
 
             // The other types are sent as UTF-16 text. The encoder replaces an unpaired surrogate with U+FFFD, which is
             // what SqlClient decodes it to anyway.
-            _ => Encoding.Unicode.GetString(Encoding.Unicode.GetBytes(columnType is TdsColumnType.NVarChar or TdsColumnType.NChar ? Convert.ToString(value, CultureInfo.InvariantCulture) ?? "" : value.ToString() ?? "")),
+            _ => Encoding.Unicode.GetString(Encoding.Unicode.GetBytes(columnType is TdsColumnType.NVarChar or TdsColumnType.NChar or TdsColumnType.NText ? Convert.ToString(value, CultureInfo.InvariantCulture) ?? "" : value.ToString() ?? "")),
         };
 
         static string RoundTrip(Encoding encoding, string text) => encoding.GetString(encoding.GetBytes(text));

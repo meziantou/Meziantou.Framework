@@ -82,6 +82,7 @@ The columns are declared with the widest SQL type of their [TdsColumnType](cref:
 `char` and `nchar` are `char(8000)` and `nchar(4000)`, binary data `varbinary(max)`, and decimals `decimal(38, 10)`, so `SqlBulkCopy` rounds a decimal value to 10 decimal places. Set
 [Scale](cref:Meziantou.Framework.Tds.Handler.TdsColumn.Scale) or [MaxLength](cref:Meziantou.Framework.Tds.Handler.TdsColumn.MaxLength) to declare another size: `SqlBulkCopy` throws when a text or binary
 value is longer.
+[Text](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.Text) and [NText](cref:Meziantou.Framework.Tds.Handler.TdsColumnType.NText) columns are described as `varchar(max)` and `nvarchar(max)`.
 A column with `isNullable: false` makes `SqlBulkCopy` throw on a `null` value before it sends the rows.
 
 ## Receive the rows

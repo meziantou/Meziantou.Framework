@@ -15,6 +15,8 @@ public enum TdsColumnType
     Money,
     SmallMoney,
     NVarChar,
+
+    /// <summary>Binary data of variable length, sent as <c>varbinary</c>.</summary>
     Binary,
     Guid,
     Date,
@@ -36,4 +38,17 @@ public enum TdsColumnType
 
     /// <summary>A fixed-length Unicode string, sent as <c>nchar</c>. The values are padded with spaces.</summary>
     NChar,
+
+    /// <summary>
+    /// A non-Unicode string of any length, sent as the legacy <c>text</c> type. The values are encoded with the code page of
+    /// the collation of the server (1252). An output parameter is sent as <c>varchar</c>, as it cannot be a <c>text</c>.
+    /// Prefer <see cref="VarChar"/>, unless the client expects a <c>text</c> column.
+    /// </summary>
+    Text,
+
+    /// <summary>
+    /// A Unicode string of any length, sent as the legacy <c>ntext</c> type. An output parameter is sent as <c>nvarchar</c>,
+    /// as it cannot be an <c>ntext</c>. Prefer <see cref="NVarChar"/>, unless the client expects an <c>ntext</c> column.
+    /// </summary>
+    NText,
 }

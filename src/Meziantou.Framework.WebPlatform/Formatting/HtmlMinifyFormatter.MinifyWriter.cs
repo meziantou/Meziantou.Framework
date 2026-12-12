@@ -47,7 +47,7 @@ public sealed partial class HtmlMinifyFormatter
                 return;
 
             Output.Write('<');
-            Output.Write(GetSerializedTagName(element));
+            Output.Write(GetTagName(element));
             _lastAttributeEndsWithSolidus = false;
             _lastAttributeIsUnquoted = false;
             if (_svg is { } svg && element.IsSvgNamespace)
@@ -85,8 +85,13 @@ public sealed partial class HtmlMinifyFormatter
             if (CanOmitEndTag(element) || IsSelfClosing(element))
                 return;
 
-            base.WriteEndTag(element);
+            Output.Write("</");
+            Output.Write(GetTagName(element));
+            Output.Write('>');
         }
+
+        /// <summary>Returns the name of the tags of an element: the minified SVG content can have other elements than the document.</summary>
+        private string GetTagName(Element element) => _svg is { } svg && element.IsSvgNamespace ? svg.GetElementLocalName(element) : GetSerializedTagName(element);
 
         /// <summary>
         /// Writes the attributes of an SVG element that are written, with their minified value. The <c>is</c> and
@@ -99,7 +104,7 @@ public sealed partial class HtmlMinifyFormatter
             {
                 if (svg.GetAttributeValue(element, i) is { } value)
                 {
-                    WriteAttribute(element, GetSerializedAttributeName(element, i), value);
+                    WriteAttribute(element, element.GetAttributeNamespace(i) is null ? svg.GetAttributeLocalName(element, i) : GetSerializedAttributeName(element, i), value);
                 }
             }
         }

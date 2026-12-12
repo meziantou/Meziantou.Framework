@@ -101,7 +101,8 @@ internal static class Program
         var jpegXlQualityOption = AddFormatOption(new Option<int?>("--jxl-quality") { Description = "The quality of the lossy JPEG XL images, from 0 to 100" }, format => format.ImageFormat is ImageFormat.JpegXl);
         jpegXlQualityOption.Validators.Add(result => ValidateRange(result, jpegXlQualityOption, 0, 100));
         var jpegXlLosslessOption = AddFormatOption(new Option<bool>("--jxl-lossless") { Description = "Compress the JPEG XL images without loss" }, format => format.ImageFormat is ImageFormat.JpegXl);
-        var pngCompressionLevelOption = AddFormatOption(new Option<CompressionLevel?>("--png-compression-level") { Description = "The compression level of the PNG images" }, format => format.ImageFormat is ImageFormat.Png);
+        var pngEffortOption = AddFormatOption(new Option<int?>("--png-effort") { Description = "The compression effort of the PNG images, from 0 (fastest) to 9 (smallest)" }, format => format.ImageFormat is ImageFormat.Png);
+        pngEffortOption.Validators.Add(result => ValidateRange(result, pngEffortOption, 0, 9));
         var tiffCompressionOption = AddFormatOption(new Option<TiffCompression?>("--tiff-compression") { Description = "The compression of the TIFF images" }, format => format.ImageFormat is ImageFormat.Tiff);
         var gifMaxColorsOption = AddFormatOption(new Option<int?>("--gif-max-colors") { Description = "The maximum number of colors of the GIF images, from 2 to 256" }, format => format.ImageFormat is ImageFormat.Gif);
         gifMaxColorsOption.Validators.Add(result => ValidateRange(result, gifMaxColorsOption, 2, 256));
@@ -325,7 +326,7 @@ internal static class Program
             outputOption, inputFormatOption, outputFormatOption, overwriteOption, perInputOption, perPageOption, pagesOption, listFormatsOption,
             maxWidthOption, maxHeightOption, dpiOption, svgWidthOption, svgHeightOption,
             backgroundOption, jpegQualityOption, webpQualityOption, webpLosslessOption, avifQualityOption, avifEffortOption, avifLosslessOption,
-            heicQualityOption, jpegXlQualityOption, jpegXlLosslessOption, pngCompressionLevelOption, tiffCompressionOption, gifMaxColorsOption,
+            heicQualityOption, jpegXlQualityOption, jpegXlLosslessOption, pngEffortOption, tiffCompressionOption, gifMaxColorsOption,
             pdfPasswordOption, pdfRenderAnnotationsOption,
             pageSizeOption, pageMarginOption, pageOrientationOption, pdfImageEncodingOption,
             pdfConformanceOption, pdfOutputIntentOption, pdfMaxImageDpiOption, pdfOptimizeOption, pdfLinearizeOption,
@@ -375,7 +376,7 @@ internal static class Program
                 HeicQuality = parseResult.GetValue(heicQualityOption),
                 JpegXlQuality = parseResult.GetValue(jpegXlQualityOption),
                 JpegXlLossless = parseResult.GetValue(jpegXlLosslessOption),
-                PngCompressionLevel = parseResult.GetValue(pngCompressionLevelOption),
+                PngEffort = parseResult.GetValue(pngEffortOption),
                 TiffCompression = parseResult.GetValue(tiffCompressionOption),
                 GifMaxColors = parseResult.GetValue(gifMaxColorsOption),
                 Dpi = parseResult.GetValue(dpiOption),

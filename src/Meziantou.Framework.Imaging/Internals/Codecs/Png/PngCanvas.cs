@@ -1,7 +1,7 @@
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
-/// A private canvas of wide pixels of the APNG encoder of <see cref="Formats.PngOptimization.MinimumSize"/>: the copy of a
+/// A private canvas of wide pixels of the APNG encoder of the effort 9 (<see cref="Formats.PngEncoder.Effort"/>): the copy of a
 /// displayed frame, or the canvas a frame is drawn on. Its rows are grouped in buffers of about <see cref="BlockBytes"/>
 /// bytes (at least one row), rented from the writer scope, so that no buffer holds the whole canvas.
 /// </summary>

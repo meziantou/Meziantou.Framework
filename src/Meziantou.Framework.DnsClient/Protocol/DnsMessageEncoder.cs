@@ -114,8 +114,13 @@ internal static class DnsMessageEncoder
         if (data.Length < 12)
             throw new DnsProtocolException("DNS message is too short (minimum 12 bytes for header).");
 
-        var reader = new DnsWireReader(data);
+        var nameCache = default(DnsNameCache);
+        return DecodeResponse(new DnsWireReader(data, ref nameCache), preserveRawRecordData, ageInSeconds);
+    }
 
+    /// <summary>Decodes the response <paramref name="reader"/> is at the start of.</summary>
+    internal static DnsResponseMessage DecodeResponse(DnsWireReader reader, bool preserveRawRecordData, uint ageInSeconds)
+    {
         // Header
         var header = new DnsResponseHeader
         {
@@ -155,15 +160,23 @@ internal static class DnsMessageEncoder
         // Answer, Authority, Additional sections
         response.Answers = ReadRecords(ref reader, header.AnswerCount, preserveRawRecordData, ageInSeconds);
         response.Authorities = ReadRecords(ref reader, header.AuthorityCount, preserveRawRecordData, ageInSeconds);
-        response.AdditionalRecords = ReadRecords(ref reader, header.AdditionalCount, preserveRawRecordData, ageInSeconds);
+        var additionalRecords = ReadRecords(ref reader, header.AdditionalCount, preserveRawRecordData, ageInSeconds);
+        response.AdditionalRecords = additionalRecords;
 
         // RFC 6891 6.1.3: the full RCODE is the OPT record's extended bits followed by the header's four bits.
         // Without this, BADVERS (16) and every other extended code decodes as the header's low nibble - BADVERS
         // would look like NoError.
-        var opt = response.AdditionalRecords.OfType<DnsOptRecord>().FirstOrDefault();
-        if (opt is not null && opt.ExtendedRCode is not 0)
+        foreach (var record in additionalRecords)
         {
-            header.ResponseCode = (DnsResponseCode)((opt.ExtendedRCode << 4) | (flags & 0x000F));
+            if (record is DnsOptRecord opt)
+            {
+                if (opt.ExtendedRCode is not 0)
+                {
+                    header.ResponseCode = (DnsResponseCode)((opt.ExtendedRCode << 4) | (flags & 0x000F));
+                }
+
+                break;
+            }
         }
 
         return response;

@@ -216,6 +216,8 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-svg-references", SvgReferences) { Seeds = GetSvgReferencesSeeds },
         new("webplatform-svg-minify", data => SvgMinify(FuzzText.Decode(data.Length > SvgMinifyMaxLength ? data[..SvgMinifyMaxLength] : data))) { Seeds = GetSvgMinifySeeds, Dictionary = SvgMinifyTokens },
         new("webplatform-svg-minify-html", data => SvgMinifyHtml(FuzzText.Decode(data.Length > SvgMinifyMaxLength ? data[..SvgMinifyMaxLength] : data))) { Seeds = GetSvgMinifyHtmlSeeds, Dictionary = SvgMinifyHtmlTokens },
+        new("webplatform-svg-minify-lossy", data => SvgMinifyLossy(FuzzText.Decode(data.Length > SvgMinifyMaxLength ? data[..SvgMinifyMaxLength] : data))) { Seeds = GetSvgMinifyLossySeeds, Dictionary = SvgMinifyLossyTokens },
+        new("webplatform-svg-minify-html-lossy", data => SvgMinifyHtmlLossy(FuzzText.Decode(data.Length > SvgMinifyMaxLength ? data[..SvgMinifyMaxLength] : data))) { Seeds = GetSvgMinifyHtmlLossySeeds, Dictionary = SvgMinifyLossyTokens },
         new("webplatform-svg-minify-value", data => SvgMinifyValue(data.Length > SvgMinifyValueMaxLength ? data[..SvgMinifyValueMaxLength] : data)) { Seeds = GetSvgMinifyValueSeeds, Dictionary = SvgMinifyTokens },
         new("webplatform-view-timeline-inset", data => ViewTimelineInset(FuzzText.Decode(data.Length > ViewTimelineInsetMaxLength ? data[..ViewTimelineInsetMaxLength] : data))) { Seeds = GetViewTimelineInsetSeeds, Dictionary = ViewTimelineInsetTokens },
         new("webplatform-display-color", data => DisplayColorParse(FuzzText.Decode(data.Length > DisplayColorMaxLength ? data[..DisplayColorMaxLength] : data))) { Seeds = GetDisplayColorSeeds, Dictionary = DisplayColorTokens },

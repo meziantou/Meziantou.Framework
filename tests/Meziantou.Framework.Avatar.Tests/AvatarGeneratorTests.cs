@@ -1046,7 +1046,7 @@ public class AvatarGeneratorTests
         var temporaryPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         using (var stream = File.Create(temporaryPath))
         {
-            image.Save(stream, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+            image.Save(stream, new PngEncoder { Effort = 9 });
         }
 
         File.Move(temporaryPath, path, overwrite: true);

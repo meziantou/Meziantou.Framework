@@ -24,9 +24,9 @@ public sealed class PngEncoderConformanceTests
     [
         new PngEncoder(),
         new PngEncoder { Interlaced = true },
-        new PngEncoder { Filter = PngFilter.None, CompressionLevel = System.IO.Compression.CompressionLevel.NoCompression },
-        new PngEncoder { Filter = PngFilter.Paeth, CompressionLevel = System.IO.Compression.CompressionLevel.SmallestSize, Interlaced = true },
-        new PngEncoder { Filter = PngFilter.Sub, CompressionLevel = System.IO.Compression.CompressionLevel.Fastest },
+        new PngEncoder { Filter = PngFilter.None, Effort = 0 },
+        new PngEncoder { Filter = PngFilter.Paeth, Effort = 8, Interlaced = true },
+        new PngEncoder { Filter = PngFilter.Sub, Effort = 1 },
         new PngEncoder { Filter = PngFilter.Up, Interlaced = true },
         new PngEncoder { Filter = PngFilter.Average },
     ];
@@ -34,14 +34,14 @@ public sealed class PngEncoderConformanceTests
     private static readonly PngEncoder[] IndexedEncoders =
     [
         new PngEncoder { PixelLayout = PngPixelLayout.Indexed },
-        new PngEncoder { PixelLayout = PngPixelLayout.Indexed, Interlaced = true, Filter = PngFilter.Paeth, CompressionLevel = System.IO.Compression.CompressionLevel.SmallestSize },
-        new PngEncoder { PixelLayout = PngPixelLayout.Indexed, Filter = PngFilter.Sub, CompressionLevel = System.IO.Compression.CompressionLevel.NoCompression },
+        new PngEncoder { PixelLayout = PngPixelLayout.Indexed, Interlaced = true, Filter = PngFilter.Paeth, Effort = 8 },
+        new PngEncoder { PixelLayout = PngPixelLayout.Indexed, Filter = PngFilter.Sub, Effort = 0 },
     ];
 
     private static readonly PngEncoder[] MinimumSizeEncoders =
     [
-        new PngEncoder { Optimization = PngOptimization.MinimumSize },
-        new PngEncoder { Optimization = PngOptimization.MinimumSize, Interlaced = true, Filter = PngFilter.Paeth },
+        new PngEncoder { Effort = 9 },
+        new PngEncoder { Effort = 9, Interlaced = true, Filter = PngFilter.Paeth },
     ];
 
     public static TheoryData<string> PaletteFixtures => [.. GoldenCorpus.Default.GetIds(format: "png", kind: FixtureKinds.Valid, feature: "png.colorType=3").Where(id => id.StartsWith("png/", StringComparison.Ordinal))];
@@ -87,7 +87,7 @@ public sealed class PngEncoderConformanceTests
                     _ => (6, 8),
                 };
 
-                var context = $"{id} {name} as {pixelFormat} (filter {encoder.Filter}, {encoder.CompressionLevel}, interlaced {encoder.Interlaced})";
+                var context = $"{id} {name} as {pixelFormat} (filter {encoder.Filter}, effort {encoder.Effort}, interlaced {encoder.Interlaced})";
                 Assert.True(reference.ColorType == colorType && reference.BitDepth == bitDepth, $"{context}: color type {reference.ColorType}, bit depth {reference.BitDepth}.");
                 Assert.Equal(encoder.Interlaced ? 1 : 0, reference.InterlaceMethod);
                 var result = PixelBufferComparer.Compare(expected, reference.DecodePixels(), ComparisonPolicy.Exact, context);
@@ -132,7 +132,7 @@ public sealed class PngEncoderConformanceTests
             var expectation = IndexedPngExpectation.Create(expected);
             foreach (var encoder in IndexedEncoders)
             {
-                var context = $"{id} {name} as {pixelFormat} (indexed, filter {encoder.Filter}, {encoder.CompressionLevel}, interlaced {encoder.Interlaced})";
+                var context = $"{id} {name} as {pixelFormat} (indexed, filter {encoder.Filter}, effort {encoder.Effort}, interlaced {encoder.Interlaced})";
                 using var stream = new MemoryStream();
                 if (!expectation.IsStorable)
                 {

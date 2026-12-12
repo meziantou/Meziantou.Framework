@@ -76,6 +76,20 @@ internal class XmlMarkupWriter
     /// </summary>
     protected virtual string? GetAttributeValue(Element element, int index) => element.GetAttributeValue(index);
 
+    /// <summary>Returns the local name written for the element. Returns the local name of the element by default.</summary>
+    protected virtual string GetLocalName(Element element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.LocalName;
+    }
+
+    /// <summary>Returns the local name written for the attribute at <paramref name="index"/> of the element. Returns the local name of the attribute by default.</summary>
+    protected virtual string GetAttributeLocalName(Element element, int index)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        return element.GetAttributeLocalName(index);
+    }
+
     /// <summary>Returns whether the element has a child that is written (see <see cref="ShouldWrite"/>): the element is written as an empty element tag otherwise.</summary>
     protected virtual bool HasChildrenToWrite(Element element)
     {
@@ -310,7 +324,8 @@ internal class XmlMarkupWriter
     /// </summary>
     private void WriteElement(Element node, string? namespaceParameter, NamespacePrefixMap parentMap, List<Frame> frames)
     {
-        if (RequireWellFormed && (node.LocalName.Contains(':', StringComparison.Ordinal) || !XmlNames.IsName(node.LocalName)))
+        var localName = GetLocalName(node);
+        if (RequireWellFormed && (localName.Contains(':', StringComparison.Ordinal) || !XmlNames.IsName(localName)))
             Fail("The element name is not well-formed");
 
         _attributeValues.Clear();
@@ -336,7 +351,7 @@ internal class XmlMarkupWriter
                 ignoreNamespaceDefinitionAttribute = true;
             }
 
-            qualifiedName = ns == Namespaces.Xml ? "xml:" + node.LocalName : node.LocalName;
+            qualifiedName = ns == Namespaces.Xml ? "xml:" + localName : localName;
             Output.Write(qualifiedName);
         }
         else
@@ -353,7 +368,7 @@ internal class XmlMarkupWriter
 
             if (candidatePrefix is not null)
             {
-                qualifiedName = candidatePrefix + ":" + node.LocalName;
+                qualifiedName = candidatePrefix + ":" + localName;
                 if (localDefaultNamespace is not null && localDefaultNamespace != Namespaces.Xml)
                 {
                     inheritedNs = localDefaultNamespace.Length == 0 ? null : localDefaultNamespace;
@@ -369,7 +384,7 @@ internal class XmlMarkupWriter
                 }
 
                 Own(ref map, parentMap).Add(ns, prefix);
-                qualifiedName = prefix + ":" + node.LocalName;
+                qualifiedName = prefix + ":" + localName;
                 Output.Write(qualifiedName);
                 Output.Write(" xmlns:");
                 Output.Write(prefix);
@@ -382,7 +397,7 @@ internal class XmlMarkupWriter
             else if (localDefaultNamespace is null || localDefaultNamespace != (ns ?? ""))
             {
                 ignoreNamespaceDefinitionAttribute = true;
-                qualifiedName = node.LocalName;
+                qualifiedName = localName;
                 inheritedNs = ns;
                 Output.Write(qualifiedName);
                 Output.Write(" xmlns");
@@ -390,7 +405,7 @@ internal class XmlMarkupWriter
             }
             else
             {
-                qualifiedName = node.LocalName;
+                qualifiedName = localName;
                 inheritedNs = ns;
                 Output.Write(qualifiedName);
             }
@@ -495,7 +510,7 @@ internal class XmlMarkupWriter
                 continue;
 
             var attributeNamespace = element.GetAttributeNamespace(i);
-            var localName = element.GetAttributeLocalName(i);
+            var localName = GetAttributeLocalName(element, i);
             if (localNameSet is not null && !localNameSet.Add((attributeNamespace, localName)))
                 Fail("The element has two attributes with the same name and namespace");
 

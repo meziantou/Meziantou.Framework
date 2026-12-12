@@ -1,5 +1,3 @@
-using System.IO.Compression;
-
 namespace Meziantou.Framework.Imaging.Formats;
 
 /// <summary>Immutable settings for lossless PNG and APNG encoding.</summary>
@@ -9,14 +7,14 @@ namespace Meziantou.Framework.Imaging.Formats;
 /// grayscale with alpha for <see cref="La16"/>/<see cref="La32"/> (and <see cref="A8"/>, written as black with its alpha),
 /// RGB for <see cref="Rgb24"/>/<see cref="Rgb48"/>, RGBA for <see cref="Rgba32"/>/<see cref="Bgra32"/>/<see cref="Rgba64"/>,
 /// and 16-bit samples for the 16-bit pixel formats. <see cref="PngPixelLayout.Indexed"/> writes a palette instead, for the
-/// images whose colors it can hold exactly. <see cref="PngOptimization.MinimumSize"/> chooses the layout, the filters and
-/// the animation frame rectangles that give the smallest file instead, and <see cref="PngOptimization.Layout"/> only the
-/// layout of a still image, from one pass over its pixels. Encoding never reduces precision, never reduces colors and
-/// never drops alpha.
+/// images whose colors it can hold exactly, and <see cref="PngPixelLayout.Narrowest"/> chooses the layout of a still image
+/// from one pass over its pixels. The highest <see cref="Effort"/> chooses the layout, the filters and the animation frame
+/// rectangles that give the smallest file. Encoding never reduces precision, never reduces colors (unless
+/// <see cref="AllowColorReduction"/> is set) and never drops alpha.
 /// </para>
 /// <para>
 /// Animated output is written with freshly computed control data: full-canvas frames by default, or the rectangles that
-/// changed with <see cref="OptimizeFrames"/> or <see cref="PngOptimization.MinimumSize"/>; delta information from a
+/// changed with <see cref="OptimizeFrames"/> or the <see cref="Effort"/> 9; delta information from a
 /// decoded source is never reused. PNG
 /// and APNG writers require <see cref="ImageWriterOptions.ExpectedFrameCount"/>.
 /// </para>
@@ -108,40 +106,71 @@ public sealed class PngEncoder : ImageEncoder
         }
     } = QuantizeOptions.Default;
 
-    /// <summary>Gets the optimization mode. Defaults to <see cref="PngOptimization.None"/>.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="PngOptimization"/>.</exception>
-    public PngOptimization Optimization
-    {
-        get;
-        init
-        {
-            if (!Enum.IsDefined(value))
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The optimization mode is not valid.");
-
-            field = value;
-        }
-    }
-
     /// <summary>
-    /// Gets the zlib compression level. Defaults to <see cref="System.IO.Compression.CompressionLevel.Optimal"/>. Ignored by
-    /// <see cref="PngOptimization.MinimumSize"/>, which tries several levels and keeps the smallest data.
+    /// Gets the compression effort, from 0 (fastest, largest output) to 9 (slowest, smallest output). Defaults to 5. The effort
+    /// never changes the decoded pixels.
     /// </summary>
     /// <remarks>
-    /// <see cref="System.IO.Compression.CompressionLevel.Fastest"/> uses zlib level 2: level 1 writes fixed Huffman codes, which
-    /// make filtered photographs about a third larger for little time saved.
+    /// <para>
+    /// Effort 0 does not compress the data. The efforts 1 to 8 compress it once, at the zlib levels 2 to 9: the effort 5 is the
+    /// default level of zlib (6). The zlib level 1 is not used: it writes fixed Huffman codes, which make filtered photographs
+    /// about a third larger for little time saved.
+    /// </para>
+    /// <para>
+    /// Effort 9 searches the lossless options and writes the smallest file it finds; the pixels, the alpha values (the color of
+    /// fully transparent pixels included), the frames, their durations, the poster and the metadata are stored exactly. Encoding
+    /// is several times slower than at the other efforts.
+    /// </para>
+    /// <list type="bullet">
+    /// <item><description>
+    /// <b>Layout.</b> The color type and the bit depth are the ones the pixels need: grayscale (1, 2, 4, 8 or 16 bits),
+    /// grayscale with alpha, RGB or RGBA (8 or 16 bits), a <c>tRNS</c> color key when every transparent pixel has one
+    /// color that no opaque pixel has, or a palette of at most 256 colors. The candidate layouts are compared by
+    /// compressing every image known before the header is written, and the smallest total is kept. With
+    /// <see cref="PngPixelLayout.Indexed"/>, only palettes are candidates.
+    /// </description></item>
+    /// <item><description>
+    /// <b>Filters and compression.</b> Every image is compressed with each filter strategy (<see cref="PngFilter"/>,
+    /// or only the fixed filter that <see cref="Filter"/> selects) at the zlib level 9, then the smallest strategy at the levels 6
+    /// and 2 (a lower level sometimes finds smaller data), and the smallest is written; a still image is never larger than with
+    /// the filter strategy and the level of the default encoder, which are compared too. <see cref="Interlaced"/> is respected.
+    /// </description></item>
+    /// <item><description>
+    /// <b>Animation frames.</b> Each frame stores the rectangle that differs from the canvas it is drawn on, with the
+    /// blending and the disposal of the previous frame that give the smallest data. The frames are computed from the
+    /// displayed frames, never from the delta information of a decoded source. Frame zero covers the canvas when it is
+    /// the default image. For an animation saved at once, a layout without a transparent value is also tried with one (a
+    /// <c>tRNS</c> color key that no pixel has, or a transparent palette entry), which lets the frames skip their unchanged
+    /// pixels: the layout trial compresses the frames as the regions that changed, so the transparent value is only
+    /// written when it saves more than it costs. The samples and the palette indexes of an animation have 8 bits at least,
+    /// because some decoders misplace the packed pixels of a frame region.
+    /// </description></item>
+    /// </list>
+    /// <para>
+    /// A file has a single layout, written before its first image. The eager save methods know every frame and the poster
+    /// of an animation, so the layout of effort 9 fits all of them. A sequential <see cref="ImageWriter{TPixel}"/> only knows
+    /// the first image it is given: a later frame that the layout cannot store (more colors, alpha values, or samples that need
+    /// more bits) is rejected with an <see cref="UnsupportedImageFeatureException"/> before anything of it is written. At effort 9, a
+    /// sequential writer also writes each animation frame when it is given the next one (or when it completes), because
+    /// the control data of a frame holds the disposal chosen for the next one.
+    /// </para>
+    /// <para>
+    /// A file written at effort 9 may be read back with another pixel format than the one it was written from (for example
+    /// <see cref="PixelFormat.Rgb24"/> for an opaque <see cref="PixelFormat.Rgba32"/> image, or
+    /// <see cref="PixelFormat.Rgba32"/> for a file with a color key or a palette); the pixel values are the same.
+    /// </para>
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="System.IO.Compression.CompressionLevel"/>.</exception>
-    public CompressionLevel CompressionLevel
+    /// <exception cref="ArgumentOutOfRangeException">The value is not between 0 and 9.</exception>
+    public int Effort
     {
         get;
         init
         {
-            if (!Enum.IsDefined(value))
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The compression level is not valid.");
-
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 0);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 9);
             field = value;
         }
-    } = CompressionLevel.Optimal;
+    } = 5;
 
     /// <summary>Gets the row filter strategy. Defaults to <see cref="PngFilter.Adaptive"/>.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="PngFilter"/>.</exception>
@@ -174,8 +203,8 @@ public sealed class PngEncoder : ImageEncoder
 
     /// <summary>
     /// Gets a value indicating whether the frames of an animation after the first one are written as the region of the
-    /// canvas that changes, with the layout, the filters and the compression level of the other settings. Defaults to
-    /// <see langword="false"/>: every frame covers the canvas. <see cref="PngOptimization.MinimumSize"/> always writes such
+    /// canvas that changes, with the layout, the filters and the effort of the other settings. Defaults to
+    /// <see langword="false"/>: every frame covers the canvas. The <see cref="Effort"/> 9 always writes such
     /// regions (choosing them by compressing the candidates) and ignores the setting.
     /// </summary>
     /// <remarks>

@@ -261,18 +261,18 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   public `ImageEncoder` in `Formats/` and its extensions in `ImageEncoder.FromPath`. A format that is only read (DDS,
   KTX 2.0) makes `ImageEncoder.FromPath` reject its extensions with a message that says so, and `ImageEncoder.Create` reject
   its `ImageFormat` member.
-- **PNG `MinimumSize`** (`PngOptimizedEncoderSession`, a session of its own): the default session must keep writing the
+- **PNG effort 9** (`PngEncoder.Effort`; `PngOptimizedEncoderSession`, a session of its own): the default session must keep writing the
   same bytes, so the search never goes through it. Candidates are compressed to a byte counter
   (`PngImageDataEncoder.StartSource` with `count: true`), in bands, and the winner is compressed again for real; nothing
   is buffered. Every still image keeps the layout of the pixel format among the candidates and the level of the default
   encoder among the trials, so it is never larger than the default output (the conformance suite asserts it for the
-  corpus, animations included). `PngOptimization.Layout` goes through the same session for still images only (an
+  corpus, animations included). `PngPixelLayout.Narrowest` goes through the same session for still images only (an
   animation keeps the default session): it skips every trial, takes the candidate with the smallest unfiltered data
-  (`GetSmallestUnfiltered`), and compresses once with the filter strategy and the level of the encoder. Its analysis does
+  (`GetSmallestUnfiltered`), and compresses once with the filter strategy and the effort of the encoder. Its analysis does
   not record the opaque colors (no color key, no 2 MiB set), which lets `PngLayoutAnalysis` stop reading rows once nothing
   can change. Keep these findings:
-  - A lower zlib level is sometimes smaller than `SmallestSize` (zlib-ng uses other match strategies): the last stage
-    tries `Fastest`, `Optimal` and `SmallestSize`.
+  - A lower zlib level is sometimes smaller than 9 (zlib-ng uses other match strategies): the last stage
+    tries the levels 2, 6 and 9. The efforts 1 to 8 are the levels 2 to 9 (`PngZlib.GetLevel`).
   - zlib-ng computes Adler-32 with scalar code on Arm64 (about 1 cycle per byte, 10x the vectorized `Adler32`). The
     zlib datastreams of the PNG codec are raw deflate between a header and a trailer written and read by the library
     (`PngZlibStream`, `PngZlibInflater`); the encoder output stays byte-identical to `ZLibStream`
@@ -285,18 +285,18 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     themselves.
   - The harness reader decodes every color type and bit depth to 16-bit RGBA and composites APNG frames
     (`ReferencePng.Canonical.cs`), rejecting any OVER pixel whose result depends on the rounding of a decoder; verify
-    `MinimumSize` output with `OptimizedPngOutputVerifier`, never with `ApngOutputVerifier` (full-canvas frames only).
+    the output of the effort 9 with `OptimizedPngOutputVerifier`, never with `ApngOutputVerifier` (full-canvas frames only).
 - **Animation frame regions** (`OptimizeFrames` of `GifEncoder`, `PngEncoder` and `WebPEncoder`; `AnimationFrameDelta`,
   the encoder side of `AnimationCompositor`). One helper keeps the displayed frame (and the canvas it was drawn on, for
   `RestorePrevious` and for GIF), compares each frame with the canvases each disposal of the previous frame leaves, and
   chooses the smallest region; each format declares what it can write (`AnimationDeltaRules`). Opt-in: the default
-  output of the three encoders keeps its full-canvas frames and its bytes. `PngOptimization.MinimumSize` has its own
+  output of the three encoders keeps its full-canvas frames and its bytes. The effort 9 of `PngEncoder` has its own
   comparison (it compresses the candidates) and ignores the setting. Keep these findings:
   - The displayed frames, their number and their durations never change: an unchanged frame is a 1x1 region, never merged
     into the previous one. The first frame (and the APNG poster) covers the canvas.
   - OVER is only used where it is exact. WebP blending rounds translucent pixels in libwebp (`anim_dump`): only opaque
     changed pixels are blended, the others replace the canvas ("do not blend"). APNG also blends a translucent pixel on a
-    fully transparent canvas pixel (`TranslucentOverTransparent`), as `MinimumSize` does.
+    fully transparent canvas pixel (`TranslucentOverTransparent`), as the PNG effort 9 does.
   - A GIF image cannot make a pixel transparent: the previous frame is written only once the next one is planned (from
     the canvases, which hold alpha-reduced pixels before color reduction), so that its region can grow to cover the
     pixels that become transparent (`EnlargePreviousRegion`). APNG keeps the compressed chunks of a frame in a private
@@ -407,10 +407,13 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     the delay that `IsMvValid` requires, and a candidate is always validated by `IsMvValid`, which is the function
     of the decoder. A copy is an inter block of an intra frame: it is searched, recorded and replayed by the code of
     the inter blocks. Lossy frames do not copy blocks, because a frame that does has no in-loop filter.
-  - A frame with loop restoration (lossy, efforts 0 to 2) writes its tiles last: the units of the loop restoration
-    are coded with the superblocks and chosen after the whole frame is filtered. The syntax elements go to the tape of
+  - A frame with loop restoration (lossy, efforts 0 to 2, and still pictures at effort 9) or with CDEF strengths per
+    block (lossy still pictures at effort 9, `Av1CdefSearch`) writes its tiles last: the units of the loop restoration
+    and the indexes of the strengths are coded with the superblocks and chosen after the whole frame is filtered. The
+    syntax elements go to the tape of
     the workspace (`SymbolSink.Tape`, which adapts the distributions like the range encoder) and `ReplayTape` writes
-    them with the units. Whatever the block syntax does when it produces the stream (`SymbolSink.Range`), it must do
+    them with the units and the indexes. Whatever the block syntax does when it produces the stream
+    (`SymbolSink.Range`), it must do
     for the tape too: `Av1EncoderRoundTripTests.SyntaxElementsWrittenAfterTheFrameAreTheSameBytes` compares both. The
     filters are proposed by least squares (`Av1RestorationSearch`) and judged with the filter of the decoder, on the
     stripes that `Av1PostFilter.TryGetRestorationStripe` builds for both.
@@ -418,6 +421,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     makes its inputs smaller at equal quality, and stays out otherwise: the Limitations row of the readme lists the
     tools that were measured and left out, with their figures. Measure before and after with the report (it takes a
     filter on the names of its inputs), and add an input when the tool needs content that the report does not have.
+  - The effort 9 has tools of its own for a lossy still picture (`Av1EncoderDecisions.Create`): compare it with libaom,
+    used as an output oracle only, on photographs at several qualities, at equal SSIMULACRA 2 and at equal PSNR. A
+    change that makes the files smaller at one quality setting can only be a lower quality.
   - The optimization of the levels (`Av1TileCoder.LevelOptimization.cs`, from effort 6) costs a candidate with its own
     model of the coefficient syntax: the rate of each coded position and of the positions whose contexts read its level.
     In Debug builds an assertion compares the change of the model with the change of the rate of `WriteCoeffs`: a change
@@ -726,13 +732,27 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
       at least;
     - the field is computed from the image once: the encoder does not decode the frame to measure it and refine
       the field.
+- **WebP lossy encoder** (`Vp8Encoder`). Retuned 2026-12 against FFmpeg 9.1 (libwebp, `-compression_level 6`) by the mean
+  size at equal PSNR / SSIM / SSIMULACRA 2 (7 qualities, 6 images for the tuning and 8 others to check it): from 0 / +10 /
+  +8 % to -5 / -2 / -2 % (-4 / -2 / -1 % on the 8 others), at the time of level 6 for effort 9 and of the default level for effort 5. What decided it:
+  - Segments (`ChooseSegments`): the measure is the one of libwebp (the spread of the histogram of the DCT coefficients).
+    They are nearly all of the gain on SSIM and SSIMULACRA 2, for 3 points of PSNR; an earlier version based on the
+    variance of the macroblock was not worth its cost. Strength 0.45: more loses PSNR for nothing on the other metrics.
+  - Trellis (`QuantizeTrellis`, from effort 6): -5 points on PSNR. Its weight is a fifth of the one that makes the rate
+    term of a plain quantizer (a larger one loses on every metric), and a tenth of that for chroma: a chroma sample covers 4
+    pixels, so its errors count about 4 times more in RGB. The same reason lowers the chroma quantizer index by 4.
+  - Only the chosen modes go through the trellis: on every mode, it costs a third more time for 0.6 point of PSNR.
+  - Costs under the statistics of the macroblocks done so far gain 0.3 point over the default probabilities, and a second
+    pass over the frame nothing more.
+  - The scalar and vector paths must give the same bytes, including the modes that the bounds skip: the trellis lowers the
+    cost of a block after the choice, so `EncodeSubBlocks` applies the bounds of `EncodeSubBlocksVector`.
 - **WebP lossless encoder** (`Vp8LEncoder` and its partial files). What each effort does is in `Vp8LEncoderTools`
   (one table for the main image, one for the alpha plane of a lossy frame, which keeps its earlier tools: lossy output
   must not change with a lossless tuning). The transforms of a frame are chosen by measurement (`RankConfigurations`:
-  each candidate is encoded at effort 2 into `LsbBitWriter.CreateCounter`; from effort 8 the two best are encoded
+  each candidate is encoded at effort 3 into `LsbBitWriter.CreateCounter`; from effort 8 the two best are encoded
   fully), the predictor modes and color transform multipliers by the cost of their residuals under the statistics of the
   tiles chosen before (`Vp8LEncoder.TransformSearch.cs`), the backward references of flat images by a cost model from
-  effort 4 and those of other images from effort 6 (`Vp8LEncoder.CostModel.cs`), and an entropy image splits the prefix
+  effort 4 and those of other images from effort 5 (`Vp8LEncoder.CostModel.cs`), and an entropy image splits the prefix
   codes from effort 3 (`Vp8LEncoder.EntropyImage.cs`). `cwebp -lossless -exact -z <effort> -metadata none` (in the
   prebuilt tools, not used by the tests) is the yardstick, and `cwebp -v` prints the transforms it chose. Retuned
   2026-11 on 12 images (three photographs of 0.2 to 3 megapixels, a 1600x1600 text screenshot, UI screenshots, emoji and
@@ -748,19 +768,33 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - Photographs: a greedy hash chain search makes them 4 to 17 % larger (short matches replace cheaper literals), and the
     parse with a cost model does not make them smaller even with its literal prices seeded by an all-literal parse (it
     gains 1 % on a small photograph). Images where fewer than half the pixels repeat a neighbor (`IsFlat`) only try the
-    left and top neighbors below effort 6, without building hash chains. A parse with a cost model is kept by the
+    left and top neighbors below effort 5, without building hash chains. A parse with a cost model is kept by the
     estimated size of its prefix codes, not by the entropy of its symbols, which kept parses that were larger.
   - Screenshots and flat graphics are 30 % smaller without the predictor (subtract green alone): their repetitions are
     exact and backward references find them. Their size comes from the parse with a cost model (text, against effort 3:
     -10 % at effort 4 with 16 chain entries, -20 % at effort 5 with 64, -26 % at effort 8).
   - A color table loses to the predictor (on the colors or on the indexes) on smooth ramps of up to 256 colors, by 2 to
     4 times; with 16 colors or fewer the bundled indexes win below effort 7.
-  - Predictor tiles of 4 pixels win or lose 0.6 % depending on the image: from effort 8 both 4 and 8 are encoded.
+  - Predictor tiles of 4 pixels win or lose 0.6 % against 8 depending on the image, and graphics can want 32: several sizes
+    are ranked.
   - The second parse is most of the CPU time of flat images: committing references of 128 pixels or more (below effort
     9) and not searching the hash chains while a match of 16 pixels is known removed 40 % of it for 0.4 % of size.
   - Ranking without the second parse can misrank text images, where the cost model gains more with a color table: from
     effort 8 the two best candidates are encoded fully. Rank on a sample (bands of 64 rows, a quarter of a large image):
     whole-image ranking gained 0.3 %.
+  Retuned 2026-12 against FFmpeg 9.1 (libwebp, level 6, quality 100) on 6 photographs and graphics, 8 others to check, and
+  11 flat images: effort 9 from +2.1 / +2.6 / +3.4 % to -2.0 / -1.6 / 0 %, effort 5 about 1 % smaller than that setting on
+  photographs. What decided it, the largest first:
+  - Entropy tiles of 8 pixels: -1.4 to -1.8 %. A dense histogram per tile needed so much memory that a budget had forced
+    tiles of 32 on every image; `TileSymbols` only stores the symbols a tile uses.
+  - Subtract green is ranked, with the color transform, instead of decided from the residuals without it
+    (`IsSubtractGreenCheaper`, still used below effort 3): -2 to -5 % on three images.
+  - A smooth photograph repeats its neighbors, so `IsFlat` takes it for a graphic: its parse is compared with the one of
+    the neighbors only (`TryParseNeighbors`): -8 % on two images. The color cache is chosen with the cost of its codes.
+  - Parses with the costs of the group of each tile (`ParseWithGroupCosts`): -0.1 to -0.7 %. A round with the costs of the
+    whole image before them makes photographs larger, unless they repeat themselves (`IsRepetitive`).
+  - Not worth it: references of 2 pixels, a second pass of the predictor search, color transform tiles of 8 pixels, more than
+    125 initial groups, encoding every candidate fully (0.02 %).
   Measure CPU time per thread (`clock_gettime(CLOCK_THREAD_CPUTIME_ID)`), not wall time: other sessions load this
   machine and wall times varied 3x between identical runs.
 - **Progressive reading.** `ImageReader.ReadFrameRefinementInto` is the only way to see a frame before it is complete.

@@ -6,7 +6,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
 /// Chooses the parameters of the loop restoration of a frame (AV1 specification, section 7.17): for each unit of each
-/// plane, a Wiener filter or none. The specification defines the filter for given coefficients; the encoder looks for
+/// plane, a Wiener filter, a self-guided filter or none. The specification defines the filter for given coefficients; the encoder looks for
 /// the coefficients that bring the unit closest to the frame it encodes.
 /// </summary>
 /// <remarks>
@@ -40,9 +40,10 @@ internal static class Av1RestorationSearch
     /// <param name="state">The block-level state of the frame.</param>
     /// <param name="workspace">The source planes and the buffers of the search.</param>
     /// <param name="decisions">The cost of a rate against a distortion.</param>
+    /// <param name="syntax">The syntax elements of the header to write, which receive the filters of each plane.</param>
     /// <param name="cancellationToken">The cancellation token of the operation.</param>
     /// <exception cref="ImageResourceLimitException">The working buffers exceed the live-allocation limit.</exception>
-    public static void Run(AllocationScope scope, Av1PostFilter postFilter, Av1FrameBuffer frame, Av1FrameState state, Av1EncoderWorkspace workspace, in Av1EncoderDecisions decisions, CancellationToken cancellationToken)
+    public static void Run(AllocationScope scope, Av1PostFilter postFilter, Av1FrameBuffer frame, Av1FrameState state, Av1EncoderWorkspace workspace, in Av1EncoderDecisions decisions, Av1FrameHeader syntax, CancellationToken cancellationToken)
     {
         var header = frame.Header;
         postFilter.PrepareRestoration(scope, frame);
@@ -66,6 +67,12 @@ internal static class Av1RestorationSearch
             var errors = workspace.GetRestorationStatistics(unitCount * 2);
             Measure(postFilter, frame, state, workspace, plane, errors, cancellationToken);
             var coefficients = plane is 0 ? 6 : 4;
+            if (decisions.SelfGuidedRestoration)
+            {
+                ChooseWithSelfGuided(scope, postFilter, frame, state, workspace, decisions, syntax, plane, units, errors, cancellationToken);
+                continue;
+            }
+
             for (var unit = 0; unit < unitCount; unit++)
             {
                 var parameters = units.Slice(unit * Av1FrameState.LoopRestorationUnitLength, Av1FrameState.LoopRestorationUnitLength);
@@ -81,6 +88,249 @@ internal static class Av1RestorationSearch
                     parameters.Clear();
                 }
             }
+        }
+    }
+
+    // The filter of each unit among none, the Wiener filter of the unit, and the self-guided filter; and the type of the
+    // plane, which sets the filters that its units may have
+    private static void ChooseWithSelfGuided(AllocationScope scope, Av1PostFilter postFilter, Av1FrameBuffer frame, Av1FrameState state, Av1EncoderWorkspace workspace, in Av1EncoderDecisions decisions, Av1FrameHeader syntax, int plane, Span<sbyte> units, ReadOnlySpan<long> errors, CancellationToken cancellationToken)
+    {
+        const int UnitLength = Av1FrameState.LoopRestorationUnitLength;
+        const long FlagRate = 1 << 8;
+        const long SwitchableRate = 3 << 7;
+        const long SelfGuidedRate = (Av1Constants.SgrprojParamsBits + 10) << 8;
+        var unitCount = units.Length / UnitLength;
+        using var guidedBuffer = Av1PooledArray<sbyte>.Rent(scope, units.Length, clear: true);
+        using var guidedErrorBuffer = Av1PooledArray<long>.Rent(scope, unitCount, clear: true);
+        var guided = guidedBuffer.Span[..units.Length];
+        var guidedErrors = guidedErrorBuffer.Span[..unitCount];
+        SearchSelfGuided(scope, postFilter, frame, state, workspace, plane, guided, guidedErrors, cancellationToken);
+        var wienerRate = (plane is 0 ? 6 : 4) * CoefficientRate;
+        long noneCost = 0;
+        long wienerCost = 0;
+        long guidedCost = 0;
+        long switchableCost = 0;
+        for (var unit = 0; unit < unitCount; unit++)
+        {
+            var hasWiener = units.Slice((unit * UnitLength) + 1, 6).ContainsAnyExcept((sbyte)0);
+            var none = errors[2 * unit];
+            var wiener = hasWiener ? errors[(2 * unit) + 1] : none;
+            noneCost += decisions.GetCost(none, 0);
+            wienerCost += Math.Min(decisions.GetCost(none, FlagRate), decisions.GetCost(wiener, FlagRate + wienerRate));
+            guidedCost += Math.Min(decisions.GetCost(none, FlagRate), decisions.GetCost(guidedErrors[unit], FlagRate + SelfGuidedRate));
+            switchableCost += Math.Min(decisions.GetCost(none, SwitchableRate), Math.Min(decisions.GetCost(wiener, SwitchableRate + wienerRate), decisions.GetCost(guidedErrors[unit], SwitchableRate + SelfGuidedRate)));
+        }
+
+        var type = Av1Constants.RestoreNone;
+        var best = noneCost;
+        if (wienerCost < best)
+        {
+            best = wienerCost;
+            type = Av1Constants.RestoreWiener;
+        }
+
+        if (guidedCost < best)
+        {
+            best = guidedCost;
+            type = Av1Constants.RestoreSgrproj;
+        }
+
+        if (switchableCost < best)
+            type = Av1Constants.RestoreSwitchable;
+
+        frame.Header.FrameRestorationType[plane] = syntax.FrameRestorationType[plane] = (byte)type;
+        for (var unit = 0; unit < unitCount; unit++)
+        {
+            var parameters = units.Slice(unit * UnitLength, UnitLength);
+            var hasWiener = parameters.Slice(1, 6).ContainsAnyExcept((sbyte)0) && (type is Av1Constants.RestoreWiener or Av1Constants.RestoreSwitchable);
+            var hasGuided = type is Av1Constants.RestoreSgrproj or Av1Constants.RestoreSwitchable;
+            var none = decisions.GetCost(errors[2 * unit], 0);
+            var wiener = hasWiener ? decisions.GetCost(errors[(2 * unit) + 1], wienerRate) : long.MaxValue;
+            var guidedUnit = hasGuided ? decisions.GetCost(guidedErrors[unit], SelfGuidedRate) : long.MaxValue;
+            if (wiener < none && wiener <= guidedUnit)
+            {
+                parameters[0] = Av1Constants.RestoreWiener;
+            }
+            else if (guidedUnit < none)
+            {
+                guided.Slice(unit * UnitLength, UnitLength).CopyTo(parameters);
+                parameters[0] = Av1Constants.RestoreSgrproj;
+            }
+            else
+            {
+                parameters.Clear();
+            }
+        }
+    }
+
+    // The self-guided filter of each unit: for each parameter set, the weights of its two box filters are the solution of
+    // normal equations, whose error ranks the sets. The filter of the decoder gives the error of the set that is kept
+    private static void SearchSelfGuided(AllocationScope scope, Av1PostFilter postFilter, Av1FrameBuffer frame, Av1FrameState state, Av1EncoderWorkspace workspace, int plane, Span<sbyte> guided, Span<long> errors, CancellationToken cancellationToken)
+    {
+        const int SetCount = 1 << Av1Constants.SgrprojParamsBits;
+        const int Sums = 5;
+        const int UnitLength = Av1FrameState.LoopRestorationUnitLength;
+        var unitCount = errors.Length;
+        using var sumBuffer = Av1PooledArray<long>.Rent(scope, unitCount * SetCount * Sums, clear: true);
+        var sums = sumBuffer.Span;
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var header = frame.Header;
+            var sequence = frame.Sequence;
+            var subX = plane > 0 ? sequence.SubsamplingX : 0;
+            var subY = plane > 0 ? sequence.SubsamplingY : 0;
+            var planeWidth = (header.UpscaledWidth + subX) >> subX;
+            var unitSize = header.LoopRestorationSize[plane];
+            var unitRows = state.GetLoopRestorationUnitRows(plane);
+            var unitCols = state.GetLoopRestorationUnitCols(plane);
+            var original = workspace.GetSource(plane);
+            var restored = workspace.GetRestoredBlock();
+            var scratch = postFilter.RestorationScratch;
+            const int Padding = Av1LoopRestoration.Padding;
+            var stripeCount = Av1PostFilter.GetRestorationStripeCount(frame, plane);
+            for (var stripe = 0; stripe < stripeCount; stripe++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!postFilter.TryGetRestorationStripe(frame, plane, stripe, out var source, out var sourceStride, out var y0, out var height))
+                    continue;
+
+                var unitRow = Math.Min(unitRows - 1, (((y0 << subY) + 8) >> subY) / unitSize);
+                for (var x = 0; x < planeWidth;)
+                {
+                    var unitCol = Math.Min(unitCols - 1, x / unitSize);
+                    var unitEnd = unitCol == unitCols - 1 ? planeWidth : (unitCol + 1) * unitSize;
+                    var width = Math.Min(Av1LoopRestoration.MaxBlockWidth, unitEnd - x);
+                    var unit = (unitRow * unitCols) + unitCol;
+                    var sourceOffset = (Padding * sourceStride) + Padding + x;
+                    if (pass is 0)
+                    {
+                        for (var set = 0; set < SetCount; set++)
+                        {
+                            Av1LoopRestoration.ApplyBoxFilters(source, sourceStride, sourceOffset, width, height, set, sequence.BitDepth, scratch, out var filtered0, out var filtered1);
+                            var sum = sums.Slice(((unit * SetCount) + set) * Sums, Sums);
+                            for (var y = 0; y < height; y++)
+                            {
+                                AccumulateSelfGuided(
+                                    source.Slice(sourceOffset + (y * sourceStride), width),
+                                    original.GetRow(y0 + y).Slice(x, width),
+                                    filtered0.IsEmpty ? default : filtered0.Slice(y * width, width),
+                                    filtered1.IsEmpty ? default : filtered1.Slice(y * width, width),
+                                    sum);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        Av1LoopRestoration.ApplySelfGuided(source, sourceStride, sourceOffset, restored, width, width, height, guided.Slice(unit * UnitLength, UnitLength), sequence.BitDepth, scratch);
+                        for (var y = 0; y < height; y++)
+                        {
+                            errors[unit] += Av1EncoderKernels.SumOfSquaredDifferences(original.GetRow(y0 + y).Slice(x, width), restored.Slice(y * width, width));
+                        }
+                    }
+
+                    x += width;
+                }
+            }
+
+            if (pass is 0)
+            {
+                for (var unit = 0; unit < unitCount; unit++)
+                {
+                    SolveSelfGuided(sums.Slice(unit * SetCount * Sums, SetCount * Sums), guided.Slice(unit * UnitLength, UnitLength));
+                }
+            }
+        }
+    }
+
+    // The sums of the products of the differences that the box filters make to a row, with each other and with the error
+    private static void AccumulateSelfGuided(ReadOnlySpan<ushort> row, ReadOnlySpan<ushort> target, ReadOnlySpan<int> filtered0, ReadOnlySpan<int> filtered1, Span<long> sum)
+    {
+        long s00 = 0;
+        long s01 = 0;
+        long s11 = 0;
+        long s0e = 0;
+        long s1e = 0;
+        for (var x = 0; x < row.Length; x++)
+        {
+            var sample = row[x] << Av1Constants.SgrprojRstBits;
+            long error = (target[x] << Av1Constants.SgrprojRstBits) - sample;
+            long d0 = filtered0.IsEmpty ? 0 : filtered0[x] - sample;
+            long d1 = filtered1.IsEmpty ? 0 : filtered1[x] - sample;
+            s00 += d0 * d0;
+            s01 += d0 * d1;
+            s11 += d1 * d1;
+            s0e += d0 * error;
+            s1e += d1 * error;
+        }
+
+        sum[0] += s00;
+        sum[1] += s01;
+        sum[2] += s11;
+        sum[3] += s0e;
+        sum[4] += s1e;
+    }
+
+    // The set and the weights whose error is the lowest: the change of the squared error is the quadratic form of the sums
+    private static void SolveSelfGuided(ReadOnlySpan<long> sums, Span<sbyte> parameters)
+    {
+        const int One = 1 << Av1Constants.SgrprojPrjBits;
+        var best = Int128.MaxValue;
+        for (var set = 0; sums.Length > 0; set++, sums = sums[5..])
+        {
+            Int128 s00 = sums[0];
+            Int128 s01 = sums[1];
+            Int128 s11 = sums[2];
+            Int128 s0e = sums[3];
+            Int128 s1e = sums[4];
+            var has0 = Av1Tables.SgrParams[set * 4] is not 0;
+            var has1 = Av1Tables.SgrParams[(set * 4) + 2] is not 0;
+            int weight0;
+            int weight1;
+            if (has0 && has1)
+            {
+                var determinant = (s00 * s11) - (s01 * s01);
+                if (determinant <= Int128.Zero)
+                    continue;
+
+                weight0 = Divide(((s0e * s11) - (s1e * s01)) * One, determinant);
+                weight1 = Divide(((s1e * s00) - (s0e * s01)) * One, determinant);
+            }
+            else if (has0)
+            {
+                if (s00 == Int128.Zero)
+                    continue;
+
+                weight0 = Divide(s0e * One, s00);
+                weight1 = 0;
+            }
+            else
+            {
+                if (s11 == Int128.Zero)
+                    continue;
+
+                weight0 = 0;
+                weight1 = Divide(s1e * One, s11);
+            }
+
+            // The syntax codes the weight of the first filter and the one of the sample: the second filter has the rest
+            var first = has0 ? Math.Clamp(weight0, Av1Tables.SgrprojXqdMin[0], Av1Tables.SgrprojXqdMax[0]) : 0;
+            var second = Math.Clamp(One - first - weight1, Av1Tables.SgrprojXqdMin[1], Av1Tables.SgrprojXqdMax[1]);
+            Int128 a = first;
+            Int128 b = One - first - second;
+            var change = (a * a * s00) + (2 * a * b * s01) + (b * b * s11) - (2 * One * ((a * s0e) + (b * s1e)));
+            if (change < best)
+            {
+                best = change;
+                parameters[7] = (sbyte)set;
+                parameters[8] = (sbyte)first;
+                parameters[9] = (sbyte)second;
+            }
+        }
+
+        static int Divide(Int128 numerator, Int128 denominator)
+        {
+            var half = denominator / 2;
+            return (int)Int128.Clamp((numerator >= Int128.Zero ? numerator + half : numerator - half) / denominator, -4 * One, 4 * One);
         }
     }
 

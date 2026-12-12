@@ -125,8 +125,15 @@ internal static partial class WptPythonHandlers
         if (!Handlers.TryGetValue(path, out var handler))
             return null;
 
+        // The page and its workers send their requests from their own threads, and most handlers take a value from the stash,
+        // update it, then put it back. Without the lock, a handler overwrites the update of another one: dispatcher.py lost
+        // the messages sent to a worker while the worker polled its queue. The handlers of wptserve hold stash.lock.
         var response = new WptHandlerResponse();
-        handler(request, response, stash);
+        lock (stash)
+        {
+            handler(request, response, stash);
+        }
+
         return response;
     }
 

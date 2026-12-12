@@ -82,15 +82,24 @@ internal sealed class Av1Encoder : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(settings.KeyFrameInterval);
         _scope = scope;
         _settings = settings;
-        _decisions = Av1EncoderDecisions.Create(settings.Effort);
+        _decisions = Av1EncoderDecisions.Create(settings.Effort, isLossyStillPicture: settings.StillPicture && !settings.Lossless);
         if (!settings.Lossless)
         {
             // The Lagrange multiplier of the high resolution approximation, 0.12 times the square of the quantizer step.
             // The coefficients of AV1 have 3 fractional bits, so that the step of a quantizer q is q / 8 sample units
-            _quantizerIndex = GetQuantizerIndex(settings.Quality);
+            _quantizerIndex = GetQuantizerIndex(settings.Quality, _decisions.ThoroughLevelOptimization);
             long quantizer = Av1Reconstruction.GetAcQuantizer(_quantizerIndex, settings.BitDepth);
             _decisions.Lambda = Math.Max(1, (123 * quantizer * quantizer) / 64);
             _decisions.QuantizerRounding = 96;
+            if (_decisions.ThoroughLevelOptimization)
+            {
+                // The optimization lowers the levels itself: it starts from the nearest ones, and gives its best with 0.85
+                // times the multiplier. The coarsest quantizers, which no quantizer follows, raise it by up to a half, so
+                // that the lowest qualities keep getting smaller
+                _decisions.QuantizerRounding = 128;
+                _decisions.Lambda = Math.Max(1, _decisions.Lambda * 85 / 100);
+                _decisions.Lambda += _decisions.Lambda * Math.Max(0, _quantizerIndex - 191) / 128;
+            }
 
             // The multiplier of a sum of absolute differences is the square root of the one of a squared error: 0.35 times
             // the quantizer step
@@ -115,7 +124,7 @@ internal sealed class Av1Encoder : IDisposable
             settings.FullRange,
             settings.ChromaSamplePosition,
             settings.StillPicture,
-            Use128x128Superblock: false,
+            Use128x128Superblock: _decisions.LargeSuperblocks,
             EnableCdef: !settings.Lossless,
             EnableRestoration: !settings.Lossless && _decisions.LoopRestoration,
             Av1Levels.GetLevelIndex(settings.Width, settings.Height));
@@ -268,7 +277,17 @@ internal sealed class Av1Encoder : IDisposable
     /// Returns the <c>base_q_idx</c> of a quality, 0 (the coarsest quantizer) to 100 (the finest one that is not lossless):
     /// the quantizer index 0 with no delta is the lossless coding, which is selected on its own.
     /// </summary>
-    public static int GetQuantizerIndex(int quality) => Math.Clamp(((100 - quality) * 255 + 50) / 100, 1, 255);
+    /// <param name="quality">The quality.</param>
+    /// <param name="isThorough">
+    /// Whether the levels are optimized thoroughly. That search gives a better image with the same quantizer, for about the
+    /// same size: a slightly coarser one gives a smaller file of about the quality that the lower efforts have for the same
+    /// setting. The coarsest quantizers do not need it, since their Lagrange multiplier is raised.
+    /// </param>
+    public static int GetQuantizerIndex(int quality, bool isThorough)
+    {
+        var index = Math.Clamp(((100 - quality) * 255 + 50) / 100, 1, 255);
+        return isThorough ? index + Math.Max(0, Math.Min(index / 48, (204 - index) / 8)) : index;
+    }
 
     /// <summary>
     /// Returns the tile layout that <c>AvifEncoder.AutoTiling</c> asks for, as the base 2 logarithms of the numbers of tile
@@ -475,9 +494,9 @@ internal sealed class Av1Encoder : IDisposable
             _tapeEnds = new int[header.TileCount];
         }
 
-        // The units of the loop restoration are coded with the superblocks, and chosen after the last one: the syntax
-        // elements of the frame are kept, and written once the frame is filtered
-        _defersSymbols = header.UsesLr || DefersSymbols;
+        // The units of the loop restoration and the strengths of the 64x64 blocks of CDEF are coded with the superblocks, and
+        // chosen after the last one: the syntax elements of the frame are kept, and written once the frame is filtered
+        _defersSymbols = header.UsesLr || DefersSymbols || (_decisions.BlockCdefStrengths && _sequence.EnableCdef && !header.CodedLossless && !header.AllowIntrabc);
         _workspace.ResetTape();
         _tileData.Reset();
         _tile = 0;
@@ -735,17 +754,17 @@ internal sealed class Av1Encoder : IDisposable
         }
         else
         {
-            Av1FilterSearch.Run(_scope, _coding.PostFilter, frame, _coding.State, _workspace, syntax, _decisions.FilterSearch, cancellationToken);
+            Av1FilterSearch.Run(_scope, _coding.PostFilter, frame, _coding.State, _workspace, syntax, _decisions, cancellationToken);
             if (header.UsesLr)
             {
-                Av1RestorationSearch.Run(_scope, _coding.PostFilter, frame, _coding.State, _workspace, _decisions, cancellationToken);
+                Av1RestorationSearch.Run(_scope, _coding.PostFilter, frame, _coding.State, _workspace, _decisions, syntax, cancellationToken);
                 _coding.PostFilter.Apply(_scope, frame, _coding.State, Av1InLoopFilters.Restoration, cancellationToken, boundariesSaved: true);
                 for (var plane = 0; plane < frame.PlaneCount; plane++)
                 {
                     var units = _coding.State.GetLoopRestorationUnits(plane);
                     for (var i = 0; i < units.Length; i += Av1FrameState.LoopRestorationUnitLength)
                     {
-                        if (units[i] is Av1Constants.RestoreWiener)
+                        if (units[i] is not Av1Constants.RestoreNone)
                             RestoredUnitCount++;
                     }
                 }

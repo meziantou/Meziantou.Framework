@@ -1139,6 +1139,16 @@ public sealed class InlineFormattingContextTests : IDisposable
         Assert.Equal(width, Assert.Single(GetTextFragments(document, "d")).Size.Width);
     }
 
+    [Theory]
+    [InlineData("<img><img><img>", 30)]
+    [InlineData("<img><wbr><img><img>", 20)]
+    [InlineData("<img><img><wbr><img>", 20)]
+    public void TableCellImageQuirk_KeepsTheOpportunityOfWbr(string content, int expected)
+    {
+        var document = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock }).Navigate("https://example.com/", _ => "<style>img { width: 10px; height: 10px } td { padding: 0 }</style><table style='width: 1px'><tr><td id=d>" + content + "</table>");
+        Assert.Equal(expected, ((HtmlElement)document.GetElementById("d")!).OffsetWidth);
+    }
+
     [Fact]
     public void WordBreakOpportunity()
     {

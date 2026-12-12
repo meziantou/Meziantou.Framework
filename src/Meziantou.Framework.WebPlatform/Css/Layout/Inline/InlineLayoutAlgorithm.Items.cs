@@ -1412,14 +1412,15 @@ internal sealed partial class InlineLayoutAlgorithm
         // https://quirks.spec.whatwg.org/#the-table-cell-width-calculation-quirk: "In quirks mode, for the purpose of calculating
         // the min-content width of an inline formatting context for which a table cell cell is the containing block, if cell has
         // a computed value of the width property that is auto, img elements that are inline-level replaced elements in that inline
-        // formatting context must not have a soft wrap opportunity before or after them"
+        // formatting context must not have a soft wrap opportunity before or after them" (the opportunity of a wbr element, or of
+        // a U+200B, is kept, as in the browsers)
         if (AppliesTableCellImageQuirk())
         {
             foreach (ref readonly var item in Items)
             {
                 if (item.Kind == InlineItemKind.Atomic && item.Box is ContainerBox { Kind: ContainerBoxKind.Replaced, PseudoElement: null, Element: Dom.HtmlImageElement })
                 {
-                    if (opportunities[item.Start] != LineBreakOpportunity.Mandatory)
+                    if (opportunities[item.Start] != LineBreakOpportunity.Mandatory && (item.Start == 0 || _text[item.Start - 1] != (char)0x200B))
                     {
                         opportunities[item.Start] = LineBreakOpportunity.None;
                     }

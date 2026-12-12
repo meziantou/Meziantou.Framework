@@ -2735,7 +2735,7 @@ own (`TableFormattingContext` gives them an empty fragment); the cells are block
   by `vertical-align` move the absolutely positioned boxes of the cell that are at their static position
   (`BoxFragment.MoveInFlowChildren`).
 - **Quirks**: the [table cell width calculation quirk](https://quirks.spec.whatwg.org/#the-table-cell-width-calculation-quirk)
-  (no soft wrap opportunity around the `img` elements for the min-content width of a cell whose `width` is `auto`, in the inline
+  (no soft wrap opportunity around the `img` elements, except the one of a `wbr`, for the min-content width of a cell whose `width` is `auto`, in the inline
   layout), the [nowrap minimum width quirk](https://quirks.spec.whatwg.org/#the-table-cell-nowrap-minimum-width-calculation-quirk)
   (a cell with `nowrap` and a fixed `width` is at least that wide), the [percentage height quirk](https://quirks.spec.whatwg.org/#the-percentage-height-calculation-quirk)
   of the tables and the cell height box sizing quirk. The HTML attributes are presentational hints (`PresentationalHints`,

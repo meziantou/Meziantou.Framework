@@ -893,7 +893,7 @@ of its parent document until the new document is loaded; a reload or a traversal
   | `Referrer-Policy` | The referrer policy of the document (`DocumentRequest.Referrer` of its requests) |
   | `Refresh` | The declarative refresh of the document (see [Declarative refresh](#declarative-refresh)) |
   | `Speculation-Rules` | The speculation rule sets of a top-level document are fetched (see [Speculative loading](#speculative-loading)) |
-  | `No-Vary-Search` | The query parameters that a prefetched or prerendered response does not depend on (see [Speculative loading](#speculative-loading)) |
+  | `No-Vary-Search` | The query parameters that a response of the HTTP cache (see [The fetch algorithm](#the-fetch-algorithm)), or a prefetched or prerendered response (see [Speculative loading](#speculative-loading)), does not depend on |
   | `Strict-Transport-Security` | The host of an `https:` response becomes a Known HSTS Host: its later `http:` requests are sent to its `https:` URL, without fallback (see [BrowsingContextOptions.Hsts](../../../docs/WebPlatform/05-LoadingPages/02-NetworkRequests.md#upgrade-the-requests-of-the-hsts-hosts)) |
   | `Supports-Loading-Mode` | `credentialed-prerender`: a cross-origin same-site document can be prerendered; `prerender-cross-origin-frames`: the cross-origin frames of the document are loaded while it is prerendered |
   | `X-Content-Type-Options` | `nosniff`: a script whose MIME type is not a JavaScript MIME type, or a style sheet whose MIME type is not `text/css`, is a network error |
@@ -1480,8 +1480,10 @@ response, and a successful response to an unsafe method invalidates the URL and 
 `stale-while-revalidate` window ([RFC 5861](https://httpwg.org/specs/rfc5861.html)) is used, and a copy of the request
 revalidates it in the background (one at a time per request), unless the response must be revalidated or the request
 sets a maximum age (e.g. the `no-cache` mode): as in the browsers, the revalidation is not handled by the service workers,
-is not checked by the content security policies and has no resource timing entry. The partial responses (`206`) and the
-`No-Vary-Search` header are not supported. As in the browsers (memory cache), a style sheet already fetched by a `link`
+is not checked by the content security policies and has no resource timing entry. The partial responses (`206`)
+with a single range are stored and answer the range requests. The response of a URL is used for the URLs that are equivalent
+according to its `No-Vary-Search` header ([draft](https://httpwg.org/http-extensions/draft-ietf-httpbis-no-vary-search.html)),
+whose query differs only by parameters that do not change the response. As in the browsers (memory cache), a style sheet already fetched by a `link`
 element of the document is not fetched again; once the document is loaded, a style sheet whose response has
 `no-store`, `no-cache` or an explicit freshness that expired goes through the HTTP cache again. The requests are handled
 by the service workers (see [Service workers](#service-workers)), and checked by the `connect-src` directive of the

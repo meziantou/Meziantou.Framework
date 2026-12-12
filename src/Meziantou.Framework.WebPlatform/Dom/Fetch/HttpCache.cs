@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using Meziantou.Framework.WebPlatform.Html;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Urls;
 
@@ -39,6 +40,9 @@ internal sealed class HttpCache
     private readonly Dictionary<string, List<HttpCacheEntry>> _entries = new(StringComparer.Ordinal);
     private readonly HashSet<string> _revalidations = new(StringComparer.Ordinal);
 
+    // The keys of the entries whose response has a No-Vary-Search header, and their URL, by the key without the query
+    private readonly Dictionary<string, Dictionary<string, UrlRecord>> _searchVariants = new(StringComparer.Ordinal);
+
     /// <summary>The HTTP cache of the requests sent by a loader.</summary>
     public static HttpCache Get(DocumentLoader loader) => Caches.GetValue(loader, static _ => new HttpCache());
 
@@ -68,22 +72,78 @@ internal sealed class HttpCache
     /// <summary>
     /// Selects the most recent stored response for a request (https://httpwg.org/specs/rfc9111.html#constructing.responses.from.caches):
     /// the request has the credentials mode of the stored request, and the headers nominated by its <c>Vary</c> header match.
+    /// The response of another URL is selected when the URLs are equivalent modulo its search variance, the
+    /// <c>No-Vary-Search</c> header (https://httpwg.org/http-extensions/draft-ietf-httpbis-no-vary-search.html#name-caching).
     /// </summary>
     public HttpCacheEntry? Select(string key, bool includeCredentials, IReadOnlyList<KeyValuePair<string, string>> requestHeaders)
     {
         lock (_lock)
         {
-            if (!_entries.TryGetValue(key, out var entries))
-                return null;
+            var selected = _entries.TryGetValue(key, out var entries) ? SelectEntry(entries, searchVarianceUrls: null) : null;
+            if (_searchVariants.TryGetValue(GetKeyWithoutQuery(key), out var variants) && ParseUrlOfKey(key) is { } url)
+            {
+                foreach (var (variantKey, variantUrl) in variants)
+                {
+                    if (variantKey != key && _entries.TryGetValue(variantKey, out var variantEntries)
+                        && SelectEntry(variantEntries, (variantUrl, url)) is { } entry && (selected is null || entry.ResponseTime > selected.ResponseTime))
+                    {
+                        selected = entry;
+                    }
+                }
+            }
 
+            return selected;
+        }
+
+        HttpCacheEntry? SelectEntry(List<HttpCacheEntry> entries, (UrlRecord Stored, UrlRecord Requested)? searchVarianceUrls)
+        {
             for (var i = entries.Count - 1; i >= 0; i--)
             {
                 var entry = entries[i];
-                if (entry.IncludeCredentials == includeCredentials && MatchesVary(entry, requestHeaders))
+                if (entry.IncludeCredentials == includeCredentials && MatchesVary(entry, requestHeaders)
+                    && (searchVarianceUrls is not var (stored, requested) || UrlSearchVariance.Obtain(entry.Headers).AreEquivalent(stored, requested)))
+                {
                     return entry;
+                }
             }
 
             return null;
+        }
+    }
+
+    /// <summary>The key of a URL without its query.</summary>
+    private static string GetKeyWithoutQuery(string key)
+    {
+        var query = key.IndexOf('?', StringComparison.Ordinal);
+        return query < 0 ? key : key[..query];
+    }
+
+    private static UrlRecord? ParseUrlOfKey(string key) => UrlParser.Parse(key[(key.IndexOf('\n', StringComparison.Ordinal) + 1)..], baseUrl: null);
+
+    /// <summary>An entry was added to a key: the other URLs can use it when it has a <c>No-Vary-Search</c> header.</summary>
+    private void IndexSearchVariance(string key, HttpCacheEntry entry)
+    {
+        if (UrlSearchVariance.Obtain(entry.Headers).IsDefault || ParseUrlOfKey(key) is not { } url)
+            return;
+
+        var keyWithoutQuery = GetKeyWithoutQuery(key);
+        if (!_searchVariants.TryGetValue(keyWithoutQuery, out var variants))
+        {
+            variants = new(StringComparer.Ordinal);
+            _searchVariants[keyWithoutQuery] = variants;
+        }
+
+        variants[key] = url;
+    }
+
+    /// <summary>Removes the entries of a key.</summary>
+    private void RemoveEntries(string key)
+    {
+        _entries.Remove(key);
+        var keyWithoutQuery = GetKeyWithoutQuery(key);
+        if (_searchVariants.TryGetValue(keyWithoutQuery, out var variants) && variants.Remove(key) && variants.Count == 0)
+        {
+            _searchVariants.Remove(keyWithoutQuery);
         }
     }
 
@@ -107,6 +167,7 @@ internal sealed class HttpCache
 
             entries.RemoveAll(existing => existing.IncludeCredentials == entry.IncludeCredentials && MatchesVary(existing, entry.RequestHeaders));
             entries.Add(entry);
+            IndexSearchVariance(key, entry);
         }
     }
 
@@ -115,7 +176,7 @@ internal sealed class HttpCache
     {
         lock (_lock)
         {
-            _entries.Remove(key);
+            RemoveEntries(key);
         }
     }
 
@@ -164,7 +225,7 @@ internal sealed class HttpCache
                 if (UrlParser.Parse(key[(separator + 1)..], baseUrl: null) is not { } url || url.SerializeOrigin() != origin)
                     continue;
 
-                _entries.Remove(key);
+                RemoveEntries(key);
                 removed++;
             }
 
@@ -208,13 +269,28 @@ internal sealed class HttpCache
         var updated = entry with { Headers = updatedHeaders, RequestTime = requestTime, ResponseTime = responseTime };
         lock (_lock)
         {
-            if (_entries.TryGetValue(key, out var entries) && entries.IndexOf(entry) is var index and >= 0)
+            if (!Replace(key) && _searchVariants.TryGetValue(GetKeyWithoutQuery(key), out var variants))
             {
-                entries[index] = updated;
+                // The stored response is the one of an equivalent URL
+                foreach (var variantKey in variants.Keys)
+                {
+                    if (Replace(variantKey))
+                        break;
+                }
             }
         }
 
         return updated;
+
+        bool Replace(string entryKey)
+        {
+            if (!_entries.TryGetValue(entryKey, out var entries) || entries.IndexOf(entry) is not (var index and >= 0))
+                return false;
+
+            entries[index] = updated;
+            IndexSearchVariance(entryKey, updated);
+            return true;
+        }
     }
 
     /// <summary>https://httpwg.org/specs/rfc9111.html#caching.negotiated.responses</summary>

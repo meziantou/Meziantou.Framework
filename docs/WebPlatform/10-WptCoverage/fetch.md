@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of fetch, and why the tests 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 10,372 | 10,462 | 1 | 99% |
-| [Tentative](#tentative-tests) | 760 | 1,026 | 0 | 74% |
+| [Tentative](#tentative-tests) | 778 | 1,026 | 0 | 76% |
 | [Reftests](#reftests) | 10 | 11 | 0 | 91% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **11,146** | **11,503** | **1** | **97%** |
+| **All** | **11,164** | **11,503** | **1** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 31 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 25 (11 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 24 (10 passed by two browsers or more)
 - **TEST RUNNER**: 3 (1 passed by two browsers or more)
 - **FLAKY**: 1 (1 passed by two browsers or more)
 
@@ -487,7 +487,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`corb/script-resource-with-nonsniffable-types.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/script-resource-with-nonsniffable-types.tentative.sub.html) | Timeout | 0 / 1 | none | TEST BUG | the test calls `async_test()` with `setup({single_test: true})`, which testharness.js rejects (`Tried to create a test with file_is_test`) |
 | [`h1-parsing/h1-parsing.tentative.html`](https://wpt.fyi/results/fetch/h1-parsing/h1-parsing.tentative.html) | Fail | 138 / 204 | none | TEST RUNNER | the `.asis` raw responses are parsed leniently (invalid status lines and headers containing CR/LF/NUL are not network errors, as an HTTP/1.1 client would make them) |
 | [`http-cache/credentials.tentative.any.js`](https://wpt.fyi/results/fetch/http-cache/credentials.tentative.any.js) | Pass | 6 / 6 | F |  |  |
-| [`http-cache/no-vary-search.tentative.any.js`](https://wpt.fyi/results/fetch/http-cache/no-vary-search.tentative.any.js) | Fail | 21 / 39 | CF | NOT IMPLEMENTED | the `No-Vary-Search` header of the responses: the HTTP cache matches the stored responses by their complete URL |
+| [`http-cache/no-vary-search.tentative.any.js`](https://wpt.fyi/results/fetch/http-cache/no-vary-search.tentative.any.js) | Pass | 39 / 39 | CF |  |  |
 | [`local-network-access/dedicated-worker.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/dedicated-worker.tentative.https.html) | Fail | 3 / 6 | CF | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
 | [`local-network-access/fetch.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/fetch.tentative.https.html) | Fail | 2 / 4 | C | NOT IMPLEMENTED | Local Network Access (https://wicg.github.io/local-network-access/): the requests of a public or local document to a more private address space (the `-local` and `-public` servers of wptserve) are not checked against the `local-network` and `loopback-network` permissions, so the subtests without the permission (or with the permission denied) get a response instead of a failure, and the `targetAddressSpace` option of `fetch()` that lets an `https:` document fetch an `http:` local resource is ignored (the request is blocked as mixed content) |
 | [`local-network-access/iframe-opener.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/iframe-opener.tentative.https.html) | Timeout | 0 / 2 | F | TEST BUG | the iframe (`https:`) of an `http:` page is navigated to an `http:` URL by a window whose document is `https:` (`opener.location.href = ...`): Mixed Content checks the client of the navigation request, the settings of the initiator, which prohibit mixed security contexts (https://w3c.github.io/webappsec-mixed-content/#should-block-fetch), so the navigation is blocked; the test expects the check of the embedding document (`http:`), as in Chrome |

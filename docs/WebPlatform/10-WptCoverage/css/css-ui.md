@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of css/css-ui, and why the t
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,431 | 2,438 | 0 | 99.7% |
-| [Tentative](#tentative-tests) | 34 | 39 | 0 | 87% |
+| [Tentative](#tentative-tests) | 39 | 39 | 0 | 100% |
 | [Reftests](#reftests) | 962 | 965 | 0 | 99.6% |
 | [Crash tests](#crash-tests) | 6 | 6 | 0 | 100% |
-| **All** | **3,433** | **3,448** | **0** | **99.5%** |
+| **All** | **3,438** | **3,448** | **0** | **99.7%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 3 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 - **TEST RUNNER**: 4 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -138,7 +138,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`animation/outline-offset-interpolation-rounding.tentative.html`](https://wpt.fyi/results/css/css-ui/animation/outline-offset-interpolation-rounding.tentative.html) | Fail | 2 / 7 | S | NOT IMPLEMENTED | the interpolated `outline-offset` is not snapped as a line width |
+| [`animation/outline-offset-interpolation-rounding.tentative.html`](https://wpt.fyi/results/css/css-ui/animation/outline-offset-interpolation-rounding.tentative.html) | Pass | 7 / 7 | S |  |  |
 | [`outline-width-rounding.tentative.html`](https://wpt.fyi/results/css/css-ui/outline-width-rounding.tentative.html) | Pass | 12 / 12 | CFS |  |  |
 | [`resize-iframe-3d-transform.tentative.html`](https://wpt.fyi/results/css/css-ui/resize-iframe-3d-transform.tentative.html) | Pass | 1 / 1 | CS |  |  |
 | [`resize-textarea-relative-to-right-001.tentative.html`](https://wpt.fyi/results/css/css-ui/resize-textarea-relative-to-right-001.tentative.html) | Pass | 1 / 1 | C |  |  |

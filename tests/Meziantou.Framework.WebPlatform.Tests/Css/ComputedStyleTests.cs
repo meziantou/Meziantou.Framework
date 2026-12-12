@@ -1137,6 +1137,12 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("border: 1.5px solid red", "border-left-width", "1px")]
     [InlineData("border: 0.5px solid red", "border-left-width", "1px")]
     [InlineData("outline: 2px solid", "outline-width", "2px")]
+    // https://github.com/w3c/csswg-drafts/issues/12906
+    [InlineData("outline-offset: 2.75px", "outline-offset", "2px")]
+    [InlineData("outline-offset: -2.75px", "outline-offset", "-2px")]
+    [InlineData("outline-offset: -0.25px", "outline-offset", "-1px")]
+    [InlineData("outline-offset: 0px", "outline-offset", "0px")]
+    [InlineData("outline-offset: inset", "outline-offset", "inset")]
     [InlineData("color: red", "color", "rgb(255, 0, 0)")]
     [InlineData("color: #00ff0080", "color", "rgba(0, 255, 0, 0.5)")]
     [InlineData("color: hsl(120 100% 50%)", "color", "rgb(0, 255, 0)")]

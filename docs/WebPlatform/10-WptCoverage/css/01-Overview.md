@@ -12,10 +12,10 @@ description: "The pass rate of the web-platform-tests of css, per section."
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 192,885 | 193,832 | 0 | 99.5% |
-| [Tentative](#tentative-tests) | 5,133 | 5,564 | 0 | 92% |
+| [Tentative](#tentative-tests) | 5,159 | 5,564 | 0 | 93% |
 | [Reftests](#reftests) | 26,449 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,729** | **227,591** | **1** | **99%** |
+| **All** | **225,755** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 28 (14 passed by two browsers or more)
 - **TEST BUG**: 503 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 187 (13 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 185 (12 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -123,7 +123,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|--:|--:|--:|--:|
 | [`css-anchor-position`](css-anchor-position.md#tentative-tests) | 24 | 24 | 0 | 100% |
 | [`css-animations`](css-animations.md#tentative-tests) | 237 | 237 | 0 | 100% |
-| [`css-borders`](css-borders.md#tentative-tests) | 381 | 414 | 0 | 92% |
+| [`css-borders`](css-borders.md#tentative-tests) | 402 | 414 | 0 | 97% |
 | [`css-break`](css-break.md#tentative-tests) | 68 | 68 | 0 | 100% |
 | [`css-cascade`](css-cascade.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`css-color`](css-color.md#tentative-tests) | 3 | 6 | 0 | 50% |
@@ -156,7 +156,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-transforms`](css-transforms.md#tentative-tests) | 17 | 21 | 0 | 81% |
 | [`css-transitions`](css-transitions.md#tentative-tests) | 124 | 125 | 0 | 99% |
 | [`css-typed-om`](css-typed-om.md#tentative-tests) | 937 | 944 | 0 | 99% |
-| [`css-ui`](css-ui.md#tentative-tests) | 34 | 39 | 0 | 87% |
+| [`css-ui`](css-ui.md#tentative-tests) | 39 | 39 | 0 | 100% |
 | [`css-values`](css-values.md#tentative-tests) | 782 | 783 | 0 | 99.8% |
 | [`css-view-transitions`](css-view-transitions.md#tentative-tests) | 38 | 43 | 0 | 88% |
 | [`css-writing-modes`](css-writing-modes.md#tentative-tests) | 3 | 3 | 0 | 100% |
@@ -166,7 +166,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fill-stroke`](fill-stroke.md#tentative-tests) | 0 | 14 | 0 | 0% |
 | [`mediaqueries`](mediaqueries.md#tentative-tests) | 37 | 109 | 0 | 34% |
 | [`selectors`](selectors.md#tentative-tests) | 100 | 118 | 0 | 85% |
-| **Total (45 directories)** | **5,133** | **5,564** | **0** | **92%** |
+| **Total (45 directories)** | **5,159** | **5,564** | **0** | **93%** |
 
 ## Reftests
 

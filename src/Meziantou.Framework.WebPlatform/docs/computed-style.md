@@ -642,7 +642,8 @@ like the imported style sheets (`DocumentRequest.Initiator` is null), when the d
   in all the properties that take a basic shape: for one radius of an ellipse, the distance to the corner, as in Blink; a
   single radius of `ellipse()` is both radii, as in the `<radial-size>` grammar, which the browsers do not implement yet), the side shorthands of `border-radius` (`border-top-radius`,
   `border-block-start-radius`..., in their shortest form), `outline-width` (it does not
-  depend on `outline-style`; the computed `outline` has its three components), `outline-color` (`auto` computes to
+  depend on `outline-style`; the computed `outline` has its three components), `outline-offset` (snapped to the device pixels as
+  `outline-width`, [w3c/csswg-drafts#12906](https://github.com/w3c/csswg-drafts/issues/12906)), `outline-color` (`auto` computes to
   `currentcolor` unless `outline-style` is `auto`), `caret-color` (the used value of `auto` is `currentcolor`), the
   `border-image` shorthand (expanded and serialized in its shortest form),
   the easing functions (`step-end` is `steps(1)`, `step-start` is `steps(1, start)`, the default position `end` of

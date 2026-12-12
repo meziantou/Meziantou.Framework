@@ -84,14 +84,7 @@
     "total": 40
   },
   "css/css-ui/animation/outline-offset-interpolation-rounding.tentative.html": {
-    "total": 7,
-    "failures": {
-      "outline-offset from 0px to -10px at 0.25 is snapped as a line width": "FAIL",
-      "outline-offset from 0px to -1px at 0.5 is snapped as a line width": "FAIL",
-      "outline-offset from 0px to 10px at 0.25 is snapped as a line width": "FAIL",
-      "outline-offset from 0px to 1px at 0.5 is snapped as a line width": "FAIL",
-      "outline-offset from 10px to 0px at 0.75 is snapped as a line width": "FAIL"
-    }
+    "total": 7
   },
   "css/css-ui/animation/outline-offset-interpolation.html": {
     "total": 120

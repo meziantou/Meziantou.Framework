@@ -116,7 +116,7 @@ public abstract partial class CanvasRenderingContext2DBase
             ({ } image, true) => builder => builder.AddList(image),
             ({ } image, false) => builder => AddLayer(builder, image),
         };
-        DrawShape(builder => AddLayer(builder, content), addShadow, shadow.IsFiltered);
+        DrawShape(builder => AddLayer(builder, content), addShadow, shadow.IsFiltered, isPageContent: IsImageWithDropShadow(layer.Filters));
 
         void AddFilteredLayer(DisplayListBuilder builder)
         {

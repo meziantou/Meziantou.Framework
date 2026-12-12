@@ -73,9 +73,23 @@ internal static class PixelConversions
     /// <summary>Converts 8-bit RGBA bytes to 16-bit pixels.</summary>
     public static void FromBytes(ReadOnlySpan<byte> bytes, Span<Rgba64> destination)
     {
-        for (var i = 0; i < destination.Length; i++)
+        // The components are in the order of the bytes (R, G, B, A): each byte v becomes v * 257, which is v repeated twice
+        var components = unsafe(MemoryMarshal.Cast<Rgba64, ushort>(destination));
+        bytes = bytes[..components.Length];
+        var i = 0;
+        if (Vector128.IsHardwareAccelerated)
         {
-            destination[i] = new Rgba64((ushort)(bytes[(i * 4) + 0] * 257), (ushort)(bytes[(i * 4) + 1] * 257), (ushort)(bytes[(i * 4) + 2] * 257), (ushort)(bytes[(i * 4) + 3] * 257));
+            for (; i <= components.Length - Vector128<byte>.Count; i += Vector128<byte>.Count)
+            {
+                var (low, high) = Vector128.Widen(Vector128.Create(bytes.Slice(i, Vector128<byte>.Count)));
+                (low * Vector128.Create((ushort)257)).CopyTo(components[i..]);
+                (high * Vector128.Create((ushort)257)).CopyTo(components[(i + Vector128<ushort>.Count)..]);
+            }
+        }
+
+        for (; i < components.Length; i++)
+        {
+            components[i] = (ushort)(bytes[i] * 257);
         }
     }
 }

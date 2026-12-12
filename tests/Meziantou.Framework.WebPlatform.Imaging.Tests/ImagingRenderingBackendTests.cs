@@ -646,6 +646,36 @@ public sealed class ImagingRenderingBackendTests
     }
 
     [Fact]
+    public void PixelConversions_FromBytes_IsTheInverseOfToBytes()
+    {
+        // The lengths around the width of the vectors, from unaligned starts; the pixels after the bytes are not written
+        var bytes = new byte[2048];
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            bytes[i] = (byte)(i * 7);
+        }
+
+        foreach (var length in (int[])[0, 1, 2, 3, 4, 5, 7, 8, 9, 16, 17, 256])
+        {
+            for (var start = 0; start < 3; start++)
+            {
+                var source = bytes.AsSpan(start, length * 4);
+                var pixels = new Rgba64[length + 1];
+                PixelConversions.FromBytes(source, pixels.AsSpan(0, length));
+                for (var i = 0; i < length; i++)
+                {
+                    Assert.Equal(new Rgba64((ushort)(source[i * 4] * 257), (ushort)(source[(i * 4) + 1] * 257), (ushort)(source[(i * 4) + 2] * 257), (ushort)(source[(i * 4) + 3] * 257)), pixels[i]);
+                }
+
+                Assert.Equal(default, pixels[length]);
+                var result = new byte[length * 4];
+                PixelConversions.ToBytes(pixels.AsSpan(0, length), result);
+                Assert.Equal(source.ToArray(), result);
+            }
+        }
+    }
+
+    [Fact]
     public void PixelConversions_ToBytes_RoundsEveryComponent()
     {
         // Every 16-bit value, in each of the components, converted by the vectorized loop and by the scalar tail

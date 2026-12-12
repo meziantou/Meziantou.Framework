@@ -930,14 +930,14 @@ public sealed class CanvasTests : IDisposable
         // 224), as in Chromium, which draws the shadow of an image through a filter
         Assert.Equal([250, 241, 5, 224], GetPixel(transparent, 20, 20));
 
-        // Composited once over the purple, it gives a blue of 4 + 128 x 31/255 = 19.56, rounded to 20, as in Chromium
-        // (Chromium gives a red of 236)
+        // Composited once over the purple, it gives a blue of 4 + 128 x 31/255 = 19.56, rounded to 20, and a red of 220 + 128 x
+        // 31/255 = 235.56, rounded to 236, as in Chromium
         context.FillStyle = "purple";
         context.FillRect(0, 0, 40, 40);
         context.ShadowColor = "rgba(200, 100, 50, 0.5)";
         context.ShadowOffsetX = 0.0001;
         context.DrawImage(sourceCanvas, 0, 0);
-        Assert.Equal([235, 212, 20, 255], GetPixel(context, 20, 20));
+        Assert.Equal([236, 212, 20, 255], GetPixel(context, 20, 20));
 
         // The shadow of a filled rectangle is composited before the rectangle, as the drawing model describes
         var (_, _, rectangle) = Create(40, 40);
@@ -1005,7 +1005,7 @@ public sealed class CanvasTests : IDisposable
             Assert.Equal(GetPixel(reference, x, y), GetPixel(context, x, y));
         }
 
-        Assert.Equal([235, 212, 20, 255], GetPixel(context, 80, 40));
+        Assert.Equal([236, 212, 20, 255], GetPixel(context, 80, 40));
     }
 #pragma warning restore WEBPLATEXP0017
 
@@ -1840,6 +1840,95 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal([255, 0, 0, 255], GetPixel(context, 15, 5));
         Assert.Equal(GetPixel(context, 15, 5), GetPixel(context, 5, 5));
     }
+
+    [Fact]
+    public void DrawElementImage_HasTheColorsOfTheElementInThePage()
+    {
+        // The edges of the circle and the translucent background are rounded once, as in the page
+        var page = _pages.Load("""
+            <style>
+              body { margin: 0 }
+              div { box-sizing: border-box; width: 50px; height: 50px; border: 1px solid black; border-radius: 25px; background: rgb(10 200 30 / 0.3); backdrop-filter: invert(1) }
+              #page { position: absolute; left: 0; top: 100px; width: 100px; height: 100px; background: green; border: 0; border-radius: 0; backdrop-filter: none }
+            </style>
+            <canvas id=c width=100 height=100 content=drawable style="position: absolute; left: 0; top: 0"><div drawable id=d></div></canvas>
+            <div id=page><div></div></div>
+            """, height: 200, scriptingEnabled: true);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d")!;
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+        page.EventLoop.RunUntilIdle();
+        context.FillStyle = "green";
+        context.FillRect(0, 0, 100, 100);
+        context.DrawElementImage(page.Document.GetElementById("d")!, 0, 0);
+
+        using var screenshot = page.TakeScreenshot();
+        for (var y = 0; y < 100; y++)
+        {
+            for (var x = 0; x < 100; x++)
+            {
+                Assert.Equal(screenshot.GetPixel(x, y + 100), screenshot.GetPixel(x, y));
+            }
+        }
+    }
+
+#pragma warning disable WEBPLATEXP0017 // The canvas layers are a proposal
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DropShadow_HasTheColorsOfTheCssFilterInThePage(bool layer)
+    {
+        var page = _pages.Load("""
+            <style>body { margin: 0 } canvas, div { position: absolute; left: 0 }</style>
+            <canvas id=c width=140 height=140 style="top: 0"></canvas>
+            <div style="top: 140px; width: 140px; height: 50px; background: teal"></div>
+            <div style="left: 20px; top: 160px; width: 80px; height: 80px; background: crimson; filter: drop-shadow(9px 12px 3px purple)"></div>
+            """, height: 280, scriptingEnabled: true);
+        var context = (CanvasRenderingContext2D)((HtmlCanvasElement)page.Document!.GetElementById("c")!).GetContext("2d")!;
+        context.FillStyle = "teal";
+        context.FillRect(0, 0, 140, 50);
+        context.FillStyle = "crimson";
+        context.Filter = "drop-shadow(9px 12px 3px purple)";
+        if (layer)
+        {
+            context.BeginLayer();
+        }
+
+        context.FillRect(20, 20, 80, 80);
+        if (layer)
+        {
+            context.EndLayer();
+        }
+
+        using var screenshot = page.TakeScreenshot();
+        for (var y = 0; y < 50; y++)
+        {
+            for (var x = 0; x < 140; x++)
+            {
+                Assert.Equal(screenshot.GetPixel(x, y + 140), screenshot.GetPixel(x, y));
+            }
+        }
+    }
+
+    [Fact]
+    public void DropShadow_KeepsThePixelsThatAreNotDrawn()
+    {
+        // The straight components of translucent pixels are not changed by the drawings elsewhere on the canvas
+        var (_, _, context) = Create(40, 40);
+        var data = context.CreateImageData(40, 40);
+        for (var i = 0; i < data.Data.Length; i++)
+        {
+            data.Data.Span[i] = (byte)(i * 7);
+        }
+
+        context.PutImageData(data, 0, 0);
+        var expected = context.GetImageData(0, 0, 40, 10).Data.ToArray();
+        context.Filter = "drop-shadow(2px 2px 0px red)";
+        context.FillRect(10, 20, 10, 10);
+        Assert.Equal(expected, context.GetImageData(0, 0, 40, 10).Data.ToArray());
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, 21, 31));
+    }
+#pragma warning restore WEBPLATEXP0017
 
     [Fact]
     public void DrawElementImage_AChangeInANestedIframeChangesTheSnapshot()

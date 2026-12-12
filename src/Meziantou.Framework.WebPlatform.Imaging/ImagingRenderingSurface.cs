@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
@@ -16,9 +17,16 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
     /// <summary>The maximum number of pixels of a surface (the limit of the canvases of the browsers is of the same order).</summary>
     private const long MaxPixelCount = 268_435_456;
 
+    /// <summary>The maximum number of pixels of a canvas that is drawn through a copy of wider components (128 MiB).</summary>
+    private const long MaxWidePixelCount = 16_777_216;
+
+    /// <summary>The maximum number of pixels of the copy that is kept for the next drawings (32 MiB).</summary>
+    private const long MaxKeptWidePixelCount = 4_194_304;
+
     private readonly ImagingRenderingBackend _backend;
     private readonly Image<Rgba32>? _image;
     private readonly Image<Rgba64>? _wideImage;
+    private Image<Rgba64>? _pageImage;
     private readonly Image<RgbaHalf>? _halfImage;
     private readonly RenderingColorSpace _colorSpace;
     private readonly bool _hasAlpha;
@@ -76,6 +84,48 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
     {
         ArgumentNullException.ThrowIfNull(displayList);
         _backend.Rasterize(Frame, displayList, _colorSpace, WebPlatformTelemetry.RasterTargetSurface);
+        MakeOpaque();
+    }
+
+    /// <inheritdoc/>
+    public override void DrawWithPagePrecision(DisplayList displayList)
+    {
+        ArgumentNullException.ThrowIfNull(displayList);
+        if (_image is null || (long)Width * Height > MaxWidePixelCount)
+        {
+            Draw(displayList);
+            return;
+        }
+
+        // The 16-bit components of 8-bit ones give them back: the pixels that are not drawn do not change
+        var wideImage = _pageImage ??= new Image<Rgba64>(Width, Height);
+        var width = Width;
+        var row = ArrayPool<Rgba64>.Shared.Rent(width);
+        try
+        {
+            for (var y = 0; y < Height; y++)
+            {
+                _image.Frames[0].ProcessPixelRows((row, y), static (accessor, state) => PixelConversions.FromBytes(unsafe(MemoryMarshal.AsBytes(accessor.GetRowSpan(state.y))), state.row.AsSpan(0, accessor.Width)));
+                wideImage.Frames[0].ProcessPixelRows((row, y), static (accessor, state) => state.row.AsSpan(0, accessor.Width).CopyTo(accessor.GetRowSpan(state.y)));
+            }
+
+            _backend.Rasterize(wideImage.Frames[0], displayList, _colorSpace, WebPlatformTelemetry.RasterTargetSurface);
+            for (var y = 0; y < Height; y++)
+            {
+                wideImage.Frames[0].ProcessPixelRows((row, y), static (accessor, state) => accessor.GetRowSpan(state.y).CopyTo(state.row));
+                _image.Frames[0].ProcessPixelRows((row, y), static (accessor, state) => PixelConversions.ToBytes(state.row.AsSpan(0, accessor.Width), unsafe(MemoryMarshal.AsBytes(accessor.GetRowSpan(state.y)))));
+            }
+        }
+        finally
+        {
+            ArrayPool<Rgba64>.Shared.Return(row);
+            if ((long)Width * Height > MaxKeptWidePixelCount)
+            {
+                _pageImage.Dispose();
+                _pageImage = null;
+            }
+        }
+
         MakeOpaque();
     }
 
@@ -146,7 +196,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
                     accessor.GetRowSpan(area.Y + row).Slice(area.X, area.Width).CopyTo(pixels.AsSpan(row * area.Width));
                 }
             });
-            var bytes = unsafe(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan()));
+            var bytes = unsafe(MemoryMarshal.AsBytes(pixels.AsSpan()));
             var bytesPerPixel = pixelFormat == ImageDataPixelFormat.RgbaFloat16 ? 8 : 4;
             for (var row = 0; row < area.Height; row++)
             {
@@ -165,7 +215,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
         {
             var bytes = new byte[checked(width * height * 4)];
             ReadPixels(x, y, width, height, bytes);
-            var halves = unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(destination));
+            var halves = unsafe(MemoryMarshal.Cast<byte, Half>(destination));
             for (var i = 0; i < bytes.Length; i++)
             {
                 halves[i] = (Half)(bytes[i] / 255.0);
@@ -184,7 +234,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
                     var (buffer, area) = state;
                     for (var row = 0; row < area.Height; row++)
                     {
-                        var rowBytes = unsafe(System.Runtime.InteropServices.MemoryMarshal.AsBytes(accessor.GetRowSpan(area.Y + row).Slice(area.X, area.Width)));
+                        var rowBytes = unsafe(MemoryMarshal.AsBytes(accessor.GetRowSpan(area.Y + row).Slice(area.X, area.Width)));
                         rowBytes.CopyTo(buffer.AsSpan(row * area.Width * 4));
                     }
                 });
@@ -232,13 +282,13 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
         if (_halfImage is not null)
         {
             var pixels = new RgbaHalf[area.Width * area.Height];
-            var halves = unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<RgbaHalf, Half>(pixels.AsSpan()));
+            var halves = unsafe(MemoryMarshal.Cast<RgbaHalf, Half>(pixels.AsSpan()));
             for (var row = 0; row < area.Height; row++)
             {
                 var offset = (int)(((((long)area.Y + row - y) * width) + (area.X - x)) * 4);
                 if (pixelFormat == ImageDataPixelFormat.RgbaFloat16)
                 {
-                    var sourceHalves = unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(source.Slice(offset * 2, area.Width * 8)));
+                    var sourceHalves = unsafe(MemoryMarshal.Cast<byte, Half>(source.Slice(offset * 2, area.Width * 8)));
                     sourceHalves.CopyTo(halves.Slice(row * area.Width * 4));
                 }
                 else
@@ -285,7 +335,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
                     var (buffer, area) = state;
                     for (var row = 0; row < area.Height; row++)
                     {
-                        buffer.AsSpan(row * area.Width * 4, area.Width * 4).CopyTo(unsafe(System.Runtime.InteropServices.MemoryMarshal.AsBytes(accessor.GetRowSpan(area.Y + row).Slice(area.X, area.Width))));
+                        buffer.AsSpan(row * area.Width * 4, area.Width * 4).CopyTo(unsafe(MemoryMarshal.AsBytes(accessor.GetRowSpan(area.Y + row).Slice(area.X, area.Width))));
                     }
                 });
             }
@@ -395,6 +445,7 @@ internal sealed class ImagingRenderingSurface : RenderingSurface
             _image?.Dispose();
             _wideImage?.Dispose();
             _halfImage?.Dispose();
+            _pageImage?.Dispose();
         }
     }
 }

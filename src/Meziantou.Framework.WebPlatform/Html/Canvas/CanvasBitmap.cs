@@ -15,6 +15,7 @@ internal sealed class CanvasBitmap
     private readonly RenderingBackend _backend;
     private RenderingSurface? _surface;
     private DisplayListBuilder? _pending;
+    private bool _pagePrecision;
     private PaintImage? _snapshot;
     private bool _isRecording;
 
@@ -113,6 +114,19 @@ internal sealed class CanvasBitmap
         return list;
     }
 
+    /// <summary>
+    /// Sets whether the next drawing operations are composited with the precision of the page (see
+    /// <see cref="RenderingSurface.DrawWithPagePrecision"/>): the operations recorded with the other precision are rasterized first.
+    /// </summary>
+    public void SetPagePrecision(bool value)
+    {
+        if (_pagePrecision == value)
+            return;
+
+        Flush();
+        _pagePrecision = value;
+    }
+
     /// <summary>Rasterizes the drawing operations recorded since the last call.</summary>
     public void Flush()
     {
@@ -124,7 +138,18 @@ internal sealed class CanvasBitmap
             return;
 
         _pending = null;
-        _surface?.Draw(pending.ToDisplayList(new PhysicalSize(Width, Height)));
+        if (_surface is null)
+            return;
+
+        var displayList = pending.ToDisplayList(new PhysicalSize(Width, Height));
+        if (_pagePrecision)
+        {
+            _surface.DrawWithPagePrecision(displayList);
+        }
+        else
+        {
+            _surface.Draw(displayList);
+        }
     }
 
     /// <summary>Copies the pixels of a rectangle (RGBA, not premultiplied, in the color space of the bitmap); the pixels outside of the bitmap are transparent black.</summary>

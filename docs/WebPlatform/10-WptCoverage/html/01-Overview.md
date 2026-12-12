@@ -13,17 +13,17 @@ description: "The pass rate of the web-platform-tests of html, per section."
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 153,457 | 153,934 | 34 | 99.6% |
 | [Tentative](#tentative-tests) | 2,919 | 5,461 | 172 | 53% |
-| [Reftests](#reftests) | 1,421 | 1,504 | 69 | 94% |
+| [Reftests](#reftests) | 1,433 | 1,504 | 69 | 95% |
 | [Crash tests](#crash-tests) | 218 | 218 | 2 | 100% |
-| **All** | **158,015** | **161,117** | **277** | **98%** |
+| **All** | **158,027** | **161,117** | **277** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 16 (1 passed by two browsers or more)
+- **BUG**: 7 (1 passed by two browsers or more)
 - **TEST BUG**: 148 (29 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 638 (104 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 635 (104 passed by two browsers or more)
 - **REQUIRES**: 153 (36 passed by two browsers or more)
   - `media`: 9
   - `user-input`: 144
@@ -79,7 +79,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Directory | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [`browsers`](browsers.md#reftests) | 4 | 4 | 0 | 100% |
-| [`canvas`](canvas.md#reftests) | 567 | 591 | 0 | 96% |
+| [`canvas`](canvas.md#reftests) | 579 | 591 | 0 | 98% |
 | [`dom`](dom.md#reftests) | 127 | 127 | 0 | 100% |
 | [`editing`](editing.md#reftests) | 26 | 26 | 0 | 100% |
 | [`infrastructure`](infrastructure.md#reftests) | 1 | 1 | 0 | 100% |
@@ -89,7 +89,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`semantics`](semantics.md#reftests) | 336 | 372 | 69 | 90% |
 | [`syntax`](syntax.md#reftests) | 22 | 22 | 0 | 100% |
 | [`the-xhtml-syntax`](the-xhtml-syntax.md#reftests) | 2 | 2 | 0 | 100% |
-| **Total (11 directories)** | **1,421** | **1,504** | **69** | **94%** |
+| **Total (11 directories)** | **1,433** | **1,504** | **69** | **95%** |
 
 ## Crash tests
 

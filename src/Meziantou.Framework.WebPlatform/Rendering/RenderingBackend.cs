@@ -167,6 +167,13 @@ internal abstract class RenderingSurface : IDisposable
     /// </summary>
     public abstract void Draw(DisplayList displayList);
 
+    /// <summary>
+    /// Rasterizes a display list over the pixels of the surface as <see cref="Draw"/>, but the drawings of the display list are
+    /// composited with each other and with the pixels of the surface with the precision of the surfaces of the pages: the pixels of
+    /// the bitmap of a canvas are rounded to its components once, after the last drawing, rather than after each one.
+    /// </summary>
+    public virtual void DrawWithPagePrecision(DisplayList displayList) => Draw(displayList);
+
     /// <summary>Replaces all the pixels of the surface with a color (transparent black clears it).</summary>
     public abstract void Clear(DisplayColor color);
 

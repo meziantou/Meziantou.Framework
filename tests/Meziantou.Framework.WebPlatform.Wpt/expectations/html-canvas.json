@@ -1623,7 +1623,7 @@
     "total": 1
   },
   "html/canvas/element/filters/2d.filter.canvasFilterObject.dropShadow.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/filters/2d.filter.canvasFilterObject.gaussianBlur.tentative.html": {
     "reftest": "PASS"
@@ -1665,7 +1665,7 @@
     "total": 1
   },
   "html/canvas/element/filters/2d.filter.layers.dropShadow.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/filters/2d.filter.layers.gaussianBlur.tentative.html": {
     "reftest": "PASS"
@@ -2145,13 +2145,13 @@
     "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/css-backdrop-filter-and-mask.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/css-backdrop-filter-image.tentative.html": {
     "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/css-backdrop-filter-on-div.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/css-backdrop-filter-with-blend-mode-over-content.tentative.html": {
     "reftest": "FAIL"
@@ -2166,7 +2166,7 @@
     "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/css-backdrop-filter-with-sibling.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/css-backdrop-filter.tentative.html": {
     "reftest": "PASS"
@@ -2830,13 +2830,13 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/selection-alone-with-decorations-painted.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/privacy/selection-colors-default.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/privacy/selection-painted-overlay-path.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/privacy/shape-image-png-ignored.tentative.https.sub.html": {
     "total": 1
@@ -8456,10 +8456,10 @@
     "total": 1
   },
   "html/canvas/offscreen/filters/2d.filter.canvasFilterObject.dropShadow.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/offscreen/filters/2d.filter.canvasFilterObject.dropShadow.tentative.w.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/offscreen/filters/2d.filter.canvasFilterObject.gaussianBlur.tentative.html": {
     "reftest": "PASS"
@@ -8540,10 +8540,10 @@
     "total": 1
   },
   "html/canvas/offscreen/filters/2d.filter.layers.dropShadow.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/offscreen/filters/2d.filter.layers.dropShadow.tentative.w.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/offscreen/filters/2d.filter.layers.gaussianBlur.tentative.html": {
     "reftest": "PASS"

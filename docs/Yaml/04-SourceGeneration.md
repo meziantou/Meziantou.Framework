@@ -107,6 +107,10 @@ Besides the [supported types](03-Serialization/03-SupportedTypes.md) and the att
 - [polymorphism](03-Serialization/08-Polymorphism.md): the derived types of [\[YamlDerivedType\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeAttribute) and of closed
   hierarchies are generated. Declare the derived types that live in another assembly with [\[YamlDerivedTypeMapping\]](cref:Meziantou.Framework.Yaml.Serialization.YamlDerivedTypeMappingAttribute) on
   the context.
+- [populated members](03-Serialization/06-ReadingBehavior.md#fill-existing-collections): the metadata of a type created
+  without constructor arguments sets the members of the object that a member already holds.
+  [YamlTypeInfo.CanPopulate](cref:Meziantou.Framework.Yaml.YamlTypeInfo.CanPopulate) tells whether the metadata of a type supports it. The object
+  of a type created by a constructor that takes arguments, or of a polymorphic type, is replaced.
 
 ## Disable reflection
 
@@ -122,7 +126,9 @@ project file:
 The property is a feature switch: the trimmer removes the reflection code from the published application. It is
 `false` by default when `PublishAot` is `true`; set it explicitly to override that. [YamlSerializer.IsReflectionEnabledByDefault](cref:Meziantou.Framework.Yaml.YamlSerializer.IsReflectionEnabledByDefault)
 returns the value at run time. When reflection is disabled, serializing a type without generated metadata throws an
-`InvalidOperationException` that names the type.
+`InvalidOperationException` that names the type. An object reached from another value, such as the runtime type of an
+`object` member or the element of a collection read by a custom converter, uses the metadata of the context too: when
+the context has none for its type, a `NotSupportedException` names the type.
 
 ## Diagnostics
 

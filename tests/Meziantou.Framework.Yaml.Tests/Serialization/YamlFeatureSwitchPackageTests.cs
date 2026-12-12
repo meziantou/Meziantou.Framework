@@ -51,6 +51,6 @@ public sealed class YamlFeatureSwitchPackageTests(YamlPackageFixture yamlPackage
         AssertEntry(package, "lib/net11.0/Meziantou.Framework.Yaml.dll");
         var runtimeAssemblyEntry = AssertEntry(package, GetRuntimeAssemblyEntryName());
         var runtimeAssembly = Assembly.Load(ReadEntryBytes(runtimeAssemblyEntry));
-        Assert.Contains("ILLink.Substitutions.xml", runtimeAssembly.GetManifestResourceNames());
+        Assert.Equal("Meziantou.Framework.Yaml.YamlSerializer.IsReflectionEnabledByDefault", YamlFeatureSwitchTests.GetReflectionFeatureSwitchName(runtimeAssembly));
     }
 }

@@ -1,5 +1,4 @@
 #pragma warning disable MA0048 // File name must match type name
-using System.Text.Json.Serialization;
 using Meziantou.Framework.Yaml.Serialization;
 
 namespace Meziantou.Framework.Yaml.AotTests;
@@ -45,14 +44,58 @@ public sealed class YamlSerializerAotTests
         var yaml = YamlSerializer.Serialize(generic, typeInfo);
         Assert.Contains("name: generic", yaml, StringComparison.Ordinal);
     }
+
+    // The elements of collections, the values of dictionaries, and populated members are objects of
+    // generated types: they must not need the reflection-based converters
+    [Fact]
+    public void NestedObjects()
+    {
+        var typeInfo = SmokeYamlContext.Default.SmokeContainer;
+        const string Yaml = """
+            Items:
+            - Name: a
+              Enabled: true
+            Array:
+            - Name: b
+            ByName:
+              c:
+                Name: c
+            Populated:
+              Enabled: true
+            """;
+
+        var model = YamlSerializer.Deserialize(Yaml, typeInfo);
+        Assert.NotNull(model);
+        Assert.Equal("a", Assert.Single(model.Items).Name);
+        Assert.True(model.Items[0].Enabled, "Items");
+        Assert.Equal("b", Assert.Single(model.Array).Name);
+        Assert.Equal("c", model.ByName["c"].Name);
+        Assert.Equal("default", model.Populated.Name);
+        Assert.True(model.Populated.Enabled, "Populated");
+
+        var roundTripped = YamlSerializer.Deserialize(YamlSerializer.Serialize(model, typeInfo), typeInfo);
+        Assert.NotNull(roundTripped);
+        Assert.Equal("a", roundTripped.Items[0].Name);
+        Assert.Equal("b", roundTripped.Array[0].Name);
+        Assert.Equal("c", roundTripped.ByName["c"].Name);
+        Assert.True(roundTripped.Populated.Enabled, "Populated round trip");
+    }
+
+    // The AOT compiler ignores #pragma: only these attributes suppress its warnings
+    [Fact]
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The test checks that the reflection-based API fails")]
+    [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The test checks that the reflection-based API fails")]
+    public void ReflectionIsDisabled()
+    {
+        Assert.False(YamlSerializer.IsReflectionEnabledByDefault);
+        Assert.Throws<InvalidOperationException>(() => YamlSerializer.Deserialize<SmokeConfig>("name: aot\n"));
+    }
 }
 
 internal sealed class SmokeConfig
 {
-    [JsonPropertyName("name")]
     public string Name { get; set; } = string.Empty;
 
-    [JsonPropertyName("enabled")]
     public bool Enabled { get; set; }
 }
 
@@ -87,7 +130,20 @@ internal sealed class SmokeGenericConfig<T>
     public string GetName() => _name;
 }
 
+internal sealed class SmokeContainer
+{
+    public List<SmokeConfig> Items { get; set; } = [];
+
+    public SmokeConfig[] Array { get; set; } = [];
+
+    public Dictionary<string, SmokeConfig> ByName { get; set; } = [];
+
+    [YamlObjectCreationHandling(YamlObjectCreationHandling.Populate)]
+    public SmokeConfig Populated { get; } = new() { Name = "default" };
+}
+
 [YamlSerializable(typeof(SmokeConfig))]
+[YamlSerializable(typeof(SmokeContainer))]
 [YamlSerializable(typeof(SmokeRestrictedConfig))]
 [YamlSerializable(typeof(SmokeGenericConfig<SmokeConfig>))]
 internal sealed partial class SmokeYamlContext : YamlSerializerContext

@@ -19,4 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Meziantou.Framework.Yaml\Meziantou.Framework.Yaml.csproj" />
   </ItemGroup>
+
+  <!-- The package sets the feature switch with its buildTransitive targets; a project reference does not import them -->
+  <Import Project="..\..\src\Meziantou.Framework.Yaml\Meziantou.Framework.Yaml.targets" />
 </Project>

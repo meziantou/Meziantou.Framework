@@ -11,12 +11,16 @@ namespace Meziantou.Framework.Yaml;
 public static class YamlSerializer
 {
     private const string ReflectionSwitchName = YamlSerializerFeatureSwitches.ReflectionSwitchName;
-    private static readonly bool ReflectionEnabledByDefault = YamlSerializerFeatureSwitches.IsReflectionEnabledByDefaultCalculated;
     [ThreadStatic]
     private static StringBuilder? s_cachedStringBuilder;
 
     /// <summary>Gets a value indicating whether reflection-based serialization is enabled by default.</summary>
-    public static bool IsReflectionEnabledByDefault => ReflectionEnabledByDefault;
+    /// <remarks>
+    /// This property is the trimming feature switch: every reflection-based code path is guarded by it, so the trimmer
+    /// removes them when the switch is disabled.
+    /// </remarks>
+    [FeatureSwitchDefinition(ReflectionSwitchName)]
+    public static bool IsReflectionEnabledByDefault { get; } = YamlSerializerFeatureSwitches.IsReflectionEnabledByDefault;
 
     /// <summary>Serializes a value into YAML text.</summary>
     /// <typeparam name="T">The CLR type to serialize.</typeparam>

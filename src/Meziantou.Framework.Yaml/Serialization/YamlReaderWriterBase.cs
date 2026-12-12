@@ -126,13 +126,43 @@ public abstract class YamlReaderWriterBase
             return _converterCache.Converters.GetOrAdd(typeToConvert, custom);
         }
 
-        var created = YamlBuiltInConverters.CreateConverter(typeToConvert);
+        var created = YamlBuiltInConverters.CreateBuiltInConverter(typeToConvert, out var contractKind);
+        if (created is null && contractKind is not YamlBuiltInConverters.ContractKind.None)
+        {
+            created = CreateContractConverter(typeToConvert, contractKind);
+        }
+
         if (created is null)
         {
             throw new NotSupportedException($"No YAML converter is registered for '{typeToConvert}'.");
         }
 
         return _converterCache.Converters.GetOrAdd(typeToConvert, created);
+    }
+
+    // An object or a union is converted with the metadata of the context, when it has some for the type, or with the
+    // reflection-based converters. The latter are only reachable when reflection is enabled, so the trimmer removes them
+    // when the feature switch is disabled.
+    private YamlConverter CreateContractConverter(Type typeToConvert, YamlBuiltInConverters.ContractKind contractKind)
+    {
+        var reflectionConverter = YamlSerializer.IsReflectionEnabledByDefault
+            ? YamlBuiltInConverters.CreateReflectionConverter(typeToConvert, contractKind)
+            : null;
+
+        if (Options.TypeInfoResolver is YamlSerializerContext context && context.GetTypeInfo(typeToConvert, Options) is { } typeInfo)
+        {
+            return new YamlTypeInfoConverter(typeInfo, reflectionConverter);
+        }
+
+        if (reflectionConverter is not null)
+        {
+            return reflectionConverter;
+        }
+
+        throw new NotSupportedException(
+            $"Reflection serialization is disabled and no metadata was found for '{typeToConvert}'. " +
+            $"Add the type to the {nameof(YamlSerializerContext)} of {nameof(YamlSerializerOptions)}.{nameof(YamlSerializerOptions.TypeInfoResolver)} " +
+            $"or enable the '{YamlSerializerFeatureSwitches.ReflectionSwitchName}' AppContext switch.");
     }
 
     private YamlConverter? CreateConverterFromAttribute(Type typeToConvert)
@@ -241,6 +271,49 @@ public abstract class YamlReaderWriterBase
 
     internal static class YamlBuiltInConverters
     {
+        /// <summary>The kind of the types converted with a contract: their members or the cases of a union.</summary>
+        internal enum ContractKind
+        {
+            None,
+            Object,
+            Union,
+        }
+
+        /// <summary>Gets the converter of a type, which is a reflection-based one for an object or a union only when reflection is enabled.</summary>
+        public static YamlConverter? CreateConverter(Type typeToConvert)
+        {
+            var converter = CreateBuiltInConverter(typeToConvert, out var contractKind);
+            if (converter is null && contractKind is not ContractKind.None && YamlSerializer.IsReflectionEnabledByDefault)
+            {
+                converter = CreateReflectionConverter(typeToConvert, contractKind);
+            }
+
+            return converter;
+        }
+
+        [UnconditionalSuppressMessage(
+            "AOT",
+            "IL3050",
+            Justification = "Only called when reflection-based serialization is enabled, which the trimmer removes when the feature switch is disabled.")]
+        [UnconditionalSuppressMessage(
+            "Trimming",
+            "IL2071",
+            Justification = "Only called when reflection-based serialization is enabled, which the trimmer removes when the feature switch is disabled.")]
+        public static YamlConverter CreateReflectionConverter(Type typeToConvert, ContractKind contractKind)
+        {
+            var converterType = contractKind switch
+            {
+                ContractKind.Union => typeof(YamlCSharpUnionConverter<>).MakeGenericType(typeToConvert),
+                _ => typeof(YamlObjectConverter<>).MakeGenericType(typeToConvert),
+            };
+
+            return (YamlConverter)Activator.CreateInstance(converterType)!;
+        }
+
+        /// <summary>
+        /// Gets the converter of a type that is not converted with a contract. For an object or a union, returns
+        /// <see langword="null"/> and sets <paramref name="contractKind"/>.
+        /// </summary>
         [UnconditionalSuppressMessage(
             "AOT",
             "IL3050",
@@ -257,8 +330,9 @@ public abstract class YamlReaderWriterBase
             "Trimming",
             "IL2067",
             Justification = "This code path is only used by reflection-based serialization. NativeAOT/trimming scenarios should use source-generated metadata.")]
-        public static YamlConverter? CreateConverter(Type typeToConvert)
+        public static YamlConverter? CreateBuiltInConverter(Type typeToConvert, out ContractKind contractKind)
         {
+            contractKind = ContractKind.None;
             if (typeToConvert == typeof(string))
             {
                 return YamlStringConverter.Instance;
@@ -463,8 +537,8 @@ public abstract class YamlReaderWriterBase
 
             if (YamlCSharpUnionConverter<object>.CanConvertUnionType(typeToConvert))
             {
-                var converterType = typeof(YamlCSharpUnionConverter<>).MakeGenericType(typeToConvert);
-                return (YamlConverter)Activator.CreateInstance(converterType)!;
+                contractKind = ContractKind.Union;
+                return null;
             }
 
             var underlyingNullable = Nullable.GetUnderlyingType(typeToConvert);
@@ -712,8 +786,8 @@ public abstract class YamlReaderWriterBase
                 throw new NotSupportedException($"Type '{typeToConvert}' is not supported: {reason}");
             }
 
-            var objectConverterType = typeof(YamlObjectConverter<>).MakeGenericType(typeToConvert);
-            return (YamlConverter)Activator.CreateInstance(objectConverterType)!;
+            contractKind = ContractKind.Object;
+            return null;
         }
 
         private static bool TryGetGenericBaseType(Type type, Type genericDefinition, [NotNullWhen(true)] out Type? baseType)

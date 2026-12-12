@@ -38,6 +38,24 @@ public abstract class YamlTypeInfo
     /// <param name="reader">The reader positioned on the value token.</param>
     /// <returns>The deserialized value.</returns>
     public abstract object? ReadAsObject(YamlReader reader);
+
+    /// <summary>Gets a value indicating whether <see cref="PopulateAsObject(YamlReader, object)"/> can read a value into an existing instance.</summary>
+    /// <remarks>
+    /// A member marked with <see cref="YamlObjectCreationHandling.Populate"/> is populated only when its metadata supports it.
+    /// The default implementation returns <see langword="false"/>.
+    /// </remarks>
+    public virtual bool CanPopulate => false;
+
+    /// <summary>Reads a value from an existing YAML reader into an existing instance.</summary>
+    /// <param name="reader">The reader positioned on the value token.</param>
+    /// <param name="existingValue">The instance that receives the members read from the YAML payload.</param>
+    /// <returns>The populated value, which is a copy of <paramref name="existingValue"/> for a value type.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="reader"/> or <paramref name="existingValue"/> is <see langword="null"/>.</exception>
+    /// <exception cref="NotSupportedException"><see cref="CanPopulate"/> is <see langword="false"/>.</exception>
+    public virtual object? PopulateAsObject(YamlReader reader, object existingValue)
+    {
+        throw new NotSupportedException($"The metadata of '{Type}' does not support populating an existing instance.");
+    }
 }
 
 /// <summary>Represents metadata and operations for a specific serializable type.</summary>
@@ -62,6 +80,25 @@ public abstract class YamlTypeInfo<T> : YamlTypeInfo
     /// <param name="reader">The reader positioned on the value token.</param>
     /// <returns>The deserialized value.</returns>
     public abstract T? Read(YamlReader reader);
+
+    /// <summary>Reads a value from an existing YAML reader into an existing instance.</summary>
+    /// <param name="reader">The reader positioned on the value token.</param>
+    /// <param name="existingValue">The instance that receives the members read from the YAML payload.</param>
+    /// <returns>The populated value, which is a copy of <paramref name="existingValue"/> for a value type.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="reader"/> is <see langword="null"/>.</exception>
+    /// <exception cref="NotSupportedException"><see cref="YamlTypeInfo.CanPopulate"/> is <see langword="false"/>.</exception>
+    public virtual T? Populate(YamlReader reader, T existingValue)
+    {
+        throw new NotSupportedException($"The metadata of '{Type}' does not support populating an existing instance.");
+    }
+
+    /// <inheritdoc />
+    public override object? PopulateAsObject(YamlReader reader, object existingValue)
+    {
+        ArgumentNullException.ThrowIfNull(reader);
+        ArgumentNullException.ThrowIfNull(existingValue);
+        return Populate(reader, (T)existingValue);
+    }
 
     /// <inheritdoc />
     public override void Write(YamlWriter writer, object? value)

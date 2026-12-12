@@ -4,10 +4,7 @@ internal static class YamlSerializerFeatureSwitches
 {
     internal const string ReflectionSwitchName = "Meziantou.Framework.Yaml.YamlSerializer.IsReflectionEnabledByDefault";
 
-    // This property is stubbed by ILLink.Substitutions.xml when the feature switch is disabled.
-    [FeatureSwitchDefinition(ReflectionSwitchName)]
+    // The guards read YamlSerializer.IsReflectionEnabledByDefault, which is the feature switch the trimmer substitutes
     public static bool IsReflectionEnabledByDefault
-        => AppContext.TryGetSwitch(ReflectionSwitchName, out var enabled) ? enabled : true;
-
-    public static readonly bool IsReflectionEnabledByDefaultCalculated = IsReflectionEnabledByDefault;
+        => !AppContext.TryGetSwitch(ReflectionSwitchName, out var enabled) || enabled;
 }

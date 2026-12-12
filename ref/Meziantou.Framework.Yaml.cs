@@ -448,6 +448,7 @@ namespace Meziantou.Framework.Yaml
 
     public static class YamlSerializer
     {
+        [System.Diagnostics.CodeAnalysis.FeatureSwitchDefinition("Meziantou.Framework.Yaml.YamlSerializer.IsReflectionEnabledByDefault")]
         public static bool IsReflectionEnabledByDefault { get => throw null; }
         public static object? Deserialize(System.IO.Stream utf8Stream, Meziantou.Framework.Yaml.YamlTypeInfo typeInfo) => throw null;
         public static object? Deserialize(System.IO.TextReader reader, Meziantou.Framework.Yaml.YamlTypeInfo typeInfo) => throw null;
@@ -581,9 +582,11 @@ namespace Meziantou.Framework.Yaml
 
     public abstract class YamlTypeInfo
     {
+        public virtual bool CanPopulate { get => throw null; }
         public Meziantou.Framework.Yaml.YamlSerializerOptions Options { get => throw null; }
         public System.Type Type { get => throw null; }
         protected YamlTypeInfo(System.Type type, Meziantou.Framework.Yaml.YamlSerializerOptions options) { }
+        public virtual object? PopulateAsObject(Meziantou.Framework.Yaml.Serialization.YamlReader reader, object existingValue) => throw null;
         public abstract object? ReadAsObject(Meziantou.Framework.Yaml.Serialization.YamlReader reader);
         public abstract void Write(Meziantou.Framework.Yaml.Serialization.YamlWriter writer, object? value);
     }
@@ -591,6 +594,8 @@ namespace Meziantou.Framework.Yaml
     public abstract class YamlTypeInfo<T> : Meziantou.Framework.Yaml.YamlTypeInfo
     {
         protected YamlTypeInfo(Meziantou.Framework.Yaml.YamlSerializerOptions options) : base(default(System.Type), default(Meziantou.Framework.Yaml.YamlSerializerOptions)) { }
+        public virtual T? Populate(Meziantou.Framework.Yaml.Serialization.YamlReader reader, T existingValue) => throw null;
+        public override object? PopulateAsObject(Meziantou.Framework.Yaml.Serialization.YamlReader reader, object existingValue) => throw null;
         public abstract T? Read(Meziantou.Framework.Yaml.Serialization.YamlReader reader);
         public override object? ReadAsObject(Meziantou.Framework.Yaml.Serialization.YamlReader reader) => throw null;
         public abstract void Write(Meziantou.Framework.Yaml.Serialization.YamlWriter writer, T value);

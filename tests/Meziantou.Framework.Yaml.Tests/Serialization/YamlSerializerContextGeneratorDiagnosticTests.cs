@@ -536,7 +536,7 @@ public class YamlSerializerContextGeneratorDiagnosticTests
 
         var result = RunGenerator(Source, CreateLibraryReference("SetsRequiredMembersPolyfillLibrary", LibrarySource));
 
-        Assert.Contains("var instance = new global::Library.Model();", result.GeneratedSource, StringComparison.Ordinal);
+        Assert.Contains("var instance = hasExistingInstance ? existingInstance! : new global::Library.Model();", result.GeneratedSource, StringComparison.Ordinal);
         Assert.Contains("instance.Name = ", result.GeneratedSource, StringComparison.Ordinal);
     }
 

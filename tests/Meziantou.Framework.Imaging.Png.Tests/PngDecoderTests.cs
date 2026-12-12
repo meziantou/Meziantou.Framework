@@ -1244,7 +1244,7 @@ public sealed class PngDecoderTests
         }
 
         using var stream = new MemoryStream();
-        source.Save(stream, new Formats.PngEncoder { Interlaced = true, CompressionLevel = CompressionLevel.Fastest });
+        source.Save(stream, new Formats.PngEncoder { Interlaced = true, Effort = 1 });
         var data = stream.ToArray();
         long fullPeak;
         using (var full = Image.Load(data))

@@ -41,15 +41,15 @@ public sealed class PngEncoderInteropTests
         return data;
     }
 
-    public static TheoryData<PixelFormat, CompressionLevel, bool> CompressionCases()
+    public static TheoryData<PixelFormat, int, bool> EffortCases()
     {
-        var data = new TheoryData<PixelFormat, CompressionLevel, bool>();
+        var data = new TheoryData<PixelFormat, int, bool>();
         foreach (var format in AllFormats)
         {
-            foreach (var level in Enum.GetValues<CompressionLevel>())
+            for (var effort = 0; effort <= 8; effort++)
             {
-                data.Add(format, level, false);
-                data.Add(format, level, true);
+                data.Add(format, effort, false);
+                data.Add(format, effort, true);
             }
         }
 
@@ -79,12 +79,12 @@ public sealed class PngEncoderInteropTests
     }
 
     [Theory]
-    [MemberData(nameof(CompressionCases))]
-    public async Task EveryCompressionLevelDecodesExactlyWithFFmpeg(PixelFormat format, CompressionLevel level, bool interlaced)
+    [MemberData(nameof(EffortCases))]
+    public async Task EveryEffortDecodesExactlyWithFFmpeg(PixelFormat format, int effort, bool interlaced)
     {
         var ffmpeg = await RequiredTools.FFmpegAsync();
-        using var image = CreateRandom(format, 31, 9, seed: ((int)format * 5) + (int)level);
-        var path = await EncodeToFileAsync(image, new PngEncoder { CompressionLevel = level, Interlaced = interlaced }, $"{format}-{level}-{(interlaced ? "adam7" : "progressive")}");
+        using var image = CreateRandom(format, 31, 9, seed: ((int)format * 5) + effort);
+        var path = await EncodeToFileAsync(image, new PngEncoder { Effort = effort, Interlaced = interlaced }, $"{format}-effort{effort}-{(interlaced ? "adam7" : "progressive")}");
         await AssertFFmpegDecodesExactlyAsync(ffmpeg, path, image);
     }
 
@@ -177,7 +177,7 @@ public sealed class PngEncoderInteropTests
         // The layout of the analysis alone: palettes with tRNS, grayscale of 1 to 16 bits, RGB without alpha
         var ffmpeg = await RequiredTools.FFmpegAsync();
         using var image = CreateWithColors(format, 23, 17, colors, seed: (int)format + colors);
-        await AssertOptimizedDecodesExactlyAsync(ffmpeg, image, new PngEncoder { Optimization = PngOptimization.Layout, Interlaced = interlaced }, $"layout-{format}-{colors}-{(interlaced ? "adam7" : "progressive")}");
+        await AssertOptimizedDecodesExactlyAsync(ffmpeg, image, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest, Interlaced = interlaced }, $"layout-{format}-{colors}-{(interlaced ? "adam7" : "progressive")}");
     }
 
     [Theory]
@@ -235,7 +235,7 @@ public sealed class PngEncoderInteropTests
         // Asynchronous, non-seekable output: written in one pass in many IDAT chunks
         using (var stream = new TestOutputStream { ForbidSynchronousWrites = true })
         {
-            await image.SaveAsync(stream, new PngEncoder { CompressionLevel = CompressionLevel.NoCompression, Interlaced = interlaced }, XunitCancellationToken);
+            await image.SaveAsync(stream, new PngEncoder { Effort = 0, Interlaced = interlaced }, XunitCancellationToken);
             await File.WriteAllBytesAsync(path, stream.ToArray(), XunitCancellationToken);
         }
 
@@ -306,7 +306,7 @@ public sealed class PngEncoderInteropTests
     }
 
     private static Task AssertMinimumSizeDecodesExactlyAsync(FFmpegTool ffmpeg, Image image, string name, bool interlaced)
-        => AssertOptimizedDecodesExactlyAsync(ffmpeg, image, new PngEncoder { Optimization = PngOptimization.MinimumSize, Interlaced = interlaced }, name);
+        => AssertOptimizedDecodesExactlyAsync(ffmpeg, image, new PngEncoder { Effort = 9, Interlaced = interlaced }, name);
 
     private static async Task AssertOptimizedDecodesExactlyAsync(FFmpegTool ffmpeg, Image image, PngEncoder encoder, string name)
     {

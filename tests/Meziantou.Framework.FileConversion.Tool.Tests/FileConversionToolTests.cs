@@ -120,6 +120,22 @@ public sealed class FileConversionToolTests(ITestOutputHelper testOutputHelper)
     }
 
     [Fact]
+    public async Task PngEffort_ChangesTheSize()
+    {
+        await using var temp = TemporaryDirectory.Create();
+        var input = await WriteFileAsync(temp, "image.bmp", TestFiles.CreateImage(64, 64, ImageFormat.Bmp));
+
+        var (fastestExitCode, _) = await RunAsync(input, "-o", "{dir}/fastest/{name}.{ext}", "--output-format", "png", "--png-effort", "0");
+        var (smallestExitCode, _) = await RunAsync(input, "-o", "{dir}/smallest/{name}.{ext}", "--output-format", "png", "--png-effort", "9");
+        var (invalidExitCode, _) = await RunAsync(input, "-o", "{dir}/invalid/{name}.{ext}", "--output-format", "png", "--png-effort", "10");
+
+        Assert.Equal(0, fastestExitCode);
+        Assert.Equal(0, smallestExitCode);
+        Assert.NotEqual(0, invalidExitCode);
+        Assert.True(new FileInfo(temp.GetFullPath("smallest/image.png")).Length < new FileInfo(temp.GetFullPath("fastest/image.png")).Length);
+    }
+
+    [Fact]
     public async Task MaxWidth_ShrinksKeepingTheAspectRatio()
     {
         await using var temp = TemporaryDirectory.Create();

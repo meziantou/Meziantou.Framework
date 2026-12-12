@@ -372,7 +372,7 @@ internal static class FuzzOracle
 
         ImageEncoder[] encoders = format switch
         {
-            ImageFormat.Png => [new PngEncoder { CompressionLevel = System.IO.Compression.CompressionLevel.Fastest, Interlaced = (variant & 16) != 0 }, new PngEncoder { MetadataHandling = MetadataHandling.Strip }],
+            ImageFormat.Png => [new PngEncoder { Effort = 1, Interlaced = (variant & 16) != 0 }, new PngEncoder { MetadataHandling = MetadataHandling.Strip }],
             ImageFormat.Gif => [new GifEncoder { Interlaced = (variant & 16) != 0, OptimizeFrames = (variant & 32) != 0, Quantization = new QuantizeOptions { Dithering = (variant & 64) != 0 ? DitheringMode.FloydSteinberg : DitheringMode.None } }, new GifEncoder { MetadataHandling = MetadataHandling.Strip }],
 
             // Either process; the 16-bit pixels of a 12-bit file are reduced to the 8 bits the encoder writes
@@ -717,7 +717,7 @@ internal static class FuzzOracle
             5 => (new WebPEncoder { MetadataHandling = MetadataHandling.Strip, Effort = option * 3 }, eightBit),
             6 => (new JpegXlEncoder { MetadataHandling = MetadataHandling.Strip }, source),
             7 => (new Jpeg2000Encoder { MetadataHandling = MetadataHandling.Strip, BlockCoder = alternative ? Jpeg2000BlockCoder.HighThroughput : Jpeg2000BlockCoder.Standard }, source),
-            8 => (new PngEncoder { MetadataHandling = MetadataHandling.Strip, Interlaced = alternative, Optimization = option switch { 2 => PngOptimization.Layout, 3 => PngOptimization.MinimumSize, _ => PngOptimization.None } }, source),
+            8 => (new PngEncoder { MetadataHandling = MetadataHandling.Strip, Interlaced = alternative, Effort = option == 3 ? 9 : (variant >> 6) % 9, PixelLayout = option == 2 ? PngPixelLayout.Narrowest : PngPixelLayout.Auto }, source),
             9 => (new IcoEncoder { MetadataHandling = MetadataHandling.Strip, Kind = (variant & 32) != 0 ? IconKind.Cursor : IconKind.Icon, PayloadFormat = dibPayload ? IconPayloadFormat.Dib : IconPayloadFormat.Png }, dibPayload ? eightBit : source),
             10 => (new AvifEncoder { MetadataHandling = MetadataHandling.Strip }, eightBit),
             _ => (new HeicEncoder { MetadataHandling = MetadataHandling.Strip }, eightBit),

@@ -47,7 +47,7 @@ internal static class SmokeTests
         Expect<UnsupportedImageFeatureException>(() => Encode(manyColors, new PngEncoder { PixelLayout = PngPixelLayout.Indexed }));
 
         // The smallest layout, filters and zlib level, chosen by compressing the candidates: the pixels are stored exactly
-        var smallest = Encode(fewColors, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+        var smallest = Encode(fewColors, new PngEncoder { Effort = 9 });
         Check(smallest.Length <= Encode(fewColors, new PngEncoder()).Length, "PNG minimum size");
         using (var decoded = Image.Load<Rgba32>(smallest))
         {
@@ -73,7 +73,7 @@ internal static class SmokeTests
         CheckEqual(fewColors, indexedDecoded, "APNG palette round trip");
 
         // Minimum size: frame regions, blending and disposals chosen by compressing the candidates
-        var smallest = Encode(animation, new PngEncoder { AnimationMode = PngAnimationMode.Animated, Optimization = PngOptimization.MinimumSize });
+        var smallest = Encode(animation, new PngEncoder { AnimationMode = PngAnimationMode.Animated, Effort = 9 });
         using var smallestDecoded = Image.Load<Rgba32>(smallest);
         Check(smallestDecoded.Frames.Count == 3 && smallestDecoded.Animation?.TotalPlays == 2, "APNG minimum size frames and plays");
         CheckEqual(animation, smallestDecoded, "APNG minimum size round trip");

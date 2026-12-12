@@ -5,7 +5,7 @@ using Meziantou.Framework.Imaging.TestHarness.Png;
 namespace Meziantou.Framework.Imaging.TestHarness.Adapters;
 
 /// <summary>
-/// Verifies the output of <c>PngOptimization.MinimumSize</c> against the image that was saved, with the independent harness
+/// Verifies the output of the effort 9 of <c>PngEncoder</c> against the image that was saved, with the independent harness
 /// reader (<see cref="ReferencePng"/>): any color type and bit depth, a <c>tRNS</c> color key, and APNG frames that are
 /// regions of the canvas blended with SOURCE or OVER and disposed with any operation. The pixels are compared exactly in
 /// 16-bit RGBA, after the frames are composited by the reader (<see cref="ReferencePng.ComposeDisplayedFramesRgba16"/>,

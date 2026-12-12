@@ -1417,7 +1417,7 @@ public sealed class ImageDecodingTests : IDisposable
     {
         // The image is transparent black and its data is not compressed: its first rows are decoded (and transparent)
         using var image = new Image<Rgba32>(64, 64);
-        var png = Encode(image, new ImagingFormats.PngEncoder { CompressionLevel = System.IO.Compression.CompressionLevel.NoCompression });
+        var png = Encode(image, new ImagingFormats.PngEncoder { Effort = 0 });
         var truncated = Decode(png[..(png.Length / 2)]);
         Assert.NotNull(truncated);
         Assert.False(truncated.Value.Pixels.AsSpan().ContainsAnyExcept((byte)0));

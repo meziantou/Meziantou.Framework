@@ -50,7 +50,7 @@ public sealed class PngEncoderTests
         ("colors-12", PixelFormat.Rgba64, 3, 4, false),
     ];
 
-    private static readonly (string Content, PixelFormat Format, int ColorType, int BitDepth)[] LayoutOptimizationLayouts =
+    private static readonly (string Content, PixelFormat Format, int ColorType, int BitDepth)[] NarrowestLayoutLayouts =
     [
         // Content, pixel format, expected color type, expected bit depth
         ("random", PixelFormat.Rgba32, 6, 8),
@@ -102,15 +102,15 @@ public sealed class PngEncoderTests
         return data;
     }
 
-    public static TheoryData<PixelFormat, CompressionLevel, bool> CompressionCases()
+    public static TheoryData<PixelFormat, int, bool> EffortCases()
     {
-        var data = new TheoryData<PixelFormat, CompressionLevel, bool>();
+        var data = new TheoryData<PixelFormat, int, bool>();
         foreach (var format in AllFormats)
         {
-            foreach (var level in Enum.GetValues<CompressionLevel>())
+            for (var effort = 0; effort <= 8; effort++)
             {
-                data.Add(format, level, false);
-                data.Add(format, level, true);
+                data.Add(format, effort, false);
+                data.Add(format, effort, true);
             }
         }
 
@@ -136,13 +136,13 @@ public sealed class PngEncoderTests
     }
 
     [Theory]
-    [MemberData(nameof(CompressionCases))]
-    public void EveryCompressionLevelDecodesIndependently(PixelFormat format, CompressionLevel level, bool interlaced)
+    [MemberData(nameof(EffortCases))]
+    public void EveryEffortDecodesIndependently(PixelFormat format, int effort, bool interlaced)
     {
-        using var image = CreateRandom(format, 17, 9, seed: (int)format * 7 + (int)level);
-        var png = Encode(image, new PngEncoder { CompressionLevel = level, Interlaced = interlaced });
+        using var image = CreateRandom(format, 17, 9, seed: (int)format * 7 + effort);
+        var png = Encode(image, new PngEncoder { Effort = effort, Interlaced = interlaced });
         AssertDecodesIndependently(png, image, interlaced);
-        if (level == CompressionLevel.NoCompression)
+        if (effort == 0)
         {
             // Stored deflate blocks: the zlib datastream is larger than the raw scanlines
             var reference = ReferencePng.Parse(png);
@@ -151,11 +151,26 @@ public sealed class PngEncoderTests
     }
 
     [Theory]
-    [InlineData(CompressionLevel.Optimal)]
-    [InlineData(CompressionLevel.Fastest)]
-    [InlineData(CompressionLevel.SmallestSize)]
-    [InlineData(CompressionLevel.NoCompression)]
-    public void ZlibDatastreamIsTheOneOfZLibStream(CompressionLevel level)
+    [InlineData(0, 0)]
+    [InlineData(1, 2)]
+    [InlineData(2, 3)]
+    [InlineData(5, 6)]
+    [InlineData(7, 8)]
+    [InlineData(8, 9)]
+    [InlineData(9, 9)]
+    public void EffortSelectsTheZlibLevel(int effort, int level) => Assert.Equal(level, PngZlib.GetLevel(effort));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(9)]
+    public void ZlibDatastreamIsTheOneOfZLibStream(int level)
     {
         // The encoder writes the header and computes the Adler-32 trailer itself, around a raw deflate datastream
         var data = new byte[70_000];
@@ -170,12 +185,10 @@ public sealed class PngEncoderTests
         // Like ZLibStream, a stream without data writes what zlib-ng gives for no data (nothing on .NET 10)
         Assert.Equal(CompressWithZLibStream(level, []), CompressWithPngZlib(level, []));
 
-        static byte[] CompressWithZLibStream(CompressionLevel level, byte[] data)
+        static byte[] CompressWithZLibStream(int level, byte[] data)
         {
             using var output = new MemoryStream();
-            using (var zlib = level is CompressionLevel.Fastest
-                ? new ZLibStream(output, new ZLibCompressionOptions { CompressionLevel = PngZlib.FastestLevel }, leaveOpen: true)
-                : new ZLibStream(output, level, leaveOpen: true))
+            using (var zlib = new ZLibStream(output, new ZLibCompressionOptions { CompressionLevel = level }, leaveOpen: true))
             {
                 WritePieces(zlib, data);
             }
@@ -183,10 +196,10 @@ public sealed class PngEncoderTests
             return output.ToArray();
         }
 
-        static byte[] CompressWithPngZlib(CompressionLevel level, byte[] data)
+        static byte[] CompressWithPngZlib(int level, byte[] data)
         {
             using var output = new MemoryStream();
-            using (var zlib = PngZlib.Create(output, level, leaveOpen: true))
+            using (var zlib = new PngZlibStream(output, level, leaveOpen: true))
             {
                 WritePieces(zlib, data);
             }
@@ -226,7 +239,7 @@ public sealed class PngEncoderTests
         }
 
         using var image = Image.ImportPixelBytes<Rgb24>(data, Width, Height);
-        var png = Encode(image, new PngEncoder { CompressionLevel = CompressionLevel.Fastest });
+        var png = Encode(image, new PngEncoder { Effort = 1 });
         var reference = AssertDecodesIndependently(png, image, interlaced: false);
         var zlib = reference.GetChunks("IDAT").First().Data.Span;
         Assert.Equal(1, zlib[1] >> 6); // FLEVEL 1: zlib levels 2 to 5
@@ -557,9 +570,9 @@ public sealed class PngEncoderTests
     {
         // An image whose colors fit is written as without AllowColorReduction, transparent colors included
         using var image = CreateWithColors(format, 20, 13, colors: 200, seed: 3);
-        var optimization = minimumSize ? PngOptimization.MinimumSize : PngOptimization.None;
-        var exact = Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Indexed, Optimization = optimization });
-        var reduced = Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Indexed, Optimization = optimization, AllowColorReduction = true, Quantization = new QuantizeOptions { Dithering = DitheringMode.Bayer4x4 } });
+        var effort = minimumSize ? 9 : 5;
+        var exact = Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Indexed, Effort = effort });
+        var reduced = Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Indexed, Effort = effort, AllowColorReduction = true, Quantization = new QuantizeOptions { Dithering = DitheringMode.Bayer4x4 } });
 
         Assert.Equal(exact, reduced);
     }
@@ -646,7 +659,7 @@ public sealed class PngEncoderTests
             }
         });
 
-        var png = Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Indexed, AllowColorReduction = true, Optimization = PngOptimization.MinimumSize, Quantization = new QuantizeOptions { MaxColors = 64 } });
+        var png = Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Indexed, AllowColorReduction = true, Effort = 9, Quantization = new QuantizeOptions { MaxColors = 64 } });
 
         Assert.Contains("tRNS", ReferencePng.Parse(png).ChunkTypes);
         using var decoded = Image.Load<Rgba32>(png);
@@ -785,11 +798,10 @@ public sealed class PngEncoderTests
     }
 
     [Theory]
-    [InlineData(PngOptimization.None, PngPixelLayout.Auto)]
-    [InlineData(PngOptimization.None, PngPixelLayout.Indexed)]
-    [InlineData(PngOptimization.MinimumSize, PngPixelLayout.Indexed)]
-    [InlineData(PngOptimization.Layout, PngPixelLayout.Indexed)]
-    public void SafeToCopyChunksAreWrittenAtTheirPosition(PngOptimization optimization, PngPixelLayout layout)
+    [InlineData(5, PngPixelLayout.Auto)]
+    [InlineData(5, PngPixelLayout.Indexed)]
+    [InlineData(9, PngPixelLayout.Indexed)]
+    public void SafeToCopyChunksAreWrittenAtTheirPosition(int effort, PngPixelLayout layout)
     {
         using var image = CreateWithColors(PixelFormat.Rgba32, 6, 5, colors: 7, seed: 9);
         image.Metadata.TextEntries.Add(new ImageTextEntry("Title", "Chunks"));
@@ -800,7 +812,7 @@ public sealed class PngEncoderTests
         image.Metadata.PngChunks.Add(new PngChunk("tIME", new MetadataBlob([7, 234, 1, 2, 3, 4, 5]), PngChunkPosition.AfterImageData));
 
         // The chunks that depend on the image data are not copied unless the caller says they still describe it
-        var png = Encode(image, new PngEncoder { Optimization = optimization, PixelLayout = layout });
+        var png = Encode(image, new PngEncoder { Effort = effort, PixelLayout = layout });
         string[] palette = layout == PngPixelLayout.Indexed ? ["PLTE", "tRNS"] : [];
         Assert.Equal(["IHDR", "tEXt", "prVw", .. palette, "abCd", "IDAT", "loGo", "IEND"], ReferencePng.Parse(png).ChunkTypes.Distinct());
         using (var decoded = Image.Load(png))
@@ -808,7 +820,7 @@ public sealed class PngEncoderTests
             Assert.Equal([Read(image.Metadata.PngChunks[0]), image.Metadata.PngChunks[2], image.Metadata.PngChunks[3]], decoded.Metadata.PngChunks);
         }
 
-        png = Encode(image, new PngEncoder { Optimization = optimization, PixelLayout = layout, WriteUnsafeToCopyChunks = true });
+        png = Encode(image, new PngEncoder { Effort = effort, PixelLayout = layout, WriteUnsafeToCopyChunks = true });
         Assert.Equal(["IHDR", "tEXt", "prVw", "gAMA", .. palette, "abCd", "IDAT", "loGo", "tIME", "IEND"], ReferencePng.Parse(png).ChunkTypes.Distinct());
         using (var decoded = Image.Load(png))
         {
@@ -936,7 +948,7 @@ public sealed class PngEncoderTests
         const int SourceHeight = 1100;
         using var image = CreateWithColors<Rgba32>(SourceWidth, SourceHeight, colors: 200, seed: 6);
         using var stream = new TestOutputStream();
-        var options = new ImageWriterOptions(SourceWidth, SourceHeight) { Encoder = new PngEncoder { PixelLayout = PngPixelLayout.Indexed, CompressionLevel = CompressionLevel.NoCompression, Interlaced = true }, ExpectedFrameCount = 1 };
+        var options = new ImageWriterOptions(SourceWidth, SourceHeight) { Encoder = new PngEncoder { PixelLayout = PngPixelLayout.Indexed, Effort = 0, Interlaced = true }, ExpectedFrameCount = 1 };
         long peak;
         using (var writer = Image.CreateWriter<Rgba32>(stream, options))
         {
@@ -1060,7 +1072,7 @@ public sealed class PngEncoderTests
         const int SourceHeight = 400;
         using var image = CreateRandom<Rgba64>(SourceWidth, SourceHeight, seed: 3);
         using var stream = new TestOutputStream { ForbidSynchronousWrites = asynchronous, ForbidAsynchronousWrites = !asynchronous };
-        var options = new ImageWriterOptions(SourceWidth, SourceHeight) { Encoder = new PngEncoder { CompressionLevel = CompressionLevel.NoCompression }, ExpectedFrameCount = 1 };
+        var options = new ImageWriterOptions(SourceWidth, SourceHeight) { Encoder = new PngEncoder { Effort = 0 }, ExpectedFrameCount = 1 };
         long peak;
         using (var writer = Image.CreateWriter<Rgba64>(stream, options))
         {
@@ -1464,7 +1476,7 @@ public sealed class PngEncoderTests
         foreach (var asynchronous in new[] { false, true })
         {
             using var stream = new TestOutputStream { FailAtPosition = failAt };
-            var writer = Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(64, 64) { Encoder = new PngEncoder { CompressionLevel = CompressionLevel.NoCompression }, ExpectedFrameCount = 1, Metadata = image.Metadata });
+            var writer = Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(64, 64) { Encoder = new PngEncoder { Effort = 0 }, ExpectedFrameCount = 1, Metadata = image.Metadata });
             try
             {
                 if (asynchronous)
@@ -1503,7 +1515,7 @@ public sealed class PngEncoderTests
         using var image = CreateRandom<Rgba64>(300, 200, seed: 2);
         using var source = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
         using var stream = new TestOutputStream { CancellationSource = source, CancelAtPosition = 70_000 };
-        await using var writer = Image.CreateWriter<Rgba64>(stream, new ImageWriterOptions(300, 200) { Encoder = new PngEncoder { CompressionLevel = CompressionLevel.NoCompression }, ExpectedFrameCount = 1 });
+        await using var writer = Image.CreateWriter<Rgba64>(stream, new ImageWriterOptions(300, 200) { Encoder = new PngEncoder { Effort = 0 }, ExpectedFrameCount = 1 });
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writer.WriteFrameAsync(image.Frames[0], source.Token).AsTask());
         Assert.InRange(stream.BytesWritten, 70_000, 300 * 200 * 8);
         Assert.Equal(0, writer.Core.Scope.LiveBytes);
@@ -1589,7 +1601,7 @@ public sealed class PngEncoderTests
     public void MinimumSizeStoresThePixelsExactlyInTheLayoutTheyNeed(string content, PixelFormat format, int colorType, int bitDepth, bool colorKey, bool interlaced)
     {
         using var image = CreateMinimumSizeContent(content, format, 37, 23, seed: content.Length + (int)format);
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize, Interlaced = interlaced });
+        var png = Encode(image, new PngEncoder { Effort = 9, Interlaced = interlaced });
         var reference = OptimizedPngOutputVerifier.VerifyStill(png, image, $"{content} {format} interlaced={interlaced}");
         Assert.Equal((byte)colorType, reference.ColorType);
 
@@ -1622,18 +1634,19 @@ public sealed class PngEncoderTests
     public void MinimumSizeIsNoLargerThanTheOtherSettings(string content, PixelFormat format)
     {
         using var image = CreateMinimumSizeContent(content, format, 61, 47, seed: 5);
-        var optimized = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+        var optimized = Encode(image, new PngEncoder { Effort = 9 });
         OptimizedPngOutputVerifier.VerifyStill(optimized, image, $"{content} {format}");
         foreach (var layout in Enum.GetValues<PngPixelLayout>())
         {
             foreach (var filter in Enum.GetValues<PngFilter>())
             {
-                foreach (var level in Enum.GetValues<CompressionLevel>())
+                // The zlib levels that effort 9 tries, and no compression: another level can be a few bytes smaller
+                foreach (var effort in new[] { 0, 1, 5, 8 })
                 {
                     byte[] other;
                     try
                     {
-                        other = Encode(image, new PngEncoder { PixelLayout = layout, Filter = filter, CompressionLevel = level });
+                        other = Encode(image, new PngEncoder { PixelLayout = layout, Filter = filter, Effort = effort });
                     }
                     catch (UnsupportedImageFeatureException)
                     {
@@ -1641,7 +1654,7 @@ public sealed class PngEncoderTests
                         continue;
                     }
 
-                    Assert.HasCountLessThanOrEqual(other.Length, optimized, $"MinimumSize wrote {optimized.Length} bytes; {layout}, {filter} and {level} wrote {other.Length}.");
+                    Assert.HasCountLessThanOrEqual(other.Length, optimized, $"Effort 9 wrote {optimized.Length} bytes; {layout}, {filter} and effort {effort} wrote {other.Length}.");
                 }
             }
         }
@@ -1653,7 +1666,7 @@ public sealed class PngEncoderTests
         using var image = CreateMinimumSizeContent("photo", PixelFormat.Rgb24, 31, 17, seed: 3);
         foreach (var filter in new[] { PngFilter.None, PngFilter.Sub, PngFilter.Up, PngFilter.Average, PngFilter.Paeth })
         {
-            var png = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize, Filter = filter });
+            var png = Encode(image, new PngEncoder { Effort = 9, Filter = filter });
             var reference = OptimizedPngOutputVerifier.VerifyStill(png, image, filter.ToString());
             Assert.All(reference.GetFilterTypes(), type => Assert.Equal((byte)(filter - PngFilter.None), type));
         }
@@ -1663,14 +1676,14 @@ public sealed class PngEncoderTests
     public void MinimumSizeWithTheIndexedLayoutOnlyWritesPalettes()
     {
         using var gray = CreateMinimumSizeContent("levels-2", PixelFormat.Gray8, 23, 9, seed: 1);
-        var png = Encode(gray, new PngEncoder { Optimization = PngOptimization.MinimumSize, PixelLayout = PngPixelLayout.Indexed });
+        var png = Encode(gray, new PngEncoder { Effort = 9, PixelLayout = PngPixelLayout.Indexed });
         var reference = OptimizedPngOutputVerifier.VerifyStill(png, gray);
         Assert.Equal((byte)3, reference.ColorType);
         Assert.Equal((byte)2, reference.BitDepth);
 
         using var many = CreateMinimumSizeContent("random", PixelFormat.Rgb24, 23, 19, seed: 1);
         using var stream = new TestOutputStream();
-        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => many.Save(stream, new PngEncoder { Optimization = PngOptimization.MinimumSize, PixelLayout = PngPixelLayout.Indexed }));
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => many.Save(stream, new PngEncoder { Effort = 9, PixelLayout = PngPixelLayout.Indexed }));
         Assert.Equal("Color reduction", exception.Feature);
         Assert.Equal(0, stream.BytesWritten);
     }
@@ -1682,14 +1695,14 @@ public sealed class PngEncoderTests
         using var image = CreateMinimumSizeContent("levels-4", PixelFormat.Rgb24, 19, 11, seed: 4);
         var rgb = new IccProfile(new MetadataBlob(IccTestBlobs.Create("RGB ")));
         image.Metadata.IccProfile = rgb;
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize });
+        var png = Encode(image, new PngEncoder { Effort = 9 });
         var reference = OptimizedPngOutputVerifier.VerifyStill(png, image);
         Assert.True(reference.ColorType is 2 or 3, $"color type {reference.ColorType}");
         Assert.Equal(rgb.Data.ToArray(), EncodedFieldInspector.Inspect("png", png).Icc!.Value.ToArray());
 
         using var gray = CreateMinimumSizeContent("levels-4", PixelFormat.Gray8, 19, 11, seed: 4);
         gray.Metadata.IccProfile = new IccProfile(new MetadataBlob(IccTestBlobs.Create("GRAY")));
-        reference = OptimizedPngOutputVerifier.VerifyStill(Encode(gray, new PngEncoder { Optimization = PngOptimization.MinimumSize }), gray);
+        reference = OptimizedPngOutputVerifier.VerifyStill(Encode(gray, new PngEncoder { Effort = 9 }), gray);
         Assert.Equal((byte)0, reference.ColorType);
     }
 
@@ -1698,7 +1711,7 @@ public sealed class PngEncoderTests
     {
         using var image = (Image<Rgba32>)CreateMinimumSizeContent("key", PixelFormat.Rgba32, 40, 30, seed: 8);
         using var stream = new TestOutputStream();
-        using (var writer = Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(40, 30) { Encoder = new PngEncoder { Optimization = PngOptimization.MinimumSize }, ExpectedFrameCount = 1 }))
+        using (var writer = Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(40, 30) { Encoder = new PngEncoder { Effort = 9 }, ExpectedFrameCount = 1 }))
         {
             writer.WriteFrame(image.Frames[0]);
             writer.Complete();
@@ -1707,7 +1720,7 @@ public sealed class PngEncoderTests
 
         var reference = OptimizedPngOutputVerifier.VerifyStill(stream.ToArray(), image);
         Assert.Equal((byte)2, reference.ColorType);
-        Assert.Equal(Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize }), stream.ToArray());
+        Assert.Equal(Encode(image, new PngEncoder { Effort = 9 }), stream.ToArray());
     }
 
     [Fact]
@@ -1718,7 +1731,7 @@ public sealed class PngEncoderTests
         const int SourceHeight = 1100;
         using var image = CreateWithColors<Rgba32>(SourceWidth, SourceHeight, colors: 200, seed: 6);
         using var stream = new TestOutputStream();
-        var options = new ImageWriterOptions(SourceWidth, SourceHeight) { Encoder = new PngEncoder { Optimization = PngOptimization.MinimumSize, Filter = PngFilter.None }, ExpectedFrameCount = 1 };
+        var options = new ImageWriterOptions(SourceWidth, SourceHeight) { Encoder = new PngEncoder { Effort = 9, Filter = PngFilter.None }, ExpectedFrameCount = 1 };
         long peak;
         using (var writer = Image.CreateWriter<Rgba32>(stream, options))
         {
@@ -1732,10 +1745,10 @@ public sealed class PngEncoderTests
         OptimizedPngOutputVerifier.VerifyStill(stream.ToArray(), image);
     }
 
-    public static TheoryData<string, PixelFormat, int, int, bool> LayoutOptimizationCases()
+    public static TheoryData<string, PixelFormat, int, int, bool> NarrowestLayoutCases()
     {
         var data = new TheoryData<string, PixelFormat, int, int, bool>();
-        foreach (var (content, format, colorType, bitDepth) in LayoutOptimizationLayouts)
+        foreach (var (content, format, colorType, bitDepth) in NarrowestLayoutLayouts)
         {
             data.Add(content, format, colorType, bitDepth, false);
             data.Add(content, format, colorType, bitDepth, true);
@@ -1745,11 +1758,11 @@ public sealed class PngEncoderTests
     }
 
     [Theory]
-    [MemberData(nameof(LayoutOptimizationCases))]
-    public void LayoutOptimizationStoresThePixelsExactlyInTheNarrowestLayout(string content, PixelFormat format, int colorType, int bitDepth, bool interlaced)
+    [MemberData(nameof(NarrowestLayoutCases))]
+    public void NarrowestLayoutStoresThePixelsExactlyInTheNarrowestLayout(string content, PixelFormat format, int colorType, int bitDepth, bool interlaced)
     {
         using var image = CreateMinimumSizeContent(content, format, 37, 23, seed: content.Length + (int)format);
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.Layout, Interlaced = interlaced });
+        var png = Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest, Interlaced = interlaced });
         var context = $"{content} {format} interlaced={interlaced}";
         var reference = OptimizedPngOutputVerifier.VerifyStill(png, image, context);
         Assert.Equal((byte)colorType, reference.ColorType);
@@ -1763,10 +1776,10 @@ public sealed class PngEncoderTests
             Assert.True(reference.ArePaddingBitsZero());
         }
 
-        // The layout analysis never writes a larger layout than the one of the pixel format, and MinimumSize, which
+        // The layout analysis never writes a larger layout than the one of the pixel format, and effort 9, which
         // also compresses the candidates, is never larger than it
         var unoptimized = Encode(image, new PngEncoder { Interlaced = interlaced });
-        var minimumSize = Encode(image, new PngEncoder { Optimization = PngOptimization.MinimumSize, Interlaced = interlaced });
+        var minimumSize = Encode(image, new PngEncoder { Effort = 9, Interlaced = interlaced });
         Assert.HasCountLessThanOrEqual(png.Length, minimumSize, context);
         if (reference.ColorType == ReferencePng.Parse(unoptimized).ColorType && reference.BitDepth == ReferencePng.Parse(unoptimized).BitDepth)
         {
@@ -1781,7 +1794,7 @@ public sealed class PngEncoderTests
     }
 
     [Fact]
-    public void LayoutOptimizationKeepsNearGrayColors()
+    public void NarrowestLayoutKeepsNearGrayColors()
     {
         // One pixel whose green sample is one level above its red and blue ones makes the image a color image
         using var image = (Image<Rgb24>)CreateMinimumSizeContent("levels-4", PixelFormat.Rgb24, 29, 13, seed: 2);
@@ -1791,14 +1804,14 @@ public sealed class PngEncoderTests
             pixel = new Rgb24(pixel.R, (byte)(pixel.G + 1), pixel.B);
         });
 
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.Layout });
+        var png = Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest });
         var reference = OptimizedPngOutputVerifier.VerifyStill(png, image);
         Assert.Equal((byte)3, reference.ColorType);
         Assert.Equal((byte)8, reference.BitDepth);
 
         // Without the change, the 16 gray levels are a 4-bit grayscale image
         using var gray = CreateMinimumSizeContent("levels-4", PixelFormat.Rgb24, 29, 13, seed: 2);
-        Assert.Equal((byte)0, OptimizedPngOutputVerifier.VerifyStill(Encode(gray, new PngEncoder { Optimization = PngOptimization.Layout }), gray).ColorType);
+        Assert.Equal((byte)0, OptimizedPngOutputVerifier.VerifyStill(Encode(gray, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest }), gray).ColorType);
     }
 
     [Theory]
@@ -1811,10 +1824,10 @@ public sealed class PngEncoderTests
     [InlineData("colors-12", PixelFormat.Rgba32)]
     [InlineData("colors-200", PixelFormat.Rgb24)]
     [InlineData("gray-key", PixelFormat.Rgba32)]
-    public void LayoutOptimizationIsSmallerThanTheLayoutOfThePixelFormat(string content, PixelFormat format)
+    public void NarrowestLayoutIsSmallerThanTheLayoutOfThePixelFormat(string content, PixelFormat format)
     {
         using var image = CreateMinimumSizeContent(content, format, 61, 47, seed: 5);
-        var optimized = Encode(image, new PngEncoder { Optimization = PngOptimization.Layout });
+        var optimized = Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest });
         OptimizedPngOutputVerifier.VerifyStill(optimized, image, $"{content} {format}");
         var unoptimized = Encode(image, new PngEncoder());
         if (ReferencePng.Parse(optimized).ColorType == ReferencePng.Parse(unoptimized).ColorType && ReferencePng.Parse(optimized).BitDepth == ReferencePng.Parse(unoptimized).BitDepth)
@@ -1824,16 +1837,16 @@ public sealed class PngEncoderTests
             return;
         }
 
-        Assert.HasCountLessThan(unoptimized.Length, optimized, $"Layout wrote {optimized.Length} bytes, None {unoptimized.Length}.");
+        Assert.HasCountLessThan(unoptimized.Length, optimized, $"Narrowest wrote {optimized.Length} bytes, Auto {unoptimized.Length}.");
     }
 
     [Fact]
-    public void LayoutOptimizationFollowsTheFilterAndTheLevelOfTheEncoder()
+    public void NarrowestLayoutFollowsTheFilterAndTheLevelOfTheEncoder()
     {
         using var image = CreateMinimumSizeContent("opaque", PixelFormat.Rgba32, 31, 17, seed: 3);
         foreach (var filter in new[] { PngFilter.None, PngFilter.Sub, PngFilter.Up, PngFilter.Average, PngFilter.Paeth })
         {
-            var png = Encode(image, new PngEncoder { Optimization = PngOptimization.Layout, Filter = filter });
+            var png = Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest, Filter = filter });
             var reference = OptimizedPngOutputVerifier.VerifyStill(png, image, filter.ToString());
             Assert.Equal((byte)2, reference.ColorType);
             Assert.All(reference.GetFilterTypes(), type => Assert.Equal((byte)(filter - PngFilter.None), type));
@@ -1841,46 +1854,36 @@ public sealed class PngEncoderTests
 
         // The same pixels in the RGB pixel format are written by the default session with the same settings
         using var rgb = image.CloneAs<Rgb24>();
-        foreach (var level in Enum.GetValues<CompressionLevel>())
+        for (var effort = 0; effort <= 8; effort++)
         {
-            Assert.Equal(Encode(rgb, new PngEncoder { CompressionLevel = level }), Encode(image, new PngEncoder { Optimization = PngOptimization.Layout, CompressionLevel = level }));
+            Assert.Equal(Encode(rgb, new PngEncoder { Effort = effort }), Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest, Effort = effort }));
         }
 
         // A palette is not filtered, as with PngPixelLayout.Indexed
         using var colors = CreateMinimumSizeContent("colors-12", PixelFormat.Rgba32, 31, 17, seed: 3);
-        var indexed = OptimizedPngOutputVerifier.VerifyStill(Encode(colors, new PngEncoder { Optimization = PngOptimization.Layout }), colors);
+        var indexed = OptimizedPngOutputVerifier.VerifyStill(Encode(colors, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest }), colors);
         Assert.Equal((byte)3, indexed.ColorType);
         Assert.All(indexed.GetFilterTypes(), type => Assert.Equal((byte)0, type));
     }
 
-    [Fact]
-    public void LayoutOptimizationWithTheIndexedLayoutWritesTheIndexedOutput()
+    [Theory]
+    [InlineData("opaque", PixelFormat.Rgba32)]
+    [InlineData("levels-2", PixelFormat.Gray8)]
+    [InlineData("colors-12", PixelFormat.Rgba64)]
+    public void NarrowestLayoutAtTheHighestEffortWritesTheSmallestFile(string content, PixelFormat format)
     {
-        using var image = CreateMinimumSizeContent("colors-12", PixelFormat.Rgba64, 23, 9, seed: 1);
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.Layout, PixelLayout = PngPixelLayout.Indexed });
-        Assert.Equal(Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Indexed }), png);
-
-        // A gray image too, where the analysis alone would choose grayscale
-        using var gray = CreateMinimumSizeContent("levels-2", PixelFormat.Gray8, 23, 9, seed: 1);
-        var reference = OptimizedPngOutputVerifier.VerifyStill(Encode(gray, new PngEncoder { Optimization = PngOptimization.Layout, PixelLayout = PngPixelLayout.Indexed }), gray);
-        Assert.Equal((byte)3, reference.ColorType);
-        Assert.Equal((byte)2, reference.BitDepth);
-
-        using var many = CreateMinimumSizeContent("random", PixelFormat.Rgb24, 23, 19, seed: 1);
-        using var stream = new TestOutputStream();
-        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => many.Save(stream, new PngEncoder { Optimization = PngOptimization.Layout, PixelLayout = PngPixelLayout.Indexed }));
-        Assert.Equal("Color reduction", exception.Feature);
-        Assert.Equal(0, stream.BytesWritten);
+        using var image = CreateMinimumSizeContent(content, format, 23, 9, seed: 1);
+        Assert.Equal(Encode(image, new PngEncoder { Effort = 9 }), Encode(image, new PngEncoder { Effort = 9, PixelLayout = PngPixelLayout.Narrowest }));
     }
 
     [Fact]
-    public void LayoutOptimizationKeepsTheColorSpaceOfTheProfile()
+    public void NarrowestLayoutKeepsTheColorSpaceOfTheProfile()
     {
         // A gray image labeled with an RGB profile stays RGB (or a palette): an iCCP profile describes the color type
         using var image = CreateMinimumSizeContent("levels-4", PixelFormat.Rgb24, 19, 11, seed: 4);
         var rgb = new IccProfile(new MetadataBlob(IccTestBlobs.Create("RGB ")));
         image.Metadata.IccProfile = rgb;
-        var png = Encode(image, new PngEncoder { Optimization = PngOptimization.Layout });
+        var png = Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest });
         var reference = OptimizedPngOutputVerifier.VerifyStill(png, image);
         Assert.True(reference.ColorType is 2 or 3, $"color type {reference.ColorType}");
         Assert.Equal(rgb.Data.ToArray(), EncodedFieldInspector.Inspect("png", png).Icc!.Value.ToArray());
@@ -1888,17 +1891,17 @@ public sealed class PngEncoderTests
         // A gray profile keeps a few gray levels out of a palette
         using var gray = CreateMinimumSizeContent("levels-4", PixelFormat.Gray8, 19, 11, seed: 4);
         gray.Metadata.IccProfile = new IccProfile(new MetadataBlob(IccTestBlobs.Create("GRAY")));
-        reference = OptimizedPngOutputVerifier.VerifyStill(Encode(gray, new PngEncoder { Optimization = PngOptimization.Layout }), gray);
+        reference = OptimizedPngOutputVerifier.VerifyStill(Encode(gray, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest }), gray);
         Assert.Equal((byte)0, reference.ColorType);
         Assert.Equal((byte)4, reference.BitDepth);
     }
 
     [Fact]
-    public void LayoutOptimizationWritesThroughASequentialWriter()
+    public void NarrowestLayoutWritesThroughASequentialWriter()
     {
         using var image = (Image<Rgba32>)CreateMinimumSizeContent("gray-key", PixelFormat.Rgba32, 40, 30, seed: 8);
         using var stream = new TestOutputStream();
-        using (var writer = Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(40, 30) { Encoder = new PngEncoder { Optimization = PngOptimization.Layout }, ExpectedFrameCount = 1 }))
+        using (var writer = Image.CreateWriter<Rgba32>(stream, new ImageWriterOptions(40, 30) { Encoder = new PngEncoder { PixelLayout = PngPixelLayout.Narrowest }, ExpectedFrameCount = 1 }))
         {
             writer.WriteFrame(image.Frames[0]);
             writer.Complete();
@@ -1907,18 +1910,18 @@ public sealed class PngEncoderTests
 
         var reference = OptimizedPngOutputVerifier.VerifyStill(stream.ToArray(), image);
         Assert.Equal((byte)3, reference.ColorType);
-        Assert.Equal(Encode(image, new PngEncoder { Optimization = PngOptimization.Layout }), stream.ToArray());
+        Assert.Equal(Encode(image, new PngEncoder { PixelLayout = PngPixelLayout.Narrowest }), stream.ToArray());
     }
 
     [Fact]
-    public void LayoutOptimizationStreamsLargeImagesWithBoundedMemory()
+    public void NarrowestLayoutStreamsLargeImagesWithBoundedMemory()
     {
         // No set of opaque colors (no color key) and no copy of the image: the palette and a few rows
         const int SourceWidth = 1500;
         const int SourceHeight = 1100;
         using var image = CreateWithColors<Rgba32>(SourceWidth, SourceHeight, colors: 200, seed: 6);
         using var stream = new TestOutputStream();
-        var options = new ImageWriterOptions(SourceWidth, SourceHeight) { Encoder = new PngEncoder { Optimization = PngOptimization.Layout }, ExpectedFrameCount = 1 };
+        var options = new ImageWriterOptions(SourceWidth, SourceHeight) { Encoder = new PngEncoder { PixelLayout = PngPixelLayout.Narrowest }, ExpectedFrameCount = 1 };
         long peak;
         using (var writer = Image.CreateWriter<Rgba32>(stream, options))
         {
@@ -1932,11 +1935,11 @@ public sealed class PngEncoderTests
     }
 
     [Fact]
-    public void LayoutOptimizationWritesAnimationsAsWithoutOptimization()
+    public void NarrowestLayoutWritesAnimationsAsWithoutOptimization()
     {
         // The layout of a sequential APNG writer would have to hold the frames after the header
         using var still = CreateMinimumSizeContent("levels-2", PixelFormat.Rgba32, 23, 9, seed: 1);
-        var animated = Encode(still, new PngEncoder { AnimationMode = PngAnimationMode.Animated, Optimization = PngOptimization.Layout });
+        var animated = Encode(still, new PngEncoder { AnimationMode = PngAnimationMode.Animated, PixelLayout = PngPixelLayout.Narrowest });
         Assert.Equal(Encode(still, new PngEncoder { AnimationMode = PngAnimationMode.Animated }), animated);
         Assert.Equal((byte)6, ReferencePng.Parse(animated).ColorType);
     }
@@ -2016,7 +2019,7 @@ public sealed class PngEncoderTests
         {
             using var source = CancellationTokenSource.CreateLinkedTokenSource(XunitCancellationToken);
             using var stream = new TestOutputStream();
-            await using var writer = Image.CreateWriter<Rgba64>(stream, new ImageWriterOptions(600, 400) { Encoder = new PngEncoder { Optimization = PngOptimization.MinimumSize }, ExpectedFrameCount = 1 });
+            await using var writer = Image.CreateWriter<Rgba64>(stream, new ImageWriterOptions(600, 400) { Encoder = new PngEncoder { Effort = 9 }, ExpectedFrameCount = 1 });
             source.CancelAfter(TimeSpan.FromMilliseconds(50));
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => writer.WriteFrameAsync(image.Frames[0], source.Token).AsTask());
 

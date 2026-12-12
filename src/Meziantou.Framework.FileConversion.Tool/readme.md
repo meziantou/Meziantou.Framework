@@ -136,7 +136,7 @@ Options:
   --heic-quality <heic-quality>                                                                                               The quality of the lossy HEIC images, from 0 to 100
   --jxl-quality <jxl-quality>                                                                                                 The quality of the lossy JPEG XL images, from 0 to 100
   --jxl-lossless                                                                                                              Compress the JPEG XL images without loss
-  --png-compression-level <Fastest|NoCompression|Optimal|SmallestSize>                                                        The compression level of the PNG images
+  --png-effort <png-effort>                                                                                                   The compression effort of the PNG images, from 0 (fastest) to 9 (smallest)
   --tiff-compression <CcittGroup3|CcittGroup4|CcittModifiedHuffman|Deflate|Jpeg|Lzw|None|PackBits>                            The compression of the TIFF images
   --gif-max-colors <gif-max-colors>                                                                                           The maximum number of colors of the GIF images, from 2 to 256
   --pdf-password <pdf-password>                                                                                               The password of the encrypted PDF inputs

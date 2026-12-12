@@ -1026,7 +1026,11 @@ styles change, and when `Ready` is read while such a rendering is pending. The f
 matching needs them: the first available font of the font-relative units (`ex`, `ch`...) and of the line boxes, the font
 of each character, the next family of the list when a font face fails to load or does not have a character (see
 [Font matching](layout.md#font-matching)); while a font face
-loads, the next families are used, and the computed styles are computed again once it is loaded. These font faces are
+loads, the next families are used, and the computed styles are computed again once it is loaded. A font face loaded in the
+failure period of its [`font-display`](https://drafts.csswg.org/css-fonts-4/#font-display-timeline) descriptor (more than 100ms
+after its first use by the text for `optional`, 3.1s for `fallback`, with the clock of the browsing context) is never used by the
+text, although its status is `loaded`. The text is visible in the fallback font during the block period, which the browsers
+render invisible. These font faces are
 only known by the layout, so a document that is rendered (it has a rendering backend, or its layout was already computed)
 and whose set has a font face that is not loaded yet updates its layout before the set is switched to loaded: when the
 document is loaded, when the last loading font face is loaded or fails (the layout depends on it), and when `Ready` is

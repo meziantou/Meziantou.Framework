@@ -11,11 +11,11 @@ description: "The pass rate of the web-platform-tests of css, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 192,884 | 193,832 | 0 | 99.5% |
+| [Stable](#stable-tests) | 192,885 | 193,832 | 0 | 99.5% |
 | [Tentative](#tentative-tests) | 5,133 | 5,564 | 0 | 92% |
-| [Reftests](#reftests) | 26,446 | 26,932 | 1 | 98% |
+| [Reftests](#reftests) | 26,447 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,725** | **227,591** | **1** | **99%** |
+| **All** | **225,727** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 28 (14 passed by two browsers or more)
 - **TEST BUG**: 503 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 191 (17 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 189 (15 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -57,7 +57,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-exclusions`](css-exclusions.md) | 46 | 50 | 0 | 92% |
 | [`css-flexbox`](css-flexbox.md) | 4,817 | 4,818 | 0 | 99.9% |
 | [`css-font-loading`](css-font-loading.md) | 239 | 241 | 0 | 99% |
-| [`css-fonts`](css-fonts.md) | 8,691 | 8,714 | 0 | 99.7% |
+| [`css-fonts`](css-fonts.md) | 8,692 | 8,714 | 0 | 99.7% |
 | [`css-forced-color-adjust`](css-forced-color-adjust.md) | 14 | 14 | 0 | 100% |
 | [`css-forms`](css-forms.md) | 66 | 93 | 0 | 71% |
 | [`css-gaps`](css-gaps.md) | 4,138 | 4,138 | 0 | 100% |
@@ -115,7 +115,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediaqueries`](mediaqueries.md) | 1,694 | 1,699 | 0 | 99.7% |
 | [`motion`](motion.md) | 4,974 | 4,974 | 0 | 100% |
 | [`selectors`](selectors.md) | 6,151 | 6,151 | 0 | 100% |
-| **Total (81 directories)** | **192,884** | **193,832** | **0** | **99.5%** |
+| **Total (81 directories)** | **192,885** | **193,832** | **0** | **99.5%** |
 
 ## Tentative tests
 
@@ -191,7 +191,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-exclusions`](css-exclusions.md#reftests) | 1 | 4 | 0 | 25% |
 | [`css-flexbox`](css-flexbox.md#reftests) | 1,024 | 1,028 | 0 | 99.6% |
 | [`css-font-loading`](css-font-loading.md#reftests) | 7 | 7 | 0 | 100% |
-| [`css-fonts`](css-fonts.md#reftests) | 366 | 390 | 0 | 94% |
+| [`css-fonts`](css-fonts.md#reftests) | 367 | 390 | 0 | 94% |
 | [`css-forms`](css-forms.md#reftests) | 6 | 17 | 0 | 35% |
 | [`css-gaps`](css-gaps.md#reftests) | 572 | 578 | 0 | 99% |
 | [`css-grid`](css-grid.md#reftests) | 1,798 | 1,825 | 0 | 99% |
@@ -248,7 +248,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`reference`](reference.md#reftests) | 3 | 3 | 0 | 100% |
 | [`selectors`](selectors.md#reftests) | 344 | 344 | 0 | 100% |
 | [`WOFF2`](WOFF2.md#reftests) | 293 | 298 | 0 | 98% |
-| **Total (76 directories)** | **26,446** | **26,932** | **1** | **98%** |
+| **Total (76 directories)** | **26,447** | **26,932** | **1** | **98%** |
 
 ## Crash tests
 

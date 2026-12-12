@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-fonts, and why th
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 8,691 | 8,714 | 0 | 99.7% |
+| [Stable](#stable-tests) | 8,692 | 8,714 | 0 | 99.7% |
 | [Tentative](#tentative-tests) | 27 | 27 | 0 | 100% |
-| [Reftests](#reftests) | 366 | 390 | 0 | 94% |
+| [Reftests](#reftests) | 367 | 390 | 0 | 94% |
 | [Crash tests](#crash-tests) | 12 | 12 | 0 | 100% |
-| **All** | **9,096** | **9,143** | **0** | **99%** |
+| **All** | **9,098** | **9,143** | **0** | **99.5%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 21 (5 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 6 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 - **TEST RUNNER**: 6 (4 passed by two browsers or more)
 
 ## Stable tests
@@ -50,7 +50,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fallback-remote-to-data-url.html`](https://wpt.fyi/results/css/css-fonts/fallback-remote-to-data-url.html) | Pass | 1 / 1 | CF |  |  |
 | [`fallback-url-to-local.html`](https://wpt.fyi/results/css/css-fonts/fallback-url-to-local.html) | Pass | 1 / 1 | C |  |  |
 | [`font-display/font-display-failure-fallback.html`](https://wpt.fyi/results/css/css-fonts/font-display/font-display-failure-fallback.html) | Pass | 1 / 1 | CFS |  |  |
-| [`font-display/font-display-optional-stylesheet-change.html`](https://wpt.fyi/results/css/css-fonts/font-display/font-display-optional-stylesheet-change.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | `font-display` (the block, swap and failure periods of the font display timeline): a font face is used whenever it is loaded, so the `font-display: optional` face that arrives after the first paint would replace the fallback font |
+| [`font-display/font-display-optional-stylesheet-change.html`](https://wpt.fyi/results/css/css-fonts/font-display/font-display-optional-stylesheet-change.html) | Pass | 1 / 1 | CF |  |  |
 | [`font-face-range-order.html`](https://wpt.fyi/results/css/css-fonts/font-face-range-order.html) | Pass | 1 / 1 | CFS |  |  |
 | [`font-face-style-normal.html`](https://wpt.fyi/results/css/css-fonts/font-face-style-normal.html) | Pass | 4 / 4 | CFS |  |  |
 | [`font-face-unicode-range-no-match-no-download.html`](https://wpt.fyi/results/css/css-fonts/font-face-unicode-range-no-match-no-download.html) | Pass | 1 / 1 | CFS |  |  |
@@ -239,9 +239,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`font-default-03.html`](https://wpt.fyi/results/css/css-fonts/font-default-03.html) | Pass | 1 / 1 | CFS |  |  |
 | [`font-default-04.html`](https://wpt.fyi/results/css/css-fonts/font-default-04.html) | Pass | 1 / 1 | CF |  |  |
 | [`font-display/font-display-change.html`](https://wpt.fyi/results/css/css-fonts/font-display/font-display-change.html) | Pass | 1 / 1 | none |  |  |
-| [`font-display/font-display-feature-policy-02.tentative.html`](https://wpt.fyi/results/css/css-fonts/font-display/font-display-feature-policy-02.tentative.html) | Fail | 0 / 1 | CS | NOT IMPLEMENTED | `font-display` (the block, swap and failure periods of the font display timeline): a font face is used whenever it is loaded, so the text of the `font-display: optional` face, whose font arrives after 1s (after its block period), is painted with the web font instead of the fallback font; Firefox fails too |
-| [`font-display/font-display-preload.html`](https://wpt.fyi/results/css/css-fonts/font-display/font-display-preload.html) | Fail | 0 / 1 | F | NOT IMPLEMENTED | `font-display` (the block, swap and failure periods of the font display timeline): the five texts are painted with the web font in the screenshot; 200ms after the start of the load of a font delayed by 5s, the text is expected to be invisible for `auto` and `block` (block period) and in the fallback font for `swap`, `fallback` and `optional`; only Firefox passes |
-| [`font-display/font-display.html`](https://wpt.fyi/results/css/css-fonts/font-display/font-display.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | `font-display` (the block, swap and failure periods of the font display timeline): each cell is painted with the web font when it is loaded and with the fallback font before, whatever the descriptor and the time elapsed (no invisible text during the block period, no end of the swap period); the test depends on the timings of the loads and fails in every browser |
+| [`font-display/font-display-feature-policy-02.tentative.html`](https://wpt.fyi/results/css/css-fonts/font-display/font-display-feature-policy-02.tentative.html) | Pass | 1 / 1 | CS |  |  |
+| [`font-display/font-display-preload.html`](https://wpt.fyi/results/css/css-fonts/font-display/font-display-preload.html) | Fail | 0 / 1 | F | NOT IMPLEMENTED | the invisible text of the block period of `font-display`, and the rendering of a page whose fonts are still loading (the runner takes the screenshot once the fonts are loaded): 200ms after the start of the load of a font delayed by 5s, the text is expected to be invisible for `auto` and `block` and in the fallback font for `swap`, `fallback` and `optional`; only Firefox passes |
+| [`font-display/font-display.html`](https://wpt.fyi/results/css/css-fonts/font-display/font-display.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the invisible text of the block period of `font-display`: the text is painted with the fallback font until the web font is loaded; the test depends on the timings of the loads and fails in every browser |
 | [`font-face-local-not-family.html`](https://wpt.fyi/results/css/css-fonts/font-face-local-not-family.html) | Pass | 1 / 1 | CF |  |  |
 | [`font-face-sign-function.html`](https://wpt.fyi/results/css/css-fonts/font-face-sign-function.html) | Pass | 1 / 1 | CFS |  |  |
 | [`font-face-stretch-auto-static.html`](https://wpt.fyi/results/css/css-fonts/font-face-stretch-auto-static.html) | Pass | 1 / 1 | CFS |  |  |

@@ -50,17 +50,17 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,499 | 2,295,594 | 78 | 99% |
+| [Stable](#stable-tests) | 2,280,500 | 2,295,594 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,509 | 40,252 | 173 | 83% |
 | [Reftests](#reftests) | 29,539 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,737** | **2,368,336** | **323** | **99%** |
+| **All** | **2,345,738** | **2,368,336** | **323** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 63 (19 passed by two browsers or more)
+- **BUG**: 62 (19 passed by two browsers or more)
 - **TEST BUG**: 1,167 (236 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,515 (329 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
@@ -128,7 +128,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`domxpath`](domxpath.md) | 1,141 | 1,141 | 0 | 100% |
 | [`dpub-aam`](dpub-aam.md) | 39 | 39 | 0 | 100% |
 | [`ecmascript`](ecmascript.md) | 21 | 21 | 0 | 100% |
-| [`editing`](editing.md) | 107,101 | 107,709 | 0 | 99% |
+| [`editing`](editing.md) | 107,102 | 107,709 | 0 | 99% |
 | [`element-timing`](element-timing.md) | 55 | 56 | 0 | 98% |
 | [`encoding`](encoding.md) | 1,152,102 | 1,152,102 | 0 | 100% |
 | [`encoding-detection`](encoding-detection.md) | 5 | 5 | 0 | 100% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,499** | **2,295,594** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,500** | **2,295,594** | **78** | **99%** |
 
 ## Tentative tests
 

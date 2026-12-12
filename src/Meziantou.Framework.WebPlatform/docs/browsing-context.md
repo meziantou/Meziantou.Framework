@@ -3039,7 +3039,9 @@ specification, the browsers are followed, as the tests expect:
   nodes in their table cell (even when it contains a prohibited paragraph child), or the empty string when the nodes do not
   have the same one (`<p>[foo</p>bar]`);
 - `strikethrough` creates a `strike` element (the specification: `s`), and `fontName`, `fontSize` and `foreColor` split
-  the inline elements that have another value (e.g. `<font size=1>`) instead of nesting the new element in them;
+  the inline elements that have another value (e.g. `<font size=1>`) instead of nesting the new element in them. Without
+  `styleWithCSS`, when a part of the range of `foreColor` is in a `span` that has the new color, this part is moved out of it in the
+  new `font` element (with `styleWithCSS`, it is moved out of a `font` element that has the new color);
 - the new element of `bold` and `italic` is not merged in an adjacent `strong` or `em` element (`[foo]<strong>bar</strong>`
   gives `<b>foo</b><strong>bar</strong>`), the `strike` element of `strikethrough` is not merged in an `s` element, and
   with `styleWithCSS` the new element of `bold` is a `span` next to a `b` element (it is merged in it only when the reordering

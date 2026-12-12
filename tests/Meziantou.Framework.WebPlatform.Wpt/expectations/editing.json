@@ -3251,10 +3251,7 @@
     }
   },
   "editing/run/forecolor.html?2001-last": {
-    "total": 327,
-    "failures": {
-      "[[\"stylewithcss\",\"false\"],[\"forecolor\",\"#0000FF\"]] \"<span style=color:brown>fo[o</span><span style=color:#0000ff>b]ar</span>\" compare innerHTML": "FAIL"
-    }
+    "total": 327
   },
   "editing/run/formatblock.html?1-1000": {
     "total": 1000

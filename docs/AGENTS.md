@@ -105,7 +105,8 @@ packageIds:
 ## Front matter
 
 Every page starts with a YAML front matter. `title` is required, `description` (one sentence, shown in lists and search
-results) is recommended:
+results) is recommended. Quote a value that contains `: `, as in `_folder.yml`: the build of the site fails on a front
+matter or a `_folder.yml` file that is not valid YAML:
 
 ```yaml
 ---

@@ -1,6 +1,6 @@
 ---
 title: Limitations
-description: What the library does not do: some projections and datum grids, curved edges, per-point data and other formats.
+description: "What the library does not do: some projections and datum grids, curved edges, per-point data and other formats."
 ---
 
 ## Coordinates

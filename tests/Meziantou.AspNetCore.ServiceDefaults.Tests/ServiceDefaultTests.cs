@@ -400,7 +400,7 @@ public sealed class ServiceDefaultTests
         Assert.Contains("http.server.active_requests", exporter.Names);
         Assert.Contains("kestrel.active_connections", exporter.Names);
         Assert.Contains("aspnetcore.routing.match_attempts", exporter.Names);
-        Assert.Contains("http.client.active_requests", exporter.Names);
+        Assert.Contains("http.client.request.duration", exporter.Names);
         Assert.Contains("dotnet.gc.collections", exporter.Names);
     }
 

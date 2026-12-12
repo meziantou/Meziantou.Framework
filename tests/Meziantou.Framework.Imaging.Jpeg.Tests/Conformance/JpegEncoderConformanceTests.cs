@@ -61,7 +61,7 @@ public sealed class JpegEncoderConformanceTests
                 };
 
                 // Both processes code the coefficients of the same model
-                var model = JpegEncoderModel.ComputeCoefficients(samples, h, v, JpegEncoderModel.ScaleTable(JpegEncoderModel.AnnexKLuminance, quality), JpegEncoderModel.ScaleTable(JpegEncoderModel.AnnexKChrominance, quality));
+                var model = JpegEncoderModel.ComputeCoefficients(samples, h, v, JpegEncoderModel.ScaleTable(JpegEncoderModel.LuminanceTable, quality), JpegEncoderModel.ScaleTable(JpegEncoderModel.ChrominanceTable, quality));
                 foreach (var process in new[] { JpegEncodingProcess.Baseline, JpegEncodingProcess.Progressive })
                 {
                     var encoder = new JpegEncoder { Quality = quality, ChromaSubsampling = subsampling, Process = process, BackgroundColor = Background, AllowBitDepthReduction = true };

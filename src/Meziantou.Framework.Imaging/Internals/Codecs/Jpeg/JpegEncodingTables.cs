@@ -1,51 +1,56 @@
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
-/// The tables of the JPEG encoder: the example quantization tables of ITU-T T.81
-/// Annex K.1 (tables K.1 and K.2) scaled by the quality setting, and the typical Huffman tables of Annex K.3 (tables
-/// K.3 to K.6, given as the <c>BITS</c>/<c>HUFFVAL</c> lists of a DHT segment).
+/// The tables of the JPEG encoder: its quantization tables scaled by the quality setting, and the typical Huffman tables of
+/// ITU-T T.81 Annex K.3 (tables K.3 to K.6, given as the <c>BITS</c>/<c>HUFFVAL</c> lists of a DHT segment).
 /// </summary>
 /// <remarks>
 /// <para>
+/// The quantization values of quality 50 only depend on the radial frequency <c>r = sqrt(u^2 + v^2)</c>:
+/// <c>9</c> for the DC coefficient, else <c>round(16 * (1 + 0.3 * (r - 1)^0.95))</c> for the luminance and
+/// <c>round(18 * (1 + 0.42 * (r - 1)^0.97))</c> for the chrominance. They grow much less with the frequency than the
+/// example tables of Annex K.1, whose files are 10 to 20 % larger at the same PSNR, SSIM, SSIMULACRA 2 and Butteraugli
+/// distance. The shape was fitted on photographs, and the scale chosen so that a quality gives about the SSIMULACRA 2
+/// score of the Annex K tables of the same quality.
+/// </para>
+/// <para>
 /// Quality scaling (the widely used linear scaling of the Annex K tables): <c>s = 5000 / q</c> for <c>q &lt; 50</c>, else
 /// <c>s = 200 - 2q</c> (integer division), and each entry is <c>clamp((base * s + 50) / 100, 1, 255)</c>. Quality 50 is
-/// the Annex K table itself, quality 100 is all ones, and quality 1 clamps most entries to 255. The clamp keeps every value
+/// the base table itself, quality 100 is all ones, and quality 1 clamps every entry to 255. The clamp keeps every value
 /// within the 8-bit precision of baseline DQT segments.
 /// </para>
 /// <para>
-/// The Huffman tables are fixed (the Annex K typical tables, which cover every symbol a baseline 8-bit scan can produce:
-/// DC categories 0-11, AC run/size symbols with sizes 1-10, ZRL and EOB). The baseline process does not produce
-/// optimized (image-specific) tables: they require the statistics of the whole image before its first entropy-coded
-/// byte, which contradicts the streamed, single-pass MCU-row encoding. The progressive process keeps the coefficients of
-/// the image anyway and computes the tables of each scan (<see cref="JpegProgressiveScanEncoder"/>).
+/// The Huffman tables cover every symbol a baseline 8-bit scan can produce: DC categories 0-11, AC run/size symbols with
+/// sizes 1-10, ZRL and EOB. They are those of a scan that is coded while the image is read; optimized tables and the
+/// progressive process keep the coefficients of the image, and compute the tables from them.
 /// </para>
 /// </remarks>
 internal static class JpegEncodingTables
 {
-    /// <summary>Gets the luminance quantization table of T.81 table K.1, in natural (row-major) order.</summary>
+    /// <summary>Gets the luminance quantization table of quality 50, in natural (row-major) order.</summary>
     public static ReadOnlySpan<byte> LuminanceQuantization =>
     [
-        16, 11, 10, 16, 24, 40, 51, 61,
-        12, 12, 14, 19, 26, 58, 60, 55,
-        14, 13, 16, 24, 40, 57, 69, 56,
-        14, 17, 22, 29, 51, 87, 80, 62,
-        18, 22, 37, 56, 68, 109, 103, 77,
-        24, 35, 55, 64, 81, 104, 113, 92,
-        49, 64, 78, 87, 103, 121, 120, 101,
-        72, 92, 95, 98, 112, 100, 103, 99,
+        9, 16, 21, 25, 30, 34, 38, 42,
+        16, 18, 22, 26, 30, 34, 38, 43,
+        21, 22, 25, 28, 32, 36, 40, 43,
+        25, 26, 28, 31, 34, 37, 41, 45,
+        30, 30, 32, 34, 37, 40, 43, 47,
+        34, 34, 36, 37, 40, 43, 46, 49,
+        38, 38, 40, 41, 43, 46, 48, 52,
+        42, 43, 43, 45, 47, 49, 52, 54,
     ];
 
-    /// <summary>Gets the chrominance quantization table of T.81 table K.2, in natural (row-major) order.</summary>
+    /// <summary>Gets the chrominance quantization table of quality 50, in natural (row-major) order.</summary>
     public static ReadOnlySpan<byte> ChrominanceQuantization =>
     [
-        17, 18, 24, 47, 99, 99, 99, 99,
-        18, 21, 26, 66, 99, 99, 99, 99,
-        24, 26, 56, 99, 99, 99, 99, 99,
-        47, 66, 99, 99, 99, 99, 99, 99,
-        99, 99, 99, 99, 99, 99, 99, 99,
-        99, 99, 99, 99, 99, 99, 99, 99,
-        99, 99, 99, 99, 99, 99, 99, 99,
-        99, 99, 99, 99, 99, 99, 99, 99,
+        9, 18, 26, 33, 40, 47, 54, 61,
+        18, 21, 27, 34, 41, 48, 55, 61,
+        26, 27, 32, 37, 43, 50, 56, 63,
+        33, 34, 37, 42, 47, 53, 59, 65,
+        40, 41, 43, 47, 52, 57, 62, 68,
+        47, 48, 50, 53, 57, 61, 67, 72,
+        54, 55, 56, 59, 62, 67, 71, 76,
+        61, 61, 63, 65, 68, 72, 76, 81,
     ];
 
     /// <summary>Gets the number of luminance DC codes of each length 1-16 (T.81 table K.3).</summary>
@@ -108,8 +113,8 @@ internal static class JpegEncodingTables
         return quality < 50 ? 5000 / quality : 200 - (quality * 2);
     }
 
-    /// <summary>Scales an Annex K table for a quality setting: <c>clamp((base * s + 50) / 100, 1, 255)</c>.</summary>
-    /// <param name="basis">The Annex K table (natural order).</param>
+    /// <summary>Scales a quantization table for a quality setting: <c>clamp((base * s + 50) / 100, 1, 255)</c>.</summary>
+    /// <param name="basis">The table of quality 50 (natural order).</param>
     /// <param name="quality">The quality, 1 to 100.</param>
     /// <param name="destination">The 64 scaled values (natural order).</param>
     public static void ScaleQuantizationTable(ReadOnlySpan<byte> basis, int quality, Span<ushort> destination)

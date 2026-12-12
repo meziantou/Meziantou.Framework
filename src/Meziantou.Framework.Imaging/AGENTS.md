@@ -746,6 +746,22 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     pass over the frame nothing more.
   - The scalar and vector paths must give the same bytes, including the modes that the bounds skip: the trellis lowers the
     cost of a block after the choice, so `EncodeSubBlocks` applies the bounds of `EncodeSubBlocksVector`.
+- **Lossy JPEG encoder** (`JpegEncodingTables`, `JpegForwardDct.AcRoundingBias`). Tuned 2026-12 against the `mjpeg`
+  encoder of FFmpeg 9.1 on photographs of 0.1 to 2.4 megapixels (four to fit, four held out), by the mean size ratio at
+  equal PSNR of the luma, SSIM, SSIMULACRA 2 and Butteraugli 3-norm. With the tables of Annex K, rounding to nearest
+  and the typical Huffman tables, 4:2:0 files were 20 to 31 % larger than those of FFmpeg; they are now within 2 %
+  (up to 6 % smaller for Butteraugli), and 4:4:4 files are 4 to 13 % smaller. What decided the design:
+  - the tables: about two thirds of the gain. Those of Annex K grow too fast with the frequency. Both tables are a
+    function of the radial frequency with three parameters, so that eight images cannot overfit them. PSNR prefers
+    flatter tables, SSIMULACRA 2 steeper ones; the retained shape is the one where no metric loses against FFmpeg by
+    more than about 2 %. The DC step is finer than the trend of the AC ones: it costs little, helps SSIMULACRA 2 at the
+    low qualities and limits banding;
+  - the AC rounding: 0.4 instead of 0.5 (2 to 3 %); 0.35 loses on SSIMULACRA 2. FFmpeg uses 0.375;
+  - computed Huffman tables: 5 to 7 %, more on small images, for a fifth of the encoding time;
+  - the scale of the tables keeps the meaning of `Quality`: from the quality 30, the mean SSIMULACRA 2 score is within
+    1.5 points of the one of the Annex K tables, for files 2 to 31 % smaller with 4:2:0. Below, the files are about half
+    the size, with a higher SSIMULACRA 2 score but 1 dB less of PSNR.
+  When timing FFmpeg, pass `-c:v mjpeg`: the `null` muxer does not encode to JPEG by default.
 - **WebP lossless encoder** (`Vp8LEncoder` and its partial files). What each effort does is in `Vp8LEncoderTools`
   (one table for the main image, one for the alpha plane of a lossy frame, which keeps its earlier tools: lossy output
   must not change with a lossless tuning). The transforms of a frame are chosen by measurement (`RankConfigurations`:
@@ -946,7 +962,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     of the JPEG file of the same quality: of the five metrics measured (PSNR, SSIM, XPSNR, MS-SSIM, VMAF, from FFmpeg
     and the `vmaf` tool), SSIM asks for the step in the middle. At the same quality, PSNR and XPSNR are then up to 2 dB
     above JPEG, MS-SSIM about 1 dB below, VMAF 1 to 3 points below up to the quality 50 and the same from 80, and the
-    file is about two thirds of the JPEG one (half of it at the quality 20). The ratio of the chrominances is what the default 4:2:0 sub-sampling of the JPEG encoder
+    file was about two thirds of the JPEG one (half of it at the quality 20). That calibration was made against the Annex K
+    tables; the tables that `JpegEncoder` has since 2026-12-12 moved it little: on 8 photographs, the mean SSIM is 0.003 to
+    0.02 above JPEG from the quality 20 to 95 (0.04 at 10), in 78% to 90% of its size. The ratio of the chrominances is what the default 4:2:0 sub-sampling of the JPEG encoder
     costs them; it does not grow with the quality as that cost does. The power is computed from square roots, so that
     the output is the same on every platform. Measure again before changing a constant or the quantizer, on real
     photographs: `TheQualityFollowsTheScaleOfTheJpegEncoder` only keeps the two scales together on a synthetic image.
@@ -2071,7 +2089,8 @@ thin public types over its `FontFace`.
     coefficients of a progressive frame at EOI), runs the inverse DCT by row ranges, then writes the bands that have
     their lower context row, each worker with its own `JpegBandWriter`, into planes that hold the batch and the two rows
     before it. A truncated frame first reconstructs its decoded rows, so it shows the rows of one worker. The encoder
-    converts, downsamples and transforms a batch, stores the coefficients and codes them in order. Arithmetic-coded
+    converts, downsamples and transforms a batch, counts the AC symbols for the computed Huffman tables, stores the
+    coefficients and codes them in order. Arithmetic-coded
     sequential frames, lossless frames and datastreams handed to a `JpegSampleReceiver` (TIFF) use one worker. Restart
     intervals are not decoded in parallel: entropy decoding is 35-50% of the decoding time, and keeping the error of one
     worker would need a pause hook in the push parser. The gain is small (about 1.3-1.5x with 8 workers on 2048x1536

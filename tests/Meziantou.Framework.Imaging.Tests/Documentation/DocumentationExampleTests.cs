@@ -1443,7 +1443,7 @@ public sealed class DocumentationExampleTests : IDisposable
         var defaultPath = GetPath("default-tables.jpg");
         using (var image = Image.Load<Rgb24>(source))
         {
-            image.Save(defaultPath, new JpegEncoder { Quality = 85, ChromaSubsampling = JpegChromaSubsampling.Ratio420 });
+            image.Save(defaultPath, new JpegEncoder { Quality = 85, ChromaSubsampling = JpegChromaSubsampling.Ratio420, OptimizeHuffmanTables = false });
         }
 
         // A restart interval of 3 MCUs (one row of 16x16 MCUs), so one RST0 marker between the two rows

@@ -11,7 +11,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// contract of the library:
 /// <c>F(u, v) = 1/4 C(u) C(v) sum_x sum_y s(x, y) cos((2x + 1) u pi / 16) cos((2y + 1) v pi / 16)</c> with
 /// <c>C(0) = 1 / sqrt(2)</c>, evaluated separably in IEEE double precision (columns first, then rows) from the level-shifted
-/// samples, then <c>Sq(u, v) = round(F(u, v) / Q(u, v))</c> to nearest with ties away from zero. Each 8-point transform
+/// samples, then <c>Sq(u, v) = F(u, v) / Q(u, v)</c> rounded to nearest with ties away from zero for the DC coefficient, and
+/// towards zero up to 0.6 above an integer for the others (<see cref="AcRoundingBias"/>). Each 8-point transform
 /// splits the samples into the sums and differences of the pairs symmetric about the center (the basis functions are even
 /// for even frequencies and odd for odd ones): 22 multiplications and 28 additions instead of 64 and 56. The coefficients
 /// are within a few units in the last place of the exact transform, so the quantized values are the correctly rounded ones
@@ -22,9 +23,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// With hardware vector support, each lane of <see cref="Vector128{T}"/> (two lanes) or of AVX2 (four lanes) transforms a
 /// column, then a row, with the operations of the scalar reference (<see cref="TransformAndQuantizeScalar"/>) in the same
 /// order and without fused multiply-adds (with AVX-512, the eight columns then the eight rows at once, transposed in
-/// registers, and the zig-zag reordering done by permutations); the quantization divides and rounds exactly like
-/// <see cref="Math.Round(double, MidpointRounding)"/> (the conversion of Arm64 that rounds ties away from zero, or the
-/// truncation of <see cref="AddRoundingBias(Vector128{double})"/>), so the coefficients are identical. The columns are stored transposed, so that the row
+/// registers, and the zig-zag reordering done by permutations); the quantization divides and rounds exactly like the
+/// scalar reference (the truncation of <see cref="AddRoundingBias(Vector128{double}, Vector128{double})"/>), so the coefficients are identical. The columns are stored transposed, so that the row
 /// pass reads its lanes contiguously too, and the divisors are in the transposed order of <see cref="CreateDivisors"/>.
 /// </remarks>
 internal static class JpegForwardDct
@@ -83,7 +83,18 @@ internal static class JpegForwardDct
     ];
 
     /// <summary>Gets the largest double below one half, <c>0.5 - 2^-54</c>.</summary>
-    private const double RoundingBias = 0.49999999999999994;
+    internal const double RoundingBias = 0.49999999999999994;
+
+    /// <summary>
+    /// Gets what is added to the magnitude of an AC quotient before its truncation: below one half, so the quotients up to
+    /// 0.6 above an integer are rounded towards zero.
+    /// </summary>
+    /// <remarks>
+    /// The AC coefficients of images have a peaked distribution around zero, so in each interval the values near the lower
+    /// end are the most frequent, and a smaller level is also coded with fewer bits. Rounding to nearest gives files
+    /// 2 to 3 % larger at the same PSNR, SSIM, SSIMULACRA 2 and Butteraugli distance.
+    /// </remarks>
+    internal const double AcRoundingBias = 0.4;
 
     /// <summary>
     /// Gets the position of the coefficient at each zig-zag position in the two vectors of 32 16-bit values that
@@ -205,8 +216,10 @@ internal static class JpegForwardDct
             for (var u = 0; u < 8; u++)
             {
                 var index = (u * 8) + v;
-                var quantized = (int)Math.Round(line[u] / divisors[index], MidpointRounding.AwayFromZero);
-                coefficients[positions[index]] = index == 0 ? Math.Clamp(quantized, minDc, maxDc) : Math.Clamp(quantized, -maxAc, maxAc);
+                var quotient = line[u] / divisors[index];
+                coefficients[positions[index]] = index == 0
+                    ? Math.Clamp((int)Math.Round(quotient, MidpointRounding.AwayFromZero), minDc, maxDc)
+                    : Math.Clamp((int)(quotient + Math.CopySign(AcRoundingBias, quotient)), -maxAc, maxAc);
             }
         }
     }
@@ -333,9 +346,10 @@ internal static class JpegForwardDct
         var minimum = index == 0 ? Vector128.Create((double)MinDc, -MaxAcMagnitude) : Vector128.Create((double)-MaxAcMagnitude);
         var maximum = index == 0 ? Vector128.Create((double)MaxDc, MaxAcMagnitude) : Vector128.Create((double)MaxAcMagnitude);
         var clamped = Vector128.MinNative(Vector128.MaxNative(quotient, minimum), maximum);
+        var bias = index == 0 ? Vector128.Create(RoundingBias, AcRoundingBias) : Vector128.Create(AcRoundingBias);
 
-        // FCVTAS: to nearest, ties away from zero
-        return AdvSimd.Arm64.ConvertToInt64RoundAwayFromZero(clamped).AsInt32();
+        // FCVTZS: the truncation of the value plus the rounding bias
+        return AdvSimd.Arm64.ConvertToInt64RoundToZero(AddRoundingBias(clamped, bias)).AsInt32();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -422,20 +436,12 @@ internal static class JpegForwardDct
         var minimum = index == 0 ? Vector128.Create((double)MinDc, -MaxAcMagnitude) : Vector128.Create((double)-MaxAcMagnitude);
         var maximum = index == 0 ? Vector128.Create((double)MaxDc, MaxAcMagnitude) : Vector128.Create((double)MaxAcMagnitude);
         var clamped = Vector128.MinNative(Vector128.MaxNative(quotient, minimum), maximum);
+        var bias = index == 0 ? Vector128.Create(RoundingBias, AcRoundingBias) : Vector128.Create(AcRoundingBias);
         ref var positions = ref unsafe(Unsafe.Add(ref MemoryMarshal.GetReference(TransposedZigZagPositions), index));
-        if (AdvSimd.Arm64.IsSupported)
-        {
-            // FCVTAS: to nearest, ties away from zero
-            var integers = AdvSimd.Arm64.ConvertToInt64RoundAwayFromZero(clamped);
-            unsafe { Unsafe.Add(ref destination, positions) = (int)integers.ToScalar(); }
-            unsafe { Unsafe.Add(ref destination, Unsafe.Add(ref positions, 1)) = (int)integers.GetElement(1); }
-            return;
-        }
-
-        var rounded = AddRoundingBias(clamped);
+        var rounded = AddRoundingBias(clamped, bias);
         if (Sse2.IsSupported)
         {
-            // x64 has no 64-bit integer conversion before AVX-512: CVTTPD2DQ of the value plus the rounding bias, to nearest, ties away from zero
+            // x64 has no 64-bit integer conversion before AVX-512: CVTTPD2DQ of the value plus the rounding bias
             var converted = Sse2.ConvertToVector128Int32WithTruncation(rounded);
             unsafe { Unsafe.Add(ref destination, positions) = converted.ToScalar(); }
             unsafe { Unsafe.Add(ref destination, Unsafe.Add(ref positions, 1)) = converted.GetElement(1); }
@@ -448,8 +454,9 @@ internal static class JpegForwardDct
     }
 
     /// <summary>
-    /// Adds <see cref="RoundingBias"/> with the sign of each value, so that the truncation of the sum (CVTTPD2DQ) is the value
-    /// rounded to the nearest integer, ties away from zero, for a magnitude below 2^52.
+    /// Adds a positive bias with the sign of each value, before the truncation of the sum (CVTTPD2DQ). With
+    /// <see cref="RoundingBias"/>, the result is the value rounded to the nearest integer, ties away from zero, for a
+    /// magnitude below 2^52; with <see cref="AcRoundingBias"/>, it is the one of the scalar reference.
     /// </summary>
     /// <remarks>
     /// For <c>x = k + f</c> (<c>k = trunc(x)</c>, positive here, the negative values are symmetric): when <c>f</c> is at
@@ -461,15 +468,15 @@ internal static class JpegForwardDct
     /// conversion) instead of two truncations, a subtraction and two additions.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static Vector128<double> AddRoundingBias(Vector128<double> value) => value + ((value & Vector128.Create(-0.0)) | Vector128.Create(RoundingBias));
+    internal static Vector128<double> AddRoundingBias(Vector128<double> value, Vector128<double> bias) => value + ((value & Vector128.Create(-0.0)) | bias);
 
-    /// <inheritdoc cref="AddRoundingBias(Vector128{double})"/>
+    /// <inheritdoc cref="AddRoundingBias(Vector128{double}, Vector128{double})"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static Vector256<double> AddRoundingBias(Vector256<double> value) => value + ((value & Vector256.Create(-0.0)) | Vector256.Create(RoundingBias));
+    internal static Vector256<double> AddRoundingBias(Vector256<double> value, Vector256<double> bias) => value + ((value & Vector256.Create(-0.0)) | bias);
 
-    /// <inheritdoc cref="AddRoundingBias(Vector128{double})"/>
+    /// <inheritdoc cref="AddRoundingBias(Vector128{double}, Vector128{double})"/>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static Vector512<double> AddRoundingBias(Vector512<double> value) => value + ((value & Vector512.Create(-0.0)) | Vector512.Create(RoundingBias));
+    internal static Vector512<double> AddRoundingBias(Vector512<double> value, Vector512<double> bias) => value + ((value & Vector512.Create(-0.0)) | bias);
 
     /// <summary>(a0, b0).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -601,9 +608,10 @@ internal static class JpegForwardDct
         var minimum = index == 0 ? Vector256.Create((double)MinDc, -MaxAcMagnitude, -MaxAcMagnitude, -MaxAcMagnitude) : Vector256.Create((double)-MaxAcMagnitude);
         var maximum = index == 0 ? Vector256.Create((double)MaxDc, MaxAcMagnitude, MaxAcMagnitude, MaxAcMagnitude) : Vector256.Create((double)MaxAcMagnitude);
         var clamped = Vector256.MinNative(Vector256.MaxNative(quotient, minimum), maximum);
+        var bias = index == 0 ? Vector256.Create(RoundingBias, AcRoundingBias, AcRoundingBias, AcRoundingBias) : Vector256.Create(AcRoundingBias);
 
-        // CVTTPD2DQ of the value plus the rounding bias: to nearest, ties away from zero
-        var integers = Avx.ConvertToVector128Int32WithTruncation(AddRoundingBias(clamped));
+        // CVTTPD2DQ: the truncation of the value plus the rounding bias
+        var integers = Avx.ConvertToVector128Int32WithTruncation(AddRoundingBias(clamped, bias));
         ref var positions = ref unsafe(Unsafe.Add(ref MemoryMarshal.GetReference(TransposedZigZagPositions), index));
         unsafe { Unsafe.Add(ref destination, positions) = integers.ToScalar(); }
         unsafe { Unsafe.Add(ref destination, Unsafe.Add(ref positions, 1)) = integers.GetElement(1); }
@@ -733,8 +741,9 @@ internal static class JpegForwardDct
         var minimum = index == 0 ? Vector512.Create((double)MinDc, -MaxAcMagnitude, -MaxAcMagnitude, -MaxAcMagnitude, -MaxAcMagnitude, -MaxAcMagnitude, -MaxAcMagnitude, -MaxAcMagnitude) : Vector512.Create((double)-MaxAcMagnitude);
         var maximum = index == 0 ? Vector512.Create((double)MaxDc, MaxAcMagnitude, MaxAcMagnitude, MaxAcMagnitude, MaxAcMagnitude, MaxAcMagnitude, MaxAcMagnitude, MaxAcMagnitude) : Vector512.Create((double)MaxAcMagnitude);
         var clamped = Vector512.MinNative(Vector512.MaxNative(quotient, minimum), maximum);
+        var bias = index == 0 ? Vector512.Create(RoundingBias, AcRoundingBias, AcRoundingBias, AcRoundingBias, AcRoundingBias, AcRoundingBias, AcRoundingBias, AcRoundingBias) : Vector512.Create(AcRoundingBias);
 
-        // VCVTTPD2DQ of the value plus the rounding bias: to nearest, ties away from zero
-        return Avx512F.ConvertToVector256Int32WithTruncation(AddRoundingBias(clamped));
+        // VCVTTPD2DQ: the truncation of the value plus the rounding bias
+        return Avx512F.ConvertToVector256Int32WithTruncation(AddRoundingBias(clamped, bias));
     }
 }

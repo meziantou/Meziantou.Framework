@@ -8,25 +8,19 @@ namespace Meziantou.Framework.Imaging.TestHarness.Jpeg;
 /// DCT coefficients the encoder must produce. Steps: edge replication to whole MCUs; full-range YCbCr (ITU-R BT.601 matrix
 /// as printed in JFIF 1.02); chroma box filter (the mean of the H x V luma-resolution samples a chroma sample covers);
 /// level shift; the direct (non-separable) 2-D forward DCT of T.81 A.3.3 with <see cref="Math.Cos"/>; division by the
-/// quantization value. It also transcribes the Annex K tables and the quality scaling formula.
+/// quantization value. It also transcribes the quantization tables and the quality scaling formula.
 /// </summary>
 public static class JpegEncoderModel
 {
     private static readonly double[] Cosines = CreateCosines();
 
-    /// <summary>Gets the luminance table of T.81 Annex K (table K.1), natural order.</summary>
-    public static IReadOnlyList<int> AnnexKLuminance { get; } =
-    [
-        16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55,
-        14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62,
-        18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92,
-        49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
-    ];
+    /// <summary>Gets the luminance table of quality 50, natural order: 9, then <c>16 (1 + 0.3 (r - 1)^0.95)</c> rounded, with <c>r</c> the radial frequency.</summary>
+    public static IReadOnlyList<int> LuminanceTable { get; } = CreateTable(9, 16, 0.3, 0.95);
 
-    /// <summary>Gets the chrominance table of T.81 Annex K (table K.2), natural order.</summary>
-    public static IReadOnlyList<int> AnnexKChrominance { get; } = CreateChrominance();
+    /// <summary>Gets the chrominance table of quality 50, natural order: 9, then <c>18 (1 + 0.42 (r - 1)^0.97)</c> rounded, with <c>r</c> the radial frequency.</summary>
+    public static IReadOnlyList<int> ChrominanceTable { get; } = CreateTable(9, 18, 0.42, 0.97);
 
-    /// <summary>Scales an Annex K table: <c>s = q &lt; 50 ? 5000 / q : 200 - 2q</c>, <c>clamp((base * s + 50) / 100, 1, 255)</c>.</summary>
+    /// <summary>Scales a table: <c>s = q &lt; 50 ? 5000 / q : 200 - 2q</c>, <c>clamp((base * s + 50) / 100, 1, 255)</c>.</summary>
     /// <param name="basis">The table.</param>
     /// <param name="quality">The quality, 1 to 100.</param>
     /// <returns>The scaled table.</returns>
@@ -146,8 +140,8 @@ public static class JpegEncoderModel
     }
 
     /// <summary>
-    /// Compares decoded coefficients with the model: each must equal the model value rounded to nearest (ties away from
-    /// zero) and clamped to the baseline range, except within <paramref name="tieWindow"/> of a rounding boundary, where
+    /// Compares decoded coefficients with the model: each must equal the model value rounded (to nearest, ties
+    /// away from zero, for DC; towards zero up to 0.6 above an integer for AC) and clamped to the baseline range, except within <paramref name="tieWindow"/> of a rounding boundary, where
     /// either neighbor is accepted (single-precision sample storage moves coefficients by far less than 1e-3). The AC
     /// coefficients of the blocks a progressive file does not code (<see cref="ReferenceJpegBlocks.AcBlocksX"/>) must be zero.
     /// </summary>
@@ -180,7 +174,11 @@ public static class JpegEncoderModel
                 compared++;
                 var exact = values[i];
                 var dc = i % 64 == 0;
-                var rounded = Math.Clamp((int)Math.Round(exact, MidpointRounding.AwayFromZero), dc ? -1024 : -1023, 1023);
+
+                // The fraction from which the magnitude is rounded up
+                var threshold = dc ? 0.5 : 0.6;
+                var magnitude = (int)Math.Floor(Math.Abs(exact) + 1 - threshold);
+                var rounded = Math.Clamp(exact < 0 ? -magnitude : magnitude, dc ? -1024 : -1023, 1023);
                 var value = coefficients[i];
                 if (!dc && (i / 64 % model.BlocksX >= grid.AcBlocksX || i / 64 / model.BlocksX >= grid.AcBlocksY))
                 {
@@ -198,7 +196,7 @@ public static class JpegEncoderModel
                     continue;
 
                 var fraction = Math.Abs(exact) - Math.Floor(Math.Abs(exact));
-                if (Math.Abs(fraction - 0.5) < tieWindow && Math.Abs(value - exact) < 0.5 + tieWindow)
+                if (Math.Abs(fraction - threshold) < tieWindow && Math.Abs(value - exact) < threshold + tieWindow)
                 {
                     nearTies++;
                     continue;
@@ -212,13 +210,16 @@ public static class JpegEncoderModel
         return new JpegCoefficientComparison(compared, nearTies, mismatches, first);
     }
 
-    private static int[] CreateChrominance()
+    private static int[] CreateTable(int dc, double scale, double slope, double power)
     {
-        var table = Enumerable.Repeat(99, 64).ToArray();
-        int[][] rows = [[17, 18, 24, 47], [18, 21, 26, 66], [24, 26, 56], [47, 66]];
-        for (var y = 0; y < rows.Length; y++)
+        var table = new int[64];
+        for (var v = 0; v < 8; v++)
         {
-            rows[y].CopyTo(table, y * 8);
+            for (var u = 0; u < 8; u++)
+            {
+                var radius = Math.Sqrt((u * u) + (v * v));
+                table[(v * 8) + u] = u + v == 0 ? dc : (int)Math.Round(scale * (1 + (slope * Math.Pow(radius - 1, power))), MidpointRounding.AwayFromZero);
+            }
         }
 
         return table;

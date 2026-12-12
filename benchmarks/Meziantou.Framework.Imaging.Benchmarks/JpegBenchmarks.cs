@@ -17,7 +17,7 @@ namespace Meziantou.Framework.Imaging.Benchmarks;
 public class JpegBenchmarks : IDisposable
 {
     private static readonly JpegEncoder ProgressiveEncoder = new() { Quality = BenchmarkInputs.JpegQuality, ChromaSubsampling = JpegChromaSubsampling.Ratio420, Process = JpegEncodingProcess.Progressive };
-    private static readonly JpegEncoder OptimizedEncoder = new() { Quality = BenchmarkInputs.JpegQuality, ChromaSubsampling = JpegChromaSubsampling.Ratio420, OptimizeHuffmanTables = true };
+    private static readonly JpegEncoder TypicalTablesEncoder = new() { Quality = BenchmarkInputs.JpegQuality, ChromaSubsampling = JpegChromaSubsampling.Ratio420, OptimizeHuffmanTables = false };
     private static readonly JpegEncoder Encoder444 = new() { Quality = BenchmarkInputs.JpegQuality, ChromaSubsampling = JpegChromaSubsampling.Ratio444 };
     private static readonly JpegEncoder ArithmeticEncoder = new() { Quality = BenchmarkInputs.JpegQuality, ChromaSubsampling = JpegChromaSubsampling.Ratio420, EntropyCoding = JpegEntropyCoding.Arithmetic };
     private static readonly JpegEncoder LosslessEncoder = new() { Process = JpegEncodingProcess.Lossless };
@@ -138,8 +138,8 @@ public class JpegBenchmarks : IDisposable
     public long EncodeProgressive() => ImageWorkloads.Encode(_source, ProgressiveEncoder, _output);
 
     [Benchmark]
-    [Workload("2048x1536 Rgb24 -> baseline JPEG q85 4:2:0, optimized Huffman tables", ReturnsOutputBytes = true)]
-    public long EncodeOptimized() => ImageWorkloads.Encode(_source, OptimizedEncoder, _output);
+    [Workload("2048x1536 Rgb24 -> baseline JPEG q85 4:2:0, typical Huffman tables", ReturnsOutputBytes = true)]
+    public long EncodeTypicalTables() => ImageWorkloads.Encode(_source, TypicalTablesEncoder, _output);
 
     [Benchmark]
     [Workload("2048x1536 Rgb24 -> baseline JPEG q85 4:4:4", ReturnsOutputBytes = true)]

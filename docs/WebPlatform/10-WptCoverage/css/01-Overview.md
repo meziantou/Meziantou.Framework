@@ -11,11 +11,11 @@ description: "The pass rate of the web-platform-tests of css, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 192,857 | 193,832 | 0 | 99% |
+| [Stable](#stable-tests) | 192,858 | 193,832 | 0 | 99% |
 | [Tentative](#tentative-tests) | 5,119 | 5,564 | 0 | 92% |
 | [Reftests](#reftests) | 26,431 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,669** | **227,591** | **1** | **99%** |
+| **All** | **225,670** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 28 (14 passed by two browsers or more)
 - **TEST BUG**: 503 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 224 (38 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 223 (37 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -107,7 +107,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-writing-modes`](css-writing-modes.md) | 403 | 421 | 0 | 96% |
 | [`CSS2`](CSS2.md) | 2,488 | 2,488 | 0 | 100% |
 | [`cssom`](cssom.md) | 4,426 | 4,432 | 0 | 99.8% |
-| [`cssom-view`](cssom-view.md) | 2,549 | 2,666 | 0 | 96% |
+| [`cssom-view`](cssom-view.md) | 2,550 | 2,666 | 0 | 96% |
 | [`fetching`](fetching.md) | 4 | 4 | 0 | 100% |
 | [`fill-stroke`](fill-stroke.md) | 377 | 395 | 0 | 95% |
 | [`filter-effects`](filter-effects.md) | 3,348 | 3,348 | 0 | 100% |
@@ -115,7 +115,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediaqueries`](mediaqueries.md) | 1,694 | 1,699 | 0 | 99.7% |
 | [`motion`](motion.md) | 4,974 | 4,974 | 0 | 100% |
 | [`selectors`](selectors.md) | 6,151 | 6,151 | 0 | 100% |
-| **Total (81 directories)** | **192,857** | **193,832** | **0** | **99%** |
+| **Total (81 directories)** | **192,858** | **193,832** | **0** | **99%** |
 
 ## Tentative tests
 

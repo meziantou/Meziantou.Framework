@@ -382,6 +382,7 @@ internal sealed partial class IdlModel
         AddShadowRootElementFromPoint(model);
         AddWindowFind(model);
         AddCaretRangeFromPoint(model);
+        AddScrollIntoViewIfNeeded(model);
         AddMathMLAnchorElementRel(model);
         AddMouseEventFromToElement(model);
         AddTrustedHtmlParserOptions(model);
@@ -1377,6 +1378,34 @@ internal sealed partial class IdlModel
             Source = "cssom-view",
             DeclaringDefinition = definition.Name,
             ExperimentalApi = "CaretRangeFromPoint",
+        });
+    }
+
+    /// <summary>
+    /// Element.scrollIntoViewIfNeeded() (https://developer.mozilla.org/docs/Web/API/Element/scrollIntoViewIfNeeded), which Blink
+    /// and WebKit implement and that no specification defines:
+    /// <code>
+    /// partial interface Element {
+    ///   undefined scrollIntoViewIfNeeded(optional boolean centerIfNeeded = true);
+    /// };
+    /// </code>
+    /// </summary>
+    private static void AddScrollIntoViewIfNeeded(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("Element", out var definition) || definition.Members.Exists(m => m.Name == "scrollIntoViewIfNeeded"))
+            return;
+
+        using var trueValue = JsonDocument.Parse("""{"type":"boolean","value":true}""");
+        definition.Members.Add(new IdlMember
+        {
+            Kind = IdlMemberKind.Operation,
+            Name = "scrollIntoViewIfNeeded",
+            Type = new IdlType { Name = "undefined" },
+            Arguments = [new IdlArgument { Name = "centerIfNeeded", Type = new IdlType { Name = "boolean" }, Optional = true, Default = trueValue.RootElement.Clone() }],
+            Href = "https://developer.mozilla.org/docs/Web/API/Element/scrollIntoViewIfNeeded#syntax",
+            Source = "cssom-view",
+            DeclaringDefinition = definition.Name,
+            ExperimentalApi = "ScrollIntoViewIfNeeded",
         });
     }
 

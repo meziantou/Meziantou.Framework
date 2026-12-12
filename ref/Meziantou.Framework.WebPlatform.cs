@@ -6688,6 +6688,8 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public System.Threading.Tasks.Task ScrollIntoView(Meziantou.Framework.WebPlatform.Dom.ScrollIntoViewOptions? options) => throw null;
         public System.Threading.Tasks.Task ScrollIntoView(bool alignToTop) => throw null;
         public System.Threading.Tasks.Task ScrollTo(Meziantou.Framework.WebPlatform.Dom.ScrollToOptions? options = null) => throw null;
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0034", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public void ScrollIntoViewIfNeeded(bool centerIfNeeded = true) { }
         public System.Threading.Tasks.Task ScrollTo(double x, double y) => throw null;
         public void SetAttribute(string qualifiedName, Meziantou.Framework.WebPlatform.Dom.TrustedType value) { }
         public void SetAttribute(string qualifiedName, string value) { }

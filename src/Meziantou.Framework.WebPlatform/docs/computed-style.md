@@ -1468,6 +1468,7 @@ contents of a replaced element or a form control, and it is not a never-rendered
   (`block`, `inline`, `container`, `scroll-margin`, `scroll-padding`) scroll them, instantly or smoothly
   (`behavior: "smooth"` or `scroll-behavior: smooth`: an animation of 300 ms over the frames of the event loop), and return a
   promise that settles when the scroll completes or is aborted (it resolves with `undefined`, as in the specification).
+  The non-standard `scrollIntoViewIfNeeded()` only scrolls to an element that is not visible.
   `scroll` and `scrollend` events are fired by the rendering steps. `clientWidth`/`clientHeight` are the size of the
   padding box without the scrollbars, `clientTop`/`clientLeft` the borders and a scrollbar on the left, `scrollWidth`/
   `scrollHeight` the size of the scrolling area (rounded to integers; the viewport for the root element, the body element in

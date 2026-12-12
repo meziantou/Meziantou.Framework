@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,525 | 2,295,595 | 78 | 99% |
+| [Stable](#stable-tests) | 2,280,526 | 2,295,595 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,524 | 40,252 | 173 | 83% |
 | [Reftests](#reftests) | 29,574 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,813** | **2,368,337** | **323** | **99%** |
+| **All** | **2,345,814** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,170 (238 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,483 (303 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,482 (302 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -111,7 +111,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`cors`](cors.md) | 459 | 459 | 0 | 100% |
 | [`cpu-performance`](cpu-performance.md) | 1 | 1 | 0 | 100% |
 | [`credential-management`](credential-management.md) | 121 | 161 | 0 | 75% |
-| [`css`](css/01-Overview.md) | 192,857 | 193,832 | 0 | 99% |
+| [`css`](css/01-Overview.md) | 192,858 | 193,832 | 0 | 99% |
 | [`custom-elements`](custom-elements.md) | 4,951 | 4,957 | 0 | 99.8% |
 | [`delegated-ink`](delegated-ink.md) | 1 | 1 | 0 | 100% |
 | [`density-size-correction`](density-size-correction.md) | 6 | 6 | 0 | 100% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,525** | **2,295,595** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,526** | **2,295,595** | **78** | **99%** |
 
 ## Tentative tests
 

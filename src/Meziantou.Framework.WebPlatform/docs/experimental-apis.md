@@ -357,3 +357,12 @@ they are proposed for MathML Core ([w3c/mathml-core#325](https://github.com/w3c/
 implement but no specification defines: the caret position at a point of the viewport, as a collapsed range. The position at a
 point of a replaced element or of a text control is the start of the element. Use the standard
 `Document.CaretPositionFromPoint()`, which also returns the positions in the text controls and in the shadow trees.
+
+<a id="WEBPLATEXP0034"></a>
+
+## WEBPLATEXP0034: Element.scrollIntoViewIfNeeded()
+
+`Element.ScrollIntoViewIfNeeded()` implements
+[`scrollIntoViewIfNeeded()`](https://developer.mozilla.org/docs/Web/API/Element/scrollIntoViewIfNeeded), which Blink and WebKit
+implement but no specification defines: it scrolls the element to the center of its scrolling boxes (to their nearest edge when
+`centerIfNeeded` is false), unless it is already visible. Use the standard `Element.ScrollIntoView()`.

@@ -107,4 +107,7 @@ internal static class ExperimentalApis
 
     /// <summary><c>document.caretRangeFromPoint()</c>, which the browsers implement but no specification defines.</summary>
     public const string CaretRangeFromPoint = "WEBPLATEXP0033";
+
+    /// <summary><c>Element.scrollIntoViewIfNeeded()</c>, which Blink and WebKit implement but no specification defines.</summary>
+    public const string ScrollIntoViewIfNeeded = "WEBPLATEXP0034";
 }

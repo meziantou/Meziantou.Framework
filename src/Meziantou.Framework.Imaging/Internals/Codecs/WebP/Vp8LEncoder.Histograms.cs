@@ -128,6 +128,18 @@ internal sealed partial class Vp8LEncoder
 
     private static double Log2Count(long value) => value < Log2Table.Length ? Log2Table[value] : Math.Log2(value);
 
+    /// <summary>Computes the cost of each symbol of the five alphabets of a group (<see cref="ComputeSymbolCosts"/>).</summary>
+    private static void ComputeGroupCosts(ReadOnlySpan<uint> histogram, Span<float> costs, int greenSize)
+    {
+        ComputeSymbolCosts(histogram[..greenSize], costs[..greenSize]);
+        for (var alphabet = 0; alphabet < 4; alphabet++)
+        {
+            var start = greenSize + (alphabet * NumLiteralCodes);
+            var length = alphabet == 3 ? NumDistanceCodes : NumLiteralCodes;
+            ComputeSymbolCosts(histogram.Slice(start, length), costs.Slice(start, length));
+        }
+    }
+
     /// <summary>
     /// The cost, in bits, of each symbol of an alphabet coded with a prefix code built from <paramref name="counts"/>: its
     /// Shannon information (at least one bit), nothing for the only used symbol, and more than the rarest used symbol for an

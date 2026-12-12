@@ -1095,8 +1095,9 @@ public sealed class WebPEncoderTests
     public void LosslessWorkingMemoryIsBounded()
     {
         // Noise is mostly literals, the largest parse, and does not compress. The input stays with the caller: the working
-        // memory is the hash chains (4 bytes per pixel and a 1 MiB table, released after the parse), the tokens (at most 2)
-        // and the output (about 4), whose buffer doubles as it grows (12 while it is copied)
+        // memory is the hash chains (4 bytes per pixel), the tokens (at most 2) and the symbols of the tiles of the entropy
+        // image, which noise makes the largest (3 bytes per distinct symbol of a tile: 11 per pixel, about 6 for a photograph)
+        // with fixed tables of about 1 MiB, then the output (about 4), whose buffer doubles as it grows (12 while it is copied)
         const int Width = 512;
         const int Height = 512;
         var argb = CreateArgb("noise", Width, Height);
@@ -1106,16 +1107,14 @@ public sealed class WebPEncoderTests
         writer.Finish();
 
         var peak = scope.GetDiagnostics().PeakLiveBytes;
-        Assert.True(peak <= 16L * Width * Height, $"peak live bytes: {peak}");
+        Assert.True(peak <= 22L * Width * Height, $"peak live bytes: {peak}");
     }
 
     [Fact]
     public void LosslessWorkingMemoryIsBoundedAtTheHighestEffort()
     {
-        // Effort 9 adds the second parse (the arrivals, 4 bytes per pixel, while the hash chains are held), the histograms
-        // of the tiles of the entropy image (at most 8 bytes per pixel, after the parses) and the ranking of the
-        // configurations (a copy of the image and the state of one encoding into a counting writer): the peak stays that of
-        // effort 5
+        // Effort 9 adds parses (the arrivals, 4 bytes per pixel, not held with the symbols of the tiles) and more candidates
+        // to rank (a copy of the image and the state of one encoding into a counting writer): the peak is nearly that of effort 5
         const int Width = 512;
         const int Height = 512;
         foreach (var pattern in new[] { "noise", "long-repeats", "mixed" })
@@ -1127,7 +1126,7 @@ public sealed class WebPEncoderTests
             writer.Finish();
 
             var peak = scope.GetDiagnostics().PeakLiveBytes;
-            Assert.True(peak <= 16L * Width * Height, $"{pattern}: peak live bytes: {peak}");
+            Assert.True(peak <= 24L * Width * Height, $"{pattern}: peak live bytes: {peak}");
         }
     }
 
@@ -1208,6 +1207,63 @@ public sealed class WebPEncoderTests
         Assert.True(sizes[1] < sizes[0], $"one group: {sizes[0]} bytes, entropy image: {sizes[1]} bytes");
     }
 
+    [Fact]
+    public void LosslessEntropyImageUsesSmallTiles()
+    {
+        // Squares of 8 pixels of noise or of two colors, in no regular order: only tiles of 8 pixels separate them
+        const int Width = 256;
+        const int Height = 256;
+        var noise = CreateArgb("noise", Width, Height);
+        var source = new uint[Width * Height];
+        for (var i = 0; i < source.Length; i++)
+        {
+            var square = (uint)((i % Width / 8) + (i / Width / 8 * 57)) * 0x9E3779B1u;
+            source[i] = (square >> 31) == 0 ? 0xFF000000u | noise[i] : 0xFF000000u | ((noise[i] & 1) * 0x00FFFFFFu);
+        }
+
+        foreach (var effort in new[] { 5, 9 })
+        {
+            var scope = new AllocationScope(ImageResourceLimits.Default);
+            using var writer = new LsbBitWriter(scope);
+            Vp8LEncoder.Encode(scope, writer, source.ToArray(), Width, Height, effort, CancellationToken.None, new Vp8LConfiguration(Vp8LTransformMode.SubtractGreen, 0, EntropyPredictors: false, Flat: false));
+            writer.Finish();
+
+            Assert.True(source.AsSpan().SequenceEqual(ReferenceVp8L.Decode(writer.WrittenSpan).Argb));
+            var structure = ReferenceVp8L.Describe(writer.WrittenSpan);
+            Assert.Equal(3, structure.PrefixBits);
+            Assert.True(structure.GroupCount > 1, $"groups: {structure.GroupCount}");
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void LosslessSmoothPhotographsAreNotParsedAsGraphics()
+    {
+        // A dark gradient with a little noise: most pixels repeat a neighbor, but the residuals of the predictor are cheaper as
+        // literals than as the short references a search finds. Classified as flat or not, the parses are compared
+        const int Width = 256;
+        const int Height = 256;
+        var random = new Random(3);
+        var source = new uint[Width * Height];
+        for (var i = 0; i < source.Length; i++)
+        {
+            var level = (uint)((i / Width / 8) + (random.Next(8) == 0 ? 1 : 0));
+            source[i] = 0xFF000000u | (level * 0x010101u);
+        }
+
+        var flat = EncodeSize(flat: true);
+        var photograph = EncodeSize(flat: false);
+        Assert.True(flat <= photograph * 1.01, $"flat: {flat} bits, photograph: {photograph} bits");
+
+        long EncodeSize(bool flat)
+        {
+            var scope = new AllocationScope(ImageResourceLimits.Default);
+            using var counter = LsbBitWriter.CreateCounter(scope);
+            Vp8LEncoder.Encode(scope, counter, source.ToArray(), Width, Height, effort: 5, CancellationToken.None, new Vp8LConfiguration(Vp8LTransformMode.Spatial, 4, EntropyPredictors: false, flat));
+            return counter.BitCount;
+        }
+    }
+
     [Theory]
     [InlineData("alpha-ramp", "Palette")] // 256 colors along a smooth ramp: predicting the indexes or the colors wins
     [InlineData("blocks", "Spatial")] // flat blocks of 300 colors: the pixels as they are win
@@ -1253,11 +1309,13 @@ public sealed class WebPEncoderTests
         Assert.False(Vp8LEncoder.IsSubtractGreenCheaper(independent, Width));
         Assert.True(Vp8LEncoder.IsSubtractGreenCheaper(gray.AsSpan(0, Width), Width)); // a single row: nothing to measure
 
+        // The spatial mode is forced, as a color table can be chosen for the gray image. The decision is the one of the efforts
+        // below 3: from effort 3, the sizes with and without subtract green are compared instead
         foreach (var (pixels, subtractGreen) in new[] { (gray, true), (independent, false) })
         {
             var scope = new AllocationScope(ImageResourceLimits.Default);
             using var writer = new LsbBitWriter(scope);
-            Vp8LEncoder.Encode(scope, writer, pixels.ToArray(), Width, Height, effort: 5, CancellationToken.None);
+            Vp8LEncoder.Encode(scope, writer, pixels.ToArray(), Width, Height, effort: 2, CancellationToken.None, new Vp8LConfiguration(Vp8LTransformMode.Spatial, 4, EntropyPredictors: false, Flat: false));
             writer.Finish();
 
             Assert.True(pixels.AsSpan().SequenceEqual(ReferenceVp8L.Decode(writer.WrittenSpan).Argb));
@@ -1266,12 +1324,12 @@ public sealed class WebPEncoderTests
     }
 
     [Theory]
-    [InlineData(5, false)]
-    [InlineData(6, true)]
+    [InlineData(4, false)]
+    [InlineData(5, true)]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
-    public void LosslessPhotographsSearchFarReferencesFromEffort6(int effort, bool farReferences)
+    public void LosslessPhotographsSearchFarReferencesFromEffort5(int effort, bool farReferences)
     {
-        // Rows of noise (not flat: no pixel repeats a neighbor), each a copy of the row 5 rows above it: below effort 6, the
+        // Rows of noise (not flat: no pixel repeats a neighbor), each a copy of the row 5 rows above it: below effort 5, the
         // parse of an image that is not flat only tries the left and top neighbors, then the hash chains find the copies
         const int Width = 160;
         const int Height = 60;
@@ -1309,11 +1367,12 @@ public sealed class WebPEncoderTests
         Assert.DoesNotContain(Vp8LEncoder.GetCandidates(5, 257, flat: false), c => c.Mode == Vp8LTransformMode.SubtractGreen);
         Assert.Contains(Vp8LEncoder.GetCandidates(5, 257, flat: true), c => c.Mode == Vp8LTransformMode.SubtractGreen);
 
-        // Predictor tiles of 64, 32 and 16 pixels below effort 3, then 8, and 4 or 8 from effort 8 (both are encoded)
+        // Predictor tiles of 64, 32 and 16 pixels below effort 3, then several sizes, each with and without subtract green
         Assert.Equal([new Vp8LConfiguration(Vp8LTransformMode.Spatial, 5, false, Flat: false)], Vp8LEncoder.GetCandidates(1, 257, flat: false));
         Assert.Equal([new Vp8LConfiguration(Vp8LTransformMode.Spatial, 4, false, Flat: false)], Vp8LEncoder.GetCandidates(2, 257, flat: false));
-        Assert.Equal([new Vp8LConfiguration(Vp8LTransformMode.Spatial, 3, false, Flat: false)], Vp8LEncoder.GetCandidates(7, 257, flat: false));
-        Assert.Equal([new Vp8LConfiguration(Vp8LTransformMode.Spatial, 2, false, Flat: false), new Vp8LConfiguration(Vp8LTransformMode.Spatial, 3, false, Flat: false)], Vp8LEncoder.GetCandidates(8, 257, flat: false));
+        Assert.Equal([(3, true), (3, false)], GetSpatialCandidates(3));
+        Assert.Equal([(2, true), (2, false), (4, true), (4, false)], GetSpatialCandidates(7));
+        Assert.Equal([(2, true), (2, false), (3, true), (3, false), (4, true), (4, false), (5, true), (5, false)], GetSpatialCandidates(8));
         Assert.Equal(Vp8LEncoder.GetCandidates(8, 257, flat: false), Vp8LEncoder.GetCandidates(9, 257, flat: false));
 
         // The alpha plane of a lossy frame keeps its candidates: at effort 9, four tile sizes, each with both predictor criteria
@@ -1321,6 +1380,9 @@ public sealed class WebPEncoderTests
         Assert.HasCount(8, spatial);
         Assert.All(spatial, c => Assert.Equal(Vp8LTransformMode.Spatial, c.Mode));
         Assert.Equal([new Vp8LConfiguration(Vp8LTransformMode.Spatial, 5, true, Flat: false)], Vp8LEncoder.GetCandidates(6, 257, flat: false, alphaPlane: true));
+
+        static (int Bits, bool? SubtractGreen)[] GetSpatialCandidates(int effort)
+            => [.. Vp8LEncoder.GetCandidates(effort, 257, flat: false).Select(c => (c.TransformBits, c.SubtractGreen))];
     }
 
     [Fact]

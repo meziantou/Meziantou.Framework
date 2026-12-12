@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -16,30 +17,24 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// single group.
 /// </para>
 /// <para>
-/// Memory, in two buffers per tile size tried (few rentals: each one is a failure point of the fault injection tests): the
-/// histograms of the tiles (16-bit counts: a tile of at most 128 x 128 pixels starts at most 16,384 symbols), at most 8
-/// bytes per pixel (or 1 MiB), which sets the smallest tile size; the histograms and symbol costs of the groups; and a
-/// matrix of the merge gains of the bins. A kept plan holds its entropy image and the histograms of its groups.
+/// Memory, per tile size tried: the symbols of the tiles (<see cref="TileSymbols"/>), about 6 bytes per pixel of a photograph;
+/// the histograms and symbol costs of the groups; and a matrix of the merge gains of the bins. A kept plan holds its entropy
+/// image and the histograms of its groups.
 /// </para>
 /// </remarks>
 internal sealed partial class Vp8LEncoder
 {
-    private const int MaxEntropyImageBits = 7;
-
     /// <summary>Chooses the meta prefix codes of the main image.</summary>
     /// <returns>The plan, or <see langword="null"/> when a single group is estimated smaller.</returns>
     private EntropyImagePlan? PlanEntropyImage(ReadOnlySpan<uint> pixels, int width, int height, ReadOnlySpan<uint> tokens, int cacheBits, ReadOnlySpan<uint> total)
     {
-        var size = HistogramSize(cacheBits);
         var greenSize = GreenAlphabetSize(cacheBits);
         var bestBits = EstimateGroupBits(total, greenSize);
         var candidates = _tools.EntropyImageBits;
-
-        var budget = Math.Max(1L << 20, 8L * pixels.Length);
         EntropyImagePlan? best = null;
         try
         {
-            best = PlanBestEntropyImage(pixels, width, height, tokens, cacheBits, size, candidates, budget, bestBits, ref best);
+            best = PlanBestEntropyImage(pixels, width, height, tokens, cacheBits, candidates, bestBits, ref best);
             var result = best;
             best = null;
             return result;
@@ -51,21 +46,13 @@ internal sealed partial class Vp8LEncoder
     }
 
     /// <summary>Builds the plan of each candidate tile size, keeping the one estimated smallest in <paramref name="best"/>.</summary>
-    private EntropyImagePlan? PlanBestEntropyImage(ReadOnlySpan<uint> pixels, int width, int height, ReadOnlySpan<uint> tokens, int cacheBits, int size, int[] candidates, long budget, double bestBits, ref EntropyImagePlan? best)
+    private EntropyImagePlan? PlanBestEntropyImage(ReadOnlySpan<uint> pixels, int width, int height, ReadOnlySpan<uint> tokens, int cacheBits, int[] candidates, double bestBits, ref EntropyImagePlan? best)
     {
-        var previousBits = 0;
-        foreach (var candidate in candidates)
+        foreach (var bits in candidates)
         {
-            var bits = candidate;
-            while (bits < MaxEntropyImageBits && (long)Vp8LDecoder.DivRoundUp(width, bits) * Vp8LDecoder.DivRoundUp(height, bits) * size * sizeof(ushort) > budget)
-            {
-                bits++;
-            }
-
-            if (bits == previousBits || (Vp8LDecoder.DivRoundUp(width, bits) == 1 && Vp8LDecoder.DivRoundUp(height, bits) == 1))
+            if (Vp8LDecoder.DivRoundUp(width, bits) == 1 && Vp8LDecoder.DivRoundUp(height, bits) == 1)
                 continue;
 
-            previousBits = bits;
             var plan = BuildEntropyImagePlan(pixels, width, height, tokens, cacheBits, bits);
             if (plan is not null && plan.EstimatedBits < bestBits)
             {
@@ -82,7 +69,11 @@ internal sealed partial class Vp8LEncoder
         return best;
     }
 
-    private EntropyImagePlan? BuildEntropyImagePlan(ReadOnlySpan<uint> pixels, int width, int height, ReadOnlySpan<uint> tokens, int cacheBits, int bits)
+    /// <summary>
+    /// Builds the plan of a tile size, from the groups of <paramref name="initialGroups"/> (the group of each tile of another
+    /// parse) or, when it is empty, from bins of similar tiles.
+    /// </summary>
+    private EntropyImagePlan? BuildEntropyImagePlan(ReadOnlySpan<uint> pixels, int width, int height, ReadOnlySpan<uint> tokens, int cacheBits, int bits, ReadOnlySpan<int> initialGroups = default)
     {
         var size = HistogramSize(cacheBits);
         var greenSize = GreenAlphabetSize(cacheBits);
@@ -90,24 +81,19 @@ internal sealed partial class Vp8LEncoder
         var tilesY = Vp8LDecoder.DivRoundUp(height, bits);
         var tileCount = tilesX * tilesY;
 
-        // One buffer for the histograms of the tiles and their features, then one for the scratch of the clustering, sized
-        // by the number of groups of the first clustering
-        using var tileBuffer = RentSpan<byte>(SpanCarver.Size<ushort>((long)tileCount * size) + SpanCarver.Size<float>(3L * tileCount), out var tileBytes);
-        var tileCarver = new SpanCarver(tileBytes);
-        var tiles = tileCarver.Take<ushort>(tileCount * size);
-        var features = tileCarver.Take<float>(3 * tileCount);
-        CountTileSymbols(pixels, width, tokens, cacheBits, bits, tiles, size);
+        using var tiles = new TileSymbols(this, pixels, width, height, tokens, cacheBits, bits);
+        using var featureBuffer = RentSpan<float>(3L * tileCount, out var features);
 
         EntropyImagePlan? plan = new(this, bits, tilesX, tilesY);
         try
         {
             var groups = plan.Groups;
-            var groupCount = AssignInitialGroups(tiles, tileCount, size, greenSize, groups, features);
+            var groupCount = initialGroups.IsEmpty ? AssignInitialGroups(tiles, greenSize, groups, features) : CopyGroups(tiles, initialGroups, groups);
             if (groupCount <= 1)
                 return null;
 
             var workBytes = SpanCarver.Size<uint>((long)groupCount * size) + SpanCarver.Size<double>(groupCount) + SpanCarver.Size<double>((long)groupCount * groupCount)
-                + SpanCarver.Size<int>(groupCount) + SpanCarver.Size<float>((long)groupCount * size) + SpanCarver.Size<int>(tileCount) + SpanCarver.Size<int>(size);
+                + SpanCarver.Size<int>(groupCount) + SpanCarver.Size<float>((long)groupCount * size) + SpanCarver.Size<int>(tileCount) + SpanCarver.Size<float>(size + groupCount);
             using var workBuffer = RentSpan<byte>(workBytes, out var work);
             var carver = new SpanCarver(work);
             var histograms = carver.Take<uint>(groupCount * size);
@@ -116,10 +102,10 @@ internal sealed partial class Vp8LEncoder
             var targets = carver.Take<int>(groupCount);
             var symbolCosts = carver.Take<float>(groupCount * size);
             var previousGroups = carver.Take<int>(tileCount);
-            var symbols = carver.Take<int>(size);
+            var scratch = carver.Take<float>(size + groupCount);
             SumGroups(tiles, size, groups, histograms);
             groupCount = MergeGroups(histograms, groupCount, size, greenSize, groups, mergeCosts, gains, targets);
-            groupCount = RefineGroups(tiles, tileCount, size, greenSize, groups, histograms, groupCount, symbolCosts, previousGroups, symbols);
+            groupCount = RefineGroups(tiles, size, greenSize, groups, histograms, groupCount, symbolCosts, previousGroups, scratch);
             if (groupCount <= 1)
                 return null;
 
@@ -159,73 +145,18 @@ internal sealed partial class Vp8LEncoder
         }
     }
 
-    /// <summary>Counts the symbols that start in each tile (with the color cache of the parse).</summary>
-    private void CountTileSymbols(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> tokens, int cacheBits, int bits, Span<ushort> tiles, int size)
+    /// <summary>Copies the group of every tile, except for the tiles that became empty (-1).</summary>
+    /// <returns>The number of groups (some may have no tile left).</returns>
+    private static int CopyGroups(TileSymbols tiles, ReadOnlySpan<int> source, Span<int> groups)
     {
-        var greenSize = GreenAlphabetSize(cacheBits);
-        using var cacheBuffer = RentColorCache(cacheBits, out var cache);
-        var tilesX = Vp8LDecoder.DivRoundUp(width, bits);
-        var position = 0;
-        var x = 0;
-        var y = 0;
-        foreach (var token in tokens)
+        var count = 0;
+        for (var tile = 0; tile < groups.Length; tile++)
         {
-            var lengthField = (int)(token >> TokenLengthShift);
-            var value = (int)(token & TokenValueMask) + 1;
-            if (lengthField == 0)
-            {
-                _cancellationToken.ThrowIfCancellationRequested();
-                foreach (var argb in pixels.Slice(position, value))
-                {
-                    var histogram = tiles.Slice((((y >> bits) * tilesX) + (x >> bits)) * size, size);
-                    if (++x == width)
-                    {
-                        x = 0;
-                        y++;
-                    }
-
-                    if (cache.Length != 0)
-                    {
-                        var key = (int)Vp8LDecoder.ColorCacheHash(argb, cacheBits);
-                        if (cache[key] == argb)
-                        {
-                            histogram[NumLiteralCodes + NumLengthCodes + key]++;
-                            continue;
-                        }
-
-                        cache[key] = argb;
-                    }
-
-                    histogram[(int)((argb >> 8) & 0xFF)]++;
-                    histogram[greenSize + (int)((argb >> 16) & 0xFF)]++;
-                    histogram[greenSize + NumLiteralCodes + (int)(argb & 0xFF)]++;
-                    histogram[greenSize + (2 * NumLiteralCodes) + (int)(argb >> 24)]++;
-                }
-
-                position += value;
-                continue;
-            }
-
-            var length = lengthField + 1;
-            var tile = tiles.Slice((((y >> bits) * tilesX) + (x >> bits)) * size, size);
-            tile[NumLiteralCodes + GetPrefix(length).Prefix]++;
-            tile[greenSize + (3 * NumLiteralCodes) + GetPrefix(value).Prefix]++;
-            if (cache.Length != 0)
-            {
-                foreach (var argb in pixels.Slice(position, length))
-                {
-                    cache[(int)Vp8LDecoder.ColorCacheHash(argb, cacheBits)] = argb;
-                }
-            }
-
-            position += length;
-            x += length;
-            if (x >= width)
-            {
-                y += x / width;
-                x %= width;
-            }
+            groups[tile] = tiles.GetCount(tile) > 0 ? source[tile] : -1;
+            count = Math.Max(count, groups[tile] + 1);
         }
+
+        return count;
     }
 
     /// <summary>
@@ -233,14 +164,15 @@ internal sealed partial class Vp8LEncoder
     /// Empty tiles get the group -1.
     /// </summary>
     /// <returns>The number of groups.</returns>
-    private int AssignInitialGroups(ReadOnlySpan<ushort> tiles, int tileCount, int size, int greenSize, Span<int> groups, Span<float> features)
+    private int AssignInitialGroups(TileSymbols tiles, int greenSize, Span<int> groups, Span<float> features)
     {
         var maxGroups = _tools.MaxInitialGroups;
 
+        var tileCount = groups.Length;
         var nonEmpty = 0;
         for (var tile = 0; tile < tileCount; tile++)
         {
-            groups[tile] = HasSymbols(tiles.Slice(tile * size, greenSize)) ? 0 : -1;
+            groups[tile] = tiles.GetCount(tile) > 0 ? 0 : -1;
             nonEmpty += groups[tile] + 1;
         }
 
@@ -267,14 +199,11 @@ internal sealed partial class Vp8LEncoder
             if (groups[tile] < 0)
                 continue;
 
-            var histogram = tiles.Slice(tile * size, size);
+            MeasureBitsPerSymbol(tiles, tile, greenSize, features.Slice(tile * 3, 3));
             for (var feature = 0; feature < 3; feature++)
             {
-                var counts = feature == 0 ? histogram[..greenSize] : histogram.Slice(greenSize + ((feature - 1) * NumLiteralCodes), NumLiteralCodes);
-                var value = BitsPerSymbol(counts);
-                features[(tile * 3) + feature] = value;
-                minimum[feature] = Math.Min(minimum[feature], value);
-                maximum[feature] = Math.Max(maximum[feature], value);
+                minimum[feature] = Math.Min(minimum[feature], features[(tile * 3) + feature]);
+                maximum[feature] = Math.Max(maximum[feature], features[(tile * 3) + feature]);
             }
         }
 
@@ -304,46 +233,46 @@ internal sealed partial class Vp8LEncoder
 
         return groupCount;
 
-        static bool HasSymbols(ReadOnlySpan<ushort> green)
+        // The bits per green, red and blue symbol of a tile: its Shannon information, at least one bit per symbol
+        static void MeasureBitsPerSymbol(TileSymbols tiles, int tile, int greenSize, Span<float> result)
         {
-            foreach (var count in green)
+            var (symbols, counts) = tiles.Get(tile);
+            Span<double> bits = stackalloc double[3];
+            Span<int> totals = stackalloc int[3];
+            Span<int> used = stackalloc int[3];
+            bits.Clear();
+            totals.Clear();
+            used.Clear();
+            for (var i = 0; i < symbols.Length; i++)
             {
-                if (count != 0)
-                    return true;
-            }
-
-            return false;
-        }
-
-        static float BitsPerSymbol(ReadOnlySpan<ushort> counts)
-        {
-            long total = 0;
-            var used = 0;
-            foreach (var count in counts)
-            {
-                total += count;
-                used += count == 0 ? 0 : 1;
-            }
-
-            if (used <= 1)
-                return 0;
-
-            var log2Total = Log2Count(total);
-            double bits = 0;
-            foreach (var count in counts)
-            {
-                if (count != 0)
+                var alphabet = GetAlphabet(symbols[i], greenSize);
+                if (alphabet < 3)
                 {
-                    bits += Math.Max(count * (log2Total - Log2Count(count)), count);
+                    totals[alphabet] += counts[i];
+                    used[alphabet]++;
                 }
             }
 
-            return (float)(bits / total);
+            for (var i = 0; i < symbols.Length; i++)
+            {
+                var alphabet = GetAlphabet(symbols[i], greenSize);
+                if (alphabet < 3)
+                {
+                    bits[alphabet] += Math.Max(counts[i] * (Log2Count(totals[alphabet]) - Log2Count(counts[i])), counts[i]);
+                }
+            }
+
+            for (var alphabet = 0; alphabet < 3; alphabet++)
+            {
+                result[alphabet] = used[alphabet] <= 1 ? 0 : (float)(bits[alphabet] / totals[alphabet]);
+            }
         }
+
+        static int GetAlphabet(int symbol, int greenSize) => symbol < greenSize ? 0 : 1 + ((symbol - greenSize) / NumLiteralCodes);
     }
 
     /// <summary>Adds the histogram of every tile to the histogram of its group (cleared first); empty tiles are skipped.</summary>
-    private static void SumGroups(ReadOnlySpan<ushort> tiles, int size, ReadOnlySpan<int> groups, Span<uint> histograms)
+    private static void SumGroups(TileSymbols tiles, int size, ReadOnlySpan<int> groups, Span<uint> histograms)
     {
         histograms.Clear();
         for (var tile = 0; tile < groups.Length; tile++)
@@ -352,11 +281,11 @@ internal sealed partial class Vp8LEncoder
             if (group < 0)
                 continue;
 
-            var source = tiles.Slice(tile * size, size);
+            var (symbols, counts) = tiles.Get(tile);
             var destination = histograms.Slice(group * size, size);
-            for (var i = 0; i < size; i++)
+            for (var i = 0; i < symbols.Length; i++)
             {
-                destination[i] += source[i];
+                destination[symbols[i]] += counts[i];
             }
         }
     }
@@ -364,7 +293,8 @@ internal sealed partial class Vp8LEncoder
     /// <summary>Merges groups pairwise while a merge saves bits, the largest saving first, and renumbers the groups of the tiles.</summary>
     /// <returns>The number of groups.</returns>
     private int MergeGroups(Span<uint> histograms, int groupCount, int size, int greenSize, Span<int> groups, Span<double> costs, Span<double> gains, Span<int> targets)
-    {        for (var i = 0; i < groupCount; i++)
+    {
+        for (var i = 0; i < groupCount; i++)
         {
             costs[i] = EstimateGroupBits(histograms.Slice(i * size, size), greenSize);
             targets[i] = i;
@@ -468,8 +398,9 @@ internal sealed partial class Vp8LEncoder
     /// decreases.
     /// </summary>
     /// <returns>The number of groups (empty groups are removed).</returns>
-    private int RefineGroups(ReadOnlySpan<ushort> tiles, int tileCount, int size, int greenSize, Span<int> groups, Span<uint> histograms, int groupCount, Span<float> costs, Span<int> previous, Span<int> symbols)
+    private int RefineGroups(TileSymbols tiles, int size, int greenSize, Span<int> groups, Span<uint> histograms, int groupCount, Span<float> costs, Span<int> previous, Span<float> scratch)
     {
+        var tileCount = groups.Length;
         var passes = _tools.RefinePasses;
 
         var currentBits = EstimateAllGroups(histograms, groupCount);
@@ -479,13 +410,13 @@ internal sealed partial class Vp8LEncoder
             for (var group = 0; group < groupCount; group++)
             {
                 var histogram = histograms.Slice(group * size, size);
-                var cost = costs.Slice(group * size, size);
-                ComputeSymbolCosts(histogram[..greenSize], cost[..greenSize]);
-                for (var alphabet = 0; alphabet < 4; alphabet++)
+                var cost = scratch[..size];
+                ComputeGroupCosts(histogram, cost, greenSize);
+
+                // By symbol, then by group: the costs of a symbol in every group are added together
+                for (var symbol = 0; symbol < size; symbol++)
                 {
-                    var start = greenSize + (alphabet * NumLiteralCodes);
-                    var length = alphabet == 3 ? NumDistanceCodes : NumLiteralCodes;
-                    ComputeSymbolCosts(histogram.Slice(start, length), cost.Slice(start, length));
+                    costs[(symbol * groupCount) + group] = cost[symbol];
                 }
             }
 
@@ -495,30 +426,15 @@ internal sealed partial class Vp8LEncoder
                 if (groups[tile] < 0)
                     continue;
 
-                var histogram = tiles.Slice(tile * size, size);
-                var used = 0;
-                for (var i = 0; i < size; i++)
-                {
-                    if (histogram[i] != 0)
-                    {
-                        symbols[used++] = i;
-                    }
-                }
-
+                var sums = scratch[..groupCount];
+                SumCosts(tiles, tile, costs, sums);
                 var best = groups[tile];
                 var bestCost = float.MaxValue;
                 for (var group = 0; group < groupCount; group++)
                 {
-                    var cost = costs.Slice(group * size, size);
-                    var sum = 0f;
-                    foreach (var symbol in symbols[..used])
+                    if (sums[group] < bestCost)
                     {
-                        sum += histogram[symbol] * cost[symbol];
-                    }
-
-                    if (sum < bestCost)
-                    {
-                        bestCost = sum;
+                        bestCost = sums[group];
                         best = group;
                     }
                 }
@@ -552,6 +468,32 @@ internal sealed partial class Vp8LEncoder
             }
 
             return bits;
+        }
+    }
+
+    /// <summary>Computes the cost of the symbols of a tile in every group; <paramref name="costs"/> has the costs of a symbol in every group one after the other.</summary>
+    private static void SumCosts(TileSymbols tiles, int tile, ReadOnlySpan<float> costs, Span<float> sums)
+    {
+        sums.Clear();
+        var (symbols, counts) = tiles.Get(tile);
+        for (var i = 0; i < symbols.Length; i++)
+        {
+            var symbolCosts = costs.Slice(symbols[i] * sums.Length, sums.Length);
+            float count = counts[i];
+            var group = 0;
+            if (Vector128.IsHardwareAccelerated)
+            {
+                for (; group <= sums.Length - Vector128<float>.Count; group += Vector128<float>.Count)
+                {
+                    var sum = Vector128.Create(sums.Slice(group, Vector128<float>.Count)) + (Vector128.Create(symbolCosts.Slice(group, Vector128<float>.Count)) * count);
+                    sum.CopyTo(sums.Slice(group, Vector128<float>.Count));
+                }
+            }
+
+            for (; group < sums.Length; group++)
+            {
+                sums[group] += symbolCosts[group] * count;
+            }
         }
     }
 
@@ -613,6 +555,260 @@ internal sealed partial class Vp8LEncoder
     private static bool IsNumber<T>()
         => typeof(T) == typeof(byte) || typeof(T) == typeof(ushort) || typeof(T) == typeof(int) || typeof(T) == typeof(uint)
         || typeof(T) == typeof(long) || typeof(T) == typeof(ulong) || typeof(T) == typeof(float) || typeof(T) == typeof(double);
+
+    /// <summary>The symbols that start in each tile (with the color cache of the parse), each with its number of occurrences.</summary>
+    /// <remarks>
+    /// Only the symbols a tile uses are stored, 3 bytes each: a histogram of thousands of mostly unused entries per tile is
+    /// neither kept nor scanned, and small tiles are affordable. A symbol that occurs more than 255 times in a tile has several
+    /// entries. The entries are in chunks rented as the rows of tiles are collected: their number is only known at the end (a
+    /// pixel starts at most 4 symbols, but the tiles of a photograph use about 2 distinct ones per pixel).
+    /// </remarks>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly ref struct TileSymbols
+    {
+        private const int EntrySize = sizeof(ushort) + sizeof(byte);
+
+        private readonly int _tilesX;
+        private readonly PooledBuffer _index;
+        private readonly Span<int> _starts;
+        private readonly Span<int> _ends;
+        private readonly List<PooledBuffer> _chunks = [];
+
+        // The chunk of each row of tiles
+        private readonly PooledBuffer[] _rowChunks;
+
+        public TileSymbols(Vp8LEncoder encoder, ReadOnlySpan<uint> pixels, int width, int height, ReadOnlySpan<uint> tokens, int cacheBits, int bits)
+        {
+            _tilesX = Vp8LDecoder.DivRoundUp(width, bits);
+            var tilesY = Vp8LDecoder.DivRoundUp(height, bits);
+            _rowChunks = new PooledBuffer[tilesY];
+            _index = encoder.RentSpan<int>(2L * _tilesX * tilesY, out var index);
+            _starts = index[..(_tilesX * tilesY)];
+            _ends = index[(_tilesX * tilesY)..];
+            try
+            {
+                Collect(encoder, pixels, width, tokens, cacheBits, bits);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        public int GetCount(int tile) => _ends[tile] - _starts[tile];
+
+        /// <summary>Gets the symbols of a tile, as indexes in the histogram of a group, and their numbers of occurrences.</summary>
+        public TileEntries Get(int tile)
+        {
+            if (GetCount(tile) == 0)
+                return default; // a row of tiles covered by a reference has no chunk
+
+            var (symbols, counts) = GetAreas(_rowChunks[tile / _tilesX]);
+            var range = _starts[tile].._ends[tile];
+            return new TileEntries(symbols[range], counts[range]);
+        }
+
+        public void Dispose()
+        {
+            _index.Dispose();
+            foreach (var chunk in _chunks)
+            {
+                chunk.Dispose();
+            }
+        }
+
+        private static (int Capacity, int CountsOffset) GetLayout(PooledBuffer chunk)
+        {
+            var capacity = chunk.RawBuffer.Length / EntrySize;
+            return (capacity, capacity * sizeof(ushort));
+        }
+
+        private static ChunkAreas GetAreas(PooledBuffer chunk)
+        {
+            var bytes = chunk.RawBuffer.AsSpan();
+            var (capacity, countsOffset) = GetLayout(chunk);
+            return new ChunkAreas(unsafe(MemoryMarshal.Cast<byte, ushort>(bytes[..countsOffset])), bytes.Slice(countsOffset, capacity));
+        }
+
+        private void Collect(Vp8LEncoder encoder, ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> tokens, int cacheBits, int bits)
+        {
+            var greenSize = GreenAlphabetSize(cacheBits);
+            var size = HistogramSize(cacheBits);
+
+            // The symbols of one row of tiles, in the order of the parse, then the scratch of the compaction
+            var tileCapacity = 4 * (int)Math.Min(1L << (2 * bits), pixels.Length);
+            using var rowBuffer = encoder.RentSpan<byte>(SpanCarver.Size<ushort>((long)_tilesX * tileCapacity) + SpanCarver.Size<int>(_tilesX) + SpanCarver.Size<int>(size), out var rowBytes);
+            var carver = new SpanCarver(rowBytes);
+            var rowSymbols = carver.Take<ushort>(_tilesX * tileCapacity);
+            var rowCounts = carver.Take<int>(_tilesX);
+            var occurrences = carver.Take<int>(size);
+            using var cacheBuffer = encoder.RentColorCache(cacheBits, out var cache);
+            var chunkEntries = Math.Max((long)_tilesX * tileCapacity, pixels.Length / 4);
+            var chunkUsed = 0;
+            var position = 0;
+            var x = 0;
+            var y = 0;
+            var row = 0;
+            foreach (var token in tokens)
+            {
+                var lengthField = (int)(token >> TokenLengthShift);
+                var value = (int)(token & TokenValueMask) + 1;
+                if (lengthField == 0)
+                {
+                    foreach (var argb in pixels.Slice(position, value))
+                    {
+                        if (y >> bits != row)
+                        {
+                            StoreRow(encoder, row, rowSymbols, rowCounts, tileCapacity, occurrences, chunkEntries, ref chunkUsed);
+                            row = y >> bits;
+                        }
+
+                        var tile = x >> bits;
+                        if (++x == width)
+                        {
+                            x = 0;
+                            y++;
+                        }
+
+                        ref var count = ref rowCounts[tile];
+                        var symbols = rowSymbols.Slice((tile * tileCapacity) + count, 4);
+                        if (cache.Length != 0)
+                        {
+                            var key = (int)Vp8LDecoder.ColorCacheHash(argb, cacheBits);
+                            if (cache[key] == argb)
+                            {
+                                symbols[0] = (ushort)(NumLiteralCodes + NumLengthCodes + key);
+                                count++;
+                                continue;
+                            }
+
+                            cache[key] = argb;
+                        }
+
+                        symbols[0] = (ushort)((argb >> 8) & 0xFF);
+                        symbols[1] = (ushort)(greenSize + (int)((argb >> 16) & 0xFF));
+                        symbols[2] = (ushort)(greenSize + NumLiteralCodes + (int)(argb & 0xFF));
+                        symbols[3] = (ushort)(greenSize + (2 * NumLiteralCodes) + (int)(argb >> 24));
+                        count += 4;
+                    }
+
+                    position += value;
+                    continue;
+                }
+
+                if (y >> bits != row)
+                {
+                    StoreRow(encoder, row, rowSymbols, rowCounts, tileCapacity, occurrences, chunkEntries, ref chunkUsed);
+                    row = y >> bits;
+                }
+
+                var length = lengthField + 1;
+                ref var end = ref rowCounts[x >> bits];
+                var copySymbols = rowSymbols.Slice(((x >> bits) * tileCapacity) + end, 2);
+                copySymbols[0] = (ushort)(NumLiteralCodes + GetPrefix(length).Prefix);
+                copySymbols[1] = (ushort)(greenSize + (3 * NumLiteralCodes) + GetPrefix(value).Prefix);
+                end += 2;
+                if (cache.Length != 0)
+                {
+                    foreach (var argb in pixels.Slice(position, length))
+                    {
+                        cache[(int)Vp8LDecoder.ColorCacheHash(argb, cacheBits)] = argb;
+                    }
+                }
+
+                position += length;
+                x += length;
+                if (x >= width)
+                {
+                    y += x / width;
+                    x %= width;
+                }
+            }
+
+            StoreRow(encoder, row, rowSymbols, rowCounts, tileCapacity, occurrences, chunkEntries, ref chunkUsed);
+        }
+
+        // Stores the symbols of a row of tiles with one entry per symbol (more above 255 occurrences): there are never more
+        // entries than occurrences. The counts of the row and the table of occurrences are zero on entry, and left zero
+        private void StoreRow(Vp8LEncoder encoder, int row, ReadOnlySpan<ushort> rowSymbols, Span<int> rowCounts, int tileCapacity, Span<int> occurrences, long chunkEntries, ref int chunkUsed)
+        {
+            encoder._cancellationToken.ThrowIfCancellationRequested();
+            var total = 0;
+            foreach (var count in rowCounts)
+            {
+                total += count;
+            }
+
+            if (_chunks.Count == 0 || GetLayout(_chunks[^1]).Capacity - chunkUsed < total)
+            {
+                _chunks.Add(encoder.RentSpan<byte>(chunkEntries * EntrySize, out _));
+                chunkUsed = 0;
+            }
+
+            var chunk = _chunks[^1];
+            _rowChunks[row] = chunk;
+            var (symbols, counts) = GetAreas(chunk);
+            for (var tile = 0; tile < rowCounts.Length; tile++)
+            {
+                var start = chunkUsed;
+                var used = start;
+                foreach (var symbol in rowSymbols.Slice(tile * tileCapacity, rowCounts[tile]))
+                {
+                    if (occurrences[symbol]++ == 0)
+                    {
+                        symbols[used++] = symbol;
+                    }
+                }
+
+                rowCounts[tile] = 0;
+                chunkUsed = used;
+                for (var i = start; i < used; i++)
+                {
+                    var symbol = symbols[i];
+                    var count = occurrences[symbol];
+                    occurrences[symbol] = 0;
+                    counts[i] = (byte)Math.Min(count, byte.MaxValue);
+                    for (count -= counts[i]; count > 0; count -= byte.MaxValue)
+                    {
+                        symbols[chunkUsed] = symbol;
+                        counts[chunkUsed++] = (byte)Math.Min(count, byte.MaxValue);
+                    }
+                }
+
+                _starts[(row * _tilesX) + tile] = start;
+                _ends[(row * _tilesX) + tile] = chunkUsed;
+            }
+        }
+
+        [StructLayout(LayoutKind.Auto)]
+        private readonly ref struct ChunkAreas(Span<ushort> symbols, Span<byte> counts)
+        {
+            private readonly Span<ushort> _symbols = symbols;
+            private readonly Span<byte> _counts = counts;
+
+            public void Deconstruct(out Span<ushort> symbols, out Span<byte> counts)
+            {
+                symbols = _symbols;
+                counts = _counts;
+            }
+        }
+    }
+
+    /// <summary>The symbols of a tile and their numbers of occurrences.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly ref struct TileEntries(ReadOnlySpan<ushort> symbols, ReadOnlySpan<byte> counts)
+    {
+        public ReadOnlySpan<ushort> Symbols { get; } = symbols;
+
+        public ReadOnlySpan<byte> Counts { get; } = counts;
+
+        public void Deconstruct(out ReadOnlySpan<ushort> symbols, out ReadOnlySpan<byte> counts)
+        {
+            symbols = Symbols;
+            counts = Counts;
+        }
+    }
 
     /// <summary>Cuts spans of several types from one buffer, each aligned on 8 bytes.</summary>
     private ref struct SpanCarver(Span<byte> bytes)

@@ -11,20 +11,38 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed partial class Vp8LEncoder
 {
     /// <summary>
-    /// The effort of the encodings that rank the candidates: no color transform and no color cache, a single parse, and no
-    /// entropy image (it shrinks every candidate alike: the ranking of the test images did not change without it). Ranking at
-    /// effort 3 (the color transform) made the outputs of alpha planes 0.1 % smaller for 15 to 25 % more time.
+    /// The effort of the encodings that rank the candidates of a main image: a single parse, and no entropy image (encoding
+    /// every candidate fully instead gained 0.02 %). The color transform is needed to compare the candidates with and without
+    /// subtract green, which it can do better tile by tile.
     /// </summary>
-    private const int RankingEffort = 2;
+    private const int RankingEffort = 3;
+
+    /// <summary>
+    /// The effort of the encodings that rank the candidates of an alpha plane: no color transform and no color cache. Ranking
+    /// at effort 3 made the outputs 0.1 % smaller for 15 to 25 % more time.
+    /// </summary>
+    private const int AlphaPlaneRankingEffort = 2;
 
     /// <summary>
     /// The effort from which the two configurations estimated smallest are both encoded, and the smaller stream kept: the
-    /// estimates of the ranking are not exact (for main images; the predictor tiles of 4 and 8 pixels are both candidates).
+    /// estimates of the ranking are not exact (for main images).
     /// </summary>
     internal const int TwoEncodingsEffort = 8;
 
+    /// <summary>
+    /// The share of its size (a 32nd) the ranking takes off a color table: the parses with a cost model, which the ranking does
+    /// not run, gain more on indexes than on colors.
+    /// </summary>
+    private const int PaletteBonusDivisor = 32;
+
     /// <summary>Images up to this many pixels are ranked whole; larger ones on a sample of bands of rows.</summary>
     private const int RankingSamplePixels = 1 << 18;
+
+    /// <summary>
+    /// <see cref="RankingSamplePixels"/> for the main images below <see cref="TwoEncodingsEffort"/>: the ranking was half of the
+    /// time of small photographs, and their size did not change. Half as many pixels made the outputs 0.2 to 2 % larger.
+    /// </summary>
+    private const int FastRankingSamplePixels = 1 << 16;
 
     /// <summary>The height of the bands of a ranking sample: the largest tile of the transforms, so that their tiles stay whole.</summary>
     private const int RankingBandHeight = 1 << TransformTileBits;
@@ -44,11 +62,12 @@ internal sealed partial class Vp8LEncoder
         if (candidates.Length == 1)
             return candidates;
 
-        // A large image is ranked on bands of rows spread over its height, about a quarter of it (at least 2^18 pixels)
+        // A large image is ranked on bands of rows spread over its height, about a quarter of it (at least 2^16 or 2^18 pixels)
         var bandCount = Vp8LDecoder.DivRoundUp(height, TransformTileBits);
-        if ((long)width * height > RankingSamplePixels)
+        var samplePixels = alphaPlane || effort >= TwoEncodingsEffort ? RankingSamplePixels : FastRankingSamplePixels;
+        if ((long)width * height > samplePixels)
         {
-            var sampleRows = Math.Max(height / 4, RankingSamplePixels / width);
+            var sampleRows = Math.Max(height / 4, samplePixels / width);
             bandCount = Math.Min(bandCount, Math.Max(1, Vp8LDecoder.DivRoundUp(sampleRows, TransformTileBits)));
         }
 
@@ -75,9 +94,13 @@ internal sealed partial class Vp8LEncoder
                 }
 
                 using var counter = LsbBitWriter.CreateCounter(scope);
-                using var encoder = new Vp8LEncoder(scope, counter, Math.Min(effort, RankingEffort), candidates[i], alphaPlane, cancellationToken) { Ranking = true };
+                using var encoder = new Vp8LEncoder(scope, counter, Math.Min(effort, alphaPlane ? AlphaPlaneRankingEffort : RankingEffort), candidates[i], alphaPlane, cancellationToken) { Ranking = true };
                 encoder.EncodeMainImage(copy, width, sampleHeight, candidates[i]);
                 sizes[i] = counter.BitCount;
+                if (!alphaPlane && candidates[i].Mode is Vp8LTransformMode.Palette)
+                {
+                    sizes[i] -= sizes[i] / PaletteBonusDivisor;
+                }
             }
         }
 
@@ -114,10 +137,10 @@ internal sealed partial class Vp8LEncoder
     /// <remarks>
     /// Measured on screenshots, icons, photographs, gradients and synthetic graphics: the pixels as they are (subtract green
     /// only) win on screenshots and flat graphics and lose by half or more on images that are not flat; the bundled color
-    /// indexing of 16 colors or fewer wins below effort 7. Main images: predictor tiles of 8 pixels (color transform tiles of
-    /// 16) are 0.2 to 2 % smaller than tiles of 16 on photographs, and tiles of 4 win or lose 0.6 % depending on the image,
-    /// hence both from effort 8. Alpha planes keep their earlier candidates (predictor tiles of 16 or 64 pixels differ by 2 %
-    /// at most).
+    /// indexing of 16 colors or fewer wins below effort 7. Main images: the best predictor tiles go from 4 pixels (small
+    /// photographs) to 32 (graphics), 3 % apart, and subtract green makes photographs 11 % smaller or 5 % larger: both are
+    /// measured, with every tile size from effort 8. Alpha planes keep their earlier candidates (predictor tiles of 16 or 64
+    /// pixels differ by 2 % at most).
     /// </remarks>
     internal static Vp8LConfiguration[] GetCandidates(int effort, int colorCount, bool flat, bool alphaPlane = false)
     {
@@ -153,12 +176,24 @@ internal sealed partial class Vp8LEncoder
                 < 9 => [4, 6],
                 _ => [3, 4, 5, 6],
             }
-            : effort < TwoEncodingsEffort ? [3] : [2, 3];
+            : effort switch
+            {
+                < 5 => [3],
+                < TwoEncodingsEffort => [2, 4],
+                _ => [2, 3, 4, 5],
+            };
 
         foreach (var value in bits)
         {
+            if (!alphaPlane)
+            {
+                candidates.Add(new(Vp8LTransformMode.Spatial, value, entropy, flat, SubtractGreen: true));
+                candidates.Add(new(Vp8LTransformMode.Spatial, value, entropy, flat, SubtractGreen: false));
+                continue;
+            }
+
             candidates.Add(new(Vp8LTransformMode.Spatial, value, entropy, flat));
-            if (alphaPlane && effort >= 9)
+            if (effort >= 9)
             {
                 candidates.Add(new(Vp8LTransformMode.Spatial, value, !entropy, flat));
             }

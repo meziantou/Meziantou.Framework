@@ -22,7 +22,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// The parse is kept when its statistics are estimated smaller than those of the previous one (main images: by the estimated
 /// size of their prefix codes, at least one bit per symbol; the entropy of the symbols kept parses that made photographs
-/// larger); a second round uses the statistics of the first at effort 9. Memory: the arrival of each pixel (4 bytes per pixel), into which the tokens are
+/// larger); a second round uses the statistics of the first at effort 9. From effort 5, once the prefix code groups are made,
+/// other rounds price each pixel with the group of its tile (<see cref="ParseWithGroupCosts"/>): photographs only have
+/// these, as a round with the statistics of the whole image before them made the result larger. Memory: the arrival of each pixel (4 bytes per pixel), into which the tokens are
 /// traced; the costs are a ring of 8,192 entries (a reference is at most 4,096 pixels long), fewer for a smaller image.
 /// </para>
 /// </remarks>
@@ -43,7 +45,7 @@ internal sealed partial class Vp8LEncoder
     /// in stay the caller's); the statistics of the parses that are not kept are released here. When a round fails, the
     /// statistics of the parse kept so far are released and <paramref name="statistics"/> is left as it was.
     /// </remarks>
-    private int ParseWithCostModel(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, Span<uint> tokens, int tokenCount, ref Statistics statistics)
+    private int ParseWithCostModel(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, Span<uint> tokens, int tokenCount, int rounds, bool seedLiterals, ref Statistics statistics)
     {
         var count = pixels.Length;
         if (count < MinLength)
@@ -54,11 +56,11 @@ internal sealed partial class Vp8LEncoder
         try
         {
             var bestBits = Estimate(kept);
-            for (var round = 0; round < _tools.CostModelRounds; round++)
+            for (var round = 0; round < rounds; round++)
             {
-                using (var model = CreateCostModel(pixels, kept, seedLiterals: round == 0 && _tools.SeedLiterals))
+                using (var models = CreateCostModel(pixels, kept, seedLiterals: round == 0 && seedLiterals))
                 {
-                    FindShortestPath(pixels, width, links, in model, kept.CacheBits, arrivals);
+                    FindShortestPath(pixels, width, links, in models, entropyImage: default, prefixBits: 0, kept.CacheBits, arrivals);
                 }
 
                 var candidates = TraceArrivals(arrivals);
@@ -106,18 +108,18 @@ internal sealed partial class Vp8LEncoder
 
         statistics = kept;
         return tokenCount;
-
-        double Estimate(Statistics value) => _tools.PrefixCodeEstimates ? value.EstimateCodedBits() : value.EstimateBits();
     }
 
+    private double Estimate(Statistics value) => _tools.PrefixCodeEstimates ? value.EstimateCodedBits() : value.EstimateBits();
+
     /// <summary>The costs of the symbols of <paramref name="statistics"/>, or of its all-literal seed (<see cref="SeedLiterals"/>).</summary>
-    private CostModel CreateCostModel(ReadOnlySpan<uint> pixels, Statistics statistics, bool seedLiterals)
+    private CostModels CreateCostModel(ReadOnlySpan<uint> pixels, Statistics statistics, bool seedLiterals)
     {
         if (!seedLiterals)
-            return new CostModel(_scope, statistics, pixels.Length);
+            return new CostModels(_scope, statistics.Histograms, groupCount: 1, GreenAlphabetSize(statistics.CacheBits), pixels.Length);
 
         using var seeded = SeedLiterals(pixels, statistics);
-        return new CostModel(_scope, seeded, pixels.Length);
+        return new CostModels(_scope, seeded.Histograms, groupCount: 1, GreenAlphabetSize(statistics.CacheBits), pixels.Length);
     }
 
     /// <summary>
@@ -141,7 +143,80 @@ internal sealed partial class Vp8LEncoder
         return seeded;
     }
 
-    private void FindShortestPath(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, in CostModel model, int cacheBits, Span<uint> arrivals)
+    /// <summary>
+    /// Parses the pixels again with the costs of the prefix code group of each tile, and keeps the parse, with the groups made
+    /// for it, when it is estimated smaller.
+    /// </summary>
+    /// <returns>The number of tokens of the kept parse.</returns>
+    /// <remarks>
+    /// The first parses price the symbols with the statistics of the whole image, where the sky and the trees of a
+    /// photograph have the same costs. A round ends with the plan of its parse, which starts from the groups of the previous one.
+    /// </remarks>
+    private int ParseWithGroupCosts(ReadOnlySpan<uint> pixels, int width, int height, ReadOnlySpan<uint> links, Span<uint> tokens, int tokenCount, int cacheBits, ref EntropyImagePlan plan)
+    {
+        if (pixels.Length < MinLength)
+            return tokenCount;
+
+        var bestBits = plan.EstimatedBits + CountExtraBits(tokens[..tokenCount]);
+        for (var round = 0; round < _tools.GroupCostRounds; round++)
+        {
+            using var candidateBuffer = FindGroupCostParse(pixels, width, links, cacheBits, plan, out var candidates);
+            var candidatePlan = BuildEntropyImagePlan(pixels, width, height, candidates, cacheBits, plan.Bits, plan.Groups);
+            if (candidatePlan is null)
+                break;
+
+            var bits = candidatePlan.EstimatedBits + CountExtraBits(candidates);
+            if (bits >= bestBits)
+            {
+                candidatePlan.Dispose();
+                break;
+            }
+
+            plan.Dispose();
+            plan = candidatePlan;
+            bestBits = bits;
+            tokenCount = candidates.Length;
+            candidates.CopyTo(tokens);
+        }
+
+        return tokenCount;
+
+        // The arrivals are released before the groups are made, and only the tokens (few, for a photograph) are kept
+        PooledBuffer FindGroupCostParse(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, int cacheBits, EntropyImagePlan plan, out Span<uint> result)
+        {
+            using var arrivalBuffer = RentScratch(pixels.Length + 1L, out var arrivals);
+            using (var models = new CostModels(_scope, plan.Histograms, plan.GroupCount, GreenAlphabetSize(cacheBits), pixels.Length))
+            {
+                FindShortestPath(pixels, width, links, in models, plan.Groups, plan.Bits, cacheBits, arrivals);
+            }
+
+            var traced = TraceArrivals(arrivals);
+            var buffer = RentScratch(traced.Length, out result);
+            traced.CopyTo(result);
+            return buffer;
+        }
+
+        static long CountExtraBits(ReadOnlySpan<uint> tokens)
+        {
+            long bits = 0;
+            foreach (var token in tokens)
+            {
+                var length = (int)(token >> TokenLengthShift) + 1;
+                if (length > 1)
+                {
+                    bits += GetPrefix(length).ExtraBits + GetPrefix((int)(token & TokenValueMask) + 1).ExtraBits;
+                }
+            }
+
+            return bits;
+        }
+    }
+
+    /// <summary>
+    /// Finds the parse of least cost. <paramref name="entropyImage"/> gives the model of each tile of <c>2^prefixBits</c>
+    /// pixels, and is empty for a single model.
+    /// </summary>
+    private void FindShortestPath(ReadOnlySpan<uint> pixels, int width, ReadOnlySpan<uint> links, in CostModels models, ReadOnlySpan<int> entropyImage, int prefixBits, int cacheBits, Span<uint> arrivals)
     {
         var count = pixels.Length;
 
@@ -161,8 +236,19 @@ internal sealed partial class Vp8LEncoder
         var topLength = 0;
         var chainDistance = 0;
         var chainLength = 0;
+        var model = models[0];
+        var tilesX = entropyImage.IsEmpty ? 0 : Vp8LDecoder.DivRoundUp(width, prefixBits);
+        var modelEnd = entropyImage.IsEmpty ? int.MaxValue : 0;
         for (var position = 0; position < count; position++)
         {
+            if (position >= modelEnd)
+            {
+                // The symbols are coded with the group of the tile where they start
+                var (y, x) = Math.DivRem(position, width);
+                model = models[entropyImage[((y >> prefixBits) * tilesX) + (x >> prefixBits)]];
+                modelEnd = position - x + Math.Min(width, ((x >> prefixBits) + 1) << prefixBits);
+            }
+
             if ((position & 0xFFFF) == 0)
             {
                 _cancellationToken.ThrowIfCancellationRequested();
@@ -399,49 +485,55 @@ internal sealed partial class Vp8LEncoder
         return tokens[write..];
     }
 
-    /// <summary>The cost, in bits, of the symbols under the statistics of a parse.</summary>
+    /// <summary>The cost, in bits, of the symbols of each prefix code group under its statistics.</summary>
     /// <remarks>The costs are in one buffer of the scope (the entries read are set here), released by <see cref="Dispose"/>.</remarks>
-    private readonly ref struct CostModel
+    private readonly ref struct CostModels
     {
         private readonly PooledBuffer _buffer;
-        private readonly Span<float> _red;
-        private readonly Span<float> _blue;
-        private readonly Span<float> _alpha;
-        private readonly Span<float> _distance;
+        private readonly Span<float> _costs;
+        private readonly int _greenSize;
+        private readonly int _stride;
 
-        /// <summary>Initializes the costs of the symbols of <paramref name="statistics"/>, and of the lengths up to <paramref name="pixelCount"/>.</summary>
-        public CostModel(AllocationScope scope, Statistics statistics, int pixelCount)
+        /// <summary>Initializes the costs of the symbols of <paramref name="histograms"/>, and of the lengths up to <paramref name="pixelCount"/>.</summary>
+        public CostModels(AllocationScope scope, ReadOnlySpan<uint> histograms, int groupCount, int greenSize, int pixelCount)
         {
-            var green = statistics.Green;
+            var size = histograms.Length / groupCount;
             var maxLength = Math.Min(MaxLength, pixelCount);
-            var costCount = green.Length + maxLength + 1 + (3 * NumLiteralCodes) + NumDistanceCodes;
-            _buffer = scope.Rent(costCount * sizeof(float), AllocationKind.Temporary, clear: false);
-            var costs = unsafe(MemoryMarshal.Cast<byte, float>(_buffer.RawBuffer.AsSpan()))[..costCount];
-            Green = costs[..green.Length];
-            costs = costs[green.Length..];
-            Lengths = costs[..(maxLength + 1)];
-            costs = costs[(maxLength + 1)..];
-            _red = costs[..NumLiteralCodes];
-            _blue = costs.Slice(NumLiteralCodes, NumLiteralCodes);
-            _alpha = costs.Slice(2 * NumLiteralCodes, NumLiteralCodes);
-            _distance = costs.Slice(3 * NumLiteralCodes, NumDistanceCodes);
-            ComputeSymbolCosts(green, Green);
-            ComputeSymbolCosts(statistics.Red, _red);
-            ComputeSymbolCosts(statistics.Blue, _blue);
-            ComputeSymbolCosts(statistics.Alpha, _alpha);
-            ComputeSymbolCosts(statistics.Distance, _distance);
-            Lengths[0] = 0;
-            for (var length = 1; length <= maxLength; length++)
+            _greenSize = greenSize;
+            _stride = size + maxLength + 1;
+            _buffer = scope.Rent(groupCount * _stride * sizeof(float), AllocationKind.Temporary, clear: false);
+            _costs = unsafe(MemoryMarshal.Cast<byte, float>(_buffer.RawBuffer.AsSpan()))[..(groupCount * _stride)];
+            for (var group = 0; group < groupCount; group++)
             {
-                var (prefix, extraBits, _) = GetPrefix(length);
-                Lengths[length] = Green[NumLiteralCodes + prefix] + extraBits;
+                var costs = _costs.Slice(group * _stride, _stride);
+                ComputeGroupCosts(histograms.Slice(group * size, size), costs[..size], greenSize);
+                var lengths = costs[size..];
+                lengths[0] = 0;
+                for (var length = 1; length < lengths.Length; length++)
+                {
+                    var (prefix, extraBits, _) = GetPrefix(length);
+                    lengths[length] = costs[NumLiteralCodes + prefix] + extraBits;
+                }
             }
         }
 
-        public Span<float> Green { get; }
+        public CostModel this[int group] => new(_costs.Slice(group * _stride, _stride), _greenSize);
+
+        public void Dispose() => _buffer.Dispose();
+    }
+
+    /// <summary>The cost, in bits, of the symbols of a prefix code group, in the layout of <see cref="HistogramSize"/>, then of the lengths.</summary>
+    private readonly ref struct CostModel(ReadOnlySpan<float> costs, int greenSize)
+    {
+        private readonly ReadOnlySpan<float> _red = costs.Slice(greenSize, NumLiteralCodes);
+        private readonly ReadOnlySpan<float> _blue = costs.Slice(greenSize + NumLiteralCodes, NumLiteralCodes);
+        private readonly ReadOnlySpan<float> _alpha = costs.Slice(greenSize + (2 * NumLiteralCodes), NumLiteralCodes);
+        private readonly ReadOnlySpan<float> _distance = costs.Slice(greenSize + (3 * NumLiteralCodes), NumDistanceCodes);
+
+        public ReadOnlySpan<float> Green { get; } = costs[..greenSize];
 
         /// <summary>Gets the cost of each length (its prefix and extra bits).</summary>
-        public Span<float> Lengths { get; }
+        public ReadOnlySpan<float> Lengths { get; } = costs[(greenSize + (3 * NumLiteralCodes) + NumDistanceCodes)..];
 
         public double Literal(uint argb) => Green[(int)((argb >> 8) & 0xFF)] + _red[(int)((argb >> 16) & 0xFF)] + _blue[(int)(argb & 0xFF)] + _alpha[(int)(argb >> 24)];
 
@@ -450,7 +542,5 @@ internal sealed partial class Vp8LEncoder
             var (prefix, extraBits, _) = GetPrefix(code);
             return _distance[prefix] + extraBits;
         }
-
-        public void Dispose() => _buffer.Dispose();
     }
 }

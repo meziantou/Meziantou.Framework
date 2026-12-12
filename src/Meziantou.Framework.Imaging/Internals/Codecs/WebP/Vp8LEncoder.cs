@@ -19,11 +19,11 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// The transforms (<see cref="Vp8LConfiguration"/>): below effort 3, the color indexing transform for at most 256 colors
 /// (sorted color table, pixel bundling for 16 colors or fewer), otherwise the predictor transform on tiles of 64 (effort 0),
 /// 32 (effort 1) or 16 pixels (effort 2). From effort 3, candidates (color indexing, color indexing with predicted indexes,
-/// the predictor on tiles of 8 pixels, and of 4 from effort 8, subtract green alone) are ranked by encoding them at effort
-/// 2 (<see cref="RankConfigurations"/>); from effort 8 the two best are encoded and the smaller stream is kept.
+/// the predictor on tiles of 4 to 32 pixels with and without subtract green, subtract green alone) are ranked by encoding
+/// them at effort 3 (<see cref="RankConfigurations"/>); from effort 8 the two best are encoded and the smaller stream is kept.
 /// </description></item>
 /// <item><description>
-/// Subtract green when it makes the residuals cheaper (<see cref="IsSubtractGreenCheaper"/>). The predictor modes: the
+/// Below effort 3, subtract green when it makes the residuals cheaper (<see cref="IsSubtractGreenCheaper"/>). The predictor modes: the
 /// select predictor everywhere at effort 0, the best of 4 modes by the sum of absolute residuals at effort 1, then the best
 /// of the 14 modes by the cost of the residuals under the statistics of the tiles chosen before
 /// (<c>Vp8LEncoder.TransformSearch.cs</c>); from effort 3, the color transform on tiles twice as large (16 pixels at least),
@@ -34,17 +34,17 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// cache size is chosen among candidates by the estimated entropy of the result. Flat images (half the pixels repeat their
 /// left or top neighbor) search hash chains (deeper with the effort, lazy matching from effort 3), and from effort 4 the
 /// main image is parsed again to minimize its estimated size under the statistics of the first parse
-/// (<c>Vp8LEncoder.CostModel.cs</c>). Other images (photographs) only search the left and top neighbors, then from effort
-/// 6 the parse with a cost model, its literal prices seeded by an all-literal parse. From effort 3 the main image can use
-/// several prefix code groups selected by an entropy image (<c>Vp8LEncoder.EntropyImage.cs</c>). Codes are length-limited
-/// Huffman codes.
+/// (<c>Vp8LEncoder.CostModel.cs</c>). Other images (photographs) only search the left and top neighbors; the smooth
+/// photographs that look flat are found by comparing both parses. From effort 3 the main image can use several prefix code
+/// groups selected by an entropy image (<c>Vp8LEncoder.EntropyImage.cs</c>), and from effort 5 it is parsed again with the
+/// costs of the group of each tile. Codes are length-limited Huffman codes.
 /// </description></item>
 /// </list>
 /// <para>
 /// Memory (all <see cref="AllocationKind.Temporary"/>, from the writer scope): the ARGB image (transformed in place), the
 /// subresolution images, the recorded LZ77 tokens, the output bit stream, during the parses only the hash chains (4 bytes per
 /// pixel and a table of up to 1 MiB, when they are searched) and, with a parse with a cost model, its arrivals (4 bytes per
-/// pixel), the histograms of the tiles of the entropy image (at most 8 bytes per pixel), and, while the configurations are
+/// pixel), the symbols of the tiles of the entropy image (about 6 bytes per pixel of a photograph), and, while the configurations are
 /// ranked, a copy of the image (or of a sample of it) with the state of one encoding into a counting writer. The fixed
 /// tables (symbol statistics, color caches, color tables, the slots of the color transform search) are rented from the
 /// scope too, so that encoding small images one after the other allocates almost nothing. Each spatial
@@ -216,7 +216,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
         }
 
         // Subtract green, then spatial prediction, then the color transform (applied in this order, inverted in reverse)
-        if (configuration.Mode is not Vp8LTransformMode.Spatial || !_tools.SubtractGreenWhenCheaper || IsSubtractGreenCheaper(argb, width))
+        if (configuration.Mode is not Vp8LTransformMode.Spatial || !_tools.SubtractGreenWhenCheaper || (configuration.SubtractGreen ?? IsSubtractGreenCheaper(argb, width)))
         {
             _writer.WriteBits(1, 1);
             _writer.WriteBits(2, 2);
@@ -1016,7 +1016,7 @@ internal sealed partial class Vp8LEncoder : IDisposable
         // The parse is recorded once, then replayed for the statistics and for the output. The hash chains of the main image
         // are only needed by the parses: they are released before the output grows (and not built when the parses only try
         // the left and top neighbors). A subresolution image is small: its tokens, hash chains and prefix codes share one buffer
-        var linkTriples = isMainImage && _tools.CostModelRounds > 0;
+        var linkTriples = isMainImage && (_tools.CostModelRounds > 0 || (_tools.GroupCostRounds > 0 && !Ranking));
         var hashBits = Math.Clamp(BitOperations.Log2((uint)Math.Max(pixels.Length, 1)) + 1, 8, 18);
         var tokenCapacity = GetTokenCapacity(pixels.Length);
         var chainLength = linkTriples || _tools.MatcherChainDepth > 0 ? (1L << hashBits) + Math.Max(pixels.Length, 1) : 0;
@@ -1024,27 +1024,26 @@ internal sealed partial class Vp8LEncoder : IDisposable
         using var tokenBuffer = RentScratch(tokenCapacity + (isMainImage ? 0 : chainLength + codeWords), out var tokenArea);
         var tokens = tokenArea[..(int)tokenCapacity];
         var codeArea = isMainImage ? default : unsafe(MemoryMarshal.AsBytes(tokenArea[(int)(tokenCapacity + chainLength)..]));
-        int tokenCount;
-        Statistics chosen;
+        PooledBuffer? headBuffer = null;
         PooledBuffer? chainBuffer = null;
+        Statistics? parsedStatistics = null;
+        EntropyImagePlan? plan = null;
+        var seedLiterals = _tools.SeedLiterals;
         try
         {
-            Span<uint> chains;
-            if (chainLength == 0)
+            Span<uint> head = default;
+            Span<uint> previous = default;
+            if (chainLength != 0 && isMainImage)
             {
-                chains = default;
+                headBuffer = RentScratch(1L << hashBits, out head);
+                chainBuffer = RentScratch(Math.Max(pixels.Length, 1), out previous);
             }
-            else if (isMainImage)
+            else if (chainLength != 0)
             {
-                chainBuffer = RentScratch(chainLength, out chains);
+                var chains = tokenArea.Slice((int)tokenCapacity, (int)chainLength);
+                head = chains[..(1 << hashBits)];
+                previous = chains[(1 << hashBits)..];
             }
-            else
-            {
-                chains = tokenArea.Slice((int)tokenCapacity, (int)chainLength);
-            }
-
-            var head = chainLength == 0 ? default : chains[..(1 << hashBits)];
-            var previous = chainLength == 0 ? default : chains[(1 << hashBits)..];
 
             // The second parse searches the chains at almost every pixel: they are linked by triples of pixels first
             if (linkTriples)
@@ -1052,31 +1051,58 @@ internal sealed partial class Vp8LEncoder : IDisposable
                 LinkTriples(pixels, hashBits, head, previous, Math.Max(_tools.MatcherChainDepth, _tools.CostModelChainDepth));
             }
 
-            tokenCount = new Matcher(this, pixels, width, hashBits, head, previous, linkTriples).Parse(tokens);
+            var tokenCount = new Matcher(this, pixels, width, hashBits, head, previous, linkTriples).Parse(tokens);
+            headBuffer?.Dispose();
+            headBuffer = null;
             var collector = new StatisticsSink(statistics);
             Replay(pixels, tokens, tokenCount, ref collector);
-            chosen = statistics[0];
-            for (var i = 1; i < statistics.Length; i++)
+            var chosen = FindSmallest(statistics);
+
+            // The references of a search make a smooth photograph larger, as flat as it may look
+            if (isMainImage && _tools.TryNeighborParse && TryParseNeighbors(pixels, width, tokens, ref tokenCount, statistics, ref chosen))
             {
-                if (statistics[i].EstimateBits() < chosen.EstimateBits())
+                seedLiterals = true;
+            }
+
+            // Without far references in the first parse, the groups have no costs for them: when a single parse with the costs of
+            // the groups follows, an image that repeats itself gets a parse with the costs of the whole image first
+            var costModelRounds = _tools.CostModelRounds == 0 && linkTriples && _tools.GroupCostRounds == 1 && IsRepetitive(previous) ? 1 : _tools.CostModelRounds;
+            if (costModelRounds > 0 && isMainImage)
+            {
+                tokenCount = ParseWithCostModel(pixels, width, previous, tokens, tokenCount, costModelRounds, seedLiterals, ref chosen);
+                if (!statistics.Contains(chosen))
                 {
-                    chosen = statistics[i];
+                    // The statistics of a parse with a cost model are not one of the candidates: they are released here
+                    parsedStatistics = chosen;
                 }
             }
 
-            if (isMainImage && _tools.CostModelRounds > 0)
+            var cacheBits = chosen.CacheBits;
+            if (isMainImage && _tools.EntropyImageBits.Length > 0 && !Ranking)
             {
-                tokenCount = ParseWithCostModel(pixels, width, previous, tokens, tokenCount, ref chosen);
+                plan = PlanEntropyImage(pixels, width, height, tokens[..tokenCount], cacheBits, chosen.Histograms);
+                if (plan is not null && _tools.GroupCostRounds > 0)
+                {
+                    tokenCount = ParseWithGroupCosts(pixels, width, height, previous, tokens, tokenCount, cacheBits, ref plan);
+                }
             }
+
+            chainBuffer?.Dispose();
+            chainBuffer = null;
+            WriteSpatialImage(pixels, width, isMainImage, tokens[..tokenCount], cacheBits, chosen.Histograms, plan, codeArea);
         }
         finally
         {
+            headBuffer?.Dispose();
             chainBuffer?.Dispose();
+            parsedStatistics?.Dispose();
+            plan?.Dispose();
         }
+    }
 
-        // The statistics of a parse with a cost model are not one of the candidates: they are released here
-        using var parsedStatistics = Array.IndexOf(statistics, chosen) < 0 ? chosen : null;
-        var cacheBits = chosen.CacheBits;
+    /// <summary>Writes a parsed image: with the groups of <paramref name="plan"/>, or a single group of the statistics <paramref name="total"/>.</summary>
+    private void WriteSpatialImage(ReadOnlySpan<uint> pixels, int width, bool isMainImage, ReadOnlySpan<uint> tokens, int cacheBits, ReadOnlySpan<uint> total, EntropyImagePlan? plan, Span<byte> codeArea)
+    {
         if (cacheBits > 0)
         {
             _writer.WriteBits(1, 1);
@@ -1087,30 +1113,85 @@ internal sealed partial class Vp8LEncoder : IDisposable
             _writer.WriteBits(0, 1);
         }
 
-        ReadOnlySpan<uint> total = chosen.Histograms;
-        using var plan = isMainImage && _tools.EntropyImageBits.Length > 0 && !Ranking ? PlanEntropyImage(pixels, width, height, tokens[..tokenCount], cacheBits, total) : null;
+        if (plan is not null)
+        {
+            _writer.WriteBits(1, 1);
+            _writer.WriteBits((uint)(plan.Bits - 2), 3);
+            EncodeSpatialImage(plan.Image, plan.TilesX, plan.TilesY, isMainImage: false);
+            WriteGroupsAndPixels(pixels, width, tokens, cacheBits, plan.Histograms, plan.GroupCount, plan.Groups, plan.Bits, codeArea: default);
+            return;
+        }
+
         if (isMainImage)
         {
-            if (plan is null)
+            _writer.WriteBits(0, 1); // a single prefix code group
+        }
+
+        WriteGroupsAndPixels(pixels, width, tokens, cacheBits, total, groupCount: 1, entropyImage: default, prefixBits: 0, codeArea);
+    }
+
+    /// <summary>Whether at least a quarter of the pixels start three pixels found before (<paramref name="links"/>, see <see cref="LinkTriples"/>).</summary>
+    private static bool IsRepetitive(ReadOnlySpan<uint> links) => (links.Length - links.Count(0u)) * 4L >= links.Length;
+
+    /// <summary>
+    /// Parses the pixels with the left and top neighbors only, and keeps the parse (its tokens, and its statistics in
+    /// <paramref name="statistics"/>) when it is estimated smaller than the one of <paramref name="chosen"/>.
+    /// </summary>
+    private bool TryParseNeighbors(ReadOnlySpan<uint> pixels, int width, Span<uint> tokens, ref int tokenCount, Statistics[] statistics, ref Statistics chosen)
+    {
+        using var buffer = RentScratch(tokens.Length, out var neighborTokens);
+        var neighborCount = new Matcher(this, pixels, width, hashBits: 0, head: default, previous: default, linkedTriples: false).Parse(neighborTokens);
+        var neighborStatistics = new Statistics[statistics.Length];
+        try
+        {
+            for (var i = 0; i < statistics.Length; i++)
             {
-                _writer.WriteBits(0, 1); // a single prefix code group
+                neighborStatistics[i] = new Statistics(_scope, statistics[i].CacheBits);
             }
-            else
+
+            var collector = new StatisticsSink(neighborStatistics);
+            Replay(pixels, neighborTokens, neighborCount, ref collector);
+            var best = FindSmallest(neighborStatistics);
+            if (Estimate(best) >= Estimate(chosen))
+                return false;
+
+            chosen = best;
+            tokenCount = neighborCount;
+            neighborTokens[..neighborCount].CopyTo(tokens);
+
+            // The caller releases the statistics of the kept parse, and the ones of the other parse are released here
+            for (var i = 0; i < statistics.Length; i++)
             {
-                _writer.WriteBits(1, 1);
-                _writer.WriteBits((uint)(plan.Bits - 2), 3);
-                EncodeSpatialImage(plan.Image, plan.TilesX, plan.TilesY, isMainImage: false);
+                (statistics[i], neighborStatistics[i]) = (neighborStatistics[i], statistics[i]);
+            }
+
+            return true;
+        }
+        finally
+        {
+            foreach (var item in neighborStatistics)
+            {
+                item?.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Gets the statistics estimated smallest (the first ones on a tie).</summary>
+    private Statistics FindSmallest(Statistics[] statistics)
+    {
+        var best = statistics[0];
+        var bestBits = Estimate(best);
+        foreach (var candidate in statistics.AsSpan(1))
+        {
+            var bits = Estimate(candidate);
+            if (bits < bestBits)
+            {
+                best = candidate;
+                bestBits = bits;
             }
         }
 
-        if (plan is null)
-        {
-            WriteGroupsAndPixels(pixels, width, tokens[..tokenCount], cacheBits, total, groupCount: 1, entropyImage: default, prefixBits: 0, codeArea);
-        }
-        else
-        {
-            WriteGroupsAndPixels(pixels, width, tokens[..tokenCount], cacheBits, plan.Histograms, plan.GroupCount, plan.Groups, plan.Bits, codeArea: default);
-        }
+        return best;
     }
 
     /// <summary>

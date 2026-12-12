@@ -743,10 +743,10 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
 - **WebP lossless encoder** (`Vp8LEncoder` and its partial files). What each effort does is in `Vp8LEncoderTools`
   (one table for the main image, one for the alpha plane of a lossy frame, which keeps its earlier tools: lossy output
   must not change with a lossless tuning). The transforms of a frame are chosen by measurement (`RankConfigurations`:
-  each candidate is encoded at effort 2 into `LsbBitWriter.CreateCounter`; from effort 8 the two best are encoded
+  each candidate is encoded at effort 3 into `LsbBitWriter.CreateCounter`; from effort 8 the two best are encoded
   fully), the predictor modes and color transform multipliers by the cost of their residuals under the statistics of the
   tiles chosen before (`Vp8LEncoder.TransformSearch.cs`), the backward references of flat images by a cost model from
-  effort 4 and those of other images from effort 6 (`Vp8LEncoder.CostModel.cs`), and an entropy image splits the prefix
+  effort 4 and those of other images from effort 5 (`Vp8LEncoder.CostModel.cs`), and an entropy image splits the prefix
   codes from effort 3 (`Vp8LEncoder.EntropyImage.cs`). `cwebp -lossless -exact -z <effort> -metadata none` (in the
   prebuilt tools, not used by the tests) is the yardstick, and `cwebp -v` prints the transforms it chose. Retuned
   2026-11 on 12 images (three photographs of 0.2 to 3 megapixels, a 1600x1600 text screenshot, UI screenshots, emoji and
@@ -762,19 +762,33 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - Photographs: a greedy hash chain search makes them 4 to 17 % larger (short matches replace cheaper literals), and the
     parse with a cost model does not make them smaller even with its literal prices seeded by an all-literal parse (it
     gains 1 % on a small photograph). Images where fewer than half the pixels repeat a neighbor (`IsFlat`) only try the
-    left and top neighbors below effort 6, without building hash chains. A parse with a cost model is kept by the
+    left and top neighbors below effort 5, without building hash chains. A parse with a cost model is kept by the
     estimated size of its prefix codes, not by the entropy of its symbols, which kept parses that were larger.
   - Screenshots and flat graphics are 30 % smaller without the predictor (subtract green alone): their repetitions are
     exact and backward references find them. Their size comes from the parse with a cost model (text, against effort 3:
     -10 % at effort 4 with 16 chain entries, -20 % at effort 5 with 64, -26 % at effort 8).
   - A color table loses to the predictor (on the colors or on the indexes) on smooth ramps of up to 256 colors, by 2 to
     4 times; with 16 colors or fewer the bundled indexes win below effort 7.
-  - Predictor tiles of 4 pixels win or lose 0.6 % depending on the image: from effort 8 both 4 and 8 are encoded.
+  - Predictor tiles of 4 pixels win or lose 0.6 % against 8 depending on the image, and graphics can want 32: several sizes
+    are ranked.
   - The second parse is most of the CPU time of flat images: committing references of 128 pixels or more (below effort
     9) and not searching the hash chains while a match of 16 pixels is known removed 40 % of it for 0.4 % of size.
   - Ranking without the second parse can misrank text images, where the cost model gains more with a color table: from
     effort 8 the two best candidates are encoded fully. Rank on a sample (bands of 64 rows, a quarter of a large image):
     whole-image ranking gained 0.3 %.
+  Retuned 2026-12 against FFmpeg 9.1 (libwebp, level 6, quality 100) on 6 photographs and graphics, 8 others to check, and
+  11 flat images: effort 9 from +2.1 / +2.6 / +3.4 % to -2.0 / -1.6 / 0 %, effort 5 about 1 % smaller than that setting on
+  photographs. What decided it, the largest first:
+  - Entropy tiles of 8 pixels: -1.4 to -1.8 %. A dense histogram per tile needed so much memory that a budget had forced
+    tiles of 32 on every image; `TileSymbols` only stores the symbols a tile uses.
+  - Subtract green is ranked, with the color transform, instead of decided from the residuals without it
+    (`IsSubtractGreenCheaper`, still used below effort 3): -2 to -5 % on three images.
+  - A smooth photograph repeats its neighbors, so `IsFlat` takes it for a graphic: its parse is compared with the one of
+    the neighbors only (`TryParseNeighbors`): -8 % on two images. The color cache is chosen with the cost of its codes.
+  - Parses with the costs of the group of each tile (`ParseWithGroupCosts`): -0.1 to -0.7 %. A round with the costs of the
+    whole image before them makes photographs larger, unless they repeat themselves (`IsRepetitive`).
+  - Not worth it: references of 2 pixels, a second pass of the predictor search, color transform tiles of 8 pixels, more than
+    125 initial groups, encoding every candidate fully (0.02 %).
   Measure CPU time per thread (`clock_gettime(CLOCK_THREAD_CPUTIME_ID)`), not wall time: other sessions load this
   machine and wall times varied 3x between identical runs.
 - **Progressive reading.** `ImageReader.ReadFrameRefinementInto` is the only way to see a frame before it is complete.

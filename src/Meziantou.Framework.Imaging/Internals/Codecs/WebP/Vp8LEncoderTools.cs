@@ -28,6 +28,9 @@ internal sealed record Vp8LEncoderTools
     /// <summary>Gets the number of parses with a cost model after the first one.</summary>
     public required int CostModelRounds { get; init; }
 
+    /// <summary>Gets the number of parses with the costs of the prefix code group of each tile, after the groups are made.</summary>
+    public int GroupCostRounds { get; init; }
+
     /// <summary>Gets the number of hash chain entries the parses with a cost model search at a pixel.</summary>
     public int CostModelChainDepth { get; init; }
 
@@ -36,6 +39,12 @@ internal sealed record Vp8LEncoderTools
     /// distance prices still come from the first parse).
     /// </summary>
     public bool SeedLiterals { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the first parse is compared with one that only searches the left and top neighbors, and
+    /// the one estimated smaller is kept.
+    /// </summary>
+    public bool TryNeighborParse { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether a parse with a cost model is kept by the estimated size of its prefix codes (at least
@@ -77,13 +86,6 @@ internal sealed record Vp8LEncoderTools
             _ => 2,
         };
 
-        var photoRounds = effort switch
-        {
-            < 6 => 0,
-            < 9 => 1,
-            _ => 2,
-        };
-
         return new Vp8LEncoderTools
         {
             Predictor = effort switch
@@ -106,7 +108,14 @@ internal sealed record Vp8LEncoderTools
                 _ => 512,
             },
             Lazy = effort >= 3,
-            CostModelRounds = flat ? flatRounds : photoRounds,
+            CostModelRounds = flat ? flatRounds : 0,
+            GroupCostRounds = effort switch
+            {
+                < 5 => 0,
+                5 => 1,
+                < 9 => 2,
+                _ => 3,
+            },
             CostModelChainDepth = flat
                 ? effort switch
                 {
@@ -122,6 +131,7 @@ internal sealed record Vp8LEncoderTools
                     _ => 32,
                 },
             SeedLiterals = !flat,
+            TryNeighborParse = flat && effort >= 3,
             PrefixCodeEstimates = true,
             CommitLongMatches = effort < 9,
             CacheBits = effort switch
@@ -134,7 +144,8 @@ internal sealed record Vp8LEncoderTools
             {
                 < 3 => [],
                 < 4 => [5],
-                < 9 => [4, 5],
+                < 5 => [4, 5],
+                < 9 => flat ? [3, 4, 5] : [3, 5],
                 _ => [3, 4, 5, 6],
             },
             MaxInitialGroups = effort switch

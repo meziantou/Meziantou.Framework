@@ -5660,15 +5660,19 @@ least switch to cheaper modes, spread over the whole image. The quantizer stays 
 decreases gradually with the image size instead of dropping at a threshold, and every size up to 16,383 x 16,383 fits.
 
 The managed encoder makes its own prediction and entropy-coding decisions. From effort 3, lossless output compares
-transform choices (color table, prediction of the color indexes, predictor tile sizes, no predictor) by encoding each one
-quickly without storing it, and codes regions with different statistics with their own prefix codes (a spatial entropy
-image); from effort 5 it also chooses its backward references by their estimated cost. Lossy output gives smooth
-macroblocks a finer quantizer than textured ones (from effort 1), tries more prediction modes at efforts 2, 4, 6 and 8, and
-chooses the coefficients by their rate-distortion cost (trellis quantization) from effort 6. It uses one token partition.
-It is not libwebp, and its `Quality` scale is not `cwebp -q`. Measured against FFmpeg 9.1 (libwebp) at its slowest setting
-(`-compression_level 6`) on 14 photographs and graphics, effort 9 takes about the same time, and its files are on average
-4% smaller at equal PSNR, 2% smaller at equal SSIM and 1% smaller at equal SSIMULACRA 2; the default effort takes about
-the time of FFmpeg's default, for files of the same size. The same decoded quality needs a higher `Quality` here:
+transform choices (color table, prediction of the color indexes, predictor tile sizes, subtraction of green, no
+predictor) by encoding each one quickly without storing it, and codes regions with different statistics with their own
+prefix codes (a spatial entropy image); from effort 5 it also chooses its backward references by their estimated cost.
+Measured against FFmpeg 9.1 (libwebp) on the 14 images described below, effort 9 gives files 2% smaller on average than
+its slowest setting (`-compression_level 6 -quality 100`) in about a tenth of the time, and the default effort files 1%
+smaller, in about the time of FFmpeg's default or less. On 11 screenshots, charts and text renderings, effort 9 gives
+the same size on average. Lossy output gives smooth macroblocks a finer quantizer than textured ones (from effort 1),
+tries more prediction modes at efforts 2, 4, 6 and 8, and chooses the coefficients by their rate-distortion cost
+(trellis quantization) from effort 6. It uses one token partition. It is not libwebp, and its `Quality` scale is not
+`cwebp -q`. Measured against FFmpeg 9.1 (libwebp) at its slowest setting (`-compression_level 6`) on 14 photographs and
+graphics, effort 9 takes about the same time, and its files are on average 4% smaller at equal PSNR, 2% smaller at equal
+SSIM and 1% smaller at equal SSIMULACRA 2; the default effort takes about the time of FFmpeg's default, for files of the
+same size. The same decoded quality needs a higher `Quality` here:
 
 | `cwebp -q` | 10 | 25 | 50 | 75 | 90 | 95 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -5683,10 +5687,11 @@ smallest.
 
 Lossless encoding works on one frame at a time. Its working memory counts against `MaxLiveAllocationBytes`: a copy of
 the frame (4 bytes per pixel), the hash chains of the LZ77 parse (4 bytes per pixel, released before the output is
-written), the recorded parse (at most 2 bytes per pixel), from effort 5 a second parse (4 bytes per pixel, released with
-the hash chains), and the compressed stream, whose buffer doubles as it grows. Comparing the transform choices (effort 3
-and above) works on a copy of the frame, or of a sample of about a quarter of it for frames larger than 262,144 pixels.
-That is about 14 bytes per pixel, more for images that hardly compress. Effort 9 adds a second copy of the frame and
+written), the recorded parse (at most 2 bytes per pixel), from effort 5 another parse (4 bytes per pixel), the symbols
+of the tiles of the entropy image (about 6 bytes per pixel for a photograph, not held with the second parse), and the
+compressed stream, whose buffer doubles as it grows. Comparing the transform choices (effort 3 and above) works on a
+copy of the frame, or of a sample of about a quarter of it for frames larger than 65,536 pixels (262,144 from effort 8).
+That is about 16 bytes per pixel, more for images that hardly compress. Effort 9 adds a second copy of the frame and
 keeps two streams to pick the smaller one. A 16,384 x 16,384 image needs more than the default 512 MiB: raise the limit
 to encode images of that size.
 

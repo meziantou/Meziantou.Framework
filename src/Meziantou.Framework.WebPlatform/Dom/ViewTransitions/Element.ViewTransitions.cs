@@ -22,7 +22,7 @@ public partial class Element
     /// <param name="callback">The callback that updates the document. It is always called, even when the transition cannot happen.</param>
     /// <seealso href="https://drafts.csswg.org/css-view-transitions-2/#dom-element-startviewtransition"/>
     [IdlMember("startViewTransition", "https://drafts.csswg.org/css-view-transitions-2/#dom-element-startviewtransition")]
-    public ViewTransition StartViewTransition(ViewTransitionUpdateCallback callback) => NodeDocument.StartViewTransitionCore(this, callback, types: null);
+    public ViewTransition StartViewTransition(ViewTransitionUpdateCallback callback) => NodeDocument.StartViewTransitionCore(this, new StartViewTransitionOptions { Update = callback });
 
     /// <summary>
     /// Starts a view transition whose root element is the element, with options (https://drafts.csswg.org/css-view-transitions-2/#dom-element-startviewtransition):
@@ -30,5 +30,5 @@ public partial class Element
     /// </summary>
     /// <seealso href="https://drafts.csswg.org/css-view-transitions-2/#dom-element-startviewtransition"/>
     [IdlMember("startViewTransition", "https://drafts.csswg.org/css-view-transitions-2/#dom-element-startviewtransition")]
-    public ViewTransition StartViewTransition(StartViewTransitionOptions? options = null) => NodeDocument.StartViewTransitionCore(this, options?.Update, options?.Types);
+    public ViewTransition StartViewTransition(StartViewTransitionOptions? options = null) => NodeDocument.StartViewTransitionCore(this, options);
 }

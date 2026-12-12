@@ -51,18 +51,18 @@ The features of `REQUIRES`:
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,534 | 2,295,595 | 78 | 99% |
-| [Tentative](#tentative-tests) | 33,524 | 40,252 | 173 | 83% |
-| [Reftests](#reftests) | 29,578 | 30,291 | 70 | 98% |
+| [Tentative](#tentative-tests) | 33,535 | 40,252 | 173 | 83% |
+| [Reftests](#reftests) | 29,580 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,345,826** | **2,368,337** | **323** | **99%** |
+| **All** | **2,345,839** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 36 (16 passed by two browsers or more)
-- **TEST BUG**: 1,170 (238 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,471 (291 passed by two browsers or more)
+- **TEST BUG**: 1,171 (238 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,463 (289 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -339,7 +339,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`cookies`](cookies.md#tentative-tests) | 37 | 39 | 0 | 95% |
 | [`cookiestore`](cookiestore.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`cors`](cors.md#tentative-tests) | 0 | 4 | 0 | 0% |
-| [`css`](css/01-Overview.md#tentative-tests) | 5,119 | 5,564 | 0 | 92% |
+| [`css`](css/01-Overview.md#tentative-tests) | 5,130 | 5,564 | 0 | 92% |
 | [`custom-elements`](custom-elements.md#tentative-tests) | 19 | 36 | 0 | 53% |
 | [`delegated-ink`](delegated-ink.md#tentative-tests) | 13 | 13 | 0 | 100% |
 | [`device-bound-session-credentials`](device-bound-session-credentials.md#tentative-tests) | 1 | 17 | 0 | 6% |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (109 directories)** | **33,524** | **40,252** | **173** | **83%** |
+| **Total (109 directories)** | **33,535** | **40,252** | **173** | **83%** |
 
 ## Reftests
 
@@ -449,7 +449,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-dpr`](content-dpr.md#reftests) | 5 | 5 | 0 | 100% |
 | [`content-security-policy`](content-security-policy.md#reftests) | 8 | 8 | 0 | 100% |
 | [`contenteditable`](contenteditable.md#reftests) | 1 | 1 | 0 | 100% |
-| [`css`](css/01-Overview.md#reftests) | 26,435 | 26,932 | 1 | 98% |
+| [`css`](css/01-Overview.md#reftests) | 26,437 | 26,932 | 1 | 98% |
 | [`custom-elements`](custom-elements.md#reftests) | 2 | 4 | 0 | 50% |
 | [`density-size-correction`](density-size-correction.md#reftests) | 18 | 20 | 0 | 90% |
 | [`dom`](dom.md#reftests) | 5 | 5 | 0 | 100% |
@@ -486,7 +486,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 194 | 254 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (45 directories)** | **29,578** | **30,291** | **70** | **98%** |
+| **Total (45 directories)** | **29,580** | **30,291** | **70** | **98%** |
 
 ## Crash tests
 

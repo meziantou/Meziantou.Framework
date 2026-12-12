@@ -15817,6 +15817,8 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class StartViewTransitionOptions
     {
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0035", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.ShadowRoot> ShadowRoots { get => throw null; init { } }
         public System.Collections.Generic.IReadOnlyList<string>? Types { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.ViewTransitionUpdateCallback? Update { get => throw null; init { } }
     }

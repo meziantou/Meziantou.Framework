@@ -84,6 +84,10 @@ The script API is the same: `document.startViewTransition(callback | { update, t
   `::backdrop`) can be named too. A named element is a stacking context, and its used `transform-style` is `flat`.
   It is also a [backdrop root](https://drafts.fxtf.org/filter-effects-2/#BackdropRoot): the `backdrop-filter` of its
   descendants does not filter what is painted behind it.
+- **Shadow trees**: the names, the classes and the groups are tree-scoped. Only the ones declared in the tree of the root
+  element of the transition are used (a style sheet of the document can name an element of a shadow tree with `::part()`),
+  and the ones of the shadow roots of the `shadowRoots` option (`StartViewTransitionOptions.ShadowRoots`,
+  [WEBPLATEXP0035](experimental-apis.md#WEBPLATEXP0035)).
 - `view-transition-class`: the classes matched by the pseudo-element selectors (the ones of the new element when there is
   one).
 - `view-transition-group` (`normal`, `contain`, `nearest`, a name): the group of the element is nested in the
@@ -95,14 +99,14 @@ The script API is the same: `document.startViewTransition(callback | { update, t
   matrix that maps it from the origin of the snapshot containing block to its position, with the transforms and the
   scroll positions of its ancestors. The `transform` of a group is this matrix relative to the center of the group (its
   default `transform-origin`).
+- **Inline boxes**: the image of an inline box on several lines, or split around blocks, has all its fragments and these
+  blocks. Its size is the one of their bounding box.
 - **Image of the old state**: the stacking context of the element is painted into a display list without its transform and
   without the clips and the effects of its ancestors, with its own effects (opacity, filters, clips) and without its
   descendants that are captured too, then rasterized by the [rendering backend](rendering.md#rendering-backends) at the
   device pixel ratio (multiplied by the scale of the transform of the element, up to 8). The bitmap covers the ink overflow
   (the bounds of the display list), limited to 4096 device pixels per side around the part of the element that is in the
   viewport; its natural size is the size of the border box. The image of the root element is the whole document (the
-- **Inline boxes**: the image of an inline box on several lines, or split around blocks, has all its fragments and these
-  blocks. Its size is the one of their bounding box.
   canvas background and the top layer) in the snapshot containing block, over the canvas color of a top-level document (as
   in the browsers, so it is opaque). Without rendering backend, the image is the display list itself.
 - **Image of the new state**: live. The element is painted in place of the content of its `::view-transition-new()`
@@ -237,9 +241,6 @@ null `viewTransition`). The properties and the selectors are still parsed.
   that is hidden before it is revealed has no inbound view transition, and a document that is still render-blocked has
   no outbound view transition (it was never revealed). The documents are otherwise revealed lazily, so a document that
   navigates before its first rendering update still has an outbound view transition.
-- The cross-origin redirects of a navigation are not tracked: a same-origin navigation through a cross-origin redirect
-  has a transition and an activation.
-- The view transition names are not tree-scoped: a name declared in a shadow tree is a name of the document, and the
-  `::part()` rules do not style the pseudo-elements.
+- A same-origin navigation through a cross-origin redirect has an activation, but no view transition.
+- The `::part()` rules do not style the pseudo-elements.
 - The images are 8-bit premultiplied bitmaps: a translucent snapshot can differ by 2 levels from the element.
-- An inline box fragmented on several lines is captured as its first fragment.

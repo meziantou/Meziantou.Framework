@@ -366,3 +366,12 @@ point of a replaced element or of a text control is the start of the element. Us
 [`scrollIntoViewIfNeeded()`](https://developer.mozilla.org/docs/Web/API/Element/scrollIntoViewIfNeeded), which Blink and WebKit
 implement but no specification defines: it scrolls the element to the center of its scrolling boxes (to their nearest edge when
 `centerIfNeeded` is false), unless it is already visible. Use the standard `Element.ScrollIntoView()`.
+
+<a id="WEBPLATEXP0035"></a>
+
+## WEBPLATEXP0035: the shadowRoots option of startViewTransition()
+
+`StartViewTransitionOptions.ShadowRoots` lists the shadow roots whose `view-transition-name`, `view-transition-class` and
+`view-transition-group` declarations participate in a [view transition](view-transitions.md#names-and-captures). Without it, only
+the declarations of the tree of the root element of the transition do. It is a resolution of the CSS Working Group
+([w3c/csswg-drafts#12953](https://github.com/w3c/csswg-drafts/issues/12953)) that the specification does not define yet.

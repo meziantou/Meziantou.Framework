@@ -110,4 +110,7 @@ internal static class ExperimentalApis
 
     /// <summary><c>Element.scrollIntoViewIfNeeded()</c>, which Blink and WebKit implement but no specification defines.</summary>
     public const string ScrollIntoViewIfNeeded = "WEBPLATEXP0034";
+
+    /// <summary>The <c>shadowRoots</c> option of <c>startViewTransition()</c> (https://github.com/w3c/csswg-drafts/issues/12953).</summary>
+    public const string ViewTransitionShadowRoots = "WEBPLATEXP0035";
 }

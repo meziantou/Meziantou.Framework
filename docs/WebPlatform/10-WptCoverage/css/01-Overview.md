@@ -12,18 +12,18 @@ description: "The pass rate of the web-platform-tests of css, per section."
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 192,860 | 193,832 | 0 | 99% |
-| [Tentative](#tentative-tests) | 5,119 | 5,564 | 0 | 92% |
-| [Reftests](#reftests) | 26,435 | 26,932 | 1 | 98% |
+| [Tentative](#tentative-tests) | 5,130 | 5,564 | 0 | 92% |
+| [Reftests](#reftests) | 26,437 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,676** | **227,591** | **1** | **99%** |
+| **All** | **225,689** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 28 (14 passed by two browsers or more)
-- **TEST BUG**: 503 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 217 (31 passed by two browsers or more)
+- **TEST BUG**: 504 (126 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 209 (29 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -158,7 +158,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-typed-om`](css-typed-om.md#tentative-tests) | 937 | 944 | 0 | 99% |
 | [`css-ui`](css-ui.md#tentative-tests) | 34 | 39 | 0 | 87% |
 | [`css-values`](css-values.md#tentative-tests) | 782 | 783 | 0 | 99.8% |
-| [`css-view-transitions`](css-view-transitions.md#tentative-tests) | 27 | 43 | 0 | 63% |
+| [`css-view-transitions`](css-view-transitions.md#tentative-tests) | 38 | 43 | 0 | 88% |
 | [`css-writing-modes`](css-writing-modes.md#tentative-tests) | 3 | 3 | 0 | 100% |
 | [`CSS2`](CSS2.md#tentative-tests) | 78 | 78 | 0 | 100% |
 | [`cssom`](cssom.md#tentative-tests) | 45 | 45 | 0 | 100% |
@@ -166,7 +166,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fill-stroke`](fill-stroke.md#tentative-tests) | 0 | 14 | 0 | 0% |
 | [`mediaqueries`](mediaqueries.md#tentative-tests) | 37 | 109 | 0 | 34% |
 | [`selectors`](selectors.md#tentative-tests) | 100 | 118 | 0 | 85% |
-| **Total (45 directories)** | **5,119** | **5,564** | **0** | **92%** |
+| **Total (45 directories)** | **5,130** | **5,564** | **0** | **92%** |
 
 ## Reftests
 
@@ -233,7 +233,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-ui`](css-ui.md#reftests) | 962 | 965 | 0 | 99.6% |
 | [`css-values`](css-values.md#reftests) | 228 | 231 | 0 | 99% |
 | [`css-variables`](css-variables.md#reftests) | 183 | 183 | 0 | 100% |
-| [`css-view-transitions`](css-view-transitions.md#reftests) | 330 | 341 | 0 | 97% |
+| [`css-view-transitions`](css-view-transitions.md#reftests) | 332 | 341 | 0 | 97% |
 | [`css-viewport`](css-viewport.md#reftests) | 112 | 113 | 0 | 99% |
 | [`css-will-change`](css-will-change.md#reftests) | 47 | 47 | 0 | 100% |
 | [`css-writing-modes`](css-writing-modes.md#reftests) | 1,165 | 1,174 | 0 | 99% |
@@ -248,7 +248,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`reference`](reference.md#reftests) | 3 | 3 | 0 | 100% |
 | [`selectors`](selectors.md#reftests) | 343 | 344 | 0 | 99.7% |
 | [`WOFF2`](WOFF2.md#reftests) | 293 | 298 | 0 | 98% |
-| **Total (76 directories)** | **26,435** | **26,932** | **1** | **98%** |
+| **Total (76 directories)** | **26,437** | **26,932** | **1** | **98%** |
 
 ## Crash tests
 

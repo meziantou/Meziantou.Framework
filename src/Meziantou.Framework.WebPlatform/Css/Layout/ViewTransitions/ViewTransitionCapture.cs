@@ -110,7 +110,7 @@ internal static class ViewTransitionCapture
                 continue;
 
             var style = box.Style;
-            if (GetViewTransitionName(element, style) is not { } name)
+            if (GetViewTransitionName(transition, element, style) is not { } name)
                 continue;
 
             if (IsOutOfScope(transition, styleEngine, element))
@@ -135,27 +135,43 @@ internal static class ViewTransitionCapture
     /// <summary>
     /// Returns the view transition name of an element (https://drafts.csswg.org/css-view-transitions-2/#document-scoped-view-transition-name),
     /// as the argument of the pseudo-elements names it (the serialization of the identifier), or null for <c>none</c>. The
-    /// names of <c>auto</c> and <c>match-element</c> are generated: they cannot be selected by name.
+    /// names of <c>auto</c> and <c>match-element</c> are generated: they cannot be selected by name. A name is tree-scoped
+    /// (https://drafts.csswg.org/css-view-transitions-1/#view-transition-name-prop): the one that a style sheet or a style
+    /// attribute declares in a tree that does not participate in the transition is ignored (see <see cref="IsInScope"/>).
     /// </summary>
-    internal static string? GetViewTransitionName(Element element, ComputedStyle style)
+    private static string? GetViewTransitionName(ViewTransition transition, Element element, ComputedStyle style)
     {
         var value = style.GetComputedValue("view-transition-name");
+        if (value is "none" or "" || !IsInScope(transition, style, "view-transition-name", out var treeScope))
+            return null;
+
         switch (value)
         {
-            case "none" or "":
-                return null;
-
             case "match-element":
                 return ViewTransitionGeneratedNames.Get(element);
 
             case "auto":
                 // "If computed is auto, element has an associated id [...] return a unique string starting with -ua-. Two elements
-                // with the same id must return the same string"
-                return element.GetAttributeValue("id") is { Length: > 0 } id ? "-ua-id-" + CssSerializer.SerializeIdentifier(id) : ViewTransitionGeneratedNames.Get(element);
+                // with the same id must return the same string" (the id is the one of an element of the tree of the declaration: a
+                // ::part() rule does not read the ids of the shadow tree)
+                return element.GetAttributeValue("id") is { Length: > 0 } id && (treeScope is null || ReferenceEquals(treeScope, element.GetRoot())) ? "-ua-id-" + CssSerializer.SerializeIdentifier(id) : ViewTransitionGeneratedNames.Get(element);
 
             default:
                 return value;
         }
+    }
+
+    /// <summary>
+    /// Whether the cascaded value of a property is declared in a tree that participates in a transition: the tree of its root element
+    /// and the shadow trees of <see cref="StartViewTransitionOptions.ShadowRoots"/> (or by no author style sheet).
+    /// </summary>
+    private static bool IsInScope(ViewTransition transition, ComputedStyle style, string property, out Node? treeScope)
+    {
+        treeScope = style.TryGetCascadedValue(property, out var cascaded) ? cascaded.TreeScope : null;
+        if (treeScope is null || ReferenceEquals(treeScope, transition.RootElement?.GetRoot()))
+            return true;
+
+        return treeScope is ShadowRoot shadowRoot && transition.ShadowRoots.Contains(shadowRoot);
     }
 
     /// <summary>https://drafts.csswg.org/css-view-transitions-1/#capture-the-old-state. Returns false on failure.</summary>
@@ -212,7 +228,7 @@ internal static class ViewTransitionCapture
                     OldMixBlendMode = style.GetComputedValue("mix-blend-mode"),
                     OldBackdropFilter = style.GetComputedValue("backdrop-filter"),
                     OldColorScheme = style.GetComputedValue("color-scheme"),
-                    ClassList = GetClassList(style),
+                    ClassList = GetClassList(transition, style),
                     ContainingGroupName = ResolveUsedGroupName(transition, named.Element, named.PseudoElement, style),
                 };
                 transition.NamedElements.Add(captured);
@@ -258,7 +274,7 @@ internal static class ViewTransitionCapture
                 captured.NewPseudoElement = named.PseudoElement;
 
                 // https://drafts.csswg.org/css-view-transitions-2/#vt-class-algorithms: the classes of the new element
-                captured.ClassList = GetClassList(named.Style);
+                captured.ClassList = GetClassList(transition, named.Style);
                 captured.ContainingGroupName = ResolveUsedGroupName(transition, named.Element, named.PseudoElement, named.Style);
             }
         }
@@ -324,11 +340,11 @@ internal static class ViewTransitionCapture
         return new ViewTransitionFrozenFrame(content, origin, fragment.ContentBoxRect.Size);
     }
 
-    /// <summary>The computed <c>view-transition-class</c> of an element, as a list of identifiers.</summary>
-    private static string[] GetClassList(ComputedStyle style)
+    /// <summary>The computed <c>view-transition-class</c> of an element, as a list of identifiers (tree-scoped, as the names: see <see cref="GetViewTransitionName"/>).</summary>
+    private static string[] GetClassList(ViewTransition transition, ComputedStyle style)
     {
         var value = style.GetComputedValue("view-transition-class");
-        return value is "none" or "" ? [] : value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return value is "none" or "" || !IsInScope(transition, style, "view-transition-class", out _) ? [] : value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
     }
 
     /// <summary>
@@ -343,7 +359,7 @@ internal static class ViewTransitionCapture
         var document = transition.Document;
         var styleEngine = document.GetStyleEngine();
         var scope = transition.IsScoped ? transition.RootElement : null;
-        var group = style.GetComputedValue("view-transition-group");
+        var group = GetGroup(transition, style);
         string? nearest = null;
         string? containing = null;
         var hasNamedAncestor = false;
@@ -353,9 +369,9 @@ internal static class ViewTransitionCapture
                 continue;
 
             var ancestorStyle = styleEngine.GetStyle(ancestor);
-            var name = GetViewTransitionName(ancestor, ancestorStyle);
+            var name = GetViewTransitionName(transition, ancestor, ancestorStyle);
             nearest ??= name;
-            if (containing is null && ancestorStyle.GetComputedValue("view-transition-group") is not ("normal" or ""))
+            if (containing is null && GetGroup(transition, ancestorStyle) is not ("normal" or ""))
             {
                 containing = name;
             }
@@ -373,6 +389,10 @@ internal static class ViewTransitionCapture
             "nearest" => nearest,
             _ => hasNamedAncestor ? group : containing,
         };
+
+        // The value of a tree that does not participate in the transition is ignored
+        static string GetGroup(ViewTransition transition, ComputedStyle style)
+            => IsInScope(transition, style, "view-transition-group", out _) ? style.GetComputedValue("view-transition-group") : "normal";
     }
 
     private static double GetDevicePixelRatio(Document document)

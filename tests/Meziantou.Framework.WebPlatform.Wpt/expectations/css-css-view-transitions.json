@@ -429,7 +429,7 @@
     "reftest": "PASS"
   },
   "css/css-view-transitions/names-are-tree-scoped.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-view-transitions/navigation/aborted-navigation-no-stale-state-cross-origin.html": {
     "total": 1
@@ -1446,52 +1446,30 @@
   "css/css-view-transitions/scoped/shadow-roots-auto-and-match-element.tentative.html": {
     "total": 4,
     "failures": {
-      "::part() rule with view-transition-name: auto does not use shadow element id even when ShadowRoot is in shadowRoots": "FAIL",
       "Cross-tree auto pairs by id across participating trees and collides when active simultaneously": "FAIL",
-      "view-transition-name: auto inside opted-in ShadowRoot pairs replaced elements by id": "FAIL",
       "view-transition-name: match-element in ShadowRoot works via <style>, inline style, and CSS Typed OM": "FAIL"
     }
   },
   "css/css-view-transitions/scoped/shadow-roots-classes-groups-scopes.tentative.html": {
-    "total": 3,
-    "failures": {
-      "view-transition-class from ShadowRoot applies if and only if ShadowRoot is in shadowRoots": "FAIL",
-      "view-transition-group (contain, nearest, custom-ident) resolves across participating trees and <slot> boundaries": "FAIL"
-    }
+    "total": 3
   },
   "css/css-view-transitions/scoped/shadow-roots-cross-tree-morph.tentative.html": {
     "reftest": "PASS"
   },
   "css/css-view-transitions/scoped/shadow-roots-discovery.tentative.html": {
-    "total": 3,
-    "failures": {
-      "Element inside ShadowRoot sr1 includes sr1 by default and opts into nested sr2 via shadowRoots": "FAIL"
-    }
+    "total": 3
   },
   "css/css-view-transitions/scoped/shadow-roots-flat-tree-descendants.tentative.html": {
-    "total": 4,
-    "failures": {
-      "Nested ShadowRoots participate independently based on explicit membership in shadowRoots": "FAIL",
-      "Sibling, disconnected, and cross-document ShadowRoots do not throw and their non-descendant elements are ignored": "FAIL"
-    }
+    "total": 4
   },
   "css/css-view-transitions/scoped/shadow-roots-nested-groups.tentative.html": {
     "reftest": "PASS"
   },
   "css/css-view-transitions/scoped/shadow-roots-options.tentative.html": {
-    "harness": "ERROR",
-    "total": 5,
-    "failures": {
-      "Default empty shadowRoots does not expose shadow tree view-transition-names": "FAIL",
-      "Invalid shadowRoots values throw TypeError on both Document and Element": "FAIL",
-      "Mutating the passed shadowRoots array after startViewTransition() has no effect": "FAIL"
-    }
+    "total": 5
   },
   "css/css-view-transitions/scoped/shadow-roots-pairing-and-collisions.tentative.html": {
-    "total": 5,
-    "failures": {
-      "Same view-transition-name in an unopted-in ShadowRoot does not collide with participating trees": "FAIL"
-    }
+    "total": 5
   },
   "css/css-view-transitions/scoped/start-view-transition-on-disconnected-element.html": {
     "total": 4
@@ -1539,7 +1517,7 @@
     "reftest": "PASS"
   },
   "css/css-view-transitions/shadow-part-with-class-inside-shadow.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-view-transitions/shadow-part-with-class.html": {
     "reftest": "PASS"

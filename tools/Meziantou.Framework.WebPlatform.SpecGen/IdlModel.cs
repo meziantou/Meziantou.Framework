@@ -424,6 +424,7 @@ internal sealed partial class IdlModel
         AddWebSocketStream(model);
         AddActiveTemplates(model);
         AddWorkerAllow(model);
+        AddViewTransitionShadowRoots(model);
         return model;
     }
 
@@ -2790,6 +2791,32 @@ internal sealed partial class IdlModel
                 Href = Href,
             });
         }
+    }
+
+    /// <summary>
+    /// The shadow roots that participate in a view transition (the CSSWG resolution of https://github.com/w3c/csswg-drafts/issues/12953),
+    /// as tested by the tentative web-platform-tests of css-view-transitions:
+    /// <code>
+    /// partial dictionary StartViewTransitionOptions { sequence&lt;ShadowRoot&gt; shadowRoots = []; };
+    /// </code>
+    /// </summary>
+    private static void AddViewTransitionShadowRoots(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("StartViewTransitionOptions", out var options) || options.Members.Exists(m => m.Name == "shadowRoots"))
+            return;
+
+        using var emptySequence = JsonDocument.Parse("""{ "type": "sequence", "value": [] }""");
+        options.Members.Add(new IdlMember
+        {
+            Kind = IdlMemberKind.Field,
+            Name = "shadowRoots",
+            Type = SequenceOf("ShadowRoot"),
+            Default = emptySequence.RootElement.Clone(),
+            Source = options.Source,
+            DeclaringDefinition = options.Name,
+            ExperimentalApi = "ViewTransitionShadowRoots",
+            Href = "https://github.com/w3c/csswg-drafts/issues/12953#shadowroots",
+        });
     }
 
     /// <summary>

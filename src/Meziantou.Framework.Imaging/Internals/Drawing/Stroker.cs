@@ -75,6 +75,10 @@ internal sealed class Stroker : PathSink
     /// <summary>The number of edges before a piece that its edges can cancel: those of the few pieces around a vertex.</summary>
     private const int CancelWindow = 16;
 
+    // The sine of the largest angle between the directions that the chords of two curves give at the vertex where they
+    // meet, for the curves to be considered as having the same direction there
+    private const double MaxCurveJoinSine = 1d / 256;
+
     private readonly EdgeBuilder? _edges;
     private readonly VectorPathBuilder? _outline;
     private readonly PathSink? _pieces;
@@ -413,6 +417,7 @@ internal sealed class Stroker : PathSink
             {
                 // The join needs the direction the stroke starts this chord with, known at its end
                 chord.HasJoin = true;
+                chord.JoinsCurve = _sweepsCurves && _last.StartSmooth;
                 chord.JoinX = endX;
                 chord.JoinY = endY;
             }
@@ -464,6 +469,7 @@ internal sealed class Stroker : PathSink
                 else
                 {
                     _first.HasJoin = true;
+                    _first.JoinsCurve = _sweepsCurves && _last.StartSmooth;
                     _first.JoinX = endX;
                     _first.JoinY = endY;
                 }
@@ -573,6 +579,10 @@ internal sealed class Stroker : PathSink
         if (chord.HasJoin)
         {
             AddJoin(chord.StartX, chord.StartY, chord.JoinX, chord.JoinY, startX, startY, smooth: false);
+            if (chord.JoinsCurve && startCorrected)
+            {
+                AddCurveJoin(chord.StartX, chord.StartY, chord.JoinX, chord.JoinY, startX, startY);
+            }
         }
 
         // The sides of the body across the ends of the chord are cut at those ends, so that the halves that the pieces
@@ -936,6 +946,31 @@ internal sealed class Stroker : PathSink
                 break;
         }
 
+        ClosePiece();
+    }
+
+    /// <summary>
+    /// Adds the piece that fills the inner side of the turn between two curves that have the same direction at the vertex
+    /// where they meet (the curves of an arc): their directions are the ones their chords give, which differ a little, and
+    /// a pen wider than the curves shows what is between the two normals beyond the center of the curves. The inner side of
+    /// a corner is not filled.
+    /// </summary>
+    private void AddCurveJoin(double x, double y, double d0x, double d0y, double d1x, double d1y)
+    {
+        var cross = Cross(d0x, d0y, d1x, d1y);
+        if (cross == 0 || Math.Abs(cross) > MaxCurveJoinSine || (d0x * d1x) + (d0y * d1y) < 0)
+            return;
+
+        // The normals on the inner side of the turn, ordered so that the turn from the first one to the second one is positive
+        var h = cross > 0 ? _halfWidth : -_halfWidth;
+        if (cross < 0)
+        {
+            (d0x, d0y, d1x, d1y) = (d1x, d1y, d0x, d0y);
+        }
+
+        BeginPiece(x, y);
+        PieceLineTo(x - (h * d0y), y + (h * d0x));
+        PieceLineTo(x - (h * d1y), y + (h * d1x));
         ClosePiece();
     }
 
@@ -1342,6 +1377,9 @@ internal sealed class Stroker : PathSink
         // A join at its start, a corner, waits for the direction the stroke starts the chord with; it comes from the
         // direction the stroke ends the chord before it with
         public bool HasJoin;
+
+        // Whether the chord before that corner ends a curve
+        public bool JoinsCurve;
         public double JoinX;
         public double JoinY;
     }

@@ -431,12 +431,33 @@ public sealed class DrawingStrokeTests
         AssertStroke(new Pen(White, 200), path => path.AddArc(new PointD(100, 50), 25, 25, 0, -90).AddArc(new PointD(0, 0), 25, 25, 0, -90), painted: [], unpainted: [(1, 1), (50, 25)]);
         AssertStroke(new Pen(White, 180), path => path.AddArc(new PointD(-50, 50), 25, 25, 0, -90).AddArc(new PointD(100, 0), 25, 25, 0, -90), painted: [(50, 25), (90, 10), (97, 1), (97, 2), (97, 3), (2, 48)], unpainted: []);
 
+        // The same quarters as two curves each: nothing is left unpainted between the normals of the curves where they meet
+        AssertStroke(new Pen(White, 180), path => AddTwoCurves(AddTwoCurves(path, -50, 50), 100, 0), painted: [(50, 25), (90, 10), (97, 1), (97, 2), (97, 3), (2, 48)], unpainted: []);
+
         // 2d.path.arc.scale.2: scaled by 100, a pen of 1.2 on a quarter of radius 0.6 around the origin covers the canvas
         using var image = NewBlack(100, 50);
         image.Frames[0].Draw(canvas => canvas.Transform(AffineTransform.CreateScale(100, 100), scaled => scaled.StrokeArc(new Pen(White, 1.2), default, 0.6, 0, 90)), Ct);
         foreach (var (x, y) in new[] { (1, 1), (50, 1), (98, 1), (1, 25), (50, 25), (98, 25), (1, 48), (50, 48), (98, 48) })
         {
             Assert.Equal((x, y, 255), (x, y, (int)image.Frames[0][x, y].Value));
+        }
+
+        static VectorPathBuilder AddTwoCurves(VectorPathBuilder path, double x, double y)
+        {
+            const double Radius = 25;
+            var handle = 4d / 3 * Math.Tan(Math.PI / 16);
+            path.MoveTo(new PointD(x + Radius, y));
+            for (var i = 0; i < 2; i++)
+            {
+                var (sin1, cos1) = Math.SinCos(-Math.PI / 4 * i);
+                var (sin2, cos2) = Math.SinCos(-Math.PI / 4 * (i + 1));
+                path.CubicBezierTo(
+                    new PointD(x + (Radius * (cos1 + (handle * sin1))), y + (Radius * (sin1 - (handle * cos1)))),
+                    new PointD(x + (Radius * (cos2 - (handle * sin2))), y + (Radius * (sin2 + (handle * cos2)))),
+                    new PointD(x + (Radius * cos2), y + (Radius * sin2)));
+            }
+
+            return path;
         }
 
         static void AssertStroke(Pen pen, Func<VectorPathBuilder, VectorPathBuilder> build, (int X, int Y)[] painted, (int X, int Y)[] unpainted)

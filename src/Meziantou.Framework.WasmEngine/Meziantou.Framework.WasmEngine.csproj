@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <RootNamespace>Meziantou.Framework.WasmEngine</RootNamespace>
-    <Version>1.0.3</Version>
+    <Version>1.0.4</Version>
     <IsAotCompatible>true</IsAotCompatible>
     <!-- The memories are accessed with pointers: the bytes of a memory are a pinned array, or a block that never moves -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

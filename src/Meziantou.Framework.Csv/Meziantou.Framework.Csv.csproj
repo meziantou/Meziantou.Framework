@@ -4,7 +4,7 @@
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <Description>High-performance SIMD CSV reader and writer for UTF-16 and UTF-8 data, with a System.Text.Json-style serializer and a source generator for Native AOT</Description>
     <PackageTags>csv, tsv, parser, reader, writer, serializer, simd, nativeaot</PackageTags>
-    <Version>6.0.3</Version>
+    <Version>6.0.4</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 

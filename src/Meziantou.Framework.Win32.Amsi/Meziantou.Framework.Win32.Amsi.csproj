@@ -6,7 +6,7 @@
     <IsTrimmable>false</IsTrimmable>
     <Description>.NET wrapper for the Antimalware Scan Interface (AMSI)</Description>
     <PackageTags>windows, win32, amsi, antimalware, security</PackageTags>
-    <Version>3.0.13</Version>
+    <Version>3.0.14</Version>
     <RootNamespace>Meziantou.Framework.Win32</RootNamespace>
   </PropertyGroup>
 

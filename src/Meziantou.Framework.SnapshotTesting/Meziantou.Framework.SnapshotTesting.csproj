@@ -5,7 +5,7 @@
     <IsTrimmable>false</IsTrimmable>
     <Description>Enables verification of objects using file-based snapshots</Description>
     <PackageTags>snapshot-testing, approval-tests, testing, assertions</PackageTags>
-    <Version>3.1.26</Version>
+    <Version>3.1.27</Version>
   </PropertyGroup>
 
   <ItemGroup>

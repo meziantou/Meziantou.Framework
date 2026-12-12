@@ -10,10 +10,10 @@ description: "The results of the web-platform-tests of html/semantics, and why t
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 20,554 | 20,721 | 33 | 99% |
-| [Tentative](#tentative-tests) | 863 | 1,746 | 34 | 49% |
+| [Tentative](#tentative-tests) | 883 | 1,746 | 34 | 51% |
 | [Reftests](#reftests) | 336 | 372 | 69 | 90% |
 | [Crash tests](#crash-tests) | 145 | 145 | 2 | 100% |
-| **All** | **21,898** | **22,984** | **138** | **95%** |
+| **All** | **21,918** | **22,984** | **138** | **95%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 60 (15 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 309 (50 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 306 (47 passed by two browsers or more)
 - **REQUIRES**: 2 (1 passed by two browsers or more)
   - `media`: 2
 - **TEST RUNNER**: 3 (0 passed by two browsers or more)
@@ -2348,9 +2348,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`embedded-content/the-iframe-element/sandbox-top-navigation-grandchild-sandboxed.tentative.sub.window.js`](https://wpt.fyi/results/html/semantics/embedded-content/the-iframe-element/sandbox-top-navigation-grandchild-sandboxed.tentative.sub.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`embedded-content/the-iframe-element/sandbox-top-navigation-grandchild-unsandboxed-cross-origin-parent.tentative.sub.window.js`](https://wpt.fyi/results/html/semantics/embedded-content/the-iframe-element/sandbox-top-navigation-grandchild-unsandboxed-cross-origin-parent.tentative.sub.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`embedded-content/the-iframe-element/sandbox-top-navigation-grandchild-unsandboxed-inherit.tentative.sub.window.js`](https://wpt.fyi/results/html/semantics/embedded-content/the-iframe-element/sandbox-top-navigation-grandchild-unsandboxed-inherit.tentative.sub.window.js) | Pass | 1 / 1 | CF |  |  |
-| [`embedded-content/the-img-element/decode/image-decode-path-changes-svg.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/decode/image-decode-path-changes-svg.tentative.html) | Fail | 0 / 6 | CFS | NOT IMPLEMENTED | `SVGImageElement.decode()`: a Chromium extension, which is not in the SVGImageElement interface of SVG 2 nor in the HTML Standard |
-| [`embedded-content/the-img-element/decode/image-decode-svg.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/decode/image-decode-svg.tentative.html) | Fail | 0 / 13 | CFS | NOT IMPLEMENTED | `SVGImageElement.decode()`: a Chromium extension, which is not in the SVGImageElement interface of SVG 2 nor in the HTML Standard |
-| [`embedded-content/the-img-element/decode/image-decode-with-quick-attach-svg.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/decode/image-decode-with-quick-attach-svg.tentative.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | `SVGImageElement.decode()`: a Chromium extension, which is not in the SVGImageElement interface of SVG 2 nor in the HTML Standard |
+| [`embedded-content/the-img-element/decode/image-decode-path-changes-svg.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/decode/image-decode-path-changes-svg.tentative.html) | Pass | 6 / 6 | CFS |  |  |
+| [`embedded-content/the-img-element/decode/image-decode-svg.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/decode/image-decode-svg.tentative.html) | Pass | 13 / 13 | CFS |  |  |
+| [`embedded-content/the-img-element/decode/image-decode-with-quick-attach-svg.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/decode/image-decode-with-quick-attach-svg.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`embedded-content/the-img-element/list-of-available-images-does-not-coalesce-in-flight-requests.sub.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/list-of-available-images-does-not-coalesce-in-flight-requests.sub.tentative.html) | Pass | 1 / 1 | none |  |  |
 | [`embedded-content/the-img-element/sizes/sizes-2d.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/sizes/sizes-2d.tentative.html) | Fail | 53 / 108 | C | NOT IMPLEMENTED | the tentative two-dimensional `sizes` (`contain` and `cover` with a width and a height, and the `h` descriptors of `srcset`) |
 | [`embedded-content/the-img-element/sizes/sizes-auto-2d.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/sizes/sizes-auto-2d.tentative.html) | Timeout | 14 / 20 | C | NOT IMPLEMENTED | the tentative two-dimensional `sizes` (`sizes=auto` with `object-fit: cover` and the `h` descriptors of `srcset`, and reselecting the source when the computed `object-fit` changes) |

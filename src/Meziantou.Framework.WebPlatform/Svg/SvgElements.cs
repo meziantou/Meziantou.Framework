@@ -754,6 +754,48 @@ public partial class SvgImageElement
         }
     }
 
+    private List<HtmlImageElement.PendingDecode>? _pendingDecodes;
+
+    /// <summary>
+    /// Returns a task that completes when the image is loaded and decoded, or fails with an <c>EncodingError</c> when the image cannot
+    /// be loaded or decoded, or the image of the element changes: the method of the <c>img</c> elements
+    /// (<see cref="HtmlImageElement.Decode"/>), which the browsers implement on the SVG <c>image</c> elements and no specification defines.
+    /// </summary>
+    /// <seealso href="https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-decode"/>
+    [IdlMember("decode", "https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-decode")]
+    [Experimental(ExperimentalApis.SvgImageElementDecode, UrlFormat = ExperimentalApis.UrlFormat)]
+    public Task Decode()
+    {
+        if (!NodeDocument.IsFullyActive || NodeDocument.EventLoop is not { } eventLoop)
+            return Task.FromException(HtmlImageElement.CreateDecodeError());
+
+        var decode = new HtmlImageElement.PendingDecode(new TaskCompletionSource(), eventLoop);
+        if (_documentWhoseLoadEventIsDelayed is not null)
+        {
+            (_pendingDecodes ??= []).Add(decode);
+        }
+        else
+        {
+            decode.Settle(CanDecode(), synchronously: false);
+        }
+
+        return decode.Completion.Task;
+    }
+
+    private bool CanDecode() => NaturalSize is not null && !IsImageBroken && HtmlImageElement.DecodeImage(NodeDocument, Image);
+
+    private void SettleDecodes(bool success)
+    {
+        if (_pendingDecodes is not { } decodes)
+            return;
+
+        _pendingDecodes = null;
+        foreach (var decode in decodes)
+        {
+            decode.Settle(success, synchronously: false);
+        }
+    }
+
     /// <summary>Loads the image of an element of the document of an SVG image (once the document is known to be the document of an image).</summary>
     internal void LoadImageOfSvgImage() => FetchImage();
 
@@ -767,6 +809,7 @@ public partial class SvgImageElement
         var generation = ++_fetchGeneration;
         IsImageBroken = false;
         StopDelayingTheLoadEvent();
+        SettleDecodes(success: false);
         var document = NodeDocument;
         var href = GetAttributeValue("href") ?? GetAttributeValue(Namespaces.XLink, "href");
         if (href is not { Length: > 0 } || Html.Reflection.EncodingParseUrl(document, href) is not { } url)
@@ -812,6 +855,7 @@ public partial class SvgImageElement
 
                 StopDelayingTheLoadEvent();
                 document.ProcessImageThatFinishedLoading(this, key.Url, availableImage.NaturalSize, availableImage.Image is null ? long.MaxValue : availableImage.ContentLength);
+                SettleDecodes(CanDecode());
                 FireEvent(new Event("load"));
             });
             return;
@@ -852,6 +896,7 @@ public partial class SvgImageElement
             }
 
             document.InvalidateLayout();
+            SettleDecodes(CanDecode());
             FireEvent(new Event(isImage ? "load" : "error"));
         }
     }

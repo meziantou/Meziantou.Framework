@@ -3186,15 +3186,7 @@
     "total": 1
   },
   "html/semantics/embedded-content/the-img-element/decode/image-decode-path-changes-svg.tentative.html": {
-    "total": 6,
-    "failures": {
-      "SVGImageElement.prototype.decode(), href mutation tests. href changes fail decode.": "FAIL",
-      "SVGImageElement.prototype.decode(), href mutation tests. href changes fail decode; following bad decode fails.": "FAIL",
-      "SVGImageElement.prototype.decode(), href mutation tests. href changes fail decode; following good decode succeeds.": "FAIL",
-      "SVGImageElement.prototype.decode(), href mutation tests. xlink:href changes fail decode.": "FAIL",
-      "SVGImageElement.prototype.decode(), href mutation tests. xlink:href changes fail decode; following bad decode fails.": "FAIL",
-      "SVGImageElement.prototype.decode(), href mutation tests. xlink:href changes fail decode; following good decode succeeds.": "FAIL"
-    }
+    "total": 6
   },
   "html/semantics/embedded-content/the-img-element/decode/image-decode-path-changes.html": {
     "total": 8
@@ -3203,28 +3195,10 @@
     "total": 8
   },
   "html/semantics/embedded-content/the-img-element/decode/image-decode-svg.tentative.html": {
-    "total": 13,
-    "failures": {
-      "SVGImageElement.prototype.decode(), basic tests. Corrupt image in href fails decode.": "FAIL",
-      "SVGImageElement.prototype.decode(), basic tests. Corrupt image in xlink:href fails decode.": "FAIL",
-      "SVGImageElement.prototype.decode(), basic tests. Image with PNG data URL href decodes with undefined.": "FAIL",
-      "SVGImageElement.prototype.decode(), basic tests. Image with PNG data URL xlink:href decodes with undefined.": "FAIL",
-      "SVGImageElement.prototype.decode(), basic tests. Image with PNG href decodes with undefined.": "FAIL",
-      "SVGImageElement.prototype.decode(), basic tests. Image with PNG xlink:href decodes with undefined.": "FAIL",
-      "SVGImageElement.prototype.decode(), basic tests. Image with SVG href decodes with undefined.": "FAIL",
-      "SVGImageElement.prototype.decode(), basic tests. Image with SVG xlink:href decodes with undefined.": "FAIL",
-      "SVGImageElement.prototype.decode(), basic tests. Image without xlink:href or href fails decode.": "FAIL",
-      "SVGImageElement.prototype.decode(), basic tests. Multiple decodes with a href succeed.": "FAIL",
-      "SVGImageElement.prototype.decode(), basic tests. Multiple decodes with a xlink:href succeed.": "FAIL",
-      "SVGImageElement.prototype.decode(), basic tests. Non-existent href fails decode.": "FAIL",
-      "SVGImageElement.prototype.decode(), basic tests. Non-existent xlink:href fails decode.": "FAIL"
-    }
+    "total": 13
   },
   "html/semantics/embedded-content/the-img-element/decode/image-decode-with-quick-attach-svg.tentative.html": {
-    "total": 1,
-    "failures": {
-      "SVGImageElement.prototype.decode(), attach to DOM before promise resolves.": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/the-img-element/decode/image-decode-with-quick-attach.html": {
     "total": 9

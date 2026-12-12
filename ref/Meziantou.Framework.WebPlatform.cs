@@ -16804,6 +16804,8 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.SvgAnimatedLength Width { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.SvgAnimatedLength X { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.SvgAnimatedLength Y { get => throw null; }
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0036", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public System.Threading.Tasks.Task Decode() => throw null;
     }
 
     public sealed class SvgLength

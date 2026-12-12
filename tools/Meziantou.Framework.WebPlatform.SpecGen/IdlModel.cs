@@ -383,6 +383,7 @@ internal sealed partial class IdlModel
         AddWindowFind(model);
         AddCaretRangeFromPoint(model);
         AddScrollIntoViewIfNeeded(model);
+        AddSvgImageElementDecode(model);
         AddMathMLAnchorElementRel(model);
         AddMouseEventFromToElement(model);
         AddTrustedHtmlParserOptions(model);
@@ -1407,6 +1408,32 @@ internal sealed partial class IdlModel
             Source = "cssom-view",
             DeclaringDefinition = definition.Name,
             ExperimentalApi = "ScrollIntoViewIfNeeded",
+        });
+    }
+
+    /// <summary>
+    /// SVGImageElement.decode() (https://github.com/whatwg/html/issues/3522), as the one of HTMLImageElement, which the browsers
+    /// implement and that no specification defines:
+    /// <code>
+    /// partial interface SVGImageElement {
+    ///   [NewObject] Promise&lt;undefined&gt; decode();
+    /// };
+    /// </code>
+    /// </summary>
+    private static void AddSvgImageElementDecode(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("SVGImageElement", out var definition) || definition.Members.Exists(m => m.Name == "decode"))
+            return;
+
+        definition.Members.Add(new IdlMember
+        {
+            Kind = IdlMemberKind.Operation,
+            Name = "decode",
+            Type = new IdlType { Generic = "Promise", Subtypes = [new IdlType { Name = "undefined" }] },
+            Href = "https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-decode",
+            Source = "SVG2",
+            DeclaringDefinition = definition.Name,
+            ExperimentalApi = "SvgImageElementDecode",
         });
     }
 

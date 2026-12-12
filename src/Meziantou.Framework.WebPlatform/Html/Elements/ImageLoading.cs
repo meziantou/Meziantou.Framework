@@ -332,7 +332,7 @@ public partial class HtmlImageElement
             }
             else if (_currentRequest.State == ImageRequestState.CompletelyAvailable && _pendingRequest is null)
             {
-                decode.Settle(success: DecodeImage(_currentRequest), synchronously: false);
+                decode.Settle(success: DecodeImage(NodeDocument, _currentRequest.Image), synchronously: false);
             }
             else
             {
@@ -343,16 +343,16 @@ public partial class HtmlImageElement
         return decode.Completion.Task;
     }
 
-    private static DomException CreateDecodeError() => new("The image cannot be decoded", "EncodingError");
+    internal static DomException CreateDecodeError() => new("The image cannot be decoded", "EncodingError");
 
     /// <summary>
-    /// Decodes the image of an available request (https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-decode):
+    /// Decodes an image that is available (https://html.spec.whatwg.org/multipage/embedded-content.html#dom-img-decode):
     /// returns false when the rendering backend cannot decode its pixels (e.g. its data is corrupted after a valid header). An
     /// image that is not decoded (an SVG image, or any image without rendering backend) needs no decoding.
     /// </summary>
-    private bool DecodeImage(ImageRequest request)
+    internal static bool DecodeImage(Document document, PaintImage? paintImage)
     {
-        if (NodeDocument.RenderingBackend is not { } backend || request.Image is not { } image || image.GetDecoder(backend) is null)
+        if (document.RenderingBackend is not { } backend || paintImage is not { } image || image.GetDecoder(backend) is null)
             return true;
 
         return image.GetDecodedImage(backend) is not null;
@@ -375,7 +375,7 @@ public partial class HtmlImageElement
     }
 
     /// <summary>A promise returned by <see cref="Decode"/>, and the event loop of its global object.</summary>
-    private sealed record PendingDecode(TaskCompletionSource Completion, DomEventLoop EventLoop)
+    internal sealed record PendingDecode(TaskCompletionSource Completion, DomEventLoop EventLoop)
     {
         /// <summary>
         /// Resolves or rejects the promise. The continuations of the task resolve the promise synchronously, so the promise
@@ -971,7 +971,7 @@ public partial class HtmlImageElement
         }
 
         // The pixels are decoded only for the pending decode() promises
-        SettleDecodes(type == "load" && (_pendingDecodes is null || DecodeImage(_currentRequest)), synchronously: true);
+        SettleDecodes(type == "load" && (_pendingDecodes is null || DecodeImage(NodeDocument, _currentRequest.Image)), synchronously: true);
         FireEvent(new Event(type));
         SetDelayingTheLoadEvent(false);
     }

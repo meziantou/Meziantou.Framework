@@ -12,10 +12,10 @@ description: "The pass rate of the web-platform-tests of html, per section."
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 153,462 | 153,934 | 34 | 99.6% |
-| [Tentative](#tentative-tests) | 2,919 | 5,461 | 172 | 53% |
+| [Tentative](#tentative-tests) | 2,939 | 5,461 | 172 | 54% |
 | [Reftests](#reftests) | 1,448 | 1,504 | 69 | 96% |
 | [Crash tests](#crash-tests) | 218 | 218 | 2 | 100% |
-| **All** | **158,047** | **161,117** | **277** | **98%** |
+| **All** | **158,067** | **161,117** | **277** | **98%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 2 (1 passed by two browsers or more)
 - **TEST BUG**: 148 (29 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 620 (89 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 617 (86 passed by two browsers or more)
 - **REQUIRES**: 153 (36 passed by two browsers or more)
   - `media`: 9
   - `user-input`: 144
@@ -68,11 +68,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`editing`](editing.md#tentative-tests) | 1 | 1 | 0 | 100% |
 | [`interaction`](interaction.md#tentative-tests) | 39 | 92 | 138 | 42% |
 | [`rendering`](rendering.md#tentative-tests) | 294 | 327 | 0 | 90% |
-| [`semantics`](semantics.md#tentative-tests) | 863 | 1,746 | 34 | 49% |
+| [`semantics`](semantics.md#tentative-tests) | 883 | 1,746 | 34 | 51% |
 | [`syntax`](syntax.md#tentative-tests) | 125 | 130 | 0 | 96% |
 | [`user-activation`](user-activation.md#tentative-tests) | 2 | 5 | 0 | 40% |
 | [`webappapis`](webappapis.md#tentative-tests) | 3 | 30 | 0 | 10% |
-| **Total (15 directories)** | **2,919** | **5,461** | **172** | **53%** |
+| **Total (15 directories)** | **2,939** | **5,461** | **172** | **54%** |
 
 ## Reftests
 

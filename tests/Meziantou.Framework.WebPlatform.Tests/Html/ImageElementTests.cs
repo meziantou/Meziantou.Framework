@@ -423,6 +423,29 @@ public sealed class ImageElementTests : IDisposable
     }
 
     [Fact]
+    public void Decode_SvgImageElement()
+    {
+        var document = Load("""
+            <script>
+              function create(href) {
+                const image = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+                if (href) image.setAttribute('href', href);
+                return image;
+              }
+
+              const image = create('a.png');
+              const first = image.decode();
+              image.setAttribute('href', 'b.png');
+              const second = image.decode();
+              const third = second.then(() => image.decode());
+              Promise.allSettled([first, second, third, create(null).decode(), create('data:image/png;base64,AAAA').decode()])
+                .then(results => document.title = results.map(r => r.status === 'rejected' ? r.reason.name : r.status).join());
+            </script>
+            """);
+        Assert.Equal("EncodingError,fulfilled,fulfilled,EncodingError,EncodingError", document.Title);
+    }
+
+    [Fact]
     public void Decode_IsRejectedInADocumentThatIsNotFullyActive()
     {
         var document = Load("""

@@ -97,7 +97,7 @@ public class PdfBenchmark
         return stream.Length;
     }
 
-    private static PdfDocument CreateDocument(int pageCount)
+    internal static PdfDocument CreateDocument(int pageCount)
     {
         var document = new PdfDocument();
         var regular = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);

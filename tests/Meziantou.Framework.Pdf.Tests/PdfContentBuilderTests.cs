@@ -1098,6 +1098,54 @@ public sealed class PdfContentBuilderTests
         Assert.Equal("BT\n/F1 10 Tf\n[(A) -100 (B)] TJ\nET\n", Encoding.ASCII.GetString(page.GetContentData()));
     }
 
+    [Theory]
+    [InlineData(1, 20)]
+    [InlineData(2, 1024)]
+    [InlineData(2, 1025)]
+    [InlineData(128, 3)]
+    [InlineData(129, 3)]
+    [InlineData(500, 20)]
+    public void ShowTextWritesManySegments(int count, int textLength)
+    {
+        var (page, builder) = Create();
+        var segments = new PdfTextSegment[count];
+        var expected = new string[count];
+        for (var i = 0; i < count; i++)
+        {
+            if (i % 2 == 0)
+            {
+                // The parentheses and the euro sign (the byte 0x80 of WinAnsiEncoding) are escaped
+                var text = new string((char)('a' + (i % 26)), textLength);
+                segments[i] = text + "(\u20AC)";
+                expected[i] = "(" + text + "\\(\\200\\))";
+            }
+            else
+            {
+                segments[i] = -i;
+                expected[i] = (-i).ToString(CultureInfo.InvariantCulture);
+            }
+        }
+
+        builder.BeginText().SetFont(PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 10).ShowText(segments).EndText();
+
+        Assert.Equal("BT\n/F1 10 Tf\n[" + string.Join(' ', expected) + "] TJ\nET\n", Encoding.Latin1.GetString(page.GetContentData()));
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(2000)]
+    public void ShowTextWithAMissingGlyphInTheLastSegmentLeavesTheContentUnchanged(int textLength)
+    {
+        var (page, builder) = Create();
+        var segments = Enumerable.Repeat<PdfTextSegment>(new string('a', textLength), 150).Append("\u4E2D").ToArray();
+        builder.BeginText().SetFont(PdfFont.GetStandardFont(PdfStandardFont.Helvetica), 10);
+
+        Assert.Throws<ArgumentException>(() => builder.ShowText(segments));
+        builder.ShowText([]).EndText();
+
+        Assert.Equal("BT\n/F1 10 Tf\n[] TJ\nET\n", Encoding.ASCII.GetString(page.GetContentData()));
+    }
+
     [Fact]
     public void CompleteChecksThatTheContentIsBalanced()
     {

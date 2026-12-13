@@ -1025,6 +1025,38 @@ public sealed class PdfPageTests
         Assert.Equal(128, inlineImage.Frames[0][0, 0].R);
     }
 
+    [Theory]
+    [InlineData("10 0 0 20 5 6 cm /Im1 Do", 10, 0, 0, 20, 5, 6)]
+    [InlineData("9 9 10 0 0 20 5 6 cm /Im1 Do", 10, 0, 0, 20, 5, 6)] // The last operands
+    [InlineData("10 [1 2] /Name 20 5.5 (6) cm /Im1 Do", 10, 0, 0, 20, 5.5, 0)] // The operands that are not numbers are 0
+    [InlineData("10 0 0 20 5 cm /Im1 Do", 1, 0, 0, 1, 0, 0)]
+    [InlineData("1 [2 /Im2] << /A 1 >> /Im1 Do", 1, 0, 0, 1, 0, 0)]
+    public void GetImages_ReadsTheLastOperands(string content, double a, double b, double c, double d, double e, double f)
+    {
+        var document = CreateRedactionDocument(content, "/XObject << /Im1 6 0 R >>", "<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Length 1 >>\nstream\nx\nendstream");
+
+        var image = Assert.Single(document.Pages[0].GetImages());
+
+        Assert.Equal("Im1", image.Name);
+        Assert.Equal(new PdfMatrix(a, b, c, d, e, f), image.Matrix);
+    }
+
+    [Theory]
+    [InlineData("/Im1 [1 2] Do")]
+    [InlineData("/Im1 (text) Do")]
+    [InlineData("Do")]
+    [InlineData("5 BI /W 1 /H 1 /BPC 8 /CS /G ID x EI")]
+    public void GetImages_IgnoresTheOperatorsWithOtherOperands(string content)
+    {
+        const string InlineImage = "BI /W 1 /H 1 /BPC 8 /CS /G ID y EI";
+        var document = CreateRedactionDocument(content + " " + InlineImage, "/XObject << /Im1 6 0 R >>", "<< /Subtype /Image /Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Length 1 >>\nstream\nx\nendstream");
+
+        var image = Assert.Single(document.Pages[0].GetImages());
+
+        Assert.True(image.IsInline);
+        Assert.Equal("y"u8.ToArray(), image.EncodedData.ToArray());
+    }
+
     [Fact]
     public void GetImages_KeepsTheKeysOfAnInlineImageWithANullCharacter()
     {
@@ -1436,6 +1468,29 @@ public sealed class PdfPageTests
         Assert.Equal(["c", "d"], result.Matches[0].Glyphs.Select(glyph => glyph.Text));
         var text = PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText();
         Assert.Equal("ab ef top\nabcdef bottom", text);
+    }
+
+    [Theory]
+    [InlineData("\\255")]
+    [InlineData(" ")]
+    [InlineData("\\240")]
+    [InlineData(" \\255 ")]
+    public void RedactText_TheBlankGlyphsNextToAMatchDoNotLimitTheArea(string blank)
+    {
+        // A soft hyphen (255) and a no-break space (240) show nothing: the glyph after the blank ones stays
+        var document = CreateRedactionDocument("BT /F1 10 Tf 10 100 Td (ab" + blank + "cd) Tj ET");
+        var page = document.Pages[0];
+        var d = FindGlyph(page, "d").Origin;
+
+        var result = page.RedactText("ab", redactionOptions: new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(1, result.MatchCount);
+        Assert.Equal(2, result.RemovedGlyphCount);
+        var read = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.DoesNotContain("a", read.ExtractText());
+        Assert.DoesNotContain("b", read.ExtractText());
+        Assert.EndsWith("cd", read.ExtractText());
+        Assert.Equal(d.X, FindGlyph(read, "d").Origin.X, 0.001);
     }
 
     [Fact]
@@ -1882,6 +1937,50 @@ public sealed class PdfPageTests
         AssertColor(Pixel(image, 30, 30), 255, 255, 255);
         AssertColor(Pixel(image, 50, 120), 255, 255, 255);
         AssertColor(Pixel(image, 150, 120), 0, 0, 255);
+    }
+
+    [Fact]
+    public void Redact_ClipsThePathsPaintedWithDifferentTransformationMatrices()
+    {
+        // Two paths with a matrix, one with another, and one with the first again: each clip is in the user space of its path
+        const string Content = "q 1 0 0 1 10 20 cm 0 0 100 50 re f 5 5 100 50 re f Q q 2 0 0 2 0 0 cm 5 5 40 40 re f Q q 1 0 0 1 10 20 cm 0 0 90 90 re f Q 10 10 80 80 re f";
+        var document = CreateRedactionDocument(Content);
+
+        var result = document.Pages[0].Redact([new PdfRectangle(40, 40, 60, 60)], new PdfRedactionOptions { FillColor = null });
+
+        Assert.Equal(5, result.ClippedPathCount);
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        var operators = Encoding.ASCII.GetString(page.GetContentData()).Split('\n');
+        Assert.Equal(["30 20 m", "30 20 m", "20 20 m", "30 20 m", "40 40 m"], operators.Where(line => line is "30 20 m" or "20 20 m" or "40 40 m"));
+        Assert.Equal(["50 40 l", "50 40 l", "30 30 l", "50 40 l", "60 60 l"], operators.Where(line => line is "50 40 l" or "30 30 l" or "60 60 l"));
+        using var image = page.Render(new PdfRenderOptions { Dpi = 72, UseSystemFonts = false });
+        AssertColor(Pixel(image, 50, 50), 255, 255, 255);
+        AssertColor(Pixel(image, 35, 50), 0, 0, 0);
+        AssertColor(Pixel(image, 65, 50), 0, 0, 0);
+        AssertColor(Pixel(image, 50, 65), 0, 0, 0);
+    }
+
+    [Theory]
+    [InlineData(false, "q\nq\nq\n\nQ\nQ\nQ\n")]
+    [InlineData(true, "q\nq\nq\n\nQ\nQ\nQ\n0 1 0 rg\n15 15 25 25 re\nf\n")]
+    public void Redact_EndsTheStatesTheContentLeavesOpen(bool fill, string expected)
+    {
+        var document = CreateRedactionDocument("q q 20 20 10 10 re f");
+
+        document.Pages[0].Redact([new PdfRectangle(15, 15, 40, 40)], new PdfRedactionOptions { FillColor = fill ? PdfColor.FromRgb(0, 1, 0) : null });
+
+        Assert.Equal(expected, Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
+        Assert.Equal(expected, Encoding.ASCII.GetString(PdfDocument.Open(document.ToByteArray()).Pages[0].GetContentData()));
+    }
+
+    [Fact]
+    public void Redact_PaintsTheAreasOverAContentThatDoesNotChange()
+    {
+        var document = CreateRedactionDocument("q 100 100 10 10 re f");
+
+        document.Pages[0].Redact([new PdfRectangle(15, 15, 40, 40)], new PdfRedactionOptions { FillColor = PdfColor.FromRgb(0, 1, 0) });
+
+        Assert.Equal("q\nq 100 100 10 10 re f\nQ\nQ\n0 1 0 rg\n15 15 25 25 re\nf\n", Encoding.ASCII.GetString(document.Pages[0].GetContentData()));
     }
 
     [Fact]

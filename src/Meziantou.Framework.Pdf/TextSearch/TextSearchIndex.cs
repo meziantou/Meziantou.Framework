@@ -349,7 +349,16 @@ internal sealed class TextSearchIndex
         static bool IsFinite(PdfPoint point) => double.IsFinite(point.X) && double.IsFinite(point.Y);
     }
 
-    private static bool IsBlank(PdfTextGlyph glyph) => string.IsNullOrWhiteSpace(glyph.Text) || glyph.Text.All(c => c is '\u00AD' || char.IsWhiteSpace(c));
+    private static bool IsBlank(PdfTextGlyph glyph)
+    {
+        foreach (var c in glyph.Text)
+        {
+            if (c is not '\u00AD' && !char.IsWhiteSpace(c))
+                return false;
+        }
+
+        return true;
+    }
 
     private static bool IsFinite(PdfTextGlyph glyph)
     {

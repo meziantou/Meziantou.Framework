@@ -36,21 +36,21 @@ internal static class ContentResourceUsage
         used.Add((PdfNames.ColorSpace, DefaultCmykName));
 
         var reader = new ContentStreamReader(content);
-        var operands = new List<PdfObject>();
         try
         {
-            while (reader.TryRead(operands, out var name))
+            while (reader.TryRead(out var name))
             {
+                var operands = reader.Operands;
                 switch (name)
                 {
-                    case "Tf" when operands is [PdfName font, ..]:
+                    case "Tf" when operands.Length > 0 && reader.TryGetName(operands[0], out var font):
                         used.Add((FontName, font));
                         if (IsType3WithoutResources(GetResource(resources, FontName, font)))
                             return false;
 
                         break;
 
-                    case "Do" when operands is [.., PdfName xobject]:
+                    case "Do" when operands.Length > 0 && reader.TryGetName(operands[^1], out var xobject):
                         used.Add((PdfNames.XObject, xobject));
                         if (GetResource(resources, PdfNames.XObject, xobject) is PdfStream form && form.Dictionary.GetName(PdfNames.Subtype)?.Value == "Form" && !form.Dictionary.ContainsKey(PdfNames.Resources))
                         {
@@ -60,7 +60,7 @@ internal static class ContentResourceUsage
 
                         break;
 
-                    case "gs" when operands is [PdfName state, ..]:
+                    case "gs" when operands.Length > 0 && reader.TryGetName(operands[0], out var state):
                         used.Add((PdfNames.ExtGState, state));
 
                         // A graphics state can select a font (8.4.5): a Type 3 font without resources uses those of the content
@@ -69,23 +69,23 @@ internal static class ContentResourceUsage
 
                         break;
 
-                    case "cs" or "CS" when operands is [PdfName colorSpace, ..]:
+                    case "cs" or "CS" when operands.Length > 0 && reader.TryGetName(operands[0], out var colorSpace):
                         used.Add((PdfNames.ColorSpace, colorSpace));
                         break;
 
-                    case "scn" or "SCN" when operands is [.., PdfName pattern]:
+                    case "scn" or "SCN" when operands.Length > 0 && reader.TryGetName(operands[^1], out var pattern):
                         used.Add((PatternName, pattern));
                         break;
 
-                    case "sh" when operands is [PdfName shading, ..]:
+                    case "sh" when operands.Length > 0 && reader.TryGetName(operands[0], out var shading):
                         used.Add((ShadingName, shading));
                         break;
 
-                    case "BDC" or "DP" when operands is [_, PdfName properties, ..]:
+                    case "BDC" or "DP" when operands.Length > 1 && reader.TryGetName(operands[1], out var properties):
                         used.Add((PropertiesName, properties));
                         break;
 
-                    case "BI" when operands is [PdfDictionary image, ..]:
+                    case "BI" when operands.Length > 0 && operands[0].Object is PdfDictionary image:
                         if ((image.Get<PdfName>(CsName) ?? image.Get<PdfName>(PdfNames.ColorSpace)) is { } inlineColorSpace)
                         {
                             used.Add((PdfNames.ColorSpace, inlineColorSpace));

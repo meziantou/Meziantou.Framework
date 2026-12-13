@@ -37,6 +37,9 @@ internal sealed class ContentRedactor : IDisposable
     private readonly Dictionary<PdfStream, byte[]?> _formData = new(ReferenceEqualityComparer.Instance);
     // The contents of the copies of the forms, and their resources: the copies are completed once all that is removed is known
     private readonly List<(RedactedContent Content, PdfDictionary Resources)> _copies = [];
+    // The operators of the last exclusion clip, and the matrix they were written for: the paths of a content often have the same
+    private ContentOp[]? _exclusionClip;
+    private PdfMatrix _exclusionClipMatrix;
     private long _operations;
 
     /// <param name="document">The document of the page.</param>
@@ -139,6 +142,12 @@ internal sealed class ContentRedactor : IDisposable
         if (_operations > MaxOperations)
             throw new PdfResourceLimitException($"The redaction of the page runs more than {MaxOperations} operators and glyphs");
     }
+
+    /// <summary>Indicates whether matrices have the same bits: 0 and -0 are not written the same.</summary>
+    private static bool HasSameBits(PdfMatrix left, PdfMatrix right) =>
+        HasSameBits(left.A, right.A) && HasSameBits(left.B, right.B) && HasSameBits(left.C, right.C) && HasSameBits(left.D, right.D) && HasSameBits(left.E, right.E) && HasSameBits(left.F, right.F);
+
+    private static bool HasSameBits(double left, double right) => BitConverter.DoubleToInt64Bits(left) == BitConverter.DoubleToInt64Bits(right);
 
     internal static PdfRectangle Transform(PdfMatrix matrix, PdfRectangle rectangle)
     {
@@ -254,6 +263,9 @@ internal sealed class ContentRedactor : IDisposable
         private double _currentY;
         private string? _pendingClip;
         private int _nextName = 1;
+
+        // The parts of the text being shown, kept for the next text
+        private readonly List<TextPiece> _pieces = [];
 
         // A form kept as it is that has no resources uses those of the content
         private readonly HashSet<(PdfName Category, PdfName Name)> _usedByForms = [];
@@ -768,6 +780,14 @@ internal sealed class ContentRedactor : IDisposable
             if (!_state.Ctm.TryInvert(out var inverse))
                 return;
 
+            // The operands are never changed, so the operators can be in the content several times
+            if (_owner._exclusionClip is { } clip && HasSameBits(_owner._exclusionClipMatrix, inverse))
+            {
+                _ops.AddRange(clip);
+                return;
+            }
+
+            var start = _ops.Count;
             foreach (var area in _owner._areas)
             {
                 EmitPolygon(inverse, _owner._world);
@@ -775,6 +795,9 @@ internal sealed class ContentRedactor : IDisposable
                 Emit("W*");
                 Emit("n");
             }
+
+            _owner._exclusionClip = [.. CollectionsMarshal.AsSpan(_ops)[start..]];
+            _owner._exclusionClipMatrix = inverse;
         }
 
         private void EmitPolygon(PdfMatrix inverse, PdfRectangle rectangle)
@@ -844,7 +867,8 @@ internal sealed class ContentRedactor : IDisposable
                 return;
             }
 
-            var pieces = new List<TextPiece>();
+            var pieces = _pieces;
+            pieces.Clear();
             var removedAny = false;
             if (operands[^1] is PdfArray array)
             {

@@ -76,6 +76,11 @@ internal static class Workloads
             const lines = Array.from({ length: 1000 }, (_, i) => i % 3 === 0 ? 'user' + i + '@example.com' : 'not an email ' + i);
             function run() { let n = 0; const re = /^[\w.+-]+@[\w-]+\.[\w.]+$/; for (const line of lines) { if (re.test(line)) n++; } return n + 'a-b_c d'.replace(/[-_ ]/g, '').length; }
             """,
+        ["ReplaceAllHtml"] = """
+            const texts = Array.from({ length: 2000 }, (_, i) => `<p class="item">Item ${i} & "more" <b>text</b> of the line</p>`);
+            function escape(text) { return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'); }
+            function run() { let n = 0; for (const text of texts) { n += escape(text).length + text.replaceAll(' ', '_').length + text.replaceAll('\t', ' ').length; } return n; }
+            """,
         ["RegExpTrailingAnchor"] = """
             const spaces = ' '.repeat(20000) + 'x';
             const words = 'word '.repeat(4000) + '!';

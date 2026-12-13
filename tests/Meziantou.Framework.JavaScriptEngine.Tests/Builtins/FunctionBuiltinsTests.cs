@@ -223,4 +223,115 @@ public sealed class FunctionBuiltinsTests
         Assert.False(JsOperations.Call(hasInstance, constructor, [context.NewObject()]).AsBoolean());
         Assert.False(JsOperations.Call(hasInstance, context.NewObject(), [new JsObject(prototype)]).AsBoolean());
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(9)]
+    [InlineData(300)]
+    public void Apply_ArgumentListOfEveryLength(int length)
+    {
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute($$"""
+            const n = {{length}};
+            const list = Array.from({ length: n }, (_, i) => i);
+            const applies = [(f, a) => f.apply(null, a), (f, a) => Reflect.apply(f, null, a)];
+            const callees = {
+              sloppy: function () { return arguments; },
+              strict: function () { 'use strict'; return arguments; },
+              mapped: function (a, b) { return arguments; },
+              rest: (...args) => args,
+              generator: function* () { yield* arguments; },
+              builtin: Array.of,
+              bound: Array.of.bind(null),
+              proxy: new Proxy(Array.of, { apply(target, thisArg, args) { if (!Array.isArray(args)) throw new Error('not an array'); return args; } }),
+              closure: function () { const read = () => arguments; return read(); },
+            };
+            const errors = [];
+            for (const apply of applies) {
+              for (const name in callees) {
+                // The callee keeps its arguments while it is called again with other ones
+                const first = apply(callees[name], list);
+                const second = apply(callees[name], list.map(x => -x));
+                if ([...first].join() !== list.join()) errors.push(name + ': first call');
+                if ([...second].join() !== list.map(x => -x).join()) errors.push(name + ': second call');
+              }
+
+              // An array-like object with getters: they run in the order of the indexes, and can call apply
+              const log = [];
+              const arrayLike = { get length() { log.push('length'); return n; } };
+              for (const i of list) Object.defineProperty(arrayLike, i, { get() { log.push(i); return apply(Math.max, [i, -1]); } });
+              if (apply(callees.rest, arrayLike).join() !== list.join()) errors.push('getters: values');
+              if (log.join() !== ['length', ...list].join()) errors.push('getters: order ' + log.join());
+
+              if (apply(callees.rest, { length: n }).some(x => x !== undefined)) errors.push('holes');
+              if (apply(Math.max, new Float64Array(list)) !== Math.max(...list)) errors.push('typed array');
+            }
+
+            errors.join('; ')
+            """);
+        Assert.Equal("", result.AsString());
+    }
+
+    [Theory]
+    [InlineData("(function () {}).apply(null, 1)")]
+    [InlineData("Reflect.apply(function () {}, null)")]
+    [InlineData("Reflect.apply(function () {}, null, 'abc')")]
+    public void Apply_ArgumentListMustBeAnObject(string code)
+    {
+        using var engine = new JsEngine();
+        Assert.Equal("TypeError: CreateListFromArrayLike called on non-object", engine.ToString(engine.CreateRealm().Execute($"try {{ {code}; }} catch (e) {{ String(e) }}")));
+    }
+
+    [Fact]
+    public void InstanceOf_ErrorIsCreatedInTheRealmOfHasInstance()
+    {
+        using var engine = new JsEngine();
+        var realm1 = engine.CreateRealm();
+        var realm2 = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm2.GlobalObject.SetProperty("other", new JsValue(realm1.GlobalObject));
+        }
+
+        realm1.Execute("class A {} class B extends A {} var a = A, b = new B(); function invalid() {} invalid.prototype = 1;");
+        var result = realm2.Execute("""
+            const errorRealm = target => { try { ({}) instanceof target; return 'no error'; } catch (e) { return (e.constructor === TypeError ? 'current' : e.constructor === other.TypeError ? 'other' : '?') + ': ' + e.message; } };
+            function local() {}
+            local.prototype = 1;
+            const results = [other.b instanceof other.a, {} instanceof other.a, errorRealm(other.invalid), errorRealm(local)];
+
+            // The functions inherit the handler of the prototype of the other realm
+            Object.setPrototypeOf(other.invalid, Function.prototype);
+            Object.setPrototypeOf(local, other.Function.prototype);
+            results.push(errorRealm(other.invalid), errorRealm(local));
+            results.join('\n')
+            """).AsString();
+        const string Message = ": Function has non-object prototype in instanceof check";
+        Assert.Equal(string.Join('\n', "true", "false", "other" + Message, "current" + Message, "current" + Message, "other" + Message), result);
+    }
+
+    [Fact]
+    public void InstanceOf_CallsTheOverridesOfHasInstance()
+    {
+        using var engine = new JsEngine();
+        var result = engine.CreateRealm().Execute("""
+            class A {}
+            class B extends A {}
+            const results = [new B() instanceof A, {} instanceof A];
+            Object.defineProperty(A, Symbol.hasInstance, { value: v => v === 1, configurable: true });
+            results.push(1 instanceof A, 1 instanceof B, new B() instanceof A);
+            delete A[Symbol.hasInstance];
+            results.push(new B() instanceof A);
+
+            // The property of Function.prototype is read-only and not configurable: it is shadowed on the way to it
+            const prototype = Object.create(Function.prototype);
+            Object.defineProperty(prototype, Symbol.hasInstance, { value() { return this === A; } });
+            Object.setPrototypeOf(A, prototype);
+            results.push({} instanceof A, {} instanceof B);
+            results.join()
+            """);
+        Assert.Equal("true,false,true,true,false,true,true,false", result.AsString());
+    }
 }

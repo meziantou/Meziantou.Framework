@@ -1,3 +1,5 @@
+using Meziantou.Framework.JavaScriptEngine.Interpreter;
+
 namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>The Function constructor and Function.prototype (https://tc39.es/ecma262/#sec-function-objects).</summary>
@@ -6,13 +8,17 @@ internal static class FunctionBuiltins
     private static readonly PropertyKey LengthKey = new("length");
     private static readonly PropertyKey NameKey = new("name");
 
+    /// <summary>The callback of Function.prototype[@@hasInstance]: it identifies the intrinsic function (see <see cref="ObjectOperations.InstanceOf"/>).</summary>
+    /// <remarks>Declared before <see cref="PrototypeMethods"/>, whose initializer reads it.</remarks>
+    internal static readonly BuiltinFunctionCallback HasInstanceCallback = HasInstance;
+
     private static readonly BuiltinMethodTable PrototypeMethods =
     [
         new("apply", 2, Apply),
         new("bind", 1, Bind),
         new("call", 1, Call),
         new("toString", 0, ToString),
-        new(WellKnownSymbols.HasInstance, 1, HasInstance, PropertyFlags.None),
+        new(WellKnownSymbols.HasInstance, 1, HasInstanceCallback, PropertyFlags.None),
     ];
 
     public static JsBuiltinFunction Initialize(Intrinsics intrinsics)
@@ -56,7 +62,9 @@ internal static class FunctionBuiltins
         if (argArray.IsNullOrUndefined)
             return func.Call(thisArg, []);
 
-        var argList = PropertyOperations.CreateListFromArrayLike(argArray);
+        // The callee copies the arguments it keeps: a short list does not need an array
+        var buffer = default(JitFrameBuffers.Buffer8);
+        var argList = PropertyOperations.CreateListFromArrayLike(argArray, buffer);
         return func.Call(thisArg, argList);
     }
 

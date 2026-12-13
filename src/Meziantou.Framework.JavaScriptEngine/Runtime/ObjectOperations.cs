@@ -1,3 +1,5 @@
+using Meziantou.Framework.JavaScriptEngine.Interpreter;
+
 namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>Operations on objects and functions (https://tc39.es/ecma262/#sec-operations-on-objects).</summary>
@@ -82,6 +84,15 @@ internal static class ObjectOperations
             return ThrowHelper.ThrowTypeError<bool>("Right-hand side of 'instanceof' is not an object");
 
         var instanceOfHandler = JsOperations.GetMethod(target, new PropertyKey(WellKnownSymbols.HasInstance));
+
+        // Function.prototype[@@hasInstance] on a closure: OrdinaryHasInstance without the built-in call. The realm of the
+        // handler must be the current one, as it is the realm of the errors.
+        if (instanceOfHandler is JsBuiltinFunction builtin && ReferenceEquals(builtin.Callback, FunctionBuiltins.HasInstanceCallback)
+            && target.Cell is JsClosure && ReferenceEquals(builtin.Realm, builtin.Realm.Engine.CurrentRealm))
+        {
+            return OrdinaryHasInstance(target, value);
+        }
+
         if (instanceOfHandler is not null)
             return JsOperations.ToBoolean(instanceOfHandler.Call(target, [value]));
 

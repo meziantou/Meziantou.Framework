@@ -340,13 +340,32 @@ internal static class PropertyOperations
             return [];
 
         var list = new JsValue[length];
+        ReadListElements(obj, list);
+        return list;
+    }
+
+    /// <summary>
+    /// CreateListFromArrayLike(obj), in <paramref name="buffer"/> when it is large enough, else in a new array: for the
+    /// arguments of a call, which cannot outlive the buffer.
+    /// </summary>
+    public static ReadOnlySpan<JsValue> CreateListFromArrayLike(JsValue value, Span<JsValue> buffer)
+    {
+        if (value.Cell is not JsObject obj)
+            return ThrowHelper.ThrowTypeError<JsValue[]>("CreateListFromArrayLike called on non-object");
+
+        var length = GetListLength(obj);
+        var list = length <= buffer.Length ? buffer[..length] : new JsValue[length];
+        ReadListElements(obj, list);
+        return list;
+    }
+
+    private static void ReadListElements(JsObject obj, Span<JsValue> list)
+    {
         for (var i = 0; i < list.Length; i++)
         {
             // An own dense element is the result of [[Get]] (no code runs): an array, an arguments object of a strict function...
             list[i] = ArrayOperations.TryGetDenseElement(obj, i, out var element) ? element : obj.Get(new PropertyKey((uint)i));
         }
-
-        return list;
     }
 
     /// <summary>CreateListFromArrayLike(obj, property-key): the elements of an array-like object, which must be strings or symbols.</summary>

@@ -292,4 +292,66 @@ public sealed class StringBuiltinsTests
         Assert.Equal("abc", context.CallPrototype("String", "toString", "abc").AsString());
         context.AssertThrows("TypeError", () => context.CallPrototype("String", "valueOf", context.Object()));
     }
+
+    [Theory]
+    [InlineData("'abcabc'.replaceAll('b', 'xyz')", "axyzcaxyzc")]
+    [InlineData("'abcabc'.replaceAll('bc', 'x')", "axax")]
+    [InlineData("'abcabc'.replaceAll('bc', '')", "aa")]
+    [InlineData("'abc'.replaceAll('abc', '')", "")]
+    [InlineData("'aaaaa'.replaceAll('aa', 'b')", "bba")]
+    [InlineData("'aaa'.replaceAll('a', 'aa')", "aaaaaa")]
+    [InlineData("'abc'.replaceAll('z', 'y')", "abc")]
+    [InlineData("''.replaceAll('a', 'b')", "")]
+    [InlineData("''.replaceAll('', 'b')", "b")]
+    [InlineData("'ab'.replaceAll('', '-')", "-a-b-")]
+    [InlineData("'a.b.c'.replaceAll('.', '$&$&')", "a..b..c")]
+    [InlineData("'a.b.c'.replaceAll('.', '$$')", "a$b$c")]
+    [InlineData("'a.b'.replaceAll('.', '$')", "a$b")]
+    [InlineData("'\\uD83D\\uDE00a\\uD83D'.replaceAll('\\uD83D', 'x') === 'x\\uDE00ax'", "true")]
+    [InlineData("'e\\u0301e'.replaceAll('e', 'a') === 'a\\u0301a'", "true")]
+    [InlineData("'a\\u00ADb'.replaceAll('ab', 'c') === 'a\\u00ADb'", "true")]
+    [InlineData("'a\\0b\\0'.replaceAll('\\0', '0')", "a0b0")]
+    [InlineData("'a1b1'.replaceAll(1, null)", "anullbnull")]
+    public void ReplaceAll_StringPattern(string code, string expected)
+    {
+        using var engine = new JsEngine();
+        Assert.Equal(expected, engine.ToString(engine.CreateRealm().Execute(code)));
+    }
+
+    // The results of 42500 characters and more (JsEngine.LargeAllocationBytes) use the general algorithm
+    [Theory]
+    [InlineData("", "a", "b")]
+    [InlineData("abc", "z", "y")]
+    [InlineData("abcabc", "b", "xyz")]
+    [InlineData("abcabc", "bc", "")]
+    [InlineData("abcabc", "a", "")]
+    [InlineData("aaaaa", "aa", "b")]
+    [InlineData("x", "x", "ab", 21249)]
+    [InlineData("x", "x", "ab", 21250)]
+    [InlineData("x", "x", "ab", 21251)]
+    public void ReplaceAll_CountsTheWorkOfTheGeneralAlgorithm(string input, string search, string replacement, int repeat = 1)
+    {
+        var text = string.Concat(Enumerable.Repeat(input, repeat));
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using (engine.Enter())
+        {
+            realm.GlobalObject.SetProperty("text", text);
+            realm.GlobalObject.SetProperty("search", search);
+            realm.GlobalObject.SetProperty("replacement", replacement);
+        }
+
+        var (fastResult, fastWork) = Measure("text.replaceAll(search, replacement)");
+        var (generalResult, generalWork) = Measure("text.replaceAll(search, () => replacement)");
+        Assert.Equal(generalResult, fastResult);
+        Assert.Equal(text.Replace(search, replacement, StringComparison.Ordinal), fastResult);
+        Assert.Equal(generalWork, fastWork);
+
+        (string Result, long Work) Measure(string code)
+        {
+            var start = engine.WorkCounter;
+            var result = realm.Execute(code).AsString();
+            return (result, engine.WorkCounter - start);
+        }
+    }
 }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace Meziantou.Framework.JavaScriptEngine;
@@ -151,6 +152,9 @@ internal static class StringRegExpBuiltins
         }
 
         var searchLength = searchString.Length;
+        if (template is not null && searchLength > 0 && !template.Contains('$', StringComparison.Ordinal) && TryReplaceAllOrdinal(input, searchString, template, out var replaced))
+            return replaced;
+
         var advanceBy = Math.Max(1, searchLength);
         var positions = new List<int>();
         var position = StringIndexOf(input, searchString, 0);
@@ -185,6 +189,37 @@ internal static class StringRegExpBuiltins
         }
 
         return result.ToString();
+    }
+
+    /// <summary>
+    /// Replaces the occurrences of a non-empty string with a constant string (no function, no <c>$</c>), and counts the same
+    /// work as the general path of <see cref="ReplaceAll"/>. False when the result is large: the general path checks the
+    /// limits of the script while the result grows.
+    /// </summary>
+    private static bool TryReplaceAllOrdinal(string input, string searchString, string replacement, [NotNullWhen(true)] out string? result)
+    {
+        var matchCount = 0;
+        var endOfLastMatch = 0;
+        var position = StringIndexOf(input, searchString, 0);
+        while (position >= 0)
+        {
+            matchCount++;
+            endOfLastMatch = position + searchString.Length;
+            position = StringIndexOf(input, searchString, endOfLastMatch);
+        }
+
+        var resultLength = input.Length + ((long)matchCount * (replacement.Length - searchString.Length));
+        if (resultLength * sizeof(char) >= JsEngine.LargeAllocationBytes)
+        {
+            result = null;
+            return false;
+        }
+
+        result = matchCount == 0 ? input : input.Replace(searchString, replacement, StringComparison.Ordinal);
+
+        // The length of each part appended by the general path, plus one: two parts per match, and the end of the input
+        JsEngine.CountCurrentWork(resultLength + (2L * matchCount) + (endOfLastMatch < input.Length ? 1 : 0));
+        return true;
     }
 
     /// <summary>String.prototype.search(regexp)</summary>

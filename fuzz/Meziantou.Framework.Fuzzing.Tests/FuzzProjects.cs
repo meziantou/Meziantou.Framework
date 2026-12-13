@@ -10,6 +10,7 @@ internal static class FuzzProjects
         ("Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz", global::Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz.HttpBasicFuzzTargets.All),
         ("Meziantou.AspNetCore.Components.Fuzz", global::Meziantou.AspNetCore.Components.Fuzz.ComponentsFuzzTargets.All),
         ("Meziantou.AspNetCore.Testing.Fuzz", global::Meziantou.AspNetCore.Testing.Fuzz.AspNetCoreTestingFuzzTargets.All),
+        ("Meziantou.FileReferencer.Fuzz", global::Meziantou.FileReferencer.Fuzz.FileReferencerFuzzTargets.All),
         ("Meziantou.Framework.AnsiFormatting.Fuzz", AnsiFormatting.Fuzz.AnsiFormattingFuzzTargets.All),
         ("Meziantou.Framework.Assertions.Fuzz", Assertions.Fuzz.AssertionsFuzzTargets.All),
         ("Meziantou.Framework.AtlassianDataFormat.Fuzz", AtlassianDataFormat.Fuzz.AtlassianDataFormatFuzzTargets.All),

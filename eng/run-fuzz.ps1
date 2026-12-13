@@ -3,7 +3,7 @@
 Runs a libFuzzer campaign on the targets of a SharpFuzz fuzz project (fuzz/*.Fuzz).
 
 .DESCRIPTION
-Publishes the project (a checked build: the libraries keep their Debug.Assert, see fuzz/README.md), writes the seeds and the dictionary of each target, instruments the Meziantou.Framework
+Publishes the project (a checked build: the libraries keep their Debug.Assert, see fuzz/README.md), writes the seeds and the dictionary of each target, instruments the Meziantou.*
 assemblies of the publish output with sharpfuzz, then runs libfuzzer-dotnet on each target for a fixed time. Linux
 only (libfuzzer-dotnet uses System V shared memory).
 
@@ -119,8 +119,8 @@ foreach ($target in $Targets) {
     }
 }
 
-# The libraries under test and their Meziantou.Framework dependencies; the fuzz host and SharpFuzz stay as they are
-$instrumented = Get-ChildItem $publishDirectory -Filter 'Meziantou.Framework.*.dll' | Where-Object { $_.BaseName -notin @($projectName, 'Meziantou.Framework.Fuzzing') }
+# The libraries under test and their Meziantou dependencies; the fuzz host and SharpFuzz stay as they are
+$instrumented = Get-ChildItem $publishDirectory -Filter 'Meziantou.*.dll' | Where-Object { $_.BaseName -notin @($projectName, 'Meziantou.Framework.Fuzzing') }
 foreach ($assembly in $instrumented) {
     Write-Host "Instrumenting $($assembly.Name)"
     & $SharpFuzz $assembly.FullName

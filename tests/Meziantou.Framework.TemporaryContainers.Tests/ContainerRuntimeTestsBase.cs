@@ -1448,6 +1448,8 @@ public abstract class ContainerRuntimeTestsBase : IAsyncLifetime
     // of this process, and the test host of the other target framework. One of them can remove the resource of a dead run
     // before this cleanup lists it, and this cleanup then has nothing to report. The resource must be gone whoever removed
     // it, and an attempt that lost the race is repeated with a new resource, so that the report is still checked.
+    // For the same reason, the resource can be gone before this cleanup starts, so the tests do not assert that it exists
+    // first: the report proves that it did.
     private const int MaxCleanupAttempts = 5;
 
     /// <summary>Shared assertion that the cleanup removes the volume of a run that is over (called from the runtimes that support volumes).</summary>
@@ -1457,7 +1459,6 @@ public abstract class ContainerRuntimeTestsBase : IAsyncLifetime
         {
             await using var volume = new VolumeDefinition { Runtime = Runtime, Identity = CreateDeadRunIdentity() }.CreateVolume();
             await volume.EnsureCreatedAsync(XunitCancellationToken);
-            Assert.True(await volume.ExistsAsync(XunitCancellationToken));
 
             var result = await Runtime.CleanupAsync(XunitCancellationToken);
 
@@ -1476,7 +1477,6 @@ public abstract class ContainerRuntimeTestsBase : IAsyncLifetime
         {
             await using var network = new NetworkDefinition { Runtime = Runtime, Identity = CreateDeadRunIdentity() }.CreateNetwork();
             await network.EnsureCreatedAsync(XunitCancellationToken);
-            Assert.True(await network.ExistsAsync(XunitCancellationToken));
 
             var result = await Runtime.CleanupAsync(XunitCancellationToken);
 

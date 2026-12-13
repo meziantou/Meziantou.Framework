@@ -155,7 +155,7 @@ The page body does not repeat the title as a `#` heading: the site shows the `ti
 ## Code examples
 
 C# code is never written by hand. As in the readme files of `src/`, every example is copied from code that compiles by
-[Meziantou.FileReferencer](https://github.com/meziantou/Meziantou.FileReferencer). Write
+[Meziantou.FileReferencer](/src/Meziantou.FileReferencer). Write
 `<!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_Letterbox;format=md-fenced-code-block;dedent=true -->`
 and `<!-- endref -->` on two lines, each alone on its line, with nothing between them; the path is relative to the page.
 (They are inline code here so that the tool does not process this file.)

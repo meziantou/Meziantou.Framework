@@ -4,6 +4,7 @@
     <Project Path="../src/Meziantou.DnsProxy/Meziantou.DnsProxy.csproj" />
     <Project Path="../src/Meziantou.Extensions.Logging.FileLogger/Meziantou.Extensions.Logging.FileLogger.csproj" />
     <Project Path="../src/Meziantou.Extensions.Logging.Xunit.v3/Meziantou.Extensions.Logging.Xunit.v3.csproj" />
+    <Project Path="../src/Meziantou.FileReferencer/Meziantou.FileReferencer.csproj" />
     <Project Path="../src/Meziantou.Framework.AtlassianDataFormat.Tool/Meziantou.Framework.AtlassianDataFormat.Tool.csproj" />
     <Project Path="../src/Meziantou.Framework.AtlassianDataFormat/Meziantou.Framework.AtlassianDataFormat.csproj" />
     <Project Path="../src/Meziantou.Framework.Barcodes/Meziantou.Framework.Barcodes.csproj" />
@@ -88,6 +89,7 @@
   <Folder Name="/tests/">
     <Project Path="../tests/Meziantou.AspNetCore.Mvc.Tests/Meziantou.AspNetCore.Mvc.Tests.csproj" />
     <Project Path="../tests/Meziantou.Extensions.Logging.FileLogger.Tests/Meziantou.Extensions.Logging.FileLogger.Tests.csproj" />
+    <Project Path="../tests/Meziantou.FileReferencer.Tests/Meziantou.FileReferencer.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.AtlassianDataFormat.Tool.Tests/Meziantou.Framework.AtlassianDataFormat.Tool.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.Barcodes.InteropTests/Meziantou.Framework.Barcodes.InteropTests.csproj" />
     <Project Path="../tests/Meziantou.Framework.DependencyScanning.Tests/Meziantou.Framework.DependencyScanning.Tests.csproj" />

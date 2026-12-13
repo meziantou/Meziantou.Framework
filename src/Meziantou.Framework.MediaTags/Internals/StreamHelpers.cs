@@ -37,6 +37,44 @@ internal static class StreamHelpers
     }
 
     /// <summary>
+    /// Reads <paramref name="declaredSize"/> bytes into a rented buffer, after the same validations as <see cref="TryReadExact"/>.
+    /// </summary>
+    /// <param name="stream">The stream to read.</param>
+    /// <param name="declaredSize">The number of bytes to read.</param>
+    /// <param name="limit">The maximum number of bytes to read.</param>
+    /// <param name="data">
+    /// A buffer whose first <paramref name="declaredSize"/> bytes are the data. It is rented from <see cref="ArrayPool{T}.Shared"/>:
+    /// the caller must return it.
+    /// </param>
+    public static bool TryReadExactRented(Stream stream, int declaredSize, long limit, [NotNullWhen(true)] out byte[]? data)
+    {
+        data = null;
+
+        if (declaredSize < 0 || declaredSize > limit)
+            return false;
+
+        if (stream.CanSeek && declaredSize > stream.Length - stream.Position)
+            return false;
+
+        var buffer = ArrayPool<byte>.Shared.Rent(declaredSize);
+        try
+        {
+            if (stream.ReadAtLeast(buffer.AsSpan(0, declaredSize), declaredSize, throwOnEndOfStream: false) < declaredSize)
+                return false;
+
+            data = buffer;
+            return true;
+        }
+        finally
+        {
+            if (data is null)
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
+    }
+
+    /// <summary>
     /// Copies exactly <paramref name="count"/> bytes from one stream to another.
     /// </summary>
     /// <returns>

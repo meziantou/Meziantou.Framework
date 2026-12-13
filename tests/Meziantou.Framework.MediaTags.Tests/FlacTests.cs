@@ -668,4 +668,32 @@ public sealed class FlacTests
         Assert.True(MediaFile.RemoveTags(new MemoryStream(file), removed, format).IsSuccess);
         Assert.True(removed.ToArray().AsSpan().IndexOf("Lavf"u8) >= 0);
     }
+
+    [Fact]
+    public void ReadTags_LargeCovers_AreNotOverwrittenByTheNextReads()
+    {
+        var tags = new MediaTagInfo { Title = "Title" };
+        tags.Pictures.Add(new MediaPicture { MimeType = "image/png", Data = CreateData(200_000, 1) });
+        tags.Pictures.Add(new MediaPicture { MimeType = "image/jpeg", Data = CreateData(190_000, 2) });
+
+        using var input = new MemoryStream(File.ReadAllBytes(GetTestFilePath("basic.flac")));
+        using var output = new MemoryStream();
+        Assert.True(MediaFile.WriteTags(input, output, tags, MediaFormat.Flac).IsSuccess);
+
+        output.Position = 0;
+        var read = MediaFile.ReadTags(output, MediaFormat.Flac).Value;
+
+        // The second picture and the second read reuse the buffers of the first ones
+        read.Pictures[1].Data.AsSpan().Clear();
+        output.Position = 0;
+        var secondRead = MediaFile.ReadTags(output, MediaFormat.Flac).Value;
+
+        Assert.Equal("Title", read.Title);
+        Assert.HasCount(2, read.Pictures);
+        Assert.Equal(CreateData(200_000, 1), read.Pictures[0].Data);
+        Assert.Equal(CreateData(200_000, 1), secondRead.Pictures[0].Data);
+        Assert.Equal(CreateData(190_000, 2), secondRead.Pictures[1].Data);
+
+        static byte[] CreateData(int length, int seed) => [.. Enumerable.Range(0, length).Select(i => (byte)((i * 31) + (i >> 8) + seed))];
+    }
 }

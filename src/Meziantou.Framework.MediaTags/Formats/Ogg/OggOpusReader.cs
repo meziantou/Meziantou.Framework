@@ -1,3 +1,4 @@
+using System.Buffers;
 using Meziantou.Framework.MediaTags.Internals;
 
 namespace Meziantou.Framework.MediaTags.Formats.Ogg;
@@ -15,9 +16,16 @@ internal sealed class OggOpusReader : IMediaTagReader
 
             // The comment packet is at the front of the stream, so only the leading pages are read.
             stream.Position = 0;
-            if (OggPacketUtilities.TryFindHeaderPacket(stream, OpusTagsPrefix, out var opusTags))
+            if (OggPacketUtilities.TryFindHeaderPacket(stream, OpusTagsPrefix, out var opusTags, out var opusTagsLength))
             {
-                VorbisComment.VorbisCommentReader.TryParse(opusTags.AsSpan(OpusTagsPrefix.Length), tags);
+                try
+                {
+                    VorbisComment.VorbisCommentReader.TryParse(opusTags.AsSpan(OpusTagsPrefix.Length, opusTagsLength - OpusTagsPrefix.Length), tags);
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(opusTags);
+                }
             }
 
             tags.Duration ??= OggDuration.Read(stream, isOpus: true);

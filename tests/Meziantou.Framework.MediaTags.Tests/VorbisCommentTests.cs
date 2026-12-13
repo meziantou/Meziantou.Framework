@@ -363,4 +363,84 @@ public sealed class VorbisCommentTests
         var tags = ReadComments(BuildVorbisComment("Vendor", ["REPLAYGAIN_TRACK_GAIN=-1.234567 dB", "REPLAYGAIN_TRACK_PEAK=0.123456789", "REPLAYGAIN_ALBUM_GAIN=-6.5 dB"]));
         Assert.Equal(["REPLAYGAIN_TRACK_GAIN=-1.234567 dB", "REPLAYGAIN_TRACK_PEAK=0.123456789", "REPLAYGAIN_ALBUM_GAIN=-6.50 dB"], ReadRawComments(VorbisCommentWriter.Build(tags)));
     }
+
+    [Fact]
+    public void TryParse_PictureWithWhitespace_IsRead()
+    {
+        var base64 = Convert.ToBase64String(BuildPicture([1, 2, 3, 4, 5]));
+        var tags = ReadComments(BuildVorbisComment("Vendor", ["metadata_block_picture= " + base64[..10] + "\r\n\t" + base64[10..] + "\n", "TITLE=Title"]));
+
+        Assert.Equal("Title", tags.Title);
+        var picture = Assert.Single(tags.Pictures);
+        Assert.Equal([1, 2, 3, 4, 5], picture.Data);
+        Assert.Equal("image/png", picture.MimeType);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("=")]
+    [InlineData("\u00E9")]
+    [InlineData("*")]
+    [InlineData("AAAAA")]
+    public void TryParse_PictureWithInvalidBase64_IsIgnored(string suffix)
+    {
+        // The length of the block is a multiple of 3, so its base64 value has no padding and any suffix makes it invalid.
+        var base64 = suffix.Length == 0 ? "" : Convert.ToBase64String(BuildPicture([1, 2, 3])) + suffix;
+        var tags = ReadComments(BuildVorbisComment("Vendor", ["ARTIST=Artist", "METADATA_BLOCK_PICTURE=" + base64, "TITLE=Title"]));
+
+        Assert.Equal("Artist", tags.Artist);
+        Assert.Equal("Title", tags.Title);
+        Assert.Empty(tags.Pictures);
+        Assert.Empty(tags.CustomFields);
+    }
+
+    [Theory]
+    [InlineData(1, 'B', "==")]
+    [InlineData(1, 'P', "==")]
+    [InlineData(1, 'P', " =\r\n= ")]
+    [InlineData(2, 'B', "=")]
+    [InlineData(2, 'D', "=")]
+    [InlineData(2, 'D', "\t=\n")]
+    public void TryParse_PictureWithNonZeroUnusedBits_IsRead(int length, char lastCharacter, string padding)
+    {
+        // The last character before the padding has 4 unused bits with two padding characters, and 2 with one
+        var data = new byte[length];
+        var base64 = Convert.ToBase64String(BuildPicture(data)).TrimEnd('=');
+        Assert.EndsWith("A", base64, StringComparison.Ordinal);
+        base64 = base64[..^1] + lastCharacter + padding;
+
+        var tags = ReadComments(BuildVorbisComment("Vendor", ["METADATA_BLOCK_PICTURE=" + base64, "TITLE=Title"]));
+        Assert.Equal("Title", tags.Title);
+        Assert.Equal(data, Assert.Single(tags.Pictures).Data);
+    }
+
+    [Fact]
+    public void TryParse_PictureWithInvalidUtf8_IsIgnored()
+    {
+        var data = BuildVorbisComment("Vendor", ["METADATA_BLOCK_PICTURE=" + Convert.ToBase64String(BuildPicture([1, 2, 3, 4])), "TITLE=Title"]);
+        data[data.AsSpan().IndexOf("PICTURE="u8) + 20] = 0xFF;
+
+        var tags = ReadComments(data);
+        Assert.Equal("Title", tags.Title);
+        Assert.Empty(tags.Pictures);
+    }
+
+    [Fact]
+    public void TryParse_InvalidUtf8AroundTheSeparator_IsReplaced()
+    {
+        // 0xE2 0x82 is the start of a 3-byte sequence, which the separator does not complete
+        var data = BuildVorbisComment("Vendor", ["mood__=__a=b", "TITLE=Title"]);
+        var index = data.AsSpan().IndexOf("__=__"u8);
+        data[index] = 0xE2;
+        data[index + 1] = 0x82;
+        data[index + 3] = 0x82;
+        data[index + 4] = 0xFF;
+
+        var tags = ReadComments(data);
+        Assert.Equal("Title", tags.Title);
+        Assert.Equal("\uFFFD\uFFFDa=b", tags.CustomFields["mood\uFFFD"]);
+    }
+
+    private static byte[] BuildPicture(byte[] data)
+        => Formats.Flac.FlacPictureBlock.Build(new MediaPicture { MimeType = "image/png", Description = "d", Data = data });
 }

@@ -3280,7 +3280,7 @@ public sealed partial class BrowsingContext : IDisposable
         // attribute of the iframe changed since the initial document was created (https://wicg.github.io/anonymous-iframe/#spec-window-reuse).
         // The result of the XSLT transformation of a document replaces it in its window.
         var reusesWindow = (parameters.XsltSourceDocument is { RelevantWindow: not null } && ReferenceEquals(parameters.XsltSourceDocument, activeDocument))
-            || (!switchesGroup && activeDocument.IsInitialAboutBlank && Document.IsSameOriginDomain(activeDocument, document) && activeDocument.IsCredentialless == document.IsCredentialless);
+            || (!switchesGroup && activeDocument is { IsInitialAboutBlank: true, IsAboutBlankLoaded: false } && Document.IsSameOriginDomain(activeDocument, document) && activeDocument.IsCredentialless == document.IsCredentialless);
         InitializeServiceWorkerClient(document, parameters.ReservedClient, reusesWindow ? activeDocument : null);
         document.EnvironmentHasStorageAccess = parameters.HasStorageAccess;
 
@@ -3380,7 +3380,7 @@ public sealed partial class BrowsingContext : IDisposable
     private ReservedClient CreateReservedClient(UrlRecord url)
     {
         var origin = url.SerializeOrigin();
-        if (Document is { IsInitialAboutBlank: true, Origin.IsOpaque: false } initialDocument && initialDocument.Origin.Serialize() == origin)
+        if (Document is { IsInitialAboutBlank: true, IsAboutBlankLoaded: false, Origin.IsOpaque: false } initialDocument && initialDocument.Origin.Serialize() == origin)
             return new ReservedClient(origin, initialDocument.EnvironmentId);
 
         return new ReservedClient(origin);

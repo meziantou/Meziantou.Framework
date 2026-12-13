@@ -2517,10 +2517,7 @@
     }
   },
   "html/browsers/the-window-object/window-reuse.tentative.html": {
-    "total": 2,
-    "failures": {
-      "synchronously navigating window away from initial about:blank should not reuse window": "FAIL"
-    }
+    "total": 2
   },
   "html/browsers/the-windowproxy-exotic-object/document-tree-child-browsing-context-name-property-set.sub.html": {
     "total": 1

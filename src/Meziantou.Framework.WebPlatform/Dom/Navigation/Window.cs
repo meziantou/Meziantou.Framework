@@ -409,6 +409,7 @@ public sealed partial class Window : GlobalScope
             // An about:blank URL keeps the initial about:blank document, whose URL is updated (e.g. about:blank#foo)
             if (urlRecord is not null && BrowsingContext.MatchesAboutBlank(urlRecord))
             {
+                targetNavigable.Document.IsAboutBlankLoaded = true;
                 if (!BrowsingContext.UrlEquals(urlRecord, targetNavigable.Document.UrlRecord, excludeFragments: false))
                 {
                     targetNavigable.UpdateUrlAndHistory(urlRecord, serializedData: null, hasSerializedData: false, NavigationHistoryBehavior.Replace);

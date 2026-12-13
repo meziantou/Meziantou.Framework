@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of html/browsers, and why th
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 3,194 | 3,275 | 0 | 98% |
-| [Tentative](#tentative-tests) | 39 | 65 | 0 | 60% |
+| [Tentative](#tentative-tests) | 40 | 65 | 0 | 62% |
 | [Reftests](#reftests) | 4 | 4 | 0 | 100% |
 | [Crash tests](#crash-tests) | 5 | 5 | 0 | 100% |
-| **All** | **3,242** | **3,349** | **0** | **97%** |
+| **All** | **3,243** | **3,349** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 32 (4 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 7 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 6 (1 passed by two browsers or more)
 - **TEST RUNNER**: 2 (1 passed by two browsers or more)
 - **OUT OF SCOPE**: 4 (0 passed by two browsers or more)
 
@@ -815,7 +815,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-window-object/open-close/open-features-split.tentative.html`](https://wpt.fyi/results/html/browsers/the-window-object/open-close/open-features-split.tentative.html) | Fail | 16 / 34 | C | NOT IMPLEMENTED | the tentative `split` window feature of `window.open()` (https://github.com/mfreed7/split-tabs): `split` does not disable the legacy "any other feature means popup" heuristic, so the window is a popup and its `BarProp`s are not visible |
 | [`the-window-object/open-close/open_fires_resize.tentative.html`](https://wpt.fyi/results/html/browsers/the-window-object/open-close/open_fires_resize.tentative.html) | Pass | 3 / 3 | CFS |  |  |
 | [`the-window-object/window-reuse-in-nested-browsing-contexts.tentative.html`](https://wpt.fyi/results/html/browsers/the-window-object/window-reuse-in-nested-browsing-contexts.tentative.html) | Fail | 1 / 7 | none | TEST BUG | the test is outdated, as it says (https://github.com/whatwg/html/issues/3267#issuecomment-2788132131): it expects the `load` event of an iframe without `src` (or with `src=""` or `about:blank`) not to be fired while the iframe is inserted (6 subtests of 7; fails in every browser) |
-| [`the-window-object/window-reuse.tentative.html`](https://wpt.fyi/results/html/browsers/the-window-object/window-reuse.tentative.html) | Fail | 1 / 2 | CFS | NOT IMPLEMENTED | `window.open("about:blank", name)` keeps the initial `about:blank` document of the new popup (the window open steps only run the URL and history update steps for an `about:blank` URL), so the first navigation away from it reuses its Window object as specified; the tentative test expects the Window not to be reused, as in the browsers (1 subtest of 2) |
+| [`the-window-object/window-reuse.tentative.html`](https://wpt.fyi/results/html/browsers/the-window-object/window-reuse.tentative.html) | Pass | 2 / 2 | CFS |  |  |
 
 ## Reftests
 

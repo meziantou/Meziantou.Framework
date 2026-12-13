@@ -347,6 +347,40 @@ public sealed class LinkPreloadTests : IDisposable
         Assert.Equal(["Script Cors a.mjs"], Requests);
     }
 
+    [Theory]
+    [InlineData("script-src 'none'", "preloaded,error,")]
+    [InlineData("script-src 'nonce-abc'", "preloaded,error,")]
+    [InlineData("script-src 'self'", "preloaded,load,module,")]
+    public async Task ModulePreload_AContentSecurityPolicyAddedAfterThePreloadChecksTheScriptElements(string policy, string expected)
+    {
+        var document = Load($$"""
+            <!doctype html>
+            <script>
+              const log = [];
+              const link = document.createElement('link');
+              link.rel = 'modulepreload';
+              link.href = 'a.mjs';
+              link.onload = () => {
+                log.push('preloaded');
+                const meta = document.createElement('meta');
+                meta.httpEquiv = 'Content-Security-Policy';
+                meta.content = "{{policy}}";
+                document.head.append(meta);
+                const script = document.createElement('script');
+                script.type = 'module';
+                script.src = 'a.mjs';
+                script.onload = script.onerror = e => document.title = [...log, e.type, window.log].join();
+                document.body.append(script);
+              };
+              addEventListener('load', () => document.head.append(link));
+            </script>
+            """);
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, document.Title);
+        Assert.Equal(["Script Cors a.mjs"], Requests);
+    }
+
     [Fact]
     public void Prefetch_SendsARequestWithItsPurpose()
     {

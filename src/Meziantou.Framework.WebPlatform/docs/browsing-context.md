@@ -1275,7 +1275,7 @@ response blocked by a check included; a `404` response is not a network error, a
   not fetch it again. The `as` attribute gives the destination and the type of the module: a script-like destination
   (`script` by default), `json`, `style` (a CSS module) or `text`; another destination fires an `error` event. Only a
   change of `href` fetches again. Its resource timing entry has the `other` initiator type, as in the browsers. A script
-  element that uses the preloaded module is still checked by the content security policies (e.g. a parser-inserted script with
+  element that uses the preloaded module is still checked by the content security policies, even the ones added after the preload (e.g. a parser-inserted script with
   `'strict-dynamic'`), and the module must match its `integrity` attribute when only these metadata allow the script.
 - **`<link rel=prefetch>`** sends a request whose destination is empty, with the `Sec-Purpose: prefetch` header and
   the `Accept` header of a navigation. The response is used by the next requests of the URL through the HTTP cache,

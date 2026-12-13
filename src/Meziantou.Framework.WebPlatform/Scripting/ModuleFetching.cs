@@ -17,7 +17,7 @@ internal sealed record FetchedModule(string Url, string SourceText, string Refer
     /// </summary>
     public byte[]? WasmBytes { get; init; }
 
-    /// <summary>Gets the body of the response of a module preload of a document that has content security policies, or null (see <see cref="ModuleFetching.CanUsePreloadedModule"/>).</summary>
+    /// <summary>Gets the body of the response of a module preload, or null (see <see cref="ModuleFetching.CanUsePreloadedModule"/>).</summary>
     public ReadOnlyMemory<byte>? PreloadedBody { get; init; }
 }
 
@@ -185,8 +185,9 @@ internal static class ModuleFetching
 
                 var resource = response.ToDocumentResource();
                 var module = CreateModule(resource, url, type);
-                if (module is not null && isPreload && document.ContentSecurityPoliciesOrNull is { Count: > 0 })
+                if (module is not null && isPreload)
                 {
+                    // Kept even when the document has no content security policy: one may be added before a script uses the module
                     module = module with { PreloadedBody = resource!.ContentBytes ?? System.Text.Encoding.UTF8.GetBytes(resource.Content!) };
                 }
 
@@ -198,7 +199,7 @@ internal static class ModuleFetching
     /// <summary>
     /// Returns whether a script element can run the module that a module preload fetched. The module map skips the fetch of the
     /// script element, and so the checks of its request
-    /// (https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-single-module-script). As in the browsers, the content
+    /// (https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-single-module-script). The content
     /// security policies still check the request of the element, as the preload may be allowed when the element is not (e.g. a
     /// parser-inserted script with <c>'strict-dynamic'</c>), and the body must match the integrity metadata of the element when the
     /// policies only allow it for them (the preload may have other metadata).

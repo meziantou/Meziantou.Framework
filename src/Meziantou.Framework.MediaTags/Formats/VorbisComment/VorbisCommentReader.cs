@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using Meziantou.Framework.MediaTags.Internals;
 
@@ -42,17 +43,26 @@ internal static class VorbisCommentReader
             if (commentLength > (uint)(data.Length - offset))
                 break;
 
-            var comment = Encoding.UTF8.GetString(data.Slice(offset, (int)commentLength));
+            var comment = data.Slice(offset, (int)commentLength);
             offset += (int)commentLength;
 
-            var eqIdx = comment.IndexOf('=', StringComparison.Ordinal);
-            if (eqIdx < 0)
+            // An invalid UTF-8 sequence never includes an ASCII byte, so the comment can be split before it is decoded.
+            var separatorIndex = comment.IndexOf((byte)'=');
+            if (separatorIndex < 0)
                 continue;
 
-            var fieldName = comment[..eqIdx];
-            var value = comment[(eqIdx + 1)..];
-
-            ProcessField(fieldName, value, tags);
+            var fieldName = Encoding.UTF8.GetString(comment[..separatorIndex]);
+            var canonicalName = VorbisCommentFields.GetCanonicalName(fieldName);
+            var value = comment[(separatorIndex + 1)..];
+            if (canonicalName is VorbisCommentFieldNames.MetadataBlockPicture)
+            {
+                // A picture can be large, so its value is not decoded to a string.
+                TryParseMetadataBlockPicture(value, tags);
+            }
+            else
+            {
+                ProcessField(fieldName, canonicalName, Encoding.UTF8.GetString(value), tags);
+            }
         }
 
         // A later comment can complete a field, so the values the fields have are only known now.
@@ -67,10 +77,9 @@ internal static class VorbisCommentReader
         return true;
     }
 
-    private static void ProcessField(string fieldName, string value, MediaTagInfo tags)
+    private static void ProcessField(string fieldName, string name, string value, MediaTagInfo tags)
     {
         // The first value of a field wins. The next ones are kept aside for the writer.
-        var name = VorbisCommentFields.GetCanonicalName(fieldName);
         switch (name)
         {
             case VorbisCommentFieldNames.Title when tags.Title is null:
@@ -209,10 +218,6 @@ internal static class VorbisCommentReader
                 ProcessReplayGain(fieldName, name, value, TagFieldMapping.TryParsePeak(value, out _), tags);
                 break;
 
-            case VorbisCommentFieldNames.MetadataBlockPicture:
-                TryParseMetadataBlockPicture(value, tags);
-                break;
-
             default:
                 if (VorbisCommentFields.GetValue(tags, new VorbisField(name, IsCustom: false)) is not null)
                     AddRepeatedComment(fieldName, value, name, tags);
@@ -259,16 +264,66 @@ internal static class VorbisCommentReader
         tags.RepeatedVorbisComments.Add(comment);
     }
 
-    private static void TryParseMetadataBlockPicture(string base64Value, MediaTagInfo tags)
+    private static void TryParseMetadataBlockPicture(ReadOnlySpan<byte> base64Value, MediaTagInfo tags)
     {
+        char[]? chars = null;
+        byte[]? data = null;
         try
         {
-            var data = Convert.FromBase64String(base64Value);
-            Flac.FlacPictureBlock.TryParse(data, tags);
+            // UTF-8 never decodes to more characters than it has bytes, and 4 characters encode at most 3 bytes.
+            chars = ArrayPool<char>.Shared.Rent(base64Value.Length);
+            data = ArrayPool<byte>.Shared.Rent(base64Value.Length);
+
+            var base64 = chars.AsSpan(0, Encoding.UTF8.GetChars(base64Value, chars));
+            ClearUnusedBits(base64);
+            if (Convert.TryFromBase64Chars(base64, data, out var dataLength))
+            {
+                Flac.FlacPictureBlock.TryParse(data.AsSpan(0, dataLength), tags);
+            }
         }
-        catch (FormatException)
+        finally
         {
-            // Invalid base64
+            if (chars is not null)
+            {
+                ArrayPool<char>.Shared.Return(chars);
+            }
+
+            if (data is not null)
+            {
+                ArrayPool<byte>.Shared.Return(data);
+            }
+        }
+    }
+
+    /// <summary>Clears the bits of the last character before the padding that are not part of the data.</summary>
+    /// <remarks>
+    /// An encoder should write them as zero, but the data does not depend on them. <see cref="Convert"/> ignores them on .NET 10,
+    /// and rejects the value when they are not zero on .NET 11.
+    /// </remarks>
+    private static void ClearUnusedBits(Span<char> base64)
+    {
+        const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+        var paddingLength = 0;
+        for (var i = base64.Length - 1; i >= 0; i--)
+        {
+            // The white spaces that Convert ignores
+            if (base64[i] is ' ' or '\t' or '\r' or '\n')
+                continue;
+
+            if (base64[i] is '=')
+            {
+                paddingLength++;
+                continue;
+            }
+
+            var value = Alphabet.IndexOf(base64[i], StringComparison.Ordinal);
+            if (value >= 0 && (paddingLength is 1 or 2))
+            {
+                base64[i] = Alphabet[value & (paddingLength is 1 ? 0b111100 : 0b110000)];
+            }
+
+            return;
         }
     }
 }

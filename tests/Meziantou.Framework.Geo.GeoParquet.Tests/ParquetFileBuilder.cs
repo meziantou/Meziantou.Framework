@@ -5,7 +5,7 @@ namespace Meziantou.Framework.Geo.Tests;
 
 /// <summary>
 /// Builds GeoParquet files whose pages are given byte by byte, for what pyarrow does not write: a column chunk is one data
-/// page (version 1), after a dictionary page when there is one, and every column is required.
+/// page (version 1), or the data pages of <see cref="Column.Pages"/>, after a dictionary page when there is one.
 /// </summary>
 internal sealed class ParquetFileBuilder
 {
@@ -45,6 +45,9 @@ internal sealed class ParquetFileBuilder
         yield return ("lz4-hadoop-chunks", Lz4HadoopChunks());
         yield return ("antimeridian-statistics", Antimeridian(withStatistics: true));
         yield return ("antimeridian-no-statistics", Antimeridian(withStatistics: false));
+        yield return ("nullable-pages", NullablePages().File);
+        yield return ("uncompressed-page-of-compressed-column", UncompressedPageOfCompressedColumn());
+        yield return ("not-finite-points", NotFinitePoints());
     }
 
     public static byte[] TwoGeometries() => new ParquetFileBuilder(GeoWithTwoGeometries)
@@ -80,6 +83,71 @@ internal sealed class ParquetFileBuilder
     public static byte[] Lz4HadoopChunks() => WithValues(2, new Column("value", FixedLenByteArray,
         [0, 0, 0, 6, 0, 0, 0, 4, 0x30, .. "ABC"u8, 0, 0, 0, 4, 0x30, .. "DEF"u8, 0, 0, 0, 2, 0, 0, 0, 3, 0x20, .. "GH"u8, 0, 0, 0, 0])
     { TypeLength = 4, Codec = 5, UncompressedLength = 8 });
+
+    /// <summary>
+    /// A nullable column of INT32 values: pages of versions 1 and 2 whose nulls are at the start, in the middle, at the end,
+    /// everywhere and nowhere. The geometry column is required.
+    /// </summary>
+    public static (byte[] File, int?[] Values) NullablePages()
+    {
+        int?[][] pages = [[null, null, 1, 2, 3], [4, null, 5, null, null, 6, 7, 8, null], [9, 10, null], [null, null, null], [11, 12], [null, 13, null], [14, null, 15]];
+        var column = new Column("value", Int32, [])
+        {
+            IsNullable = true,
+            Pages = [.. pages.SelectMany(page => new[] { CreatePage(page, isVersion2: false), CreatePage(page, isVersion2: true) })],
+        };
+
+        int?[] expected = [.. pages.SelectMany(page => page.Concat(page))];
+        return (WithValues(expected.Length, column), expected);
+
+        static DataPage CreatePage(int?[] values, bool isVersion2)
+        {
+            // A group of 8 bit-packed definition levels is a byte: 1 for a value, 0 for null
+            var levels = new byte[1 + ((values.Length + 7) / 8)];
+            levels[0] = (byte)(((levels.Length - 1) << 1) | 1);
+            var data = new List<byte>();
+            for (var i = 0; i < values.Length; i++)
+            {
+                if (values[i] is { } value)
+                {
+                    levels[1 + (i / 8)] |= (byte)(1 << (i % 8));
+                    data.AddRange(Int32Bytes(value));
+                }
+            }
+
+            return isVersion2
+                ? new DataPage(values.Length, [.. levels, .. data]) { IsVersion2 = true, DefinitionLevelsLength = levels.Length }
+                : new DataPage(values.Length, [.. Int32Bytes(levels.Length), .. levels, .. data]);
+        }
+    }
+
+    /// <summary>The values 1 to 4 of a Snappy column: a compressed page, then a page of version 2 that is not compressed.</summary>
+    public static byte[] UncompressedPageOfCompressedColumn() => WithValues(4, new Column("value", Int32, [])
+    {
+        Codec = 1,
+        Pages =
+        [
+            // Snappy: the length (8), then a literal of 8 bytes
+            new DataPage(2, [8, 7 << 2, 1, 0, 0, 0, 2, 0, 0, 0]) { UncompressedLength = 8 },
+            new DataPage(2, [3, 0, 0, 0, 4, 0, 0, 0]) { IsVersion2 = true, IsCompressed = false },
+        ],
+    });
+
+    /// <summary>Points with NaN or infinite coordinates, which are no geometry, then POINT (1 2), and a line with one finite position.</summary>
+    public static byte[] NotFinitePoints()
+    {
+        byte[][] geometries =
+        [
+            Point(double.NaN, double.NaN),
+            Point(double.NaN, 2),
+            Point(1, double.NaN),
+            Point(double.PositiveInfinity, 2),
+            Point(1, double.NegativeInfinity),
+            Point(1, 2),
+            [1, 2, 0, 0, 0, 2, 0, 0, 0, .. DoubleBytes(double.NaN), .. DoubleBytes(0), .. DoubleBytes(3), .. DoubleBytes(4)],
+        ];
+        return new ParquetFileBuilder(Geo).AddRowGroup(geometries.Length, Geometry(geometries)).Build();
+    }
 
     /// <summary>
     /// Row groups in the middle of the map, at its east side, at its west side, and across the antimeridian: the bbox of
@@ -120,7 +188,7 @@ internal sealed class ParquetFileBuilder
         var page = new List<byte>();
         foreach (var value in values)
         {
-            page.AddRange([(byte)value.Length, (byte)(value.Length >> 8), 0, 0]);
+            page.AddRange(Int32Bytes(value.Length));
             page.AddRange(value);
         }
 
@@ -155,7 +223,7 @@ internal sealed class ParquetFileBuilder
                 topLevelCount++;
             }
 
-            var element = new ThriftStruct().AddInt32(1, column.Type).AddInt32(2, column.TypeLength).AddInt32(3, 0).AddString(4, path[^1]);
+            var element = new ThriftStruct().AddInt32(1, column.Type).AddInt32(2, column.TypeLength).AddInt32(3, column.IsNullable ? 1 : 0).AddString(4, path[^1]);
             schema.Add((column.LogicalType is null ? element : element.AddStruct(10, column.LogicalType)).ToArray());
         }
 
@@ -176,6 +244,13 @@ internal sealed class ParquetFileBuilder
         .AddRowGroup(count, Geometry([.. Enumerable.Range(0, count).Select(i => Point(i, i))]), column)
         .Build();
 
+    private static byte[] Int32Bytes(int value)
+    {
+        var result = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(result, value);
+        return result;
+    }
+
     private static byte[] DoubleBytes(double value)
     {
         var result = new byte[8];
@@ -194,9 +269,22 @@ internal sealed class ParquetFileBuilder
         }
 
         var pageStart = _file.Count;
-        var pageHeader = new ThriftStruct().AddInt32(1, rowCount).AddInt32(2, column.Encoding).AddInt32(3, 3).AddInt32(4, 3).ToArray();
-        _file.AddRange(new ThriftStruct().AddInt32(1, 0).AddInt32(2, column.UncompressedLength ?? column.Page.Length).AddInt32(3, column.Page.Length).AddStruct(5, pageHeader).ToArray());
-        _file.AddRange(column.Page);
+        foreach (var page in column.Pages ?? [new DataPage(rowCount, column.Page) { UncompressedLength = column.UncompressedLength }])
+        {
+            var header = new ThriftStruct().AddInt32(1, page.IsVersion2 ? 3 : 0).AddInt32(2, page.UncompressedLength ?? page.Data.Length).AddInt32(3, page.Data.Length);
+            if (page.IsVersion2)
+            {
+                // The number of nulls (2) is not read
+                header.AddStruct(8, new ThriftStruct().AddInt32(1, page.Count).AddInt32(2, 0).AddInt32(3, page.Count).AddInt32(4, column.Encoding).AddInt32(5, page.DefinitionLevelsLength).AddInt32(6, 0).AddBoolean(7, page.IsCompressed).ToArray());
+            }
+            else
+            {
+                header.AddStruct(5, new ThriftStruct().AddInt32(1, page.Count).AddInt32(2, column.Encoding).AddInt32(3, 3).AddInt32(4, 3).ToArray());
+            }
+
+            _file.AddRange(header.ToArray());
+            _file.AddRange(page.Data);
+        }
 
         var length = _file.Count - start;
         var metadata = new ThriftStruct()
@@ -238,9 +326,28 @@ internal sealed class ParquetFileBuilder
 
         public int DictionaryCount { get; init; }
 
+        public bool IsNullable { get; init; }
+
+        /// <summary>The data pages of the column chunk, instead of one page of version 1 with <see cref="Page"/>.</summary>
+        public DataPage[]? Pages { get; init; }
+
         public byte[]? Min { get; init; }
 
         public byte[]? Max { get; init; }
+    }
+
+    /// <summary>A data page: its number of values, nulls included, and its data, which starts with the definition levels of a nullable column.</summary>
+    internal sealed record DataPage(int Count, byte[] Data)
+    {
+        public bool IsVersion2 { get; init; }
+
+        /// <summary>The length of the definition levels of a page of version 2.</summary>
+        public int DefinitionLevelsLength { get; init; }
+
+        /// <summary>The is_compressed flag of a page of version 2.</summary>
+        public bool IsCompressed { get; init; } = true;
+
+        public int? UncompressedLength { get; init; }
     }
 
     // A structure of the Thrift compact protocol: the fields are added by increasing identifier
@@ -252,6 +359,9 @@ internal sealed class ParquetFileBuilder
         public ThriftStruct AddInt32(int id, int value) => AddHeader(id, 5).AddVarint(ZigZag(value));
 
         public ThriftStruct AddInt64(int id, long value) => AddHeader(id, 6).AddVarint(ZigZag(value));
+
+        // The type of the field is its value
+        public ThriftStruct AddBoolean(int id, bool value) => AddHeader(id, value ? 1 : 2);
 
         public ThriftStruct AddString(int id, string value) => AddBinary(id, Encoding.UTF8.GetBytes(value));
 

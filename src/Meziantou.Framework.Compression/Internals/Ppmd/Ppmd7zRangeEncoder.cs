@@ -29,26 +29,21 @@ internal struct Ppmd7zRangeEncoder : IPpmd7RangeEncoder
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Encode(uint start, uint size, uint total)
     {
-        _range /= total;
-        _low += start * _range;
-        _range *= size;
-        Normalize();
+        var range = _range / total;
+        _low += start * range;
+        Normalize(range * size);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void EncodeBit0(uint size0)
-    {
-        _range = (_range >> 14) * size0;
-        Normalize();
-    }
+    public void EncodeBit0(uint size0) => Normalize((_range >> 14) * size0);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void EncodeBit1(uint size0)
     {
-        var newBound = (_range >> 14) * size0;
+        var range = _range;
+        var newBound = (range >> 14) * size0;
         _low += newBound;
-        _range -= newBound;
-        Normalize();
+        Normalize(range - newBound);
     }
 
     /// <summary>Writes the last bytes of the code (Ppmd7z_Flush_RangeEnc).</summary>
@@ -71,13 +66,15 @@ internal struct Ppmd7zRangeEncoder : IPpmd7RangeEncoder
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Normalize()
+    private void Normalize(uint range)
     {
-        while (_range < TopValue)
+        while (range < TopValue)
         {
-            _range <<= 8;
+            range <<= 8;
             ShiftLow();
         }
+
+        _range = range;
     }
 
     private void ShiftLow()

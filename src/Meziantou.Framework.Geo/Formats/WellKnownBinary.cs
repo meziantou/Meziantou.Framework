@@ -378,6 +378,31 @@ public static class WellKnownBinary
         {
             var count = ReadCount(dimensions * 8);
             var positions = new GeoPosition[count];
+            if (!hasZ && !hasM)
+            {
+                // ReadCount checked that the data holds every position
+                var data = _data.Slice(Offset, count * 16);
+                Offset += data.Length;
+                if (_littleEndian)
+                {
+                    for (var i = 0; i < positions.Length; i++)
+                    {
+                        var position = data.Slice(i * 16, 16);
+                        positions[i] = new GeoPosition(BinaryPrimitives.ReadDoubleLittleEndian(position), BinaryPrimitives.ReadDoubleLittleEndian(position[8..]));
+                    }
+                }
+                else
+                {
+                    for (var i = 0; i < positions.Length; i++)
+                    {
+                        var position = data.Slice(i * 16, 16);
+                        positions[i] = new GeoPosition(BinaryPrimitives.ReadDoubleBigEndian(position), BinaryPrimitives.ReadDoubleBigEndian(position[8..]));
+                    }
+                }
+
+                return positions;
+            }
+
             for (var i = 0; i < count; i++)
             {
                 positions[i] = ReadPosition(hasZ, hasM);

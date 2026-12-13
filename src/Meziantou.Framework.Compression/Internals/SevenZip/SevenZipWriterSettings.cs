@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Security.Cryptography;
 using Meziantou.Framework.Compression.Internals.Crypto;
+using Meziantou.Framework.Compression.Internals.Deflate;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.SevenZip;
@@ -98,17 +99,22 @@ internal sealed class SevenZipWriterSettings
         return method switch
         {
             SevenZipCompressionMethod.Copy => SevenZipEncoderSpec.Copy,
-            SevenZipCompressionMethod.Deflate => new SevenZipEncoderSpec(SevenZipMethodId.Deflate, output => (new DeflateStream(output, GetDeflateLevel(level), leaveOpen: false), () => [])),
+            SevenZipCompressionMethod.Deflate => GetDeflateSpec(level),
             _ => SevenZipCoders.CreateMethodEncoderSpec(method, level, dictionarySize),
         };
     }
 
-    private static CompressionLevel GetDeflateLevel(int level) => level switch
+    private static SevenZipEncoderSpec GetDeflateSpec(int level)
     {
-        <= 2 => CompressionLevel.Fastest,
-        >= 8 => CompressionLevel.SmallestSize,
-        _ => CompressionLevel.Optimal,
-    };
+        // DeflateStream gives about the size of the levels 1 to 4 of 7-Zip, and is faster, but none of its levels gives the size of the other ones
+        return new SevenZipEncoderSpec(SevenZipMethodId.Deflate, output =>
+        {
+            Stream encoder = level <= 4
+                ? new DeflateStream(output, CompressionLevel.Optimal, leaveOpen: false)
+                : new DeflateEncoderStream(output, DeflateEncoderSettings.FromSevenZipLevel(level), leaveOpen: false);
+            return (encoder, () => []);
+        });
+    }
 
     private SevenZipEncoderSpec GetAesSpec()
     {

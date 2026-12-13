@@ -90,7 +90,12 @@ internal static class GeoParquetReader
     private static GeoGeometry? ReadGeometry(byte[] wkb)
     {
         var geometry = WellKnownBinary.Read(wkb);
-        return geometry.GetPositions().Any(position => double.IsFinite(position.Longitude) && double.IsFinite(position.Latitude)) ? geometry : null;
+
+        // GetPositions allocates a list for a point, the most common geometry
+        var hasFinitePosition = geometry is GeoPoint point ? IsFinite(point.Position) : geometry.GetPositions().Any(IsFinite);
+        return hasFinitePosition ? geometry : null;
+
+        static bool IsFinite(GeoPosition position) => double.IsFinite(position.Longitude) && double.IsFinite(position.Latitude);
     }
 
     /// <summary>

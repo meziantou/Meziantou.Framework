@@ -1,3 +1,5 @@
+using Meziantou.Framework.JavaScriptEngine.Interpreter;
+
 namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>The Reflect object (https://tc39.es/ecma262/#sec-reflect-object).</summary>
@@ -45,7 +47,9 @@ internal static class ReflectBuiltins
         if (Arg(arguments, 0).Cell is not JsObject { IsCallable: true } target)
             return ThrowHelper.ThrowTypeError<JsValue>("Reflect.apply target is not a function");
 
-        var args = PropertyOperations.CreateListFromArrayLike(Arg(arguments, 2));
+        // The callee copies the arguments it keeps: a short list does not need an array
+        var buffer = default(JitFrameBuffers.Buffer8);
+        var args = PropertyOperations.CreateListFromArrayLike(Arg(arguments, 2), buffer);
         return target.Call(Arg(arguments, 1), args);
     }
 

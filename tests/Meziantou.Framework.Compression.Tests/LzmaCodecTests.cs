@@ -158,6 +158,68 @@ public sealed class LzmaCodecTests
     }
 
     [Theory]
+    [InlineData(false, 2)]
+    [InlineData(false, 273)]
+    [InlineData(true, 2)]
+    [InlineData(true, 273)]
+    public void Lzma_RoundTrip_DataLargerThanTheDictionary(bool normalMode, int repeat)
+    {
+        // Texts, runs and random data, longer than the dictionary and than the buffer of the match finder
+        var parts = new List<byte[]>();
+        for (var i = 0; i < 60; i++)
+        {
+            parts.Add(CreateText(9_000, seed: i % 7));
+            parts.Add(Enumerable.Repeat((byte)i, repeat * 10).ToArray());
+            parts.Add(CreateRandom(3_000, seed: i % 5));
+        }
+
+        var data = parts.SelectMany(part => part).ToArray();
+        foreach (var matchFinder in Enum.GetValues<LzmaMatchFinderKind>())
+        {
+            foreach (var niceLength in new[] { 5, 32, 273 })
+            {
+                var settings = new LzmaEncoderSettings
+                {
+                    DictionarySize = LzmaConstants.MinDictionarySize,
+                    Mode = normalMode ? LzmaEncoderMode.Normal : LzmaEncoderMode.Fast,
+                    MatchFinder = matchFinder,
+                    NiceLength = niceLength,
+                };
+                var (compressed, properties) = EncodeLzma(data, settings, writeEndMarker: false);
+                using var decoder = new LzmaDecoderStream(new MemoryStream(compressed), properties, data.Length, leaveOpen: false);
+                Assert.Equal(data, ReadAll(decoder));
+
+                // The output does not depend on the sizes of the writes
+                var (compressed2, property) = EncodeLzma2(data, settings);
+                Assert.Equal(data, DecodeLzma2(compressed2, property));
+                Assert.Equal(compressed2, EncodeLzma2(data, settings, writeSize: 777).Compressed);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(5, 1 << 16, "7z-lzma.7z", 1382)]
+    [InlineData(1, 1 << 16, "7z-lzma-fast.7z", 1491)]
+    public void Lzma_SevenZipLevel_SameOutputAs7Zip(int level, int dictionarySize, string archive, int packSize)
+    {
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(level);
+        settings.DictionarySize = dictionarySize;
+        var (compressed, _) = EncodeLzma(ReadTestData("sample.txt"), settings, writeEndMarker: false);
+        Assert.Equal(ReadTestData(archive).AsSpan(32, packSize).ToArray(), compressed);
+    }
+
+    [Theory]
+    [InlineData(1, 18)]
+    [InlineData(4, 24)]
+    [InlineData(5, 25)]
+    [InlineData(8, 28)]
+    [InlineData(9, 28)]
+    public void EncoderSettings_SevenZipLevel_DictionarySize(int level, int dictionaryLog)
+    {
+        Assert.Equal(1 << dictionaryLog, LzmaEncoderSettings.FromSevenZipLevel(level).DictionarySize);
+    }
+
+    [Theory]
     [InlineData(0, 0, 0)]
     [InlineData(8, 4, 4)]
     [InlineData(0, 4, 0)]
@@ -351,6 +413,8 @@ public sealed class LzmaCodecTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new Lzma2EncoderStream(new MemoryStream(), settings, leaveOpen: false));
 
         Assert.Throws<ArgumentOutOfRangeException>(() => LzmaEncoderSettings.FromPreset(10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LzmaEncoderSettings.FromSevenZipLevel(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LzmaEncoderSettings.FromSevenZipLevel(10));
     }
 
     [Fact]

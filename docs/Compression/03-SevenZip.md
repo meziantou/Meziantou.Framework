@@ -84,7 +84,14 @@ compressed:
 - [Method](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Method): LZMA2 (the default), LZMA, PPMd (often
   the best for text), BZip2, Deflate, or Copy to store the files.
 - [Level](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Level): 0 to 9, as the `-mx` option of 7-Zip; 0
-  stores the files. [DictionarySize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DictionarySize)
+  stores the files. LZMA and LZMA2 use the parameters of 7-Zip: a dictionary of 256 KiB at level 1, 4 MiB at level 3,
+  32 MiB at level 5, 128 MiB at level 7 and 256 MiB at levels 8 and 9. Compressing uses about 10 times the size of the
+  dictionary from level 5, or of the data when it is smaller, so lower the level or the dictionary size when the memory
+  is limited. PPMd also uses the parameters of 7-Zip. BZip2 makes 2 passes from level 7 and 7 passes at level 9, which
+  compresses a bit better but takes much longer. Deflate has four settings: use a level from 1 to 4 for
+  speed, or levels 5, 7 or 9 for smaller archives. Above level 5, the files are only slightly smaller and take longer to
+  compress. These three levels use about 16 MB of memory.
+  [DictionarySize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DictionarySize)
   replaces the size the level chooses.
 - [Solid](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Solid): compress the files together, which
   compresses better but makes reading one file slower.

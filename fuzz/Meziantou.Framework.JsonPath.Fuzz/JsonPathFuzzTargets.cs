@@ -45,6 +45,8 @@ public static class JsonPathFuzzTargets
 
     private static readonly string[] NumberTokens = ["-", "0", "1", "9", ".", "e", "E", "e+", "e-", "00", "9007199254740993", "1e400", "1e-400", "0.1", "0.10000000000000001"];
 
+    private static readonly string[] NameTokens = ["\0", "\\", "\\\\", "\\\"", "\\/", "\\n", "\\u0061", "\\u00e9", "\\uD83D\\uDE00", "\\uD83D", "'", "id", "name", "category", "a", "é", "名前", "😀", "e\u0301", "abcdefgh"];
+
     // The comparison operators, and whether each one holds for two numbers whose difference has the given sign
     private static readonly (string Operator, Func<int, bool> Holds)[] ComparisonOperators =
     [
@@ -77,6 +79,7 @@ public static class JsonPathFuzzTargets
         new("jsonpath-parse", Parse) { Seeds = GetParseSeeds, Dictionary = Tokens },
         new("jsonpath-evaluate", Evaluate) { Seeds = GetEvaluateSeeds, Dictionary = Tokens },
         new("jsonpath-number-comparison", CompareNumbers) { Seeds = GetNumberComparisonSeeds, Dictionary = NumberTokens },
+        new("jsonpath-property-names", EvaluatePropertyNames) { Seeds = GetPropertyNamesSeeds, Dictionary = NameTokens },
     ];
 
     private static void Parse(ReadOnlySpan<byte> data)
@@ -376,6 +379,96 @@ public static class JsonPathFuzzTargets
         }
     }
 
+    /// <summary>
+    /// An evaluation over a <see cref="JsonDocument"/> shares the strings of the names that repeat. The input is a list of
+    /// names, as a JSON document writes them. The path of each property of a document that repeats them must have the name
+    /// that System.Text.Json reads.
+    /// </summary>
+    private static void EvaluatePropertyNames(ReadOnlySpan<byte> data)
+    {
+        if (!Utf8.IsValid(data))
+            return;
+
+        var obj = new StringBuilder("{");
+        var nameCount = 0;
+        while (!data.IsEmpty)
+        {
+            // A name with an unescaped quote would add other tokens to the document
+            var name = "\"" + FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator)) + "\"";
+            if (!IsJsonString(name))
+                return;
+
+            obj.Append(nameCount is 0 ? "" : ",").Append(name).Append(":0");
+            nameCount++;
+        }
+
+        obj.Append('}');
+
+        // An evaluation only starts sharing the names after a few of them
+        var objectCount = 3 + (50 / Math.Max(1, nameCount));
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse("[" + string.Join(',', Enumerable.Repeat(obj.ToString(), objectCount)) + "]");
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        using (document)
+        {
+            if (!HasValidStrings(document.RootElement))
+                return;
+
+            var matches = JsonPathQuery.Parse("$[*][*]").Evaluate(document);
+            var index = 0;
+            for (var i = 0; i < objectCount; i++)
+            {
+                foreach (var property in document.RootElement[i].EnumerateObject())
+                {
+                    FuzzAssert.True(index < matches.Count, "A property is not selected");
+                    FuzzAssert.Equal("$[" + i.ToString(CultureInfo.InvariantCulture) + "]['" + EscapeName(property.Name) + "']", matches[index].Path, $"Another name is read for property {index}");
+                    index++;
+                }
+            }
+
+            FuzzAssert.Equal(index, matches.Count, "Too many properties are selected");
+        }
+    }
+
+    private static bool IsJsonString(string text)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            return document.RootElement.ValueKind is JsonValueKind.String;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetPropertyNamesSeeds()
+    {
+        (string Name, string[] Names)[] seeds =
+        [
+            ("records", ["id", "name", "category", "price", "available"]),
+            ("escaped", ["ab", "a\\u0062", "a\\\\b", "a\\/b", "\\\"", "'", "\\t"]),
+            ("non-ASCII", ["é", "\\u00e9", "e\u0301", "名前", "😀", "\\uD83D\\uDE00"]),
+            ("lengths", [.. Enumerable.Range(0, 70).Select(length => new string('a', length))]),
+            ("non-ASCII lengths", [.. Enumerable.Range(0, 35).Select(length => new string('é', length))]),
+            ("duplicates", ["a", "b", "a", "a"]),
+            ("distinct", [.. Enumerable.Range(0, 1500).Select(i => "n" + i.ToString(CultureInfo.InvariantCulture))]),
+        ];
+
+        foreach (var (name, names) in seeds)
+        {
+            yield return FuzzSeed.FromText(name, string.Join('\0', names));
+        }
+    }
+
     /// <summary>The location of a value: its position in a depth-first walk of the document, and its parent.</summary>
     private sealed record Location(int Order, JsonNode? Parent, string? Name, int Index, string? ParentPath)
     {
@@ -411,28 +504,28 @@ public static class JsonPathFuzzTargets
                     break;
             }
         }
+    }
 
-        static string EscapeName(string name)
+    private static string EscapeName(string name)
+    {
+        var builder = new StringBuilder();
+        foreach (var c in name)
         {
-            var builder = new StringBuilder();
-            foreach (var c in name)
+            builder.Append(c switch
             {
-                builder.Append(c switch
-                {
-                    '\'' => @"\'",
-                    '\\' => @"\\",
-                    '\b' => @"\b",
-                    '\f' => @"\f",
-                    '\n' => @"\n",
-                    '\r' => @"\r",
-                    '\t' => @"\t",
-                    < ' ' => @"\u" + ((int)c).ToString("x4", CultureInfo.InvariantCulture),
-                    _ => c.ToString(),
-                });
-            }
-
-            return builder.ToString();
+                '\'' => @"\'",
+                '\\' => @"\\",
+                '\b' => @"\b",
+                '\f' => @"\f",
+                '\n' => @"\n",
+                '\r' => @"\r",
+                '\t' => @"\t",
+                < ' ' => @"\u" + ((int)c).ToString("x4", CultureInfo.InvariantCulture),
+                _ => c.ToString(),
+            });
         }
+
+        return builder.ToString();
     }
 
     // Lax mode never throws on a document of System.Text.Json, so any other error still fails the target

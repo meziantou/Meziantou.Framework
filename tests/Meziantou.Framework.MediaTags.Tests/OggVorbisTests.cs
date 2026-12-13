@@ -392,4 +392,75 @@ public sealed class OggVorbisTests
         output.Position = 0;
         Assert.Equal("New Title", MediaFile.ReadTags(output).Value.Title);
     }
+
+    [Theory]
+    [InlineData("basic.ogg", MediaFormat.OggVorbis)]
+    [InlineData("basic.opus", MediaFormat.OggOpus)]
+    public void ReadTags_LastPageWithoutGranulePosition_UsesAnEarlierPage(string fileName, MediaFormat format)
+    {
+        var bytes = File.ReadAllBytes(GetTestFilePath(fileName));
+        var expected = MediaFile.ReadTags(new MemoryStream(bytes), format).Value.Duration;
+        Assert.NotNull(expected);
+
+        var pages = OggPacketUtilities.ReadAllPages(new MemoryStream(bytes));
+        using var stream = new MemoryStream();
+        stream.Write(bytes);
+        new OggPage
+        {
+            GranulePosition = -1,
+            SerialNumber = pages[^1].SerialNumber,
+            PageSequenceNumber = pages[^1].PageSequenceNumber + 1,
+            SegmentTable = [255],
+            Data = new byte[255],
+        }.Write(stream);
+
+        stream.Position = 0;
+        Assert.Equal(expected, MediaFile.ReadTags(stream, format).Value.Duration);
+    }
+
+    [Fact]
+    public void ReadTags_CapturePatternAfterTheLastPage_IsNotAPage()
+    {
+        var bytes = File.ReadAllBytes(GetTestFilePath("basic.ogg"));
+        var expected = MediaFile.ReadTags(new MemoryStream(bytes), MediaFormat.OggVorbis).Value.Duration;
+        Assert.NotNull(expected);
+
+        using var stream = new MemoryStream([.. bytes, .. "OggSOggS"u8, .. new byte[40], .. "OggS"u8]);
+        Assert.Equal(expected, MediaFile.ReadTags(stream, MediaFormat.OggVorbis).Value.Duration);
+    }
+
+    [Theory]
+    [InlineData("basic.ogg", MediaFormat.OggVorbis)]
+    [InlineData("basic.opus", MediaFormat.OggOpus)]
+    public void ReadTags_LargeCovers_AreNotOverwrittenByTheNextReads(string fileName, MediaFormat format)
+    {
+        var tags = new MediaTagInfo { Title = "Title" };
+        tags.Pictures.Add(new MediaPicture { MimeType = "image/png", Data = CreateData(200_000, 1) });
+        tags.Pictures.Add(new MediaPicture { MimeType = "image/jpeg", Data = CreateData(70_000, 2) });
+        var otherTags = new MediaTagInfo { Title = "Other" };
+        otherTags.Pictures.Add(new MediaPicture { MimeType = "image/png", Data = CreateData(200_000, 3) });
+
+        using var file = Write(tags);
+        using var otherFile = Write(otherTags);
+        Assert.True(OggPageInspector.ReadPages(file.ToArray()).Count(page => page.GranulePosition == -1) >= 2);
+
+        var read = MediaFile.ReadTags(file, format).Value;
+        Assert.Equal("Other", MediaFile.ReadTags(otherFile, format).Value.Title);
+
+        Assert.Equal("Title", read.Title);
+        Assert.HasCount(2, read.Pictures);
+        Assert.Equal(CreateData(200_000, 1), read.Pictures[0].Data);
+        Assert.Equal(CreateData(70_000, 2), read.Pictures[1].Data);
+
+        static byte[] CreateData(int length, int seed) => [.. Enumerable.Range(0, length).Select(i => (byte)((i * 31) + (i >> 8) + seed))];
+
+        MemoryStream Write(MediaTagInfo tagsToWrite)
+        {
+            using var input = new MemoryStream(File.ReadAllBytes(GetTestFilePath(fileName)));
+            var output = new MemoryStream();
+            Assert.True(MediaFile.WriteTags(input, output, tagsToWrite, format).IsSuccess);
+            output.Position = 0;
+            return output;
+        }
+    }
 }

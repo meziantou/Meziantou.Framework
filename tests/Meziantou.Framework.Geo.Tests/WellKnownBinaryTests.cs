@@ -109,6 +109,39 @@ public sealed class WellKnownBinaryTests
         // A big-endian multipoint of a little-endian point and a big-endian point
         var multiPoint = Assert.IsType<GeoMultiPoint>(WellKnownBinary.ParseHex("000000000400000002" + "0101000000000000000000F03F0000000000000040" + "000000000140080000000000004010000000000000"));
         Assert.Equal([new GeoPosition(1, 2), new(3, 4)], multiPoint.Positions);
+
+        // A big-endian multi-line-string of a little-endian line, a big-endian line and a little-endian line
+        var multiLineString = Assert.IsType<GeoMultiLineString>(WellKnownBinary.ParseHex("000000000500000003" +
+            "010200000002000000" + "000000000000F03F0000000000000040" + "00000000000008400000000000001040" +
+            "000000000200000002" + "40140000000000004018000000000000" + "401C0000000000004020000000000000" +
+            "010200000001000000" + "00000000000022400000000000002440"));
+        Assert.HasCount(3, multiLineString.LineStrings);
+        Assert.Equal([new GeoPosition(1, 2), new(3, 4)], multiLineString.LineStrings[0].Positions);
+        Assert.Equal([new GeoPosition(5, 6), new(7, 8)], multiLineString.LineStrings[1].Positions);
+        Assert.Equal([new GeoPosition(9, 10)], multiLineString.LineStrings[2].Positions);
+    }
+
+    [Fact]
+    public void Read_BigEndianPositions()
+    {
+        var lineString = Assert.IsType<GeoLineString>(WellKnownBinary.ParseHex("000000000200000003" + "3FF00000000000004000000000000000" + "C00C0000000000004010000000000000" + "7FF80000000000004018000000000000"));
+        Assert.Equal([new GeoPosition(1, 2), new(-3.5, 4), new(double.NaN, 6)], lineString.Positions);
+
+        // Two rings of different lengths
+        var polygon = Assert.IsType<GeoPolygon>(WellKnownBinary.ParseHex("000000000300000002" +
+            "00000004" + "00000000000000000000000000000000" + "40220000000000000000000000000000" + "40220000000000004020000000000000" + "00000000000000000000000000000000" +
+            "00000005" + "40000000000000003FF0000000000000" + "40080000000000003FF0000000000000" + "40080000000000004000000000000000" + "40000000000000004000000000000000" + "40000000000000003FF0000000000000"));
+        Assert.HasCount(2, polygon.Rings);
+        Assert.Equal([new GeoPosition(0, 0), new(9, 0), new(9, 8), new(0, 0)], polygon.Rings[0]);
+        Assert.Equal([new GeoPosition(2, 1), new(3, 1), new(3, 2), new(2, 2), new(2, 1)], polygon.Rings[1]);
+    }
+
+    [Theory]
+    [InlineData("010200000000000000")]
+    [InlineData("000000000200000000")]
+    public void Read_EmptyLineString(string hex)
+    {
+        Assert.Empty(Assert.IsType<GeoLineString>(WellKnownBinary.ParseHex(hex)).Positions);
     }
 
     [Fact]
@@ -136,6 +169,9 @@ public sealed class WellKnownBinaryTests
     [InlineData("0100000000000000000000F03F0000000000000040", "The geometry type 0 is not supported at offset 1")]
     [InlineData("0102000000FFFFFF7F", "The count 2147483647 exceeds the size of the data at offset 5")]
     [InlineData("0102000000FFFFFFFF", "The count 4294967295 exceeds the size of the data at offset 5")]
+    [InlineData("010200000002000000000000000000F03F00000000000000400000000000000840", "The count 2 exceeds the size of the data at offset 5")]
+    [InlineData("0000000002000000023FF000000000000040000000000000004008000000000000", "The count 2 exceeds the size of the data at offset 5")]
+    [InlineData("01030000000200000001000000000000000000F03F00000000000000400200000000000000000008400000000000001040", "The count 2 exceeds the size of the data at offset 29")]
     [InlineData("0103000000FFFFFF7F00000000", "The count 2147483647 exceeds the size of the data at offset 5")]
     [InlineData("0107000000FFFFFF7F0107000000000000000107000000000000000107000000000000000107000000000000000107000000000000000107000000000000000107000000000000", "The count 2147483647 exceeds the size of the data at offset 5")]
     [InlineData("010400000001000000010200000000000000", "A Point was expected but the geometry is a LineString at offset 10")]

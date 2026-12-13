@@ -1,5 +1,6 @@
 // A port of the range encoder of the LZMA SDK (LzmaEnc.c) by Igor Pavlov, which is in the public domain.
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Compression.Internals.Lzma;
 
@@ -57,88 +58,167 @@ internal sealed class LzmaRangeEncoder
     {
         for (var i = 0; i < 5; i++)
         {
-            ShiftLow();
+            _low = ShiftLow(_low);
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void EncodeBit(ushort[] probs, int index, uint bit)
     {
+        var range = _range;
+        var low = _low;
+        EncodeBit(ref probs[index], bit, ref range, ref low);
+        _range = range;
+        _low = low;
+    }
+
+    // The callers keep the range and the low value in local variables, so they stay in registers between the bits of a symbol
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void EncodeBit(ref ushort probability, uint bit, ref uint range, ref ulong low)
+    {
         // Without branches, as the LZMA SDK does: the bits of the literals are hard to predict
-        uint prob = probs[index];
-        var bound = (_range >> NumBitModelTotalBits) * prob;
+        uint prob = probability;
+        var bound = (range >> NumBitModelTotalBits) * prob;
         var mask = 0 - bit; // All ones for a 1, zero for a 0
-        _low += bound & mask;
-        _range = (bound & ~mask) | ((_range - bound) & mask);
+        low += bound & mask;
+        range = (bound & ~mask) | ((range - bound) & mask);
 
         // A 0 moves the probability towards BitModelTotal, and a 1 towards 0: prob - (prob >> NumMoveBits) is
         // prob + ((31 - prob) >> NumMoveBits) with an arithmetic shift
-        var target = ((1u << NumMoveBits) - 1) + (~mask & (BitModelTotal - ((1u << NumMoveBits) - 1)));
-        probs[index] = (ushort)(prob + (uint)((int)(target - prob) >> NumMoveBits));
+        var target = BitModelTotal - (mask & (BitModelTotal - ((1u << NumMoveBits) - 1)));
+        probability = (ushort)(prob + (uint)((int)(target - prob) >> NumMoveBits));
 
-        if (_range < TopValue)
+        if (range < TopValue)
         {
-            _range <<= 8;
-            ShiftLow();
+            range <<= 8;
+            low = ShiftLow(low);
+        }
+    }
+
+    /// <summary>Encodes a literal with the 0x100 probabilities that start at <paramref name="baseIndex"/>.</summary>
+    public void EncodeLiteral(ushort[] probs, int baseIndex, uint symbol)
+    {
+        unsafe
+        {
+            ref var coder = ref MemoryMarshal.GetReference(probs.AsSpan(baseIndex, 0x100));
+            var range = _range;
+            var low = _low;
+            symbol |= 0x100;
+            do
+            {
+                EncodeBit(ref Unsafe.Add(ref coder, (nint)(symbol >> 8)), (symbol >> 7) & 1, ref range, ref low);
+                symbol <<= 1;
+            }
+            while (symbol < 0x10000);
+
+            _range = range;
+            _low = low;
+        }
+    }
+
+    /// <summary>Encodes a literal that follows a match with the 0x300 probabilities that start at <paramref name="baseIndex"/>.</summary>
+    public void EncodeMatchedLiteral(ushort[] probs, int baseIndex, uint symbol, uint matchByte)
+    {
+        unsafe
+        {
+            ref var coder = ref MemoryMarshal.GetReference(probs.AsSpan(baseIndex, 0x300));
+            var range = _range;
+            var low = _low;
+            uint offs = 0x100;
+            symbol |= 0x100;
+            do
+            {
+                matchByte <<= 1;
+                EncodeBit(ref Unsafe.Add(ref coder, (nint)(offs + (matchByte & offs) + (symbol >> 8))), (symbol >> 7) & 1, ref range, ref low);
+                symbol <<= 1;
+                offs &= ~(matchByte ^ symbol);
+            }
+            while (symbol < 0x10000);
+
+            _range = range;
+            _low = low;
         }
     }
 
     public void EncodeDirectBits(uint value, int numBits)
     {
+        var range = _range;
+        var low = _low;
         do
         {
-            _range >>= 1;
-            _low += _range & (0 - ((value >> --numBits) & 1));
-            if (_range < TopValue)
+            range >>= 1;
+            low += range & (0 - ((value >> --numBits) & 1));
+            if (range < TopValue)
             {
-                _range <<= 8;
-                ShiftLow();
+                range <<= 8;
+                low = ShiftLow(low);
             }
         }
         while (numBits != 0);
+
+        _range = range;
+        _low = low;
     }
 
     public void EncodeTree(ushort[] probs, int baseIndex, int numBits, uint symbol)
     {
-        uint m = 1;
-        for (var i = numBits; i != 0;)
+        unsafe
         {
-            i--;
-            var bit = (symbol >> i) & 1;
-            EncodeBit(probs, baseIndex + (int)m, bit);
-            m = (m << 1) | bit;
+            ref var coder = ref MemoryMarshal.GetReference(probs.AsSpan(baseIndex, 1 << numBits));
+            var range = _range;
+            var low = _low;
+            uint m = 1;
+            for (var i = numBits; i != 0;)
+            {
+                i--;
+                var bit = (symbol >> i) & 1;
+                EncodeBit(ref Unsafe.Add(ref coder, (nint)m), bit, ref range, ref low);
+                m = (m << 1) | bit;
+            }
+
+            _range = range;
+            _low = low;
         }
     }
 
     public void EncodeReverseTree(ushort[] probs, int baseIndex, int numBits, uint symbol)
     {
+        // The trees of the distances overlap: the base index can be one less than the first probability of the tree
+        var range = _range;
+        var low = _low;
         uint m = 1;
         for (var i = 0; i < numBits; i++)
         {
             var bit = symbol & 1;
-            EncodeBit(probs, baseIndex + (int)m, bit);
+            EncodeBit(ref probs[baseIndex + (int)m], bit, ref range, ref low);
             m = (m << 1) | bit;
             symbol >>= 1;
         }
+
+        _range = range;
+        _low = low;
     }
 
-    private void ShiftLow()
+    /// <summary>Writes the byte above the 24 low bits of <paramref name="low"/>, once no carry can change it.</summary>
+    /// <returns>The new low value.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private ulong ShiftLow(ulong low)
     {
-        if ((uint)_low < 0xFF000000u || (_low >> 32) != 0)
+        if ((uint)low < 0xFF000000u || (low >> 32) != 0)
         {
             var temp = _cache;
             do
             {
-                WriteByte((byte)(temp + (byte)(_low >> 32)));
+                WriteByte((byte)(temp + (byte)(low >> 32)));
                 temp = 0xFF;
             }
             while (--_cacheSize != 0);
 
-            _cache = (byte)((uint)_low >> 24);
+            _cache = (byte)((uint)low >> 24);
         }
 
         _cacheSize++;
-        _low = (uint)_low << 8;
+        return (uint)low << 8;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

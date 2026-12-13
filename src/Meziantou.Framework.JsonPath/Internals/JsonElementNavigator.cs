@@ -8,10 +8,22 @@ internal sealed class JsonElementNavigator : JsonPathNavigator<JsonElement>
 {
     public override bool IsPure => true;
 
-    public static JsonElementNavigator Instance { get; } = new();
+    private readonly bool _cacheNames;
 
-    private JsonElementNavigator()
+    /// <summary>The names enumerated by one evaluation. It is created on first use: many queries enumerate no object.</summary>
+    private PropertyNameCache? _names;
+
+    public static JsonElementNavigator Instance { get; } = new(cacheNames: false);
+
+    private JsonElementNavigator(bool cacheNames)
     {
+        _cacheNames = cacheNames;
+    }
+
+    /// <summary>The cache of names is not thread-safe, so it belongs to one evaluation. <see cref="Instance"/> is shared and has none.</summary>
+    internal override JsonPathNavigator<JsonElement> CreateEvaluationNavigator()
+    {
+        return new JsonElementNavigator(cacheNames: true);
     }
 
     public override JsonPathNodeKind GetKind(JsonElement value)
@@ -45,9 +57,10 @@ internal sealed class JsonElementNavigator : JsonPathNavigator<JsonElement>
         if (value.ValueKind is not JsonValueKind.Object)
             yield break;
 
+        var names = _cacheNames ? _names ??= new PropertyNameCache() : null;
         foreach (var property in value.EnumerateObject())
         {
-            yield return new JsonPathProperty<JsonElement>(property.Name, property.Value);
+            yield return new JsonPathProperty<JsonElement>(names is null ? property.Name : names.GetName(property), property.Value);
         }
     }
 

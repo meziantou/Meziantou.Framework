@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.MediaTags.Formats.Ogg;
 
 internal static class OggPacketUtilities
@@ -23,55 +25,107 @@ internal static class OggPacketUtilities
     /// <summary>
     /// Finds the first packet of the first logical stream that starts with <paramref name="prefix"/>.
     /// </summary>
-    public static bool TryFindHeaderPacket(Stream stream, ReadOnlySpan<byte> prefix, [NotNullWhen(true)] out byte[]? packet)
+    /// <param name="stream">The stream, positioned at the first page to read.</param>
+    /// <param name="prefix">The prefix of the packet.</param>
+    /// <param name="packet">
+    /// A buffer whose first <paramref name="packetLength"/> bytes are the packet. It is rented from <see cref="ArrayPool{T}.Shared"/>:
+    /// the caller must return it.
+    /// </param>
+    /// <param name="packetLength">The length of the packet.</param>
+    public static bool TryFindHeaderPacket(Stream stream, ReadOnlySpan<byte> prefix, [NotNullWhen(true)] out byte[]? packet, out int packetLength)
     {
         packet = null;
+        packetLength = 0;
 
         uint? serialNumber = null;
-        using var currentPacket = new MemoryStream();
-
-        var completedPackets = 0;
-        var foreignPages = 0;
-        while (completedPackets < HeaderSearchPacketLimit)
+        byte[] buffer = [];
+        try
         {
-            var page = OggPage.Read(stream);
-            if (page is null)
-                return false;
-
-            serialNumber ??= page.SerialNumber;
-            if (page.SerialNumber != serialNumber)
+            // The buffer starts with the data of the current packet read from the previous pages.
+            var pendingLength = 0;
+            var completedPackets = 0;
+            var foreignPages = 0;
+            while (completedPackets < HeaderSearchPacketLimit)
             {
-                if (++foreignPages > HeaderSearchForeignPageLimit)
+                var page = OggPage.Read(stream, static _ => false);
+                if (page is null)
                     return false;
 
-                continue;
-            }
-
-            var dataOffset = 0;
-            foreach (var segmentLength in page.SegmentTable)
-            {
-                if (segmentLength > 0)
-                    currentPacket.Write(page.Data, dataOffset, segmentLength);
-
-                dataOffset += segmentLength;
-
-                if (segmentLength < 255)
+                serialNumber ??= page.SerialNumber;
+                if (page.SerialNumber != serialNumber)
                 {
-                    var completed = currentPacket.GetBuffer().AsSpan(0, (int)currentPacket.Length);
+                    if (++foreignPages > HeaderSearchForeignPageLimit)
+                        return false;
+
+                    continue;
+                }
+
+                var dataLength = 0;
+                foreach (var segmentLength in page.SegmentTable)
+                {
+                    dataLength += segmentLength;
+                }
+
+                // The data was skipped, so that it can be read next to the start of the packet rather than into its own array.
+                stream.Seek(-dataLength, SeekOrigin.Current);
+                EnsureCapacity(ref buffer, pendingLength, dataLength);
+                if (stream.ReadAtLeast(buffer.AsSpan(pendingLength, dataLength), dataLength, throwOnEndOfStream: false) < dataLength)
+                    return false;
+
+                var packetStart = 0;
+                var offset = pendingLength;
+                foreach (var segmentLength in page.SegmentTable)
+                {
+                    offset += segmentLength;
+                    if (segmentLength == 255)
+                        continue;
+
+                    var completed = buffer.AsSpan(packetStart..offset);
                     if (completed.StartsWith(prefix))
                     {
-                        packet = completed.ToArray();
+                        completed.CopyTo(buffer);
+                        packet = buffer;
+                        packetLength = completed.Length;
                         return true;
                     }
 
-                    currentPacket.SetLength(0);
+                    packetStart = offset;
                     if (++completedPackets >= HeaderSearchPacketLimit)
                         return false;
                 }
+
+                pendingLength = offset - packetStart;
+                if (packetStart > 0)
+                {
+                    buffer.AsSpan(packetStart, pendingLength).CopyTo(buffer);
+                }
+            }
+
+            return false;
+        }
+        finally
+        {
+            if (packet is null)
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
             }
         }
+    }
 
-        return false;
+    /// <summary>Replaces a rented buffer with a larger one when it has no room for <paramref name="additionalLength"/> more bytes.</summary>
+    private static void EnsureCapacity(ref byte[] buffer, int usedLength, int additionalLength)
+    {
+        var requiredLength = (long)usedLength + additionalLength;
+        if (requiredLength <= buffer.Length)
+            return;
+
+        if (requiredLength > Array.MaxLength)
+            throw new IOException("The OGG packet is too large.");
+
+        var newBuffer = ArrayPool<byte>.Shared.Rent((int)Math.Clamp(buffer.Length * 2L, requiredLength, Array.MaxLength));
+        buffer.AsSpan(0, usedLength).CopyTo(newBuffer);
+        ArrayPool<byte>.Shared.Return(buffer);
+        buffer = newBuffer;
     }
 
     /// <summary>
@@ -88,29 +142,39 @@ internal static class OggPacketUtilities
         if (windowLength < OggPage.FixedHeaderSize)
             return false;
 
-        var window = new byte[windowLength];
-        stream.Position = windowStart;
-        if (stream.ReadAtLeast(window, windowLength, throwOnEndOfStream: false) < windowLength)
-            return false;
-
-        for (var i = windowLength - OggPage.FixedHeaderSize; i >= 0; i--)
+        var window = ArrayPool<byte>.Shared.Rent(windowLength);
+        try
         {
-            if (window[i] != 'O' || window[i + 1] != 'g' || window[i + 2] != 'g' || window[i + 3] != 'S')
-                continue;
+            stream.Position = windowStart;
+            if (stream.ReadAtLeast(window.AsSpan(0, windowLength), windowLength, throwOnEndOfStream: false) < windowLength)
+                return false;
 
-            stream.Position = windowStart + i;
-            var page = OggPage.Read(stream);
+            // A page starts early enough in the window for its fixed header to fit.
+            var capturePattern = "OggS"u8;
+            var searchEnd = windowLength - OggPage.FixedHeaderSize + capturePattern.Length;
+            while (window.AsSpan(0, searchEnd).LastIndexOf(capturePattern) is >= 0 and var index)
+            {
+                stream.Position = windowStart + index;
+                var page = OggPage.Read(stream);
 
-            // The audio can contain the capture pattern by chance, so a candidate is only accepted once its
-            // checksum confirms it really is a page.
-            if (page is null || !page.VerifyChecksum() || !predicate(page))
-                continue;
+                // The audio can contain the capture pattern by chance, so a candidate is only accepted once its
+                // checksum confirms it really is a page.
+                if (page is not null && page.VerifyChecksum() && predicate(page))
+                {
+                    lastPage = page;
+                    return true;
+                }
 
-            lastPage = page;
-            return true;
+                // Two occurrences of the capture pattern cannot overlap.
+                searchEnd = index;
+            }
+
+            return false;
         }
-
-        return false;
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(window);
+        }
     }
 
     /// <summary>

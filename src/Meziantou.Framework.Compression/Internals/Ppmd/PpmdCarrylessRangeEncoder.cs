@@ -30,28 +30,21 @@ internal struct PpmdCarrylessRangeEncoder
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Encode(uint start, uint size, uint total)
     {
-        _range /= total;
-        _low += start * _range;
-        _range *= size;
-        Normalize();
+        var range = _range / total;
+        Normalize(_low + (start * range), range * size);
     }
 
     /// <summary>Encodes a 0 whose probability is <paramref name="size0"/> / 2^14.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void EncodeBit0(uint size0)
-    {
-        _range = (_range >> 14) * size0;
-        Normalize();
-    }
+    public void EncodeBit0(uint size0) => Normalize(_low, (_range >> 14) * size0);
 
     /// <summary>Encodes a 1 when the probability of 0 is <paramref name="size0"/> / 2^14.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void EncodeBit1(uint size0)
     {
-        var bound = (_range >> 14) * size0;
-        _low += bound;
-        _range = (_range & ~(BinScale - 1)) - bound;
-        Normalize();
+        var range = _range;
+        var bound = (range >> 14) * size0;
+        Normalize(_low + bound, (range & ~(BinScale - 1)) - bound);
     }
 
     /// <summary>Writes the last bytes of the code (Ppmd8_Flush_RangeEnc).</summary>
@@ -75,9 +68,11 @@ internal struct PpmdCarrylessRangeEncoder
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Normalize()
+    private void Normalize(uint low, uint range)
     {
-        if ((_low ^ (_low + _range)) < Top || _range < Bot)
+        _low = low;
+        _range = range;
+        if ((low ^ (low + range)) < Top || range < Bot)
         {
             NormalizeSlow();
         }

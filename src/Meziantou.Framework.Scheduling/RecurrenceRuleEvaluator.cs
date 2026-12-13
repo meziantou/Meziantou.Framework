@@ -50,8 +50,8 @@ internal sealed class RecurrenceRuleEvaluator
     private readonly ulong _negativeWeekNumbers;
 
     private readonly bool _hasYearDayFilter;
-    private readonly ulong[] _positiveYearDays = new ulong[6];
-    private readonly ulong[] _negativeYearDays = new ulong[6];
+    private readonly ulong[] _positiveYearDays = [];
+    private readonly ulong[] _negativeYearDays = [];
 
     private readonly bool _hasMonthDayFilter;
     private readonly ulong _positiveMonthDays;
@@ -110,8 +110,9 @@ internal sealed class RecurrenceRuleEvaluator
         if (!IsEmpty(months))
         {
             _hasMonthFilter = true;
-            foreach (var month in months)
+            for (var i = 0; i < months.Count; i++)
             {
+                var month = months[i];
                 if (month is >= 1 and <= 12)
                 {
                     _monthMask |= 1 << month;
@@ -123,8 +124,9 @@ internal sealed class RecurrenceRuleEvaluator
         if (!IsEmpty(weekNumbers))
         {
             _hasWeekNumberFilter = true;
-            foreach (var weekNumber in weekNumbers)
+            for (var i = 0; i < weekNumbers.Count; i++)
             {
+                var weekNumber = weekNumbers[i];
                 if (weekNumber is >= 1 and <= 53)
                 {
                     _positiveWeekNumbers |= 1UL << weekNumber;
@@ -146,8 +148,11 @@ internal sealed class RecurrenceRuleEvaluator
         if (!IsEmpty(yearDays))
         {
             _hasYearDayFilter = true;
-            foreach (var yearDay in yearDays)
+            _positiveYearDays = new ulong[6];
+            _negativeYearDays = new ulong[6];
+            for (var i = 0; i < yearDays.Count; i++)
             {
+                var yearDay = yearDays[i];
                 if (yearDay is >= 1 and <= 366)
                 {
                     SetBit(_positiveYearDays, yearDay);
@@ -163,8 +168,9 @@ internal sealed class RecurrenceRuleEvaluator
         if (!IsEmpty(monthDays))
         {
             _hasMonthDayFilter = true;
-            foreach (var monthDay in monthDays)
+            for (var i = 0; i < monthDays.Count; i++)
             {
+                var monthDay = monthDays[i];
                 if (monthDay is >= 1 and <= 31)
                 {
                     _positiveMonthDays |= 1UL << monthDay;
@@ -177,12 +183,13 @@ internal sealed class RecurrenceRuleEvaluator
         }
 
         // BYDAY
-        var ordinalWeekDays = new List<(int DayOfWeek, int Ordinal)>();
+        List<(int DayOfWeek, int Ordinal)>? ordinalWeekDays = null;
         if (!IsEmpty(weekDays))
         {
             _hasDayFilter = true;
-            foreach (var weekDay in weekDays)
+            for (var i = 0; i < weekDays.Count; i++)
             {
+                var weekDay = weekDays[i];
                 if (weekDay is >= DayOfWeek.Sunday and <= DayOfWeek.Saturday)
                 {
                     _weekDayMask |= 1 << (int)weekDay;
@@ -193,8 +200,9 @@ internal sealed class RecurrenceRuleEvaluator
         if (!IsEmpty(byDays))
         {
             _hasDayFilter = true;
-            foreach (var byDay in byDays)
+            for (var i = 0; i < byDays.Count; i++)
             {
+                var byDay = byDays[i];
                 if (byDay is null || byDay.DayOfWeek is < DayOfWeek.Sunday or > DayOfWeek.Saturday)
                     continue;
 
@@ -202,14 +210,19 @@ internal sealed class RecurrenceRuleEvaluator
                 {
                     _weekDayMask |= 1 << (int)byDay.DayOfWeek;
                 }
-                else if (byDay.Ordinal.Value is not 0 && !ordinalWeekDays.Contains(((int)byDay.DayOfWeek, byDay.Ordinal.Value)))
+                else if (byDay.Ordinal.Value is not 0)
                 {
-                    ordinalWeekDays.Add(((int)byDay.DayOfWeek, byDay.Ordinal.Value));
+                    var ordinalWeekDay = ((int)byDay.DayOfWeek, byDay.Ordinal.Value);
+                    ordinalWeekDays ??= [];
+                    if (!ordinalWeekDays.Contains(ordinalWeekDay))
+                    {
+                        ordinalWeekDays.Add(ordinalWeekDay);
+                    }
                 }
             }
         }
 
-        _ordinalWeekDays = [.. ordinalWeekDays];
+        _ordinalWeekDays = ordinalWeekDays is null ? [] : [.. ordinalWeekDays];
 
         // RFC 5545: within a YEARLY rule, a numbered BYDAY refers to the year, unless BYMONTH narrows it to the month
         _ordinalWeekDaysSpanTheYear = frequency is Frequency.Yearly && !_hasMonthFilter;
@@ -306,9 +319,10 @@ internal sealed class RecurrenceRuleEvaluator
             _ => 1,
         }];
 
-        var hour = new int[1];
-        var minute = new int[1];
-        var second = new int[1];
+        // Only a sub-daily period sets its own time of day
+        int[] hour = _frequency < Frequency.Daily ? new int[1] : [];
+        int[] minute = _frequency < Frequency.Daily ? new int[1] : [];
+        int[] second = _frequency < Frequency.Daily ? new int[1] : [];
         var hours = _frequency >= Frequency.Daily ? _hours : hour;
         var minutes = _frequency >= Frequency.Hourly ? _minutes : minute;
         var seconds = _frequency >= Frequency.Minutely ? _seconds : second;
@@ -316,7 +330,7 @@ internal sealed class RecurrenceRuleEvaluator
         var timesPerDay = (long)hours.Length * minutes.Length * seconds.Length;
         var timesPerHour = (long)minutes.Length * seconds.Length;
         var setPositions = _setPositions;
-        var indexes = new long[setPositions?.Length ?? 0];
+        long[] indexes = setPositions is null ? [] : new long[setPositions.Length];
 
         long periodIndex = 0;
 
@@ -936,8 +950,9 @@ internal sealed class RecurrenceRuleEvaluator
         ulong mask = 0;
         if (values is not null)
         {
-            foreach (var value in values)
+            for (var i = 0; i < values.Count; i++)
             {
+                var value = values[i];
                 var normalized = normalizeLeapSecond && value is 60 ? 59 : value;
                 if (normalized >= 0 && normalized <= max)
                 {
@@ -954,16 +969,18 @@ internal sealed class RecurrenceRuleEvaluator
         if (!hasFilter)
             return [defaultValue];
 
-        var result = new List<int>();
+        // The mask has no bit above max (see CreateMask)
+        var result = new int[CountBits(mask)];
+        var count = 0;
         for (var i = 0; i <= max; i++)
         {
             if (HasBit(mask, i))
             {
-                result.Add(i);
+                result[count++] = i;
             }
         }
 
-        return [.. result];
+        return result;
     }
 
     private static bool HasBit(ulong mask, int bit) => bit is >= 0 and < 64 && ((mask >> bit) & 1) is not 0;

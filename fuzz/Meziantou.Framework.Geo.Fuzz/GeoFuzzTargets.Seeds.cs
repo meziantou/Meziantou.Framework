@@ -65,6 +65,11 @@ public static partial class GeoFuzzTargets
 
         // EWKB with the Z flag and the SRID 4326, as PostGIS writes it
         yield return new FuzzSeed("ewkb", Convert.FromHexString("01010000A0E6100000000000000000F03F00000000000000400000000000000840"));
+
+        // Big-endian: a line, a polygon, and a multi-line-string of a little-endian line and a big-endian line
+        yield return new FuzzSeed("big-endian-line", Convert.FromHexString("0000000002000000023FF0000000000000400000000000000040080000000000004010000000000000"));
+        yield return new FuzzSeed("big-endian-polygon", Convert.FromHexString("0000000003000000010000000400000000000000000000000000000000401000000000000000000000000000004010000000000000401000000000000000000000000000000000000000000000"));
+        yield return new FuzzSeed("mixed-byte-orders", Convert.FromHexString("000000000500000002010200000002000000000000000000F03F00000000000000400000000000000840000000000000104000000000020000000240140000000000004018000000000000401C0000000000004020000000000000"));
     }
 
     private static IEnumerable<FuzzSeed> GetPolylineSeeds()

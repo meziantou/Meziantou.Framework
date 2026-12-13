@@ -16,14 +16,15 @@ internal static class OggDuration
         // The serial number of a stream is unique in the file, so a file that ends with a page of the first stream is not a
         // chain of streams. Its pages do not have to be all read.
         var seconds = OggPacketUtilities.TryFindLastPage(stream, _ => true, out var lastPage) && lastPage.SerialNumber == firstPage.SerialNumber
-            ? ReadSingleStream(stream, firstPage, isOpus)
+            ? ReadSingleStream(stream, firstPage, lastPage, isOpus)
             : ReadAllStreams(stream, isOpus);
 
         return seconds is { } value ? DurationHelpers.FromSeconds(value) : null;
     }
 
-    private static double? ReadSingleStream(Stream stream, OggPage firstPage, bool isOpus)
+    private static double? ReadSingleStream(Stream stream, OggPage firstPage, OggPage lastPageOfFile, bool isOpus)
     {
+        var lastPageEnd = stream.Position;
         var audio = OggAudioStream.TryCreate(firstPage, isOpus);
         if (audio is null)
             return null;
@@ -35,8 +36,16 @@ internal static class OggDuration
                 audio.AddPage(page);
         }
 
-        if (OggPacketUtilities.TryFindLastPage(stream, page => page.SerialNumber == audio.SerialNumber && page.GranulePosition >= 0, out var lastPage))
+        // No packet ends on a page without a granule position, so the position of the end is the one of an earlier page.
+        if (lastPageOfFile.GranulePosition >= 0)
+        {
+            audio.LastGranule = lastPageOfFile.GranulePosition;
+            stream.Position = lastPageEnd;
+        }
+        else if (OggPacketUtilities.TryFindLastPage(stream, page => page.SerialNumber == audio.SerialNumber && page.GranulePosition >= 0, out var lastPage))
+        {
             audio.LastGranule = lastPage.GranulePosition;
+        }
 
         return audio.GetSeconds();
     }

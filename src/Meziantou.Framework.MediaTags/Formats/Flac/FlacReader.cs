@@ -1,3 +1,4 @@
+using System.Buffers;
 using Meziantou.Framework.MediaTags.Internals;
 
 namespace Meziantou.Framework.MediaTags.Formats.Flac;
@@ -56,17 +57,31 @@ internal sealed class FlacReader : IMediaTagReader
                 }
                 else if (blockType == FlacMetadataBlock.VorbisCommentType)
                 {
-                    if (!StreamHelpers.TryReadExact(stream, blockSize, FlacMetadataBlock.MaxSize, out var blockData))
+                    if (!StreamHelpers.TryReadExactRented(stream, blockSize, FlacMetadataBlock.MaxSize, out var blockData))
                         return TruncatedBlock();
 
-                    VorbisComment.VorbisCommentReader.TryParse(blockData, tags);
+                    try
+                    {
+                        VorbisComment.VorbisCommentReader.TryParse(blockData.AsSpan(0, blockSize), tags);
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(blockData);
+                    }
                 }
                 else if (blockType == FlacMetadataBlock.Picture)
                 {
-                    if (!StreamHelpers.TryReadExact(stream, blockSize, FlacMetadataBlock.MaxSize, out var blockData))
+                    if (!StreamHelpers.TryReadExactRented(stream, blockSize, FlacMetadataBlock.MaxSize, out var blockData))
                         return TruncatedBlock();
 
-                    FlacPictureBlock.TryParse(blockData, tags);
+                    try
+                    {
+                        FlacPictureBlock.TryParse(blockData.AsSpan(0, blockSize), tags);
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(blockData);
+                    }
                 }
                 else
                 {

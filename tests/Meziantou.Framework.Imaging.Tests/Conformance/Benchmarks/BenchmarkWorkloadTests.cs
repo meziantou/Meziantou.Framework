@@ -689,7 +689,7 @@ public sealed class BenchmarkWorkloadTests
         var reference = ReferenceJpeg.Parse(jpeg);
         Assert.True(reference.Width == pixels.Width && reference.Height == pixels.Height && reference.Components.Count == 3, context);
         Assert.True(reference.Components[0].H == 2 && reference.Components[0].V == 2, context);
-        var model = JpegEncoderModel.ComputeCoefficients(pixels, 2, 2, JpegEncoderModel.ScaleTable(JpegEncoderModel.AnnexKLuminance, BenchmarkInputs.JpegQuality), JpegEncoderModel.ScaleTable(JpegEncoderModel.AnnexKChrominance, BenchmarkInputs.JpegQuality));
+        var model = JpegEncoderModel.ComputeCoefficients(pixels, 2, 2, JpegEncoderModel.ScaleTable(JpegEncoderModel.LuminanceTable, BenchmarkInputs.JpegQuality), JpegEncoderModel.ScaleTable(JpegEncoderModel.ChrominanceTable, BenchmarkInputs.JpegQuality));
         var comparison = JpegEncoderModel.Compare(model, reference.DecodeCoefficients());
         Assert.True(comparison.IsMatch, context + ": " + comparison.Describe());
     }

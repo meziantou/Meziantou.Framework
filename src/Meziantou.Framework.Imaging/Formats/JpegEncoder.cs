@@ -3,9 +3,9 @@ namespace Meziantou.Framework.Imaging.Formats;
 /// <summary>Immutable settings for JPEG encoding.</summary>
 /// <remarks>
 /// <para>
-/// The output is a JPEG (JFIF) whose quantization tables are those of ITU-T T.81 Annex K scaled by
-/// <see cref="Quality"/>: by default a baseline sequential one (one interleaved scan, the typical Huffman tables of
-/// Annex K, or tables computed from the image with <see cref="OptimizeHuffmanTables"/>), or a progressive one
+/// The output is a JPEG (JFIF) whose quantization tables are scaled by
+/// <see cref="Quality"/>: by default a baseline sequential one (one interleaved scan, with Huffman tables computed from the
+/// image, or the typical ones of ITU-T T.81 Annex K without <see cref="OptimizeHuffmanTables"/>), or a progressive one
 /// (<see cref="Process"/>), with restart markers every <see cref="RestartInterval"/> MCUs if set. Gray pixel formats produce a single
 /// grayscale component; color pixel formats produce full-range YCbCr subsampled according to <see cref="ChromaSubsampling"/>.
 /// The component layout follows the pixel format, never the pixel values.
@@ -45,9 +45,12 @@ public sealed class JpegEncoder : ImageEncoder
 
     /// <summary>Gets the quality, from 1 (smallest) to 100 (best). Defaults to 90.</summary>
     /// <remarks>
-    /// The Annex K tables are scaled linearly: with <c>s = 5000 / Quality</c> below 50 and <c>s = 200 - 2 * Quality</c>
-    /// otherwise, each quantization value is <c>clamp((base * s + 50) / 100, 1, 255)</c>. Quality 50 uses the Annex K
-    /// tables unchanged and 100 quantizes every coefficient by 1 (still lossy: color conversion and rounding remain).
+    /// The quantization tables are scaled linearly, as most encoders do: with <c>s = 5000 / Quality</c> below 50 and
+    /// <c>s = 200 - 2 * Quality</c> otherwise, each quantization value is <c>clamp((base * s + 50) / 100, 1, 255)</c>.
+    /// Quality 50 uses the base tables unchanged and 100 quantizes every coefficient by 1 (still lossy: color conversion and
+    /// rounding remain). The base tables are not the example tables of ITU-T T.81 Annex K: they grow less with the
+    /// frequency, which gives smaller files of the same visual quality. A quality is close to the same quality of an encoder
+    /// that uses the tables of Annex K.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not between 1 and 100.</exception>
     public int Quality
@@ -88,7 +91,7 @@ public sealed class JpegEncoder : ImageEncoder
     /// one), each with Huffman tables computed from its own statistics: the DC coefficients without their lowest bit, the
     /// first five AC coefficients of the luminance without their two lowest bits, the chrominance without its lowest bit,
     /// the rest of the luminance, then the missing bits. The coefficients of the whole image are kept in memory until the
-    /// last scan (two bytes per coefficient), where the baseline process only keeps a few rows.
+    /// last scan (two bytes per coefficient).
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a defined <see cref="JpegEncodingProcess"/>.</exception>
     public JpegEncodingProcess Process
@@ -105,18 +108,20 @@ public sealed class JpegEncoder : ImageEncoder
 
     /// <summary>
     /// Gets a value indicating whether a baseline JPEG uses Huffman tables computed from the image instead of the typical
-    /// tables of Annex K. Defaults to <see langword="false"/>.
+    /// tables of Annex K. Defaults to <see langword="true"/>.
     /// </summary>
     /// <remarks>
     /// The image is coded twice from its quantized coefficients: once to count the symbols of each table, from which
     /// length-limited codes are built (ITU-T T.81 section K.2: at most 16 bits, no code made of 1-bits only), then to write
-    /// the scan with them. The quantized coefficients, and so the decoded pixels, are those of the default output; only the
+    /// the scan with them. The quantized coefficients, and so the decoded pixels, are the same with both values; only the
     /// DHT segment and the size of the entropy-coded data change, usually a few percent smaller. As with the progressive
     /// process, the coefficients of the whole image are kept in memory until the scan is written (two bytes per
-    /// coefficient), where the default baseline output only keeps a few rows. It has no effect on
+    /// coefficient), where the typical tables only need a few rows: set it to <see langword="false"/> to save large images
+    /// with less memory. The typical tables are also used when the coefficients would take more than half of
+    /// <see cref="ImageResourceLimits.MaxLiveAllocationBytes"/>. It has no effect on
     /// <see cref="JpegEncodingProcess.Progressive"/>, whose scans always use tables computed from their own symbols.
     /// </remarks>
-    public bool OptimizeHuffmanTables { get; init; }
+    public bool OptimizeHuffmanTables { get; init; } = true;
 
     /// <summary>Gets the number of minimum coded units (MCUs) between two restart markers, or 0 (the default) for no restart marker.</summary>
     /// <remarks>

@@ -1062,8 +1062,8 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
     /// header, to write it in bounded steps.
     /// <para>
     /// A baseline JPEG with optimized tables (<see cref="JpegEncoder.OptimizeHuffmanTables"/>) is transformed into the same
-    /// coefficients of the whole image after DQT and SOF0; its single scan is then coded twice like a progressive scan: the
-    /// symbols of each table are counted one MCU row per call, the tables are built by the procedure of T.81 section K.2
+    /// coefficients of the whole image after DQT and SOF0; the AC symbols of each row are counted once it is
+    /// transformed, by the worker that transformed it. The DC symbols are then counted in the order of the scan, the tables are built by the procedure of T.81 section K.2
     /// (<see cref="JpegHuffmanCodeBuilder.BuildAnnexK"/>), and the DHT segment, the scan header and the MCUs follow.
     /// </para>
     /// <para>
@@ -1209,7 +1209,7 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
             // (always with arithmetic coding, and for 12-bit samples, which the typical tables of Annex K do not cover)
             var progressive = _encoder.Process == JpegEncodingProcess.Progressive;
             _progressive = progressive;
-            var optimize = _arithmetic is null && !progressive && (_encoder.OptimizeHuffmanTables || _wide);
+            var optimize = _arithmetic is null && !progressive && ((_encoder.OptimizeHuffmanTables && FitsCoefficients(options.Scope.Limits)) || _wide);
             var keepCoefficients = progressive || optimize || _arithmetic is not null;
             if (optimize)
             {
@@ -1248,7 +1248,7 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                 _transformWorkers = new TransformWorker[workerCount];
                 for (var i = 0; i < workerCount; i++)
                 {
-                    _transformWorkers[i] = new TransformWorker(scope, _sourceFormat != _workFormat ? (int)rowBytes : 0, (int)planeBytes, _grayscale ? 0 : (int)chromaBytes, (int)chromaRowBytes);
+                    _transformWorkers[i] = new TransformWorker(scope, _sourceFormat != _workFormat ? (int)rowBytes : 0, (int)planeBytes, _grayscale ? 0 : (int)chromaBytes, (int)chromaRowBytes, countSymbols: optimize);
                 }
 
                 if (workerCount > 1 && !keepCoefficients)
@@ -1411,6 +1411,14 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                     CancellationToken.ThrowIfCancellationRequested();
                     if (++_mcuRow < _mcusY)
                         return false;
+
+                    if (_histograms.Length > 0)
+                    {
+                        foreach (var worker in _transformWorkers)
+                        {
+                            worker.AddAcCounts(_histograms[1], _histograms[3]);
+                        }
+                    }
 
                     // Every scan is coded from the coefficients: the frame and the sample rows are not needed any more
                     _frame = null;
@@ -1649,6 +1657,11 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                     TransformBlock(single, mcuX, block, GetPlaneBlock(_mcuRow, mcuX, block));
                 }
             }
+
+            if (_histograms.Length > 0)
+            {
+                CountAcSymbols(single, _mcuRow);
+            }
         }
 
         /// <summary>Gets the coefficients of a block of an MCU of the whole image (progressive frame or optimized tables): the luma blocks in raster order, then Cb and Cr.</summary>
@@ -1692,6 +1705,11 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                         {
                             TransformBlock(worker, mcuX, block, destination(worker, row, mcuX, block));
                         }
+                    }
+
+                    if (_histograms.Length > 0)
+                    {
+                        CountAcSymbols(worker, row);
                     }
                 }
             });
@@ -2104,6 +2122,13 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
             }
         }
 
+        /// <summary>
+        /// Gets a value indicating whether the coefficients of the image take at most half of the live memory a write can use:
+        /// an image too large for optimized tables is written with the typical ones instead of being rejected.
+        /// </summary>
+        private bool FitsCoefficients(ImageResourceLimits limits)
+            => (long)_mcusX * _mcusY * _blocksPerMcu * 64 * sizeof(short) <= limits.MaxLiveAllocationBytes / 2;
+
         /// <summary>Gets the distance between two rows of a plane: an odd number of 16 samples (64-byte cache lines).</summary>
         private static int GetPlaneStride(int width) => (((width + 15) / 16) | 1) * 16;
 
@@ -2310,8 +2335,8 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
 
         /// <summary>
         /// Codes the baseline scan with tables computed from the image (<see cref="JpegEncoder.OptimizeHuffmanTables"/>):
-        /// the symbols of the stored coefficients are counted one MCU row per call, then the DHT segment of the tables
-        /// built from the counts and the scan header are written, then the MCUs in bounded steps, with the same code path as
+        /// the DC symbols of the stored coefficients are counted one MCU row per call (the AC ones are counted with the
+        /// transform, see <see cref="CountAcSymbols(TransformWorker, int)"/>), then the DHT segment of the tables built from the counts and the scan header are written, then the MCUs in bounded steps, with the same code path as
         /// the batches of several workers.
         /// </summary>
         /// <returns><see langword="true"/> when the last MCU was coded and the entropy-coded segment padded.</returns>
@@ -2334,15 +2359,11 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
 
                         for (var block = 0; block < _blocksPerMcu; block++)
                         {
+                            // The AC symbols are already counted (CountAcSymbols): the DC ones depend on the previous block of the scan
                             var component = block < _h * _v ? 0 : block - (_h * _v) + 1;
-                            if (_wide)
-                            {
-                                CountWideBlock(GetStoredBlock(_mcuRow, mcuX, block), component);
-                            }
-                            else
-                            {
-                                CountBlock(GetStoredBlock(_mcuRow, mcuX, block), component);
-                            }
+                            int coefficient = GetPlaneBlock(_mcuRow, mcuX, block)[0];
+                            _histograms[component == 0 ? 0 : 2][GetWideSizeCategory(coefficient - _predictions[component])]++;
+                            _predictions[component] = coefficient;
                         }
                     }
 
@@ -2396,46 +2417,32 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
             return true;
         }
 
-        /// <summary>Counts the symbols that <see cref="EncodeBlock"/> codes for a block of a component, in the tables of the component.</summary>
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void CountBlock(ReadOnlySpan<short> coefficients, int component)
+        /// <summary>
+        /// Counts the AC symbols that <see cref="EncodeBlock"/> or <see cref="EncodeWideBlock"/> codes for the blocks of an MCU
+        /// row, whose coefficients are transformed, in the counts of a worker.
+        /// </summary>
+        private void CountAcSymbols(TransformWorker worker, int row)
         {
-            var dc = _histograms[component == 0 ? 0 : 2];
-            var ac = _histograms[component == 0 ? 1 : 3];
-            var difference = coefficients[0] - _predictions[component];
-            _predictions[component] = coefficients[0];
-            dc[GetSizeCategory(difference)]++;
-            var mask = GetNonZeroMask(coefficients) & ~1UL;
-            var previous = 0;
-            while (mask != 0)
+            for (var mcuX = 0; mcuX < _mcusX; mcuX++)
             {
-                var k = BitOperations.TrailingZeroCount(mask);
-                mask &= mask - 1;
-                var run = k - previous - 1;
-                while (run > 15)
+                for (var block = 0; block < _blocksPerMcu; block++)
                 {
-                    ac[0xF0]++;
-                    run -= 16;
+                    var counts = block < _h * _v ? worker.LuminanceAcCounts : worker.ChrominanceAcCounts;
+                    var coefficients = GetPlaneBlock(row, mcuX, block);
+                    if (_wide)
+                    {
+                        CountWideAcSymbols(coefficients, counts);
+                    }
+                    else
+                    {
+                        CountAcSymbols(coefficients, counts);
+                    }
                 }
-
-                ac[(run << 4) | GetSizeCategory(coefficients[k])]++;
-                previous = k;
-            }
-
-            if (previous < 63)
-            {
-                ac[0x00]++;
             }
         }
 
-        /// <summary>Counts the symbols that <see cref="EncodeWideBlock"/> codes for a block of 12-bit samples.</summary>
-        private void CountWideBlock(ReadOnlySpan<short> coefficients, int component)
+        private static void CountAcSymbols(ReadOnlySpan<short> coefficients, Span<uint> counts)
         {
-            var dc = _histograms[component == 0 ? 0 : 2];
-            var ac = _histograms[component == 0 ? 1 : 3];
-            var difference = coefficients[0] - _predictions[component];
-            _predictions[component] = coefficients[0];
-            dc[GetWideSizeCategory(difference)]++;
             var mask = GetNonZeroMask(coefficients) & ~1UL;
             var previous = 0;
             while (mask != 0)
@@ -2445,17 +2452,42 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                 var run = k - previous - 1;
                 while (run > 15)
                 {
-                    ac[0xF0]++;
+                    counts[0xF0]++;
                     run -= 16;
                 }
 
-                ac[(run << 4) | GetWideSizeCategory(coefficients[k])]++;
+                counts[(run << 4) | GetSizeCategory(coefficients[k])]++;
                 previous = k;
             }
 
             if (previous < 63)
             {
-                ac[0x00]++;
+                counts[0x00]++;
+            }
+        }
+
+        private static void CountWideAcSymbols(ReadOnlySpan<short> coefficients, Span<uint> counts)
+        {
+            var mask = GetNonZeroMask(coefficients) & ~1UL;
+            var previous = 0;
+            while (mask != 0)
+            {
+                var k = BitOperations.TrailingZeroCount(mask);
+                mask &= mask - 1;
+                var run = k - previous - 1;
+                while (run > 15)
+                {
+                    counts[0xF0]++;
+                    run -= 16;
+                }
+
+                counts[(run << 4) | GetWideSizeCategory(coefficients[k])]++;
+                previous = k;
+            }
+
+            if (previous < 63)
+            {
+                counts[0x00]++;
             }
         }
 
@@ -2599,6 +2631,7 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
             private PooledBuffer? _planeCb;
             private PooledBuffer? _planeCr;
             private PooledBuffer? _chromaRows;
+            private PooledBuffer? _acCounts;
             private short[] _run = [];
 
             /// <param name="scope">The scope the buffers are rented from.</param>
@@ -2606,7 +2639,8 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
             /// <param name="planeBytes">The size of an MCU row of luma samples.</param>
             /// <param name="chromaBytes">The size of an MCU row of samples of a chroma component, or 0 for grayscale output.</param>
             /// <param name="chromaRowBytes">The size of the full-resolution chroma rows to subsample, or 0 without subsampling.</param>
-            public TransformWorker(AllocationScope scope, int rowBytes, int planeBytes, int chromaBytes, int chromaRowBytes)
+            /// <param name="countSymbols">Whether the worker counts the AC symbols of its blocks, for optimized tables.</param>
+            public TransformWorker(AllocationScope scope, int rowBytes, int planeBytes, int chromaBytes, int chromaRowBytes, bool countSymbols)
             {
                 try
                 {
@@ -2625,6 +2659,11 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                     if (chromaRowBytes > 0)
                     {
                         _chromaRows = scope.Rent(chromaRowBytes, AllocationKind.Temporary, clear: false);
+                    }
+
+                    if (countSymbols)
+                    {
+                        _acCounts = scope.Rent(2 * 256 * sizeof(uint), AllocationKind.Temporary, clear: true);
                     }
                 }
                 catch
@@ -2655,6 +2694,26 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
 
             public int[] Coefficients { get; } = new int[64];
 
+            /// <summary>Gets the counts of the AC symbols of the luminance blocks this worker transformed, for optimized tables.</summary>
+            public Span<uint> LuminanceAcCounts => AcCounts[..256];
+
+            /// <summary>Gets the counts of the AC symbols of the chrominance blocks this worker transformed, for optimized tables.</summary>
+            public Span<uint> ChrominanceAcCounts => AcCounts.Slice(256, 256);
+
+            private Span<uint> AcCounts => unsafe(MemoryMarshal.Cast<byte, uint>(_acCounts!.Span));
+
+            /// <summary>Adds the counts of this worker to those of the image.</summary>
+            public void AddAcCounts(Span<uint> luminance, Span<uint> chrominance)
+            {
+                var workerLuminance = LuminanceAcCounts;
+                var workerChrominance = ChrominanceAcCounts;
+                for (var i = 0; i < 256; i++)
+                {
+                    luminance[i] += workerLuminance[i];
+                    chrominance[i] += workerChrominance[i];
+                }
+            }
+
             /// <summary>Gets the coefficients of a run of blocks, transformed before they are coded (see <see cref="TransformAndEncodeMcus"/>).</summary>
             /// <param name="blocks">The number of blocks.</param>
             public Span<short> GetRun(int blocks)
@@ -2679,6 +2738,8 @@ internal sealed class JpegEncoderCodec : ImageEncoderCodec
                 _planeCr = null;
                 _chromaRows?.Dispose();
                 _chromaRows = null;
+                _acCounts?.Dispose();
+                _acCounts = null;
             }
         }
 

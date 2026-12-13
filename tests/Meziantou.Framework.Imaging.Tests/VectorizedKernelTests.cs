@@ -2304,9 +2304,9 @@ public sealed class VectorizedKernelTests
         foreach (var value in values)
         {
             var expected = (long)Math.Round(value, MidpointRounding.AwayFromZero);
-            Assert.Equal(expected, (long)Math.Truncate(JpegForwardDct.AddRoundingBias(Vector128.Create(value)).ToScalar()));
-            Assert.Equal(expected, (long)Math.Truncate(JpegForwardDct.AddRoundingBias(Vector256.Create(value)).ToScalar()));
-            Assert.Equal(expected, (long)Math.Truncate(JpegForwardDct.AddRoundingBias(Vector512.Create(value)).ToScalar()));
+            Assert.Equal(expected, (long)Math.Truncate(JpegForwardDct.AddRoundingBias(Vector128.Create(value), Vector128.Create(JpegForwardDct.RoundingBias)).ToScalar()));
+            Assert.Equal(expected, (long)Math.Truncate(JpegForwardDct.AddRoundingBias(Vector256.Create(value), Vector256.Create(JpegForwardDct.RoundingBias)).ToScalar()));
+            Assert.Equal(expected, (long)Math.Truncate(JpegForwardDct.AddRoundingBias(Vector512.Create(value), Vector512.Create(JpegForwardDct.RoundingBias)).ToScalar()));
         }
     }
 

@@ -17,7 +17,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// The base step is calibrated on the JPEG encoder of the library, whose quality scales its quantization tables by
 /// <c>s</c> (100 at the quality 50, 1 at the quality 100). The base step of the luminance that gives the structural
 /// similarity (SSIM) of the JPEG file of the same quality was measured on photographs, for the qualities 20 to 95: it
-/// follows <c>0.47 * s^(3/4)</c> within 6 %. The error of a quantizer with a dead zone grows more slowly than its step,
+/// follows <c>0.47 * s^(3/4)</c> within 6 % (with the tables of Annex K, which that encoder had then). The error of a quantizer with a dead zone grows more slowly than its step,
 /// more so for the tables of JPEG than for the sub-bands: hence a power below one. The chrominances of a JPEG file are
 /// sub-sampled and have coarser tables: the same similarity is reached with a step 2 to 2.5 times the one of the
 /// luminance, and the factor 2 keeps them at least as good at every quality.

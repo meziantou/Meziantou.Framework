@@ -505,7 +505,6 @@ public sealed partial class Selection
 
         _range = range;
         _direction = direction;
-        _document.LastFocusedTextControl = null;
         ResetComposedPoints();
         if (range is not null)
         {
@@ -574,6 +573,12 @@ public sealed partial class Selection
     /// </summary>
     internal void OnChanged(bool byMutation = false)
     {
+        if (!byMutation)
+        {
+            // The selection of the document is set, directly or by its live range: it is not in the text control anymore
+            _document.LastFocusedTextControl = null;
+        }
+
         var state = _range is null
             ? new SelectionState(null, 0, null, 0, SelectionDirection.Directionless)
             : new SelectionState(_range.StartContainer, _range.StartOffset, _range.EndContainer, _range.EndOffset, _direction);

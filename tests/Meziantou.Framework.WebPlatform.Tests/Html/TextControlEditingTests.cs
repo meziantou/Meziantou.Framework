@@ -209,6 +209,15 @@ public sealed class TextControlEditingTests : IDisposable
         ((HtmlElement)document.GetElementById("button")!).Focus();
         selection.Collapse(document.GetElementById("p")!.FirstChild, 1);
         Assert.Equal("", selection.ToString());
+
+        // The live range of the selection is moved
+        input.Select();
+        ((HtmlElement)document.GetElementById("button")!).Focus();
+        Assert.Equal("some text", selection.ToString());
+        var range = selection.GetRangeAt(0);
+        range.SetStart(document.GetElementById("p")!.FirstChild!, 1);
+        range.Collapse(toStart: true);
+        Assert.Equal("", selection.ToString());
     }
 
     [Fact]

@@ -10,10 +10,10 @@ description: "The results of the web-platform-tests of css/css-multicol, and why
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 1,618 | 1,619 | 0 | 99.9% |
-| [Tentative](#tentative-tests) | 0 | 7 | 0 | 0% |
+| [Tentative](#tentative-tests) | 6 | 7 | 0 | 86% |
 | [Reftests](#reftests) | 467 | 468 | 0 | 99.7% |
 | [Crash tests](#crash-tests) | 165 | 165 | 0 | 100% |
-| **All** | **2,250** | **2,259** | **0** | **99.6%** |
+| **All** | **2,256** | **2,259** | **0** | **99.8%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 1 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -129,7 +129,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`multicol-shrink-to-fit-wrappable-content.tentative.html`](https://wpt.fyi/results/css/css-multicol/multicol-shrink-to-fit-wrappable-content.tentative.html) | Fail | 0 / 1 | CS | NOT IMPLEMENTED | the max-content inline size of a multi-column container with `column-width` and `column-count: auto` is its `column-width` (the former css-sizing-3 definition, as in the browsers until now: the container is 60px wide); the tentative test expects the max-content size of its contents (220px) when it is larger than `column-width` (https://github.com/w3c/csswg-drafts/issues/4952, Chromium change crbug.com/587743393) |
-| [`scroll-width-height.tentative.html`](https://wpt.fyi/results/css/css-multicol/scroll-width-height.tentative.html) | Fail | 0 / 6 | CS | NOT IMPLEMENTED | `scrollWidth`/`scrollHeight` of a fragmented box (the scrollable overflow of its fragments stitched together); the first fragment is used |
+| [`scroll-width-height.tentative.html`](https://wpt.fyi/results/css/css-multicol/scroll-width-height.tentative.html) | Pass | 6 / 6 | CS |  |  |
 
 ## Reftests
 

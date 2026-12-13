@@ -12,10 +12,10 @@ description: "The pass rate of the web-platform-tests of css, per section."
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 192,885 | 193,832 | 0 | 99.5% |
-| [Tentative](#tentative-tests) | 5,164 | 5,564 | 0 | 93% |
+| [Tentative](#tentative-tests) | 5,170 | 5,564 | 0 | 93% |
 | [Reftests](#reftests) | 26,449 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,760** | **227,591** | **1** | **99%** |
+| **All** | **225,766** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 28 (14 passed by two browsers or more)
 - **TEST BUG**: 503 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 182 (9 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 181 (8 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -140,7 +140,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-inline`](css-inline.md#tentative-tests) | 70 | 72 | 0 | 97% |
 | [`css-logical`](css-logical.md#tentative-tests) | 1 | 2 | 0 | 50% |
 | [`css-mixins`](css-mixins.md#tentative-tests) | 167 | 184 | 0 | 91% |
-| [`css-multicol`](css-multicol.md#tentative-tests) | 0 | 7 | 0 | 0% |
+| [`css-multicol`](css-multicol.md#tentative-tests) | 6 | 7 | 0 | 86% |
 | [`css-navigation`](css-navigation.md#tentative-tests) | 34 | 83 | 0 | 41% |
 | [`css-overflow`](css-overflow.md#tentative-tests) | 26 | 30 | 0 | 87% |
 | [`css-page`](css-page.md#tentative-tests) | 15 | 16 | 0 | 94% |
@@ -166,7 +166,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fill-stroke`](fill-stroke.md#tentative-tests) | 0 | 14 | 0 | 0% |
 | [`mediaqueries`](mediaqueries.md#tentative-tests) | 37 | 109 | 0 | 34% |
 | [`selectors`](selectors.md#tentative-tests) | 100 | 118 | 0 | 85% |
-| **Total (45 directories)** | **5,164** | **5,564** | **0** | **93%** |
+| **Total (45 directories)** | **5,170** | **5,564** | **0** | **93%** |
 
 ## Reftests
 

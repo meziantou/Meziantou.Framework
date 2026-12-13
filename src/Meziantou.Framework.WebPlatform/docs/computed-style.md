@@ -1478,7 +1478,8 @@ contents of a replaced element or a form control, and it is not a never-rendered
   The non-standard `scrollIntoViewIfNeeded()` only scrolls to an element that is not visible.
   `scroll` and `scrollend` events are fired by the rendering steps. `clientWidth`/`clientHeight` are the size of the
   padding box without the scrollbars, `clientTop`/`clientLeft` the borders and a scrollbar on the left, `scrollWidth`/
-  `scrollHeight` the size of the scrolling area (rounded to integers; the viewport for the root element, the body element in
+  `scrollHeight` the size of the scrolling area (rounded to integers; the ones of the fragments of a box, e.g. in the columns
+  of a multi-column container, are stitched together in the block axis; the viewport for the root element, the body element in
   quirks mode). The `offset*`, `client*` and `scroll*` sizes of a table are the ones of its table wrapper box (with its captions,
   without border), as in the browsers. The classic scrollbars take 15px by default (`ViewportOptions.ScrollbarThickness`, 0 for overlay
   scrollbars). `focus()` scrolls the element into view (`preventScroll`; as in Blink, each axis is scrolled only when needed:

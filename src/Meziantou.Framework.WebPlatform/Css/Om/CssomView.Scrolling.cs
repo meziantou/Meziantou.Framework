@@ -699,7 +699,7 @@ public partial class Element
             return CssomViewScrolling.RoundSize((horizontal ? area.Width : area.Height) / zoom);
         }
 
-        var scrollingArea = fragment.ScrollState?.ScrollingArea ?? fragment.GetScrollingArea();
+        var scrollingArea = fragment.ScrollState?.ScrollingArea ?? CssomViewScrolling.GetScrollingArea(document.GetLayoutEngine().GetFragments(this), fragment);
         return CssomViewScrolling.RoundSize((horizontal ? scrollingArea.Width : scrollingArea.Height) / zoom);
     }
 }
@@ -747,6 +747,49 @@ internal static class CssomViewScrolling
             return null;
 
         return fragments[0];
+    }
+
+    /// <summary>
+    /// Returns the scrolling area of a box that is not a scroll container: the one of its fragment or, as in the browsers, the
+    /// union of the ones of its fragments (e.g. in the columns of a multi-column container) stitched together in the block
+    /// axis. A fragment starts at the end of the content of the previous one, which may overflow the border box (the content
+    /// that continues in the next columns when the box has a smaller <c>height</c>).
+    /// </summary>
+    public static PhysicalRect GetScrollingArea(IReadOnlyList<BoxFragment> fragments, BoxFragment first)
+    {
+        var area = first.GetScrollingArea();
+        if (fragments.Count <= 1)
+            return area;
+
+        var blockStart = first.WritingDirection.BlockStart;
+        var size = GetBlockEnd(first, area, blockStart);
+        foreach (var fragment in fragments)
+        {
+            if (ReferenceEquals(fragment, first) || !ReferenceEquals(fragment.Box, first.Box))
+                continue;
+
+            var fragmentArea = fragment.GetScrollingArea();
+            var offset = blockStart switch
+            {
+                PhysicalSide.Top => new PhysicalOffset(0, size),
+                PhysicalSide.Bottom => new PhysicalOffset(0, first.Size.Height - fragment.Size.Height - size),
+                PhysicalSide.Left => new PhysicalOffset(size, 0),
+                _ => new PhysicalOffset(first.Size.Width - fragment.Size.Width - size, 0),
+            };
+            area = area.Union(fragmentArea.Translate(offset));
+            size += GetBlockEnd(fragment, fragmentArea, blockStart);
+        }
+
+        return area;
+
+        // The distance between the block-start edge of a fragment and the end of its content
+        static double GetBlockEnd(BoxFragment fragment, PhysicalRect area, PhysicalSide blockStart) => blockStart switch
+        {
+            PhysicalSide.Top => Math.Max(fragment.Size.Height, area.Bottom),
+            PhysicalSide.Bottom => Math.Max(fragment.Size.Height, fragment.Size.Height - area.Y),
+            PhysicalSide.Left => Math.Max(fragment.Size.Width, area.Right),
+            _ => Math.Max(fragment.Size.Width, fragment.Size.Width - area.X),
+        };
     }
 
     /// <summary>

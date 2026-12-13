@@ -796,6 +796,24 @@ public sealed class CssomViewTests : IDisposable
         Assert.Equal(0, ((HtmlElement)document.GetElementById("hidden")!).OffsetWidth);
     }
 
+    [Theory]
+    [InlineData("horizontal-tb", 100, 300)]
+    [InlineData("vertical-rl", 300, 100)]
+    [InlineData("vertical-lr", 300, 100)]
+    public void ScrollSize_OfAFragmentedBoxStitchesItsFragments(string writingMode, int width, int height)
+    {
+        var document = Load($"""
+            <!DOCTYPE html>
+            <div style='width: 400px; height: 400px; columns: 3; writing-mode: {writingMode}'>
+              <div id=child style='inline-size: 100px; block-size: 100px'><div id=grandchild style='inline-size: 100px; block-size: 300px'></div></div>
+            </div>
+            """);
+        var child = document.GetElementById("child")!;
+        var grandchild = document.GetElementById("grandchild")!;
+        Assert.Equal((width, height), (child.ScrollWidth, child.ScrollHeight));
+        Assert.Equal((width, height), (grandchild.ScrollWidth, grandchild.ScrollHeight));
+    }
+
     [Fact]
     public void ScrollingElementAndClientSize_UseTheViewport()
     {

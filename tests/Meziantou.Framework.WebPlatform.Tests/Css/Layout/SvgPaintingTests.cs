@@ -167,14 +167,19 @@ public sealed class SvgPaintingTests : IDisposable
     {
         var document = Parse("""
             <svg width=200 height=200 style='display: block'>
-              <text y=10 font-family=Ahem font-size=10 fill=none stroke='rgb(0, 0, 0)' stroke-width=4 stroke-dasharray='8 2' vector-effect=non-scaling-stroke transform='scale(2)'>a</text>
+              <text y=10 font-family=Ahem font-size=10 fill=none stroke='rgb(0, 0, 0)' stroke-width=4 stroke-dasharray='8 2' vector-effect=non-scaling-stroke transform='scale(2)' style='text-shadow: 1px 1px rgb(255, 0, 0)'>a</text>
             </svg>
             """);
 
-        // The lengths of the stroke are in the host coordinate space: they are half as long in the user space of the text
-        var stroke = Items(document).OfType<DrawGlyphsItem>().Single(item => item.Paint.Style == PaintStyle.Stroke).Paint.Stroke!;
-        Assert.Equal(2, stroke.Width);
-        Assert.Equal([4d, 1d], stroke.Dashes!);
+        // The lengths of the stroke are in the host coordinate space: they are half as long in the user space of the text. The
+        // shadow has the same stroke as the glyphs.
+        var strokes = Items(document).OfType<DrawGlyphsItem>().Where(item => item.Paint.Style == PaintStyle.Stroke).Select(item => item.Paint.Stroke!).ToList();
+        Assert.Equal(2, strokes.Count);
+        Assert.All(strokes, stroke =>
+        {
+            Assert.Equal(2, stroke.Width);
+            Assert.Equal([4d, 1d], stroke.Dashes!);
+        });
     }
 
     [Theory]

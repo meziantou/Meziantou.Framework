@@ -1674,7 +1674,7 @@ public partial class HtmlInputElement : IEditableTextControl
             throw DomException.InvalidState("The selection does not apply to this input type");
 
         Selection.SetRange(start, end, direction);
-        Css.Layout.TextControlLayout.RevealFocusedCaret(this, direction == "backward" ? start : end);
+        Css.Layout.TextControlLayout.RevealFocusedCaret(this, direction == "backward" ? Math.Min(start, end) : end);
     }
 
     /// <summary>The selection state of the text control, shared with the textarea element.</summary>

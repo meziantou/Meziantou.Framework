@@ -105,7 +105,8 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
                 // https://html.spec.whatwg.org/multipage/webappapis.html#obtain-a-service-worker-agent
                 if (realm.GlobalScope is ServiceWorkerGlobalScope)
                 {
-                    engineOptions.CanBlock = false;
+                    // The engine has its own copy of the options
+                    Engine.Options.CanBlock = false;
                 }
 
                 InitializeRealm(realm);

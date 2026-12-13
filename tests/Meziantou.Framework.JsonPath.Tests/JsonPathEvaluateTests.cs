@@ -1750,6 +1750,94 @@ public sealed class JsonPathEvaluateTests
         Assert.Equal(2, result.Count);
     }
 
+    [Theory]
+    [InlineData("""["ab", "a\u0062", "\u0061b"]""")]
+    [InlineData("""["a\\b", "a\\\\b", "a/b", "a\/b", "\"", "'", "\t", "\u0000"]""")]
+    [InlineData("""["", "a", "ab", "abc", "abcd", "abcde", "abcdefg", "abcdefgh", "abcdefghi", "abcdefghabcdefgh", "abcdefghabcdefghi"]""")]
+    [InlineData("""["é", "\u00e9", "e\u0301", "名前", "名", "😀", "\uD83D\uDE00"]""")]
+    [InlineData("""["a", "a", "b", "a"]""")]
+    public void Evaluate_JsonElement_RepeatedPropertyNames(string names)
+    {
+        // The names are written as they are in the JSON text, so that their escape sequences are kept
+        using var namesDocument = JsonDocument.Parse(names);
+        AssertPropertyNames(namesDocument.RootElement.EnumerateArray().Select(name => name.GetRawText()), objectCount: 30);
+    }
+
+    [Fact]
+    public void Evaluate_JsonElement_LongPropertyNames()
+    {
+        var names = Enumerable.Range(60, 10).SelectMany(length => new[] { new string('a', length), new string('é', length / 2), new string('名', length / 3), new string('a', length - 1) + "b" });
+        AssertPropertyNames(names.Select(name => $"\"{name}\""), objectCount: 5);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5000)]
+    public void Evaluate_JsonElement_ManyDistinctPropertyNames(int repeatedNameCount)
+    {
+        // The evaluation stops sharing the names when they do not repeat, so the repeated ones come first
+        var repeated = Enumerable.Repeat("\"repeated\"", repeatedNameCount);
+        var distinct = Enumerable.Range(0, 3000).Select(i => string.Create(CultureInfo.InvariantCulture, $"\"name{i}\""));
+        AssertPropertyNames([.. repeated, .. distinct], objectCount: 2);
+    }
+
+    private static void AssertPropertyNames(IEnumerable<string> jsonNames, int objectCount)
+    {
+        var obj = "{" + string.Join(',', jsonNames.Select(name => name + ":0")) + "}";
+        using var document = JsonDocument.Parse("[" + string.Join(',', Enumerable.Repeat(obj, objectCount)) + "]");
+
+        var expected = document.RootElement.EnumerateArray().SelectMany(item => item.EnumerateObject().Select(property => property.Name)).ToArray();
+        var matches = JsonPath.Parse("$[*][*]").Evaluate(document);
+        Assert.Equal(expected.Length, matches.Count);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            // The path selects the property by its name, which is the only name selector of the path
+            var path = matches[i].Path;
+            Assert.Equal($"$[{(i / (expected.Length / objectCount)).ToString(CultureInfo.InvariantCulture)}]{GetNormalizedName(expected[i])}", path);
+        }
+
+        // The paths of the last object, which are the ones made of shared names, select one node
+        foreach (var match in matches.Skip(Math.Max(0, matches.Count - 50)))
+        {
+            Assert.Equal(match.Path, Assert.Single(JsonPath.Parse(match.Path).Evaluate(document)).Path);
+        }
+
+        // The path the library writes for a name that does not come from a document
+        static string GetNormalizedName(string name) => Assert.Single(JsonPath.Parse("$.*").Evaluate(new JsonObject { [name] = 0 })).Path[1..];
+    }
+
+    [Fact]
+    public void PropertyNameCache_SharesRepeatedNames()
+    {
+        using var document = JsonDocument.Parse("""[{"name":0,"名前":0,"a\u0062":0},{"name":0,"名前":0,"a\u0062":0}]""");
+        var first = document.RootElement[0].EnumerateObject().ToArray();
+        var second = document.RootElement[1].EnumerateObject().ToArray();
+        var cache = new PropertyNameCache();
+        for (var i = 0; i < 100; i++)
+        {
+            Assert.Equal("name", cache.GetName(first[0]));
+        }
+
+        Assert.Same(cache.GetName(first[0]), cache.GetName(second[0]));
+        Assert.Same(cache.GetName(first[1]), cache.GetName(second[1]));
+        Assert.Equal("名前", cache.GetName(second[1]));
+        Assert.Equal("ab", cache.GetName(first[2]));
+        Assert.Equal("ab", cache.GetName(second[2]));
+    }
+
+    [Fact]
+    public void PropertyNameCache_InvalidUtf8Throws()
+    {
+        using var document = JsonDocument.Parse((byte[])[.. "{\"a\":0,\""u8, 0xFF, .. "\":0}"u8]);
+        var properties = document.RootElement.EnumerateObject().ToArray();
+        var cache = new PropertyNameCache();
+        for (var i = 0; i < 100; i++)
+        {
+            Assert.Equal("a", cache.GetName(properties[0]));
+            Assert.Throws<InvalidOperationException>(() => cache.GetName(properties[1]));
+        }
+    }
+
     [Fact]
     public void Evaluate_JsonElement_ObjectEquality_DuplicateNamesUseLastValue()
     {

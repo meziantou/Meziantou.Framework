@@ -15,6 +15,9 @@ internal sealed class JsBuiltinFunction : JsFunction
         }
     }
 
+    /// <summary>Gets the .NET implementation of the function.</summary>
+    internal BuiltinFunctionCallback Callback => _callback;
+
     /// <summary>Gets or sets a value associated with the function (e.g. the [[Promise]] of a resolving function).</summary>
     public object? State { get; set; }
 

@@ -1146,6 +1146,9 @@ public sealed class ComputedStyleTests : IDisposable
     // https://github.com/whatwg/compat/issues/100: the legacy names accept the unitless lengths
     [InlineData("-webkit-perspective: 1000", "perspective", "1000px")]
     [InlineData("-webkit-perspective: -1", "perspective", "none")]
+    [InlineData("--p: 100px; -webkit-perspective: var(--p)", "perspective", "100px")]
+    [InlineData("--p: 100; -webkit-perspective: var(--p)", "perspective", "none")] // As in Chromium, the substituted value is the one of the perspective property
+    [InlineData("--p: 100; -webkit-transform: perspective(var(--p))", "transform", "none")]
     [InlineData("perspective: 1000", "perspective", "none")]
     [InlineData("-webkit-transform: translateX(1px) perspective(100)", "transform", "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, -0.01, 0, 1, -0.01, 1, 0, 0, 1)")]
     [InlineData("-webkit-transform: translateX(1)", "transform", "none")]

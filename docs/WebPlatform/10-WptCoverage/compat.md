@@ -11,16 +11,15 @@ description: "The results of the web-platform-tests of compat, and why the tests
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 137 | 143 | 0 | 96% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 32 | 34 | 0 | 94% |
+| [Reftests](#reftests) | 33 | 34 | 0 | 97% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **169** | **177** | **0** | **95%** |
+| **All** | **170** | **177** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -58,7 +57,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webkit-box-rtl-flex.html`](https://wpt.fyi/results/compat/webkit-box-rtl-flex.html) | Fail | 0 / 1 | F | TEST BUG | the reference is not equivalent: `-webkit-box-flex: 1` distributes the free space from the content widths of the boxes (their flex basis is `auto`, as in Blink), where the `flex: 1` of the reference has a flex basis of 0: the green box is 249.56px wide (250px in the reference) and its `B`, aligned to the right (`direction: rtl`), is drawn 0.44px to the left (x=246.89 instead of 247.33), so 72 antialiased pixels of the glyph differ by up to 47. The backgrounds of the boxes are snapped to the same pixels, and the browsers that place the glyphs on whole pixels hide the offset |
 | [`webkit-box-z-index-002.html`](https://wpt.fyi/results/compat/webkit-box-z-index-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`webkit-box-z-index.html`](https://wpt.fyi/results/compat/webkit-box-z-index.html) | Pass | 1 / 1 | CFS |  |  |
-| [`webkit-input-placeholder.html`](https://wpt.fyi/results/compat/webkit-input-placeholder.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the legacy `::-webkit-input-placeholder` alias of `::placeholder` (https://github.com/whatwg/compat/issues/65): the selector parses, like every `-webkit-` pseudo-element, but matches nothing |
+| [`webkit-input-placeholder.html`](https://wpt.fyi/results/compat/webkit-input-placeholder.html) | Pass | 1 / 1 | CFS |  |  |
 | [`webkit-linear-gradient-diff-unprefixed.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-diff-unprefixed.html) | Pass | 1 / 1 | CFS |  |  |
 | [`webkit-linear-gradient-line-bottom.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-line-bottom.html) | Pass | 1 / 1 | CFS |  |  |
 | [`webkit-linear-gradient-line-left.html`](https://wpt.fyi/results/compat/webkit-linear-gradient-line-left.html) | Pass | 1 / 1 | CFS |  |  |

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
+using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
 using Meziantou.Framework.WebPlatform.Unicode;
@@ -344,6 +345,14 @@ internal sealed partial class Painter
         if (content.IsEmpty)
             return;
 
+        // A disabled switch is translucent (https://html.spec.whatwg.org/multipage/rendering.html#the-input-element-as-a-checkbox-or-radio-button-widget
+        // leaves its appearance to the platform)
+        var isDisabled = HtmlElementStates.IsActuallyDisabled(input);
+        if (isDisabled)
+        {
+            _builder.SaveLayer(new SaveLayerItem(0.4, BlendMode.Normal, Filters: null) { Source = input });
+        }
+
         var radius = Math.Min(content.Width, content.Height) / 2;
         var track = new RoundedRect(content, new BorderRadii((radius, radius), (radius, radius), (radius, radius), (radius, radius)));
         var checkedState = input.Checked;
@@ -361,6 +370,10 @@ internal sealed partial class Painter
         var thumb = new PhysicalRect(x, content.Y + ((content.Height - diameter) / 2), diameter, diameter);
         var thumbRadius = diameter / 2;
         _builder.Add(new DrawRoundedRectItem(new RoundedRect(thumb, new BorderRadii((thumbRadius, thumbRadius), (thumbRadius, thumbRadius), (thumbRadius, thumbRadius), (thumbRadius, thumbRadius))), new DisplayPaint(checkedState ? GetAccentContrastColor(accent) : ControlFrameColor)) { Source = input });
+        if (isDisabled)
+        {
+            _builder.Restore();
+        }
     }
 
     /// <summary>

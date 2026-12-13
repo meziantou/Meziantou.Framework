@@ -54,11 +54,7 @@
     "reftest": "PASS"
   },
   "quirks/line-height-calculation.html": {
-    "total": 23,
-    "failures": {
-      "The line height calculation quirk, #test img { padding:1px }<div id=test><img src=\"{png}\"></div><img id=ref src=\"{png}\" height=3><div id=s_ref>x</div>": "FAIL",
-      "The line height calculation quirk, <div id=test><img src=\"{png}\" border=1></div><img id=ref src=\"{png}\" height=3><div id=s_ref>x</div>": "FAIL"
-    }
+    "total": 23
   },
   "quirks/line-height-in-list-item.html": {
     "reftest": "PASS"
@@ -97,7 +93,7 @@
     "reftest": "PASS"
   },
   "quirks/percentage-height-quirk-min-height-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "quirks/percentage-height-quirk-min-height-002.html": {
     "reftest": "PASS"

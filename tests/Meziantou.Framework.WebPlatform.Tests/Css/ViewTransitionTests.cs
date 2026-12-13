@@ -155,6 +155,76 @@ public sealed class ViewTransitionTests : IDisposable
     }
 
     [Fact]
+    public void Painting_TheImageOfAnInlineBoxHasAllItsFragments()
+    {
+        var document = Load("""
+            <style>
+              body { margin: 0 }
+              span { view-transition-name: target; background: rgb(1, 2, 3) }
+              .block { background: rgb(4, 5, 6); width: 100px; height: 20px }
+              ::view-transition-old(*) { animation: none; opacity: 1 }
+              ::view-transition-new(*) { display: none }
+            </style>
+            <div style="width: 300px">x<span id=target>before<div class=block></div>after</span></div>
+            """);
+        var transition = document.StartViewTransition();
+        AdvanceFrames();
+        Assert.True(transition.Ready.IsCompletedSuccessfully);
+
+        // The two parts of the inline box and the block between them
+        var list = document.GetDisplayList()!.Dump();
+        Assert.Equal(3, list.Split("fill #010203").Length);
+        Assert.Contains("fill #040506", list, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NamesAndClasses_AreTreeScoped()
+    {
+        var document = Load("""
+            <style>
+              :root { view-transition-name: none }
+              ::part(party) { view-transition-name: party; view-transition-class: outer }
+              ::view-transition-group(*) { animation-duration: 100s }
+              ::view-transition-group(party.outer) { color: rgb(1, 2, 3) }
+            </style>
+            <div id=host></div>
+            """);
+        document.GetElementById("host")!.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Open }).SetHtmlUnsafe("""
+            <style>#inner { view-transition-name: inner }</style>
+            <div id=inner>inner</div>
+            <div part=party>party</div>
+            """);
+        var transition = document.StartViewTransition();
+        AdvanceFrames();
+        Assert.True(transition.Ready.IsCompletedSuccessfully);
+        Assert.Equal("rgb(1, 2, 3)", GetComputed(document, "::view-transition-group(party)", "color"));
+        Assert.Empty(document.GetLayoutEngine().GetFragments(document.DocumentElement!, "view-transition-group(inner)"));
+        Assert.Single(document.GetLayoutEngine().GetFragments(document.DocumentElement!, "view-transition-group(party)"));
+    }
+
+#pragma warning disable WEBPLATEXP0035 // The shadowRoots option is a proposal
+    [Fact]
+    public void ShadowRoots_NamesOfTheShadowTreesParticipate()
+    {
+        var document = Load("""
+            <style>
+              :root { view-transition-name: none }
+              ::view-transition-group(*) { animation-duration: 100s }
+              ::view-transition-group(.card) { color: rgb(1, 2, 3) }
+            </style>
+            <div id=host></div>
+            """);
+        var shadowRoot = document.GetElementById("host")!.AttachShadow(new ShadowRootInit { Mode = ShadowRootMode.Closed });
+        shadowRoot.SetHtmlUnsafe("<style>div { view-transition-name: inner; view-transition-class: card }</style><div>inner</div>");
+        var transition = document.StartViewTransition(new StartViewTransitionOptions { ShadowRoots = [shadowRoot, shadowRoot] });
+        AdvanceFrames();
+        Assert.True(transition.Ready.IsCompletedSuccessfully);
+        Assert.Single(document.GetLayoutEngine().GetFragments(document.DocumentElement!, "view-transition-group(inner)"));
+        Assert.Equal("rgb(1, 2, 3)", GetComputed(document, "::view-transition-group(inner)", "color"));
+    }
+#pragma warning restore WEBPLATEXP0035
+
+    [Fact]
     public void SkipTransition_CallsTheCallbackAndRejectsReady()
     {
         var document = Load(Page);
@@ -389,6 +459,32 @@ public sealed class ViewTransitionTests : IDisposable
         Assert.NotNull(document.ActiveViewTransition);
         var old = Assert.Single(document.GetLayoutEngine().GetFragments(document.DocumentElement!, "view-transition-old(hero)"));
         Assert.Equal((100d, 100d), (old.Size.Width, old.Size.Height));
+    }
+
+    [Theory]
+    [InlineData("https://example.com/redirect", true)]
+    [InlineData("https://other.example/redirect", false)]
+    public void CrossDocumentTransition_IsNotTriggeredThroughACrossOriginRedirect(string redirect, bool expected)
+    {
+        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock, DocumentLoader = new RedirectLoader(), Viewport = new ViewportOptions { Width = 800, Height = 600 } });
+        context.Navigate("https://example.com/old");
+        _contexts.EventLoop.RunUntilIdle();
+        AdvanceFrames();
+
+        context.Navigate(redirect);
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("https://example.com/new", context.Document.Url);
+        AdvanceFrames(2);
+        Assert.Equal(expected, context.Document.ActiveViewTransition is not null);
+    }
+
+    /// <summary>Redirects the <c>/redirect</c> URLs to <c>https://example.com/new</c>, and serves the other URLs a page that opts in to the cross-document view transitions.</summary>
+    private sealed class RedirectLoader : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+            => new(request.Url.EndsWith("/redirect", StringComparison.Ordinal)
+                ? new DocumentResource("") { StatusCode = 302, Headers = [new("Location", "https://example.com/new")] }
+                : DocumentResource.Create("<!DOCTYPE html><style>@view-transition { navigation: auto }</style>", "text/html"));
     }
 
     [Fact]

@@ -375,10 +375,10 @@ public partial class Element
         return true;
     }
 
-    /// <summary>Scrolls the element into view (https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview), aligning its top with the top of its scrolling boxes.</summary>
+    /// <summary>Scrolls the element into view (https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview), aligning its top with the top of its scrolling boxes, or as its <c>scroll-snap-align</c> in the nearest one.</summary>
     /// <seealso href="https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview"/>
     [IdlMember("scrollIntoView", "https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview")]
-    public Task ScrollIntoView() => ScrollIntoView(alignToTop: true);
+    public Task ScrollIntoView() => ScrollIntoViewCore(ScrollBehavior.Auto, ScrollLogicalPosition.Start, ScrollLogicalPosition.Nearest, container: null, usesSnapAlignment: true);
 
     /// <summary>
     /// Scrolls the element into view (https://drafts.csswg.org/cssom-view/#dom-element-scrollintoview): its block-start edge is
@@ -403,7 +403,21 @@ public partial class Element
         return ScrollIntoViewCore(options.Behavior, options.Block, options.Inline, options.Container == ScrollIntoViewContainer.Nearest ? this : null);
     }
 
-    private Task ScrollIntoViewCore(ScrollBehavior behavior, ScrollLogicalPosition block, ScrollLogicalPosition inline, Element? container)
+    /// <summary>
+    /// Scrolls the element into view when it is not visible in its scrolling boxes: to their center, or to their nearest edge
+    /// when <paramref name="centerIfNeeded"/> is false. No specification defines this method of Blink and WebKit: see
+    /// <see cref="ScrollIntoView(ScrollIntoViewOptions?)"/>.
+    /// </summary>
+    /// <seealso href="https://developer.mozilla.org/docs/Web/API/Element/scrollIntoViewIfNeeded#syntax"/>
+    [IdlMember("scrollIntoViewIfNeeded", "https://developer.mozilla.org/docs/Web/API/Element/scrollIntoViewIfNeeded#syntax")]
+    [Experimental(ExperimentalApis.ScrollIntoViewIfNeeded, UrlFormat = ExperimentalApis.UrlFormat)]
+    public void ScrollIntoViewIfNeeded(bool centerIfNeeded = true)
+    {
+        var position = centerIfNeeded ? ScrollLogicalPosition.Center : ScrollLogicalPosition.Nearest;
+        _ = ScrollIntoViewCore(ScrollBehavior.Auto, position, position, container: null, ifNeeded: true);
+    }
+
+    private Task ScrollIntoViewCore(ScrollBehavior behavior, ScrollLogicalPosition block, ScrollLogicalPosition inline, Element? container, bool ifNeeded = false, bool usesSnapAlignment = false)
     {
         // "If the element does not have any associated box, or is not available to user-agent features, then return a resolved Promise"
         var document = NodeDocument;
@@ -414,7 +428,7 @@ public partial class Element
         if (engine.EnsureLayout() is null)
             return Task.CompletedTask;
 
-        return Css.Layout.ScrollIntoView.Run(engine, this, behavior, block, inline, container, snapsToTarget: true);
+        return Css.Layout.ScrollIntoView.Run(engine, this, behavior, block, inline, container, snapsToTarget: !ifNeeded, ifNeeded: ifNeeded, usesSnapAlignment: usesSnapAlignment);
     }
 
     /// <summary>

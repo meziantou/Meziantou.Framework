@@ -1485,34 +1485,34 @@
     "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch-states-checked-disabled.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch-states-checked.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch-states-disabled.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch-states-rtl-checked.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch-states-rtl-disabled.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch-states-rtl.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch-states-vertical-checked.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch-states-vertical-rtl.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch-states-vertical.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch-states.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch.html": {
     "reftest": "PASS"

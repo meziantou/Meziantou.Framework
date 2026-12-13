@@ -508,6 +508,12 @@ public sealed class CssomTests
     [InlineData("--x", "anything", true)]
     [InlineData("color", "red !important", false)]
 
+    // The legacy name alias and the property that only the browsers define
+    [InlineData("-webkit-tap-highlight-color", "rgb(0 0 0 / 0)", true)]
+    [InlineData("-webkit-tap-highlight-color", "none", false)]
+    [InlineData("-webkit-text-emphasis-color", "red", true)]
+    [InlineData("-webkit-box-decoration-break", "clone", true)]
+
     // The -webkit- prefixed gradients (https://compat.spec.whatwg.org/#css-gradient-functions) and -webkit-gradient()
     [InlineData("background-image", "-webkit-linear-gradient(left, red, blue)", true)]
     [InlineData("background-image", "-webkit-linear-gradient(top left, red 10%, blue)", true)]

@@ -15,7 +15,7 @@
     "reftest": "FAIL"
   },
   "css/css-ruby/block-ruby-002.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-ruby/block-ruby-003.html": {
     "reftest": "PASS"

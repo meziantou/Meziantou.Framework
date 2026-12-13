@@ -269,7 +269,11 @@ public partial class HtmlTextAreaElement : IEditableTextControl
     /// <summary>Selects the text between the start and end indexes, with the given direction.</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-setselectionrange"/>
     [IdlMember("setSelectionRange", "https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-setselectionrange")]
-    public void SetSelectionRange(uint start, uint end, string? direction = null) => TextControlSelection.SetSelectionRange(Selection, start, end, direction);
+    public void SetSelectionRange(uint start, uint end, string? direction = null)
+    {
+        TextControlSelection.SetSelectionRange(Selection, start, end, direction);
+        Css.Layout.TextControlLayout.RevealFocusedCaret(this, direction == "backward" ? Math.Min(start, end) : end);
+    }
 
     private readonly struct TextSelection(HtmlTextAreaElement textArea) : ITextControl
     {

@@ -75,6 +75,10 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
             RecursionLimit = options.RecursionLimit ?? new JsEngineOptions().RecursionLimit,
             CancellationToken = terminationToken,
             TimeProvider = options.TimeProvider ?? TimeProvider.System,
+
+            // https://html.spec.whatwg.org/multipage/webappapis.html#obtain-similar-origin-window-agent: the [[CanBlock]] of the agent
+            // of the windows is false, the one of the dedicated and shared workers is true
+            CanBlock = terminationToken.CanBeCanceled,
         };
         options.ConfigureEngine?.Invoke(engineOptions);
         engineOptions.Host = host;
@@ -96,6 +100,13 @@ public partial class JavaScriptScriptEngine : ScriptEngine, IDisposable
                 if (realm.GlobalScope.Options.Random is { } random)
                 {
                     engineRealm.Random = Infra.SynchronizedRandom.Get(random);
+                }
+
+                // https://html.spec.whatwg.org/multipage/webappapis.html#obtain-a-service-worker-agent
+                if (realm.GlobalScope is ServiceWorkerGlobalScope)
+                {
+                    // The engine has its own copy of the options
+                    Engine.Options.CanBlock = false;
                 }
 
                 InitializeRealm(realm);

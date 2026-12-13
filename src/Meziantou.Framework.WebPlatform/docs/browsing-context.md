@@ -413,6 +413,9 @@ when the `PixelXDimension` and `PixelYDimension` tags are the size of the image 
 `YResolution`, `ResolutionUnit` in inches), they are its natural dimensions, wherever the image is used (`img`, the CSS
 images, the SVG `image` elements, the posters, the source rectangle of `drawImage()` and the size of an `ImageBitmap`): a
 100x50 image at 144 pixels per inch is a 50x25 image, whose pixels are scaled when it is painted.
+As in the browsers, the image of a `data:` URL in `src` is available as soon as the attribute is set (its natural size is known
+by the script that creates the element; its `load` event is still fired by a task), unless the element is lazy, uses `srcset`
+or `picture`, or the document has a content security policy or a connection allowlist (the fetch checks them).
 `naturalWidth`/`naturalHeight` are the density-corrected natural dimensions (divided by the pixel density of the selected
 source, completed by the default sizing algorithm with a 300x150 default object size). `width`/`height` are the rendered
 size of the image (from the layout), else the natural dimensions replaced by the `width` and `height` attributes. The
@@ -2760,12 +2763,13 @@ neither has `display: none`, the element is not in the contents of a replaced el
 it is not in a never-rendered SVG element, no ancestor skips its contents (`content-visibility: hidden`, the contents of a
 closed `details` element other than its summary), and (as in browsers) the element is not `visibility: hidden`. An
 element with `display: contents` delegates its rendering to its children. An element is focusable when it is rendered, it is not
-actually disabled, it is not inert (the `inert` attribute, a document blocked by a modal dialog, or a computed `interactivity`
+actually disabled, it is not inert (the `inert` attribute, a document blocked by a modal dialog or a fullscreen element, or a computed `interactivity`
 of `inert`, https://drafts.csswg.org/css-ui-4/#inertness: the user agent style sheet sets it on the `[inert]` elements,
 `!important`, and resets it to `auto` on the modal dialogs and the fullscreen elements), it does not delegate
 its focus, and it has a tabindex value or is focusable by default (`a` and SVG `a` with `href`, `button`, `input` that is
 not hidden, `select`, `textarea`, the `summary` of a `details`, the editing hosts, the navigable containers, the media
-elements with `controls`, the options of a `select` whose contents are rendered with base appearance (a list box with
+elements with `controls`, as in browsers the scroll containers that the user can scroll (the sequential focus navigation
+skips the ones that have a focusable descendant, and a click does not focus them), the options of a `select` whose contents are rendered with base appearance (a list box with
 base appearance is not focusable itself), and, as in browsers, the `area` elements with `href` of an image map used by a
 rendered `img`). The button of a drop-down `select` (its first child element when it is a `button`) is inert. The allow focus steps check that the document is allowed to use the "focus-without-user-activation" feature
 (default `'self'`, see [Permissions Policy](#permissions-policy)) or that its window has transient activation: a
@@ -2936,10 +2940,10 @@ var context = new BrowsingContext(new BrowsingContextOptions
   dimensions of the screen): `resize` is then fired by the resize steps of the next rendering update, and
   `BrowsingContextOptions.ExitFullscreen` is called when the top-level document exits fullscreen (the viewport gets the
   size of the options back).
-- **Not done.** The `allowWithoutGesture` permission, the screen orientation lock that fullscreen releases, the
-  `toggle-fullscreen`, `request-fullscreen` and `exit-fullscreen` commands of the buttons (an Open UI proposal), and the
-  inertness of the rest of the document while an element is fullscreen (as in the browsers; HTML only makes the documents
-  that a modal dialog blocks inert).
+- **Inertness.** As in the browsers (the HTML Standard only defines it for the modal dialogs), the nodes outside of the
+  fullscreen element are inert, and the element escapes the inertness of its ancestors. A modal dialog has priority.
+- **Not done.** The `allowWithoutGesture` permission, the screen orientation lock that fullscreen releases, and the
+  `toggle-fullscreen`, `request-fullscreen` and `exit-fullscreen` commands of the buttons (an Open UI proposal).
 
 `WebPlatformFeatures.FullscreenEnabled` hides the API from the scripts.
 
@@ -3601,6 +3605,8 @@ Playwright):
   blocked: the `DocumentLoader` fails them.
 - `BrowsingContextOptions.Languages`: `navigator.language` and `navigator.languages`, and the `Accept-Language` header of the
   requests (`fr-FR,fr;q=0.9`...). It is set when the browsing context is created.
+- `BrowsingContextOptions.IsWebDriverActive`: `navigator.webdriver`, which tells the scripts that the pages are controlled by
+  automation (false by default).
 
 ## Drag and drop
 
@@ -3665,6 +3671,8 @@ clipboard.WriteText("pasted text");
 var text = clipboard.ReadText();
 ```
 
+- The HTML of a copied selection that starts and ends in a table is wrapped in the elements of the table, up to `table`: the
+  HTML parser ignores the rows and the cells outside of a table.
 - `navigator.clipboard` (`read()`, `readText()`, `write()`, `writeText()`) and `ClipboardItem` are only exposed in
   secure contexts, and the promises are rejected with a `NotAllowedError` when the document is not fully active, does not
   have the focus, or `ClipboardPermission` denies the access (it plays the role of the permission prompt; all the

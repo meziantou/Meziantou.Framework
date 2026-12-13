@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 5,525 | 5,642 | 0 | 98% |
+| [Stable](#stable-tests) | 5,529 | 5,642 | 0 | 98% |
 | [Tentative](#tentative-tests) | 622 | 792 | 0 | 79% |
 | [Reftests](#reftests) | 584 | 591 | 0 | 99% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **6,750** | **7,044** | **0** | **96%** |
+| **All** | **6,754** | **7,044** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 15 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 95 (4 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 91 (0 passed by two browsers or more)
 - **REQUIRES**: 7 (1 passed by two browsers or more)
   - `media`: 7
 - **TEST RUNNER**: 1 (1 passed by two browsers or more)
@@ -613,12 +613,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/fill-and-stroke-styles/pattern-from-img-cross-origin-taint.https.sub.html`](https://wpt.fyi/results/html/canvas/element/manual/fill-and-stroke-styles/pattern-from-img-cross-origin-taint.https.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`element/manual/fill-and-stroke-styles/pattern-from-video-cross-origin-taint.https.sub.html`](https://wpt.fyi/results/html/canvas/element/manual/fill-and-stroke-styles/pattern-from-video-cross-origin-taint.https.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`element/manual/filters/2d.filter.function-then-svg-reference.html`](https://wpt.fyi/results/html/canvas/element/manual/filters/2d.filter.function-then-svg-reference.html) | Pass | 2 / 2 | CF |  |  |
-| [`element/manual/filters/svg-diffuse-filter-visited-color-taints.html`](https://wpt.fyi/results/html/canvas/element/manual/filters/svg-diffuse-filter-visited-color-taints.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the SVG filters of a canvas (`url()`) that use the color of a visited link (`flood-color`, `lighting-color` set by a `:visited` rule) do not taint the canvas: the canvas stays origin-clean |
-| [`element/manual/filters/svg-drop-shadow-filter-visited-color-taints.html`](https://wpt.fyi/results/html/canvas/element/manual/filters/svg-drop-shadow-filter-visited-color-taints.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the SVG filters of a canvas (`url()`) that use the color of a visited link (`flood-color`, `lighting-color` set by a `:visited` rule) do not taint the canvas: the canvas stays origin-clean |
+| [`element/manual/filters/svg-diffuse-filter-visited-color-taints.html`](https://wpt.fyi/results/html/canvas/element/manual/filters/svg-diffuse-filter-visited-color-taints.html) | Pass | 1 / 1 | CF |  |  |
+| [`element/manual/filters/svg-drop-shadow-filter-visited-color-taints.html`](https://wpt.fyi/results/html/canvas/element/manual/filters/svg-drop-shadow-filter-visited-color-taints.html) | Pass | 1 / 1 | CF |  |  |
 | [`element/manual/filters/svg-filter-feImage-cross-origin-taint.https.sub.html`](https://wpt.fyi/results/html/canvas/element/manual/filters/svg-filter-feImage-cross-origin-taint.https.sub.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | `feImage` in the SVG filters of a canvas |
 | [`element/manual/filters/svg-filter-visited-link-color-taints.html`](https://wpt.fyi/results/html/canvas/element/manual/filters/svg-filter-visited-link-color-taints.html) | Fail | 1 / 11 | C | NOT IMPLEMENTED | the SVG filters of a canvas (`url()`) that use the color of a visited link (`flood-color`, `lighting-color` set by a `:visited` rule) do not taint the canvas: the canvas stays origin-clean |
-| [`element/manual/filters/svg-flood-filter-visited-color-taints.html`](https://wpt.fyi/results/html/canvas/element/manual/filters/svg-flood-filter-visited-color-taints.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the SVG filters of a canvas (`url()`) that use the color of a visited link (`flood-color`, `lighting-color` set by a `:visited` rule) do not taint the canvas: the canvas stays origin-clean |
-| [`element/manual/filters/svg-specular-filter-visited-color-taints.html`](https://wpt.fyi/results/html/canvas/element/manual/filters/svg-specular-filter-visited-color-taints.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the SVG filters of a canvas (`url()`) that use the color of a visited link (`flood-color`, `lighting-color` set by a `:visited` rule) do not taint the canvas: the canvas stays origin-clean |
+| [`element/manual/filters/svg-flood-filter-visited-color-taints.html`](https://wpt.fyi/results/html/canvas/element/manual/filters/svg-flood-filter-visited-color-taints.html) | Pass | 1 / 1 | CF |  |  |
+| [`element/manual/filters/svg-specular-filter-visited-color-taints.html`](https://wpt.fyi/results/html/canvas/element/manual/filters/svg-specular-filter-visited-color-taints.html) | Pass | 1 / 1 | CF |  |  |
 | [`element/manual/image-smoothing/imagesmoothing.html`](https://wpt.fyi/results/html/canvas/element/manual/image-smoothing/imagesmoothing.html) | Pass | 9 / 9 | CF |  |  |
 | [`element/manual/imagebitmap/canvas-ImageBitmap-close.html`](https://wpt.fyi/results/html/canvas/element/manual/imagebitmap/canvas-ImageBitmap-close.html) | Pass | 1 / 1 | CFS |  |  |
 | [`element/manual/imagebitmap/canvas-createImageBitmap-resize.html`](https://wpt.fyi/results/html/canvas/element/manual/imagebitmap/canvas-createImageBitmap-resize.html) | Fail | 5 / 6 | none | TEST BUG | an SVG image without natural dimensions is rendered at the resize size: its bitmaps are the same for every `resizeQuality`, which the test expects to differ (fails in every browser) |

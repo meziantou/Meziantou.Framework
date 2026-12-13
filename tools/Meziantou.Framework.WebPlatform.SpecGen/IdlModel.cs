@@ -381,6 +381,9 @@ internal sealed partial class IdlModel
         AddShadowRootGetSelection(model);
         AddShadowRootElementFromPoint(model);
         AddWindowFind(model);
+        AddCaretRangeFromPoint(model);
+        AddScrollIntoViewIfNeeded(model);
+        AddMathMLAnchorElementRel(model);
         AddMouseEventFromToElement(model);
         AddTrustedHtmlParserOptions(model);
         AddFontFaceStretch(model);
@@ -421,6 +424,7 @@ internal sealed partial class IdlModel
         AddWebSocketStream(model);
         AddActiveTemplates(model);
         AddWorkerAllow(model);
+        AddViewTransitionShadowRoots(model);
         return model;
     }
 
@@ -1343,6 +1347,103 @@ internal sealed partial class IdlModel
             DeclaringDefinition = definition.Name,
             ExperimentalApi = "WindowFind",
         });
+    }
+
+    /// <summary>
+    /// document.caretRangeFromPoint() (https://developer.mozilla.org/docs/Web/API/Document/caretRangeFromPoint), which the
+    /// browsers implement and that no specification defines (CSSOM View defines caretPositionFromPoint()):
+    /// <code>
+    /// partial interface Document {
+    ///   Range? caretRangeFromPoint(optional double x = 0, optional double y = 0);
+    /// };
+    /// </code>
+    /// </summary>
+    private static void AddCaretRangeFromPoint(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("Document", out var definition) || definition.Members.Exists(m => m.Name == "caretRangeFromPoint"))
+            return;
+
+        using var zeroValue = JsonDocument.Parse("""{"type":"number","value":"0"}""");
+        var zero = zeroValue.RootElement.Clone();
+        definition.Members.Add(new IdlMember
+        {
+            Kind = IdlMemberKind.Operation,
+            Name = "caretRangeFromPoint",
+            Type = new IdlType { Name = "Range", Nullable = true },
+            Arguments =
+            [
+                new IdlArgument { Name = "x", Type = new IdlType { Name = "double" }, Optional = true, Default = zero },
+                new IdlArgument { Name = "y", Type = new IdlType { Name = "double" }, Optional = true, Default = zero },
+            ],
+            Href = "https://developer.mozilla.org/docs/Web/API/Document/caretRangeFromPoint#syntax",
+            Source = "cssom-view",
+            DeclaringDefinition = definition.Name,
+            ExperimentalApi = "CaretRangeFromPoint",
+        });
+    }
+
+    /// <summary>
+    /// Element.scrollIntoViewIfNeeded() (https://developer.mozilla.org/docs/Web/API/Element/scrollIntoViewIfNeeded), which Blink
+    /// and WebKit implement and that no specification defines:
+    /// <code>
+    /// partial interface Element {
+    ///   undefined scrollIntoViewIfNeeded(optional boolean centerIfNeeded = true);
+    /// };
+    /// </code>
+    /// </summary>
+    private static void AddScrollIntoViewIfNeeded(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("Element", out var definition) || definition.Members.Exists(m => m.Name == "scrollIntoViewIfNeeded"))
+            return;
+
+        using var trueValue = JsonDocument.Parse("""{"type":"boolean","value":true}""");
+        definition.Members.Add(new IdlMember
+        {
+            Kind = IdlMemberKind.Operation,
+            Name = "scrollIntoViewIfNeeded",
+            Type = new IdlType { Name = "undefined" },
+            Arguments = [new IdlArgument { Name = "centerIfNeeded", Type = new IdlType { Name = "boolean" }, Optional = true, Default = trueValue.RootElement.Clone() }],
+            Href = "https://developer.mozilla.org/docs/Web/API/Element/scrollIntoViewIfNeeded#syntax",
+            Source = "cssom-view",
+            DeclaringDefinition = definition.Name,
+            ExperimentalApi = "ScrollIntoViewIfNeeded",
+        });
+    }
+
+    /// <summary>
+    /// The rel, relList and referrerPolicy attributes of MathMLAnchorElement (https://github.com/w3c/mathml-core/pull/325), as the
+    /// ones of HTMLAnchorElement, which the browsers implement:
+    /// <code>
+    /// partial interface MathMLAnchorElement {
+    ///   [CEReactions, Reflect] attribute DOMString rel;
+    ///   [SameObject, PutForwards=value, Reflect="rel"] readonly attribute DOMTokenList relList;
+    ///   [CEReactions] attribute DOMString referrerPolicy;
+    /// };
+    /// </code>
+    /// </summary>
+    private static void AddMathMLAnchorElementRel(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("MathMLAnchorElement", out var definition) || !model.Definitions.TryGetValue("HTMLAnchorElement", out var htmlAnchor))
+            return;
+
+        foreach (var name in (ReadOnlySpan<string>)["rel", "relList", "referrerPolicy"])
+        {
+            if (definition.Members.Exists(m => m.Name == name) || htmlAnchor.Members.Find(m => m.Name == name) is not { } member)
+                continue;
+
+            definition.Members.Add(new IdlMember
+            {
+                Kind = member.Kind,
+                Name = member.Name,
+                Type = member.Type,
+                Readonly = member.Readonly,
+                ExtAttrs = member.ExtAttrs,
+                Href = member.Href,
+                Source = "mathml-core",
+                DeclaringDefinition = definition.Name,
+                ExperimentalApi = "MathMLAnchorElementRel",
+            });
+        }
     }
 
     /// <summary>
@@ -2690,6 +2791,32 @@ internal sealed partial class IdlModel
                 Href = Href,
             });
         }
+    }
+
+    /// <summary>
+    /// The shadow roots that participate in a view transition (the CSSWG resolution of https://github.com/w3c/csswg-drafts/issues/12953),
+    /// as tested by the tentative web-platform-tests of css-view-transitions:
+    /// <code>
+    /// partial dictionary StartViewTransitionOptions { sequence&lt;ShadowRoot&gt; shadowRoots = []; };
+    /// </code>
+    /// </summary>
+    private static void AddViewTransitionShadowRoots(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("StartViewTransitionOptions", out var options) || options.Members.Exists(m => m.Name == "shadowRoots"))
+            return;
+
+        using var emptySequence = JsonDocument.Parse("""{ "type": "sequence", "value": [] }""");
+        options.Members.Add(new IdlMember
+        {
+            Kind = IdlMemberKind.Field,
+            Name = "shadowRoots",
+            Type = SequenceOf("ShadowRoot"),
+            Default = emptySequence.RootElement.Clone(),
+            Source = options.Source,
+            DeclaringDefinition = options.Name,
+            ExperimentalApi = "ViewTransitionShadowRoots",
+            Href = "https://github.com/w3c/csswg-drafts/issues/12953#shadowroots",
+        });
     }
 
     /// <summary>

@@ -151,6 +151,10 @@ The properties of `CssStyleProperties` that the browsers implement but no specif
   because the web-platform-tests still use it. Use `FitTolerance`.
 - `WebkitBoxDirection`: `-webkit-box-direction`, a property of the legacy `-webkit-box` layout that the
   [Compatibility Standard](https://compat.spec.whatwg.org/) does not define.
+- `WebkitBoxDecorationBreak` and `WebkitTextEmphasisColor`: `-webkit-box-decoration-break` and `-webkit-text-emphasis-color`,
+  legacy name aliases of `box-decoration-break` and `text-emphasis-color` that the Compatibility Standard does not define.
+- `WebkitTapHighlightColor`: `-webkit-tap-highlight-color`, the color of the highlight of a tapped link. The library has no tap
+  highlight: the property only has a computed value.
 
 <a id="WEBPLATEXP0014"></a>
 
@@ -335,3 +339,39 @@ disabled in the document of its owner. Its API and behavior may change.
 implements ([explainer](https://github.com/ccameron-chromium/webgpu-hdr/blob/main/EXPLAINER.md)) and the
 web-platform-test `webgl/drawingBufferToneMapping.html` tests: it returns the tone mapping of the drawing buffer, after
 setting it when a value is given. Its API and behavior may change.
+
+<a id="WEBPLATEXP0032"></a>
+
+## WEBPLATEXP0032: MathMLAnchorElement.rel, relList and referrerPolicy
+
+`MathMLAnchorElement.Rel`, `MathMLAnchorElement.RelList` and `MathMLAnchorElement.ReferrerPolicy` reflect the `rel` and
+`referrerpolicy` attributes of the MathML `a` element, as the members of `HtmlAnchorElement`. The browsers implement them, and
+they are proposed for MathML Core ([w3c/mathml-core#325](https://github.com/w3c/mathml-core/pull/325)).
+
+<a id="WEBPLATEXP0033"></a>
+
+## WEBPLATEXP0033: document.caretRangeFromPoint()
+
+`Document.CaretRangeFromPoint()` implements
+[`document.caretRangeFromPoint()`](https://developer.mozilla.org/docs/Web/API/Document/caretRangeFromPoint), which the browsers
+implement but no specification defines: the caret position at a point of the viewport, as a collapsed range. The position at a
+point of a replaced element or of a text control is the start of the element. Use the standard
+`Document.CaretPositionFromPoint()`, which also returns the positions in the text controls and in the shadow trees.
+
+<a id="WEBPLATEXP0034"></a>
+
+## WEBPLATEXP0034: Element.scrollIntoViewIfNeeded()
+
+`Element.ScrollIntoViewIfNeeded()` implements
+[`scrollIntoViewIfNeeded()`](https://developer.mozilla.org/docs/Web/API/Element/scrollIntoViewIfNeeded), which Blink and WebKit
+implement but no specification defines: it scrolls the element to the center of its scrolling boxes (to their nearest edge when
+`centerIfNeeded` is false), unless it is already visible. Use the standard `Element.ScrollIntoView()`.
+
+<a id="WEBPLATEXP0035"></a>
+
+## WEBPLATEXP0035: the shadowRoots option of startViewTransition()
+
+`StartViewTransitionOptions.ShadowRoots` lists the shadow roots whose `view-transition-name`, `view-transition-class` and
+`view-transition-group` declarations participate in a [view transition](view-transitions.md#names-and-captures). Without it, only
+the declarations of the tree of the root element of the transition do. It is a resolution of the CSS Working Group
+([w3c/csswg-drafts#12953](https://github.com/w3c/csswg-drafts/issues/12953)) that the specification does not define yet.

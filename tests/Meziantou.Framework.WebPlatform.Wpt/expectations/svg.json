@@ -2594,7 +2594,7 @@
     "reftest": "PASS"
   },
   "svg/painting/reftests/non-scaling-stroke-text-css-transform.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/painting/reftests/non-scaling-stroke-with-none-preserve-aspect-ratio.html": {
     "reftest": "PASS"
@@ -3260,7 +3260,7 @@
     "reftest": "PASS"
   },
   "svg/render/reftests/blending-svg-will-change-opacity.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/render/reftests/change-sync-for-nested-use.html": {
     "reftest": "PASS"

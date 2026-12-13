@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of web-animations, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 4,305 | 4,368 | 0 | 99% |
+| [Stable](#stable-tests) | 4,306 | 4,368 | 0 | 99% |
 | [Tentative](#tentative-tests) | 10 | 23 | 0 | 43% |
 | [Reftests](#reftests) | 18 | 18 | 0 | 100% |
 | [Crash tests](#crash-tests) | 46 | 46 | 0 | 100% |
-| **All** | **4,379** | **4,455** | **0** | **98%** |
+| **All** | **4,380** | **4,455** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 4 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 8 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -56,7 +56,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`interfaces/Animatable/getAnimations-iframe.html`](https://wpt.fyi/results/web-animations/interfaces/Animatable/getAnimations-iframe.html) | Pass | 2 / 2 | CFS |  |  |
 | [`interfaces/Animatable/getAnimations-pseudoElement-option-on-view-transition.html`](https://wpt.fyi/results/web-animations/interfaces/Animatable/getAnimations-pseudoElement-option-on-view-transition.html) | Pass | 1 / 1 | F |  |  |
 | [`interfaces/Animatable/getAnimations.html`](https://wpt.fyi/results/web-animations/interfaces/Animatable/getAnimations.html) | Fail | 33 / 34 | none | TEST BUG | the test expects the animation of a `.pseudo::part(test)` rule on a div without shadow tree: `::part()` only matches the elements of the shadow tree of its originating element (https://drafts.csswg.org/css-shadow-parts/#part), so the rule matches nothing and no animation is created; the pseudo-element is valid (https://drafts.csswg.org/web-animations-1/#pseudo-element-parsing), so `getAnimations()` returns an empty list (Firefox fails it too: functional pseudo-elements are not supported for the animations, bug 1935557) |
-| [`interfaces/Animation/animation-range-invalid.html`](https://wpt.fyi/results/web-animations/interfaces/Animation/animation-range-invalid.html) | Fail | 10 / 11 | FS | NOT IMPLEMENTED | the `rangeStart` and `rangeEnd` options of `animate()` (scroll-driven animations) are not validated |
+| [`interfaces/Animation/animation-range-invalid.html`](https://wpt.fyi/results/web-animations/interfaces/Animation/animation-range-invalid.html) | Pass | 11 / 11 | FS |  |  |
 | [`interfaces/Animation/cancel-event-on-element-removal.html`](https://wpt.fyi/results/web-animations/interfaces/Animation/cancel-event-on-element-removal.html) | Pass | 1 / 1 | CFS |  |  |
 | [`interfaces/Animation/cancel.html`](https://wpt.fyi/results/web-animations/interfaces/Animation/cancel.html) | Pass | 4 / 4 | CFS |  |  |
 | [`interfaces/Animation/commitStyles.html`](https://wpt.fyi/results/web-animations/interfaces/Animation/commitStyles.html) | Pass | 36 / 36 | F |  |  |

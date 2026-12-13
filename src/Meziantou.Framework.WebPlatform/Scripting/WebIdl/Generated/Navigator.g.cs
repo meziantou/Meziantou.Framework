@@ -66,6 +66,7 @@ internal static class Binding_Navigator<TAdapter, TValue> where TAdapter : struc
     private static TValue Get_storage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigator>(t, Binding); return r.WrapFor(o, t, o.Storage); }
     private static TValue Get_userAgentData(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigator>(t, Binding); return r.WrapFor(o, t, o.UserAgentData); }
     private static TValue Get_locks(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigator>(t, Binding); return r.WrapFor(o, t, o.Locks); }
+    private static TValue Get_webdriver(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigator>(t, Binding); return r.FromBoolean(o.WebDriver); }
     private static TValue Get_gpu(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Navigator>(t, Binding); return r.WrapFor(o, t, o.Gpu); }
     private static TValue Op_getBattery(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
@@ -207,6 +208,7 @@ internal static class Binding_Navigator<TAdapter, TValue> where TAdapter : struc
         if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "storage", Get_storage, null);
         if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "userAgentData", Get_userAgentData, null);
         if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "locks", Get_locks, null);
+        r.DefineAttribute(instanceTarget, "webdriver", Get_webdriver, null);
         if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "gpu", Get_gpu, null);
         if (r.IsSecureContext) r.DefineOperation(instanceTarget, "getBattery", 0, Op_getBattery, returnsPromise: true);
         r.DefineOperation(instanceTarget, "sendBeacon", 1, Op_sendBeacon);

@@ -72,12 +72,7 @@
     "total": 2
   },
   "inert/inert-with-fullscreen-element.html": {
-    "total": 3,
-    "failures": {
-      "If an ancestor of the fullscreen element has the 'inert' attribute, the fullscreen element escapes inertness": "FAIL",
-      "If the fullscreen element has the 'inert' attribute, everything becomes inert": "FAIL",
-      "Inner nodes with 'inert' attribute become inert anyways": "FAIL"
-    }
+    "total": 3
   },
   "inert/inert-with-modal-dialog-001.html": {
     "total": 4

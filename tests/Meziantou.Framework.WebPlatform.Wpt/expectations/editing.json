@@ -651,16 +651,10 @@
     "total": 1
   },
   "editing/other/copy-table-selection-ending-at-row-end-in-contenteditable.html": {
-    "total": 2,
-    "failures": {
-      "Test for copying a table in a contenteditable with the selection ending at the end of a row": "FAIL"
-    }
+    "total": 2
   },
   "editing/other/copy-table-selection-ending-at-row-end.html": {
-    "total": 2,
-    "failures": {
-      "Test for copying a table with the selection ending at the end of a row": "FAIL"
-    }
+    "total": 2
   },
   "editing/other/data_transfer_on_input_event_with_insertfrompaste_type.html": {
     "total": 1

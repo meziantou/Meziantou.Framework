@@ -503,6 +503,29 @@ public sealed class BlockFormattingContextTests : IDisposable
     }
 
     [Fact]
+    public void Quirks_PercentageHeightCalculation_MinAndMaxHeight()
+    {
+        var document = Load("""
+            <style>body { margin: 0 }</style>
+            <div style='height: 100px'><div>
+              <div id=a style='height: 10%; min-height: 50%'></div>
+              <div id=b style='height: 80%; max-height: 50%'></div>
+              <div id=c style='min-height: 50%'></div>
+              <div id=d style='height: 10px; min-height: 50%'></div>
+            </div></div>
+            """);
+        Assert.Equal(DocumentMode.Quirks, document.Mode);
+
+        // The percentages of min-height and max-height use the containing block found for the percentage height...
+        Assert.Equal(50, GetRect(document, "a").Height);
+        Assert.Equal(50, GetRect(document, "b").Height);
+
+        // ...and the quirk does not apply without a percentage height
+        Assert.Equal(0, GetRect(document, "c").Height);
+        Assert.Equal(10, GetRect(document, "d").Height);
+    }
+
+    [Fact]
     public void Quirks_HtmlAndBodyFillTheViewport()
     {
         var document = Load("<style>html { margin: 10px; padding: 5px } body { margin: 20px; padding: 3px }</style><div id=d style='height: 10px'></div>");

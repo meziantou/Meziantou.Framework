@@ -40,7 +40,13 @@ internal static class CssCustomPropertyInterpolation
         var a = CssGenericInterpolation.Parse(from);
         var b = CssGenericInterpolation.Parse(to);
         if (CssGenericInterpolation.CombineLists(context, property, traits, a, b, CssCombineOperation.Interpolate, 0.5) is null)
-            return null;
+        {
+            // Two different functions are interpolated as the transform lists of one function: by their common primitive, else as
+            // matrices (https://drafts.csswg.org/css-transforms-2/#interpolation-of-transform-functions)
+            return a is [CssFunction] && b is [CssFunction] && IsTransformFunction(property, context.Style, from) && IsTransformFunction(property, context.Style, to)
+                ? CssTransformInterpolation.Prepare(context, from, to)
+                : null;
+        }
 
         return progress => CssGenericInterpolation.CombineLists(context, property, traits, a, b, CssCombineOperation.Interpolate, progress);
     }
@@ -96,10 +102,15 @@ internal static class CssCustomPropertyInterpolation
     }
 
     /// <summary>Returns whether a value of a registered custom property matches the <c>&lt;transform-list&gt;</c> component of its syntax.</summary>
-    private static bool IsTransformList(string property, ComputedStyle? style, string value)
+    private static bool IsTransformList(string property, ComputedStyle? style, string value) => MatchesDataType(property, style, value, "transform-list");
+
+    /// <summary>Returns whether a value of a registered custom property matches the <c>&lt;transform-function&gt;</c> component of its syntax.</summary>
+    private static bool IsTransformFunction(string property, ComputedStyle? style, string value) => MatchesDataType(property, style, value, "transform-function");
+
+    private static bool MatchesDataType(string property, ComputedStyle? style, string value, string dataType)
         => style?.RegisteredProperties.GetValueOrDefault(property) is { } registration
             && registration.Syntax.TryMatch(CssParser.ParseListOfComponentValues(value), out var component)
-            && component is { IsDataType: true, Name: "transform-list" };
+            && component is { IsDataType: true } && component.Name == dataType;
 
     /// <summary>
     /// The numeric traits of the values of a registered custom property: the ones of the component of its syntax that

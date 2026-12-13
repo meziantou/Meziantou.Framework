@@ -1341,16 +1341,8 @@ internal sealed partial class Painter
         List<(ComputedStyle Style, int Start, int End, string? DefaultBackground, string? DefaultColor)>? layers = null;
         if (_document.HasHighlights)
         {
-            var highlights = new List<(int Priority, int Index, string Name, Css.Om.Highlight Highlight)>();
-            var index = 0;
-            foreach (var (name, highlight) in _document.Highlights)
-            {
-                highlights.Add((highlight.Priority, index++, name, highlight));
-            }
-
-            highlights.Sort((a, b) => a.Priority != b.Priority ? a.Priority.CompareTo(b.Priority) : a.Index.CompareTo(b.Index));
             List<(int Start, int End)>? ranges = null;
-            foreach (var (_, _, name, highlight) in highlights)
+            foreach (var (name, highlight) in GetHighlightsByPriority())
             {
                 ranges?.Clear();
                 foreach (var range in highlight)
@@ -1413,6 +1405,19 @@ internal sealed partial class Painter
         }
 
         return layers is null ? null : GetHighlights(fragment, offset, layers);
+    }
+
+    /// <summary>Returns the custom highlights of the document in painting order: by priority, then in the order of their registration.</summary>
+    private List<(string Name, Css.Om.Highlight Highlight)> GetHighlightsByPriority()
+    {
+        var highlights = new List<(int Priority, int Index, string Name, Css.Om.Highlight Highlight)>();
+        foreach (var (name, highlight) in _document.Highlights)
+        {
+            highlights.Add((highlight.Priority, highlights.Count, name, highlight));
+        }
+
+        highlights.Sort((a, b) => a.Priority != b.Priority ? a.Priority.CompareTo(b.Priority) : a.Index.CompareTo(b.Index));
+        return highlights.ConvertAll(item => (item.Name, item.Highlight));
     }
 
     /// <summary>

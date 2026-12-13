@@ -162,7 +162,7 @@ browsing context (with a color depth of 24), and `window.devicePixelRatio` is `V
 - **Pseudo-elements**: the rules of the pseudo-elements (`::before`, `::after`, `::marker`, `::placeholder`,
   `::backdrop`, `::highlight(name)`...) apply to `GetComputedStyle(element, "::name")` (the `-webkit-` prefixed aliases,
   e.g. `::-webkit-file-upload-button`, are only supported in the selectors: their declarations are empty, as in
-  browsers). The pseudo-elements inherit from their originating element, except the highlight pseudo-elements (see
+  browsers; `::-webkit-input-placeholder` is parsed as `::placeholder`, as in Gecko). The pseudo-elements inherit from their originating element, except the highlight pseudo-elements (see
   [Highlights](#highlights)) and the pseudo-elements of a [view transition](view-transitions.md#pseudo-elements)
   (`::view-transition-group(name)`...), which originate from the root element of the transition (the document element,
   or the element of a scoped view transition) and inherit from their parent in the view transition tree; the dynamic
@@ -975,7 +975,8 @@ Console.WriteLine(style.GetPropertyValue("--size")); // e.g. 20px for 2em
   [dependency cycle](https://drafts.css-houdini.org/css-properties-values-api/#dependency-cycles-via-relative-units):
   the property, the registered property and the custom properties between them are invalid at computed-value time.
 - **Animations**: the registered properties are interpolated by their syntax (the lists `+` and `#` item by item when
-  they have the same length), the unregistered custom properties discretely.
+  they have the same length; two different functions of `<transform-function>` by their common primitive, else as matrices), the
+  unregistered custom properties discretely. The `mix()` function is not produced for the matrices that depend on the size of a box.
 - **Not supported**: the Typed OM reification (`computedStyleMap()`), and the `ident()` function.
 
 ## Fonts
@@ -1338,7 +1339,8 @@ contents of a replaced element or a form control, and it is not a never-rendered
   an SVG element or of another element; in a text field or a `textarea`, the offset in its value, from the line boxes of
   its inner editor (see [text controls](layout.md#replaced-elements-csslayoutreplaced): the line whose block range contains
   the point, else the closest one, and the closest boundary of the clusters along it, at the scroll position of the value).
-  `CaretPosition.getClientRect()` is the caret rectangle (as tall as the line box in a text control).
+  `CaretPosition.getClientRect()` is the caret rectangle (as tall as the line box in a text control). The non-standard
+  `document.caretRangeFromPoint()` returns the position as a collapsed range, at the start of a replaced element or of a text control.
 - `Selection.modify()` moves the selection over the line boxes (see [caret navigation](layout.md#caret-navigation-csslayoutcaret)):
   by characters (the grapheme clusters of the rendered text; `left`/`right` are visual in bidi text), words (UAX #29 word
   boundaries: to the end of the word forward, to its start backward), sentences, lines and paragraphs (keeping the inline
@@ -1467,6 +1469,7 @@ contents of a replaced element or a form control, and it is not a never-rendered
   (`block`, `inline`, `container`, `scroll-margin`, `scroll-padding`) scroll them, instantly or smoothly
   (`behavior: "smooth"` or `scroll-behavior: smooth`: an animation of 300 ms over the frames of the event loop), and return a
   promise that settles when the scroll completes or is aborted (it resolves with `undefined`, as in the specification).
+  The non-standard `scrollIntoViewIfNeeded()` only scrolls to an element that is not visible.
   `scroll` and `scrollend` events are fired by the rendering steps. `clientWidth`/`clientHeight` are the size of the
   padding box without the scrollbars, `clientTop`/`clientLeft` the borders and a scrollbar on the left, `scrollWidth`/
   `scrollHeight` the size of the scrolling area (rounded to integers; the viewport for the root element, the body element in
@@ -1488,7 +1491,8 @@ contents of a replaced element or a form control, and it is not a never-rendered
   snap the programmatic scrolls: `scrollTo()`, `scroll()`, `scrollLeft`/`scrollTop` and `scrollIntoView()` (with the focus and
   the fragment navigations) to the closest snap position, `scrollBy()` to the snap position ahead in its direction
   (`scroll-snap-stop: always` is not passed over), using `scroll-snap-align`, `scroll-margin` and `scroll-padding`
-  (`proximity` snaps within a third of the snapport). The containers re-snap after each layout change (to the same snap
+  (`proximity` snaps within a third of the snapport). `scrollIntoView()` without argument and the fragment navigations align
+  the target as its `scroll-snap-align` in its nearest scroll container, even when it does not snap. The containers re-snap after each layout change (to the same snap
   targets, the focused one, then the targeted one first), and fire `scrollsnapchanging` and `scrollsnapchange` (`SnapEvent`).
   The scroll containers and the viewport are scrolled to their initial scroll target (`scroll-initial-target`) until a scroll
   operation scrolls them.

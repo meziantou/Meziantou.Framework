@@ -25,6 +25,41 @@ public sealed class HighlightTests : IDisposable
     // ----------------------------------------------------------------------------------------------------------------
 
     [Fact]
+    public void Painting_TheHighlightsAreOverTheReplacedElements()
+    {
+        var document = Parse("""
+            <style>
+              video { width: 100px; height: 50px }
+              ::highlight(low) { background-color: rgb(1, 2, 3); color: rgb(4, 5, 6) }
+              ::highlight(high) { background-color: currentcolor }
+              ::selection { background-color: rgb(7, 8, 9) }
+            </style>
+            <div id=a><video></video></div>
+            """);
+        var container = document.GetElementById("a")!;
+        Assert.DoesNotContain("#010203", document.GetDisplayList()!.Dump(), StringComparison.Ordinal);
+
+        var range = document.CreateRange();
+        range.SelectNodeContents(container);
+        document.Highlights.Set("high", new Highlight(range) { Priority = 1 });
+        document.Highlights.Set("low", new Highlight(range));
+        document.GetSelection()!.SelectAllChildren(container);
+
+        // By priority, currentcolor being the color of the highlight below, then the translucent selection
+        var dump = document.GetDisplayList()!.Dump();
+        var low = dump.IndexOf("100x50) fill #010203", StringComparison.Ordinal);
+        var high = dump.IndexOf("100x50) fill #040506", StringComparison.Ordinal);
+        var selection = dump.IndexOf("100x50) fill #070809", StringComparison.Ordinal);
+        Assert.True(low >= 0 && low < high && high < selection, dump);
+        Assert.DoesNotContain("#070809  ", dump, StringComparison.Ordinal);
+
+        // A range that does not contain the element
+        range.Collapse(toStart: true);
+        document.GetSelection()!.RemoveAllRanges();
+        Assert.DoesNotContain("#010203", document.GetDisplayList()!.Dump(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Highlight_IsASetOfRanges()
     {
         var document = Parse("<p>text</p>");

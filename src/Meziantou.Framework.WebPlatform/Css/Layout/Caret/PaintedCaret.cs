@@ -118,7 +118,7 @@ internal sealed class PaintedCaret
 
         var style = engine.Document.GetStyleEngine().GetStyle(control);
         var horizontal = text.WritingDirection.IsHorizontal;
-        var position = text.GetRangeRect(start, start).Translate(text.GetOffsetInRoot());
+        var position = TextControlLayout.GetCaretRangeRect(text, start).Translate(text.GetOffsetInRoot());
         var site = new Site(horizontal, horizontal ? position.X : position.Y, GetForward(editor.WritingDirection), horizontal ? position.Y : position.X, horizontal ? position.Height : position.Width);
 
         // The character after the insertion point, when it is rendered on the line (not the end of the value or of a line)

@@ -74,7 +74,7 @@
     "total": 2
   },
   "compat/webkit-input-placeholder.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "compat/webkit-linear-gradient-diff-unprefixed.html": {
     "reftest": "PASS"

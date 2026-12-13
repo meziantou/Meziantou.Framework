@@ -3233,10 +3233,7 @@
     "reftest": "PASS"
   },
   "html/canvas/element/manual/filters/svg-diffuse-filter-visited-color-taints.html": {
-    "total": 1,
-    "failures": {
-      "Tainting check for visited link in SVG diffuse lighting filter": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/filters/svg-displacement-filter-tainted-fillpaint.sub.html": {
     "reftest": "PASS"
@@ -3248,10 +3245,7 @@
     "reftest": "PASS"
   },
   "html/canvas/element/manual/filters/svg-drop-shadow-filter-visited-color-taints.html": {
-    "total": 1,
-    "failures": {
-      "Tainting check for visited link in SVG drop shadowfilter": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/filters/svg-filter-crash.html": {
     "crashtest": "PASS"
@@ -3281,16 +3275,10 @@
     }
   },
   "html/canvas/element/manual/filters/svg-flood-filter-visited-color-taints.html": {
-    "total": 1,
-    "failures": {
-      "Tainting check for visited link in SVG flood filter": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/filters/svg-specular-filter-visited-color-taints.html": {
-    "total": 1,
-    "failures": {
-      "Tainting check for visited link in SVG specular lighting filter": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/filters/tentative/canvas-filter-object-blur.html": {
     "reftest": "PASS"

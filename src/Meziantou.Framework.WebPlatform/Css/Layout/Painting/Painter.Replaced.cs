@@ -28,11 +28,85 @@ internal sealed partial class Painter
             _builder.Save();
             ClipToPath(PathOperations.Translate(shape.InnerPath, fragment.BorderBoxRect.Translate(offset).Offset));
             PaintReplacedContentCore(fragment, offset);
+            PaintReplacedHighlights(fragment, offset);
             _builder.Restore();
             return;
         }
 
         PaintReplacedContentCore(fragment, offset);
+        PaintReplacedHighlights(fragment, offset);
+    }
+
+    /// <summary>
+    /// Paints the highlight overlays of a replaced element over its content (https://drafts.csswg.org/css-pseudo-4/#highlight-replaced):
+    /// the background of the custom highlights whose ranges contain the element, by priority, then the one of the selection, "a
+    /// semi-transparent wash [...] so that it can show through the selection". The form controls and the SVG images are not washed:
+    /// their text is highlighted.
+    /// </summary>
+    private void PaintReplacedHighlights(BoxFragment fragment, PhysicalOffset offset)
+    {
+        if (fragment.Box is not { PseudoElement: null, Element: HtmlImageElement or HtmlVideoElement or HtmlCanvasElement or HtmlIFrameElement or HtmlEmbedElement or HtmlObjectElement } box)
+            return;
+
+        var element = box.Element;
+        var engine = _document.GetStyleEngine();
+        var bounds = SnapToDevicePixels(fragment.ContentBoxRect.Translate(offset));
+
+        // currentcolor is the color of the highlight overlay below (https://drafts.csswg.org/css-pseudo-4/#highlight-cascade)
+        var color = GetColor(box.Style, "color");
+        if (_document.HasHighlights)
+        {
+            foreach (var (name, highlight) in GetHighlightsByPriority())
+            {
+                if (!highlight.Any(range => range is not StaticRange { IsValid: false } && ContainsElement(range.StartContainerInternal, range.StartOffset, range.EndContainerInternal, range.EndOffset, element)))
+                    continue;
+
+                var style = engine.GetStyle(element, "highlight(" + CssSerializer.SerializeIdentifier(name) + ")");
+                if (style.VisitedOrSelf.GetComputedValue("color") != "currentcolor")
+                {
+                    color = GetColor(style, "color");
+                }
+
+                FillHighlight(GetHighlightColor(style, "background-color", color));
+            }
+        }
+
+        if (_document.GetSelection()?.GetRenderedBoundaryPoints() is var (startNode, startOffset, endNode, endOffset) && ContainsElement(startNode, startOffset, endNode, endOffset, element)
+            && !FocusModel.IsInert(element) && !IsUserSelectNone(engine, element))
+        {
+            var style = engine.GetStyle(element, "selection");
+            var colorStyle = style.VisitedOrSelf;
+            if (colorStyle.GetComputedValue("color") != "currentcolor")
+            {
+                color = GetColor(style, "color");
+            }
+
+            var background = IsHighlightStyled(colorStyle)
+                ? GetHighlightColor(style, "background-color", color)
+                : DisplayColor.Parse(CssValueComputer.GetSystemColor(box.Style, "highlight")) ?? DisplayColor.Transparent;
+
+            // As in the browsers, only an opaque color is made translucent
+            FillHighlight(background.A >= 1 ? background.MultiplyAlpha(0.5) : background);
+        }
+
+        void FillHighlight(DisplayColor background)
+        {
+            if (!background.IsTransparent)
+            {
+                _builder.Add(new DrawRectItem(bounds, new DisplayPaint(background)) { Source = element });
+            }
+        }
+    }
+
+    /// <summary>Whether an element is between two boundary points (compared in shadow-including tree order).</summary>
+    private static bool ContainsElement(Node startContainer, uint startOffset, Node endContainer, uint endOffset, Element element)
+    {
+        if (element.ParentNode is not { } parent)
+            return false;
+
+        var index = (uint)element.GetIndex();
+        return AbstractRange.CompareComposedPoints(startContainer, startOffset, parent, index) != AbstractRange.BoundaryPointPosition.After
+            && AbstractRange.CompareComposedPoints(endContainer, endOffset, parent, index + 1) != AbstractRange.BoundaryPointPosition.Before;
     }
 
     private void PaintReplacedContentCore(BoxFragment fragment, PhysicalOffset offset)

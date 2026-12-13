@@ -627,7 +627,7 @@ internal sealed partial class LayoutEngine
             }
         }
 
-        _ = ScrollIntoView.Run(this, target, ScrollBehavior.Auto, block, inline, container: null, targetRect: rangeRect, snapsToTarget: snapsToTarget, ifNeeded: ifNeeded);
+        _ = ScrollIntoView.Run(this, target, ScrollBehavior.Auto, block, inline, container: null, targetRect: rangeRect, snapsToTarget: snapsToTarget, ifNeeded: ifNeeded, usesSnapAlignment: snapsToTarget);
     }
 
     private bool HasViewportScrollListeners()

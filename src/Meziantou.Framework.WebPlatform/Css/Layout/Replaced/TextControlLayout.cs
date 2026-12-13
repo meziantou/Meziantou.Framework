@@ -294,6 +294,31 @@ internal static class TextControlLayout
     }
 
     /// <summary>
+    /// Reveals the caret of a text control whose selection was set by a script (see <see cref="RevealCaret"/>): as in the
+    /// browsers, only when the control is focused.
+    /// </summary>
+    public static void RevealFocusedCaret(Element control, uint offset)
+    {
+        if (ReferenceEquals(control.NodeDocument.FocusedArea, control))
+        {
+            RevealCaret(control, (int)Math.Min(offset, (uint)GetValue(control).Length));
+        }
+    }
+
+    /// <summary>Scrolls the value of a text field back to its start when the field loses the focus, as the browsers do (a <c>textarea</c> keeps its scroll position).</summary>
+    public static void ScrollToStart(HtmlInputElement control)
+    {
+        if (control.NodeDocument.BrowsingContext is null)
+            return;
+
+        var engine = control.NodeDocument.GetLayoutEngine();
+        if (engine.TryGetScrollState(control) is { Offset: not { X: 0, Y: 0 } } state)
+        {
+            _ = CssomViewScrolling.ScrollElement(engine, state, 0, 0, ScrollBehavior.Instant, control);
+        }
+    }
+
+    /// <summary>
     /// Returns the text fragment of the inner editor of a text control that the caret before a character of its value is
     /// painted with, or null: the fragment of the line of the character; the line break of the empty last line of the control
     /// for the end of a value that is empty or ends with a line feed; else the fragment of the last character before it (the
@@ -351,9 +376,38 @@ internal static class TextControlLayout
         }
     }
 
-    private static PhysicalRect GetCaretRect(TextFragment text, int offset)
+    /// <summary>
+    /// Returns the rectangle of the caret at an offset of a text fragment (relative to the fragment): the edge of the character. At
+    /// the end of a line whose last text has another direction than the line, it is the end edge of the line, as in the browsers
+    /// (the left edge of a left-to-right text in a right-to-left field), where a character of the direction of the line is added.
+    /// </summary>
+    public static PhysicalRect GetCaretRangeRect(TextFragment text, int offset)
     {
         var rect = text.GetRangeRect(offset, offset);
+        if (offset < text.End || text.Parent is not LineBoxFragment { Parent: BoxFragment container } line || container.WritingDirection.InlineStart == text.WritingDirection.InlineStart)
+            return rect;
+
+        var extent = new PhysicalRect(PhysicalOffset.Zero, text.Size);
+        foreach (var child in line.Children)
+        {
+            if (child is TextFragment)
+            {
+                extent = extent.Union(new PhysicalRect(child.Offset - text.Offset, child.Size));
+            }
+        }
+
+        return container.WritingDirection.InlineStart switch
+        {
+            PhysicalSide.Left => new PhysicalRect(extent.Right, rect.Y, 0, rect.Height),
+            PhysicalSide.Right => new PhysicalRect(extent.Left, rect.Y, 0, rect.Height),
+            PhysicalSide.Top => new PhysicalRect(rect.X, extent.Bottom, rect.Width, 0),
+            _ => new PhysicalRect(rect.X, extent.Top, rect.Width, 0),
+        };
+    }
+
+    private static PhysicalRect GetCaretRect(TextFragment text, int offset)
+    {
+        var rect = GetCaretRangeRect(text, offset);
 
         // The caret is as tall as the line box
         if (text.Parent is LineBoxFragment line)

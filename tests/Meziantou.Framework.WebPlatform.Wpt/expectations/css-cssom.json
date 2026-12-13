@@ -276,30 +276,13 @@
     "total": 7
   },
   "css/cssom/caretRangeFromPoint-replace-document.tentative.html": {
-    "total": 1,
-    "failures": {
-      "document.caretRangeFromPoint(0, 0)": "FAIL"
-    }
+    "total": 1
   },
   "css/cssom/caretRangeFromPoint-textarea-transform.tentative.html": {
-    "total": 2,
-    "failures": {
-      "document.caretRangeFromPoint(0, 0)": "FAIL",
-      "document.caretRangeFromPoint(10, 10)": "FAIL"
-    }
+    "total": 2
   },
   "css/cssom/caretRangeFromPoint.tentative.html": {
-    "total": 8,
-    "failures": {
-      "document.caretRangeFromPoint() (no supplied coordinates) returns Range with 0 0 values": "FAIL",
-      "document.caretRangeFromPoint() on a canvas should return a Range pointing at canvas": "FAIL",
-      "document.caretRangeFromPoint() on a shadow should return a Range pointing at the same node as caretPositionFromPoint": "FAIL",
-      "document.caretRangeFromPoint() on an input should return a Range pointing at input with offset 0": "FAIL",
-      "document.caretRangeFromPoint() should return a Range at the specified location": "FAIL",
-      "document.caretRangeFromPoint() should return a client rect close to the given coords": "FAIL",
-      "document.caretRangeFromPoint() should return null for a document with no viewport": "FAIL",
-      "document.caretRangeFromPoint() should return null if given coordinates outside of the viewport": "FAIL"
-    }
+    "total": 8
   },
   "css/cssom/change-rule-with-layers-crash.html": {
     "crashtest": "PASS"

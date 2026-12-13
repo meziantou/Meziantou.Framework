@@ -34,7 +34,7 @@ public partial class Document
     /// <param name="callback">The callback that updates the document. It is always called, even when the transition cannot happen.</param>
     /// <seealso href="https://drafts.csswg.org/css-view-transitions-1/#dom-document-startviewtransition"/>
     [IdlMember("startViewTransition", "https://drafts.csswg.org/css-view-transitions-1/#dom-document-startviewtransition")]
-    public ViewTransition StartViewTransition(ViewTransitionUpdateCallback callback) => StartViewTransitionCore(DocumentElement, callback, types: null);
+    public ViewTransition StartViewTransition(ViewTransitionUpdateCallback callback) => StartViewTransitionCore(DocumentElement, new StartViewTransitionOptions { Update = callback });
 
     /// <summary>
     /// Starts a view transition with options (https://drafts.csswg.org/css-view-transitions-2/#dom-document-startviewtransition):
@@ -42,18 +42,20 @@ public partial class Document
     /// </summary>
     /// <seealso href="https://drafts.csswg.org/css-view-transitions-2/#dom-document-startviewtransition"/>
     [IdlMember("startViewTransition", "https://drafts.csswg.org/css-view-transitions-2/#dom-document-startviewtransition")]
-    public ViewTransition StartViewTransition(StartViewTransitionOptions? options = null) => StartViewTransitionCore(DocumentElement, options?.Update, options?.Types);
+    public ViewTransition StartViewTransition(StartViewTransitionOptions? options = null) => StartViewTransitionCore(DocumentElement, options);
 
     /// <summary>
     /// https://drafts.csswg.org/css-view-transitions-2/#dom-element-startviewtransition: the method steps of
     /// <c>Element.startViewTransition()</c>, which <c>Document.startViewTransition()</c> performs for the document element. A
     /// transition whose root element is another element is a scoped view transition.
     /// </summary>
-    internal ViewTransition StartViewTransitionCore(Element? root, ViewTransitionUpdateCallback? callback, IReadOnlyList<string>? types)
+    internal ViewTransition StartViewTransitionCore(Element? root, StartViewTransitionOptions? options)
     {
         var scoped = root is not null && !ReferenceEquals(root, DocumentElement);
-        var transition = new ViewTransition(this, root, callback) { IsScoped = scoped };
-        if (types is not null)
+#pragma warning disable WEBPLATEXP0035 // The shadowRoots option is a proposal
+        var transition = new ViewTransition(this, root, options?.Update) { IsScoped = scoped, ShadowRoots = new HashSet<ShadowRoot>(options?.ShadowRoots ?? []) };
+#pragma warning restore WEBPLATEXP0035
+        if (options?.Types is { } types)
         {
             foreach (var type in types)
             {

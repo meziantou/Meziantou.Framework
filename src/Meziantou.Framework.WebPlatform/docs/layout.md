@@ -951,7 +951,9 @@ the fragment. The contents of the box (the `foreignObject` boxes of an `svg`) ar
   control is the first baseline of its inner editor. `TextControlLayout.GetCaretPosition`/`GetCaretRect` give the caret
   positions from the line boxes (`caretPositionFromPoint()`, and the caret and the selection that the pointer sets in the
   value, see [browsing-context.md](browsing-context.md#selection-with-the-pointer)), and `RevealCaret` scrolls the value
-  to the caret moved by the arrow keys, Home and End. The value edited by the user at the selection of the control (see
+  to the caret moved by the arrow keys, Home, End and `setSelectionRange()` (when the control has the focus; an `input` is
+  scrolled back to the start of its value when it loses the focus). At the end of a text of another direction than the
+  control, the caret is at the end edge of the line (the left one in a right-to-left control). The value edited by the user at the selection of the control (see
   [browsing-context.md](browsing-context.md#text-controls)) is laid out again. Not done: the other controls (the date and
   time fields, the buttons, a drop-down `select` with native appearance; see
   [the select elements with base appearance](#select-elements-with-base-appearance)) have no boxes for their contents
@@ -1322,7 +1324,8 @@ not implemented yet (the grid lanes): their children are stacked without collaps
   pass the basis of their parent through, the other boxes stop the search (an absolutely positioned box, a flex or grid
   container, a definite or non-`auto` height; the main size of an item of a column flex container whose main size is
   indefinite is not such a height, and a table cell gives no basis to the descendants of its children); calc() expressions
-  do not use it. [The html element fills the viewport
+  do not use it. It is also the basis of the percentages of `min-height` and `max-height` of a box with a percentage
+  `height` ([whatwg/quirks#95](https://github.com/whatwg/quirks/issues/95)). [The html element fills the viewport
   quirk](https://quirks.spec.whatwg.org/#the-html-element-fills-the-viewport-quirk) and [the body element fills the html
   element quirk](https://quirks.spec.whatwg.org/#the-body-element-fills-the-html-element-quirk) give a minimum border-box
   height to the root html element (the initial containing block minus its margins) and to the body element (the content
@@ -2147,7 +2150,7 @@ an atomic inline laid out while its parent collects its items rents another inst
   the bidi runs (a composition is one text item; its own bidi reordering is not isolated). Ruby: the line breaks inside the bases
   ([break-within](https://drafts.csswg.org/css-ruby-1/#break-within)), `ruby-merge`, the expansion of the ruby columns by the
   justification of a line, `inter-character` (laid out as `over`), the order of the segments by
-  the `direction` of their containers, the inlinification of the computed `display` (only the boxes are inlinified),
+  the `direction` of their containers,
   `ruby-position` in `::first-line`, and the space after the last line of a block container used by the annotations of the
   first line of the next one.
 
@@ -2732,7 +2735,7 @@ own (`TableFormattingContext` gives them an empty fragment); the cells are block
   by `vertical-align` move the absolutely positioned boxes of the cell that are at their static position
   (`BoxFragment.MoveInFlowChildren`).
 - **Quirks**: the [table cell width calculation quirk](https://quirks.spec.whatwg.org/#the-table-cell-width-calculation-quirk)
-  (no soft wrap opportunity around the `img` elements for the min-content width of a cell whose `width` is `auto`, in the inline
+  (no soft wrap opportunity around the `img` elements, except the one of a `wbr`, for the min-content width of a cell whose `width` is `auto`, in the inline
   layout), the [nowrap minimum width quirk](https://quirks.spec.whatwg.org/#the-table-cell-nowrap-minimum-width-calculation-quirk)
   (a cell with `nowrap` and a fixed `width` is at least that wide), the [percentage height quirk](https://quirks.spec.whatwg.org/#the-percentage-height-calculation-quirk)
   of the tables and the cell height box sizing quirk. The HTML attributes are presentational hints (`PresentationalHints`,
@@ -5606,9 +5609,9 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   the whole fragment, also the text that is not highlighted, as Blink when several highlights apply ("UAs should avoid
   painting text shadows over text in adjacent elements"; for a selection alone, Blink paints the shadows of the selected
   text over the text that is not selected, which WPT `css/css-pseudo/highlight-painting-002.html` expects); the decorations
-  of a highlight have no shadow. Not done:
-  `::spelling-error` and `::grammar-error` (no spelling nor grammar checking), the highlights of the
-  replaced elements and of the text of the form controls, but the selection of the value of a text control
+  of a highlight have no shadow. The highlights that contain a replaced element paint their background color over it, in the
+  order of their priorities (as in the browsers, an opaque `::selection` is translucent there). Not done:
+  `::spelling-error` and `::grammar-error` (no spelling nor grammar checking), the highlights of the text of the form controls, but the selection of the value of a text control
   ([text field selection](https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#textFieldSelection):
   `select()`, `setSelectionRange()`...), which is highlighted in the lines of its inner editor with the `::selection` of the
   control when it is not collapsed, also when the control is not focused (as Gecko; Blink focuses the control in
@@ -5638,7 +5641,7 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   `progress`, `meter`, the text controls, the `select` elements, the buttons and the color wells, after the rollback of `revert`, as in the browsers: WPT
   `css/css-ui/compute-kind-widget-generated`), a simple
   deterministic look for the checkboxes, the switches (a rounded track, filled with the accent color when checked, and a
-  disc at its inline-start side, at its inline-end side when checked; `indeterminate` does not apply), the radio buttons,
+  disc at its inline-start side, at its inline-end side when checked; `indeterminate` does not apply; translucent when it is disabled), the radio buttons,
   the sliders, the color wells, the progress bars and the meters, and, as in Chromium, a thin rounded frame (1px, radius
   2px) along the border box of the text fields, the `textarea` and `select` elements, the buttons (also
   `::file-selector-button` and `::scroll-button()`) and the color wells, over their native background in the same shape (`Painter.PaintNativeFrame`:
@@ -5747,7 +5750,7 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   `stroke-miterlimit`, the dashes (lengths, percentages and math functions) scaled by the `path-length` property, whose
   presentation attribute is `pathLength` (`SvgStrokeStyle.GetPathLength`), `vector-effect: non-scaling-stroke` stroked in the
   coordinates of the group with the width multiplied by the zoom, and in an SVG image by the zoom of the element that draws
-  the image, `SvgImage.Zoom`) and the markers in the order of `paint-order` (its computed value keeps the
+  the image, `SvgImage.Zoom`; the glyphs of a text are stroked in its user space, with the width and the dashes divided by its scale) and the markers in the order of `paint-order` (its computed value keeps the
   specified order, serialized in its shortest form); `shape-rendering: crispEdges`/`optimizeSpeed` turns off the antialiasing.
 - **Markers** (`PaintSvgMarkers`): the vertices of the path from its commands (`GetMarkerVertices`: one per segment, the
   arcs kept; a closepath of zero length after a segment closes the subpath without a vertex, after a moveto it is an implicit

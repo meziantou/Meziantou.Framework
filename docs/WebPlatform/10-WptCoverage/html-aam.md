@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of html-aam, and why the tes
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 766 | 776 | 0 | 99% |
+| [Stable](#stable-tests) | 773 | 776 | 0 | 99.6% |
 | [Tentative](#tentative-tests) | 108 | 120 | 0 | 90% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **874** | **896** | **0** | **98%** |
+| **All** | **881** | **896** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 4 (1 passed by two browsers or more)
+- **TEST BUG**: 3 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -48,9 +48,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`hidden-names.html`](https://wpt.fyi/results/html-aam/hidden-names.html) | Pass | 5 / 5 | none |  |  |
 | [`names.html`](https://wpt.fyi/results/html-aam/names.html) | Pass | 128 / 128 | CFS |  |  |
 | [`roles-contextual.html`](https://wpt.fyi/results/html-aam/roles-contextual.html) | Pass | 38 / 38 | none |  |  |
-| [`roles-dynamic-switch.window.js`](https://wpt.fyi/results/html-aam/roles-dynamic-switch.window.js) | Fail | 0 / 7 | S | NOT IMPLEMENTED | the `switch` role of `<input type=checkbox switch>` |
+| [`roles-dynamic-switch.window.js`](https://wpt.fyi/results/html-aam/roles-dynamic-switch.window.js) | Fail | 6 / 7 | S | TEST BUG | the `Disconnected` subtest expects the "Get Computed Role" command to return an empty role for a disconnected element (as Safari does), which is a stale element reference error in WebDriver (https://w3c.github.io/webdriver/#get-computed-role): `Element.ComputedRole` returns the role of the element |
 | [`roles-generic.html`](https://wpt.fyi/results/html-aam/roles-generic.html) | Pass | 12 / 12 | CFS |  |  |
-| [`roles.html`](https://wpt.fyi/results/html-aam/roles.html) | Fail | 62 / 63 | CS | NOT IMPLEMENTED | 1 of 63 subtests: the `switch` role of `<input type=checkbox switch>` |
+| [`roles.html`](https://wpt.fyi/results/html-aam/roles.html) | Pass | 63 / 63 | CS |  |  |
 | [`summary.html`](https://wpt.fyi/results/html-aam/summary.html) | Pass | 3 / 3 | CFS |  |  |
 | [`table-roles.html`](https://wpt.fyi/results/html-aam/table-roles.html) | Pass | 7 / 7 | CFS |  |  |
 

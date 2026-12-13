@@ -273,8 +273,9 @@ internal static class FocusModel
     /// <summary>
     /// Whether the element is a keyboard-focusable scroll container, as in the browsers (unspecified):
     /// a scroll container (not the root element, whose scrolling box is the viewport) that the user can scroll (<c>overflow: auto</c>
-    /// or <c>scroll</c> in an axis that overflows) and that has no focusable descendant is focusable (by the keyboard and by script,
-    /// not by a click, see <see cref="IsClickFocusable"/>). A focused scroll container stays focusable while it is a scroll container.
+    /// or <c>scroll</c> in an axis that overflows) is focusable by script, and by the keyboard when it has no focusable descendant
+    /// (see <see cref="IsSequentiallyFocusable"/>), not by a click (see <see cref="IsClickFocusable"/>). A focused scroll container
+    /// stays focusable while it is a scroll container.
     /// </summary>
     private static bool IsKeyboardFocusableScroller(Element element)
     {
@@ -300,17 +301,25 @@ internal static class FocusModel
         if (ReferenceEquals(document.FocusedArea, element))
             return true;
 
-        var overflows = (userScrollableX && state.MaxOffset.X > state.MinOffset.X) || (userScrollableY && state.MaxOffset.Y > state.MinOffset.Y);
-        if (!overflows)
+        return (userScrollableX && state.MaxOffset.X > state.MinOffset.X) || (userScrollableY && state.MaxOffset.Y > state.MinOffset.Y);
+    }
+
+    /// <summary>
+    /// Whether a focusable element is only focusable as a scroll container (see <see cref="IsKeyboardFocusableScroller"/>) and has a
+    /// focusable descendant: the keyboard reaches the descendant, whose focus lets the user scroll the container.
+    /// </summary>
+    private static bool IsScrollerWithFocusableDescendant(Element element)
+    {
+        if (GetTabIndexValue(element) is not null || IsFocusableByDefault(element))
             return false;
 
         for (var node = element.FirstChild; node is not null; node = node.GetNextInTreeOrder(element))
         {
             if (node is Element descendant && IsFocusableElement(descendant))
-                return false;
+                return true;
         }
 
-        return true;
+        return false;
     }
 
     /// <summary>
@@ -459,7 +468,7 @@ internal static class FocusModel
     /// </summary>
     public static bool IsSequentiallyFocusable(Element element)
     {
-        if (!IsFocusableElement(element))
+        if (!IsFocusableElement(element) || IsScrollerWithFocusableDescendant(element))
             return false;
 
         var sequentiallyFocusable = GetTabIndexValue(element) switch
@@ -557,7 +566,8 @@ internal static class FocusModel
     /// <summary>
     /// Whether the node is inert (https://html.spec.whatwg.org/multipage/interaction.html#inert): it is in the subtree of an
     /// element with the inert attribute (in the flat tree), or its document is blocked by a modal dialog and it is not in the
-    /// subtree of the dialog (the dialog escapes the inertness of its ancestors). As in the browsers, the nodes of the
+    /// subtree of the dialog (the dialog escapes the inertness of its ancestors). As in the browsers (the HTML Standard does not
+    /// define it), the fullscreen element of a document without modal dialog blocks it in the same way. The nodes of the
     /// document of an inert navigable container are not inert: the hit testing and the sequential focus navigation do not
     /// enter the container, but the scripts of the document can focus its elements, and the sequential focus navigation
     /// moves within the document and leaves it. An element whose <c>interactivity</c> is <c>inert</c>
@@ -571,17 +581,17 @@ internal static class FocusModel
         if (node.IsConnected && (node as Element ?? HtmlElement.GetFlatTreeParent(node) as Element) is { } styled && styled.NodeDocument.GetStyleEngine().GetStyle(styled).GetComputedValue("interactivity") == "inert")
             return true;
 
-        var modalDialog = node.IsConnected ? node.NodeDocument.GetBlockingModalDialog() : null;
+        var blockingElement = node.IsConnected ? node.NodeDocument.GetBlockingModalDialog() ?? node.NodeDocument.FullscreenElementInternal : null;
         for (Node? current = node; current is not null; current = HtmlElement.GetFlatTreeParent(current))
         {
             if (current is HtmlElement htmlElement && (htmlElement.HasAttributeWithLocalName("inert") || IsInertSelectButton(htmlElement)))
                 return true;
 
-            if (modalDialog is not null && ReferenceEquals(current, modalDialog))
+            if (blockingElement is not null && ReferenceEquals(current, blockingElement))
                 return false;
         }
 
-        return modalDialog is not null;
+        return blockingElement is not null;
     }
 
     /// <summary>
@@ -805,7 +815,8 @@ internal static class FocusModel
             if (isDialog && IsSequentiallyFocusable(element))
                 return element;
 
-            if (!isDialog && IsFocusableArea(element))
+            // (the focus goes to the focusable descendant of a scroll container, not to the container)
+            if (!isDialog && IsFocusableArea(element) && !IsScrollerWithFocusableDescendant(element))
                 return element;
 
             if (GetFocusableArea(element, trigger) is { } focusableArea)
@@ -1055,6 +1066,11 @@ internal static class FocusModel
                 ((HtmlElement)entry).CommitUserEdits();
                 if (topDocument.FocusChangeVersion != version)
                     return;
+
+                if (entry is HtmlInputElement input)
+                {
+                    Css.Layout.TextControlLayout.ScrollToStart(input);
+                }
             }
 
             // As in browsers, the element is no longer the focused area of its document when the blur event is fired, unless

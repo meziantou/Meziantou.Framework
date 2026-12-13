@@ -262,6 +262,14 @@ internal static partial class CssPropertyRegistry
         // Compatibility Standard, but all the browsers implement it
         new("-webkit-clip-path", "<clip-source> | [ <basic-shape> || <geometry-box> ] | none", null, false, [], "clip-path"),
 
+        // Other legacy name aliases that the browsers implement and that are not in the Compatibility Standard
+        new("-webkit-box-decoration-break", "slice | clone", null, false, [], "box-decoration-break"),
+        new("-webkit-text-emphasis-color", "<color>", null, true, [], "text-emphasis-color"),
+
+        // The color of the highlight of a tapped link: the browsers of the touch devices implement it, no specification defines
+        // it. The library has no tap highlight: the property only has a computed value
+        new("-webkit-tap-highlight-color", "<color>", "transparent", true, [], null, AnimationType: CssAnimationTypeKind.ByComputedValue),
+
         // https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation leaves the orientation of a grid lanes container to a "TBD
         // property" (https://github.com/w3c/csswg-drafts/issues/12803): the properties of the WPT tests (css/css-grid/grid-lanes/tentative/parsing)
         new("grid-lanes-direction", "normal | [ row | column ] [ fill-reverse || track-reverse ]?", "normal", false, [], null, AnimationType: CssAnimationTypeKind.Discrete),

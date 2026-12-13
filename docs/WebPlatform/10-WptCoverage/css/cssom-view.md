@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/cssom-view, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,549 | 2,666 | 0 | 96% |
+| [Stable](#stable-tests) | 2,550 | 2,666 | 0 | 96% |
 | [Tentative](#tentative-tests) | 55 | 58 | 0 | 95% |
 | [Reftests](#reftests) | 11 | 11 | 0 | 100% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **2,619** | **2,739** | **0** | **96%** |
+| **All** | **2,620** | **2,739** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 6 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 9 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 8 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -237,7 +237,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scrolling-quirks-vs-nonquirks.html`](https://wpt.fyi/results/css/cssom-view/scrolling-quirks-vs-nonquirks.html) | Pass | 30 / 30 | CFS |  |  |
 | [`scrollingElement.html`](https://wpt.fyi/results/css/cssom-view/scrollingElement.html) | Pass | 8 / 8 | none |  |  |
 | [`scrollintoview-containingblock-chain.html`](https://wpt.fyi/results/css/cssom-view/scrollintoview-containingblock-chain.html) | Pass | 1 / 1 | CFS |  |  |
-| [`scrollintoview-zero-height-item.html`](https://wpt.fyi/results/css/cssom-view/scrollintoview-zero-height-item.html) | Fail | 0 / 1 | CS | NOT IMPLEMENTED | the non-standard `Element.scrollIntoViewIfNeeded()` |
+| [`scrollintoview-zero-height-item.html`](https://wpt.fyi/results/css/cssom-view/scrollintoview-zero-height-item.html) | Pass | 1 / 1 | CS |  |  |
 | [`scrollintoview.html`](https://wpt.fyi/results/css/cssom-view/scrollintoview.html) | Pass | 40 / 40 | CFS |  |  |
 | [`smooth-scroll-in-load-event.html`](https://wpt.fyi/results/css/cssom-view/smooth-scroll-in-load-event.html) | Pass | 1 / 1 | CFS |  |  |
 | [`smooth-scroll-nonstop.html`](https://wpt.fyi/results/css/cssom-view/smooth-scroll-nonstop.html) | Pass | 2 / 2 | CF |  |  |

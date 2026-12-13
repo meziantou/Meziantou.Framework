@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-view-transitions,
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,428 | 1,438 | 0 | 99% |
-| [Tentative](#tentative-tests) | 27 | 43 | 0 | 63% |
-| [Reftests](#reftests) | 326 | 341 | 0 | 96% |
+| [Stable](#stable-tests) | 1,431 | 1,438 | 0 | 99.5% |
+| [Tentative](#tentative-tests) | 38 | 43 | 0 | 88% |
+| [Reftests](#reftests) | 332 | 341 | 0 | 97% |
 | [Crash tests](#crash-tests) | 37 | 37 | 0 | 100% |
-| **All** | **1,818** | **1,859** | **0** | **98%** |
+| **All** | **1,838** | **1,859** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 9 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 21 (7 passed by two browsers or more)
+- **TEST BUG**: 10 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -28,7 +28,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`auto-name-get-animations.html`](https://wpt.fyi/results/css/css-view-transitions/auto-name-get-animations.html) | Pass | 1 / 1 | S |  |  |
-| [`caret-position-from-point-pseudo-element.html`](https://wpt.fyi/results/css/css-view-transitions/caret-position-from-point-pseudo-element.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the non-standard `document.caretRangeFromPoint()` (the `caretPositionFromPoint()` assertions that precede it pass) |
+| [`caret-position-from-point-pseudo-element.html`](https://wpt.fyi/results/css/css-view-transitions/caret-position-from-point-pseudo-element.html) | Pass | 2 / 2 | C |  |  |
 | [`clear-pseudo-elements-nested-style-update.html`](https://wpt.fyi/results/css/css-view-transitions/clear-pseudo-elements-nested-style-update.html) | Pass | 1 / 1 | CFS |  |  |
 | [`composite-accumulate.html`](https://wpt.fyi/results/css/css-view-transitions/composite-accumulate.html) | Pass | 1 / 1 | CFS |  |  |
 | [`computed-style-no-active-transition.html`](https://wpt.fyi/results/css/css-view-transitions/computed-style-no-active-transition.html) | Pass | 3 / 3 | C |  |  |
@@ -69,7 +69,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`navigation/hide-before-reveal.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/hide-before-reveal.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/mismatched-snapshot-containing-block-size-skips.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/mismatched-snapshot-containing-block-size-skips.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/navigation-auto-excludes-reload.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/navigation-auto-excludes-reload.html) | Pass | 1 / 1 | CFS |  |  |
-| [`navigation/no-view-transition-with-cross-origin-redirect.sub.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/no-view-transition-with-cross-origin-redirect.sub.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the cross-origin redirects of a navigation are not tracked ("was created via cross-origin redirects"): a same-origin navigation through a cross-origin redirect has a view transition |
+| [`navigation/no-view-transition-with-cross-origin-redirect.sub.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/no-view-transition-with-cross-origin-redirect.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/no-view-transition-with-csp-sandbox.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/no-view-transition-with-csp-sandbox.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/old_vt_promises_bfcache.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/old_vt_promises_bfcache.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/opt-in-removed-during-transition.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/opt-in-removed-during-transition.html) | Pass | 1 / 1 | CFS |  |  |
@@ -209,12 +209,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/view-transition-group-invalid.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-group-invalid.tentative.html) | Pass | 7 / 7 | CFS |  |  |
 | [`parsing/view-transition-group-valid.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/parsing/view-transition-group-valid.tentative.html) | Pass | 7 / 7 | C |  |  |
 | [`scoped/callback-order.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/callback-order.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`scoped/shadow-roots-auto-and-match-element.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-auto-and-match-element.tentative.html) | Fail | 0 / 4 | C | NOT IMPLEMENTED | the `shadowRoots` option of `startViewTransition()` (the CSSWG resolution of https://github.com/w3c/csswg-drafts/issues/12953, tentative): the names, classes and groups of a view transition are only discovered in the tree scope of its root, and the option is ignored |
-| [`scoped/shadow-roots-classes-groups-scopes.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-classes-groups-scopes.tentative.html) | Fail | 1 / 3 | C | NOT IMPLEMENTED | the `shadowRoots` option of `startViewTransition()` (the CSSWG resolution of https://github.com/w3c/csswg-drafts/issues/12953, tentative): the names, classes and groups of a view transition are only discovered in the tree scope of its root, and the option is ignored |
-| [`scoped/shadow-roots-discovery.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-discovery.tentative.html) | Fail | 2 / 3 | C | NOT IMPLEMENTED | the `shadowRoots` option of `startViewTransition()` (the CSSWG resolution of https://github.com/w3c/csswg-drafts/issues/12953, tentative): the names, classes and groups of a view transition are only discovered in the tree scope of its root, and the option is ignored |
-| [`scoped/shadow-roots-flat-tree-descendants.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-flat-tree-descendants.tentative.html) | Fail | 2 / 4 | C | NOT IMPLEMENTED | the `shadowRoots` option of `startViewTransition()` (the CSSWG resolution of https://github.com/w3c/csswg-drafts/issues/12953, tentative): the names, classes and groups of a view transition are only discovered in the tree scope of its root, and the option is ignored |
-| [`scoped/shadow-roots-options.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-options.tentative.html) | Error | 2 / 5 | C | NOT IMPLEMENTED | the `shadowRoots` option of `startViewTransition()` (the CSSWG resolution of https://github.com/w3c/csswg-drafts/issues/12953, tentative): the names, classes and groups of a view transition are only discovered in the tree scope of its root, and the option is ignored |
-| [`scoped/shadow-roots-pairing-and-collisions.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-pairing-and-collisions.tentative.html) | Fail | 4 / 5 | C | NOT IMPLEMENTED | the `shadowRoots` option of `startViewTransition()` (the CSSWG resolution of https://github.com/w3c/csswg-drafts/issues/12953, tentative): the names, classes and groups of a view transition are only discovered in the tree scope of its root, and the option is ignored |
+| [`scoped/shadow-roots-auto-and-match-element.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-auto-and-match-element.tentative.html) | Fail | 2 / 4 | C | TEST BUG | two subtests expect the pseudo-elements of the names generated by `view-transition-name: auto` and `match-element` to be exposed as `::view-transition-group(match-element)` in `Animation.effect.pseudoElement`: the specification generates a unique name starting with `-ua-` for each element (https://drafts.csswg.org/css-view-transitions-2/#auto-vt-name); the elements are captured and paired as expected |
+| [`scoped/shadow-roots-classes-groups-scopes.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-classes-groups-scopes.tentative.html) | Pass | 3 / 3 | C |  |  |
+| [`scoped/shadow-roots-discovery.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-discovery.tentative.html) | Pass | 3 / 3 | C |  |  |
+| [`scoped/shadow-roots-flat-tree-descendants.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-flat-tree-descendants.tentative.html) | Pass | 4 / 4 | C |  |  |
+| [`scoped/shadow-roots-options.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-options.tentative.html) | Pass | 5 / 5 | C |  |  |
+| [`scoped/shadow-roots-pairing-and-collisions.tentative.html`](https://wpt.fyi/results/css/css-view-transitions/scoped/shadow-roots-pairing-and-collisions.tentative.html) | Pass | 5 / 5 | C |  |  |
 
 ## Reftests
 
@@ -298,8 +298,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`inline-child-with-filter.html`](https://wpt.fyi/results/css/css-view-transitions/inline-child-with-filter.html) | Pass | 1 / 1 | CFS |  |  |
 | [`inline-child-with-overflow-shadow.html`](https://wpt.fyi/results/css/css-view-transitions/inline-child-with-overflow-shadow.html) | Pass | 1 / 1 | CFS |  |  |
 | [`inline-element-size.html`](https://wpt.fyi/results/css/css-view-transitions/inline-element-size.html) | Pass | 1 / 1 | CFS |  |  |
-| [`inline-with-block-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-new.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the capture of an inline box split by a block child (its fragments before the block, the block and after it): only its first fragment is painted in the image, whose size is the bounding box of the fragments |
-| [`inline-with-block-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-old.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the capture of an inline box split by a block child (its fragments before the block, the block and after it): only its first fragment is painted in the image, whose size is the bounding box of the fragments |
+| [`inline-with-block-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-new.html) | Pass | 1 / 1 | CFS |  |  |
+| [`inline-with-block-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-old.html) | Pass | 1 / 1 | CFS |  |  |
 | [`inline-with-offset-from-containing-block.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-offset-from-containing-block.html) | Pass | 1 / 1 | CFS |  |  |
 | [`japanese-tag.html`](https://wpt.fyi/results/css/css-view-transitions/japanese-tag.html) | Fail | 0 / 1 | CFS | TEST BUG | the test has no encoding declaration and its view transition names are Japanese: decoded as windows-1252 (UTF-8 is not detected for a document of the network, as in the browsers: `encoding-detection/utf-8.html`), the names contain code points that are not identifier code points (U+00A0, U+0081…), so the declarations and the selectors are invalid; the browsers pass with the same decoding because they accept every non-ASCII code point in an identifier |
 | [`massive-element-below-and-on-top-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-and-on-top-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
@@ -324,10 +324,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`massive-element-right-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-right-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
 | [`match-element-name.html`](https://wpt.fyi/results/css/css-view-transitions/match-element-name.html) | Pass | 1 / 1 | CFS |  |  |
 | [`modify-style-via-cssom.html`](https://wpt.fyi/results/css/css-view-transitions/modify-style-via-cssom.html) | Pass | 1 / 1 | CFS |  |  |
-| [`multiline-span-with-overflowing-text-and-box-decorations.html`](https://wpt.fyi/results/css/css-view-transitions/multiline-span-with-overflowing-text-and-box-decorations.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the capture of an inline box fragmented on several lines: only its first fragment is painted in the image, whose size is the bounding box of the fragments |
+| [`multiline-span-with-overflowing-text-and-box-decorations.html`](https://wpt.fyi/results/css/css-view-transitions/multiline-span-with-overflowing-text-and-box-decorations.html) | Pass | 1 / 1 | CFS |  |  |
 | [`named-element-with-fix-pos-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/named-element-with-fix-pos-child-new.html) | Pass | 1 / 1 | CS |  |  |
 | [`named-element-with-fix-pos-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/named-element-with-fix-pos-child-old.html) | Pass | 1 / 1 | CS |  |  |
-| [`names-are-tree-scoped.html`](https://wpt.fyi/results/css/css-view-transitions/names-are-tree-scoped.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the view transition names are not tree-scoped: the name declared by the style sheet of a shadow tree is captured as a name of the document |
+| [`names-are-tree-scoped.html`](https://wpt.fyi/results/css/css-view-transitions/names-are-tree-scoped.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/chromium-paint-holding-timeout.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/chromium-paint-holding-timeout.html) | Fail | 0 / 1 | C | OUT OF SCOPE | a Chromium-only test of the paint holding timeout of a navigation whose new page is render-blocked |
 | [`navigation/root-element-transition-iframe-cross-origin.sub.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-iframe-cross-origin.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/root-element-transition-iframe-with-startVT-on-main.html`](https://wpt.fyi/results/css/css-view-transitions/navigation/root-element-transition-iframe-with-startVT-on-main.html) | Pass | 1 / 1 | CFS |  |  |
@@ -519,7 +519,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`set-current-time.html`](https://wpt.fyi/results/css/css-view-transitions/set-current-time.html) | Pass | 1 / 1 | CFS |  |  |
 | [`set-universal-specificity.html`](https://wpt.fyi/results/css/css-view-transitions/set-universal-specificity.html) | Pass | 1 / 1 | CFS |  |  |
 | [`shadow-part-with-class-inside-shadow-important.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-class-inside-shadow-important.html) | Pass | 1 / 1 | CFS |  |  |
-| [`shadow-part-with-class-inside-shadow.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-class-inside-shadow.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the `view-transition-class` values are not tree-scoped: a class declared in a shadow tree is matched by the selectors of the document |
+| [`shadow-part-with-class-inside-shadow.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-class-inside-shadow.html) | Pass | 1 / 1 | CFS |  |  |
 | [`shadow-part-with-class.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-class.html) | Pass | 1 / 1 | CFS |  |  |
 | [`shadow-part-with-name-nested.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-name-nested.html) | Pass | 1 / 1 | CFS |  |  |
 | [`shadow-part-with-name-overridden-by-important.html`](https://wpt.fyi/results/css/css-view-transitions/shadow-part-with-name-overridden-by-important.html) | Pass | 1 / 1 | CFS |  |  |
@@ -538,7 +538,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`transformed-element-scroll-transform.html`](https://wpt.fyi/results/css/css-view-transitions/transformed-element-scroll-transform.html) | Pass | 1 / 1 | CFS |  |  |
 | [`transition-in-empty-iframe.html`](https://wpt.fyi/results/css/css-view-transitions/transition-in-empty-iframe.html) | Pass | 1 / 1 | CFS |  |  |
 | [`update-callback-called-once.html`](https://wpt.fyi/results/css/css-view-transitions/update-callback-called-once.html) | Pass | 1 / 1 | CFS |  |  |
-| [`view-transition-name-is-backdrop-filter-root.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-is-backdrop-filter-root.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the backdrop root (https://drafts.fxtf.org/filter-effects-2/#BackdropRoot) of `view-transition-name`: the `backdrop-filter` of a descendant of the named element filters the content painted behind the named element |
+| [`view-transition-name-is-backdrop-filter-root.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-is-backdrop-filter-root.html) | Pass | 1 / 1 | CFS |  |  |
 | [`view-transition-name-is-grouping.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-is-grouping.html) | Pass | 1 / 1 | CFS |  |  |
 | [`view-transition-name-on-document-root.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-on-document-root.html) | Pass | 1 / 1 | CFS |  |  |
 | [`view-transition-name-removed-mid-transition.html`](https://wpt.fyi/results/css/css-view-transitions/view-transition-name-removed-mid-transition.html) | Pass | 1 / 1 | CFS |  |  |

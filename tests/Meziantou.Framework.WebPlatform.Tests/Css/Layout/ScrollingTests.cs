@@ -522,6 +522,32 @@ public sealed class ScrollingTests : IDisposable
     }
 
     [Fact]
+    public void ScrollIntoViewIfNeeded_OnlyScrollsToAnElementThatIsNotVisible()
+    {
+#pragma warning disable WEBPLATEXP0034 // scrollIntoViewIfNeeded() is not specified
+        var document = Parse("""
+            <div id=s style='overflow: hidden; width: 100px; height: 100px'>
+              <div style='height: 300px'></div><div id=t style='height: 20px; width: 20px'></div><div style='height: 500px'></div>
+            </div>
+            """);
+        var s = Get(document, "s");
+        var t = Get(document, "t");
+        t.ScrollIntoViewIfNeeded();
+        Assert.Equal(310 - 50, s.ScrollTop);
+
+        // The element is visible
+        s.ScrollTop = 290;
+        t.ScrollIntoViewIfNeeded();
+        Assert.Equal(290, s.ScrollTop);
+
+        // The nearest edge
+        s.ScrollTop = 0;
+        t.ScrollIntoViewIfNeeded(centerIfNeeded: false);
+        Assert.Equal(320 - 100, s.ScrollTop);
+#pragma warning restore WEBPLATEXP0034
+    }
+
+    [Fact]
     public void ScrollIntoView_AlignsTheElement()
     {
         var document = Parse("""

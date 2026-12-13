@@ -142,6 +142,15 @@ public sealed class ScrollTimelineTests : IDisposable
     }
 
     [Fact]
+    public void Animation_RangeNameNoneIsInvalid()
+    {
+        var document = Parse("<div id=target></div>");
+        var target = document.GetElementById("target")!;
+        Keyframe[] keyframes = [new Keyframe { Properties = { ["opacity"] = "0" } }];
+        Assert.Throws<TypeErrorException>(() => target.Animate(keyframes, new KeyframeAnimationOptions { RangeStart = new TimelineRangeOffset { RangeName = "none", Offset = new CssUnitValue(10, "percent") } }));
+    }
+
+    [Fact]
     public void Animation_ActiveAfterBoundaryIsInclusiveAtTheMinimumScrollOffset()
     {
         // The subject is 50px high at the top of a 100px high scrollport: its contain range is [-50px, 0px], so the end of the

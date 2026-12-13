@@ -109,6 +109,35 @@ public sealed class FullscreenTests : IDisposable
     }
 
     [Fact]
+    public void RequestFullscreen_MakesTheRestOfTheDocumentInert()
+    {
+        var document = Load("<div inert><button id=outside>x</button><div id=a><button id=inside>x</button></div></div><button id=other>x</button><dialog id=d><button id=modal>x</button></dialog>");
+        Assert.False(CanFocus("inside"));
+        Assert.True(CanFocus("other"));
+
+        RequestFullscreen(Get<Element>(document, "a"));
+        Assert.True(CanFocus("inside"));
+        Assert.False(CanFocus("outside"));
+        Assert.False(CanFocus("other"));
+
+        Get<HtmlDialogElement>(document, "d").ShowModal();
+        Assert.True(CanFocus("modal"));
+        Assert.False(CanFocus("inside"));
+        Get<HtmlDialogElement>(document, "d").Close();
+
+        _ = document.ExitFullscreen();
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.True(CanFocus("other"));
+        Assert.False(CanFocus("inside"));
+
+        bool CanFocus(string id)
+        {
+            Get<HtmlElement>(document, id).Focus();
+            return document.ActiveElement?.Id == id;
+        }
+    }
+
+    [Fact]
     public void ExitFullscreen_WithoutFullscreenElement_Fails()
     {
         var document = Load("<div id=a></div>");

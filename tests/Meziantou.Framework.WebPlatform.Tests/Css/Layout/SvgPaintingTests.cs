@@ -126,6 +126,36 @@ public sealed class SvgPaintingTests : IDisposable
     }
 
     [Fact]
+    public void Text_NonScalingStroke()
+    {
+        var document = Parse("""
+            <svg width=200 height=200 style='display: block'>
+              <text y=10 font-family=Ahem font-size=10 fill=none stroke='rgb(0, 0, 0)' stroke-width=4 stroke-dasharray='8 2' vector-effect=non-scaling-stroke transform='scale(2)' style='text-shadow: 1px 1px rgb(255, 0, 0)'>a</text>
+            </svg>
+            """);
+
+        // The lengths of the stroke are in the host coordinate space: they are half as long in the user space of the text. The
+        // shadow has the same stroke as the glyphs.
+        var strokes = Items(document).OfType<DrawGlyphsItem>().Where(item => item.Paint.Style == PaintStyle.Stroke).Select(item => item.Paint.Stroke!).ToList();
+        Assert.Equal(2, strokes.Count);
+        Assert.All(strokes, stroke =>
+        {
+            Assert.Equal(2, stroke.Width);
+            Assert.Equal([4d, 1d], stroke.Dashes!);
+        });
+    }
+
+    [Theory]
+    [InlineData("will-change: opacity", true)]
+    [InlineData("isolation: isolate", true)]
+    [InlineData("will-change: color", false)]
+    public void WillChange_IsolatesTheGroup(string style, bool isIsolated)
+    {
+        var document = Parse("<svg width=100 height=100 style='display: block'><rect width=100 height=100 fill='rgb(255, 0, 0)' /><g style='" + style + "'><rect width=50 height=50 fill='rgb(0, 255, 0)' style='mix-blend-mode: multiply' /></g></svg>");
+        Assert.Equal(isIsolated, Items(document).OfType<SaveLayerItem>().Any(item => item.Source is SvgElement { LocalName: "g" }));
+    }
+
+    [Fact]
     public void Markers_ArePaintedAtTheVerticesWithTheirOrientation()
     {
         var document = Parse("""

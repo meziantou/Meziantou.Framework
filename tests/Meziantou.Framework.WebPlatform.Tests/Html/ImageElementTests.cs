@@ -353,6 +353,33 @@ public sealed class ImageElementTests : IDisposable
     }
 
     [Fact]
+    public void DataUrl_TheNaturalSizeIsKnownAtOnce_AndTheLoadEventIsFiredByATask()
+    {
+        const string Url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==";
+        var document = Load("<div id=d></div>");
+        var events = new List<string>();
+        document.GetElementById("d")!.InnerHtml = $"<img id=a src='{Url}' style='padding: 1px'><img id=lazy loading=lazy src='{Url}#lazy'><img id=broken src='data:image/png,x'>";
+        var image = (HtmlImageElement)document.GetElementById("a")!;
+        image.AddEventListener("load", _ => events.Add("load"));
+        Assert.Equal(1u, image.NaturalWidth);
+        Assert.Equal(3, image.OffsetWidth);
+        Assert.Equal(0u, ((HtmlImageElement)document.GetElementById("lazy")!).NaturalWidth);
+        Assert.Equal(0u, ((HtmlImageElement)document.GetElementById("broken")!).NaturalWidth);
+        Assert.Empty(events);
+
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(["load"], events);
+        Assert.Equal(Url, image.CurrentSrc);
+    }
+
+    [Fact]
+    public void DataUrl_TheContentSecurityPolicyIsChecked()
+    {
+        var document = Load($"<meta http-equiv=Content-Security-Policy content=\"img-src 'none'\"><img id=a src='data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"5\" height=\"5\"/>'>");
+        Assert.Equal(0u, ((HtmlImageElement)document.GetElementById("a")!).NaturalWidth);
+    }
+
+    [Fact]
     public void DataUrl_IsLoaded()
     {
         var document = Load("<img onload=\"document.title = this.naturalWidth\" src='data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"10\"/>'>");

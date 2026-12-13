@@ -247,6 +247,51 @@ public sealed class TextControlLayoutTests : IDisposable
     }
 
     [Fact]
+    public void SetSelectionRange_RevealsTheCaretOfTheFocusedControl_AndTheBlurScrollsATextFieldBack()
+    {
+        var document = Parse("<input id=i value=abcdefghij style='width: 30px'><textarea id=t cols=4 rows=2>a\nb\nc\nd</textarea>");
+        var input = (HtmlInputElement)document.GetElementById("i")!;
+        input.SetSelectionRange(10, 10);
+        Assert.Equal(0, input.ScrollLeft);
+
+        input.Focus();
+        input.SetSelectionRange(10, 10);
+        Assert.Equal(70, input.ScrollLeft);
+        input.SetSelectionRange(0, 10, "backward");
+        Assert.Equal(0, input.ScrollLeft);
+        input.SetSelectionRange(0, 100);
+        Assert.Equal(70, input.ScrollLeft);
+
+        // The start is clamped to the end: the selection is collapsed at the start of the text
+        input.SetSelectionRange(10, 0, "backward");
+        Assert.Equal(0, input.ScrollLeft);
+        input.SetSelectionRange(10, 10);
+        Assert.Equal(70, input.ScrollLeft);
+        input.Blur();
+        Assert.Equal(0, input.ScrollLeft);
+
+        // The end of the text of another direction is at the end of the line: the left edge in a right-to-left field
+        input.Dir = "rtl";
+        input.Focus();
+        input.SetSelectionRange(10, 10);
+        Assert.Equal(-70, input.ScrollLeft);
+        input.Blur();
+        Assert.Equal(0, input.ScrollLeft);
+
+        // A textarea keeps its scroll position
+        var textArea = (HtmlTextAreaElement)document.GetElementById("t")!;
+        textArea.Focus();
+        textArea.SetSelectionRange(7, 7);
+        Assert.Equal(20, textArea.ScrollTop);
+        textArea.SetSelectionRange(7, 0, "backward");
+        Assert.Equal(0, textArea.ScrollTop);
+        textArea.SetSelectionRange(7, 7);
+        Assert.Equal(20, textArea.ScrollTop);
+        textArea.Blur();
+        Assert.Equal(20, textArea.ScrollTop);
+    }
+
+    [Fact]
     public void PointerSelection_ReadsTheLineBoxes_AndTheUserEditsAreLaidOut()
     {
         var document = Parse("<style>::selection { background: rgb(0, 0, 255); color: rgb(255, 255, 0) }</style><textarea id=t cols=4 rows=3 style='line-height: 20px'>abcdefgh</textarea>");

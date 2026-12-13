@@ -11,19 +11,19 @@ description: "The pass rate of the web-platform-tests of css, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 192,853 | 193,831 | 0 | 99% |
-| [Tentative](#tentative-tests) | 5,108 | 5,564 | 0 | 92% |
-| [Reftests](#reftests) | 26,430 | 26,932 | 1 | 98% |
+| [Stable](#stable-tests) | 192,877 | 193,832 | 0 | 99.5% |
+| [Tentative](#tentative-tests) | 5,130 | 5,564 | 0 | 92% |
+| [Reftests](#reftests) | 26,445 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,653** | **227,590** | **1** | **99%** |
+| **All** | **225,714** | **227,591** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 28 (14 passed by two browsers or more)
-- **TEST BUG**: 503 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 230 (42 passed by two browsers or more)
+- **TEST BUG**: 504 (126 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 196 (18 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -42,12 +42,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-borders`](css-borders.md) | 4,494 | 4,494 | 0 | 100% |
 | [`css-box`](css-box.md) | 970 | 982 | 0 | 99% |
 | [`css-break`](css-break.md) | 719 | 719 | 0 | 100% |
-| [`css-cascade`](css-cascade.md) | 1,882 | 1,882 | 0 | 100% |
+| [`css-cascade`](css-cascade.md) | 1,883 | 1,883 | 0 | 100% |
 | [`css-color`](css-color.md) | 12,790 | 12,792 | 0 | 99.9% |
 | [`css-color-adjust`](css-color-adjust.md) | 173 | 173 | 0 | 100% |
 | [`css-color-hdr`](css-color-hdr.md) | 113 | 116 | 0 | 97% |
 | [`css-conditional`](css-conditional.md) | 3,253 | 3,269 | 0 | 99.5% |
-| [`css-contain`](css-contain.md) | 506 | 511 | 0 | 99% |
+| [`css-contain`](css-contain.md) | 507 | 511 | 0 | 99% |
 | [`css-content`](css-content.md) | 276 | 276 | 0 | 100% |
 | [`css-counter-styles`](css-counter-styles.md) | 158 | 158 | 0 | 100% |
 | [`css-device-adapt`](css-device-adapt.md) | 1 | 1 | 0 | 100% |
@@ -79,18 +79,18 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-page`](css-page.md) | 145 | 150 | 0 | 97% |
 | [`css-paint-api`](css-paint-api.md) | 29 | 30 | 0 | 97% |
 | [`css-parser-api`](css-parser-api.md) | 71 | 71 | 0 | 100% |
-| [`css-position`](css-position.md) | 1,602 | 1,606 | 0 | 99.7% |
-| [`css-properties-values-api`](css-properties-values-api.md) | 1,236 | 1,336 | 0 | 93% |
+| [`css-position`](css-position.md) | 1,605 | 1,606 | 0 | 99.9% |
+| [`css-properties-values-api`](css-properties-values-api.md) | 1,237 | 1,336 | 0 | 93% |
 | [`css-pseudo`](css-pseudo.md) | 759 | 808 | 0 | 94% |
 | [`css-rhythm`](css-rhythm.md) | 181 | 183 | 0 | 99% |
 | [`css-ruby`](css-ruby.md) | 105 | 110 | 0 | 95% |
 | [`css-scroll-anchoring`](css-scroll-anchoring.md) | 91 | 91 | 0 | 100% |
-| [`css-scroll-snap`](css-scroll-snap.md) | 793 | 798 | 0 | 99% |
+| [`css-scroll-snap`](css-scroll-snap.md) | 796 | 798 | 0 | 99.7% |
 | [`css-scrollbars`](css-scrollbars.md) | 83 | 83 | 0 | 100% |
 | [`css-shadow`](css-shadow.md) | 396 | 396 | 0 | 100% |
 | [`css-shapes`](css-shapes.md) | 7,527 | 7,531 | 0 | 99.9% |
 | [`css-size-adjust`](css-size-adjust.md) | 215 | 215 | 0 | 100% |
-| [`css-sizing`](css-sizing.md) | 6,468 | 6,470 | 0 | 99.9% |
+| [`css-sizing`](css-sizing.md) | 6,469 | 6,470 | 0 | 99.9% |
 | [`css-syntax`](css-syntax.md) | 531 | 531 | 0 | 100% |
 | [`css-tables`](css-tables.md) | 633 | 648 | 0 | 98% |
 | [`css-text`](css-text.md) | 5,714 | 5,766 | 0 | 99% |
@@ -101,13 +101,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-ui`](css-ui.md) | 2,431 | 2,438 | 0 | 99.7% |
 | [`css-values`](css-values.md) | 9,710 | 9,750 | 0 | 99.5% |
 | [`css-variables`](css-variables.md) | 575 | 594 | 0 | 97% |
-| [`css-view-transitions`](css-view-transitions.md) | 1,428 | 1,438 | 0 | 99% |
+| [`css-view-transitions`](css-view-transitions.md) | 1,431 | 1,438 | 0 | 99.5% |
 | [`css-viewport`](css-viewport.md) | 884 | 884 | 0 | 100% |
 | [`css-will-change`](css-will-change.md) | 173 | 173 | 0 | 100% |
-| [`css-writing-modes`](css-writing-modes.md) | 403 | 421 | 0 | 96% |
+| [`css-writing-modes`](css-writing-modes.md) | 413 | 421 | 0 | 98% |
 | [`CSS2`](CSS2.md) | 2,488 | 2,488 | 0 | 100% |
 | [`cssom`](cssom.md) | 4,426 | 4,432 | 0 | 99.8% |
-| [`cssom-view`](cssom-view.md) | 2,549 | 2,666 | 0 | 96% |
+| [`cssom-view`](cssom-view.md) | 2,550 | 2,666 | 0 | 96% |
 | [`fetching`](fetching.md) | 4 | 4 | 0 | 100% |
 | [`fill-stroke`](fill-stroke.md) | 377 | 395 | 0 | 95% |
 | [`filter-effects`](filter-effects.md) | 3,348 | 3,348 | 0 | 100% |
@@ -115,7 +115,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediaqueries`](mediaqueries.md) | 1,694 | 1,699 | 0 | 99.7% |
 | [`motion`](motion.md) | 4,974 | 4,974 | 0 | 100% |
 | [`selectors`](selectors.md) | 6,151 | 6,151 | 0 | 100% |
-| **Total (81 directories)** | **192,853** | **193,831** | **0** | **99%** |
+| **Total (81 directories)** | **192,877** | **193,832** | **0** | **99.5%** |
 
 ## Tentative tests
 
@@ -158,15 +158,15 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-typed-om`](css-typed-om.md#tentative-tests) | 937 | 944 | 0 | 99% |
 | [`css-ui`](css-ui.md#tentative-tests) | 34 | 39 | 0 | 87% |
 | [`css-values`](css-values.md#tentative-tests) | 782 | 783 | 0 | 99.8% |
-| [`css-view-transitions`](css-view-transitions.md#tentative-tests) | 27 | 43 | 0 | 63% |
+| [`css-view-transitions`](css-view-transitions.md#tentative-tests) | 38 | 43 | 0 | 88% |
 | [`css-writing-modes`](css-writing-modes.md#tentative-tests) | 3 | 3 | 0 | 100% |
 | [`CSS2`](CSS2.md#tentative-tests) | 78 | 78 | 0 | 100% |
-| [`cssom`](cssom.md#tentative-tests) | 34 | 45 | 0 | 76% |
+| [`cssom`](cssom.md#tentative-tests) | 45 | 45 | 0 | 100% |
 | [`cssom-view`](cssom-view.md#tentative-tests) | 55 | 58 | 0 | 95% |
 | [`fill-stroke`](fill-stroke.md#tentative-tests) | 0 | 14 | 0 | 0% |
 | [`mediaqueries`](mediaqueries.md#tentative-tests) | 37 | 109 | 0 | 34% |
 | [`selectors`](selectors.md#tentative-tests) | 100 | 118 | 0 | 85% |
-| **Total (45 directories)** | **5,108** | **5,564** | **0** | **92%** |
+| **Total (45 directories)** | **5,130** | **5,564** | **0** | **92%** |
 
 ## Reftests
 
@@ -195,7 +195,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-forms`](css-forms.md#reftests) | 6 | 17 | 0 | 35% |
 | [`css-gaps`](css-gaps.md#reftests) | 572 | 578 | 0 | 99% |
 | [`css-grid`](css-grid.md#reftests) | 1,798 | 1,825 | 0 | 99% |
-| [`css-highlight-api`](css-highlight-api.md#reftests) | 110 | 114 | 0 | 96% |
+| [`css-highlight-api`](css-highlight-api.md#reftests) | 113 | 114 | 0 | 99% |
 | [`css-image-animation`](css-image-animation.md#reftests) | 22 | 22 | 0 | 100% |
 | [`css-images`](css-images.md#reftests) | 484 | 495 | 0 | 98% |
 | [`css-inline`](css-inline.md#reftests) | 379 | 387 | 0 | 98% |
@@ -213,11 +213,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-painting`](css-painting.md#reftests) | 1 | 1 | 0 | 100% |
 | [`css-position`](css-position.md#reftests) | 250 | 258 | 0 | 97% |
 | [`css-properties-values-api`](css-properties-values-api.md#reftests) | 7 | 7 | 0 | 100% |
-| [`css-pseudo`](css-pseudo.md#reftests) | 264 | 280 | 0 | 94% |
+| [`css-pseudo`](css-pseudo.md#reftests) | 265 | 280 | 0 | 95% |
 | [`css-rhythm`](css-rhythm.md#reftests) | 18 | 18 | 0 | 100% |
-| [`css-ruby`](css-ruby.md#reftests) | 127 | 143 | 0 | 89% |
+| [`css-ruby`](css-ruby.md#reftests) | 128 | 143 | 0 | 90% |
 | [`css-scroll-anchoring`](css-scroll-anchoring.md#reftests) | 4 | 4 | 0 | 100% |
-| [`css-scroll-snap`](css-scroll-snap.md#reftests) | 24 | 26 | 0 | 92% |
+| [`css-scroll-snap`](css-scroll-snap.md#reftests) | 26 | 26 | 0 | 100% |
 | [`css-scrollbars`](css-scrollbars.md#reftests) | 31 | 31 | 0 | 100% |
 | [`css-shadow`](css-shadow.md#reftests) | 107 | 114 | 0 | 94% |
 | [`css-shapes`](css-shapes.md#reftests) | 244 | 245 | 0 | 99.5% |
@@ -226,14 +226,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-syntax`](css-syntax.md#reftests) | 1 | 1 | 0 | 100% |
 | [`css-tables`](css-tables.md#reftests) | 176 | 178 | 0 | 99% |
 | [`css-text`](css-text.md#reftests) | 1,602 | 1,659 | 0 | 97% |
-| [`css-text-decor`](css-text-decor.md#reftests) | 330 | 339 | 0 | 97% |
+| [`css-text-decor`](css-text-decor.md#reftests) | 331 | 339 | 0 | 98% |
 | [`css-transforms`](css-transforms.md#reftests) | 794 | 797 | 0 | 99.6% |
 | [`css-transitions`](css-transitions.md#reftests) | 6 | 6 | 0 | 100% |
 | [`css-typed-om`](css-typed-om.md#reftests) | 5 | 5 | 0 | 100% |
 | [`css-ui`](css-ui.md#reftests) | 962 | 965 | 0 | 99.6% |
 | [`css-values`](css-values.md#reftests) | 228 | 231 | 0 | 99% |
 | [`css-variables`](css-variables.md#reftests) | 183 | 183 | 0 | 100% |
-| [`css-view-transitions`](css-view-transitions.md#reftests) | 326 | 341 | 0 | 96% |
+| [`css-view-transitions`](css-view-transitions.md#reftests) | 332 | 341 | 0 | 97% |
 | [`css-viewport`](css-viewport.md#reftests) | 112 | 113 | 0 | 99% |
 | [`css-will-change`](css-will-change.md#reftests) | 47 | 47 | 0 | 100% |
 | [`css-writing-modes`](css-writing-modes.md#reftests) | 1,165 | 1,174 | 0 | 99% |
@@ -246,9 +246,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`motion`](motion.md#reftests) | 107 | 107 | 0 | 100% |
 | [`printing`](printing.md#reftests) | 39 | 42 | 0 | 93% |
 | [`reference`](reference.md#reftests) | 3 | 3 | 0 | 100% |
-| [`selectors`](selectors.md#reftests) | 343 | 344 | 0 | 99.7% |
+| [`selectors`](selectors.md#reftests) | 344 | 344 | 0 | 100% |
 | [`WOFF2`](WOFF2.md#reftests) | 293 | 298 | 0 | 98% |
-| **Total (76 directories)** | **26,430** | **26,932** | **1** | **98%** |
+| **Total (76 directories)** | **26,445** | **26,932** | **1** | **98%** |
 
 ## Crash tests
 

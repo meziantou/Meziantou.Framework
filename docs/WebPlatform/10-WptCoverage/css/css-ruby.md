@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of css/css-ruby, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 105 | 110 | 0 | 95% |
 | [Tentative](#tentative-tests) | 0 | 5 | 0 | 0% |
-| [Reftests](#reftests) | 127 | 143 | 0 | 89% |
+| [Reftests](#reftests) | 128 | 143 | 0 | 90% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **251** | **277** | **0** | **91%** |
+| **All** | **252** | **277** | **0** | **91%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 8 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 7 (1 passed by two browsers or more)
 - **TEST RUNNER**: 5 (2 passed by two browsers or more)
 
 ## Stable tests
@@ -65,7 +65,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`abs-in-ruby-base.html`](https://wpt.fyi/results/css/css-ruby/abs-in-ruby-base.html) | Pass | 1 / 1 | CFS |  |  |
 | [`abs-in-ruby-container.html`](https://wpt.fyi/results/css/css-ruby/abs-in-ruby-container.html) | Pass | 1 / 1 | CFS |  |  |
 | [`block-ruby-001.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-001.html) | Fail | 0 / 1 | F | NOT IMPLEMENTED | as in Gecko, no line break between the bases of a ruby segment without annotation (the reference uses `white-space: nowrap`): each base is a ruby column |
-| [`block-ruby-002.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-002.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the inlinification of the computed `display` of the block-level ruby containers in a ruby container (`block ruby` instead of `ruby`): the boxes are inlinified, not the computed values |
+| [`block-ruby-002.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-002.html) | Pass | 1 / 1 | CF |  |  |
 | [`block-ruby-003.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`block-ruby-004.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`block-ruby-005.html`](https://wpt.fyi/results/css/css-ruby/block-ruby-005.html) | Pass | 1 / 1 | CF |  |  |

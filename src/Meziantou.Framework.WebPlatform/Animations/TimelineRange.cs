@@ -242,7 +242,7 @@ internal sealed class TimelineRangeBoundary : IEquatable<TimelineRangeBoundary>
             case TimelineRangeOffset rangeOffset:
             {
                 var name = TimelineRangeName.None;
-                if (rangeOffset.RangeName is { } rangeName && !TryParseName(rangeName, out name) && !InfraAscii.EqualsIgnoreAsciiCase(rangeName, "none"))
+                if (rangeOffset.RangeName is { } rangeName && !TryParseName(rangeName, out name))
                     throw new TypeErrorException("'" + rangeName + "' is not a timeline range name.");
 
                 if (rangeOffset.Offset is { } offset)

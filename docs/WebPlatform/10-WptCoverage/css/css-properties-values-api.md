@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-properties-values
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,236 | 1,336 | 0 | 93% |
+| [Stable](#stable-tests) | 1,237 | 1,336 | 0 | 93% |
 | [Tentative](#tentative-tests) | 92 | 101 | 0 | 91% |
 | [Reftests](#reftests) | 7 | 7 | 0 | 100% |
 | [Crash tests](#crash-tests) | 7 | 7 | 0 | 100% |
-| **All** | **1,342** | **1,451** | **0** | **92%** |
+| **All** | **1,343** | **1,451** | **0** | **93%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 7 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 6 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -83,7 +83,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animation/custom-property-transition-property-all.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-property-all.html) | Pass | 1 / 1 | S |  |  |
 | [`animation/custom-property-transition-resolution.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-resolution.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animation/custom-property-transition-time.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-time.html) | Pass | 1 / 1 | CFS |  |  |
-| [`animation/custom-property-transition-transform-function-matrix.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function-matrix.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the interpolation of the `<transform-function>` and `<transform-list>` registered custom properties with a matrix fallback (`mix()`) |
+| [`animation/custom-property-transition-transform-function-matrix.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function-matrix.html) | Pass | 1 / 1 | CF |  |  |
 | [`animation/custom-property-transition-transform-function-to-list.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function-to-list.html) | Pass | 1 / 1 | CS |  |  |
 | [`animation/custom-property-transition-transform-function.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-function.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animation/custom-property-transition-transform-list-matrix.html`](https://wpt.fyi/results/css/css-properties-values-api/animation/custom-property-transition-transform-list-matrix.html) | Pass | 1 / 1 | CFS |  |  |

@@ -301,21 +301,30 @@ internal static class ClipboardActions
     /// The copied nodes of a selected range: its cloned contents, wrapped, when its common ancestor is in a MathML
     /// <c>math</c> element, in the shallow clones of the inclusive ancestors of its common ancestor up to the outermost
     /// <c>math</c> element. As in Chrome, the markup keeps its MathML context: pasted, it is parsed as MathML, not as HTML.
+    /// The rows and the cells of a table are wrapped the same way up to their <c>table</c> element: the HTML parser ignores
+    /// their tags outside of a table.
     /// </summary>
     private static DocumentFragment CloneSelectedContents(Dom.Range range)
     {
         var contents = range.CloneContents();
         var commonAncestor = range.CommonAncestorContainer;
-        Element? math = null;
+        Element? context = null;
+        if (commonAncestor is HtmlTableElement or HtmlTableSectionElement or HtmlTableRowElement)
+        {
+            for (context = (Element)commonAncestor; context is not (null or HtmlTableElement); context = context.ParentElement)
+            {
+            }
+        }
+
         for (var node = commonAncestor; node is not null; node = node.ParentNode)
         {
             if (node is Element { LocalName: "math", NamespaceUri: Namespaces.MathML } element)
             {
-                math = element;
+                context = element;
             }
         }
 
-        if (math is null)
+        if (context is null)
             return contents;
 
         Node wrapped = contents;
@@ -324,7 +333,7 @@ internal static class ClipboardActions
             var clone = ancestor.CloneNode();
             clone.AppendChild(wrapped);
             wrapped = clone;
-            if (ReferenceEquals(ancestor, math))
+            if (ReferenceEquals(ancestor, context))
                 break;
         }
 

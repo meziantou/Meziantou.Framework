@@ -27,7 +27,7 @@ The [computed role](https://w3c.github.io/core-aam/#roleMappingComputedRole) is:
 - otherwise the role of `ElementInternals` (the default semantics of a custom element);
 - otherwise the implicit role of [HTML-AAM](https://w3c.github.io/html-aam/#html-element-role-mappings) (e.g. `heading`,
   `link` for an `a` with `href`, `banner` for a `header` that is not in sectioning content or `main` (`sectionheader` otherwise), `listitem` for an `li` in a
-  list, `combobox` or `listbox` for a `select`) and [SVG-AAM](https://w3c.github.io/svg-aam/), `generic` for the elements
+  list, `combobox` or `listbox` for a `select`, `switch` for a checkbox with a `switch` attribute) and [SVG-AAM](https://w3c.github.io/svg-aam/), `generic` for the elements
   without specific semantics (`div`, `span`...); an element with a `popover` attribute whose implicit role is `generic`
   or that has none maps to `group` ([the minimum role of a popover](https://w3c.github.io/html-aam/#att-popover)).
 

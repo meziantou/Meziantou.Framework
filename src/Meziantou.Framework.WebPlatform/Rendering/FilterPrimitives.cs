@@ -18,7 +18,11 @@ internal sealed record LuminanceToAlphaFilter : DisplayFilter
 /// </summary>
 /// <param name="Primitives">The primitives in document order; the result of the graph is the result of the last one.</param>
 /// <param name="Region">The filter region (https://drafts.fxtf.org/filter-effects/#FilterEffectsRegion) in the coordinates of the layer.</param>
-internal sealed record FilterGraph(FilterPrimitive[] Primitives, PhysicalRect Region) : DisplayFilter;
+internal sealed record FilterGraph(FilterPrimitive[] Primitives, PhysicalRect Region) : DisplayFilter
+{
+    /// <summary>Whether the result of the filter is tainted (https://drafts.fxtf.org/filter-effects/#tainted-filter-primitives), e.g. it uses <c>currentcolor</c>, which may be the color of a visited link.</summary>
+    public bool IsTainted { get; init; }
+}
 
 /// <summary>The special inputs of a filter primitive (https://drafts.fxtf.org/filter-effects/#element-attrdef-filter-primitive-in); a non-negative input is the index of the result of a previous primitive.</summary>
 internal static class FilterInput

@@ -51,7 +51,7 @@ internal static class ElementInterfacesGenerator
     };
 
     /// <summary>The reflected IDL attributes whose getter or setter has additional steps (Trusted Types, a media stream): they are hand-written.</summary>
-    private static readonly HashSet<string> HandWrittenReflectedAttributes = new(StringComparer.Ordinal) { "HTMLScriptElement.src", "HTMLCanvasElement.content", "HTMLMediaElement.preload" };
+    private static readonly HashSet<string> HandWrittenReflectedAttributes = new(StringComparer.Ordinal) { "HTMLScriptElement.src", "HTMLCanvasElement.content", "HTMLMediaElement.preload", "MathMLAnchorElement.rel", "MathMLAnchorElement.relList", "MathMLAnchorElement.referrerPolicy" };
 
     // The supported tokens of the DOMTokenList attributes that define them (the members of Html.SupportedTokens): supports()
     // throws a TypeError for the other ones

@@ -1526,6 +1526,26 @@ public sealed class BrowsingContextTests
     }
 
     [Fact]
+    public void MathMLHyperlink_RelAndReferrerPolicy()
+    {
+#pragma warning disable WEBPLATEXP0032 // The attributes are not specified yet
+        using var context = new BrowsingContext();
+        var document = Load(context, "<math><a href='next.html' rel='noopener help' referrerpolicy=ORIGIN><mi>x</mi></a></math>");
+        var link = Assert.IsType<MathMLAnchorElement>(document.QuerySelector("a"));
+        Assert.Equal("noopener help", link.Rel);
+        Assert.Equal(["noopener", "help"], link.RelList);
+        Assert.True(link.RelList.Supports("noreferrer"));
+        Assert.Equal("origin", link.ReferrerPolicy);
+
+        link.RelList.Add("noreferrer");
+        link.ReferrerPolicy = "unknown";
+        Assert.Equal("noopener help noreferrer", link.GetAttribute("rel"));
+        Assert.Equal("unknown", link.GetAttribute("referrerpolicy"));
+        Assert.Equal("", link.ReferrerPolicy);
+#pragma warning restore WEBPLATEXP0032
+    }
+
+    [Fact]
     public void SvgHyperlink_Click_NavigatesAndSendsPings()
     {
         var loader = new DelegateDocumentLoader((url, _) => ValueTask.FromResult<DocumentResource?>(new DocumentResource("<title>" + url + "</title>")));
@@ -2561,6 +2581,15 @@ public sealed class BrowsingContextTests
         Assert.Equal("fr-FR", navigator.Language);
         Assert.Equal(["fr-FR", "fr", "en"], navigator.Languages);
         Assert.Contains(new KeyValuePair<string, string>("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.8"), loader.LastRequest!.Headers);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WebDriver_IsTheWebDriverActiveFlag(bool isActive)
+    {
+        using var context = new BrowsingContext(new BrowsingContextOptions { IsWebDriverActive = isActive });
+        Assert.Equal(isActive, context.Window.Navigator.WebDriver);
     }
 
     [Fact]

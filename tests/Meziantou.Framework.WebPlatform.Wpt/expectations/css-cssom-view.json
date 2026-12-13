@@ -803,10 +803,7 @@
     "total": 1
   },
   "css/cssom-view/scrollintoview-zero-height-item.html": {
-    "total": 1,
-    "failures": {
-      "scrollIntoView on zero height item": "FAIL"
-    }
+    "total": 1
   },
   "css/cssom-view/scrollintoview.html": {
     "total": 40

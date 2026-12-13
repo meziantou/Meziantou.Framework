@@ -821,10 +821,7 @@
     "total": 2
   },
   "html/webappapis/scripting/processing-model-2/integration-with-the-javascript-agent-formalism/requires-failure.https.any.js": {
-    "total": 1,
-    "failures": {
-      "[[CanBlock]] in a Window": "FAIL"
-    }
+    "total": 1
   },
   "html/webappapis/scripting/processing-model-2/integration-with-the-javascript-agent-formalism/requires-success.any.js#dedicatedworker": {
     "total": 1

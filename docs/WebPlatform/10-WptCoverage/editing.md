@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of editing, and why the test
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 107,104 | 107,709 | 0 | 99% |
+| [Stable](#stable-tests) | 107,106 | 107,709 | 0 | 99% |
 | [Tentative](#tentative-tests) | 8,782 | 9,490 | 0 | 93% |
 | [Reftests](#reftests) | 1 | 2 | 0 | 50% |
 | [Crash tests](#crash-tests) | 154 | 157 | 0 | 98% |
-| **All** | **116,041** | **117,358** | **0** | **99%** |
+| **All** | **116,043** | **117,358** | **0** | **99%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 72 (10 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 27 (5 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 25 (3 passed by two browsers or more)
 - **OUT OF SCOPE**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -34,8 +34,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`other/cefalse-boundaries-deletion.html`](https://wpt.fyi/results/editing/other/cefalse-boundaries-deletion.html) | Pass | 3 / 3 | F |  |  |
 | [`other/copy-paste-before-non-editable.html`](https://wpt.fyi/results/editing/other/copy-paste-before-non-editable.html) | Fail | 0 / 1 | C | TEST BUG | the copy and the paste work (`Select` is inserted before `something` in the Text node and no child node is lost), but the expected markup hard-codes the `style` attribute of the untouched non-editable span as Blink re-serializes it (`style="border: 1px solid gray;"`, with a trailing semicolon) while the source attribute is `style="border: 1px solid gray"`, which the library leaves as is. Firefox and Safari fail the same assertion. |
 | [`other/copy-paste-in-styled-inline-editing-host.https.html`](https://wpt.fyi/results/editing/other/copy-paste-in-styled-inline-editing-host.https.html) | Pass | 1 / 1 | CFS |  |  |
-| [`other/copy-table-selection-ending-at-row-end-in-contenteditable.html`](https://wpt.fyi/results/editing/other/copy-table-selection-ending-at-row-end-in-contenteditable.html) | Fail | 1 / 2 | CF | NOT IMPLEMENTED | 1 of 2 subtests: the `text/html` data written by the copy action is the serialization of the selected range (`<tr><td>A</td><td>B</td></tr>`, `HtmlSerializer.SerializeChildren(range.CloneContents())`) without its `<table>` and `<tbody>` ancestors, which the browsers add around a selection of table rows; pasted in a `<div>`, the HTML fragment parsing drops the `<tr>` and `<td>` tags and only the text is inserted, so `#pasteTarget` has no row |
-| [`other/copy-table-selection-ending-at-row-end.html`](https://wpt.fyi/results/editing/other/copy-table-selection-ending-at-row-end.html) | Fail | 1 / 2 | CF | NOT IMPLEMENTED | 1 of 2 subtests: the `text/html` data written by the copy action is the serialization of the selected range (`<tr><td>A</td><td>B</td></tr>`, `HtmlSerializer.SerializeChildren(range.CloneContents())`) without its `<table>` and `<tbody>` ancestors, which the browsers add around a selection of table rows; pasted in a `<div>`, the HTML fragment parsing drops the `<tr>` and `<td>` tags and only the text is inserted, so `#pasteTarget` has no row |
+| [`other/copy-table-selection-ending-at-row-end-in-contenteditable.html`](https://wpt.fyi/results/editing/other/copy-table-selection-ending-at-row-end-in-contenteditable.html) | Pass | 2 / 2 | CF |  |  |
+| [`other/copy-table-selection-ending-at-row-end.html`](https://wpt.fyi/results/editing/other/copy-table-selection-ending-at-row-end.html) | Pass | 2 / 2 | CF |  |  |
 | [`other/data_transfer_on_input_event_with_insertfrompaste_type.html`](https://wpt.fyi/results/editing/other/data_transfer_on_input_event_with_insertfrompaste_type.html) | Pass | 1 / 1 | CFS |  |  |
 | [`other/delete-at-end-boundary-of-div-followed-by-inline-element-containing-hidden-select-element-with-non-editable-node.html`](https://wpt.fyi/results/editing/other/delete-at-end-boundary-of-div-followed-by-inline-element-containing-hidden-select-element-with-non-editable-node.html) | Fail | 0 / 1 | CS | TEST BUG | only Chrome and Safari pass: forward delete at the end of `<div id="first">First block</div>` followed by `<span id="second">Second block<select style="visibility:hidden"></select></span>` is expected to move only the text into the block and to leave `<span id="second"><select ...></select></span>` after it. The library, as the delete-the-selection algorithm when the start block is a descendant of the end block (the editing host), moves every inline node that follows the block up to the next br or block, here the whole span (`<div id="first">First block<span id="second">Second block<select ...></select></span></div>`; the reference implementation also moves the collapsible line feed before the span, which the library removes); Firefox fails too |
 | [`other/delete-at-start-boundary-of-div-containing-hidden-select-element-with-non-editable-node.html`](https://wpt.fyi/results/editing/other/delete-at-start-boundary-of-div-containing-hidden-select-element-with-non-editable-node.html) | Fail | 0 / 1 | CS | TEST BUG | only Chrome and Safari pass: Backspace at the start of `<div id="second">Second block<select style="visibility:hidden"></select></div>` is expected to merge only the text into the previous block and to leave `<div id="second"><select ...></select></div>`. The library, as the delete-the-selection algorithm ("While end block has children, append the first child of end block to start block", then remove the emptied end block), moves the hidden `<select>` too (`<div id="first">First blockSecond block<select ...></select></div>`); Firefox fails too |

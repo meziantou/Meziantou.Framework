@@ -26,6 +26,15 @@ public sealed class StartViewTransitionOptions
     /// <seealso href="https://drafts.csswg.org/css-view-transitions-2/#dom-startviewtransitionoptions-types"/>
     [IdlMember("types", "https://drafts.csswg.org/css-view-transitions-2/#dom-startviewtransitionoptions-types")]
     public IReadOnlyList<string>? Types { get; init; }
+
+    /// <summary>
+    /// Gets the shadow roots whose view transition names, classes and groups participate in the transition: without this option, only
+    /// the ones declared in the tree of the root element of the transition do (a CSSWG resolution, not in the specification yet).
+    /// </summary>
+    /// <seealso href="https://github.com/w3c/csswg-drafts/issues/12953#shadowroots"/>
+    [System.Diagnostics.CodeAnalysis.Experimental(ExperimentalApis.ViewTransitionShadowRoots, UrlFormat = ExperimentalApis.UrlFormat)]
+    [IdlMember("shadowRoots", "https://github.com/w3c/csswg-drafts/issues/12953#shadowroots")]
+    public IReadOnlyList<ShadowRoot> ShadowRoots { get; init; } = [];
 }
 
 /// <summary>The phases of a view transition (https://drafts.csswg.org/css-view-transitions-1/#viewtransition-phase), in order.</summary>
@@ -72,6 +81,9 @@ public sealed class ViewTransition
     }
 
     internal Document Document { get; }
+
+    /// <summary>The shadow roots of <see cref="StartViewTransitionOptions.ShadowRoots"/>.</summary>
+    internal IReadOnlySet<ShadowRoot> ShadowRoots { get; init; } = System.Collections.Frozen.FrozenSet<ShadowRoot>.Empty;
 
     /// <summary>
     /// https://drafts.csswg.org/css-view-transitions-2/#viewtransition-root-element: the document element for the transitions of a

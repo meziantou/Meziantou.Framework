@@ -433,6 +433,19 @@ public sealed class EffectsPaintingTests : IDisposable
     }
 
     [Theory]
+    [InlineData("none", false)]
+    [InlineData("shared", true)]
+    public void ViewTransitionName_IsABackdropRoot(string name, bool layer)
+    {
+        var document = Parse($"""
+            <div id=parent style='view-transition-name: {name}; position: relative; z-index: 1; width: 100px; height: 100px'>
+              <div style='backdrop-filter: invert(1); width: 50px; height: 50px'></div>
+            </div>
+            """);
+        Assert.Equal(layer, Dump(document).Contains("save-layer  [div#parent]", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("backdrop-filter: invert(1)", false)]
     [InlineData("opacity: 1", true)]
     public void Isolation_IsNotALayerAroundABackdropFilter(string childStyle, bool layer)

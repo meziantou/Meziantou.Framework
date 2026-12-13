@@ -774,7 +774,7 @@ internal sealed class SelectorParser
 
         // (and the scroll markers and buttons of a scroll container, which are tree-abiding, https://drafts.csswg.org/css-overflow-5/#scroll-marker-pseudo)
         if (previous.Name == "slotted")
-            return SubPseudoElements.Contains(element.Name) || element.Name is "scroll-marker" or "scroll-marker-group" or "scroll-button";
+            return SubPseudoElements.Contains(element.Name) || element.Name is "backdrop" or "scroll-marker" or "scroll-marker-group" or "scroll-button";
 
         // ::part() is a fully styleable pseudo-element (https://drafts.csswg.org/css-shadow-1/#part): it can be followed by
         // the pseudo-elements of the elements, except the ones that select elements of a shadow tree
@@ -1275,6 +1275,13 @@ internal sealed class SelectorParser
         if (GetIdent(value) is { } ident)
         {
             var name = InfraAscii.ToAsciiLowercase(ident);
+            // The legacy alias of ::placeholder, with the specificity and the serialization of the standard pseudo-element, as in
+            // Gecko (https://github.com/whatwg/compat/issues/65)
+            if (name == "-webkit-input-placeholder")
+            {
+                name = "placeholder";
+            }
+
             if (PseudoElements.Contains(name) || name.StartsWith("-webkit-", StringComparison.Ordinal))
                 return new PseudoElementSelector(name);
 

@@ -309,10 +309,10 @@
     "total": 4
   },
   "css/css-scroll-snap/scroll-target-align-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-scroll-snap/scroll-target-align-002.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-scroll-snap/scroll-target-align-003.html": {
     "reftest": "PASS"
@@ -444,12 +444,7 @@
     "total": 1
   },
   "css/css-scroll-snap/snap-after-relayout/layout-follows-focused-targeted-block.html": {
-    "total": 4,
-    "failures": {
-      "block axis area is preferred (vertical writing-mode).": "FAIL",
-      "block axis area is preferred.": "FAIL",
-      "targeted area prefered over non-focused area.": "FAIL"
-    }
+    "total": 4
   },
   "css/css-scroll-snap/snap-after-relayout/move-current-target.html": {
     "total": 4

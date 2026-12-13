@@ -281,6 +281,19 @@ public sealed class CssTransitionsTests : IDisposable
         Assert.Equal("rgb(0, 128, 0)", GetComputed(target, "color"));
     }
 
+    [Theory]
+    [InlineData("translateZ(100px)", "scale(4)", "matrix3d(2.5, 0, 0, 0, 0, 2.5, 0, 0, 0, 0, 1, 0, 0, 0, 50, 1)")]
+    [InlineData("translateX(10px)", "translateY(20px)", "translate(5px, 10px)")]
+    [InlineData("scale(2)", "scale(4)", "scale(3)")]
+    public void RegisteredTransformFunction_InterpolatesTheDifferentFunctions(string from, string to, string expected)
+    {
+        var document = Load($"<style>@property --t {{ syntax: '<transform-function>'; inherits: false; initial-value: {from} }} #target {{ transition: --t 100s -50s linear }}</style><div id=target></div>");
+        var target = (HtmlElement)document.GetElementById("target")!;
+        Assert.Equal(from, GetComputed(target, "--t"));
+        target.Style.SetProperty("--t", to);
+        Assert.Equal(expected, GetComputed(target, "--t"));
+    }
+
     [Fact]
     public void StyleQuery_DuringATransition_ComparesWithTheValueOfTheQuery()
     {

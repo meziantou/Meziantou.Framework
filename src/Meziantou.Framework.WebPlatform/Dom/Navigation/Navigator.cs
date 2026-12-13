@@ -102,6 +102,13 @@ public sealed partial class Navigator
     [IdlMember("oscpu", "https://html.spec.whatwg.org/multipage/obsolete.html#dom-navigator-oscpu")]
     public string Oscpu => "";
 
+    // NavigatorAutomationInformation (https://w3c.github.io/webdriver/#interface)
+
+    /// <summary>Gets whether the browser is controlled by automation (<see cref="BrowsingContextOptions.IsWebDriverActive"/>).</summary>
+    /// <seealso href="https://w3c.github.io/webdriver/#dom-navigatorautomationinformation-webdriver"/>
+    [IdlMember("webdriver", "https://w3c.github.io/webdriver/#dom-navigatorautomationinformation-webdriver")]
+    public bool WebDriver => _window.Options.IsWebDriverActive;
+
     // NavigatorLanguage (https://html.spec.whatwg.org/multipage/system-state.html#navigatorlanguage)
 
     /// <summary>https://html.spec.whatwg.org/multipage/system-state.html#dom-navigator-language</summary>

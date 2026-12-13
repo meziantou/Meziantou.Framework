@@ -1194,10 +1194,7 @@
     "reftest": "PASS"
   },
   "css/css-contain/content-visibility/content-visibility-080.html": {
-    "total": 1,
-    "failures": {
-      "Caret range from point": "FAIL"
-    }
+    "total": 1
   },
   "css/css-contain/content-visibility/content-visibility-081.html": {
     "total": 1

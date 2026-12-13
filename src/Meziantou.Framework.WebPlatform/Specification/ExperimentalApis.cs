@@ -101,4 +101,16 @@ internal static class ExperimentalApis
 
     /// <summary><c>drawingBufferToneMapping()</c> of the WebGL contexts, which Chromium implements: the tone mapping of the drawing buffer (https://github.com/ccameron-chromium/webgpu-hdr/blob/main/EXPLAINER.md).</summary>
     public const string WebGLDrawingBufferToneMapping = "WEBPLATEXP0031";
+
+    /// <summary>The <c>rel</c>, <c>relList</c> and <c>referrerPolicy</c> attributes of <c>MathMLAnchorElement</c> (https://github.com/w3c/mathml-core/pull/325).</summary>
+    public const string MathMLAnchorElementRel = "WEBPLATEXP0032";
+
+    /// <summary><c>document.caretRangeFromPoint()</c>, which the browsers implement but no specification defines.</summary>
+    public const string CaretRangeFromPoint = "WEBPLATEXP0033";
+
+    /// <summary><c>Element.scrollIntoViewIfNeeded()</c>, which Blink and WebKit implement but no specification defines.</summary>
+    public const string ScrollIntoViewIfNeeded = "WEBPLATEXP0034";
+
+    /// <summary>The <c>shadowRoots</c> option of <c>startViewTransition()</c> (https://github.com/w3c/csswg-drafts/issues/12953).</summary>
+    public const string ViewTransitionShadowRoots = "WEBPLATEXP0035";
 }

@@ -558,11 +558,7 @@
     "total": 3
   },
   "trusted-types/trusted-types-event-handlers.html": {
-    "total": 115,
-    "failures": {
-      "Event handler div.onfullscreenchange should be blocked.": "FAIL",
-      "Event handler div.onfullscreenerror should be blocked.": "FAIL"
-    }
+    "total": 115
   },
   "trusted-types/trusted-types-from-literal.tentative.html": {
     "total": 45,

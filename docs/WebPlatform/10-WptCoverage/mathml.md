@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of mathml, and why the tests
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 4,595 | 4,628 | 0 | 99% |
+| [Stable](#stable-tests) | 4,597 | 4,628 | 0 | 99% |
 | [Tentative](#tentative-tests) | 47 | 50 | 0 | 94% |
 | [Reftests](#reftests) | 274 | 285 | 0 | 96% |
 | [Crash tests](#crash-tests) | 126 | 126 | 0 | 100% |
-| **All** | **5,042** | **5,089** | **0** | **99%** |
+| **All** | **5,044** | **5,089** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 15 (6 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 5 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -201,8 +201,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`relations/html5-tree/a-hreflang-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-hreflang-setter.html) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/html5-tree/a-keydown-enter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-keydown-enter.html) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/html5-tree/a-ping.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-ping.html) | Fail | 2 / 3 | C | NOT IMPLEMENTED | the `ping` IDL attribute of `MathMLAnchorElement`, which is not in its interface in MathML Core (https://w3c.github.io/mathml-core/#the-a-element, proposed in w3c/mathml-core#325); the pings of the `ping` content attribute are sent |
-| [`relations/html5-tree/a-referrerpolicy-getter-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-referrerpolicy-getter-setter.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the `referrerPolicy` IDL attribute of `MathMLAnchorElement`, which is not in its interface in MathML Core (https://w3c.github.io/mathml-core/#the-a-element, proposed in w3c/mathml-core#325) |
-| [`relations/html5-tree/a-rel-getter-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-rel-getter-setter.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the `rel`/`relList` IDL attributes of `MathMLAnchorElement`, which are not in its interface in MathML Core (https://w3c.github.io/mathml-core/#the-a-element, proposed in w3c/mathml-core#325) |
+| [`relations/html5-tree/a-referrerpolicy-getter-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-referrerpolicy-getter-setter.html) | Pass | 1 / 1 | CFS |  |  |
+| [`relations/html5-tree/a-rel-getter-setter.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-rel-getter-setter.html) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/html5-tree/a-rel-policy.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-rel-policy.html) | Pass | 8 / 8 | CFS |  |  |
 | [`relations/html5-tree/a-type-getter-001.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-type-getter-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/html5-tree/a-type-getter-002.html`](https://wpt.fyi/results/mathml/relations/html5-tree/a-type-getter-002.html) | Pass | 1 / 1 | CFS |  |  |

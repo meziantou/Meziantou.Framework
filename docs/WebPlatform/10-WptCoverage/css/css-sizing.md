@@ -9,18 +9,17 @@ description: "The results of the web-platform-tests of css/css-sizing, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 6,468 | 6,470 | 0 | 99.9% |
+| [Stable](#stable-tests) | 6,469 | 6,470 | 0 | 99.9% |
 | [Tentative](#tentative-tests) | 289 | 289 | 0 | 100% |
 | [Reftests](#reftests) | 613 | 615 | 0 | 99.6% |
 | [Crash tests](#crash-tests) | 8 | 8 | 0 | 100% |
-| **All** | **7,378** | **7,382** | **0** | **99.9%** |
+| **All** | **7,379** | **7,382** | **0** | **99.9%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 2 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 
@@ -50,7 +49,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animation/stretch-function-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/stretch-function-interpolation.html) | Pass | 120 / 120 | none |  |  |
 | [`animation/width-composition.html`](https://wpt.fyi/results/css/css-sizing/animation/width-composition.html) | Pass | 60 / 60 | CS |  |  |
 | [`animation/width-interpolation.html`](https://wpt.fyi/results/css/css-sizing/animation/width-interpolation.html) | Pass | 456 / 456 | CS |  |  |
-| [`aspect-ratio-affects-container-width-when-height-changes.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio-affects-container-width-when-height-changes.html) | Fail | 1 / 2 | CFS | NOT IMPLEMENTED | the image of a `data:` URL is not available synchronously: the layout checked by the script that follows the image has no natural size yet (the browsers decode it before) |
+| [`aspect-ratio-affects-container-width-when-height-changes.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio-affects-container-width-when-height-changes.html) | Pass | 2 / 2 | CFS |  |  |
 | [`aspect-ratio/abspos-aspect-ratio-border.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-aspect-ratio-border.html) | Pass | 6 / 6 | CFS |  |  |
 | [`aspect-ratio/abspos-intrinsic-block-size.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/abspos-intrinsic-block-size.html) | Pass | 32 / 32 | CFS |  |  |
 | [`aspect-ratio/aspect-ratio-automatic-minimum.html`](https://wpt.fyi/results/css/css-sizing/aspect-ratio/aspect-ratio-automatic-minimum.html) | Pass | 2 / 2 | CFS |  |  |

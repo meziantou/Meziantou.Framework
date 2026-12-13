@@ -595,7 +595,10 @@ internal abstract class FormattingContext
         {
             Horizontal = blockIsHorizontal,
             IsInlineAxis = false,
-            PercentageBasis = blockBasis,
+
+            // (the quirk of a percentage height replaces the containing block: the percentages of min-height and max-height resolve
+            // against it too, https://github.com/whatwg/quirks/issues/95)
+            PercentageBasis = preferredBlockBasis,
             PaddingAndBorder = paddingAndBorder.BlockSum(),
             Edges = edges.BlockSum(),
             StretchSize = blockStretchFit,
@@ -635,7 +638,7 @@ internal abstract class FormattingContext
         // contents are laid out); a calc-size() of a replaced element is resolved with its natural block size
         var resolvesPreferredBlockSize = (!preferredBlockSize.IsContentBasedInBlockAxis || box.Kind == ContainerBoxKind.Replaced && preferredBlockSize.Kind == SizeKind.CalcSize)
             && !(space.MeasuresIntrinsicBlockSize && !isOrthogonal);
-        var specifiedBlockSize = fixedBlockSize ?? (resolvesPreferredBlockSize ? (blockSizing with { PercentageBasis = preferredBlockBasis }).Resolve(preferredBlockSize, SizingProperty.Preferred) : null);
+        var specifiedBlockSize = fixedBlockSize ?? (resolvesPreferredBlockSize ? blockSizing.Resolve(preferredBlockSize, SizingProperty.Preferred) : null);
         if (specifiedBlockSize is null && preferredBlockBasis is null && space.ScrollContainerPercentageBlockSizeIsZero && !isOrthogonal && preferredBlockSize is { IsLengthPercentage: true, Value.HasPercentage: true }
             && ScrollContainers.GetUsedOverflow(box) is var (overflowX, overflowY) && (overflowX is OverflowKind.Auto or OverflowKind.Scroll || overflowY is OverflowKind.Auto or OverflowKind.Scroll))
         {

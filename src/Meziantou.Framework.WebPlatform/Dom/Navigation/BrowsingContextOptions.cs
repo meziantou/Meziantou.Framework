@@ -889,6 +889,12 @@ public sealed partial record BrowsingContextOptions
     public ProtocolHandlerOptions? ProtocolHandlers { get; init; }
 
     /// <summary>
+    /// Gets or sets the webdriver-active flag (https://w3c.github.io/webdriver/#dfn-webdriver-active-flag), the value of
+    /// <c>navigator.webdriver</c>: set it to tell the scripts that the pages are controlled by automation. The default is false.
+    /// </summary>
+    public bool IsWebDriverActive { get; init; }
+
+    /// <summary>
     /// Gets or sets the HTTPS upgrades of the top-level navigations (https://github.com/whatwg/fetch/pull/1655): the
     /// <c>http:</c> URL of a navigation is fetched over <c>https:</c> first (and so are the <c>http:</c> URLs of its
     /// redirects), and over <c>http:</c> when the <c>https:</c> request fails or redirects back to the <c>http:</c> URL. The

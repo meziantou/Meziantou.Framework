@@ -471,7 +471,8 @@ operations (see [Paint worklet images](#paint-worklet-images)).
   layer composited with `globalCompositeOperation` (the operators that are not `source-over` composite the whole clip
   region) and filtered by `filter` (the CSS filter functions, and the SVG filter elements of the document of the canvas element
   referenced by `url()`, applied in the coordinates of the bitmap: an `OffscreenCanvas` ignores them; the drawings of a canvas
-  that is not origin-clean are a [tainted](https://drafts.fxtf.org/filter-effects/#tainted-filter-primitives) source graphic),
+  that is not origin-clean are a [tainted](https://drafts.fxtf.org/filter-effects/#tainted-filter-primitives) source graphic, and a filter that uses
+  `currentcolor`, which could reveal a visited link, makes the canvas not origin-clean),
   and the shape itself
   in the coordinates of the current transformation matrix. `globalAlpha` multiplies the alpha of the paint. As in the
   browsers, nothing is drawn with a non-invertible transformation matrix.

@@ -633,6 +633,12 @@ public partial class Element : Node
         if (ElementEventHandlerNames.TryGetValue(type, out var name))
             return name;
 
+        foreach (var fullscreenType in Html.EventHandlerContentAttributes.FullscreenTypes)
+        {
+            if (type.SequenceEqual(fullscreenType))
+                return fullscreenType;
+        }
+
         // https://svgwg.org/specs/animations/#InterfaceSVGAnimationElement
         if (this is SvgAnimationElement)
         {

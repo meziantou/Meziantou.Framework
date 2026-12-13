@@ -15,6 +15,7 @@
 #pragma warning disable WEBPLATEXP0025 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0027 // The conversions use the experimental Web IDL interfaces
 #pragma warning disable WEBPLATEXP0030 // The conversions use the experimental Web IDL interfaces
+#pragma warning disable WEBPLATEXP0035 // The conversions use the experimental Web IDL interfaces
 
 namespace Meziantou.Framework.WebPlatform.Scripting.Generated;
 
@@ -5087,6 +5088,7 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static TValue FromDictionary_Dom_StartViewTransitionOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.StartViewTransitionOptions value)
     {
         var result = r.CreateObject();
+        r.SetMember(result, "shadowRoots", r.FromSequence(value.ShadowRoots, static (r, e) => r.Wrap(e)));
         r.SetMember(result, "types", r.FromSequence(value.Types, static (r, e) => r.FromString(e)));
         r.SetMember(result, "update", r.GetDelegateFunction(value.Update));
         return result;
@@ -16859,14 +16861,17 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static global::Meziantou.Framework.WebPlatform.Dom.StartViewTransitionOptions ToDictionary_Dom_StartViewTransitionOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
         r.CheckDictionary(value, "StartViewTransitionOptions");
-        var m0_value = r.GetDictionaryMember(value, "types");
-        var m0 = r.Adapter.IsUndefined(m0_value) ? (global::System.Collections.Generic.List<string>?)(global::System.Collections.Generic.List<string>?)null : (r.IsNullOrUndefined(m0_value) ? (global::System.Collections.Generic.List<string>?)null : r.ToSequence<string>(m0_value, static (r, e) => r.ToDomString(e)));
-        var m1_value = r.GetDictionaryMember(value, "update");
-        var m1 = r.Adapter.IsUndefined(m1_value) ? (TValue?)(TValue?)null : (r.IsNullOrUndefined(m1_value) ? null : r.ToCallbackFunction(m1_value, "ViewTransitionUpdateCallback", false));
+        var m0_value = r.GetDictionaryMember(value, "shadowRoots");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.ShadowRoot>)new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.ShadowRoot>() : r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.ShadowRoot>(m0_value, static (r, e) => r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.ShadowRoot>(e, "ShadowRoot"));
+        var m1_value = r.GetDictionaryMember(value, "types");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (global::System.Collections.Generic.List<string>?)(global::System.Collections.Generic.List<string>?)null : (r.IsNullOrUndefined(m1_value) ? (global::System.Collections.Generic.List<string>?)null : r.ToSequence<string>(m1_value, static (r, e) => r.ToDomString(e)));
+        var m2_value = r.GetDictionaryMember(value, "update");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (TValue?)(TValue?)null : (r.IsNullOrUndefined(m2_value) ? null : r.ToCallbackFunction(m2_value, "ViewTransitionUpdateCallback", false));
         return new global::Meziantou.Framework.WebPlatform.Dom.StartViewTransitionOptions
         {
-            Types = m0,
-            Update = (m1 is { } m1Function ? WebIdlHelpers<TAdapter, TValue>.ToDelegate_Dom_ViewTransitionUpdateCallback(r, m1Function) : null),
+            ShadowRoots = m0,
+            Types = m1,
+            Update = (m2 is { } m2Function ? WebIdlHelpers<TAdapter, TValue>.ToDelegate_Dom_ViewTransitionUpdateCallback(r, m2Function) : null),
         };
     }
 

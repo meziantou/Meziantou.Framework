@@ -39,6 +39,7 @@ public static partial class CompressionFuzzTargets
         new("xz-roundtrip", XzRoundTripTarget) { Seeds = GetRoundTripSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("lzma-roundtrip", LzmaRoundTripTarget) { Seeds = GetRoundTripSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("lzma-encoder-settings", LzmaEncoderSettingsTarget) { Seeds = GetLzmaEncoderSettingsSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("lzma2-parallel", Lzma2ParallelTarget) { Seeds = GetLzma2ParallelSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("lzip-roundtrip", LZipRoundTripTarget) { Seeds = GetRoundTripSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
@@ -131,6 +132,7 @@ public static partial class CompressionFuzzTargets
             BlockSize = (options >> 2) & 7,
             Extreme = (options & 0x20) != 0,
             DictionarySize = (options & 0x40) != 0 ? 4096 : null,
+            MaxDegreeOfParallelism = (options & 0x80) != 0 ? 4 : 1,
         };
         compressionOptions.BlockSize *= 1000;
         CheckRoundTrip(data.ToArray(), stream => new XzStream(stream, compressionOptions, leaveOpen: true), stream => new XzStream(stream, CompressionMode.Decompress), "XzStream");
@@ -168,20 +170,61 @@ public static partial class CompressionFuzzTargets
             Depth = depth,
         };
 
-        // Each copy differs from the previous one, so that the matches are not all at the same distance
-        var input = new byte[data.Length * repeat];
-        for (var i = 0; i < repeat; i++)
-        {
-            var copy = input.AsSpan(i * data.Length, data.Length);
-            data.CopyTo(copy);
-            if (!copy.IsEmpty)
-            {
-                copy[i * 31 % copy.Length] ^= (byte)i;
-            }
-        }
-
+        var input = Repeat(data, repeat);
         var dictionaryProperty = LzmaConstants.GetLzma2DictionaryProperty((uint)settings.DictionarySize);
         CheckRoundTrip(input, stream => new Lzma2EncoderStream(stream, settings, leaveOpen: true), stream => new Lzma2DecoderStream(stream, dictionaryProperty, leaveOpen: true), "Lzma2EncoderStream");
+    }
+
+    /// <summary>
+    /// <c>options, nice length, depth, block size, repeat, data</c>: LZMA2 compression of blocks on several threads, with the matches of
+    /// the binary tree found on another thread. The output is the one of each block encoded on its own on the calling thread.
+    /// </summary>
+    private static void Lzma2ParallelTarget(ReadOnlySpan<byte> data)
+    {
+        var options = FuzzInput.ReadByte(ref data);
+        var niceLength = FuzzInput.ReadByte(ref data);
+        var depth = FuzzInput.ReadByte(ref data);
+        var blockSize = 64 + (FuzzInput.ReadByte(ref data) * 64);
+        var repeat = 1 + (FuzzInput.ReadByte(ref data) % 16);
+        var settings = new LzmaEncoderSettings
+        {
+            DictionarySize = LzmaConstants.MinDictionarySize << ((options >> 2) & 1),
+            Mode = (options & 1) != 0 ? LzmaEncoderMode.Normal : LzmaEncoderMode.Fast,
+            MatchFinder = (options & 1) != 0 ? LzmaMatchFinderKind.BinaryTree4 : LzmaMatchFinderKind.HashChain5,
+            NiceLength = 5 + niceLength,
+            Depth = depth,
+        };
+        var input = Repeat(data, repeat);
+
+        // At most 32 blocks, to keep each input fast
+        blockSize = Math.Max(blockSize, (input.Length + 31) / 32);
+        using var expected = new MemoryStream();
+        for (var i = 0; i < input.Length; i += blockSize)
+        {
+            using var block = new MemoryStream();
+            using (var encoder = new Lzma2EncoderStream(block, settings, leaveOpen: true))
+            {
+                encoder.Write(input, i, Math.Min(blockSize, input.Length - i));
+            }
+
+            expected.Write(block.GetBuffer(), 0, (int)block.Length - 1);
+        }
+
+        expected.WriteByte(0);
+
+        var threads = (options & 2) != 0 ? 4 : 2;
+        using var output = new MemoryStream();
+        using (var encoder = new Lzma2ParallelEncoderStream(output, settings, blockSize, threads, leaveOpen: true, minMatchFinderThreadLength: 1))
+        {
+            encoder.Write(input);
+        }
+
+        FuzzAssert.True(expected.ToArray().AsSpan().SequenceEqual(output.ToArray()), "Lzma2ParallelEncoderStream does not write the blocks that Lzma2EncoderStream writes");
+        output.Position = 0;
+        using var decoder = new Lzma2DecoderStream(output, LzmaConstants.GetLzma2DictionaryProperty((uint)settings.DictionarySize), leaveOpen: true);
+        using var result = new MemoryStream();
+        decoder.CopyTo(result);
+        FuzzAssert.True(input.AsSpan().SequenceEqual(result.ToArray()), "Lzma2ParallelEncoderStream does not decompress the data it compressed");
     }
 
     /// <summary><c>preset, options, data</c>: lzip compression with a member size from <c>options</c>.</summary>
@@ -196,6 +239,23 @@ public static partial class CompressionFuzzTargets
             DictionarySize = (options & 0x80) != 0 ? 5000 : null,
         };
         CheckRoundTrip(data.ToArray(), stream => new LZipStream(stream, compressionOptions, leaveOpen: true), stream => new LZipStream(stream, CompressionMode.Decompress), "LZipStream");
+    }
+
+    /// <summary>Repeats the data. Each copy differs from the previous one, so that the matches are not all at the same distance.</summary>
+    private static byte[] Repeat(ReadOnlySpan<byte> data, int repeat)
+    {
+        var result = new byte[data.Length * repeat];
+        for (var i = 0; i < repeat; i++)
+        {
+            var copy = result.AsSpan(i * data.Length, data.Length);
+            data.CopyTo(copy);
+            if (!copy.IsEmpty)
+            {
+                copy[i * 31 % copy.Length] ^= (byte)i;
+            }
+        }
+
+        return result;
     }
 
     private static void CheckRoundTrip(byte[] data, Func<Stream, Stream> createEncoder, Func<Stream, Stream> createDecoder, string name)
@@ -332,6 +392,19 @@ public static partial class CompressionFuzzTargets
         }
     }
 
+    private static IEnumerable<FuzzSeed> GetLzma2ParallelSeeds()
+    {
+        var binary = GetLzmaTestFiles().Single(file => file.Name == "filter-input.bin").Data;
+        for (byte options = 0; options < 8; options++)
+        {
+            yield return new FuzzSeed("binary-" + options.ToString(CultureInfo.InvariantCulture), (byte[])[options, 27, 0, 40, 15, .. binary]);
+            yield return new FuzzSeed("text-" + options.ToString(CultureInfo.InvariantCulture), (byte[])[options, 255, 16, 0, 9, .. "LZMA2 splits the data in chunks. "u8]);
+            yield return new FuzzSeed("zeros-" + options.ToString(CultureInfo.InvariantCulture), (byte[])[options, 0, 1, 255, 3, .. new byte[3000]]);
+        }
+
+        yield return new FuzzSeed("empty", (byte[])[1, 27, 0, 0, 0]);
+    }
+
     private static IEnumerable<FuzzSeed> GetRoundTripSeeds()
     {
         // The .txt files are not embedded: the input of the filters is binary data with text at its end
@@ -344,6 +417,7 @@ public static partial class CompressionFuzzTargets
         yield return new FuzzSeed("text-preset-9", (byte[])[9, 0x6E, .. text, .. text]);
         yield return new FuzzSeed("binary-preset-4", (byte[])[4, 0x1F, .. binary]);
         yield return new FuzzSeed("zeros", (byte[])[3, 0x0B, .. new byte[5000]]);
+        yield return new FuzzSeed("parallel", (byte[])[5, 0xC5, .. binary]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetLzmaTestFiles()

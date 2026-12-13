@@ -7,6 +7,8 @@ public sealed class SevenZipCompressionOptions
     private int? _dictionarySize;
     private long _solidBlockSize;
     private int _solidFileCount;
+    private int _maxDegreeOfParallelism = 1;
+    private long? _parallelBlockSize;
 
     /// <summary>Gets or sets the compression method. The default is <see cref="SevenZipCompressionMethod.Lzma2"/>.</summary>
     public SevenZipCompressionMethod Method { get; set; } = SevenZipCompressionMethod.Lzma2;
@@ -91,6 +93,54 @@ public sealed class SevenZipCompressionOptions
 
     /// <summary>Gets or sets a value indicating whether the headers are compressed with LZMA. The default is <see langword="true"/>.</summary>
     public bool CompressHeaders { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the maximum number of threads that compress the data with <see cref="SevenZipCompressionMethod.Lzma2"/>, as the
+    /// <c>-mmt</c> switch of 7-Zip. The default is 1. The other methods use 1 thread.
+    /// </summary>
+    /// <value>1 to compress on the calling thread, a larger value to compress blocks of <see cref="ParallelBlockSize"/> bytes on several threads, or -1 to use <see cref="Environment.ProcessorCount"/>.</value>
+    /// <remarks>
+    /// <para>
+    /// The blocks are compressed independently, so the archive is a bit larger than with 1 thread. The compressed data is the
+    /// same for all the values other than 1, on all the machines. From the level 5, a second thread finds the matches of each
+    /// block, so even data of a single block is compressed faster.
+    /// </para>
+    /// <para>
+    /// The blocks are kept in memory, and each thread has its own dictionary. The number of blocks compressed at the same time
+    /// is limited to use at most about half of the memory available to the process. Use a smaller <see cref="DictionarySize"/>
+    /// or <see cref="ParallelBlockSize"/> to use less memory. The browser and WASI compress the blocks on the calling thread.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is 0 or less than -1.</exception>
+    public int MaxDegreeOfParallelism
+    {
+        get => _maxDegreeOfParallelism;
+        set
+        {
+            if (value is 0 or < -1)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The maximum degree of parallelism must be -1 or a positive number.");
+
+            _maxDegreeOfParallelism = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the number of bytes of data of the LZMA2 blocks that are compressed in parallel, when
+    /// <see cref="MaxDegreeOfParallelism"/> is not 1. The default, <see langword="null"/>, uses the size of 7-Zip: 4 times the
+    /// dictionary size, from 1 MiB to 256 MiB. Smaller blocks use more threads and less memory, but compress less.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 4096.</exception>
+    public long? ParallelBlockSize
+    {
+        get => _parallelBlockSize;
+        set
+        {
+            if (value is < 4096)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The block size must be at least 4096 bytes.");
+
+            _parallelBlockSize = value;
+        }
+    }
 
     internal SevenZipCompressionOptions Clone() => (SevenZipCompressionOptions)MemberwiseClone();
 }

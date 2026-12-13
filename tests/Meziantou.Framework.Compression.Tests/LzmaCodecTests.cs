@@ -374,6 +374,114 @@ public sealed class LzmaCodecTests
         Assert.Equal(data, DecodeLzma2(output.ToArray(), encoder.DictionaryProperty));
     }
 
+    private static byte[] EncodeLzma2Parallel(byte[] data, LzmaEncoderSettings settings, long blockSize, int maxDegreeOfParallelism, int writeSize = int.MaxValue, int minMatchFinderThreadLength = 1)
+    {
+        using var output = new MemoryStream();
+        using (var encoder = new Lzma2ParallelEncoderStream(output, settings, blockSize, maxDegreeOfParallelism, leaveOpen: true, minMatchFinderThreadLength))
+        {
+            for (var i = 0; i < data.Length; i += writeSize)
+            {
+                encoder.Write(data.AsSpan(i, Math.Min(writeSize, data.Length - i)));
+            }
+        }
+
+        return output.ToArray();
+    }
+
+    [Theory]
+    [InlineData(1, 1 << 16, 300_000)]
+    [InlineData(1, 1 << 20, 300_000)]
+    [InlineData(5, 1 << 16, 300_000)]
+    [InlineData(5, 1 << 20, 300_000)]
+    [InlineData(9, 100_000, 300_000)]
+    [InlineData(5, 300_000, 4096)]
+    [InlineData(5, 4096, 1 << 16)]
+    public void Lzma2Parallel_BlocksAreTheSameWhateverTheNumberOfThreads(int level, int blockSize, int dictionarySize)
+    {
+        // Text, incompressible data (uncompressed chunks), and a last block that is not full
+        byte[] data = [.. CreateText(400_000, seed: level), .. CreateRandom(150_000), .. new byte[100_000], .. CreateText(123_456, seed: 3)];
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(level);
+        settings.DictionarySize = dictionarySize;
+
+        // Each block is encoded as by a new encoder, without the end of its stream
+        var expected = new List<byte>();
+        byte property = 0;
+        for (var i = 0; i < data.Length; i += blockSize)
+        {
+            (var block, property) = EncodeLzma2(data.AsSpan(i, Math.Min(blockSize, data.Length - i)).ToArray(), settings);
+            expected.AddRange(block[..^1]);
+        }
+
+        expected.Add(0);
+        foreach (var threads in new[] { 1, 2, 3, 8, -1 })
+        {
+            Assert.Equal(expected.ToArray(), EncodeLzma2Parallel(data, settings, blockSize, threads));
+        }
+
+        Assert.Equal(expected.ToArray(), EncodeLzma2Parallel(data, settings, blockSize, maxDegreeOfParallelism: 4, writeSize: 1013));
+        Assert.Equal(data, DecodeLzma2([.. expected], property));
+    }
+
+    [Theory]
+    [InlineData(5, 1 << 12, 0)]
+    [InlineData(32, 1 << 16, 0)]
+    [InlineData(64, 1 << 25, 0)]
+    [InlineData(273, 1 << 16, 512)]
+    [InlineData(273, 1 << 20, 1)]
+    public void Lzma2Parallel_MatchFinderThreadFindsTheSameMatches(int niceLength, int dictionarySize, int depth)
+    {
+        // Larger than the window of the small dictionaries, so that their data moves in the buffers
+        var settings = new LzmaEncoderSettings { NiceLength = niceLength, DictionarySize = dictionarySize, Depth = depth };
+        byte[] data = [.. CreateText(1_500_000), .. CreateRandom(5000), .. new byte[1_000_000], .. ReadTestData("filter-input.bin")];
+        var (expected, _) = EncodeLzma2(data, settings);
+        Assert.Equal(expected, EncodeLzma2Parallel(data, settings, blockSize: 1 << 28, maxDegreeOfParallelism: 2));
+    }
+
+    [Fact]
+    public void Lzma2Parallel_SmallData()
+    {
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(5);
+        for (var length = 0; length < 20; length++)
+        {
+            var data = CreateText(length);
+            var (expected, _) = EncodeLzma2(data, settings);
+            Assert.Equal(expected, EncodeLzma2Parallel(data, settings, blockSize: 1 << 20, maxDegreeOfParallelism: 4));
+        }
+    }
+
+    [Fact]
+    public void Lzma2Parallel_OutputError()
+    {
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(5);
+        using var output = new MemoryStream(new byte[10], writable: true);
+        var encoder = new Lzma2ParallelEncoderStream(output, settings, blockSize: 4096, maxDegreeOfParallelism: 4, leaveOpen: true, minMatchFinderThreadLength: 1);
+
+        // There are more blocks than the encoder keeps in memory, so the first one is written before the end of the data
+        Assert.Throws<NotSupportedException>(() => encoder.Write(CreateText(500_000)));
+
+        // The output misses blocks: it must not be completed as if it was valid
+        Assert.Throws<NotSupportedException>(() => encoder.Write(new byte[1]));
+        Assert.Throws<NotSupportedException>(() => encoder.Dispose());
+        encoder.Dispose();
+    }
+
+    [Fact]
+    public void Lzma2Parallel_DefaultBlockSizeAndWorkers()
+    {
+        // The blocks of 7-Zip
+        Assert.Equal(1L << 20, Lzma2ParallelEncoderStream.GetDefaultBlockSize(1 << 12));
+        Assert.Equal(1L << 20, Lzma2ParallelEncoderStream.GetDefaultBlockSize(1 << 18));
+        Assert.Equal(128L << 20, Lzma2ParallelEncoderStream.GetDefaultBlockSize(32 << 20));
+        Assert.Equal(256L << 20, Lzma2ParallelEncoderStream.GetDefaultBlockSize(256 << 20));
+        Assert.Equal(1536L << 20, Lzma2ParallelEncoderStream.GetDefaultBlockSize(1536 << 20));
+
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(9);
+        Assert.Equal(1, Lzma2BlockCompressor.GetMaxWorkers(settings, 1 << 28, 8, useMatchFinderThread: true, memoryLimit: 1 << 20));
+        Assert.Equal(2, Lzma2BlockCompressor.GetMaxWorkers(settings, 1 << 28, 8, useMatchFinderThread: true, memoryLimit: 8L << 30));
+        Assert.Equal(8, Lzma2BlockCompressor.GetMaxWorkers(settings, 1 << 28, 8, useMatchFinderThread: true, memoryLimit: 1L << 40));
+        Assert.Equal(8, Lzma2BlockCompressor.GetMaxWorkers(settings, 1 << 20, 8, useMatchFinderThread: true, memoryLimit: 1L << 30));
+    }
+
     [Fact]
     public void Lzma2_LargeDictionaryPropertyOnSmallData()
     {

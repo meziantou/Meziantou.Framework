@@ -16,7 +16,8 @@ namespace Meziantou.Framework.Compression;
 /// </para>
 /// <para>
 /// The compression writes LZMA2 blocks with the presets of xz. <see cref="Flush"/> ends the current LZMA2 chunk, so that
-/// the data written so far can be decompressed.
+/// the data written so far can be decompressed. It ends the current block when
+/// <see cref="XzCompressionOptions.MaxDegreeOfParallelism"/> is not 1.
 /// </para>
 /// </remarks>
 /// <example>
@@ -97,7 +98,7 @@ public sealed class XzStream : Stream
         set => throw new NotSupportedException();
     }
 
-    private static XzWriter CreateWriter(Stream output, XzCompressionOptions options) => new(output, options.CreateSettings(), options.GetCheckType(), options.BlockSize);
+    private static XzWriter CreateWriter(Stream output, XzCompressionOptions options) => new(output, options.CreateSettings(), options.GetCheckType(), options.BlockSize, options.MaxDegreeOfParallelism);
 
     /// <inheritdoc />
     public override int Read(byte[] buffer, int offset, int count)

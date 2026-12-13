@@ -49,7 +49,10 @@ public sealed class XzCompressionOptions
         }
     } = XzCheck.Crc64;
 
-    /// <summary>Gets or sets the number of bytes of uncompressed data of each block, or 0 to write a single block. The default is 0.</summary>
+    /// <summary>
+    /// Gets or sets the number of bytes of uncompressed data of each block. The default, 0, writes a single block or, when
+    /// <see cref="MaxDegreeOfParallelism"/> is not 1, blocks of 3 times the dictionary size (at least 1 MiB), as xz.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
     public long BlockSize
     {
@@ -60,6 +63,33 @@ public sealed class XzCompressionOptions
             field = value;
         }
     }
+
+    /// <summary>Gets or sets the maximum number of threads that compress the data. The default is 1.</summary>
+    /// <value>1 to compress on the calling thread, a larger value to compress blocks of <see cref="BlockSize"/> bytes on several threads, or -1 to use <see cref="Environment.ProcessorCount"/>.</value>
+    /// <remarks>
+    /// <para>
+    /// The blocks are compressed independently, so the output is a bit larger than with 1 thread. It is the same for all the
+    /// values other than 1, on all the machines. From the preset 4, a second thread finds the matches of each block, so even
+    /// data of a single block is compressed faster.
+    /// </para>
+    /// <para>
+    /// The blocks are kept in memory, and each thread has its own dictionary. The number of blocks compressed at the same time
+    /// is limited to use at most about half of the memory available to the process. Use a smaller <see cref="DictionarySize"/>
+    /// or <see cref="BlockSize"/> to use less memory. The browser and WASI compress the blocks on the calling thread.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is 0 or less than -1.</exception>
+    public int MaxDegreeOfParallelism
+    {
+        get;
+        set
+        {
+            if (value is 0 or < -1)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The maximum degree of parallelism must be -1 or a positive number.");
+
+            field = value;
+        }
+    } = 1;
 
     /// <summary>Gets or sets a value indicating whether to use the slower variant of the preset, which may compress better (<c>xz --extreme</c>).</summary>
     public bool Extreme { get; set; }

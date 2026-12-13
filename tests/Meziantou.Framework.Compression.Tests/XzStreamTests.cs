@@ -131,6 +131,52 @@ public sealed class XzStreamTests
         Assert.Equal(data, Decompress(compressed, readSize: 1));
     }
 
+    [Theory]
+    [InlineData(0, XzCheck.None, 0)]
+    [InlineData(1, XzCheck.Crc32, 30_000)]
+    [InlineData(4, XzCheck.Crc64, 30_000)]
+    [InlineData(6, XzCheck.Sha256, 300_000)]
+    public void RoundTrip_Parallel(int preset, XzCheck check, long blockSize)
+    {
+        var data = LzmaCodecTests.CreateText(1_000_000);
+        var options = new XzCompressionOptions { Preset = preset, Check = check, BlockSize = blockSize, MaxDegreeOfParallelism = -1 };
+        var compressed = Compress(data, options, writeSize: 7777);
+        Assert.Equal(data, Decompress(compressed));
+
+        options.MaxDegreeOfParallelism = 2;
+        Assert.Equal(compressed, Compress(data, options));
+    }
+
+    [Fact]
+    public void Parallel_Empty()
+    {
+        Assert.Equal(Compress([], new XzCompressionOptions()), Compress([], new XzCompressionOptions { MaxDegreeOfParallelism = 4 }));
+    }
+
+    [Fact]
+    public async Task Parallel_Flush()
+    {
+        var data = LzmaCodecTests.CreateText(100_000);
+        using var output = new MemoryStream();
+        await using (var stream = new XzStream(output, new XzCompressionOptions { MaxDegreeOfParallelism = 4, BlockSize = 30_000 }, leaveOpen: true))
+        {
+            await stream.FlushAsync();
+            await stream.WriteAsync(data.AsMemory(0, 50_000));
+            await stream.FlushAsync();
+
+            await using (var partial = new XzStream(new MemoryStream(output.ToArray()), CompressionMode.Decompress))
+            {
+                var buffer = new byte[50_000];
+                await partial.ReadExactlyAsync(buffer);
+                Assert.Equal(data.AsSpan(0, 50_000).ToArray(), buffer);
+            }
+
+            await stream.WriteAsync(data.AsMemory(50_000));
+        }
+
+        Assert.Equal(data, Decompress(output.ToArray()));
+    }
+
     [Fact]
     public void RoundTrip_ExtremeAndDictionarySize()
     {
@@ -236,10 +282,35 @@ public sealed class XzStreamTests
         Assert.Throws<ArgumentOutOfRangeException>(() => options.DictionarySize = 4095);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.BlockSize = -1);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.Check = (XzCheck)42);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDegreeOfParallelism = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDegreeOfParallelism = -2);
+        Assert.Equal(1, options.MaxDegreeOfParallelism);
         Assert.Equal(6, options.Preset);
         Assert.Equal(XzCheck.Crc64, options.Check);
         Assert.Throws<ArgumentNullException>(() => new XzStream(new MemoryStream(), (XzCompressionOptions)null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => new XzStream(new MemoryStream(), (CompressionMode)42));
+    }
+
+    [Fact]
+    public void Compress_ParallelExample()
+    {
+        var data = LzmaCodecTests.CreateText(300_000);
+
+        #region XzStream_Parallel
+        var options = new XzCompressionOptions
+        {
+            MaxDegreeOfParallelism = -1, // One thread per processor
+            BlockSize = 1024 * 1024, // Each block of 1 MiB can be compressed on its own thread
+        };
+
+        using var compressed = new MemoryStream();
+        using (var xz = new XzStream(compressed, options, leaveOpen: true))
+        {
+            xz.Write(data);
+        }
+        #endregion
+
+        Assert.Equal(data, Decompress(compressed.ToArray()));
     }
 
     [Fact]

@@ -72,6 +72,7 @@ internal sealed class LzmaEncoder : IDisposable
     private readonly uint[] _savedReps = new uint[LzmaConstants.NumReps];
 
     private LzmaMatchFinder? _matchFinder;
+    private LzmaMatchFinderThread? _matchFinderThread;
     private byte[]? _pendingInput;
     private int _pendingLength;
 
@@ -114,11 +115,7 @@ internal sealed class LzmaEncoder : IDisposable
         _fastMode = settings.Mode is LzmaEncoderMode.Fast;
         _keepBefore = keepBefore;
         _probs = new ushort[Literal + (0x300 << (settings.LiteralContextBits + settings.LiteralPositionBits))];
-        foreach (ref var item in _opt.AsSpan())
-        {
-            item.Price = InfinityPrice;
-        }
-
+        ResetOptimals();
         ResetState();
     }
 
@@ -147,6 +144,48 @@ internal sealed class LzmaEncoder : IDisposable
         _optimumCurrentIndex = 0;
         _additionalOffset = 0;
     }
+
+    private void ResetOptimals()
+    {
+        foreach (ref var item in _opt.AsSpan())
+        {
+            item.Price = InfinityPrice;
+        }
+    }
+
+    /// <summary>
+    /// Starts a new input whose data is known, which the caller still appends with <see cref="Append"/>. It is encoded as by a new
+    /// encoder, but the tables of the previous input are reused when they have the same size.
+    /// </summary>
+    /// <param name="input">The whole input.</param>
+    /// <param name="useMatchFinderThread">Whether to find the matches on another thread, until <see cref="EndMatchFinderThread"/>.</param>
+    public void BeginInput(SegmentedBuffer input, bool useMatchFinderThread)
+    {
+        ResetState();
+        ResetOptimals();
+        _nowPos64 = 0;
+        _blockStart = 0;
+        _pendingInput = null;
+        _pendingLength = 0;
+
+        // The dictionary size of EndInput, or of Append when the dictionary is full
+        var dictionarySize = (int)Math.Clamp(input.Length, LzmaConstants.MinDictionarySize, _settings.DictionarySize);
+        if (useMatchFinderThread)
+        {
+            _matchFinderThread ??= new LzmaMatchFinderThread(_settings.Clone());
+            _matchFinderThread.Start(input, dictionarySize);
+        }
+
+        if (_matchFinder?.TryReset(dictionarySize, _matchFinderThread is { IsRunning: true } ? _matchFinderThread : null) is not true)
+        {
+            _matchFinder?.Dispose();
+            _matchFinder = null;
+            CreateMatchFinder(dictionarySize);
+        }
+    }
+
+    /// <summary>Stops the thread of the match finder, when it is used.</summary>
+    public void EndMatchFinderThread() => _matchFinderThread?.Stop();
 
     /// <summary>Saves the probabilities and the state, before an LZMA2 chunk that may be stored uncompressed.</summary>
     public void SaveState()
@@ -210,14 +249,8 @@ internal sealed class LzmaEncoder : IDisposable
 
     private void CreateMatchFinder(int dictionarySize)
     {
-        var depth = _settings.Depth;
-        var binaryTree = _settings.MatchFinder is LzmaMatchFinderKind.BinaryTree4;
-        if (depth == 0)
-        {
-            depth = binaryTree ? 16 + (_numFastBytes / 2) : 4 + (_numFastBytes / 4);
-        }
-
-        _matchFinder = new LzmaMatchFinder(dictionarySize, _keepBefore + NumOpts + 16, _numFastBytes, depth, _settings.MatchFinder);
+        var producer = _matchFinderThread is { IsRunning: true } ? _matchFinderThread : null;
+        _matchFinder = LzmaMatchFinder.Create(_settings, dictionarySize, _keepBefore + NumOpts + 16, producer);
         uint i;
         for (i = 0; i < 31; i++)
         {
@@ -1369,6 +1402,8 @@ internal sealed class LzmaEncoder : IDisposable
 
     public void Dispose()
     {
+        _matchFinderThread?.Dispose();
+        _matchFinderThread = null;
         _matchFinder?.Dispose();
         _matchFinder = null;
     }

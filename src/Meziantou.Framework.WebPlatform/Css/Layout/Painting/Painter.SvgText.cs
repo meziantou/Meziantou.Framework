@@ -118,9 +118,19 @@ internal sealed partial class Painter
         SvgStrokeStyle GetRunStrokeStyle(SvgGlyphRun run)
         {
             var strokeStyle = SvgStrokeStyle.FromElement(run.Element, context.Viewport, run.Style);
-            return run.Highlight >= 0 && highlights!.States[run.Highlight].StrokeWidthStyle is { } widthStyle
-                ? strokeStyle with { Width = SvgStrokeStyle.FromElement(run.Element, context.Viewport, widthStyle).Width }
-                : strokeStyle;
+            if (run.Highlight >= 0 && highlights!.States[run.Highlight].StrokeWidthStyle is { } widthStyle)
+            {
+                strokeStyle = strokeStyle with { Width = SvgStrokeStyle.FromElement(run.Element, context.Viewport, widthStyle).Width };
+            }
+
+            if (!strokeStyle.NonScaling)
+                return strokeStyle;
+
+            // https://svgwg.org/svg2-draft/coords.html#VectorEffects: the width and the dashes are lengths of the host
+            // coordinate space. The glyphs and their shadows are stroked in the user space of the text, where these lengths are
+            // divided by the scale (as in the browsers, also when the scale is not uniform)
+            var scale = GetMarkerStrokeWidth(strokeStyle with { Width = 1 }, run.Style, toRoot);
+            return strokeStyle with { Width = strokeStyle.Width * scale, DashArray = strokeStyle.DashArray?.Select(dash => dash * scale).ToArray(), DashOffset = strokeStyle.DashOffset * scale };
         }
 
         // https://drafts.csswg.org/css-pseudo-4/#highlight-painting: the backgrounds of the highlights are under the text and its
@@ -211,15 +221,6 @@ internal sealed partial class Painter
                 {
                     SaveSvgTextGroup(groupOpacity, run.Element);
                     _builder.Transform(DisplayMatrix.FromSvg(run.Frame));
-                    if (strokeStyle.NonScaling)
-                    {
-                        // https://svgwg.org/svg2-draft/coords.html#VectorEffects: the width and the dashes are lengths of the host
-                        // coordinate space. The glyphs are stroked in the user space of the text, where these lengths are divided by the scale
-                        // (as in the browsers, also when the scale is not uniform)
-                        var scale = GetMarkerStrokeWidth(strokeStyle with { Width = 1 }, run.Style, toRoot);
-                        strokeStyle = strokeStyle with { Width = strokeStyle.Width * scale, DashArray = strokeStyle.DashArray?.Select(dash => dash * scale).ToArray(), DashOffset = strokeStyle.DashOffset * scale };
-                    }
-
                     AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), TransformSvgPaint(stroke, inverseFrame) with { Style = PaintStyle.Stroke, Stroke = ToStrokeStyle(strokeStyle) }, colorize: false, source);
                     _builder.Restore();
                 }

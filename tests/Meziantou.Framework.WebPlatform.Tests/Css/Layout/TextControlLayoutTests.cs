@@ -261,6 +261,12 @@ public sealed class TextControlLayoutTests : IDisposable
         Assert.Equal(0, input.ScrollLeft);
         input.SetSelectionRange(0, 100);
         Assert.Equal(70, input.ScrollLeft);
+
+        // The start is clamped to the end: the selection is collapsed at the start of the text
+        input.SetSelectionRange(10, 0, "backward");
+        Assert.Equal(0, input.ScrollLeft);
+        input.SetSelectionRange(10, 10);
+        Assert.Equal(70, input.ScrollLeft);
         input.Blur();
         Assert.Equal(0, input.ScrollLeft);
 
@@ -275,6 +281,10 @@ public sealed class TextControlLayoutTests : IDisposable
         // A textarea keeps its scroll position
         var textArea = (HtmlTextAreaElement)document.GetElementById("t")!;
         textArea.Focus();
+        textArea.SetSelectionRange(7, 7);
+        Assert.Equal(20, textArea.ScrollTop);
+        textArea.SetSelectionRange(7, 0, "backward");
+        Assert.Equal(0, textArea.ScrollTop);
         textArea.SetSelectionRange(7, 7);
         Assert.Equal(20, textArea.ScrollTop);
         textArea.Blur();

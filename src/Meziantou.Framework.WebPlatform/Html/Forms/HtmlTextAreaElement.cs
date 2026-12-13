@@ -272,7 +272,7 @@ public partial class HtmlTextAreaElement : IEditableTextControl
     public void SetSelectionRange(uint start, uint end, string? direction = null)
     {
         TextControlSelection.SetSelectionRange(Selection, start, end, direction);
-        Css.Layout.TextControlLayout.RevealFocusedCaret(this, direction == "backward" ? start : end);
+        Css.Layout.TextControlLayout.RevealFocusedCaret(this, direction == "backward" ? Math.Min(start, end) : end);
     }
 
     private readonly struct TextSelection(HtmlTextAreaElement textArea) : ITextControl

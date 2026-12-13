@@ -25,8 +25,9 @@ public sealed class ServiceWorkerTests : IDisposable
         TestScriptEngines.Dispose(_engine);
     }
 
-    private BrowsingContext CreateContext(ServiceWorkerBackend? backend = null) => _contexts.Create(new BrowsingContextOptions
+    private BrowsingContext CreateContext(ServiceWorkerBackend? backend = null, WebAssembly.WebAssemblyRuntime? webAssembly = null) => _contexts.Create(new BrowsingContextOptions
     {
+        WebAssemblyRuntime = webAssembly,
         ScriptEngine = _engine,
         DocumentLoader = _loader,
         ServiceWorkers = backend,
@@ -103,6 +104,30 @@ public sealed class ServiceWorkerTests : IDisposable
         var title = await WaitForTitleAsync(document);
         Assert.Equal("""{"states":["installing","installed","activating","activated"],"scope":"https://example.com/dir/","scriptURL":"https://example.com/dir/sw.js","active":true,"updateViaCache":"imports"}""", title);
         Assert.Empty(_errors);
+    }
+
+    // https://html.spec.whatwg.org/multipage/webappapis.html#obtain-a-service-worker-agent: the [[CanBlock]] of the agent is false
+    // (without cross-origin isolation, the shared memory is the one of WebAssembly)
+    [Fact]
+    public async Task AtomicsWait_CannotBlockAServiceWorker()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('message', e => {
+              const { buffer } = new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true });
+              let result;
+              try { result = Atomics.wait(new Int32Array(buffer), 0, 1); } catch (error) { result = error.name; }
+              e.source.postMessage(result);
+            });
+            """);
+        var document = Load(CreateContext(webAssembly: new Wasm.WasmWebAssemblyRuntime()), """
+            <script>
+              navigator.serviceWorker.onmessage = e => document.title = e.data;
+              navigator.serviceWorker.register('sw.js');
+              navigator.serviceWorker.ready.then(registration => registration.active.postMessage(''));
+            </script>
+            """);
+
+        Assert.Equal("TypeError", await WaitForTitleAsync(document));
     }
 
     [Fact]

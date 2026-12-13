@@ -395,27 +395,23 @@ public sealed class VorbisCommentTests
     }
 
     [Theory]
-    [InlineData(1, "==")]
-    [InlineData(2, "=")]
-    public void TryParse_PictureWithNonZeroUnusedBits_IsReadWhenConvertAcceptsIt(int length, string padding)
+    [InlineData(1, 'B', "==")]
+    [InlineData(1, 'P', "==")]
+    [InlineData(1, 'P', " =\r\n= ")]
+    [InlineData(2, 'B', "=")]
+    [InlineData(2, 'D', "=")]
+    [InlineData(2, 'D', "\t=\n")]
+    public void TryParse_PictureWithNonZeroUnusedBits_IsRead(int length, char lastCharacter, string padding)
     {
-        // The last character before the padding has unused bits. Convert ignores them on .NET 10, and rejects the value
-        // when they are not zero on .NET 11. Base64.DecodeFromUtf8 rejects it on both.
+        // The last character before the padding has 4 unused bits with two padding characters, and 2 with one
         var data = new byte[length];
-        var base64 = Convert.ToBase64String(BuildPicture(data));
-        Assert.EndsWith("A" + padding, base64, StringComparison.Ordinal);
-        base64 = base64[..^(padding.Length + 1)] + "B" + padding;
+        var base64 = Convert.ToBase64String(BuildPicture(data)).TrimEnd('=');
+        Assert.EndsWith("A", base64, StringComparison.Ordinal);
+        base64 = base64[..^1] + lastCharacter + padding;
 
         var tags = ReadComments(BuildVorbisComment("Vendor", ["METADATA_BLOCK_PICTURE=" + base64, "TITLE=Title"]));
         Assert.Equal("Title", tags.Title);
-        if (Environment.Version.Major >= 11)
-        {
-            Assert.Empty(tags.Pictures);
-        }
-        else
-        {
-            Assert.Equal(data, Assert.Single(tags.Pictures).Data);
-        }
+        Assert.Equal(data, Assert.Single(tags.Pictures).Data);
     }
 
     [Fact]

@@ -274,10 +274,9 @@ internal static class VorbisCommentReader
             chars = ArrayPool<char>.Shared.Rent(base64Value.Length);
             data = ArrayPool<byte>.Shared.Rent(base64Value.Length);
 
-            // Base64.DecodeFromUtf8 would not need the characters, but unlike Convert, it rejects on .NET 10 a last
-            // character whose unused bits are not zero.
-            var charCount = Encoding.UTF8.GetChars(base64Value, chars);
-            if (Convert.TryFromBase64Chars(chars.AsSpan(0, charCount), data, out var dataLength))
+            var base64 = chars.AsSpan(0, Encoding.UTF8.GetChars(base64Value, chars));
+            ClearUnusedBits(base64);
+            if (Convert.TryFromBase64Chars(base64, data, out var dataLength))
             {
                 Flac.FlacPictureBlock.TryParse(data.AsSpan(0, dataLength), tags);
             }
@@ -293,6 +292,38 @@ internal static class VorbisCommentReader
             {
                 ArrayPool<byte>.Shared.Return(data);
             }
+        }
+    }
+
+    /// <summary>Clears the bits of the last character before the padding that are not part of the data.</summary>
+    /// <remarks>
+    /// An encoder should write them as zero, but the data does not depend on them. <see cref="Convert"/> ignores them on .NET 10,
+    /// and rejects the value when they are not zero on .NET 11.
+    /// </remarks>
+    private static void ClearUnusedBits(Span<char> base64)
+    {
+        const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+        var paddingLength = 0;
+        for (var i = base64.Length - 1; i >= 0; i--)
+        {
+            // The white spaces that Convert ignores
+            if (base64[i] is ' ' or '\t' or '\r' or '\n')
+                continue;
+
+            if (base64[i] is '=')
+            {
+                paddingLength++;
+                continue;
+            }
+
+            var value = Alphabet.IndexOf(base64[i], StringComparison.Ordinal);
+            if (value >= 0 && (paddingLength is 1 or 2))
+            {
+                base64[i] = Alphabet[value & (paddingLength is 1 ? 0b111100 : 0b110000)];
+            }
+
+            return;
         }
     }
 }

@@ -394,6 +394,30 @@ public sealed class VorbisCommentTests
         Assert.Empty(tags.CustomFields);
     }
 
+    [Theory]
+    [InlineData(1, "==")]
+    [InlineData(2, "=")]
+    public void TryParse_PictureWithNonZeroUnusedBits_IsReadWhenConvertAcceptsIt(int length, string padding)
+    {
+        // The last character before the padding has unused bits. Convert ignores them on .NET 10, and rejects the value
+        // when they are not zero on .NET 11. Base64.DecodeFromUtf8 rejects it on both.
+        var data = new byte[length];
+        var base64 = Convert.ToBase64String(BuildPicture(data));
+        Assert.EndsWith("A" + padding, base64, StringComparison.Ordinal);
+        base64 = base64[..^(padding.Length + 1)] + "B" + padding;
+
+        var tags = ReadComments(BuildVorbisComment("Vendor", ["METADATA_BLOCK_PICTURE=" + base64, "TITLE=Title"]));
+        Assert.Equal("Title", tags.Title);
+        if (Environment.Version.Major >= 11)
+        {
+            Assert.Empty(tags.Pictures);
+        }
+        else
+        {
+            Assert.Equal(data, Assert.Single(tags.Pictures).Data);
+        }
+    }
+
     [Fact]
     public void TryParse_PictureWithInvalidUtf8_IsIgnored()
     {

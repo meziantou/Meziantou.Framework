@@ -88,8 +88,8 @@ compressed:
   32 MiB at level 5, 128 MiB at level 7 and 256 MiB at levels 8 and 9. Compressing uses about 10 times the size of the
   dictionary from level 5, or of the data when it is smaller, so lower the level or the dictionary size when the memory
   is limited. PPMd also uses the parameters of 7-Zip. BZip2 makes 2 passes from level 7 and 7 passes at level 9, which
-  compresses a bit better but takes much longer. Deflate uses `DeflateStream`, which is faster than 7-Zip and compresses less
-  from level 5. [DictionarySize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DictionarySize)
+  compresses a bit better but takes much longer. Deflate has only two settings: use a level from 1 to 4 for speed, or from
+  5 to 9 for smaller archives. [DictionarySize](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.DictionarySize)
   replaces the size the level chooses.
 - [Solid](cref:Meziantou.Framework.Compression.SevenZipCompressionOptions.Solid): compress the files together, which
   compresses better but makes reading one file slower.

@@ -187,14 +187,14 @@ internal sealed unsafe partial class Machine
             case Op.RefTestNull:
             {
                 ref var slot = ref stack[sp - 1];
-                slot.A = RuntimeTypes.Matches(slot.R, (WasmHeapKind)ins.I0, (DefinedType?)ins.O, ins.I1 != 0) ? 1 : 0;
+                slot.A = RuntimeTypes.Matches(slot.R, (WasmHeapKind)ins.I0, instance.GetHeapType(ins.I1), ins.Flags != 0) ? 1 : 0;
                 slot.R = null;
                 break;
             }
 
             case Op.RefCast:
             case Op.RefCastNull:
-                if (!RuntimeTypes.Matches(stack[sp - 1].R, (WasmHeapKind)ins.I0, (DefinedType?)ins.O, ins.I1 != 0))
+                if (!RuntimeTypes.Matches(stack[sp - 1].R, (WasmHeapKind)ins.I0, instance.GetHeapType(ins.I1), ins.Flags != 0))
                     throw Traps.CastFailure();
 
                 break;

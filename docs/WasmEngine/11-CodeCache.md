@@ -42,8 +42,8 @@ using (var runtime = new WasmRuntime())
 - The cache only holds the code of the functions: [Compile](cref:Meziantou.Framework.WasmEngine.WasmRuntime.Compile)
   still needs the binary, and decodes its other sections (the types, the imports, the exports, the data...).
 - A cache that does not match is ignored, and the module is compiled from its binary: a cache of another binary, of
-  another build of the engine, of a platform of another kind (with or without dynamic code), or a truncated or
-  corrupted cache. [IsLoadedFromCodeCache](cref:Meziantou.Framework.WasmEngine.WasmModule.IsLoadedFromCodeCache) tells
+  another build of the engine, or a truncated or corrupted cache.
+  [IsLoadedFromCodeCache](cref:Meziantou.Framework.WasmEngine.WasmModule.IsLoadedFromCodeCache) tells
   whether the cache was used: when it is false, create the cache again and replace the saved one, for instance after
   an update of the package.
 - The module behaves the same: the functions are interpreted, then compiled to .NET code when they run often (see

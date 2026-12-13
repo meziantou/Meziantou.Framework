@@ -9,20 +9,20 @@ internal sealed partial class FunctionCompiler
         {
             case 0: // struct.new
             {
-                var type = ReadStructType(ref reader);
+                var type = ReadStructType(ref reader, out var typeIndex);
                 for (var i = type.Fields.Length - 1; i >= 0; i--)
                 {
                     Pop(type.Fields[i].Type.Unpacked);
                 }
 
                 Push(new ValType(nullable: false, type));
-                Emit(Op.StructNew, o: type);
+                Emit(Op.StructNew, i1: typeIndex);
                 break;
             }
 
             case 1: // struct.new_default
             {
-                var type = ReadStructType(ref reader);
+                var type = ReadStructType(ref reader, out var typeIndex);
                 foreach (var field in type.Fields)
                 {
                     if (!field.Type.IsDefaultable)
@@ -30,13 +30,13 @@ internal sealed partial class FunctionCompiler
                 }
 
                 Push(new ValType(nullable: false, type));
-                Emit(Op.StructNewDefault, o: type);
+                Emit(Op.StructNewDefault, i1: typeIndex);
                 break;
             }
 
             case 2 or 3 or 4: // struct.get, struct.get_s, struct.get_u
             {
-                var type = ReadStructType(ref reader);
+                var type = ReadStructType(ref reader, out var typeIndex);
                 var fieldIndex = ReadIndex(ref reader);
                 if ((uint)fieldIndex >= (uint)type.Fields.Length)
                     throw Error("unknown field " + fieldIndex);
@@ -47,13 +47,13 @@ internal sealed partial class FunctionCompiler
 
                 Pop(new ValType(nullable: true, type));
                 Push(field.Type.Unpacked);
-                Emit((ushort)(Op.GcPrefix + opcode), i0: fieldIndex, o: type);
+                Emit((ushort)(Op.GcPrefix + opcode), i0: fieldIndex, i1: typeIndex);
                 break;
             }
 
             case 5: // struct.set
             {
-                var type = ReadStructType(ref reader);
+                var type = ReadStructType(ref reader, out var typeIndex);
                 var fieldIndex = ReadIndex(ref reader);
                 if ((uint)fieldIndex >= (uint)type.Fields.Length)
                     throw Error("unknown field " + fieldIndex);
@@ -64,35 +64,35 @@ internal sealed partial class FunctionCompiler
 
                 Pop(field.Type.Unpacked);
                 Pop(new ValType(nullable: true, type));
-                Emit(Op.StructSet, i0: fieldIndex, o: type);
+                Emit(Op.StructSet, i0: fieldIndex, i1: typeIndex);
                 break;
             }
 
             case 6: // array.new
             {
-                var type = ReadArrayType(ref reader);
+                var type = ReadArrayType(ref reader, out var typeIndex);
                 Pop(ValType.I32);
                 Pop(type.Element.Type.Unpacked);
                 Push(new ValType(nullable: false, type));
-                Emit(Op.ArrayNew, o: type);
+                Emit(Op.ArrayNew, i1: typeIndex);
                 break;
             }
 
             case 7: // array.new_default
             {
-                var type = ReadArrayType(ref reader);
+                var type = ReadArrayType(ref reader, out var typeIndex);
                 if (!type.Element.Type.IsDefaultable)
                     throw Error("type mismatch: array.new_default requires a defaultable element type");
 
                 Pop(ValType.I32);
                 Push(new ValType(nullable: false, type));
-                Emit(Op.ArrayNewDefault, o: type);
+                Emit(Op.ArrayNewDefault, i1: typeIndex);
                 break;
             }
 
             case 8: // array.new_fixed
             {
-                var type = ReadArrayType(ref reader);
+                var type = ReadArrayType(ref reader, out var typeIndex);
                 var count = reader.ReadU32();
                 if (count > 10000)
                     throw Error("array.new_fixed has too many operands");
@@ -103,13 +103,13 @@ internal sealed partial class FunctionCompiler
                 }
 
                 Push(new ValType(nullable: false, type));
-                Emit(Op.ArrayNewFixed, i0: (int)count, o: type);
+                Emit(Op.ArrayNewFixed, i0: (int)count, i1: typeIndex);
                 break;
             }
 
             case 9: // array.new_data
             {
-                var type = ReadArrayType(ref reader);
+                var type = ReadArrayType(ref reader, out var typeIndex);
                 var dataIndex = ReadIndex(ref reader);
                 if (type.Element.Type.IsRef)
                     throw Error("type mismatch: array.new_data requires a numeric or vector element type");
@@ -118,13 +118,13 @@ internal sealed partial class FunctionCompiler
                 Pop(ValType.I32);
                 Pop(ValType.I32);
                 Push(new ValType(nullable: false, type));
-                Emit(Op.ArrayNewData, i0: dataIndex, o: type);
+                Emit(Op.ArrayNewData, i0: dataIndex, i1: typeIndex);
                 break;
             }
 
             case 10: // array.new_elem
             {
-                var type = ReadArrayType(ref reader);
+                var type = ReadArrayType(ref reader, out var typeIndex);
                 var elementIndex = ReadIndex(ref reader);
                 var segment = GetElement(elementIndex);
                 if (!TypeRelations.IsSubtype(segment.Type, type.Element.Type))
@@ -133,13 +133,13 @@ internal sealed partial class FunctionCompiler
                 Pop(ValType.I32);
                 Pop(ValType.I32);
                 Push(new ValType(nullable: false, type));
-                Emit(Op.ArrayNewElem, i0: elementIndex, o: type);
+                Emit(Op.ArrayNewElem, i0: elementIndex, i1: typeIndex);
                 break;
             }
 
             case 11 or 12 or 13: // array.get, array.get_s, array.get_u
             {
-                var type = ReadArrayType(ref reader);
+                var type = ReadArrayType(ref reader, out var typeIndex);
                 var element = type.Element;
                 if (element.Type.IsPacked != (opcode != 11))
                     throw Error("type mismatch: " + (opcode == 11 ? "array.get requires an unpacked element" : "array.get_s and array.get_u require a packed element"));
@@ -147,20 +147,20 @@ internal sealed partial class FunctionCompiler
                 Pop(ValType.I32);
                 Pop(new ValType(nullable: true, type));
                 Push(element.Type.Unpacked);
-                Emit((ushort)(Op.GcPrefix + opcode), o: type);
+                Emit((ushort)(Op.GcPrefix + opcode), i1: typeIndex);
                 break;
             }
 
             case 14: // array.set
             {
-                var type = ReadArrayType(ref reader);
+                var type = ReadArrayType(ref reader, out var typeIndex);
                 if (!type.Element.Mutable)
                     throw Error("array is immutable");
 
                 Pop(type.Element.Type.Unpacked);
                 Pop(ValType.I32);
                 Pop(new ValType(nullable: true, type));
-                Emit(Op.ArraySet, o: type);
+                Emit(Op.ArraySet, i1: typeIndex);
                 break;
             }
 
@@ -172,7 +172,7 @@ internal sealed partial class FunctionCompiler
 
             case 16: // array.fill
             {
-                var type = ReadArrayType(ref reader);
+                var type = ReadArrayType(ref reader, out var typeIndex);
                 if (!type.Element.Mutable)
                     throw Error("array is immutable");
 
@@ -180,14 +180,14 @@ internal sealed partial class FunctionCompiler
                 Pop(type.Element.Type.Unpacked);
                 Pop(ValType.I32);
                 Pop(new ValType(nullable: true, type));
-                Emit(Op.ArrayFill, o: type);
+                Emit(Op.ArrayFill, i1: typeIndex);
                 break;
             }
 
             case 17: // array.copy
             {
-                var destination = ReadArrayType(ref reader);
-                var source = ReadArrayType(ref reader);
+                var destination = ReadArrayType(ref reader, out var typeIndex);
+                var source = ReadArrayType(ref reader, out _);
                 if (!destination.Element.Mutable)
                     throw Error("array is immutable");
 
@@ -202,13 +202,13 @@ internal sealed partial class FunctionCompiler
                 Pop(new ValType(nullable: true, source));
                 Pop(ValType.I32);
                 Pop(new ValType(nullable: true, destination));
-                Emit(Op.ArrayCopy, o: destination);
+                Emit(Op.ArrayCopy, i1: typeIndex);
                 break;
             }
 
             case 18: // array.init_data
             {
-                var type = ReadArrayType(ref reader);
+                var type = ReadArrayType(ref reader, out var typeIndex);
                 var dataIndex = ReadIndex(ref reader);
                 if (!type.Element.Mutable)
                     throw Error("array is immutable");
@@ -221,13 +221,13 @@ internal sealed partial class FunctionCompiler
                 Pop(ValType.I32);
                 Pop(ValType.I32);
                 Pop(new ValType(nullable: true, type));
-                Emit(Op.ArrayInitData, i0: dataIndex, o: type);
+                Emit(Op.ArrayInitData, i0: dataIndex, i1: typeIndex);
                 break;
             }
 
             case 19: // array.init_elem
             {
-                var type = ReadArrayType(ref reader);
+                var type = ReadArrayType(ref reader, out var typeIndex);
                 var elementIndex = ReadIndex(ref reader);
                 if (!type.Element.Mutable)
                     throw Error("array is immutable");
@@ -240,19 +240,19 @@ internal sealed partial class FunctionCompiler
                 Pop(ValType.I32);
                 Pop(ValType.I32);
                 Pop(new ValType(nullable: true, type));
-                Emit(Op.ArrayInitElem, i0: elementIndex, o: type);
+                Emit(Op.ArrayInitElem, i0: elementIndex, i1: typeIndex);
                 break;
             }
 
             case 20 or 21 or 22 or 23: // ref.test, ref.test null, ref.cast, ref.cast null
             {
                 var nullable = opcode is 21 or 23;
-                var (heap, defined) = ReadHeapType(ref reader);
+                var (heap, defined, typeIndex) = ReadHeapType(ref reader);
                 var target = MakeRef(nullable, heap, defined);
                 var operand = PopRef();
                 CheckSameHierarchy(operand, target);
                 Push(opcode <= 21 ? ValType.I32 : target);
-                Emit((ushort)(Op.GcPrefix + opcode), i0: (int)target.Heap, i1: nullable ? 1 : 0, o: defined);
+                Emit((ushort)(Op.GcPrefix + opcode), i0: (int)target.Heap, i1: typeIndex, flags: nullable ? 1 : 0);
                 break;
             }
 
@@ -263,8 +263,8 @@ internal sealed partial class FunctionCompiler
                     throw Error("malformed br_on_cast flags");
 
                 var label = GetLabel(reader.ReadU32());
-                var (heap1, defined1) = ReadHeapType(ref reader);
-                var (heap2, defined2) = ReadHeapType(ref reader);
+                var (heap1, defined1, _) = ReadHeapType(ref reader);
+                var (heap2, defined2, typeIndex) = ReadHeapType(ref reader);
                 var source = MakeRef((flags & 1) != 0, heap1, defined1);
                 var target = MakeRef((flags & 2) != 0, heap2, defined2);
                 if (!TypeRelations.IsSubtype(target, source))
@@ -288,7 +288,11 @@ internal sealed partial class FunctionCompiler
                 Push(prefix);
                 Push(fallthroughType);
                 var needsCopy = heightBefore - types.Length != label.Height;
-                var instruction = Emit((ushort)(Op.GcPrefix + opcode), i1: types.Length, i2: label.Height, l0: needsCopy ? 1 : 0, l1: ((long)target.Heap << 1) | (target.Nullable ? 1L : 0L), o: defined2);
+                var castFlags = (needsCopy ? CastFlags.NeedsCopy : 0) | (target.Nullable ? CastFlags.Nullable : 0) | ((int)target.Heap << CastFlags.HeapShift);
+
+                // The instruction has its target, like the other branches: the entry of the table has the values it keeps only
+                _branchTables.Add(new BranchTarget { Arity = types.Length, Height = label.Height });
+                var instruction = Emit((ushort)(Op.GcPrefix + opcode), i1: _branchTables.Count - 1, i2: typeIndex, flags: castFlags);
                 SetBranchTarget(instruction, label);
                 break;
             }

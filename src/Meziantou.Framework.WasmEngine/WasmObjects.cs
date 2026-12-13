@@ -38,7 +38,7 @@ public abstract class WasmModule
     /// Creates the code cache of the module: the validated and compiled code of its functions. Pass it to
     /// <see cref="WasmRuntime.Compile(byte[], ReadOnlySpan{byte})"/> with the same binary, for instance in a later run of
     /// the application, to skip the validation and the compilation of the code. The cache is only valid for the build
-    /// of the engine that created it, and only for the platforms of the same kind (with or without dynamic code).
+    /// of the engine that created it.
     /// </summary>
     /// <returns>The bytes of the cache.</returns>
     /// <example>
@@ -192,8 +192,8 @@ public abstract class WasmFunction : WasmExtern
 }
 
 /// <summary>
-/// A memory (a memory address). The bytes of a memory that is not shared are a .NET array (<see cref="Data"/>), replaced
-/// when the memory grows. The bytes of a shared memory are a <see cref="WasmSharedMemoryBlock"/>, which never moves: a
+/// A memory (a memory address). The bytes of a memory that is not shared are given to the host as a .NET array
+/// (<see cref="Data"/>), replaced when the memory grows. The bytes of a shared memory are a <see cref="WasmSharedMemoryBlock"/>, which never moves: a
 /// shared memory can be used by the stores of every thread, and its methods can be called from any thread.
 /// </summary>
 public abstract class WasmMemory : WasmExtern
@@ -212,7 +212,12 @@ public abstract class WasmMemory : WasmExtern
     /// Gets the bytes of a memory that is not shared (the length is the size of the memory in bytes). The array is replaced
     /// when the memory grows (see <see cref="DataChanged"/>): do not keep it.
     /// </summary>
+    /// <remarks>
+    /// The memory of an instance becomes a .NET array the first time the host asks for its bytes, with this property or with
+    /// <see cref="GetSpan"/>: this first use copies the memory. Read the bytes before the store is disposed.
+    /// </remarks>
     /// <exception cref="NotSupportedException">The memory is shared.</exception>
+    /// <exception cref="ObjectDisposedException">The store is disposed, and the host did not ask for the bytes before.</exception>
 #pragma warning disable CA1819 // Properties should not return arrays: the array is the memory, shared with the host
     public abstract byte[] Data { get; }
 #pragma warning restore CA1819
@@ -221,6 +226,8 @@ public abstract class WasmMemory : WasmExtern
     public virtual WasmSharedMemoryBlock? SharedBlock => null;
 
     /// <summary>Returns the bytes of the memory. The span is invalid after the memory grows, unless the memory is shared.</summary>
+    /// <remarks>The first use copies the memory of an instance (see <see cref="Data"/>).</remarks>
+    /// <exception cref="ObjectDisposedException">The store is disposed, and the host did not ask for the bytes before.</exception>
     public virtual Span<byte> GetSpan() => Data;
 
     /// <summary>

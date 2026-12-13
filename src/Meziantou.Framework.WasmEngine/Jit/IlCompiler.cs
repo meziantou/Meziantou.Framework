@@ -191,13 +191,13 @@ internal sealed partial class IlCompiler
         }
     }
 
-    private IlCompiler(CompiledCode code, ModuleInfo module, bool osr = false)
+    private IlCompiler(CompiledCode code, StackInfo stack, ModuleInfo module, bool osr = false)
     {
         _osr = osr;
         _code = code;
         _instrs = code.Code;
-        _heights = code.Heights;
-        _pops = code.Pops;
+        _heights = stack.Heights;
+        _pops = stack.Pops;
         _module = module;
         _reachable = new bool[_instrs.Length];
         _isTarget = new bool[_instrs.Length];
@@ -229,10 +229,11 @@ internal sealed partial class IlCompiler
     public static JitFunction? Compile(CodeFunction function)
     {
         var code = function.Code;
-        if (code.Heights.Length != code.Code.Length || code.Pops.Length != code.Code.Length || code.Code.Length == 0)
+        var module = function.Instance.Module.Info;
+        if (code.GetStack(module) is not { } stack)
             return null;
 
-        return new IlCompiler(code, function.Instance.Module.Info).CompileMethod() as JitFunction;
+        return new IlCompiler(code, stack, module).CompileMethod() as JitFunction;
     }
 
     /// <summary>Compiles the method: a <see cref="JitFunction"/>, or a <see cref="JitOsrFunction"/> for an OSR compiler, or null.</summary>
@@ -503,11 +504,7 @@ internal sealed partial class IlCompiler
 
                 case Op.CallIndirect or Op.CallRef:
                     _hasRefs = true;
-                    if (ins.O is DefinedType type)
-                    {
-                        UseFunctionType(type);
-                    }
-
+                    UseFunctionType(_module.Types[ins.I1]);
                     break;
 
                 case Op.GlobalGet or Op.GlobalSet:
@@ -1243,7 +1240,7 @@ internal sealed partial class IlCompiler
             {
                 _il.Emit(OpCodes.Ldloc, _stackA[h - 1]);
                 _il.Emit(OpCodes.Conv_I4);
-                if (ins.L0 == 0 && ins.I0 > pc)
+                if (ins.Flags == 0 && ins.I0 > pc)
                 {
                     _il.Emit(OpCodes.Brtrue, _labels[ins.I0]);
                 }
@@ -1251,7 +1248,7 @@ internal sealed partial class IlCompiler
                 {
                     var skip = _il.DefineLabel();
                     _il.Emit(OpCodes.Brfalse, skip);
-                    EmitBranch(pc, ins.I0, h - 1 - ins.I1, ins.I2, ins.L0 != 0 ? ins.I1 : 0);
+                    EmitBranch(pc, ins.I0, h - 1 - ins.I1, ins.I2, ins.Flags != 0 ? ins.I1 : 0);
                     _il.MarkLabel(skip);
                 }
 
@@ -1488,7 +1485,7 @@ internal sealed partial class IlCompiler
                 var skip = _il.DefineLabel();
                 _il.Emit(OpCodes.Ldloc, StackR(h - 1)!);
                 _il.Emit(OpCodes.Brtrue, skip);
-                EmitBranch(pc, ins.I0, h - 1 - ins.I1, ins.I2, ins.L0 != 0 ? ins.I1 : 0);
+                EmitBranch(pc, ins.I0, h - 1 - ins.I1, ins.I2, ins.Flags != 0 ? ins.I1 : 0);
                 _il.MarkLabel(skip);
                 return true;
             }
@@ -1498,7 +1495,7 @@ internal sealed partial class IlCompiler
                 var skip = _il.DefineLabel();
                 _il.Emit(OpCodes.Ldloc, StackR(h - 1)!);
                 _il.Emit(OpCodes.Brfalse, skip);
-                EmitBranch(pc, ins.I0, h - ins.I1, ins.I2, ins.L0 != 0 ? ins.I1 : 0);
+                EmitBranch(pc, ins.I0, h - ins.I1, ins.I2, ins.Flags != 0 ? ins.I1 : 0);
                 _il.MarkLabel(skip);
                 return true;
             }
@@ -1508,9 +1505,11 @@ internal sealed partial class IlCompiler
                 var skip = _il.DefineLabel();
                 _il.Emit(OpCodes.Ldloc, StackR(h - 1)!);
                 EmitLoadInstr(pc);
+                _il.Emit(OpCodes.Ldarg_2);
                 _il.Emit(OpCodes.Call, GetJitOp(nameof(JitOps.Matches)));
                 _il.Emit(op == Op.BrOnCast ? OpCodes.Brfalse : OpCodes.Brtrue, skip);
-                EmitBranch(pc, ins.I0, h - ins.I1, ins.I2, ins.L0 != 0 ? ins.I1 : 0);
+                var kept = _code.BranchTables[ins.I1];
+                EmitBranch(pc, ins.I0, h - kept.Arity, kept.Height, (ins.Flags & CastFlags.NeedsCopy) != 0 ? kept.Arity : 0);
                 _il.MarkLabel(skip);
                 return true;
             }
@@ -1612,8 +1611,8 @@ internal sealed partial class IlCompiler
             case Op.CallIndirect:
             {
                 var typeSlot = _types.Count;
-                _types.Add((DefinedType)ins.O!);
-                if (GetCallType(in ins) is { } indirectType && IsTyped(indirectType.Parameters, indirectType.Results) && indirectType.Parameters.Length == parameters && indirectType.Results.Length == results)
+                _types.Add(_module.Types[ins.I1]);
+                if (GetCallType(in ins) is var indirectType && IsTyped(indirectType.Parameters, indirectType.Results) && indirectType.Parameters.Length == parameters && indirectType.Results.Length == results)
                 {
                     EmitTypedIndirectCall(in ins, h, bottom, parameters, results, typeSlot, done);
                 }
@@ -1632,7 +1631,7 @@ internal sealed partial class IlCompiler
         }
 
         _il.Emit(OpCodes.Stloc, _callee);
-        if (!staticCallee && import is null && GetCallType(in ins) is { } callType && IsTyped(callType.Parameters, callType.Results) && callType.Parameters.Length == parameters && callType.Results.Length == results)
+        if (!staticCallee && import is null && GetCallType(in ins) is var callType && IsTyped(callType.Parameters, callType.Results) && callType.Parameters.Length == parameters && callType.Results.Length == results)
         {
             EmitDynamicTypedCall(bottom, parameters, results, done);
         }
@@ -1740,7 +1739,7 @@ internal sealed partial class IlCompiler
     }
 
     /// <summary>The type of the function that a call expects: the type of the import, or the type of the indirect call.</summary>
-    private DefinedType? GetCallType(in Instr ins) => ins.Op == Op.Call ? _module.Functions[ins.I0] : ins.O as DefinedType;
+    private DefinedType GetCallType(in Instr ins) => ins.Op == Op.Call ? _module.Functions[ins.I0] : _module.Types[ins.I1];
 
     /// <summary>
     /// Calls the typed entry of the callee (in <see cref="_callee"/>) when it is a compiled function of a module, and jumps

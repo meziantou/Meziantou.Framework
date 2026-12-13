@@ -12,41 +12,35 @@ namespace Meziantou.Framework.WasmEngine;
 /// <remarks>
 /// <para>
 /// The layout: a header (the magic number, the version of the format, the identity of the build of the engine, the
-/// flags, the SHA-256 hash of the binary of the module), the code of each defined function, and the SHA-256 hash of the
+/// SHA-256 hash of the binary of the module), the code of each defined function, and the SHA-256 hash of the
 /// preceding bytes. The numbers are LEB128 integers (zigzag for the signed ones). An instruction is its opcode, a byte
 /// whose bits tell which operands are not zero, and these operands.
 /// </para>
 /// <para>
 /// The other sections of the module are decoded again from its binary: the types are canonicalized by the registry of
-/// the runtime, and the concrete heap types of the code are written as indices of the types of the module.
+/// the runtime, and the concrete types of the code are written as indices of the types of the module.
 /// </para>
 /// </remarks>
 internal static class CodeCache
 {
-    private const int FormatVersion = 1;
+    private const int FormatVersion = 2;
     private const int EngineIdSize = 16;
 
     /// <summary>The size of the SHA-256 hashes: the hash of the binary in the header, and the hash of the cache at its end.</summary>
     internal const int HashSize = 32;
 
     /// <summary>The size of the header: the code of the functions follows it.</summary>
-    internal const int HeaderSize = 4 + 4 + EngineIdSize + 1 + HashSize;
-    private const byte FlagHeights = 1;
+    internal const int HeaderSize = 4 + 4 + EngineIdSize + HashSize;
 
     private const byte HasI0 = 1;
     private const byte HasI1 = 2;
     private const byte HasI2 = 4;
-    private const byte HasL0 = 8;
-    private const byte HasL1 = 16;
-    private const byte HasType = 32;
+    private const byte HasFlags = 8;
 
     private static ReadOnlySpan<byte> Magic => "MFWC"u8;
 
     /// <summary>The identity of the build of the engine: the opcodes and the layout of the code change between builds.</summary>
     private static readonly byte[] EngineId = GetEngineId();
-
-    /// <summary>Whether the compiler records the heights of the operand stack (used by the compilation to .NET code).</summary>
-    private static bool RecordHeights => System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
 
     private static byte[] GetEngineId()
     {
@@ -77,7 +71,6 @@ internal static class CodeCache
         writer.WriteBytes(Magic);
         writer.WriteInt32(FormatVersion);
         writer.WriteBytes(EngineId);
-        writer.WriteByte(RecordHeights ? FlagHeights : (byte)0);
         Span<byte> moduleHash = stackalloc byte[HashSize];
         SHA256.HashData(moduleBytes, moduleHash);
         writer.WriteBytes(moduleHash);
@@ -103,12 +96,9 @@ internal static class CodeCache
         if (BinaryPrimitives.ReadInt32LittleEndian(cache[4..]) != FormatVersion || !cache.Slice(8, EngineIdSize).SequenceEqual(EngineId))
             return false;
 
-        if (cache[8 + EngineIdSize] != (RecordHeights ? FlagHeights : 0))
-            return false;
-
         Span<byte> hash = stackalloc byte[HashSize];
         SHA256.HashData(moduleBytes, hash);
-        if (!cache.Slice(8 + EngineIdSize + 1, HashSize).SequenceEqual(hash))
+        if (!cache.Slice(8 + EngineIdSize, HashSize).SequenceEqual(hash))
             return false;
 
         SHA256.HashData(cache[..^HashSize], hash);
@@ -125,7 +115,7 @@ internal static class CodeCache
     {
         var reader = new Reader(payload);
         var count = reader.ReadCount();
-        if (count != module.Functions.Count - module.ImportedFunctionCount)
+        if (count != module.BodyRanges.Count)
             throw new CodeCacheFormatException("The number of functions does not match the module");
 
         for (var i = 0; i < count; i++)
@@ -133,6 +123,7 @@ internal static class CodeCache
             var functionIndex = module.ImportedFunctionCount + i;
             var code = ReadCode(ref reader, module, module.Functions[functionIndex]);
             code.FunctionIndex = functionIndex;
+            (code.BodyStart, code.BodyEnd) = module.BodyRanges[i];
             module.Code.Add(code);
         }
 
@@ -153,13 +144,14 @@ internal static class CodeCache
         foreach (ref readonly var instr in code.Code.AsSpan())
         {
             writer.WriteUInt(instr.Op);
-            var flags = (byte)((instr.I0 != 0 ? HasI0 : 0) | (instr.I1 != 0 ? HasI1 : 0) | (instr.I2 != 0 ? HasI2 : 0) | (instr.L0 != 0 ? HasL0 : 0) | (instr.L1 != 0 ? HasL1 : 0) | (instr.O is not null ? HasType : 0));
-            writer.WriteByte(flags);
+            var operands = (byte)((instr.I0 != 0 ? HasI0 : 0) | (instr.I1 != 0 ? HasI1 : 0) | (instr.I2 != 0 ? HasI2 : 0) | (instr.Flags != 0 ? HasFlags : 0));
+            writer.WriteByte(operands);
             if (instr.I0 != 0)
             {
                 writer.WriteInt(instr.I0);
             }
 
+            // The 64-bit operand is in the same place as these two
             if (instr.I1 != 0)
             {
                 writer.WriteInt(instr.I1);
@@ -170,19 +162,9 @@ internal static class CodeCache
                 writer.WriteInt(instr.I2);
             }
 
-            if (instr.L0 != 0)
+            if (instr.Flags != 0)
             {
-                writer.WriteLong(instr.L0);
-            }
-
-            if (instr.L1 != 0)
-            {
-                writer.WriteLong(instr.L1);
-            }
-
-            if (instr.O is not null)
-            {
-                writer.WriteUInt((uint)GetTypeIndex(instr.O as DefinedType ?? throw new NotSupportedException("The code references an object that is not a type"), typeIndices));
+                writer.WriteUInt(instr.Flags);
             }
         }
 
@@ -209,9 +191,6 @@ internal static class CodeCache
                 writer.WriteInt(clause.Height);
             }
         }
-
-        WriteInts(ref writer, code.Heights);
-        WriteInts(ref writer, code.Pops);
     }
 
     private static CompiledCode ReadCode(ref Reader reader, ModuleInfo module, DefinedType type)
@@ -235,37 +214,38 @@ internal static class CodeCache
                 throw new CodeCacheFormatException("Invalid opcode");
 
             instr.Op = (ushort)op;
-            var flags = reader.ReadByte();
-            if ((flags & HasI0) != 0)
+            var operands = reader.ReadByte();
+            if ((operands & HasI0) != 0)
             {
                 instr.I0 = reader.ReadInt();
             }
 
-            if ((flags & HasI1) != 0)
+            if ((operands & HasI1) != 0)
             {
                 instr.I1 = reader.ReadInt();
             }
 
-            if ((flags & HasI2) != 0)
+            if ((operands & HasI2) != 0)
             {
                 instr.I2 = reader.ReadInt();
             }
 
-            if ((flags & HasL0) != 0)
+            if ((operands & HasFlags) != 0)
             {
-                instr.L0 = reader.ReadLong();
+                var flags = reader.ReadUInt();
+                if (flags > ushort.MaxValue)
+                    throw new CodeCacheFormatException("Invalid flags");
+
+                instr.Flags = (ushort)flags;
             }
 
-            if ((flags & HasL1) != 0)
-            {
-                instr.L1 = reader.ReadLong();
-            }
-
-            if ((flags & HasType) != 0)
-            {
-                instr.O = ReadType(ref reader, module);
-            }
+            // The machine reads the high bits of a 128-bit operand from the next instruction, without a check
+            if (i > 0 && code[i - 1].HasVectorOperand && instr.Op != Op.Nop)
+                throw new CodeCacheFormatException("The operand of a vector instruction is missing");
         }
+
+        if (code is [.., { HasVectorOperand: true }])
+            throw new CodeCacheFormatException("The operand of a vector instruction is missing");
 
         var branchTables = new BranchTarget[reader.ReadCount()];
         for (var i = 0; i < branchTables.Length; i++)
@@ -300,42 +280,11 @@ internal static class CodeCache
             MaxStackHeight = maxStackHeight,
             ParameterCount = type.Parameters.Length,
             Results = type.Results,
-            Heights = ReadInts(ref reader),
-            Pops = ReadInts(ref reader),
         };
-    }
-
-    private static void WriteInts(ref Writer writer, int[] values)
-    {
-        writer.WriteUInt((uint)values.Length);
-        foreach (var value in values)
-        {
-            writer.WriteInt(value);
-        }
-    }
-
-    private static int[] ReadInts(ref Reader reader)
-    {
-        var values = new int[reader.ReadCount()];
-        for (var i = 0; i < values.Length; i++)
-        {
-            values[i] = reader.ReadInt();
-        }
-
-        return values;
     }
 
     private static int GetTypeIndex(DefinedType type, Dictionary<DefinedType, int> typeIndices)
         => typeIndices.TryGetValue(type, out var index) ? index : throw new NotSupportedException("The code references a type that is not a type of the module");
-
-    private static DefinedType ReadType(ref Reader reader, ModuleInfo module)
-    {
-        var index = reader.ReadUInt();
-        if (index >= (uint)module.Types.Count)
-            throw new CodeCacheFormatException("Invalid type index");
-
-        return module.Types[(int)index];
-    }
 
     private static void WriteValType(ref Writer writer, ValType type, Dictionary<DefinedType, int> typeIndices)
     {
@@ -408,8 +357,6 @@ internal static class CodeCache
 
         public void WriteInt(int value) => WriteULong((uint)((value << 1) ^ (value >> 31)));
 
-        public void WriteLong(long value) => WriteULong((ulong)((value << 1) ^ (value >> 63)));
-
         private void WriteULong(ulong value)
         {
             Ensure(10);
@@ -469,12 +416,6 @@ internal static class CodeCache
         {
             var value = ReadUInt();
             return (int)(value >> 1) ^ -(int)(value & 1);
-        }
-
-        public long ReadLong()
-        {
-            var value = ReadULong();
-            return (long)(value >> 1) ^ -(long)(value & 1);
         }
 
         private ulong ReadULong()

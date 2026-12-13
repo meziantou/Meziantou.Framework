@@ -464,8 +464,15 @@ public sealed class WasmRuntimeTests
             Assert.Equal(expected.MaxStackHeight, actual.MaxStackHeight);
             Assert.Equal(expected.ParameterCount, actual.ParameterCount);
             Assert.HasCount(expected.Results.Length, actual.Results);
-            Assert.Equal(expected.Heights, actual.Heights);
-            Assert.Equal(expected.Pops, actual.Pops);
+
+            // The stack is computed from the binary, which both modules have
+            var expectedStack = expected.GetStack(compiled.Info);
+            var actualStack = actual.GetStack(loaded.Info);
+            Assert.NotNull(expectedStack);
+            Assert.NotNull(actualStack);
+            Assert.HasCount(expected.Code.Length, expectedStack.Heights);
+            Assert.Equal(expectedStack.Heights, actualStack.Heights);
+            Assert.Equal(expectedStack.Pops, actualStack.Pops);
             Assert.Equal(expected.BranchTables, actual.BranchTables);
             Assert.HasCount(expected.Locals.Length, actual.Locals);
             for (var j = 0; j < expected.Locals.Length; j++)
@@ -488,14 +495,14 @@ public sealed class WasmRuntimeTests
             for (var j = 0; j < expected.Code.Length; j++)
             {
                 var (e, a) = (expected.Code[j], actual.Code[j]);
-                Assert.Equal((e.Op, e.I0, e.I1, e.I2, e.L0, e.L1, e.O is null), (a.Op, a.I0, a.I1, a.I2, a.L0, a.L1, a.O is null));
+                Assert.Equal((e.Op, e.Flags, e.I0, e.I1, e.I2), (a.Op, a.Flags, a.I0, a.I1, a.I2));
             }
         }
 
-        // The types of the code are the types of the runtime that loads the cache
-        var loadedTypes = loaded.Info.Code.SelectMany(code => code.Code).Select(instr => instr.O).OfType<DefinedType>().ToList();
-        Assert.NotEmpty(loadedTypes);
-        Assert.All(loadedTypes, type => loaded.Info.Types.Contains(type));
+        // The instructions refer to the types of the module by index
+        var loadedTypes = loaded.Info.Code.SelectMany(code => code.Code).Where(instr => instr.Op is Op.StructNew or Op.StructGet or Op.CallIndirect).Select(instr => loaded.Types[instr.I1]).ToList();
+        Assert.Equal([true, false], loadedTypes.Select(type => type.IsStruct).Distinct());
+        Assert.Equal(loaded.Info.Types, loaded.Types);
 
         foreach (var (module, moduleRuntime) in new[] { (compiled, runtime), (loaded, otherRuntime) })
         {
@@ -751,6 +758,99 @@ public sealed class WasmRuntimeTests
 
             return results;
         }
+    }
+
+    [Fact]
+    public void Instructions_Have16Bytes()
+    {
+        Assert.Equal(16, System.Runtime.CompilerServices.Unsafe.SizeOf<Instr>());
+    }
+
+    /// <summary>The operands that do not fit in the fields of an instruction: the second memory of a fused load, the 64-bit offsets, the vectors and the casts.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Instructions_LargeOperands_AreKept(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        var bytes = WasmRuntime.WatToWasm("""
+            (module
+              (type $point (struct (field i32)))
+              (type $other (struct (field i64)))
+              (memory $first 1)
+              (memory $second 1)
+              (memory $large i64 1)
+              (data (memory $second) (i32.const 8) "\2a\00\00\00")
+              (func (export "second") (param i32) (result i32)
+                (i32.load $second offset=4 (local.get 0)))
+              (func (export "large") (param i64) (result i32)
+                (i32.load $large offset=0x123456789abcdef0 (local.get 0)))
+              (func (export "lane") (param i32) (result i64)
+                (i64x2.extract_lane 1
+                  (v128.load32_lane $second offset=4 3 (local.get 0) (v128.const i64x2 0 7))))
+              (func (export "shuffle") (param i32) (result i64 i64)
+                (local v128)
+                (local.set 1
+                  (i8x16.shuffle 31 30 29 28 27 26 25 24 7 6 5 4 3 2 1 0
+                    (v128.const i64x2 0x0102030405060708 0x1112131415161718)
+                    (v128.const i64x2 0x2122232425262728 0x3132333435363738)))
+                (i64x2.extract_lane 0 (local.get 1))
+                (i64x2.extract_lane 1 (local.get 1)))
+              (func $value (param i32) (result anyref)
+                (if (i32.eqz (local.get 0)) (then (return (ref.null any))))
+                (if (i32.eq (local.get 0) (i32.const 1)) (then (return (struct.new $point (i32.const 10)))))
+                (if (i32.eq (local.get 0) (i32.const 2)) (then (return (struct.new $other (i64.const 20)))))
+                (ref.i31 (i32.const 30)))
+              (func (export "cast") (param i32) (result i32)
+                (local $kept i32)
+                (local.set $kept
+                  (drop (i32.const 1000))
+                  (block $isPoint (result i32 (ref null $point))
+                    (i32.const 99)
+                    (i32.const 5)
+                    (br_on_cast $isPoint anyref (ref null $point) (call $value (local.get 0)))
+                    (br_on_cast $isPoint anyref (ref null $point))
+                    (drop) (drop) (drop)
+                    (i32.const 6)
+                    (ref.null $point))
+                  (drop))
+                (i32.add (local.get $kept)
+                  (i32.add
+                    (i32.mul (ref.test (ref $other) (call $value (local.get 0))) (i32.const 100))
+                    (i32.mul (ref.test (ref null i31) (call $value (local.get 0))) (i32.const 1000))))))
+            """);
+        var cache = runtime.Compile(bytes).CreateCodeCache();
+        foreach (var module in new[] { runtime.Compile(bytes), runtime.Compile(bytes, cache) })
+        {
+            using var store = runtime.CreateStore();
+            var instance = store.Instantiate(module);
+            Assert.Equal(42, instance.GetFunction("second")!.Call(WasmValue.FromI32(4))[0].I32);
+
+            var large = (CodeFunction)instance.GetFunction("large")!;
+            Assert.Equal(0x123456789abcdef0, large.Code.Code.Single(instr => instr.Op == Op.I32Load).L0);
+            Assert.Throws<WasmTrapException>(() => large.Call(WasmValue.FromI64(0)));
+            Assert.Equal((42L << 32) | 7, instance.GetFunction("lane")!.Call(WasmValue.FromI32(4))[0].I64);
+
+            var shuffled = instance.GetFunction("shuffle")!.Call(WasmValue.FromI32(0));
+            Assert.Equal(0x3837363534333231, shuffled[0].I64);
+            Assert.Equal(0x0807060504030201, shuffled[1].I64);
+
+            var cast = instance.GetFunction("cast")!;
+            Assert.Equal([1005, 5, 106, 1006], new[] { 0, 1, 2, 3 }.Select(value => cast.Call(WasmValue.FromI32(value))[0].I32));
+        }
+    }
+
+    [Fact]
+    public void Compilation_WhenTheBinaryChanged_InterpretsTheFunction()
+    {
+        var bytes = WasmRuntime.WatToWasm("""(module (func (export "f") (result i32) (i32.const 42)))""");
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = 0 });
+        using var store = runtime.CreateStore();
+        var function = store.Instantiate(runtime.Compile(bytes)).GetFunction("f")!;
+        bytes.AsSpan(bytes.Length - 4).Fill(0xFF);
+        Assert.Equal(42, function.Call()[0].I32);
+        Assert.Equal(42, function.Call()[0].I32);
+        Assert.True(((CodeFunction)function).Code.CompilationFailed);
     }
 
     [Theory]
@@ -1772,6 +1872,159 @@ public sealed class WasmRuntimeTests
         Assert.Null(typeof(JitOps).GetMethod(nameof(Op.MemoryInit)));
     }
 
+    /// <summary>The bytes of a memory move to an array when the host asks for them, in the middle of the code that uses the memory.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Memory_BytesReadByAHostFunction_AreTheBytesOfTheRunningCode(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "env" "host" (func $host (param i32)))
+              (memory (export "memory") 1 4)
+              (data (i32.const 100) "\07")
+              (func (export "run") (param $n i32) (result i32)
+                (local $i i32)
+                (local $sum i32)
+                (loop $next
+                  (i32.store (i32.const 0) (local.get $i))
+                  (call $host (local.get $i))
+                  (local.set $sum (i32.add (local.get $sum) (i32.load (i32.const 4))))
+                  (if (i32.eq (local.get $i) (i32.const 5)) (then (drop (memory.grow (i32.const 1)))))
+                  (br_if $next (i32.lt_u (local.tee $i (i32.add (local.get $i) (i32.const 1))) (local.get $n))))
+                (i32.add (local.get $sum) (i32.load8_u (i32.const 100)))))
+            """));
+        WasmMemory? memory = null;
+        byte[]? previous = null;
+        var arrays = 0;
+        var host = store.CreateFunction(new WasmFunctionType([WasmValueType.I32], []), (arguments, results) =>
+        {
+            // The first calls do not use the memory: its bytes are still the ones of the engine
+            var index = arguments[0].I32;
+            if (index < 2)
+                return;
+
+            if (!ReferenceEquals(previous, memory!.Data))
+            {
+                previous = memory.Data;
+                arrays++;
+            }
+
+            var span = memory.GetSpan();
+            Assert.Equal(index, BitConverter.ToInt32(span));
+            Assert.True(BitConverter.TryWriteBytes(span[4..], index * 10));
+        });
+        var instance = store.Instantiate(module, [host]);
+        memory = instance.GetMemory("memory")!;
+        Assert.Equal(((2 + 3 + 4 + 5 + 6 + 7) * 10) + 7, instance.GetFunction("run")!.Call(WasmValue.FromI32(8))[0].I32);
+
+        // The array is replaced when the memory grows only
+        Assert.Equal(2, arrays);
+        Assert.Equal(2UL, memory.Size);
+        Assert.Equal(7, memory.Data[100]);
+    }
+
+    [Fact]
+    public void Memory_GrowsBeforeTheHostReadsIt_KeepsItsBytes()
+    {
+        using var store = Runtime.CreateStore();
+        var instance = store.Instantiate(Compile("""
+            (module
+              (memory (export "memory") 1 6)
+              (data (i32.const 65535) "\2a")
+              (func (export "grow") (result i32) (memory.grow (i32.const 1)))
+              (func (export "store") (param i32 i32) (i32.store8 (local.get 0) (local.get 1)))
+              (func (export "load") (param i32) (result i32) (i32.load8_u (local.get 0))))
+            """));
+        var memory = instance.GetMemory("memory")!;
+        var changes = 0;
+        memory.DataChanged += (sender, e) => changes++;
+        Assert.Equal(1, instance.GetFunction("grow")!.Call()[0].I32);
+        Assert.Equal(1, changes);
+        Assert.Equal(42, instance.GetFunction("load")!.Call(WasmValue.FromI32(65535))[0].I32);
+
+        // The spare bytes are not accessible until the memory grows, and are zeros then
+        for (var pages = 2; pages <= 4; pages++)
+        {
+            var last = WasmValue.FromI32((pages * 65536) - 1);
+            Assert.Equal(0, instance.GetFunction("load")!.Call(last)[0].I32);
+            instance.GetFunction("store")!.Call(last, WasmValue.FromI32(pages));
+            Assert.Throws<WasmTrapException>(() => instance.GetFunction("store")!.Call(WasmValue.FromI32(pages * 65536), WasmValue.FromI32(1)));
+            Assert.Equal(pages, instance.GetFunction("grow")!.Call()[0].I32);
+            Assert.Equal(pages, changes);
+            Assert.Equal(0, instance.GetFunction("load")!.Call(WasmValue.FromI32(pages * 65536))[0].I32);
+        }
+
+        // The copy to the array does not replace an array that the host has
+        Assert.Equal([42, 2, 3, 4, 0], Enumerable.Range(1, 5).Select(pages => (int)memory.Data[(pages * 65536) - 1]));
+        Assert.HasCount(5 * 65536, memory.Data);
+        Assert.Equal(4, changes);
+        Assert.Equal(5UL, memory.Grow(1));
+        Assert.Equal(42, memory.Data[65535]);
+        Assert.Throws<WasmAllocationException>(() => memory.Grow(1));
+    }
+
+    [Fact]
+    public void Memory_ReadByTheHost_DoesNotChangeTheNextInstances()
+    {
+        using var runtime = new WasmRuntime();
+        using var store = runtime.CreateStore();
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""(module (memory (export "memory") 1 2) (data (i32.const 1) "\2a"))"""));
+        for (var i = 0; i < 3; i++)
+        {
+            var memory = store.Instantiate(module).GetMemory("memory")!;
+            Assert.Equal(0, memory.GetSpan()[0]);
+            Assert.Equal(42, memory.GetSpan()[1]);
+            memory.GetSpan().Fill(1);
+            Assert.Equal(1UL, memory.Grow(1));
+            Assert.Equal(1, memory.Data[65535]);
+            Assert.Equal(0, memory.Data[65536]);
+        }
+    }
+
+    [Fact]
+    public void Memory_OfADisposedStore_HasTheBytesTheHostAskedFor()
+    {
+        var module = Compile("""(module (memory (export "memory") 1) (data (i32.const 0) "\2a"))""");
+        WasmMemory used;
+        WasmMemory unused;
+        using (var store = Runtime.CreateStore())
+        {
+            used = store.Instantiate(module).GetMemory("memory")!;
+            unused = store.Instantiate(module).GetMemory("memory")!;
+            Assert.Equal(42, used.GetSpan()[0]);
+        }
+
+        Assert.Equal(42, used.GetSpan()[0]);
+        Assert.Equal(1UL, unused.Size);
+        Assert.Throws<ObjectDisposedException>(() => unused.Data);
+        Assert.Throws<ObjectDisposedException>(() => { _ = unused.GetSpan(); });
+    }
+
+    /// <summary>The memory of a store disposed by a host function is not released while the code that called it runs.</summary>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void Memory_StoreDisposedByAHostFunction_IsUsedByTheRunningCode(int threshold)
+    {
+        using var runtime = new WasmRuntime(new WasmRuntimeOptions { CompilationThreshold = threshold });
+        using var store = runtime.CreateStore();
+        var module = runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (import "env" "dispose" (func $dispose))
+              (memory (export "memory") 1)
+              (func (export "run") (result i32)
+                (i32.store (i32.const 0) (i32.const 40))
+                (call $dispose)
+                (i32.store (i32.const 0) (i32.add (i32.load (i32.const 0)) (i32.const 2)))
+                (i32.load (i32.const 0))))
+            """));
+        var dispose = store.CreateFunction(new WasmFunctionType([], []), (arguments, results) => store.Dispose());
+        Assert.Equal(42, store.Instantiate(module, [dispose]).GetFunction("run")!.Call()[0].I32);
+    }
+
     [Fact]
     public void Memory_GrowBeyondMaximum_Throws()
     {
@@ -2086,6 +2339,7 @@ public sealed class WasmRuntimeTests
 
         store.Dispose();
         Assert.Equal(0, collector.Sum(WasmEngineTelemetry.ActiveStoresName));
+        Assert.Equal(0, collector.Sum(WasmEngineTelemetry.MemoryUsageName));
     }
 
     [Fact]

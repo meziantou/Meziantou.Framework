@@ -61,7 +61,7 @@ internal static class InstructionFuser
             {
                 // local.get, i32.const, comparison, br_if or if
                 if (IsBinaryComparison(third) && GetCompareBranch(code, i + 3, Op.LocalGetConstCompareBrIfFirst, Op.LocalGetConstCompareJumpIfZeroFirst) is { } branch)
-                    return (new Instr { Op = (ushort)(branch.Op + third - Op.I32Eq), I0 = branch.I0, I1 = first.I0, L1 = second.L0 }, 4);
+                    return (new Instr { Op = (ushort)(branch.Op + third - Op.I32Eq), I0 = branch.I0, I1 = first.I0, I2 = (int)second.L0 }, 4);
 
                 if (third == Op.I32Add)
                     return (new Instr { Op = Op.LocalGetI32ConstI32Add, I0 = first.I0, L0 = second.L0 }, 3);
@@ -72,8 +72,9 @@ internal static class InstructionFuser
             case Op.LocalGet when second.Op is Op.I64Const or Op.F32Const or Op.F64Const:
                 return (new Instr { Op = Op.LocalGetConst, I0 = first.I0, L0 = second.L0 }, 2);
 
-            case Op.LocalGet when second.Op is Op.I32Load:
-                return (new Instr { Op = Op.LocalGetI32Load, I0 = first.I0, I1 = second.I0, L0 = second.L0 }, 2);
+            // The 64-bit offset takes the place of two operands: the memory goes to the flags
+            case Op.LocalGet when second.Op is Op.I32Load && second.I0 <= ushort.MaxValue:
+                return (new Instr { Op = Op.LocalGetI32Load, Flags = (ushort)second.I0, I0 = first.I0, L0 = second.L0 }, 2);
 
             case Op.LocalSet when second.Op is Op.LocalGet:
                 return (new Instr { Op = Op.LocalSetLocalGet, I0 = first.I0, I1 = second.I0 }, 2);
@@ -110,7 +111,7 @@ internal static class InstructionFuser
         ref readonly var branch = ref code[index];
         return branch.Op switch
         {
-            Op.BrIf when branch.L0 == 0 => (brIfFirst, branch.I0),
+            Op.BrIf when branch.Flags == 0 => (brIfFirst, branch.I0),
             Op.JumpIfZero => (jumpIfZeroFirst, branch.I0),
             _ => null,
         };

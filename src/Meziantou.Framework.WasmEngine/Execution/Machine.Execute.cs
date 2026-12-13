@@ -71,7 +71,7 @@ internal sealed unsafe partial class Machine
                     sp--;
                     if ((int)stack[sp].A != 0)
                     {
-                        if (ins.L0 != 0)
+                        if (ins.Flags != 0)
                         {
                             sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                         }
@@ -115,7 +115,7 @@ internal sealed unsafe partial class Machine
 
                 case Op.CallIndirect:
                     sp--;
-                    callee = GetIndirectFunction(instance.Tables[ins.I0], stack[sp].A, (DefinedType)ins.O!);
+                    callee = GetIndirectFunction(instance.Tables[ins.I0], stack[sp].A, instance.Types[ins.I1]);
                     goto DoCall;
 
                 case Op.CallRef:
@@ -129,7 +129,7 @@ internal sealed unsafe partial class Machine
 
                 case Op.ReturnCallIndirect:
                     sp--;
-                    callee = GetIndirectFunction(instance.Tables[ins.I0], stack[sp].A, (DefinedType)ins.O!);
+                    callee = GetIndirectFunction(instance.Tables[ins.I0], stack[sp].A, instance.Types[ins.I1]);
                     goto DoTailCall;
 
                 case Op.ReturnCallRef:
@@ -439,7 +439,7 @@ internal sealed unsafe partial class Machine
                     sp--;
                     if (stack[sp].R is null)
                     {
-                        if (ins.L0 != 0)
+                        if (ins.Flags != 0)
                         {
                             sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                         }
@@ -462,7 +462,7 @@ internal sealed unsafe partial class Machine
                 case Op.BrOnNonNull:
                     if (stack[sp - 1].R is not null)
                     {
-                        if (ins.L0 != 0)
+                        if (ins.Flags != 0)
                         {
                             sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
                         }
@@ -485,12 +485,13 @@ internal sealed unsafe partial class Machine
                 case Op.BrOnCast:
                 case Op.BrOnCastFail:
                 {
-                    var matches = RuntimeTypes.Matches(stack[sp - 1].R, (WasmHeapKind)(ins.L1 >> 1), (DefinedType?)ins.O, (ins.L1 & 1) != 0);
+                    var matches = RuntimeTypes.Matches(stack[sp - 1].R, (WasmHeapKind)(ins.Flags >> CastFlags.HeapShift), instance.GetHeapType(ins.I2), (ins.Flags & CastFlags.Nullable) != 0);
                     if (matches == (ins.Op == Op.BrOnCast))
                     {
-                        if (ins.L0 != 0)
+                        if ((ins.Flags & CastFlags.NeedsCopy) != 0)
                         {
-                            sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
+                            ref readonly var kept = ref function.Code.BranchTables[ins.I1];
+                            sp = KeepValues(stack, sp, OperandBase(function, fp) + kept.Height, kept.Arity);
                         }
 
                         if (ins.I0 < pc)
@@ -534,7 +535,7 @@ internal sealed unsafe partial class Machine
 
                 case Op.LocalGetI32Load:
                 {
-                    var memory = instance.Memories[ins.I1];
+                    var memory = instance.Memories[ins.Flags];
                     SetNumber(ref stack[sp++], Unsafe.ReadUnaligned<int>(memory.GetAddress(Address(memory, stack[fp + ins.I0].A), (ulong)ins.L0, 4)));
                     pc++;
                     break;
@@ -833,70 +834,70 @@ internal sealed unsafe partial class Machine
 
                 case Op.LocalGetConstCompareBrIfFirst: // local.get, i32.const, i32.eq, br_if
                     pc += 3;
-                    if ((int)stack[fp + ins.I1].A == (int)ins.L1)
+                    if ((int)stack[fp + ins.I1].A == ins.I2)
                         goto FusedBrIf;
 
                     break;
 
                 case Op.LocalGetConstCompareBrIfFirst + 1: // local.get, i32.const, i32.ne, br_if
                     pc += 3;
-                    if ((int)stack[fp + ins.I1].A != (int)ins.L1)
+                    if ((int)stack[fp + ins.I1].A != ins.I2)
                         goto FusedBrIf;
 
                     break;
 
                 case Op.LocalGetConstCompareBrIfFirst + 2: // local.get, i32.const, i32.lt_s, br_if
                     pc += 3;
-                    if ((int)stack[fp + ins.I1].A < (int)ins.L1)
+                    if ((int)stack[fp + ins.I1].A < ins.I2)
                         goto FusedBrIf;
 
                     break;
 
                 case Op.LocalGetConstCompareBrIfFirst + 3: // local.get, i32.const, i32.lt_u, br_if
                     pc += 3;
-                    if ((uint)stack[fp + ins.I1].A < (uint)ins.L1)
+                    if ((uint)stack[fp + ins.I1].A < (uint)ins.I2)
                         goto FusedBrIf;
 
                     break;
 
                 case Op.LocalGetConstCompareBrIfFirst + 4: // local.get, i32.const, i32.gt_s, br_if
                     pc += 3;
-                    if ((int)stack[fp + ins.I1].A > (int)ins.L1)
+                    if ((int)stack[fp + ins.I1].A > ins.I2)
                         goto FusedBrIf;
 
                     break;
 
                 case Op.LocalGetConstCompareBrIfFirst + 5: // local.get, i32.const, i32.gt_u, br_if
                     pc += 3;
-                    if ((uint)stack[fp + ins.I1].A > (uint)ins.L1)
+                    if ((uint)stack[fp + ins.I1].A > (uint)ins.I2)
                         goto FusedBrIf;
 
                     break;
 
                 case Op.LocalGetConstCompareBrIfFirst + 6: // local.get, i32.const, i32.le_s, br_if
                     pc += 3;
-                    if ((int)stack[fp + ins.I1].A <= (int)ins.L1)
+                    if ((int)stack[fp + ins.I1].A <= ins.I2)
                         goto FusedBrIf;
 
                     break;
 
                 case Op.LocalGetConstCompareBrIfFirst + 7: // local.get, i32.const, i32.le_u, br_if
                     pc += 3;
-                    if ((uint)stack[fp + ins.I1].A <= (uint)ins.L1)
+                    if ((uint)stack[fp + ins.I1].A <= (uint)ins.I2)
                         goto FusedBrIf;
 
                     break;
 
                 case Op.LocalGetConstCompareBrIfFirst + 8: // local.get, i32.const, i32.ge_s, br_if
                     pc += 3;
-                    if ((int)stack[fp + ins.I1].A >= (int)ins.L1)
+                    if ((int)stack[fp + ins.I1].A >= ins.I2)
                         goto FusedBrIf;
 
                     break;
 
                 case Op.LocalGetConstCompareBrIfFirst + 9: // local.get, i32.const, i32.ge_u, br_if
                     pc += 3;
-                    if ((uint)stack[fp + ins.I1].A >= (uint)ins.L1)
+                    if ((uint)stack[fp + ins.I1].A >= (uint)ins.I2)
                         goto FusedBrIf;
 
                     break;
@@ -942,43 +943,43 @@ internal sealed unsafe partial class Machine
                     break;
 
                 case Op.LocalGetConstCompareJumpIfZeroFirst: // local.get, i32.const, i32.eq, if
-                    pc = (int)stack[fp + ins.I1].A == (int)ins.L1 ? pc + 3 : ins.I0;
+                    pc = (int)stack[fp + ins.I1].A == ins.I2 ? pc + 3 : ins.I0;
                     break;
 
                 case Op.LocalGetConstCompareJumpIfZeroFirst + 1: // local.get, i32.const, i32.ne, if
-                    pc = (int)stack[fp + ins.I1].A != (int)ins.L1 ? pc + 3 : ins.I0;
+                    pc = (int)stack[fp + ins.I1].A != ins.I2 ? pc + 3 : ins.I0;
                     break;
 
                 case Op.LocalGetConstCompareJumpIfZeroFirst + 2: // local.get, i32.const, i32.lt_s, if
-                    pc = (int)stack[fp + ins.I1].A < (int)ins.L1 ? pc + 3 : ins.I0;
+                    pc = (int)stack[fp + ins.I1].A < ins.I2 ? pc + 3 : ins.I0;
                     break;
 
                 case Op.LocalGetConstCompareJumpIfZeroFirst + 3: // local.get, i32.const, i32.lt_u, if
-                    pc = (uint)stack[fp + ins.I1].A < (uint)ins.L1 ? pc + 3 : ins.I0;
+                    pc = (uint)stack[fp + ins.I1].A < (uint)ins.I2 ? pc + 3 : ins.I0;
                     break;
 
                 case Op.LocalGetConstCompareJumpIfZeroFirst + 4: // local.get, i32.const, i32.gt_s, if
-                    pc = (int)stack[fp + ins.I1].A > (int)ins.L1 ? pc + 3 : ins.I0;
+                    pc = (int)stack[fp + ins.I1].A > ins.I2 ? pc + 3 : ins.I0;
                     break;
 
                 case Op.LocalGetConstCompareJumpIfZeroFirst + 5: // local.get, i32.const, i32.gt_u, if
-                    pc = (uint)stack[fp + ins.I1].A > (uint)ins.L1 ? pc + 3 : ins.I0;
+                    pc = (uint)stack[fp + ins.I1].A > (uint)ins.I2 ? pc + 3 : ins.I0;
                     break;
 
                 case Op.LocalGetConstCompareJumpIfZeroFirst + 6: // local.get, i32.const, i32.le_s, if
-                    pc = (int)stack[fp + ins.I1].A <= (int)ins.L1 ? pc + 3 : ins.I0;
+                    pc = (int)stack[fp + ins.I1].A <= ins.I2 ? pc + 3 : ins.I0;
                     break;
 
                 case Op.LocalGetConstCompareJumpIfZeroFirst + 7: // local.get, i32.const, i32.le_u, if
-                    pc = (uint)stack[fp + ins.I1].A <= (uint)ins.L1 ? pc + 3 : ins.I0;
+                    pc = (uint)stack[fp + ins.I1].A <= (uint)ins.I2 ? pc + 3 : ins.I0;
                     break;
 
                 case Op.LocalGetConstCompareJumpIfZeroFirst + 8: // local.get, i32.const, i32.ge_s, if
-                    pc = (int)stack[fp + ins.I1].A >= (int)ins.L1 ? pc + 3 : ins.I0;
+                    pc = (int)stack[fp + ins.I1].A >= ins.I2 ? pc + 3 : ins.I0;
                     break;
 
                 case Op.LocalGetConstCompareJumpIfZeroFirst + 9: // local.get, i32.const, i32.ge_u, if
-                    pc = (uint)stack[fp + ins.I1].A >= (uint)ins.L1 ? pc + 3 : ins.I0;
+                    pc = (uint)stack[fp + ins.I1].A >= (uint)ins.I2 ? pc + 3 : ins.I0;
                     break;
 
                 default:
@@ -996,8 +997,8 @@ internal sealed unsafe partial class Machine
 
         FusedBrIf:
             // A comparison followed by a br_if whose branch is taken: pc is after the br_if, the operation has the target of the
-            // br_if (I0) and, when L0 is not 0, the values it keeps (I1 values at the height I2)
-            if (ins.L0 != 0)
+            // br_if (I0) and, when its flags are not 0, the values it keeps (I1 values at the height I2)
+            if (ins.Flags != 0)
             {
                 sp = KeepValues(stack, sp, OperandBase(function, fp) + ins.I2, ins.I1);
             }

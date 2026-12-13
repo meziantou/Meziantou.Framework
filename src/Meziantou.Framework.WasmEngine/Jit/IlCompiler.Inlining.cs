@@ -34,7 +34,7 @@ internal sealed partial class IlCompiler
     /// <summary>Whether the compiler emits all the instructions of a function without the machine, the closure and the calls.</summary>
     private bool HasInlinableInstructions(CompiledCode code)
     {
-        if (code.Code.Length > MaxInlinedInstructions || code.Handlers.Length > 0 || code.Heights.Length != code.Code.Length || code.Pops.Length != code.Code.Length)
+        if (code.Code.Length > MaxInlinedInstructions || code.Handlers.Length > 0)
             return false;
 
         foreach (var local in code.Locals)
@@ -75,10 +75,10 @@ internal sealed partial class IlCompiler
     /// </summary>
     private bool TryEmitInline(CompiledCode callee, int bottom, int results)
     {
-        if (_isInline || _inlinedLocals >= MaxInlinedLocals || !HasInlinableInstructions(callee))
+        if (_isInline || _inlinedLocals >= MaxInlinedLocals || !HasInlinableInstructions(callee) || callee.GetStack(_module) is not { } stack)
             return false;
 
-        var inlined = new IlCompiler(callee, _module);
+        var inlined = new IlCompiler(callee, stack, _module);
         if (!inlined._typed || !inlined.Analyze() || inlined._hasV128 || inlined._hasRefs || inlined._makesCalls || inlined._hasLoops)
             return false;
 

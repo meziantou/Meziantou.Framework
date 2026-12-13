@@ -309,34 +309,50 @@ public static class QueryStringUtilities
     private static string WriteQueryString(string uri, IEnumerable<KeyValuePair<string, string?>> queryString, bool keepQuery)
     {
         var sb = new ValueStringBuilder(stackalloc char[StackBufferLength]);
-        StartUri(ref sb, uri, keepQuery, out var hasQuery, out var anchorIndex);
-        foreach (var (name, value) in queryString)
+        try
         {
-            if (value is not null)
-            {
-                AppendParameter(ref sb, name, value, ref hasQuery);
-            }
-        }
-
-        return FinishUri(ref sb, uri, anchorIndex);
-    }
-
-    private static string WriteQueryString(string uri, IEnumerable<KeyValuePair<string, StringValues>> queryString, bool keepQuery)
-    {
-        var sb = new ValueStringBuilder(stackalloc char[StackBufferLength]);
-        StartUri(ref sb, uri, keepQuery, out var hasQuery, out var anchorIndex);
-        foreach (var (name, values) in queryString)
-        {
-            foreach (var value in values)
+            StartUri(ref sb, uri, keepQuery, out var hasQuery, out var anchorIndex);
+            foreach (var (name, value) in queryString)
             {
                 if (value is not null)
                 {
                     AppendParameter(ref sb, name, value, ref hasQuery);
                 }
             }
-        }
 
-        return FinishUri(ref sb, uri, anchorIndex);
+            return FinishUri(ref sb, uri, anchorIndex);
+        }
+        finally
+        {
+            // A null name or the enumeration of the parameters can throw before the buffer is returned to the pool
+            sb.Dispose();
+        }
+    }
+
+    private static string WriteQueryString(string uri, IEnumerable<KeyValuePair<string, StringValues>> queryString, bool keepQuery)
+    {
+        var sb = new ValueStringBuilder(stackalloc char[StackBufferLength]);
+        try
+        {
+            StartUri(ref sb, uri, keepQuery, out var hasQuery, out var anchorIndex);
+            foreach (var (name, values) in queryString)
+            {
+                foreach (var value in values)
+                {
+                    if (value is not null)
+                    {
+                        AppendParameter(ref sb, name, value, ref hasQuery);
+                    }
+                }
+            }
+
+            return FinishUri(ref sb, uri, anchorIndex);
+        }
+        finally
+        {
+            // A null name or the enumeration of the parameters can throw before the buffer is returned to the pool
+            sb.Dispose();
+        }
     }
 
     /// <summary>Appends the part of the URI before the parameters to write: up to the fragment, or up to the query when it is replaced.</summary>

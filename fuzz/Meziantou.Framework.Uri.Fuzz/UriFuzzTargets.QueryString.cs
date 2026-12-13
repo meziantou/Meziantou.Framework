@@ -15,7 +15,8 @@ public static partial class UriFuzzTargets
     /// Parses the query string of a URI, and adds, sets, replaces and removes parameters. Nothing throws, and
     /// <c>ParseQuery</c> agrees with <c>ParseNullableQuery</c>. Writing the parsed parameters and parsing them back gives the
     /// same parameters. Each operation gives the parameters it describes, leaves the part before the query and the fragment
-    /// unchanged, and keeps the other parameters.
+    /// unchanged, and keeps the other parameters. The parameters are encoded as <see cref="System.Text.Encodings.Web.UrlEncoder"/>
+    /// encodes each name and each value.
     /// </summary>
     /// <remarks>
     /// The parameters are written with <see cref="System.Text.Encodings.Web.UrlEncoder"/>, which replaces an unpaired
@@ -48,6 +49,17 @@ public static partial class UriFuzzTargets
         CheckUri(QueryStringUtilities.SetQueryString(uri, parsed), prefix, fragment, Group(written), "Writing the parsed parameters");
         CheckUri(QueryStringUtilities.AddQueryString(uri, parameters.Select(parameter => (parameter.Name, (string?)parameter.Value))), prefix, fragment, Group([.. original, .. Scalar(parameters)]), "AddQueryString");
         CheckUri(QueryStringUtilities.SetQueryString(uri, parameters.Select(parameter => KeyValuePair.Create(parameter.Name, (string?)parameter.Value))), prefix, fragment, Group(Scalar(parameters)), "SetQueryString");
+
+        // The parameters are encoded the same way as encoding each name and value in a separate string
+        var encoded = parameters.Select(parameter => UrlEncoder.Default.Encode(parameter.Name) + "=" + UrlEncoder.Default.Encode(parameter.Value)).ToList();
+        var pairs = parameters.Select(parameter => KeyValuePair.Create(parameter.Name, (string?)parameter.Value)).ToList();
+        var valuesPairs = parameters.Select(parameter => KeyValuePair.Create(parameter.Name, new StringValues(parameter.Value))).ToList();
+        var added = prefix + (query is null ? "" : "?" + query) + (encoded.Count is 0 ? "" : (query is null ? "?" : "&") + string.Join('&', encoded)) + fragment;
+        var set = prefix + (encoded.Count is 0 ? "" : "?" + string.Join('&', encoded)) + fragment;
+        FuzzAssert.Equal(added, QueryStringUtilities.AddQueryString(uri, pairs), "AddQueryString(string pairs) gives another URI");
+        FuzzAssert.Equal(added, QueryStringUtilities.AddQueryString(uri, valuesPairs), "AddQueryString(StringValues pairs) gives another URI");
+        FuzzAssert.Equal(set, QueryStringUtilities.SetQueryString(uri, pairs), "SetQueryString(string pairs) gives another URI");
+        FuzzAssert.Equal(set, QueryStringUtilities.SetQueryString(uri, valuesPairs), "SetQueryString(StringValues pairs) gives another URI");
 
         // The supplied values of a name replace the ones of the URI, whatever the overload
         var supplied = new QueryStringParameterCollection();
@@ -239,6 +251,12 @@ public static partial class UriFuzzTargets
         yield return new FuzzSeed("repeated-names-without-query", Encode([], "http://www.example.com/", "x", "1", "y", "2", "x", "3"));
         yield return new FuzzSeed("fragment", Encode([], "http://www.example.com/#/search?x=1", "x", "1"));
         yield return new FuzzSeed("special", Encode([], "?a b=c d&%=%&\u00E9=\u00E9", " a&b=", "=?#%+"));
+
+        yield return new FuzzSeed("empty-query", Encode([], "http://www.example.com/?#hash", "a", "1"));
+        yield return new FuzzSeed("unpaired-surrogates", Encode([], "http://www.example.com/", "\uD83D", "a\uDE00", "b\uD83D", "\uDE00c"));
+
+        // Longer than the initial buffer, and longer once encoded
+        yield return new FuzzSeed("long-value", Encode([], "http://www.example.com/", new string('a', 300), new string('\u00E9', 300), "b", string.Concat(Enumerable.Repeat("\U0001F600", 100))));
 
         // More names than the number from which the collection indexes them
         yield return new FuzzSeed("many-names", Encode([], "?" + string.Join('&', Enumerable.Range(0, 40).Select(i => string.Create(CultureInfo.InvariantCulture, $"k{i}={i}"))) + "&k0=b&k39=c", "k20", "1", "new", "2"));

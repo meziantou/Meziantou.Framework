@@ -326,6 +326,69 @@ public sealed class QueryStringUtilitiesTests
         Assert.Equal(expected, QueryStringUtilities.AddOrReplaceQueryString(uri, values.Select(value => KeyValuePair.Create(value.Name, new StringValues(value.Value)))));
     }
 
+    [Theory]
+    [InlineData("http://www.example.com/?", "http://www.example.com/?&a=1", "http://www.example.com/?a=1")]
+    [InlineData("http://www.example.com/?#hash", "http://www.example.com/?&a=1#hash", "http://www.example.com/?a=1#hash")]
+    [InlineData("http://www.example.com/#", "http://www.example.com/?a=1#", "http://www.example.com/?a=1#")]
+    [InlineData("", "?a=1", "?a=1")]
+    public void EmptyQuery(string uri, string expectedAdd, string expectedSet)
+    {
+        Assert.Equal(expectedAdd, QueryStringUtilities.AddQueryString(uri, "a", "1"));
+        Assert.Equal(expectedAdd, QueryStringUtilities.AddQueryString(uri, [KeyValuePair.Create("a", new StringValues("1"))]));
+        Assert.Equal(expectedSet, QueryStringUtilities.SetQueryString(uri, [KeyValuePair.Create("a", new StringValues("1"))]));
+        Assert.Equal(uri, QueryStringUtilities.AddQueryString(uri, "a", value: null));
+    }
+
+    [Theory]
+    [InlineData("a", "a", 1000)]
+    [InlineData(" ", "%20", 1000)]
+    [InlineData("\u00E9", "%C3%A9", 1000)]
+    [InlineData("\U0001F600", "%F0%9F%98%80", 1000)]
+    [InlineData("a&\u20AC", "a%26%E2%82%AC", 100)]
+    public void LongNameAndValue_AreEncoded(string text, string encodedText, int count)
+    {
+        var value = string.Concat(Enumerable.Repeat(text, count));
+        var encoded = string.Concat(Enumerable.Repeat(encodedText, count));
+
+        Assert.Equal($"http://www.example.com/?{encoded}={encoded}#hash", QueryStringUtilities.AddQueryString("http://www.example.com/#hash", value, value));
+        Assert.Equal($"http://www.example.com/?{encoded}={encoded}#hash", QueryStringUtilities.SetQueryString("http://www.example.com/?b=1#hash", [KeyValuePair.Create(value, (string?)value)]));
+    }
+
+    [Theory]
+    [InlineData('\uD83D')]
+    [InlineData('\uDE00')]
+    public void UnpairedSurrogate_IsReplaced(char surrogate)
+    {
+        Assert.Equal("http://www.example.com/?a=b%EF%BF%BD", QueryStringUtilities.AddQueryString("http://www.example.com/", "a", "b" + surrogate));
+        Assert.Equal("http://www.example.com/?a=%EF%BF%BDb", QueryStringUtilities.AddQueryString("http://www.example.com/", "a", surrogate + "b"));
+    }
+
+    [Fact]
+    public void NullName_ThrowsOnlyWhenThereIsAValue()
+    {
+        const string Uri = "http://www.example.com/";
+        Assert.Throws<ArgumentNullException>(() => QueryStringUtilities.AddQueryString(Uri, [KeyValuePair.Create((string)null!, (string?)"1")]));
+        Assert.Throws<ArgumentNullException>(() => QueryStringUtilities.AddQueryString(Uri, [KeyValuePair.Create((string)null!, new StringValues("1"))]));
+        Assert.Throws<ArgumentNullException>(() => QueryStringUtilities.SetQueryString(Uri, [KeyValuePair.Create((string)null!, (string?)"1")]));
+        Assert.Throws<ArgumentNullException>(() => QueryStringUtilities.SetQueryString(Uri, [KeyValuePair.Create((string)null!, new StringValues("1"))]));
+
+        Assert.Equal(Uri, QueryStringUtilities.AddQueryString(Uri, [KeyValuePair.Create((string)null!, (string?)null)]));
+        Assert.Equal(Uri, QueryStringUtilities.AddQueryString(Uri, [KeyValuePair.Create((string)null!, StringValues.Empty)]));
+    }
+
+    [Fact]
+    public void ParseQuery_SeparatorsAndWhiteSpaces()
+    {
+        // The white spaces before a name are only skipped when the parameter has a '='
+        var query = QueryStringUtilities.ParseQuery("?&& a=1=2& b&==&+c=+d%2B&?e");
+
+        Assert.Equal<string>(["a", " b", "", " c", "?e"], query.Select(parameter => parameter.Key).ToArray());
+        Assert.Equal("1=2", query["a"].ToString());
+        Assert.Equal("=", query[""].ToString());
+        Assert.Equal(" d+", query[" c"].ToString());
+        Assert.Null(QueryStringUtilities.ParseNullableQuery("?&&"));
+    }
+
     [Fact]
     public void Documentation_ParseQuery()
     {

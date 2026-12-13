@@ -28,10 +28,7 @@
     "total": 2
   },
   "video-rvfc/request-video-frame-callback-webrtc.https.html": {
-    "total": 1,
-    "failures": {
-      "Test video.requestVideoFrameCallback() parameters for WebRTC applications.": "FAIL"
-    }
+    "total": 1
   },
   "video-rvfc/request-video-frame-callback.html": {
     "total": 5

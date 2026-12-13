@@ -1422,7 +1422,7 @@ public sealed partial class RtcPeerConnection
             {
                 if (source is not null || remoteSource is not null)
                 {
-                    receiver.ReceivingSince = _global.ToRelativeHighResolutionTime(_global.EventLoop.GetTimestamp());
+                    receiver.Source.StartReceiving(_global);
                 }
 
                 receiver.Source.SetRemoteSender(source, remoteSource, _global.EventLoop.TimeProvider);

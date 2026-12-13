@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Media;
 using Meziantou.Framework.WebPlatform.Scripting;
 
@@ -66,6 +67,13 @@ public sealed class VideoFrameCallbackMetadata
     public uint? RtpTimestamp { get; init; }
 }
 
+/// <summary>The times of a frame of a track of a <see cref="MediaStream"/>, when they are known.</summary>
+/// <param name="CaptureTime">The time the frame was captured, in milliseconds relative to the time origin of the window.</param>
+/// <param name="ReceiveTime">The time the frame was received from a peer, in milliseconds relative to the time origin of the window.</param>
+/// <param name="RtpTimestamp">The RTP timestamp of the frame received from a peer.</param>
+[StructLayout(LayoutKind.Auto)]
+internal readonly record struct VideoFrameTiming(double? CaptureTime, double? ReceiveTime, uint? RtpTimestamp);
+
 // The video frame callbacks (https://wicg.github.io/video-rvfc/): they run in the rendering update that follows the
 // presentation of a new frame of the video, before the animation frame callbacks
 public partial class HtmlVideoElement
@@ -128,6 +136,7 @@ public partial class HtmlVideoElement
         _lastPresentedMediaTime = mediaTime;
         _presentedFrames++;
         var now = window.ToRelativeHighResolutionTime(frameTimestamp);
+        var timing = (Player as MediaStreamPlayer)?.GetVideoFrameTiming(window, frameTimestamp) ?? default;
         var metadata = new VideoFrameCallbackMetadata
         {
             PresentationTime = now,
@@ -137,6 +146,9 @@ public partial class HtmlVideoElement
             MediaTime = mediaTime,
             PresentedFrames = _presentedFrames,
             ProcessingDuration = 0,
+            CaptureTime = timing.CaptureTime,
+            ReceiveTime = timing.ReceiveTime,
+            RtpTimestamp = timing.RtpTimestamp,
         };
 
         // The callbacks registered by the callbacks run with the next frame; a callback canceled by a callback does not run

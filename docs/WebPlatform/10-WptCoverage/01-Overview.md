@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,618 | 2,295,595 | 78 | 99% |
+| [Stable](#stable-tests) | 2,280,619 | 2,295,595 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,775 | 40,252 | 173 | 84% |
 | [Reftests](#reftests) | 29,595 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,346,178** | **2,368,337** | **323** | **99%** |
+| **All** | **2,346,179** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,171 (239 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,397 (234 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,396 (233 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -274,7 +274,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`urlpattern`](urlpattern.md) | 2,235 | 2,235 | 0 | 100% |
 | [`user-timing`](user-timing.md) | 826 | 826 | 0 | 100% |
 | [`vibration`](vibration.md) | 26 | 26 | 0 | 100% |
-| [`video-rvfc`](video-rvfc.md) | 30 | 37 | 0 | 81% |
+| [`video-rvfc`](video-rvfc.md) | 31 | 37 | 0 | 84% |
 | [`viewport`](viewport.md) | 1 | 1 | 0 | 100% |
 | [`viewport-segments`](viewport-segments.md) | 3 | 3 | 0 | 100% |
 | [`virtual-keyboard`](virtual-keyboard.md) | 43 | 43 | 0 | 100% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,618** | **2,295,595** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,619** | **2,295,595** | **78** | **99%** |
 
 ## Tentative tests
 

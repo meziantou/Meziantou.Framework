@@ -75,6 +75,13 @@ internal abstract class MediaStreamTrackSource
     /// <summary>The current video frame of the source, or null when it has none.</summary>
     public virtual MediaVideoFrame? GetVideoFrame() => null;
 
+    /// <summary>
+    /// The times of the frame presented at a time of the event loop (https://wicg.github.io/video-rvfc/#dictdef-videoframecallbackmetadata):
+    /// the frames of a device are captured when they are presented.
+    /// </summary>
+    public virtual VideoFrameTiming GetVideoFrameTiming(Window window, long timestamp)
+        => new(IsCaptureDevice ? window.ToRelativeHighResolutionTime(timestamp) : null, ReceiveTime: null, RtpTimestamp: null);
+
     /// <summary>The frame rate at which the source produces its video frames, or null when it is the one of the settings of its tracks.</summary>
     public virtual double? NativeFrameRate => Model is { VideoModes.Count: > 0 } model ? model.VideoModes.Max(mode => mode.FrameRate) : null;
 

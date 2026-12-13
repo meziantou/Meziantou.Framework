@@ -59,6 +59,7 @@
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-serif-tibetan\NotoSerifTibetan-Regular.ttf" LogicalName="fonts/NotoSerifTibetan-Regular.ttf" />
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-sans-duployan\NotoSansDuployan-Regular.subset.ttf" LogicalName="fonts/NotoSansDuployan-Regular.subset.ttf" />
     <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-sans-cjk\NotoSansCJKjp-Regular.subset.otf" LogicalName="fonts/NotoSansCJKjp-Regular.subset.otf" />
+    <EmbeddedResource Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\fonts\noto-sans-cjk-variable\NotoSansCJKjp-Variable.subset.otf" LogicalName="fonts/NotoSansCJKjp-Variable.subset.otf" />
   </ItemGroup>
   <ItemGroup>
     <!-- The internal API of the font reader and the shaper -->

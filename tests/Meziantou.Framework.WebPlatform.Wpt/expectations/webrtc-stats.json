@@ -1,13 +1,12 @@
 {
   "webrtc-stats/RTCDataChannel-stats.html": {
-    "harness": "ERROR",
     "total": 15,
     "failures": {
-      "answerer on worker: Check that RTCDataChannelStats are present": "TIMEOUT",
-      "answerer on worker: Check that RTCDataChannelStats have a valid initial state": "NOTRUN",
-      "answerer on worker: Check that RTCDataChannelStats messages/bytes Sent/Received are correct for various binary messages received as arraybuffer": "NOTRUN",
-      "answerer on worker: Check that RTCDataChannelStats messages/bytes Sent/Received are correct for various binary messages received as blob": "NOTRUN",
-      "answerer on worker: Check that RTCDataChannelStats messages/bytes Sent/Received are correct for various strings": "NOTRUN",
+      "answerer on worker: Check that RTCDataChannelStats are present": "FAIL",
+      "answerer on worker: Check that RTCDataChannelStats have a valid initial state": "FAIL",
+      "answerer on worker: Check that RTCDataChannelStats messages/bytes Sent/Received are correct for various binary messages received as arraybuffer": "FAIL",
+      "answerer on worker: Check that RTCDataChannelStats messages/bytes Sent/Received are correct for various binary messages received as blob": "FAIL",
+      "answerer on worker: Check that RTCDataChannelStats messages/bytes Sent/Received are correct for various strings": "FAIL",
       "neither on worker: Check that RTCDataChannelStats are present": "FAIL",
       "neither on worker: Check that RTCDataChannelStats have a valid initial state": "FAIL",
       "neither on worker: Check that RTCDataChannelStats messages/bytes Sent/Received are correct for various binary messages received as arraybuffer": "FAIL",

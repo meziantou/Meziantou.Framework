@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of css/css-pseudo, and why t
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 759 | 808 | 0 | 94% |
 | [Tentative](#tentative-tests) | 98 | 101 | 0 | 97% |
-| [Reftests](#reftests) | 265 | 280 | 0 | 95% |
+| [Reftests](#reftests) | 266 | 280 | 0 | 95% |
 | [Crash tests](#crash-tests) | 26 | 26 | 0 | 100% |
-| **All** | **1,148** | **1,215** | **0** | **94%** |
+| **All** | **1,149** | **1,215** | **0** | **95%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1 (1 passed by two browsers or more)
-- **TEST BUG**: 9 (1 passed by two browsers or more)
+- **TEST BUG**: 8 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 13 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -330,7 +330,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`selection-background-color-transparent.html`](https://wpt.fyi/results/css/css-pseudo/selection-background-color-transparent.html) | Pass | 1 / 1 | CFS |  |  |
 | [`selection-background-painting-order.html`](https://wpt.fyi/results/css/css-pseudo/selection-background-painting-order.html) | Pass | 1 / 1 | C |  |  |
 | [`selection-contenteditable-011.html`](https://wpt.fyi/results/css/css-pseudo/selection-contenteditable-011.html) | Pass | 1 / 1 | CF |  |  |
-| [`selection-input-011.html`](https://wpt.fyi/results/css/css-pseudo/selection-input-011.html) | Fail | 0 / 1 | C | TEST BUG | the selection of the value is highlighted with `::selection` as in the reference, but the reference focuses its `input` (it is painted with a focus ring): the test relies on `select()` giving the focus to the control, as in Chrome, which the standard does not specify (the only different pixels are the ones of the focus ring); Firefox and Safari fail too |
+| [`selection-input-011.html`](https://wpt.fyi/results/css/css-pseudo/selection-input-011.html) | Pass | 1 / 1 | C |  |  |
 | [`selection-intercharacter-011.html`](https://wpt.fyi/results/css/css-pseudo/selection-intercharacter-011.html) | Pass | 1 / 1 | CF |  |  |
 | [`selection-intercharacter-012.html`](https://wpt.fyi/results/css/css-pseudo/selection-intercharacter-012.html) | Pass | 1 / 1 | CF |  |  |
 | [`selection-link-001.html`](https://wpt.fyi/results/css/css-pseudo/selection-link-001.html) | Pass | 1 / 1 | C |  |  |

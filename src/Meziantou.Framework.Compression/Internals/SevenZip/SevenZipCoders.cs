@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using Meziantou.Framework.Compression.Internals.BZip2;
 using Meziantou.Framework.Compression.Internals.Crypto;
 using Meziantou.Framework.Compression.Internals.Deflate64;
 using Meziantou.Framework.Compression.Internals.Filters;
@@ -94,7 +95,7 @@ internal static class SevenZipCoders
     /// <summary>Gets the coder of the compressed headers: LZMA with a dictionary that fits the headers, as 7-Zip.</summary>
     public static SevenZipEncoderSpec CreateHeaderEncoderSpec(long headerLength)
     {
-        var settings = LzmaEncoderSettings.FromPreset(5);
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(5);
         var dictionarySize = 1 << 12;
         while (dictionarySize < headerLength && dictionarySize < settings.DictionarySize)
         {
@@ -142,9 +143,10 @@ internal static class SevenZipCoders
 
             case SevenZipCompressionMethod.BZip2:
                 {
-                    // As 7-Zip: blocks of 100,000 bytes at level 1, 500,000 at level 3, and 900,000 from level 5
+                    // As 7-Zip: blocks of 100,000 bytes at level 1, 500,000 at level 3, and 900,000 from level 5, with several passes from level 7
                     var blockSize = dictionarySize is { } size ? Math.Clamp(size / 100_000, 1, 9) : level switch { <= 2 => 1, <= 4 => 5, _ => 9 };
-                    return new SevenZipEncoderSpec(SevenZipMethodId.BZip2, output => (new BZip2Stream(output, new BZip2CompressionOptions { BlockSize = blockSize }, leaveOpen: false), () => []));
+                    var passes = level switch { >= 9 => 7, >= 7 => 2, _ => 1 };
+                    return new SevenZipEncoderSpec(SevenZipMethodId.BZip2, output => (new BZip2EncoderStream(output, blockSize, leaveOpen: false, passes: passes), () => []));
                 }
 
             case SevenZipCompressionMethod.Ppmd:
@@ -168,7 +170,7 @@ internal static class SevenZipCoders
 
     private static LzmaEncoderSettings GetLzmaSettings(int level, int? dictionarySize)
     {
-        var settings = LzmaEncoderSettings.FromPreset(level);
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(level);
         if (dictionarySize is { } size)
         {
             settings.DictionarySize = size;

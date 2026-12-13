@@ -1,19 +1,27 @@
 // A port of the match finders of the LZMA SDK (LzFind.c) by Igor Pavlov, which is in the public domain.
 using System.Buffers;
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Compression.Internals.Lzma;
 
 /// <summary>
-/// The HC4 and BT4 match finders of the LZMA SDK. The input is appended to a buffer that keeps the dictionary before the
+/// The HC4, HC5 and BT4 match finders of the LZMA SDK. The input is appended to a buffer that keeps the dictionary before the
 /// current position; positions in the hash tables are absolute, and are normalized before they overflow.
 /// </summary>
 internal sealed class LzmaMatchFinder : IDisposable
 {
+    private const int Hash4Shift = 5;
+    private const int Hash5Shift = 10;
     private const int Hash2Size = 1 << 10;
     private const int Hash3Size = 1 << 16;
     private const int Fix3HashSize = Hash2Size;
     private const int Fix4HashSize = Hash2Size + Hash3Size;
+
+    /// <summary>The number of bytes of the buffer that are never filled with input, so that the matches are compared 8 bytes at a time.</summary>
+    private const int Padding = sizeof(ulong);
+
     private const uint NormalizeLimit = 0xFFFF_FFF0u;
     private const uint NormalizeMask = ~((1u << 10) - 1);
 
@@ -28,6 +36,7 @@ internal sealed class LzmaMatchFinder : IDisposable
     private readonly uint _cutValue;
     private readonly int _matchMaxLength;
     private readonly bool _binaryTree;
+    private readonly uint _numHashBytes;
     private readonly int _keepSizeBefore;
     private byte[] _buffer;
     private int _bufferPosition;
@@ -39,10 +48,12 @@ internal sealed class LzmaMatchFinder : IDisposable
     /// <param name="keepBefore">The number of bytes to keep before the current position in addition to the dictionary.</param>
     /// <param name="matchMaxLength">The longest match to look for (the nice length).</param>
     /// <param name="cutValue">The maximum number of candidates to check per position.</param>
-    /// <param name="binaryTree">Whether to use the binary tree (BT4) instead of the hash chain (HC4).</param>
-    public LzmaMatchFinder(int dictionarySize, int keepBefore, int matchMaxLength, int cutValue, bool binaryTree)
+    /// <param name="kind">The match finder.</param>
+    public LzmaMatchFinder(int dictionarySize, int keepBefore, int matchMaxLength, int cutValue, LzmaMatchFinderKind kind)
     {
+        var binaryTree = kind is LzmaMatchFinderKind.BinaryTree4;
         _binaryTree = binaryTree;
+        _numHashBytes = kind is LzmaMatchFinderKind.HashChain5 ? 5u : 4u;
         _matchMaxLength = matchMaxLength;
         _cutValue = (uint)cutValue;
 
@@ -63,6 +74,11 @@ internal sealed class LzmaMatchFinder : IDisposable
             hs >>= 1;
         }
 
+        if (_numHashBytes == 5)
+        {
+            hs |= (256 << Hash5Shift) - 1;
+        }
+
         _hashMask = hs;
         _hashLength = (int)hs + 1 + Fix4HashSize;
         _hash = ArrayPool<uint>.Shared.Rent(_hashLength);
@@ -74,7 +90,7 @@ internal sealed class LzmaMatchFinder : IDisposable
         _keepSizeBefore = dictionarySize + keepBefore + 1;
         var keepSizeAfter = LzmaEncoder.LookAhead;
         var reserve = (dictionarySize / 2) + (1 << 19);
-        _buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min((long)_keepSizeBefore + keepSizeAfter + reserve, Array.MaxLength));
+        _buffer = ArrayPool<byte>.Shared.Rent((int)Math.Min((long)_keepSizeBefore + keepSizeAfter + reserve + Padding, Array.MaxLength));
 
         _position = _cyclicBufferSize;
         _cyclicBufferPosition = 0;
@@ -96,7 +112,8 @@ internal sealed class LzmaMatchFinder : IDisposable
     /// <returns>The number of bytes appended: 0 when the buffer is full of data that is still needed.</returns>
     public int Append(ReadOnlySpan<byte> data)
     {
-        if (_streamEnd == _buffer.Length)
+        var capacity = _buffer.Length - Padding;
+        if (_streamEnd == capacity)
         {
             var offset = _bufferPosition - _keepSizeBefore;
             if (offset > 0)
@@ -107,7 +124,7 @@ internal sealed class LzmaMatchFinder : IDisposable
             }
         }
 
-        var count = Math.Min(data.Length, _buffer.Length - _streamEnd);
+        var count = Math.Min(data.Length, capacity - _streamEnd);
         data[..count].CopyTo(_buffer.AsSpan(_streamEnd));
         _streamEnd += count;
         return count;
@@ -118,117 +135,167 @@ internal sealed class LzmaMatchFinder : IDisposable
     /// <returns>The number of values written to <paramref name="distances"/> (twice the number of matches).</returns>
     public int GetMatches(uint[] distances)
     {
-        var lenLimit = (uint)Math.Min(_streamEnd - _bufferPosition, _matchMaxLength);
-        if (lenLimit < 4)
+        unsafe
         {
-            MovePosition();
-            return 0;
-        }
-
-        var buffer = _buffer;
-        var cur = _bufferPosition;
-        var temp = CrcTable[buffer[cur]] ^ buffer[cur + 1];
-        var hash2Value = temp & (Hash2Size - 1);
-        var hash3Value = (temp ^ ((uint)buffer[cur + 2] << 8)) & (Hash3Size - 1);
-        var hashValue = (temp ^ ((uint)buffer[cur + 2] << 8) ^ (CrcTable[buffer[cur + 3]] << 5)) & _hashMask;
-
-        var hash = _hash;
-        var pos = _position;
-        var delta2 = pos - hash[hash2Value];
-        var delta3 = pos - hash[Fix3HashSize + hash3Value];
-        var curMatch = hash[Fix4HashSize + hashValue];
-        hash[hash2Value] = pos;
-        hash[Fix3HashSize + hash3Value] = pos;
-        hash[Fix4HashSize + hashValue] = pos;
-
-        uint maxLen = 1;
-        var offset = 0;
-        if (delta2 < _cyclicBufferSize && buffer[cur - (int)delta2] == buffer[cur])
-        {
-            distances[0] = maxLen = 2;
-            distances[1] = delta2 - 1;
-            offset = 2;
-        }
-
-        if (delta2 != delta3 && delta3 < _cyclicBufferSize && buffer[cur - (int)delta3] == buffer[cur])
-        {
-            maxLen = 3;
-            distances[offset + 1] = delta3 - 1;
-            offset += 2;
-            delta2 = delta3;
-        }
-
-        if (offset != 0)
-        {
-            var back = cur - (int)delta2;
-            for (; maxLen != lenLimit; maxLen++)
+            var lenLimit = (uint)Math.Min(_streamEnd - _bufferPosition, _matchMaxLength);
+            if (lenLimit < _numHashBytes)
             {
-                if (buffer[back + (int)maxLen] != buffer[cur + (int)maxLen])
-                    break;
-            }
-
-            distances[offset - 2] = maxLen;
-            if (maxLen == lenLimit)
-            {
-                if (_binaryTree)
-                {
-                    SkipMatchesSpec(lenLimit, curMatch);
-                }
-                else
-                {
-                    _son[_cyclicBufferPosition] = curMatch;
-                }
-
                 MovePosition();
-                return offset;
+                return 0;
             }
-        }
 
-        if (maxLen < 3)
-        {
-            maxLen = 3;
-        }
+            ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)_bufferPosition);
+            ref var hash = ref MemoryMarshal.GetArrayDataReference(_hash);
+            var hashValue = GetHashes(ref cur, out var hash2Value, out var hash3Value);
+            ref var hash2 = ref Unsafe.Add(ref hash, (nint)hash2Value);
+            ref var hash3 = ref Unsafe.Add(ref hash, (nint)(Fix3HashSize + hash3Value));
+            ref var hash4 = ref Unsafe.Add(ref hash, (nint)(Fix4HashSize + hashValue));
 
-        offset = _binaryTree ? GetMatchesSpecBinaryTree(lenLimit, curMatch, distances, offset, maxLen) : GetMatchesSpecHashChain(lenLimit, curMatch, distances, offset, maxLen);
-        MovePosition();
-        return offset;
+            var pos = _position;
+            var delta2 = pos - hash2;
+            var delta3 = pos - hash3;
+            var curMatch = hash4;
+            hash2 = pos;
+            hash3 = pos;
+            hash4 = pos;
+
+            uint maxLen = 1;
+            var offset = 0;
+            if (delta2 < _cyclicBufferSize && Unsafe.Subtract(ref cur, (nint)delta2) == cur)
+            {
+                distances[0] = maxLen = 2;
+                distances[1] = delta2 - 1;
+                offset = 2;
+            }
+
+            if (delta2 != delta3 && delta3 < _cyclicBufferSize && Unsafe.Subtract(ref cur, (nint)delta3) == cur)
+            {
+                maxLen = 3;
+                distances[offset + 1] = delta3 - 1;
+                offset += 2;
+                delta2 = delta3;
+            }
+
+            if (offset != 0)
+            {
+                maxLen = GetCommonLength(ref Unsafe.Subtract(ref cur, (nint)delta2), ref cur, maxLen, lenLimit);
+                distances[offset - 2] = maxLen;
+                if (maxLen == lenLimit)
+                {
+                    if (_binaryTree)
+                    {
+                        SkipMatchesSpec(lenLimit, curMatch);
+                    }
+                    else
+                    {
+                        _son[_cyclicBufferPosition] = curMatch;
+                    }
+
+                    MovePosition();
+                    return offset;
+                }
+            }
+
+            maxLen = Math.Max(maxLen, _numHashBytes - 1);
+            offset = _binaryTree ? GetMatchesSpecBinaryTree(lenLimit, curMatch, distances, offset, maxLen) : GetMatchesSpecHashChain(lenLimit, curMatch, distances, offset, maxLen);
+            MovePosition();
+            return offset;
+        }
     }
 
     /// <summary>Inserts the next <paramref name="count"/> positions in the hash tables without returning their matches.</summary>
     public void Skip(uint count)
     {
-        var buffer = _buffer;
-        var hash = _hash;
-        do
+        if (!_binaryTree && SkipHashChain(count))
+            return;
+
+        unsafe
         {
-            var lenLimit = (uint)Math.Min(_streamEnd - _bufferPosition, _matchMaxLength);
-            if (lenLimit < 4)
+            ref var buffer = ref MemoryMarshal.GetArrayDataReference(_buffer);
+            ref var hash = ref MemoryMarshal.GetArrayDataReference(_hash);
+            do
             {
+                var lenLimit = (uint)Math.Min(_streamEnd - _bufferPosition, _matchMaxLength);
+                if (lenLimit >= _numHashBytes)
+                {
+                    var hashValue = GetHashes(ref Unsafe.Add(ref buffer, (nint)(uint)_bufferPosition), out var hash2Value, out var hash3Value);
+                    var pos = _position;
+                    ref var hash4 = ref Unsafe.Add(ref hash, (nint)(Fix4HashSize + hashValue));
+                    var curMatch = hash4;
+                    Unsafe.Add(ref hash, (nint)hash2Value) = pos;
+                    Unsafe.Add(ref hash, (nint)(Fix3HashSize + hash3Value)) = pos;
+                    hash4 = pos;
+                    if (_binaryTree)
+                    {
+                        SkipMatchesSpec(lenLimit, curMatch);
+                    }
+                    else
+                    {
+                        _son[_cyclicBufferPosition] = curMatch;
+                    }
+                }
+
                 MovePosition();
-                continue;
             }
-
-            var cur = _bufferPosition;
-            var temp = CrcTable[buffer[cur]] ^ buffer[cur + 1];
-            var hash2Value = temp & (Hash2Size - 1);
-            var hash3Value = (temp ^ ((uint)buffer[cur + 2] << 8)) & (Hash3Size - 1);
-            var hashValue = (temp ^ ((uint)buffer[cur + 2] << 8) ^ (CrcTable[buffer[cur + 3]] << 5)) & _hashMask;
-            var curMatch = hash[Fix4HashSize + hashValue];
-            hash[hash2Value] = _position;
-            hash[Fix3HashSize + hash3Value] = _position;
-            hash[Fix4HashSize + hashValue] = _position;
-            if (_binaryTree)
-            {
-                SkipMatchesSpec(lenLimit, curMatch);
-            }
-            else
-            {
-                _son[_cyclicBufferPosition] = curMatch;
-            }
-
-            MovePosition();
+            while (--count != 0);
         }
-        while (--count != 0);
+    }
+
+    /// <summary>Inserts positions in the hash chains, with the position in local variables.</summary>
+    /// <returns><see langword="false"/>, without inserting the positions, near the end of the input, of the cyclic buffer, or of the range of the positions.</returns>
+    private bool SkipHashChain(uint count)
+    {
+        var bufferPosition = _bufferPosition;
+        var cyclicBufferPosition = _cyclicBufferPosition;
+        var pos = _position;
+        if (_streamEnd - bufferPosition < (long)count + _numHashBytes || count >= _cyclicBufferSize - cyclicBufferPosition || count >= NormalizeLimit - pos)
+            return false;
+
+        _bufferPosition = bufferPosition + (int)count;
+        _cyclicBufferPosition = cyclicBufferPosition + count;
+        _position = pos + count;
+        unsafe
+        {
+            ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)bufferPosition);
+            ref var son = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_son), (nint)cyclicBufferPosition);
+            ref var hash = ref MemoryMarshal.GetArrayDataReference(_hash);
+            do
+            {
+                var hashValue = GetHashes(ref cur, out var hash2Value, out var hash3Value);
+                ref var hash4 = ref Unsafe.Add(ref hash, (nint)(Fix4HashSize + hashValue));
+                son = hash4;
+                Unsafe.Add(ref hash, (nint)hash2Value) = pos;
+                Unsafe.Add(ref hash, (nint)(Fix3HashSize + hash3Value)) = pos;
+                hash4 = pos;
+                pos++;
+                cur = ref Unsafe.Add(ref cur, 1);
+                son = ref Unsafe.Add(ref son, 1);
+            }
+            while (--count != 0);
+        }
+
+        return true;
+    }
+
+    /// <summary>Gets the indices in the hash tables of the 2, the 3, and the 4 or 5 bytes at a position. They are within the tables.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private uint GetHashes(ref byte cur, out uint hash2Value, out uint hash3Value)
+    {
+        unsafe
+        {
+            ref var crc = ref MemoryMarshal.GetArrayDataReference(CrcTable);
+            var temp = Unsafe.Add(ref crc, (nint)cur) ^ Unsafe.Add(ref cur, 1);
+            hash2Value = temp & (Hash2Size - 1);
+            temp ^= (uint)Unsafe.Add(ref cur, 2) << 8;
+            hash3Value = temp & (Hash3Size - 1);
+            temp ^= Unsafe.Add(ref crc, (nint)Unsafe.Add(ref cur, 3)) << Hash4Shift;
+            if (_numHashBytes == 5)
+            {
+                temp ^= Unsafe.Add(ref crc, (nint)Unsafe.Add(ref cur, 4)) << Hash5Shift;
+            }
+
+            return temp & _hashMask;
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -265,31 +332,37 @@ internal sealed class LzmaMatchFinder : IDisposable
 
     private int GetMatchesSpecHashChain(uint lenLimit, uint curMatch, uint[] distances, int offset, uint maxLen)
     {
-        var buffer = _buffer;
-        var son = _son;
-        var cur = _bufferPosition;
-        var pos = _position;
-        var cyclicBufferPos = _cyclicBufferPosition;
-        var cyclicBufferSize = _cyclicBufferSize;
-        var cutValue = _cutValue;
-        son[cyclicBufferPos] = curMatch;
-        while (true)
+        unsafe
         {
-            var delta = pos - curMatch;
-            if (cutValue-- == 0 || delta >= cyclicBufferSize)
-                return offset;
-
-            var pb = cur - (int)delta;
-            curMatch = son[cyclicBufferPos - delta + (delta > cyclicBufferPos ? cyclicBufferSize : 0)];
-            if (buffer[pb + (int)maxLen] == buffer[cur + (int)maxLen] && buffer[pb] == buffer[cur])
+            ref var son = ref MemoryMarshal.GetArrayDataReference(_son);
+            ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)_bufferPosition);
+            var pos = _position;
+            var cyclicBufferPos = _cyclicBufferPosition;
+            var cyclicBufferSize = _cyclicBufferSize;
+            var cutValue = _cutValue;
+            Unsafe.Add(ref son, (nint)cyclicBufferPos) = curMatch;
+            var nextByte = Unsafe.Add(ref cur, (nint)maxLen);
+            while (true)
             {
-                var len = CommonLength(buffer, pb, cur, 1, lenLimit);
-                if (maxLen < len)
+                var delta = pos - curMatch;
+                if (cutValue-- == 0 || delta >= cyclicBufferSize)
+                    return offset;
+
+                // A distance smaller than the size of the dictionary is a position of the buffer, and an item of the chain
+                ref var candidate = ref Unsafe.Subtract(ref cur, (nint)delta);
+                curMatch = Unsafe.Add(ref son, (nint)(cyclicBufferPos - delta + (delta > cyclicBufferPos ? cyclicBufferSize : 0)));
+                if (Unsafe.Add(ref candidate, (nint)maxLen) == nextByte)
                 {
-                    distances[offset++] = maxLen = len;
-                    distances[offset++] = delta - 1;
-                    if (len == lenLimit)
-                        return offset;
+                    var len = GetCommonLength(ref candidate, ref cur, 0, lenLimit);
+                    if (maxLen < len)
+                    {
+                        distances[offset++] = maxLen = len;
+                        distances[offset++] = delta - 1;
+                        if (len == lenLimit)
+                            return offset;
+
+                        nextByte = Unsafe.Add(ref cur, (nint)maxLen);
+                    }
                 }
             }
         }
@@ -297,125 +370,160 @@ internal sealed class LzmaMatchFinder : IDisposable
 
     private int GetMatchesSpecBinaryTree(uint lenLimit, uint curMatch, uint[] distances, int offset, uint maxLen)
     {
-        var buffer = _buffer;
-        var son = _son;
-        var cur = _bufferPosition;
-        var pos = _position;
-        var cyclicBufferPos = _cyclicBufferPosition;
-        var cyclicBufferSize = _cyclicBufferSize;
-        var cutValue = _cutValue;
-        var ptr0 = (int)(cyclicBufferPos << 1) + 1;
-        var ptr1 = (int)(cyclicBufferPos << 1);
-        uint len0 = 0;
-        uint len1 = 0;
-        while (true)
+        unsafe
         {
-            var delta = pos - curMatch;
-            if (cutValue-- == 0 || delta >= cyclicBufferSize)
+            ref var son = ref MemoryMarshal.GetArrayDataReference(_son);
+            ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)_bufferPosition);
+            var pos = _position;
+            var cyclicBufferPos = _cyclicBufferPosition;
+            var cyclicBufferSize = _cyclicBufferSize;
+            var cutValue = _cutValue;
+            var ptr0 = ((nint)cyclicBufferPos << 1) + 1;
+            var ptr1 = (nint)cyclicBufferPos << 1;
+            uint len0 = 0;
+            uint len1 = 0;
+            while (true)
             {
-                son[ptr0] = son[ptr1] = 0;
-                return offset;
-            }
-
-            var pair = (int)((cyclicBufferPos - delta + (delta > cyclicBufferPos ? cyclicBufferSize : 0)) << 1);
-            var pb = cur - (int)delta;
-            var len = Math.Min(len0, len1);
-            if (buffer[pb + (int)len] == buffer[cur + (int)len])
-            {
-                len = CommonLength(buffer, pb, cur, len + 1, lenLimit);
-                if (maxLen < len)
+                var delta = pos - curMatch;
+                if (cutValue-- == 0 || delta >= cyclicBufferSize)
                 {
-                    distances[offset++] = maxLen = len;
-                    distances[offset++] = delta - 1;
-                    if (len == lenLimit)
-                    {
-                        son[ptr1] = son[pair];
-                        son[ptr0] = son[pair + 1];
-                        return offset;
-                    }
+                    Unsafe.Add(ref son, ptr0) = 0;
+                    Unsafe.Add(ref son, ptr1) = 0;
+                    return offset;
                 }
-            }
 
-            if (buffer[pb + (int)len] < buffer[cur + (int)len])
-            {
-                son[ptr1] = curMatch;
-                ptr1 = pair + 1;
-                curMatch = son[ptr1];
-                len1 = len;
-            }
-            else
-            {
-                son[ptr0] = curMatch;
-                ptr0 = pair;
-                curMatch = son[ptr0];
-                len0 = len;
+                // A distance smaller than the size of the dictionary is a position of the buffer, and a pair of the tree
+                var pair = (nint)(cyclicBufferPos - delta + (delta > cyclicBufferPos ? cyclicBufferSize : 0)) << 1;
+                ref var candidate = ref Unsafe.Subtract(ref cur, (nint)delta);
+                var len = Math.Min(len0, len1);
+                uint candidateByte = Unsafe.Add(ref candidate, (nint)len);
+                uint curByte = Unsafe.Add(ref cur, (nint)len);
+                if (candidateByte == curByte)
+                {
+                    len = GetCommonLength(ref candidate, ref cur, len + 1, lenLimit);
+                    if (maxLen < len)
+                    {
+                        distances[offset++] = maxLen = len;
+                        distances[offset++] = delta - 1;
+                        if (len == lenLimit)
+                        {
+                            Unsafe.Add(ref son, ptr1) = Unsafe.Add(ref son, pair);
+                            Unsafe.Add(ref son, ptr0) = Unsafe.Add(ref son, pair + 1);
+                            return offset;
+                        }
+                    }
+
+                    candidateByte = Unsafe.Add(ref candidate, (nint)len);
+                    curByte = Unsafe.Add(ref cur, (nint)len);
+                }
+
+                if (candidateByte < curByte)
+                {
+                    Unsafe.Add(ref son, ptr1) = curMatch;
+                    ptr1 = pair + 1;
+                    curMatch = Unsafe.Add(ref son, ptr1);
+                    len1 = len;
+                }
+                else
+                {
+                    Unsafe.Add(ref son, ptr0) = curMatch;
+                    ptr0 = pair;
+                    curMatch = Unsafe.Add(ref son, ptr0);
+                    len0 = len;
+                }
             }
         }
     }
 
     private void SkipMatchesSpec(uint lenLimit, uint curMatch)
     {
-        var buffer = _buffer;
-        var son = _son;
-        var cur = _bufferPosition;
-        var pos = _position;
-        var cyclicBufferPos = _cyclicBufferPosition;
-        var cyclicBufferSize = _cyclicBufferSize;
-        var cutValue = _cutValue;
-        var ptr0 = (int)(cyclicBufferPos << 1) + 1;
-        var ptr1 = (int)(cyclicBufferPos << 1);
-        uint len0 = 0;
-        uint len1 = 0;
-        while (true)
+        unsafe
         {
-            var delta = pos - curMatch;
-            if (cutValue-- == 0 || delta >= cyclicBufferSize)
+            ref var son = ref MemoryMarshal.GetArrayDataReference(_son);
+            ref var cur = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), (nint)(uint)_bufferPosition);
+            var pos = _position;
+            var cyclicBufferPos = _cyclicBufferPosition;
+            var cyclicBufferSize = _cyclicBufferSize;
+            var cutValue = _cutValue;
+            var ptr0 = ((nint)cyclicBufferPos << 1) + 1;
+            var ptr1 = (nint)cyclicBufferPos << 1;
+            uint len0 = 0;
+            uint len1 = 0;
+            while (true)
             {
-                son[ptr0] = son[ptr1] = 0;
-                return;
-            }
-
-            var pair = (int)((cyclicBufferPos - delta + (delta > cyclicBufferPos ? cyclicBufferSize : 0)) << 1);
-            var pb = cur - (int)delta;
-            var len = Math.Min(len0, len1);
-            if (buffer[pb + (int)len] == buffer[cur + (int)len])
-            {
-                len = CommonLength(buffer, pb, cur, len + 1, lenLimit);
-                if (len == lenLimit)
+                var delta = pos - curMatch;
+                if (cutValue-- == 0 || delta >= cyclicBufferSize)
                 {
-                    son[ptr1] = son[pair];
-                    son[ptr0] = son[pair + 1];
+                    Unsafe.Add(ref son, ptr0) = 0;
+                    Unsafe.Add(ref son, ptr1) = 0;
                     return;
                 }
-            }
 
-            if (buffer[pb + (int)len] < buffer[cur + (int)len])
-            {
-                son[ptr1] = curMatch;
-                ptr1 = pair + 1;
-                curMatch = son[ptr1];
-                len1 = len;
-            }
-            else
-            {
-                son[ptr0] = curMatch;
-                ptr0 = pair;
-                curMatch = son[ptr0];
-                len0 = len;
+                // A distance smaller than the size of the dictionary is a position of the buffer, and a pair of the tree
+                var pair = (nint)(cyclicBufferPos - delta + (delta > cyclicBufferPos ? cyclicBufferSize : 0)) << 1;
+                ref var candidate = ref Unsafe.Subtract(ref cur, (nint)delta);
+                var len = Math.Min(len0, len1);
+                uint candidateByte = Unsafe.Add(ref candidate, (nint)len);
+                uint curByte = Unsafe.Add(ref cur, (nint)len);
+                if (candidateByte == curByte)
+                {
+                    len = GetCommonLength(ref candidate, ref cur, len + 1, lenLimit);
+                    if (len == lenLimit)
+                    {
+                        Unsafe.Add(ref son, ptr1) = Unsafe.Add(ref son, pair);
+                        Unsafe.Add(ref son, ptr0) = Unsafe.Add(ref son, pair + 1);
+                        return;
+                    }
+
+                    candidateByte = Unsafe.Add(ref candidate, (nint)len);
+                    curByte = Unsafe.Add(ref cur, (nint)len);
+                }
+
+                if (candidateByte < curByte)
+                {
+                    Unsafe.Add(ref son, ptr1) = curMatch;
+                    ptr1 = pair + 1;
+                    curMatch = Unsafe.Add(ref son, ptr1);
+                    len1 = len;
+                }
+                else
+                {
+                    Unsafe.Add(ref son, ptr0) = curMatch;
+                    ptr0 = pair;
+                    curMatch = Unsafe.Add(ref son, ptr0);
+                    len0 = len;
+                }
             }
         }
     }
 
-    /// <summary>Returns the length of the common prefix of two positions, from <paramref name="start"/> up to <paramref name="limit"/>.</summary>
+    /// <summary>
+    /// Returns the length of the common prefix of two positions of <see cref="Buffer"/>, from <paramref name="start"/> up to
+    /// <paramref name="limit"/>, which must not exceed the input (<paramref name="start"/> when it is after the limit). It reads at most <see cref="Padding"/> - 1 bytes after the limit.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint CommonLength(byte[] buffer, int a, int b, uint start, uint limit)
+    internal static uint GetCommonLength(ref byte a, ref byte b, uint start, uint limit)
     {
-        if (start >= limit)
-            return limit;
+        unsafe
+        {
+            if (start >= limit)
+                return start;
 
-        var length = (int)limit - (int)start;
-        var mismatch = buffer.AsSpan(a + (int)start, length).CommonPrefixLength(buffer.AsSpan(b + (int)start, length));
-        return start + (uint)mismatch;
+            do
+            {
+                var difference = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref a, (nint)start)) ^ Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref b, (nint)start));
+                if (difference != 0)
+                {
+                    var bits = BitConverter.IsLittleEndian ? BitOperations.TrailingZeroCount(difference) : BitOperations.LeadingZeroCount(difference);
+                    return Math.Min(start + ((uint)bits >> 3), limit);
+                }
+
+                start += sizeof(ulong);
+            }
+            while (start < limit);
+
+            return limit;
+        }
     }
 
     private static uint[] CreateCrcTable()

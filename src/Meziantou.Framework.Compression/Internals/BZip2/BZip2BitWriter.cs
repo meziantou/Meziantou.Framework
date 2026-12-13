@@ -32,6 +32,15 @@ internal sealed class BZip2BitWriter
         }
     }
 
+    /// <summary>Gets the state of the writer, to go back to it with <see cref="Restore"/> before the next call to <see cref="WriteTo"/>.</summary>
+    public (int Length, ulong Bits, int BitCount) Save() => (_length, _bits, _bitCount);
+
+    /// <summary>Returns the number of bits written since the call to <see cref="Save"/> that returned <paramref name="state"/>.</summary>
+    public long GetBitCountSince((int Length, ulong Bits, int BitCount) state) => (8L * (_length - state.Length)) + _bitCount - state.BitCount;
+
+    /// <summary>Removes the bits written since the call to <see cref="Save"/> that returned <paramref name="state"/>.</summary>
+    public void Restore((int Length, ulong Bits, int BitCount) state) => (_length, _bits, _bitCount) = state;
+
     /// <summary>Writes the whole bytes to <paramref name="output"/>; the bits of an incomplete byte stay in the writer.</summary>
     public void WriteTo(Stream output)
     {

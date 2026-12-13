@@ -1,4 +1,5 @@
 using System.IO.Hashing;
+using System.Numerics;
 using Meziantou.Framework.Compression.Internals.IO;
 
 namespace Meziantou.Framework.Compression.Internals.BZip2;
@@ -9,16 +10,21 @@ namespace Meziantou.Framework.Compression.Internals.BZip2;
 /// </summary>
 internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
 {
+    // As 7-Zip, the smaller blocks are not split
+    private const int MinSplitLength = 1024;
+
     private readonly Stream _output;
     private readonly bool _leaveOpen;
     private readonly int _blockSize100k;
     private readonly bool _randomize;
+    private readonly int _passes;
     private readonly byte[] _block;
     private readonly int _maxBlockLength;
     private readonly BZip2BitWriter _writer = new();
     private readonly BZip2BlockCompressor _compressor = new();
     private int _blockLength;
     private readonly Crc32 _blockCrc = new(BZip2Constants.CrcParameters);
+    private readonly Crc32 _partCrc = new(BZip2Constants.CrcParameters);
     private uint _streamCrc;
     private int _runByte = -1;
     private int _runLength;
@@ -29,12 +35,21 @@ internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
     /// <param name="blockSize100k">The size of the blocks, in hundreds of kB (1 to 9).</param>
     /// <param name="leaveOpen">Whether <paramref name="output"/> stays open when the encoder is disposed.</param>
     /// <param name="randomize">Whether the blocks are randomized as bzip2 0.9.0 did (to test the decoders).</param>
-    public BZip2EncoderStream(Stream output, int blockSize100k, bool leaveOpen, bool randomize = false)
+    /// <param name="passes">
+    /// The number of passes of 7-Zip. From 2, the blocks are compressed with every number of Huffman tables, and also as two
+    /// halves with one pass less: the smallest result is kept.
+    /// </param>
+    public BZip2EncoderStream(Stream output, int blockSize100k, bool leaveOpen, bool randomize = false, int passes = 1)
     {
+        // The blocks are randomized before they are split
+        if (randomize && passes > 1)
+            throw new ArgumentException("The randomized blocks cannot be compressed with several passes.", nameof(passes));
+
         _output = output;
         _leaveOpen = leaveOpen;
         _blockSize100k = blockSize100k;
         _randomize = randomize;
+        _passes = passes;
         _block = new byte[blockSize100k * BZip2Constants.BlockSizeUnit];
 
         // As bzip2, the block ends when it has fewer than 19 free bytes: a run takes at most 5 bytes
@@ -102,16 +117,76 @@ internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
             return;
 
         var crc = _blockCrc.GetCurrentHashAsUInt32();
-        _streamCrc = ((_streamCrc << 1) | (_streamCrc >> 31)) ^ crc;
         if (_randomize)
         {
             Randomize();
         }
 
-        _compressor.Compress(_block, _blockLength, crc, _randomize, _writer);
+        CompressBlock(_block.AsSpan(0, _blockLength), crc, _passes);
         _writer.WriteTo(_output);
         _blockLength = 0;
         _blockCrc.Reset();
+    }
+
+    /// <summary>Compresses a part of the block as one block, or as several ones when they are smaller.</summary>
+    private void CompressBlock(ReadOnlySpan<byte> block, uint crc, int passes)
+    {
+        var splitSize = long.MaxValue;
+        var streamCrc = _streamCrc;
+        var start = _writer.Save();
+        if (passes > 1 && block.Length >= MinSplitLength && FindSplit(block) is var split && split < block.Length)
+        {
+            CompressBlock(block[..split], ComputeCrc(block[..split]), passes - 1);
+            CompressBlock(block[split..], ComputeCrc(block[split..]), passes - 1);
+            splitSize = _writer.GetBitCountSince(start);
+        }
+
+        if (_compressor.Analyze(block, optimizeTableCount: _passes > 1) >= splitSize)
+            return;
+
+        _writer.Restore(start);
+        _streamCrc = BitOperations.RotateLeft(streamCrc, 1) ^ crc;
+        _compressor.Write(crc, _randomize, _writer);
+    }
+
+    /// <summary>Finds where the second half of a block can start: not inside a run, nor between a run and its length.</summary>
+    private static int FindSplit(ReadOnlySpan<byte> block)
+    {
+        var split = block.Length / 2;
+        while (split < block.Length && (block[split] == block[split - 1] || block[split - 1] == block[split - 2]))
+        {
+            split++;
+        }
+
+        return split;
+    }
+
+    /// <summary>Computes the CRC of the bytes a block decompresses to, whose runs of 4 bytes are followed by the number of bytes to repeat.</summary>
+    private uint ComputeCrc(ReadOnlySpan<byte> block)
+    {
+        _partCrc.Reset();
+        var hashed = 0;
+        var runLength = 1;
+        Span<byte> run = stackalloc byte[byte.MaxValue];
+        for (var i = 1; i < block.Length; i++)
+        {
+            runLength = block[i] == block[i - 1] ? runLength + 1 : 1;
+            if (runLength is 4)
+            {
+                _partCrc.Append(block[hashed..(i + 1)]);
+                i++;
+                run[..block[i]].Fill(block[i - 1]);
+                _partCrc.Append(run[..block[i]]);
+                hashed = i + 1;
+
+                // The next byte starts a run, even when it is equal to the length
+                i++;
+                runLength = 1;
+            }
+        }
+
+        _partCrc.Append(block[hashed..]);
+        return _partCrc.GetCurrentHashAsUInt32();
     }
 
     private void Randomize()

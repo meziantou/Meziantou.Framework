@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Compression.Internals.Ppmd;
 
@@ -66,6 +67,148 @@ internal static class PpmdMemory
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static void SwapStates(ref PpmdState s1, ref PpmdState s2) => (s1, s2) = (s2, s1);
+
+    /// <summary>Returns the offset of the state of <paramref name="symbol"/>, which is one of the <paramref name="count"/> states at <paramref name="offset"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static uint FindState(byte[] memory, uint offset, int count, byte symbol)
+    {
+        var states = States(memory, offset, count);
+        unsafe
+        {
+            ref var state = ref MemoryMarshal.GetReference(states);
+            for (var i = states.Length; i > 0; i--)
+            {
+                if (state.Symbol == symbol)
+                    return offset;
+
+                state = ref Unsafe.Add(ref state, 1);
+                offset += (uint)Unsafe.SizeOf<PpmdState>();
+            }
+        }
+
+        ThrowCorrupted();
+        return 0;
+    }
+
+    /// <summary>Finds <paramref name="symbol"/> after the first state, and adds the frequencies of the states before it to <paramref name="sum"/>.</summary>
+    /// <returns>The index of the state, or -1 when the symbol is not in the states.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int FindAfterFirst(Span<PpmdState> states, int symbol, ref uint sum)
+    {
+        var total = sum;
+        unsafe
+        {
+            ref var state = ref MemoryMarshal.GetReference(states);
+            for (var i = 1; i < states.Length; i++)
+            {
+                state = ref Unsafe.Add(ref state, 1);
+                if (state.Symbol == symbol)
+                {
+                    sum = total;
+                    return i;
+                }
+
+                total += state.Freq;
+            }
+        }
+
+        sum = total;
+        return -1;
+    }
+
+    /// <summary>
+    /// Finds <paramref name="symbol"/>, which is not masked, and adds the frequencies of the states before it that are not masked
+    /// to <paramref name="sum"/>. The states before it are then masked.
+    /// </summary>
+    /// <param name="states">The states of a context.</param>
+    /// <param name="charMask">The 256 masks: 0xFF for the symbols that are not masked, and 0 for the masked ones.</param>
+    /// <param name="symbol">The symbol, or -1 for the end marker.</param>
+    /// <param name="sum">The sum of the frequencies.</param>
+    /// <returns>The index of the state, or -1 when the symbol is not in the states.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int FindAndMask(Span<PpmdState> states, byte[] charMask, int symbol, out uint sum)
+    {
+        ref var masks = ref charMask.AsSpan(0, 256)[0];
+        uint total = 0;
+        unsafe
+        {
+            ref var state = ref MemoryMarshal.GetReference(states);
+            for (var i = 0; i < states.Length; i++)
+            {
+                uint current = state.Symbol;
+                if (current == (uint)symbol)
+                {
+                    sum = total;
+                    return i;
+                }
+
+                // The mask of a masked symbol is 0: its frequency is not added
+                ref var mask = ref Unsafe.Add(ref masks, (nint)current);
+                total += state.Freq & (uint)mask;
+                mask = 0;
+                state = ref Unsafe.Add(ref state, 1);
+            }
+        }
+
+        sum = total;
+        return -1;
+    }
+
+    /// <summary>Returns the sum of the frequencies of the states that are not masked.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static uint SumNotMasked(Span<PpmdState> states, byte[] charMask)
+    {
+        ref var masks = ref charMask.AsSpan(0, 256)[0];
+        uint sum = 0;
+        uint sum2 = 0;
+        unsafe
+        {
+            ref var state = ref MemoryMarshal.GetReference(states);
+            var count = states.Length;
+            for (; count >= 2; count -= 2)
+            {
+                ref var next = ref Unsafe.Add(ref state, 1);
+                sum += state.Freq & (uint)Unsafe.Add(ref masks, (nint)state.Symbol);
+                sum2 += next.Freq & (uint)Unsafe.Add(ref masks, (nint)next.Symbol);
+                state = ref Unsafe.Add(ref state, 2);
+            }
+
+            if (count > 0)
+            {
+                sum += state.Freq & (uint)Unsafe.Add(ref masks, (nint)state.Symbol);
+            }
+        }
+
+        return sum + sum2;
+    }
+
+    /// <summary>Sets the 256 masks: no symbol is masked.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void ResetMask(byte[] charMask)
+    {
+        ref var masks = ref charMask.AsSpan(0, 256)[0];
+        unsafe
+        {
+            for (nuint i = 0; i < 256; i += 64)
+            {
+                Vector512<byte>.AllBitsSet.StoreUnsafe(ref masks, i);
+            }
+        }
+    }
+
+    /// <summary>Masks the symbols of the states.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Mask(Span<PpmdState> states, byte[] charMask)
+    {
+        ref var masks = ref charMask.AsSpan(0, 256)[0];
+        foreach (ref readonly var state in states)
+        {
+            unsafe
+            {
+                Unsafe.Add(ref masks, (nint)state.Symbol) = 0;
+            }
+        }
+    }
 
     /// <summary>Copies <paramref name="units"/> units (MyMem12Cpy).</summary>
     public static void CopyUnits(byte[] memory, uint destination, uint source, uint units)

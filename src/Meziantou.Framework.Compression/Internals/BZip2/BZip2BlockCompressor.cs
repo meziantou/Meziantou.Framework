@@ -1,3 +1,10 @@
+using System.Diagnostics;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
+using System.Runtime.Intrinsics.X86;
+
 namespace Meziantou.Framework.Compression.Internals.BZip2;
 
 /// <summary>
@@ -18,29 +25,57 @@ internal sealed class BZip2BlockCompressor
     private ushort[] _text = [];
     private byte[] _transformed = [];
     private ushort[] _symbols = [];
-    private readonly byte[] _selectors = new byte[BZip2Constants.MaxSelectors];
-    private readonly byte[][] _lengths = CreateTables<byte>();
+    private readonly bool[] _used = new bool[256];
+    private byte[] _selectors = new byte[BZip2Constants.MaxSelectors];
+    private byte[][] _lengths = CreateTables<byte>();
+    private byte[]? _bestSelectors;
+    private byte[][]? _bestLengths;
     private readonly int[][] _frequencies = CreateTables<int>();
     private readonly uint[][] _codes = CreateTables<uint>();
+    private int _origin;
+    private int _symbolCount;
+    private int _alphabetSize;
+    private int _groupCount;
 
-    /// <summary>Writes the block, from its magic number to its last symbol.</summary>
-    public void Compress(byte[] block, int length, uint crc, bool randomized, BZip2BitWriter writer)
+    /// <summary>Transforms the block and chooses its Huffman tables. The block is then written by <see cref="Write"/>.</summary>
+    /// <param name="block">The bytes of the block.</param>
+    /// <param name="optimizeTableCount">Whether every number of tables is tried, instead of choosing it from the number of symbols.</param>
+    /// <returns>The size of the compressed block, in bits.</returns>
+    public long Analyze(ReadOnlySpan<byte> block, bool optimizeTableCount)
     {
-        var origin = Transform(block, length);
-        var used = new bool[256];
-        foreach (var value in _transformed.AsSpan(0, length))
+        _origin = Transform(block);
+        var used = _used;
+        Array.Clear(used);
+        foreach (var value in _transformed.AsSpan(0, block.Length))
         {
             used[value] = true;
         }
 
-        var symbolCount = EncodeMoveToFront(length, used, out var usedCount);
-        var alphabetSize = usedCount + 2;
+        _symbolCount = EncodeMoveToFront(block.Length, used, out var usedCount);
+        _alphabetSize = usedCount + 2;
 
+        // The magic number, the CRC, the randomized bit, the row of the block and the bytes used in the block
+        var headerSize = 48 + 32 + 1 + 24 + 16;
+        for (var i = 0; i < 16; i++)
+        {
+            if (used.AsSpan(i * 16, 16).Contains(true))
+            {
+                headerSize += 16;
+            }
+        }
+
+        return headerSize + ChooseTables(optimizeTableCount);
+    }
+
+    /// <summary>Writes the block of the last call to <see cref="Analyze"/>, from its magic number to its last symbol.</summary>
+    public void Write(uint crc, bool randomized, BZip2BitWriter writer)
+    {
+        var used = _used;
         writer.Write(24, (uint)(BZip2Constants.BlockMagic >> 24));
         writer.Write(24, (uint)(BZip2Constants.BlockMagic & 0xFFFFFF));
         writer.Write(32, crc);
         writer.Write(1, randomized ? 1u : 0u);
-        writer.Write(24, (uint)origin);
+        writer.Write(24, (uint)_origin);
 
         // The bytes used in the block, in groups of 16
         uint groups = 0;
@@ -70,7 +105,7 @@ internal sealed class BZip2BlockCompressor
             writer.Write(16, bits);
         }
 
-        WriteHuffmanData(symbolCount, alphabetSize, writer);
+        WriteHuffmanData(writer);
     }
 
     /// <summary>Sorts the rotations of the block and writes the last column to <see cref="_transformed"/>.</summary>
@@ -81,14 +116,15 @@ internal sealed class BZip2BlockCompressor
     /// so that a suffix array of the rotated block and a sentinel sorts the rotations. A periodic block, whose rotations
     /// are not all different, is sorted with the suffixes of the block written twice.
     /// </remarks>
-    private int Transform(byte[] block, int length)
+    private int Transform(ReadOnlySpan<byte> block)
     {
+        var length = block.Length;
         if (_transformed.Length < length)
         {
             _transformed = new byte[length];
         }
 
-        var start = FindSmallestRotation(block, length, out var periodic);
+        var start = FindSmallestRotation(block, out var periodic);
         var copies = periodic ? 2 : 1;
         var textLength = (copies * length) + 1;
         if (_suffixArray.Length < textLength)
@@ -150,10 +186,10 @@ internal sealed class BZip2BlockCompressor
 
     /// <summary>Finds the start of the smallest rotation of the block (the two-pointer algorithm of the minimal string rotation).</summary>
     /// <param name="block">The block.</param>
-    /// <param name="length">The length of the block.</param>
     /// <param name="periodic">Whether two rotations are equal: the block is a repetition of a shorter string.</param>
-    private static int FindSmallestRotation(byte[] block, int length, out bool periodic)
+    private static int FindSmallestRotation(ReadOnlySpan<byte> block, out bool periodic)
     {
+        var length = block.Length;
         periodic = false;
         int i = 0, j = 1, k = 0;
         while (i < length && j < length && k < length)
@@ -218,9 +254,8 @@ internal sealed class BZip2BlockCompressor
             _symbols = new ushort[length + 1];
         }
 
-        var endOfBlock = usedCount + 1;
         Span<byte> list = stackalloc byte[256];
-        for (var i = 0; i < usedCount; i++)
+        for (var i = 0; i < list.Length; i++)
         {
             list[i] = (byte)i;
         }
@@ -228,10 +263,11 @@ internal sealed class BZip2BlockCompressor
         var symbols = _symbols;
         var count = 0;
         var zeros = 0;
+        var first = (byte)0;
         foreach (var value in _transformed.AsSpan(0, length))
         {
             var mapped = map[value];
-            if (list[0] == mapped)
+            if (first == mapped)
             {
                 zeros++;
                 continue;
@@ -243,9 +279,8 @@ internal sealed class BZip2BlockCompressor
                 zeros = 0;
             }
 
-            var position = list[1..usedCount].IndexOf(mapped) + 1;
-            BZip2Constants.MoveToFront(list, position);
-            symbols[count++] = (ushort)(position + 1);
+            first = mapped;
+            symbols[count++] = (ushort)(FindAndMoveToFront(list, mapped) + 1);
         }
 
         if (zeros > 0)
@@ -253,7 +288,7 @@ internal sealed class BZip2BlockCompressor
             count = WriteRun(symbols, count, zeros);
         }
 
-        symbols[count++] = (ushort)endOfBlock;
+        symbols[count++] = (ushort)(usedCount + 1);
         return count;
 
         static int WriteRun(ushort[] symbols, int count, int run)
@@ -272,17 +307,101 @@ internal sealed class BZip2BlockCompressor
         }
     }
 
-    private void WriteHuffmanData(int symbolCount, int alphabetSize, BZip2BitWriter writer)
+    /// <summary>Returns the position of <paramref name="value"/> in the list of the 256 bytes, and moves it to the front.</summary>
+    /// <remarks>The list is searched and shifted in the same loop, 16 bytes at a time.</remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int FindAndMoveToFront(Span<byte> list, byte value)
     {
-        var symbols = _symbols.AsSpan(0, symbolCount);
-        var groupCount = symbolCount switch
+        ref var start = ref list[..256][0];
+        var target = Vector128.Create(value);
+        var previous = target;
+        for (nuint i = 0; i < 256; i += (nuint)Vector128<byte>.Count)
         {
-            < 200 => 2,
-            < 600 => 3,
-            < 1200 => 4,
-            < 2400 => 5,
-            _ => 6,
-        };
+            var current = unsafe(Vector128.LoadUnsafe(ref start, i));
+            var shifted = ShiftIn(previous, current);
+            var equals = Vector128.Equals(current, target);
+            if (equals == Vector128<byte>.Zero)
+            {
+                unsafe
+                {
+                    shifted.StoreUnsafe(ref start, i);
+                }
+
+                previous = current;
+                continue;
+            }
+
+            // The bytes after the value do not move
+            var index = BitOperations.TrailingZeroCount(equals.ExtractMostSignificantBits());
+            var moved = Vector128.LessThanOrEqual(Vector128<byte>.Indices, Vector128.Create((byte)index));
+            unsafe
+            {
+                Vector128.ConditionalSelect(moved, shifted, current).StoreUnsafe(ref start, i);
+            }
+
+            return (int)i + index;
+        }
+
+        throw new UnreachableException();
+    }
+
+    /// <summary>Returns the last byte of <paramref name="previous"/> followed by the first 15 bytes of <paramref name="current"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> ShiftIn(Vector128<byte> previous, Vector128<byte> current)
+    {
+        if (AdvSimd.IsSupported)
+            return AdvSimd.ExtractVector128(previous, current, 15);
+
+        if (Ssse3.IsSupported)
+            return Ssse3.AlignRight(current, previous, 15);
+
+        return Vector128.Shuffle(current, Vector128.Create((byte)0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)).WithElement(0, previous.GetElement(15));
+    }
+
+    /// <summary>Chooses the Huffman tables and the one of each group of symbols.</summary>
+    /// <returns>The size of the tables, the selectors and the symbols, in bits.</returns>
+    private long ChooseTables(bool optimizeTableCount)
+    {
+        if (!optimizeTableCount)
+        {
+            _groupCount = _symbolCount switch
+            {
+                < 200 => 2,
+                < 600 => 3,
+                < 1200 => 4,
+                < 2400 => 5,
+                _ => 6,
+            };
+
+            return RefineTables(_groupCount);
+        }
+
+        // Keep the smallest result, as 7-Zip does when it makes several passes
+        var bestSize = long.MaxValue;
+        var bestSelectors = _bestSelectors ??= new byte[BZip2Constants.MaxSelectors];
+        var bestLengths = _bestLengths ??= CreateTables<byte>();
+        for (var groupCount = BZip2Constants.MinGroups; groupCount <= BZip2Constants.MaxGroups; groupCount++)
+        {
+            var size = RefineTables(groupCount);
+            if (size < bestSize)
+            {
+                bestSize = size;
+                _groupCount = groupCount;
+                (_selectors, bestSelectors) = (bestSelectors, _selectors);
+                (_lengths, bestLengths) = (bestLengths, _lengths);
+            }
+        }
+
+        (_selectors, _bestSelectors) = (bestSelectors, _selectors);
+        (_lengths, _bestLengths) = (bestLengths, _lengths);
+        return bestSize;
+    }
+
+    private long RefineTables(int groupCount)
+    {
+        var symbolCount = _symbolCount;
+        var alphabetSize = _alphabetSize;
+        var symbols = _symbols.AsSpan(0, symbolCount);
 
         Span<int> frequencies = stackalloc int[BZip2Constants.MaxAlphabetSize];
         frequencies.Clear();
@@ -354,18 +473,15 @@ internal sealed class BZip2BlockCompressor
                     costs += packedLengths[symbol];
                 }
 
-                var best = 0;
-                var bestCost = costs & CostMask;
+                // The minimum of the costs followed by the index of their table, without branches: the choice is unpredictable
+                var bestCost = (costs & CostMask) << 3;
                 for (var t = 1; t < groupCount; t++)
                 {
-                    var cost = (costs >> (t * CostBits)) & CostMask;
-                    if (cost < bestCost)
-                    {
-                        best = t;
-                        bestCost = cost;
-                    }
+                    costs >>= CostBits;
+                    bestCost = Math.Min(bestCost, ((costs & CostMask) << 3) | (uint)t);
                 }
 
+                var best = (int)(bestCost & 7);
                 _selectors[selectorCount++] = (byte)best;
                 var bestFrequencies = _frequencies[best];
                 foreach (var symbol in group)
@@ -379,6 +495,68 @@ internal sealed class BZip2BlockCompressor
                 BZip2HuffmanLengths.Compute(_frequencies[t].AsSpan(0, alphabetSize), _lengths[t].AsSpan(0, alphabetSize), MaxEncodedCodeLength);
             }
         }
+
+        return GetEncodedSize(groupCount, selectorCount);
+    }
+
+    /// <summary>Returns the number of bits <see cref="WriteHuffmanData"/> writes for the tables and the selectors in progress.</summary>
+    private long GetEncodedSize(int groupCount, int selectorCount)
+    {
+        // The number of tables, the number of selectors, and the selectors in unary
+        long size = 3 + 15 + selectorCount;
+        Span<byte> list = stackalloc byte[BZip2Constants.MaxGroups];
+        InitializeMoveToFront(list);
+        foreach (var selector in _selectors.AsSpan(0, selectorCount))
+        {
+            size += MoveSelectorToFront(list, selector);
+        }
+
+        for (var t = 0; t < groupCount; t++)
+        {
+            var lengths = _lengths[t].AsSpan(0, _alphabetSize);
+            var frequencies = _frequencies[t].AsSpan(0, _alphabetSize);
+            int current = lengths[0];
+            size += 5 + lengths.Length;
+            for (var symbol = 0; symbol < lengths.Length; symbol++)
+            {
+                int length = lengths[symbol];
+                size += (2 * Math.Abs(length - current)) + ((long)frequencies[symbol] * length);
+                current = length;
+            }
+        }
+
+        return size;
+    }
+
+    private static void InitializeMoveToFront(Span<byte> list)
+    {
+        for (var i = 0; i < list.Length; i++)
+        {
+            list[i] = (byte)i;
+        }
+    }
+
+    private static int MoveSelectorToFront(Span<byte> list, byte selector)
+    {
+        var position = 0;
+        var moved = list[0];
+        while (moved != selector)
+        {
+            position++;
+            (moved, list[position]) = (list[position], moved);
+        }
+
+        list[0] = selector;
+        return position;
+    }
+
+    private void WriteHuffmanData(BZip2BitWriter writer)
+    {
+        var symbolCount = _symbolCount;
+        var alphabetSize = _alphabetSize;
+        var groupCount = _groupCount;
+        var symbols = _symbols.AsSpan(0, symbolCount);
+        var selectorCount = (symbolCount + BZip2Constants.GroupSize - 1) / BZip2Constants.GroupSize;
 
         // The canonical codes
         for (var t = 0; t < groupCount; t++)
@@ -405,16 +583,10 @@ internal sealed class BZip2BlockCompressor
 
         // The selectors, move-to-front encoded, in unary
         Span<byte> list = stackalloc byte[BZip2Constants.MaxGroups];
-        for (var i = 0; i < groupCount; i++)
-        {
-            list[i] = (byte)i;
-        }
-
+        InitializeMoveToFront(list);
         foreach (var selector in _selectors.AsSpan(0, selectorCount))
         {
-            var position = list.IndexOf(selector);
-            list[..position].CopyTo(list[1..]);
-            list[0] = selector;
+            var position = MoveSelectorToFront(list, selector);
             for (var i = 0; i < position; i++)
             {
                 writer.Write(1, 1);

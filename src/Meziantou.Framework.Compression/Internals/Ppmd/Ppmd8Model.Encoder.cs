@@ -1,6 +1,8 @@
 // PPMd var.I rev. 1 encoder, a port of 7-Zip's Ppmd8Enc.c (Igor Pavlov, public domain), which is based on PPMd var.I (2002)
 // by Dmitry Shkarin (public domain). It updates the model exactly as the decoder does, so that the decoder of
 // Ppmd8Model.cs and the one of 7-Zip read what it writes.
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.Compression.Internals.Ppmd;
 
 internal sealed partial class Ppmd8Model
@@ -8,51 +10,40 @@ internal sealed partial class Ppmd8Model
     /// <summary>Encodes a symbol (Ppmd8_EncodeSymbol): a byte, or -1 for the end marker (an escape down to the order-0 context).</summary>
     public void EncodeSymbol(ref PpmdCarrylessRangeEncoder rc, int symbol)
     {
-        ref var mc = ref Ctx(_minContext);
+        var memory = _memory;
+        ref var mc = ref Ctx(memory, _minContext);
         if (mc.NumStats != 0)
         {
-            var s = mc.Stats;
-            ref var state = ref St(s);
             uint summFreq = mc.SummFreq;
-            if (state.Symbol == symbol)
+            var states = PpmdMemory.States(memory, mc.Stats, mc.NumStats + 1);
+            uint sum = states[0].Freq;
+            if (states[0].Symbol == symbol)
             {
-                rc.Encode(0, state.Freq, summFreq);
-                _foundState = s;
+                rc.Encode(0, sum, summFreq);
+                _foundState = mc.Stats;
                 Update1_0();
                 return;
             }
 
             _prevSuccess = 0;
-            uint sum = state.Freq;
-            int i = mc.NumStats;
-            do
+            var index = PpmdMemory.FindAfterFirst(states, symbol, ref sum);
+            if (index > 0)
             {
-                s += StateSize;
-                state = ref St(s);
-                if (state.Symbol == symbol)
-                {
-                    rc.Encode(sum, state.Freq, summFreq);
-                    _foundState = s;
-                    Update1();
-                    return;
-                }
-
-                sum += state.Freq;
+                rc.Encode(sum, states[index].Freq, summFreq);
+                _foundState = mc.Stats + ((uint)index * StateSize);
+                Update1();
+                return;
             }
-            while (--i > 0);
 
             rc.Encode(sum, summFreq - sum, summFreq);
             ResetMask();
-            for (uint j = 0; j <= mc.NumStats; j++)
-            {
-                Mask(St(mc.Stats + (j * StateSize)).Symbol);
-            }
+            PpmdMemory.Mask(states, _charMask);
         }
         else
         {
             ref var prob = ref GetBinSumm();
             uint size0 = prob;
-            ref var oneState = ref St(_minContext + 2);
+            ref var oneState = ref St(memory, _minContext + 2);
             if (oneState.Symbol == symbol)
             {
                 rc.EncodeBit0(size0);
@@ -70,57 +61,45 @@ internal sealed partial class Ppmd8Model
             _prevSuccess = 0;
         }
 
+        EncodeAfterEscape(ref rc, symbol);
+    }
+
+    /// <summary>Encodes a symbol that is not in the current context, after its escape, in the contexts of the lower orders.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void EncodeAfterEscape(ref PpmdCarrylessRangeEncoder rc, int symbol)
+    {
+        var memory = _memory;
         while (true)
         {
-            uint numMasked = Ctx(_minContext).NumStats;
+            uint numMasked = Ctx(memory, _minContext).NumStats;
             do
             {
                 _orderFall++;
-                var suffix = Ctx(_minContext).Suffix;
+                var suffix = Ctx(memory, _minContext).Suffix;
                 if (suffix == 0)
                     return; // The end marker
 
                 _minContext = suffix;
             }
-            while (Ctx(_minContext).NumStats == numMasked);
+            while (Ctx(memory, _minContext).NumStats == numMasked);
 
             ref var see = ref MakeEscFreq(numMasked, out var escFreq);
-            mc = ref Ctx(_minContext);
-            var states = PpmdMemory.States(_memory, mc.Stats, mc.NumStats + 1);
-            var charMask = _charMask;
-            uint sum = 0;
-            for (var j = 0; j < states.Length; j++)
+            ref var mc = ref Ctx(memory, _minContext);
+            var states = PpmdMemory.States(memory, mc.Stats, mc.NumStats + 1);
+            var index = PpmdMemory.FindAndMask(states, _charMask, symbol, out var sum);
+            if (index >= 0)
             {
-                ref var state = ref states[j];
-                if (state.Symbol == symbol && !IsMasked(state.Symbol))
-                {
-                    // The total is the escape frequency and the frequencies of all the symbols that are not masked
-                    var low = sum;
-                    uint freq = state.Freq;
-                    var total = sum + escFreq;
-                    foreach (ref readonly var other in states[j..])
-                    {
-                        total += other.Freq & (uint)charMask[other.Symbol];
-                    }
-
-                    rc.Encode(low, freq, total);
-                    see.Update();
-                    _foundState = mc.Stats + ((uint)j * StateSize);
-                    Update2();
-                    return;
-                }
-
-                // The mask of a masked symbol is 0: its frequency is not added
-                sum += state.Freq & (uint)charMask[state.Symbol];
+                // The total is the escape frequency and the frequencies of all the symbols that are not masked
+                rc.Encode(sum, states[index].Freq, sum + PpmdMemory.SumNotMasked(states[index..], _charMask) + escFreq);
+                see.Update();
+                _foundState = mc.Stats + ((uint)index * StateSize);
+                Update2();
+                return;
             }
 
             var escapeTotal = sum + escFreq;
             see.Summ = (ushort)(see.Summ + escapeTotal);
             rc.Encode(sum, escapeTotal - sum, escapeTotal);
-            foreach (ref readonly var state in states)
-            {
-                charMask[state.Symbol] = 0;
-            }
         }
     }
 }

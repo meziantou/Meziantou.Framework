@@ -51,5 +51,6 @@ are used by the tests and the seeds of the fuzz targets.
 | File | Methods | Packed streams |
 | --- | --- | --- |
 | `7z-lzma.7z` | `-m0=LZMA:d=64k` of `sample.txt` | LZMA at 32 (1382 bytes), properties `5D 00 20 00 00`, 6191 bytes |
+| `7z-lzma-fast.7z` | `-mx=1 -m0=LZMA:d=64k` of `sample.txt` (the fast mode and the HC5 match finder) | LZMA at 32 (1491 bytes), properties `5D 00 20 00 00`, 6191 bytes |
 | `7z-lzma2.7z` | `-m0=LZMA2:d=64k` of `sample.txt` | LZMA2 at 32 (1389 bytes), dictionary property `02` |
 | `7z-bcj2.7z` | `-m0=BCJ2 -m1=LZMA:d=64k -m2=LZMA:d=64k -m3=LZMA:d=64k -mb0:1 -mb0s1:2 -mb0s2:3` of `filter-input.bin` | main (LZMA) at 32 (2004 bytes, 2396 bytes decoded), range coder (raw) at 2036 (11 bytes), call (LZMA) at 2047 (15 bytes, 12 decoded), jump (LZMA) at 2062 (25 bytes, 24 decoded), LZMA properties `5D 00 10 00 00`, 2432 bytes |

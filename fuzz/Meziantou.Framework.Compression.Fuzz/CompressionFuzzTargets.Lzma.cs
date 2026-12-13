@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Compression;
 using Meziantou.Framework.Compression;
 using Meziantou.Framework.Compression.Internals.Filters;
@@ -37,6 +38,7 @@ public static partial class CompressionFuzzTargets
         new("bcj2-decode", Bcj2DecodeTarget) { Seeds = GetBcj2Seeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("xz-roundtrip", XzRoundTripTarget) { Seeds = GetRoundTripSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("lzma-roundtrip", LzmaRoundTripTarget) { Seeds = GetRoundTripSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
+        new("lzma-encoder-settings", LzmaEncoderSettingsTarget) { Seeds = GetLzmaEncoderSettingsSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("lzip-roundtrip", LZipRoundTripTarget) { Seeds = GetRoundTripSeeds, Dictionary = LzmaTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 
@@ -148,6 +150,38 @@ public static partial class CompressionFuzzTargets
             DictionarySize = (options & 0x80) != 0 ? 4096 : null,
         };
         CheckRoundTrip(data.ToArray(), stream => new LzmaStream(stream, compressionOptions, leaveOpen: true), stream => new LzmaStream(stream, CompressionMode.Decompress), "LzmaStream");
+    }
+
+    /// <summary><c>options, nice length, depth, repeat, data</c>: LZMA2 compression with each parser and match finder, of data that can be larger than the dictionary.</summary>
+    private static void LzmaEncoderSettingsTarget(ReadOnlySpan<byte> data)
+    {
+        var options = FuzzInput.ReadByte(ref data);
+        var niceLength = FuzzInput.ReadByte(ref data);
+        var depth = FuzzInput.ReadByte(ref data);
+        var repeat = 1 + (FuzzInput.ReadByte(ref data) % 16);
+        var settings = new LzmaEncoderSettings
+        {
+            DictionarySize = LzmaConstants.MinDictionarySize,
+            Mode = (options & 1) != 0 ? LzmaEncoderMode.Normal : LzmaEncoderMode.Fast,
+            MatchFinder = (LzmaMatchFinderKind)((options >> 1) % 3),
+            NiceLength = 5 + niceLength,
+            Depth = depth,
+        };
+
+        // Each copy differs from the previous one, so that the matches are not all at the same distance
+        var input = new byte[data.Length * repeat];
+        for (var i = 0; i < repeat; i++)
+        {
+            var copy = input.AsSpan(i * data.Length, data.Length);
+            data.CopyTo(copy);
+            if (!copy.IsEmpty)
+            {
+                copy[i * 31 % copy.Length] ^= (byte)i;
+            }
+        }
+
+        var dictionaryProperty = LzmaConstants.GetLzma2DictionaryProperty((uint)settings.DictionarySize);
+        CheckRoundTrip(input, stream => new Lzma2EncoderStream(stream, settings, leaveOpen: true), stream => new Lzma2DecoderStream(stream, dictionaryProperty, leaveOpen: true), "Lzma2EncoderStream");
     }
 
     /// <summary><c>preset, options, data</c>: lzip compression with a member size from <c>options</c>.</summary>
@@ -284,6 +318,17 @@ public static partial class CompressionFuzzTargets
             using var output = new MemoryStream();
             decoder.CopyTo(output);
             return output.ToArray();
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetLzmaEncoderSettingsSeeds()
+    {
+        var binary = GetLzmaTestFiles().Single(file => file.Name == "filter-input.bin").Data;
+        for (byte options = 0; options < 6; options++)
+        {
+            yield return new FuzzSeed("binary-" + options.ToString(CultureInfo.InvariantCulture), (byte[])[options, 27, 0, 15, .. binary]);
+            yield return new FuzzSeed("text-" + options.ToString(CultureInfo.InvariantCulture), (byte[])[options, 255, 16, 9, .. "LZMA2 splits the data in chunks. "u8]);
+            yield return new FuzzSeed("zeros-" + options.ToString(CultureInfo.InvariantCulture), (byte[])[options, 0, 1, 3, .. new byte[3000]]);
         }
     }
 

@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Compression.Internals.BZip2;
 
 /// <summary>
@@ -5,6 +7,10 @@ namespace Meziantou.Framework.Compression.Internals.BZip2;
 /// Linear Time Suffix Array Construction", IEEE Transactions on Computers, 2011). The text ends with a sentinel, smaller
 /// than every other symbol, that appears nowhere else.
 /// </summary>
+/// <remarks>
+/// The types of the suffixes (S when a suffix is smaller than the next one, L otherwise) are unpredictable, so the loops
+/// select the values instead of branching on the types.
+/// </remarks>
 internal static class SuffixArray
 {
     /// <summary>The symbols of a text: the sentinel is 0, the other symbols are in <c>[1, alphabetSize)</c>.</summary>
@@ -32,111 +38,90 @@ internal static class SuffixArray
     public static void Sort<TText>(TText text, int[] sa, int length, int alphabetSize)
         where TText : struct, IText
     {
-        var types = new bool[length];
-        SortCore(text, sa, length, alphabetSize, types);
+        // A level has at most half the symbols of the previous one, and writes one item after its LMS positions
+        var types = ArrayPool<byte>.Shared.Rent(length);
+        var lmsPositions = ArrayPool<int>.Shared.Rent(length + 1);
+        SortCore(text, sa, length, alphabetSize, types, lmsPositions, 0);
+        ArrayPool<int>.Shared.Return(lmsPositions);
+        ArrayPool<byte>.Shared.Return(types);
     }
 
-    // types[i] is true when the suffix i is an S-suffix (smaller than the suffix i + 1)
-    private static void SortCore<TText>(TText text, int[] sa, int length, int alphabetSize, bool[] types)
+    private static void SortCore<TText>(TText text, int[] sa, int length, int alphabetSize, byte[] types, int[] lmsPositions, int lmsOffset)
         where TText : struct, IText
     {
-        types[length - 1] = true;
-        if (length > 1)
+        if (length is 1)
         {
-            types[length - 2] = false;
-        }
-
-        for (var i = length - 3; i >= 0; i--)
-        {
-            var current = text[i];
-            var next = text[i + 1];
-            types[i] = current < next || (current == next && types[i + 1]);
+            sa[0] = 0;
+            return;
         }
 
         // The text of this level does not change: count its symbols once, and copy the bounds of the buckets from the counts
-        var bounds = CountSymbols(text, length, alphabetSize);
-        var buckets = new int[alphabetSize];
+        var bounds = ArrayPool<int>.Shared.Rent(alphabetSize + 1);
+        var buckets = ArrayPool<int>.Shared.Rent(alphabetSize);
+        CountSymbols(text, length, bounds, alphabetSize);
+
+        // The LMS positions (an S-suffix after an L-suffix), from the last one, which is the sentinel
+        var lms = lmsPositions.AsSpan(lmsOffset);
+        var lmsCount = FindLmsPositions(text, length, types, lms);
 
         // Stage 1: sort the LMS substrings
-        GetBuckets(bounds, buckets, end: true);
-        Array.Fill(sa, -1, 0, length);
-        for (var i = 1; i < length; i++)
+        GetBuckets(bounds, buckets, alphabetSize, end: true);
+        sa.AsSpan(0, length).Fill(-1);
+        foreach (var position in lms[..lmsCount])
         {
-            if (IsLms(types, i))
-            {
-                sa[--buckets[text[i]]] = i;
-            }
+            sa[--buckets[text[position]]] = position;
         }
 
-        InduceL(text, sa, length, bounds, buckets, types);
-        InduceS(text, sa, length, bounds, buckets, types);
+        InduceL(text, sa, length, bounds, buckets, alphabetSize);
+        InduceS(text, sa, length, bounds, buckets, alphabetSize);
 
         // Compact the sorted LMS substrings into the first items
-        var lmsCount = 0;
+        var sortedCount = 0;
         for (var i = 0; i < length; i++)
         {
-            if (sa[i] > 0 && IsLms(types, sa[i]))
-            {
-                sa[lmsCount++] = sa[i];
-            }
+            var position = sa[i];
+            var isLms = types[position] > types[Math.Max(position - 1, 0)];
+            sa[sortedCount] = position;
+            sortedCount += isLms ? 1 : 0;
         }
 
-        // Name the LMS substrings
-        Array.Fill(sa, -1, lmsCount, length - lmsCount);
-        var name = 0;
-        var previous = -1;
+        // Name the LMS substrings. Two LMS positions are at least 2 symbols apart, so half the position is a unique index,
+        // which gives the length of the substring of each position, and then its name.
+        sa[lmsCount + (lms[0] / 2)] = 1;
+        for (var i = 1; i < lmsCount; i++)
+        {
+            sa[lmsCount + (lms[i] / 2)] = lms[i - 1] - lms[i] + 1;
+        }
+
+        var name = -1;
+        var previous = 0;
+        var previousLength = 0;
         for (var i = 0; i < lmsCount; i++)
         {
+            // The types do not need to be compared: those of a substring depend on its symbols and on its end, which is an S-suffix
             var position = sa[i];
-            var different = false;
-            for (var d = 0; d < length; d++)
-            {
-                if (previous is -1 || text[position + d] != text[previous + d] || types[position + d] != types[previous + d])
-                {
-                    different = true;
-                    break;
-                }
-
-                if (d > 0 && (IsLms(types, position + d) || IsLms(types, previous + d)))
-                    break;
-            }
-
-            if (different)
+            var substringLength = sa[lmsCount + (position / 2)];
+            if (substringLength != previousLength || !AreEqual(text, position, previous, substringLength))
             {
                 name++;
                 previous = position;
+                previousLength = substringLength;
             }
 
-            sa[lmsCount + (position / 2)] = name - 1;
+            sa[lmsCount + (position / 2)] = name;
         }
 
-        for (int i = length - 1, j = length - 1; i >= lmsCount; i--)
-        {
-            if (sa[i] >= 0)
-            {
-                sa[j--] = sa[i];
-            }
-        }
-
-        // Stage 2: sort the reduced text, stored in the last items
+        // Stage 2: sort the reduced text (the names in the order of the text), stored in the last items. An item is never
+        // written before it is read, as the index of the name of a position is not after its index in the reduced text.
         var reducedOffset = length - lmsCount;
-        if (name < lmsCount)
+        for (var i = 0; i < lmsCount; i++)
         {
-            SortCore(new IntText(sa, reducedOffset), sa, lmsCount, name, types);
+            sa[length - 1 - i] = sa[lmsCount + (lms[i] / 2)];
+        }
 
-            // The recursion overwrote the types: compute them again
-            types[length - 1] = true;
-            if (length > 1)
-            {
-                types[length - 2] = false;
-            }
-
-            for (var i = length - 3; i >= 0; i--)
-            {
-                var current = text[i];
-                var next = text[i + 1];
-                types[i] = current < next || (current == next && types[i + 1]);
-            }
+        if (name + 1 < lmsCount)
+        {
+            SortCore(new IntText(sa, reducedOffset), sa, lmsCount, name + 1, types, lmsPositions, lmsOffset + lmsCount);
         }
         else
         {
@@ -147,21 +132,13 @@ internal static class SuffixArray
         }
 
         // Stage 3: induce the suffix array from the sorted LMS suffixes
-        for (int i = 1, j = 0; i < length; i++)
-        {
-            if (IsLms(types, i))
-            {
-                sa[reducedOffset + j++] = i;
-            }
-        }
-
         for (var i = 0; i < lmsCount; i++)
         {
-            sa[i] = sa[reducedOffset + sa[i]];
+            sa[i] = lms[lmsCount - 1 - sa[i]];
         }
 
-        Array.Fill(sa, -1, lmsCount, length - lmsCount);
-        GetBuckets(bounds, buckets, end: true);
+        sa.AsSpan(lmsCount, length - lmsCount).Fill(-1);
+        GetBuckets(bounds, buckets, alphabetSize, end: true);
         for (var i = lmsCount - 1; i >= 0; i--)
         {
             var j = sa[i];
@@ -169,17 +146,51 @@ internal static class SuffixArray
             sa[--buckets[text[j]]] = j;
         }
 
-        InduceL(text, sa, length, bounds, buckets, types);
-        InduceS(text, sa, length, bounds, buckets, types);
+        InduceL(text, sa, length, bounds, buckets, alphabetSize);
+        InduceS(text, sa, length, bounds, buckets, alphabetSize);
+        ArrayPool<int>.Shared.Return(buckets);
+        ArrayPool<int>.Shared.Return(bounds);
     }
 
-    private static bool IsLms(bool[] types, int index) => index > 0 && types[index] && !types[index - 1];
-
-    /// <summary>Returns the bounds of the buckets of the symbols: the bucket of the symbol <c>c</c> is <c>[bounds[c], bounds[c + 1])</c>.</summary>
-    private static int[] CountSymbols<TText>(TText text, int length, int alphabetSize)
+    /// <summary>Sets <paramref name="types"/> to 1 for the S-suffixes and 0 for the L-suffixes, and returns the number of LMS positions.</summary>
+    private static int FindLmsPositions<TText>(TText text, int length, byte[] types, Span<int> lms)
         where TText : struct, IText
     {
-        var bounds = new int[alphabetSize + 1];
+        var count = 0;
+        var next = text[length - 1];
+        var nextType = 1;
+        types[length - 1] = 1;
+        for (var i = length - 2; i >= 0; i--)
+        {
+            var current = text[i];
+            var type = (current < next ? 1 : 0) | ((current == next ? 1 : 0) & nextType);
+            types[i] = (byte)type;
+            lms[count] = i + 1;
+            count += nextType & ~type;
+            next = current;
+            nextType = type;
+        }
+
+        return count;
+    }
+
+    private static bool AreEqual<TText>(TText text, int position1, int position2, int length)
+        where TText : struct, IText
+    {
+        for (var i = 0; i < length; i++)
+        {
+            if (text[position1 + i] != text[position2 + i])
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>Computes the bounds of the buckets of the symbols: the bucket of the symbol <c>c</c> is <c>[bounds[c], bounds[c + 1])</c>.</summary>
+    private static void CountSymbols<TText>(TText text, int length, int[] bounds, int alphabetSize)
+        where TText : struct, IText
+    {
+        bounds.AsSpan(0, alphabetSize + 1).Clear();
         for (var i = 0; i < length; i++)
         {
             bounds[text[i] + 1]++;
@@ -189,37 +200,54 @@ internal static class SuffixArray
         {
             bounds[i + 1] += bounds[i];
         }
-
-        return bounds;
     }
 
-    private static void GetBuckets(int[] bounds, int[] buckets, bool end) => bounds.AsSpan(end ? 1 : 0, buckets.Length).CopyTo(buckets);
+    private static void GetBuckets(int[] bounds, int[] buckets, int alphabetSize, bool end) => bounds.AsSpan(end ? 1 : 0, alphabetSize).CopyTo(buckets);
 
-    private static void InduceL<TText>(TText text, int[] sa, int length, int[] bounds, int[] buckets, bool[] types)
+    /// <summary>Induces the order of the L-suffixes from the one of the LMS suffixes.</summary>
+    private static void InduceL<TText>(TText text, int[] sa, int length, int[] bounds, int[] buckets, int alphabetSize)
         where TText : struct, IText
     {
-        GetBuckets(bounds, buckets, end: false);
+        GetBuckets(bounds, buckets, alphabetSize, end: false);
         for (var i = 0; i < length; i++)
         {
             var j = sa[i] - 1;
-            if (j >= 0 && !types[j])
-            {
-                sa[buckets[text[j]]++] = j;
-            }
+            if (j < 0)
+                continue;
+
+            // The suffix j + 1 is an L-suffix or an LMS one. In both cases, the suffix j is an L-suffix when its first symbol is
+            // not smaller. An S-suffix keeps the item as it is: its bucket is not the last one, so the item exists.
+            var symbol = text[j];
+            var isL = symbol >= text[j + 1];
+            ref var bucket = ref buckets[symbol];
+            var index = bucket;
+            ref var item = ref sa[index];
+            item = isL ? j : item;
+            bucket = isL ? index + 1 : index;
         }
     }
 
-    private static void InduceS<TText>(TText text, int[] sa, int length, int[] bounds, int[] buckets, bool[] types)
+    /// <summary>Induces the order of the S-suffixes from the one of the L-suffixes.</summary>
+    private static void InduceS<TText>(TText text, int[] sa, int length, int[] bounds, int[] buckets, int alphabetSize)
         where TText : struct, IText
     {
-        GetBuckets(bounds, buckets, end: true);
+        GetBuckets(bounds, buckets, alphabetSize, end: true);
         for (var i = length - 1; i >= 0; i--)
         {
             var j = sa[i] - 1;
-            if (j >= 0 && types[j])
-            {
-                sa[--buckets[text[j]]] = j;
-            }
+            if (j < 0)
+                continue;
+
+            // When the symbols are equal, the suffix j has the type of the suffix j + 1, which is an S-suffix when its item is
+            // among those already added to the end of the bucket
+            var symbol = text[j];
+            var next = text[j + 1];
+            ref var bucket = ref buckets[symbol];
+            var index = bucket;
+            var isS = (symbol < next) | ((symbol == next) & (index <= i));
+            ref var item = ref sa[index - 1];
+            item = isS ? j : item;
+            bucket = isS ? index - 1 : index;
         }
     }
 }

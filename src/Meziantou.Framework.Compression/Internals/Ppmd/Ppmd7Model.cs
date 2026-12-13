@@ -27,7 +27,6 @@ internal sealed class Ppmd7Model
     private static readonly byte[] ExpEscape = [25, 14, 9, 7, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2];
     private static readonly byte[] NS2Indx = CreateNS2Indx();
     private static readonly byte[] NS2BSIndx = CreateNS2BSIndx();
-    private static readonly byte[] HB2Flag = CreateHB2Flag();
 
     private readonly byte[] _memory;
     private readonly uint _size;
@@ -130,7 +129,7 @@ internal sealed class Ppmd7Model
             if (count >= mc.SummFreq)
                 return -2;
 
-            _hiBitsFlag = HB2Flag[St(_foundState).Symbol];
+            _hiBitsFlag = GetHighBitsFlag(St(_foundState).Symbol);
             rc.Decode(hiCnt, mc.SummFreq - hiCnt);
             ResetMask();
             MaskStates(mc.Stats, mc.NumStats);
@@ -225,39 +224,31 @@ internal sealed class Ppmd7Model
     public void EncodeSymbol<TEncoder>(ref TEncoder rc, int symbol)
         where TEncoder : struct, IPpmd7RangeEncoder
     {
-        ref var mc = ref Ctx(_minContext);
+        var memory = _memory;
+        ref var mc = ref Ctx(memory, _minContext);
         if (mc.NumStats != 1)
         {
-            var s = mc.Stats;
-            ref var state = ref St(s);
-            if (state.Symbol == symbol)
+            var states = PpmdMemory.States(memory, mc.Stats, mc.NumStats);
+            uint sum = states[0].Freq;
+            if (states[0].Symbol == symbol)
             {
-                rc.Encode(0, state.Freq, mc.SummFreq);
-                _foundState = s;
+                rc.Encode(0, sum, mc.SummFreq);
+                _foundState = mc.Stats;
                 Update1_0();
                 return;
             }
 
             _prevSuccess = 0;
-            uint sum = state.Freq;
-            var i = mc.NumStats - 1;
-            do
+            var index = PpmdMemory.FindAfterFirst(states, symbol, ref sum);
+            if (index > 0)
             {
-                s += StateSize;
-                state = ref St(s);
-                if (state.Symbol == symbol)
-                {
-                    rc.Encode(sum, state.Freq, mc.SummFreq);
-                    _foundState = s;
-                    Update1();
-                    return;
-                }
-
-                sum += state.Freq;
+                rc.Encode(sum, states[index].Freq, mc.SummFreq);
+                _foundState = mc.Stats + ((uint)index * StateSize);
+                Update1();
+                return;
             }
-            while (--i > 0);
 
-            _hiBitsFlag = HB2Flag[St(_foundState).Symbol];
+            _hiBitsFlag = GetHighBitsFlag(St(memory, _foundState).Symbol);
             ResetMask();
             MaskStates(mc.Stats, mc.NumStats);
             rc.Encode(sum, mc.SummFreq - sum, mc.SummFreq);
@@ -266,7 +257,7 @@ internal sealed class Ppmd7Model
         {
             ref var prob = ref GetBinSumm();
             var s = _minContext + 2;
-            ref var state = ref St(s);
+            ref var state = ref St(memory, s);
             if (state.Symbol == symbol)
             {
                 rc.EncodeBit0(prob);
@@ -284,53 +275,49 @@ internal sealed class Ppmd7Model
             _prevSuccess = 0;
         }
 
+        EncodeAfterEscape(ref rc, symbol);
+    }
+
+    /// <summary>Encodes a symbol that is not in the current context, after its escape, in the contexts of the lower orders.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void EncodeAfterEscape<TEncoder>(ref TEncoder rc, int symbol)
+        where TEncoder : struct, IPpmd7RangeEncoder
+    {
+        var memory = _memory;
         while (true)
         {
-            uint numMasked = Ctx(_minContext).NumStats;
+            uint numMasked = Ctx(memory, _minContext).NumStats;
             do
             {
                 _orderFall++;
-                var suffix = Ctx(_minContext).Suffix;
+                var suffix = Ctx(memory, _minContext).Suffix;
                 if (suffix == 0)
                     return; // End marker (symbol -1)
 
                 _minContext = suffix;
             }
-            while (Ctx(_minContext).NumStats == numMasked);
+            while (Ctx(memory, _minContext).NumStats == numMasked);
 
             ref var see = ref MakeEscFreq(numMasked, out var escFreq);
-            mc = ref Ctx(_minContext);
-            var states = PpmdMemory.States(_memory, mc.Stats, mc.NumStats);
-            var charMask = _charMask;
-            uint sum = 0;
-            for (var i = 0; i < states.Length; i++)
+            ref var mc = ref Ctx(memory, _minContext);
+            var states = PpmdMemory.States(memory, mc.Stats, mc.NumStats);
+            var index = PpmdMemory.FindAndMask(states, _charMask, symbol, out var sum);
+            if (index >= 0)
             {
-                ref var state = ref states[i];
-                var current = state.Symbol;
-                if (current == symbol)
-                {
-                    var low = sum;
-                    foreach (ref readonly var other in states[i..])
-                    {
-                        sum += other.Freq & (uint)charMask[other.Symbol];
-                    }
-
-                    rc.Encode(low, state.Freq, sum + escFreq);
-                    see.Update();
-                    _foundState = mc.Stats + ((uint)i * StateSize);
-                    Update2();
-                    return;
-                }
-
-                // The mask of a masked symbol is 0: its frequency is not added
-                sum += state.Freq & (uint)charMask[current];
-                charMask[current] = 0;
+                rc.Encode(sum, states[index].Freq, sum + PpmdMemory.SumNotMasked(states[index..], _charMask) + escFreq);
+                see.Update();
+                _foundState = mc.Stats + ((uint)index * StateSize);
+                Update2();
+                return;
             }
 
             rc.Encode(sum, escFreq, sum + escFreq);
             see.Summ = (ushort)(see.Summ + sum + escFreq);
         }
     }
+
+    /// <summary>Returns 8 for the symbols from 0x40, and 0 for the others (HB2Flag).</summary>
+    private static uint GetHighBitsFlag(byte symbol) => ((symbol + 0xC0u) >> 5) & 8;
 
     private static uint GetMean(uint prob) => (prob + (1 << (PeriodBits - 2))) >> PeriodBits;
 
@@ -341,46 +328,49 @@ internal sealed class Ppmd7Model
     private ref PpmdState St(uint offset) => ref PpmdMemory.At<PpmdState>(_memory, offset);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ref Ppmd7Context Ctx(byte[] memory, uint offset) => ref PpmdMemory.At<Ppmd7Context>(memory, offset);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ref PpmdState St(byte[] memory, uint offset) => ref PpmdMemory.At<PpmdState>(memory, offset);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ref Ppmd7Node Node(uint offset) => ref PpmdMemory.At<Ppmd7Node>(_memory, offset);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ResetMask() => _charMask.AsSpan().Fill(0xFF);
+    private void ResetMask() => PpmdMemory.ResetMask(_charMask);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void Mask(byte symbol) => _charMask[symbol] = 0;
 
-    private void MaskStates(uint stats, uint numStats)
-    {
-        for (uint i = 0; i < numStats; i++)
-        {
-            Mask(St(stats + (i * StateSize)).Symbol);
-        }
-    }
+    private void MaskStates(uint stats, uint numStats) => PpmdMemory.Mask(PpmdMemory.States(_memory, stats, (int)numStats), _charMask);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ref ushort GetBinSumm()
     {
-        ref var mc = ref Ctx(_minContext);
-        ref var oneState = ref St(_minContext + 2);
-        _hiBitsFlag = HB2Flag[St(_foundState).Symbol];
+        var memory = _memory;
+        ref var mc = ref Ctx(memory, _minContext);
+        ref var oneState = ref St(memory, _minContext + 2);
+        _hiBitsFlag = GetHighBitsFlag(St(memory, _foundState).Symbol);
         var index = ((byte)(oneState.Freq - 1) * 64)
             + (int)_prevSuccess
-            + NS2BSIndx[(byte)(Ctx(mc.Suffix).NumStats - 1)]
+            + NS2BSIndx[(byte)(Ctx(memory, mc.Suffix).NumStats - 1)]
             + (int)_hiBitsFlag
-            + (2 * HB2Flag[oneState.Symbol])
+            + (2 * (int)GetHighBitsFlag(oneState.Symbol))
             + ((_runLength >> 26) & 0x20);
         return ref _binSumm[index];
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ref PpmdSee MakeEscFreq(uint numMasked, out uint escFreq)
     {
-        ref var mc = ref Ctx(_minContext);
+        var memory = _memory;
+        ref var mc = ref Ctx(memory, _minContext);
         uint numStats = mc.NumStats;
         if (numStats != 256)
         {
             var nonMasked = numStats - numMasked;
             var index = (NS2Indx[(byte)(nonMasked - 1)] * 16)
-                + (nonMasked < (uint)Ctx(mc.Suffix).NumStats - numStats ? 1 : 0)
+                + (nonMasked < (uint)Ctx(memory, mc.Suffix).NumStats - numStats ? 1 : 0)
                 + (mc.SummFreq < 11 * numStats ? 2 : 0)
                 + (numMasked > nonMasked ? 4 : 0)
                 + (int)_hiBitsFlag;
@@ -395,11 +385,13 @@ internal sealed class Ppmd7Model
 
     private void Update1()
     {
+        var memory = _memory;
         var s = _foundState;
-        ref var state = ref St(s);
+        ref var state = ref St(memory, s);
         state.Freq += 4;
-        Ctx(_minContext).SummFreq += 4;
-        ref var previous = ref St(s - StateSize);
+        Ctx(memory, _minContext).SummFreq += 4;
+        var successor = state.Successor;
+        ref var previous = ref St(memory, s - StateSize);
         if (state.Freq > previous.Freq)
         {
             PpmdMemory.SwapStates(ref state, ref previous);
@@ -410,38 +402,42 @@ internal sealed class Ppmd7Model
             }
         }
 
-        NextContext();
+        NextContext(successor);
     }
 
     private void Update1_0()
     {
-        ref var state = ref St(_foundState);
-        ref var mc = ref Ctx(_minContext);
+        var memory = _memory;
+        ref var state = ref St(memory, _foundState);
+        ref var mc = ref Ctx(memory, _minContext);
         _prevSuccess = 2u * state.Freq > mc.SummFreq ? 1u : 0u;
         _runLength += (int)_prevSuccess;
         mc.SummFreq += 4;
+        var successor = state.Successor;
         if ((state.Freq += 4) > MaxFreq)
         {
             Rescale();
         }
 
-        NextContext();
+        NextContext(successor);
     }
 
     private void UpdateBin()
     {
-        ref var state = ref St(_foundState);
+        var memory = _memory;
+        ref var state = ref St(memory, _foundState);
         state.Freq = (byte)(state.Freq + (state.Freq < 128 ? 1 : 0));
         _prevSuccess = 1;
         _runLength++;
-        NextContext();
+        NextContext(state.Successor);
     }
 
     private void Update2()
     {
-        ref var state = ref St(_foundState);
+        var memory = _memory;
+        ref var state = ref St(memory, _foundState);
         state.Freq += 4;
-        Ctx(_minContext).SummFreq += 4;
+        Ctx(memory, _minContext).SummFreq += 4;
         if (state.Freq > MaxFreq)
         {
             Rescale();
@@ -451,10 +447,10 @@ internal sealed class Ppmd7Model
         UpdateModel();
     }
 
+    /// <param name="c">The successor of the found state.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void NextContext()
+    private void NextContext(uint c)
     {
-        var c = St(_foundState).Successor;
         if (_orderFall == 0 && c > _text)
         {
             _minContext = _maxContext = c;
@@ -467,23 +463,24 @@ internal sealed class Ppmd7Model
 
     private void Rescale()
     {
-        ref var mc = ref Ctx(_minContext);
+        var memory = _memory;
+        ref var mc = ref Ctx(memory, _minContext);
         var stats = mc.Stats;
         var s = _foundState;
 
         // Move the found state to the front
         if (s != stats)
         {
-            var tmp = St(s);
+            var tmp = St(memory, s);
             for (; s != stats; s -= StateSize)
             {
-                St(s) = St(s - StateSize);
+                St(memory, s) = St(memory, s - StateSize);
             }
 
-            St(s) = tmp;
+            St(memory, s) = tmp;
         }
 
-        ref var first = ref St(s);
+        ref var first = ref St(memory, s);
         var escFreq = (uint)mc.SummFreq - first.Freq;
         first.Freq += 4;
         var adder = _orderFall != 0 ? 1u : 0u;
@@ -494,27 +491,27 @@ internal sealed class Ppmd7Model
         do
         {
             s += StateSize;
-            ref var state = ref St(s);
+            ref var state = ref St(memory, s);
             escFreq -= state.Freq;
             state.Freq = (byte)((state.Freq + adder) >> 1);
             sumFreq += state.Freq;
-            if (state.Freq > St(s - StateSize).Freq)
+            if (state.Freq > St(memory, s - StateSize).Freq)
             {
                 var s1 = s;
                 var tmp = state;
                 do
                 {
-                    St(s1) = St(s1 - StateSize);
+                    St(memory, s1) = St(memory, s1 - StateSize);
                     s1 -= StateSize;
                 }
-                while (s1 != stats && tmp.Freq > St(s1 - StateSize).Freq);
+                while (s1 != stats && tmp.Freq > St(memory, s1 - StateSize).Freq);
 
-                St(s1) = tmp;
+                St(memory, s1) = tmp;
             }
         }
         while (--i > 0);
 
-        if (St(s).Freq == 0)
+        if (St(memory, s).Freq == 0)
         {
             uint numStats = mc.NumStats;
             uint removed = 0;
@@ -523,13 +520,13 @@ internal sealed class Ppmd7Model
                 removed++;
                 s -= StateSize;
             }
-            while (St(s).Freq == 0);
+            while (St(memory, s).Freq == 0);
 
             escFreq += removed;
             mc.NumStats = (ushort)(mc.NumStats - removed);
             if (mc.NumStats == 1)
             {
-                var tmp = St(stats);
+                var tmp = St(memory, stats);
                 do
                 {
                     tmp.Freq = (byte)(tmp.Freq - (tmp.Freq >> 1));
@@ -539,7 +536,7 @@ internal sealed class Ppmd7Model
 
                 InsertNode(stats, U2I((numStats + 1) >> 1));
                 _foundState = _minContext + 2;
-                St(_foundState) = tmp;
+                St(memory, _foundState) = tmp;
                 return;
             }
 
@@ -557,8 +554,9 @@ internal sealed class Ppmd7Model
 
     private uint CreateSuccessors(bool skip)
     {
+        var memory = _memory;
         var c = _minContext;
-        ref var foundState = ref St(_foundState);
+        ref var foundState = ref St(memory, _foundState);
         var upBranch = foundState.Successor;
         var foundSymbol = foundState.Symbol;
         var ps = _successorStates;
@@ -568,25 +566,21 @@ internal sealed class Ppmd7Model
             ps[numPs++] = _foundState;
         }
 
-        while (Ctx(c).Suffix != 0)
+        while (Ctx(memory, c).Suffix != 0)
         {
-            c = Ctx(c).Suffix;
-            ref var ctx = ref Ctx(c);
+            c = Ctx(memory, c).Suffix;
+            ref var ctx = ref Ctx(memory, c);
             uint s;
             if (ctx.NumStats != 1)
             {
-                s = ctx.Stats;
-                while (St(s).Symbol != foundSymbol)
-                {
-                    s += StateSize;
-                }
+                s = PpmdMemory.FindState(memory, ctx.Stats, ctx.NumStats, foundSymbol);
             }
             else
             {
                 s = c + 2;
             }
 
-            var successor = St(s).Successor;
+            var successor = St(memory, s).Successor;
             if (successor != upBranch)
             {
                 c = successor;
@@ -605,23 +599,18 @@ internal sealed class Ppmd7Model
         if (numPs == 0)
             return c;
 
-        var upSymbol = PpmdMemory.At<byte>(_memory, upBranch);
+        var upSymbol = PpmdMemory.At<byte>(memory, upBranch);
         var upSuccessor = upBranch + 1;
         byte upFreq;
-        ref var context = ref Ctx(c);
+        ref var context = ref Ctx(memory, c);
         if (context.NumStats == 1)
         {
-            upFreq = St(c + 2).Freq;
+            upFreq = St(memory, c + 2).Freq;
         }
         else
         {
-            var s = context.Stats;
-            while (St(s).Symbol != upSymbol)
-            {
-                s += StateSize;
-            }
-
-            var cf = (uint)St(s).Freq - 1;
+            var s = PpmdMemory.FindState(memory, context.Stats, context.NumStats, upSymbol);
+            var cf = (uint)St(memory, s).Freq - 1;
             var s0 = (uint)context.SummFreq - context.NumStats - cf;
             uint value;
             if (2 * cf <= s0)
@@ -657,14 +646,14 @@ internal sealed class Ppmd7Model
                     return 0;
             }
 
-            ref var child = ref Ctx(c1);
+            ref var child = ref Ctx(memory, c1);
             child.NumStats = 1;
-            ref var oneState = ref St(c1 + 2);
+            ref var oneState = ref St(memory, c1 + 2);
             oneState.Symbol = upSymbol;
             oneState.Freq = upFreq;
             oneState.Successor = upSuccessor;
             child.Suffix = c;
-            St(ps[--numPs]).Successor = c1;
+            St(memory, ps[--numPs]).Successor = c1;
             c = c1;
         }
         while (numPs != 0);
@@ -674,19 +663,20 @@ internal sealed class Ppmd7Model
 
     private void UpdateModel()
     {
-        ref var foundState = ref St(_foundState);
+        var memory = _memory;
+        ref var foundState = ref St(memory, _foundState);
         var foundSymbol = foundState.Symbol;
         uint foundFreq = foundState.Freq;
         var fSuccessor = foundState.Successor;
 
-        ref var minContext = ref Ctx(_minContext);
+        ref var minContext = ref Ctx(memory, _minContext);
         if (foundFreq < MaxFreq / 4 && minContext.Suffix != 0)
         {
             var c = minContext.Suffix;
-            ref var ctx = ref Ctx(c);
+            ref var ctx = ref Ctx(memory, c);
             if (ctx.NumStats == 1)
             {
-                ref var state = ref St(c + 2);
+                ref var state = ref St(memory, c + 2);
                 if (state.Freq < 32)
                 {
                     state.Freq++;
@@ -695,22 +685,17 @@ internal sealed class Ppmd7Model
             else
             {
                 var s = ctx.Stats;
-                if (St(s).Symbol != foundSymbol)
+                if (St(memory, s).Symbol != foundSymbol)
                 {
-                    do
+                    s = PpmdMemory.FindState(memory, s, ctx.NumStats, foundSymbol);
+                    if (St(memory, s).Freq >= St(memory, s - StateSize).Freq)
                     {
-                        s += StateSize;
-                    }
-                    while (St(s).Symbol != foundSymbol);
-
-                    if (St(s).Freq >= St(s - StateSize).Freq)
-                    {
-                        PpmdMemory.SwapStates(ref St(s), ref St(s - StateSize));
+                        PpmdMemory.SwapStates(ref St(memory, s), ref St(memory, s - StateSize));
                         s -= StateSize;
                     }
                 }
 
-                ref var state = ref St(s);
+                ref var state = ref St(memory, s);
                 if (state.Freq < MaxFreq - 9)
                 {
                     state.Freq += 2;
@@ -728,11 +713,11 @@ internal sealed class Ppmd7Model
                 return;
             }
 
-            St(_foundState).Successor = _minContext;
+            St(memory, _foundState).Successor = _minContext;
             return;
         }
 
-        PpmdMemory.At<byte>(_memory, _text) = foundSymbol;
+        PpmdMemory.At<byte>(memory, _text) = foundSymbol;
         _text++;
         var successor = _text;
         if (_text >= _unitsStart)
@@ -766,15 +751,15 @@ internal sealed class Ppmd7Model
         }
         else
         {
-            St(_foundState).Successor = successor;
+            St(memory, _foundState).Successor = successor;
             fSuccessor = _minContext;
         }
 
-        uint ns = Ctx(_minContext).NumStats;
-        var s0 = (uint)Ctx(_minContext).SummFreq - ns - (foundFreq - 1);
-        for (var c = _maxContext; c != _minContext; c = Ctx(c).Suffix)
+        uint ns = Ctx(memory, _minContext).NumStats;
+        var s0 = (uint)Ctx(memory, _minContext).SummFreq - ns - (foundFreq - 1);
+        for (var c = _maxContext; c != _minContext; c = Ctx(memory, c).Suffix)
         {
-            ref var ctx = ref Ctx(c);
+            ref var ctx = ref Ctx(memory, c);
             uint ns1 = ctx.NumStats;
             if (ns1 != 1)
             {
@@ -793,7 +778,7 @@ internal sealed class Ppmd7Model
                         }
 
                         var oldPtr = ctx.Stats;
-                        PpmdMemory.CopyUnits(_memory, ptr, oldPtr, oldNU);
+                        PpmdMemory.CopyUnits(memory, ptr, oldPtr, oldNU);
                         InsertNode(oldPtr, i);
                         ctx.Stats = ptr;
                     }
@@ -810,8 +795,8 @@ internal sealed class Ppmd7Model
                     return;
                 }
 
-                ref var state = ref St(s);
-                state = St(c + 2);
+                ref var state = ref St(memory, s);
+                state = St(memory, c + 2);
                 ctx.Stats = s;
                 if (state.Freq < (MaxFreq / 4) - 1)
                 {
@@ -838,7 +823,7 @@ internal sealed class Ppmd7Model
                 ctx.SummFreq = (ushort)(ctx.SummFreq + cf);
             }
 
-            ref var newState = ref St(ctx.Stats + (ns1 * StateSize));
+            ref var newState = ref St(memory, ctx.Stats + (ns1 * StateSize));
             newState.Successor = successor;
             newState.Symbol = foundSymbol;
             newState.Freq = (byte)cf;
@@ -1117,13 +1102,6 @@ internal sealed class Ppmd7Model
         result[1] = 1 << 1;
         result.AsSpan(2, 9).Fill(2 << 1);
         result.AsSpan(11).Fill(3 << 1);
-        return result;
-    }
-
-    private static byte[] CreateHB2Flag()
-    {
-        var result = new byte[256];
-        result.AsSpan(0x40).Fill(8);
         return result;
     }
 }

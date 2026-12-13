@@ -614,6 +614,28 @@ public sealed class MediaElementTests : IDisposable
     }
 
     [Fact]
+    public void Autoplay_ReloadedMutedVideoIsPausedWhenItIsScrolledOutOfTheViewport()
+    {
+        var document = Load("<video autoplay muted loop src='/movie?duration=2'></video><div style='height: 5000px'></div>");
+        var video = Media<HtmlVideoElement>(document);
+        Advance(0.1);
+        Assert.False(video.Paused);
+
+        video.Load();
+        Advance(0.1);
+        Advance(0.1);
+        Assert.False(video.Paused);
+
+        _ = document.DefaultView!.ScrollTo(0, 4000);
+        Advance(0.1);
+        Assert.True(video.Paused);
+
+        _ = document.DefaultView!.ScrollTo(0, 0);
+        Advance(0.1);
+        Assert.False(video.Paused);
+    }
+
+    [Fact]
     public void Autoplay_AudibleVideoIsNotPausedWhileItIsNotVisible()
     {
         var document = Load("<video autoplay loop src='/movie?duration=2'></video>");

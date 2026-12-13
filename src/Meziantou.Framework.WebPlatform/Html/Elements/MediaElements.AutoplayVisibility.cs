@@ -24,6 +24,9 @@ public partial class HtmlMediaElement
         _wasVisibleWhileAutoplaying = false;
         _wasRenderedWhenAutoplayStarted = ComputedStyleDeclarations.IsBeingRendered(this);
         document.AutoplayIntersectionObserver ??= new IntersectionObserver(document, OnAutoplayIntersection, IntersectionMargin.Zero);
+
+        // The element may be observed since the autoplay of its previous resource: a new observation reports its visibility again
+        document.AutoplayIntersectionObserver.Unobserve(this);
         document.AutoplayIntersectionObserver.Observe(this);
     }
 

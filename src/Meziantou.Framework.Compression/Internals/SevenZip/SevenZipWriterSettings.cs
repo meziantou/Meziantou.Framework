@@ -54,7 +54,7 @@ internal sealed class SevenZipWriterSettings
             specs.Add(filterSpec);
         }
 
-        specs.Add(GetMethodSpec(GetMethod(), Options.Level, Options.DictionarySize));
+        specs.Add(GetMethodSpec(GetMethod(), Options));
         if (IsEncrypted)
         {
             specs.Add(GetAesSpec());
@@ -94,13 +94,13 @@ internal sealed class SevenZipWriterSettings
         };
     }
 
-    private static SevenZipEncoderSpec GetMethodSpec(SevenZipCompressionMethod method, int level, int? dictionarySize)
+    private static SevenZipEncoderSpec GetMethodSpec(SevenZipCompressionMethod method, SevenZipCompressionOptions options)
     {
         return method switch
         {
             SevenZipCompressionMethod.Copy => SevenZipEncoderSpec.Copy,
-            SevenZipCompressionMethod.Deflate => GetDeflateSpec(level),
-            _ => SevenZipCoders.CreateMethodEncoderSpec(method, level, dictionarySize),
+            SevenZipCompressionMethod.Deflate => GetDeflateSpec(options.Level),
+            _ => SevenZipCoders.CreateMethodEncoderSpec(method, options),
         };
     }
 

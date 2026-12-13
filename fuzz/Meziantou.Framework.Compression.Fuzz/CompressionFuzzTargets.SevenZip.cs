@@ -140,6 +140,10 @@ public static partial class CompressionFuzzTargets
 
             // The smallest dictionaries keep each input fast
             DictionarySize = 64 * 1024,
+
+            // Small blocks, so that an entry can have several ones
+            MaxDegreeOfParallelism = level is 2 or 6 ? 4 : 1,
+            ParallelBlockSize = 4096,
         };
 
         var entries = new List<(string Name, int Kind, byte[] Content)>();
@@ -236,5 +240,8 @@ public static partial class CompressionFuzzTargets
 
         yield return new FuzzSeed("filter-x86-uncompressed-headers", (byte[])[0, 0x01 | 0x08 | 0x20, 2, 5, .. entries]);
         yield return new FuzzSeed("empty", (byte[])[0, 0, 0, 5]);
+        byte[] largeEntry = [0, .. "large.bin"u8, 0, .. new byte[10_000], .. "Hello, 7z!"u8, 0xFF];
+        yield return new FuzzSeed("parallel-fast", (byte[])[0, 0x01, 0, 2, .. largeEntry, .. entries]);
+        yield return new FuzzSeed("parallel-normal", (byte[])[0, 0x02, 0, 6, .. largeEntry, .. entries]);
     }
 }

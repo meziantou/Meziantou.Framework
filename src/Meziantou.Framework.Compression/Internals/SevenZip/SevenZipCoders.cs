@@ -124,8 +124,10 @@ internal static class SevenZipCoders
         return new SevenZipEncoderSpec(id, output => (new BranchFilterEncoderStream(output, kind, startOffset: 0, leaveOpen: false), () => []));
     }
 
-    public static SevenZipEncoderSpec CreateMethodEncoderSpec(SevenZipCompressionMethod method, int level, int? dictionarySize)
+    public static SevenZipEncoderSpec CreateMethodEncoderSpec(SevenZipCompressionMethod method, SevenZipCompressionOptions options)
     {
+        var level = options.Level;
+        var dictionarySize = options.DictionarySize;
         switch (method)
         {
             case SevenZipCompressionMethod.Lzma2:
@@ -133,6 +135,13 @@ internal static class SevenZipCoders
                     var settings = GetLzmaSettings(level, dictionarySize);
                     return new SevenZipEncoderSpec(SevenZipMethodId.Lzma2, output =>
                     {
+                        if (options.MaxDegreeOfParallelism != 1)
+                        {
+                            var blockSize = options.ParallelBlockSize ?? Lzma2ParallelEncoderStream.GetDefaultBlockSize(settings.DictionarySize);
+                            var parallelEncoder = new Lzma2ParallelEncoderStream(output, settings, blockSize, options.MaxDegreeOfParallelism, leaveOpen: false);
+                            return (parallelEncoder, () => [parallelEncoder.DictionaryProperty]);
+                        }
+
                         var encoder = new Lzma2EncoderStream(output, settings, leaveOpen: false);
                         return (encoder, () => [encoder.DictionaryProperty]);
                     });

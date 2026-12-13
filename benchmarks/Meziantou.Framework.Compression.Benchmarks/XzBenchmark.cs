@@ -36,10 +36,13 @@ public class XzBenchmark : IDisposable
     [Benchmark]
     public int CompressPreset6() => Compress(6).Length;
 
-    private byte[] Compress(int preset)
+    [Benchmark]
+    public int CompressPreset6Parallel() => Compress(6, maxDegreeOfParallelism: -1).Length;
+
+    private byte[] Compress(int preset, int maxDegreeOfParallelism = 1)
     {
         var output = new MemoryStream();
-        using (var stream = new XzStream(output, new XzCompressionOptions { Preset = preset }, leaveOpen: true))
+        using (var stream = new XzStream(output, new XzCompressionOptions { Preset = preset, MaxDegreeOfParallelism = maxDegreeOfParallelism }, leaveOpen: true))
         {
             stream.Write(_data);
         }

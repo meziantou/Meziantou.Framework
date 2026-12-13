@@ -821,6 +821,82 @@ public sealed class SevenZipArchiveTests
     }
 
     [Fact]
+    public void Snippet_Parallel()
+    {
+        #region SevenZipArchive_Parallel
+        var data = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("Hello, 7z!\n", 100_000)));
+        var options = new SevenZipCompressionOptions
+        {
+            MaxDegreeOfParallelism = -1, // One thread per processor
+            ParallelBlockSize = 16 * 1024 * 1024, // Smaller blocks than the default ones, to use more threads
+        };
+
+        using var stream = new MemoryStream();
+        using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options))
+        {
+            using var entryStream = archive.CreateEntry("data.txt").Open();
+            entryStream.Write(data);
+        }
+        #endregion
+
+        stream.Position = 0;
+        using var result = new SevenZipArchive(stream);
+        Assert.Equal(data, ReadAll(result.Entries[0]));
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(5, true)]
+    [InlineData(5, false)]
+    public void Create_Parallel(int level, bool solid)
+    {
+        var files = Enumerable.Range(0, 5).Select(i => LzmaCodecTests.CreateText(i * 100_000, seed: i)).ToArray();
+        byte[] Create(int maxDegreeOfParallelism, string? password)
+        {
+            var options = new SevenZipCompressionOptions
+            {
+                Level = level,
+                Solid = solid,
+                Filter = SevenZipFilter.Arm64,
+                Password = password,
+                MaxDegreeOfParallelism = maxDegreeOfParallelism,
+                ParallelBlockSize = 70_000,
+            };
+            using var stream = new MemoryStream();
+            using (var archive = new SevenZipArchive(stream, SevenZipArchiveMode.Create, leaveOpen: true, readerOptions: null, options))
+            {
+                for (var i = 0; i < files.Length; i++)
+                {
+                    var entry = archive.CreateEntry($"{i}.txt");
+                    entry.SetLastWriteTime(FixtureTime);
+                    using var entryStream = entry.Open();
+                    entryStream.Write(files[i]);
+                }
+            }
+
+            return stream.ToArray();
+        }
+
+        Assert.Equal(Create(2, password: null), Create(-1, password: null));
+        using var result = new SevenZipArchive(new MemoryStream(Create(4, Password)), SevenZipArchiveMode.Read, leaveOpen: false, new ArchiveReaderOptions { Password = Password }, compressionOptions: null);
+        for (var i = 0; i < files.Length; i++)
+        {
+            Assert.Equal(files[i], ReadAll(result.Entries[i]));
+        }
+    }
+
+    [Fact]
+    public void ParallelOptions_Validation()
+    {
+        var options = new SevenZipCompressionOptions();
+        Assert.Equal(1, options.MaxDegreeOfParallelism);
+        Assert.Null(options.ParallelBlockSize);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDegreeOfParallelism = 0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.MaxDegreeOfParallelism = -2);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.ParallelBlockSize = 4095);
+    }
+
+    [Fact]
     public void Snippet_Password()
     {
         #region SevenZipArchive_Password

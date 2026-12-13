@@ -362,7 +362,9 @@ namespace Meziantou.Framework.Compression
         public bool EncryptHeaders { get => throw null; set { } }
         public Meziantou.Framework.Compression.SevenZipFilter Filter { get => throw null; set { } }
         public int Level { get => throw null; set { } }
+        public int MaxDegreeOfParallelism { get => throw null; set { } }
         public Meziantou.Framework.Compression.SevenZipCompressionMethod Method { get => throw null; set { } }
+        public long? ParallelBlockSize { get => throw null; set { } }
         public string? Password { get => throw null; set { } }
         public bool Solid { get => throw null; set { } }
         public long SolidBlockSize { get => throw null; set { } }
@@ -429,6 +431,7 @@ namespace Meziantou.Framework.Compression
         public Meziantou.Framework.Compression.XzCheck Check { get => throw null; set { } }
         public int? DictionarySize { get => throw null; set { } }
         public bool Extreme { get => throw null; set { } }
+        public int MaxDegreeOfParallelism { get => throw null; set { } }
         public int Preset { get => throw null; set { } }
     }
 

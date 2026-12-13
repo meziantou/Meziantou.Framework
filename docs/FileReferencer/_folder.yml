@@ -1,0 +1,4 @@
+title: File referencer
+description: A command-line tool that inserts the content of local or remote files, such as code snippets, into your source files and keeps it up to date.
+packageIds:
+- Meziantou.FileReferencer

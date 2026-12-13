@@ -1,0 +1,29 @@
+<Project Sdk="Meziantou.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IsTrimmable>false</IsTrimmable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IncludeSharedHttpClient>true</IncludeSharedHttpClient>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+
+    <Version>1.1.0</Version>
+    <Description>CLI tool to insert and update the content of local or remote files, such as code snippets, in source files and documentation</Description>
+    <PackageTags>file, reference, snippet, documentation, markdown, cli, dotnet-tool</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="3.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Meziantou.Framework.Globbing/Meziantou.Framework.Globbing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.FileReferencer.Tests" />
+    <InternalsVisibleTo Include="Meziantou.FileReferencer.Fuzz" />
+  </ItemGroup>
+
+</Project>

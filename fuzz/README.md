@@ -93,7 +93,7 @@ in the `Release` build of the package.
 
 ### Running a campaign
 
-libfuzzer-dotnet runs on Linux. `eng/run-fuzz.ps1` publishes the project (a checked build, see above), instruments the `Meziantou.Framework.*`
+libfuzzer-dotnet runs on Linux. `eng/run-fuzz.ps1` publishes the project (a checked build, see above), instruments the `Meziantou.*`
 assemblies with `sharpfuzz`, and fuzzes each target for a fixed time:
 
 ```bash

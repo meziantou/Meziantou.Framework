@@ -1,6 +1,6 @@
 ---
 title: Overview
-description: Read an email message (.eml) and its MIME parts: headers, addresses, bodies, attachments and embedded messages.
+description: "Read an email message (.eml) and its MIME parts: headers, addresses, bodies, attachments and embedded messages."
 ---
 
 [MimeMessage](cref:Meziantou.Framework.Email.MimeMessage) is a message in the Internet Message Format ([RFC 5322]) with its

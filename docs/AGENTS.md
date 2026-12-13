@@ -71,6 +71,9 @@ title: Loading and saving
 description: Load images from files, streams and memory, identify them, save them, and protect your application.
 ```
 
+Quote a value that contains `: ` (`description: "Read Outlook data files: folders, emails and contacts."`). Otherwise the
+file is not valid YAML: the site ignores all of it, and uses the folder name for the display name and the URL.
+
 The `images` folders have none: they are not shown.
 
 `packageIds` lists the NuGet packages the folder documents, as a block list sorted ordinally, after `description`:
@@ -102,7 +105,8 @@ packageIds:
 ## Front matter
 
 Every page starts with a YAML front matter. `title` is required, `description` (one sentence, shown in lists and search
-results) is recommended:
+results) is recommended. Quote a value that contains `: `, as in `_folder.yml`: the build of the site fails on a front
+matter or a `_folder.yml` file that is not valid YAML:
 
 ```yaml
 ---
@@ -151,7 +155,7 @@ The page body does not repeat the title as a `#` heading: the site shows the `ti
 ## Code examples
 
 C# code is never written by hand. As in the readme files of `src/`, every example is copied from code that compiles by
-[Meziantou.FileReferencer](https://github.com/meziantou/Meziantou.FileReferencer). Write
+[Meziantou.FileReferencer](/src/Meziantou.FileReferencer). Write
 `<!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_Letterbox;format=md-fenced-code-block;dedent=true -->`
 and `<!-- endref -->` on two lines, each alone on its line, with nothing between them; the path is relative to the page.
 (They are inline code here so that the tool does not process this file.)

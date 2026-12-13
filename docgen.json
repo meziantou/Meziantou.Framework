@@ -53,7 +53,9 @@
   ],
   "diagnostics": {
     "severity": {
-      "DG2007": "none"
+      "DG2007": "none",
+      "DG5002": "error",
+      "DG5011": "error"
     }
   },
   "packages": [

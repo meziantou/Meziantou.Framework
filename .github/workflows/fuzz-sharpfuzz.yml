@@ -19,6 +19,7 @@ on:
           - aspnetcore-authentication-httpbasic
           - aspnetcore-components
           - aspnetcore-testing
+          - file-referencer
           - ansi-formatting
           - assertions
           - atlassian-data-format
@@ -136,6 +137,7 @@ env:
       { "project": "Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz", "component": "aspnetcore-authentication-httpbasic", "day": 6 },
       { "project": "Meziantou.AspNetCore.Components.Fuzz",         "component": "aspnetcore-components", "day": 2 },
       { "project": "Meziantou.AspNetCore.Testing.Fuzz",            "component": "aspnetcore-testing",    "day": 4 },
+      { "project": "Meziantou.FileReferencer.Fuzz",                "component": "file-referencer",       "day": 0 },
       { "project": "Meziantou.Framework.AnsiFormatting.Fuzz",       "component": "ansi-formatting",       "day": 0 },
       { "project": "Meziantou.Framework.Assertions.Fuzz",          "component": "assertions",            "day": 1 },
       { "project": "Meziantou.Framework.AtlassianDataFormat.Fuzz", "component": "atlassian-data-format", "day": 4 },

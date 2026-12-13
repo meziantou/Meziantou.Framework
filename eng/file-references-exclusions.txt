@@ -39,3 +39,9 @@ src/Meziantou.Framework.Barcodes/Internal/Gs1/gs1-syntax-dictionary.txt
 tests/Meziantou.Framework.Barcodes.Tests/Gs1/gs1-linter-tests.json
 tests/Meziantou.Framework.Csv.Tests/TestData/csv-spectrum/
 tests/Meziantou.Framework.Csv.Tests/TestData/papaparse/
+
+# The tests, the fuzz targets and the documentation of Meziantou.FileReferencer show file references that must stay as they are.
+docs/FileReferencer/
+fuzz/Meziantou.FileReferencer.Fuzz/
+src/Meziantou.FileReferencer/readme.md
+tests/Meziantou.FileReferencer.Tests/

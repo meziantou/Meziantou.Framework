@@ -1,6 +1,7 @@
 ---
 title: User agent UI
-description: Answer the prompts that the web APIs show to the user: the credential chooser, the FedCM account chooser, the payment sheet, the Secure Payment Confirmation dialog and the wallet of the digital credentials, and open the Picture-in-Picture windows of the videos and the documents.
+slug: useragentui
+description: "Answer the prompts that the web APIs show to the user: the credential chooser, the FedCM account chooser, the payment sheet, the Secure Payment Confirmation dialog and the wallet of the digital credentials, and open the Picture-in-Picture windows of the videos and the documents."
 ---
 
 Some web APIs show a prompt of the browser and wait for the user: a browser asks which saved password to use, or whether

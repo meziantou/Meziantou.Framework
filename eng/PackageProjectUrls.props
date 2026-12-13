@@ -16,6 +16,7 @@
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Extensions.Logging.FileLogger'">https://framework.meziantou.net/logging/file-logger/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Extensions.Logging.InMemory'">https://framework.meziantou.net/logging/in-memory-logger/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Extensions.Logging.Xunit.v3'">https://framework.meziantou.net/logging/xunit-net-logger/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.FileReferencer'">https://framework.meziantou.net/file-referencer/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework'">https://framework.meziantou.net/meziantou-framework-core/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.AnsiFormatting'">https://framework.meziantou.net/ansiformatting/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Assertions'">https://framework.meziantou.net/assertions/</PackageProjectUrl>
@@ -148,8 +149,8 @@
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.VectorGraphics'">https://framework.meziantou.net/vector-graphics/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Versioning'">https://framework.meziantou.net/versioning/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WPF'">https://framework.meziantou.net/wpf/</PackageProjectUrl>
-    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WasmEngine'">https://framework.meziantou.net/webassembly-engine/</PackageProjectUrl>
-    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WasmEngine.Wasi'">https://framework.meziantou.net/webassembly-engine/wasi/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WasmEngine'">https://framework.meziantou.net/wasmengine/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WasmEngine.Wasi'">https://framework.meziantou.net/wasmengine/wasi/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WebPlatform'">https://framework.meziantou.net/webplatform/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WebPlatform.DevTools'">https://framework.meziantou.net/webplatform/devtools-protocol/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.WebPlatform.DevTools.Tool'">https://framework.meziantou.net/webplatform/devtools-protocol/</PackageProjectUrl>

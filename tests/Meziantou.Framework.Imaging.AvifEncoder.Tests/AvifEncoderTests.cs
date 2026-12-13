@@ -357,6 +357,16 @@ public sealed class AvifEncoderTests
     }
 
     [Theory]
+    [InlineData(1, 1, 1, true)]
+    [InlineData(20_000, 15_000, 1, true)]
+    [InlineData(20_000, 18_000, 1, false)]
+    [InlineData(20_000, 13_000, 0, true)]
+    [InlineData(20_000, 15_000, 0, false)]
+    [InlineData(65_536, 65_536, 0, false)]
+    public void ThePicturesWhoseBuffersAreTooLargeAreNotRefined(int width, int height, int subsamplingY, bool expected)
+        => Assert.Equal(expected, AvifColorRefiner.IsSupported(width, height, subsamplingY));
+
+    [Theory]
     [InlineData(0, 0, 0)]
     [InlineData(255, 255, 255)]
     [InlineData(127, 127, 127)]

@@ -38,7 +38,7 @@ internal sealed class AvifPictureEncoder : HeifPictureEncoder
         Description = new AvifStreamDescription(_encoder.Sequence);
 
         // The search of the highest effort for a still picture is worth samples that cost a few more bits
-        if (settings is { Effort: >= 9, StillPicture: true, Lossless: false, Monochrome: false, SubsamplingX: 1 } && AvifColorRefiner.IsSupported(settings.Width, settings.Height))
+        if (settings is { Effort: >= 9, StillPicture: true, Lossless: false, Monochrome: false, SubsamplingX: 1 } && AvifColorRefiner.IsSupported(settings.Width, settings.Height, settings.SubsamplingY))
             _refiner = new AvifColorRefiner(scope, settings);
     }
 

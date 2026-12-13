@@ -70,8 +70,13 @@ internal sealed class AvifColorRefiner : IDisposable
     // sqrt(2) * (-(3 - 2 * sqrt(2)))^|n|
     private static ReadOnlySpan<int> InverseFilter => [5790, -994, 171, -29, 5];
 
-    /// <summary>Gets whether the colors of a picture fit in a buffer.</summary>
-    public static bool IsSupported(int width, int height) => 3L * sizeof(ushort) * width * height <= CheckedSizes.MaxBufferLength;
+    /// <summary>Gets whether each buffer of the refiner of a picture fits in an array: the colors, the luma samples and the chroma samples.</summary>
+    public static bool IsSupported(int width, int height, int subsamplingY)
+    {
+        var pixels = (long)width * height;
+        var largest = Math.Max(3 * sizeof(ushort) * pixels, sizeof(int) * GetChromaBufferLength(width, (width + 1) >> 1, (height + subsamplingY) >> subsamplingY));
+        return largest <= CheckedSizes.MaxBufferLength;
+    }
 
     /// <summary>Keeps the colors of a row of the picture, until <see cref="Apply"/>.</summary>
     /// <param name="y">The row.</param>
@@ -113,7 +118,7 @@ internal sealed class AvifColorRefiner : IDisposable
         var chromaWidth = u.Width;
         var chromaLength = chromaWidth * u.Height;
         using var lumaBuffer = Av1PooledArray<int>.Rent(_scope, (long)_width * _height, clear: true, AllocationKind.Temporary);
-        using var chromaBuffer = Av1PooledArray<int>.Rent(_scope, (4L * chromaLength) + (RowCount * (long)chromaWidth) + (2L * _width), clear: true, AllocationKind.Temporary);
+        using var chromaBuffer = Av1PooledArray<int>.Rent(_scope, GetChromaBufferLength(_width, chromaWidth, u.Height), clear: true, AllocationKind.Temporary);
         var lumaSamples = lumaBuffer.Span;
         var chroma = chromaBuffer.Span;
         var uSamples = chroma[..chromaLength];
@@ -239,6 +244,9 @@ internal sealed class AvifColorRefiner : IDisposable
             }
         }
     }
+
+    // The samples and the errors of the two chroma planes, the filtered rows, and a row of interpolated samples of each plane
+    private static long GetChromaBufferLength(int width, int chromaWidth, int chromaHeight) => (4L * chromaWidth * chromaHeight) + (RowCount * (long)chromaWidth) + (2L * width);
 
     private void AddErrors(Span<int> samples, Span<int> errors, int width, int height, Span<int> rows)
     {

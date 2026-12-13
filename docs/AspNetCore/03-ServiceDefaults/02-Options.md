@@ -57,3 +57,17 @@ instance, so the options of the builder decide what the application maps.
 - **A registration that cannot be validated at startup**, such as a service built from a factory that needs a running
   host: set `ValidateDependencyContainersOnStartup = false`. Keep it on otherwise: it turns a missing registration into
   an error on startup instead of on the first request that needs it.
+
+## Built-in telemetry
+
+The defaults collect the telemetry that .NET emits, without the `OpenTelemetry.Instrumentation.Http` and
+`OpenTelemetry.Instrumentation.Runtime` packages. `OpenTelemetry.Instrumentation.AspNetCore` is only used on .NET 10,
+because ASP.NET Core adds all the OpenTelemetry attributes to the request spans since .NET 11.
+
+Reference an instrumentation package in your application and register it in
+[ConfigureTracing](cref:Meziantou.AspNetCore.ServiceDefaults.MeziantouOpenTelemetryConfiguration.ConfigureTracing) when you need what only the package provides:
+
+- The options of the package, such as `RecordException`, the `Filter` and the `Enrich` callbacks, or its `OTEL_*`
+  environment variables.
+- The propagation of `OpenTelemetry.Baggage`, or a propagator set with `Sdk.SetDefaultTextMapPropagator`. .NET
+  propagates the W3C trace context and the baggage of `Activity.Baggage`.

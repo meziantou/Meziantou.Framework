@@ -11,9 +11,7 @@
 //   OpenTelemetry.Api.ProviderBuilderExtensions
 //   OpenTelemetry.Exporter.OpenTelemetryProtocol
 //   OpenTelemetry.Extensions.Hosting
-//   OpenTelemetry.Instrumentation.AspNetCore
-//   OpenTelemetry.Instrumentation.Http
-//   OpenTelemetry.Instrumentation.Runtime
+//   OpenTelemetry.Instrumentation.AspNetCore (net10.0)
 #nullable enable
 
 namespace Meziantou.AspNetCore.ServiceDefaults

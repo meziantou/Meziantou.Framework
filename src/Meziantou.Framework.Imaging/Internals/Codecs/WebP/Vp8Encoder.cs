@@ -102,6 +102,12 @@ internal sealed class Vp8Encoder : IDisposable
     /// <summary>The largest weight of the mode bits in the cost of a mode under a mode-bit budget.</summary>
     private const double MaxModeBitWeight = 1 << 16;
 
+    /// <summary>The quantized levels of a macroblock: 25 blocks of 16 values.</summary>
+    private const int LevelsPerMacroblock = 25 * 16;
+
+    /// <summary>The macroblocks whose levels are in one buffer: as many as fit in the largest buffer the pool retains.</summary>
+    private const int MacroblocksPerLevelChunk = SlabPoolOptions.DefaultMaxPooledLength / (LevelsPerMacroblock * sizeof(short));
+
     private static ReadOnlySpan<sbyte> KeyFrameYModeTree => [-Vp8Tables.BPred, 2, 4, 6, -Vp8Tables.DcPred, -Vp8Tables.VPred, -Vp8Tables.HPred, -Vp8Tables.TmPred];
 
     private static ReadOnlySpan<sbyte> UVModeTree => [-Vp8Tables.DcPred, 2, -Vp8Tables.VPred, 4, -Vp8Tables.HPred, -Vp8Tables.TmPred];
@@ -157,7 +163,7 @@ internal sealed class Vp8Encoder : IDisposable
     private readonly Vp8Planes _source;
     private readonly Vp8Planes _reconstruction;
     private readonly Macroblock[] _macroblocks;
-    private readonly PooledBuffer _levelBuffer = null!;
+    private readonly PooledBuffer?[] _levelChunks = [];
     private readonly int[] _counts = new int[4 * 8 * 3 * Vp8Tables.TokenNodes * 2];
     private readonly PooledBuffer _levelCostBuffer = null!;
     private int _filterScale;
@@ -169,9 +175,6 @@ internal sealed class Vp8Encoder : IDisposable
 
     /// <summary>The weight of the mode bits in the cost of a mode: 1, or more while the modes use their budget too fast.</summary>
     private double _modeBitWeight = 1;
-
-    /// <summary>Gets the quantized levels: 25 blocks of 16 raster-order values per macroblock (luma 0-15, U 16-19, V 20-23, Y2 24).</summary>
-    private Span<short> Levels => unsafe(MemoryMarshal.Cast<byte, short>(_levelBuffer.RawBuffer.AsSpan()))[..(_macroblocks.Length * 25 * 16)];
 
     /// <summary>Gets the costs of the tokens under the current probabilities (see <see cref="ComputeLevelCosts"/>).</summary>
     private Span<ushort> LevelCosts => unsafe(MemoryMarshal.Cast<byte, ushort>(_levelCostBuffer.RawBuffer.AsSpan()))[..LevelCostCount];
@@ -198,11 +201,13 @@ internal sealed class Vp8Encoder : IDisposable
             _reconstruction = Vp8Planes.Create(scope, width, height);
             var macroblockCount = _mbWidth * _mbHeight;
             _macroblocks = new Macroblock[macroblockCount];
-            var levelBytes = (long)macroblockCount * 25 * 16 * sizeof(short);
-            if (levelBytes > CheckedSizes.MaxBufferLength)
-                throw CheckedSizes.CreateOverflowException(scope.Limits);
+            _levelChunks = new PooledBuffer?[(macroblockCount + MacroblocksPerLevelChunk - 1) / MacroblocksPerLevelChunk];
+            for (var i = 0; i < _levelChunks.Length; i++)
+            {
+                var count = Math.Min(MacroblocksPerLevelChunk, macroblockCount - (i * MacroblocksPerLevelChunk));
+                _levelChunks[i] = scope.Rent(count * LevelsPerMacroblock * sizeof(short), AllocationKind.Temporary, clear: true);
+            }
 
-            _levelBuffer = scope.Rent((int)levelBytes, AllocationKind.Temporary, clear: true);
             _levelCostBuffer = scope.Rent(LevelCostCount * sizeof(ushort), AllocationKind.Temporary);
         }
         catch
@@ -303,12 +308,23 @@ internal sealed class Vp8Encoder : IDisposable
         }
 
         _buffers.Clear();
-        _levelBuffer?.Dispose();
+        foreach (var chunk in _levelChunks)
+        {
+            chunk?.Dispose();
+        }
+
         _levelCostBuffer?.Dispose();
         _output?.Dispose();
         _output = null;
         _source?.Dispose();
         _reconstruction?.Dispose();
+    }
+
+    /// <summary>Gets the quantized levels of a macroblock: 25 blocks of 16 raster-order values (luma 0-15, U 16-19, V 20-23, Y2 24).</summary>
+    private Span<short> GetLevels(int index)
+    {
+        var (chunk, position) = Math.DivRem(index, MacroblocksPerLevelChunk);
+        return unsafe(MemoryMarshal.Cast<byte, short>(_levelChunks[chunk]!.Span)).Slice(position * LevelsPerMacroblock, LevelsPerMacroblock);
     }
 
     /// <summary>Converts RGBA to the source planes, extended to whole macroblocks by repeating the last column and row.</summary>
@@ -610,7 +626,7 @@ internal sealed class Vp8Encoder : IDisposable
     private void AnalyzeMacroblock(int mbX, int mbY, Span<byte> aboveModes, Span<byte> leftModes, Span<byte> aboveNonZero, Span<byte> leftNonZero, ref CountSink sink)
     {
         var index = (mbY * _mbWidth) + mbX;
-        var levels = Levels.Slice(index * 25 * 16, 25 * 16);
+        var levels = GetLevels(index);
         levels.Clear();
         var info = new Macroblock { Segment = _macroblocks[index].Segment };
         _segment = _segments[info.Segment];
@@ -2252,7 +2268,7 @@ internal sealed class Vp8Encoder : IDisposable
                     continue;
                 }
 
-                var levels = Levels.Slice(index * 25 * 16, 25 * 16);
+                var levels = GetLevels(index);
                 var sink = new EncoderSink(tokens);
                 WalkMacroblockTokens(levels, hasY2, nonZeroAbove, leftNonZero, ref sink);
             }

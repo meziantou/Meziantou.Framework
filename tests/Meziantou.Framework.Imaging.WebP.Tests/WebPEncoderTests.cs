@@ -956,6 +956,43 @@ public sealed class WebPEncoderTests
         Console.WriteLine(summary);
     }
 
+    [Theory]
+    [InlineData(0, "FAFAA6B7877F5532BC46828CED340095F662F6308D514E269EC7ECE5ADD9D7FF")]
+    [InlineData(5, "0E7F103A6DBC1A837C0189510D2C7952C7BA13BC9F3C859EB38A7C5C905472D4")]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void LossyLevelsOfLargeImagesAreRentedInPooledChunks(int effort, string expectedHash)
+    {
+        // 12,288 macroblocks: their levels (800 bytes each) do not fit in one buffer that the pool retains
+        const int Width = 2048;
+        const int Height = 1536;
+        var random = new Random(6376);
+        var rgba = new byte[Width * Height * 4];
+        for (var i = 0; i < rgba.Length; i += 4)
+        {
+            var x = i / 4 % Width;
+            var y = i / 4 / Width;
+            rgba[i] = (byte)((x * 180 / Width) + random.Next(64));
+            rgba[i + 1] = (byte)((y * 180 / Height) + random.Next(64));
+            rgba[i + 2] = (byte)(((x + y) / 24) + random.Next(64));
+            rgba[i + 3] = 255;
+        }
+
+        var pool = new RecordingBufferPool();
+        var scope = new AllocationScope(ImageResourceLimits.Default, pool);
+        byte[] encoded;
+        using (var payload = Vp8Encoder.Encode(scope, rgba, Width, Height, quality: 75, effort, CancellationToken.None))
+        {
+            encoded = payload.WrittenMemory.ToArray();
+        }
+
+        Assert.Equal(expectedHash, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(encoded)));
+        var psnr = LumaPsnr(rgba, DecodeVp8(encoded, Width, Height));
+        Assert.True(psnr > 30, $"luma PSNR {psnr:F2} dB");
+        Assert.True(pool.LargestCapacity <= SlabPoolOptions.DefaultMaxPooledLength, $"largest buffer: {pool.LargestCapacity} bytes");
+        Assert.Equal(0, pool.LiveBuffers);
+        Assert.Equal(0, scope.LiveBytes);
+    }
+
     [Fact]
     public void LosslessTokenReserveFitsTheLargestImage()
     {
@@ -1830,5 +1867,31 @@ public sealed class WebPEncoderTests
         }
 
         return sum / count;
+    }
+
+    /// <summary>Records the largest buffer rented and the number of buffers not returned yet.</summary>
+    private sealed class RecordingBufferPool : IBufferPool
+    {
+        private readonly SlabPool _pool = new(new SlabPoolOptions());
+
+        public int LargestCapacity { get; private set; }
+
+        public int LiveBuffers { get; private set; }
+
+        public long GetRentCapacity(long length) => _pool.GetRentCapacity(length);
+
+        public byte[] Rent(int length, bool clear)
+        {
+            var buffer = _pool.Rent(length, clear);
+            LargestCapacity = Math.Max(LargestCapacity, buffer.Length);
+            LiveBuffers++;
+            return buffer;
+        }
+
+        public bool Return(byte[] buffer)
+        {
+            LiveBuffers--;
+            return _pool.Return(buffer);
+        }
     }
 }

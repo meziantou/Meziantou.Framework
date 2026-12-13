@@ -108,6 +108,7 @@ compress with LZMA2 on several threads, as the `-mmt` option of 7-Zip. The other
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/SevenZipArchiveTests.cs;region=SevenZipArchive_Parallel;format=md-fenced-code-block;dedent=true -->
 ```csharp
+var data = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("Hello, 7z!\n", 100_000)));
 var options = new SevenZipCompressionOptions
 {
     MaxDegreeOfParallelism = -1, // One thread per processor

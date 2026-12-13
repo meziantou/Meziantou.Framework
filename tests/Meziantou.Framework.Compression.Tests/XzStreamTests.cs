@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text;
 
 namespace Meziantou.Framework.Compression.Tests;
 
@@ -294,9 +295,8 @@ public sealed class XzStreamTests
     [Fact]
     public void Compress_ParallelExample()
     {
-        var data = LzmaCodecTests.CreateText(300_000);
-
         #region XzStream_Parallel
+        var data = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("Hello, XZ!\n", 300_000)));
         var options = new XzCompressionOptions
         {
             MaxDegreeOfParallelism = -1, // One thread per processor

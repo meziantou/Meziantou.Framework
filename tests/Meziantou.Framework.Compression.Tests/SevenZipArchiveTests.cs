@@ -810,9 +810,8 @@ public sealed class SevenZipArchiveTests
     [Fact]
     public void Snippet_Parallel()
     {
-        var data = LzmaCodecTests.CreateText(300_000);
-
         #region SevenZipArchive_Parallel
+        var data = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("Hello, 7z!\n", 100_000)));
         var options = new SevenZipCompressionOptions
         {
             MaxDegreeOfParallelism = -1, // One thread per processor

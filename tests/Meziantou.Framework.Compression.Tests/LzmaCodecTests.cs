@@ -476,10 +476,38 @@ public sealed class LzmaCodecTests
         Assert.Equal(1536L << 20, Lzma2ParallelEncoderStream.GetDefaultBlockSize(1536 << 20));
 
         var settings = LzmaEncoderSettings.FromSevenZipLevel(9);
-        Assert.Equal(1, Lzma2BlockCompressor.GetMaxWorkers(settings, 1 << 28, 8, useMatchFinderThread: true, memoryLimit: 1 << 20));
-        Assert.Equal(2, Lzma2BlockCompressor.GetMaxWorkers(settings, 1 << 28, 8, useMatchFinderThread: true, memoryLimit: 8L << 30));
-        Assert.Equal(8, Lzma2BlockCompressor.GetMaxWorkers(settings, 1 << 28, 8, useMatchFinderThread: true, memoryLimit: 1L << 40));
-        Assert.Equal(8, Lzma2BlockCompressor.GetMaxWorkers(settings, 1 << 20, 8, useMatchFinderThread: true, memoryLimit: 1L << 30));
+        Assert.Equal((1, 0L), Lzma2BlockCompressor.GetLimits(settings, 1 << 28, 8, useMatchFinderThread: true, memoryLimit: 1 << 20));
+        Assert.Equal(2, Lzma2BlockCompressor.GetLimits(settings, 1 << 28, 8, useMatchFinderThread: true, memoryLimit: 8L << 30).MaxWorkers);
+        Assert.Equal(8, Lzma2BlockCompressor.GetLimits(settings, 1 << 28, 8, useMatchFinderThread: true, memoryLimit: 1L << 40).MaxWorkers);
+        Assert.Equal(8, Lzma2BlockCompressor.GetLimits(settings, 1 << 20, 8, useMatchFinderThread: true, memoryLimit: 1L << 30).MaxWorkers);
+
+        // The workers, with the input and the output of their blocks, the block being filled, and the waiting output fit in the limit
+        foreach (var memoryLimit in new[] { 8L << 30, 24L << 30, 100L << 30 })
+        {
+            const long BlockSize = 1 << 28;
+            var (workers, maxOutput) = Lzma2BlockCompressor.GetLimits(settings, BlockSize, 8, useMatchFinderThread: true, memoryLimit);
+            Assert.True(BlockSize + (workers * ((2 * BlockSize) + LzmaMatchFinder.GetMemoryUsage(settings.MatchFinder, (int)BlockSize))) + maxOutput <= memoryLimit);
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1 << 23)]
+    [InlineData(1 << 30)]
+    public void Lzma2Parallel_MemoryLimitDoesNotChangeTheOutput(long memoryLimit)
+    {
+        // Blocks that do not compress wait in memory for a block that is slower to compress
+        byte[] data = [.. CreateText(1 << 18), .. CreateRandom(3 << 18), .. CreateText(1 << 18), .. CreateRandom(3 << 18)];
+        var settings = LzmaEncoderSettings.FromSevenZipLevel(1);
+        using var output = new MemoryStream();
+        using (var compressor = new Lzma2BlockCompressor(settings, 1 << 18, maxDegreeOfParallelism: 8, checkType: 0, block => block.Output.WriteTo(output), memoryLimit: memoryLimit))
+        {
+            compressor.Write(data);
+            compressor.Flush();
+        }
+
+        output.WriteByte(0);
+        Assert.Equal(EncodeLzma2Parallel(data, settings, 1 << 18, maxDegreeOfParallelism: 8), output.ToArray());
     }
 
     [Fact]

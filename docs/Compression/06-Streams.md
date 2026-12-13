@@ -41,6 +41,7 @@ blocks on several threads, as `xz --threads`:
 
 <!-- ref:../../tests/Meziantou.Framework.Compression.Tests/XzStreamTests.cs;region=XzStream_Parallel;format=md-fenced-code-block;dedent=true -->
 ```csharp
+var data = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("Hello, XZ!\n", 300_000)));
 var options = new XzCompressionOptions
 {
     MaxDegreeOfParallelism = -1, // One thread per processor
@@ -59,7 +60,7 @@ The blocks are compressed independently, so the output is a bit larger, and it i
 Without a [BlockSize](cref:Meziantou.Framework.Compression.XzCompressionOptions.BlockSize), the blocks are 3 times the size
 of the dictionary (24 MiB for the preset 6): use smaller blocks to compress small data on more threads. Data that fits in one
 block uses at most 2 threads, from the preset 4. The blocks are kept in memory until they are compressed, and
-`Flush` ends the current block, so avoid calling it often. The number of blocks compressed at the same time is reduced to use
+[Flush](cref:Meziantou.Framework.Compression.XzStream.Flush) ends the current block, so avoid calling it often. The number of blocks compressed at the same time is reduced to use
 at most about half of the memory available to the process. The header of each block has its size, so tools such as
 `xz --threads` can also decompress the blocks in parallel.
 

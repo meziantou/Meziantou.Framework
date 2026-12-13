@@ -5,7 +5,7 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 
 /// <summary>
 /// The Radiance HDR, PSD, DNG, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs of <c>Meziantou.Framework.Imaging</c> (and the
-/// decoders of the BC1 to BC7 blocks, and the encoders of the BCn, ETC2, EAC and ASTC blocks), the OpenEXR encoder (its
+/// decoders of the BC1 to BC7 blocks, and the encoders of the BCn, ETC2, EAC and ASTC blocks), the AV1 encoder (its palettes and copies of blocks), the OpenEXR encoder (its
 /// tiles, levels and compressions), the image data of PNG files (inflation and
 /// reconstruction), the lossy compression of its GIF encoder, the separate planes of its TIFF encoder, the structure of the outputs of its JPEG 2000 encoder, and its processing
 /// operations that read pixels or points
@@ -51,6 +51,7 @@ public static partial class ImagingFuzzTargets
         new("imaging-cineon-encoder", CineonEncoderTarget) { Seeds = GetCineonEncoderSeeds, Dictionary = Tokens },
         new("imaging-texture-blocks", TextureBlockTarget) { Seeds = GetTextureBlockSeeds, Dictionary = Tokens },
         new("imaging-texture-encoders", TextureEncoderTarget) { Seeds = GetTextureEncoderSeeds, Dictionary = Tokens },
+        new("imaging-av1-encoder", Av1EncoderTarget) { Seeds = GetAv1EncoderSeeds, Dictionary = Tokens },
         new("imaging-openexr-encoder", OpenExrEncoderTarget) { Seeds = GetOpenExrEncoderSeeds, Dictionary = Tokens },
         new("imaging-png-image-data", PngImageDataTarget) { Seeds = GetPngImageDataSeeds, Dictionary = PngImageDataTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("imaging-png-zlib", PngZlibTarget) { Seeds = GetPngZlibSeeds, Dictionary = PngImageDataTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },

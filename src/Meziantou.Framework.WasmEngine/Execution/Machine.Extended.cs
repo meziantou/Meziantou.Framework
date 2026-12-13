@@ -29,7 +29,7 @@ internal sealed unsafe partial class Machine
             // GC objects
             case Op.StructNew:
             {
-                var type = (DefinedType)ins.O!;
+                var type = instance.Types[ins.I1];
                 var count = type.Fields.Length;
                 var fields = new Slot[count];
                 Array.Copy(stack, sp - count, fields, 0, count);
@@ -40,7 +40,7 @@ internal sealed unsafe partial class Machine
 
             case Op.StructNewDefault:
             {
-                var type = (DefinedType)ins.O!;
+                var type = instance.Types[ins.I1];
                 stack[sp++] = new Slot { R = new GcStruct(type, new Slot[type.Fields.Length]) };
                 break;
             }
@@ -80,7 +80,7 @@ internal sealed unsafe partial class Machine
             {
                 sp--;
                 var length = CheckArrayLength((uint)stack[sp].A);
-                var array = new GcArray((DefinedType)ins.O!, length);
+                var array = new GcArray(instance.Types[ins.I1], length);
                 array.Fill(0, length, stack[sp - 1]);
                 stack[sp - 1] = new Slot { R = array };
                 break;
@@ -89,14 +89,14 @@ internal sealed unsafe partial class Machine
             case Op.ArrayNewDefault:
             {
                 ref var slot = ref stack[sp - 1];
-                slot = new Slot { R = new GcArray((DefinedType)ins.O!, CheckArrayLength((uint)slot.A)) };
+                slot = new Slot { R = new GcArray(instance.Types[ins.I1], CheckArrayLength((uint)slot.A)) };
                 break;
             }
 
             case Op.ArrayNewFixed:
             {
                 var count = ins.I0;
-                var array = new GcArray((DefinedType)ins.O!, count);
+                var array = new GcArray(instance.Types[ins.I1], count);
                 for (var i = 0; i < count; i++)
                 {
                     array.Set(i, stack[sp - count + i]);
@@ -112,7 +112,7 @@ internal sealed unsafe partial class Machine
                 sp--;
                 var count = (uint)stack[sp].A;
                 var offset = (uint)stack[sp - 1].A;
-                var type = (DefinedType)ins.O!;
+                var type = instance.Types[ins.I1];
                 var data = instance.Data[ins.I0];
                 var size = (ulong)type.Element.Type.StorageSize;
                 if (offset + (count * size) > (ulong)data.Length)
@@ -133,7 +133,7 @@ internal sealed unsafe partial class Machine
                 if ((ulong)offset + count > (ulong)elements.Length)
                     throw Traps.OutOfBoundsTable();
 
-                var array = new GcArray((DefinedType)ins.O!, CheckArrayLength(count));
+                var array = new GcArray(instance.Types[ins.I1], CheckArrayLength(count));
                 for (var i = 0; i < count; i++)
                 {
                     array.Set(i, new Slot { R = elements[offset + i] });
@@ -605,14 +605,14 @@ internal sealed unsafe partial class Machine
             case Op.RefTestNull:
             {
                 ref var slot = ref stack[sp - 1];
-                slot.A = RuntimeTypes.Matches(slot.R, (WasmHeapKind)ins.I0, (DefinedType?)ins.O, ins.I1 != 0) ? 1 : 0;
+                slot.A = RuntimeTypes.Matches(slot.R, (WasmHeapKind)ins.I0, instance.GetHeapType(ins.I1), ins.Flags != 0) ? 1 : 0;
                 slot.R = null;
                 break;
             }
 
             case Op.RefCast:
             case Op.RefCastNull:
-                if (!RuntimeTypes.Matches(stack[sp - 1].R, (WasmHeapKind)ins.I0, (DefinedType?)ins.O, ins.I1 != 0))
+                if (!RuntimeTypes.Matches(stack[sp - 1].R, (WasmHeapKind)ins.I0, instance.GetHeapType(ins.I1), ins.Flags != 0))
                     throw Traps.CastFailure();
 
                 break;
@@ -808,14 +808,14 @@ internal sealed unsafe partial class Machine
             }
 
             case 0x0C: // v128.const
-                stack[sp++] = new Slot { A = ins.L0, B = ins.L1 };
+                stack[sp++] = new Slot { A = ins.L0, B = Instr.HighOperand(in ins) };
                 return;
 
             case 0x0D: // i8x16.shuffle
             {
                 sp--;
                 ref var slot = ref stack[sp - 1];
-                Simd.Store(Simd.Shuffle(Simd.ToVector(slot.A, slot.B), Simd.ToVector(stack[sp].A, stack[sp].B), ins.L0, ins.L1), ref slot);
+                Simd.Store(Simd.Shuffle(Simd.ToVector(slot.A, slot.B), Simd.ToVector(stack[sp].A, stack[sp].B), ins.L0, Instr.HighOperand(in ins)), ref slot);
                 return;
             }
 
@@ -851,10 +851,10 @@ internal sealed unsafe partial class Machine
                 var vector = Simd.ToVector(stack[sp].A, stack[sp].B);
                 vector = size switch
                 {
-                    1 => vector.WithElement(ins.I1, *pointer),
-                    2 => vector.AsInt16().WithElement(ins.I1, Unsafe.ReadUnaligned<short>(pointer)).AsByte(),
-                    4 => vector.AsInt32().WithElement(ins.I1, Unsafe.ReadUnaligned<int>(pointer)).AsByte(),
-                    _ => vector.AsInt64().WithElement(ins.I1, Unsafe.ReadUnaligned<long>(pointer)).AsByte(),
+                    1 => vector.WithElement(ins.Flags, *pointer),
+                    2 => vector.AsInt16().WithElement(ins.Flags, Unsafe.ReadUnaligned<short>(pointer)).AsByte(),
+                    4 => vector.AsInt32().WithElement(ins.Flags, Unsafe.ReadUnaligned<int>(pointer)).AsByte(),
+                    _ => vector.AsInt64().WithElement(ins.Flags, Unsafe.ReadUnaligned<long>(pointer)).AsByte(),
                 };
                 Simd.Store(vector, ref stack[sp - 1]);
                 return;
@@ -870,16 +870,16 @@ internal sealed unsafe partial class Machine
                 switch (size)
                 {
                     case 1:
-                        *pointer = vector.GetElement(ins.I1);
+                        *pointer = vector.GetElement(ins.Flags);
                         break;
                     case 2:
-                        Unsafe.WriteUnaligned(pointer, vector.AsInt16().GetElement(ins.I1));
+                        Unsafe.WriteUnaligned(pointer, vector.AsInt16().GetElement(ins.Flags));
                         break;
                     case 4:
-                        Unsafe.WriteUnaligned(pointer, vector.AsInt32().GetElement(ins.I1));
+                        Unsafe.WriteUnaligned(pointer, vector.AsInt32().GetElement(ins.Flags));
                         break;
                     default:
-                        Unsafe.WriteUnaligned(pointer, vector.AsInt64().GetElement(ins.I1));
+                        Unsafe.WriteUnaligned(pointer, vector.AsInt64().GetElement(ins.Flags));
                         break;
                 }
 

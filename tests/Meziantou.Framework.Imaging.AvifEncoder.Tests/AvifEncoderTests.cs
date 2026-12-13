@@ -244,6 +244,180 @@ public sealed class AvifEncoderTests
         Assert.Equal(GetBytes(image), GetBytes(decoded));
     }
 
+    /// <summary>
+    /// A decoder interpolates subsampled chroma (3/4 of the nearest sample and 1/4 of the next one), and the conversion
+    /// stores the mean of the pixels of a sample: the filter of the effort 9 finds the samples that were interpolated.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 1, true)]
+    [InlineData(2, 3, true)]
+    [InlineData(5, 1, false)]
+    [InlineData(9, 8, true)]
+    [InlineData(40, 33, true)]
+    [InlineData(33, 20, false)]
+    public void TheInverseOfTheSmoothingOfTheDecodersGivesTheChromaBack(int width, int height, bool filtersRows)
+    {
+        const int Range = 1 << 16;
+        var random = new Random(width + height);
+        var expected = new int[width * height];
+        foreach (ref var sample in expected.AsSpan())
+        {
+            sample = random.Next(-Range / 2, Range / 2);
+        }
+
+        var samples = new int[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                // The mean of the interpolated pixels of the sample: 1/8, 6/8 and 1/8 in each subsampled direction
+                double sum = 0;
+                for (var i = -1; i <= 1; i++)
+                {
+                    for (var j = -1; j <= 1; j++)
+                    {
+                        var weight = (j is 0 ? 0.75 : 0.125) * (filtersRows ? (i is 0 ? 0.75 : 0.125) : (i is 0 ? 1 : 0));
+                        sum += weight * expected[(Math.Clamp(y + i, 0, height - 1) * width) + Math.Clamp(x + j, 0, width - 1)];
+                    }
+                }
+
+                samples[(y * width) + x] = (int)Math.Round(sum, MidpointRounding.AwayFromZero);
+            }
+        }
+
+        AvifColorRefiner.InvertSmoothing(samples, width, height, filtersRows, new int[AvifColorRefiner.GetRowBufferLength(width)]);
+
+        // The terms that the filter leaves out are 1/4000 of the range of the samples in each direction
+        for (var i = 0; i < samples.Length; i++)
+        {
+            Assert.InRange(samples[i], expected[i] - (Range / 1000), expected[i] + (Range / 1000));
+        }
+    }
+
+    /// <summary>
+    /// An image whose chroma was already subsampled, like the one of a JPEG file: the effort 9 finds its planes again, even
+    /// where the conversion to RGB limited the saturated colors, so that coding the image again loses little.
+    /// </summary>
+    [Theory]
+    [InlineData(64, 48, AvifChromaSubsampling.Ratio420, 8, 6, true, null)]
+    [InlineData(61, 47, AvifChromaSubsampling.Ratio420, 8, 1, false, null)]
+    [InlineData(61, 47, AvifChromaSubsampling.Ratio422, 10, 9, false, null)]
+    [InlineData(64, 48, AvifChromaSubsampling.Ratio420, 12, 8, true, null)]
+    [InlineData(150, 100, AvifChromaSubsampling.Ratio420, 8, 6, true, 80)]
+    public void TheHighestEffortKeepsTheColorsOfAnImageWhoseChromaWasSubsampled(int width, int height, AvifChromaSubsampling subsampling, int bitDepth, int matrix, bool fullRange, int? tileSize)
+    {
+        // Areas of saturated colors with a few shades
+        using var source = new Image<Rgba32>(width, height);
+        var random = new Random(width);
+        source.Metadata.Cicp = new CicpColorDescription(1, 13, (byte)matrix, fullRange);
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var shade = (byte)random.Next(12);
+                source.Frames[0][x, y] = (((x / 7) + (y / 5)) % 4) switch
+                {
+                    0 => new Rgba32(255, shade, shade, 255),
+                    1 => new Rgba32(shade, (byte)(255 - shade), 0, 255),
+                    2 => new Rgba32((byte)(255 - shade), 255, 255, 255),
+                    _ => new Rgba32(0, shade, 255, 255),
+                };
+            }
+        }
+
+        using var subsampled = Encode(8, source);
+        using var highEffort = Encode(8, subsampled);
+        using var highestEffort = Encode(9, subsampled);
+        var high = GetPsnr(subsampled, highEffort);
+        var highest = GetPsnr(subsampled, highestEffort);
+        TestContext.Current.TestOutputHelper?.WriteLine($"{high:F2} dB at effort 8, {highest:F2} dB at effort 9");
+        Assert.True(highest > high + 6, $"{highest} dB at effort 9 and {high} dB at effort 8");
+
+        Image<Rgba32> Encode(int effort, Image<Rgba32> image)
+        {
+            var encoder = new AvifEncoder { Compression = AvifCompression.Lossy, Quality = 98, Effort = effort, BitDepth = bitDepth, ChromaSubsampling = subsampling, GridTileSize = tileSize is { } size ? new Size(size, size) : null };
+            using var decoded = Image.Load(AvifEncoderTests.Encode(image, encoder));
+            return decoded.CloneAs<Rgba32>();
+        }
+
+        static double GetPsnr(Image<Rgba32> expected, Image<Rgba32> actual)
+        {
+            double error = 0;
+            for (var y = 0; y < expected.Height; y++)
+            {
+                for (var x = 0; x < expected.Width; x++)
+                {
+                    var (a, b) = (expected.Frames[0][x, y], actual.Frames[0][x, y]);
+                    error += Math.Pow(a.R - b.R, 2) + Math.Pow(a.G - b.G, 2) + Math.Pow(a.B - b.B, 2);
+                }
+            }
+
+            return 10 * Math.Log10(255.0 * 255 * 3 * expected.Width * expected.Height / error);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 1, 1, true)]
+    [InlineData(20_000, 15_000, 1, true)]
+    [InlineData(20_000, 18_000, 1, false)]
+    [InlineData(20_000, 13_000, 0, true)]
+    [InlineData(20_000, 15_000, 0, false)]
+    [InlineData(65_536, 65_536, 0, false)]
+    public void ThePicturesWhoseBuffersAreTooLargeAreNotRefined(int width, int height, int subsamplingY, bool expected)
+        => Assert.Equal(expected, AvifColorRefiner.IsSupported(width, height, subsamplingY));
+
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(255, 255, 255)]
+    [InlineData(127, 127, 127)]
+    [InlineData(255, 0, 0)]
+    [InlineData(0, 0, 255)]
+    [InlineData(37, 201, 90)]
+    public void TheRefinedSamplesOfAFlatPictureAreTheOnesOfTheConversion(byte red, byte green, byte blue)
+    {
+        const int Width = 23;
+        const int Height = 17;
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheRefinedSamplesOfAFlatPictureAreTheOnesOfTheConversion));
+        using var luma = Av1Plane.Create(scope, Width, Height, alignment: 64);
+        using var u = Av1Plane.Create(scope, (Width + 1) / 2, (Height + 1) / 2, alignment: 64);
+        using var v = Av1Plane.Create(scope, (Width + 1) / 2, (Height + 1) / 2, alignment: 64);
+
+        // The transparent pixels have no color: the planes are the ones of a black picture where all of them are
+        foreach (var alpha in (byte[])[255, 0])
+        {
+            var row = new byte[4 * Width];
+            for (var x = 0; x < Width; x++)
+            {
+                (row[4 * x], row[(4 * x) + 1], row[(4 * x) + 2], row[(4 * x) + 3]) = (red, green, blue, alpha);
+            }
+
+            var settings = new HeifPictureSettings(Width, Height, BitDepth: 8, Monochrome: false, SubsamplingX: 1, SubsamplingY: 1, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: 6, FullRange: true, StillPicture: true, Lossless: false, Quality: 60, Effort: 9, KeyFrameInterval: 0, ClearTransparentColors: true);
+            using var refiner = new AvifColorRefiner(scope, settings);
+            for (var y = 0; y < Height; y++)
+            {
+                refiner.SetSourceRow(y, row, PixelFormat.Rgba32);
+            }
+
+            refiner.Apply(luma, u, v);
+            var converter = new HeifRgbConverter(PixelFormat.Rgba32, bitDepth: 8, subsamplingX: 1, subsamplingY: 1, matrixCoefficients: 6, fullRange: true, clearTransparentColors: true, cositedColumns: false);
+            var expectedLuma = new ushort[Width];
+            var expectedU = new ushort[(Width + 1) / 2];
+            var expectedV = new ushort[(Width + 1) / 2];
+            converter.ConvertRows(row, row, expectedLuma, new ushort[Width], expectedU, expectedV, [], [], hasSecondRow: true);
+            AssertPlane(expectedLuma[0], luma);
+            AssertPlane(expectedU[0], u);
+            AssertPlane(expectedV[0], v);
+        }
+
+        static void AssertPlane(ushort expected, Av1Plane plane)
+        {
+            for (var y = 0; y < plane.Height; y++)
+            {
+                Assert.All(plane.GetRow(y).ToArray(), sample => Assert.InRange(sample, (ushort)Math.Max(0, expected - 1), (ushort)(expected + 1)));
+            }
+        }
+    }
+
     [Fact]
     public void AStillImageIsWrittenToANonSeekableStreamWithTheSameBytes()
     {

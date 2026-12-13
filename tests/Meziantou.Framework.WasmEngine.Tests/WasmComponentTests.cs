@@ -49,6 +49,70 @@ public sealed class WasmComponentTests
     }
 
     [Fact]
+    public void RepeatedCalls_SpilledValues_ReturnTheSameResults()
+    {
+        using var runtime = new WasmRuntime();
+
+        // The results are in the memory, and so are the 17 parameters of sum (more than 16 core values)
+        var parameters = string.Join(' ', Enumerable.Range(0, 17).Select(i => $"(param \"p{i}\" u32)"));
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm($$"""
+            (component
+              (core module $M
+                (memory (export "memory") 1)
+                (global $heap (mut i32) (i32.const 1024))
+                (func (export "realloc") (param i32 i32 i32 i32) (result i32)
+                  (local $pointer i32)
+                  (local.set $pointer (i32.and (i32.add (global.get $heap) (i32.sub (local.get 2) (i32.const 1))) (i32.sub (i32.const 0) (local.get 2))))
+                  (global.set $heap (i32.add (local.get $pointer) (local.get 3)))
+                  (memory.copy (local.get $pointer) (local.get 0) (local.get 1))
+                  (local.get $pointer))
+                (func (export "echo") (param i32 i32) (result i32)
+                  (i32.store (i32.const 0) (local.get 0))
+                  (i32.store (i32.const 4) (local.get 1))
+                  (i32.const 0))
+                (func (export "sum") (param $pointer i32) (result i32)
+                  (local $i i32)
+                  (local $sum i32)
+                  (loop $next
+                    (local.set $sum (i32.add (local.get $sum) (i32.load (i32.add (local.get $pointer) (i32.shl (local.get $i) (i32.const 2))))))
+                    (br_if $next (i32.lt_u (local.tee $i (i32.add (local.get $i) (i32.const 1))) (i32.const 17))))
+                  (local.get $sum)))
+              (core instance $m (instantiate $M))
+              (func (export "echo-string") (param "value" string) (result string)
+                (canon lift (core func $m "echo") (memory (core memory $m "memory")) (realloc (core func $m "realloc"))))
+              (func (export "echo-list") (param "value" (list u16)) (result (list u16))
+                (canon lift (core func $m "echo") (memory (core memory $m "memory")) (realloc (core func $m "realloc"))))
+              (func (export "sum") {{parameters}} (result u32)
+                (canon lift (core func $m "sum") (memory (core memory $m "memory")) (realloc (core func $m "realloc")))))
+            """));
+
+        using var store = runtime.CreateStore();
+        var instance = store.InstantiateComponent(component);
+        var echoString = instance.GetFunction("echo-string")!;
+        var echoList = instance.GetFunction("echo-list")!;
+        var sum = instance.GetFunction("sum")!;
+        for (var i = 0; i < 5; i++)
+        {
+            var text = new string('a', i) + "é";
+            Assert.Equal(text, echoString.Call(ComponentValue.FromString(text))?.AsString());
+
+            var list = echoList.Call(ComponentValue.FromList(Enumerable.Range(0, i).Select(value => ComponentValue.FromU16((ushort)value))));
+            Assert.Equal(Enumerable.Range(0, i).Select(value => (ushort)value), list!.Value.AsList().Select(value => value.AsU16()));
+
+            var arguments = Enumerable.Range(i, 17).Select(value => ComponentValue.FromU32((uint)value)).ToArray();
+            Assert.Equal((uint)((17 * i) + 136), sum.Call(arguments)?.AsU32());
+            Assert.Throws<ArgumentException>(() => sum.Call(arguments[..16]));
+        }
+
+        // The message is the same when the types are cached. An error locks the store
+        var invalid = Enumerable.Range(0, 17).Select(value => value == 3 ? ComponentValue.FromString("3") : ComponentValue.FromU32(0)).ToArray();
+        var message = Assert.Throws<WasmTypeMismatchException>(() => sum.Call(invalid)).Message;
+        using var otherStore = runtime.CreateStore();
+        var otherSum = otherStore.InstantiateComponent(component).GetFunction("sum")!;
+        Assert.Equal(message, Assert.Throws<WasmTypeMismatchException>(() => otherSum.Call(invalid)).Message);
+    }
+
+    [Fact]
     public void HostFunctions()
     {
         #region Component_HostFunctions

@@ -10,7 +10,7 @@ internal sealed class ModuleDecoder
 
     private readonly byte[] _bytes;
     private readonly TypeRegistry _registry;
-    private readonly ModuleInfo _module = new();
+    private readonly ModuleInfo _module;
     private readonly bool _skipCode;
     private int _functionCount = -1;
 
@@ -20,6 +20,7 @@ internal sealed class ModuleDecoder
     private ModuleDecoder(byte[] bytes, TypeRegistry registry, bool skipCode)
     {
         _bytes = bytes;
+        _module = new ModuleInfo { Bytes = bytes };
         _registry = registry;
         _skipCode = skipCode;
     }
@@ -28,8 +29,9 @@ internal sealed class ModuleDecoder
     public static ModuleInfo Decode(byte[] bytes, TypeRegistry registry) => new ModuleDecoder(bytes, registry, skipCode: false).Decode();
 
     /// <summary>
-    /// Decodes a module without its code section (<see cref="ModuleInfo.Code"/> stays empty): the code comes from a code
-    /// cache created for the same binary (<see cref="CodeCache"/>), which was valid.
+    /// Decodes a module without the code of its functions (<see cref="ModuleInfo.Code"/> stays empty, and
+    /// <see cref="ModuleInfo.BodyRanges"/> has the positions of their bodies): the code comes from a code cache created for
+    /// the same binary (<see cref="CodeCache"/>), which was valid.
     /// </summary>
     /// <exception cref="WasmDecodeException">The module is malformed or invalid.</exception>
     public static ModuleInfo DecodeWithoutCode(byte[] bytes, TypeRegistry registry) => new ModuleDecoder(bytes, registry, skipCode: true).Decode();
@@ -702,12 +704,6 @@ internal sealed class ModuleDecoder
 
     private void ReadCodeSection(ref WasmReader reader)
     {
-        if (_skipCode)
-        {
-            reader.Position = reader.End;
-            return;
-        }
-
         var count = reader.ReadCount();
         if (count != Math.Max(_functionCount, 0))
             throw new WasmDecodeException("function and code section have inconsistent lengths");
@@ -721,36 +717,71 @@ internal sealed class ModuleDecoder
             if (size > MaxFunctionSize)
                 throw new WasmDecodeException("function body too large");
 
-            var end = reader.Position + (int)size;
-            var body = new WasmReader(_bytes, reader.Position, end);
-            var functionIndex = _module.ImportedFunctionCount + i;
-            var type = _module.Functions[functionIndex];
-            var locals = _locals;
-            locals.Clear();
-            locals.AddRange(type.Parameters);
-            var groupCount = body.ReadCount();
-            long total = 0;
-            for (var j = 0; j < groupCount; j++)
+            var start = reader.Position;
+            var end = start + (int)size;
+            reader.Position = end;
+            if (_skipCode)
             {
-                var localCount = body.ReadU32();
-                total += localCount;
-                if (total > MaxLocals)
-                    throw new WasmDecodeException("too many locals");
-
-                var localType = ReadValType(ref body);
-                for (var k = 0; k < localCount; k++)
-                {
-                    locals.Add(localType);
-                }
+                _module.BodyRanges.Add((start, end));
+                continue;
             }
 
-            var code = FunctionCompiler.CompileFunction(_module, ref body, type, [.. locals]);
+            var body = new WasmReader(_bytes, start, end);
+            var functionIndex = _module.ImportedFunctionCount + i;
+            var type = _module.Functions[functionIndex];
+            var locals = ReadLocals(_module, ref body, type, _locals);
+            var code = FunctionCompiler.CompileFunction(_module, ref body, type, locals);
             code.FunctionIndex = functionIndex;
+            code.BodyStart = start;
+            code.BodyEnd = end;
             if (body.Position != end)
                 throw new WasmDecodeException("section size mismatch");
 
             _module.Code.Add(code);
-            reader.Position = end;
+        }
+    }
+
+    /// <summary>Reads the locals at the start of the body of a function, after its parameters; <paramref name="buffer"/> is a list to reuse.</summary>
+    private static ValType[] ReadLocals(ModuleInfo module, ref WasmReader body, DefinedType type, List<ValType> buffer)
+    {
+        buffer.Clear();
+        buffer.AddRange(type.Parameters);
+        var groupCount = body.ReadCount();
+        long total = 0;
+        for (var i = 0; i < groupCount; i++)
+        {
+            var localCount = body.ReadU32();
+            total += localCount;
+            if (total > MaxLocals)
+                throw new WasmDecodeException("too many locals");
+
+            var localType = Resolve(module, ReadRawValType(ref body));
+            for (var k = 0; k < localCount; k++)
+            {
+                buffer.Add(localType);
+            }
+        }
+
+        return [.. buffer];
+    }
+
+    /// <summary>Computes the operands of the instructions of a function from the binary of its module (see <see cref="CompiledCode.GetStack"/>), or returns null.</summary>
+    public static StackInfo? AnalyzeStack(ModuleInfo module, CompiledCode code)
+    {
+        if (code.FunctionIndex < 0)
+            return null;
+
+        try
+        {
+            var body = new WasmReader(module.Bytes, code.BodyStart, code.BodyEnd);
+            var type = module.Functions[code.FunctionIndex];
+            var locals = ReadLocals(module, ref body, type, []);
+            return FunctionCompiler.AnalyzeStack(module, ref body, type, locals, code);
+        }
+        catch (WasmDecodeException)
+        {
+            // The function was valid: the binary changed after the compilation of the module
+            return null;
         }
     }
 

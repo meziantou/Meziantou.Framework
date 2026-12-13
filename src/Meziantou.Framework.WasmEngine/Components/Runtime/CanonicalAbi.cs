@@ -76,6 +76,20 @@ internal static class CanonicalAbi
     private static readonly ConditionalWeakTable<ComponentValueType, ComponentValueType> Despecialized = [];
     private static readonly ConditionalWeakTable<ComponentValueType, StrongBox<(ulong Alignment32, ulong Size32, ulong Alignment64, ulong Size64)>> Layouts = [];
 
+    private static readonly ConditionalWeakTable<ComponentValueType[], FlatTypesInfo> FlatTypes = [];
+
+    /// <summary>The flattening of the parameters or of the results of a function type, kept with their array (see <see cref="ComponentFunctionType.ParameterTypes"/>).</summary>
+    private sealed class FlatTypesInfo(ComponentValueType[] types, int count)
+    {
+        private ComponentTupleType? _tuple;
+
+        /// <summary>The number of core values.</summary>
+        public int Count => count;
+
+        /// <summary>The type of the values in the memory, when there are too many core values.</summary>
+        public ComponentTupleType GetTuple() => _tuple ??= new ComponentTupleType(types);
+    }
+
     public static WasmValue[] CallCore(WasmFunction function, WasmValue[] arguments) => function.Call(arguments);
 
     // ------------------------------------------------------------------------------------------------------------
@@ -134,16 +148,21 @@ internal static class CanonicalAbi
 
     private static (ulong Alignment, ulong Size) Layout(LiftLowerContext cx, ComponentValueType type)
     {
-        if (ContainsBorrow(type))
-            return ComputeLayout(cx, type);
-
-        var layout = Layouts.GetValue(type, t =>
+        // The types that contain a borrow are not in the cache: their layout depends on the context
+        if (!Layouts.TryGetValue(type, out var box))
         {
-            var (alignment32, size32) = ComputeLayout(null, t, pointerSize: 4);
-            var (alignment64, size64) = ComputeLayout(null, t, pointerSize: 8);
-            return new StrongBox<(ulong, ulong, ulong, ulong)>((alignment32, size32, alignment64, size64));
-        }).Value;
+            if (ContainsBorrow(type))
+                return ComputeLayout(cx, type);
 
+            box = Layouts.GetValue(type, static t =>
+            {
+                var (alignment32, size32) = ComputeLayout(null, t, pointerSize: 4);
+                var (alignment64, size64) = ComputeLayout(null, t, pointerSize: 8);
+                return new StrongBox<(ulong, ulong, ulong, ulong)>((alignment32, size32, alignment64, size64));
+            });
+        }
+
+        var layout = box.Value;
         return cx.Options.Is64 ? (layout.Alignment64, layout.Size64) : (layout.Alignment32, layout.Size32);
     }
 
@@ -1574,13 +1593,19 @@ internal static class CanonicalAbi
     // Values
     // ------------------------------------------------------------------------------------------------------------
 
+    /// <summary>The flattening of an array of types. The number of core values does not depend on the context (it changes their types only).</summary>
+    private static FlatTypesInfo GetFlatTypes(LiftLowerContext cx, ComponentValueType[] types) => FlatTypes.TryGetValue(types, out var info) ? info : AddFlatTypes(cx, types);
+
+    private static FlatTypesInfo AddFlatTypes(LiftLowerContext cx, ComponentValueType[] types) => FlatTypes.GetOrAdd(types, new FlatTypesInfo(types, FlattenTypes(cx, types).Count));
+
+    /// <summary>Lifts values. <paramref name="types"/> must be an array of a function type (see <see cref="ComponentFunctionType.ParameterTypes"/>): their flattening is cached.</summary>
     public static ComponentValue[] LiftFlatValues(LiftLowerContext cx, int maxFlat, CoreValueIterator values, ComponentValueType[] types)
     {
-        var flatTypes = FlattenTypes(cx, types);
+        var flatTypes = GetFlatTypes(cx, types);
         if (flatTypes.Count > maxFlat)
         {
             var pointer = values.NextPointer(cx);
-            var tuple = new ComponentTupleType(types);
+            var tuple = flatTypes.GetTuple();
             ComponentTrap.ThrowIf(pointer != AlignTo(pointer, Alignment(cx, tuple)), "pointer not aligned");
             ComponentTrap.ThrowIf(pointer + ElemSize(cx, tuple) > cx.MemoryLength || pointer > cx.MemoryLength, "pointer out of bounds of memory");
             return Load(cx, pointer, tuple).RecordFields;
@@ -1595,16 +1620,17 @@ internal static class CanonicalAbi
         return result;
     }
 
+    /// <summary>Lowers values. <paramref name="types"/> must be an array of a function type (see <see cref="ComponentFunctionType.ParameterTypes"/>): their flattening is cached.</summary>
     public static List<WasmValue> LowerFlatValues(LiftLowerContext cx, int maxFlat, ComponentValue[] values, ComponentValueType[] types, CoreValueIterator? outParameter = null)
     {
         if (values.Length != types.Length)
             throw new WasmTypeMismatchException("The number of values does not match the type: " + types.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + " values are expected");
 
-        var flatTypes = FlattenTypes(cx, types);
+        var flatTypes = GetFlatTypes(cx, types);
         var result = new List<WasmValue>();
         if (flatTypes.Count > maxFlat)
         {
-            var tuple = new ComponentTupleType(types);
+            var tuple = flatTypes.GetTuple();
             ulong pointer;
             if (outParameter is null)
             {

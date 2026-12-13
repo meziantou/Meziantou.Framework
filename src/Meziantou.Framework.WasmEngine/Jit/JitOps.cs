@@ -62,7 +62,8 @@ internal static unsafe class JitOps
 
     public static long RefEq(object? left, object? right) => RuntimeTypes.RefEquals(left, right) ? 1 : 0;
 
-    public static bool Matches(object? reference, ref Instr ins) => RuntimeTypes.Matches(reference, (WasmHeapKind)(ins.L1 >> 1), (DefinedType?)ins.O, (ins.L1 & 1) != 0);
+    /// <summary>Whether a reference matches the type of a <c>br_on_cast</c> or a <c>br_on_cast_fail</c>.</summary>
+    public static bool Matches(object? reference, ref Instr ins, ManagedInstance instance) => RuntimeTypes.Matches(reference, (WasmHeapKind)(ins.Flags >> CastFlags.HeapShift), instance.GetHeapType(ins.I2), (ins.Flags & CastFlags.Nullable) != 0);
 
     public static object? TableGet(ManagedTable table, long indexValue)
     {

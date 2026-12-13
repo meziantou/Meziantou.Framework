@@ -606,6 +606,50 @@ public sealed class ByteSizeTests
         AssertParse(expected, value);
     }
 
+    [Theory]
+    [InlineData("MB2")]
+    [InlineData("GiB0")]
+    [InlineData("gi3")]
+    [InlineData("MB002")]
+    [InlineData("B100")] // Longer than the buffer of ToString
+    [InlineData("MB200")]
+    public void ToString_Precision_IsTheSameAsTryFormat(string format)
+    {
+        Span<char> chars = stackalloc char[256];
+        Span<byte> bytes = stackalloc byte[256];
+        foreach (var value in new[] { 0, 1_234_567_890, -1_234_567_890, long.MinValue, long.MaxValue })
+        {
+            var size = new ByteSize(value);
+            var text = size.ToString(format, CultureInfo.InvariantCulture);
+
+            Assert.True(size.TryFormat(chars, out var charsWritten, format, CultureInfo.InvariantCulture));
+            Assert.Equal(text, chars[..charsWritten].ToString());
+
+            Assert.True(size.TryFormat(bytes, out var bytesWritten, format, CultureInfo.InvariantCulture));
+            Assert.Equal(text, System.Text.Encoding.UTF8.GetString(bytes[..bytesWritten]));
+        }
+    }
+
+    [Fact]
+    public void ToString_LargePrecision()
+    {
+        // 64 chars is the size of the buffer of ToString
+        for (var precision = 50; precision <= 200; precision++)
+        {
+            var text = new ByteSize(1_500_000).ToString("MB" + precision.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+            Assert.Equal("1.5" + new string('0', precision - 1) + "MB", text);
+        }
+    }
+
+    [Theory]
+    [InlineData("MB1000000000")] // More than the maximum precision of a number
+    [InlineData("MB2147483647")]
+    [InlineData("MB2147483648")]
+    public void ToString_PrecisionTooLarge_ThrowsFormatException(string format)
+    {
+        Assert.Throws<FormatException>(() => new ByteSize(10).ToString(format, CultureInfo.InvariantCulture));
+    }
+
     [Fact]
     public void ToString_EveryUnit_RoundTrips()
     {

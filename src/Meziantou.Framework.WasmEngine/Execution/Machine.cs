@@ -43,6 +43,9 @@ internal sealed unsafe partial class Machine
     private WasmValue[] _values = new WasmValue[16];
     private int _valueCount;
 
+    // The number of running calls of the host (see Invoke)
+    private int _invocations;
+
     [StructLayout(LayoutKind.Auto)]
     private struct Frame
     {
@@ -69,6 +72,9 @@ internal sealed unsafe partial class Machine
     }
 
     public Slot[] Stack => _stack;
+
+    /// <summary>Whether the machine runs code, or a host function that the code calls.</summary>
+    public bool IsRunning => _invocations > 0;
 
     /// <summary>The store whose code the machine runs.</summary>
     public ManagedStore Store => _store;
@@ -98,6 +104,7 @@ internal sealed unsafe partial class Machine
 
         var savedTop = _top;
         _top = fp + type.Parameters.Length;
+        _invocations++;
         try
         {
             Call(function, fp, caller);
@@ -108,6 +115,9 @@ internal sealed unsafe partial class Machine
         }
         finally
         {
+            // The code uses the addresses of the memories of the instance: they are not collected while it runs
+            GC.KeepAlive(function);
+            _invocations--;
             _top = savedTop;
             var end = Math.Max(fp + size, Math.Min(_highWater, _stack.Length));
             Array.Clear(_stack, fp, end - fp);

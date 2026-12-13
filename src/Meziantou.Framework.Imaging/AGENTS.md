@@ -402,11 +402,15 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - The palettes of the block being coded live where the decoder has them (the scratch of the tile), and those of the
     blocks above and to the left are contexts: a candidate with a palette changes them, so they are in the context
     snapshots of a frame that has palettes, and the palettes of a block are in its record.
-  - A lossless key frame of screen content allows intra block copy (`Av1TileCoder.BlockCopy.cs`): the blocks of 8x8
-    source samples that a block may copy are in a hash table of the workspace, filled superblock by superblock with
+  - A lossless key frame of screen content, or a lossy still picture of it at effort 9, allows intra block copy
+    (`Av1TileCoder.BlockCopy.cs`): the blocks of 8x8 source samples that a block may copy are in a hash table of the workspace, filled superblock by superblock with
     the delay that `IsMvValid` requires, and a candidate is always validated by `IsMvValid`, which is the function
     of the decoder. A copy is an inter block of an intra frame: it is searched, recorded and replayed by the code of
-    the inter blocks. Lossy frames do not copy blocks, because a frame that does has no in-loop filter.
+    the inter blocks. A lossy frame copies similar blocks too, found from a table of 4x4 source blocks, and codes the
+    residual. The other efforts do not, because a frame that copies blocks has no in-loop filter. Such a frame uses
+    superblocks of 64x64 samples: the delay of the copies is counted in superblocks, so larger ones leave few blocks to
+    copy. That changes the sequence header, which the tiles of a grid must share
+    (`Av1EncoderSettings.FixedSequenceHeader`).
   - A frame with loop restoration (lossy, efforts 0 to 2, and still pictures at effort 9) or with CDEF strengths per
     block (lossy still pictures at effort 9, `Av1CdefSearch`) writes its tiles last: the units of the loop restoration
     and the indexes of the strengths are coded with the superblocks and chosen after the whole frame is filtered. The
@@ -424,6 +428,15 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - The effort 9 has tools of its own for a lossy still picture (`Av1EncoderDecisions.Create`): compare it with libaom,
     used as an output oracle only, on photographs at several qualities, at equal SSIMULACRA 2 and at equal PSNR. A
     change that makes the files smaller at one quality setting can only be a lower quality.
+  - The effort 9 weighs the error of each 8x8 block by the variance of its source (`Av1DistortionWeights`): judge it with
+    SSIM as well as PSNR, and on flat art (comics, screens) as well as photographs.
+  - At effort 9, `AvifColorRefiner` replaces the samples that `HeifRgbConverter` wrote for a picture with subsampled chroma,
+    luma included, from the pixels that the session gives to `HeifPictureEncoder.SetSourceRow`. It does what
+    `HeifYuvConverter` does: a change to the interpolation or to the matrices of the decoder must be made in both. It
+    assumes a decoder that interpolates the chroma: one that repeats the samples measures it wrong. Measure it on the
+    JPEG file itself, not on a PNG crop of its decoded pixels, whose chroma grid may be shifted.
+  - What the prediction from luma reads (`_maxLumaW`, `_maxLumaH`) is state of the last luma search: a search that
+    tries several transform sizes must restore the one of the best size, which differs at the edges of the frame.
   - The optimization of the levels (`Av1TileCoder.LevelOptimization.cs`, from effort 6) costs a candidate with its own
     model of the coefficient syntax: the rate of each coded position and of the positions whose contexts read its level.
     In Debug builds an assertion compares the change of the model with the change of the rate of `WriteCoeffs`: a change

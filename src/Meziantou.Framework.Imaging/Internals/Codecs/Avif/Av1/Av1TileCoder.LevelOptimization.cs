@@ -128,9 +128,7 @@ internal ref partial struct Av1TileCoder
 
         var gain = Av1ForwardTransform.GetSquaredGain(txSz);
 
-        // An error of a chroma sample weighs more in the RGB pixels than in the squared error of the planes: the chroma
-        // levels are lowered with half the multiplier of the rate
-        var lambda = plane is 0 ? _decisions.Lambda : _decisions.Lambda / 2;
+        var lambda = GetLevelLambda(plane, startX, startY, txSz);
         var maxSaving = (MaxLevelSavingBits * Av1Cost.Scale * lambda) >> 10;
 
         // The rate of the end of block and of every coded position, as the levels stand: a candidate only computes the

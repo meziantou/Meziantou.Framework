@@ -7,6 +7,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed class AvifPictureEncoder : HeifPictureEncoder
 {
     private readonly Av1Encoder _encoder;
+    private readonly AvifColorRefiner? _refiner;
 
     public AvifPictureEncoder(AllocationScope scope, in HeifPictureSettings settings)
     {
@@ -32,8 +33,13 @@ internal sealed class AvifPictureEncoder : HeifPictureEncoder
             settings.KeyFrameInterval,
             settings.MaxDegreeOfParallelism,
             tileColsLog2,
-            tileRowsLog2));
+            tileRowsLog2,
+            FixedSequenceHeader: settings.GridTile));
         Description = new AvifStreamDescription(_encoder.Sequence);
+
+        // The search of the highest effort for a still picture is worth samples that cost a few more bits
+        if (settings is { Effort: >= 9, StillPicture: true, Lossless: false, Monochrome: false, SubsamplingX: 1 } && AvifColorRefiner.IsSupported(settings.Width, settings.Height, settings.SubsamplingY))
+            _refiner = new AvifColorRefiner(scope, settings);
     }
 
     public override HeifStreamDescription Description { get; }
@@ -44,7 +50,18 @@ internal sealed class AvifPictureEncoder : HeifPictureEncoder
 
     public override Av1Plane GetSourcePlane(int plane) => _encoder.GetSourcePlane(plane);
 
-    public override void BeginFrame() => _encoder.BeginFrame();
+    public override void SetSourceRow(int y, ReadOnlySpan<byte> pixels, PixelFormat layout) => _refiner?.SetSourceRow(y, pixels, layout);
+
+    public override void BeginFrame()
+    {
+        if (_refiner is not null)
+        {
+            _encoder.DetectScreenContent();
+            _refiner.Apply(_encoder.GetSourcePlane(0), _encoder.GetSourcePlane(1), _encoder.GetSourcePlane(2));
+        }
+
+        _encoder.BeginFrame();
+    }
 
     public override void Reset() => _encoder.Reset();
 
@@ -53,6 +70,9 @@ internal sealed class AvifPictureEncoder : HeifPictureEncoder
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
             _encoder.Dispose();
+            _refiner?.Dispose();
+        }
     }
 }

@@ -1,0 +1,153 @@
+using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Imaging.Internals;
+
+namespace Meziantou.Framework.Imaging.Fuzz;
+
+/// <summary>
+/// The search of the AV1 encoder: palettes, intra block copy, the weights of the errors, and the refinement of the
+/// samples of a still picture with subsampled chroma. The input is five bytes of options, then a page of samples that the frame repeats, with some
+/// other samples in each repetition. The decoder reconstructs the planes that the encoder predicts the next blocks from, a
+/// lossless frame is the source, and the weights of the errors are in their range.
+/// </summary>
+public static partial class ImagingFuzzTargets
+{
+    private const int MaxAv1PageSide = 32;
+
+    private static void Av1EncoderTarget(ReadOnlySpan<byte> data)
+    {
+        // The options: the effort, the chroma format and the bit depth; the quality; the width; the height; the page and
+        // the samples that change
+        var options = FuzzInput.ReadByte(ref data);
+        var qualityByte = FuzzInput.ReadByte(ref data);
+        var widthByte = FuzzInput.ReadByte(ref data);
+        var heightByte = FuzzInput.ReadByte(ref data);
+        var pageByte = FuzzInput.ReadByte(ref data);
+
+        // Intra block copy is for the frames of 16 superblocks of 64x64 samples: one row of them is the smallest frame
+        var isWide = (widthByte & 0x80) != 0;
+        var width = isWide ? 961 + (widthByte & 63) : 1 + (widthByte & 127);
+        var height = 1 + (heightByte % (isWide ? 20 : 72));
+        var isLossless = qualityByte > 100;
+        var effort = (options & 1) != 0 ? 9 : (options >> 1) & 7;
+        var format = (options >> 4) & 3;
+        var bitDepth = 8 + (2 * ((options >> 6) % 3));
+        var isMonochrome = format is 0;
+        var subsamplingX = format is 1 or 2 ? 1 : 0;
+        var subsamplingY = format is 1 ? 1 : 0;
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(Av1EncoderTarget));
+        var settings = new Av1EncoderSettings(width, height, bitDepth, isMonochrome, subsamplingX, subsamplingY, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: isLossless && format is 3 ? 0 : 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, isLossless, isLossless ? 100 : qualityByte, effort);
+        using var encoder = new Av1Encoder(scope, settings);
+        var max = (1 << bitDepth) - 1;
+        var pageSide = 4 + (pageByte % (MaxAv1PageSide - 3));
+        var changePeriod = (pageByte >> 5) * 37;
+        for (var plane = 0; plane < (isMonochrome ? 1 : 3); plane++)
+        {
+            var buffer = encoder.GetSourcePlane(plane);
+            var changes = 0;
+            for (var y = 0; y < buffer.Height; y++)
+            {
+                var row = buffer.GetRow(y);
+                for (var x = 0; x < row.Length; x++)
+                {
+                    var index = ((y % pageSide) * pageSide) + (x % pageSide) + plane;
+                    if (changePeriod > 0 && ++changes % changePeriod == 0)
+                        index += changes;
+
+                    row[x] = (ushort)((data.IsEmpty ? 0 : data[index % data.Length]) * max / 255);
+                }
+            }
+        }
+
+        // The colors of a picture with subsampled chroma, whose samples the refiner chooses
+        if (subsamplingX is 1 && !isLossless && (heightByte & 0x80) != 0)
+        {
+            var pictureSettings = new HeifPictureSettings(width, height, bitDepth, Monochrome: false, subsamplingX, subsamplingY, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: (pageByte & 3) switch { 0 => 8, 1 => 1, 2 => 9, _ => 6 }, FullRange: (pageByte & 4) == 0, StillPicture: true, Lossless: false, qualityByte, effort, KeyFrameInterval: 0, PremultiplyAlpha: (pageByte & 8) != 0);
+            using var refiner = new AvifColorRefiner(scope, pictureSettings);
+            var pixels = new byte[4 * width];
+            for (var y = 0; y < height; y++)
+            {
+                for (var i = 0; i < pixels.Length; i++)
+                {
+                    var index = ((y % pageSide) * pageSide) + ((i / 4) % pageSide) + (i & 3);
+                    pixels[i] = data.IsEmpty ? (byte)0 : data[index % data.Length];
+                }
+
+                refiner.SetSourceRow(y, pixels, PixelFormat.Rgba32);
+            }
+
+            refiner.Apply(encoder.GetSourcePlane(0), encoder.GetSourcePlane(1), encoder.GetSourcePlane(2));
+            for (var plane = 0; plane < 3; plane++)
+            {
+                var buffer = encoder.GetSourcePlane(plane);
+                for (var y = 0; y < buffer.Height; y++)
+                {
+                    FuzzAssert.False(buffer.GetRow(y).ContainsAnyExceptInRange((ushort)0, (ushort)max), "A refined sample is out of range");
+                }
+            }
+        }
+
+        var luma = encoder.GetSourcePlane(0);
+        var weights = new ushort[((width + 7) / 8) * ((height + 7) / 8)];
+        Av1DistortionWeights.Compute(luma, bitDepth, weights);
+        FuzzAssert.False(weights.AsSpan().ContainsAnyExceptInRange((ushort)((1 << Av1DistortionWeights.WeightBits) / 4), (ushort)(4 << Av1DistortionWeights.WeightBits)), "A weight is out of range");
+
+        encoder.BeginFrame();
+        while (!encoder.Encode(CancellationToken.None))
+        {
+        }
+
+        var payload = encoder.Payload.ToArray();
+        using var decoder = new Av1Decoder(scope);
+        decoder.SetInput(payload, 0, payload.Length);
+        var frame = decoder.DecodeNextOutputFrame(CancellationToken.None);
+        FuzzAssert.True(frame is not null, "The output has no frame");
+        try
+        {
+            for (var plane = 0; plane < frame.PlaneCount; plane++)
+            {
+                var decoded = frame.GetPlane(plane);
+                var expected = isLossless ? encoder.GetSourcePlane(plane) : encoder.Reconstruction.GetPlane(plane);
+                for (var y = 0; y < decoded.Height; y++)
+                {
+                    FuzzAssert.True(expected.GetRow(y).SequenceEqual(decoded.GetRow(y)), $"The row {y} of the plane {plane} is not the row that the encoder reconstructed");
+                }
+            }
+        }
+        finally
+        {
+            frame.Release();
+        }
+    }
+
+    private static IEnumerable<FuzzSeed> GetAv1EncoderSeeds()
+    {
+        // The cases of the unit tests: the pages of a few colors that repeat, with and without other samples, lossy and
+        // lossless, in every chroma format, and pages of many shades
+        var page = new byte[MaxAv1PageSide * MaxAv1PageSide];
+        var shades = new byte[MaxAv1PageSide * MaxAv1PageSide];
+        var state = 12345u;
+        for (var i = 0; i < page.Length; i++)
+        {
+            state = (state * 1103515245) + 12345;
+            page[i] = ((state >> 16) % 3) switch
+            {
+                0 => 31,
+                1 => 204,
+                _ => 127,
+            };
+            shades[i] = (byte)(page[i] + ((state >> 20) % 12));
+        }
+
+        yield return new FuzzSeed("copies-444", (byte[])[0x31, 60, 0xA8, 15, 28, .. page]);
+        yield return new FuzzSeed("similar-444", (byte[])[0x31, 40, 0xA8, 19, 28 | 0x40, .. page]);
+        yield return new FuzzSeed("similar-420-refined", (byte[])[0x11, 75, 0xBF, 0x80 | 12, 24 | 0x40, .. page]);
+        yield return new FuzzSeed("shades-422-refined", (byte[])[0x61, 60, 60, 0x80 | 33, 25, .. shades]);
+        yield return new FuzzSeed("similar-422-12-bits", (byte[])[0xA1, 90, 0x80, 9, 20 | 0x20, .. page]);
+        yield return new FuzzSeed("similar-gray-10-bits", (byte[])[0x41, 20, 0x90, 17, 28 | 0x60, .. page]);
+        yield return new FuzzSeed("copies-lossless", (byte[])[0x3A, 200, 0xA8, 15, 28, .. page]);
+        yield return new FuzzSeed("shades-444", (byte[])[0x31, 60, 69, 49, 28, .. shades]);
+        yield return new FuzzSeed("shades-420", (byte[])[0x11, 85, 39, 23, 28, .. shades]);
+        yield return new FuzzSeed("shades-effort-4", (byte[])[0x38, 50, 63, 63, 28, .. shades]);
+        yield return new FuzzSeed("flat", (byte[])[0x31, 50, 33, 46, 0, 128]);
+    }
+}

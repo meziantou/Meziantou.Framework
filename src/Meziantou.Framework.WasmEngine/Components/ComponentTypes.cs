@@ -771,6 +771,10 @@ public sealed class ComponentResourceType : ComponentType
 /// <summary>A function type of the component model: named parameters, an optional result, and whether it is asynchronous.</summary>
 public sealed class ComponentFunctionType : ComponentType, IEquatable<ComponentFunctionType>
 {
+    // The canonical ABI uses them at each call
+    private ComponentValueType[]? _parameterTypes;
+    private ComponentValueType[]? _resultTypes;
+
     /// <summary>Initializes a new instance of the <see cref="ComponentFunctionType"/> class.</summary>
     /// <param name="parameters">The parameters.</param>
     /// <param name="result">The type of the result, or null.</param>
@@ -792,11 +796,11 @@ public sealed class ComponentFunctionType : ComponentType, IEquatable<ComponentF
     /// <summary>Gets whether the function is asynchronous (<c>async</c>).</summary>
     public bool IsAsync { get; }
 
-    /// <summary>The types of the parameters.</summary>
-    internal ComponentValueType[] ParameterTypes => [.. Parameters.Select(parameter => parameter.Type)];
+    /// <summary>The types of the parameters: always the same array, which must not be modified.</summary>
+    internal ComponentValueType[] ParameterTypes => _parameterTypes ??= [.. Parameters.Select(parameter => parameter.Type)];
 
-    /// <summary>The types of the results: none or one.</summary>
-    internal ComponentValueType[] ResultTypes => Result is null ? [] : [Result];
+    /// <summary>The types of the results, none or one: always the same array, which must not be modified.</summary>
+    internal ComponentValueType[] ResultTypes => _resultTypes ??= Result is null ? [] : [Result];
 
     /// <inheritdoc/>
     public bool Equals([NotNullWhen(true)] ComponentFunctionType? other)

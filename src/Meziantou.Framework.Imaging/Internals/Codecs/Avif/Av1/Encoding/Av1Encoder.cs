@@ -22,7 +22,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal sealed class Av1Encoder : IDisposable
 {
-    // The number of superblocks of 64x64 samples from which a lossless frame of screen content looks for blocks to copy
+    // The number of superblocks of 64x64 samples from which a frame of screen content looks for blocks to copy
     private const int MinBlockCopySuperblocks = 16;
 
     // The layout of AvifEncoder.AutoTiling: a tile of at least 512x512 pixels, and at most 8 tiles, which is 4x2 tiles
@@ -32,8 +32,6 @@ internal sealed class Av1Encoder : IDisposable
 
     private readonly AllocationScope _scope;
     private readonly Av1EncoderSettings _settings;
-    private readonly Av1SequenceHeader _sequence;
-    private readonly byte[] _sequenceHeader;
     private readonly Av1FrameCodingState _coding;
     private readonly Av1EncoderWorkspace _workspace;
     private readonly Av1SymbolEncoder _symbols = new();
@@ -42,6 +40,8 @@ internal sealed class Av1Encoder : IDisposable
     private readonly PooledPayloadWriter _payload;
     private readonly Av1EncoderDecisions _decisions;
     private readonly int _quantizerIndex;
+    private Av1SequenceHeader _sequence;
+    private byte[] _sequenceHeader;
     private Av1FrameHeader? _syntax;
     private Av1FrameBuffer? _reconstruction;
     private int[] _tileSizes = [];
@@ -55,6 +55,9 @@ internal sealed class Av1Encoder : IDisposable
     private int _workers = 1;
     private bool _defersSymbols;
     private Phase _phase = Phase.Idle;
+
+    // Whether the next frame looks like the content of a screen, when DetectScreenContent was called for it
+    private bool? _hasFewColors;
     private int _tile;
     private int _row;
     private int _frameIndex = -1;
@@ -111,36 +114,14 @@ internal sealed class Av1Encoder : IDisposable
             _decisions.MotionLambda = 1 << 8;
         }
 
-        var parameters = new Av1SequenceParameters(
-            settings.Width,
-            settings.Height,
-            settings.BitDepth,
-            settings.Monochrome,
-            settings.Monochrome ? 1 : settings.SubsamplingX,
-            settings.Monochrome ? 1 : settings.SubsamplingY,
-            settings.ColorPrimaries,
-            settings.TransferCharacteristics,
-            settings.MatrixCoefficients,
-            settings.FullRange,
-            settings.ChromaSamplePosition,
-            settings.StillPicture,
-            Use128x128Superblock: _decisions.LargeSuperblocks,
-            EnableCdef: !settings.Lossless,
-            EnableRestoration: !settings.Lossless && _decisions.LoopRestoration,
-            Av1Levels.GetLevelIndex(settings.Width, settings.Height));
-
         _coding = new Av1FrameCodingState(scope);
         _tileData = new PooledPayloadWriter(scope);
         _frameData = new PooledPayloadWriter(scope);
         _payload = new PooledPayloadWriter(scope);
         try
         {
-            // The model of the sequence is the one a decoder derives from the header that is written
-            Av1HeaderWriter.WriteSequenceHeader(_payload, parameters);
-            _sequenceHeader = _payload.WrittenSpan.ToArray();
-            _payload.Reset();
-            _sequence = Av1SequenceHeader.Parse(_sequenceHeader, operatingPoint: 0);
-            _workspace = new Av1EncoderWorkspace(scope, _sequence, settings.Width, settings.Height, searchesFilters: !settings.Lossless);
+            WriteSequenceHeader(_decisions.LargeSuperblocks);
+            _workspace = new Av1EncoderWorkspace(scope, _sequence, settings.Width, settings.Height, searchesFilters: !settings.Lossless, weighsErrors: _decisions.WeighsErrors);
         }
         catch
         {
@@ -149,7 +130,7 @@ internal sealed class Av1Encoder : IDisposable
         }
     }
 
-    /// <summary>Gets the sequence header of the encoded frames.</summary>
+    /// <summary>Gets the sequence header of the encoded frames. The size of the superblocks of a still picture is chosen when its encoding starts.</summary>
     public Av1SequenceHeader Sequence => _sequence;
 
     /// <summary>Gets the payload of the sequence header OBU: what the AV1 configuration of an AVIF file describes.</summary>
@@ -203,6 +184,13 @@ internal sealed class Av1Encoder : IDisposable
     }
 
     /// <summary>
+    /// Looks for the content of a screen in the samples that the source planes hold now, rather than in the ones that they hold
+    /// when the next frame is encoded: for a caller that changes the samples of a picture before it calls
+    /// <see cref="BeginFrame"/>, which may give more values to an area of few colors.
+    /// </summary>
+    public void DetectScreenContent() => _hasFewColors = HasFewColors(_workspace.GetSource(0), _sequence.BitDepth);
+
+    /// <summary>
     /// Forgets the frames that were encoded, so that the next frame starts a new stream: the first frame of a sequence,
     /// or another still picture of the same size and format (the tiles of a grid are coded one after the other by one
     /// encoder). The payload of the last frame is no longer valid.
@@ -216,6 +204,7 @@ internal sealed class Av1Encoder : IDisposable
         _reconstruction = null;
         _coding.ReleaseSlots();
         _frameIndex = -1;
+        _hasFewColors = null;
         _phase = Phase.Idle;
     }
 
@@ -437,22 +426,55 @@ internal sealed class Av1Encoder : IDisposable
         }
     }
 
+    // Writes the sequence header to _payload, and keeps it with its model, which is the one a decoder derives from the header
+    [MemberNotNull(nameof(_sequence), nameof(_sequenceHeader))]
+    private void WriteSequenceHeader(bool use128x128Superblock)
+    {
+        var parameters = new Av1SequenceParameters(
+            _settings.Width,
+            _settings.Height,
+            _settings.BitDepth,
+            _settings.Monochrome,
+            _settings.Monochrome ? 1 : _settings.SubsamplingX,
+            _settings.Monochrome ? 1 : _settings.SubsamplingY,
+            _settings.ColorPrimaries,
+            _settings.TransferCharacteristics,
+            _settings.MatrixCoefficients,
+            _settings.FullRange,
+            _settings.ChromaSamplePosition,
+            _settings.StillPicture,
+            use128x128Superblock,
+            EnableCdef: !_settings.Lossless,
+            EnableRestoration: !_settings.Lossless && _decisions.LoopRestoration,
+            Av1Levels.GetLevelIndex(_settings.Width, _settings.Height));
+        _payload.Reset();
+        Av1HeaderWriter.WriteSequenceHeader(_payload, parameters);
+        _sequenceHeader = _payload.WrittenSpan.ToArray();
+        _payload.Reset();
+        _sequence = Av1SequenceHeader.Parse(_sequenceHeader, operatingPoint: 0);
+    }
+
     private void StartFrame()
     {
-        // The fewest tiles that the limits allow, unless the settings ask for more
-        var limits = Av1FrameHeaderParser.ComputeTileLimits(_sequence.Use128x128Superblock, 2 * ((_settings.Width + 7) >> 3), 2 * ((_settings.Height + 7) >> 3));
-        var tileColsLog2 = Math.Clamp(_settings.MinTileColsLog2, limits.MinLog2TileCols, limits.MaxLog2TileCols);
-
         // A frame that is not a key frame is predicted from the frame that precedes it, which every reference slot holds:
         // the distributions it starts with are the ones that the previous frame ended with
         var isKeyFrame = _frameIndex is 0 || (_settings.KeyFrameInterval > 0 && _frameIndex % _settings.KeyFrameInterval is 0);
-        var hasFewColors = HasFewColors(_workspace.GetSource(0), _sequence.BitDepth);
+        var hasFewColors = _hasFewColors ?? HasFewColors(_workspace.GetSource(0), _sequence.BitDepth);
+        _hasFewColors = null;
 
-        // Intra block copy turns the in-loop filters off: it is for the lossless frames, which have none. A block copies
+        // Intra block copy turns the in-loop filters off: it is for the lossless frames, which have none, and for the search
+        // of the highest effort, whose copies save much more than the filters of a page of few colors. A block copies
         // samples that are five superblocks behind it: a frame of a few superblocks has few of them, and the flag that
         // each of its blocks would code costs more than its rare copies save (measured on the avif-quality report)
         var superblocks = (long)((_settings.Width + 63) >> 6) * ((_settings.Height + 63) >> 6);
-        var allowsBlockCopy = isKeyFrame && hasFewColors && _settings.Lossless && _decisions.IntraBlockCopy && superblocks >= MinBlockCopySuperblocks;
+        var allowsBlockCopy = isKeyFrame && hasFewColors && (_settings.Lossless || _decisions.LossyBlockCopy) && _decisions.IntraBlockCopy && superblocks >= MinBlockCopySuperblocks;
+        var use128x128Superblock = _decisions.LargeSuperblocks && (!allowsBlockCopy || _settings.FixedSequenceHeader);
+        if (_sequence.Use128x128Superblock != use128x128Superblock)
+            WriteSequenceHeader(use128x128Superblock);
+
+        // The fewest tiles that the limits allow, unless the settings ask for more
+        var limits = Av1FrameHeaderParser.ComputeTileLimits(use128x128Superblock, 2 * ((_settings.Width + 7) >> 3), 2 * ((_settings.Height + 7) >> 3));
+        var tileColsLog2 = Math.Clamp(_settings.MinTileColsLog2, limits.MinLog2TileCols, limits.MaxLog2TileCols);
         var syntax = new Av1FrameHeader
         {
             FrameType = isKeyFrame ? Av1Constants.KeyFrame : Av1Constants.InterFrame,
@@ -484,6 +506,7 @@ internal sealed class Av1Encoder : IDisposable
             }
         }
 
+        _workspace.UpdateDistortionWeights(_settings.BitDepth);
         _syntax = syntax;
         IsKeyFrame = syntax.FrameType is Av1Constants.KeyFrame;
         var header = ParseFrameHeader(syntax);
@@ -747,9 +770,9 @@ internal sealed class Av1Encoder : IDisposable
         var header = frame.Header;
         var syntax = _syntax!;
         RestoredUnitCount = 0;
-        if (header.CodedLossless)
+        if (header.CodedLossless || header.AllowIntrabc)
         {
-            // A lossless frame has no filter
+            // A lossless frame has no filter, and neither has a frame with intra block copy
             _coding.PostFilter.Apply(_scope, frame, _coding.State, Av1InLoopFilters.All, cancellationToken);
         }
         else

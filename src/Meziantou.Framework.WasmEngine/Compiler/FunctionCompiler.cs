@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.WasmEngine;
 
 /// <summary>
@@ -31,20 +33,20 @@ internal sealed partial class FunctionCompiler
     private int _exceptionLocalCount;
 
     // The height of the operand stack before each instruction, and the number of operands it pops (the compiler to
-    // .NET code maps the operands to locals)
+    // .NET code maps the operands to locals): recorded by AnalyzeStack only
+    private readonly bool _recordStack;
     private readonly List<int> _heights;
     private readonly List<int> _pops;
     private int _instructionHeight;
     private int _minimumHeight;
 
-    private static bool RecordHeights => System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported;
-
-    private FunctionCompiler(ModuleInfo module, ValType[] locals, int parameterCount, bool isConstant, int globalLimit)
+    private FunctionCompiler(ModuleInfo module, ValType[] locals, int parameterCount, bool isConstant, int globalLimit, bool recordStack = false)
     {
         _module = module;
         _locals = locals;
         _isConstant = isConstant;
         _globalLimit = globalLimit;
+        _recordStack = recordStack;
         _buffers = Buffers.Rent();
         _stack = _buffers.Stack;
         _controls = _buffers.Controls;
@@ -158,6 +160,34 @@ internal sealed partial class FunctionCompiler
         }
     }
 
+    /// <summary>
+    /// Compiles a function of the module again, to get the operands of its instructions (see <see cref="CompiledCode.GetStack"/>).
+    /// </summary>
+    /// <param name="module">The module of the function.</param>
+    /// <param name="reader">The reader of the body of the function, at its first instruction.</param>
+    /// <param name="type">The type of the function.</param>
+    /// <param name="locals">The types of the locals (the parameters first).</param>
+    /// <param name="code">The code of the function.</param>
+    /// <returns>The operands of the instructions of <paramref name="code"/>, or null when the body does not give the same instructions (the binary of the module or its code cache changed).</returns>
+    public static StackInfo? AnalyzeStack(ModuleInfo module, ref WasmReader reader, DefinedType type, ValType[] locals, CompiledCode code)
+    {
+        var compiler = new FunctionCompiler(module, locals, type.Parameters.Length, isConstant: false, module.Globals.Count, recordStack: true);
+        try
+        {
+            compiler.PushControl(ControlKind.Function, [], type.Results);
+            compiler.Compile(ref reader);
+            var instructions = CollectionsMarshal.AsSpan(compiler._code);
+            if (!MemoryMarshal.AsBytes(instructions).SequenceEqual(MemoryMarshal.AsBytes(code.Code.AsSpan())))
+                return null;
+
+            return new StackInfo([.. compiler._heights], [.. compiler._pops]);
+        }
+        finally
+        {
+            compiler.ReturnBuffers();
+        }
+    }
+
     /// <summary>Compiles a constant expression (https://webassembly.github.io/spec/core/valid/instructions.html#constant-expressions) whose type is <paramref name="type"/>.</summary>
     /// <param name="module">The module of the expression.</param>
     /// <param name="reader">The reader of the expression, at its first instruction.</param>
@@ -196,8 +226,6 @@ internal sealed partial class FunctionCompiler
         MaxStackHeight = _maxHeight,
         ParameterCount = parameterCount,
         Results = results,
-        Heights = [.. _heights],
-        Pops = [.. _pops],
     };
 
     private static WasmDecodeException Error(string message) => new(message);
@@ -443,14 +471,32 @@ internal sealed partial class FunctionCompiler
     // Emission
     // ------------------------------------------------------------------------------------------------------------
 
-    private int Emit(ushort op, int i0 = 0, int i1 = 0, int i2 = 0, long l0 = 0, long l1 = 0, object? o = null)
+    private int Emit(ushort op, int i0 = 0, int i1 = 0, int i2 = 0, int flags = 0) => Emit(new Instr { Op = op, Flags = (ushort)flags, I0 = i0, I1 = i1, I2 = i2 });
+
+    /// <summary>Emits an instruction with a 64-bit operand: a constant, or the offset of a memory access.</summary>
+    private void EmitWide(ushort op, long value, int i0 = 0, int flags = 0) => Emit(new Instr { Op = op, Flags = (ushort)flags, I0 = i0, L0 = value });
+
+    /// <summary>
+    /// Emits an instruction with a 128-bit operand: its high bits are the operand of the <c>nop</c> that follows the
+    /// instruction (see <see cref="Instr.HighOperand"/>).
+    /// </summary>
+    private void EmitVector(ushort op, long low, long high)
     {
-        _code.Add(new Instr { Op = op, I0 = i0, I1 = i1, I2 = i2, L0 = l0, L1 = l1, O = o });
-        if (RecordHeights)
+        EmitWide(op, low);
+        _instructionHeight = Height;
+        _minimumHeight = Height;
+        EmitWide(Op.Nop, high);
+    }
+
+    private int Emit(in Instr instr)
+    {
+        _code.Add(instr);
+        if (_recordStack)
         {
             _heights.Add(_instructionHeight);
             _pops.Add(_instructionHeight - _minimumHeight);
         }
+
         return _code.Count - 1;
     }
 
@@ -515,27 +561,30 @@ internal sealed partial class FunctionCompiler
         return _module.Types[index];
     }
 
-    private DefinedType ReadStructType(ref WasmReader reader)
+    private DefinedType ReadStructType(ref WasmReader reader, out int index)
     {
-        var type = GetType(ReadIndex(ref reader));
+        index = ReadIndex(ref reader);
+        var type = GetType(index);
         if (!type.IsStruct)
             throw Error("type mismatch: expected a struct type");
 
         return type;
     }
 
-    private DefinedType ReadArrayType(ref WasmReader reader)
+    private DefinedType ReadArrayType(ref WasmReader reader, out int index)
     {
-        var type = GetType(ReadIndex(ref reader));
+        index = ReadIndex(ref reader);
+        var type = GetType(index);
         if (!type.IsArray)
             throw Error("type mismatch: expected an array type");
 
         return type;
     }
 
-    private DefinedType ReadFunctionTypeIndex(ref WasmReader reader)
+    private DefinedType ReadFunctionType(ref WasmReader reader, out int index)
     {
-        var type = GetType(ReadIndex(ref reader));
+        index = ReadIndex(ref reader);
+        var type = GetType(index);
         if (!type.IsFunc)
             throw Error("type mismatch: expected a function type");
 
@@ -544,14 +593,15 @@ internal sealed partial class FunctionCompiler
 
     private ValType ReadValType(ref WasmReader reader) => ModuleDecoder.Resolve(_module, ModuleDecoder.ReadRawValType(ref reader));
 
-    private (WasmHeapKind Heap, DefinedType? Defined) ReadHeapType(ref WasmReader reader)
+    /// <summary>Reads a heap type: the index of a concrete type is its index in the module, the one of an abstract type is -1.</summary>
+    private (WasmHeapKind Heap, DefinedType? Defined, int TypeIndex) ReadHeapType(ref WasmReader reader)
     {
         var (heap, index) = ModuleDecoder.ReadHeapType(ref reader);
         if (index < 0)
-            return (heap, null);
+            return (heap, null, -1);
 
         var type = GetType(index);
-        return (new ValType(nullable: true, type).Heap, type);
+        return (new ValType(nullable: true, type).Heap, type, index);
     }
 
     private static ValType MakeRef(bool nullable, WasmHeapKind heap, DefinedType? defined) => defined is null ? new ValType(nullable, heap) : new ValType(nullable, defined);
@@ -1033,7 +1083,7 @@ internal sealed partial class FunctionCompiler
                 Pop(types);
                 Push(types);
                 var needsCopy = heightBefore - types.Length != label.Height;
-                var instruction = Emit(Op.BrIf, i1: types.Length, i2: label.Height, l0: needsCopy ? 1 : 0);
+                var instruction = Emit(Op.BrIf, i1: types.Length, i2: label.Height, flags: needsCopy ? 1 : 0);
                 SetBranchTarget(instruction, label);
                 break;
             }
@@ -1102,7 +1152,7 @@ internal sealed partial class FunctionCompiler
 
             case 0x11: // call_indirect
             {
-                var type = ReadFunctionTypeIndex(ref reader);
+                var type = ReadFunctionType(ref reader, out var typeIndex);
                 var tableIndex = ReadIndex(ref reader);
                 var table = GetTable(tableIndex);
                 if (!TypeRelations.IsSubtype(table.ElementType, ValType.FuncRef))
@@ -1111,7 +1161,7 @@ internal sealed partial class FunctionCompiler
                 Pop(table.AddressType);
                 Pop(type.Parameters);
                 Push(type.Results);
-                Emit(Op.CallIndirect, i0: tableIndex, o: type);
+                Emit(Op.CallIndirect, i0: tableIndex, i1: typeIndex);
                 break;
             }
 
@@ -1128,7 +1178,7 @@ internal sealed partial class FunctionCompiler
 
             case 0x13: // return_call_indirect
             {
-                var type = ReadFunctionTypeIndex(ref reader);
+                var type = ReadFunctionType(ref reader, out var typeIndex);
                 var tableIndex = ReadIndex(ref reader);
                 var table = GetTable(tableIndex);
                 if (!TypeRelations.IsSubtype(table.ElementType, ValType.FuncRef))
@@ -1137,28 +1187,28 @@ internal sealed partial class FunctionCompiler
                 CheckTailCallResults(type);
                 Pop(table.AddressType);
                 Pop(type.Parameters);
-                Emit(Op.ReturnCallIndirect, i0: tableIndex, o: type);
+                Emit(Op.ReturnCallIndirect, i0: tableIndex, i1: typeIndex);
                 SetUnreachable();
                 break;
             }
 
             case 0x14: // call_ref
             {
-                var type = ReadFunctionTypeIndex(ref reader);
+                var type = ReadFunctionType(ref reader, out var typeIndex);
                 Pop(new ValType(nullable: true, type));
                 Pop(type.Parameters);
                 Push(type.Results);
-                Emit(Op.CallRef, o: type);
+                Emit(Op.CallRef, i1: typeIndex);
                 break;
             }
 
             case 0x15: // return_call_ref
             {
-                var type = ReadFunctionTypeIndex(ref reader);
+                var type = ReadFunctionType(ref reader, out var typeIndex);
                 CheckTailCallResults(type);
                 Pop(new ValType(nullable: true, type));
                 Pop(type.Parameters);
-                Emit(Op.ReturnCallRef, o: type);
+                Emit(Op.ReturnCallRef, i1: typeIndex);
                 SetUnreachable();
                 break;
             }
@@ -1296,7 +1346,7 @@ internal sealed partial class FunctionCompiler
                 var (memory, info, offset) = ReadMemArg(ref reader, size);
                 Pop(info.AddressType);
                 Push(result);
-                Emit(opcode, i0: memory, l0: (long)offset);
+                EmitWide(opcode, (long)offset, i0: memory);
                 break;
             }
 
@@ -1317,7 +1367,7 @@ internal sealed partial class FunctionCompiler
                 var (memory, info, offset) = ReadMemArg(ref reader, size);
                 Pop(value);
                 Pop(info.AddressType);
-                Emit(opcode, i0: memory, l0: (long)offset);
+                EmitWide(opcode, (long)offset, i0: memory);
                 break;
             }
 
@@ -1342,22 +1392,22 @@ internal sealed partial class FunctionCompiler
 
             case 0x41:
                 Push(ValType.I32);
-                Emit(Op.I32Const, l0: reader.ReadS32());
+                EmitWide(Op.I32Const, reader.ReadS32());
                 break;
 
             case 0x42:
                 Push(ValType.I64);
-                Emit(Op.I64Const, l0: reader.ReadS64());
+                EmitWide(Op.I64Const, reader.ReadS64());
                 break;
 
             case 0x43:
                 Push(ValType.F32);
-                Emit(Op.F32Const, l0: reader.ReadF32Bits());
+                EmitWide(Op.F32Const, reader.ReadF32Bits());
                 break;
 
             case 0x44:
                 Push(ValType.F64);
-                Emit(Op.F64Const, l0: (long)reader.ReadF64Bits());
+                EmitWide(Op.F64Const, (long)reader.ReadF64Bits());
                 break;
 
             case >= 0x45 and <= 0xC4:
@@ -1366,7 +1416,7 @@ internal sealed partial class FunctionCompiler
 
             case 0xD0: // ref.null
             {
-                var (heap, defined) = ReadHeapType(ref reader);
+                var (heap, defined, _) = ReadHeapType(ref reader);
                 Push(MakeRef(nullable: true, heap, defined));
                 Emit(Op.RefNull);
                 break;
@@ -1421,7 +1471,7 @@ internal sealed partial class FunctionCompiler
                 Push(types);
                 Push(type.Code == ValueCode.Bottom ? type : type.AsNonNullable());
                 var needsCopy = heightBefore - types.Length != label.Height;
-                var instruction = Emit(Op.BrOnNull, i1: types.Length, i2: label.Height, l0: needsCopy ? 1 : 0);
+                var instruction = Emit(Op.BrOnNull, i1: types.Length, i2: label.Height, flags: needsCopy ? 1 : 0);
                 SetBranchTarget(instruction, label);
                 break;
             }
@@ -1442,7 +1492,7 @@ internal sealed partial class FunctionCompiler
                 Pop(prefix);
                 Push(prefix);
                 var needsCopy = heightBefore - types.Length != label.Height;
-                var instruction = Emit(Op.BrOnNonNull, i1: types.Length, i2: label.Height, l0: needsCopy ? 1 : 0);
+                var instruction = Emit(Op.BrOnNonNull, i1: types.Length, i2: label.Height, flags: needsCopy ? 1 : 0);
                 SetBranchTarget(instruction, label);
                 break;
             }

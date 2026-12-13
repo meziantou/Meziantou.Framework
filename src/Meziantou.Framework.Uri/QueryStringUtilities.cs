@@ -1,4 +1,5 @@
 #pragma warning disable CA1054 // URI-like parameters should not be strings
+using System.Buffers;
 using System.Text.Encodings.Web;
 using Microsoft.Extensions.Primitives;
 
@@ -7,6 +8,8 @@ namespace Meziantou.Framework;
 /// <summary>Provides methods for parsing and manipulating query strings.</summary>
 public static class QueryStringUtilities
 {
+    private const int StackBufferLength = 256;
+
     /// <summary>Append the given query key and value to the URI.</summary>
     /// <param name="uri">The base URI.</param>
     /// <param name="name">The name of the query key.</param>
@@ -20,7 +23,13 @@ public static class QueryStringUtilities
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(name);
 
-        return AddQueryString(uri, [new KeyValuePair<string, string?>(name, value)]);
+        if (value is null)
+            return uri;
+
+        var sb = new ValueStringBuilder(stackalloc char[StackBufferLength]);
+        StartUri(ref sb, uri, keepQuery: true, out var hasQuery, out var anchorIndex);
+        AppendParameter(ref sb, name, value, ref hasQuery);
+        return FinishUri(ref sb, uri, anchorIndex);
     }
 
     /// <summary>Append the given query keys and values to the URI.</summary>
@@ -77,7 +86,7 @@ public static class QueryStringUtilities
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(queryString);
 
-        return AddQueryString(uri, queryString.SelectMany(kvp => kvp.Value, (kvp, v) => KeyValuePair.Create(kvp.Key, v)));
+        return WriteQueryString(uri, queryString, keepQuery: true);
     }
 
     /// <summary>Append the given query keys and values to the URI.</summary>
@@ -91,34 +100,7 @@ public static class QueryStringUtilities
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(queryString);
 
-        // The query string must be inserted before the first occurrence of the anchor.
-        var (beforeQuery, query, anchorText) = SplitUri(uri);
-
-        var hasQuery = query is not null;
-
-        var sb = new StringBuilder();
-        sb.Append(beforeQuery);
-        if (query is not null)
-        {
-            sb.Append('?').Append(query);
-        }
-
-        foreach (var parameter in queryString)
-        {
-            if (parameter.Value is null)
-            {
-                continue;
-            }
-
-            sb.Append(hasQuery ? '&' : '?');
-            sb.Append(UrlEncoder.Default.Encode(parameter.Key));
-            sb.Append('=');
-            sb.Append(UrlEncoder.Default.Encode(parameter.Value));
-            hasQuery = true;
-        }
-
-        sb.Append(anchorText);
-        return sb.ToString();
+        return WriteQueryString(uri, queryString, keepQuery: true);
     }
 
     /// <summary>Replace the query string with the given query key and value.</summary>
@@ -132,7 +114,7 @@ public static class QueryStringUtilities
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(queryString);
 
-        return SetQueryString(uri, queryString.SelectMany(kvp => kvp.Value, (kvp, v) => KeyValuePair.Create(kvp.Key, v)));
+        return WriteQueryString(uri, queryString, keepQuery: false);
     }
 
     /// <summary>Replace the query string with the given query key and value.</summary>
@@ -146,28 +128,7 @@ public static class QueryStringUtilities
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(queryString);
 
-        var (beforeQuery, _, anchorText) = SplitUri(uri);
-
-        var sb = new StringBuilder();
-        sb.Append(beforeQuery);
-
-        var hasQuery = false;
-        foreach (var parameter in queryString)
-        {
-            if (parameter.Value is null)
-            {
-                continue;
-            }
-
-            sb.Append(hasQuery ? '&' : '?');
-            sb.Append(UrlEncoder.Default.Encode(parameter.Key));
-            sb.Append('=');
-            sb.Append(UrlEncoder.Default.Encode(parameter.Value));
-            hasQuery = true;
-        }
-
-        sb.Append(anchorText);
-        return sb.ToString();
+        return WriteQueryString(uri, queryString, keepQuery: false);
     }
 
     /// <summary>Adds or replaces the given query keys and values in the URI.</summary>
@@ -224,7 +185,7 @@ public static class QueryStringUtilities
         ArgumentNullException.ThrowIfNull(uri);
         ArgumentNullException.ThrowIfNull(name);
 
-        var parsed = ParseNullableQuery(GetQueryString(uri));
+        var parsed = ParseQueryCore(GetQueryString(uri));
         if (parsed is null)
             return AddQueryString(uri, name, value);
 
@@ -278,64 +239,36 @@ public static class QueryStringUtilities
     /// <returns>A collection of parsed keys and values, null if there are no entries.</returns>
     public static QueryStringParameterCollection? ParseNullableQuery(string? queryString)
     {
-        var result = new QueryStringParameterCollection();
+        return ParseQueryCore(queryString);
+    }
 
-        if (string.IsNullOrEmpty(queryString) || queryString == "?")
+    private static QueryStringParameterCollection? ParseQueryCore(ReadOnlySpan<char> queryString)
+    {
+        if (queryString.StartsWith('?'))
         {
-            return null;
+            queryString = queryString[1..];
         }
 
-        var scanIndex = 0;
-        if (queryString[0] == '?')
+        // The collection is only created when there is a parameter
+        QueryStringParameterCollection? result = null;
+        while (!queryString.IsEmpty)
         {
-            scanIndex = 1;
-        }
+            var delimiterIndex = queryString.IndexOf('&');
+            var parameter = delimiterIndex < 0 ? queryString : queryString[..delimiterIndex];
+            queryString = delimiterIndex < 0 ? [] : queryString[(delimiterIndex + 1)..];
+            if (parameter.IsEmpty)
+                continue;
 
-        var textLength = queryString.Length;
-        var equalIndex = queryString.IndexOf('=', StringComparison.Ordinal);
-        if (equalIndex == -1)
-        {
-            equalIndex = textLength;
-        }
-
-        while (scanIndex < textLength)
-        {
-            var delimiterIndex = queryString.IndexOf('&', scanIndex, StringComparison.Ordinal);
-            if (delimiterIndex == -1)
+            result ??= new QueryStringParameterCollection();
+            var equalIndex = parameter.IndexOf('=');
+            if (equalIndex < 0)
             {
-                delimiterIndex = textLength;
-            }
-
-            if (equalIndex < delimiterIndex)
-            {
-                while (scanIndex != equalIndex && char.IsWhiteSpace(queryString[scanIndex]))
-                {
-                    ++scanIndex;
-                }
-
-                var name = queryString[scanIndex..equalIndex];
-                var value = queryString.Substring(equalIndex + 1, delimiterIndex - equalIndex - 1);
-                result.Append(DecodeComponent(name), DecodeComponent(value));
-                equalIndex = queryString.IndexOf('=', delimiterIndex, StringComparison.Ordinal);
-                if (equalIndex == -1)
-                {
-                    equalIndex = textLength;
-                }
+                result.Append(DecodeComponent(parameter), "");
             }
             else
             {
-                if (delimiterIndex > scanIndex)
-                {
-                    result.Append(DecodeComponent(queryString[scanIndex..delimiterIndex]), "");
-                }
+                result.Append(DecodeComponent(parameter[..equalIndex].TrimStart()), DecodeComponent(parameter[(equalIndex + 1)..]));
             }
-
-            scanIndex = delimiterIndex + 1;
-        }
-
-        if (result.IsEmpty)
-        {
-            return null;
         }
 
         return result;
@@ -350,7 +283,7 @@ public static class QueryStringUtilities
             supplied.Append(name, values);
         }
 
-        var parsed = ParseNullableQuery(GetQueryString(uri));
+        var parsed = ParseQueryCore(GetQueryString(uri));
         if (parsed is null)
             return AddQueryString(uri, supplied);
 
@@ -362,33 +295,136 @@ public static class QueryStringUtilities
         return SetQueryString(uri, parsed);
     }
 
-    private static string DecodeComponent(string value) => Uri.UnescapeDataString(value.Replace('+', ' '));
-
-    private static string? GetQueryString(string uri)
+    private static string DecodeComponent(ReadOnlySpan<char> value)
     {
-        return SplitUri(uri).Query;
+        if (value.Contains('+'))
+            return Uri.UnescapeDataString(value.ToString().Replace('+', ' '));
+
+        if (value.Contains('%'))
+            return Uri.UnescapeDataString(value);
+
+        return value.ToString();
     }
 
-    /// <summary>Splits the URI around its query string.</summary>
+    private static string WriteQueryString(string uri, IEnumerable<KeyValuePair<string, string?>> queryString, bool keepQuery)
+    {
+        var sb = new ValueStringBuilder(stackalloc char[StackBufferLength]);
+        try
+        {
+            StartUri(ref sb, uri, keepQuery, out var hasQuery, out var anchorIndex);
+            foreach (var (name, value) in queryString)
+            {
+                if (value is not null)
+                {
+                    AppendParameter(ref sb, name, value, ref hasQuery);
+                }
+            }
+
+            return FinishUri(ref sb, uri, anchorIndex);
+        }
+        finally
+        {
+            // A null name or the enumeration of the parameters can throw before the buffer is returned to the pool
+            sb.Dispose();
+        }
+    }
+
+    private static string WriteQueryString(string uri, IEnumerable<KeyValuePair<string, StringValues>> queryString, bool keepQuery)
+    {
+        var sb = new ValueStringBuilder(stackalloc char[StackBufferLength]);
+        try
+        {
+            StartUri(ref sb, uri, keepQuery, out var hasQuery, out var anchorIndex);
+            foreach (var (name, values) in queryString)
+            {
+                foreach (var value in values)
+                {
+                    if (value is not null)
+                    {
+                        AppendParameter(ref sb, name, value, ref hasQuery);
+                    }
+                }
+            }
+
+            return FinishUri(ref sb, uri, anchorIndex);
+        }
+        finally
+        {
+            // A null name or the enumeration of the parameters can throw before the buffer is returned to the pool
+            sb.Dispose();
+        }
+    }
+
+    /// <summary>Appends the part of the URI before the parameters to write: up to the fragment, or up to the query when it is replaced.</summary>
+    private static void StartUri(ref ValueStringBuilder sb, string uri, bool keepQuery, out bool hasQuery, out int anchorIndex)
+    {
+        (var queryIndex, anchorIndex) = FindQuery(uri);
+
+        // An empty query counts as a query: "http://example.com/?" becomes "http://example.com/?&a=1"
+        hasQuery = keepQuery && queryIndex >= 0;
+        sb.Append(uri.AsSpan(0, keepQuery || queryIndex < 0 ? anchorIndex : queryIndex));
+    }
+
+    /// <summary>Appends the fragment, and returns the URI.</summary>
+    private static string FinishUri(ref ValueStringBuilder sb, string uri, int anchorIndex)
+    {
+        sb.Append(uri.AsSpan(anchorIndex));
+        return sb.ToString();
+    }
+
+    private static void AppendParameter(ref ValueStringBuilder sb, string name, string value, ref bool hasQuery)
+    {
+        sb.Append(hasQuery ? '&' : '?');
+        AppendEncoded(ref sb, name);
+        sb.Append('=');
+        AppendEncoded(ref sb, value);
+        hasQuery = true;
+    }
+
+    private static void AppendEncoded(ref ValueStringBuilder sb, string value)
+    {
+        // The annotations do not prevent a collection from containing a null name
+        ArgumentNullException.ThrowIfNull(value);
+
+        var remaining = value.AsSpan();
+        OperationStatus status;
+        do
+        {
+            // The encoder writes at most 12 characters for a code point, so each iteration makes progress
+            var start = sb.Length;
+            var destination = sb.AppendSpan(remaining.Length + 16);
+            status = UrlEncoder.Default.Encode(remaining, destination, out var consumed, out var written, isFinalBlock: true);
+            sb.Length = start + written;
+            remaining = remaining[consumed..];
+        }
+        while (status is OperationStatus.DestinationTooSmall);
+    }
+
+    /// <summary>Gets the query of the URI without its leading '?', or an empty span when the URI has no query.</summary>
+    private static ReadOnlySpan<char> GetQueryString(string uri)
+    {
+        var (queryIndex, anchorIndex) = FindQuery(uri);
+        return queryIndex < 0 ? [] : uri.AsSpan()[(queryIndex + 1)..anchorIndex];
+    }
+
+    /// <summary>Finds the query and the fragment of the URI.</summary>
     /// <param name="uri">The URI to split.</param>
     /// <returns>
-    /// The part before the query, the query without its leading '?' (<see langword="null"/> when the URI has no query),
-    /// and the fragment including its leading '#' (empty when the URI has no fragment).
+    /// The index of the '?' that starts the query (-1 when the URI has no query), and the index of the '#' that starts
+    /// the fragment (the length of the URI when it has no fragment).
     /// </returns>
     /// <remarks>
     /// The fragment starts at the first '#', so a '?' after that point is fragment content rather than
     /// the query delimiter. "http://example.com/#a?b" has a fragment of "#a?b" and no query.
     /// </remarks>
-    private static (string BeforeQuery, string? Query, string Anchor) SplitUri(string uri)
+    private static (int QueryIndex, int AnchorIndex) FindQuery(string uri)
     {
         var anchorIndex = uri.IndexOf('#', StringComparison.Ordinal);
-        var anchor = anchorIndex == -1 ? "" : uri[anchorIndex..];
-        var beforeAnchor = anchorIndex == -1 ? uri : uri[..anchorIndex];
+        if (anchorIndex < 0)
+        {
+            anchorIndex = uri.Length;
+        }
 
-        var queryIndex = beforeAnchor.IndexOf('?', StringComparison.Ordinal);
-        if (queryIndex == -1)
-            return (beforeAnchor, null, anchor);
-
-        return (beforeAnchor[..queryIndex], beforeAnchor[(queryIndex + 1)..], anchor);
+        return (uri.AsSpan(0, anchorIndex).IndexOf('?'), anchorIndex);
     }
 }

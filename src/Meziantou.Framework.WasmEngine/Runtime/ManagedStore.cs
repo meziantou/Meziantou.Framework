@@ -15,6 +15,14 @@ internal sealed class ManagedStore : WasmStore
     private static Machine? s_threadMachine;
 
     private readonly Machine _machine;
+
+    // The memories of the store whose bytes are native memory, released when the store is disposed. The store does not keep
+    // the memories of the collected instances alive
+    private readonly List<WeakReference<ManagedMemory>> _nativeMemories = [];
+    private int _nativeMemoriesPruneCount = 16;
+
+    // Whether other threads ran code of the store (see CreateThreadMachine)
+    private volatile bool _hasThreadMachines;
     private Components.Runtime.ComponentStoreState? _components;
 
     public ManagedStore(WasmRuntime runtime, WasmStoreOptions options)
@@ -48,6 +56,7 @@ internal sealed class ManagedStore : WasmStore
     /// <summary>Creates the machine of the current OS thread, a worker of the continuations of the components.</summary>
     public Machine CreateThreadMachine()
     {
+        _hasThreadMachines = true;
         var machine = new Machine(this);
         s_threadMachine = machine;
         return machine;
@@ -80,6 +89,38 @@ internal sealed class ManagedStore : WasmStore
         }
     }
 
+    /// <summary>Adds a memory whose native memory is released when the store is disposed.</summary>
+    public void AddNativeMemory(ManagedMemory memory)
+    {
+        if (_nativeMemories.Count >= _nativeMemoriesPruneCount)
+        {
+            _nativeMemories.RemoveAll(static reference => !reference.TryGetTarget(out _));
+            _nativeMemoriesPruneCount = Math.Max(16, _nativeMemories.Count * 2);
+        }
+
+        _nativeMemories.Add(new WeakReference<ManagedMemory>(memory));
+    }
+
+    /// <summary>
+    /// Releases the native memories, unless the code of the store can still use them: a host function disposed the store that
+    /// calls it, or the threads of the components end their calls. The memories are released when they are collected then.
+    /// </summary>
+    private void ReleaseNativeMemories()
+    {
+        if (_machine.IsRunning || _hasThreadMachines)
+            return;
+
+        foreach (var reference in _nativeMemories)
+        {
+            if (reference.TryGetTarget(out var memory))
+            {
+                memory.Release();
+            }
+        }
+
+        _nativeMemories.Clear();
+    }
+
     public void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
     protected override void Dispose(bool disposing)
@@ -93,6 +134,7 @@ internal sealed class ManagedStore : WasmStore
             }
 
             _components?.Dispose();
+            ReleaseNativeMemories();
         }
 
         base.Dispose(disposing);
@@ -230,7 +272,7 @@ internal sealed class ManagedStore : WasmStore
 
         for (var i = info.ImportedMemoryCount; i < info.Memories.Count; i++)
         {
-            instance.Memories[i] = ManagedMemory.Create(this, info.Memories[i]);
+            instance.Memories[i] = ManagedMemory.Create(this, info.Memories[i], useNativeMemory: true);
         }
 
         for (var i = 0; i < info.Elements.Count; i++)
@@ -419,7 +461,8 @@ internal sealed class ManagedStore : WasmStore
         if (type.Minimum > limit || type.Maximum > limit || type.Maximum < type.Minimum || (type.Shared && type.Maximum is null))
             throw new WasmAllocationException("The memory type is not valid");
 
-        return ManagedMemory.Create(this, new MemoryInfo { Minimum = type.Minimum, Maximum = type.Maximum, Is64 = type.Is64, Shared = type.Shared });
+        // The host uses the bytes of the memories it creates
+        return ManagedMemory.Create(this, new MemoryInfo { Minimum = type.Minimum, Maximum = type.Maximum, Is64 = type.Is64, Shared = type.Shared }, useNativeMemory: false);
     }
 
     public override WasmTable CreateTable(WasmTableType type, WasmValue value)

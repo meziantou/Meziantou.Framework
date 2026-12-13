@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of selection, and why the te
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 34,073 | 34,089 | 0 | 99.9% |
+| [Stable](#stable-tests) | 34,075 | 34,089 | 0 | 99.9% |
 | [Tentative](#tentative-tests) | 384 | 428 | 0 | 90% |
 | [Reftests](#reftests) | 25 | 25 | 0 | 100% |
 | [Crash tests](#crash-tests) | 38 | 39 | 0 | 97% |
-| **All** | **34,520** | **34,581** | **0** | **99.8%** |
+| **All** | **34,522** | **34,581** | **0** | **99.8%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 11 (5 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 3 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -53,7 +53,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`canvas-drag.html`](https://wpt.fyi/results/selection/canvas-drag.html) | Pass | 1 / 1 | CFS |  |  |
 | [`caret-position-should-be-correct-while-moveup-movedown.html`](https://wpt.fyi/results/selection/caret-position-should-be-correct-while-moveup-movedown.html) | Pass | 24 / 24 | C |  |  |
 | [`caret/empty-elements.html`](https://wpt.fyi/results/selection/caret/empty-elements.html) | Pass | 1 / 1 | CFS |  |  |
-| [`caret/move-around-contenteditable-false.html`](https://wpt.fyi/results/selection/caret/move-around-contenteditable-false.html) | Fail | 9 / 11 | CS | NOT IMPLEMENTED | an empty editable block (without line box) has no caret position: the caret moving out of an empty paragraph skips the position before the non-editable content that starts the next paragraph |
+| [`caret/move-around-contenteditable-false.html`](https://wpt.fyi/results/selection/caret/move-around-contenteditable-false.html) | Pass | 11 / 11 | CS |  |  |
 | [`caret/move-around-generated-content.html`](https://wpt.fyi/results/selection/caret/move-around-generated-content.html) | Pass | 15 / 15 | CFS |  |  |
 | [`caret/move-through-overflow-scroll.html`](https://wpt.fyi/results/selection/caret/move-through-overflow-scroll.html) | Pass | 2 / 2 | CFS |  |  |
 | [`collapse-00.html`](https://wpt.fyi/results/selection/collapse-00.html) | Pass | 2,655 / 2,655 | CFS |  |  |

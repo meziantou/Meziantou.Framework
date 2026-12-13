@@ -99,11 +99,7 @@
     "total": 1
   },
   "selection/caret/move-around-contenteditable-false.html": {
-    "total": 11,
-    "failures": {
-      "Move caret from empty editable paragraph to editable text following non-editable text in next paragraph: first arrow-right should move caret before non-editable text": "FAIL",
-      "Move caret from empty editable paragraph to editable text following non-editable text in next paragraph: second arrow-right should move caret after non-editable text": "FAIL"
-    }
+    "total": 11
   },
   "selection/caret/move-around-generated-content.html": {
     "total": 15

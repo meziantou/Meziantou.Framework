@@ -1114,6 +1114,74 @@ public sealed class BencodeDocumentTests
         Assert.Equal("li1267650600228229401496703205376ei-1ee"u8.ToArray(), buffer.WrittenSpan.ToArray());
     }
 
+    [Theory]
+    [InlineData(long.MinValue, "i-9223372036854775808e")]
+    [InlineData(long.MaxValue, "i9223372036854775807e")]
+    [InlineData(0, "i0e")]
+    [InlineData(-1, "i-1e")]
+    public void BencodeWriter_WriteInteger_BufferOfTheRequestedLength(long value, string expected)
+    {
+        var buffer = new ExactBufferWriter();
+        var writer = new BencodeWriter(buffer);
+        writer.WriteInteger(value);
+        writer.Complete();
+
+        Assert.Equal(expected, buffer.ToString());
+    }
+
+    [Fact]
+    public void BencodeWriter_WriteDictionary_BufferOfTheRequestedLength()
+    {
+        var buffer = new ExactBufferWriter();
+        var writer = new BencodeWriter(buffer);
+        writer.WriteStartDictionary();
+        writer.WriteKey("a"u8);
+        writer.WriteString("0123456789"u8);
+        writer.WriteUtf8Key("");
+        writer.WriteUtf8String("");
+        writer.WriteUtf8Key("caf\u00E9");
+        writer.WriteUtf8String("\u20AC\uD83D\uDE00");
+        writer.WriteEndDictionary();
+        writer.Complete();
+
+        Assert.Equal("d1:a10:01234567890:0:5:caf\u00E97:\u20AC\uD83D\uDE00e", buffer.ToString());
+    }
+
+    [Fact]
+    public void BencodeWriter_WriteUtf8_LoneSurrogatesAreReplaced()
+    {
+        var buffer = new ExactBufferWriter();
+        var writer = new BencodeWriter(buffer);
+        writer.WriteStartDictionary();
+        writer.WriteUtf8Key("a\uD800");
+        writer.WriteUtf8String("\uDC00b");
+        writer.WriteEndDictionary();
+        writer.Complete();
+
+        Assert.Equal([.. "d4:a"u8, 0xEF, 0xBF, 0xBD, .. "4:"u8, 0xEF, 0xBF, 0xBD, .. "be"u8], buffer.ToArray());
+    }
+
+    [Fact]
+    public void BencodeWriter_WriteUtf8_InvalidCallWritesNothing()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        var writer = new BencodeWriter(buffer);
+        Assert.Throws<InvalidOperationException>(() => writer.WriteUtf8Key("a"));
+        Assert.Equal(0, buffer.WrittenCount);
+
+        writer.WriteStartDictionary();
+        Assert.Throws<InvalidOperationException>(() => writer.WriteUtf8String("a"));
+        Assert.Throws<InvalidOperationException>(() => writer.WriteInteger(1));
+        writer.WriteUtf8Key("a");
+        Assert.Throws<InvalidOperationException>(() => writer.WriteUtf8Key("b"));
+        writer.WriteUtf8String("c");
+        writer.WriteEndDictionary();
+        Assert.Throws<InvalidOperationException>(() => writer.WriteUtf8String("d"));
+        writer.Complete();
+
+        Assert.Equal("d1:a1:ce"u8.ToArray(), buffer.WrittenSpan.ToArray());
+    }
+
     [Fact]
     public async Task BencodeReader_ReportsDepthAndBytesConsumed()
     {
@@ -1302,4 +1370,29 @@ public sealed class BencodeDocumentTests
     }
 
     private static BencodeString Utf8Key(string value) => new(Encoding.UTF8.GetBytes(value));
+
+    /// <summary>Returns buffers of exactly the requested length, so writing more than what was requested fails.</summary>
+    private sealed class ExactBufferWriter : IBufferWriter<byte>
+    {
+        private readonly List<byte> _written = [];
+        private byte[] _current = [];
+
+        public void Advance(int count)
+        {
+            _written.AddRange(_current[..count]);
+            _current = [];
+        }
+
+        public Memory<byte> GetMemory(int sizeHint = 0)
+        {
+            _current = new byte[sizeHint];
+            return _current;
+        }
+
+        public Span<byte> GetSpan(int sizeHint = 0) => GetMemory(sizeHint).Span;
+
+        public byte[] ToArray() => [.. _written];
+
+        public override string ToString() => Encoding.UTF8.GetString(ToArray());
+    }
 }

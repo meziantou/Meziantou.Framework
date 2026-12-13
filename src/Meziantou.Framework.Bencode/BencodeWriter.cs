@@ -6,6 +6,12 @@ namespace Meziantou.Framework.Bencode;
 
 public sealed class BencodeWriter
 {
+    /// <summary>The length of <see cref="long.MinValue"/> (20 characters) between the 'i' and 'e' delimiters.</summary>
+    private const int MaxInt64TokenLength = 22;
+
+    /// <summary>The length of <see cref="int.MaxValue"/> (10 characters) followed by the ':' delimiter.</summary>
+    private const int MaxStringHeaderLength = 11;
+
     private readonly IBufferWriter<byte> _writer;
     private readonly List<ContainerState> _containers = [];
     private bool _hasWrittenRootValue;
@@ -20,9 +26,13 @@ public sealed class BencodeWriter
     {
         var rootValueWasCompleted = StartValue();
 
-        WriteByte((byte)'i');
-        WriteInt64(value);
-        WriteByte((byte)'e');
+        var buffer = _writer.GetSpan(MaxInt64TokenLength);
+        if (!Utf8Formatter.TryFormat(value, buffer[1..], out var written))
+            throw new InvalidOperationException("Unable to write integer value.");
+
+        buffer[0] = (byte)'i';
+        buffer[written + 1] = (byte)'e';
+        _writer.Advance(written + 2);
 
         if (rootValueWasCompleted)
         {
@@ -89,7 +99,10 @@ public sealed class BencodeWriter
     public void WriteUtf8String(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        WriteString(Encoding.UTF8.GetBytes(value));
+
+        var length = Encoding.UTF8.GetByteCount(value);
+        WriteStringHeader(length);
+        WriteUtf8Bytes(value, length);
     }
 
     public void WriteStartList()
@@ -114,7 +127,10 @@ public sealed class BencodeWriter
     public void WriteUtf8Key(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
-        WriteKey(Encoding.UTF8.GetBytes(key));
+
+        var length = Encoding.UTF8.GetByteCount(key);
+        WriteKeyHeader(length);
+        WriteUtf8Bytes(key, length);
     }
 
     public void WriteKey(ReadOnlySpan<byte> key)
@@ -217,26 +233,19 @@ public sealed class BencodeWriter
 
     private void WriteStringHeaderCore(int length)
     {
-        WriteInt32(length);
-        WriteByte((byte)':');
-    }
-
-    private void WriteInt32(int value)
-    {
-        Span<byte> buffer = stackalloc byte[16];
-        if (!Utf8Formatter.TryFormat(value, buffer, out var written))
+        var buffer = _writer.GetSpan(MaxStringHeaderLength);
+        if (!Utf8Formatter.TryFormat(length, buffer, out var written))
             throw new InvalidOperationException("Unable to write integer value.");
 
-        WriteBytes(buffer[..written]);
+        buffer[written] = (byte)':';
+        _writer.Advance(written + 1);
     }
 
-    private void WriteInt64(long value)
+    private void WriteUtf8Bytes(string value, int length)
     {
-        Span<byte> buffer = stackalloc byte[32];
-        if (!Utf8Formatter.TryFormat(value, buffer, out var written))
-            throw new InvalidOperationException("Unable to write integer value.");
-
-        WriteBytes(buffer[..written]);
+        var span = _writer.GetSpan(length);
+        var written = Encoding.UTF8.GetBytes(value, span);
+        _writer.Advance(written);
     }
 
     private void WriteByte(byte value)

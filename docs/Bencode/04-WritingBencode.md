@@ -73,4 +73,6 @@ Assert.Equal("d3:cow3:mooe"u8.ToArray(), data);
 - [WriteString](cref:Meziantou.Framework.Bencode.BencodeWriter.WriteString) writes bytes and [WriteUtf8String](cref:Meziantou.Framework.Bencode.BencodeWriter.WriteUtf8String) writes text as UTF-8; [WriteInteger](cref:Meziantou.Framework.Bencode.BencodeWriter.WriteInteger) writes a `long` or a `BigInteger`.
 - The writer checks the structure: it throws an `InvalidOperationException` for a value without its key, a container
   closed in the wrong order, or a second root value. [Complete](cref:Meziantou.Framework.Bencode.BencodeWriter.Complete) throws when a container is still open.
+- The writer may request a larger span from the `IBufferWriter<byte>` than the bytes it then writes: up to 22 bytes for a
+  `long`, and 11 bytes for the length of a string. A buffer of a fixed size needs that much free space at its end.
 - The writer writes the keys in the order you write them: write them sorted to produce canonical bencode.

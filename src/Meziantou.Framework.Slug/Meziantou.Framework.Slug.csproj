@@ -10,4 +10,8 @@
     <PackageTags>slug, slugify, url, text, normalization</PackageTags>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Compile Include="../Meziantou.Framework.ValueStringBuilder/ValueStringBuilder.cs" Link="Internals/ValueStringBuilder/ValueStringBuilder.cs" />
+  </ItemGroup>
+
 </Project>

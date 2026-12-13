@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Meziantou.Framework.WasmEngine.Components.Binary;
 using static Meziantou.Framework.WasmEngine.Components.Runtime.CanonicalAbi;
 
@@ -94,7 +95,7 @@ internal static class Canon
         var flatArguments = LowerFlatValues(cx.ReverseDirection(), MaxFlatParams, arguments, type.ParameterTypes);
         if (!options.Async)
         {
-            var flatResults = CallAndTrapOnThrow(callee, flatArguments.ToArray());
+            var flatResults = CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments));
             var result = LiftFlatValues(cx, MaxFlatResults, new CoreValueIterator(flatResults), type.ResultTypes);
             task.Return(result);
             if (options.PostReturn is { } postReturn)
@@ -116,12 +117,12 @@ internal static class Canon
 
         if (options.Callback is null)
         {
-            CallAndTrapOnThrow(callee, flatArguments.ToArray());
+            CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments));
             task.ExitImplicitThread();
             return;
         }
 
-        var packed = (uint)CallAndTrapOnThrow(callee, flatArguments.ToArray())[0].I32;
+        var packed = (uint)CallAndTrapOnThrow(callee, CollectionsMarshal.AsSpan(flatArguments))[0].I32;
         var (code, setIndex) = UnpackCallbackResult(packed);
         while (code != CallbackCode.Exit)
         {
@@ -170,7 +171,7 @@ internal static class Canon
 
 
 
-    private static WasmValue[] CallAndTrapOnThrow(WasmFunction callee, WasmValue[] arguments)
+    private static WasmValue[] CallAndTrapOnThrow(WasmFunction callee, ReadOnlySpan<WasmValue> arguments)
     {
         try
         {

@@ -12,7 +12,8 @@ namespace Meziantou.Framework.WasmEngine.Fuzz;
 /// functions, only throw the exceptions of the engine (or the interruption of the store).</item>
 /// <item>The functions compiled to .NET code behave as the interpreted ones: the same results, traps, memories and globals.</item>
 /// <item>The code cache of a module loads the same code, and a changed cache is not used; the reader of the code of a
-/// cache only throws a <see cref="CodeCacheFormatException"/>.</item>
+/// cache only throws a <see cref="CodeCacheFormatException"/>. The operands of the instructions, computed again from the
+/// binary, match the code.</item>
 /// <item>The readers of the source generator agree with the engine (<see cref="WasmSourceGeneratorFuzzTargets"/>).</item>
 /// <item>The components: their decoding, instantiation and canonical ABI (<see cref="WasmComponentFuzzTargets"/>).</item>
 /// </list>
@@ -134,9 +135,27 @@ public static class WasmEngineFuzzTargets
         FuzzAssert.Equal(module.Imports.Count, loaded.Imports.Count, "The module loaded from its cache does not have the imports of the module");
         FuzzAssert.Equal(module.Exports.Count, loaded.Exports.Count, "The module loaded from its cache does not have the exports of the module");
 
+        CheckStack((ManagedModule)module);
+        CheckStack((ManagedModule)loaded);
+
         // A changed cache is not used: the module is compiled from its binary
         cache[cache.Length / 2] ^= 1;
         FuzzAssert.False(CodeCacheRuntime.Compile(bytes, cache).IsLoadedFromCodeCache, "A changed code cache is used");
+    }
+
+    /// <summary>The operands of the instructions, computed from the binary when a function is compiled to .NET code, match the code of the module.</summary>
+    private static void CheckStack(ManagedModule module)
+    {
+        foreach (var code in module.Info.Code)
+        {
+            var stack = code.GetStack(module.Info);
+            FuzzAssert.True(stack is not null, "The stack of a valid function cannot be computed");
+            FuzzAssert.Equal(code.Code.Length, stack.Heights.Length, "An instruction has no height");
+            for (var i = 0; i < code.Code.Length; i++)
+            {
+                FuzzAssert.True(stack.Pops[i] >= 0 && stack.Pops[i] <= stack.Heights[i] && stack.Heights[i] <= code.MaxStackHeight, "The stack of an instruction is out of the stack of its function");
+            }
+        }
     }
 
     /// <summary>The reader of the code of a cache, without the checks of the header and of the hash: a malformed code only throws a <see cref="CodeCacheFormatException"/>.</summary>

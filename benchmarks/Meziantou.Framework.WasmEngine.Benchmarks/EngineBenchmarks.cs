@@ -101,3 +101,57 @@ public class CompileBenchmarks
         store.Instantiate(_module!, [inc, library.GetFunction("inc")!]);
     }
 }
+
+/// <summary>Instantiates a module that has a memory of 16 pages (1 MB) and uses a few bytes of it.</summary>
+[MemoryDiagnoser]
+public class MemoryBenchmarks
+{
+    private WasmRuntime? _runtime;
+    private WasmModule? _module;
+
+    [GlobalSetup]
+    public void Setup()
+    {
+        _runtime = new WasmRuntime();
+        _module = _runtime.Compile(WasmRuntime.WatToWasm("""
+            (module
+              (memory (export "memory") 16)
+              (data (i32.const 1024) "Hello")
+              (func (export "load") (param i32) (result i32)
+                (i32.load8_u (local.get 0)))
+              (func (export "grow") (param i32) (result i32)
+                (memory.grow (local.get 0))))
+            """));
+    }
+
+    [GlobalCleanup]
+    public void Cleanup() => _runtime?.Dispose();
+
+    [Benchmark]
+    public int Instantiate()
+    {
+        using var store = _runtime!.CreateStore();
+        return store.Instantiate(_module!).GetFunction("load")!.Call(WasmValue.FromI32(1024))[0].I32;
+    }
+
+    [Benchmark]
+    public int InstantiateAndReadFromHost()
+    {
+        using var store = _runtime!.CreateStore();
+        return store.Instantiate(_module!).GetMemory("memory")!.GetSpan()[1024];
+    }
+
+    [Benchmark]
+    public int InstantiateAndGrow()
+    {
+        using var store = _runtime!.CreateStore();
+        var grow = store.Instantiate(_module!).GetFunction("grow")!;
+        var result = 0;
+        for (var i = 0; i < 16; i++)
+        {
+            result = grow.Call(WasmValue.FromI32(1))[0].I32;
+        }
+
+        return result;
+    }
+}

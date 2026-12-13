@@ -69,7 +69,7 @@ internal sealed partial class FunctionCompiler
                 var (memory, info, offset) = ReadMemArg(ref reader, alignment);
                 Pop(info.AddressType);
                 Push(ValType.V128);
-                Emit(op, i0: memory, l0: (long)offset);
+                EmitWide(op, (long)offset, i0: memory);
                 return;
             }
 
@@ -78,7 +78,7 @@ internal sealed partial class FunctionCompiler
                 var (memory, info, offset) = ReadMemArg(ref reader, 4);
                 Pop(ValType.V128);
                 Pop(info.AddressType);
-                Emit(op, i0: memory, l0: (long)offset);
+                EmitWide(op, (long)offset, i0: memory);
                 return;
             }
 
@@ -88,7 +88,7 @@ internal sealed partial class FunctionCompiler
                 var low = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(bytes);
                 var high = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(bytes[8..]);
                 Push(ValType.V128);
-                Emit(op, l0: low, l1: high);
+                EmitVector(op, low, high);
                 return;
             }
 
@@ -103,7 +103,7 @@ internal sealed partial class FunctionCompiler
 
                 Pop(V128x2);
                 Push(ValType.V128);
-                Emit(op, l0: System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(bytes), l1: System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(bytes[8..]));
+                EmitVector(op, System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(bytes), System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(bytes[8..]));
                 return;
             }
 
@@ -165,7 +165,7 @@ internal sealed partial class FunctionCompiler
                     Push(ValType.V128);
                 }
 
-                Emit(op, i0: memory, i1: lane, l0: (long)offset);
+                EmitWide(op, (long)offset, i0: memory, flags: lane);
                 return;
             }
         }
@@ -211,7 +211,7 @@ internal sealed partial class FunctionCompiler
                 Pop(ValType.I32);
                 Pop(info.AddressType);
                 Push(ValType.I32);
-                Emit(op, i0: memory, l0: (long)offset);
+                EmitWide(op, (long)offset, i0: memory);
                 return;
             }
 
@@ -222,7 +222,7 @@ internal sealed partial class FunctionCompiler
                 Pop(opcode == 1 ? ValType.I32 : ValType.I64);
                 Pop(info.AddressType);
                 Push(ValType.I32);
-                Emit(op, i0: memory, l0: (long)offset);
+                EmitWide(op, (long)offset, i0: memory);
                 return;
             }
 
@@ -239,7 +239,7 @@ internal sealed partial class FunctionCompiler
                 var (memory, info, offset) = ReadMemArg(ref reader, size, exact: true);
                 Pop(info.AddressType);
                 Push(result);
-                Emit(op, i0: memory, l0: (long)offset);
+                EmitWide(op, (long)offset, i0: memory);
                 return;
             }
 
@@ -249,7 +249,7 @@ internal sealed partial class FunctionCompiler
                 var (memory, info, offset) = ReadMemArg(ref reader, size, exact: true);
                 Pop(value);
                 Pop(info.AddressType);
-                Emit(op, i0: memory, l0: (long)offset);
+                EmitWide(op, (long)offset, i0: memory);
                 return;
             }
 
@@ -267,7 +267,7 @@ internal sealed partial class FunctionCompiler
                 Pop(type);
                 Pop(info.AddressType);
                 Push(type);
-                Emit(op, i0: memory, l0: (long)offset);
+                EmitWide(op, (long)offset, i0: memory);
                 return;
             }
 

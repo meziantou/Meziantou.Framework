@@ -30,6 +30,12 @@ internal sealed class MemoryInfo
 
     public bool Shared { get; init; }
 
+    /// <summary>
+    /// Whether the host read the bytes of the memory of an instance of the module: it likely reads the ones of the next
+    /// instances too, whose bytes are then an array from the start instead of a copy (see <see cref="ManagedMemory"/>).
+    /// </summary>
+    public bool IsReadByHost { get; set; }
+
     public ValType AddressType => Is64 ? ValType.I64 : ValType.I32;
 }
 
@@ -83,6 +89,9 @@ internal sealed class DataSegment
 /// <summary>A decoded and validated module.</summary>
 internal sealed class ModuleInfo
 {
+    /// <summary>The binary of the module.</summary>
+    public required byte[] Bytes { get; init; }
+
     public List<DefinedType> Types { get; } = [];
 
     public List<ImportInfo> Imports { get; } = [];
@@ -122,6 +131,9 @@ internal sealed class ModuleInfo
 
     /// <summary>The code of the defined functions.</summary>
     public List<CompiledCode> Code { get; } = [];
+
+    /// <summary>The start and the end of the body of each defined function, when the module was decoded without its code (see <see cref="ModuleDecoder.DecodeWithoutCode"/>).</summary>
+    public List<(int Start, int End)> BodyRanges { get; } = [];
 
     /// <summary>The functions that the code can reference with <c>ref.func</c> (referenced outside of the functions, https://webassembly.github.io/spec/core/valid/modules.html#valid-module).</summary>
     public HashSet<int> DeclaredFunctionReferences { get; } = [];

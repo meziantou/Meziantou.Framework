@@ -412,6 +412,7 @@ internal sealed class ManagedInstance : WasmInstance
     public ManagedInstance(ManagedModule module)
     {
         Module = module;
+        Types = module.Types;
         var info = module.Info;
         Functions = new ManagedFunction[info.Functions.Count];
         Tables = new ManagedTable[info.Tables.Count];
@@ -423,6 +424,9 @@ internal sealed class ManagedInstance : WasmInstance
     }
 
     public ManagedModule Module { get; }
+
+    /// <summary>The types of the module: the instructions refer to them by index.</summary>
+    public DefinedType[] Types { get; }
 
     public ManagedFunction[] Functions { get; }
 
@@ -439,6 +443,9 @@ internal sealed class ManagedInstance : WasmInstance
 
     /// <summary>The bytes of the data segments (empty once dropped).</summary>
     public byte[][] Data { get; }
+
+    /// <summary>The concrete type of an instruction, or null when its heap type is abstract (its index is -1).</summary>
+    public DefinedType? GetHeapType(int index) => index < 0 ? null : Types[index];
 
     /// <summary>The exports of a re-exported import are the imported objects.</summary>
     public override IReadOnlyList<(string Name, WasmExtern Value)> Exports => _exports ??= CreateExports();
@@ -473,11 +480,15 @@ internal sealed class ManagedModule : WasmModule
     {
         Runtime = runtime;
         Info = info;
+        Types = [.. info.Types];
     }
 
     public override WasmRuntime Runtime { get; }
 
     public ModuleInfo Info { get; }
+
+    /// <summary>The types of the module (see <see cref="ModuleInfo.Types"/>).</summary>
+    public DefinedType[] Types { get; }
 
     public bool LoadedFromCodeCache { get; init; }
 

@@ -17,10 +17,11 @@ internal sealed partial class IlCompiler
     {
         loops = [];
         var code = function.Code;
-        if (code.Heights.Length != code.Code.Length || code.Pops.Length != code.Code.Length || code.Code.Length == 0)
+        var module = function.Instance.Module.Info;
+        if (code.GetStack(module) is not { } stack)
             return null;
 
-        var compiler = new IlCompiler(code, function.Instance.Module.Info, osr: true);
+        var compiler = new IlCompiler(code, stack, module, osr: true);
         if (compiler.CompileMethod() is not JitOsrFunction osr)
             return null;
 

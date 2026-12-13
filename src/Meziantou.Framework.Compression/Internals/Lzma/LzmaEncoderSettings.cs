@@ -1,6 +1,6 @@
 namespace Meziantou.Framework.Compression.Internals.Lzma;
 
-/// <summary>The settings of the LZMA and LZMA2 encoders. The presets are those of xz-utils.</summary>
+/// <summary>The settings of the LZMA and LZMA2 encoders. The presets are those of xz-utils, and the levels are those of 7-Zip.</summary>
 internal sealed class LzmaEncoderSettings
 {
     /// <summary>The largest dictionary size, the one of xz-utils (1.5 GiB).</summary>
@@ -88,6 +88,25 @@ internal sealed class LzmaEncoderSettings
         }
 
         return settings;
+    }
+
+    /// <summary>Creates the settings of a level of 7-Zip (the <c>-mx</c> switch).</summary>
+    /// <param name="level">The level, from 1 (fastest) to 9 (smallest output).</param>
+    public static LzmaEncoderSettings FromSevenZipLevel(int level)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(level, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(level, 9);
+
+        // LzmaEncProps_Normalize
+        var fast = level <= 4;
+        return new LzmaEncoderSettings
+        {
+            DictionarySize = 1 << (fast ? 16 + (level * 2) : Math.Min(20 + level, 28)),
+            Mode = fast ? LzmaEncoderMode.Fast : LzmaEncoderMode.Normal,
+            MatchFinder = fast ? LzmaMatchFinderKind.HashChain5 : LzmaMatchFinderKind.BinaryTree4,
+            NiceLength = level <= 6 ? 32 : 64,
+            Depth = fast ? 16 : 0,
+        };
     }
 
     /// <summary>Creates a copy of the settings.</summary>

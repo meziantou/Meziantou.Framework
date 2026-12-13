@@ -1,7 +1,9 @@
 // A port of the LZMA encoder of the LZMA SDK (LzmaEnc.c) by Igor Pavlov, which is in the public domain: the optimal parser
 // (normal mode) and the greedy parser (fast mode), with the price tables of the SDK.
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Compression.Internals.Lzma;
 
@@ -16,12 +18,18 @@ internal sealed class LzmaEncoder : IDisposable
     /// <summary>The number of bytes of input the encoder needs after the current position, except at the end of the input.</summary>
     public const int LookAhead = NumOpts + (2 * LzmaConstants.MatchLenMax) + 16;
 
-    private const int NumOpts = 1 << 12;
+    private const int NumOpts = 1 << 11;
     private const int NumMoveReducingBits = 4;
     private const int NumBitPriceShiftBits = 4;
     private const uint BitModelTotal = 1 << 11;
     private const uint InfinityPrice = 1 << 30;
     private const uint NotALiteral = uint.MaxValue;
+    private const uint StateLiteralAfterMatch = 4;
+    private const uint StateLiteralAfterRep = 5;
+    private const uint StateRepAfterLiteral = 8;
+
+    // The number of matches, and of reps, after which the prices are computed again
+    private const int PriceUpdateInterval = 64;
     private const int DistTableSizeMax = 64;
     private const int NumLenPrices = LzmaConstants.LenNumSymbolsTotal;
 
@@ -83,13 +91,11 @@ internal sealed class LzmaEncoder : IDisposable
     private readonly uint[] _posSlotPrices = new uint[LzmaConstants.NumLenToPosStates * DistTableSizeMax];
     private readonly uint[] _distancesPrices = new uint[LzmaConstants.NumLenToPosStates * LzmaConstants.NumFullDistances];
     private readonly uint[] _alignPrices = new uint[LzmaConstants.AlignTableSize];
-    private uint _alignPriceCount;
     private uint _matchPriceCount;
 
     private readonly uint[] _lenPrices = new uint[LzmaConstants.NumPosStatesMax * NumLenPrices];
-    private readonly uint[] _lenCounters = new uint[LzmaConstants.NumPosStatesMax];
     private readonly uint[] _repLenPrices = new uint[LzmaConstants.NumPosStatesMax * NumLenPrices];
-    private readonly uint[] _repLenCounters = new uint[LzmaConstants.NumPosStatesMax];
+    private int _repLenPriceCount;
     private uint _lenTableSize;
 
     private long _nowPos64;
@@ -108,6 +114,11 @@ internal sealed class LzmaEncoder : IDisposable
         _fastMode = settings.Mode is LzmaEncoderMode.Fast;
         _keepBefore = keepBefore;
         _probs = new ushort[Literal + (0x300 << (settings.LiteralContextBits + settings.LiteralPositionBits))];
+        foreach (ref var item in _opt.AsSpan())
+        {
+            item.Price = InfinityPrice;
+        }
+
         ResetState();
     }
 
@@ -206,7 +217,7 @@ internal sealed class LzmaEncoder : IDisposable
             depth = binaryTree ? 16 + (_numFastBytes / 2) : 4 + (_numFastBytes / 4);
         }
 
-        _matchFinder = new LzmaMatchFinder(dictionarySize, _keepBefore + NumOpts + 16, _numFastBytes, depth, binaryTree);
+        _matchFinder = new LzmaMatchFinder(dictionarySize, _keepBefore + NumOpts + 16, _numFastBytes, depth, _settings.MatchFinder);
         uint i;
         for (i = 0; i < 31; i++)
         {
@@ -233,14 +244,10 @@ internal sealed class LzmaEncoder : IDisposable
         {
             FillDistancesPrices();
             FillAlignPrices();
-        }
-
-        _lenTableSize = (uint)(_numFastBytes + 1 - LzmaConstants.MatchLenMin);
-        var numPosStates = _pbMask + 1;
-        for (uint posState = 0; posState < numPosStates; posState++)
-        {
-            UpdateLenPrices(LenCoder, _lenPrices, _lenCounters, posState);
-            UpdateLenPrices(RepLenCoder, _repLenPrices, _repLenCounters, posState);
+            _lenTableSize = (uint)(_numFastBytes + 1 - LzmaConstants.MatchLenMin);
+            UpdateLenPrices(LenCoder, _lenPrices);
+            UpdateLenPrices(RepLenCoder, _repLenPrices);
+            _repLenPriceCount = 0;
         }
 
         _blockStart = _nowPos64;
@@ -273,7 +280,7 @@ internal sealed class LzmaEncoder : IDisposable
             rc.EncodeBit(_probs, IsMatch + (int)(_state << LzmaConstants.NumPosBitsMax), 0);
             _state = LiteralNextStates[_state];
             var curByte = mf.Buffer[mf.BufferPosition - (int)_additionalOffset];
-            EncodeLiteral(rc, Literal, curByte);
+            rc.EncodeLiteral(_probs, Literal, curByte);
             _additionalOffset--;
             _nowPos64++;
         }
@@ -288,7 +295,7 @@ internal sealed class LzmaEncoder : IDisposable
                 if (useLimits)
                 {
                     var processed = (uint)(_nowPos64 - _blockStart);
-                    if (processed + NumOpts + 300 >= maxUnpackSize || rc.Processed + (NumOpts * 2) >= maxPackSize)
+                    if (processed + NumOpts + 300 >= maxUnpackSize || rc.Processed + (NumOpts * 4) >= maxPackSize)
                         return true;
                 }
             }
@@ -309,11 +316,11 @@ internal sealed class LzmaEncoder : IDisposable
                 var probs = LiteralProbs(nowPos32, buffer[data - 1]);
                 if (_state < 7)
                 {
-                    EncodeLiteral(rc, probs, curByte);
+                    rc.EncodeLiteral(_probs, probs, curByte);
                 }
                 else
                 {
-                    EncodeMatchedLiteral(rc, probs, curByte, buffer[data - (int)_reps[0] - 1]);
+                    rc.EncodeMatchedLiteral(_probs, probs, curByte, buffer[data - (int)_reps[0] - 1]);
                 }
 
                 _state = LiteralNextStates[_state];
@@ -359,7 +366,8 @@ internal sealed class LzmaEncoder : IDisposable
                     }
                     else
                     {
-                        EncodeLength(rc, RepLenCoder, _repLenPrices, _repLenCounters, len - LzmaConstants.MatchLenMin, posState);
+                        EncodeLength(rc, RepLenCoder, len - LzmaConstants.MatchLenMin, posState);
+                        _repLenPriceCount++;
                         _state = RepNextStates[_state];
                     }
                 }
@@ -367,7 +375,7 @@ internal sealed class LzmaEncoder : IDisposable
                 {
                     rc.EncodeBit(_probs, IsRep + (int)_state, 0);
                     _state = MatchNextStates[_state];
-                    EncodeLength(rc, LenCoder, _lenPrices, _lenCounters, len - LzmaConstants.MatchLenMin, posState);
+                    EncodeLength(rc, LenCoder, len - LzmaConstants.MatchLenMin, posState);
                     pos -= LzmaConstants.NumReps;
                     EncodeDistance(rc, pos, len);
                     _reps[3] = _reps[2];
@@ -382,14 +390,17 @@ internal sealed class LzmaEncoder : IDisposable
             _nowPos64 += len;
             if (_additionalOffset == 0 && !_fastMode)
             {
-                if (_matchPriceCount >= (1 << 7))
-                {
-                    FillDistancesPrices();
-                }
-
-                if (_alignPriceCount >= LzmaConstants.AlignTableSize)
+                if (_matchPriceCount >= PriceUpdateInterval)
                 {
                     FillAlignPrices();
+                    FillDistancesPrices();
+                    UpdateLenPrices(LenCoder, _lenPrices);
+                }
+
+                if (_repLenPriceCount >= PriceUpdateInterval)
+                {
+                    UpdateLenPrices(RepLenCoder, _repLenPrices);
+                    _repLenPriceCount = 0;
                 }
             }
         }
@@ -404,7 +415,7 @@ internal sealed class LzmaEncoder : IDisposable
         rc.EncodeBit(_probs, IsRep + (int)_state, 0);
         _state = MatchNextStates[_state];
         const uint Length = LzmaConstants.MatchLenMin;
-        EncodeLength(rc, LenCoder, _lenPrices, _lenCounters, Length - LzmaConstants.MatchLenMin, posState);
+        EncodeLength(rc, LenCoder, Length - LzmaConstants.MatchLenMin, posState);
         rc.EncodeTree(_probs, PosSlot + (int)(GetLenToPosState(Length) << LzmaConstants.NumPosSlotBits), LzmaConstants.NumPosSlotBits, (1 << LzmaConstants.NumPosSlotBits) - 1);
         rc.EncodeDirectBits(((1u << 30) - 1) >> LzmaConstants.NumAlignBits, 30 - LzmaConstants.NumAlignBits);
         rc.EncodeReverseTree(_probs, Align, LzmaConstants.NumAlignBits, LzmaConstants.AlignMask);
@@ -427,12 +438,11 @@ internal sealed class LzmaEncoder : IDisposable
             {
                 rc.EncodeDirectBits(posReduced >> LzmaConstants.NumAlignBits, footerBits - LzmaConstants.NumAlignBits);
                 rc.EncodeReverseTree(_probs, Align, LzmaConstants.NumAlignBits, posReduced & LzmaConstants.AlignMask);
-                _alignPriceCount++;
             }
         }
     }
 
-    private void EncodeLength(LzmaRangeEncoder rc, int coder, uint[] prices, uint[] counters, uint symbol, uint posState)
+    private void EncodeLength(LzmaRangeEncoder rc, int coder, uint symbol, uint posState)
     {
         if (symbol < LzmaConstants.LenNumLowSymbols)
         {
@@ -453,36 +463,6 @@ internal sealed class LzmaEncoder : IDisposable
                 rc.EncodeTree(_probs, coder + LenHigh, LzmaConstants.LenNumHighBits, symbol - LzmaConstants.LenNumLowSymbols - LzmaConstants.LenNumMidSymbols);
             }
         }
-
-        if (!_fastMode && --counters[posState] == 0)
-        {
-            UpdateLenPrices(coder, prices, counters, posState);
-        }
-    }
-
-    private void EncodeLiteral(LzmaRangeEncoder rc, int probs, uint symbol)
-    {
-        symbol |= 0x100;
-        do
-        {
-            rc.EncodeBit(_probs, probs + (int)(symbol >> 8), (symbol >> 7) & 1);
-            symbol <<= 1;
-        }
-        while (symbol < 0x10000);
-    }
-
-    private void EncodeMatchedLiteral(LzmaRangeEncoder rc, int probs, uint symbol, uint matchByte)
-    {
-        uint offs = 0x100;
-        symbol |= 0x100;
-        do
-        {
-            matchByte <<= 1;
-            rc.EncodeBit(_probs, probs + (int)(offs + (matchByte & offs) + (symbol >> 8)), (symbol >> 7) & 1);
-            symbol <<= 1;
-            offs &= ~(matchByte ^ symbol);
-        }
-        while (symbol < 0x10000);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -502,13 +482,25 @@ internal sealed class LzmaEncoder : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint GetPrice(uint prob, uint bit) => ProbPrices[(prob ^ ((0 - bit) & (BitModelTotal - 1))) >> NumMoveReducingBits];
+    private static uint GetPrice(uint prob, uint bit) => GetProbPrice(prob ^ ((0 - bit) & (BitModelTotal - 1)));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint GetPrice0(uint prob) => ProbPrices[prob >> NumMoveReducingBits];
+    private static uint GetPrice0(uint prob) => GetProbPrice(prob);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint GetPrice1(uint prob) => ProbPrices[(prob ^ (BitModelTotal - 1)) >> NumMoveReducingBits];
+    private static uint GetPrice1(uint prob) => GetProbPrice(prob ^ (BitModelTotal - 1));
+
+    // The probabilities are smaller than BitModelTotal, so the index is always within the table
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint GetProbPrice(uint prob) => unsafe(Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ProbPrices), (nint)(prob >> NumMoveReducingBits)));
+
+    /// <summary>Gets a probability without a bounds check: the index only depends on the state, the position and a symbol, which are within their ranges.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private uint Prob(int index)
+    {
+        Debug.Assert((uint)index < (uint)_probs.Length);
+        return unsafe(Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_probs), (nint)(uint)index));
+    }
 
     private uint GetLiteralPrice(int probs, uint symbol)
     {
@@ -516,7 +508,7 @@ internal sealed class LzmaEncoder : IDisposable
         symbol |= 0x100;
         do
         {
-            price += GetPrice(_probs[probs + (int)(symbol >> 8)], (symbol >> 7) & 1);
+            price += GetPrice(Prob(probs + (int)(symbol >> 8)), (symbol >> 7) & 1);
             symbol <<= 1;
         }
         while (symbol < 0x10000);
@@ -532,7 +524,7 @@ internal sealed class LzmaEncoder : IDisposable
         do
         {
             matchByte <<= 1;
-            price += GetPrice(_probs[probs + (int)(offs + (matchByte & offs) + (symbol >> 8))], (symbol >> 7) & 1);
+            price += GetPrice(Prob(probs + (int)(offs + (matchByte & offs) + (symbol >> 8))), (symbol >> 7) & 1);
             symbol <<= 1;
             offs &= ~(matchByte ^ symbol);
         }
@@ -547,7 +539,7 @@ internal sealed class LzmaEncoder : IDisposable
         symbol |= 1u << numBits;
         while (symbol != 1)
         {
-            price += GetPrice(_probs[probs + (int)(symbol >> 1)], symbol & 1);
+            price += GetPrice(Prob(probs + (int)(symbol >> 1)), symbol & 1);
             symbol >>= 1;
         }
 
@@ -562,38 +554,49 @@ internal sealed class LzmaEncoder : IDisposable
         {
             var bit = symbol & 1;
             symbol >>= 1;
-            price += GetPrice(_probs[probs + (int)m], bit);
+            price += GetPrice(Prob(probs + (int)m), bit);
             m = (m << 1) | bit;
         }
 
         return price;
     }
 
-    private void UpdateLenPrices(int coder, uint[] prices, uint[] counters, uint posState)
+    /// <summary>Computes the prices of the lengths for all the position states (LenPriceEnc_UpdateTables).</summary>
+    private void UpdateLenPrices(int coder, uint[] prices)
     {
-        var numSymbols = _lenTableSize;
-        var offset = (int)posState * NumLenPrices;
-        var a0 = GetPrice0(_probs[coder + LenChoice]);
-        var a1 = GetPrice1(_probs[coder + LenChoice]);
-        var b0 = a1 + GetPrice0(_probs[coder + LenChoice2]);
-        var b1 = a1 + GetPrice1(_probs[coder + LenChoice2]);
-        uint i = 0;
-        for (; i < LzmaConstants.LenNumLowSymbols && i < numSymbols; i++)
+        const int NumLowAndMidSymbols = LzmaConstants.LenNumLowSymbols + LzmaConstants.LenNumMidSymbols;
+        var numSymbols = (int)_lenTableSize;
+        var a0 = GetPrice0(Prob(coder + LenChoice));
+        var a1 = GetPrice1(Prob(coder + LenChoice));
+        var b0 = a1 + GetPrice0(Prob(coder + LenChoice2));
+        var b1 = a1 + GetPrice1(Prob(coder + LenChoice2));
+        for (var posState = 0; posState <= _pbMask; posState++)
         {
-            prices[offset + (int)i] = a0 + GetTreePrice(coder + LenLow + (int)(posState << LzmaConstants.LenNumLowBits), LzmaConstants.LenNumLowBits, i);
+            var offset = posState * NumLenPrices;
+            for (var i = 0; i < LzmaConstants.LenNumLowSymbols && i < numSymbols; i++)
+            {
+                prices[offset + i] = a0 + GetTreePrice(coder + LenLow + (posState << LzmaConstants.LenNumLowBits), LzmaConstants.LenNumLowBits, (uint)i);
+            }
+
+            for (var i = LzmaConstants.LenNumLowSymbols; i < NumLowAndMidSymbols && i < numSymbols; i++)
+            {
+                prices[offset + i] = b0 + GetTreePrice(coder + LenMid + (posState << LzmaConstants.LenNumMidBits), LzmaConstants.LenNumMidBits, (uint)(i - LzmaConstants.LenNumLowSymbols));
+            }
         }
 
-        for (; i < LzmaConstants.LenNumLowSymbols + LzmaConstants.LenNumMidSymbols && i < numSymbols; i++)
+        if (numSymbols <= NumLowAndMidSymbols)
+            return;
+
+        // The position states share the probabilities of the long lengths
+        for (var i = NumLowAndMidSymbols; i < numSymbols; i++)
         {
-            prices[offset + (int)i] = b0 + GetTreePrice(coder + LenMid + (int)(posState << LzmaConstants.LenNumMidBits), LzmaConstants.LenNumMidBits, i - LzmaConstants.LenNumLowSymbols);
+            prices[i] = b1 + GetTreePrice(coder + LenHigh, LzmaConstants.LenNumHighBits, (uint)(i - NumLowAndMidSymbols));
         }
 
-        for (; i < numSymbols; i++)
+        for (var posState = 1; posState <= _pbMask; posState++)
         {
-            prices[offset + (int)i] = b1 + GetTreePrice(coder + LenHigh, LzmaConstants.LenNumHighBits, i - LzmaConstants.LenNumLowSymbols - LzmaConstants.LenNumMidSymbols);
+            prices.AsSpan(NumLowAndMidSymbols, numSymbols - NumLowAndMidSymbols).CopyTo(prices.AsSpan((posState * NumLenPrices) + NumLowAndMidSymbols));
         }
-
-        counters[posState] = numSymbols;
     }
 
     private void FillAlignPrices()
@@ -602,8 +605,6 @@ internal sealed class LzmaEncoder : IDisposable
         {
             _alignPrices[i] = GetReverseTreePrice(Align, LzmaConstants.NumAlignBits, i);
         }
-
-        _alignPriceCount = 0;
     }
 
     private void FillDistancesPrices()
@@ -648,27 +649,27 @@ internal sealed class LzmaEncoder : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private uint GetRepLen1Price(uint state, uint posState) => GetPrice0(_probs[IsRepG0 + (int)state]) + GetPrice0(_probs[IsRep0Long + (int)((state << LzmaConstants.NumPosBitsMax) + posState)]);
+    private uint GetRepLen1Price(uint state, uint posState) => GetPrice0(Prob(IsRepG0 + (int)state)) + GetPrice0(Prob(IsRep0Long + (int)((state << LzmaConstants.NumPosBitsMax) + posState)));
 
     private uint GetPureRepPrice(uint repIndex, uint state, uint posState)
     {
         uint price;
         if (repIndex == 0)
         {
-            price = GetPrice0(_probs[IsRepG0 + (int)state]);
-            price += GetPrice1(_probs[IsRep0Long + (int)((state << LzmaConstants.NumPosBitsMax) + posState)]);
+            price = GetPrice0(Prob(IsRepG0 + (int)state));
+            price += GetPrice1(Prob(IsRep0Long + (int)((state << LzmaConstants.NumPosBitsMax) + posState)));
         }
         else
         {
-            price = GetPrice1(_probs[IsRepG0 + (int)state]);
+            price = GetPrice1(Prob(IsRepG0 + (int)state));
             if (repIndex == 1)
             {
-                price += GetPrice0(_probs[IsRepG1 + (int)state]);
+                price += GetPrice0(Prob(IsRepG1 + (int)state));
             }
             else
             {
-                price += GetPrice1(_probs[IsRepG1 + (int)state]);
-                price += GetPrice(_probs[IsRepG2 + (int)state], repIndex - 2);
+                price += GetPrice1(Prob(IsRepG1 + (int)state));
+                price += GetPrice(Prob(IsRepG2 + (int)state), repIndex - 2);
             }
         }
 
@@ -676,10 +677,7 @@ internal sealed class LzmaEncoder : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private uint GetRepPrice(uint repIndex, uint len, uint state, uint posState) => _repLenPrices[((int)posState * NumLenPrices) + (int)len - LzmaConstants.MatchLenMin] + GetPureRepPrice(repIndex, state, posState);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private uint GetMatchPrice(uint distance, uint len, uint posState)
+    private uint GetMatchPrice(uint distance, uint posSlot, uint len, uint posState)
     {
         var price = _lenPrices[((int)posState * NumLenPrices) + (int)len - LzmaConstants.MatchLenMin];
         var lenToPosState = GetLenToPosState(len);
@@ -689,7 +687,7 @@ internal sealed class LzmaEncoder : IDisposable
         }
         else
         {
-            price += _alignPrices[distance & LzmaConstants.AlignMask] + _posSlotPrices[((int)lenToPosState * DistTableSizeMax) + (int)GetPosSlot(distance)];
+            price += _alignPrices[distance & LzmaConstants.AlignMask] + _posSlotPrices[((int)lenToPosState * DistTableSizeMax) + (int)posSlot];
         }
 
         return price;
@@ -711,10 +709,7 @@ internal sealed class LzmaEncoder : IDisposable
                 var distance = _matches[numPairs - 1] + 1;
                 var numAvail = Math.Min(_numAvail, LzmaConstants.MatchLenMax);
                 var pby2 = pby - (int)distance;
-                while (lenRes < numAvail && buffer[pby + (int)lenRes] == buffer[pby2 + (int)lenRes])
-                {
-                    lenRes++;
-                }
+                lenRes = LzmaMatchFinder.GetCommonLength(ref buffer[pby2], ref buffer[pby], lenRes, numAvail);
             }
         }
 
@@ -762,14 +757,11 @@ internal sealed class LzmaEncoder : IDisposable
         for (uint i = 0; i < LzmaConstants.NumReps; i++)
         {
             var data2 = data - (int)_reps[i] - 1;
-            if (buffer[data] != buffer[data2] || buffer[data + 1] != buffer[data2 + 1])
+            if (!StartsWithSameTwoBytes(buffer, data, data2))
                 continue;
 
             uint len = 2;
-            while (len < numAvail && buffer[data + (int)len] == buffer[data2 + (int)len])
-            {
-                len++;
-            }
+            len = LzmaMatchFinder.GetCommonLength(ref buffer[data2], ref buffer[data], len, numAvail);
 
             if (len >= _numFastBytes)
             {
@@ -840,15 +832,12 @@ internal sealed class LzmaEncoder : IDisposable
         for (uint i = 0; i < LzmaConstants.NumReps; i++)
         {
             var data2 = data - (int)_reps[i] - 1;
-            if (buffer[data] != buffer[data2] || buffer[data + 1] != buffer[data2 + 1])
+            if (!StartsWithSameTwoBytes(buffer, data, data2))
                 continue;
 
             var limit = mainLen - 1;
             uint len = 2;
-            while (len < limit && buffer[data + (int)len] == buffer[data2 + (int)len])
-            {
-                len++;
-            }
+            len = LzmaMatchFinder.GetCommonLength(ref buffer[data2], ref buffer[data], len, limit);
 
             if (len >= limit)
                 return 1;
@@ -859,51 +848,73 @@ internal sealed class LzmaEncoder : IDisposable
         return mainLen;
     }
 
-    private uint Backward(out uint backRes, uint cur)
+    /// <summary>
+    /// Rewrites the path that ends at <paramref name="cur"/> at the end of the used part of <see cref="_opt"/>, in the order of
+    /// the encoding, and returns its first step.
+    /// </summary>
+    private uint Backward(ref Optimal opt, out uint backRes, uint cur)
     {
-        var opt = _opt;
-        var posMem = opt[cur].PosPrev;
-        var backMem = opt[cur].BackPrev;
-        _optimumEndIndex = cur;
-        do
+        var write = cur + 1;
+        _optimumEndIndex = write;
+        while (true)
         {
-            if (opt[cur].Prev1IsChar)
+            ref var current = ref At(ref opt, cur);
+            var distance = current.Distance;
+            var len = current.Length;
+            uint extra = current.Extra;
+            cur -= len;
+            if (extra != 0)
             {
-                opt[posMem].MakeAsChar();
-                opt[posMem].PosPrev = posMem - 1;
-                if (opt[cur].Prev2)
+                // [a match or a rep,] a literal, then a rep0
+                write--;
+                At(ref opt, write).Length = len;
+                cur -= extra;
+                len = extra;
+                if (extra == 1)
                 {
-                    opt[posMem - 1].Prev1IsChar = false;
-                    opt[posMem - 1].PosPrev = opt[cur].PosPrev2;
-                    opt[posMem - 1].BackPrev = opt[cur].BackPrev2;
+                    At(ref opt, write).Distance = distance;
+                    distance = NotALiteral;
+                }
+                else
+                {
+                    At(ref opt, write).Distance = 0;
+                    len--;
+                    write--;
+                    At(ref opt, write).Distance = NotALiteral;
+                    At(ref opt, write).Length = 1;
                 }
             }
 
-            var posPrev = posMem;
-            var backCur = backMem;
-            backMem = opt[posPrev].BackPrev;
-            posMem = opt[posPrev].PosPrev;
-            opt[posPrev].BackPrev = backCur;
-            opt[posPrev].PosPrev = cur;
-            cur = posPrev;
-        }
-        while (cur != 0);
+            if (cur == 0)
+            {
+                backRes = distance;
+                _optimumCurrentIndex = write;
+                return len;
+            }
 
-        backRes = opt[0].BackPrev;
-        _optimumCurrentIndex = opt[0].PosPrev;
-        return _optimumCurrentIndex;
+            write--;
+            At(ref opt, write).Distance = distance;
+            At(ref opt, write).Length = len;
+        }
+    }
+
+    /// <summary>Gets an item of <see cref="_opt"/> without a bounds check: the parser never looks further than NumOpts - 1 positions.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ref Optimal At(ref Optimal opt, uint index)
+    {
+        Debug.Assert(index < NumOpts);
+        return ref unsafe(Unsafe.Add(ref opt, (nint)index));
     }
 
     private uint GetOptimum(uint position, out uint backRes)
     {
-        var opt = _opt;
+        ref var opt = ref _opt[0];
         if (_optimumEndIndex != _optimumCurrentIndex)
         {
-            ref var current = ref opt[_optimumCurrentIndex];
-            var lenRes = current.PosPrev - _optimumCurrentIndex;
-            backRes = current.BackPrev;
-            _optimumCurrentIndex = current.PosPrev;
-            return lenRes;
+            ref var current = ref At(ref opt, _optimumCurrentIndex);
+            _optimumCurrentIndex++;
+            backRes = current.Distance;
+            return current.Length;
         }
 
         _optimumCurrentIndex = _optimumEndIndex = 0;
@@ -932,42 +943,34 @@ internal sealed class LzmaEncoder : IDisposable
         var mf = _matchFinder!;
         var buffer = mf.Buffer;
         var data = mf.BufferPosition - 1;
-        Span<uint> reps = stackalloc uint[LzmaConstants.NumReps];
-        Span<uint> repLens = stackalloc uint[LzmaConstants.NumReps];
-        uint repMaxIndex = 0;
+        var numFastBytes = (uint)_numFastBytes;
+        RepArray reps = default;
+        RepArray repLens = default;
+        var repMaxIndex = 0;
         for (var i = 0; i < LzmaConstants.NumReps; i++)
         {
             reps[i] = _reps[i];
             var data2 = data - (int)reps[i] - 1;
-            if (buffer[data] != buffer[data2] || buffer[data + 1] != buffer[data2 + 1])
-            {
-                repLens[i] = 0;
+            if (!StartsWithSameTwoBytes(buffer, data, data2))
                 continue;
-            }
 
-            uint lenTest = 2;
-            while (lenTest < numAvail && buffer[data + (int)lenTest] == buffer[data2 + (int)lenTest])
+            repLens[i] = LzmaMatchFinder.GetCommonLength(ref buffer[data2], ref buffer[data], 2, numAvail);
+            if (repLens[i] > repLens[repMaxIndex])
             {
-                lenTest++;
-            }
-
-            repLens[i] = lenTest;
-            if (lenTest > repLens[(int)repMaxIndex])
-            {
-                repMaxIndex = (uint)i;
+                repMaxIndex = i;
             }
         }
 
-        if (repLens[(int)repMaxIndex] >= _numFastBytes)
+        if (repLens[repMaxIndex] >= numFastBytes)
         {
-            backRes = repMaxIndex;
-            var lenRes = repLens[(int)repMaxIndex];
+            backRes = (uint)repMaxIndex;
+            var lenRes = repLens[repMaxIndex];
             MovePos(lenRes - 1);
             return lenRes;
         }
 
         var matches = _matches;
-        if (mainLen >= _numFastBytes)
+        if (mainLen >= numFastBytes)
         {
             backRes = matches[numPairs - 1] + LzmaConstants.NumReps;
             MovePos(mainLen - 1);
@@ -976,80 +979,65 @@ internal sealed class LzmaEncoder : IDisposable
 
         uint curByte = buffer[data];
         uint matchByte = buffer[data - (int)reps[0] - 1];
-        if (mainLen < 2 && curByte != matchByte && repLens[(int)repMaxIndex] < 2)
+
+        // The last position of the parser that has a price: the prices of the positions after it are infinite
+        var last = Math.Max(repLens[repMaxIndex], mainLen);
+        if (last < 2 && curByte != matchByte)
         {
             backRes = NotALiteral;
             return 1;
         }
 
-        opt[0].State = _state;
         var posState = position & _pbMask;
+        var matchProb = Prob(IsMatch + (int)((_state << LzmaConstants.NumPosBitsMax) + posState));
+        var matchPrice = GetPrice1(matchProb);
+        var repMatchPrice = matchPrice + GetPrice1(Prob(IsRep + (int)_state));
+        ref var opt1 = ref At(ref opt, 1);
         {
             var probs = LiteralProbs(position, buffer[data - 1]);
-            opt[1].Price = GetPrice0(_probs[IsMatch + (int)((_state << LzmaConstants.NumPosBitsMax) + posState)]) +
-                (_state >= 7 ? GetMatchedLiteralPrice(probs, curByte, matchByte) : GetLiteralPrice(probs, curByte));
+            opt1.Price = GetPrice0(matchProb) + (_state >= 7 ? GetMatchedLiteralPrice(probs, curByte, matchByte) : GetLiteralPrice(probs, curByte));
+            opt1.MakeAsLiteral();
         }
 
-        opt[1].MakeAsChar();
-
-        var matchPrice = GetPrice1(_probs[IsMatch + (int)((_state << LzmaConstants.NumPosBitsMax) + posState)]);
-        var repMatchPrice = matchPrice + GetPrice1(_probs[IsRep + (int)_state]);
-        if (matchByte == curByte)
+        if (matchByte == curByte && repLens[0] == 0)
         {
             var shortRepPrice = repMatchPrice + GetRepLen1Price(_state, posState);
-            if (shortRepPrice < opt[1].Price)
+            if (shortRepPrice < opt1.Price)
             {
-                opt[1].Price = shortRepPrice;
-                opt[1].MakeAsShortRep();
+                opt1.Price = shortRepPrice;
+                opt1.MakeAsShortRep();
+            }
+
+            if (last < 2)
+            {
+                backRes = opt1.Distance;
+                opt1.Price = InfinityPrice;
+                return 1;
             }
         }
 
-        var lenEnd = mainLen >= repLens[(int)repMaxIndex] ? mainLen : repLens[(int)repMaxIndex];
-        if (lenEnd < 2)
-        {
-            backRes = opt[1].BackPrev;
-            return 1;
-        }
+        opt1.Length = 1;
+        opt.State = (ushort)_state;
+        opt.Reps = reps;
 
-        opt[1].PosPrev = 0;
         for (var i = 0; i < LzmaConstants.NumReps; i++)
         {
-            opt[0].Backs[i] = reps[i];
-        }
-
-        var len = lenEnd;
-        do
-        {
-            opt[len--].Price = InfinityPrice;
-        }
-        while (len >= 2);
-
-        for (uint i = 0; i < LzmaConstants.NumReps; i++)
-        {
-            var repLen = repLens[(int)i];
+            var repLen = repLens[i];
             if (repLen < 2)
                 continue;
 
-            var price = repMatchPrice + GetPureRepPrice(i, _state, posState);
+            var price = repMatchPrice + GetPureRepPrice((uint)i, _state, posState);
             do
             {
-                var curAndLenPrice = price + _repLenPrices[((int)posState * NumLenPrices) + (int)repLen - 2];
-                ref var o = ref opt[repLen];
-                if (curAndLenPrice < o.Price)
-                {
-                    o.Price = curAndLenPrice;
-                    o.PosPrev = 0;
-                    o.BackPrev = i;
-                    o.Prev1IsChar = false;
-                }
+                At(ref opt, repLen).Update(price + GetLenPrice(_repLenPrices, posState, repLen), repLen, (uint)i, 0);
             }
             while (--repLen >= 2);
         }
 
-        var normalMatchPrice = matchPrice + GetPrice0(_probs[IsRep + (int)_state]);
-        len = repLens[0] >= 2 ? repLens[0] + 1 : 2;
-        if (len <= mainLen)
+        if (repLens[0] + 1 <= mainLen)
         {
+            var normalMatchPrice = matchPrice + GetPrice0(Prob(IsRep + (int)_state));
+            var len = Math.Max(repLens[0] + 1, 2);
             uint offs = 0;
             while (len > matches[offs])
             {
@@ -1059,16 +1047,7 @@ internal sealed class LzmaEncoder : IDisposable
             for (; ; len++)
             {
                 var distance = matches[offs + 1];
-                var curAndLenPrice = normalMatchPrice + GetMatchPrice(distance, len, posState);
-                ref var o = ref opt[len];
-                if (curAndLenPrice < o.Price)
-                {
-                    o.Price = curAndLenPrice;
-                    o.PosPrev = 0;
-                    o.BackPrev = distance + LzmaConstants.NumReps;
-                    o.Prev1IsChar = false;
-                }
-
+                At(ref opt, len).Update(normalMatchPrice + GetMatchPrice(distance, GetPosSlot(distance), len, posState), len, distance + LzmaConstants.NumReps, 0);
                 if (len == matches[offs])
                 {
                     offs += 2;
@@ -1079,250 +1058,183 @@ internal sealed class LzmaEncoder : IDisposable
         }
 
         uint cur = 0;
-        while (true)
+        while (++cur != last)
         {
-            cur++;
-            if (cur == lenEnd)
-                return Backward(out backRes, cur);
+            if (cur >= NumOpts - 64)
+            {
+                // The table is almost full: end at the cheapest position
+                var best = cur;
+                var bestPrice = At(ref opt, cur).Price;
+                for (var i = cur + 1; i <= last; i++)
+                {
+                    var price = At(ref opt, i).Price;
+                    if (bestPrice >= price)
+                    {
+                        bestPrice = price;
+                        best = i;
+                    }
+                }
+
+                MovePos(best - cur);
+                cur = best;
+                break;
+            }
 
             var newLen = ReadMatchDistances(out numPairs);
-            if (newLen >= _numFastBytes)
+            if (newLen >= numFastBytes)
             {
                 _numPairs = numPairs;
                 _longestMatchLength = newLen;
-                return Backward(out backRes, cur);
+                break;
             }
 
             position++;
-            ref var curOpt = ref opt[cur];
-            var posPrev = curOpt.PosPrev;
+            ref var curOpt = ref At(ref opt, cur);
+            var prev = cur - curOpt.Length;
             uint state;
-            if (curOpt.Prev1IsChar)
+            if (curOpt.Length == 1)
             {
-                posPrev--;
-                if (curOpt.Prev2)
-                {
-                    state = opt[curOpt.PosPrev2].State;
-                    state = curOpt.BackPrev2 < LzmaConstants.NumReps ? RepNextStates[state] : MatchNextStates[state];
-                }
-                else
-                {
-                    state = opt[posPrev].State;
-                }
-
-                state = LiteralNextStates[state];
+                ref var prevOpt = ref At(ref opt, prev);
+                state = prevOpt.State;
+                state = curOpt.Distance == 0 ? ShortRepNextStates[state] : LiteralNextStates[state];
+                reps = prevOpt.Reps;
             }
             else
             {
-                state = opt[posPrev].State;
-            }
-
-            if (posPrev == cur - 1)
-            {
-                state = curOpt.IsShortRep ? ShortRepNextStates[state] : LiteralNextStates[state];
-            }
-            else
-            {
-                uint pos;
-                if (curOpt.Prev1IsChar && curOpt.Prev2)
+                var distance = curOpt.Distance;
+                uint extra = curOpt.Extra;
+                if (extra != 0)
                 {
-                    posPrev = curOpt.PosPrev2;
-                    pos = curOpt.BackPrev2;
-                    state = RepNextStates[state];
+                    prev -= extra;
+                    state = StateRepAfterLiteral;
                 }
                 else
                 {
-                    pos = curOpt.BackPrev;
-                    state = pos < LzmaConstants.NumReps ? RepNextStates[state] : MatchNextStates[state];
+                    state = At(ref opt, prev).State;
+                    state = distance < LzmaConstants.NumReps ? RepNextStates[state] : MatchNextStates[state];
                 }
 
-                ref var prevOpt = ref opt[posPrev];
-                if (pos < LzmaConstants.NumReps)
+                ref var prevOpt = ref At(ref opt, prev);
+                if (distance < LzmaConstants.NumReps)
                 {
-                    reps[0] = prevOpt.Backs[(int)pos];
-                    int i;
-                    for (i = 1; i <= pos; i++)
+                    reps = prevOpt.Reps;
+                    if (distance != 0)
                     {
-                        reps[i] = prevOpt.Backs[i - 1];
-                    }
+                        var rep = reps[(int)distance];
+                        for (var i = (int)distance; i > 0; i--)
+                        {
+                            reps[i] = reps[i - 1];
+                        }
 
-                    for (; i < LzmaConstants.NumReps; i++)
-                    {
-                        reps[i] = prevOpt.Backs[i];
+                        reps[0] = rep;
                     }
                 }
                 else
                 {
-                    reps[0] = pos - LzmaConstants.NumReps;
-                    for (var i = 1; i < LzmaConstants.NumReps; i++)
-                    {
-                        reps[i] = prevOpt.Backs[i - 1];
-                    }
+                    reps[0] = distance - LzmaConstants.NumReps;
+                    reps[1] = prevOpt.Reps[0];
+                    reps[2] = prevOpt.Reps[1];
+                    reps[3] = prevOpt.Reps[2];
                 }
             }
 
-            curOpt.State = state;
-            curOpt.Backs[0] = reps[0];
-            curOpt.Backs[1] = reps[1];
-            curOpt.Backs[2] = reps[2];
-            curOpt.Backs[3] = reps[3];
+            curOpt.State = (ushort)state;
+            curOpt.Reps = reps;
 
-            var curPrice = curOpt.Price;
-            var nextIsChar = false;
             data = mf.BufferPosition - 1;
             curByte = buffer[data];
             matchByte = buffer[data - (int)reps[0] - 1];
             posState = position & _pbMask;
 
-            var curAnd1Price = curPrice + GetPrice0(_probs[IsMatch + (int)((state << LzmaConstants.NumPosBitsMax) + posState)]);
+            var curPrice = curOpt.Price;
+            matchProb = Prob(IsMatch + (int)((state << LzmaConstants.NumPosBitsMax) + posState));
+            matchPrice = curPrice + GetPrice1(matchProb);
+            var literalPrice = curPrice + GetPrice0(matchProb);
+
+            // The prices are compared in this order: literal, short rep, literal + rep0, reps, matches
+            ref var nextOpt = ref At(ref opt, cur + 1);
+            var nextIsLiteral = false;
+            if ((nextOpt.Price < InfinityPrice && matchByte == curByte) || literalPrice > nextOpt.Price)
+            {
+                literalPrice = 0;
+            }
+            else
             {
                 var probs = LiteralProbs(position, buffer[data - 1]);
-                curAnd1Price += state >= 7 ? GetMatchedLiteralPrice(probs, curByte, matchByte) : GetLiteralPrice(probs, curByte);
-            }
-
-            ref var nextOpt = ref opt[cur + 1];
-            if (curAnd1Price < nextOpt.Price)
-            {
-                nextOpt.Price = curAnd1Price;
-                nextOpt.PosPrev = cur;
-                nextOpt.MakeAsChar();
-                nextIsChar = true;
-            }
-
-            matchPrice = curPrice + GetPrice1(_probs[IsMatch + (int)((state << LzmaConstants.NumPosBitsMax) + posState)]);
-            repMatchPrice = matchPrice + GetPrice1(_probs[IsRep + (int)state]);
-
-            if (matchByte == curByte && !(nextOpt.PosPrev < cur && nextOpt.BackPrev == 0))
-            {
-                var shortRepPrice = repMatchPrice + GetRepLen1Price(state, posState);
-                if (shortRepPrice <= nextOpt.Price)
+                literalPrice += state >= 7 ? GetMatchedLiteralPrice(probs, curByte, matchByte) : GetLiteralPrice(probs, curByte);
+                if (literalPrice < nextOpt.Price)
                 {
-                    nextOpt.Price = shortRepPrice;
-                    nextOpt.PosPrev = cur;
-                    nextOpt.MakeAsShortRep();
-                    nextIsChar = true;
+                    nextOpt.Price = literalPrice;
+                    nextOpt.Length = 1;
+                    nextOpt.MakeAsLiteral();
+                    nextIsLiteral = true;
                 }
             }
 
+            repMatchPrice = matchPrice + GetPrice1(Prob(IsRep + (int)state));
             var numAvailFull = Math.Min(_numAvail, NumOpts - 1 - cur);
+
+            if (state < 7 && matchByte == curByte && repMatchPrice < nextOpt.Price && (nextOpt.Length < 2 || nextOpt.Distance != 0))
+            {
+                var shortRepPrice = repMatchPrice + GetRepLen1Price(state, posState);
+                if (shortRepPrice < nextOpt.Price)
+                {
+                    nextOpt.Price = shortRepPrice;
+                    nextOpt.Length = 1;
+                    nextOpt.MakeAsShortRep();
+                    nextIsLiteral = false;
+                }
+            }
+
             if (numAvailFull < 2)
                 continue;
 
-            numAvail = numAvailFull <= _numFastBytes ? numAvailFull : (uint)_numFastBytes;
+            numAvail = Math.Min(numAvailFull, numFastBytes);
 
-            if (!nextIsChar && matchByte != curByte)
+            if (!nextIsLiteral && literalPrice != 0 && matchByte != curByte && numAvailFull > 2)
             {
                 // Try a literal then a rep0
                 var data2 = data - (int)reps[0] - 1;
-                var limit = Math.Min((uint)_numFastBytes + 1, numAvailFull);
-                uint temp = 1;
-                while (temp < limit && buffer[data + (int)temp] == buffer[data2 + (int)temp])
+                if (buffer[data + 1] == buffer[data2 + 1] && buffer[data + 2] == buffer[data2 + 2])
                 {
-                    temp++;
-                }
-
-                var lenTest2 = temp - 1;
-                if (lenTest2 >= 2)
-                {
+                    var len = LzmaMatchFinder.GetCommonLength(ref buffer[data2], ref buffer[data], 3, Math.Min(numFastBytes + 1, numAvailFull));
                     uint state2 = LiteralNextStates[state];
-                    var posStateNext = (position + 1) & _pbMask;
-                    var nextRepMatchPrice = curAnd1Price + GetPrice1(_probs[IsMatch + (int)((state2 << LzmaConstants.NumPosBitsMax) + posStateNext)]) + GetPrice1(_probs[IsRep + (int)state2]);
-                    var offset = cur + 1 + lenTest2;
-                    while (lenEnd < offset)
-                    {
-                        opt[++lenEnd].Price = InfinityPrice;
-                    }
-
-                    var curAndLenPrice = nextRepMatchPrice + GetRepPrice(0, lenTest2, state2, posStateNext);
-                    ref var o = ref opt[offset];
-                    if (curAndLenPrice < o.Price)
-                    {
-                        o.Price = curAndLenPrice;
-                        o.PosPrev = cur + 1;
-                        o.BackPrev = 0;
-                        o.Prev1IsChar = true;
-                        o.Prev2 = false;
-                    }
+                    var posState2 = (position + 1) & _pbMask;
+                    var offset = cur + len;
+                    last = Math.Max(last, offset);
+                    len--;
+                    At(ref opt, offset).Update(literalPrice + GetRep0Price(state2, posState2) + GetLenPrice(_repLenPrices, posState2, len), len, 0, 1);
                 }
             }
 
             uint startLen = 2;
-            for (uint repIndex = 0; repIndex < LzmaConstants.NumReps; repIndex++)
+            for (var repIndex = 0; repIndex < LzmaConstants.NumReps; repIndex++)
             {
-                var data2 = data - (int)reps[(int)repIndex] - 1;
-                if (buffer[data] != buffer[data2] || buffer[data + 1] != buffer[data2 + 1])
+                var data2 = data - (int)reps[repIndex] - 1;
+                if (!StartsWithSameTwoBytes(buffer, data, data2))
                     continue;
 
-                uint lenTest = 2;
-                while (lenTest < numAvail && buffer[data + (int)lenTest] == buffer[data2 + (int)lenTest])
-                {
-                    lenTest++;
-                }
-
-                while (lenEnd < cur + lenTest)
-                {
-                    opt[++lenEnd].Price = InfinityPrice;
-                }
-
-                var lenTestTemp = lenTest;
-                var price = repMatchPrice + GetPureRepPrice(repIndex, state, posState);
+                var len = LzmaMatchFinder.GetCommonLength(ref buffer[data2], ref buffer[data], 2, numAvail);
+                last = Math.Max(last, cur + len);
+                var price = repMatchPrice + GetPureRepPrice((uint)repIndex, state, posState);
+                var lenTest = len;
                 do
                 {
-                    var curAndLenPrice = price + _repLenPrices[((int)posState * NumLenPrices) + (int)lenTest - 2];
-                    ref var o = ref opt[cur + lenTest];
-                    if (curAndLenPrice < o.Price)
-                    {
-                        o.Price = curAndLenPrice;
-                        o.PosPrev = cur;
-                        o.BackPrev = repIndex;
-                        o.Prev1IsChar = false;
-                    }
+                    At(ref opt, cur + lenTest).Update(price + GetLenPrice(_repLenPrices, posState, lenTest), lenTest, (uint)repIndex, 0);
                 }
                 while (--lenTest >= 2);
 
-                lenTest = lenTestTemp;
                 if (repIndex == 0)
                 {
-                    startLen = lenTest + 1;
+                    startLen = len + 1;
                 }
 
                 // Try a rep, a literal, then a rep0
-                var lenTest2 = lenTest + 1;
-                var limit = Math.Min(lenTest2 + (uint)_numFastBytes, numAvailFull);
-                while (lenTest2 < limit && buffer[data + (int)lenTest2] == buffer[data2 + (int)lenTest2])
+                var len2 = GetLengthAfterLiteral(buffer, data, data2, len, numFastBytes, numAvailFull);
+                if (len2 != 0)
                 {
-                    lenTest2++;
-                }
-
-                lenTest2 -= lenTest + 1;
-                if (lenTest2 >= 2)
-                {
-                    uint state2 = RepNextStates[state];
-                    var posStateNext = (position + lenTest) & _pbMask;
-                    var curAndLenCharPrice = price + _repLenPrices[((int)posState * NumLenPrices) + (int)lenTest - 2] +
-                        GetPrice0(_probs[IsMatch + (int)((state2 << LzmaConstants.NumPosBitsMax) + posStateNext)]) +
-                        GetMatchedLiteralPrice(LiteralProbs(position + lenTest, buffer[data + (int)lenTest - 1]), buffer[data + (int)lenTest], buffer[data2 + (int)lenTest]);
-                    state2 = LiteralNextStates[state2];
-                    posStateNext = (position + lenTest + 1) & _pbMask;
-                    var nextRepMatchPrice = curAndLenCharPrice + GetPrice1(_probs[IsMatch + (int)((state2 << LzmaConstants.NumPosBitsMax) + posStateNext)]) + GetPrice1(_probs[IsRep + (int)state2]);
-                    var offset = cur + lenTest + 1 + lenTest2;
-                    while (lenEnd < offset)
-                    {
-                        opt[++lenEnd].Price = InfinityPrice;
-                    }
-
-                    var curAndLenPrice = nextRepMatchPrice + GetRepPrice(0, lenTest2, state2, posStateNext);
-                    ref var o = ref opt[offset];
-                    if (curAndLenPrice < o.Price)
-                    {
-                        o.Price = curAndLenPrice;
-                        o.PosPrev = cur + lenTest + 1;
-                        o.BackPrev = 0;
-                        o.Prev1IsChar = true;
-                        o.Prev2 = true;
-                        o.PosPrev2 = cur;
-                        o.BackPrev2 = repIndex;
-                    }
+                    price += GetLenPrice(_repLenPrices, posState, len);
+                    last = Math.Max(last, UpdateLiteralRep0(ref opt, cur, price, position, buffer, data, data2, len, len2, RepNextStates[state], StateLiteralAfterRep, (uint)repIndex));
                 }
             }
 
@@ -1339,83 +1251,96 @@ internal sealed class LzmaEncoder : IDisposable
 
             if (newLen >= startLen)
             {
-                var normalMatchPrice2 = matchPrice + GetPrice0(_probs[IsRep + (int)state]);
-                while (lenEnd < cur + newLen)
-                {
-                    opt[++lenEnd].Price = InfinityPrice;
-                }
-
+                var normalMatchPrice = matchPrice + GetPrice0(Prob(IsRep + (int)state));
+                last = Math.Max(last, cur + newLen);
                 uint offs = 0;
                 while (startLen > matches[offs])
                 {
                     offs += 2;
                 }
 
-                var curBack = matches[offs + 1];
-                for (var lenTest = startLen; ; lenTest++)
+                var distance = matches[offs + 1];
+                var posSlot = GetPosSlot(distance);
+                for (var len = startLen; ; len++)
                 {
-                    var curAndLenPrice = normalMatchPrice2 + GetMatchPrice(curBack, lenTest, posState);
-                    ref var o = ref opt[cur + lenTest];
-                    if (curAndLenPrice < o.Price)
-                    {
-                        o.Price = curAndLenPrice;
-                        o.PosPrev = cur;
-                        o.BackPrev = curBack + LzmaConstants.NumReps;
-                        o.Prev1IsChar = false;
-                    }
-
-                    if (lenTest == matches[offs])
+                    var price = normalMatchPrice + GetMatchPrice(distance, posSlot, len, posState);
+                    At(ref opt, cur + len).Update(price, len, distance + LzmaConstants.NumReps, 0);
+                    if (len == matches[offs])
                     {
                         // Try a match, a literal, then a rep0
-                        var data2 = data - (int)curBack - 1;
-                        var lenTest2 = lenTest + 1;
-                        var limit = Math.Min(lenTest2 + (uint)_numFastBytes, numAvailFull);
-                        while (lenTest2 < limit && buffer[data + (int)lenTest2] == buffer[data2 + (int)lenTest2])
+                        var data2 = data - (int)distance - 1;
+                        var len2 = GetLengthAfterLiteral(buffer, data, data2, len, numFastBytes, numAvailFull);
+                        if (len2 != 0)
                         {
-                            lenTest2++;
-                        }
-
-                        lenTest2 -= lenTest + 1;
-                        if (lenTest2 >= 2)
-                        {
-                            uint state2 = MatchNextStates[state];
-                            var posStateNext = (position + lenTest) & _pbMask;
-                            var curAndLenCharPrice = curAndLenPrice +
-                                GetPrice0(_probs[IsMatch + (int)((state2 << LzmaConstants.NumPosBitsMax) + posStateNext)]) +
-                                GetMatchedLiteralPrice(LiteralProbs(position + lenTest, buffer[data + (int)lenTest - 1]), buffer[data + (int)lenTest], buffer[data2 + (int)lenTest]);
-                            state2 = LiteralNextStates[state2];
-                            posStateNext = (posStateNext + 1) & _pbMask;
-                            var nextRepMatchPrice = curAndLenCharPrice + GetPrice1(_probs[IsMatch + (int)((state2 << LzmaConstants.NumPosBitsMax) + posStateNext)]) + GetPrice1(_probs[IsRep + (int)state2]);
-                            var offset = cur + lenTest + 1 + lenTest2;
-                            while (lenEnd < offset)
-                            {
-                                opt[++lenEnd].Price = InfinityPrice;
-                            }
-
-                            var curAndLenPrice2 = nextRepMatchPrice + GetRepPrice(0, lenTest2, state2, posStateNext);
-                            ref var o2 = ref opt[offset];
-                            if (curAndLenPrice2 < o2.Price)
-                            {
-                                o2.Price = curAndLenPrice2;
-                                o2.PosPrev = cur + lenTest + 1;
-                                o2.BackPrev = 0;
-                                o2.Prev1IsChar = true;
-                                o2.Prev2 = true;
-                                o2.PosPrev2 = cur;
-                                o2.BackPrev2 = curBack + LzmaConstants.NumReps;
-                            }
+                            last = Math.Max(last, UpdateLiteralRep0(ref opt, cur, price, position, buffer, data, data2, len, len2, MatchNextStates[state], StateLiteralAfterMatch, distance + LzmaConstants.NumReps));
                         }
 
                         offs += 2;
                         if (offs == numPairs)
                             break;
 
-                        curBack = matches[offs + 1];
+                        distance = matches[offs + 1];
+                        posSlot = GetPosSlot(distance);
                     }
                 }
             }
         }
+
+        do
+        {
+            At(ref opt, last).Price = InfinityPrice;
+        }
+        while (--last != 0);
+
+        return Backward(ref opt, out backRes, cur);
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool StartsWithSameTwoBytes(byte[] buffer, int data, int data2)
+    {
+        // The second bytes are in the buffer too: it has unused bytes after the input
+        return unsafe(Unsafe.ReadUnaligned<ushort>(ref buffer[data]) == Unsafe.ReadUnaligned<ushort>(ref buffer[data2]));
+    }
+
+    /// <summary>
+    /// Returns the length of the match that continues after the byte that ends a match of <paramref name="len"/> bytes, or 0
+    /// when it is shorter than 2 bytes.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint GetLengthAfterLiteral(byte[] buffer, int data, int data2, uint len, uint numFastBytes, uint numAvailFull)
+    {
+        var start = len + 1;
+        var limit = Math.Min(start + numFastBytes, numAvailFull);
+        if (start + 2 > limit || buffer[data + (int)start] != buffer[data2 + (int)start] || buffer[data + (int)start + 1] != buffer[data2 + (int)start + 1])
+            return 0;
+
+        return LzmaMatchFinder.GetCommonLength(ref buffer[data2], ref buffer[data], start + 2, limit) - start;
+    }
+
+    /// <summary>Updates the price of the position after a match or a rep of <paramref name="len"/> bytes, a literal, and a rep0 of <paramref name="len2"/> bytes.</summary>
+    /// <returns>The position.</returns>
+    private uint UpdateLiteralRep0(ref Optimal opt, uint cur, uint price, uint position, byte[] buffer, int data, int data2, uint len, uint len2, uint state2, uint stateAfterLiteral, uint distance)
+    {
+        var posState2 = (position + len) & _pbMask;
+        price += GetPrice0(Prob(IsMatch + (int)((state2 << LzmaConstants.NumPosBitsMax) + posState2)));
+        price += GetMatchedLiteralPrice(LiteralProbs(position + len, buffer[data + (int)len - 1]), buffer[data + (int)len], buffer[data2 + (int)len]);
+        posState2 = (posState2 + 1) & _pbMask;
+        price += GetRep0Price(stateAfterLiteral, posState2) + GetLenPrice(_repLenPrices, posState2, len2);
+        var offset = cur + len + 1 + len2;
+        At(ref opt, offset).Update(price, len2, distance, (ushort)(len + 1));
+        return offset;
+    }
+
+    /// <summary>Gets the price of a rep0 that is not a short rep, without its length.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private uint GetRep0Price(uint state, uint posState)
+    {
+        var index = (int)((state << LzmaConstants.NumPosBitsMax) + posState);
+        return GetPrice1(Prob(IsMatch + index)) + GetPrice1(Prob(IsRep + (int)state)) + GetPrice0(Prob(IsRepG0 + (int)state)) + GetPrice1(Prob(IsRep0Long + index));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint GetLenPrice(uint[] prices, uint posState, uint len) => prices[((int)posState * NumLenPrices) + (int)len - LzmaConstants.MatchLenMin];
 
     private static uint[] CreateProbPrices()
     {
@@ -1454,30 +1379,49 @@ internal sealed class LzmaEncoder : IDisposable
         private uint _element;
     }
 
+    /// <summary>A position of the optimal parser: the cheapest way to reach it, and the state of the encoder there.</summary>
+    [StructLayout(LayoutKind.Auto)]
     private struct Optimal
     {
+        /// <summary>The price to reach the position, or <see cref="InfinityPrice"/> when nothing reaches it yet.</summary>
         public uint Price;
-        public uint State;
-        public bool Prev1IsChar;
-        public bool Prev2;
-        public uint PosPrev2;
-        public uint BackPrev2;
-        public uint PosPrev;
-        public uint BackPrev;
-        public RepArray Backs;
+        public ushort State;
 
-        public readonly bool IsShortRep => BackPrev == 0;
+        /// <summary>
+        /// 0 for a single symbol; 1 for a literal followed by a rep0 of <see cref="Length"/> bytes; otherwise, 1 + the length of
+        /// the match that comes before the literal and the rep0.
+        /// </summary>
+        public ushort Extra;
 
-        public void MakeAsChar()
+        /// <summary>The length of the last symbol.</summary>
+        public uint Length;
+
+        /// <summary>The index of the rep, the distance + <see cref="LzmaConstants.NumReps"/>, or <see cref="NotALiteral"/>.</summary>
+        public uint Distance;
+        public RepArray Reps;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Update(uint price, uint length, uint distance, ushort extra)
         {
-            BackPrev = NotALiteral;
-            Prev1IsChar = false;
+            if (price < Price)
+            {
+                Price = price;
+                Length = length;
+                Distance = distance;
+                Extra = extra;
+            }
+        }
+
+        public void MakeAsLiteral()
+        {
+            Distance = NotALiteral;
+            Extra = 0;
         }
 
         public void MakeAsShortRep()
         {
-            BackPrev = 0;
-            Prev1IsChar = false;
+            Distance = 0;
+            Extra = 0;
         }
     }
 }

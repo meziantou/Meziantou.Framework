@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Unicode;
 
@@ -29,6 +30,9 @@ namespace Meziantou.Framework;
 [StructLayout(LayoutKind.Auto)]
 public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, IComparable<ByteSize>, IFormattable, ISpanFormattable, ISpanParsable<ByteSize>, IUtf8SpanFormattable, IUtf8SpanParsable<ByteSize>
 {
+    // 'F' followed by the 10 digits of int.MaxValue
+    private const int MaxNumberFormatLength = 11;
+
     /// <summary>Initializes a new instance of the <see cref="ByteSize"/> struct with the specified byte value.</summary>
     /// <param name="length">The size in bytes.</param>
     public ByteSize(long length)
@@ -71,7 +75,7 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
 
     public string ToString(ByteSizeUnit unit) => ToString(unit, formatProvider: null);
 
-    public string ToString(ByteSizeUnit unit, IFormatProvider? formatProvider) => FormatValue(unit, numberFormat: null, formatProvider) + UnitToString(unit);
+    public string ToString(ByteSizeUnit unit, IFormatProvider? formatProvider) => FormatToString(unit, numberFormat: default, formatProvider);
 
     public string ToString(IFormatProvider? formatProvider)
     {
@@ -119,54 +123,10 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
     /// <exception cref="FormatException">The provided format is not valid</exception>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        if (string.IsNullOrEmpty(format))
-        {
-            format = "g";
-        }
+        if (!TryParseFormat(format, out var unit, out var precision))
+            throw new FormatException($"format '{format}' is invalid");
 
-        var index = -1;
-        for (var i = 0; i < format.Length; i++)
-        {
-            var c = format[i];
-            if (c is >= '0' and <= '9')
-            {
-                index = i;
-                break;
-            }
-        }
-
-        var unitString = format;
-        if (index >= 0)
-        {
-            unitString = format[..index];
-        }
-
-        if (!TryParseUnit(unitString, out var unit, out var parsedLength) || unitString.Length != parsedLength)
-        {
-            if (string.Equals(unitString, "gi", StringComparison.OrdinalIgnoreCase) || string.Equals(unitString, "fi", StringComparison.OrdinalIgnoreCase))
-            {
-                unit = FindBestUnitI();
-            }
-            else if (unitString is "g" or "f" or "G" or "F")
-            {
-                unit = FindBestUnit();
-            }
-            else
-            {
-                throw new FormatException($"format '{format}' is invalid");
-            }
-        }
-
-        var numberFormat = "G";
-        if (index > 0)
-        {
-            if (!int.TryParse(format[index..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
-                throw new FormatException($"format '{format}' is invalid");
-
-            numberFormat = "F" + number.ToString(CultureInfo.InvariantCulture);
-        }
-
-        return FormatValue(unit, numberFormat, formatProvider) + UnitToString(unit);
+        return FormatToString(unit, GetNumberFormat(stackalloc char[MaxNumberFormatLength], precision), formatProvider);
     }
 
     /// <summary>Tries to format the value into the provided span of characters.</summary>
@@ -177,54 +137,13 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
     /// <returns>true if the formatting was successful; otherwise, false.</returns>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
     {
-        // Determine the format and unit
-        var formatString = format.IsEmpty ? "g" : format;
-
-        var index = -1;
-        for (var i = 0; i < formatString.Length; i++)
+        if (!TryParseFormat(format, out var unit, out var precision))
         {
-            var c = formatString[i];
-            if (c is >= '0' and <= '9')
-            {
-                index = i;
-                break;
-            }
+            charsWritten = 0;
+            return false;
         }
 
-        var unitString = formatString;
-        if (index >= 0)
-        {
-            unitString = formatString[..index];
-        }
-
-        if (!TryParseUnit(unitString, out var unit, out var parsedLength) || unitString.Length != parsedLength)
-        {
-            if (unitString.Equals("gi", StringComparison.OrdinalIgnoreCase) || unitString.Equals("fi", StringComparison.OrdinalIgnoreCase))
-            {
-                unit = FindBestUnitI();
-            }
-            else if (unitString is "g" or "f" or "G" or "F")
-            {
-                unit = FindBestUnit();
-            }
-            else
-            {
-                charsWritten = 0;
-                return false;
-            }
-        }
-
-        var numberFormat = "G";
-        if (index > 0)
-        {
-            if (!int.TryParse(formatString[index..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
-            {
-                charsWritten = 0;
-                return false;
-            }
-
-            numberFormat = "F" + number.ToString(CultureInfo.InvariantCulture);
-        }
+        var numberFormat = GetNumberFormat(stackalloc char[MaxNumberFormatLength], precision);
 
         // Format the value
         var unitStr = UnitToString(unit);
@@ -247,6 +166,51 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
         unitStr.AsSpan().CopyTo(destination[numberCharsWritten..]);
         charsWritten = numberCharsWritten + unitStr.Length;
         return true;
+    }
+
+    /// <summary>Parses a format string, such as <c>Gi2</c> or <c>MB</c>.</summary>
+    /// <param name="format">The format string. An empty format is the same as <c>g</c>.</param>
+    /// <param name="unit">The unit of the format, or the best unit for the value.</param>
+    /// <param name="precision">The number of decimal digits, or <c>-1</c> when the format does not contain it.</param>
+    private bool TryParseFormat(ReadOnlySpan<char> format, out ByteSizeUnit unit, out int precision)
+    {
+        precision = -1;
+        if (format.IsEmpty)
+        {
+            format = "g";
+        }
+
+        var index = format.IndexOfAnyInRange('0', '9');
+        var unitString = index >= 0 ? format[..index] : format;
+        if (!TryParseUnit(unitString, out unit, out var parsedLength) || unitString.Length != parsedLength)
+        {
+            if (unitString.Equals("gi", StringComparison.OrdinalIgnoreCase) || unitString.Equals("fi", StringComparison.OrdinalIgnoreCase))
+            {
+                unit = FindBestUnitI();
+            }
+            else if (unitString is "g" or "f" or "G" or "F")
+            {
+                unit = FindBestUnit();
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return index <= 0 || int.TryParse(format[index..], NumberStyles.Integer, CultureInfo.InvariantCulture, out precision);
+    }
+
+    /// <summary>Gets the format of the number: <c>G</c> when there is no precision; otherwise, <c>F</c> followed by the precision.</summary>
+    private static ReadOnlySpan<char> GetNumberFormat(Span<char> buffer, int precision)
+    {
+        if (precision < 0)
+            return "G";
+
+        buffer[0] = 'F';
+        var success = precision.TryFormat(buffer[1..], out var charsWritten, provider: CultureInfo.InvariantCulture);
+        Debug.Assert(success);
+        return buffer[..(charsWritten + 1)];
     }
 
     // The unit is chosen from the magnitude so negative sizes scale like positive ones.
@@ -373,7 +337,21 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
         return numberFormat is "" or "G" && IsBinaryUnit(unit) && Magnitude == (ulong)unit >> 25 && Magnitude != 0;
     }
 
-    private string FormatValue(ByteSizeUnit unit, string? numberFormat, IFormatProvider? formatProvider)
+    private string FormatToString(ByteSizeUnit unit, ReadOnlySpan<char> numberFormat, IFormatProvider? formatProvider)
+    {
+        Span<char> buffer = stackalloc char[64];
+        if (TryFormatValue(buffer, out var charsWritten, unit, numberFormat, formatProvider))
+        {
+            var unitString = UnitToString(unit);
+            if (unitString.TryCopyTo(buffer[charsWritten..]))
+                return new string(buffer[..(charsWritten + unitString.Length)]);
+        }
+
+        // The text is longer than the buffer, for instance because of a large precision
+        return FormatValue(unit, numberFormat.ToString(), formatProvider) + UnitToString(unit);
+    }
+
+    private string FormatValue(ByteSizeUnit unit, string numberFormat, IFormatProvider? formatProvider)
     {
         if (unit is ByteSizeUnit.Byte)
             return Value.ToString(numberFormat, formatProvider);
@@ -809,54 +787,13 @@ public readonly partial struct ByteSize : IEquatable<ByteSize>, IComparable, ICo
     /// <returns>true if the formatting was successful; otherwise, false.</returns>
     public bool TryFormat(Span<byte> utf8Destination, out int bytesWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
     {
-        // Determine the format and unit
-        var formatString = format.IsEmpty ? "g" : format;
-
-        var index = -1;
-        for (var i = 0; i < formatString.Length; i++)
+        if (!TryParseFormat(format, out var unit, out var precision))
         {
-            var c = formatString[i];
-            if (c is >= '0' and <= '9')
-            {
-                index = i;
-                break;
-            }
+            bytesWritten = 0;
+            return false;
         }
 
-        var unitString = formatString;
-        if (index >= 0)
-        {
-            unitString = formatString[..index];
-        }
-
-        if (!TryParseUnit(unitString, out var unit, out var parsedLength) || unitString.Length != parsedLength)
-        {
-            if (unitString.Equals("gi", StringComparison.OrdinalIgnoreCase) || unitString.Equals("fi", StringComparison.OrdinalIgnoreCase))
-            {
-                unit = FindBestUnitI();
-            }
-            else if (unitString is "g" or "f" or "G" or "F")
-            {
-                unit = FindBestUnit();
-            }
-            else
-            {
-                bytesWritten = 0;
-                return false;
-            }
-        }
-
-        var numberFormat = "G";
-        if (index > 0)
-        {
-            if (!int.TryParse(formatString[index..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
-            {
-                bytesWritten = 0;
-                return false;
-            }
-
-            numberFormat = "F" + number.ToString(CultureInfo.InvariantCulture);
-        }
+        var numberFormat = GetNumberFormat(stackalloc char[MaxNumberFormatLength], precision);
 
         // Format the value
         var unitStr = UnitToString(unit);

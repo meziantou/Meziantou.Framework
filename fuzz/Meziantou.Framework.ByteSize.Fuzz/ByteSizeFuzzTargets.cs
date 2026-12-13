@@ -31,6 +31,10 @@ public static partial class ByteSizeFuzzTargets
 
     private static readonly string[] Formats = ["G", "Gi", "", "F", "Fi", .. Units.Select(unit => unit.Name)];
 
+    // The number of decimals is limited, so the text does not always parse back to the same size. "MB200" does not fit in the
+    // buffer ToString uses.
+    private static readonly string[] PrecisionFormats = ["G2", "Gi3", "B0", "kB1", "MiB010", "EB20", "MB55", "MB200"];
+
     private static readonly string[] Tokens =
     [
         "0", "1", "9", ".", ",", "-", "+", "~", "#", "e", "E", "e-", "e+", "NaN", "Infinity", " ", "\t", "\v", "\f", "\r\n", "\0", "0.000249", "9223372036854775807", "9223372036854775808",
@@ -154,8 +158,8 @@ public static partial class ByteSizeFuzzTargets
         data[..Math.Min(data.Length, sizeof(long))].CopyTo(valueBytes);
         var size = new ByteSize(BinaryPrimitives.ReadInt64LittleEndian(valueBytes));
 
-        Span<char> chars = stackalloc char[64];
-        Span<byte> bytes = stackalloc byte[64];
+        Span<char> chars = stackalloc char[256];
+        Span<byte> bytes = stackalloc byte[256];
         foreach (var provider in Providers)
         {
             foreach (var format in Formats)
@@ -174,6 +178,17 @@ public static partial class ByteSizeFuzzTargets
 
                 FuzzAssert.False(size.TryFormat(chars[..(charsWritten - 1)], out _, format, provider), "TryFormat succeeded with a buffer that is too small");
                 FuzzAssert.False(size.TryFormat(bytes[..(bytesWritten - 1)], out _, format, provider), "The UTF-8 TryFormat succeeded with a buffer that is too small");
+            }
+
+            foreach (var format in PrecisionFormats)
+            {
+                var text = size.ToString(format, provider);
+
+                FuzzAssert.True(size.TryFormat(chars, out var charsWritten, format, provider), "TryFormat failed");
+                FuzzAssert.Equal(text, chars[..charsWritten].ToString(), "ToString and TryFormat write different texts");
+
+                FuzzAssert.True(size.TryFormat(bytes, out var bytesWritten, format, provider), "TryFormat failed");
+                FuzzAssert.Equal(text, Encoding.UTF8.GetString(bytes[..bytesWritten]), "ToString and the UTF-8 TryFormat write different texts");
             }
         }
     }

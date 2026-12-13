@@ -4313,7 +4313,7 @@ ignored.
   contexts are not sandboxed while they reload.
 - `"clientHints"` (also `"cache"` and `"cookies"`): the client hints of the origin (see [Client hints](#client-hints)).
 - `"prefetchCache"` and `"prerenderCache"` (also `"cache"`): the prefetches and the prerenders of the documents of the
-  origin in the browsing context group (see [Speculative loading](#speculative-loading)), for the responses of the
+  origin in the browsing context group whose top-level site is the one of the response (see [Speculative loading](#speculative-loading)), for the responses of the
   navigations and of the other requests (e.g. `fetch()`; the ones of a worker are discarded by a task of the event loop
   of its browsing context).
 - `"*"`: all of the above.

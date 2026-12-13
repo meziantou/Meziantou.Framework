@@ -51,10 +51,10 @@ The features of `REQUIRES`:
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,619 | 2,295,595 | 78 | 99% |
-| [Tentative](#tentative-tests) | 33,776 | 40,252 | 173 | 84% |
+| [Tentative](#tentative-tests) | 33,777 | 40,252 | 173 | 84% |
 | [Reftests](#reftests) | 29,595 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,346,180** | **2,368,337** | **323** | **99%** |
+| **All** | **2,346,181** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,171 (239 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,395 (232 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,394 (231 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -401,7 +401,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`shadow-dom`](shadow-dom.md#tentative-tests) | 6,221 | 6,404 | 0 | 97% |
 | [`signed-exchange`](signed-exchange.md#tentative-tests) | 5 | 94 | 0 | 5% |
 | [`soft-navigation-heuristics`](soft-navigation-heuristics.md#tentative-tests) | 121 | 126 | 0 | 96% |
-| [`speculation-rules`](speculation-rules.md#tentative-tests) | 55 | 99 | 0 | 56% |
+| [`speculation-rules`](speculation-rules.md#tentative-tests) | 56 | 99 | 0 | 57% |
 | [`speech-api`](speech-api.md#tentative-tests) | 0 | 2 | 0 | 0% |
 | [`storage`](storage.md#tentative-tests) | 120 | 143 | 0 | 84% |
 | [`storage-access-api`](storage-access-api.md#tentative-tests) | 6 | 12 | 0 | 50% |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (109 directories)** | **33,776** | **40,252** | **173** | **84%** |
+| **Total (109 directories)** | **33,777** | **40,252** | **173** | **84%** |
 
 ## Reftests
 

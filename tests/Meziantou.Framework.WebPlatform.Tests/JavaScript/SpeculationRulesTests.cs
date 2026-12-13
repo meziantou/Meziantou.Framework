@@ -89,6 +89,35 @@ public sealed class SpeculationRulesTests : IDisposable
         Assert.Empty(_errors);
     }
 
+    [Theory]
+    [InlineData("document.body.append(frame('clear.html'));", 2)]
+    [InlineData("window.open('clear.html');", 2)]
+    [InlineData("window.open('https://other.example/');", 1)] // Its iframe loads clear.html
+    public async Task ClearSiteData_DiscardsThePrefetchesOfTheNetworkPartition(string script, int expectedRequests)
+    {
+        _loader.Resources["https://example.com/next.html"] = new DocumentResource("next");
+        _loader.Resources["https://example.com/clear.html"] = new DocumentResource("clear") { Headers = [new("Clear-Site-Data", "\"prefetchCache\"")] };
+        _loader.Resources["https://other.example/"] = new DocumentResource("<iframe src='https://example.com/clear.html'></iframe>");
+        var context = Load($$"""
+            <body>
+            <script type="speculationrules">{ "prefetch": [{ "urls": ["next.html"] }] }</script>
+            <button id="run" onclick="{{script}}">run</button>
+            <a id="next" href="next.html">next</a>
+            <script>const frame = src => Object.assign(document.createElement('iframe'), { src });</script>
+            """);
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        ((HtmlElement)context.Document.GetElementById("run")!).Click();
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+        Assert.Single(RequestsOf("https://example.com/clear.html"));
+
+        ((HtmlElement)context.Document.GetElementById("next")!).Click();
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedRequests, RequestsOf("https://example.com/next.html").Count);
+        Assert.Empty(_errors);
+    }
+
     [Fact]
     public async Task DocumentRule_PrefetchesTheMatchingLinks()
     {

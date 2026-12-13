@@ -2394,7 +2394,7 @@ public sealed partial class BrowsingContext : IDisposable
         if (!response.IsNetworkError)
         {
             var responseUrl = internalResponse.Url ?? request.CurrentUrl;
-            Html.NavigationalPrefetch.ProcessClearSiteData(this, responseUrl, internalResponse.HeaderList);
+            Html.NavigationalPrefetch.ProcessClearSiteData(this, responseUrl, internalResponse.HeaderList, isNavigation: true);
             parameters.OpenerPolicy = null;
             parameters.OpenerPolicyReportingDocument = null;
             if (!ApplyOpenerPolicy(responseUrl, parameters, internalResponse.HeaderList, referrer: request.Referrer is "no-referrer" or "client" ? "" : request.Referrer))

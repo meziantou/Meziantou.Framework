@@ -42,7 +42,7 @@ public sealed class LocalNetworkAccessTests : IDisposable
         });
         context.Navigate(url);
         _contexts.EventLoop.RunUntilIdle();
-        return context.Document!;
+        return context.Document;
     }
 
     /// <summary>The hosts whose name starts with "local" or "loopback" are in these address spaces, "unknown" is not known, and the others are public.</summary>

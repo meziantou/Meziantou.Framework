@@ -208,7 +208,7 @@
     }
 
     member = dictionary.targetAddressSpace;
-    if (member !== undefined) init.targetAddressSpace = convertEnum(member, ipAddressSpaceValues, 'IPAddressSpace');
+    if (member !== undefined && hooks.localNetworkAccess) init.targetAddressSpace = convertEnum(member, ipAddressSpaceValues, 'IPAddressSpace');
     member = dictionary.window;
     if (member !== undefined) init.window = member;
     return init;
@@ -748,6 +748,9 @@
 
     return createBody(streams.createProxy(body.stream), null, null);
   }
+
+  // The attribute is not exposed when the application disables Local Network Access
+  if (!hooks.localNetworkAccess) delete Request.prototype.targetAddressSpace;
 
   defineInterface(Request, 'Request', { constructor: 1 });
   defineBodyMixin(Request, 'Request');

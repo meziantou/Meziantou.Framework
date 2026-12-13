@@ -18,6 +18,7 @@ public sealed class WebPlatformFeaturesTests : IDisposable
           WebCryptoEnabled: typeof crypto + typeof Crypto + typeof SubtleCrypto + typeof CryptoKey + ('crypto' in self),
           FetchEnabled: typeof fetch + typeof Request + typeof Response + typeof Headers,
           FetchLaterEnabled: typeof fetchLater + typeof FetchLaterResult,
+          LocalNetworkAccessEnabled: String(typeof Request !== 'undefined' && 'targetAddressSpace' in Request.prototype),
           XmlHttpRequestEnabled: typeof XMLHttpRequest + typeof XMLHttpRequestUpload,
           DedicatedWorkersEnabled: typeof Worker,
           SharedWorkersEnabled: typeof SharedWorker,
@@ -200,6 +201,11 @@ public sealed class WebPlatformFeaturesTests : IDisposable
             else if (feature == nameof(WebPlatformFeatures.FetchEnabled) && name == nameof(WebPlatformFeatures.FetchLaterEnabled))
             {
                 // fetchLater() defers a request of fetch
+                Assert.DoesNotMatch("function|object|true", value);
+            }
+            else if (feature == nameof(WebPlatformFeatures.FetchEnabled) && name == nameof(WebPlatformFeatures.LocalNetworkAccessEnabled))
+            {
+                // The target address space is an attribute of the requests of fetch
                 Assert.DoesNotMatch("function|object|true", value);
             }
             else if (feature == nameof(WebPlatformFeatures.StorageManagerEnabled) && name == nameof(WebPlatformFeatures.FileSystemEnabled))

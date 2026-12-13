@@ -77,6 +77,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Adapter.Set(hooks, Key("internals"), Agent.FetchInternals ??= CreateInternalSlotMap());
             Adapter.Set(hooks, Key("members"), GetBuiltInScriptMembers("Headers.append", "AbortSignal.any", "AbortSignal.aborted", "AbortSignal.reason", "Blob.type", "URLSearchParams.toString", "TextDecoder.decode"));
             Adapter.Set(hooks, Key("SharedArrayBuffer"), SharedArrayBufferConstructor ?? Adapter.Undefined);
+            Adapter.Set(hooks, Key("localNetworkAccess"), Adapter.FromBoolean(Features.LocalNetworkAccessEnabled));
 
             // The .NET exceptions (e.g. the TypeError of FetchBodyParsing) are thrown as JavaScript exceptions
             void Define(string name, int length, JsHostFunction<TValue> function) => Adapter.Set(hooks, Key(name), adapter.CreateFunction(name, length, (thisValue, arguments) =>

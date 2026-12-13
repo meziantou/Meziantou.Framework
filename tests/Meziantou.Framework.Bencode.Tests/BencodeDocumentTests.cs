@@ -1371,7 +1371,7 @@ public sealed class BencodeDocumentTests
 
     private static BencodeString Utf8Key(string value) => new(Encoding.UTF8.GetBytes(value));
 
-    /// <summary>Returns buffers of exactly the requested length, so writing more than what was requested fails.</summary>
+    /// <summary>Returns buffers of exactly the requested length (at least 1 byte), so writing more than what was requested fails.</summary>
     private sealed class ExactBufferWriter : IBufferWriter<byte>
     {
         private readonly List<byte> _written = [];
@@ -1385,7 +1385,7 @@ public sealed class BencodeDocumentTests
 
         public Memory<byte> GetMemory(int sizeHint = 0)
         {
-            _current = new byte[sizeHint];
+            _current = new byte[Math.Max(1, sizeHint)]; // A hint of 0 requests a non-empty buffer
             return _current;
         }
 

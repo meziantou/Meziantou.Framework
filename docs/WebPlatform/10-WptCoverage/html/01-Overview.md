@@ -11,11 +11,11 @@ description: "The pass rate of the web-platform-tests of html, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 153,462 | 153,934 | 34 | 99.6% |
+| [Stable](#stable-tests) | 153,463 | 153,934 | 34 | 99.6% |
 | [Tentative](#tentative-tests) | 2,974 | 5,461 | 172 | 54% |
 | [Reftests](#reftests) | 1,448 | 1,504 | 69 | 96% |
 | [Crash tests](#crash-tests) | 218 | 218 | 2 | 100% |
-| **All** | **158,102** | **161,117** | **277** | **98%** |
+| **All** | **158,103** | **161,117** | **277** | **98%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 2 (1 passed by two browsers or more)
 - **TEST BUG**: 148 (29 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 616 (85 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 615 (84 passed by two browsers or more)
 - **REQUIRES**: 153 (36 passed by two browsers or more)
   - `media`: 9
   - `user-input`: 144
@@ -46,12 +46,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`meta`](meta.md) | 3 | 3 | 0 | 100% |
 | [`obsolete`](obsolete.md) | 55 | 55 | 0 | 100% |
 | [`rendering`](rendering.md) | 11,374 | 11,403 | 0 | 99.7% |
-| [`semantics`](semantics.md) | 20,554 | 20,721 | 33 | 99% |
+| [`semantics`](semantics.md) | 20,555 | 20,721 | 33 | 99% |
 | [`syntax`](syntax.md) | 8,875 | 8,890 | 0 | 99.8% |
 | [`the-xhtml-syntax`](the-xhtml-syntax.md) | 25,607 | 25,607 | 0 | 100% |
 | [`user-activation`](user-activation.md) | 101 | 110 | 0 | 92% |
 | [`webappapis`](webappapis.md) | 3,652 | 3,654 | 1 | 99.9% |
-| **Total (17 directories)** | **153,462** | **153,934** | **34** | **99.6%** |
+| **Total (17 directories)** | **153,463** | **153,934** | **34** | **99.6%** |
 
 ## Tentative tests
 

@@ -12,7 +12,7 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// </summary>
 /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcdatachannel"/>
 [IdlInterface("RTCDataChannel", "https://w3c.github.io/webrtc-pc/#dom-rtcdatachannel")]
-public sealed class RtcDataChannel : EventTarget
+public sealed partial class RtcDataChannel : EventTarget
 {
     private readonly GlobalScope? _global;
     private uint _bufferedAmountLowThreshold;
@@ -28,12 +28,16 @@ public sealed class RtcDataChannel : EventTarget
         Protocol = init.Protocol;
         Negotiated = init.Negotiated;
         Id = init.Id;
-        ReadyState = state;
+        State = state;
+
+        // The channel can only be transferred by the task that creates it ([[IsTransferable]])
+        connection.QueueTask(() => _isTransferable = false);
     }
 
     internal override GlobalScope? RelevantGlobal => _global;
 
-    internal RtcPeerConnection Connection { get; }
+    /// <summary>The connection of the channel, or null for a channel received by a transfer (its relay sends to the channel of the connection).</summary>
+    internal RtcPeerConnection? Connection { get; }
 
     /// <summary>Whether the in-band channel was announced to the remote peer (the DCEP open message was sent).</summary>
     internal bool OpenSent { get; set; }
@@ -76,7 +80,10 @@ public sealed class RtcDataChannel : EventTarget
     /// <summary>Gets the state of the channel.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-datachannel-readystate"/>
     [IdlMember("readyState", "https://w3c.github.io/webrtc-pc/#dom-datachannel-readystate")]
-    public RtcDataChannelState ReadyState { get; internal set; }
+    public RtcDataChannelState ReadyState => _isDetached ? RtcDataChannelState.Closed : State;
+
+    /// <summary>The state of the channel of the connection: the transfer of the channel closes the object, not the channel.</summary>
+    internal RtcDataChannelState State { get; set; }
 
     /// <summary>Gets the number of bytes of the messages that are not sent yet.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-datachannel-bufferedamount"/>
@@ -159,8 +166,23 @@ public sealed class RtcDataChannel : EventTarget
         if (ReadyState is RtcDataChannelState.Closing or RtcDataChannelState.Closed)
             return;
 
-        ReadyState = RtcDataChannelState.Closing;
-        Connection.Network.CloseDataChannel(this);
+        CloseChannel();
+    }
+
+    private void CloseChannel()
+    {
+        if (State is RtcDataChannelState.Closing or RtcDataChannelState.Closed)
+            return;
+
+        State = RtcDataChannelState.Closing;
+        if (Connection is null)
+        {
+            _relay!.Close();
+        }
+        else
+        {
+            Connection.Network.CloseDataChannel(this);
+        }
     }
 
     /// <summary>
@@ -188,19 +210,29 @@ public sealed class RtcDataChannel : EventTarget
             _ => (Encoding.UTF8.GetBytes(InfraString.ToScalarValueString(data.ToString() ?? "")), true),
         };
 
-        if (Connection.Sctp is { MaxMessageSize: { } maxMessageSize } && bytes.Length > maxMessageSize)
+        if ((Connection is null ? _maxMessageSize : Connection.Sctp?.MaxMessageSize) is { } maxMessageSize && bytes.Length > maxMessageSize)
             throw new TypeErrorException("Failed to execute 'send' on 'RTCDataChannel': The message is larger than the maximum message size.");
 
         BufferedAmount += (uint)bytes.Length;
-        Connection.Network.SendMessage(this, bytes, isText);
+        if (Connection is null)
+        {
+            _relay!.Send(bytes, isText);
+        }
+        else
+        {
+            Connection.Network.SendMessage(this, bytes, isText);
+        }
     }
 
     /// <summary>The message was sent: the buffered amount decreases, and <c>bufferedamountlow</c> is fired when it crosses the threshold.</summary>
     internal void OnMessageSent(int length)
     {
+        if (Forward(channel => channel.OnMessageSent(length)))
+            return;
+
         var previous = BufferedAmount;
         BufferedAmount = (uint)Math.Max(0, (long)BufferedAmount - length);
-        if (previous > _bufferedAmountLowThreshold && BufferedAmount <= _bufferedAmountLowThreshold && ReadyState != RtcDataChannelState.Closed)
+        if (previous > _bufferedAmountLowThreshold && BufferedAmount <= _bufferedAmountLowThreshold && State != RtcDataChannelState.Closed)
         {
             FireEvent(new Event("bufferedamountlow"));
         }
@@ -209,17 +241,22 @@ public sealed class RtcDataChannel : EventTarget
     /// <summary>https://w3c.github.io/webrtc-pc/#dfn-announce-the-rtcdatachannel-as-open</summary>
     internal void AnnounceOpen()
     {
-        if (Connection.IsClosed || ReadyState != RtcDataChannelState.Connecting)
+        if (Connection is { IsClosed: true } || State != RtcDataChannelState.Connecting)
             return;
 
-        ReadyState = RtcDataChannelState.Open;
-        FireEvent(new Event("open"));
+        State = RtcDataChannelState.Open;
+        var id = Id;
+        var maxMessageSize = Connection?.Sctp?.MaxMessageSize;
+        if (!Forward(channel => channel.AnnounceTransferredOpen(id, maxMessageSize)))
+        {
+            FireEvent(new Event("open"));
+        }
     }
 
     /// <summary>Fires <c>open</c> at a channel created by the remote peer, after the <c>datachannel</c> event.</summary>
     internal void FireOpenEvent()
     {
-        if (!Connection.IsClosed && ReadyState == RtcDataChannelState.Open)
+        if (Connection is not { IsClosed: true } && State == RtcDataChannelState.Open && !Forward(channel => channel.FireOpenEvent()))
         {
             FireEvent(new Event("open"));
         }
@@ -228,7 +265,7 @@ public sealed class RtcDataChannel : EventTarget
     /// <summary>https://w3c.github.io/webrtc-pc/#receiving-messages-on-a-rtcdatachannel</summary>
     internal void OnMessageReceived(byte[] data, bool isText)
     {
-        if (ReadyState != RtcDataChannelState.Open)
+        if (State != RtcDataChannelState.Open || Forward(channel => channel.OnMessageReceived(data, isText)))
             return;
 
         object value = isText
@@ -240,21 +277,27 @@ public sealed class RtcDataChannel : EventTarget
     /// <summary>The closing procedure started by the remote peer: <c>closing</c> is fired.</summary>
     internal void OnRemoteClosing()
     {
-        if (ReadyState is RtcDataChannelState.Closing or RtcDataChannelState.Closed)
+        if (State is RtcDataChannelState.Closing or RtcDataChannelState.Closed)
             return;
 
-        ReadyState = RtcDataChannelState.Closing;
-        FireEvent(new Event("closing"));
+        State = RtcDataChannelState.Closing;
+        if (!Forward(channel => channel.OnRemoteClosing()))
+        {
+            FireEvent(new Event("closing"));
+        }
     }
 
     /// <summary>https://w3c.github.io/webrtc-pc/#announcing-a-data-channel-as-closed</summary>
     internal void AnnounceClosed(RtcError? error = null)
     {
-        if (ReadyState == RtcDataChannelState.Closed)
+        if (State == RtcDataChannelState.Closed)
             return;
 
-        ReadyState = RtcDataChannelState.Closed;
-        Connection.RemoveDataChannel(this);
+        State = RtcDataChannelState.Closed;
+        Connection?.RemoveDataChannel(this);
+        if (Forward(channel => channel.AnnounceClosed(error)))
+            return;
+
         if (error is not null)
         {
             FireEvent(new RtcErrorEvent("error", new RtcErrorEventInit { Error = error }));

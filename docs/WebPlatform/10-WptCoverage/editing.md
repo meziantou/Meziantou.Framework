@@ -10,10 +10,10 @@ description: "The results of the web-platform-tests of editing, and why the test
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 107,106 | 107,709 | 0 | 99% |
-| [Tentative](#tentative-tests) | 8,782 | 9,490 | 0 | 93% |
+| [Tentative](#tentative-tests) | 8,792 | 9,490 | 0 | 93% |
 | [Reftests](#reftests) | 1 | 2 | 0 | 50% |
 | [Crash tests](#crash-tests) | 154 | 157 | 0 | 98% |
-| **All** | **116,043** | **117,358** | **0** | **99%** |
+| **All** | **116,053** | **117,358** | **0** | **99%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (1 passed by two browsers or more)
 - **TEST BUG**: 72 (10 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 25 (3 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 24 (2 passed by two browsers or more)
 - **OUT OF SCOPE**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -227,7 +227,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`whitespaces/chrome-compat/forwarddelete-to-join-blocks.tentative.html`](https://wpt.fyi/results/editing/whitespaces/chrome-compat/forwarddelete-to-join-blocks.tentative.html) | Fail | 14 / 18 | C | TEST BUG | 4 of the 6 failing subtests (of 18) expect the structure that only Chrome produces when a child block is joined with the text of its parent (`<div>a[]<div>&nbsp;&nbsp;&nbsp;b</div></div>` expects `a&nbsp; &nbsp;b`); the library keeps the outer block, as Firefox and Safari. |
 | [`whitespaces/chrome-compat/forwarddelete.tentative.html`](https://wpt.fyi/results/editing/whitespaces/chrome-compat/forwarddelete.tentative.html) | Pass | 602 / 602 | C |  |  |
 | [`whitespaces/chrome-compat/insert-or-paste-image.tentative.html`](https://wpt.fyi/results/editing/whitespaces/chrome-compat/insert-or-paste-image.tentative.html) | Fail | 12 / 36 | CF | NOT IMPLEMENTED | 24 of 36 subtests (8 per variant: `insertImage`, `insertHTML` and the paste of a copied `<img>`; 22 pass in Chrome and Firefox only, 2 in every browser): the white-space normalization of Chromium after an image is inserted over a selection, e.g. the no-break spaces that follow the image are expected untouched or alternated with spaces, where the deletion of the selection writes the canonical space sequence of the specification. The insertions at a caret leave the white space as it is and pass. |
-| [`whitespaces/chrome-compat/insertlinebreak.tentative.html`](https://wpt.fyi/results/editing/whitespaces/chrome-compat/insertlinebreak.tentative.html) | Fail | 1 / 11 | CFS | NOT IMPLEMENTED | the white-space normalization of Chromium that these tentative tests describe (a sequence starts with a no-break space, then alternates spaces and no-break spaces, and ends with a no-break space at the end of the text node; the text before a deleted or inserted node is not touched): the library rewrites the spaces on both sides of the inserted `<br>` as canonical space sequences of the specification (`a&nbsp;&nbsp;[]&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;b` gives `a &nbsp;<br> &nbsp; &nbsp; &nbsp; b`, expected `a&nbsp;&nbsp;<br>&nbsp; &nbsp; &nbsp; &nbsp;b`); every browser passes |
+| [`whitespaces/chrome-compat/insertlinebreak.tentative.html`](https://wpt.fyi/results/editing/whitespaces/chrome-compat/insertlinebreak.tentative.html) | Pass | 11 / 11 | CFS |  |  |
 | [`whitespaces/chrome-compat/insertparagraph.tentative.html`](https://wpt.fyi/results/editing/whitespaces/chrome-compat/insertparagraph.tentative.html) | Pass | 11 / 11 | CFS |  |  |
 | [`whitespaces/chrome-compat/inserttext.tentative.html`](https://wpt.fyi/results/editing/whitespaces/chrome-compat/inserttext.tentative.html) | Fail | 43 / 223 | CF | NOT IMPLEMENTED | 180 of 223 subtests (156 pass in Chrome and Firefox only, 24 in every browser): the white-space normalization of Chromium that these tentative tests describe. A typed space becomes a no-break space when it is next to another white space or at a boundary of its text node, and the other characters are left as they are (`a<span>b[]</span>c` gives `a<span>b&nbsp;</span>c`, `&nbsp; []b` gives `&nbsp; &nbsp;b`); the library writes the canonical space sequence of the editing specification over the whole run of spaces around the caret, across the inline elements, with a no-break space only where a space would collapse (`a<span>b </span>c`, `&nbsp;&nbsp; b`), and converts a typed no-break space as well. |
 

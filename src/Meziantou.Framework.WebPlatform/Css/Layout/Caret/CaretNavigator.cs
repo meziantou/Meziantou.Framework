@@ -171,6 +171,10 @@ internal sealed class CaretNavigator
                 return match;
         }
 
+        // A point in a br element is the position before its line break
+        if (offset == 0 && node is Element && _unitsByNode.TryGetValue(node, out var ownUnits) && ownUnits[0].Unit.Kind == CaretUnitKind.ForcedBreak)
+            return ownUnits[0].Before;
+
         // The closest units before and after the point, in tree order
         var root = node.GetRoot();
         Node? next;

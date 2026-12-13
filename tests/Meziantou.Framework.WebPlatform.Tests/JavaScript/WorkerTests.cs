@@ -130,6 +130,56 @@ public sealed class WorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task Worker_ReceivesATransferredDataChannel()
+    {
+        AddScript("https://example.com/dir/worker.js", """
+            onmessage = e => {
+              const channel = e.data;
+              const log = [channel.label + ' ' + channel.readyState];
+              channel.onopen = () => log.push('open ' + channel.readyState);
+              channel.onmessage = m => { log.push(m.data); channel.send('reply'); };
+              channel.onclosing = () => log.push('closing');
+              channel.onclose = () => { log.push('close ' + channel.readyState); postMessage(log.join()); };
+            };
+            """);
+        var document = Load("""
+            <script>
+              const worker = new Worker('worker.js');
+              const pc1 = new RTCPeerConnection();
+              const pc2 = new RTCPeerConnection();
+              pc1.onicecandidate = e => pc2.addIceCandidate(e.candidate);
+              pc2.onicecandidate = e => pc1.addIceCandidate(e.candidate);
+
+              const channel = pc1.createDataChannel('chat');
+              worker.postMessage(channel, [channel]);
+              const log = [channel.readyState];
+              try { structuredClone(channel, { transfer: [channel] }); } catch (e) { log.push(e.name); }
+
+              const late = pc1.createDataChannel('late');
+              setTimeout(() => { try { worker.postMessage(late, [late]); } catch (e) { log.push(e.name); } });
+
+              pc2.ondatachannel = e => {
+                if (e.channel.label != 'chat') return;
+                e.channel.onopen = () => e.channel.send('hello');
+                e.channel.onmessage = m => { log.push(m.data); e.channel.close(); };
+              };
+              worker.onmessage = e => document.title = log.join() + ' | ' + e.data;
+
+              (async () => {
+                await pc1.setLocalDescription();
+                await pc2.setRemoteDescription(pc1.localDescription);
+                await pc2.setLocalDescription();
+                await pc1.setRemoteDescription(pc2.localDescription);
+              })();
+            </script>
+            """);
+
+        var title = await WaitForTitleAsync(document);
+        Assert.Equal("closed,DataCloneError,DataCloneError,reply | chat connecting,open open,hello,closing,close closed", title);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public async Task Worker_ExposesOnlyTheWorkerInterfaces()
     {
         AddScript("https://example.com/dir/worker.js", """
@@ -382,6 +432,29 @@ public sealed class WorkerTests : IDisposable
 
         var title = await WaitForTitleAsync(document);
         Assert.Equal("1 true n|2 true n", title);
+    }
+
+    [Fact]
+    public async Task SharedWorker_CannotReceiveADataChannel()
+    {
+        AddScript("https://example.com/dir/shared.js", """
+            onconnect = e => {
+              const port = e.ports[0];
+              port.onmessage = () => port.postMessage('message');
+              port.onmessageerror = () => port.postMessage('messageerror');
+            };
+            """);
+        var document = Load("""
+            <script>
+              const worker = new SharedWorker('shared.js');
+              const channel = new RTCPeerConnection().createDataChannel('chat');
+              worker.port.onmessage = e => document.title = e.data + ' ' + channel.readyState;
+              worker.port.postMessage(channel, [channel]);
+            </script>
+            """);
+
+        var title = await WaitForTitleAsync(document);
+        Assert.Equal("messageerror closed", title);
     }
 
     [Fact]

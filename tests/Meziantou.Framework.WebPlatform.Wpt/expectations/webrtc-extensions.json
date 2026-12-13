@@ -166,7 +166,7 @@
     }
   },
   "webrtc-extensions/transfer-datachannel-service-worker.https.html": {
-    "harness": "ERROR",
+    "harness": "TIMEOUT",
     "total": 1,
     "failures": {
       "offerer data channel in service worker": "TIMEOUT"

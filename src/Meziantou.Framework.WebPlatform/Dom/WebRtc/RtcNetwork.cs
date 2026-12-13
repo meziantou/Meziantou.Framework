@@ -338,7 +338,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
                 channel.Id = connection.AllocateDataChannelId(isClient);
             }
 
-            if (channel.ReadyState == RtcDataChannelState.Connecting)
+            if (channel.State == RtcDataChannelState.Connecting)
             {
                 OpenDataChannel(channel);
             }
@@ -408,7 +408,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         connection.QueueTask(() =>
         {
             // The remote peer gets the channel before the page can send on it
-            if (remote is not null && !remote.IsClosed && channel.ReadyState == RtcDataChannelState.Connecting && !connection.IsClosed)
+            if (remote is not null && !remote.IsClosed && channel.State == RtcDataChannelState.Connecting && !connection.IsClosed)
             {
                 remotePeer.RaiseDataChannelOpened(remote);
             }
@@ -443,7 +443,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         {
             foreach (var channel in connection.DataChannels)
             {
-                if (channel.Id == id && channel.ReadyState is RtcDataChannelState.Open)
+                if (channel.Id == id && channel.State is RtcDataChannelState.Open)
                 {
                     channel.OnMessageReceived(data, isText);
                     return;
@@ -457,7 +457,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
     {
         connection.QueueTask(() =>
         {
-            var channel = connection.DataChannels.FirstOrDefault(c => c.Id == id && c.ReadyState != RtcDataChannelState.Closed);
+            var channel = connection.DataChannels.FirstOrDefault(c => c.Id == id && c.State != RtcDataChannelState.Closed);
             if (channel is null)
                 return;
 
@@ -500,7 +500,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         {
             foreach (var remote in peer.DataChannels)
             {
-                if (remote.Id == id && remote.ReadyState is RtcDataChannelState.Open)
+                if (remote.Id == id && remote.State is RtcDataChannelState.Open)
                 {
                     remote.OnMessageReceived(data, isText);
                     return;
@@ -529,7 +529,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
         {
             peer.QueueTask(() =>
             {
-                var remote = peer.DataChannels.FirstOrDefault(c => c.Id == id && c.ReadyState != RtcDataChannelState.Closed);
+                var remote = peer.DataChannels.FirstOrDefault(c => c.Id == id && c.State != RtcDataChannelState.Closed);
                 if (remote is null)
                     return;
 
@@ -566,7 +566,7 @@ internal sealed class RtcNetwork(RtcPeerConnection connection)
 
         foreach (var channel in connection.DataChannels.ToArray())
         {
-            if (channel.ReadyState == RtcDataChannelState.Closed)
+            if (channel.State == RtcDataChannelState.Closed)
                 continue;
 
             channel.OnRemoteClosing();

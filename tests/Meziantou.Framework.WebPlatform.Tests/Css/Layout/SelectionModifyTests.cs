@@ -185,6 +185,19 @@ public sealed class SelectionModifyTests : IDisposable
     }
 
     [Fact]
+    public void Character_AnEmptyParagraphIsBeforeTheNonEditableContentOfTheNextOne()
+    {
+        var document = Parse("<div id=h contenteditable><p id=one><br></p><p id=two><span contenteditable=false>abc</span>def</p></div>");
+        var one = document.GetElementById("one")!;
+        var two = document.GetElementById("two")!;
+        var selection = document.GetSelection()!;
+        selection.Collapse(one.FirstChild, 0);
+        Assert.Equal((two, 0u), Modify(selection, "move", "forward", "character"));
+        Assert.Equal((two.LastChild, 0u), Modify(selection, "move", "forward", "character"));
+        Assert.Equal((two, 0u), Modify(selection, "move", "backward", "character"));
+    }
+
+    [Fact]
     public void LineBoundary_StaysInTheInlineEditingHost()
     {
         var document = Parse("<div>Prefix: <span id=h contenteditable>Edit<br>able</span>: Suffix</div>");

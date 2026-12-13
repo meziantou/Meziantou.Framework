@@ -9,18 +9,17 @@ description: "The results of the web-platform-tests of old-tests, and why the te
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 35 | 39 | 0 | 90% |
+| [Stable](#stable-tests) | 38 | 39 | 0 | 97% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **35** | **39** | **0** | **90%** |
+| **All** | **38** | **39** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 3 (3 passed by two browsers or more)
 
 ## Stable tests
 
@@ -37,7 +36,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`submission/Microsoft/selection/insertNodeIntoSelection.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/insertNodeIntoSelection.htm) | Pass | 1 / 1 | CFS |  |  |
 | [`submission/Microsoft/selection/removeAllRanges.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/removeAllRanges.htm) | Pass | 1 / 1 | CFS |  |  |
 | [`submission/Microsoft/selection/removeRange.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/removeRange.htm) | Pass | 1 / 1 | CFS |  |  |
-| [`submission/Microsoft/selection/select.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/select.htm) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | legacy test (old-tests): it expects `select()` to focus the text field, as every browser does (HTML does not say so yet: https://github.com/whatwg/html/issues/6179), so that the selection of the document becomes a caret before the field (anchor and focus at its parent, https://github.com/w3c/selection-api/issues/83) and `getSelection().toString()` returns the selected text of the field (https://w3c.github.io/selection-api/#dom-selection-stringifier); `select()` of the library does not focus the field, so the selection of the document stays empty |
+| [`submission/Microsoft/selection/select.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/select.htm) | Pass | 1 / 1 | CFS |  |  |
 | [`submission/Microsoft/selection/selectAllChildren.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/selectAllChildren.htm) | Pass | 1 / 1 | CFS |  |  |
-| [`submission/Microsoft/selection/selectionStartEnd.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/selectionStartEnd.htm) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | legacy test (old-tests): it expects `select()` to focus the text field, as every browser does (HTML does not say so yet: https://github.com/whatwg/html/issues/6179), so that the selection of the document becomes a caret before the field (anchor and focus at its parent, https://github.com/w3c/selection-api/issues/83) and `getSelection().toString()` returns the selected text of the field (https://w3c.github.io/selection-api/#dom-selection-stringifier); `select()` of the library does not focus the field, so the selection of the document stays empty |
-| [`submission/Microsoft/selection/setSelectionRange.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/setSelectionRange.htm) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | legacy test (old-tests): it expects `select()` to focus the text field, as every browser does (HTML does not say so yet: https://github.com/whatwg/html/issues/6179), so that the selection of the document becomes a caret before the field (anchor and focus at its parent, https://github.com/w3c/selection-api/issues/83) and `getSelection().toString()` returns the selected text of the field (https://w3c.github.io/selection-api/#dom-selection-stringifier); `select()` of the library does not focus the field, so the selection of the document stays empty |
+| [`submission/Microsoft/selection/selectionStartEnd.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/selectionStartEnd.htm) | Pass | 1 / 1 | CFS |  |  |
+| [`submission/Microsoft/selection/setSelectionRange.htm`](https://wpt.fyi/results/old-tests/submission/Microsoft/selection/setSelectionRange.htm) | Pass | 1 / 1 | CFS |  |  |

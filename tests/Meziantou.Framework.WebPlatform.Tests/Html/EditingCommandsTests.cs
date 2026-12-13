@@ -134,6 +134,8 @@ public sealed class EditingCommandsTests : IDisposable
     [InlineData("<ul><li>foo</li><li>[]<br></li></ul>", "insertParagraph", "", "<ul><li>foo</li></ul><div><br></div>")]
     [InlineData("foo[]bar", "insertLineBreak", "", "foo<br>bar")]
     [InlineData("foo[]", "insertLineBreak", "", "foo<br><br>")]
+    [InlineData("a\u00A0\u00A0[]\u00A0\u00A0\u00A0\u00A0b", "insertLineBreak", "", "a&nbsp;&nbsp;<br>&nbsp; &nbsp; b")]
+    [InlineData("a[]\u00A0\u00A0", "insertLineBreak", "", "a<br>&nbsp;&nbsp;")]
     [InlineData("foo[]bar", "insertHTML", "<b>a</b>", "foo<b>a</b>bar")]
     [InlineData("<p>foo[]bar</p>", "insertHTML", "<p>a</p>", "<p>foo</p><p>a</p><p>bar</p>")]
     [InlineData("foo[bar]baz", "insertImage", "/img.png", "foo<img src=\"/img.png\">baz")]

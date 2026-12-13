@@ -69,6 +69,12 @@ public partial class Document
         }
     }
 
+    /// <summary>
+    /// The text control that was focused last, until the selection of the document is set: as in the browsers, the selection of
+    /// the user stays in it when an element that has no selection (e.g. a button) is focused (see <see cref="Selection.ToString"/>).
+    /// </summary>
+    internal Element? LastFocusedTextControl { get; set; }
+
     /// <summary>Incremented by each focus change of the top-level document, to detect the focus changes made by the event handlers of the focus events.</summary>
     internal int FocusChangeVersion { get; set; }
 
@@ -931,6 +937,9 @@ internal static class FocusModel
             {
                 selection.CollapseCore(parent, (uint)element.GetIndex());
             }
+
+            // Set last: setting the selection of the document resets it
+            element.NodeDocument.LastFocusedTextControl = element;
         }
         else if (IsEditingHost(element) && element.NodeDocument.GetSelection() is { } selection)
         {
@@ -1299,6 +1308,18 @@ internal static class FocusModel
         finally
         {
             document.PendingFocusedScrollControl = null;
+        }
+    }
+
+    /// <summary>
+    /// The <c>select()</c> method of a text control focuses it without scrolling, as in Chromium and Firefox (not in the
+    /// specification, https://github.com/w3c/selection-api/issues/83).
+    /// </summary>
+    public static void FocusSelectedTextControl(HtmlElement control)
+    {
+        if (control.IsConnected && control.NodeDocument.BrowsingContext is not null && !ReferenceEquals(control.NodeDocument.FocusedArea, control))
+        {
+            FocusElement(control, new FocusOptions { PreventScroll = true });
         }
     }
 

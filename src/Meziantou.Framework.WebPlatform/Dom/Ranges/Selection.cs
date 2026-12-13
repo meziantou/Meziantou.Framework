@@ -449,8 +449,8 @@ public sealed partial class Selection
     public override string ToString()
     {
         // https://w3c.github.io/selection-api/#dom-selection-stringifier: "if the selection is within a textarea or input
-        // element, it must return the selected substring in its value" (the selection of the focused text control, while the
-        // selection of the document is a caret)
+        // element, it must return the selected substring in its value" (the selection of the focused text control, or of
+        // the one that was focused last, while the selection of the document is a caret)
         if (_range is null or { Collapsed: true } && GetFocusedTextControlSelection() is { } selectedText)
             return selectedText;
 
@@ -459,7 +459,11 @@ public sealed partial class Selection
 
     private string? GetFocusedTextControlSelection()
     {
-        switch (_document.FocusedArea)
+        var control = _document.FocusedArea is Html.IEditableTextControl { IsTextEditor: true } ? _document.FocusedArea : _document.LastFocusedTextControl;
+        if (control is not { IsConnected: true } || !ReferenceEquals(control.NodeDocument, _document))
+            return null;
+
+        switch (control)
         {
             case HtmlTextAreaElement textArea:
             {
@@ -477,12 +481,12 @@ public sealed partial class Selection
                 return start < end ? value[start..end] : null;
             }
 
-            case Html.IEditableTextControl { IsTextEditor: true } control:
+            case Html.IEditableTextControl { IsTextEditor: true } textControl:
             {
                 // The inputs whose selection is not exposed to the scripts (number and email): the selected text they show
-                var value = control.EditValue;
-                var start = Math.Min(control.EditSelectionStart, value.Length);
-                var end = Math.Min(control.EditSelectionEnd, value.Length);
+                var value = textControl.EditValue;
+                var start = Math.Min(textControl.EditSelectionStart, value.Length);
+                var end = Math.Min(textControl.EditSelectionEnd, value.Length);
                 return start < end ? value[start..end] : null;
             }
 
@@ -569,6 +573,12 @@ public sealed partial class Selection
     /// </summary>
     internal void OnChanged(bool byMutation = false)
     {
+        if (!byMutation)
+        {
+            // The selection of the document is set, directly or by its live range: it is not in the text control anymore
+            _document.LastFocusedTextControl = null;
+        }
+
         var state = _range is null
             ? new SelectionState(null, 0, null, 0, SelectionDirection.Directionless)
             : new SelectionState(_range.StartContainer, _range.StartOffset, _range.EndContainer, _range.EndOffset, _direction);

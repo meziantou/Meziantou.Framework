@@ -548,7 +548,8 @@ sealed class MyPlayer(MediaResource resource) : MediaPlayer(resource.TimeProvide
   `loadeddata`, `canplay`, `canplaythrough`, `waiting` and `playing` are fired in the specified order; `play()` and
   `pause()` with their pending play promises (`AbortError`, `NotSupportedError`, `NotAllowedError`), `autoplay` (unless
   the document is sandboxed without `allow-scripts` or is not allowed to use the `autoplay` feature, see
-  [Permissions Policy](#permissions-policy)), `paused`, `ended`, `loop`, `currentTime` and `fastSeek()` (`seeking`,
+  [Permissions Policy](#permissions-policy); as in the browsers, a muted video that it plays is paused when it leaves the viewport
+  or is not rendered anymore, and played again when it is visible, until the page calls `play()` or `pause()`), `paused`, `ended`, `loop`, `currentTime` and `fastSeek()` (`seeking`,
   `seeked`; the position is limited to the seekable ranges at once, as in the browsers), the media fragment `#t=` of the
   URL, `duration`, `played`, `buffered`, `seekable` (`TimeRanges`), `playbackRate`, `defaultPlaybackRate` (`ratechange`),
   `preservesPitch`, `volume` and `muted` (`volumechange`), `videoWidth` and `videoHeight`, `audioTracks` and `videoTracks`
@@ -1584,8 +1585,10 @@ connects it to a peer of the application (`RtcRemotePeer`): the ICE transport is
 fails or connects; the DTLS transport connects without checking the fingerprint (the provider authenticates the peer); the
 data channels and their messages go to the `On...` methods of the peer, and the peer opens channels, sends messages and
 plays media (`RtcRemoteMediaSource`, pulled by the remote tracks) by queuing tasks. As in Chromium, a document with a connection that is not closed is not
-kept in the back/forward cache (`rtc`). Not implemented: the statistics (`getStats()`), DTMF, the encoded transforms, the
-transfer of the data channels, the ICE failures, the peer-reflexive candidates, and the media sent to an `RtcRemotePeer` (it
+kept in the back/forward cache (`rtc`). A data channel can be transferred, e.g. to a dedicated worker, by the task that creates it
+(`RtcDataChannel.Transfer.cs`): the channel of the connection stays on the event loop of the connection, and relays its
+messages and its state to the received one by tasks. Not implemented: the statistics (`getStats()`), DTMF, the encoded transforms, the
+ICE failures, the peer-reflexive candidates, and the media sent to an `RtcRemotePeer` (it
 reads only the descriptions).
 
 ## WebTransport
@@ -3136,6 +3139,8 @@ specification, the browsers are followed, as the tests expect:
   `br` that ends the previous line is kept before the container that wraps the line, and at a caret the white space is not canonicalized:
   the collapsed spaces around the caret are removed, and the space that ends the first container or begins the new one becomes a
   no-break space;
+- at a caret, `insertLineBreak` does not change the white space before the caret, and the one that then starts the line alternates
+  no-break spaces and spaces (`a&nbsp;[]&nbsp;&nbsp;b` gives `a&nbsp;<br>&nbsp; b`);
 - the line break that `insertLineBreak` (or `insertParagraph`) inserts at the end of an inline editing host is followed by a second one,
   whatever follows the host on the line (a preserved line feed that also ends its block is followed by a `br`, as above);
 - `insertText` never creates links (the autolinking of the specification is not implemented by any browser), does nothing for an empty

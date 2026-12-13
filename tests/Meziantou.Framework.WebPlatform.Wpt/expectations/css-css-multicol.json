@@ -2064,15 +2064,7 @@
     "reftest": "PASS"
   },
   "css/css-multicol/scroll-width-height.tentative.html": {
-    "total": 6,
-    "failures": {
-      ".child, .grandchild 1": "FAIL",
-      ".child, .grandchild 2": "FAIL",
-      ".child, .grandchild 3": "FAIL",
-      ".child, .grandchild 4": "FAIL",
-      ".child, .grandchild 5": "FAIL",
-      ".child, .grandchild 6": "FAIL"
-    }
+    "total": 6
   },
   "css/css-multicol/spanner-fragmentation-000.html": {
     "reftest": "PASS"

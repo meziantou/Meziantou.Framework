@@ -573,6 +573,80 @@ public sealed class MediaElementTests : IDisposable
     }
 
     [Fact]
+    public void Autoplay_MutedVideoIsPausedWhileItIsNotVisible()
+    {
+        var document = Load("<video autoplay muted loop src='/movie?duration=2'></video>");
+        var video = Media<HtmlVideoElement>(document);
+        Advance(0.1);
+        Assert.False(video.Paused);
+
+        _ = TakeEvents();
+        video.SetAttribute("hidden", "");
+        Advance(0.1);
+        Assert.True(video.Paused);
+        Assert.Contains("pause", TakeEvents());
+
+        video.RemoveAttribute("hidden");
+        Advance(0.1);
+        Assert.False(video.Paused);
+        Assert.Contains("playing", TakeEvents());
+
+        // Once the page controls the playback, the visibility does not change it
+        video.Pause();
+        _ = video.Play();
+        video.SetAttribute("hidden", "");
+        Advance(0.1);
+        Assert.False(video.Paused);
+    }
+
+    [Fact]
+    public void Autoplay_MutedVideoHiddenWhenItStartsPlayingIsPaused()
+    {
+        var document = Load("<video autoplay muted loop src='/movie?duration=2'></video>", setup: document =>
+        {
+            var element = Media<HtmlVideoElement>(document);
+            element.AddEventListener("playing", _ => element.SetAttribute("hidden", ""));
+        });
+        var video = Media<HtmlVideoElement>(document);
+        Advance(0.1);
+        Advance(0.1);
+        Assert.True(video.Paused);
+    }
+
+    [Fact]
+    public void Autoplay_ReloadedMutedVideoIsPausedWhenItIsScrolledOutOfTheViewport()
+    {
+        var document = Load("<video autoplay muted loop src='/movie?duration=2'></video><div style='height: 5000px'></div>");
+        var video = Media<HtmlVideoElement>(document);
+        Advance(0.1);
+        Assert.False(video.Paused);
+
+        video.Load();
+        Advance(0.1);
+        Advance(0.1);
+        Assert.False(video.Paused);
+
+        _ = document.DefaultView!.ScrollTo(0, 4000);
+        Advance(0.1);
+        Assert.True(video.Paused);
+
+        _ = document.DefaultView!.ScrollTo(0, 0);
+        Advance(0.1);
+        Assert.False(video.Paused);
+    }
+
+    [Fact]
+    public void Autoplay_AudibleVideoIsNotPausedWhileItIsNotVisible()
+    {
+        var document = Load("<video autoplay loop src='/movie?duration=2'></video>");
+        var video = Media<HtmlVideoElement>(document);
+        Advance(0.1);
+        video.SetAttribute("hidden", "");
+        Advance(0.1);
+        Assert.False(video.Paused);
+    }
+
+    [Fact]
     public void AutoplayPolicy_RequiresAUserGestureUnlessMuted()
     {
         var document = Load("<video autoplay src='/movie?duration=2'></video><audio muted autoplay src='/sound?duration=2'></audio>", autoplayPolicy: MediaAutoplayPolicy.UserActivationRequired);

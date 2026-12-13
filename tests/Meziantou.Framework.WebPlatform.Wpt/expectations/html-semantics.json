@@ -1693,11 +1693,7 @@
     }
   },
   "html/semantics/embedded-content/media-elements/ready-states/autoplay-hidden.optional.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "Allow delaying autoplay until video elements become visible": "TIMEOUT"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/ready-states/autoplay-with-slow-text-tracks.html": {
     "total": 1

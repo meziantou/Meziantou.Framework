@@ -193,7 +193,8 @@ public sealed class InputEventsTests : IDisposable
         area.SetSelectionRange(0, 5);
         Assert.Equal("hello", document.GetSelection()!.ToString());
 
+        // As in the browsers, the selection of the user stays in the control
         area.Blur();
-        Assert.Equal("", document.GetSelection()!.ToString());
+        Assert.Equal("hello", document.GetSelection()!.ToString());
     }
 }

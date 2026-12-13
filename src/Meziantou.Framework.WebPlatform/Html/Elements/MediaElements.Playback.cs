@@ -145,21 +145,28 @@ public partial class HtmlMediaElement
             }
 
             QueueMediaEvent("canplaythrough");
-            if (IsEligibleForAutoplay && IsAllowedToPlay)
+            if (!_pausedWhileNotVisible && IsEligibleForAutoplay && IsAllowedToPlay)
             {
-                SetPaused(false);
-                if (_showPoster)
-                {
-                    SetShowPoster(false);
-                    TimeMarchesOn(normalPlayback: false);
-                }
-
-                QueueMediaEvent("play");
-                NotifyAboutPlaying();
+                StartAutoplay();
+                ObserveAutoplayVisibility();
             }
         }
 
         UpdatePlayback();
+    }
+
+    /// <summary>The steps of the <c>autoplay</c> attribute, when the element is eligible for autoplay (https://html.spec.whatwg.org/multipage/media.html#ready-states).</summary>
+    private void StartAutoplay()
+    {
+        SetPaused(false);
+        if (_showPoster)
+        {
+            SetShowPoster(false);
+            TimeMarchesOn(normalPlayback: false);
+        }
+
+        QueueMediaEvent("play");
+        NotifyAboutPlaying();
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -532,6 +539,7 @@ public partial class HtmlMediaElement
         }
 
         _canAutoplay = false;
+        _pausedWhileNotVisible = false;
         UpdatePlayback();
     }
 
@@ -555,9 +563,15 @@ public partial class HtmlMediaElement
     private void InternalPauseSteps()
     {
         _canAutoplay = false;
-        if (_paused)
-            return;
+        _pausedWhileNotVisible = false;
+        if (!_paused)
+        {
+            PausePlayback();
+        }
+    }
 
+    private void PausePlayback()
+    {
         UpdateCurrentPlaybackPosition();
         SetPaused(true);
         var promises = TakePendingPlayPromises();

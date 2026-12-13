@@ -3255,8 +3255,7 @@ documents (see [Paged media](#paged-media-csslayoutpaged-layoutenginepagedcs)).
   column spanner interrupts, the
   items that follow, before the position of the break, an
   item placed after a forced break although it overlaps the previous one, a column flex item that is as tall as its
-  contents once fragmented in a multi-line container, the stitched scrollable
-  overflow of a fragmented box (`scrollWidth`/`scrollHeight` use its first fragment), `column-span: <integer>`.
+  contents once fragmented in a multi-line container, `column-span: <integer>`.
 
 ### Paged media (`Css/Layout/Paged/`, `LayoutEngine.Paged.cs`)
 

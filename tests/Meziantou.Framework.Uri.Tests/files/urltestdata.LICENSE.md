@@ -1,11 +1,11 @@
 The file `urltestdata.json` in this directory is the URL parser conformance corpus of the
 web-platform-tests project, vendored unmodified from:
 
-  https://github.com/web-platform-tests/wpt/blob/d29e99bec8fbf722fda01122834433e967427c6d/url/resources/urltestdata.json
+  https://github.com/web-platform-tests/wpt/blob/db49fbe837e09ba20962e232f6cd5c5085e5cde3/url/resources/urltestdata.json
 
 To refresh it, run `dotnet run --project tools/Meziantou.Framework.Uri.UrlTestData.Generator`, which the
 update-url-test-data workflow does every week. It is covered by the following license, reproduced from
-https://github.com/web-platform-tests/wpt/blob/d29e99bec8fbf722fda01122834433e967427c6d/LICENSE.md
+https://github.com/web-platform-tests/wpt/blob/db49fbe837e09ba20962e232f6cd5c5085e5cde3/LICENSE.md
 
 ---
 

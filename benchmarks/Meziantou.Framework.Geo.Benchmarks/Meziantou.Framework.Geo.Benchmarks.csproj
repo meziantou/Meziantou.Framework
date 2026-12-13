@@ -11,9 +11,13 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework.Geo/Meziantou.Framework.Geo.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.Geo.GeoParquet/Meziantou.Framework.Geo.GeoParquet.csproj" />
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Builds the GeoParquet files of points and countries -->
+    <Compile Include="../../tests/Meziantou.Framework.Geo.GeoParquet.Tests/ParquetFileBuilder.cs" Link="ParquetFileBuilder.cs" />
+    <None Include="../../tests/Meziantou.Framework.Geo.GeoParquet.Tests/TestData/generated/*.parquet" LinkBase="TestData/generated" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tests/Meziantou.Framework.Geo.Tests/TestData/flatgeobuf/countries.geojson" Link="TestData/countries.geojson" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

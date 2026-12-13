@@ -339,6 +339,44 @@ public sealed class GeoParquetTests
         Assert.Equal(["ABCD", "EFGH"], values.Select(value => Encoding.ASCII.GetString(Assert.IsType<byte[]>(value))));
     }
 
+    [Fact]
+    public async Task ReadAsync_NullableColumn_SeveralPages()
+    {
+        var (file, values) = ParquetFileBuilder.NullablePages();
+        using var stream = new MemoryStream(file);
+        var features = await GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(values, features.Select(feature => (int?)feature.Properties.GetValueOrDefault("value")));
+
+        // The geometry column is required
+        Assert.Equal(Enumerable.Range(0, values.Length).Select(i => new GeoPosition(i, i)), features.Select(feature => Assert.IsType<GeoPoint>(feature.Geometry).Position));
+    }
+
+    [Fact]
+    public async Task ReadAsync_UncompressedPageOfCompressedColumn()
+    {
+        Assert.Equal([1, 2, 3, 4], await ReadValues(ParquetFileBuilder.UncompressedPageOfCompressedColumn()));
+    }
+
+    [Fact]
+    public async Task ReadAsync_UncompressedPageWithInvalidLength_ThrowsFormatException()
+    {
+        var column = new ParquetFileBuilder.Column("value", ParquetFileBuilder.Int32, [1, 0, 0, 0]) { UncompressedLength = 8 };
+        using var stream = new MemoryStream(new ParquetFileBuilder(ParquetFileBuilder.Geo).AddRowGroup(1, ParquetFileBuilder.Geometry(ParquetFileBuilder.Point(1, 2)), column).Build());
+        var exception = await Assert.ThrowsAsync<FormatException>(() => GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal("The size of an uncompressed page of the Parquet file does not match its header.", exception.Message);
+    }
+
+    [Fact]
+    public async Task ReadAsync_NotFinitePoints_GiveNoGeometry()
+    {
+        using var stream = new MemoryStream(ParquetFileBuilder.NotFinitePoints());
+        var features = await GeoParquet.ReadAsync(stream, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.HasCount(7, features);
+        Assert.All(features.Take(5), feature => Assert.Null(feature.Geometry));
+        Assert.Equal(new GeoPosition(1, 2), Assert.IsType<GeoPoint>(features[5].Geometry).Position);
+        Assert.Equal([new GeoPosition(double.NaN, 0), new(3, 4)], Assert.IsType<GeoLineString>(features[6].Geometry).Positions);
+    }
+
     private static async Task<List<object?>> ReadValues(byte[] file)
     {
         using var stream = new MemoryStream(file);

@@ -8,14 +8,16 @@ reader to have, such as Arial or a corporate font. The renderer replaces each of
 
 1. the font [PdfRenderOptions.FontResolver](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.FontResolver) returns for it;
 2. for a standard font (Helvetica, Times, Courier and their aliases, such as Arial), the bundled Liberation font of its
-   kind and style, whose glyphs have the same widths, so the text keeps its layout;
+   kind and style, whose glyphs have the same widths, so the text keeps its layout; for Symbol and ZapfDingbats, the
+   bundled DejaVu Sans;
 3. a font of the system that matches its name, weight and style, then one of its kind (serif, sans serif, fixed pitch),
    unless [PdfRenderOptions.UseSystemFonts](cref:Meziantou.Framework.Pdf.Rendering.PdfRenderOptions.UseSystemFonts) is `false`;
 4. the bundled Liberation font of its kind.
 
-The bundled fonts have the characters of the Latin encodings of PDF. Symbol and ZapfDingbats are only replaced by the
-resolver or by the fonts of the system. The bundled fonts take about 135 KB: a trimmed application that neither renders
-documents nor converts them to PDF/A does not include them.
+The bundled Liberation fonts have the characters of the Latin encodings of PDF. The bundled DejaVu Sans has those of
+Symbol and ZapfDingbats, except four glyphs of Symbol that are not drawn: the extenders of the arrows and of the radical
+sign, and the Apple logo. The bundled fonts take about 160 KB: a trimmed application that neither renders documents nor
+converts them to PDF/A does not include them.
 
 The document gives the width of each glyph, which places the next one. A glyph of the replacement font is scaled
 horizontally to that width, so that the glyphs of a wider or narrower font neither overlap nor leave gaps (the text of

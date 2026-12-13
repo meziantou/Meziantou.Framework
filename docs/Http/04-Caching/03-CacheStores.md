@@ -43,6 +43,8 @@ await cacheStore.SaveToFileAsync(cacheFilePath);
 - [SaveToFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.SaveToFileAsync) creates the directory if needed. It writes a temporary file next to the destination, then moves it
   into place, so an interrupted save does not destroy the previous file.
 - Nothing is saved automatically: call [SaveToFileAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.SaveToFileAsync) when it suits your application, for instance when it stops.
+- The entries returned by [GetEntriesAsync](cref:Meziantou.Framework.Http.Caching.InMemory.InMemoryHttpCacheStore.GetEntriesAsync) are copies, but their [SerializedResponse](cref:Meziantou.Framework.Http.Caching.HttpCachePersistenceEntry.SerializedResponse) shares the
+  memory of the store. Do not modify the underlying buffer, for instance through `MemoryMarshal`.
 
 ## SQLite
 

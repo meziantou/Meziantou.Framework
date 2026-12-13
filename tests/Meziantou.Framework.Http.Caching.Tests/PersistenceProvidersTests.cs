@@ -529,6 +529,101 @@ public class PersistenceProvidersTests
     }
 
     [Fact]
+    public async Task InMemoryProviderReturnsEveryPropertyOfTheEntry()
+    {
+        const string PrimaryKey = "http://example.com/resource";
+
+        // Every settable property gets a value that is not its default, so that a property added to the entry and
+        // forgotten by the store is reported.
+        var properties = typeof(HttpCachePersistenceEntry).GetProperties().Where(property => property.CanWrite).ToArray();
+        var entry = new HttpCachePersistenceEntry();
+        for (var i = 0; i < properties.Length; i++)
+        {
+            properties[i].SetValue(entry, CreateValue(properties[i].PropertyType, i + 1));
+        }
+
+        var provider = new InMemoryHttpCacheStore();
+        await provider.SetEntryAsync(PrimaryKey, entry, CancellationToken.None);
+        var storedEntry = Assert.Single(await provider.GetEntriesAsync(PrimaryKey, CancellationToken.None));
+        var clone = entry.Clone();
+
+        foreach (var property in properties)
+        {
+            var expected = GetComparableValue(property.GetValue(entry));
+            Assert.Equal(expected, GetComparableValue(property.GetValue(clone)));
+            Assert.Equal(expected, GetComparableValue(property.GetValue(storedEntry)));
+        }
+
+        Assert.Same(entry.SecondaryKeyHeaders!.Comparer, storedEntry.SecondaryKeyHeaders!.Comparer);
+
+        static object CreateValue(Type type, int seed)
+        {
+            type = Nullable.GetUnderlyingType(type) ?? type;
+            if (type == typeof(bool))
+                return true;
+
+            if (type == typeof(string))
+                return "value" + seed.ToString(CultureInfo.InvariantCulture);
+
+            if (type == typeof(TimeSpan))
+                return TimeSpan.FromSeconds(seed);
+
+            if (type == typeof(DateTimeOffset))
+                return new DateTimeOffset(2026, 03, 12, 12, 00, 00, TimeSpan.Zero).AddSeconds(seed);
+
+            if (type == typeof(Dictionary<string, string>))
+                return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Accept-Language"] = "en" };
+
+            if (type == typeof(ReadOnlyMemory<byte>))
+                return new ReadOnlyMemory<byte>([1, 2, 3]);
+
+            throw new NotSupportedException($"Add a value for the type {type} to the test");
+        }
+
+        static object? GetComparableValue(object? value) => value is ReadOnlyMemory<byte> memory ? memory.ToArray() : value;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InMemoryProviderIsNotAffectedByChangesToTheEntries(bool bounded)
+    {
+        const string PrimaryKey = "http://example.com/resource";
+        var now = new DateTimeOffset(2026, 03, 12, 12, 00, 00, TimeSpan.Zero);
+        var provider = new InMemoryHttpCacheStore(bounded ? new HttpCacheStoreLimits { MaximumEntryCount = 10 } : null);
+
+        // The store copies the payload it is given, so the caller can reuse its buffer
+        var payload = new byte[] { 1, 2, 3 };
+        var entry = CreatePersistenceEntry(now, maxAge: TimeSpan.FromMinutes(5), mustRevalidate: false, eTag: "\"etag\"", languageVariant: "en");
+        entry.SerializedResponse = payload;
+        await provider.SetEntryAsync(PrimaryKey, entry, CancellationToken.None);
+        payload.AsSpan().Clear();
+
+        var first = Assert.Single(await provider.GetEntriesAsync(PrimaryKey, CancellationToken.None));
+        first.ETag = "\"changed\"";
+        first.MaxAge = null;
+        first.SecondaryKeyHeaders!["Accept-Language"] = "fr";
+        first.SecondaryKeyHeaders["Accept"] = "text/html";
+        first.SerializedResponse = new byte[] { 4 };
+
+        var second = Assert.Single(await provider.GetEntriesAsync(PrimaryKey, CancellationToken.None));
+        Assert.NotSame(first, second);
+        Assert.NotSame(first.SecondaryKeyHeaders, second.SecondaryKeyHeaders);
+        Assert.Equal("\"etag\"", second.ETag);
+        Assert.Equal(TimeSpan.FromMinutes(5), second.MaxAge);
+        var header = Assert.Single(second.SecondaryKeyHeaders!);
+        Assert.Equal("Accept-Language", header.Key);
+        Assert.Equal("en", header.Value);
+        Assert.Equal(new byte[] { 1, 2, 3 }, second.SerializedResponse.ToArray());
+
+        // The payload is read-only, so the lookups share it instead of copying it
+        var third = Assert.Single(await provider.GetEntriesAsync(PrimaryKey, CancellationToken.None));
+        Assert.NotSame(second, third);
+        var isPayloadShared = second.SerializedResponse.Equals(third.SerializedResponse); // Compares the memory location, not the content
+        Assert.True(isPayloadShared);
+    }
+
+    [Fact]
     public async Task InMemoryProviderPruneRemovesExpiredUnusableEntries()
     {
         var provider = new InMemoryHttpCacheStore();

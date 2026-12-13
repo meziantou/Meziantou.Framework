@@ -474,6 +474,7 @@ public sealed class MediaSession
     private readonly Window _window;
     private readonly Dictionary<MediaSessionAction, MediaSessionActionHandler> _actionHandlers = [];
     private string? _artworkUrl;
+    private FetchRequest? _artworkRequest;
 
     internal MediaSession(Window window) => _window = window;
 
@@ -662,17 +663,19 @@ public sealed class MediaSession
         if (image?.Src == _artworkUrl)
             return;
 
-        // The other fetch is ignored: its URL is no longer the one of the artwork
+        // The response of the previous fetch is ignored, even when the artwork gets its URL again
         _artworkUrl = image?.Src;
+        _artworkRequest = null;
         if (image is null || UrlParser.Parse(image.Src, baseUrl: null) is not { } url)
             return;
 
         var request = SubresourceFetching.CreateRequest(_window.Document, url, RequestDestination.Image, cors: false, referrerPolicy: "", initiator: null);
+        _artworkRequest = request;
 
         // As the favicons, the artwork is fetched for the user interface of the user agent: it has no resource timing entry
         SubresourceFetching.Fetch(_window.Document, request, resource =>
         {
-            if (_artworkUrl != image.Src || resource is null)
+            if (_artworkRequest != request || resource is null)
                 return;
 
             var bytes = resource.ContentBytes ?? Encoding.UTF8.GetBytes(resource.Content ?? "");

@@ -5045,6 +5045,45 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task MediaSession_IgnoresTheResponseOfAReplacedArtwork()
+    {
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==");
+        var loader = new PendingLoader();
+        var fetched = new List<string>();
+        var document = Load("<script></script>", new BrowsingContextOptions
+        {
+            DocumentLoader = loader,
+            MediaSession = new MediaSessionOptions { ArtworkFetched = (_, _, image, content) => fetched.Add($"{image.Src} {content.Length}") },
+        });
+
+        // The artwork gets the URL of its first image again while the first request is pending
+        foreach (var name in (string[])["a", "b", "a"])
+        {
+            Run(document, $"navigator.mediaSession.metadata = new MediaMetadata({{ artwork: [{{ src: 'https://example.com/{name}.png' }}] }})");
+        }
+
+        Assert.Equal(["https://example.com/a.png", "https://example.com/b.png", "https://example.com/a.png"], loader.Requests.Select(request => request.Url));
+        loader.Requests[0].Response.SetResult(DocumentResource.Create((byte[])[.. png, 0], "image/png"));
+        loader.Requests[1].Response.SetResult(DocumentResource.Create(png, "image/png"));
+        loader.Requests[2].Response.SetResult(DocumentResource.Create(png, "image/png"));
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([$"https://example.com/a.png {png.Length}"], fetched);
+    }
+
+    private sealed class PendingLoader : DocumentLoader
+    {
+        public List<(string Url, TaskCompletionSource<DocumentResource?> Response)> Requests { get; } = [];
+
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        {
+            var response = new TaskCompletionSource<DocumentResource?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Requests.Add((request.Url, response));
+            return new ValueTask<DocumentResource?>(response.Task);
+        }
+    }
+
+    [Fact]
     public void MediaMetadata_Artwork_IsFrozen()
     {
         var document = Load("<script></script>");

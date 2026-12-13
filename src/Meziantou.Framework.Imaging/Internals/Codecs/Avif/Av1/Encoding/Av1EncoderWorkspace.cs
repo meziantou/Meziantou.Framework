@@ -31,7 +31,7 @@ internal sealed class Av1EncoderWorkspace : IDisposable
     public const int ContextSnapshotLength = (3 * ((4 * 33) + (33 * 33))) + (2 * 2 * 32 * Av1Constants.PaletteColors * sizeof(ushort));
 
     private const int InitialRecordCapacity = 1 << 16;
-    private const int PixelSnapshotKinds = 3;
+    private const int PixelSnapshotKinds = 4;
 
     private readonly AllocationScope _scope;
     private readonly Av1Plane?[] _source = new Av1Plane?[3];
@@ -45,8 +45,11 @@ internal sealed class Av1EncoderWorkspace : IDisposable
     private Av1PooledArray<ushort>? _restored;
     private Av1PooledArray<long>? _statistics;
     private Av1PooledArray<int>? _filtered;
+    private Av1PooledArray<ushort>? _weights;
     private Av1PooledArray<int>? _copyHeads;
     private Av1PooledArray<int>? _copyNext;
+    private Av1PooledArray<int>? _smallCopyHeads;
+    private Av1PooledArray<int>? _smallCopyNext;
     private readonly byte[] _copyCells = new byte[16 * 16];
     private readonly bool _ownsSource = true;
 
@@ -63,6 +66,7 @@ internal sealed class Av1EncoderWorkspace : IDisposable
         _scope = scope;
         _ownsSource = false;
         shared._source.CopyTo(_source, 0);
+        _weights = shared._weights;
         try
         {
             _contexts = Av1PooledArray<byte>.Rent(scope, (1 + (2 * Levels)) * ContextSnapshotLength, clear: false, AllocationKind.Temporary);
@@ -84,7 +88,8 @@ internal sealed class Av1EncoderWorkspace : IDisposable
     /// <param name="width">The width of the frames.</param>
     /// <param name="height">The height of the frames.</param>
     /// <param name="searchesFilters">Whether the parameters of the in-loop filters are searched, which needs a copy of the frame.</param>
-    public Av1EncoderWorkspace(AllocationScope scope, Av1SequenceHeader sequence, int width, int height, bool searchesFilters)
+    /// <param name="weighsErrors">Whether the errors are weighted by the activity of the blocks (<see cref="DistortionWeights"/>).</param>
+    public Av1EncoderWorkspace(AllocationScope scope, Av1SequenceHeader sequence, int width, int height, bool searchesFilters, bool weighsErrors)
     {
         ArgumentNullException.ThrowIfNull(scope);
         _scope = scope;
@@ -100,6 +105,9 @@ internal sealed class Av1EncoderWorkspace : IDisposable
                 if (searchesFilters)
                     _saved[plane] = Av1Plane.Create(scope, (width + subX) >> subX, (height + subY) >> subY, alignment, AllocationKind.Temporary);
             }
+
+            if (weighsErrors)
+                _weights = Av1PooledArray<ushort>.Rent(scope, (long)((width + 7) >> 3) * ((height + 7) >> 3), clear: false, AllocationKind.Temporary);
 
             // The superblock entry snapshot, then a partition and a block snapshot per level
             _contexts = Av1PooledArray<byte>.Rent(scope, (1 + (2 * Levels)) * ContextSnapshotLength, clear: false, AllocationKind.Temporary);
@@ -188,6 +196,23 @@ internal sealed class Av1EncoderWorkspace : IDisposable
         return _filtered.Span[..count];
     }
 
+    /// <summary>
+    /// Gets the weight of the squared errors of each block of 8x8 luma samples of the frame, with
+    /// <see cref="Av1DistortionWeights.WeightBits"/> fractional bits, in rows of <see cref="DistortionWeightStride"/> blocks; empty when
+    /// every error weighs the same. See <see cref="Av1DistortionWeights"/>.
+    /// </summary>
+    public ReadOnlySpan<ushort> DistortionWeights => _weights is null ? default : _weights.Span;
+
+    /// <summary>Gets the number of blocks of a row of <see cref="DistortionWeights"/>.</summary>
+    public int DistortionWeightStride => (GetSource(0).Width + 7) >> 3;
+
+    /// <summary>Computes <see cref="DistortionWeights"/> from the luma samples of the frame to encode, if the frame has weights.</summary>
+    public void UpdateDistortionWeights(int bitDepth)
+    {
+        if (_weights is not null)
+            Av1DistortionWeights.Compute(GetSource(0), bitDepth, _weights.Span);
+    }
+
     /// <summary>The number of lists of the table of the blocks that intra block copy may copy.</summary>
     public const int BlockCopyBuckets = 1 << 16;
 
@@ -206,6 +231,12 @@ internal sealed class Av1EncoderWorkspace : IDisposable
     /// <summary>Gets, for the position of each block of the table, the position of the block that was added before it with the same hash, or -1.</summary>
     public Span<int> BlockCopyNext => _copyNext!.Span;
 
+    /// <summary>Gets the same heads as <see cref="BlockCopyHeads"/> for the blocks of 4x4 luma samples, which only a lossy frame looks up.</summary>
+    public Span<int> SmallBlockCopyHeads => _smallCopyHeads!.Span[..BlockCopyBuckets];
+
+    /// <summary>Gets the same positions as <see cref="BlockCopyNext"/> for the blocks of 4x4 luma samples, which only a lossy frame looks up.</summary>
+    public Span<int> SmallBlockCopyNext => _smallCopyNext!.Span;
+
     /// <summary>
     /// Gets what the search knows of each cell of 8x8 luma samples of the superblock being searched, 16 cells per row: 0
     /// for a flat cell or a cell that is not whole in the frame, 1 for a cell that no part of the frame repeats, 2 for a
@@ -217,12 +248,22 @@ internal sealed class Av1EncoderWorkspace : IDisposable
     /// Rents the table of the blocks that intra block copy may copy, for a luma plane of <paramref name="width"/> x
     /// <paramref name="height"/> samples, and empties it: a tile only copies its own blocks.
     /// </summary>
+    /// <param name="width">The width of the luma plane.</param>
+    /// <param name="height">The height of the luma plane.</param>
+    /// <param name="hasSmallBlocks">Whether the blocks of 4x4 luma samples have a table too.</param>
     /// <exception cref="ImageResourceLimitException">The table exceeds the live-allocation limit.</exception>
-    public void ResetBlockCopy(int width, int height)
+    public void ResetBlockCopy(int width, int height, bool hasSmallBlocks)
     {
         _copyHeads ??= Av1PooledArray<int>.Rent(_scope, BlockCopyBuckets, clear: false, AllocationKind.Temporary);
         _copyNext ??= Av1PooledArray<int>.Rent(_scope, (long)width * height, clear: false, AllocationKind.Temporary);
         BlockCopyHeads.Fill(-1);
+        if (hasSmallBlocks)
+        {
+            _smallCopyHeads ??= Av1PooledArray<int>.Rent(_scope, BlockCopyBuckets, clear: false, AllocationKind.Temporary);
+            _smallCopyNext ??= Av1PooledArray<int>.Rent(_scope, (long)width * height, clear: false, AllocationKind.Temporary);
+            SmallBlockCopyHeads.Fill(-1);
+        }
+
         BlockCopySuperblocks = 0;
     }
 
@@ -262,6 +303,12 @@ internal sealed class Av1EncoderWorkspace : IDisposable
     /// </summary>
     public Span<ushort> GetCandidatePixels(int level) => GetPixelSnapshot(level, kind: 2);
 
+    /// <summary>
+    /// Gets the samples of an intra block of a level with its coefficients, while it is searched without any: 3 planes of the
+    /// size of the level.
+    /// </summary>
+    public Span<ushort> GetCodedPixels(int level) => GetPixelSnapshot(level, kind: 3);
+
     private Span<ushort> GetPixelSnapshot(int level, int kind)
     {
         var offset = GetPixelOffset(level);
@@ -296,6 +343,10 @@ internal sealed class Av1EncoderWorkspace : IDisposable
             _saved[i] = null;
         }
 
+        if (_ownsSource)
+            _weights?.Dispose();
+
+        _weights = null;
         _contexts?.Dispose();
         _pixels?.Dispose();
         _coefficients?.Dispose();
@@ -313,6 +364,10 @@ internal sealed class Av1EncoderWorkspace : IDisposable
         _copyHeads = null;
         _copyNext?.Dispose();
         _copyNext = null;
+        _smallCopyHeads?.Dispose();
+        _smallCopyHeads = null;
+        _smallCopyNext?.Dispose();
+        _smallCopyNext = null;
     }
 
     // The samples of the 3 planes of the levels below: a level is a square of 4 << level luma samples

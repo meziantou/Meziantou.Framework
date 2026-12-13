@@ -23,9 +23,9 @@ internal struct Av1EncoderDecisions
 
     /// <summary>
     /// Whether the search gives up the partitions that cannot be the best one: the partitions into three and four parts are
-    /// tried when the two halves of their direction cost within 1% of the best partition, and the blocks of a partition are
-    /// not searched any more once the ones before them cost more than another partition. Measured on 4 images: half the
-    /// instructions, for files less than 1% larger at equal quality.
+    /// tried when the two halves of their direction cost within 10% of the best partition, and the blocks of a partition are
+    /// not searched any more once the ones before them cost more than another partition. Measured on crops of comics: a
+    /// limit of 1% takes 15% less time, for files 1.3% larger at equal quality.
     /// </summary>
     public bool PartitionPruning;
 
@@ -59,10 +59,20 @@ internal struct Av1EncoderDecisions
     public bool ExhaustiveSearch;
 
     /// <summary>
+    /// Whether a block is searched with palettes of every number of colors, rather than with the one that has the most: a
+    /// lossy frame codes the difference with the source, which may cost less than another color. Each palette is searched
+    /// with the closest color for every sample, then with a map of colors that costs less to code.
+    /// </summary>
+    public bool PaletteSizes;
+
+    /// <summary>
     /// Whether a block of a lossless frame of screen content may be a copy of a part of the frame that is already coded
     /// (intra block copy). The fastest effort does not look for copies: its blocks of 16x16 samples seldom are one.
     /// </summary>
     public bool IntraBlockCopy;
+
+    /// <summary>Whether a lossy frame of screen content may have intra block copy too, which turns its in-loop filters off.</summary>
+    public bool LossyBlockCopy;
 
     /// <summary>Whether the prediction of the chroma samples from the luma samples of the block is evaluated.</summary>
     public bool ChromaFromLuma;
@@ -82,7 +92,8 @@ internal struct Av1EncoderDecisions
     /// <summary>
     /// The number of luma modes of a block that are encoded with every transform type, for each size of transform
     /// blocks, from the mode that costs the least with a DCT; 0 to split the transform blocks of the best mode with a DCT,
-    /// then to search the types of its best size.
+    /// then to search the types of its best size. The search gives up a size of transform blocks whose cost exceeds the best
+    /// one by half.
     /// </summary>
     public int TransformSearchModes;
 
@@ -93,7 +104,9 @@ internal struct Av1EncoderDecisions
     public bool SkippedIntraBlocks;
 
     /// <summary>
-    /// Whether the superblocks have 128x128 samples rather than 64x64, which a smooth picture codes with fewer partitions.
+    /// Whether the superblocks have 128x128 samples rather than 64x64, which a smooth picture codes with fewer partitions. The
+    /// frames of intra block copy keep the small ones: a block cannot copy the superblocks next to it, so the small ones leave
+    /// more blocks to copy.
     /// </summary>
     public bool LargeSuperblocks;
 
@@ -149,6 +162,11 @@ internal struct Av1EncoderDecisions
     /// </summary>
     public long MotionLambda;
 
+    /// <summary>
+    /// Whether an error counts less in a block that varies more, which hides it (<see cref="Av1DistortionWeights"/>).
+    /// </summary>
+    public bool WeighsErrors;
+
     /// <summary>The rounding offset of the quantizer, in units of 1/256 of a quantizer step (128 rounds to nearest).</summary>
     public int QuantizerRounding;
 
@@ -177,11 +195,11 @@ internal struct Av1EncoderDecisions
     /// <summary>Returns the limits of an effort, 0 (fastest) to 9 (smallest output).</summary>
     /// <param name="effort">The effort.</param>
     /// <param name="isLossyStillPicture">
-    /// Whether the encoder codes a single lossy frame. The highest effort searches more for it, for up to 1.6 times the encoding
-    /// time: measured against libaom (<c>cpu-used</c> 0) on 12 photographs and smooth images at 7 qualities, its files went
-    /// from 8.5% larger to 3.2% larger at equal SSIMULACRA 2, from 6.3% larger to 0.4% smaller at equal RGB PSNR, and from 32%
-    /// larger to 2% smaller at the lowest quality. The same search made lossless images no smaller, and image sequences
-    /// 2% smaller to 4% larger at the same quality setting.
+    /// Whether the encoder codes a single lossy frame. The highest effort searches more for it, for 3 to 5 times the encoding
+    /// time of the effort 8. The first version of this search was measured against libaom (<c>cpu-used</c> 0) on 12 photographs
+    /// and smooth images at 7 qualities: its files went from 8.5% larger to 3.2% larger at equal SSIMULACRA 2, from 6.3%
+    /// larger to 0.4% smaller at equal RGB PSNR, and from 32% larger to 2% smaller at the lowest quality. The same search made
+    /// lossless images no smaller, and image sequences 2% smaller to 4% larger at the same quality setting.
     /// </param>
     public static Av1EncoderDecisions Create(int effort, bool isLossyStillPicture)
     {
@@ -195,9 +213,12 @@ internal struct Av1EncoderDecisions
             decisions.SkippedIntraBlocks = true;
             decisions.LumaAngleModes = 2;
             decisions.ChromaAngleModes = 1;
-            decisions.TransformSearchModes = 3;
+            decisions.TransformSearchModes = 13;
             decisions.ThoroughLevelOptimization = true;
             decisions.PartitionPruning = true;
+            decisions.PaletteSizes = true;
+            decisions.LossyBlockCopy = true;
+            decisions.WeighsErrors = true;
         }
 
         return decisions;

@@ -108,17 +108,7 @@ internal sealed class HeifRgbConverter
 
         if (!_monochrome)
         {
-            // Kr and Kb of the matrix coefficients, over 10000 (ITU-T H.273, table 4)
-            (_kr, _kb) = matrixCoefficients switch
-            {
-                Av1Constants.McBt709 => (2126, 722),
-                Av1Constants.McFcc => (3000, 1100),
-                Av1Constants.McBt470BG or Av1Constants.McBt601 or Av1Constants.McUnspecified => (2990, 1140),
-                Av1Constants.McSmpte240 => (2120, 870),
-                Av1Constants.McBt2020Ncl => (2627, 593),
-                Av1Constants.McIdentity or Av1Constants.McSmpteYcgco => (0L, 0L),
-                _ => throw new ArgumentOutOfRangeException(nameof(matrixCoefficients), matrixCoefficients, "The matrix coefficients are not supported."),
-            };
+            (_kr, _kb) = GetScaledLumaWeights(matrixCoefficients);
 
             if (matrixCoefficients is Av1Constants.McIdentity && (_subX is not 0 || _subY is not 0 || !fullRange))
                 throw new ArgumentException("The identity matrix requires 4:4:4 samples in full range.", nameof(matrixCoefficients));
@@ -140,6 +130,25 @@ internal sealed class HeifRgbConverter
             }
         }
     }
+
+    /// <summary>Gets the weights of the red and of the blue component in the luma of the matrix coefficients: 0 for the ones that have none.</summary>
+    internal static (double Kr, double Kb) GetLumaWeights(int matrixCoefficients)
+    {
+        var (kr, kb) = GetScaledLumaWeights(matrixCoefficients);
+        return ((double)kr / D, (double)kb / D);
+    }
+
+    // Kr and Kb of the matrix coefficients, over 10000 (ITU-T H.273, table 4)
+    private static (long Kr, long Kb) GetScaledLumaWeights(int matrixCoefficients) => matrixCoefficients switch
+    {
+        Av1Constants.McBt709 => (2126, 722),
+        Av1Constants.McFcc => (3000, 1100),
+        Av1Constants.McBt470BG or Av1Constants.McBt601 or Av1Constants.McUnspecified => (2990, 1140),
+        Av1Constants.McSmpte240 => (2120, 870),
+        Av1Constants.McBt2020Ncl => (2627, 593),
+        Av1Constants.McIdentity or Av1Constants.McSmpteYcgco => (0L, 0L),
+        _ => throw new ArgumentOutOfRangeException(nameof(matrixCoefficients), matrixCoefficients, "The matrix coefficients are not supported."),
+    };
 
     /// <summary>Gets the number of rows of pixels that <see cref="ConvertRows"/> converts: 2 when the chroma planes have half the rows.</summary>
     public int RowsPerCall => 1 + _subY;

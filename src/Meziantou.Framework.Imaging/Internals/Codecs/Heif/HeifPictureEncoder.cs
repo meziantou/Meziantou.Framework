@@ -28,6 +28,18 @@ internal abstract class HeifPictureEncoder : IDisposable
     /// </summary>
     public abstract Av1Plane GetSourcePlane(int plane);
 
+    /// <summary>
+    /// Gives the pixels of a row of the picture, which the source planes hold the converted samples of: for a codec that
+    /// chooses the samples of the subsampled planes itself.
+    /// </summary>
+    /// <param name="y">The row.</param>
+    /// <param name="pixels">The pixels of the row, in the layout that the session converts; valid during the call.</param>
+    /// <param name="layout">The layout.</param>
+    /// <exception cref="ImageResourceLimitException">A buffer exceeds the live-allocation limit.</exception>
+    public virtual void SetSourceRow(int y, ReadOnlySpan<byte> pixels, PixelFormat layout)
+    {
+    }
+
     /// <summary>Starts the encoding of the picture whose samples are in the source planes.</summary>
     public abstract void BeginFrame();
 

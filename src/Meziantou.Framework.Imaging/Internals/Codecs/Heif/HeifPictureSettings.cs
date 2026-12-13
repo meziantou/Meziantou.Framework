@@ -34,6 +34,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </param>
 /// <param name="GridTile">Whether the pictures are the tiles of a grid, which decoders decode concurrently.</param>
 /// <param name="OptimizeQuantization">Whether the HEVC encoder searches quantization rounding offsets for lossy blocks.</param>
+/// <param name="PremultiplyAlpha">Whether the colors of the pixels are multiplied by their alpha.</param>
+/// <param name="ClearTransparentColors">Whether the color of the fully transparent pixels is replaced with black.</param>
 [StructLayout(LayoutKind.Auto)]
 internal readonly record struct HeifPictureSettings(
     int Width,
@@ -54,4 +56,6 @@ internal readonly record struct HeifPictureSettings(
     int MaxDegreeOfParallelism = 1,
     bool AutoTiling = false,
     bool GridTile = false,
-    bool OptimizeQuantization = false);
+    bool OptimizeQuantization = false,
+    bool PremultiplyAlpha = false,
+    bool ClearTransparentColors = false);

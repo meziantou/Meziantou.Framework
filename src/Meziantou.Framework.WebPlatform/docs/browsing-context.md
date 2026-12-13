@@ -548,7 +548,8 @@ sealed class MyPlayer(MediaResource resource) : MediaPlayer(resource.TimeProvide
   `loadeddata`, `canplay`, `canplaythrough`, `waiting` and `playing` are fired in the specified order; `play()` and
   `pause()` with their pending play promises (`AbortError`, `NotSupportedError`, `NotAllowedError`), `autoplay` (unless
   the document is sandboxed without `allow-scripts` or is not allowed to use the `autoplay` feature, see
-  [Permissions Policy](#permissions-policy)), `paused`, `ended`, `loop`, `currentTime` and `fastSeek()` (`seeking`,
+  [Permissions Policy](#permissions-policy); as in the browsers, a muted video that it plays is paused when it leaves the viewport
+  or is not rendered anymore, and played again when it is visible, until the page calls `play()` or `pause()`), `paused`, `ended`, `loop`, `currentTime` and `fastSeek()` (`seeking`,
   `seeked`; the position is limited to the seekable ranges at once, as in the browsers), the media fragment `#t=` of the
   URL, `duration`, `played`, `buffered`, `seekable` (`TimeRanges`), `playbackRate`, `defaultPlaybackRate` (`ratechange`),
   `preservesPitch`, `volume` and `muted` (`volumechange`), `videoWidth` and `videoHeight`, `audioTracks` and `videoTracks`

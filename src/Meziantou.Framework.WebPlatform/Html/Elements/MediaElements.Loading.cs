@@ -164,6 +164,7 @@ public partial class HtmlMediaElement
 
         _error = null;
         _canAutoplay = true;
+        _pausedWhileNotVisible = false;
         NodeDocument.IncrementElementStateVersion();
         InvokeResourceSelection();
     }

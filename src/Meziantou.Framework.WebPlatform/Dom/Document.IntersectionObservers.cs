@@ -22,6 +22,9 @@ public partial class Document
     /// <summary>The lazy load intersection observer (https://html.spec.whatwg.org/multipage/urls-and-fetching.html#lazy-load-intersection-observer), or null.</summary>
     internal IntersectionObserver? LazyLoadIntersectionObserver { get; set; }
 
+    /// <summary>The observer of the muted videos played by their <c>autoplay</c> attribute, which are paused out of the viewport, or null.</summary>
+    internal IntersectionObserver? AutoplayIntersectionObserver { get; set; }
+
     /// <summary>Whether an intersection observer of the document observes an element.</summary>
     internal bool HasIntersectionObservers => _intersectionObservers is { Count: > 0 };
 

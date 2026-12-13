@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of html/semantics, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 20,554 | 20,721 | 33 | 99% |
+| [Stable](#stable-tests) | 20,555 | 20,721 | 33 | 99% |
 | [Tentative](#tentative-tests) | 918 | 1,746 | 34 | 53% |
 | [Reftests](#reftests) | 336 | 372 | 69 | 90% |
 | [Crash tests](#crash-tests) | 145 | 145 | 2 | 100% |
-| **All** | **21,953** | **22,984** | **138** | **96%** |
+| **All** | **21,954** | **22,984** | **138** | **96%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 60 (15 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 305 (46 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 304 (45 passed by two browsers or more)
 - **REQUIRES**: 2 (1 passed by two browsers or more)
   - `media`: 2
 - **TEST RUNNER**: 3 (0 passed by two browsers or more)
@@ -294,7 +294,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`embedded-content/media-elements/playing-the-media-resource/playbackRate.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/playing-the-media-resource/playbackRate.html) | Pass | 7 / 7 | CFS |  |  |
 | [`embedded-content/media-elements/preload_reflects_none_autoplay.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/preload_reflects_none_autoplay.html) | Pass | 2 / 2 | CFS |  |  |
 | [`embedded-content/media-elements/preserves-pitch.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/preserves-pitch.html) | Fail | 3 / 9 | CF | REQUIRES(media) | the media backend does not decode MP3: the `MediaElementAudioSourceNode` that the test uses to measure the pitch of `sine440.mp3` outputs silence (the audio of a resource played at another rate is also resampled, so its pitch is not preserved) |
-| [`embedded-content/media-elements/ready-states/autoplay-hidden.optional.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/ready-states/autoplay-hidden.optional.html) | Timeout | 0 / 1 | FS | NOT IMPLEMENTED | the optional behavior of the `autoplay` attribute: a muted video that autoplays is not paused when it stops intersecting the viewport (`hidden`), and played again when it is visible |
+| [`embedded-content/media-elements/ready-states/autoplay-hidden.optional.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/ready-states/autoplay-hidden.optional.html) | Pass | 1 / 1 | FS |  |  |
 | [`embedded-content/media-elements/ready-states/autoplay-with-slow-text-tracks.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/ready-states/autoplay-with-slow-text-tracks.html) | Pass | 1 / 1 | CFS |  |  |
 | [`embedded-content/media-elements/ready-states/autoplay.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/ready-states/autoplay.html) | Pass | 10 / 10 | none |  |  |
 | [`embedded-content/media-elements/readyState_during_canplay.html`](https://wpt.fyi/results/html/semantics/embedded-content/media-elements/readyState_during_canplay.html) | Pass | 4 / 4 | CFS |  |  |

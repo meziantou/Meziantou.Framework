@@ -219,10 +219,14 @@ public partial class HtmlTextAreaElement : IEditableTextControl
 
     private TextSelection Selection => new(this);
 
-    /// <summary>Selects all the text of the control.</summary>
+    /// <summary>Selects all the text of the control and, as in the browsers, focuses it.</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-select"/>
     [IdlMember("select", "https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-select")]
-    public void Select() => Selection.SetRange(0, ApiValue.Length, "none");
+    public void Select()
+    {
+        Selection.SetRange(0, ApiValue.Length, "none");
+        FocusModel.FocusSelectedTextControl(this);
+    }
 
     /// <summary>Gets or sets the index of the start of the text selection.</summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-selectionstart"/>

@@ -1353,7 +1353,9 @@ contents of a replaced element or a form control, and it is not a never-rendered
   coordinate of the caret), and to the line, sentence, paragraph and document boundaries, in the editing host of the caret.
   The arrow keys, Home and End move the caret of the editable content and of the text controls the same way, and scroll its
   scrolling boxes to reveal it (in a text control, the value is scrolled, which fires `scroll` at the control), and focusing an
-  editing host places the caret at its start. `Selection.toString()` returns the rendered text of the range (see `innerText`).
+  editing host places the caret at its start. `Selection.toString()` returns the rendered text of the range (see `innerText`), or
+  the selected text of the text control that was focused last when the selection was not set since (e.g. after a button is
+  focused). As in Chromium and Firefox, the `select()` method of a text control also focuses it.
 - `CSS.highlights.highlightsFromPoint()` returns the custom highlights whose ranges have a client rectangle
   (`Range.getClientRects()`) that contains the point, by descending priority.
 - The `GeometryUtils` methods of `Element`, `Text`, `CSSPseudoElement` and `Document` (`getBoxQuads()`,

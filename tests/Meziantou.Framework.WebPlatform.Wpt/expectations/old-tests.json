@@ -36,24 +36,15 @@
     "total": 1
   },
   "old-tests/submission/Microsoft/selection/select.htm": {
-    "total": 1,
-    "failures": {
-      "HTML5 Selection: Call select() on a text field": "FAIL"
-    }
+    "total": 1
   },
   "old-tests/submission/Microsoft/selection/selectAllChildren.htm": {
     "total": 1
   },
   "old-tests/submission/Microsoft/selection/selectionStartEnd.htm": {
-    "total": 1,
-    "failures": {
-      "HTML5 Selection: Set selectionStart and selectionEnd on a text field": "FAIL"
-    }
+    "total": 1
   },
   "old-tests/submission/Microsoft/selection/setSelectionRange.htm": {
-    "total": 1,
-    "failures": {
-      "HTML5 Selection: Call setSelectionRange() on a text field": "FAIL"
-    }
+    "total": 1
   }
 }

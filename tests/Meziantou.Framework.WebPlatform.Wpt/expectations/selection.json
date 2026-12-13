@@ -736,19 +736,7 @@
     "total": 1
   },
   "selection/stringifier_editable_element.tentative.html": {
-    "harness": "ERROR",
-    "total": 12,
-    "failures": {
-      "Click on a `user-select:none` text prior to toString() doesn't move the seleciton": "NOTRUN",
-      "Click on a text prior to toString() moves the seleciton": "NOTRUN",
-      "select the entire input should result all the content": "FAIL",
-      "select the entire textarea should result all the content": "FAIL",
-      "toString() also works for actual clicking the anchor (with href)": "NOTRUN",
-      "toString() doesn't work for actual clicking the anchor (without href)": "NOTRUN",
-      "toString() works even if a click just occured on a button": "FAIL",
-      "toString() works for programatically calling .click() on anchor (with href)": "NOTRUN",
-      "toString() works for programatically calling .click() on anchor (without href)": "TIMEOUT"
-    }
+    "total": 12
   },
   "selection/textcontrols/click-input-after-iframe-focus.html": {
     "total": 1

@@ -183,6 +183,35 @@ public sealed class TextControlEditingTests : IDisposable
     }
 
     [Fact]
+    public void Select_FocusesTheControlWhoseTextIsTheOneOfTheSelection()
+    {
+        using var context = new BrowsingContext();
+        var document = context.Navigate("https://example.com/", _ => "<input id=other><input id=input value='some text'><textarea id=area>lines</textarea><button id=button>B</button><p id=p>paragraph</p>");
+        var selection = document.GetSelection()!;
+        var input = (HtmlInputElement)document.GetElementById("input")!;
+        input.Select();
+        Assert.Same(input, document.ActiveElement);
+        Assert.Equal("some text", selection.ToString());
+
+        // A button has no selection: the selection of the user stays in the control
+        ((HtmlElement)document.GetElementById("button")!).Focus();
+        Assert.Equal("some text", selection.ToString());
+
+        ((HtmlElement)document.GetElementById("other")!).Focus();
+        Assert.Equal("", selection.ToString());
+
+        var area = (HtmlTextAreaElement)document.GetElementById("area")!;
+        area.Select();
+        Assert.Same(area, document.ActiveElement);
+        Assert.Equal("lines", selection.ToString());
+
+        // The selection of the document is set
+        ((HtmlElement)document.GetElementById("button")!).Focus();
+        selection.Collapse(document.GetElementById("p")!.FirstChild, 1);
+        Assert.Equal("", selection.ToString());
+    }
+
+    [Fact]
     public void UserEdit_DeletesWordsAndSelections()
     {
         var (_, control, events) = LoadControl("<input>", "one two[] three");

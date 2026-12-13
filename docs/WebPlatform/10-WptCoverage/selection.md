@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of selection, and why the te
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 34,075 | 34,089 | 0 | 99.9% |
-| [Tentative](#tentative-tests) | 384 | 428 | 0 | 90% |
+| [Tentative](#tentative-tests) | 393 | 428 | 0 | 92% |
 | [Reftests](#reftests) | 25 | 25 | 0 | 100% |
 | [Crash tests](#crash-tests) | 38 | 39 | 0 | 97% |
-| **All** | **34,522** | **34,581** | **0** | **99.8%** |
+| **All** | **34,531** | **34,581** | **0** | **99.8%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 11 (5 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -162,7 +162,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`shadow-dom/tentative/Selection-isCollapsed.html`](https://wpt.fyi/results/selection/shadow-dom/tentative/Selection-isCollapsed.html) | Fail | 2 / 4 | CF | TEST BUG | 2 of 4 subtests: the tentative test expects `anchorNode` and `focusNode` to return the nodes of a shadow tree: the Selection API returns null from `anchorNode` and `focusNode`, 0 from `rangeCount` and throws an `IndexSizeError` from `getRangeAt()` when the anchor or the focus is not in the document tree (https://w3c.github.io/selection-api/#dom-selection-rangecount), and `addRange()` ignores a range whose root is not the document |
 | [`shadow-dom/tentative/Selection-later-become-slotted-content.html`](https://wpt.fyi/results/selection/shadow-dom/tentative/Selection-later-become-slotted-content.html) | Pass | 1 / 1 | CFS |  |  |
 | [`stringifier.tentative.html`](https://wpt.fyi/results/selection/stringifier.tentative.html) | Pass | 1 / 1 | CFS |  |  |
-| [`stringifier_editable_element.tentative.html`](https://wpt.fyi/results/selection/stringifier_editable_element.tentative.html) | Error | 3 / 12 | CF | NOT IMPLEMENTED | the tentative behavior of selection-api#83: `select()` does not focus the text control (the active element stays the previous control, so `toString()` does not return the selected text of the control), and a click does not move the selection (the last subtests do not run: the harness stops on the error of a click handler) |
+| [`stringifier_editable_element.tentative.html`](https://wpt.fyi/results/selection/stringifier_editable_element.tentative.html) | Pass | 12 / 12 | CF |  |  |
 
 ## Reftests
 

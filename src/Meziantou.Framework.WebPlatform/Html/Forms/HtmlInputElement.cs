@@ -1567,7 +1567,10 @@ public partial class HtmlInputElement : IEditableTextControl
 
     private TextSelection Selection => new(this);
 
-    /// <summary>https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-select</summary>
+    /// <summary>
+    /// Selects all the text of the control (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-select)
+    /// and, as in the browsers, focuses it.
+    /// </summary>
     /// <seealso href="https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-select"/>
     [IdlMember("select", "https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#dom-textarea/input-select")]
     public void Select()
@@ -1584,6 +1587,12 @@ public partial class HtmlInputElement : IEditableTextControl
             // The text of the control is selected, but the selection is not exposed to the scripts (e.g. email)
             TextControlSelection.SetUserSelection(Selection, 0, VisibleText.Length, "none");
         }
+        else
+        {
+            return;
+        }
+
+        FocusModel.FocusSelectedTextControl(this);
     }
 
     /// <summary>

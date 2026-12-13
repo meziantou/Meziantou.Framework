@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,575 | 2,295,595 | 78 | 99% |
-| [Tentative](#tentative-tests) | 33,740 | 40,252 | 173 | 84% |
+| [Stable](#stable-tests) | 2,280,578 | 2,295,595 | 78 | 99% |
+| [Tentative](#tentative-tests) | 33,749 | 40,252 | 173 | 84% |
 | [Reftests](#reftests) | 29,594 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,346,099** | **2,368,337** | **323** | **99%** |
+| **All** | **2,346,111** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,171 (239 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,413 (248 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,409 (244 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -206,7 +206,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`netinfo`](netinfo.md) | 84 | 84 | 0 | 100% |
 | [`network-error-logging`](network-error-logging.md) | 12 | 12 | 0 | 100% |
 | [`notifications`](notifications.md) | 338 | 361 | 1 | 94% |
-| [`old-tests`](old-tests.md) | 35 | 39 | 0 | 90% |
+| [`old-tests`](old-tests.md) | 38 | 39 | 0 | 97% |
 | [`orientation-event`](orientation-event.md) | 143 | 143 | 0 | 100% |
 | [`orientation-sensor`](orientation-sensor.md) | 109 | 109 | 0 | 100% |
 | [`page-lifecycle`](page-lifecycle.md) | 20 | 20 | 0 | 100% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,575** | **2,295,595** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,578** | **2,295,595** | **78** | **99%** |
 
 ## Tentative tests
 
@@ -396,7 +396,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`scroll-animations`](scroll-animations.md#tentative-tests) | 983 | 1,107 | 0 | 89% |
 | [`scroll-performance-timing`](scroll-performance-timing.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`secure-contexts`](secure-contexts.md#tentative-tests) | 8 | 8 | 0 | 100% |
-| [`selection`](selection.md#tentative-tests) | 384 | 428 | 0 | 90% |
+| [`selection`](selection.md#tentative-tests) | 393 | 428 | 0 | 92% |
 | [`service-workers`](service-workers.md#tentative-tests) | 29 | 33 | 0 | 88% |
 | [`shadow-dom`](shadow-dom.md#tentative-tests) | 6,221 | 6,404 | 0 | 97% |
 | [`signed-exchange`](signed-exchange.md#tentative-tests) | 5 | 94 | 0 | 5% |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (109 directories)** | **33,740** | **40,252** | **173** | **84%** |
+| **Total (109 directories)** | **33,749** | **40,252** | **173** | **84%** |
 
 ## Reftests
 

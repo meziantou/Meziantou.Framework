@@ -18,6 +18,9 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
     // https://fetch.spec.whatwg.org/#http-redirect-fetch: a redirect chain longer than 20 is a network error
     private const int MaxRedirects = 20;
 
+    /// <summary>The connections of the shared client, which tell the address spaces of its responses (the ones of the client of the application are not known).</summary>
+    private static readonly HttpConnectionTracker SharedConnections = new();
+
     private static readonly Lazy<HttpDocumentLoader> SharedLoader = new(() => new HttpDocumentLoader(new HttpClient(new SocketsHttpHandler
     {
         // The redirects are followed by the loader, so that the cookies of each response are stored
@@ -27,6 +30,7 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
         UseCookies = false,
         AutomaticDecompression = DecompressionMethods.All,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        ConnectCallback = SharedConnections.ConnectAsync,
     })
     {
         MaxResponseContentBufferSize = DefaultMaxResponseBodyLength,
@@ -35,6 +39,9 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
     public static HttpDocumentLoader Shared => SharedLoader.Value;
 
     public HttpClient HttpClient => httpClient;
+
+    /// <summary>The address space of the server of a response (see <see cref="DocumentResource.AddressSpace"/>), or null when it is not known.</summary>
+    private IPAddressSpace? GetResponseAddressSpace(UrlRecord url) => ReferenceEquals(httpClient, Shared.HttpClient) ? SharedConnections.GetAddressSpace(url) : null;
 
     public override async ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
     {
@@ -148,6 +155,7 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
                     continue;
                 }
 
+                var addressSpace = GetResponseAddressSpace(url);
                 var finalUrl = response.RequestMessage?.RequestUri is { } finalUri && finalUri != requestUri ? finalUri.AbsoluteUri : url.Serialize();
 
                 // An event stream arrives over time and may never end (https://html.spec.whatwg.org/multipage/server-sent-events.html),
@@ -163,7 +171,7 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
                 {
                     var streamedResponse = response;
                     response = null;
-                    return new DocumentResource(ReadOnlyMemory<byte>.Empty) { Url = finalUrl, RedirectUrls = redirectUrls, StatusCode = (int)streamedResponse.StatusCode, StatusText = streamedResponse.ReasonPhrase ?? "", Headers = GetHeaders(streamedResponse), RemainingContentBytes = new ResponseChunks(streamedResponse, maxResponseBodyLength, cancellationToken) };
+                    return new DocumentResource(ReadOnlyMemory<byte>.Empty) { AddressSpace = addressSpace, Url = finalUrl, RedirectUrls = redirectUrls, StatusCode = (int)streamedResponse.StatusCode, StatusText = streamedResponse.ReasonPhrase ?? "", Headers = GetHeaders(streamedResponse), RemainingContentBytes = new ResponseChunks(streamedResponse, maxResponseBodyLength, cancellationToken) };
                 }
 
                 // The body of an HTTP error (e.g. a 404 page) is displayed, as for any response. A body longer than the limit
@@ -178,7 +186,7 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
                     return null;
                 }
 
-                return new DocumentResource(content) { Url = finalUrl, RedirectUrls = redirectUrls, StatusCode = (int)response.StatusCode, StatusText = response.ReasonPhrase ?? "", Headers = GetHeaders(response) };
+                return new DocumentResource(content) { AddressSpace = addressSpace, Url = finalUrl, RedirectUrls = redirectUrls, StatusCode = (int)response.StatusCode, StatusText = response.ReasonPhrase ?? "", Headers = GetHeaders(response) };
             }
             finally
             {
@@ -334,12 +342,13 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
             }
 
             var headers = GetHeaders(response);
+            var addressSpace = GetResponseAddressSpace(url);
             if (response.StatusCode != HttpStatusCode.SwitchingProtocols)
-                return new DocumentResource(ReadOnlyMemory<byte>.Empty) { StatusCode = (int)response.StatusCode, StatusText = response.ReasonPhrase ?? "", Headers = headers };
+                return new DocumentResource(ReadOnlyMemory<byte>.Empty) { AddressSpace = addressSpace, StatusCode = (int)response.StatusCode, StatusText = response.ReasonPhrase ?? "", Headers = headers };
 
             // The content of a 101 response is the connection: it can be read and written
             var connection = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            var resource = new DocumentResource(ReadOnlyMemory<byte>.Empty) { StatusCode = 101, StatusText = response.ReasonPhrase ?? "", Headers = headers, Connection = connection };
+            var resource = new DocumentResource(ReadOnlyMemory<byte>.Empty) { AddressSpace = addressSpace, StatusCode = 101, StatusText = response.ReasonPhrase ?? "", Headers = headers, Connection = connection };
             response = null;
             return resource;
         }

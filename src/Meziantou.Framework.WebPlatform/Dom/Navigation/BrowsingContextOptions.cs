@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Net.Http;
 using System.Runtime.Versioning;
 using System.Text;
@@ -1018,6 +1019,17 @@ public abstract class DocumentLoader
     }
 
     /// <summary>
+    /// Returns the address space of an IP address (https://wicg.github.io/local-network-access/#determine-the-ip-address-space):
+    /// the value of <see cref="DocumentResource.AddressSpace"/> for a response sent by the server of this address.
+    /// </summary>
+    /// <param name="address">The IP address of the server.</param>
+    public static IPAddressSpace GetAddressSpace(IPAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        return LocalNetworkAccess.GetAddressSpace(address);
+    }
+
+    /// <summary>
     /// Sends a request of the fetch algorithm of the library (https://fetch.spec.whatwg.org/#http-network-fetch): the document
     /// of a navigation, a subresource of a document (e.g. an external script, a style sheet, an image, see
     /// <see cref="DocumentRequest.Destination"/>), or a request of <c>fetch()</c> or <c>XMLHttpRequest</c>. The library
@@ -1637,6 +1649,15 @@ public sealed class DocumentResource
     /// <see cref="DocumentLoader.ConnectWebSocketAsync"/>. The library disposes it. The default is null.
     /// </summary>
     public Stream? Connection { get; init; }
+
+    /// <summary>
+    /// Gets or sets the address space of the server that sent the response (see <see cref="DocumentLoader.GetAddressSpace"/>),
+    /// for Local Network Access (https://wicg.github.io/local-network-access/): the documents and the workers loaded from a
+    /// <see cref="IPAddressSpace.Public"/> address need the <c>local-network</c> or the <c>loopback-network</c> permission to
+    /// use the responses that come from the other address spaces. The default is null: the address is not known, and only the
+    /// URLs whose host is an IP address or <c>localhost</c> tell it.
+    /// </summary>
+    public IPAddressSpace? AddressSpace { get; set; }
 
     /// <summary>
     /// The type of the response of the fetch algorithm whose internal response is this resource (https://fetch.spec.whatwg.org/#concept-response-type):

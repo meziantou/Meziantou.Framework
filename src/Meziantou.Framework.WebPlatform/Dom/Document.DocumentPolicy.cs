@@ -38,4 +38,10 @@ public partial class Document
     /// the serialized allowlist that the documents of the child navigables of the document must enforce, or null.
     /// </summary>
     internal string? RequiredConnectionAllowlist { get; set; }
+
+    /// <summary>
+    /// The IP address space of the policy container of the document (https://wicg.github.io/local-network-access/#policy-container-ip-address-space):
+    /// the one of the address of its response, or null when it is not known (the specification uses "public").
+    /// </summary>
+    internal IPAddressSpace? AddressSpace { get; set; }
 }

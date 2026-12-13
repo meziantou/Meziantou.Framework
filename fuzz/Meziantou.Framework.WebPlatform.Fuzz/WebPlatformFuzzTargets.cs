@@ -245,6 +245,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-media-segments", MediaSegmentsTarget) { Seeds = GetMediaSegmentsSeeds, Dictionary = MediaContainerTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-integrity", data => Integrity(FuzzText.Decode(data))) { Seeds = GetIntegritySeeds, Dictionary = IntegrityTokens },
         new("webplatform-connection-allowlist", data => ConnectionAllowlistHeader(FuzzText.Decode(data))) { Seeds = GetConnectionAllowlistSeeds, Dictionary = ConnectionAllowlistTokens },
+        new("webplatform-address-space", data => AddressSpaceOfHost(FuzzText.Decode(data))) { Seeds = GetAddressSpaceSeeds, Dictionary = AddressSpaceTokens },
         new("webplatform-http-cache", data => CacheFreshness(FuzzText.Decode(data))) { Seeds = () => GetSeeds("http-cache"), Dictionary = HttpCacheTokens },
         new("webplatform-opaque-response-blocking", OpaqueResponses) { Seeds = () => GetSeeds("opaque-response-blocking"), Dictionary = OpaqueResponseTokens },
         new("webplatform-http-cache-no-vary-search", data => CacheNoVarySearch(FuzzText.Decode(data))) { Seeds = () => GetSeeds("http-cache-no-vary-search"), Dictionary = HttpCacheNoVarySearchTokens },

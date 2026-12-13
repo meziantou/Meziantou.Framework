@@ -304,6 +304,12 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             },
             CacheMode = Adapter.ToString(Adapter.Get(serialized, Key("cache"))),
             Keepalive = Adapter.ToBoolean(Adapter.Get(serialized, Key("keepalive"))),
+            TargetAddressSpace = Adapter.ToString(Adapter.Get(serialized, Key("targetAddressSpace"))) switch
+            {
+                "local" => IPAddressSpace.Local,
+                "loopback" => IPAddressSpace.Loopback,
+                _ => null,
+            },
             Destination = fetchEvent is null ? RequestDestination.Empty : ParseDestination(Adapter.Get(serialized, Key("destination"))),
 
             // https://fetch.spec.whatwg.org/#fetch-method: the requests of a service worker are not handled by service workers

@@ -167,6 +167,7 @@
   const requestRedirectValues = ['follow', 'error', 'manual'];
   const requestPriorityValues = ['high', 'low', 'auto'];
   const requestDuplexValues = ['half'];
+  const ipAddressSpaceValues = ['public', 'local', 'loopback'];
   const referrerPolicyValues = ['', 'no-referrer', 'no-referrer-when-downgrade', 'same-origin', 'origin', 'strict-origin', 'origin-when-cross-origin', 'strict-origin-when-cross-origin', 'unsafe-url'];
 
   // https://fetch.spec.whatwg.org/#requestinit: the members are read in lexicographical order
@@ -206,6 +207,8 @@
       init.signal = member;
     }
 
+    member = dictionary.targetAddressSpace;
+    if (member !== undefined) init.targetAddressSpace = convertEnum(member, ipAddressSpaceValues, 'IPAddressSpace');
     member = dictionary.window;
     if (member !== undefined) init.window = member;
     return init;
@@ -493,6 +496,9 @@
     request.reloadNavigation = false;
     request.historyNavigation = false;
     request.duplex = 'half';
+
+    // https://wicg.github.io/local-network-access/#request-target-ip-address-space: "public" is the value of a request without target
+    request.targetAddressSpace = 'public';
     request.blob = null;
     request.destination = '';
 
@@ -571,6 +577,7 @@
       newRequest.redirect = request.redirect;
       newRequest.integrity = request.integrity;
       newRequest.keepalive = request.keepalive;
+      newRequest.targetAddressSpace = request.targetAddressSpace;
       newRequest.reloadNavigation = request.reloadNavigation;
       newRequest.historyNavigation = request.historyNavigation;
       newRequest.useCorsPreflight = request.useCorsPreflight;
@@ -619,6 +626,7 @@
       if (initDict.redirect !== undefined) request.redirect = initDict.redirect;
       if (initDict.integrity !== undefined) request.integrity = initDict.integrity;
       if (initDict.keepalive !== undefined) request.keepalive = initDict.keepalive;
+      if (initDict.targetAddressSpace !== undefined) request.targetAddressSpace = initDict.targetAddressSpace;
 
       // Step 25: method
       if (initDict.method !== undefined) {
@@ -713,6 +721,8 @@
     get signal() { return thisRecord(this, 'Request').signal; }
 
     get duplex() { thisRecord(this, 'Request'); return 'half'; }
+
+    get targetAddressSpace() { return thisRecord(this, 'Request').request.targetAddressSpace; }
 
     clone() {
       const record = thisRecord(this, 'Request');
@@ -955,6 +965,7 @@
     serialized.referrerPolicy = request.referrerPolicy;
     serialized.useCorsPreflight = request.useCorsPreflight;
     serialized.keepalive = request.keepalive;
+    serialized.targetAddressSpace = request.targetAddressSpace;
     serialized.integrity = request.integrity;
     serialized.blob = request.blob;
     serialized.danglingMarkup = request.danglingMarkup;
@@ -1220,6 +1231,7 @@
     request.referrerPolicy = serialized.referrerPolicy;
     request.destination = serialized.destination;
     request.keepalive = serialized.keepalive;
+    request.targetAddressSpace = serialized.targetAddressSpace;
     request.reloadNavigation = serialized.reloadNavigation;
     request.historyNavigation = serialized.historyNavigation;
     request.origin = serialized.origin;

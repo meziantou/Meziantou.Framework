@@ -49,6 +49,9 @@ internal sealed class PolicyContainer
     /// <summary>The required connection allowlist of the policy container (https://w3c.github.io/connection-allowlists/#policy-container-required-connection-allowlist), or null.</summary>
     public string? RequiredConnectionAllowlist { get; init; }
 
+    /// <summary>The IP address space of the policy container (https://wicg.github.io/local-network-access/#policy-container-ip-address-space), or null when it is not known.</summary>
+    public IPAddressSpace? AddressSpace { get; init; }
+
     /// <summary>Whether the container holds no policy.</summary>
     public bool IsEmpty => ContentSecurityPolicies is null && TrustedTypesDirectives is null && IntegrityPolicy.IsEmpty && ReportOnlyIntegrityPolicy.IsEmpty && ConnectionAllowlists.Count == 0 && RequiredConnectionAllowlist is null;
 
@@ -71,6 +74,7 @@ internal sealed class PolicyContainer
             ReportOnlyIntegrityPolicy = document.ReportOnlyIntegrityPolicy,
             ConnectionAllowlists = document.ConnectionAllowlists,
             RequiredConnectionAllowlist = document.RequiredConnectionAllowlist,
+            AddressSpace = document.AddressSpace,
         };
     }
 

@@ -5,6 +5,8 @@ namespace Meziantou.Framework.WebPlatform.Wpt.Runner;
 /// <summary>The browser side of a session of the emulated WebTransport server (see <see cref="WptWebTransportSession"/>).</summary>
 internal sealed class WptWebTransportConnection(WptWebTransportSession session, string protocol, IReadOnlyList<KeyValuePair<string, string>> responseHeaders) : WebTransportConnection
 {
+    public override IPAddressSpace? AddressSpace => IPAddressSpace.Loopback;
+
     public override string Protocol => protocol;
 
     public override IReadOnlyList<KeyValuePair<string, string>> ResponseHeaders => responseHeaders;

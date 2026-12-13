@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,617 | 2,295,595 | 78 | 99% |
-| [Tentative](#tentative-tests) | 33,759 | 40,252 | 173 | 84% |
+| [Stable](#stable-tests) | 2,280,618 | 2,295,595 | 78 | 99% |
+| [Tentative](#tentative-tests) | 33,775 | 40,252 | 173 | 84% |
 | [Reftests](#reftests) | 29,595 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,346,161** | **2,368,337** | **323** | **99%** |
+| **All** | **2,346,178** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,171 (239 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,405 (241 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,397 (234 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -163,7 +163,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`import-maps`](import-maps.md) | 396 | 396 | 0 | 100% |
 | [`IndexedDB`](IndexedDB.md) | 4,533 | 4,533 | 0 | 100% |
 | [`inert`](inert.md) | 113 | 113 | 0 | 100% |
-| [`infrastructure`](infrastructure.md) | 243 | 269 | 0 | 90% |
+| [`infrastructure`](infrastructure.md) | 244 | 269 | 0 | 91% |
 | [`input-device-capabilities`](input-device-capabilities.md) | 9 | 22 | 0 | 41% |
 | [`input-events`](input-events.md) | 347 | 359 | 0 | 97% |
 | [`installedapp`](installedapp.md) | 14 | 18 | 0 | 78% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,617** | **2,295,595** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,618** | **2,295,595** | **78** | **99%** |
 
 ## Tentative tests
 
@@ -354,7 +354,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`event-timing`](event-timing.md#tentative-tests) | 4 | 6 | 0 | 67% |
 | [`eyedropper`](eyedropper.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`fedcm`](fedcm.md#tentative-tests) | 13 | 41 | 0 | 32% |
-| [`fetch`](fetch.md#tentative-tests) | 866 | 1,026 | 0 | 84% |
+| [`fetch`](fetch.md#tentative-tests) | 882 | 1,026 | 0 | 86% |
 | [`font-access`](font-access.md#tentative-tests) | 0 | 24 | 0 | 0% |
 | [`fs`](fs.md#tentative-tests) | 114 | 200 | 0 | 57% |
 | [`fullscreen`](fullscreen.md#tentative-tests) | 6 | 7 | 0 | 86% |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (109 directories)** | **33,759** | **40,252** | **173** | **84%** |
+| **Total (109 directories)** | **33,775** | **40,252** | **173** | **84%** |
 
 ## Reftests
 

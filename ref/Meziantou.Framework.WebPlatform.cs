@@ -5962,6 +5962,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public static Meziantou.Framework.WebPlatform.Dom.DocumentLoader Create(System.Net.Http.HttpClient? httpClient = null) => throw null;
         [System.Runtime.Versioning.UnsupportedOSPlatform("browser")]
         public static Meziantou.Framework.WebPlatform.Dom.DocumentLoader Create(System.Net.Http.HttpClient? httpClient, long maxResponseBodyLength) => throw null;
+        public static Meziantou.Framework.WebPlatform.Dom.IPAddressSpace GetAddressSpace(System.Net.IPAddress address) => throw null;
         public abstract System.Threading.Tasks.ValueTask<Meziantou.Framework.WebPlatform.Dom.DocumentResource?> LoadAsync(Meziantou.Framework.WebPlatform.Dom.DocumentRequest request, System.Threading.CancellationToken cancellationToken);
     }
 
@@ -6042,6 +6043,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class DocumentResource
     {
+        public Meziantou.Framework.WebPlatform.Dom.IPAddressSpace? AddressSpace { get => throw null; set { } }
         public System.IO.Stream? Connection { get => throw null; init { } }
         public string? Content { get => throw null; }
         public System.ReadOnlyMemory<byte>? ContentBytes { get => throw null; }
@@ -9177,6 +9179,13 @@ namespace Meziantou.Framework.WebPlatform.Dom
     public interface INonElementParentNode
     {
         Meziantou.Framework.WebPlatform.Dom.Element? GetElementById(string elementId);
+    }
+
+    public enum IPAddressSpace
+    {
+        Public = 0,
+        Local = 1,
+        Loopback = 2,
     }
 
     public interface IParentNode
@@ -16036,6 +16045,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class StoredServiceWorkerScript
     {
+        public Meziantou.Framework.WebPlatform.Dom.IPAddressSpace? AddressSpace { get => throw null; init { } }
         public System.ReadOnlyMemory<byte> Body { get => throw null; init { } }
         public System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string, string>> Headers { get => throw null; init { } }
         public string? ResponseUrl { get => throw null; init { } }
@@ -19308,6 +19318,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public bool LargestContentfulPaintEnabled { get => throw null; init { } }
         public bool LayoutInstabilityEnabled { get => throw null; init { } }
         public bool LayoutWorkletEnabled { get => throw null; init { } }
+        public bool LocalNetworkAccessEnabled { get => throw null; init { } }
         public bool LongAnimationFramesEnabled { get => throw null; init { } }
         public bool LongTasksEnabled { get => throw null; init { } }
         public bool MediaPlaybackQualityEnabled { get => throw null; init { } }
@@ -19450,6 +19461,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public abstract class WebTransportConnection : System.IAsyncDisposable
     {
+        public virtual Meziantou.Framework.WebPlatform.Dom.IPAddressSpace? AddressSpace { get => throw null; }
         public abstract System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.WebTransportConnectionCloseInfo> Closed { get; }
         public abstract System.Threading.Tasks.Task Draining { get; }
         public virtual (int Bidirectional, int Unidirectional) IncomingStreamLimits { get => throw null; }

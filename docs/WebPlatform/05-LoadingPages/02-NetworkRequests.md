@@ -184,6 +184,38 @@ The URL keeps the fragment of the reference: `<use href="icons.svg#home">` reque
 and `<iframe src="frame.html#intro">` requests `https://example.com/frame.html#intro`. An HTTP request does not send it, so
 remove it when you look up a resource by URL.
 
+### Local Network Access
+
+A page of a public web site needs a permission to send requests to the local network (`local-network`) or to the device
+itself (`loopback-network`), as specified by [Local Network Access](https://wicg.github.io/local-network-access/): it cannot
+attack the router or the printer of the user. The permissions are the ones of the
+[Permissions](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Permissions) store, else
+[RequestPermission](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.RequestPermission) is called. Without
+callback, the request is a network error.
+
+| Address space | Addresses |
+|---|---|
+| [Public](cref:Meziantou.Framework.WebPlatform.Dom.IPAddressSpace.Public) | The addresses of the Internet |
+| [Local](cref:Meziantou.Framework.WebPlatform.Dom.IPAddressSpace.Local) | `192.168.0.0/16`, `10.0.0.0/8`, `172.16.0.0/12`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`... |
+| [Loopback](cref:Meziantou.Framework.WebPlatform.Dom.IPAddressSpace.Loopback) | `127.0.0.0/8`, `::1`... |
+
+- The loader tells the address space of each response with
+  [AddressSpace](cref:Meziantou.Framework.WebPlatform.Dom.DocumentResource.AddressSpace). The shared `HttpClient` of
+  `DocumentLoader.Create()` sets it. With your own `HttpClient` or your own loader, it is null, and only the hosts that are
+  an IP address or `localhost` are known: set the property with the value that
+  [DocumentLoader.GetAddressSpace(address)](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader.GetAddressSpace) returns for the address of the server.
+- The requests of a document or a worker are only checked when its own address space is known to be public. A page loaded
+  from a string is not checked.
+- The navigations of the top-level pages are not checked.
+- When the host is a name, its address is only known once the server has answered: the page does not get the response, but
+  the server has received the request. This protection is not a replacement for a loader that filters the requests.
+- An `https:` page can request an `http:` URL of the local network with the permission:
+  `fetch(http://printer.example/, { targetAddressSpace: local })`. The option is not needed for a local IP address or
+  a `.local` name.
+
+Set [LocalNetworkAccessEnabled](cref:Meziantou.Framework.WebPlatform.Dom.WebPlatformFeatures.LocalNetworkAccessEnabled) to
+false to disable the checks.
+
 ## Serve pages from memory or from the disk
 
 A loader can return anything: the files of a folder, the pages of a cache, or test pages. Return a [DocumentResource](cref:Meziantou.Framework.WebPlatform.Dom.DocumentResource)

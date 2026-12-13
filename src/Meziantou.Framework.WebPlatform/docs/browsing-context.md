@@ -1716,6 +1716,30 @@ Nothing is checked when no loader is configured, as nothing is fetched. The `dat
 The `http:` requests of a document whose content security policy has the `upgrade-insecure-requests` directive are
 upgraded before these checks (see [Upgrade Insecure Requests](#upgrade-insecure-requests)).
 
+## Local Network Access
+
+The requests of a document or a worker of a public address to a local or a loopback address are checked as specified by
+[Local Network Access](https://wicg.github.io/local-network-access/).
+
+- The address space of a response is `DocumentResource.AddressSpace`, set by the loader (the shared client of
+  `DocumentLoader.Create()` sets it; it is not known with another `HttpClient` or a proxy), else the one of a host that is an
+  IP address or `localhost`. `WebTransportConnection.AddressSpace` is the one of a WebTransport session. The response of a
+  document or of the script of a worker gives the address space of its policy container, which `about:`, `blob:` and
+  `data:` documents inherit. The documents that a service worker serves have the address space of its script.
+- Only the clients in the public address space are checked, as in Chromium (the specification also checks the requests of
+  the local clients to a loopback address). An address space that is not known is not checked, and the navigations of the
+  top-level navigables are not checked either. The requests to the same potentially trustworthy origin are allowed.
+- The permission is `local-network` or `loopback-network`. They are also policy-controlled features, whose default allowlist is
+  `self`, and need a secure context. A speculative request never asks for the permission.
+- A request whose host is an IP address or `localhost` is checked before it is sent. The other requests are checked when the
+  response is received, so the server has received the request. The stored responses of the HTTP cache are checked too.
+- `fetch(url, { targetAddressSpace })` fails when the response comes from another address space. The `http:` requests whose
+  target is `local` (the option, a local IP address or a `.local` name) are exempt from the [mixed content](#mixed-content)
+  checks when the address space of the client is known, and fail when the response does not come from the local network.
+- The shared client refuses a connection to a host in another address space than its open connections (DNS rebinding).
+
+`WebPlatformFeatures.LocalNetworkAccessEnabled` disables the checks.
+
 ## Content security policy
 
 The [fetch directives](https://w3c.github.io/webappsec-csp/#directives-fetch) of the content security policies of a

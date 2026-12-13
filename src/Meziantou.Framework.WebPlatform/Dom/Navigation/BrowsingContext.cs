@@ -2859,6 +2859,7 @@ public sealed partial class BrowsingContext : IDisposable
         }
 
         parameters.Headers = resource.Headers;
+        parameters.AddressSpace = resource.AddressSpace;
         parameters.Status = resource.StatusCode;
 
         // The timing of the response: a body that arrives over time ends later (see Document.MarkNavigationResponseEnd)
@@ -3239,6 +3240,7 @@ public sealed partial class BrowsingContext : IDisposable
         // container are set above)
         if (parameters.PolicyContainer is null && !parameters.IsNetworkError)
         {
+            document.AddressSpace = parameters.AddressSpace;
             document.ConnectionAllowlists = ConnectionAllowlist.ApplyRequired(ConnectionAllowlist.FromHeaders(parameters.Headers, document.UrlRecord), parameters.RequiredConnectionAllowlist, document.UrlRecord);
             if (parameters.RequiredConnectionAllowlist is not null && ConnectionAllowlist.Parse(parameters.RequiredConnectionAllowlist, document.UrlRecord, ConnectionAllowlistDisposition.Enforce) is not null)
             {
@@ -4731,6 +4733,9 @@ public sealed partial class BrowsingContext : IDisposable
         /// of the document replaced by the result of a <c>javascript:</c> URL. Null for the policies of the response headers.
         /// </summary>
         public PolicyContainer? PolicyContainer { get; set; }
+
+        /// <summary>The address space of the response (see <see cref="DocumentResource.AddressSpace"/>), or null.</summary>
+        public IPAddressSpace? AddressSpace { get; set; }
 
         /// <summary>
         /// The required CSP of the navigation params (https://w3c.github.io/webappsec-cspee/#navigation-params-required-csp):

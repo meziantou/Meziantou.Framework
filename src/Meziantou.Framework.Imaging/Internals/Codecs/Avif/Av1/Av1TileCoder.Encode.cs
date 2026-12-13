@@ -53,9 +53,9 @@ internal ref partial struct Av1TileCoder
 
     private const int IntraModeCount = Av1Constants.PaethPred + 1;
 
-    // The modes of a plane type, the angle deltas of its directional modes, and the recursive filters or the palette and the
-    // prediction from luma
-    private const int MaxIntraCandidates = IntraModeCount + (8 * 2 * Av1Constants.MaxAngleDelta) + Av1Constants.IntraFilterModes;
+    // The modes of a plane type, the angle deltas of its directional modes, and the palettes and the prediction from luma
+    // (the recursive filters are fewer)
+    private const int MaxIntraCandidates = IntraModeCount + (8 * 2 * Av1Constants.MaxAngleDelta) + (2 * (Av1Constants.PaletteColors - 1)) + 1;
 
     // The largest RefMvIdx of the NEARMV mode
     private const int MaxNearMvIndex = 3;
@@ -92,7 +92,7 @@ internal ref partial struct Av1TileCoder
             if (_header.AllowIntrabc)
             {
                 var luma = workspace.GetSource(0);
-                workspace.ResetBlockCopy(luma.Width, luma.Height);
+                workspace.ResetBlockCopy(luma.Width, luma.Height, hasSmallBlocks: !_header.CodedLossless);
             }
         }
 
@@ -173,6 +173,8 @@ internal ref partial struct Av1TileCoder
             // whole is one, or it is split in four down to the blocks that are, without trying the other partitions.
             // A large block that is mostly made of copies is not even tried as a whole
             var copies = _header.AllowIntrabc ? GetBlockCopyState(r, c, bSize) : BlockCopyState.None;
+            if (!_header.CodedLossless && copies is not BlockCopyState.Whole)
+                copies = BlockCopyState.None;
             var canSplit = level > _decisions.MinBlockLevel;
             if (level <= _decisions.MaxBlockLevel && !(copies is BlockCopyState.Most && canSplit && level >= 3))
                 candidates[count++] = Av1Constants.PartitionNone;
@@ -253,9 +255,9 @@ internal ref partial struct Av1TileCoder
             if (_decisions.PartitionPruning && partition >= Av1Constants.PartitionHorzA)
             {
                 // The partitions into three and four parts refine the two halves of the same direction: they are tried when
-                // these halves cost within 1% of the best partition so far
+                // these halves cost within 10% of the best partition so far
                 var halvesCost = partition is Av1Constants.PartitionHorzA or Av1Constants.PartitionHorzB or Av1Constants.PartitionHorz4 ? horzCost : vertCost;
-                if (halvesCost > best + (best / 100))
+                if (halvesCost > best + (best / 10))
                     continue;
             }
 
@@ -456,11 +458,7 @@ internal ref partial struct Av1TileCoder
     private long SearchBlock(int r, int c, int subSize, int level)
     {
         if (_header.FrameIsIntra && !_header.AllowIntrabc)
-        {
-            var intraStart = _recordPosition;
-            var cost = SearchIntraBlock(r, c, subSize, level);
-            return _decisions.SkippedIntraBlocks && !_skip && !_lossless && _paletteSizeY is 0 && _paletteSizeUv is 0 ? SearchSkippedIntraBlock(r, c, subSize, level, intraStart, cost) : cost;
-        }
+            return SearchCodedOrSkippedIntraBlock(r, c, subSize, level);
 
         var workspace = _workspace!;
         var bw4 = Av1Tables.Num4x4BlocksWide[subSize];
@@ -479,12 +477,12 @@ internal ref partial struct Av1TileCoder
 
         // A block that the previous frame, or another part of the frame, predicts without coefficient is not compared
         // with the intra prediction
-        if (!search.BestIsSkipped)
+        if (_decisions.LossyBlockCopy && _header.FrameIsIntra ? !search.BestHasNoResidual : !search.BestIsSkipped)
         {
             CopyContexts(contexts, r, c, bw4, bh4, save: false);
             var intraStart = start + search.BestLength;
             _recordPosition = intraStart;
-            var intraCost = SearchIntraBlock(r, c, subSize, level);
+            var intraCost = SearchCodedOrSkippedIntraBlock(r, c, subSize, level);
             if (intraCost < search.BestCost)
             {
                 var length = _recordPosition - intraStart;
@@ -754,15 +752,25 @@ internal ref partial struct Av1TileCoder
             var y0 = (_miRow >> subY) * Av1Constants.MiSize;
             var width = Math.Max(0, Math.Min(Av1Tables.Num4x4BlocksWide[planeSz] * Av1Constants.MiSize, planeBuffer.Width - x0));
             var height = Math.Max(0, Math.Min(Av1Tables.Num4x4BlocksHigh[planeSz] * Av1Constants.MiSize, planeBuffer.Height - y0));
+            long planeError = 0;
             for (var i = 0; i < height; i++)
             {
                 var predicted = samples.Slice(((y0 + i) * stride) + x0, width);
                 var original = source.Slice(((y0 + i) * sourceStride) + x0, width);
-                error += Av1EncoderKernels.SumOfSquaredDifferences(original, predicted);
+                planeError += Av1EncoderKernels.SumOfSquaredDifferences(original, predicted);
             }
+
+            error += Weigh(GetWeight(plane, x0, y0, width, height), planeError);
         }
 
         return error;
+    }
+
+    private long SearchCodedOrSkippedIntraBlock(int r, int c, int subSize, int level)
+    {
+        var start = _recordPosition;
+        var cost = SearchIntraBlock(r, c, subSize, level);
+        return _decisions.SkippedIntraBlocks && !_skip && !_lossless ? SearchSkippedIntraBlock(r, c, subSize, level, start, cost) : cost;
     }
 
     // The search of the same block without any coefficient, once the block is searched with them: the modes are the ones
@@ -774,7 +782,7 @@ internal ref partial struct Av1TileCoder
         var bh4 = Av1Tables.Num4x4BlocksHigh[subSize];
         var contexts = workspace.GetContextSnapshot(level, block: true);
         var skippedStart = _recordPosition;
-        CopyPixels(workspace.GetCandidatePixels(level), r, c, bw4, bh4, planeMask: 0b111, save: true);
+        CopyPixels(workspace.GetCodedPixels(level), r, c, bw4, bh4, planeMask: 0b111, save: true);
         CopyContexts(contexts, r, c, bw4, bh4, save: false);
         _dropsCoefficients = true;
         var cost = SearchIntraBlock(r, c, subSize, level);
@@ -796,7 +804,7 @@ internal ref partial struct Av1TileCoder
         _recordPosition = start;
         ReplayBlock(r, c, subSize);
         _sink = sink;
-        CopyPixels(workspace.GetCandidatePixels(level), r, c, bw4, bh4, planeMask: 0b111, save: false);
+        CopyPixels(workspace.GetCodedPixels(level), r, c, bw4, bh4, planeMask: 0b111, save: false);
         return codedCost;
     }
 
@@ -859,6 +867,27 @@ internal ref partial struct Av1TileCoder
             var paletteSize = FindLumaPalette();
             if (paletteSize > 0)
                 TryLumaMode(ref luma, Av1Constants.DcPred, angleDelta: 0, filterIntraMode: -1, maxTxSize, paletteSize);
+
+            if (_decisions.PaletteSizes && paletteSize > 0)
+            {
+                // A map of colors that costs less, then fewer colors, which cost less too: both leave a residual
+                var heldPalette = paletteSize;
+                for (var size = paletteSize; size >= 2; size--)
+                {
+                    if (size < paletteSize)
+                    {
+                        FindLumaPalette(size);
+                        TryLumaMode(ref luma, Av1Constants.DcPred, angleDelta: 0, filterIntraMode: -1, maxTxSize, size);
+                    }
+
+                    heldPalette = size | SmoothedPalette;
+                    FindLumaPalette(heldPalette);
+                    TryLumaMode(ref luma, Av1Constants.DcPred, angleDelta: 0, filterIntraMode: -1, maxTxSize, heldPalette);
+                }
+
+                if (luma.BestPalette > 0 && luma.BestPalette != heldPalette)
+                    FindLumaPalette(luma.BestPalette);
+            }
         }
 
         if (_decisions.LumaAngleModes is 0 && _decisions.AngleDeltas && subSize >= Av1Constants.Block8x8 && IsDirectionalMode(luma.BestMode))
@@ -934,7 +963,7 @@ internal ref partial struct Av1TileCoder
             }
         }
 
-        if (_decisions.TransformSearchModes > 0 && !_lossless && !_dropsCoefficients && luma.BestPaletteSize is 0)
+        if (_decisions.TransformSearchModes > 0 && !_lossless && !_dropsCoefficients && luma.BestPalette is 0)
         {
             // The modes that cost the least, each one with every size of transform blocks and their types
             var maxDepth = _header.TxMode is Av1Constants.TxModeSelect ? Math.Min(_decisions.TransformSizeDepth, Math.Min(MaxCodedTxDepth, (int)Av1Tables.MaxTxDepth[subSize])) : 0;
@@ -954,6 +983,8 @@ internal ref partial struct Av1TileCoder
                 var previous = MaxCost;
                 for (var depth = 0; depth <= maxDepth; depth++)
                 {
+                    // The sizes of a mode cost less and less, or the search of the mode ends: so does it far from the best mode
+                    previous = Math.Min(previous, luma.BestCost + (luma.BestCost / 2));
                     _costLimit = previous;
                     var cost = TryLumaMode(ref luma, UnpackMode(candidate), UnpackAngleDelta(candidate), UnpackFilterIntraMode(candidate), txSize);
                     _costLimit = MaxCost;
@@ -971,23 +1002,23 @@ internal ref partial struct Av1TileCoder
         {
             // The best mode with smaller transform blocks, as long as they cost less: each one is predicted from the
             // samples of the ones before it
-            var (mode, angleDelta, filterIntraMode, paletteSize) = (luma.BestMode, luma.BestAngle, luma.BestFilterIntra, luma.BestPaletteSize);
+            var (mode, angleDelta, filterIntraMode, palette) = (luma.BestMode, luma.BestAngle, luma.BestFilterIntra, luma.BestPalette);
             var maxDepth = Math.Min(_decisions.TransformSizeDepth, Math.Min(MaxCodedTxDepth, (int)Av1Tables.MaxTxDepth[subSize]));
             var txSize = maxTxSize;
             for (var depth = 1; depth <= maxDepth; depth++)
             {
                 txSize = Av1Tables.SplitTxSize[txSize];
-                TryLumaMode(ref luma, mode, angleDelta, filterIntraMode, txSize, paletteSize);
+                TryLumaMode(ref luma, mode, angleDelta, filterIntraMode, txSize, palette);
                 if (!luma.LastIsBest)
                     break;
             }
         }
 
-        if ((_decisions.TransformSearchModes is 0 || luma.BestPaletteSize > 0) && !_dropsCoefficients && _decisions.TransformTypeCandidates > 1 && !_lossless)
+        if ((_decisions.TransformSearchModes is 0 || luma.BestPalette > 0) && !_dropsCoefficients && _decisions.TransformTypeCandidates > 1 && !_lossless)
         {
             // The transform types of the transform blocks of the best mode
             _searchesTransformTypes = true;
-            TryLumaMode(ref luma, luma.BestMode, luma.BestAngle, luma.BestFilterIntra, luma.BestTxSize, luma.BestPaletteSize);
+            TryLumaMode(ref luma, luma.BestMode, luma.BestAngle, luma.BestFilterIntra, luma.BestTxSize, luma.BestPalette);
             _searchesTransformTypes = false;
         }
 
@@ -996,7 +1027,12 @@ internal ref partial struct Av1TileCoder
         _useFilterIntra = luma.BestFilterIntra >= 0;
         _filterIntraMode = Math.Max(luma.BestFilterIntra, 0);
         _txSize = luma.BestTxSize;
-        _paletteSizeY = luma.BestPaletteSize;
+        _paletteSizeY = luma.BestPalette & PaletteSizeMask;
+
+        // The end of the luma samples that the chroma from luma prediction reads depends on the size of the transform blocks
+        // when the block crosses an edge of the frame
+        _maxLumaW = luma.BestMaxLumaW;
+        _maxLumaH = luma.BestMaxLumaH;
         var hasCoefficients = luma.BestHasCoefficients;
         if (!luma.LastIsBest)
             CopyPixels(pixels, r, c, bw4, bh4, planeMask: 0b001, save: false);
@@ -1018,19 +1054,21 @@ internal ref partial struct Av1TileCoder
             var bestUvMode = Av1Constants.DcPred;
             var bestAlphaU = 0;
             var bestAlphaV = 0;
-            var bestPaletteSize = 0;
+            var bestPalette = 0;
             long bestDistortion = 0;
             long bestCoefficientRate = 0;
             bestHasCoefficients = false;
             lastIsBest = false;
             _uvMode = Av1Constants.DcPred;
 
-            // Two more modes: the palette of a block of few colors, and the prediction from the luma samples of the block,
+            // More modes: the palettes of a block of few colors, and the prediction from the luma samples of the block,
             // which are the ones of its best luma mode
             var chromaPaletteSize = IsPaletteAllowed() ? FindChromaPalette() : 0;
             var bestAngleUv = 0;
-            var paletteIndex = chromaPaletteSize > 0 ? chromaCount : -1;
-            var candidateCount = chromaCount + (chromaPaletteSize > 0 ? 1 : 0) + (_decisions.ChromaFromLuma && IsCflAllowed() ? 1 : 0);
+            var heldPalette = chromaPaletteSize;
+            var paletteCount = chromaPaletteSize is 0 ? 0 : _decisions.PaletteSizes ? 2 * (chromaPaletteSize - 1) : 1;
+            var palette = 0;
+            var candidateCount = chromaCount + paletteCount + (_decisions.ChromaFromLuma && IsCflAllowed() ? 1 : 0);
             candidates.Clear();
             candidateCosts.Fill(MaxCost);
             for (var i = 0; i < chromaCount; i++)
@@ -1059,6 +1097,7 @@ internal ref partial struct Av1TileCoder
                     }
                 }
 
+                palette = 0;
                 _paletteSizeUv = 0;
                 _angleDeltaUv = 0;
                 if (i < chromaCount || i >= chromaFirstAngle)
@@ -1068,12 +1107,22 @@ internal ref partial struct Av1TileCoder
                     _cflAlphaU = 0;
                     _cflAlphaV = 0;
                 }
-                else if (i == paletteIndex)
+                else if (i < chromaCount + paletteCount)
                 {
                     _uvMode = Av1Constants.DcPred;
                     _cflAlphaU = 0;
                     _cflAlphaV = 0;
-                    _paletteSizeUv = chromaPaletteSize;
+
+                    // The palette with the most colors, then the ones with fewer colors: each one with the closest color of
+                    // every sample, then with a map of colors that costs less
+                    var index = i - chromaCount;
+                    _paletteSizeUv = chromaPaletteSize - (index / 2);
+                    palette = (index & 1) is 0 ? _paletteSizeUv : _paletteSizeUv | SmoothedPalette;
+                    if (palette != heldPalette)
+                    {
+                        FindChromaPalette(palette);
+                        heldPalette = palette;
+                    }
                 }
                 else if (!SearchCflAlphas(contexts, r, c, bw4, bh4))
                 {
@@ -1119,7 +1168,7 @@ internal ref partial struct Av1TileCoder
                     bestAngleUv = _angleDeltaUv;
                     bestAlphaU = _cflAlphaU;
                     bestAlphaV = _cflAlphaV;
-                    bestPaletteSize = _paletteSizeUv;
+                    bestPalette = palette;
                     bestDistortion = _distortion;
                     bestCoefficientRate = _rate - rate;
                     bestHasCoefficients = _hasCoefficients;
@@ -1142,7 +1191,10 @@ internal ref partial struct Av1TileCoder
             _angleDeltaUv = bestAngleUv;
             _cflAlphaU = bestAlphaU;
             _cflAlphaV = bestAlphaV;
-            _paletteSizeUv = bestPaletteSize;
+            _paletteSizeUv = bestPalette & PaletteSizeMask;
+            if (bestPalette > 0 && bestPalette != heldPalette)
+                FindChromaPalette(bestPalette);
+
             distortion += bestDistortion;
             coefficientRate += bestCoefficientRate;
             hasCoefficients |= bestHasCoefficients;
@@ -1205,17 +1257,19 @@ internal ref partial struct Av1TileCoder
         public int BestAngle;
         public int BestFilterIntra;
         public int BestTxSize;
-        public int BestPaletteSize;
+        public int BestPalette;
         public int BestLength;
         public long BestDistortion;
         public long BestCoefficientRate;
         public bool BestHasCoefficients;
+        public int BestMaxLumaW;
+        public int BestMaxLumaH;
         public bool LastIsBest;
     }
 
     // Encodes the luma transform blocks of the block with a mode, and keeps their records and their samples when the mode
     // is the best one so far
-    private long TryLumaMode(ref LumaSearch search, int mode, int angleDelta, int filterIntraMode, int txSize, int paletteSize = 0)
+    private long TryLumaMode(ref LumaSearch search, int mode, int angleDelta, int filterIntraMode, int txSize, int palette = 0)
     {
         var workspace = _workspace!;
         CopyContexts(workspace.GetContextSnapshot(search.Level, block: true), search.R, search.C, search.Bw4, search.Bh4, save: false);
@@ -1226,7 +1280,7 @@ internal ref partial struct Av1TileCoder
         _useFilterIntra = filterIntraMode >= 0;
         _filterIntraMode = Math.Max(filterIntraMode, 0);
         _txSize = txSize;
-        _paletteSizeY = paletteSize;
+        _paletteSizeY = palette & PaletteSizeMask;
         _rate = 0;
         _distortion = 0;
         _hasCoefficients = false;
@@ -1256,8 +1310,10 @@ internal ref partial struct Av1TileCoder
         search.BestCoefficientRate = _rate - rate;
         search.BestFilterIntra = filterIntraMode;
         search.BestTxSize = txSize;
-        search.BestPaletteSize = paletteSize;
+        search.BestPalette = palette;
         search.BestHasCoefficients = _hasCoefficients;
+        search.BestMaxLumaW = _maxLumaW;
+        search.BestMaxLumaH = _maxLumaH;
         search.BestLength = _recordPosition - candidateStart;
         if (candidateStart != search.Start)
             workspace.Records.Slice(candidateStart, search.BestLength).CopyTo(workspace.Records[search.Start..]);
@@ -1985,7 +2041,46 @@ internal ref partial struct Av1TileCoder
         var visibleWidth = Math.Max(0, Math.Min(Av1Tables.TxWidth[txSz], planeBuffer.Width - startX));
         var visibleHeight = Math.Max(0, Math.Min(Av1Tables.TxHeight[txSz], planeBuffer.Height - startY));
         if (visibleWidth > 0 && visibleHeight > 0)
-            _distortion += Av1EncoderKernels.SumOfSquaredDifferences(sourcePlane.Samples[((startY * sourcePlane.Stride) + startX)..], sourcePlane.Stride, planeBuffer.Samples[((startY * planeBuffer.Stride) + startX)..], planeBuffer.Stride, visibleWidth, visibleHeight);
+            _distortion += Weigh(GetWeight(plane, startX, startY, visibleWidth, visibleHeight), Av1EncoderKernels.SumOfSquaredDifferences(sourcePlane.Samples[((startY * sourcePlane.Stride) + startX)..], sourcePlane.Stride, planeBuffer.Samples[((startY * planeBuffer.Stride) + startX)..], planeBuffer.Stride, visibleWidth, visibleHeight));
+    }
+
+    // A squared error with the weight of its samples
+    private static long Weigh(int weight, long error) => ((error * weight) + (1 << (Av1DistortionWeights.WeightBits - 1))) >> Av1DistortionWeights.WeightBits;
+
+    // The multiplier of the rate of the levels of a transform block, whose errors are not weighted. An error of a chroma
+    // sample weighs more in the RGB pixels than in the squared error of the planes: the chroma levels are lowered with half
+    // the multiplier
+    private readonly long GetLevelLambda(int plane, int startX, int startY, int txSz)
+    {
+        var lambda = plane is 0 ? _decisions.Lambda : _decisions.Lambda / 2;
+        return (lambda << Av1DistortionWeights.WeightBits) / GetWeight(plane, startX, startY, Av1Tables.TxWidth[txSz], Av1Tables.TxHeight[txSz]);
+    }
+
+    // The mean weight of the errors of an area of a plane
+    private readonly int GetWeight(int plane, int x, int y, int width, int height)
+    {
+        var weights = _workspace!.DistortionWeights;
+        if (weights.IsEmpty)
+            return 1 << Av1DistortionWeights.WeightBits;
+
+        var subX = plane > 0 ? _subX : 0;
+        var subY = plane > 0 ? _subY : 0;
+        var stride = _workspace.DistortionWeightStride;
+        var left = x << subX >> 3;
+        var top = y << subY >> 3;
+        var right = Math.Min(stride - 1, (((x + width) << subX) - 1) >> 3);
+        var bottom = Math.Min((weights.Length / stride) - 1, (((y + height) << subY) - 1) >> 3);
+        long sum = 0;
+        for (var row = top; row <= bottom; row++)
+        {
+            foreach (var weight in weights.Slice((row * stride) + left, right - left + 1))
+            {
+                sum += weight;
+            }
+        }
+
+        var count = (right - left + 1) * (bottom - top + 1);
+        return (int)((sum + (count / 2)) / count);
     }
 
     // Whether a transform block costs less without any coefficient: the error of its coefficients against their rate
@@ -2030,7 +2125,7 @@ internal ref partial struct Av1TileCoder
         foreach (var value in coefficients)
             zeroError += (long)value * value;
 
-        var lambda = plane is 0 ? _decisions.Lambda : _decisions.Lambda / 2;
+        var lambda = GetLevelLambda(plane, startX, startY, txSz);
         return ((zeroError - codedError) << 8) / gain << 8 <= ((codedRate - zeroRate) * lambda) >> 10;
     }
 
@@ -2071,6 +2166,7 @@ internal ref partial struct Av1TileCoder
         var rate = _rate;
         var best = Av1Constants.DctDct;
         var bestCost = MaxCost;
+        var weight = GetWeight(plane: 0, startX, startY, Av1Tables.TxWidth[txSz], Av1Tables.TxHeight[txSz]);
         var tried = 0;
         foreach (var txType in TransformTypeOrder)
         {
@@ -2100,7 +2196,7 @@ internal ref partial struct Av1TileCoder
 
             _rate = 0;
             WriteCoeffs(plane: 0, startX, startY, txSz, txType, ordered[..eob], eob);
-            var cost = _decisions.GetCost((error << 8) / gain, _rate);
+            var cost = _decisions.GetCost(Weigh(weight, (error << 8) / gain), _rate);
             if (cost < bestCost)
             {
                 bestCost = cost;

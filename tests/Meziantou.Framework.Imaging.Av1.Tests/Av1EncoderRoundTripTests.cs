@@ -385,6 +385,10 @@ public sealed class Av1EncoderRoundTripTests
         { 200, 136, "444", "photo", -1, 0, 1, 1, false, 4 },
         { 192, 128, "400", "photo", -1, 5, 2, 1, false, 6 },
         { 4160, 70, "420", "gradient", -1, 0, 0, 0, false, 2 },
+
+        // Screens with blocks that are copies of blocks of their tile: one worker codes them, with any number of workers
+        { 384, 192, "444", "blocks", -1, 5, 1, 0, false, 2 },
+        { 1024, 40, "420", "blocks", 60, 9, 1, 0, false, 2 },
     };
 
     /// <summary>
@@ -1609,7 +1613,8 @@ public sealed class Av1EncoderRoundTripTests
     public void TheHighestEffortChoosesTheFiltersOfEachBlock()
     {
         // A frame whose quarters have different errors: smooth, noisy, with oblique edges, and flat. The blocks of 64x64
-        // samples choose among several strengths of CDEF, and the planes among the filters of the loop restoration
+        // samples choose among several strengths of CDEF, and the planes among the filters of the loop restoration. The
+        // edges have many values: a frame of few colors has intra block copy, and no filter
         const int Size = 256;
         const int PlaneCount = 3;
         const string Name = nameof(TheHighestEffortChoosesTheFiltersOfEachBlock);
@@ -1630,7 +1635,7 @@ public sealed class Av1EncoderRoundTripTests
                     {
                         (false, false) => 255 * (x + y) / (2 * Size),
                         (true, false) => 85 + random.Next(85),
-                        (false, true) => ((3 * x) + y) % 48 < 24 ? 64 : 192,
+                        (false, true) => (((3 * x) + y) % 48 < 24 ? 64 : 176) + random.Next(16),
                         _ => 128 + random.Next(3),
                     };
                     row[x] = (ushort)value;
@@ -1870,6 +1875,287 @@ public sealed class Av1EncoderRoundTripTests
         Assert.False(tools[0].HasFlag(Av1Tools.IntraBlockCopy), $"{name}: a block of a page that does not repeat is a copy");
         Assert.True(tools[1].HasFlag(Av1Tools.IntraBlockCopy), $"{name}: no block is a copy");
         Assert.True(sizes[1] * 2 < sizes[0], $"{name}: {sizes[1]} bytes when the page repeats, {sizes[0]} bytes otherwise");
+    }
+
+    [Theory]
+    [InlineData(1001, 24, 8, "444", 60, 0, false)]
+    [InlineData(1001, 20, 8, "444", 20, 25, false)]
+    [InlineData(970, 22, 8, "420", 75, 60, false)]
+    [InlineData(450, 133, 10, "400", 50, 60, false)]
+    [InlineData(980, 20, 12, "422", 90, 0, false)]
+    [InlineData(1001, 20, 8, "444", 50, 60, true)]
+    [InlineData(450, 133, 10, "400", 70, 25, true)]
+    public void BlocksOfALossyScreenAreCopiedFromTheFrame(int width, int height, int bitDepth, string format, int quality, int changePeriod, bool fixedSequenceHeader)
+    {
+        var name = $"lossy-copy-{width}x{height}-{bitDepth}-{format}-q{quality}-{changePeriod}-{fixedSequenceHeader}";
+        var scope = AllocationScope.Create(ImageConfiguration.Default, name);
+        var monochrome = format is "400";
+        var subsamplingX = format is "420" or "422" ? 1 : 0;
+        var subsamplingY = format is "420" ? 1 : 0;
+        var settings = new Av1EncoderSettings(width, height, bitDepth, monochrome, subsamplingX, subsamplingY, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, Lossless: false, quality, Effort: 9, FixedSequenceHeader: fixedSequenceHeader);
+        var planeCount = monochrome ? 1 : 3;
+        var max = (1 << bitDepth) - 1;
+
+        // The page of BlocksOfALosslessScreenAreCopiedFromTheFrame, with a period of 32 samples down so that the widest
+        // frame repeats too. One luma sample out of changePeriod is another one in each repetition, so that most blocks
+        // have a similar block, but no identical one
+        var sizes = new int[2];
+        for (var repeats = 0; repeats < 2; repeats++)
+        {
+            using var encoder = new Av1Encoder(scope, settings);
+            using var decoder = new Av1Decoder(scope);
+            for (var plane = 0; plane < planeCount; plane++)
+            {
+                var buffer = encoder.GetSourcePlane(plane);
+                var (periodX, periodY) = repeats is 1 ? (96 >> (plane > 0 ? subsamplingX : 0), 32 >> (plane > 0 ? subsamplingY : 0)) : (buffer.Width, buffer.Height);
+                var random = new Random(1234 + plane);
+                var page = new ushort[periodX * periodY];
+                ReadOnlySpan<int> levels = [max / 8, max - (max / 5), max / 2];
+                for (var i = 0; i < page.Length; i++)
+                {
+                    page[i] = (ushort)levels[random.Next(levels.Length)];
+                }
+
+                for (var y = 0; y < buffer.Height; y++)
+                {
+                    var row = buffer.GetRow(y);
+                    for (var x = 0; x < row.Length; x++)
+                    {
+                        row[x] = page[((y % periodY) * periodX) + (x % periodX)];
+                        if (plane is 0 && changePeriod > 0 && random.Next(changePeriod) is 0)
+                            row[x] = (ushort)levels[random.Next(levels.Length)];
+                    }
+                }
+            }
+
+            encoder.BeginFrame();
+            while (!encoder.Encode(XunitCancellationToken))
+            {
+            }
+
+            var payload = encoder.Payload.ToArray();
+            sizes[repeats] = payload.Length;
+            decoder.SetInput(payload, 0, payload.Length);
+            var frame = decoder.DecodeNextOutputFrame(XunitCancellationToken);
+            Assert.NotNull(frame);
+            try
+            {
+                // A frame whose blocks may be copies has no in-loop filter, and small superblocks, which leave more blocks to
+                // copy, unless the frames must have the same sequence header
+                Assert.Equal(fixedSequenceHeader, frame.Sequence.Use128x128Superblock);
+                Assert.Equal(fixedSequenceHeader, encoder.Sequence.Use128x128Superblock);
+                Assert.True(frame.Header.AllowIntrabc, $"{name}: the frame does not allow intra block copy");
+                Assert.False(frame.Header.CodedLossless);
+                Assert.False(frame.Header.UsesLr);
+                for (var plane = 0; plane < planeCount; plane++)
+                {
+                    var decoded = frame.GetPlane(plane);
+                    var reconstructed = encoder.Reconstruction.GetPlane(plane);
+                    for (var y = 0; y < decoded.Height; y++)
+                    {
+                        Assert.True(reconstructed.GetRow(y).SequenceEqual(decoded.GetRow(y)), $"{name}: row {y} of plane {plane} is not the row that the encoder reconstructed");
+                    }
+                }
+            }
+            finally
+            {
+                frame.Release();
+            }
+
+            TestContext.Current.TestOutputHelper?.WriteLine($"{name}: {payload.Length} bytes ({decoder.Tools})");
+            if (repeats is 1)
+                Assert.True(decoder.Tools.HasFlag(Av1Tools.IntraBlockCopy), $"{name}: no block is a copy");
+        }
+
+        // Large superblocks leave few blocks to copy in a frame that is not much higher than one of them
+        Assert.True(fixedSequenceHeader ? sizes[1] < sizes[0] : sizes[1] * 5 < sizes[0] * 4, $"{name}: {sizes[1]} bytes when the page repeats, {sizes[0]} bytes otherwise");
+    }
+
+    [Theory]
+    [InlineData(40, 24, 8, "444", 60, 12)]
+    [InlineData(70, 50, 10, "420", 85, 12)]
+    [InlineData(130, 71, 8, "422", 30, 12)]
+    [InlineData(64, 64, 12, "444", 95, 12)]
+    [InlineData(200, 136, 8, "400", 50, 12)]
+    [InlineData(64, 64, 10, "400", 20, 100)]
+    public void AStillScreenOfManyShadesIsCodedWithPalettes(int width, int height, int bitDepth, string format, int quality, int shadeCount)
+    {
+        // The glyphs of a page with smooth edges: the areas have more colors than a palette holds, around two of them, in the
+        // luma plane and in the chroma planes, so that the search groups them in palettes of every size
+        var name = $"shades-{width}x{height}-{bitDepth}-{format}-q{quality}-{shadeCount}";
+        var scope = AllocationScope.Create(ImageConfiguration.Default, name);
+        var monochrome = format is "400";
+        var settings = new Av1EncoderSettings(width, height, bitDepth, monochrome, format is "420" or "422" ? 1 : 0, format is "420" ? 1 : 0, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, Lossless: false, quality, Effort: 9);
+        using var encoder = new Av1Encoder(scope, settings);
+        using var decoder = new Av1Decoder(scope);
+        var max = (1 << bitDepth) - 1;
+        for (var plane = 0; plane < (monochrome ? 1 : 3); plane++)
+        {
+            var buffer = encoder.GetSourcePlane(plane);
+            var random = new Random(width + plane);
+            for (var y = 0; y < buffer.Height; y++)
+            {
+                var row = buffer.GetRow(y);
+                for (var x = 0; x < row.Length; x++)
+                {
+                    var isInk = (((x * 5) + (y * 3) + (x * y / 4)) % 11) < 4;
+                    var shade = random.Next(6) is 0 ? random.Next(shadeCount) * max / (5 * shadeCount) : 0;
+                    row[x] = (ushort)(isInk ? (max / 10) + shade : max - (max / (12 + plane)) - shade);
+                }
+            }
+        }
+
+        encoder.BeginFrame();
+        while (!encoder.Encode(XunitCancellationToken))
+        {
+        }
+
+        var payload = encoder.Payload.ToArray();
+        decoder.SetInput(payload, 0, payload.Length);
+        var frame = decoder.DecodeNextOutputFrame(XunitCancellationToken);
+        Assert.NotNull(frame);
+        try
+        {
+            for (var plane = 0; plane < frame.PlaneCount; plane++)
+            {
+                var decoded = frame.GetPlane(plane);
+                for (var y = 0; y < decoded.Height; y++)
+                {
+                    Assert.True(encoder.Reconstruction.GetPlane(plane).GetRow(y).SequenceEqual(decoded.GetRow(y)), $"{name}: row {y} of plane {plane} is not the row that the encoder reconstructed");
+                }
+            }
+        }
+        finally
+        {
+            frame.Release();
+        }
+
+        TestContext.Current.TestOutputHelper?.WriteLine($"{name}: {payload.Length} bytes, {decoder.Tools}");
+        Assert.True(decoder.Tools.HasFlag(Av1Tools.Palette), $"{name}: no block has a palette");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheContentOfAScreenIsDetectedInTheSamplesBeforeTheyChange(bool detectsBefore)
+    {
+        // A gradient, which has no palette, then a page of two colors, which has some unless the detection saw the gradient
+        const int Size = 64;
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheContentOfAScreenIsDetectedInTheSamplesBeforeTheyChange));
+        var settings = new Av1EncoderSettings(Size, Size, BitDepth: 8, Monochrome: true, SubsamplingX: 1, SubsamplingY: 1, ColorPrimaries: 1, TransferCharacteristics: 13, MatrixCoefficients: 6, FullRange: true, ChromaSamplePosition: 0, StillPicture: true, Lossless: false, Quality: 60, Effort: 5);
+        using var encoder = new Av1Encoder(scope, settings);
+        using var decoder = new Av1Decoder(scope);
+        var buffer = encoder.GetSourcePlane(0);
+        Fill((x, y) => (2 * x) + y);
+        if (detectsBefore)
+            encoder.DetectScreenContent();
+
+        Fill((x, y) => ((x * 5) + (y * 3) + (x * y / 4)) % 11 < 4 ? 20 : 230);
+        encoder.BeginFrame();
+        while (!encoder.Encode(XunitCancellationToken))
+        {
+        }
+
+        var payload = encoder.Payload.ToArray();
+        decoder.SetInput(payload, 0, payload.Length);
+        var frame = decoder.DecodeNextOutputFrame(XunitCancellationToken);
+        Assert.NotNull(frame);
+        frame.Release();
+        Assert.Equal(!detectsBefore, decoder.Tools.HasFlag(Av1Tools.Palette));
+
+        void Fill(Func<int, int, int> getSample)
+        {
+            for (var y = 0; y < Size; y++)
+            {
+                var row = buffer.GetRow(y);
+                for (var x = 0; x < Size; x++)
+                {
+                    row[x] = (ushort)getSample(x, y);
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(8, true, false)]
+    [InlineData(9, false, false)]
+    [InlineData(9, true, true)]
+    public void IntraBlockCopyOfALossyFrameIsForStillPicturesOfTheHighestEffort(int effort, bool stillPicture, bool expected)
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(IntraBlockCopyOfALossyFrameIsForStillPicturesOfTheHighestEffort));
+        var settings = new Av1EncoderSettings(1024, 16, 8, Monochrome: true, 1, 1, 1, 13, 6, FullRange: true, ChromaSamplePosition: 0, stillPicture, Lossless: false, Quality: 60, effort);
+        using var encoder = new Av1Encoder(scope, settings);
+        using var decoder = new Av1Decoder(scope);
+        var buffer = encoder.GetSourcePlane(0);
+        for (var y = 0; y < buffer.Height; y++)
+        {
+            var row = buffer.GetRow(y);
+            for (var x = 0; x < row.Length; x++)
+            {
+                row[x] = (ushort)((((x / 5) + (y / 7)) % 3) * 100);
+            }
+        }
+
+        encoder.BeginFrame();
+        while (!encoder.Encode(XunitCancellationToken))
+        {
+        }
+
+        var payload = encoder.Payload.ToArray();
+        decoder.SetInput(payload, 0, payload.Length);
+        var frame = decoder.DecodeNextOutputFrame(XunitCancellationToken);
+        Assert.NotNull(frame);
+        try
+        {
+            Assert.True(frame.Header.AllowScreenContentTools);
+            Assert.Equal(expected, frame.Header.AllowIntrabc);
+        }
+        finally
+        {
+            frame.Release();
+        }
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(10)]
+    [InlineData(12)]
+    public void AnErrorWeighsLessInABlockThatVariesMore(int bitDepth)
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(AnErrorWeighsLessInABlockThatVariesMore));
+        const int One = 1 << Av1DistortionWeights.WeightBits;
+
+        // Blocks of 8x8 samples that vary more and more, from 0 to the whole range; the last row and the last column of
+        // blocks are not whole
+        using var plane = Av1Plane.Create(scope, 61, 13, alignment: 64);
+        var weights = new ushort[8 * 2];
+        for (var y = 0; y < plane.Height; y++)
+        {
+            var row = plane.GetRow(y);
+            for (var x = 0; x < row.Length; x++)
+            {
+                row[x] = (ushort)((((x + y) & 1) * ((1 << (x / 8)) - 1)) << (bitDepth - 8));
+            }
+        }
+
+        Av1DistortionWeights.Compute(plane, bitDepth, weights);
+        for (var block = 1; block < 8; block++)
+        {
+            Assert.InRange(weights[block], One / 4, weights[block - 1]);
+        }
+
+        Assert.InRange(weights[0], One + 1, One * 4);
+        Assert.InRange(weights[7], One / 4, One - 1);
+        Assert.Equal(weights.AsSpan(0, 7).ToArray(), weights.AsSpan(8, 7).ToArray());
+
+        // Every error weighs the same in a frame whose blocks vary as much as each other
+        for (var y = 0; y < plane.Height; y++)
+        {
+            plane.GetRow(y).Fill((ushort)(1 << (bitDepth - 1)));
+        }
+
+        Av1DistortionWeights.Compute(plane, bitDepth, weights);
+        Assert.All(weights, weight => Assert.Equal(One, weight));
     }
 
     [Theory]

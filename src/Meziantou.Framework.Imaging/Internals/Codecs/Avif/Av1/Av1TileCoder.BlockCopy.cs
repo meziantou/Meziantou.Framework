@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -8,78 +9,99 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </content>
 /// <remarks>
 /// <para>
-/// The frame is lossless, so its coded samples are its source samples. The blocks of 8x8 luma samples that a block may
-/// copy are in a table of the workspace, by the hash of their samples: every position of the superblocks that are at
-/// least five superblocks behind the one being coded, in the order of the tile, which is the delay that
-/// <see cref="IsMvValid"/> requires. Flat blocks are left out: an intra mode predicts them, and they would make long
-/// lists.
+/// The blocks of 8x8 luma samples that a block may copy are in a table of the workspace, by the hash of their samples:
+/// every position of the superblocks that are at least five superblocks of 64x64 samples behind the one being coded, in
+/// the order of the tile, which is the delay that <see cref="IsMvValid"/> requires. Flat blocks are left out: an intra
+/// mode predicts them, and they would make long lists.
 /// </para>
 /// <para>
 /// A block looks up its first 8x8 cell that is not flat, and keeps the positions at which the whole block is the same in
 /// every plane, among the ones a decoder accepts. The one whose motion vector is the closest to the predicted one is
 /// encoded like an inter block, and compared with the intra modes.
 /// </para>
+/// <para>
+/// The search compares samples of the source. They are the coded samples of a lossless frame, where only the same blocks
+/// are copies. A lossy frame codes the difference with the copy, so a block that has no identical block is also searched
+/// as a copy of the most similar one that shares a cell with it, and the blocks that are smaller than 8x8 samples have a
+/// second table, of the blocks of 4x4 samples.
+/// </para>
+/// <para>
+/// The table is filled and looked up before the first block of a tile begins, which is what sets <c>_lossless</c>: the
+/// search reads the header, whose value is the one of every block that the encoder writes.
+/// </para>
 /// </remarks>
 internal ref partial struct Av1TileCoder
 {
     private const int BlockCopyCell = 8;
+    private const int SmallBlockCopyCell = 4;
 
     // The positions that are examined for a block, and the matches among which the cheapest one is kept
     private const int MaxBlockCopyProbes = 256;
     private const int MaxBlockCopyMatches = 8;
 
+    // The same limits for a lossy frame, whose search takes much longer than the one of its copies, and the positions that
+    // are examined for each cell of a block that has no identical block
+    private const int MaxLossyBlockCopyProbes = 1024;
+    private const int MaxLossyBlockCopyMatches = 64;
+    private const int MaxSimilarBlockProbes = 256;
+
     // Adds the blocks of the superblocks that the superblock at (r, c) may copy and that are not in the table yet
     private readonly void AddBlockCopySources(int r, int c)
     {
-        Debug.Assert(!_sequence.Use128x128Superblock);
         var workspace = _workspace!;
         var perRow = ((_miColEnd - _miColStart - 1) >> 4) + 1;
-        var active = (((r - _miRowStart) >> 4) * perRow) + ((c - _miColStart) >> 4);
+        // A superblock of 128x128 samples is two columns of 64 samples, which the delay is counted with: the blocks of its
+        // right half could copy one more column than the ones of its left half, which the table leaves out
+        var sbHeightLog2 = _sequence.Use128x128Superblock ? 7 : 6;
+        var active = (((r - _miRowStart) >> (sbHeightLog2 - Av1Constants.MiSizeLog2)) * perRow) + ((c - _miColStart) >> 4);
         var limit = active - Av1Constants.IntrabcDelaySb64;
         var plane = workspace.GetSource(0);
-        var samples = plane.Samples;
-        var stride = plane.Stride;
-        var heads = workspace.BlockCopyHeads;
-        var next = workspace.BlockCopyNext;
         var tileLeft = _miColStart * Av1Constants.MiSize;
         var tileTop = _miRowStart * Av1Constants.MiSize;
         var tileRight = Math.Min(_miColEnd * Av1Constants.MiSize, plane.Width);
         var tileBottom = Math.Min(_miRowEnd * Av1Constants.MiSize, plane.Height);
         for (var superblock = workspace.BlockCopySuperblocks; superblock < limit; superblock++)
         {
-            // The blocks whose last sample is in the superblock: the ones that are whole when it is coded
             var left = tileLeft + ((superblock % perRow) << 6);
-            var top = tileTop + ((superblock / perRow) << 6);
-            var firstX = Math.Max(tileLeft, left - (BlockCopyCell - 1));
-            var firstY = Math.Max(tileTop, top - (BlockCopyCell - 1));
-            var lastX = Math.Min(left + 64, tileRight) - BlockCopyCell;
-            var lastY = Math.Min(top + 64, tileBottom) - BlockCopyCell;
-            for (var y = firstY; y <= lastY; y++)
-            {
-                for (var x = firstX; x <= lastX; x++)
-                {
-                    if (!TryGetBlockCopyHash(samples, stride, x, y, out var hash))
-                        continue;
-
-                    var position = (y * plane.Width) + x;
-                    next[position] = heads[hash];
-                    heads[hash] = position;
-                }
-            }
+            var top = tileTop + ((superblock / perRow) << sbHeightLog2);
+            var right = Math.Min(left + 64, tileRight);
+            var bottom = Math.Min(top + (1 << sbHeightLog2), tileBottom);
+            AddCells(plane, BlockCopyCell, tileLeft, tileTop, left, top, right, bottom, workspace.BlockCopyHeads, workspace.BlockCopyNext);
+            if (!_header.CodedLossless)
+                AddCells(plane, SmallBlockCopyCell, tileLeft, tileTop, left, top, right, bottom, workspace.SmallBlockCopyHeads, workspace.SmallBlockCopyNext);
         }
 
         workspace.BlockCopySuperblocks = Math.Max(workspace.BlockCopySuperblocks, limit);
     }
 
-    // The hash of a block of 8x8 luma samples; false for a block of one value
-    private static bool TryGetBlockCopyHash(ReadOnlySpan<ushort> samples, int stride, int x, int y, out int hash)
+    // Adds the cells whose last sample is in an area of the tile: the ones that are whole when the area is coded
+    private static void AddCells(Av1Plane plane, int cell, int tileLeft, int tileTop, int left, int top, int right, int bottom, Span<int> heads, Span<int> next)
+    {
+        var samples = plane.Samples;
+        var stride = plane.Stride;
+        for (var y = Math.Max(tileTop, top - (cell - 1)); y <= bottom - cell; y++)
+        {
+            for (var x = Math.Max(tileLeft, left - (cell - 1)); x <= right - cell; x++)
+            {
+                if (!TryGetBlockCopyHash(samples, stride, x, y, cell, out var hash))
+                    continue;
+
+                var position = (y * plane.Width) + x;
+                next[position] = heads[hash];
+                heads[hash] = position;
+            }
+        }
+    }
+
+    // The hash of a square cell of luma samples; false for a cell of one value
+    private static bool TryGetBlockCopyHash(ReadOnlySpan<ushort> samples, int stride, int x, int y, int cell, out int hash)
     {
         var first = samples[(y * stride) + x];
         var isFlat = true;
         var value = 2166136261u;
-        for (var i = 0; i < BlockCopyCell; i++)
+        for (var i = 0; i < cell; i++)
         {
-            foreach (var sample in samples.Slice(((y + i) * stride) + x, BlockCopyCell))
+            foreach (var sample in samples.Slice(((y + i) * stride) + x, cell))
             {
                 isFlat &= sample == first;
                 value = (value ^ sample) * 16777619u;
@@ -95,18 +117,137 @@ internal ref partial struct Av1TileCoder
     {
         var bw = search.Bw4 * Av1Constants.MiSize;
         var bh = search.Bh4 * Av1Constants.MiSize;
-        if (bw < BlockCopyCell || bh < BlockCopyCell)
+        var cell = bw < BlockCopyCell || bh < BlockCopyCell ? SmallBlockCopyCell : BlockCopyCell;
+        if (_header.CodedLossless && cell < BlockCopyCell)
             return;
 
         // The motion vector that the stack of the block predicts: the cheapest one to code
         SetCopyBlockDefaults();
         FindMvStack(isCompound: false);
         SetIntrabcPredMv();
-        if (!FindBlockCopy(bw, bh, _predMv[0], _predMv[1], out var mvRow, out var mvCol))
+        var mvRow = 0;
+        var mvCol = 0;
+        var isFound = cell is BlockCopyCell && FindBlockCopy(bw, bh, _predMv[0], _predMv[1], out mvRow, out mvCol);
+        if (!isFound && (_header.CodedLossless || !FindSimilarBlock(bw, bh, _predMv[0], _predMv[1], cell, out mvRow, out mvCol)))
             return;
 
         var triedCount = 0;
         TryInterMode(ref search, Av1Constants.DcPred, refMvIdx: 0, mvRow, mvCol, tried: default, ref triedCount);
+    }
+
+    // Looks for the part of the frame that a decoder lets the block copy, that shares a cell with the block, and whose
+    // samples are the closest to the ones of the block, once the bits of the motion vector are counted as an error
+    private bool FindSimilarBlock(int bw, int bh, int predRow, int predCol, int cell, out int mvRow, out int mvCol)
+    {
+        mvRow = 0;
+        mvCol = 0;
+        var workspace = _workspace!;
+        var plane = workspace.GetSource(0);
+        var x0 = _miCol * Av1Constants.MiSize;
+        var y0 = _miRow * Av1Constants.MiSize;
+        if (x0 + bw > plane.Width || y0 + bh > plane.Height)
+            return false;
+
+        var bestError = long.MaxValue;
+        var bestDistance = int.MaxValue;
+        if (TrySetPredictedCopy(bw, bh, predRow, predCol, out var predX, out var predY))
+        {
+            bestError = GetCopyError(x0, y0, predX, predY, bw, bh, limit: long.MaxValue) + GetCopyVectorCost(0, 0);
+            bestDistance = 0;
+            (mvRow, mvCol) = (predRow, predCol);
+        }
+
+        var heads = cell is BlockCopyCell ? workspace.BlockCopyHeads : workspace.SmallBlockCopyHeads;
+        var next = cell is BlockCopyCell ? workspace.BlockCopyNext : workspace.SmallBlockCopyNext;
+        for (var cellY = 0; cellY < bh; cellY += cell)
+        {
+            for (var cellX = 0; cellX < bw; cellX += cell)
+            {
+                if (!TryGetBlockCopyHash(plane.Samples, plane.Stride, x0 + cellX, y0 + cellY, cell, out var hash))
+                    continue;
+
+                var probes = 0;
+                for (var position = heads[hash]; position >= 0 && probes < MaxSimilarBlockProbes; position = next[position])
+                {
+                    probes++;
+                    var sourceX = (position % plane.Width) - cellX;
+                    var sourceY = (position / plane.Width) - cellY;
+                    if (!TrySetCopy(x0, y0, sourceX, sourceY, bw, bh))
+                        continue;
+
+                    var vectorCost = GetCopyVectorCost(_mv[0] - predRow, _mv[1] - predCol);
+                    if (vectorCost >= bestError)
+                        continue;
+
+                    var error = GetCopyError(x0, y0, sourceX, sourceY, bw, bh, bestError - vectorCost) + vectorCost;
+                    var distance = Math.Abs(_mv[0] - predRow) + Math.Abs(_mv[1] - predCol);
+                    if (error < bestError || (error == bestError && distance < bestDistance))
+                        (bestError, bestDistance, mvRow, mvCol) = (error, distance, _mv[0], _mv[1]);
+                }
+            }
+        }
+
+        return bestError < long.MaxValue;
+    }
+
+    // The squared error that the bits of a motion vector are worth, from its difference with the predicted one in units of 1/8
+    // of a sample: a bit for the joint type, then the class of each component and the bits of its position in the class
+    private readonly long GetCopyVectorCost(int rowDifference, int columnDifference)
+    {
+        var bits = 1 + GetComponentBits(rowDifference) + GetComponentBits(columnDifference);
+        return (bits * _decisions.Lambda) >> 10;
+
+        static int GetComponentBits(int difference)
+        {
+            var samples = Math.Abs(difference) >> 3;
+            return samples is 0 ? 0 : 2 + (2 * BitOperations.Log2((uint)samples));
+        }
+    }
+
+    // Sets the motion vector that copies a part of the frame to the block; false when a decoder does not accept it
+    private bool TrySetCopy(int x0, int y0, int sourceX, int sourceY, int bw, int bh)
+    {
+        var plane = _workspace!.GetSource(0);
+        if (sourceX < 0 || sourceY < 0 || sourceX + bw > plane.Width || sourceY + bh > plane.Height)
+            return false;
+
+        _mv[0] = (sourceY - y0) * 8;
+        _mv[1] = (sourceX - x0) * 8;
+        return IsMvValid(isCompound: false);
+    }
+
+    // Sets the predicted motion vector, which costs the least, when it is the one of a copy
+    private bool TrySetPredictedCopy(int bw, int bh, int predRow, int predCol, out int sourceX, out int sourceY)
+    {
+        var x0 = _miCol * Av1Constants.MiSize;
+        var y0 = _miRow * Av1Constants.MiSize;
+        sourceX = x0 + (predCol >> 3);
+        sourceY = y0 + (predRow >> 3);
+        return (predRow | predCol) is not 0 && ((predRow | predCol) & 7) is 0 && TrySetCopy(x0, y0, sourceX, sourceY, bw, bh);
+    }
+
+    // The squared error of a copy of the samples of the frame to encode, in every plane. An error above the limit is not
+    // computed to its end. The chroma samples of a subsampled plane are the ones of the nearest whole sample
+    private readonly long GetCopyError(int x0, int y0, int sourceX, int sourceY, int bw, int bh, long limit)
+    {
+        long error = 0;
+        for (var plane = 0; plane < 1 + (_hasChroma ? 2 : 0) && error <= limit; plane++)
+        {
+            var subX = plane > 0 ? _subX : 0;
+            var subY = plane > 0 ? _subY : 0;
+            var buffer = _workspace!.GetSource(plane);
+            var samples = buffer.Samples;
+            var stride = buffer.Stride;
+            var width = bw >> subX;
+            for (var y = 0; y < bh >> subY && error <= limit; y++)
+            {
+                var block = samples.Slice((((y0 >> subY) + y) * stride) + (x0 >> subX), width);
+                var source = samples.Slice((((sourceY >> subY) + y) * stride) + (sourceX >> subX), width);
+                error += Av1EncoderKernels.SumOfSquaredDifferences(block, source);
+            }
+        }
+
+        return error;
     }
 
     // What the cells of a block are: none of them is a copy, some are, most are (three quarters of the ones that are not
@@ -139,7 +280,7 @@ internal ref partial struct Av1TileCoder
                 _miCol = c + col;
                 var x = _miCol * Av1Constants.MiSize;
                 var y = _miRow * Av1Constants.MiSize;
-                if (x + BlockCopyCell > plane.Width || y + BlockCopyCell > plane.Height || !TryGetBlockCopyHash(plane.Samples, plane.Stride, x, y, out _))
+                if (x + BlockCopyCell > plane.Width || y + BlockCopyCell > plane.Height || !TryGetBlockCopyHash(plane.Samples, plane.Stride, x, y, BlockCopyCell, out _))
                     continue;
 
                 cells[((row >> 1) * 16) + (col >> 1)] = (byte)(FindBlockCopy(BlockCopyCell, BlockCopyCell, predRow: 0, predCol: 0, out _, out _) ? 2 : 1);
@@ -207,7 +348,7 @@ internal ref partial struct Av1TileCoder
         {
             for (var x = 0; x < bw; x += BlockCopyCell)
             {
-                if (TryGetBlockCopyHash(samples, stride, x0 + x, y0 + y, out hash))
+                if (TryGetBlockCopyHash(samples, stride, x0 + x, y0 + y, BlockCopyCell, out hash))
                 {
                     (cellX, cellY) = (x, y);
                     break;
@@ -218,21 +359,24 @@ internal ref partial struct Av1TileCoder
         if (cellX < 0)
             return false;
 
+        if (!_header.CodedLossless && TrySetPredictedCopy(bw, bh, predRow, predCol, out var predX, out var predY) && IsSameBlock(x0, y0, predX, predY, bw, bh))
+        {
+            (mvRow, mvCol) = (predRow, predCol);
+            return true;
+        }
+
         var next = workspace.BlockCopyNext;
         var best = long.MaxValue;
         var matches = 0;
+        var maxMatches = _header.CodedLossless ? MaxBlockCopyMatches : MaxLossyBlockCopyMatches;
+        var maxProbes = _header.CodedLossless ? MaxBlockCopyProbes : MaxLossyBlockCopyProbes;
         var probes = 0;
-        for (var position = workspace.BlockCopyHeads[hash]; position >= 0 && probes < MaxBlockCopyProbes && matches < MaxBlockCopyMatches; position = next[position])
+        for (var position = workspace.BlockCopyHeads[hash]; position >= 0 && probes < maxProbes && matches < maxMatches; position = next[position])
         {
             probes++;
             var sourceX = (position % plane.Width) - cellX;
             var sourceY = (position / plane.Width) - cellY;
-            if (sourceX < 0 || sourceY < 0 || sourceX + bw > plane.Width || sourceY + bh > plane.Height)
-                continue;
-
-            _mv[0] = (sourceY - y0) * 8;
-            _mv[1] = (sourceX - x0) * 8;
-            if (!IsMvValid(isCompound: false) || !IsSameBlock(x0, y0, sourceX, sourceY, bw, bh))
+            if (!TrySetCopy(x0, y0, sourceX, sourceY, bw, bh) || !IsSameBlock(x0, y0, sourceX, sourceY, bw, bh))
                 continue;
 
             matches++;

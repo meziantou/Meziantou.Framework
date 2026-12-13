@@ -346,20 +346,25 @@ public sealed class AvifEncoderInteropTests
     }
 
     [Theory]
-    [InlineData(8, "444", 1, 448, 136)]
-    [InlineData(8, "444", 5, 520, 200)]
-    [InlineData(12, "444", 3, 392, 190)]
-    [InlineData(10, "400", 9, 448, 136)]
-    public async Task TheReferenceDecodersReconstructBlocksThatAreCopies(int bitDepth, string format, int effort, int width, int height)
+    [InlineData(8, "444", 1, 448, 136, -1)]
+    [InlineData(8, "444", 5, 520, 200, -1)]
+    [InlineData(12, "444", 3, 392, 190, -1)]
+    [InlineData(10, "400", 9, 448, 136, -1)]
+    [InlineData(8, "444", 9, 450, 141, 60)]
+    [InlineData(8, "420", 9, 520, 136, 40)]
+    [InlineData(10, "422", 9, 390, 200, 80)]
+    [InlineData(12, "400", 9, 1000, 60, 20)]
+    public async Task TheReferenceDecodersReconstructBlocksThatAreCopies(int bitDepth, string format, int effort, int width, int height, int quality)
     {
-        // A lossless image of a screen that repeats: its blocks are copies of parts of the image that are far enough
-        // before them (intra block copy), which the two reference decoders and avifdec reconstruct as the library does
+        // An image of a screen that repeats: its blocks are copies of parts of the image that are far enough before them
+        // (intra block copy), which the two reference decoders and avifdec reconstruct as the library does. Lossless (the
+        // quality -1), or lossy, where the blocks that are similar are copies too, with the difference
         var ffmpeg = await RequiredTools.FFmpegAsync();
         var libavif = await RequiredTools.LibAvifAsync();
         var dav1d = new Av1ReferenceDecoder(ffmpeg, Av1ReferenceDecoder.Dav1d);
         var libaom = new Av1ReferenceDecoder(ffmpeg, Av1ReferenceDecoder.Libaom);
         var directory = InteropSettings.GetArtifactsDirectory(nameof(AvifEncoderInteropTests));
-        var name = string.Create(CultureInfo.InvariantCulture, $"copies-{bitDepth}-{format}-e{effort}-{width}x{height}");
+        var name = string.Create(CultureInfo.InvariantCulture, $"copies-{bitDepth}-{format}-e{effort}-{width}x{height}-q{quality}");
 
         // A page of samples of three colors, drawn at random, that repeats every 96 samples across and every 40 down,
         // with an alpha plane that repeats the same way
@@ -378,12 +383,25 @@ public sealed class AvifEncoderInteropTests
         {
             for (var x = 0; x < width; x++)
             {
-                colors[page[((y % 40) * 96) + (x % 96)]].CopyTo(samples.AsSpan(((y * width) + x) * 4, 4));
+                var color = quality >= 0 && random.Next(100) is 0 ? random.Next(colors.Length) : page[((y % 40) * 96) + (x % 96)];
+                colors[color].CopyTo(samples.AsSpan(((y * width) + x) * 4, 4));
             }
         }
 
         using var image = CreateImage(samples, width, height, format is "400", deep);
-        var encoder = new AvifEncoder { Effort = effort, BitDepth = bitDepth };
+        var encoder = new AvifEncoder
+        {
+            Compression = quality < 0 ? AvifCompression.Lossless : AvifCompression.Lossy,
+            Quality = Math.Max(quality, 0),
+            Effort = effort,
+            BitDepth = bitDepth,
+            ChromaSubsampling = format switch
+            {
+                "444" => AvifChromaSubsampling.Ratio444,
+                "422" => AvifChromaSubsampling.Ratio422,
+                _ => AvifChromaSubsampling.Ratio420,
+            },
+        };
         var path = await SaveAsync(image, encoder, name);
         var reader = ReferenceHeif.Parse(await File.ReadAllBytesAsync(path, XunitCancellationToken));
         Assert.Equal(format is "400", reader.AlphaItem is null);
@@ -406,7 +424,7 @@ public sealed class AvifEncoderInteropTests
             Assert.True(tools.HasFlag(Av1Tools.IntraBlockCopy), $"{name} {kind}: no block is a copy ({tools}).");
         }
 
-        if (bitDepth is 8)
+        if (bitDepth is 8 && quality < 0)
         {
             var decoded = Assert.Single(await libavif.DecodeAllFramesAsync(path, XunitCancellationToken));
             AssertSamples(ImageSnapshots.CaptureFrame(image.Frames[0]), decoded.Pixels, $"{name}: decoded by avifdec {libavif.Version}");

@@ -178,7 +178,7 @@ internal sealed class HeifEncoderSession : ImageEncoderSession
             // do not multiply
             var gridWorkers = IsGrid ? HeifGridTiles.GetWorkerCount(options.Configuration.MaxDegreeOfParallelism, new Size(_tileWidth, _tileHeight), _gridColumns * _gridRows) : 1;
             var pictureWorkers = gridWorkers > 1 ? 1 : options.Configuration.MaxDegreeOfParallelism;
-            var colorSettings = new HeifPictureSettings(codedWidth, codedHeight, bitDepth, monochrome, subsamplingX, subsamplingY, primaries, transfer, matrix, fullRange, StillPicture: !_isSequence, lossless, settings.Quality, settings.Effort, settings.KeyFrameInterval, pictureWorkers, settings.AutoTiling, GridTile: IsGrid, settings.OptimizeQuantization);
+            var colorSettings = new HeifPictureSettings(codedWidth, codedHeight, bitDepth, monochrome, subsamplingX, subsamplingY, primaries, transfer, matrix, fullRange, StillPicture: !_isSequence, lossless, settings.Quality, settings.Effort, settings.KeyFrameInterval, pictureWorkers, settings.AutoTiling, GridTile: IsGrid, settings.OptimizeQuantization, _premultiplyAlpha, settings.ClearTransparentColors);
             _color = binding.CreatePictureEncoder(scope, colorSettings);
 
             // The pictures of the stream may be larger than the image, which is then their clean aperture: the alpha plane
@@ -638,6 +638,10 @@ internal sealed class HeifEncoderSession : ImageEncoderSession
             var hasSecondRow = step is 2;
             var row0 = GetTileRow(storage.GetRowSpanCore(Math.Min(top + row, _height - 1)), left, scratch[..rowLength], tileScratch[..tileLength]);
             var row1 = hasSecondRow ? GetTileRow(storage.GetRowSpanCore(Math.Min(top + row + 1, _height - 1)), left, scratch[rowLength..], tileScratch[tileLength..]) : row0;
+            color.SetSourceRow(row, row0, _layout);
+            if (hasSecondRow)
+                color.SetSourceRow(row + 1, row1, _layout);
+
             _converter.ConvertRows(
                 row0,
                 row1,
@@ -788,6 +792,10 @@ internal sealed class HeifEncoderSession : ImageEncoderSession
                 var hasSecondRow = step is 2 && _row + 1 < _height;
                 var row0 = Normalize(lease.GetRowBytes(_row), scratch[..rowLength]);
                 var row1 = hasSecondRow ? Normalize(lease.GetRowBytes(_row + 1), scratch[rowLength..]) : row0;
+                color.SetSourceRow(_row, row0, _layout);
+                if (hasSecondRow)
+                    color.SetSourceRow(_row + 1, row1, _layout);
+
                 _isTransparent |= _converter.ConvertRows(
                     row0,
                     row1,

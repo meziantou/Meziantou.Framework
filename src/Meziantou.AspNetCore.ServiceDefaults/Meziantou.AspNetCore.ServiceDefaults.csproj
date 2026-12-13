@@ -15,12 +15,11 @@
     <PackageReference Include="Microsoft.Extensions.ServiceDiscovery" Version="11.1.0" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.21.0" />
   </ItemGroup>
 
   <ItemGroup Condition="$(TargetFramework) == 'net10.0'">
+    <!-- ASP.NET Core 11 adds the OpenTelemetry attributes to the request activity, so the package is only needed before -->
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <!-- Force Microsoft.OpenApi to a non-vulnerable (transitive: Microsoft.AspNetCore.OpenApi) -->
     <PackageReference Include="Microsoft.OpenApi" Version="2.13.1" />

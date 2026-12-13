@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -6,6 +8,9 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
 namespace Meziantou.AspNetCore.ServiceDefaults.Tests;
@@ -268,6 +273,188 @@ public sealed class ServiceDefaultTests
         using var response = await httpClient.GetAsync("/test", XunitCancellationToken);
 
         Assert.True(response.Headers.CacheControl is null || response.Headers.CacheControl.NoCache == false);
+    }
+
+    [Fact]
+    public async Task OpenTelemetry_TracesRequests()
+    {
+        using var processor = new CollectingProcessor();
+        await using var app = CreateTracedApplication(processor);
+        app.MapGet("/items/{id}", (int id) => id);
+        _ = app.RunAsync();
+
+        using var httpClient = new HttpClient() { BaseAddress = new Uri(GetServerAddress(app)) };
+        Assert.Equal("42", await httpClient.GetStringAsync("/items/42?name=value", XunitCancellationToken));
+
+        var server = await processor.WaitForActivity(ActivityKind.Server, "/items/42");
+        Assert.Equal("Microsoft.AspNetCore", server.Source.Name);
+        Assert.Equal("GET /items/{id}", server.DisplayName);
+        Assert.Equal("GET", server.GetTagItem("http.request.method"));
+        Assert.Equal("/items/{id}", server.GetTagItem("http.route"));
+        Assert.Equal(200, server.GetTagItem("http.response.status_code"));
+        Assert.Equal("http", server.GetTagItem("url.scheme"));
+        Assert.Equal("127.0.0.1", server.GetTagItem("server.address"));
+        Assert.Equal("1.1", server.GetTagItem("network.protocol.version"));
+        Assert.NotNull(server.GetTagItem("url.query"));
+
+        var client = Assert.Single(processor.Activities, activity => activity.SpanId == server.ParentSpanId);
+        Assert.Equal("System.Net.Http", client.Source.Name);
+        Assert.Equal("GET", client.DisplayName);
+        Assert.Equal("GET", client.GetTagItem("http.request.method"));
+        Assert.Equal(200, client.GetTagItem("http.response.status_code"));
+        Assert.Equal("127.0.0.1", client.GetTagItem("server.address"));
+        Assert.NotNull(client.GetTagItem("url.full"));
+    }
+
+    [Fact]
+    public async Task OpenTelemetry_TracesServerErrors()
+    {
+        using var processor = new CollectingProcessor();
+        await using var app = CreateTracedApplication(processor);
+        app.MapGet("/fail", () => TypedResults.StatusCode(503));
+        _ = app.RunAsync();
+
+        using var httpClient = new HttpClient() { BaseAddress = new Uri(GetServerAddress(app)) };
+        using var response = await httpClient.GetAsync("/fail", XunitCancellationToken);
+
+        var server = await processor.WaitForActivity(ActivityKind.Server, "/fail");
+        Assert.Equal(ActivityStatusCode.Error, server.Status);
+        Assert.Equal("503", server.GetTagItem("error.type"));
+    }
+
+    [Fact]
+    public async Task OpenTelemetry_DoesNotTraceHealthEndpoints()
+    {
+        using var source = new ActivitySource("Meziantou.HealthCheckTests");
+        using var processor = new CollectingProcessor();
+        await using var app = CreateTracedApplication(processor, services => services.AddHealthChecks().AddCheck("traced", () =>
+        {
+            using var activity = source.StartActivity("health-check");
+            return HealthCheckResult.Healthy();
+        }, ["live"]));
+        app.MapGet("/last", () => "last");
+        _ = app.RunAsync();
+
+        using var httpClient = new HttpClient() { BaseAddress = new Uri(GetServerAddress(app)) };
+        foreach (var path in new[] { "/health", "/alive", "/HEALTH", "/last" })
+        {
+            await httpClient.GetStringAsync(path, XunitCancellationToken);
+        }
+
+        await processor.WaitForActivity(ActivityKind.Server, "/last");
+        // Other tests can run in parallel and the listeners are process-wide, so other requests can be collected
+        Assert.DoesNotContain(processor.Activities, activity => activity.Kind is ActivityKind.Server && activity.GetTagItem("url.path") is "/health" or "/alive" or "/HEALTH");
+        Assert.DoesNotContain(processor.Activities, activity => activity.Source.Name == source.Name);
+    }
+
+    [Fact]
+    public async Task OpenTelemetry_TracesRequestsOfCustomActivitySource()
+    {
+        using var source = new ActivitySource("MyCompany.CustomHostingSource");
+        using var processor = new CollectingProcessor();
+        await using var app = CreateTracedApplication(processor, services => services.AddSingleton(source));
+        app.MapGet("/custom", () => "custom");
+        _ = app.RunAsync();
+
+        using var httpClient = new HttpClient() { BaseAddress = new Uri(GetServerAddress(app)) };
+        await httpClient.GetStringAsync("/custom", XunitCancellationToken);
+
+        var server = await processor.WaitForActivity(ActivityKind.Server, "/custom");
+        Assert.Equal(source.Name, server.Source.Name);
+    }
+
+    [Theory]
+    [InlineData("Microsoft.AspNetCore")]
+    [InlineData("Microsoft.AspNetCore.SignalR.Server")]
+    [InlineData("Microsoft.AspNetCore.Components")]
+    [InlineData("Microsoft.AspNetCore.Components.Server.Circuits")]
+    [InlineData("System.Net.Http")]
+    public async Task OpenTelemetry_ListensToActivitySource(string name)
+    {
+        using var processor = new CollectingProcessor();
+        await using var app = CreateTracedApplication(processor);
+        _ = app.Services.GetRequiredService<TracerProvider>();
+
+        using var source = new ActivitySource(name);
+        Assert.True(source.HasListeners());
+    }
+
+    [Fact]
+    public async Task OpenTelemetry_CollectsMetrics()
+    {
+        using var exporter = new MetricNameExporter();
+        using var reader = new BaseExportingMetricReader(exporter);
+        var builder = WebApplication.CreateBuilder();
+        builder.UseMeziantouConventions(options => options.OpenTelemetry.ConfigureMetrics = metrics => metrics.AddReader(reader));
+        builder.WebHost.UseKestrel(conf => conf.Listen(IPAddress.Loopback, port: 0));
+
+        await using var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        app.MapGet("/", () => "test");
+        _ = app.RunAsync();
+
+        using var httpClient = new HttpClient() { BaseAddress = new Uri(GetServerAddress(app)) };
+        await httpClient.GetStringAsync("/", XunitCancellationToken);
+
+        Assert.True(app.Services.GetRequiredService<MeterProvider>().ForceFlush());
+        Assert.Contains("http.server.active_requests", exporter.Names);
+        Assert.Contains("kestrel.active_connections", exporter.Names);
+        Assert.Contains("aspnetcore.routing.match_attempts", exporter.Names);
+        Assert.Contains("http.client.request.duration", exporter.Names);
+        Assert.Contains("dotnet.gc.collections", exporter.Names);
+    }
+
+    private static WebApplication CreateTracedApplication(CollectingProcessor processor, Action<IServiceCollection>? configureServices = null)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.UseMeziantouConventions(options => options.OpenTelemetry.ConfigureTracing = tracing => tracing.AddProcessor(processor));
+        builder.WebHost.UseKestrel(conf => conf.Listen(IPAddress.Loopback, port: 0));
+        configureServices?.Invoke(builder.Services);
+
+        var app = builder.Build();
+        app.MapMeziantouDefaultEndpoints();
+        return app;
+    }
+
+    private sealed class CollectingProcessor : BaseProcessor<Activity>
+    {
+        public ConcurrentQueue<Activity> Activities { get; } = new();
+
+        public override void OnEnd(Activity data)
+        {
+            if (data.Recorded)
+            {
+                Activities.Enqueue(data);
+            }
+        }
+
+        // The server span ends after the client received the response
+        public async Task<Activity> WaitForActivity(ActivityKind kind, string path)
+        {
+            while (true)
+            {
+                var activity = Activities.FirstOrDefault(activity => activity.Kind == kind && path.Equals(activity.GetTagItem("url.path")));
+                if (activity is not null)
+                    return activity;
+
+                await Task.Delay(10, XunitCancellationToken);
+            }
+        }
+    }
+
+    private sealed class MetricNameExporter : BaseExporter<Metric>
+    {
+        public ConcurrentBag<string> Names { get; } = [];
+
+        public override ExportResult Export(in Batch<Metric> batch)
+        {
+            foreach (var metric in batch)
+            {
+                Names.Add(metric.Name);
+            }
+
+            return ExportResult.Success;
+        }
     }
 
     public enum Sample

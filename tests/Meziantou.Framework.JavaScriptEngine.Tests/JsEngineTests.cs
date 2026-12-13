@@ -560,6 +560,74 @@ public sealed class JsEngineTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ErrorStack_Text(bool enableCompilation)
+    {
+        using var engine = new JsEngine(new JsEngineOptions { EnableCompilation = enableCompilation });
+        var realm = engine.CreateRealm();
+
+        // The stack has the 10 innermost frames
+        Assert.Equal("Error: deep" + string.Concat(Enumerable.Repeat("\n    at f (deep.js:2:17)", 9).Prepend("\n    at f (deep.js:1:41)")),
+            realm.Execute("function f(n) { if (n === 0) return new Error('deep');\n         return f(n - 1); }\nf(20).stack", "deep.js").AsString());
+
+        // The first line has the name and the message at the creation of the error
+        Assert.Equal("TypeError: before\n    at a.js:1:15", realm.Execute("const e = new TypeError('before'); e.message = 'after'; e.name = 'Other'; e.stack", "a.js").AsString());
+
+        // The stack is assigned before it is read: the accessor still returns the captured stack
+        Assert.Equal("custom|Error: x\n    at b.js:1:16", realm.Execute("const e2 = new Error('x'); e2.stack = 'custom'; e2.stack + '|' + Object.getOwnPropertyDescriptor(Error.prototype, 'stack').get.call(e2)", "b.js").AsString());
+
+        // The functions that created the errors run again, from other positions, before the stacks are read
+        Assert.Equal("""
+            Error: 1
+                at create (c.js:1:34)
+                at first (c.js:2:27)
+                at c.js:4:17
+            Error: 2
+                at create (c.js:1:34)
+                at c.js:3:23
+                at c.js:4:26
+            Error: 1
+                at create (c.js:1:34)
+                at first (c.js:2:27)
+                at c.js:4:17
+            """,
+            realm.Execute("function create(id) { return new Error(id); }\nfunction first() { return create(1); }\nconst second = [() => create(2)][0];\nconst errors = [first(), second()];\nfor (let i = 0; i < 100; i++) { first(); second(); }\n[errors[0].stack, errors[1].stack, errors[0].stack].join('\\n')", "c.js").AsString(),
+            ignoreLineEndingDifferences: true);
+
+        // An error thrown by the engine in a method
+        Assert.Equal("TypeError: Cannot read properties of null (reading 'x')\n    at m (<anonymous>:1:24)\n    at <anonymous>:1:50",
+            realm.Execute("class C { m() { return null.x; } } try { new C().m(); } catch (e) { e.stack }").AsString());
+    }
+
+    [Fact]
+    public void ErrorStack_HostApis()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        var hostObject = new JsHostObject(realm.Execute("Error.prototype").AsObject());
+        string? captured = null;
+        JsObject? assigned = null;
+        realm.GlobalObject.SetProperty("host", realm.CreateFunction("host", 0, (_, _) =>
+        {
+            captured = engine.CaptureStackTrace();
+            hostObject.InitializeErrorData("SyntaxError: bad");
+            assigned = realm.CreateError(JsErrorType.RangeError, "assigned");
+            Assert.True(assigned.TrySetErrorStack("custom"));
+            return realm.CreateError(JsErrorType.RangeError, "created");
+        }));
+        var created = realm.Execute("function f() {\n  return host();\n}\nf();", "host.js").AsObject();
+
+        const string Frames = "    at f (host.js:2:10)\n    at host.js:4:1";
+        Assert.Equal(Frames, captured);
+        Assert.Equal("SyntaxError: bad\n" + Frames, hostObject.GetErrorStack());
+        Assert.Equal("custom", assigned?.GetErrorStack());
+        Assert.Equal("RangeError: created\n" + Frames, created.GetErrorStack());
+        Assert.Equal("", engine.CaptureStackTrace());
+    }
+
     [Fact]
     public void ExceptionsHaveTheirLocation()
     {

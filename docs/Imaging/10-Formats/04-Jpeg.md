@@ -55,14 +55,23 @@ public static void SaveProgressiveJpeg(string sourcePath, string jpegPath)
 <!-- endref -->
 
 The Huffman tables of a progressive file are computed from its own data, which usually makes it smaller than the baseline
-file. It keeps the coefficients of the whole image in memory until the last scan, where the baseline process only keeps
-a few rows.
+file. Like a baseline file by default, it keeps the coefficients of the whole image in memory until the last scan.
 
-## Make a baseline file smaller
+## Choose the quality
 
-A baseline file uses the typical Huffman tables of the JPEG specification by default.
-[OptimizeHuffmanTables](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.OptimizeHuffmanTables) computes them from the image instead: the file holds the same coefficients, so it
-decodes to the same pixels, in fewer bytes. [RestartInterval](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.RestartInterval) writes a restart marker every given number of
+[Quality](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.Quality) scales the quantization tables, which decide how many bytes each detail takes. The tables of the
+library are flatter than the examples of the JPEG specification that many encoders use, and the small coefficients are
+rounded towards zero: for photos, a file of the same visual quality is smaller. The scale stays close to the one of the
+other encoders, so a quality of 85 gives about the result you expect from them.
+
+The decoded pixels of a quality can change between versions of the library: compare images with a tolerance (see
+[ImageSimilarity](cref:Meziantou.Framework.Imaging.ImageSimilarity)), not bytes.
+
+## Huffman tables and restart markers
+
+The Huffman tables of a baseline file are computed from the image
+([OptimizeHuffmanTables](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.OptimizeHuffmanTables)), which makes the file smaller than the typical tables of the JPEG
+specification without changing its pixels. [RestartInterval](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.RestartInterval) writes a restart marker every given number of
 MCUs, from which a decoder can resume after damaged data; here, one before each row of MCUs:
 
 <!-- ref:../../../samples/Meziantou.Framework.Imaging.Samples/Examples.cs;region=Imaging_SaveOptimizedJpeg;format=md-fenced-code-block;dedent=true -->
@@ -83,8 +92,12 @@ public static void SaveOptimizedJpeg(string sourcePath, string jpegPath)
 ```
 <!-- endref -->
 
-- Optimized tables cost a second pass over the image, and the coefficients of the whole image stay in memory until the
-  scan is written, as for a progressive file. The default tables keep encoding streamed by rows.
+- Computed tables need the coefficients of the whole image in memory until the scan is written, as for a progressive
+  file: two bytes per coefficient, so 3 bytes per pixel with 4:2:0 subsampling and 6 bytes with 4:4:4. Set
+  [OptimizeHuffmanTables](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.OptimizeHuffmanTables) to `false` to encode large images row by row with less memory, a
+  little faster, into a slightly larger file.
+- The typical tables are also used when these coefficients would take more than half of
+  [MaxLiveAllocationBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxLiveAllocationBytes).
 - An MCU is the block of pixels coded together: 8x8 pixels for a grayscale image or 4:4:4 output, 16x8 for 4:2:2 and
   16x16 for 4:2:0. The MCUs are counted from the start of each scan; a progressive scan of one component counts its
   8x8 blocks.
@@ -158,7 +171,7 @@ public static void SaveTwelveBitJpeg(string sourcePath, string jpegPath)
 | [LosslessPredictor](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.LosslessPredictor) | The predictor of a lossless file, 1 to 7 | 1 |
 | [ChromaSubsampling](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.ChromaSubsampling) | [Auto](cref:Meziantou.Framework.Imaging.Formats.JpegChromaSubsampling.Auto) (4:2:0 for color images), [Ratio444](cref:Meziantou.Framework.Imaging.Formats.JpegChromaSubsampling.Ratio444), [Ratio422](cref:Meziantou.Framework.Imaging.Formats.JpegChromaSubsampling.Ratio422) or [Ratio420](cref:Meziantou.Framework.Imaging.Formats.JpegChromaSubsampling.Ratio420); ignored for gray pixel formats | [Auto](cref:Meziantou.Framework.Imaging.Formats.JpegChromaSubsampling.Auto) |
 | [BackgroundColor](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.BackgroundColor) | The opaque color that pixels that are not opaque are composited over; `null` rejects them | `null` |
-| [OptimizeHuffmanTables](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.OptimizeHuffmanTables) | Computes the Huffman tables of a baseline file from the image: smaller, same pixels, slower; no effect on progressive files, whose tables are always computed | `false` |
+| [OptimizeHuffmanTables](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.OptimizeHuffmanTables) | Computes the Huffman tables of a baseline file from the image: smaller, same pixels, more memory; no effect on progressive files, whose tables are always computed | `true` |
 | [RestartInterval](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.RestartInterval) | The number of MCUs between two restart markers, 0 to 65,535; 0 writes none | 0 |
 | [AllowBitDepthReduction](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.AllowBitDepthReduction) | Lets 16-bit pixel formats be rounded to 8 bits when [BitDepth](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.BitDepth) is not set | `false` |
 | [GainMap](cref:Meziantou.Framework.Imaging.Formats.JpegEncoder.GainMap) | Writes a gain map next to a still image, as an Ultra HDR file: the gain map image follows the image, with its parameters (see [Color management](../09-Color/03-ColorManagement.md)); 8-bit Huffman-coded output only | `null` |

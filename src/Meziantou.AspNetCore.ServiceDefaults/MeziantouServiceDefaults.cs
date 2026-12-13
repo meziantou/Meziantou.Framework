@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -115,10 +116,8 @@ public static class MeziantouServiceDefaults
             .WithMetrics(metrics =>
             {
                 metrics
-                    .AddAspNetCoreInstrumentation()
-                    .AddHttpClientInstrumentation()
-                    .AddRuntimeInstrumentation()
-                    .AddMeter("Meziantou.*");
+                    .AddAspNetCoreMeters()
+                    .AddMeter("System.Net.Http", "System.Net.NameResolution", "System.Runtime", "Meziantou.*");
 
                 options.OpenTelemetry.ConfigureMetrics?.Invoke(metrics);
             })
@@ -126,19 +125,8 @@ public static class MeziantouServiceDefaults
             {
                 tracing
                     .AddSource(builder.Environment.ApplicationName)
-                    .AddAspNetCoreInstrumentation(options =>
-                    {
-                        options.EnableAspNetCoreSignalRSupport = true;
-                        options.Filter = context =>
-                        {
-                            if (context.Request.Path == "/health" || context.Request.Path == "/alive")
-                                return false;
-
-                            return true;
-                        };
-                    })
-                    .AddHttpClientInstrumentation()
-                    .AddSource("Meziantou.*");
+                    .AddAspNetCoreSources()
+                    .AddSource("System.Net.Http", "Meziantou.*");
 
                 options.OpenTelemetry.ConfigureTracing?.Invoke(tracing);
             });
@@ -151,6 +139,66 @@ public static class MeziantouServiceDefaults
 
         return builder;
     }
+
+#if NET11_0_OR_GREATER
+    // ASP.NET Core 11 adds the OpenTelemetry attributes to the activities and the metrics,
+    // so OpenTelemetry.Instrumentation.AspNetCore is not needed to collect them.
+    private static MeterProviderBuilder AddAspNetCoreMeters(this MeterProviderBuilder metrics)
+    {
+        return metrics.AddMeter(
+            "Microsoft.AspNetCore.Authentication",
+            "Microsoft.AspNetCore.Authorization",
+            "Microsoft.AspNetCore.Components",
+            "Microsoft.AspNetCore.Components.Lifecycle",
+            "Microsoft.AspNetCore.Components.Server.Circuits",
+            "Microsoft.AspNetCore.Diagnostics",
+            "Microsoft.AspNetCore.Hosting",
+            "Microsoft.AspNetCore.Http.Connections",
+            "Microsoft.AspNetCore.Identity",
+            "Microsoft.AspNetCore.MemoryPool",
+            "Microsoft.AspNetCore.RateLimiting",
+            "Microsoft.AspNetCore.Routing",
+            "Microsoft.AspNetCore.Server.Kestrel");
+    }
+
+    private static TracerProviderBuilder AddAspNetCoreSources(this TracerProviderBuilder tracing)
+    {
+        // ASP.NET Core creates the request activities with the ActivitySource of the service provider.
+        // Its name is "Microsoft.AspNetCore", unless the application registers another one.
+        if (tracing is IDeferredTracerProviderBuilder deferredBuilder)
+        {
+            deferredBuilder.Configure((serviceProvider, builder) =>
+            {
+                if (serviceProvider.GetService<ActivitySource>() is { } activitySource)
+                {
+                    builder.AddSource(activitySource.Name);
+                }
+            });
+        }
+
+        return tracing
+            .AddSource(
+                "Microsoft.AspNetCore",
+                "Microsoft.AspNetCore.Components",
+                "Microsoft.AspNetCore.Components.Server.Circuits",
+                "Microsoft.AspNetCore.SignalR.Server")
+            .AddProcessor<HealthEndpointsActivityFilter>();
+    }
+#else
+    private static MeterProviderBuilder AddAspNetCoreMeters(this MeterProviderBuilder metrics)
+    {
+        return metrics.AddAspNetCoreInstrumentation();
+    }
+
+    private static TracerProviderBuilder AddAspNetCoreSources(this TracerProviderBuilder tracing)
+    {
+        return tracing.AddAspNetCoreInstrumentation(options =>
+        {
+            options.EnableAspNetCoreSignalRSupport = true;
+            options.Filter = context => context.Request.Path != "/health" && context.Request.Path != "/alive";
+        });
+    }
+#endif
 
     private static TBuilder AddDefaultHealthChecks<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {

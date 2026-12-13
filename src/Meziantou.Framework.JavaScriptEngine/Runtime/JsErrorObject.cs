@@ -1,18 +1,62 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using Meziantou.Framework.JavaScriptEngine.Interpreter;
+using Meziantou.Framework.JavaScriptEngine.Text;
 
 namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>An error object: [[ErrorData]], and the stack trace captured when it was created (the [[Stack]] of the error-stack-accessor proposal).</summary>
 internal sealed class JsErrorObject(JsObject? prototype) : JsObject(prototype, ObjectClass.Error)
 {
-    /// <summary>Gets or sets the stack trace (the value of the stack accessor).</summary>
-    public string? StackTrace { get; set; }
+    // The stack trace: a string, a CapturedStackTrace until the first read, or null. It is a single field so that
+    // concurrent reads (e.g. JsException.ToString on several threads) get the same text.
+    private object? _stackTrace;
 
-    /// <summary>Captures the stack trace of the running code (after the message is defined).</summary>
+    /// <summary>Gets or sets the stack trace (the value of the stack accessor).</summary>
+    public string? StackTrace
+    {
+        get
+        {
+            var stackTrace = _stackTrace;
+            if (stackTrace is CapturedStackTrace captured)
+            {
+                var text = captured.Format();
+                _stackTrace = text;
+                return text;
+            }
+
+            return (string?)stackTrace;
+        }
+        set => _stackTrace = value;
+    }
+
+    /// <summary>
+    /// Captures the stack trace of the running code (after the message is defined). Most errors are caught without reading
+    /// their stack, so only the positions of the frames are recorded: <see cref="StackTrace"/> formats the text. The first
+    /// line is computed now because the name and the message can change later.
+    /// </summary>
     public void CaptureStackTrace(JsEngine? engine)
     {
-        StackTrace = FormatStackTrace(ErrorFormatting.GetDescription(new JsValue(this)), engine, ErrorStackTraceApi.GetStackTraceLimit(engine?.CurrentRealm), skipUntil: null);
+        var header = ErrorFormatting.GetDescription(new JsValue(this));
+        if (engine is not null)
+        {
+            var frames = engine.Frames;
+            var count = Math.Min(frames.Count, ErrorStackTraceApi.GetStackTraceLimit(engine.CurrentRealm));
+            if (count > 0)
+            {
+                var capturedFrames = new CapturedFrame[count];
+                for (var i = 0; i < capturedFrames.Length; i++)
+                {
+                    capturedFrames[i] = CapturedFrame.Create(frames, frames.Count - 1 - i);
+                }
+
+                _stackTrace = new CapturedStackTrace(header, capturedFrames);
+                return;
+            }
+        }
+
+        _stackTrace = header;
     }
 
     /// <summary>Gets whether an object has an [[ErrorData]] internal slot: an error object, or a host object that has one.</summary>
@@ -68,24 +112,60 @@ internal sealed class JsErrorObject(JsObject? prototype) : JsObject(prototype, O
             var count = 0;
             for (var i = start; i >= 0 && count < maxFrames; i--, count++)
             {
-                var frame = frames[i];
-                var pc = i == frames.Count - 1 ? frame.Pc : Math.Max(0, frame.Pc - 1);
-                var offset = frame.Code.GetSourceOffset(pc);
-                var (line, column) = frame.Code.Source.GetLineAndColumn(Math.Max(0, offset));
-                var location = (frame.Code.Source.Url ?? "<anonymous>") + ":" + line.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + column.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                builder.Append("\n    at ");
-                var name = frame.Function?.InitialName;
-                if (string.IsNullOrEmpty(name))
-                {
-                    builder.Append(location);
-                }
-                else
-                {
-                    builder.Append(name).Append(" (").Append(location).Append(')');
-                }
+                CapturedFrame.Create(frames, i).AppendTo(builder);
             }
         }
 
         return builder.ToString();
+    }
+
+    /// <summary>A stack trace that is not formatted yet: the first line, and the frames, the innermost first.</summary>
+    private sealed class CapturedStackTrace(string header, CapturedFrame[] frames)
+    {
+        public string Format()
+        {
+            var builder = new StringBuilder();
+            builder.Append(header);
+            foreach (var frame in frames)
+            {
+                frame.AppendTo(builder);
+            }
+
+            return builder.ToString();
+        }
+    }
+
+    /// <summary>
+    /// The position of a frame of a stack trace. It references neither the frame, which the next calls reuse, nor its
+    /// bytecode, which the error would keep alive.
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct CapturedFrame(SourceText Source, int Offset, string? FunctionName)
+    {
+        public static CapturedFrame Create(IReadOnlyList<Frame> frames, int index)
+        {
+            var frame = frames[index];
+
+            // The program counter of a calling frame is after its call instruction
+            var pc = index == frames.Count - 1 ? frame.Pc : Math.Max(0, frame.Pc - 1);
+            return new CapturedFrame(frame.Code.Source, frame.Code.GetSourceOffset(pc), frame.Function?.InitialName);
+        }
+
+        public void AppendTo(StringBuilder builder)
+        {
+            var (line, column) = Source.GetLineAndColumn(Math.Max(0, Offset));
+            var hasName = !string.IsNullOrEmpty(FunctionName);
+            builder.Append("\n    at ");
+            if (hasName)
+            {
+                builder.Append(FunctionName).Append(" (");
+            }
+
+            builder.Append(Source.Url ?? "<anonymous>").Append(CultureInfo.InvariantCulture, $":{line}:{column}");
+            if (hasName)
+            {
+                builder.Append(')');
+            }
+        }
     }
 }

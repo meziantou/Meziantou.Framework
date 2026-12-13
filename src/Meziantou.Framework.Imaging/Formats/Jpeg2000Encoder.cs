@@ -60,9 +60,9 @@ public sealed class Jpeg2000Encoder : ImageEncoder
     /// proportionally more for deeper samples; the two chrominances are quantized twice as coarsely.
     /// </para>
     /// <para>
-    /// The values are calibrated on <see cref="JpegEncoder"/>: on photographs, a quality gives the structural similarity
-    /// (SSIM) of a JPEG file of the same quality, with chrominances that are not worse than its sub-sampled ones, in a file
-    /// of about two thirds of the size (half of it at the quality 20). 100 is the finest quantization, still lossy.
+    /// The values are calibrated on <see cref="JpegEncoder"/>: on photographs, a quality gives at least about the
+    /// structural similarity (SSIM) of a JPEG file of the same quality, with chrominances that are not worse than its
+    /// sub-sampled ones, in a file of 80% to 90% of the size. 100 is the finest quantization, still lossy.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is not between 1 and 100.</exception>

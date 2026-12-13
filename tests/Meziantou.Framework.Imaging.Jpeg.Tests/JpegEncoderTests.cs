@@ -455,7 +455,7 @@ public sealed class JpegEncoderTests
     }
 
     [Fact]
-    public void QualityScalesTheAnnexKTables()
+    public void QualityScalesTheQuantizationTables()
     {
         using var image = Rgb(JpegTestPatterns.PhotoLike(16, 16, seed: 1));
         var previousSize = 0;
@@ -463,8 +463,8 @@ public sealed class JpegEncoderTests
         {
             var jpeg = Encode(image, new JpegEncoder { Quality = quality, ChromaSubsampling = JpegChromaSubsampling.Ratio444 });
             var reference = ReferenceJpeg.Parse(jpeg);
-            Assert.Equal(JpegEncoderModel.ScaleTable(JpegEncoderModel.AnnexKLuminance, quality), reference.GetQuantizationTable(0));
-            Assert.Equal(JpegEncoderModel.ScaleTable(JpegEncoderModel.AnnexKChrominance, quality), reference.GetQuantizationTable(1));
+            Assert.Equal(JpegEncoderModel.ScaleTable(JpegEncoderModel.LuminanceTable, quality), reference.GetQuantizationTable(0));
+            Assert.Equal(JpegEncoderModel.ScaleTable(JpegEncoderModel.ChrominanceTable, quality), reference.GetQuantizationTable(1));
             Assert.Equal(0, reference.Components[0].QuantizationTable);
             Assert.Equal(1, reference.Components[1].QuantizationTable);
             Assert.Equal(1, reference.Components[2].QuantizationTable);
@@ -476,8 +476,8 @@ public sealed class JpegEncoderTests
             }
         }
 
-        // Quality 50 is the Annex K table itself, 100 is all ones, 1 clamps to 255
-        Assert.Equal(JpegEncoderModel.AnnexKLuminance, ReferenceJpeg.Parse(Encode(image, new JpegEncoder { Quality = 50 })).GetQuantizationTable(0));
+        // Quality 50 is the base table itself, 100 is all ones, 1 clamps to 255
+        Assert.Equal(JpegEncoderModel.LuminanceTable, ReferenceJpeg.Parse(Encode(image, new JpegEncoder { Quality = 50 })).GetQuantizationTable(0));
         Assert.All(ReferenceJpeg.Parse(Encode(image, new JpegEncoder { Quality = 100 })).GetQuantizationTable(1), value => Assert.Equal(1, value));
         Assert.All(ReferenceJpeg.Parse(Encode(image, new JpegEncoder { Quality = 1 })).GetQuantizationTable(1), value => Assert.Equal(255, value));
         Assert.Equal(5000, JpegEncodingTables.GetQualityScale(1));
@@ -490,7 +490,7 @@ public sealed class JpegEncoderTests
     public void HuffmanTablesAreTheTypicalAnnexKTables()
     {
         using var image = Rgb(JpegTestPatterns.PhotoLike(16, 16, seed: 1));
-        var reference = ReferenceJpeg.Parse(Encode(image, new JpegEncoder()));
+        var reference = ReferenceJpeg.Parse(Encode(image, new JpegEncoder { OptimizeHuffmanTables = false }));
         Assert.Equal(new ReferenceJpegComponent(1, 2, 2, 0, 0, 0), reference.Components[0]);
         Assert.Equal(new ReferenceJpegComponent(2, 1, 1, 1, 1, 1), reference.Components[1]);
         Assert.Equal(new ReferenceJpegComponent(3, 1, 1, 1, 1, 1), reference.Components[2]);
@@ -529,10 +529,10 @@ public sealed class JpegEncoderTests
     }
 
     [Fact]
-    public void CodingOptionsAreOptInAndValidated()
+    public void CodingOptionsHaveDefaultsAndAreValidated()
     {
         var defaults = new JpegEncoder();
-        Assert.False(defaults.OptimizeHuffmanTables);
+        Assert.True(defaults.OptimizeHuffmanTables);
         Assert.Equal(0, defaults.RestartInterval);
         Assert.Equal(65535, new JpegEncoder { RestartInterval = 65535 }.RestartInterval);
         Assert.Throws<ArgumentOutOfRangeException>(() => new JpegEncoder { RestartInterval = -1 });
@@ -540,7 +540,7 @@ public sealed class JpegEncoderTests
 
         // The scans of the progressive process always have computed tables: the option changes nothing
         using var image = Rgb(JpegTestPatterns.PhotoLike(40, 24, seed: 4));
-        Assert.Equal(Encode(image, new JpegEncoder { Process = JpegEncodingProcess.Progressive }), Encode(image, new JpegEncoder { Process = JpegEncodingProcess.Progressive, OptimizeHuffmanTables = true }));
+        Assert.Equal(Encode(image, new JpegEncoder { Process = JpegEncodingProcess.Progressive }), Encode(image, new JpegEncoder { Process = JpegEncodingProcess.Progressive, OptimizeHuffmanTables = false }));
     }
 
     [Fact]
@@ -557,7 +557,7 @@ public sealed class JpegEncoderTests
                     foreach (var quality in (int[])[5, 75, 100])
                     {
                         var context = string.Create(CultureInfo.InvariantCulture, $"{format} {width}x{height} {subsampling} quality {quality}");
-                        var typical = Encode(pixels, format, new JpegEncoder { Quality = quality, ChromaSubsampling = subsampling });
+                        var typical = Encode(pixels, format, new JpegEncoder { Quality = quality, ChromaSubsampling = subsampling, OptimizeHuffmanTables = false });
                         var encoder = new JpegEncoder { Quality = quality, ChromaSubsampling = subsampling, OptimizeHuffmanTables = true };
                         var optimized = Encode(pixels, format, encoder);
                         AssertMatchesModel(optimized, JpegTestPatterns.ToEncodedSamples(pixels, background: null), encoder, context);
@@ -575,12 +575,12 @@ public sealed class JpegEncoderTests
     public void OptimizedHuffmanTablesAreThoseOfTheProcedureOfAnnexK()
     {
         // jpegtran -optimize (libjpeg-turbo 3.2.1), which builds its tables by the procedure of T.81 section K.2, rewrites
-        // the default output of this 64x48 image with these tables and the same number of entropy-coded bytes. Images of
+        // the output with the typical tables of this 64x48 image with these tables and the same number of entropy-coded bytes. Images of
         // whole MCUs only: jpegtran writes its own blocks past the edges
         var pixels = JpegTestPatterns.PhotoLike(64, 48, seed: 3);
         var reference = ReferenceJpeg.Parse(Encode(pixels, PixelFormat.Rgb24, new JpegEncoder { Quality = 75, OptimizeHuffmanTables = true }));
-        Assert.Equal("0000020203010000000000000000000000040601020003070510000200040307050003010000000000000102000304110512211331415161B1F0061422719181A1C1D101000300030000000000000000000000000103040205061100020202010305000000000000000000000102031112041321510514223141", Convert.ToHexString(reference.GetSegments(0xC4).Single().Payload.Span));
-        Assert.Equal(507, reference.EntropyCodedLength);
+        Assert.Equal("000001040301000000000000000000000005020306070004080110000102030507040203000000000000000100020411210305121331415161718191B11422A1F032D206E2F101000300020300000000000000000000000304050206000107110001030205030500000000000000000000010212031104132131410551811422526191", Convert.ToHexString(reference.GetSegments(0xC4).Single().Payload.Span));
+        Assert.Equal(499, reference.EntropyCodedLength);
     }
 
     [Theory]
@@ -689,7 +689,7 @@ public sealed class JpegEncoderTests
         var reference = ReferenceJpeg.Parse(stream.ToArray());
         Assert.Equal(7, reference.RestartInterval);
         using var typical = new TestOutputStream();
-        image.Save(typical, new JpegEncoder { Quality = 100, ChromaSubsampling = JpegChromaSubsampling.Ratio444 });
+        image.Save(typical, new JpegEncoder { Quality = 100, ChromaSubsampling = JpegChromaSubsampling.Ratio444, OptimizeHuffmanTables = false });
         Assert.True(stream.BytesWritten < typical.BytesWritten);
         AssertSameCoefficients(ReferenceJpeg.Parse(typical.ToArray()), reference, "1200x800");
     }
@@ -731,10 +731,13 @@ public sealed class JpegEncoderTests
 
                     var exact = sum / 4 * (u == 0 ? 1 / Math.Sqrt(2) : 1) * (v == 0 ? 1 / Math.Sqrt(2) : 1);
                     var actual = coefficients[IndexOfZigZag((v * 8) + u)];
-                    var expected = (int)Math.Round(exact, MidpointRounding.AwayFromZero);
+
+                    // To nearest for DC; towards zero up to 0.6 above an integer for AC
+                    var threshold = u + v == 0 ? 0.5 : 0.6;
+                    var expected = (int)(exact + Math.CopySign(1 - threshold, exact));
                     if (actual != expected)
                     {
-                        Assert.True(Math.Abs(Math.Abs(exact - Math.Truncate(exact)) - 0.5) < 1e-9, string.Create(CultureInfo.InvariantCulture, $"({u}, {v}): {actual} instead of {exact}."));
+                        Assert.True(Math.Abs(Math.Abs(exact - Math.Truncate(exact)) - threshold) < 1e-9, string.Create(CultureInfo.InvariantCulture, $"({u}, {v}): {actual} instead of {exact}."));
                         nearTies++;
                     }
                 }
@@ -1161,19 +1164,38 @@ public sealed class JpegEncoderTests
         var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 640 * 480 * 3 } };
         using var stream = new TestOutputStream();
 
-        // The baseline process with optimized tables keeps the same coefficients
-        foreach (var encoder in new[] { new JpegEncoder { ChromaSubsampling = JpegChromaSubsampling.Ratio444, Process = JpegEncodingProcess.Progressive }, new JpegEncoder { ChromaSubsampling = JpegChromaSubsampling.Ratio444, OptimizeHuffmanTables = true } })
-        {
-            var exception = Assert.Throws<ImageResourceLimitException>(() => Image.CreateWriter<Rgb24>(stream, new ImageWriterOptions(640, 480) { Encoder = encoder, Configuration = configuration }));
-            Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
-            Assert.Equal(0, stream.BytesWritten);
-        }
+        var progressive = new JpegEncoder { ChromaSubsampling = JpegChromaSubsampling.Ratio444, Process = JpegEncodingProcess.Progressive };
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.CreateWriter<Rgb24>(stream, new ImageWriterOptions(640, 480) { Encoder = progressive, Configuration = configuration }));
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+        Assert.Equal(0, stream.BytesWritten);
 
-        // The same budget is enough for the baseline process, which keeps one MCU row
-        using var writer = Image.CreateWriter<Rgb24>(stream, new ImageWriterOptions(640, 480) { Encoder = new JpegEncoder { ChromaSubsampling = JpegChromaSubsampling.Ratio444 }, Configuration = configuration });
+        // The same budget is enough for the baseline process, which keeps one MCU row: the coefficients that optimized tables
+        // need do not fit in half of it, so the typical tables are used
+        using var writer = Image.CreateWriter<Rgb24>(stream, new ImageWriterOptions(640, 480) { Encoder = new JpegEncoder { ChromaSubsampling = JpegChromaSubsampling.Ratio444, OptimizeHuffmanTables = true }, Configuration = configuration });
         writer.WriteFrame(image.Frames[0]);
         writer.Complete();
-        Assert.False(ReferenceJpeg.Parse(stream.ToArray()).IsProgressive);
+        Assert.Equal(Encode(image, new JpegEncoder { ChromaSubsampling = JpegChromaSubsampling.Ratio444, OptimizeHuffmanTables = false }), stream.ToArray());
+    }
+
+    [Fact]
+    public void OptimizedHuffmanTablesNeedTheCoefficientsToFitInHalfOfTheLiveMemory()
+    {
+        // Two bytes per coefficient of the three components
+        using var image = Rgb(JpegTestPatterns.PhotoLike(640, 480, seed: 3));
+        const long CoefficientBytes = 640 * 480 * 3 * sizeof(short);
+        var encoder = new JpegEncoder { ChromaSubsampling = JpegChromaSubsampling.Ratio444 };
+        Assert.Equal(Encode(image, encoder), EncodeWithLimit(2 * CoefficientBytes));
+        Assert.Equal(Encode(image, new JpegEncoder { ChromaSubsampling = JpegChromaSubsampling.Ratio444, OptimizeHuffmanTables = false }), EncodeWithLimit((2 * CoefficientBytes) - 2));
+
+        byte[] EncodeWithLimit(long limit)
+        {
+            using var stream = new TestOutputStream();
+            var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = limit } };
+            using var writer = Image.CreateWriter<Rgb24>(stream, new ImageWriterOptions(640, 480) { Encoder = encoder, Configuration = configuration });
+            writer.WriteFrame(image.Frames[0]);
+            writer.Complete();
+            return stream.ToArray();
+        }
     }
 
     [Theory]
@@ -1186,7 +1208,7 @@ public sealed class JpegEncoderTests
         var source = JpegTestPatterns.PhotoLike(Width, Height, seed: 9);
         using var image = Rgb(source);
         using var stream = new TestOutputStream { ForbidSynchronousWrites = asynchronous, ForbidAsynchronousWrites = !asynchronous };
-        var encoder = new JpegEncoder { Quality = 100, ChromaSubsampling = JpegChromaSubsampling.Ratio444 };
+        var encoder = new JpegEncoder { Quality = 100, ChromaSubsampling = JpegChromaSubsampling.Ratio444, OptimizeHuffmanTables = false };
         long peak;
         using (var writer = Image.CreateWriter<Rgb24>(stream, new ImageWriterOptions(Width, Height) { Encoder = encoder }))
         {
@@ -1334,7 +1356,7 @@ public sealed class JpegEncoderTests
     {
         // Every worker has its rows of samples, and a baseline batch its coefficients: all rented with the writer
         using var image = Rgb(JpegTestPatterns.PhotoLike(640, 480, seed: 3));
-        var encoder = new JpegEncoder { ChromaSubsampling = JpegChromaSubsampling.Ratio444, Process = process };
+        var encoder = new JpegEncoder { ChromaSubsampling = JpegChromaSubsampling.Ratio444, Process = process, OptimizeHuffmanTables = false };
         var one = GetPeak(1, long.MaxValue);
         var four = GetPeak(4, long.MaxValue);
         Assert.True(four > one, $"{four} bytes with 4 workers, {one} with one");
@@ -1361,6 +1383,25 @@ public sealed class JpegEncoderTests
             writer.Complete();
             Assert.Equal(0, writer.Core.Scope.LiveBytes);
             return writer.Core.Scope.GetDiagnostics().PeakLiveBytes;
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void TheSymbolCountsOfTheWorkersAreChargedToTheBudget(int workers)
+    {
+        // Arithmetic coding keeps the same coefficients, and counts no symbol; the buffers are rented with the writer
+        const int CountBytes = 2 * 256 * sizeof(uint);
+        Assert.Equal(GetLiveBytes(JpegEntropyCoding.Arithmetic) + (workers * CountBytes), GetLiveBytes(JpegEntropyCoding.Huffman));
+
+        long GetLiveBytes(JpegEntropyCoding entropyCoding)
+        {
+            using var stream = new TestOutputStream();
+            var encoder = new JpegEncoder { ChromaSubsampling = JpegChromaSubsampling.Ratio444, EntropyCoding = entropyCoding };
+            var configuration = new ImageConfiguration { MaxDegreeOfParallelism = workers };
+            using var writer = Image.CreateWriter<Rgb24>(stream, new ImageWriterOptions(640, 480) { Encoder = encoder, Configuration = configuration });
+            return writer.Core.Scope.LiveBytes;
         }
     }
 
@@ -1472,13 +1513,13 @@ public sealed class JpegEncoderTests
         var encoder = new JpegEncoder { Quality = 90, ChromaSubsampling = JpegChromaSubsampling.Ratio422 };
         var jpeg = Encode(image, encoder);
         var actual = ReferenceJpeg.Parse(jpeg).DecodeCoefficients();
-        var luminance = JpegEncoderModel.ScaleTable(JpegEncoderModel.AnnexKLuminance, 90);
-        var chrominance = JpegEncoderModel.ScaleTable(JpegEncoderModel.AnnexKChrominance, 90);
+        var luminance = JpegEncoderModel.ScaleTable(JpegEncoderModel.LuminanceTable, 90);
+        var chrominance = JpegEncoderModel.ScaleTable(JpegEncoderModel.ChrominanceTable, 90);
         Assert.True(JpegEncoderModel.Compare(JpegEncoderModel.ComputeCoefficients(source, 2, 1, luminance, chrominance), actual).IsMatch);
         Assert.False(JpegEncoderModel.Compare(JpegEncoderModel.ComputeCoefficients(source.SwapChannels(0, 2), 2, 1, luminance, chrominance), actual).IsMatch);
         var shifted = RawPixelBuffer.Create(32, 16, RawPixelLayout.Rgb8, [.. source.Span.ToArray().Select(value => (byte)Math.Min(255, value + 1))]);
         Assert.False(JpegEncoderModel.Compare(JpegEncoderModel.ComputeCoefficients(shifted, 2, 1, luminance, chrominance), actual).IsMatch);
-        Assert.False(JpegEncoderModel.Compare(JpegEncoderModel.ComputeCoefficients(source, 2, 1, JpegEncoderModel.ScaleTable(JpegEncoderModel.AnnexKLuminance, 89), chrominance), actual).IsMatch);
+        Assert.False(JpegEncoderModel.Compare(JpegEncoderModel.ComputeCoefficients(source, 2, 1, JpegEncoderModel.ScaleTable(JpegEncoderModel.LuminanceTable, 89), chrominance), actual).IsMatch);
         Assert.False(JpegEncoderModel.Compare(JpegEncoderModel.ComputeCoefficients(source, 1, 2, luminance, chrominance), actual).IsMatch);
 
         Assert.Throws<InvalidDataException>(() => ReferenceJpeg.Parse(jpeg.AsMemory(0, jpeg.Length - 2)));
@@ -1611,7 +1652,7 @@ public sealed class JpegEncoderTests
             Assert.Equal(0, adobe.Payload.Span[11]);
 
             // Each component is the complement of its ink, transformed like a gray image with the luminance table
-            var table = JpegEncoderModel.ScaleTable(JpegEncoderModel.AnnexKLuminance, quality);
+            var table = JpegEncoderModel.ScaleTable(JpegEncoderModel.LuminanceTable, quality);
             var expected = new List<ReferenceJpegModelBlocks>();
             for (var component = 0; component < 4; component++)
             {
@@ -1935,8 +1976,8 @@ public sealed class JpegEncoderTests
         Assert.Equal(gray ? 1 : 3, reference.Components.Count);
         Assert.Equal((h, v), (reference.Components[0].H, reference.Components[0].V));
         Assert.All(reference.Components.Skip(1), component => Assert.Equal((1, 1), (component.H, component.V)));
-        var luminance = JpegEncoderModel.ScaleTable(JpegEncoderModel.AnnexKLuminance, encoder.Quality);
-        var chrominance = JpegEncoderModel.ScaleTable(JpegEncoderModel.AnnexKChrominance, encoder.Quality);
+        var luminance = JpegEncoderModel.ScaleTable(JpegEncoderModel.LuminanceTable, encoder.Quality);
+        var chrominance = JpegEncoderModel.ScaleTable(JpegEncoderModel.ChrominanceTable, encoder.Quality);
         var expected = JpegEncoderModel.ComputeCoefficients(samples, h, v, luminance, chrominance);
         var comparison = JpegEncoderModel.Compare(expected, reference.DecodeCoefficients());
         Assert.True(comparison.IsMatch, context + ": " + comparison.Describe());

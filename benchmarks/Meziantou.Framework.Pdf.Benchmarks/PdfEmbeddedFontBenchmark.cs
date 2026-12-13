@@ -26,12 +26,18 @@ public class PdfEmbeddedFontBenchmark
     [GlobalSetup]
     public void Setup()
     {
+        _fontData = ReadFont(Font);
+        _font = PdfFont.Load(_fontData);
+    }
+
+    internal static byte[] ReadFont(string font)
+    {
         // The fonts are in the repository: the benchmarks run from its build output
-        var relativePath = Font switch
+        var relativePath = font switch
         {
             "NotoSans" => Path.Combine("tests", "Meziantou.Framework.Imaging.Fixtures", "fonts", "noto-sans", "NotoSans-Regular.subset.ttf"),
             "LiberationSans" => Path.Combine("src", "Meziantou.Framework.Pdf", "Rendering", "Fonts", "Substitution", "LiberationSans-Regular.woff2"),
-            _ => throw new InvalidOperationException("Unknown font: " + Font),
+            _ => throw new InvalidOperationException("Unknown font: " + font),
         };
 
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -43,8 +49,7 @@ public class PdfEmbeddedFontBenchmark
         if (directory is null)
             throw new InvalidOperationException("The font is not found: " + relativePath);
 
-        _fontData = File.ReadAllBytes(Path.Combine(directory.FullName, relativePath));
-        _font = PdfFont.Load(_fontData);
+        return File.ReadAllBytes(Path.Combine(directory.FullName, relativePath));
     }
 
     [Benchmark]

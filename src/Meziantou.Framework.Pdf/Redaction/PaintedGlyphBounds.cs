@@ -96,7 +96,7 @@ internal sealed class PaintedGlyphBounds(RenderCache cache, Action<long> charge)
         }
     }
 
-    private RenderFont? GetFont(PdfDictionary font) => cache.GetOrCreate(font, () => RenderFontFactory.Create(font, cache));
+    private RenderFont? GetFont(PdfDictionary font) => cache.GetOrCreate(font, (font, cache), static state => RenderFontFactory.Create(state.font, state.cache));
 
     private bool TryGetProcedureBounds(PdfDictionary font, Type3Glyphs glyphs, PdfStream procedure, double lineWidth, double miterLimit, out PdfRectangle? bounds)
     {

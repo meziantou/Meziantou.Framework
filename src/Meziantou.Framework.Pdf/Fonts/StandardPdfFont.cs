@@ -85,7 +85,7 @@ internal sealed class StandardPdfFont : PdfFont
     }
 
     /// <summary>Encodes a text into a buffer at least as long as the text; returns the count of bytes.</summary>
-    private int Encode(string text, Span<byte> destination)
+    internal int Encode(string text, Span<byte> destination)
     {
         var encoding = _encoding.Value;
         var length = 0;

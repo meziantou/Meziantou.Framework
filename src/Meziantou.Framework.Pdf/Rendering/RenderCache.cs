@@ -206,10 +206,20 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
         where T : class => GetOrCreate(key, resources: null, create);
 
     /// <summary>
+    /// Gets an object made from a PDF object (a font), creating it once; a failure is cached as <see langword="null"/>.
+    /// The state is given to the function, which then needs no closure: for the callers that get an object many times.
+    /// </summary>
+    public T? GetOrCreate<TState, T>(PdfObject key, TState state, Func<TState, T?> create)
+        where T : class => GetOrCreate(key, resources: null, state, create);
+
+    /// <summary>
     /// Gets an object made from a PDF object and resources (an image, whose color space the color spaces of the
     /// resources may change), creating it once per dictionary of color spaces; a failure is cached as <see langword="null"/>.
     /// </summary>
     public T? GetOrCreate<T>(PdfObject key, PdfDictionary? resources, Func<T?> create)
+        where T : class => GetOrCreate(key, resources, create, static create => create());
+
+    private T? GetOrCreate<TState, T>(PdfObject key, PdfDictionary? resources, TState state, Func<TState, T?> create)
         where T : class
     {
         var cacheKey = (key, GetColorSpaces(resources));
@@ -220,7 +230,7 @@ internal sealed class RenderCache(PdfRenderOptions options) : IDisposable
         _creating++;
         try
         {
-            result = create();
+            result = create(state);
         }
         catch (Exception ex) when (IsContentError(ex))
         {

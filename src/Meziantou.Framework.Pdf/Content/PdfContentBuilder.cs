@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
@@ -551,37 +552,67 @@ public sealed class PdfContentBuilder
         if (_font is EmbeddedPdfFont)
             return ShowShapedText(segments, nextLine: false);
 
-        // Encode first: a character the font does not have leaves the content unchanged
-        var encoded = new byte[segments.Length][];
-        for (var i = 0; i < segments.Length; i++)
-        {
-            if (segments[i].Text is { } text)
-            {
-                encoded[i] = _font!.Encode(text);
-            }
-        }
-
-        _buffer.WriteByte((byte)'[');
-        for (var i = 0; i < segments.Length; i++)
-        {
-            var segment = segments[i];
-            if (i > 0)
-            {
-                _buffer.WriteSpace();
-            }
-
-            if (segment.Text is not null)
-            {
-                PdfObjectSerializer.WriteString(_buffer, encoded[i], hexadecimal: false);
-            }
-            else
-            {
-                _buffer.WriteNumber(segment.Adjustment);
-            }
-        }
-
-        _buffer.WriteAscii("] ");
+        WriteSegments((StandardPdfFont)_font!, segments);
         return Operator("TJ");
+    }
+
+    private void WriteSegments(StandardPdfFont font, ReadOnlySpan<PdfTextSegment> segments)
+    {
+        const int MaxStackBytes = 1024;
+        const int MaxStackSegments = 128;
+
+        // At most one byte per character
+        var maxLength = 0;
+        foreach (var segment in segments)
+        {
+            maxLength = checked(maxLength + (segment.Text?.Length ?? 0));
+        }
+
+        byte[]? rented = null;
+        Span<byte> encoded = maxLength <= MaxStackBytes ? stackalloc byte[MaxStackBytes] : (rented = ArrayPool<byte>.Shared.Rent(maxLength));
+        Span<int> lengths = segments.Length <= MaxStackSegments ? stackalloc int[MaxStackSegments] : new int[segments.Length];
+        try
+        {
+            // Encode first: a character the font does not have leaves the content unchanged
+            var position = 0;
+            for (var i = 0; i < segments.Length; i++)
+            {
+                if (segments[i].Text is { } text)
+                {
+                    lengths[i] = font.Encode(text, encoded[position..]);
+                    position += lengths[i];
+                }
+            }
+
+            position = 0;
+            _buffer.WriteByte((byte)'[');
+            for (var i = 0; i < segments.Length; i++)
+            {
+                if (i > 0)
+                {
+                    _buffer.WriteSpace();
+                }
+
+                if (segments[i].Text is not null)
+                {
+                    PdfObjectSerializer.WriteString(_buffer, encoded.Slice(position, lengths[i]), hexadecimal: false);
+                    position += lengths[i];
+                }
+                else
+                {
+                    _buffer.WriteNumber(segments[i].Adjustment);
+                }
+            }
+
+            _buffer.WriteAscii("] ");
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
     }
 
     /// <summary>

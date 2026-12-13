@@ -2545,6 +2545,51 @@ public sealed class PdfDocumentTests
         Assert.Contains("the same profile for every output intent", Assert.Throws<InvalidOperationException>(() => document.ToByteArray()).Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("/Cs1 cs", true)]
+    [InlineData("/DeviceCMYK CS", true)]
+    [InlineData("/Cs1 1 cs", false)] // The operators with other operands are ignored
+    [InlineData("[/Cs1] cs", false)]
+    [InlineData("/Sh1 sh", true)]
+    [InlineData("1 /Sh1 sh", false)]
+    [InlineData("0.5 [1] /P1 scn", true)]
+    [InlineData("/P1 [1] scn", false)]
+    [InlineData("/Im1 Do", true)]
+    [InlineData("1 /Im1 Do", false)]
+    [InlineData("/F3 [1] 12 Tf", true)]
+    [InlineData("1 /F3 12 Tf", false)]
+    [InlineData("BI /W 1 /H 1 /BPC 8 /CS /CMYK ID xxxx EI", true)]
+    [InlineData("1 BI /W 1 /H 1 /BPC 8 /CS /CMYK ID xxxx EI", false)]
+    [InlineData("[0 0 0] 1 k", true)]
+    public void PdfAReadsTheOperandsThatNameColorSpaces(string content, bool usesCmyk)
+    {
+        var document = new PdfDocument { PdfAConformance = PdfAConformance.PdfA2B };
+        var page = document.Pages.Add(PdfSize.A4);
+        page.CreateContentBuilder().AppendRawContent(Encoding.ASCII.GetBytes(content));
+        var cmyk = PdfName.Create("DeviceCMYK");
+        var shading = new PdfDictionary { [PdfNames.ColorSpace] = cmyk };
+        page.Dictionary[PdfNames.Resources] = new PdfDictionary
+        {
+            [PdfNames.ColorSpace] = new PdfDictionary { [PdfName.Create("Cs1")] = new PdfArray(PdfName.Create("Pattern"), cmyk) },
+            [PdfNames.Shading] = new PdfDictionary { [PdfName.Create("Sh1")] = shading },
+            [PdfNames.Pattern] = new PdfDictionary { [PdfName.Create("P1")] = new PdfDictionary { [PdfName.Create("PatternType")] = PdfInteger.Get(2), [PdfNames.Shading] = shading } },
+            [PdfNames.XObject] = new PdfDictionary { [PdfName.Create("Im1")] = document.Objects.Add(new PdfStream(new PdfDictionary { [PdfNames.Subtype] = PdfNames.Image, [PdfNames.ColorSpace] = cmyk }, "xxxx"u8)) },
+            [PdfNames.Font] = new PdfDictionary
+            {
+                [PdfName.Create("F3")] = new PdfDictionary
+                {
+                    [PdfNames.Subtype] = PdfNames.Type3,
+                    [PdfNames.CharProcs] = new PdfDictionary { [PdfName.Create("a")] = document.Objects.Add(new PdfStream(new PdfDictionary(), "10 0 d0 0 0 0 1 k"u8)) },
+                },
+            },
+        };
+
+        // The document has other errors: only the color spaces are checked here
+        var message = Record.Exception(() => document.ToByteArray())?.Message ?? "";
+
+        Assert.Equal(usesCmyk, message.Contains("page 1 uses DeviceCMYK", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void PdfANeedsAnOutputIntentForTheDeviceColorSpaces()
     {
@@ -5390,6 +5435,47 @@ public sealed class PdfDocumentTests
         var plan = PdfOptimizer.CreatePlan(read, new PdfOptimizationOptions { PruneUnusedResources = true });
 
         Assert.Empty(plan.Actions);
+    }
+
+    [Theory]
+    [InlineData("/Name1 Do", "XObject")]
+    [InlineData("1 [2] /Name1 Do", "XObject")]
+    [InlineData("/Name1 [1 2] Do", "")]
+    [InlineData("/Pattern cs 0.5 /Name1 scn", "Pattern")]
+    [InlineData("/Pattern CS /Name1 [/Name1] SCN", "")]
+    [InlineData("/Span << /ActualText (a) /Name1 /Name1 >> BDC EMC", "")]
+    [InlineData("/OC /Name1 BDC EMC", "Properties")]
+    [InlineData("[/A] /Name1 (b) DP", "Properties")]
+    [InlineData("/Name1 BDC EMC", "")]
+    [InlineData("BI /W 1 /H 1 /BPC 8 /CS /Name1 ID x EI", "ColorSpace")]
+    [InlineData("BI /W 1 /H 1 /BPC 8 /ColorSpace /Name1 ID x EI", "ColorSpace")]
+    [InlineData("1 BI /W 1 /H 1 /BPC 8 /CS /Name1 ID x EI", "")]
+    [InlineData("/Name1 12 Tf", "Font")]
+    [InlineData("/Name1 [1] (a) 12 Tf", "Font")]
+    [InlineData("1 2 /Name1 12 Tf", "")]
+    [InlineData("[/Name1] 12 Tf", "")]
+    [InlineData("/Name1 1 gs /N#61me1 cs /Name1 sh", "ExtGState ColorSpace Shading")]
+    [InlineData("1 /Name1 gs (a) /Name1 cs << >> /Name1 sh", "")]
+    [InlineData("Tf Do gs cs scn sh BDC", "")]
+    public void OptimizerReadsTheOperandsThatNameResources(string content, string usedCategories)
+    {
+        string[] categories = ["Font", "XObject", "ExtGState", "ColorSpace", "Pattern", "Shading", "Properties"];
+        var document = new PdfDocument();
+        var page = document.Pages.Add(PdfSize.A5);
+        page.CreateContentBuilder().AppendRawContent(Encoding.ASCII.GetBytes(content));
+        var resources = new PdfDictionary();
+        foreach (var category in categories)
+        {
+            resources[PdfName.Create(category)] = new PdfDictionary { [PdfName.Create("Name1")] = new PdfDictionary() };
+        }
+
+        page.Dictionary[PdfNames.Resources] = resources;
+        var read = PdfDocument.Open(document.ToByteArray());
+
+        PdfOptimizer.Apply(PdfOptimizer.CreatePlan(read, new PdfOptimizationOptions { PruneUnusedResources = true }));
+
+        var kept = categories.Where(category => read.Pages[0].Resources!.Get<PdfDictionary>(PdfName.Create(category))?.ContainsKey(PdfName.Create("Name1")) is true);
+        Assert.Equal(usedCategories.Split(' ', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal), kept.Order(StringComparer.Ordinal));
     }
 
     [Fact]

@@ -98,32 +98,24 @@ public sealed partial class PdfPage
         PdfReference? contentReference = null;
         if (content is not null || options.FillColor is not null)
         {
-            var writer = new MemoryStream();
-            writer.Write("q\n"u8);
-            writer.Write(balancedData ?? GetContentData());
-
-            // The states the content does not restore: the areas are painted in the initial one
-            for (var i = 0; i < unclosedSaveCount; i++)
-            {
-                writer.Write("\nQ"u8);
-            }
-
-            writer.Write("\nQ\n"u8);
+            var data = balancedData ?? GetContentData();
+            var overlay = ReadOnlyMemory<byte>.Empty;
             if (options.FillColor is { } color)
             {
-                var overlay = new PdfStream();
-                var builder = new PdfContentBuilder(Document, new PdfDictionary(), overlay).SetFillColor(color);
+                var overlayStream = new PdfStream();
+                var builder = new PdfContentBuilder(Document, new PdfDictionary(), overlayStream).SetFillColor(color);
                 foreach (var area in list)
                 {
                     builder.Rectangle(area);
                 }
 
                 builder.Fill().Complete();
-                writer.Write(overlay.EncodedData.Span);
+                overlay = overlayStream.EncodedData;
             }
 
+            // The states the content does not restore are ended: the areas are painted in the initial one
             var stream = new PdfStream();
-            stream.SetData(writer.ToArray());
+            stream.SetData(Concatenate(data, unclosedSaveCount, overlay.Span), compressible: true);
             contentReference = Document.Objects.Add(stream);
         }
 
@@ -149,6 +141,32 @@ public sealed partial class PdfPage
         result.RemovedAnnotationCount = annotations.Count;
         Document.HasRedactions = true;
         return result;
+    }
+
+    /// <summary>Gets a content that restores its graphics states, followed by another one.</summary>
+    private static byte[] Concatenate(ReadOnlySpan<byte> content, int unclosedSaveCount, ReadOnlySpan<byte> overlay)
+    {
+        var start = "q\n"u8;
+        var restore = "\nQ"u8;
+        var end = "\nQ\n"u8;
+        var result = new byte[checked(start.Length + content.Length + (restore.Length * unclosedSaveCount) + end.Length + overlay.Length)];
+        var remaining = result.AsSpan();
+        Append(start, ref remaining);
+        Append(content, ref remaining);
+        for (var i = 0; i < unclosedSaveCount; i++)
+        {
+            Append(restore, ref remaining);
+        }
+
+        Append(end, ref remaining);
+        Append(overlay, ref remaining);
+        return result;
+
+        static void Append(ReadOnlySpan<byte> value, ref Span<byte> destination)
+        {
+            value.CopyTo(destination);
+            destination = destination[value.Length..];
+        }
     }
 
     /// <summary>Finds the annotations whose rectangle touches an area, and the pop-up annotations of those.</summary>

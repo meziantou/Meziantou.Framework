@@ -393,7 +393,12 @@ public static class JsonPathFuzzTargets
         var nameCount = 0;
         while (!data.IsEmpty)
         {
-            obj.Append(nameCount is 0 ? "\"" : ",\"").Append(FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator))).Append("\":0");
+            // A name with an unescaped quote would add other tokens to the document
+            var name = "\"" + FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator)) + "\"";
+            if (!IsJsonString(name))
+                return;
+
+            obj.Append(nameCount is 0 ? "" : ",").Append(name).Append(":0");
             nameCount++;
         }
 
@@ -429,6 +434,19 @@ public static class JsonPathFuzzTargets
             }
 
             FuzzAssert.Equal(index, matches.Count, "Too many properties are selected");
+        }
+    }
+
+    private static bool IsJsonString(string text)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            return document.RootElement.ValueKind is JsonValueKind.String;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 

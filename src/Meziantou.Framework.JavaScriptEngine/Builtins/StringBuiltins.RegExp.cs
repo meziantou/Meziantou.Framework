@@ -193,26 +193,32 @@ internal static class StringRegExpBuiltins
 
     /// <summary>
     /// Replaces the occurrences of a non-empty string with a constant string (no function, no <c>$</c>), and counts the same
-    /// work as the general path of <see cref="ReplaceAll"/>. False when the result is large: the general path checks the
-    /// limits of the script while the result grows.
+    /// work as the general path of <see cref="ReplaceAll"/>. False when the input or the result is large: the general path
+    /// checks the limits of the script while the result grows.
     /// </summary>
     private static bool TryReplaceAllOrdinal(string input, string searchString, string replacement, [NotNullWhen(true)] out string? result)
     {
+        result = null;
+
+        // The general path searches the matches again: a large string is rejected before the search, and the search stops
+        // as soon as the result is too large (the length only exceeds the limit when the replacements make it grow)
+        const long MaxLength = (JsEngine.LargeAllocationBytes - 1) / sizeof(char);
+        if (input.Length > MaxLength)
+            return false;
+
         var matchCount = 0;
         var endOfLastMatch = 0;
+        long resultLength = input.Length;
         var position = StringIndexOf(input, searchString, 0);
         while (position >= 0)
         {
             matchCount++;
+            resultLength += replacement.Length - searchString.Length;
+            if (resultLength > MaxLength)
+                return false;
+
             endOfLastMatch = position + searchString.Length;
             position = StringIndexOf(input, searchString, endOfLastMatch);
-        }
-
-        var resultLength = input.Length + ((long)matchCount * (replacement.Length - searchString.Length));
-        if (resultLength * sizeof(char) >= JsEngine.LargeAllocationBytes)
-        {
-            result = null;
-            return false;
         }
 
         result = matchCount == 0 ? input : input.Replace(searchString, replacement, StringComparison.Ordinal);

@@ -318,7 +318,7 @@ public sealed class StringBuiltinsTests
         Assert.Equal(expected, engine.ToString(engine.CreateRealm().Execute(code)));
     }
 
-    // The results of 42500 characters and more (JsEngine.LargeAllocationBytes) use the general algorithm
+    // The inputs and the results of 42500 characters and more (JsEngine.LargeAllocationBytes) use the general algorithm
     [Theory]
     [InlineData("", "a", "b")]
     [InlineData("abc", "z", "y")]
@@ -329,6 +329,11 @@ public sealed class StringBuiltinsTests
     [InlineData("x", "x", "ab", 21249)]
     [InlineData("x", "x", "ab", 21250)]
     [InlineData("x", "x", "ab", 21251)]
+    [InlineData("x", "x", "y", 42499)]
+    [InlineData("x", "x", "y", 42500)]
+    [InlineData("xy", "x", "", 21249)]
+    [InlineData("xy", "x", "", 21250)]
+    [InlineData("x", "z", "y", 50000)]
     public void ReplaceAll_CountsTheWorkOfTheGeneralAlgorithm(string input, string search, string replacement, int repeat = 1)
     {
         var text = string.Concat(Enumerable.Repeat(input, repeat));

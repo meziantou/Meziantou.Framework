@@ -463,6 +463,77 @@ public class SlugTests
         Assert.Equal("A", options.Replace(new Rune('a')));
     }
 
+    [Fact]
+    public void Slug_LongText_Unlimited_IsNotTruncated()
+    {
+        var options = new SlugOptions { MaximumLength = 0 };
+        var slug = Slug.Create(string.Join(' ', Enumerable.Repeat("word", 200)), options);
+        Assert.Equal(string.Join('-', Enumerable.Repeat("word", 200)), slug);
+    }
+
+    [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void Slug_LongAccentedText_Unlimited_IsComposed()
+    {
+        var text = string.Concat(Enumerable.Repeat("été ", 200));
+        Assert.Equal(string.Join('-', Enumerable.Repeat("ete", 200)), Slug.Create(text, new SlugOptions { MaximumLength = 0 }));
+
+        var options = new SlugOptions { MaximumLength = 0 };
+        options.AllowedRanges.Clear();
+        Assert.Equal(text, Slug.Create(text, options));
+    }
+
+    // U+1F82 decomposes into 4 characters, the largest growth of any character
+    [Theory]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    [InlineData(1)]
+    [InlineData(100)]
+    [InlineData(5000)]
+    public void Slug_TextThatGrowsFourTimesWhenDecomposed(int count)
+    {
+        var options = new SlugOptions { MaximumLength = 0 };
+        options.AllowedRanges.Clear();
+
+        var text = new string('ᾂ', count);
+        Assert.Equal(text, Slug.Create(text, options));
+    }
+
+    [Theory]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    [InlineData(100, 0)]
+    [InlineData(101, 101)]
+    [InlineData(102, 102)]
+    public void Slug_MaximumLength_CharacterWithManyCombiningMarks(int maximumLength, int expectedLength)
+    {
+        var options = new SlugOptions { MaximumLength = maximumLength };
+        options.AllowedRanges.Clear();
+
+        // "e" composes with the first mark only, so the character has 101 characters once composed
+        var slug = Slug.Create("e" + new string('́', 101) + "b", options);
+
+        Assert.Equal(("é" + new string('́', 100) + "b")[..expectedLength], slug);
+    }
+
+    [Fact]
+    public void Slug_OverriddenReplace_LongerThanTheText()
+    {
+        var options = new ExpandingSlugOptions { MaximumLength = 0 };
+        var slug = Slug.Create(new string('a', 200), options);
+        Assert.Equal(new string('a', 400), slug);
+    }
+
+    [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void Slug_OverriddenReplace_IllFormedText_IsReplaced()
+    {
+        var slug = Slug.Create("ab", new IllFormedSlugOptions());
+        Assert.Equal("��", slug);
+    }
+
+    private sealed class IllFormedSlugOptions : SlugOptions
+    {
+        public override string Replace(Rune rune) => "\uD800";
+    }
     private sealed class UpperCaseVowelSlugOptions : SlugOptions
     {
         public override string Replace(Rune rune)

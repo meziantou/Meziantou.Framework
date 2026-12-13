@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework;
 
 /// <summary>
@@ -19,6 +21,21 @@ public static class Slug
 
     /// <summary>Extra buffer room for the character that turns out not to fit and is removed again.</summary>
     private const int TruncationHeadroom = 8;
+
+    /// <summary>The length, in characters, of the stack-allocated buffers that hold the slug. Longer slugs use a pooled buffer.</summary>
+    private const int StackBufferLength = 256;
+
+    /// <summary>The length, in characters, of the stack-allocated buffer used to measure one composed character.</summary>
+    private const int CharacterBufferLength = 32;
+
+    /// <summary>
+    /// The room reserved for each character of the text to decompose. A few characters need more, such as U+1F82 which
+    /// decomposes into 4 characters, so a text made of them may not fit.
+    /// </summary>
+    private const int DecompositionExpansionFactor = 3;
+
+    /// <summary>The longest text decomposed into a pooled buffer, so that a huge text does not leave a huge array in the pool.</summary>
+    private const int MaxPooledTextLength = 1024 * 1024;
 
     // A Hangul syllable decomposes into a leading jamo, a vowel jamo and an optional trailing jamo. Those are
     // letters rather than marks, so the mark test alone does not recognize them as part of the same character.
@@ -57,23 +74,40 @@ public static class Slug
             return null;
 
         options ??= SlugOptions.Default;
-        text = Normalize(text, NormalizationForm.FormD);
 
         var separator = options.Separator;
         var maximumLength = options.MaximumLength > 0 ? options.MaximumLength : int.MaxValue;
 
-        // AppendSlug writes a character before it can measure it, so the buffer briefly holds one character more
-        // than the limit allows. Sizing for that keeps the common case in a single StringBuilder chunk.
-        var capacity = text.Length <= maximumLength ? text.Length : Math.Min(text.Length, maximumLength + TruncationHeadroom);
-        var sb = new StringBuilder(capacity);
-        AppendSlug(sb, text, options, separator, maximumLength, out var trailingSeparatorStart);
+        char[]? rentedArray = null;
+        try
+        {
+            var decomposedText = Decompose(text, ref rentedArray);
 
-        // Only a separator AppendSlug emitted is trimmed. A character that came from the input is content, even
-        // when it matches the separator, so CanEndWithSeparator never deletes something the caller typed.
-        if (!options.CanEndWithSeparator && separator.Length > 0 && trailingSeparatorStart >= 0)
-            sb.Length = trailingSeparatorStart;
+            // AppendSlug writes a character before it can measure it, so the buffer briefly holds one character more
+            // than the limit allows. Sizing for that avoids growing the buffer in the common case.
+            var capacity = decomposedText.Length <= maximumLength ? decomposedText.Length : Math.Min(decomposedText.Length, maximumLength + TruncationHeadroom);
+            var sb = capacity <= StackBufferLength ? new ValueStringBuilder(stackalloc char[StackBufferLength]) : new ValueStringBuilder(capacity);
+            try
+            {
+                AppendSlug(ref sb, decomposedText, options, separator, maximumLength, out var trailingSeparatorStart);
 
-        return Normalize(sb.ToString(), NormalizationForm.FormC);
+                // Only a separator AppendSlug emitted is trimmed. A character that came from the input is content, even
+                // when it matches the separator, so CanEndWithSeparator never deletes something the caller typed.
+                if (!options.CanEndWithSeparator && separator.Length > 0 && trailingSeparatorStart >= 0)
+                    sb.Length = trailingSeparatorStart;
+
+                return Compose(sb.AsSpan());
+            }
+            finally
+            {
+                sb.Dispose();
+            }
+        }
+        finally
+        {
+            if (rentedArray is not null)
+                ArrayPool<char>.Shared.Return(rentedArray);
+        }
     }
 
     /// <summary>Builds the slug into <paramref name="sb"/>, keeping the composed result within <paramref name="maximumLength"/>.</summary>
@@ -87,10 +121,8 @@ public static class Slug
     /// is spent in composed characters: each character is measured once it is complete, and dropped whole when it does
     /// not fit. That keeps the limit an upper bound on the result while still filling it, in a single pass over the text.
     /// </remarks>
-    private static void AppendSlug(StringBuilder sb, string text, SlugOptions options, string separator, int maximumLength, out int trailingSeparatorStart)
+    private static void AppendSlug(ref ValueStringBuilder sb, scoped ReadOnlySpan<char> text, SlugOptions options, string separator, int maximumLength, out int trailingSeparatorStart)
     {
-        sb.Clear();
-
         // Offset of the most recent separator this method emitted. It is not cleared when more characters are
         // appended, so that dropping a character below still leaves it describing the buffer correctly.
         var lastSeparatorStart = -1;
@@ -132,7 +164,7 @@ public static class Slug
 
                 if (!continuesCharacter)
                 {
-                    if (!TryEndCharacter(sb, characterStart, characterRuneCount, maximumLength, ref composedLength))
+                    if (!TryEndCharacter(ref sb, characterStart, characterRuneCount, maximumLength, ref composedLength))
                         break;
 
                     characterStart = sb.Length;
@@ -146,7 +178,7 @@ public static class Slug
                     continue;
                 }
 
-                sb.Append(replacement);
+                replacement.CopyTo(sb.AppendSpan(replacement.Length));
                 characterRuneCount++;
                 appended = true;
             }
@@ -154,14 +186,14 @@ public static class Slug
             {
                 // A disallowed combining mark is dropped rather than emitting a separator, because it is part of
                 // the character before it and not a word boundary.
-                if (!TryEndCharacter(sb, characterStart, characterRuneCount, maximumLength, ref composedLength))
+                if (!TryEndCharacter(ref sb, characterStart, characterRuneCount, maximumLength, ref composedLength))
                     break;
 
                 characterStart = -1;
                 characterRuneCount = 0;
 
                 // A slug never starts with a separator, and separators are never repeated.
-                if (sb.Length == 0 || EndsWithEmittedSeparator(sb, lastSeparatorStart, separator))
+                if (sb.Length == 0 || EndsWithEmittedSeparator(ref sb, lastSeparatorStart, separator))
                     continue;
 
                 if (separatorLength > maximumLength - composedLength)
@@ -175,8 +207,53 @@ public static class Slug
             previousRuneWasHangulJamo = appended && IsHangulJamo(rune);
         }
 
-        TryEndCharacter(sb, characterStart, characterRuneCount, maximumLength, ref composedLength);
-        trailingSeparatorStart = TrailingSeparatorStart(sb, lastSeparatorStart, separator);
+        TryEndCharacter(ref sb, characterStart, characterRuneCount, maximumLength, ref composedLength);
+        trailingSeparatorStart = TrailingSeparatorStart(ref sb, lastSeparatorStart, separator);
+    }
+
+    /// <summary>Returns <paramref name="text"/> in normalization form D, substituting anything the normalizer rejects.</summary>
+    /// <param name="rentedArray">The pooled array that holds the result, if any. The caller returns it to the pool.</param>
+    private static ReadOnlySpan<char> Decompose(string text, ref char[]? rentedArray)
+    {
+        try
+        {
+            if (text.IsNormalized(NormalizationForm.FormD))
+                return text;
+
+            if (text.Length <= MaxPooledTextLength)
+            {
+                // Asking for the exact length first would decompose the text twice
+                rentedArray = ArrayPool<char>.Shared.Rent(text.Length * DecompositionExpansionFactor);
+                if (text.AsSpan().TryNormalize(rentedArray, out var charsWritten, NormalizationForm.FormD))
+                    return rentedArray.AsSpan(0, charsWritten);
+            }
+        }
+        catch (ArgumentException)
+        {
+            // The text is ill-formed: Normalize substitutes the characters the normalizer rejects
+        }
+
+        return Normalize(text, NormalizationForm.FormD);
+    }
+
+    /// <summary>Returns <paramref name="slug"/> in normalization form C, substituting anything the normalizer rejects.</summary>
+    private static string Compose(ReadOnlySpan<char> slug)
+    {
+        try
+        {
+            if (slug.IsNormalized(NormalizationForm.FormC))
+                return slug.ToString();
+
+            Span<char> buffer = stackalloc char[StackBufferLength];
+            if (slug.TryNormalize(buffer, out var charsWritten, NormalizationForm.FormC))
+                return buffer[..charsWritten].ToString();
+        }
+        catch (ArgumentException)
+        {
+            // A custom Replace can return ill-formed text: Normalize substitutes the characters the normalizer rejects
+        }
+
+        return Normalize(slug.ToString(), NormalizationForm.FormC);
     }
 
     /// <summary>Normalizes <paramref name="text"/>, substituting anything the normalizer rejects.</summary>
@@ -224,7 +301,7 @@ public static class Slug
     /// or removes it from <paramref name="sb"/> when it no longer fits.
     /// </summary>
     /// <returns><see langword="true"/> if the character fit; otherwise, <see langword="false"/>.</returns>
-    private static bool TryEndCharacter(StringBuilder sb, int characterStart, int characterRuneCount, int maximumLength, ref int composedLength)
+    private static bool TryEndCharacter(ref ValueStringBuilder sb, int characterStart, int characterRuneCount, int maximumLength, ref int composedLength)
     {
         if (characterStart < 0 || characterStart == sb.Length)
             return true;
@@ -234,7 +311,7 @@ public static class Slug
         var length = sb.Length - characterStart;
         if (characterRuneCount > 1)
         {
-            length = sb.ToString(characterStart, length).Normalize(NormalizationForm.FormC).Length;
+            length = GetComposedLength(sb.AsSpan(characterStart, length));
         }
 
         if (length > maximumLength - composedLength)
@@ -245,6 +322,17 @@ public static class Slug
 
         composedLength += length;
         return true;
+    }
+
+    /// <summary>Gets the length of <paramref name="character"/> in normalization form C.</summary>
+    private static int GetComposedLength(ReadOnlySpan<char> character)
+    {
+        // GetNormalizedLength is not usable here: it only returns an estimate when .NET uses NLS instead of ICU
+        Span<char> buffer = stackalloc char[CharacterBufferLength];
+        if (character.TryNormalize(buffer, out var charsWritten, NormalizationForm.FormC))
+            return charsWritten;
+
+        return character.ToString().Normalize(NormalizationForm.FormC).Length;
     }
 
     /// <summary>Determines whether the rune is one of the Hangul jamo a syllable decomposes into.</summary>
@@ -263,15 +351,15 @@ public static class Slug
     }
 
     /// <summary>Determines whether <paramref name="sb"/> ends with the separator emitted at <paramref name="lastSeparatorStart"/>.</summary>
-    private static bool EndsWithEmittedSeparator(StringBuilder sb, int lastSeparatorStart, string separator)
+    private static bool EndsWithEmittedSeparator(ref ValueStringBuilder sb, int lastSeparatorStart, string separator)
     {
         return lastSeparatorStart >= 0 && lastSeparatorStart + separator.Length == sb.Length;
     }
 
     /// <summary>Returns the offset of the emitted separator at the end of <paramref name="sb"/>, or -1 when there is none.</summary>
-    private static int TrailingSeparatorStart(StringBuilder sb, int lastSeparatorStart, string separator)
+    private static int TrailingSeparatorStart(ref ValueStringBuilder sb, int lastSeparatorStart, string separator)
     {
-        return EndsWithEmittedSeparator(sb, lastSeparatorStart, separator) ? lastSeparatorStart : -1;
+        return EndsWithEmittedSeparator(ref sb, lastSeparatorStart, separator) ? lastSeparatorStart : -1;
     }
 
 }

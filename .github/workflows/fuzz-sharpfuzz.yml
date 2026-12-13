@@ -72,6 +72,7 @@ on:
           - robots-txt
           - scheduling
           - simple-query-language
+          - slug
           - snapshot-testing-imaging
           - syntax-highlighting
           - tagged-values
@@ -190,6 +191,7 @@ env:
       { "project": "Meziantou.Framework.RobotsTxt.Fuzz",           "component": "robots-txt",            "day": 0 },
       { "project": "Meziantou.Framework.Scheduling.Fuzz",          "component": "scheduling",            "day": 3 },
       { "project": "Meziantou.Framework.SimpleQueryLanguage.Fuzz", "component": "simple-query-language", "day": 1 },
+      { "project": "Meziantou.Framework.Slug.Fuzz",                "component": "slug",                  "day": 6 },
       { "project": "Meziantou.Framework.SnapshotTesting.Imaging.Fuzz", "component": "snapshot-testing-imaging", "day": 5 },
       { "project": "Meziantou.Framework.SyntaxHighlighting.Fuzz",  "component": "syntax-highlighting",   "day": 3 },
       { "project": "Meziantou.Framework.TaggedValues.Analyzer.Fuzz", "component": "tagged-values",       "day": 3 },

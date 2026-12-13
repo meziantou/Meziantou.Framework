@@ -5320,6 +5320,47 @@ public sealed class HtmlToMarkdownConverterTests
         Assert.Equal("<table><tbody><tr><td><pre>a\n<!---->\nb</pre></td><td><p>c</p><p>d</p></td></tr></tbody></table>\n", rendered);
     }
 
+    // --- Conversion of the cells, rows and sections ---
+
+    [Theory]
+    [InlineData(TableSpanHandling.EmptyCells, "| **H** |  | K |\n| --- | --- | --- |\n| *a*<br>b |  | 1 |\n|  |  | 2 |\n| f | g |  |")]
+    [InlineData(TableSpanHandling.Duplicate, "| **H** | **H** | K |\n| --- | --- | --- |\n| *a*<br>b | *a*<br>b | 1 |\n| *a*<br>b | *a*<br>b | 2 |\n| f | g |  |")]
+    public void TableContent_Spans(TableSpanHandling spanHandling, string expectedMarkdown)
+    {
+        AssertHtmlToMarkdown(
+            "<table><thead><tr><th colspan=\"2\"><b>H</b></th><th>K</th></tr></thead><tbody><tr><td colspan=\"2\" rowspan=\"2\"><p><i>a</i></p><p>b</p></td><td>1</td></tr><tr><td>2</td></tr></tbody><tfoot><tr><td>f</td><td>g</td></tr></tfoot></table>",
+            expectedMarkdown,
+            new() { TableSpanHandling = spanHandling });
+    }
+
+    [Fact]
+    public void TableContent_NestedTable()
+    {
+        AssertHtmlToMarkdown(
+            "<table><tr><th>A</th></tr><tr><td>x<table><thead><tr><th>B</th></tr></thead><tbody><tr><td><b>c</b></td></tr></tbody></table>y</td></tr></table>",
+            "| A |\n| --- |\n| x<br>| B |<br>| --- |<br>| **c** |<br>y |");
+    }
+
+    [Fact]
+    public void TableContent_RawHtmlTable()
+    {
+        AssertHtmlToMarkdown(
+            "<p>Before</p><table><thead><tr><th>A</th></tr></thead><tbody><tr><td><ul><li>b</li></ul></td></tr></tbody><tfoot><tr><td>c</td></tr></tfoot></table><p>After</p>",
+            "Before\n\n<table><thead><tr><th>A</th></tr></thead><tbody><tr><td><ul><li>b</li></ul></td></tr></tbody><tfoot><tr><td>c</td></tr></tfoot></table>\n\nAfter",
+            new() { ComplexTableHandling = ComplexTableHandling.Html });
+    }
+
+    // The rows and the sections of foreign content are not in a table: their content is inline content
+    [Theory]
+    [InlineData("<svg><a href=\"x\"><tr><td>a</td></tr></a></svg>", "[a](x)")]
+    [InlineData("<svg><a href=\"x\"><tbody><tr><td>a</td></tr></tbody></a></svg>", "[a](x)")]
+    [InlineData("<svg><thead><tr><th>a</th></tr></thead></svg>", "a")]
+    [InlineData("<table><tr><td><svg><a href=\"x\"><tfoot><tr><td>a</td></tr></tfoot></a></svg></td></tr></table>", "| [a](x) |\n| --- |")]
+    public void TableContent_RowsOutsideOfATableKeepTheirContent(string html, string expectedMarkdown)
+    {
+        AssertHtmlToMarkdown(html, expectedMarkdown, new() { UnknownElementHandling = UnknownElementHandling.StripKeepContent });
+    }
+
     // --- Untrusted HTML: the Markdown of Strip and StripKeepContent holds no element of the input ---
 
     // The elements that the converter writes as Markdown, or as raw HTML when no option asks for the HTML of the input

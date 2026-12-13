@@ -401,11 +401,28 @@ public static partial class HtmlToMarkdown
 
             "span" => ConvertInlineContent(element, state),
 
+            // ConvertTable reads the cells directly: the conversion of the rows and of the sections would be unused
+            "thead" or "tbody" or "tfoot" or "tr" when IsRowOrSectionOfTable(element) => "",
+
             "thead" or "tbody" or "tfoot" or "tr" or "th" or "td"
                 or "li" or "dt" or "dd" => ConvertChildNodes(element, state),
 
             _ => ConvertUnknownElement(element, state),
         };
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a row or a section (<c>thead</c>, <c>tbody</c> or <c>tfoot</c>) belongs to a
+    /// <c>table</c> element. Foreign content can hold these elements anywhere, such as a <c>tr</c> in an <c>svg</c>: their
+    /// conversion is then read by their parent.
+    /// </summary>
+    private static bool IsRowOrSectionOfTable(Element element)
+    {
+        var parent = element.ParentElement;
+        if (element.LocalName is "tr" && parent?.LocalName is "thead" or "tbody" or "tfoot")
+            parent = parent.ParentElement;
+
+        return parent?.LocalName is "table";
     }
 
     /// <summary>
@@ -1609,14 +1626,14 @@ public static partial class HtmlToMarkdown
     private const string TableCellBlockSelector = "h1, h2, h3, h4, h5, h6, blockquote, pre, ul, ol, table, hr, dl";
 
     /// <summary>
-    /// Converts the content of a table cell. Block children are converted as blocks rather
-    /// than concatenated, then the result is collapsed onto a single line: a row of a pipe
+    /// Gets the content of a table cell, which is already converted. Its block children are converted as blocks rather
+    /// than concatenated; the result is collapsed onto a single line: a row of a pipe
     /// table cannot contain a line break. The cell is inline content, where the elements written as raw HTML are inline
     /// HTML: the starts of the extended autolinks of its text are escaped.
     /// </summary>
     private static string ConvertTableCellContent(Element cell, ConversionState state, out bool hasBlocks)
     {
-        var content = ConvertChildNodes(cell, state).Trim();
+        var content = state.GetConverted(cell).Trim();
         hasBlocks = content.Contains('\n', StringComparison.Ordinal) || cell.QuerySelector(TableCellBlockSelector) is not null;
         if (!content.Contains('\n', StringComparison.Ordinal))
             return EscapeExtendedAutolinks(content);

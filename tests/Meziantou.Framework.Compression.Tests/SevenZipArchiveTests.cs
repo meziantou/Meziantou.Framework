@@ -462,6 +462,19 @@ public sealed class SevenZipArchiveTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(9)]
+    public void RoundTrip_DeflateLevels(int level)
+    {
+        RoundTripCore(new SevenZipCompressionOptions { Method = SevenZipCompressionMethod.Deflate, Level = level }, password: null);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]

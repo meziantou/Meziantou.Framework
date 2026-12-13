@@ -492,6 +492,9 @@ public sealed partial class JsEngine
         }
     }
 
+    /// <summary>Gets the units of work counted since the creation of the engine (for the tests).</summary>
+    internal long WorkCounter => _workCounter;
+
     /// <summary><see cref="CountWork"/> for the engine of the current thread.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void CountCurrentWork(long units) => s_current?.CountWork(units);

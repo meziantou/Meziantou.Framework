@@ -86,6 +86,7 @@ public static partial class JavaScriptEngineFuzzTargets
         new("javascript-source-map-mappings", SourceMapMappings) { Seeds = GetSourceMapMappingsSeeds },
         new("javascript-binding", Binding) { Seeds = GetBindingSeeds, Dictionary = BindingTokens },
         new("javascript-compiled-code", CompiledCode) { Seeds = GetCompiledCodeSeeds, Dictionary = Tokens },
+        new("javascript-builtin-shortcuts", BuiltinShortcuts) { Seeds = GetBuiltinShortcutsSeeds, Dictionary = BuiltinShortcutsTokens },
         new("javascript-atomics-waiters", AtomicsWaiters) { Seeds = GetAtomicsWaitersSeeds, Dictionary = [.. Tokens, .. AtomicsWaitersTokens] },
         new("javascript-lazy-intrinsics", LazyIntrinsics) { Seeds = GetLazyIntrinsicsSeeds, Dictionary = [.. Tokens, .. LazyIntrinsicsTokens] },
         new("javascript-cldr-strings", CldrStrings) { Seeds = GetCldrStringSeeds, Dictionary = CldrStringTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },

@@ -4148,19 +4148,7 @@
     }
   },
   "editing/whitespaces/chrome-compat/insertlinebreak.tentative.html": {
-    "total": 11,
-    "failures": {
-      "execCommand(\"insertlinebreak\", false, \"\") at \"a&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[]b\"": "FAIL",
-      "execCommand(\"insertlinebreak\", false, \"\") at \"a&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[]&nbsp;b\"": "FAIL",
-      "execCommand(\"insertlinebreak\", false, \"\") at \"a&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[]&nbsp;&nbsp;b\"": "FAIL",
-      "execCommand(\"insertlinebreak\", false, \"\") at \"a&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[]&nbsp;&nbsp;&nbsp;b\"": "FAIL",
-      "execCommand(\"insertlinebreak\", false, \"\") at \"a&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;[]&nbsp;&nbsp;&nbsp;&nbsp;b\"": "FAIL",
-      "execCommand(\"insertlinebreak\", false, \"\") at \"a&nbsp;&nbsp;&nbsp;&nbsp;[]&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;b\"": "FAIL",
-      "execCommand(\"insertlinebreak\", false, \"\") at \"a&nbsp;&nbsp;&nbsp;[]&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;b\"": "FAIL",
-      "execCommand(\"insertlinebreak\", false, \"\") at \"a&nbsp;&nbsp;[]&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;b\"": "FAIL",
-      "execCommand(\"insertlinebreak\", false, \"\") at \"a&nbsp;[]&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;b\"": "FAIL",
-      "execCommand(\"insertlinebreak\", false, \"\") at \"a[]&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;b\"": "FAIL"
-    }
+    "total": 11
   },
   "editing/whitespaces/chrome-compat/insertparagraph.tentative.html": {
     "total": 11

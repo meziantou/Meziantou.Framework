@@ -3139,6 +3139,8 @@ specification, the browsers are followed, as the tests expect:
   `br` that ends the previous line is kept before the container that wraps the line, and at a caret the white space is not canonicalized:
   the collapsed spaces around the caret are removed, and the space that ends the first container or begins the new one becomes a
   no-break space;
+- at a caret, `insertLineBreak` does not change the white space before the caret, and the one that then starts the line alternates
+  no-break spaces and spaces (`a&nbsp;[]&nbsp;&nbsp;b` gives `a&nbsp;<br>&nbsp; b`);
 - the line break that `insertLineBreak` (or `insertParagraph`) inserts at the end of an inline editing host is followed by a second one,
   whatever follows the host on the line (a preserved line feed that also ends its block is followed by a `br`, as above);
 - `insertText` never creates links (the autolinking of the specification is not implemented by any browser), does nothing for an empty

@@ -51,10 +51,10 @@ The features of `REQUIRES`:
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,617 | 2,295,595 | 78 | 99% |
-| [Tentative](#tentative-tests) | 33,749 | 40,252 | 173 | 84% |
+| [Tentative](#tentative-tests) | 33,759 | 40,252 | 173 | 84% |
 | [Reftests](#reftests) | 29,594 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,346,150** | **2,368,337** | **323** | **99%** |
+| **All** | **2,346,160** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,172 (239 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,406 (242 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,405 (241 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -348,7 +348,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`dom`](dom.md#tentative-tests) | 558 | 769 | 0 | 73% |
 | [`domparsing`](domparsing.md#tentative-tests) | 36 | 36 | 0 | 100% |
 | [`domxpath`](domxpath.md#tentative-tests) | 30 | 30 | 0 | 100% |
-| [`editing`](editing.md#tentative-tests) | 8,782 | 9,490 | 0 | 93% |
+| [`editing`](editing.md#tentative-tests) | 8,792 | 9,490 | 0 | 93% |
 | [`encoding-detection`](encoding-detection.md#tentative-tests) | 70 | 70 | 0 | 100% |
 | [`encrypted-media`](encrypted-media.md#tentative-tests) | 1 | 1 | 0 | 100% |
 | [`event-timing`](event-timing.md#tentative-tests) | 4 | 6 | 0 | 67% |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (109 directories)** | **33,749** | **40,252** | **173** | **84%** |
+| **Total (109 directories)** | **33,759** | **40,252** | **173** | **84%** |
 
 ## Reftests
 

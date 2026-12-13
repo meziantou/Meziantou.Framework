@@ -1333,7 +1333,15 @@ internal sealed partial class EditingAlgorithms
     /// <summary>https://w3c.github.io/editing/docs/execCommand/#the-insertlinebreak-command</summary>
     private bool InsertLineBreak()
     {
-        DeleteSelection(stripWrappers: false);
+        // As in the browsers, the white space before the caret is not changed (the specification rewrites the whole sequence
+        // around the caret): only the spaces that collapse are removed
+        var isCaret = ActiveRange.Collapsed;
+        if (isCaret)
+        {
+            CanonicalizeWhitespace(ActiveRange.StartContainer, (int)ActiveRange.StartOffset, replaceSpaces: false);
+        }
+
+        DeleteSelection(stripWrappers: false, canonicalizeWhitespace: !isCaret);
         var range = ActiveRange;
         if (!IsEditableOrEditingHost(range.StartContainer))
             return true;
@@ -1382,12 +1390,23 @@ internal sealed partial class EditingAlgorithms
             CollapseTo(br.ParentNode!, 1 + NodeIndex(br));
         }
 
-        // As in the browsers, a space that was rendered after the content before the caret, and that now starts the line,
-        // where it collapses, is replaced with a no-break space so that it stays visible
-        if (br.NextSibling is Text { Length: > 0 } next && next.Data[0] == ' ' && IsEditable(next)
-            && GetWhiteSpace(next) is "normal" or "nowrap" && FindLineItem(br, forward: false) == LineItem.Content)
+        // As in the browsers, the white space that was rendered after the content before the caret, and that now starts the
+        // line, where a space collapses, alternates no-break spaces and spaces so that it stays visible
+        if (br.NextSibling is Text next && IsEditable(next) && GetWhiteSpace(next) is "normal" or "nowrap" && FindLineItem(br, forward: false) == LineItem.Content)
         {
-            next.ReplaceData(0, 1, NoBreakSpace);
+            var data = next.Data;
+            var length = data.AsSpan().IndexOfAnyExcept(' ', NoBreakSpaceCharacter) is var end and >= 0 ? end : data.Length;
+            var whiteSpace = string.Create(length, length == data.Length, static (span, endsText) =>
+            {
+                for (var i = 0; i < span.Length; i++)
+                {
+                    span[i] = i % 2 == 0 || (endsText && i == span.Length - 1) ? NoBreakSpaceCharacter : ' ';
+                }
+            });
+            if (!data.StartsWith(whiteSpace, StringComparison.Ordinal))
+            {
+                next.ReplaceData(0, (uint)length, whiteSpace);
+            }
         }
 
         return true;

@@ -155,13 +155,10 @@
     "total": 1
   },
   "css/css-fonts/font-display/font-display-feature-policy-02.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-fonts/font-display/font-display-optional-stylesheet-change.html": {
-    "total": 1,
-    "failures": {
-      "An optional font must keep its painted fallback after adding an unused font face": "FAIL"
-    }
+    "total": 1
   },
   "css/css-fonts/font-display/font-display-preload.html": {
     "reftest": "FAIL"

@@ -113,4 +113,7 @@ internal static class ExperimentalApis
 
     /// <summary>The <c>shadowRoots</c> option of <c>startViewTransition()</c> (https://github.com/w3c/csswg-drafts/issues/12953).</summary>
     public const string ViewTransitionShadowRoots = "WEBPLATEXP0035";
+
+    /// <summary><c>SVGImageElement.decode()</c>, which the browsers implement but no specification defines.</summary>
+    public const string SvgImageElementDecode = "WEBPLATEXP0036";
 }

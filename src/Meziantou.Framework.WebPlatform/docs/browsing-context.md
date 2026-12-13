@@ -893,10 +893,10 @@ of its parent document until the new document is loaded; a reload or a traversal
   | `Referrer-Policy` | The referrer policy of the document (`DocumentRequest.Referrer` of its requests) |
   | `Refresh` | The declarative refresh of the document (see [Declarative refresh](#declarative-refresh)) |
   | `Speculation-Rules` | The speculation rule sets of a top-level document are fetched (see [Speculative loading](#speculative-loading)) |
-  | `No-Vary-Search` | The query parameters that a prefetched or prerendered response does not depend on (see [Speculative loading](#speculative-loading)) |
+  | `No-Vary-Search` | The query parameters that a response of the HTTP cache (see [The fetch algorithm](#the-fetch-algorithm)), or a prefetched or prerendered response (see [Speculative loading](#speculative-loading)), does not depend on |
   | `Strict-Transport-Security` | The host of an `https:` response becomes a Known HSTS Host: its later `http:` requests are sent to its `https:` URL, without fallback (see [BrowsingContextOptions.Hsts](../../../docs/WebPlatform/05-LoadingPages/02-NetworkRequests.md#upgrade-the-requests-of-the-hsts-hosts)) |
   | `Supports-Loading-Mode` | `credentialed-prerender`: a cross-origin same-site document can be prerendered; `prerender-cross-origin-frames`: the cross-origin frames of the document are loaded while it is prerendered |
-  | `X-Content-Type-Options` | `nosniff`: a script whose MIME type is not a JavaScript MIME type, or a style sheet whose MIME type is not `text/css`, is a network error |
+  | `X-Content-Type-Options` | `nosniff`: a script whose MIME type is not a JavaScript MIME type, or a style sheet whose MIME type is not `text/css`, is a network error. A cross-origin image, media resource or script whose MIME type is an HTML, JSON or XML MIME type or `text/plain` too (see [The fetch algorithm](#the-fetch-algorithm)) |
   | `X-Frame-Options` | `DENY` and `SAMEORIGIN`: the document of a nested navigable is replaced by an error document (see [Navigations and document directives](#navigations-and-document-directives)) |
 
   The other headers are ignored.
@@ -1274,7 +1274,9 @@ response blocked by a check included; a `404` response is not a network error, a
   dependencies (the specification makes it optional) nor running it: the module scripts and the imports of the URL do
   not fetch it again. The `as` attribute gives the destination and the type of the module: a script-like destination
   (`script` by default), `json`, `style` (a CSS module) or `text`; another destination fires an `error` event. Only a
-  change of `href` fetches again. Its resource timing entry has the `other` initiator type, as in the browsers.
+  change of `href` fetches again. Its resource timing entry has the `other` initiator type, as in the browsers. A script
+  element that uses the preloaded module is still checked by the content security policies, even the ones added after the preload (e.g. a parser-inserted script with
+  `'strict-dynamic'`), and the module must match its `integrity` attribute when only these metadata allow the script.
 - **`<link rel=prefetch>`** sends a request whose destination is empty, with the `Sec-Purpose: prefetch` header and
   the `Accept` header of a navigation. The response is used by the next requests of the URL through the HTTP cache,
   when it can be stored. A content security policy that has a `default-src` directive blocks the prefetch unless one of its fetch
@@ -1464,6 +1466,13 @@ the media resources, and the body of a request created from a `ReadableStream` i
 `XMLHttpRequest` blocks the event loop until the loader completes (`DocumentRequest.IsSynchronous` is true): the loader
 must not wait for a task of the event loop.
 
+The cross-origin `no-cors` responses of the images, media elements and scripts are checked by
+[Opaque Response Blocking](https://github.com/annevk/orb), as in Chromium and Firefox: a response labeled as HTML, JSON, XML or
+plain text is a network error when it has `X-Content-Type-Options: nosniff` or when its content is HTML, XML or JSON (a
+mislabeled image or script still loads), as well as a response with the MIME type of another kind of document (PDF, ZIP, CSV,
+Office documents...) or that starts with a JSON parser breaker (e.g. `)]}'`). As in the browsers, the opaque responses of
+`fetch()` are not blocked: the page cannot read them.
+
 The responses are stored in an HTTP cache ([RFC 9111](https://httpwg.org/specs/rfc9111.html), `HttpCache`): a private
 cache shared by the browsing contexts and the workers that use the same `DocumentLoader`, partitioned by the top-level site
 of the request and whether it comes from a cross-site frame (https://fetch.spec.whatwg.org/#http-cache-partitions); the
@@ -1478,8 +1487,10 @@ response, and a successful response to an unsafe method invalidates the URL and 
 `stale-while-revalidate` window ([RFC 5861](https://httpwg.org/specs/rfc5861.html)) is used, and a copy of the request
 revalidates it in the background (one at a time per request), unless the response must be revalidated or the request
 sets a maximum age (e.g. the `no-cache` mode): as in the browsers, the revalidation is not handled by the service workers,
-is not checked by the content security policies and has no resource timing entry. The partial responses (`206`) and the
-`No-Vary-Search` header are not supported. As in the browsers (memory cache), a style sheet already fetched by a `link`
+is not checked by the content security policies and has no resource timing entry. The partial responses (`206`)
+with a single range are stored and answer the range requests. The response of a URL is used for the URLs that are equivalent
+according to its `No-Vary-Search` header ([draft](https://httpwg.org/http-extensions/draft-ietf-httpbis-no-vary-search.html)),
+whose query differs only by parameters that do not change the response. As in the browsers (memory cache), a style sheet already fetched by a `link`
 element of the document is not fetched again; once the document is loaded, a style sheet whose response has
 `no-store`, `no-cache` or an explicit freshness that expired goes through the HTTP cache again. The requests are handled
 by the service workers (see [Service workers](#service-workers)), and checked by the `connect-src` directive of the
@@ -3014,7 +3025,7 @@ are editing hosts that can be focused.
 `document.execCommand()`, `queryCommandEnabled()`, `queryCommandIndeterm()`, `queryCommandState()`,
 `queryCommandSupported()` and `queryCommandValue()` implement the editing specification
 (https://w3c.github.io/editing/docs/execCommand/): the commands edit the DOM at the active range (the range of the
-selection) when its boundary points are in an editing host, and fire `input` at the editing host with the `inputType` of
+selection, which may be in a shadow tree, as in the browsers) when its boundary points are in an editing host, and fire `input` at the editing host with the `inputType` of
 the command (e.g. `formatBold`, `insertParagraph`, `deleteContentBackward`; no `beforeinput`, as in Chromium, also for
 the `cut` and `paste` commands). The methods throw an `InvalidStateError` in a document that is not an HTML document.
 While a text control is focused, the commands apply to its value (see [Text controls](#text-controls)). As in Chromium
@@ -3313,7 +3324,8 @@ caret of a focused editing host is where it was clicked instead of at its start.
 
 `EditContext`, composition (IME), the white space normalization of the browsers for the insertion commands (the one of `delete` and `forwardDelete` is implemented), the drop of dragged content in editable content (`insertFromDrop`, `deleteByDrag`), `insertFromPasteAsQuotation`,
 and the formatting context of the copied HTML (the browsers add the inline ancestors of the selection, or their
-computed styles, to the `text/html` data; the library copies the serialization of the selected range, wrapped in the
+computed styles, to the `text/html` data; the library copies the serialization of the selected range, without the `opacity`
+of the inline styles, as in the browsers ([w3c/clipboard-apis#246](https://github.com/w3c/clipboard-apis/issues/246)), wrapped in the
 ancestors of its common ancestor up to the outermost `math` element when it is in MathML, as Chrome does, so that the
 pasted markup stays MathML).
 
@@ -3424,7 +3436,8 @@ input.Wheel(120, 80, deltaX: 0, deltaY: 100);
   listener can observe it; its coalesced events list (and the one of `pointermove`) has one event (the moves are not
   coalesced), and the predicted events list is empty. The press of another button of a pressed mouse is a `pointermove`
   (chorded buttons). When a listener removes the target of a pointer, its next events (and the click) are fired at the
-  nearest ancestor that stays connected, and a `pointerover` is fired at the next target even if it is the same. When
+  nearest ancestor that stays connected (except the `pointermove` whose `pointerover` removed the target, which is not fired),
+  and a `pointerover` is fired at the next target even if it is the same. When
   the layout or the scroll positions change under a mouse or a pen that does not move, its boundary events are fired
   by the next rendering update of the event loop.
 - **Compatibility mouse events.** The mouse events of the mouse and of the pens follow each pointer event
@@ -3435,6 +3448,10 @@ input.Wheel(120, 80, deltaX: 0, deltaY: 100);
   nearest common ancestor of the targets of the press and of the release (the capture target when the pointer was
   captured); the second click at the same position within 500 ms is followed by `dblclick`, and the release of the
   secondary button by `contextmenu` (after the release, as on Windows).
+- **Activation behavior.** As in the browsers (not in the DOM standard, which chooses it before), the activation target of a
+  `click` is chosen after its listeners have run: a listener can add or remove the `href` of a link. A click on a control that
+  does nothing, or that only shows a popover or runs a command, also follows the hyperlink that contains the control
+  ([whatwg/html#10032](https://github.com/whatwg/html/issues/10032)).
 - **Pointer capture.** `Element.SetPointerCapture()`, `ReleasePointerCapture()` and `HasPointerCapture()`;
   `gotpointercapture` and `lostpointercapture` are fired before the next event of the pointer (at the document when the
   capture target was removed), and the capture is released after `pointerup` and `pointercancel`. A touch implicitly
@@ -3778,8 +3795,9 @@ flag of `WebPlatformFeatures` that hides it (see [Disabling features](#disabling
   `setPositionState()` (validated as the specification says), `setMicrophoneActive()`, `setCameraActive()` and
   `setScreenshareActive()`. `MediaSession.SessionChanged` gets the `MediaSession` each time it changes (its metadata
   or an attribute of its metadata, its playback state, its position state, its action handlers, its capture states),
-  and the host calls `MediaSession.HandleAction()` to run the handler of an action from a task. Not done: the artwork
-  images are not fetched, and the media elements are not controlled when the page has no action handler.
+  and the host calls `MediaSession.HandleAction()` to run the handler of an action from a task. With
+  `MediaSession.ArtworkFetched`, the largest image of the artwork (according to `sizes`) is fetched, and its content is given
+  to the host when its format is supported. Not done: the media elements are not controlled when the page has no action handler.
 - **Sensors** ([Generic Sensor API](https://w3c.github.io/sensors/), [Accelerometer](https://w3c.github.io/accelerometer/),
   [Gyroscope](https://w3c.github.io/gyroscope/), [Magnetometer](https://w3c.github.io/magnetometer/),
   [Ambient Light Sensor](https://w3c.github.io/ambient-light/), [Orientation Sensor](https://w3c.github.io/orientation-sensor/),

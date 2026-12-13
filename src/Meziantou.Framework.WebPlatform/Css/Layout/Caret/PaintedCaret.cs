@@ -104,6 +104,29 @@ internal sealed class PaintedCaret
         return ComputeForEditableContent(engine, node, offset, attachedUpstream);
     }
 
+    /// <summary>
+    /// Scrolls the scrolling boxes of the focus of the selection of a document by the smallest distance that reveals its caret, when
+    /// it is in editable content: as in the browsers, a move of the caret by the user scrolls the content (an instant scroll).
+    /// </summary>
+    public static void RevealInEditableContent(Document document)
+    {
+        if (document.BrowsingContext is null || document.GetSelection() is not { FocusNode: { } focusNode } selection)
+            return;
+
+        var (node, offset, attachedUpstream) = selection.GetCaretPosition() ?? (focusNode, (int)selection.FocusOffset, false);
+        var engine = document.GetLayoutEngine();
+        if ((node as Element ?? node.ParentElement) is not { } element || Editing.GetEditingHost(node) is null || engine.GetFragments(element).Count == 0
+            || ComputeForEditableContent(engine, node, offset, attachedUpstream) is not { } caret)
+        {
+            return;
+        }
+
+        var rect = caret.Rect ?? (caret.Line as Fragment ?? caret.Container).GetRectInRoot();
+        var containerOffset = caret.Container.GetOffsetInRoot();
+        var target = LayoutEngine.MapToRoot(caret.Container, rect.Translate(new PhysicalOffset(-containerOffset.X, -containerOffset.Y))).Bounds;
+        _ = ScrollIntoView.Run(engine, element, ScrollBehavior.Instant, ScrollLogicalPosition.Nearest, ScrollLogicalPosition.Nearest, container: null, targetRect: target);
+    }
+
     private static PaintedCaret? ComputeForTextControl(LayoutEngine engine, Element control)
     {
         // As in Chrome, a control that cannot be edited (read-only) has no caret

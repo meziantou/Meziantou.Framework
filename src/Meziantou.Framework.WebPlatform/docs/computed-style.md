@@ -642,7 +642,9 @@ like the imported style sheets (`DocumentRequest.Initiator` is null), when the d
   in all the properties that take a basic shape: for one radius of an ellipse, the distance to the corner, as in Blink; a
   single radius of `ellipse()` is both radii, as in the `<radial-size>` grammar, which the browsers do not implement yet), the side shorthands of `border-radius` (`border-top-radius`,
   `border-block-start-radius`..., in their shortest form), `outline-width` (it does not
-  depend on `outline-style`; the computed `outline` has its three components), `outline-color` (`auto` computes to
+  depend on `outline-style`; the computed `outline` has its three components), `outline-offset` (snapped to the device pixels as
+  `outline-width`, [w3c/csswg-drafts#12906](https://github.com/w3c/csswg-drafts/issues/12906)), the `-webkit-perspective` alias and the `perspective()` function of the
+  `-webkit-transform` alias (which also accept unitless lengths), `outline-color` (`auto` computes to
   `currentcolor` unless `outline-style` is `auto`), `caret-color` (the used value of `auto` is `currentcolor`), the
   `border-image` shorthand (expanded and serialized in its shortest form),
   the easing functions (`step-end` is `steps(1)`, `step-start` is `steps(1, start)`, the default position `end` of
@@ -1026,7 +1028,11 @@ styles change, and when `Ready` is read while such a rendering is pending. The f
 matching needs them: the first available font of the font-relative units (`ex`, `ch`...) and of the line boxes, the font
 of each character, the next family of the list when a font face fails to load or does not have a character (see
 [Font matching](layout.md#font-matching)); while a font face
-loads, the next families are used, and the computed styles are computed again once it is loaded. These font faces are
+loads, the next families are used, and the computed styles are computed again once it is loaded. A font face loaded in the
+failure period of its [`font-display`](https://drafts.csswg.org/css-fonts-4/#font-display-timeline) descriptor (more than 100ms
+after its first use by the text for `optional`, 3.1s for `fallback`, with the clock of the browsing context) is never used by the
+text, although its status is `loaded`. The text is visible in the fallback font during the block period, which the browsers
+render invisible. These font faces are
 only known by the layout, so a document that is rendered (it has a rendering backend, or its layout was already computed)
 and whose set has a font face that is not loaded yet updates its layout before the set is switched to loaded: when the
 document is loaded, when the last loading font face is loaded or fails (the layout depends on it), and when `Ready` is
@@ -1345,8 +1351,8 @@ contents of a replaced element or a form control, and it is not a never-rendered
   by characters (the grapheme clusters of the rendered text; `left`/`right` are visual in bidi text), words (UAX #29 word
   boundaries: to the end of the word forward, to its start backward), sentences, lines and paragraphs (keeping the inline
   coordinate of the caret), and to the line, sentence, paragraph and document boundaries, in the editing host of the caret.
-  The arrow keys, Home and End move the caret of the editable content and of the text controls the same way (in a text
-  control, the value is scrolled to reveal the caret, which fires `scroll` at the control), and focusing an
+  The arrow keys, Home and End move the caret of the editable content and of the text controls the same way, and scroll its
+  scrolling boxes to reveal it (in a text control, the value is scrolled, which fires `scroll` at the control), and focusing an
   editing host places the caret at its start. `Selection.toString()` returns the rendered text of the range (see `innerText`).
 - `CSS.highlights.highlightsFromPoint()` returns the custom highlights whose ranges have a client rectangle
   (`Range.getClientRects()`) that contains the point, by descending priority.

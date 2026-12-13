@@ -649,9 +649,45 @@ public sealed class FontFace
         }
     }
 
+    /// <summary>The time of the first use of the font face by a text while it was not loaded (<see cref="Dom.DomEventLoop.TimeProvider"/>), or null.</summary>
+    private long? _displayTimerStart;
+
+    /// <summary>
+    /// Whether the font face was loaded in the failure period of its font display timeline
+    /// (https://drafts.csswg.org/css-fonts-4/#font-display-timeline): the texts keep their fallback font, as if the load had failed.
+    /// </summary>
+    internal bool IsInFailurePeriod { get; private set; }
+
+    /// <summary>A text uses the font face, which is not loaded: starts its font display timeline, the first time.</summary>
+    internal void StartDisplayTimer()
+    {
+        if (_displayTimerStart is null && _document?.EventLoop is { } eventLoop)
+        {
+            _displayTimerStart = eventLoop.TimeProvider.GetTimestamp();
+        }
+    }
+
+    /// <summary>Whether the block and swap periods of the font display timeline of the font face are over.</summary>
+    private bool IsDisplayTimelineOver()
+    {
+        if (_displayTimerStart is not { } start || _document?.EventLoop is not { } eventLoop)
+            return false;
+
+        // https://drafts.csswg.org/css-fonts-4/#font-display-desc: the recommended periods. The swap period of the other values is infinite
+        TimeSpan? duration = GetValue("display") switch
+        {
+            "optional" => TimeSpan.FromMilliseconds(100),
+            "fallback" => TimeSpan.FromMilliseconds(3100),
+            _ => null,
+        };
+
+        return duration is { } periods && eventLoop.TimeProvider.GetElapsedTime(start) > periods;
+    }
+
     private void SetLoaded(FontFile file)
     {
         EndLoadTelemetry(WebPlatformTelemetry.GetFontFormatName(file.Format), errorType: null);
+        IsInFailurePeriod = IsDisplayTimelineOver();
         FontFile = file;
         Variations.SetAxes(file);
         Status = FontFaceLoadStatus.Loaded;

@@ -439,6 +439,7 @@ internal sealed partial class Painter
             if (SvgImage.Get(image, _document) is not { } svgImage)
                 return;
 
+            AnimateSvgImage(svgImage, image, fragment.Box.Style);
             _builder.Save();
             if (ClipsReplacedContent(fragment))
             {

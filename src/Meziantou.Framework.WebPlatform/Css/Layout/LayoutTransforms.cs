@@ -124,27 +124,41 @@ internal static class LayoutTransforms
             return null;
 
         var style = parent.Style;
+        var zoom = style.Layout.EffectiveZoom;
+        if (GetPerspectiveDistance(style, zoom) is not { } distance || FindFragment(fragment, parent) is not { } parentFragment)
+            return null;
+
+        // https://drafts.csswg.org/css-transforms-2/#perspective-origin-property: in the border box of the parent
+        var (originX, originY) = GetPerspectiveOrigin(style, parentFragment.Size, zoom);
+        var offset = fragment.GetOffsetInRoot() - parentFragment.GetOffsetInRoot();
+        originX -= offset.X;
+        originY -= offset.Y;
+        return GetPerspectiveMatrix(distance, originX, originY);
+    }
+
+    /// <summary>Returns the distance of the <c>perspective</c> of a style at a zoom, or null when it has none.</summary>
+    internal static double? GetPerspectiveDistance(ComputedStyle style, double zoom)
+    {
         var value = style.GetComputedValue("perspective");
         if (value is "none" or "")
             return null;
 
-        var zoom = style.Layout.EffectiveZoom;
-        var distance = (CssValueComputer.ParsePixels(value) ?? 0) * zoom;
-
         // "If the value is smaller than 1px, it must be clamped to 1px"
-        distance = Math.Max(distance, zoom);
-        if (FindFragment(fragment, parent) is not { } parentFragment)
-            return null;
+        return Math.Max((CssValueComputer.ParsePixels(value) ?? 0) * zoom, zoom);
+    }
 
-        // https://drafts.csswg.org/css-transforms-2/#perspective-origin-property: in the border box of the parent
-        var size = parentFragment.Size;
+    /// <summary>Returns the <c>perspective-origin</c> of a style in a reference box of a size, at a zoom.</summary>
+    internal static (double X, double Y) GetPerspectiveOrigin(ComputedStyle style, PhysicalSize size, double zoom)
+    {
         var parts = Cascade.CssValueComputer.SplitSpaceSeparated(style.GetComputedValue("perspective-origin"));
         var originX = parts.Length > 0 && LengthPercentage.TryParse(parts[0], zoom, nonNegative: false, out var x) ? x.Resolve(size.Width) : size.Width / 2;
         var originY = parts.Length > 1 && LengthPercentage.TryParse(parts[1], zoom, nonNegative: false, out var y) ? y.Resolve(size.Height) : size.Height / 2;
-        var offset = fragment.GetOffsetInRoot() - parentFragment.GetOffsetInRoot();
-        originX -= offset.X;
-        originY -= offset.Y;
+        return (originX, originY);
+    }
 
+    /// <summary>Returns the matrix of a perspective of a distance around an origin.</summary>
+    internal static double[] GetPerspectiveMatrix(double distance, double originX, double originY)
+    {
         double[] perspective = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -1 / distance, 0, 0, 0, 1];
         return CssTransforms.Multiply(CssTransforms.Multiply(Translation(originX, originY, 0), perspective), Translation(-originX, -originY, 0));
     }

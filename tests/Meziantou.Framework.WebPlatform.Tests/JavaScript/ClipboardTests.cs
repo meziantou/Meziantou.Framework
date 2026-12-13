@@ -363,6 +363,24 @@ public sealed class ClipboardTests : IDisposable
         Assert.Equal("math:true,mrow:true,mark:true,iframe:true,mi:true", document.Title);
     }
 
+    // https://github.com/w3c/clipboard-apis/issues/246
+    [Fact]
+    public void ExecCommandCopy_DropsTheOpacityOfTheInlineStyles()
+    {
+        var clipboard = new SystemClipboard();
+        var document = Load("""
+            <div id=d><b style="opacity: 0; color: red">a<i style="opacity: 0.5 !important">b</i></b><u style="color:blue">c</u></div>
+            <script>
+              getSelection().selectAllChildren(d);
+              document.execCommand('copy');
+              document.title = d.firstChild.style.opacity;
+            </script>
+            """, clipboard);
+
+        Assert.Equal("0", document.Title);
+        Assert.Equal("""<b style="color: red;">a<i>b</i></b><u style="color:blue">c</u>""", Encoding.UTF8.GetString(Assert.Single(clipboard.Items).GetRepresentation("text/html")!.Data.Span));
+    }
+
     [Fact]
     public void ExecCommandCopy_CanceledEvent_WritesTheClipboardData()
     {

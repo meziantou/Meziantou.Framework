@@ -375,3 +375,11 @@ implement but no specification defines: it scrolls the element to the center of 
 `view-transition-group` declarations participate in a [view transition](view-transitions.md#names-and-captures). Without it, only
 the declarations of the tree of the root element of the transition do. It is a resolution of the CSS Working Group
 ([w3c/csswg-drafts#12953](https://github.com/w3c/csswg-drafts/issues/12953)) that the specification does not define yet.
+
+<a id="WEBPLATEXP0036"></a>
+
+## WEBPLATEXP0036: SVGImageElement.decode()
+
+`SvgImageElement.Decode()` implements the `decode()` method of the SVG `image` elements, which the browsers implement but no
+specification defines: as the one of the `img` elements (`HtmlImageElement.Decode()`), the task completes when the image is
+loaded and decoded, and fails with an `EncodingError` when it cannot be, or when the image of the element changes.

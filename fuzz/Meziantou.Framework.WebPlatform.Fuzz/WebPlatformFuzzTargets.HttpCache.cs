@@ -112,4 +112,62 @@ public static partial class WebPlatformFuzzTargets
         HttpCacheFreshness.StaleWhileRevalidate => 1,
         _ => 0,
     };
+
+    /// <summary>The tokens of the search variance target.</summary>
+    private static string[] HttpCacheNoVarySearchTokens => ["params", "params=", "except=", "key-order", "?1", "?0", "(", ")", "\"a\"", "\"b\"", ", ", "\n", "a=1", "b=2", "&", "=", "+", "%20", "%", "é"];
+
+    /// <summary>
+    /// Stores the response of a URL whose query is the second line of the input and whose <c>No-Vary-Search</c> header is the
+    /// first line, and selects the stored response for a URL whose query is the third line: the equivalence of the URLs is
+    /// symmetric and reflexive, the response is selected when the URLs are equivalent, and it is not once it is invalidated.
+    /// </summary>
+    public static void CacheNoVarySearch(string input)
+    {
+        var lines = input.Split('\n', 3);
+        var storedUrl = Meziantou.Framework.WebPlatform.Urls.UrlParser.Parse("https://example.com/?" + (lines.Length > 1 ? lines[1] : ""), baseUrl: null);
+        var requestedUrl = Meziantou.Framework.WebPlatform.Urls.UrlParser.Parse("https://example.com/?" + (lines.Length > 2 ? lines[2] : ""), baseUrl: null);
+        if (storedUrl is null || requestedUrl is null)
+            return;
+
+        List<KeyValuePair<string, string>> headers = [new("No-Vary-Search", lines[0])];
+        var variance = Meziantou.Framework.WebPlatform.Html.UrlSearchVariance.Obtain(headers);
+        var equivalent = variance.AreEquivalent(storedUrl, requestedUrl);
+        FuzzAssert.Equal(equivalent, variance.AreEquivalent(requestedUrl, storedUrl), "The equivalence of the URLs is not symmetric");
+        FuzzAssert.True(variance.AreEquivalent(storedUrl, storedUrl), "The URL is not equivalent to itself");
+
+        var cache = new HttpCache();
+        var storedKey = HttpCache.GetKey("https://example.com", crossSite: false, storedUrl)!;
+        var requestedKey = HttpCache.GetKey("https://example.com", crossSite: false, requestedUrl)!;
+        var time = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var entry = new HttpCacheEntry(IncludeCredentials: false, [], 200, "OK", headers, [], time, time);
+        cache.Store(storedKey, entry);
+        FuzzAssert.Equal(equivalent || storedKey == requestedKey, cache.Select(requestedKey, includeCredentials: false, []) is not null, "The selection of the stored response disagrees with the equivalence of the URLs");
+        cache.Invalidate(storedKey);
+        FuzzAssert.True(cache.Select(requestedKey, includeCredentials: false, []) is null, "The invalidated response is selected");
+    }
+
+    /// <summary>The tokens of the opaque response blocking target.</summary>
+    private static string[] OpaqueResponseTokens => ["text/html", "text/plain", "application/json", "text/xml", "image/png", "text/css", "text/javascript", "\n", ")]}'", "{}&&", "{\"a\":", "[", "<!--", "-->", "<html>", "<?xml", "ID3", "OggS", "RIFF"];
+
+    /// <summary>
+    /// Checks a response whose <c>Content-Type</c> is the first line of the input and whose body is the rest of it: a
+    /// response blocked with any content is blocked with <c>nosniff</c> too, and the style sheets and the responses of
+    /// <c>fetch()</c> are never blocked.
+    /// </summary>
+    public static void OpaqueResponses(ReadOnlySpan<byte> data)
+    {
+        var separator = data.IndexOf((byte)'\n');
+        var contentType = FuzzText.Decode(separator < 0 ? data : data[..separator]);
+        var content = separator < 0 ? [] : data[(separator + 1)..];
+        List<KeyValuePair<string, string>> headers = [new("Content-Type", contentType)];
+        List<KeyValuePair<string, string>> nosniffHeaders = [.. headers, new("X-Content-Type-Options", "nosniff")];
+        foreach (var destination in (ReadOnlySpan<RequestDestination>)[RequestDestination.Image, RequestDestination.Audio, RequestDestination.Video, RequestDestination.Script])
+        {
+            var blocked = OpaqueResponseBlocking.IsBlocked(destination, 200, headers, content);
+            FuzzAssert.True(!blocked || OpaqueResponseBlocking.IsBlocked(destination, 200, nosniffHeaders, content), "The response is blocked without nosniff, but not with it");
+            FuzzAssert.True(!OpaqueResponseBlocking.IsBlocked(destination, 200, [new("Content-Type", "text/css")], content), "A style sheet is blocked");
+        }
+
+        FuzzAssert.True(!OpaqueResponseBlocking.IsBlocked(RequestDestination.Empty, 200, nosniffHeaders, content), "The response of fetch() is blocked");
+    }
 }

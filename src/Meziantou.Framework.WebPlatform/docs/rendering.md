@@ -720,8 +720,10 @@ color of their color scheme.
 
 Not painted yet: the `BackgroundImage` inputs of the SVG filters; the emphasis marks of vertical text and `element()`;
 the wrapping of the SVG texts in the shapes of `shape-inside`. The SVG content is painted
-with the animated values of the [SVG animations](animations.md#svg-animations-smil) (SMIL) at the time of the frame; an SVG
-image is painted at the begin of its timeline.
+with the animated values of the [SVG animations](animations.md#svg-animations-smil) (SMIL) at the time of the frame. The
+timeline of the SVG animations of an SVG image begins when the image is available, and follows `image-animation`, as the
+one of the animated raster images; its CSS animations are not played. An SVG image drawn on a canvas or used by a filter
+does not advance its timeline.
 
 ### Color glyphs
 

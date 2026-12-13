@@ -10,16 +10,10 @@ description: "The results of the web-platform-tests of css/css-scroll-anchoring,
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 91 | 91 | 0 | 100% |
-| [Tentative](#tentative-tests) | 6 | 7 | 0 | 86% |
+| [Tentative](#tentative-tests) | 7 | 7 | 0 | 100% |
 | [Reftests](#reftests) | 4 | 4 | 0 | 100% |
 | [Crash tests](#crash-tests) | 5 | 5 | 0 | 100% |
-| **All** | **106** | **107** | **0** | **99%** |
-
-## Failure reasons
-
-The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
-
-- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
+| **All** | **107** | **107** | **0** | **100%** |
 
 ## Stable tests
 
@@ -102,7 +96,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|---|--:|---|---|---|
 | [`adjustments-in-scroll-event-handler.tentative.html`](https://wpt.fyi/results/css/css-scroll-anchoring/adjustments-in-scroll-event-handler.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-inside-textarea.tentative.html`](https://wpt.fyi/results/css/css-scroll-anchoring/anchor-inside-textarea.tentative.html) | Pass | 1 / 1 | F |  |  |
-| [`contenteditable-insert-line-at-top.tentative.html`](https://wpt.fyi/results/css/css-scroll-anchoring/contenteditable-insert-line-at-top.tentative.html) | Timeout | 0 / 1 | CFS | NOT IMPLEMENTED | `Ctrl+Home` does not move the caret to the start of the editing host (nor scroll to it), so the line is not inserted at the top |
+| [`contenteditable-insert-line-at-top.tentative.html`](https://wpt.fyi/results/css/css-scroll-anchoring/contenteditable-insert-line-at-top.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`contenteditable-near-cursor.tentative.html`](https://wpt.fyi/results/css/css-scroll-anchoring/contenteditable-near-cursor.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`dirty-contents-reselect-anchor.tentative.html`](https://wpt.fyi/results/css/css-scroll-anchoring/dirty-contents-reselect-anchor.tentative.html) | Pass | 1 / 1 | FS |  |  |
 | [`ignore-adjustments-while-scrolling-to-anchor.tentative.html`](https://wpt.fyi/results/css/css-scroll-anchoring/ignore-adjustments-while-scrolling-to-anchor.tentative.html) | Pass | 1 / 1 | CFS |  |  |

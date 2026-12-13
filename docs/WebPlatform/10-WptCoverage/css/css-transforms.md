@@ -10,17 +10,16 @@ description: "The results of the web-platform-tests of css/css-transforms, and w
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 5,501 | 5,513 | 0 | 99.7% |
-| [Tentative](#tentative-tests) | 17 | 21 | 0 | 81% |
-| [Reftests](#reftests) | 794 | 797 | 0 | 99.6% |
+| [Tentative](#tentative-tests) | 21 | 21 | 0 | 100% |
+| [Reftests](#reftests) | 796 | 797 | 0 | 99.8% |
 | [Crash tests](#crash-tests) | 29 | 29 | 0 | 100% |
-| **All** | **6,341** | **6,360** | **0** | **99.7%** |
+| **All** | **6,347** | **6,360** | **0** | **99.7%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 5 (3 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 4 (4 passed by two browsers or more)
 
 ## Stable tests
 
@@ -141,8 +140,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`parsing/webkit-perspective-invalid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-perspective-invalid.tentative.html) | Pass | 2 / 2 | F |  |  |
-| [`parsing/webkit-perspective-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-perspective-valid.tentative.html) | Fail | 8 / 10 | CF | NOT IMPLEMENTED | unitless lengths in `-webkit-perspective` (`-webkit-perspective: 1000`) |
-| [`parsing/webkit-transform-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-transform-valid.tentative.html) | Fail | 7 / 9 | CF | NOT IMPLEMENTED | unitless lengths in `-webkit-transform: perspective(1000)` |
+| [`parsing/webkit-perspective-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-perspective-valid.tentative.html) | Pass | 10 / 10 | CF |  |  |
+| [`parsing/webkit-transform-valid.tentative.html`](https://wpt.fyi/results/css/css-transforms/parsing/webkit-transform-valid.tentative.html) | Pass | 9 / 9 | CF |  |  |
 
 ## Reftests
 
@@ -435,8 +434,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`perspective-origin-xy.html`](https://wpt.fyi/results/css/css-transforms/perspective-origin-xy.html) | Pass | 1 / 1 | CFS |  |  |
 | [`perspective-split-by-zero-w.html`](https://wpt.fyi/results/css/css-transforms/perspective-split-by-zero-w.html) | Pass | 1 / 1 | CFS |  |  |
 | [`perspective-svg-001.html`](https://wpt.fyi/results/css/css-transforms/perspective-svg-001.html) | Pass | 1 / 1 | CFS |  |  |
-| [`perspective-svg-child-001.html`](https://wpt.fyi/results/css/css-transforms/perspective-svg-child-001.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the 3D transforms of the SVG elements without CSS box (the transforms of the SVG content are 2D affine matrices): the `perspective` of the svg element is not applied to its `rect` child with `transform: translateZ(-200px)`, which is not scaled by 0.5; only Firefox passes |
-| [`perspective-svg-child-002.html`](https://wpt.fyi/results/css/css-transforms/perspective-svg-child-002.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the 3D transforms of the SVG elements without CSS box (the transforms of the SVG content are 2D affine matrices): `transform: perspective(200px) translateZ(-200px)` on a `rect` does not scale it by 0.5; only Firefox passes |
+| [`perspective-svg-child-001.html`](https://wpt.fyi/results/css/css-transforms/perspective-svg-child-001.html) | Pass | 1 / 1 | CF |  |  |
+| [`perspective-svg-child-002.html`](https://wpt.fyi/results/css/css-transforms/perspective-svg-child-002.html) | Pass | 1 / 1 | CF |  |  |
 | [`perspective-transforms-equivalence.html`](https://wpt.fyi/results/css/css-transforms/perspective-transforms-equivalence.html) | Pass | 1 / 1 | CFS |  |  |
 | [`perspective-translateZ-0.html`](https://wpt.fyi/results/css/css-transforms/perspective-translateZ-0.html) | Pass | 1 / 1 | CFS |  |  |
 | [`perspective-translateZ-negative.html`](https://wpt.fyi/results/css/css-transforms/perspective-translateZ-negative.html) | Pass | 1 / 1 | CFS |  |  |

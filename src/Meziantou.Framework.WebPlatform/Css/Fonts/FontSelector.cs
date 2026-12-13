@@ -430,8 +430,8 @@ internal sealed class FontSelector
 
     private FontFallbackList.WebFamilyEntry? CreateWebEntry(List<WebFontFace> faces, string family, FontDescription description)
     {
-        // The faces that failed to load are not present in the family
-        faces.RemoveAll(face => face.Face.Status == FontFaceLoadStatus.Error);
+        // The faces that failed to load, or that were loaded too late for their font-display descriptor, are not present in the family
+        faces.RemoveAll(face => face.Face.Status == FontFaceLoadStatus.Error || face.Face.IsInFailurePeriod);
         if (faces.Count == 0)
             return null;
 

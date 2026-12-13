@@ -711,12 +711,28 @@ internal sealed partial class Painter
         var frame = _document.ImageAnimationTimelines?.GetPlayback(_imageAnimationStyle ?? style, image) is { } playback
             ? image.GetFrameAt(backend, playback.Position, playback.IsPlaying, out nextChange)
             : image.GetDisplayedFrame(backend, out nextChange);
+        RequestNextFrame(nextChange);
+        return frame;
+    }
+
+    /// <summary>Samples the animations of an SVG image displayed by the document, and records when the painting must be done again (see <see cref="SvgImage.Animate"/>).</summary>
+    /// <param name="svgImage">The document of the image.</param>
+    /// <param name="image">The image.</param>
+    /// <param name="style">The style of the element (or the pseudo-element) that displays the image.</param>
+    internal void AnimateSvgImage(SvgImage svgImage, PaintImage image, ComputedStyle style)
+    {
+        if (_document.RenderingBackend is not null)
+        {
+            RequestNextFrame(svgImage.Animate(_document.ImageAnimationTimelines?.GetPlayback(_imageAnimationStyle ?? style, image)));
+        }
+    }
+
+    private void RequestNextFrame(double? nextChange)
+    {
         if (nextChange is { } delay && (_nextFrameDelay is null || delay < _nextFrameDelay))
         {
             _nextFrameDelay = delay;
         }
-
-        return frame;
     }
 
     /// <summary>Paints items of a painting order collected with the markers of the stacking contexts.</summary>

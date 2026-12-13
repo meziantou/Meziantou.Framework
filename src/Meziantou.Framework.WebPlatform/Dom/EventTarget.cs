@@ -455,6 +455,15 @@ public partial class EventTarget
     {
     }
 
+    /// <summary>
+    /// Whether the activation behavior of this target handles the click, so that the hyperlink that contains it is not followed
+    /// (https://github.com/whatwg/html/issues/10032): false for a control that does nothing or only runs a command.
+    /// </summary>
+    internal virtual bool HandlesActivation => true;
+
+    /// <summary>Whether this target is a hyperlink element (with or without <c>href</c>).</summary>
+    internal virtual bool IsHyperlinkElement => false;
+
     internal virtual bool HasLegacyPreActivationBehavior => false;
 
     internal virtual void LegacyPreActivationBehavior()
@@ -569,6 +578,7 @@ internal static class EventDispatcher
         var targetOverride = legacyTargetOverride && target is Window window ? window.Document : target;
 
         EventTarget? activationTarget = null;
+        EventTarget? activatedHyperlink = null;
         ScrollControlReference? activatedScrollControl = null;
         var originalTarget = target;
         var relatedTarget = Retarget(@event.RelatedTarget, target);
@@ -712,6 +722,11 @@ internal static class EventDispatcher
 
                 Invoke(item, i, @event, capturing: false);
             }
+
+            if (isActivationEvent && activatedScrollControl is null && !@event.CanceledFlag)
+            {
+                (activationTarget, activatedHyperlink) = GetActivationTargets(@event, activationTarget);
+            }
         }
 
         @event.EventPhase = Event.None;
@@ -732,19 +747,10 @@ internal static class EventDispatcher
         {
             if (!@event.CanceledFlag)
             {
-                // Not in the DOM standard, but as in the browsers: the activation behavior sees the target retargeted against
-                // the activation target, not the target of the last invoked listener (retargeted out of the shadow trees) or
-                // null when the targets were cleared (e.g. a click in a popover nested in its popovertarget button, in a
-                // shadow tree, must not toggle the popover)
-                var targetAfterDispatch = @event.TargetInternal;
-                @event.TargetInternal = Retarget(originalTarget, activationTarget);
-                try
+                RunActivationBehavior(activationTarget);
+                if (activatedHyperlink is not null)
                 {
-                    activationTarget.ActivationBehavior(@event);
-                }
-                finally
-                {
-                    @event.TargetInternal = targetAfterDispatch;
+                    RunActivationBehavior(activatedHyperlink);
                 }
             }
             else
@@ -778,6 +784,63 @@ internal static class EventDispatcher
 
         target.RelevantGlobal?.EventLoop.OnOperationCompleted();
         return !@event.CanceledFlag;
+
+        void RunActivationBehavior(EventTarget activated)
+        {
+            // Not in the DOM standard, but as in the browsers: the activation behavior sees the target retargeted against
+            // the activation target, not the target of the last invoked listener (retargeted out of the shadow trees) or
+            // null when the targets were cleared (e.g. a click in a popover nested in its popovertarget button, in a
+            // shadow tree, must not toggle the popover)
+            var targetAfterDispatch = @event.TargetInternal;
+            @event.TargetInternal = Retarget(originalTarget, activated);
+            try
+            {
+                activated.ActivationBehavior(@event);
+            }
+            finally
+            {
+                @event.TargetInternal = targetAfterDispatch;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns the activation target of a click once its listeners have run, and the hyperlink that is also followed, or null.
+    /// The DOM standard chooses the activation target before the listeners run and has a single one, but the browsers choose it
+    /// afterwards (a listener may add or remove the <c>href</c> of a link), and follow the hyperlink that contains a control which
+    /// does not handle the click (https://github.com/whatwg/html/issues/10032, WPT
+    /// html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html).
+    /// </summary>
+    /// <param name="event">The click.</param>
+    /// <param name="initialTarget">The activation target before the listeners ran, or null.</param>
+    private static (EventTarget? ActivationTarget, EventTarget? Hyperlink) GetActivationTargets(Event @event, EventTarget? initialTarget)
+    {
+        // The legacy-pre-activation behavior (the new state of a checkbox) was already run
+        if (initialTarget is { HasLegacyPreActivationBehavior: true })
+            return (initialTarget, null);
+
+        EventTarget? activationTarget = null;
+        foreach (var item in @event.Path)
+        {
+            if ((!@event.Bubbles && item.ShadowAdjustedTarget is null) || item.InvocationTarget is not { HasActivationBehavior: true } target)
+                continue;
+
+            // Another element with an activation behavior between the control and the hyperlink (e.g. a label) handles the click
+            // (WPT dom/events/Event-dispatch-single-activation-behavior.html)
+            if (activationTarget is not null)
+                return (activationTarget, target.IsHyperlinkElement ? target : null);
+
+            // A control that became a checkbox during the click did not run its legacy-pre-activation behavior
+            if (target.HasLegacyPreActivationBehavior)
+                return (null, null);
+
+            if (target.HandlesActivation)
+                return (target, null);
+
+            activationTarget = target;
+        }
+
+        return (activationTarget, null);
     }
 
     private static bool IsNodeInShadowTree(EventTarget? target) => target is Node node && HasAnyShadowRoots(node.NodeDocument) && node.GetRoot() is ShadowRoot;

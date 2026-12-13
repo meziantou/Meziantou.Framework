@@ -4246,8 +4246,8 @@ that are 0, the default alignment of `position-area`, the center of the default 
   whose styles declare `position-try-fallbacks` are laid out by every rendering update (`StyleEngine.MayHavePositionTryFallbacks`),
   as the browsers render from the start.
 - **Scroll compensation** (`LayoutEngine.AnchorPositioning.cs`, `AnchorPositionState` per element): the anchor references remember the
-  scroll offsets of their scroll containers at the anchor recalculation points (the box starts generating boxes, or the position
-  fallback is determined again). A box with a default anchor that it references (`position-area`, `anchor-center`, or an `anchor()` of
+  scroll offsets of their scroll containers at the anchor recalculation points (the box starts generating boxes, the position
+  fallback is determined again, or, in the axes the box compensates for, a scroll ends, https://github.com/w3c/csswg-drafts/issues/14112). A box with a default anchor that it references (`position-area`, `anchor-center`, or an `anchor()` of
   the axis in the scrolling context of the default anchor box: same nearest scroll container scrollable in the axis) is moved after
   the layout and after each scroll by its default scroll shift (`BoxFragment.AnchorScrollShift`, part of its offset like the sticky
   offset, so `offsetTop`/`getBoundingClientRect()`/the hit testing see it): the movement of the default anchor box since the layout
@@ -5831,6 +5831,10 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   instances of the `use` shadow trees (the instances are not elements), `::first-letter` in the SVG texts, the CSS linked
   parameters. The attributes are painted with the animated values of the SMIL animations (see
   [animations.md](animations.md#svg-animations-smil)).
+- The 3D transforms of the SVG elements are projected on the plane of their parent, with the `perspective` of the parent
+  element (`SvgUserSpace.GetTransform`). A plane that is not parallel to the one of its parent is painted with its projection,
+  but the geometry APIs and the hit testing use an affine approximation around the transform origin. There is no 3D rendering
+  context in the SVG content (`transform-style: preserve-3d`), and `backface-visibility` does not apply to it.
 
 ### Resolved values (`Css/Layout/LayoutResolvedValues.cs`)
 

@@ -19,8 +19,8 @@ description: "The results of the web-platform-tests of shadow-dom, and why the t
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 6 (3 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 53 (1 passed by two browsers or more)
+- **TEST BUG**: 7 (4 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 52 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -78,7 +78,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`event-post-dispatch-no-listeners.html`](https://wpt.fyi/results/shadow-dom/event-post-dispatch-no-listeners.html) | Pass | 5 / 5 | CFS |  |  |
 | [`event-post-dispatch.html`](https://wpt.fyi/results/shadow-dom/event-post-dispatch.html) | Pass | 16 / 16 | CFS |  |  |
 | [`event-with-related-target.html`](https://wpt.fyi/results/shadow-dom/event-with-related-target.html) | Pass | 18 / 18 | CFS |  |  |
-| [`execcommand-insertList-in-shadow.html`](https://wpt.fyi/results/shadow-dom/execcommand-insertList-in-shadow.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the editing commands on a selection in a shadow tree: the drag selects the list of the shadow tree (`getComposedRanges()` returns its range), but the selection has no range in the document tree (`rangeCount` is 0), so there is no active range: `execCommand("insertUnorderedList")` is not enabled and the list is not removed (passes in Chrome and Firefox) |
+| [`execcommand-insertList-in-shadow.html`](https://wpt.fyi/results/shadow-dom/execcommand-insertList-in-shadow.html) | Fail | 0 / 1 | CF | TEST BUG | expects the items of the removed list to be separated by `<br>`, as Chrome and Firefox do; the specification makes each of them a `<div>` (https://w3c.github.io/editing/docs/execCommand/#fix-disallowed-ancestors, the default single-line container name), which `editing/data/insertunorderedlist.js` also expects (`<ul><li>foo<li>[bar]<li>baz</ul>` gives `<div>[bar]</div>`) |
 | [`focus-navigation/delegatesFocus-highlight-sibling.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/delegatesFocus-highlight-sibling.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus-navigation/focus-navigation-slot-fallback-default-tabindex.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-fallback-default-tabindex.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus-navigation/focus-navigation-slot-fallback.html`](https://wpt.fyi/results/shadow-dom/focus-navigation/focus-navigation-slot-fallback.html) | Pass | 1 / 1 | CFS |  |  |

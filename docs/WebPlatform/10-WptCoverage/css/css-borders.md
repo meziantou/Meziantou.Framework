@@ -10,10 +10,10 @@ description: "The results of the web-platform-tests of css/css-borders, and why 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 4,494 | 4,494 | 0 | 100% |
-| [Tentative](#tentative-tests) | 381 | 414 | 0 | 92% |
+| [Tentative](#tentative-tests) | 402 | 414 | 0 | 97% |
 | [Reftests](#reftests) | 375 | 383 | 0 | 98% |
 | [Crash tests](#crash-tests) | 7 | 7 | 0 | 100% |
-| **All** | **5,257** | **5,298** | **0** | **99%** |
+| **All** | **5,278** | **5,298** | **0** | **99.6%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 3 (2 passed by two browsers or more)
 - **TEST BUG**: 10 (2 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 4 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -140,7 +140,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`border-width-rounding.tentative.html`](https://wpt.fyi/results/css/css-borders/border-width-rounding.tentative.html) | Pass | 22 / 22 | CS |  |  |
-| [`outline-offset-rounding.tentative.html`](https://wpt.fyi/results/css/css-borders/outline-offset-rounding.tentative.html) | Fail | 9 / 30 | CFS | NOT IMPLEMENTED | `outline-offset` is not snapped to device pixels like `outline-width` |
+| [`outline-offset-rounding.tentative.html`](https://wpt.fyi/results/css/css-borders/outline-offset-rounding.tentative.html) | Pass | 30 / 30 | CFS |  |  |
 | [`tentative/parsing/border-block-end-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-end-radius-computed.html) | Pass | 6 / 6 | CS |  |  |
 | [`tentative/parsing/border-block-end-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-end-radius-invalid.html) | Pass | 10 / 10 | CFS |  |  |
 | [`tentative/parsing/border-block-end-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-block-end-radius-valid.html) | Pass | 8 / 8 | CS |  |  |

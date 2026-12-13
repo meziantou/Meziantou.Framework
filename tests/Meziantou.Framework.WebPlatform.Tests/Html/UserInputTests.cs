@@ -43,6 +43,66 @@ public sealed class UserInputTests : IDisposable
     }
 
     [Fact]
+    public void Mouse_PointerMoveIsNotFiredWhenAPointerOverListenerRemovesTheTarget()
+    {
+        var document = Load("<div id=a><div id=b style='height: 100%'></div></div>");
+        var mouse = document.BrowsingContext!.Input.Mouse;
+        var b = document.GetElementById("b")!;
+        b.AddEventListener("pointerover", _ => b.Remove());
+        var events = Log(document, "pointerover", "pointermove", "mousemove");
+        mouse.Move(50, 50);
+        Assert.DoesNotContain("pointermove@a", events);
+        Assert.DoesNotContain("pointermove@b", events);
+
+        events.Clear();
+        mouse.Move(51, 50);
+        Assert.Contains("pointermove@a", events);
+    }
+
+    // https://github.com/whatwg/html/issues/10032
+    [Theory]
+    [InlineData("<a href='#nav'><button id=c type=button>b</button></a>", true)]
+    [InlineData("<a href='#nav'><button id=c>b</button></a>", true)]
+    [InlineData("<a href='#nav'><input id=c></a>", true)]
+    [InlineData("<a href='#nav'><button id=c popovertarget=p>b</button></a><div id=p popover></div>", true)]
+    [InlineData("<a href='#nav'><form onsubmit='return false'><button id=c>b</button></form></a>", false)]
+    [InlineData("<a href='#nav'><form><button id=c type=reset>b</button></form></a>", false)]
+    [InlineData("<a href='#nav'><input id=c type=checkbox></a>", false)]
+    [InlineData("<a href='#nav'><label><button id=c type=button>b</button></label></a>", false)]
+    [InlineData("<a href='#nav'><button id=c type=button disabled>b</button></a>", false)]
+    public void Click_OnAControlThatDoesNothingFollowsTheHyperlinkThatContainsIt(string html, bool followed)
+    {
+        var document = Load(html);
+        ((HtmlElement)document.GetElementById("c")!).Click();
+        Assert.Equal(followed ? "#nav" : "", document.Location!.Hash);
+    }
+
+    [Fact]
+    public void Click_TheActivationTargetIsChosenAfterTheListeners()
+    {
+        var document = Load("<a id=a><span id=s>text</span></a>");
+        var span = (HtmlElement)document.GetElementById("s")!;
+        var anchor = document.GetElementById("a")!;
+        span.AddEventListener("click", _ =>
+        {
+            if (anchor.HasAttribute("href"))
+            {
+                anchor.RemoveAttribute("href");
+            }
+            else
+            {
+                anchor.SetAttribute("href", "#nav");
+            }
+        });
+        span.Click();
+        Assert.Equal("#nav", document.Location!.Hash);
+
+        document.Location.Hash = "";
+        span.Click();
+        Assert.Equal("", document.Location.Hash);
+    }
+
+    [Fact]
     public void Mouse_ClickFiresPointerEventsWithTheAttributesOfTheMouse()
     {
         var document = Load("<div id=a></div>");

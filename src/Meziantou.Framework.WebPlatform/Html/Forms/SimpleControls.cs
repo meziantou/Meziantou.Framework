@@ -174,6 +174,10 @@ public partial class HtmlButtonElement
 
     internal override bool HasActivationBehavior => true;
 
+    // As in the browsers, only the submission and the reset of a form handle the click, not a popover or a command
+    internal override bool HandlesActivation => Css.Selectors.HtmlElementStates.IsActuallyDisabled(this)
+        || (FormOwner is not null && (IsButtonSubmitButton || EnumeratedAttributes.ButtonType is var type && type.GetState(GetAttributeValue("type")) == type.Keywords["reset"]));
+
     /// <summary>https://html.spec.whatwg.org/multipage/form-elements.html#the-button-element:activation-behaviour</summary>
     internal override void ActivationBehavior(Event @event)
     {

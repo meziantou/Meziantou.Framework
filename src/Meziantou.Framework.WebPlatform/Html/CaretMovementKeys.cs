@@ -51,6 +51,7 @@ internal static class CaretMovementKeys
             }
         }
 
+        Css.Layout.PaintedCaret.RevealInEditableContent(document);
         return true;
     }
 

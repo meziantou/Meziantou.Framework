@@ -1,0 +1,3 @@
+text/html
+<!--/*--><html><body><script><!--//*/
+window.executed = true

@@ -1359,30 +1359,7 @@
     "reftest": "PASS"
   },
   "css/css-borders/outline-offset-rounding.tentative.html": {
-    "total": 30,
-    "failures": {
-      "-0.1px": "FAIL",
-      "-0.25px": "FAIL",
-      "-0.5px": "FAIL",
-      "-0.9px": "FAIL",
-      "-1.25px": "FAIL",
-      "-1.5px": "FAIL",
-      "-2.75px": "FAIL",
-      "0.1px": "FAIL",
-      "0.1px snaps the same way as outline-width": "FAIL",
-      "0.25px": "FAIL",
-      "0.25px snaps the same way as outline-width": "FAIL",
-      "0.5px": "FAIL",
-      "0.5px snaps the same way as outline-width": "FAIL",
-      "0.9px": "FAIL",
-      "0.9px snaps the same way as outline-width": "FAIL",
-      "1.25px": "FAIL",
-      "1.25px snaps the same way as outline-width": "FAIL",
-      "1.5px": "FAIL",
-      "1.5px snaps the same way as outline-width": "FAIL",
-      "2.75px": "FAIL",
-      "2.75px snaps the same way as outline-width": "FAIL"
-    }
+    "total": 30
   },
   "css/css-borders/parsing/border-color-computed.html": {
     "total": 8

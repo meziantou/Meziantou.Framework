@@ -257,6 +257,9 @@ internal static partial class CssValueComputer
                 // this is the used value (see ComputedStyle.GetUsedBorderWidth), not the computed value; the width of outline
                 // does not depend on outline-style either (https://drafts.csswg.org/css-ui-4/#outline-width)
                 return ComputeLineWidth(style, value);
+            case "outline-offset" when value != "inset":
+                // https://github.com/w3c/csswg-drafts/issues/12906: snapped as outline-width, a negative offset keeps its sign
+                return ComputeLineWidth(style, value, allowNegative: true);
             case "column-rule-width" or "row-rule-width":
                 return ComputeRuleWidths(style, property, value);
             case "background-position-x" or "background-position-y" or "mask-position" or "object-position" or "perspective-origin":
@@ -1675,9 +1678,10 @@ internal static partial class CssValueComputer
     }
 
     /// <summary>
-    /// https://drafts.csswg.org/css-backgrounds/#border-width: an absolute length snapped as a border width.
+    /// https://drafts.csswg.org/css-backgrounds/#border-width: an absolute length snapped as a border width
+    /// (the magnitude of the length when the negative ones are allowed).
     /// </summary>
-    private static string ComputeLineWidth(ComputedStyle style, string value)
+    private static string ComputeLineWidth(ComputedStyle style, string value, bool allowNegative = false)
     {
         double? width = value switch
         {
@@ -1696,7 +1700,8 @@ internal static partial class CssValueComputer
         // (the length is rounded to a single-precision float first, as in the browsers: 25.4mm is 96px, not 95.99999999999999px
         // floored to 95px)
         var ratio = style.Environment.DevicePixelRatio;
-        var devicePixels = (double)(float)(Math.Max(0, pixels) * ratio);
+        var isNegative = allowNegative && pixels < 0;
+        var devicePixels = (double)(float)(Math.Max(0, isNegative ? -pixels : pixels) * ratio);
         if (devicePixels > 0 && devicePixels < 1)
         {
             devicePixels = 1;
@@ -1706,7 +1711,7 @@ internal static partial class CssValueComputer
             devicePixels = Math.Floor(devicePixels);
         }
 
-        return FormatPixels(devicePixels / ratio);
+        return FormatPixels((isNegative ? -devicePixels : devicePixels) / ratio);
     }
 
     /// <summary>

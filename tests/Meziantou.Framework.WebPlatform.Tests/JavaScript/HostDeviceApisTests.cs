@@ -5013,6 +5013,77 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void MediaSession_FetchesTheLargestImageOfTheArtwork()
+    {
+        const string Png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==";
+        var fetched = new List<string>();
+        var options = new BrowsingContextOptions
+        {
+            MediaSession = new MediaSessionOptions
+            {
+                ArtworkFetched = (_, session, image, content) => fetched.Add($"{session.Metadata!.Title} {image.Sizes} {content.Length}"),
+            },
+        };
+
+        var document = Load($$"""
+            <script>
+              window.png = '{{Png}}';
+              const artwork = [{ src: png + '#1', sizes: '16x16' }, { src: png + '#2', sizes: '32x32 64X64' }, { src: png + '#3', sizes: '48x48' }, { src: png + '#4', sizes: 'invalid' }];
+              navigator.mediaSession.metadata = new MediaMetadata({ title: 'replaced', artwork: [{ src: png }] });
+              navigator.mediaSession.metadata = new MediaMetadata({ title: 'a', artwork });
+            </script>
+            """, options);
+        Assert.Equal(["a 32x32 64X64 67"], fetched);
+
+        // The image is not fetched again when the preferred one is the same, and an unsupported image is ignored
+        Run(document, "navigator.mediaSession.metadata.title = 'b'");
+        Run(document, "navigator.mediaSession.metadata.artwork = [{ src: 'data:text/plain,text' }]");
+        Assert.Single(fetched);
+
+        Run(document, "navigator.mediaSession.metadata.artwork = [{ src: png + '#5' }, { src: png + '#6', sizes: 'any' }]");
+        Assert.Equal(["a 32x32 64X64 67", "b any 67"], fetched);
+    }
+
+    [Fact]
+    public async Task MediaSession_IgnoresTheResponseOfAReplacedArtwork()
+    {
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==");
+        var loader = new PendingLoader();
+        var fetched = new List<string>();
+        var document = Load("<script></script>", new BrowsingContextOptions
+        {
+            DocumentLoader = loader,
+            MediaSession = new MediaSessionOptions { ArtworkFetched = (_, _, image, content) => fetched.Add($"{image.Src} {content.Length}") },
+        });
+
+        // The artwork gets the URL of its first image again while the first request is pending
+        foreach (var name in (string[])["a", "b", "a"])
+        {
+            Run(document, $"navigator.mediaSession.metadata = new MediaMetadata({{ artwork: [{{ src: 'https://example.com/{name}.png' }}] }})");
+        }
+
+        Assert.Equal(["https://example.com/a.png", "https://example.com/b.png", "https://example.com/a.png"], loader.Requests.Select(request => request.Url));
+        loader.Requests[0].Response.SetResult(DocumentResource.Create((byte[])[.. png, 0], "image/png"));
+        loader.Requests[1].Response.SetResult(DocumentResource.Create(png, "image/png"));
+        loader.Requests[2].Response.SetResult(DocumentResource.Create(png, "image/png"));
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([$"https://example.com/a.png {png.Length}"], fetched);
+    }
+
+    private sealed class PendingLoader : DocumentLoader
+    {
+        public List<(string Url, TaskCompletionSource<DocumentResource?> Response)> Requests { get; } = [];
+
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        {
+            var response = new TaskCompletionSource<DocumentResource?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Requests.Add((request.Url, response));
+            return new ValueTask<DocumentResource?>(response.Task);
+        }
+    }
+
+    [Fact]
     public void MediaMetadata_Artwork_IsFrozen()
     {
         var document = Load("<script></script>");

@@ -5,6 +5,7 @@ using MeziantouFramework::Meziantou.Framework.Diagnostics;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Css;
 
@@ -316,6 +317,34 @@ public sealed class FontLoadingTests : IDisposable
         Assert.Equal(FontFaceLoadStatus.Loaded, faces[0].Status);
         Assert.Equal(FontFaceLoadStatus.Unloaded, faces[1].Status);
         Assert.True(document.Fonts.Ready.IsCompletedSuccessfully);
+    }
+
+    [Theory]
+    // The block period of optional is 100ms, without swap period
+    [InlineData("optional", 90, true)]
+    [InlineData("optional", 110, false)]
+    // The block and swap periods of fallback are 100ms and 3s
+    [InlineData("fallback", 3000, true)]
+    [InlineData("fallback", 3200, false)]
+    // The swap period of the other values is infinite
+    [InlineData("swap", 100_000, true)]
+    [InlineData("block", 100_000, true)]
+    [InlineData("auto", 100_000, true)]
+    public void FontDisplay_AFontLoadedInTheFailurePeriodIsNotUsed(string display, int milliseconds, bool used)
+    {
+        var clock = new FakeTimeProvider();
+        var context = _contexts.Create(new BrowsingContextOptions { DocumentLoader = new FontLoader(this), TimeProvider = clock });
+        var document = context.Navigate("https://example.com/", _ => $"<style>@font-face {{ font-family: A; src: url(slow.woff); font-display: {display} }} span {{ font: 20px A, Arial }}</style><span>iiii</span>");
+        _contexts.EventLoop.RunUntilIdle();
+        var span = document.QuerySelector("span")!;
+        var fallbackWidth = span.GetBoundingClientRect().Width;
+        Assert.NotEqual(80, fallbackWidth);
+
+        clock.Advance(TimeSpan.FromMilliseconds(milliseconds));
+        SlowFont.SetResult(new DocumentResource(FontData));
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal(FontFaceLoadStatus.Loaded, document.Fonts.First().Status);
+        Assert.Equal(used ? 80 : fallbackWidth, span.GetBoundingClientRect().Width);
     }
 
     [Fact]

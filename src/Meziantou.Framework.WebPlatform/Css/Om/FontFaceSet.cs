@@ -769,6 +769,7 @@ public sealed class FontFaceSet : EventTarget, IReadOnlyCollection<FontFace>
 
         foreach (var face in toLoad)
         {
+            face.StartDisplayTimer();
             _ = face.Load();
         }
 

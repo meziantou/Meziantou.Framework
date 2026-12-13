@@ -87,6 +87,41 @@ internal static class CssShorthands
     private static int GetResetOnlyCount(CssPropertyDefinition shorthand) => CssPropertyRegistry.GetResetOnlyLonghands(shorthand.Name).Length;
 
     /// <summary>
+    /// Converts the numbers of the value of <c>-webkit-perspective</c>, and of the <c>perspective()</c> functions of the value of
+    /// <c>-webkit-transform</c>, to lengths in px: these legacy names also accept them (https://github.com/whatwg/compat/issues/100).
+    /// </summary>
+    private static List<CssComponentValue> ConvertUnitlessPerspectives(List<CssComponentValue> values, bool isTransform)
+    {
+        List<CssComponentValue>? result = null;
+        for (var i = 0; i < values.Count; i++)
+        {
+            CssComponentValue? converted = null;
+            if (isTransform)
+            {
+                if (values[i] is CssFunction function && InfraAscii.EqualsIgnoreAsciiCase(function.Name, "perspective")
+                    && ConvertUnitlessPerspectives(function.Value, isTransform: false) is var arguments && !ReferenceEquals(arguments, function.Value))
+                {
+                    var convertedFunction = new CssFunction(function.Name) { Start = function.Start, End = function.End };
+                    convertedFunction.Value.AddRange(arguments);
+                    converted = convertedFunction;
+                }
+            }
+            else if (values[i] is CssPreservedToken { Type: CssTokenType.Number } number)
+            {
+                converted = new CssPreservedToken(number.Token with { Type = CssTokenType.Dimension, Value = "px" });
+            }
+
+            if (converted is not null)
+            {
+                result ??= [.. values];
+                result[i] = converted;
+            }
+        }
+
+        return result ?? values;
+    }
+
+    /// <summary>
     /// Parses the value of a property (https://drafts.csswg.org/cssom/#parse-a-css-value) and returns the values of the
     /// longhands (a longhand returns itself), or null when the value is invalid.
     /// </summary>
@@ -98,6 +133,11 @@ internal static class CssShorthands
         var property = CssPropertyRegistry.Get(name);
         if (property is null)
             return null;
+
+        if (name is "-webkit-perspective" or "-webkit-transform")
+        {
+            values = ConvertUnitlessPerspectives(values, isTransform: name == "-webkit-transform");
+        }
 
         var significant = ValueMatcher.RemoveWhitespace(values);
         if (significant.Count == 0 || !IsValidDeclarationValue(values, topLevel: true))

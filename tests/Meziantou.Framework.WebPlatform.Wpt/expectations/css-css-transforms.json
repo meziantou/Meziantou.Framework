@@ -1151,18 +1151,10 @@
     "total": 2
   },
   "css/css-transforms/parsing/webkit-perspective-valid.tentative.html": {
-    "total": 10,
-    "failures": {
-      "e.style['-webkit-perspective'] = \"1000\" should set the property value": "FAIL",
-      "e.style['-webkit-perspective'] = \"25\" should set the property value": "FAIL"
-    }
+    "total": 10
   },
   "css/css-transforms/parsing/webkit-transform-valid.tentative.html": {
-    "total": 9,
-    "failures": {
-      "e.style['-webkit-transform'] = \"perspective(1000)\" should set the property value": "FAIL",
-      "e.style['-webkit-transform'] = \"perspective(25)\" should set the property value": "FAIL"
-    }
+    "total": 9
   },
   "css/css-transforms/patternTransform/svg-patternTransform-001.html": {
     "reftest": "PASS"
@@ -1219,10 +1211,10 @@
     "reftest": "PASS"
   },
   "css/css-transforms/perspective-svg-child-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-transforms/perspective-svg-child-002.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-transforms/perspective-transforms-equivalence.html": {
     "reftest": "PASS"

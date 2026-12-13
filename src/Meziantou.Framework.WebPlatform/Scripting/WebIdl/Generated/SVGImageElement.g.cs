@@ -29,6 +29,13 @@ internal static class Binding_SVGImageElement<TAdapter, TValue> where TAdapter :
     private static TValue Get_referrerPolicy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.FromString(o.ReferrerPolicy); }
     private static void Set_referrerPolicy(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); var x = r.ToDomString(v); o.ReferrerPolicy = x; }
     private static TValue Get_href(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding); return r.WrapFor(o, t, o.Href); }
+    #pragma warning disable WEBPLATEXP0036 // The binding exposes the experimental Web IDL member
+    private static TValue Op_decode(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
+    {
+        var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.SvgImageElement>(t, Binding);
+        var result = o.Decode(); return r.ToPromise(result);
+    }
+    #pragma warning restore WEBPLATEXP0036
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "x", Get_x, null);
@@ -39,5 +46,6 @@ internal static class Binding_SVGImageElement<TAdapter, TValue> where TAdapter :
         r.DefineAttribute(instanceTarget, "crossOrigin", Get_crossOrigin, Set_crossOrigin);
         r.DefineAttribute(instanceTarget, "referrerPolicy", Get_referrerPolicy, Set_referrerPolicy);
         r.DefineAttribute(instanceTarget, "href", Get_href, null);
+        r.DefineOperation(instanceTarget, "decode", 0, Op_decode, returnsPromise: true);
     }
 }

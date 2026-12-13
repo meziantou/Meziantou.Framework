@@ -287,6 +287,32 @@ public sealed class SelectionModifyTests : IDisposable
     }
 
     [Fact]
+    public void Keys_ScrollToTheCaretInEditableContent()
+    {
+        var document = Parse("<div id=s style='height: 50px; overflow: auto'><div id=h contenteditable>" + string.Concat(Enumerable.Repeat("<div>line</div>", 20)) + "</div></div>");
+        var scroller = document.GetElementById("s")!;
+        var host = (HtmlElement)document.GetElementById("h")!;
+        host.Focus();
+        PressKey(host, "End", control: true);
+        Assert.Equal(150, scroller.ScrollTop);
+
+        // The caret is already visible
+        PressKey(host, "ArrowUp");
+        Assert.Equal(150, scroller.ScrollTop);
+
+        // The smallest distance that reveals the caret, also when the selection is extended
+        for (var i = 0; i < 4; i++)
+        {
+            PressKey(host, "ArrowUp", shift: true);
+        }
+
+        // (the caret is as tall as its font, which may be taller than the line)
+        Assert.InRange(scroller.ScrollTop, 135, 140);
+        PressKey(host, "Home", control: true);
+        Assert.Equal(0, scroller.ScrollTop);
+    }
+
+    [Fact]
     public void Keys_MoveTheCaretInTextControls()
     {
         var document = Parse("<input id=i value='foo bar+baz'><textarea id=t>abc\ndefgh\nij</textarea>");

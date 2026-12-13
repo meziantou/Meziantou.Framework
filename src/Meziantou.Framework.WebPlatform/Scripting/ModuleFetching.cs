@@ -16,6 +16,9 @@ internal sealed record FetchedModule(string Url, string SourceText, string Refer
     /// MIME type, https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-single-module-script), or null.
     /// </summary>
     public byte[]? WasmBytes { get; init; }
+
+    /// <summary>Gets the body of the response of a module preload, or null (see <see cref="ModuleFetching.CanUsePreloadedModule"/>).</summary>
+    public ReadOnlyMemory<byte>? PreloadedBody { get; init; }
 }
 
 /// <summary>
@@ -180,9 +183,41 @@ internal static class ModuleFetching
                     }
                 }
 
-                onComplete(CreateModule(response.ToDocumentResource(), url, type));
+                var resource = response.ToDocumentResource();
+                var module = CreateModule(resource, url, type);
+                if (module is not null && isPreload)
+                {
+                    // Kept even when the document has no content security policy: one may be added before a script uses the module
+                    module = module with { PreloadedBody = resource!.ContentBytes ?? System.Text.Encoding.UTF8.GetBytes(resource.Content!) };
+                }
+
+                onComplete(module);
             },
             eventLoop.QueueTask);
+    }
+
+    /// <summary>
+    /// Returns whether a script element can run the module that a module preload fetched. The module map skips the fetch of the
+    /// script element, and so the checks of its request
+    /// (https://html.spec.whatwg.org/multipage/webappapis.html#fetch-a-single-module-script). The content
+    /// security policies still check the request of the element, as the preload may be allowed when the element is not (e.g. a
+    /// parser-inserted script with <c>'strict-dynamic'</c>), and the body must match the integrity metadata of the element when the
+    /// policies only allow it for them (the preload may have other metadata).
+    /// </summary>
+    public static bool CanUsePreloadedModule(GlobalScope window, string url, ModuleFetchOptions options, HtmlScriptElement script, ReadOnlyMemory<byte> body)
+    {
+        var document = window.EnvironmentDocument;
+        if (UrlParser.Parse(url, baseUrl: null) is not { } parsedUrl)
+            return true;
+
+        if (ContentSecurityPolicy.ShouldBlockRequest(document, parsedUrl, RequestDestination.Script, script, options.ParserInserted, nonce: options.Nonce))
+            return false;
+
+        if (script.GetAttributeValue("integrity") is not { Length: > 0 } integrity)
+            return true;
+
+        var isAllowedWithoutIntegrity = !ContentSecurityPolicy.ShouldBlockRequest(document, parsedUrl, RequestDestination.Script, initiator: null, options.ParserInserted, nonce: options.Nonce, reportViolations: false);
+        return isAllowedWithoutIntegrity || SubresourceIntegrity.Matches(body.Span, opaque: false, integrity);
     }
 
     private static FetchedModule? CreateModule(DocumentResource? resource, string url, ModuleType type)

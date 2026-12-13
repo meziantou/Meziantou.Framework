@@ -75,11 +75,7 @@
     "total": 2
   },
   "css/css-scroll-anchoring/contenteditable-insert-line-at-top.tentative.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "The scroll position is unchanged when inserting a new line at the top of contenteditable": "TIMEOUT"
-    }
+    "total": 1
   },
   "css/css-scroll-anchoring/contenteditable-near-cursor.tentative.html": {
     "total": 1

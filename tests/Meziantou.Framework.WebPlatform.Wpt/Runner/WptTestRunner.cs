@@ -397,6 +397,9 @@ internal sealed partial class WptTestRunner
                 // are set by test_driver.set_display_features()
                 ScreenOrientation = new ScreenOrientationOptions { Provider = _screenOrientation },
 
+                // The artwork of the media sessions is fetched only for a host that shows it
+                MediaSession = new MediaSessionOptions { ArtworkFetched = (_, _, _, _) => { } },
+
                 // The handlers of navigator.registerProtocolHandler(), registered when the test sets the automation mode of the
                 // document with test_driver.set_rph_registration_mode()
                 ProtocolHandlers = _protocolHandlers,

@@ -10,10 +10,10 @@ description: "The results of the web-platform-tests of html/semantics, and why t
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 20,554 | 20,721 | 33 | 99% |
-| [Tentative](#tentative-tests) | 863 | 1,746 | 34 | 49% |
+| [Tentative](#tentative-tests) | 918 | 1,746 | 34 | 53% |
 | [Reftests](#reftests) | 336 | 372 | 69 | 90% |
 | [Crash tests](#crash-tests) | 145 | 145 | 2 | 100% |
-| **All** | **21,898** | **22,984** | **138** | **95%** |
+| **All** | **21,953** | **22,984** | **138** | **96%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 1 (0 passed by two browsers or more)
 - **TEST BUG**: 60 (15 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 309 (50 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 305 (46 passed by two browsers or more)
 - **REQUIRES**: 2 (1 passed by two browsers or more)
   - `media`: 2
 - **TEST RUNNER**: 3 (0 passed by two browsers or more)
@@ -2348,9 +2348,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`embedded-content/the-iframe-element/sandbox-top-navigation-grandchild-sandboxed.tentative.sub.window.js`](https://wpt.fyi/results/html/semantics/embedded-content/the-iframe-element/sandbox-top-navigation-grandchild-sandboxed.tentative.sub.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`embedded-content/the-iframe-element/sandbox-top-navigation-grandchild-unsandboxed-cross-origin-parent.tentative.sub.window.js`](https://wpt.fyi/results/html/semantics/embedded-content/the-iframe-element/sandbox-top-navigation-grandchild-unsandboxed-cross-origin-parent.tentative.sub.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`embedded-content/the-iframe-element/sandbox-top-navigation-grandchild-unsandboxed-inherit.tentative.sub.window.js`](https://wpt.fyi/results/html/semantics/embedded-content/the-iframe-element/sandbox-top-navigation-grandchild-unsandboxed-inherit.tentative.sub.window.js) | Pass | 1 / 1 | CF |  |  |
-| [`embedded-content/the-img-element/decode/image-decode-path-changes-svg.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/decode/image-decode-path-changes-svg.tentative.html) | Fail | 0 / 6 | CFS | NOT IMPLEMENTED | `SVGImageElement.decode()`: a Chromium extension, which is not in the SVGImageElement interface of SVG 2 nor in the HTML Standard |
-| [`embedded-content/the-img-element/decode/image-decode-svg.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/decode/image-decode-svg.tentative.html) | Fail | 0 / 13 | CFS | NOT IMPLEMENTED | `SVGImageElement.decode()`: a Chromium extension, which is not in the SVGImageElement interface of SVG 2 nor in the HTML Standard |
-| [`embedded-content/the-img-element/decode/image-decode-with-quick-attach-svg.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/decode/image-decode-with-quick-attach-svg.tentative.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | `SVGImageElement.decode()`: a Chromium extension, which is not in the SVGImageElement interface of SVG 2 nor in the HTML Standard |
+| [`embedded-content/the-img-element/decode/image-decode-path-changes-svg.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/decode/image-decode-path-changes-svg.tentative.html) | Pass | 6 / 6 | CFS |  |  |
+| [`embedded-content/the-img-element/decode/image-decode-svg.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/decode/image-decode-svg.tentative.html) | Pass | 13 / 13 | CFS |  |  |
+| [`embedded-content/the-img-element/decode/image-decode-with-quick-attach-svg.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/decode/image-decode-with-quick-attach-svg.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`embedded-content/the-img-element/list-of-available-images-does-not-coalesce-in-flight-requests.sub.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/list-of-available-images-does-not-coalesce-in-flight-requests.sub.tentative.html) | Pass | 1 / 1 | none |  |  |
 | [`embedded-content/the-img-element/sizes/sizes-2d.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/sizes/sizes-2d.tentative.html) | Fail | 53 / 108 | C | NOT IMPLEMENTED | the tentative two-dimensional `sizes` (`contain` and `cover` with a width and a height, and the `h` descriptors of `srcset`) |
 | [`embedded-content/the-img-element/sizes/sizes-auto-2d.tentative.html`](https://wpt.fyi/results/html/semantics/embedded-content/the-img-element/sizes/sizes-auto-2d.tentative.html) | Timeout | 14 / 20 | C | NOT IMPLEMENTED | the tentative two-dimensional `sizes` (`sizes=auto` with `object-fit: cover` and the `h` descriptors of `srcset`, and reselecting the source when the computed `object-fit` changes) |
@@ -2365,7 +2365,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`forms/customizable-combobox/datalist-popover.tentative.html`](https://wpt.fyi/results/html/semantics/forms/customizable-combobox/datalist-popover.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the customizable combobox (an `<input list>` showing its `<datalist>` as a popover when focused or clicked) |
 | [`forms/form-submission-0/jsurl-form-submit.tentative.html`](https://wpt.fyi/results/html/semantics/forms/form-submission-0/jsurl-form-submit.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`forms/textfieldselection/selection-readonly-keyboard.tentative.html`](https://wpt.fyi/results/html/semantics/forms/textfieldselection/selection-readonly-keyboard.tentative.html) | Pass | 5 / 5 | CF |  |  |
-| [`forms/the-button-element/controls-inside-link-activation.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html) | Fail | 14 / 49 | CS | NOT IMPLEMENTED | the tentative activation behavior of the controls inside a link (activating a control that has no activation behavior follows the link) |
+| [`forms/the-button-element/controls-inside-link-activation.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-button-element/controls-inside-link-activation.tentative.html) | Pass | 49 / 49 | CS |  |  |
 | [`forms/the-input-element/checkbox-defaultIndeterminate.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-input-element/checkbox-defaultIndeterminate.tentative.html) | Fail | 3 / 21 | none | NOT IMPLEMENTED | 18 of 21 subtests: the `defaultindeterminate` content attribute of checkboxes and the `defaultIndeterminate` IDL attribute, with the dirty indeterminateness flag used by cloning and form reset (proposal whatwg/html#13224) |
 | [`forms/the-label-element/proxy-modifier-click-to-associated-element.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-label-element/proxy-modifier-click-to-associated-element.tentative.html) | Pass | 4 / 4 | CS |  |  |
 | [`forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html`](https://wpt.fyi/results/html/semantics/forms/the-rangegroup-element/rangegroup-disabled-state.tentative.html) | Fail | 0 / 12 | none | NOT IMPLEMENTED | the tentative `<rangegroup>` element (`HTMLRangeGroupElement`, https://open-ui.org/components/enhanced-range-input.explainer/): a form-associated, listed but not submittable element whose explicit and aggregate disabled states (from its range inputs, except the ones in its first `legend` child) disable its descendant form controls |

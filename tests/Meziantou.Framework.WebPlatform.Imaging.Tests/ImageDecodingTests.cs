@@ -379,6 +379,41 @@ public sealed class ImageDecodingTests : IDisposable
     }
 
     [Fact]
+    public void ImageAnimation_SvgImage()
+    {
+        const string Svg = """
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">
+              <rect width="20" height="20" fill="red"><set attributeName="fill" to="lime" begin="1s"/><set attributeName="fill" to="blue" begin="2s"/></rect>
+            </svg>
+            """;
+        _pages.Resources["/a.svg"] = (System.Text.Encoding.UTF8.GetBytes(Svg), "image/svg+xml");
+        var context = _pages.Load("""
+            <style>* { vertical-align: top } div { width: 20px; height: 20px; background: url(/a.svg) }</style>
+            <img src="/a.svg"><div></div><svg width="20" height="20"><image href="/a.svg"/></svg><div id="stopped" style="image-animation: stopped"></div>
+            """);
+        AssertColors(Colors.Red);
+
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(1500));
+        AssertColors(Colors.Lime);
+
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(1000));
+        AssertColors(Colors.Blue);
+
+        // The animations are over
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(10_000));
+        AssertColors(Colors.Blue);
+
+        void AssertColors(Rgba32 expected)
+        {
+            using var screenshot = context.TakeScreenshot();
+            Assert.Equal(expected, screenshot.GetPixel(5, 5));
+            Assert.Equal(expected, screenshot.GetPixel(5, 25));
+            Assert.Equal(expected, screenshot.GetPixel(5, 45));
+            Assert.Equal(Colors.Red, screenshot.GetPixel(5, 65));
+        }
+    }
+
+    [Fact]
     public void ImageAnimation_AnimatedImagePseudoClass()
     {
         _pages.Resources["/a.gif"] = (CreateAnimation("gif", totalPlays: null), "image/gif");

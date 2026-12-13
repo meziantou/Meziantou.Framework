@@ -691,9 +691,65 @@ public sealed class AnchorPositioningTests : IDisposable
         RunFrames();
         Assert.Equal(300, scroller1.ScrollHeight);
 
-        // The next scrolls move the box by its default scroll shift, after the layout
+        // The next scroll moves the box by its default scroll shift, after the layout, until the scroll ends
         Get(document, "scroller2").ScrollTop = 0;
-        RunFrames();
         Assert.Equal(300, scroller1.ScrollHeight);
+        RunFrames();
+        Assert.Equal(450, scroller1.ScrollHeight);
+    }
+
+    [Fact]
+    public void ScrollEnd_LaysOutTheBoxWithTheCurrentScrollOffsets()
+    {
+        var document = Parse("""
+            <style>
+              #cb { position: relative; width: 200px; height: 200px; }
+              #scroller { width: 200px; height: 200px; overflow: scroll; scrollbar-width: none; }
+              #anchor { anchor-name: --a; width: 50px; height: 50px; margin: 100px 0 500px; }
+              #target { position: absolute; position-anchor: --a; position-area: top; align-self: stretch; }
+            </style>
+            <div id=cb><div id=scroller><div id=anchor></div></div><div id=target></div></div>
+            """);
+        RunFrames();
+        var target = Get(document, "target");
+        Assert.Equal((0, 100), (target.OffsetTop, target.OffsetHeight));
+
+        Get(document, "scroller").ScrollTop = 40;
+        Assert.Equal((-40, 100), (target.OffsetTop, target.OffsetHeight));
+        RunFrames();
+        Assert.Equal((0, 60), (target.OffsetTop, target.OffsetHeight));
+    }
+
+    [Fact]
+    public void ScrollEnd_KeepsTheScrollOffsetsOfTheAxesWithoutCompensation()
+    {
+        var document = Parse("""
+            <style>
+              body { margin: 0; }
+              .scroller { position: relative; width: 200px; height: 200px; overflow: scroll; }
+              #inner { overflow-x: clip; }
+              .spacer { width: 500px; height: 500px; }
+              .anchor { position: absolute; top: 100px; left: 100px; width: 10px; height: 10px; }
+              #default { anchor-name: --default; }
+              #other { anchor-name: --other; }
+              #target { position: fixed; position-anchor: --default; top: anchor(--other top); left: anchor(--other left); }
+            </style>
+            <div id=outer class=scroller>
+              <div id=inner class=scroller><div class=spacer></div><div id=default class=anchor></div></div>
+              <div class=spacer></div>
+              <div id=other class=anchor></div>
+            </div>
+            <div id=target></div>
+            """);
+        Assert.Equal(100, GetRect(document, "target").Y);
+        RunFrames();
+        var outer = Get(document, "outer");
+        outer.ScrollLeft = 50;
+        outer.ScrollTop = 50;
+        RunFrames();
+
+        // The anchors only have the same nearest scroll container in the horizontal axis
+        var rect = GetRect(document, "target");
+        Assert.Equal((50, 100), (rect.X, rect.Y));
     }
 }

@@ -849,6 +849,69 @@ public sealed class FetchTests : IDisposable
         await WaitUntilAsync(() => document.Title == "a:canceled" && body.IsDisposed, () => document.Title + ":" + body.IsDisposed);
     }
 
+    // https://github.com/annevk/orb
+    [Theory]
+    [InlineData("text/html", "", "<!DOCTYPE html><p>", true)]
+    [InlineData("text/html", "", "window.executed = true", false)]
+    [InlineData("text/html", "", "<!--/*--><html><body><script><!--//*/\nwindow.executed = true", false)]
+    [InlineData("text/html", "", "<!-- comment -->\n<html><body>", true)]
+    [InlineData("text/xml", "", "<?xml version='1.0'?><a/>", true)]
+    [InlineData("application/json", "", "[1, 2]", true)]
+    [InlineData("application/json", "", "", true)]
+    [InlineData("application/json", "", "'use strict'; window.executed = true", false)]
+    [InlineData("text/plain", "", "{ \"a\": 1 }", true)]
+    [InlineData("text/plain", "", "{}", false)]
+    [InlineData("text/plain", "nosniff", "window.executed = true", true)]
+    [InlineData("application/pdf", "", "window.executed = true", true)]
+    [InlineData("text/javascript", "", ")]}'\n{}", true)]
+    [InlineData("text/javascript", "nosniff", "window.executed = true", false)]
+    [InlineData("", "", "window.executed = true", false)]
+    public void OpaqueResponseBlocking_Script(string contentType, string contentTypeOptions, string content, bool blocked)
+    {
+        List<KeyValuePair<string, string>> headers = [new("X-Content-Type-Options", contentTypeOptions)];
+        if (contentType.Length > 0)
+        {
+            headers.Add(new("Content-Type", contentType));
+        }
+
+        _loader.Responses["https://other.example/resource"] = new DocumentResource(content) { Headers = headers };
+        var document = Load("""
+            <script>
+              const script = document.createElement('script');
+              script.onload = () => document.title = 'load';
+              script.onerror = () => document.title = 'error';
+              script.src = 'https://other.example/resource';
+              document.head.append(script);
+            </script>
+            """);
+
+        Assert.Equal(blocked ? "error" : "load", document.Title);
+    }
+
+    [Fact]
+    public void OpaqueResponseBlocking_DoesNotBlockTheFetchMethodNorTheSameOriginResponses()
+    {
+        foreach (var url in new[] { "https://other.example/data", "https://example.com/data" })
+        {
+            _loader.Responses[url] = new DocumentResource("{}") { Headers = [new("Content-Type", "application/json")] };
+        }
+
+        var document = Load("""
+            <script>
+              (async () => {
+                const response = await fetch('https://other.example/data', { mode: 'no-cors' });
+                const script = document.createElement('script');
+                script.onload = () => document.title = response.type + '|load';
+                script.onerror = () => document.title = response.type + '|error';
+                script.src = 'data';
+                document.head.append(script);
+              })();
+            </script>
+            """);
+
+        Assert.Equal("opaque|load", document.Title);
+    }
+
     [Fact]
     public void HttpCache_ReusesAFreshResponse()
     {
@@ -888,6 +951,64 @@ public sealed class FetchTests : IDisposable
         Assert.Equal(2, requests.Count);
         Assert.Null(HeaderList.Get(requests[0].Headers, "If-None-Match"));
         Assert.Equal("\"v1\"", HeaderList.Get(requests[1].Headers, "If-None-Match"));
+    }
+
+    // https://httpwg.org/http-extensions/draft-ietf-httpbis-no-vary-search.html
+    [Theory]
+    [InlineData("params=(\"utm\")", "a=1&utm=2", true)]
+    [InlineData("params=(\"utm\")", "a=1", true)]
+    [InlineData("params=(\"utm\")", "a=2&utm=1", false)]
+    [InlineData("params, except=(\"a\")", "x=1&a=1", true)]
+    [InlineData("key-order", "utm=1&a=1", true)]
+    [InlineData("key-order=?0", "utm=1&a=1", false)]
+    [InlineData("except=(\"a\")", "a=1&utm=2", false)]
+    public void HttpCache_NoVarySearch(string noVarySearch, string query, bool cached)
+    {
+        _loader.Handler = request => request.Url.StartsWith("https://example.com/search?", StringComparison.Ordinal)
+            ? new DocumentResource(request.Url["https://example.com/search?".Length..]) { Headers = [new("Cache-Control", "max-age=3600"), new("No-Vary-Search", noVarySearch)] }
+            : null;
+        var document = Load($$"""
+            <script>
+              (async () => {
+                await (await fetch('search?a=1&utm=1')).text();
+                const response = await fetch('search?{{query}}');
+                document.title = new URL(response.url).search + '|' + await response.text();
+              })();
+            </script>
+            """);
+
+        Assert.Equal($"?{query}|{(cached ? "a=1&utm=1" : query)}", document.Title);
+    }
+
+    [Fact]
+    public void HttpCache_NoVarySearch_FreshensTheEntryOfTheEquivalentUrl()
+    {
+        var count = 0;
+        _loader.Handler = request =>
+        {
+            if (!request.Url.StartsWith("https://example.com/search?", StringComparison.Ordinal))
+                return null;
+
+            count++;
+            return HeaderList.Get(request.Headers, "If-None-Match") is null
+                ? new DocumentResource("body") { Headers = [new("Cache-Control", "max-age=0"), new("ETag", "\"v1\""), new("No-Vary-Search", "params")] }
+                : new DocumentResource("") { StatusCode = 304, Headers = [new("Cache-Control", "max-age=3600")] };
+        };
+        var document = Load("""
+            <script>
+              (async () => {
+                const results = [];
+                for (const query of ['a', 'b', 'a', 'c']) {
+                  results.push(await (await fetch('search?' + query)).text());
+                }
+
+                document.title = results.join('|');
+              })();
+            </script>
+            """);
+
+        Assert.Equal("body|body|body|body", document.Title);
+        Assert.Equal(2, count);
     }
 
     [Fact]

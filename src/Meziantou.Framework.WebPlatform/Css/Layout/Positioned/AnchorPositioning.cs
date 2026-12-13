@@ -230,6 +230,8 @@ internal static class AnchorPositioning
             chosen = layout.Try(chosen.Option, hypothetical: false);
         }
 
+        state.RefreshesHorizontalScrollOffsets = false;
+        state.RefreshesVerticalScrollOffsets = false;
         state.TransitionValues = transitionValues;
         state.OptionDeclarations = layout.ComputesTransitionValues ? layout.GetDeclarations(chosen.Option) : null;
         state.OptionFallbacks = baseStyle.GetComputedValue("position-try-fallbacks");
@@ -247,6 +249,12 @@ internal static class AnchorPositioning
         state.InsetModifiedContainingBlock = chosen.Result.InsetModifiedContainingBlock;
         state.HasFallbacks = options.Count > 1;
         state.DefaultAnchor = chosen.DefaultAnchor;
+        if (!recalculate)
+        {
+            state.HorizontalCompensationChanged |= state.CompensatesHorizontally != chosen.CompensatesHorizontally;
+            state.VerticalCompensationChanged |= state.CompensatesVertically != chosen.CompensatesVertically;
+        }
+
         state.CompensatesHorizontally = chosen.CompensatesHorizontally;
         state.CompensatesVertically = chosen.CompensatesVertically;
         state.DefaultAnchorRect = chosen.DefaultAnchorRect;
@@ -645,7 +653,7 @@ internal static class AnchorPositioning
             // https://drafts.csswg.org/css-anchor-position-1/#fallback-apply: "When a positioned box (after applying any default scroll
             // shift) overflows its inset-modified containing block"
             var shift = PhysicalOffset.Zero;
-            if (!hypothetical && resolution.DefaultAnchor is { } defaultAnchor && state.RememberedScrollOffsets.TryGetValue(defaultAnchor.Key, out var remembered))
+            if (!hypothetical && resolution.DefaultAnchor is { } defaultAnchor && resolution.ScrollOffsets.TryGetValue(defaultAnchor.Key, out var remembered))
             {
                 var current = defaultAnchor.GetScrollOffset(query.Context.Engine);
                 shift = new PhysicalOffset(resolution.CompensatesHorizontally ? remembered.X - current.X : 0, resolution.CompensatesVertically ? remembered.Y - current.Y : 0);
@@ -699,7 +707,12 @@ internal static class AnchorPositioning
             {
                 if (!scrollOffsets.TryGetValue(anchorBox.Key, out var offset))
                 {
-                    offset = !hypothetical && state.RememberedScrollOffsets.TryGetValue(anchorBox.Key, out var remembered) ? remembered : anchorBox.GetScrollOffset(engine);
+                    offset = anchorBox.GetScrollOffset(engine);
+                    if (!hypothetical && state.RememberedScrollOffsets.TryGetValue(anchorBox.Key, out var remembered))
+                    {
+                        offset = new PhysicalOffset(state.RefreshesHorizontalScrollOffsets ? offset.X : remembered.X, state.RefreshesVerticalScrollOffsets ? offset.Y : remembered.Y);
+                    }
+
                     scrollOffsets[anchorBox.Key] = offset;
                 }
 

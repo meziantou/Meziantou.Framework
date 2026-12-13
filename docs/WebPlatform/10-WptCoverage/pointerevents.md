@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of pointerevents, and why th
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,713 | 2,728 | 0 | 99% |
-| [Tentative](#tentative-tests) | 32 | 51 | 0 | 63% |
+| [Tentative](#tentative-tests) | 33 | 51 | 0 | 65% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **2,746** | **2,780** | **0** | **99%** |
+| **All** | **2,747** | **2,780** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 6 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 4 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -219,7 +219,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`pointerevent_after_target_removed_interleaved.tentative.html`](https://wpt.fyi/results/pointerevents/pointerevent_after_target_removed_interleaved.tentative.html) | Fail | 0 / 6 | none | TEST BUG | the expected lists of the tentative test contain `click` events, but the test only logs the events whose type starts with the tested prefix (`mouse`): Chrome, Firefox and Safari fail every subtest too |
 | [`pointerevent_boundary_events_cross_document_same_origin.tentative.html`](https://wpt.fyi/results/pointerevents/pointerevent_boundary_events_cross_document_same_origin.tentative.html) | Pass | 5 / 5 | C |  |  |
 | [`pointerevent_click_on_chorded_mouse_button.tentative.html`](https://wpt.fyi/results/pointerevents/pointerevent_click_on_chorded_mouse_button.tentative.html) | Pass | 2 / 2 | F |  |  |
-| [`pointermove_after_pointerover_target_removed.tentative.html`](https://wpt.fyi/results/pointerevents/pointermove_after_pointerover_target_removed.tentative.html) | Fail | 3 / 4 | CFS | NOT IMPLEMENTED | the tentative rule that `pointermove` is not fired when a listener of the preceding `pointerover` removed its target: the library fires it at the parent of the removed target |
+| [`pointermove_after_pointerover_target_removed.tentative.html`](https://wpt.fyi/results/pointerevents/pointermove_after_pointerover_target_removed.tentative.html) | Pass | 4 / 4 | CFS |  |  |
 
 ## Crash tests
 

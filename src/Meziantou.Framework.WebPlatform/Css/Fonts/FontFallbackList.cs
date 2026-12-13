@@ -247,6 +247,7 @@ internal sealed class FontFallbackList
                             break;
                         }
 
+                        face.Face.StartDisplayTimer();
                         pending = true;
                         break;
                 }

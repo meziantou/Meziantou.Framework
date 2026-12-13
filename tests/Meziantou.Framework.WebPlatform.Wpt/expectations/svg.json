@@ -1322,7 +1322,7 @@
     "reftest": "PASS"
   },
   "svg/embedded/image-preserveaspectratio-none-animated-viewbox.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/embedded/image-preserveaspectratio-none-shared-document.html": {
     "reftest": "PASS"

@@ -555,4 +555,131 @@ public sealed class WasmComponentTests
         Assert.Equal(7u, instance.GetFunction("test:demo/api@1.0.0#f")?.Call()?.AsU32());
         Assert.Equal(7u, instance.GetInstance("test:demo/api@1.0.0")?.GetFunction("f")?.Call()?.AsU32());
     }
+
+    [Theory]
+    [InlineData("u16")]
+    [InlineData("s16")]
+    [InlineData("u32")]
+    [InlineData("s32")]
+    [InlineData("u64")]
+    [InlineData("s64")]
+    [InlineData("f32")]
+    [InlineData("f64")]
+    public void ListOfNumbers_RoundTrip(string type)
+    {
+        using var runtime = new WasmRuntime();
+        using var store = runtime.CreateStore();
+        var echo = CreateListEcho(runtime, store, type).GetFunction("echo")!;
+
+        var (values, expected, _) = GetNumbers(type);
+        foreach (var length in new[] { 0, 1, values.Length, 100 })
+        {
+            var arguments = Enumerable.Range(0, length).Select(index => values[index % values.Length]);
+            var result = echo.Call(ComponentValue.FromList(arguments));
+
+            // The equality of the values compares their bits: the NaN are canonical, and -0 is not 0
+            Assert.Equal(Enumerable.Range(0, length).Select(index => expected[index % expected.Length]), result!.Value.AsList());
+        }
+    }
+
+    [Theory]
+    [InlineData("u16")]
+    [InlineData("s16")]
+    [InlineData("u32")]
+    [InlineData("s32")]
+    [InlineData("u64")]
+    [InlineData("s64")]
+    [InlineData("f32")]
+    [InlineData("f64")]
+    public void ListOfNumbers_Memory(string type)
+    {
+        using var runtime = new WasmRuntime();
+        using var store = runtime.CreateStore();
+        var instance = CreateListEcho(runtime, store, type);
+        var (values, _, bytes) = GetNumbers(type);
+
+        instance.GetFunction("echo")!.Call(ComponentValue.FromList(values));
+
+        // The component reads its memory byte by byte: the bytes are the little-endian encoding of the values
+        Assert.Equal(bytes, ReadMemory(instance.GetFunction("read")!, bytes.Length));
+    }
+
+    [Theory]
+    [InlineData("u16")]
+    [InlineData("s16")]
+    [InlineData("u32")]
+    [InlineData("s32")]
+    [InlineData("u64")]
+    [InlineData("s64")]
+    [InlineData("f32")]
+    [InlineData("f64")]
+    public void ListOfNumbers_ElementOfAnotherKind(string type)
+    {
+        using var runtime = new WasmRuntime();
+        var (values, _, _) = GetNumbers(type);
+        Assert.Equal("The value true is not a " + type, GetMismatchMessage(ComponentValue.FromList([values[0], ComponentValue.FromBool(true), values[1]])));
+        Assert.Equal("The value 7 is not a " + type, GetMismatchMessage(ComponentValue.FromBytes([7])));
+
+        string GetMismatchMessage(ComponentValue list)
+        {
+            // The exception locks the store: each call has its own store
+            using var store = runtime.CreateStore();
+            var echo = CreateListEcho(runtime, store, type).GetFunction("echo")!;
+            return Assert.Throws<WasmTypeMismatchException>(() => echo.Call(list)).Message;
+        }
+    }
+
+    private static byte[] ReadMemory(ComponentFunction read, int length) => [.. Enumerable.Range(0, length).Select(index => read.Call(ComponentValue.FromU32((uint)(1024 + index)))!.Value.AsU8())];
+
+    private static WasmComponentInstance CreateListEcho(WasmRuntime runtime, WasmStore store, string elementType)
+    {
+        // The realloc of the component always returns the address 1024
+        var component = runtime.CompileComponent(WasmRuntime.WatToWasm($$"""
+            (component
+              (core module $M
+                (memory (export "memory") 1)
+                (func (export "realloc") (param i32 i32 i32 i32) (result i32)
+                  (i32.const 1024))
+                (func (export "echo") (param $pointer i32) (param $length i32) (result i32)
+                  (i32.store (i32.const 0) (local.get $pointer))
+                  (i32.store (i32.const 4) (local.get $length))
+                  (i32.const 0))
+                (func (export "read") (param $address i32) (result i32)
+                  (i32.load8_u (local.get $address))))
+              (core instance $m (instantiate $M))
+              (func (export "echo") (param "value" (list {{elementType}})) (result (list {{elementType}}))
+                (canon lift (core func $m "echo") (memory (core memory $m "memory")) (realloc (core func $m "realloc"))))
+              (func (export "read") (param "address" u32) (result u8)
+                (canon lift (core func $m "read"))))
+            """));
+        return store.InstantiateComponent(component);
+    }
+
+    /// <summary>Returns numbers (the extremes, and the NaN and zeros of the floats), the values a component returns for them, and their bytes in the memory.</summary>
+    private static (ComponentValue[] Values, ComponentValue[] Expected, byte[] Bytes) GetNumbers(string type)
+    {
+        return type switch
+        {
+            "u16" => Integers<ushort>([0, 1, 0x1234, ushort.MaxValue], ComponentValue.FromU16, BitConverter.GetBytes),
+            "s16" => Integers<short>([0, -1, 0x1234, short.MinValue, short.MaxValue], ComponentValue.FromS16, BitConverter.GetBytes),
+            "u32" => Integers<uint>([0, 1, 0x12345678, uint.MaxValue], ComponentValue.FromU32, BitConverter.GetBytes),
+            "s32" => Integers<int>([0, -1, 0x12345678, int.MinValue, int.MaxValue], ComponentValue.FromS32, BitConverter.GetBytes),
+            "u64" => Integers<ulong>([0, 1, 0x123456789ABCDEF0, ulong.MaxValue], ComponentValue.FromU64, BitConverter.GetBytes),
+            "s64" => Integers<long>([0, -1, 0x123456789ABCDEF0, long.MinValue, long.MaxValue], ComponentValue.FromS64, BitConverter.GetBytes),
+            "f32" => Floats<uint>(
+                [0x7FC00000, 0x7FA00001, 0xFFC12345, 0x80000000, 0, 0xFF800000, 0x7F800000, 0x7F7FFFFF, 1],
+                [0x7FC00000, 0x7FC00000, 0x7FC00000, 0x80000000, 0, 0xFF800000, 0x7F800000, 0x7F7FFFFF, 1],
+                bits => ComponentValue.FromF32(BitConverter.UInt32BitsToSingle(bits)), BitConverter.GetBytes),
+            "f64" => Floats<ulong>(
+                [0x7FF8000000000000, 0x7FF4000000000001, 0xFFF8000000012345, 0x8000000000000000, 0, 0xFFF0000000000000, 0x7FF0000000000000, 0x7FEFFFFFFFFFFFFF, 1],
+                [0x7FF8000000000000, 0x7FF8000000000000, 0x7FF8000000000000, 0x8000000000000000, 0, 0xFFF0000000000000, 0x7FF0000000000000, 0x7FEFFFFFFFFFFFFF, 1],
+                bits => ComponentValue.FromF64(BitConverter.UInt64BitsToDouble(bits)), BitConverter.GetBytes),
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, "Unexpected type"),
+        };
+
+        static (ComponentValue[], ComponentValue[], byte[]) Integers<T>(T[] values, Func<T, ComponentValue> create, Func<T, byte[]> getBytes) => Floats(values, values, create, getBytes);
+
+        static (ComponentValue[], ComponentValue[], byte[]) Floats<T>(T[] values, T[] expected, Func<T, ComponentValue> create, Func<T, byte[]> getBytes)
+            => ([.. values.Select(create)], [.. expected.Select(create)], [.. expected.SelectMany(getBytes)]);
+    }
 }

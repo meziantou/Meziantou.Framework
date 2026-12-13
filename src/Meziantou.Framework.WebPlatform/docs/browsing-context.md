@@ -1585,8 +1585,10 @@ connects it to a peer of the application (`RtcRemotePeer`): the ICE transport is
 fails or connects; the DTLS transport connects without checking the fingerprint (the provider authenticates the peer); the
 data channels and their messages go to the `On...` methods of the peer, and the peer opens channels, sends messages and
 plays media (`RtcRemoteMediaSource`, pulled by the remote tracks) by queuing tasks. As in Chromium, a document with a connection that is not closed is not
-kept in the back/forward cache (`rtc`). Not implemented: the statistics (`getStats()`), DTMF, the encoded transforms, the
-transfer of the data channels, the ICE failures, the peer-reflexive candidates, and the media sent to an `RtcRemotePeer` (it
+kept in the back/forward cache (`rtc`). A data channel can be transferred, e.g. to a dedicated worker, by the task that creates it
+(`RtcDataChannel.Transfer.cs`): the channel of the connection stays on the event loop of the connection, and relays its
+messages and its state to the received one by tasks. Not implemented: the statistics (`getStats()`), DTMF, the encoded transforms, the
+ICE failures, the peer-reflexive candidates, and the media sent to an `RtcRemotePeer` (it
 reads only the descriptions).
 
 ## WebTransport

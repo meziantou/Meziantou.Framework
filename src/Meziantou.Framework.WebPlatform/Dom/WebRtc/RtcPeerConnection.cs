@@ -1102,7 +1102,7 @@ public sealed partial class RtcPeerConnection : EventTarget
             if (id == 65535)
                 throw new TypeErrorException("Failed to execute 'createDataChannel' on 'RTCPeerConnection': The id is out of range.");
 
-            if (_dataChannels.Exists(channel => channel.Id == id && channel.ReadyState != RtcDataChannelState.Closed))
+            if (_dataChannels.Exists(channel => channel.Id == id && channel.State != RtcDataChannelState.Closed))
                 throw new DomException("Failed to execute 'createDataChannel' on 'RTCPeerConnection': The id is already used.", "OperationError");
         }
 
@@ -1131,7 +1131,7 @@ public sealed partial class RtcPeerConnection : EventTarget
     {
         for (var id = isClient ? 0 : 1; id < 65535; id += 2)
         {
-            if (!_dataChannels.Exists(channel => channel.Id == id && channel.ReadyState != RtcDataChannelState.Closed))
+            if (!_dataChannels.Exists(channel => channel.Id == id && channel.State != RtcDataChannelState.Closed))
                 return (ushort)id;
         }
 
@@ -1169,7 +1169,7 @@ public sealed partial class RtcPeerConnection : EventTarget
 
         foreach (var channel in _dataChannels.ToArray())
         {
-            channel.ReadyState = RtcDataChannelState.Closed;
+            channel.OnConnectionClosed();
         }
 
         _dataChannels.Clear();

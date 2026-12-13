@@ -9,17 +9,18 @@ description: "The results of the web-platform-tests of webrtc, and why the tests
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,887 | 2,350 | 1 | 80% |
+| [Stable](#stable-tests) | 1,925 | 2,350 | 1 | 82% |
 | [Tentative](#tentative-tests) | 0 | 3 | 0 | 0% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **1,887** | **2,353** | **1** | **80%** |
+| **All** | **1,925** | **2,353** | **1** | **82%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 114 (59 passed by two browsers or more)
+- **TEST BUG**: 1 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 112 (58 passed by two browsers or more)
 - **TEST RUNNER**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
@@ -53,7 +54,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`RTCDataChannel-send-close-string-negotiated.window.js`](https://wpt.fyi/results/webrtc/RTCDataChannel-send-close-string-negotiated.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`RTCDataChannel-send-close-string.window.js`](https://wpt.fyi/results/webrtc/RTCDataChannel-send-close-string.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`RTCDataChannel-send.html`](https://wpt.fyi/results/webrtc/RTCDataChannel-send.html) | Fail | 26 / 27 | F | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/); the parts of WebRTC that the emulated network does not model: one transport is shared by all the media descriptions (the `balanced` and `max-compat` bundle policies, a description without BUNDLE), no ICE failure or disconnection (unreachable candidates, consent freshness, relay-only connections), no peer-reflexive candidate, and the validation of the munged remote descriptions is partial (rtcp-mux, payload types, changed fingerprints or ICE credentials without an ICE restart, the rids of simulcast) |
-| [`RTCDataChannel-worker-GC.html`](https://wpt.fyi/results/webrtc/RTCDataChannel-worker-GC.html) | Fail | 0 / 2 | none | NOT IMPLEMENTED | the transfer of `RTCDataChannel` to a worker |
+| [`RTCDataChannel-worker-GC.html`](https://wpt.fyi/results/webrtc/RTCDataChannel-worker-GC.html) | Fail | 1 / 2 | none | TEST BUG | the last subtest passes `undefined`, the value of its timeout, to `assert_false()`: it fails in every browser |
 | [`RTCDataChannelEvent-constructor.html`](https://wpt.fyi/results/webrtc/RTCDataChannelEvent-constructor.html) | Pass | 4 / 4 | CFS |  |  |
 | [`RTCDataChannelInit-maxPacketLifeTime-enforce-range.html`](https://wpt.fyi/results/webrtc/RTCDataChannelInit-maxPacketLifeTime-enforce-range.html) | Pass | 17 / 17 | CFS |  |  |
 | [`RTCDataChannelInit-maxRetransmits-enforce-range.html`](https://wpt.fyi/results/webrtc/RTCDataChannelInit-maxRetransmits-enforce-range.html) | Pass | 17 / 17 | CFS |  |  |
@@ -259,7 +260,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`simulcast/vp9-scalability-mode.https.html`](https://wpt.fyi/results/webrtc/simulcast/vp9-scalability-mode.https.html) | Pass | 1 / 1 | CF |  |  |
 | [`simulcast/vp9.https.html`](https://wpt.fyi/results/webrtc/simulcast/vp9.https.html) | Pass | 1 / 1 | F |  |  |
 | [`toJSON.html`](https://wpt.fyi/results/webrtc/toJSON.html) | Pass | 2 / 2 | CFS |  |  |
-| [`transfer-datachannel.html`](https://wpt.fyi/results/webrtc/transfer-datachannel.html) | Error | 0 / 37 | CFS | NOT IMPLEMENTED | the transfer of `RTCDataChannel` to a worker |
+| [`transfer-datachannel.html`](https://wpt.fyi/results/webrtc/transfer-datachannel.html) | Pass | 37 / 37 | CFS |  |  |
 
 ## Tentative tests
 

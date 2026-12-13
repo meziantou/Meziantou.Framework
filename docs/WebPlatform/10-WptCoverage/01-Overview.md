@@ -50,19 +50,19 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,579 | 2,295,595 | 78 | 99% |
+| [Stable](#stable-tests) | 2,280,617 | 2,295,595 | 78 | 99% |
 | [Tentative](#tentative-tests) | 33,749 | 40,252 | 173 | 84% |
 | [Reftests](#reftests) | 29,594 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,346,112** | **2,368,337** | **323** | **99%** |
+| **All** | **2,346,150** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 36 (16 passed by two browsers or more)
-- **TEST BUG**: 1,171 (239 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,408 (243 passed by two browsers or more)
+- **TEST BUG**: 1,172 (239 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,406 (242 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -301,7 +301,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webmessaging`](webmessaging.md) | 312 | 312 | 0 | 100% |
 | [`webmidi`](webmidi.md) | 127 | 127 | 0 | 100% |
 | [`webnn`](webnn.md) | 477 | 5,938 | 0 | 8% |
-| [`webrtc`](webrtc.md) | 1,887 | 2,350 | 1 | 80% |
+| [`webrtc`](webrtc.md) | 1,925 | 2,350 | 1 | 82% |
 | [`webrtc-encoded-transform`](webrtc-encoded-transform.md) | 23 | 247 | 0 | 9% |
 | [`webrtc-extensions`](webrtc-extensions.md) | 14 | 113 | 0 | 12% |
 | [`webrtc-ice`](webrtc-ice.md) | 0 | 31 | 0 | 0% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,579** | **2,295,595** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,617** | **2,295,595** | **78** | **99%** |
 
 ## Tentative tests
 

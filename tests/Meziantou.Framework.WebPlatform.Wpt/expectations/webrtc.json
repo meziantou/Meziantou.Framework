@@ -158,7 +158,6 @@
   "webrtc/RTCDataChannel-worker-GC.html": {
     "total": 2,
     "failures": {
-      "Control: detected remote PC being closed using a worker data channel": "FAIL",
       "While remote PC remains open, its worker datachannel should not be collected": "FAIL"
     }
   },
@@ -1507,46 +1506,6 @@
     "total": 2
   },
   "webrtc/transfer-datachannel.html": {
-    "harness": "ERROR",
-    "total": 37,
-    "failures": {
-      "Check that a variety of kinds of worker/non-worker DataChannel can work simultaneously": "NOTRUN",
-      "Check that transferred RTCDataChannel can set bufferedAmountLowThreshold/binaryType": "NOTRUN",
-      "Check that transferred RTCDataChannel has correct initial (default) attributes": "NOTRUN",
-      "Check that transferred RTCDataChannel has correct initial (non-default) attributes": "NOTRUN",
-      "Check that transferred RTCDataChannel has correct initial (non-default) attributes (maxRetransmits variant)": "NOTRUN",
-      "Check that transferred answerer RTCDataChannel can send ArrayBuffer that is received as ArrayBuffer, and vice-versa": "NOTRUN",
-      "Check that transferred answerer RTCDataChannel can send ArrayBuffer that is received as Blob, and vice-versa": "NOTRUN",
-      "Check that transferred answerer RTCDataChannel can send Blob that is received as ArrayBuffer, and vice-versa": "NOTRUN",
-      "Check that transferred answerer RTCDataChannel can send Blob that is received as Blob, and vice-versa": "NOTRUN",
-      "Check that transferred answerer RTCDataChannel can send Uint8Array that is received as ArrayBuffer, and vice-versa": "NOTRUN",
-      "Check that transferred answerer RTCDataChannel can send Uint8Array that is received as Blob, and vice-versa": "NOTRUN",
-      "Check that transferred answerer RTCDataChannel can send and receive string \"\"": "NOTRUN",
-      "Check that transferred answerer RTCDataChannel can send and receive string \"hello\"": "NOTRUN",
-      "Check that transferred answerer RTCDataChannel can send and receive string \"世界你好\"": "NOTRUN",
-      "Check that transferred answerer RTCDataChannel onclose fires": "NOTRUN",
-      "Check that transferred answerer RTCDataChannel onclosing fires": "NOTRUN",
-      "Check that transferred answerer RTCDataChannel open event works": "NOTRUN",
-      "Check that transferred offerer RTCDataChannel can send ArrayBuffer that is received as ArrayBuffer, and vice-versa": "NOTRUN",
-      "Check that transferred offerer RTCDataChannel can send ArrayBuffer that is received as Blob, and vice-versa": "NOTRUN",
-      "Check that transferred offerer RTCDataChannel can send Blob that is received as ArrayBuffer, and vice-versa": "NOTRUN",
-      "Check that transferred offerer RTCDataChannel can send Blob that is received as Blob, and vice-versa": "NOTRUN",
-      "Check that transferred offerer RTCDataChannel can send Uint8Array that is received as ArrayBuffer, and vice-versa": "NOTRUN",
-      "Check that transferred offerer RTCDataChannel can send Uint8Array that is received as Blob, and vice-versa": "NOTRUN",
-      "Check that transferred offerer RTCDataChannel can send and receive string \"\"": "NOTRUN",
-      "Check that transferred offerer RTCDataChannel can send and receive string \"hello\"": "NOTRUN",
-      "Check that transferred offerer RTCDataChannel can send and receive string \"世界你好\"": "NOTRUN",
-      "Check that transferred offerer RTCDataChannel onclose fires": "NOTRUN",
-      "Check that transferred offerer RTCDataChannel onclosing fires": "NOTRUN",
-      "Check that transferred offerer RTCDataChannel open event works": "NOTRUN",
-      "Failing to transfer a data channel": "NOTRUN",
-      "Sanity check worker shim: RTCDataChannel can throw": "NOTRUN",
-      "Sanity check worker shim: RTCDataChannel not transferable": "NOTRUN",
-      "Sanity check worker shim: Worker code throws on duplicate label": "NOTRUN",
-      "Sanity check worker shim: never initted": "NOTRUN",
-      "answerer data channel in workers": "NOTRUN",
-      "data channel close event in worker": "NOTRUN",
-      "offerer data channel in workers": "TIMEOUT"
-    }
+    "total": 37
   }
 }

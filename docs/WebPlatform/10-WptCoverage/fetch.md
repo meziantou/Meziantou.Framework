@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of fetch, and why the tests 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 10,372 | 10,462 | 1 | 99% |
-| [Tentative](#tentative-tests) | 778 | 1,026 | 0 | 76% |
-| [Reftests](#reftests) | 10 | 11 | 0 | 91% |
+| [Tentative](#tentative-tests) | 866 | 1,026 | 0 | 84% |
+| [Reftests](#reftests) | 11 | 11 | 0 | 100% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **11,164** | **11,503** | **1** | **97%** |
+| **All** | **11,253** | **11,503** | **1** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 31 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 24 (10 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 19 (7 passed by two browsers or more)
 - **TEST RUNNER**: 3 (1 passed by two browsers or more)
 - **FLAKY**: 1 (1 passed by two browsers or more)
 
@@ -479,11 +479,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`content-disposition/multiple-content-disposition.tentative.any.js`](https://wpt.fyi/results/fetch/content-disposition/multiple-content-disposition.tentative.any.js) | Pass | 8 / 8 | none |  |  |
 | [`content-disposition/multiple-content-disposition.tentative.h2.window.js`](https://wpt.fyi/results/fetch/content-disposition/multiple-content-disposition.tentative.h2.window.js) | Pass | 4 / 4 | none |  |  |
 | [`content-encoding/zstd/big-window-zstd-body.tentative.https.any.js`](https://wpt.fyi/results/fetch/content-encoding/zstd/big-window-zstd-body.tentative.https.any.js) | Fail | 0 / 3 | CF | TEST RUNNER | the WPT loader decodes the `zstd` content coding of the served files without limiting the window size, so the body whose window is larger than 8 MiB (https://www.rfc-editor.org/rfc/rfc9659#section-3) is not rejected |
-| [`corb/img-mime-types-coverage.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/img-mime-types-coverage.tentative.sub.html) | Fail | 21 / 36 | CF | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses: the `<img>` of a cross-origin response labeled as HTML, JSON or XML (with `X-Content-Type-Options: nosniff`) loads instead of firing `error` |
-| [`corb/preload-image-png-mislabeled-as-html-nosniff.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/preload-image-png-mislabeled-as-html-nosniff.tentative.sub.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses (`<link rel=preload as=image>` of an `text/html` nosniff response loads) |
-| [`corb/response_block.tentative.https.html`](https://wpt.fyi/results/fetch/corb/response_block.tentative.https.html) | Fail | 1 / 2 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses (a blocked no-cors `fetch()` should be a network error) |
-| [`corb/script-html-correctly-labeled.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/script-html-correctly-labeled.tentative.sub.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses (the cross-origin HTML response is executed as a script and throws a syntax error) |
-| [`corb/script-resource-with-json-parser-breaker.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/script-resource-with-json-parser-breaker.tentative.sub.html) | Fail | 3 / 27 | C | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses: the cross-origin responses labeled as HTML, XML, JSON or plain text that start with a JSON parser breaker are executed as scripts and throw a syntax error |
+| [`corb/img-mime-types-coverage.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/img-mime-types-coverage.tentative.sub.html) | Pass | 36 / 36 | CF |  |  |
+| [`corb/preload-image-png-mislabeled-as-html-nosniff.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/preload-image-png-mislabeled-as-html-nosniff.tentative.sub.html) | Pass | 1 / 1 | C |  |  |
+| [`corb/response_block.tentative.https.html`](https://wpt.fyi/results/fetch/corb/response_block.tentative.https.html) | Fail | 1 / 2 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of the `fetch()` method: a blocked no-cors `fetch()` should be a network error, but as in the browsers (no browser passes the test) only the responses of the elements are blocked |
+| [`corb/script-html-correctly-labeled.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/script-html-correctly-labeled.tentative.sub.html) | Pass | 1 / 1 | CF |  |  |
+| [`corb/script-resource-with-json-parser-breaker.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/script-resource-with-json-parser-breaker.tentative.sub.html) | Pass | 27 / 27 | C |  |  |
 | [`corb/script-resource-with-nonsniffable-types.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/script-resource-with-nonsniffable-types.tentative.sub.html) | Timeout | 0 / 1 | none | TEST BUG | the test calls `async_test()` with `setup({single_test: true})`, which testharness.js rejects (`Tried to create a test with file_is_test`) |
 | [`h1-parsing/h1-parsing.tentative.html`](https://wpt.fyi/results/fetch/h1-parsing/h1-parsing.tentative.html) | Fail | 138 / 204 | none | TEST RUNNER | the `.asis` raw responses are parsed leniently (invalid status lines and headers containing CR/LF/NUL are not network errors, as an HTTP/1.1 client would make them) |
 | [`http-cache/credentials.tentative.any.js`](https://wpt.fyi/results/fetch/http-cache/credentials.tentative.any.js) | Pass | 6 / 6 | F |  |  |
@@ -506,16 +506,16 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`metadata/generated/css-images.sub.tentative.html`](https://wpt.fyi/results/fetch/metadata/generated/css-images.sub.tentative.html) | Timeout | 88 / 90 | none | TEST BUG | the `background-image` subtests compare the array of the header values with a string, and their rejection handler `(error) => t.unreached_func()` never ends the test: they time out in every browser |
 | [`metadata/generated/header-link.https.sub.tentative.html`](https://wpt.fyi/results/fetch/metadata/generated/header-link.https.sub.tentative.html) | Pass | 1 / 1 | F |  |  |
 | [`orb/tentative/compressed-image-sniffing.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/compressed-image-sniffing.sub.html) | Pass | 1 / 1 | CFS |  |  |
-| [`orb/tentative/content-range.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/content-range.sub.any.js) | Fail | 2 / 4 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses (a no-cors range response not starting at 0 is not blocked) |
+| [`orb/tentative/content-range.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/content-range.sub.any.js) | Fail | 2 / 4 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of the `fetch()` method: as in the browsers (no browser passes the test), only the responses of the elements are blocked (a no-cors range response not starting at 0 is given to `fetch()`) |
 | [`orb/tentative/hls.html`](https://wpt.fyi/results/fetch/orb/tentative/hls.html) | Precondition failed | 0 / 1 | FS | NOT IMPLEMENTED | HTTP Live Streaming: the media backend of the tests does not play `application/vnd.apple.mpegurl` (the precondition of the test fails) |
-| [`orb/tentative/img-mime-types-coverage.tentative.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/img-mime-types-coverage.tentative.sub.html) | Fail | 18 / 64 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses: the `<img>` of a cross-origin response whose MIME type is not an image, a script, a style sheet or a media type (with `X-Content-Type-Options: nosniff`) loads instead of firing `error` |
-| [`orb/tentative/known-mime-type.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/known-mime-type.sub.any.js) | Error | 36 / 51 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses |
-| [`orb/tentative/nosniff.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/nosniff.sub.any.js) | Fail | 15 / 21 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses |
+| [`orb/tentative/img-mime-types-coverage.tentative.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/img-mime-types-coverage.tentative.sub.html) | Fail | 61 / 64 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of the images labeled as `application/dash+xml`, `application/vnd.apple.mpegurl` or `audio/mpegurl`: these media types are allowed, as `fetch/corb/img-mime-types-coverage.tentative.sub.html` expects for `application/dash+xml` (no browser passes the test) |
+| [`orb/tentative/known-mime-type.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/known-mime-type.sub.any.js) | Error | 39 / 51 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of the `fetch()` method (as in the browsers, only the responses of the elements are blocked), and of the scripts labeled as `font/ttf` or `text/plain` that are not JavaScript: the content is identified as HTML, XML or JSON as Chromium does, not parsed as JavaScript (no browser passes the test) |
+| [`orb/tentative/nosniff.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/nosniff.sub.any.js) | Fail | 15 / 21 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of the `fetch()` method: as in the browsers (no browser passes the test), only the responses of the elements are blocked |
 | [`orb/tentative/ping.optional.html`](https://wpt.fyi/results/fetch/orb/tentative/ping.optional.html) | Pass | 4 / 4 | CS |  |  |
 | [`orb/tentative/script-js-unlabeled-gzipped.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/script-js-unlabeled-gzipped.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`orb/tentative/script-unlabeled.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/script-unlabeled.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`orb/tentative/script-utf16-without-bom-hint-charset.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/script-utf16-without-bom-hint-charset.sub.html) | Pass | 1 / 1 | CFS |  |  |
-| [`orb/tentative/status.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/status.sub.any.js) | Error | 7 / 12 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of no-cors responses |
+| [`orb/tentative/status.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/status.sub.any.js) | Fail | 8 / 12 | none | NOT IMPLEMENTED | Opaque Response Blocking (ORB) of the `fetch()` method: as in the browsers (no browser passes the test), only the responses of the elements are blocked |
 | [`orb/tentative/status.sub.html`](https://wpt.fyi/results/fetch/orb/tentative/status.sub.html) | Pass | 1 / 1 | CF |  |  |
 | [`orb/tentative/unknown-mime-type.sub.any.js`](https://wpt.fyi/results/fetch/orb/tentative/unknown-mime-type.sub.any.js) | Pass | 12 / 12 | CFS |  |  |
 | [`security/dangling-markup/dangling-markup-mitigation-data-url.tentative.sub.html`](https://wpt.fyi/results/fetch/security/dangling-markup/dangling-markup-mitigation-data-url.tentative.sub.html) | Fail | 8 / 14 | C | TEST BUG | the nested subtests expect the newlines of a `data:` URL to be kept (as in Chromium, whose URL parser does not remove the tabs and newlines of the URLs that start with `data:`), so that the `img` of the `data:` document has a URL with a newline and a `<`; the URL Standard removes them, and the URL of the `img` loads |
@@ -528,7 +528,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`corb/img-html-correctly-labeled.sub.html`](https://wpt.fyi/results/fetch/corb/img-html-correctly-labeled.sub.html) | Pass | 1 / 1 | CFS |  |  |
-| [`corb/img-png-mislabeled-as-html-nosniff.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/img-png-mislabeled-as-html-nosniff.tentative.sub.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | opaque response blocking (ORB) of no-cors responses: the cross-origin PNG served as `text/html` with `X-Content-Type-Options: nosniff` is rendered by the `img`; Safari fails too |
+| [`corb/img-png-mislabeled-as-html-nosniff.tentative.sub.html`](https://wpt.fyi/results/fetch/corb/img-png-mislabeled-as-html-nosniff.tentative.sub.html) | Pass | 1 / 1 | CF |  |  |
 | [`corb/img-png-mislabeled-as-html.sub.html`](https://wpt.fyi/results/fetch/corb/img-png-mislabeled-as-html.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corb/img-svg-doctype-html-mimetype-empty.sub.html`](https://wpt.fyi/results/fetch/corb/img-svg-doctype-html-mimetype-empty.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`corb/img-svg-doctype-html-mimetype-svg.sub.html`](https://wpt.fyi/results/fetch/corb/img-svg-doctype-html-mimetype-svg.sub.html) | Pass | 1 / 1 | CFS |  |  |

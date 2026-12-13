@@ -51,10 +51,10 @@ The features of `REQUIRES`:
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,280,573 | 2,295,595 | 78 | 99% |
-| [Tentative](#tentative-tests) | 33,646 | 40,252 | 173 | 84% |
-| [Reftests](#reftests) | 29,593 | 30,291 | 70 | 98% |
+| [Tentative](#tentative-tests) | 33,734 | 40,252 | 173 | 84% |
+| [Reftests](#reftests) | 29,594 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,346,002** | **2,368,337** | **323** | **99%** |
+| **All** | **2,346,091** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,171 (239 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,420 (253 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,415 (250 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -354,7 +354,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`event-timing`](event-timing.md#tentative-tests) | 4 | 6 | 0 | 67% |
 | [`eyedropper`](eyedropper.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`fedcm`](fedcm.md#tentative-tests) | 13 | 41 | 0 | 32% |
-| [`fetch`](fetch.md#tentative-tests) | 778 | 1,026 | 0 | 76% |
+| [`fetch`](fetch.md#tentative-tests) | 866 | 1,026 | 0 | 84% |
 | [`font-access`](font-access.md#tentative-tests) | 0 | 24 | 0 | 0% |
 | [`fs`](fs.md#tentative-tests) | 114 | 200 | 0 | 57% |
 | [`fullscreen`](fullscreen.md#tentative-tests) | 6 | 7 | 0 | 86% |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (109 directories)** | **33,646** | **40,252** | **173** | **84%** |
+| **Total (109 directories)** | **33,734** | **40,252** | **173** | **84%** |
 
 ## Reftests
 
@@ -455,7 +455,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`dom`](dom.md#reftests) | 5 | 5 | 0 | 100% |
 | [`editing`](editing.md#reftests) | 1 | 2 | 0 | 50% |
 | [`encoding`](encoding.md#reftests) | 4 | 4 | 0 | 100% |
-| [`fetch`](fetch.md#reftests) | 10 | 11 | 0 | 91% |
+| [`fetch`](fetch.md#reftests) | 11 | 11 | 0 | 100% |
 | [`FileAPI`](FileAPI.md#reftests) | 1 | 1 | 0 | 100% |
 | [`focus`](focus.md#reftests) | 2 | 2 | 0 | 100% |
 | [`forced-colors-mode`](forced-colors-mode.md#reftests) | 48 | 49 | 0 | 98% |
@@ -486,7 +486,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`webgl`](webgl.md#reftests) | 2 | 2 | 0 | 100% |
 | [`webvtt`](webvtt.md#reftests) | 194 | 254 | 0 | 76% |
 | [`xml`](xml.md#reftests) | 3 | 3 | 0 | 100% |
-| **Total (45 directories)** | **29,593** | **30,291** | **70** | **98%** |
+| **Total (45 directories)** | **29,594** | **30,291** | **70** | **98%** |
 
 ## Crash tests
 

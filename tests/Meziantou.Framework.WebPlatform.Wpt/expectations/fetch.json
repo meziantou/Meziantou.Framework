@@ -1637,27 +1637,10 @@
     "reftest": "PASS"
   },
   "fetch/corb/img-mime-types-coverage.tentative.sub.html": {
-    "total": 36,
-    "failures": {
-      "CORB should block the response if Content-Type is: 'APPLICATION/BLAH+XML'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'TEXT/BLAH+JSON'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'TEXT/HTML'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'TEXT/JSON'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'application/blah+json'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'application/blah+xml'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'application/json'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'application/xml'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'text/HTML;NO=it;does=NOT'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'text/blah+json'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'text/blah+xml'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'text/html'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'text/json'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'text/json;does=it;matter'.  ": "FAIL",
-      "CORB should block the response if Content-Type is: 'text/xml'.  ": "FAIL"
-    }
+    "total": 36
   },
   "fetch/corb/img-png-mislabeled-as-html-nosniff.tentative.sub.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "fetch/corb/img-png-mislabeled-as-html.sub.html": {
     "reftest": "PASS"
@@ -1678,10 +1661,7 @@
     "reftest": "PASS"
   },
   "fetch/corb/preload-image-png-mislabeled-as-html-nosniff.tentative.sub.html": {
-    "total": 1,
-    "failures": {
-      "preload-image-png-mislabeled-as-html-nosniff": "FAIL"
-    }
+    "total": 1
   },
   "fetch/corb/response_block.tentative.https.html": {
     "total": 2,
@@ -1690,10 +1670,7 @@
     }
   },
   "fetch/corb/script-html-correctly-labeled.tentative.sub.html": {
-    "total": 1,
-    "failures": {
-      "CORB-blocked script has no syntax errors": "FAIL"
-    }
+    "total": 1
   },
   "fetch/corb/script-html-js-polyglot.sub.html": {
     "total": 2
@@ -1708,33 +1685,7 @@
     "total": 1
   },
   "fetch/corb/script-resource-with-json-parser-breaker.tentative.sub.html": {
-    "total": 27,
-    "failures": {
-      "CORB-blocks 'application/javascript' that starts with the following JSON parser breaker: )]}'": "FAIL",
-      "CORB-blocks 'application/javascript' that starts with the following JSON parser breaker: {} &&": "FAIL",
-      "CORB-blocks 'application/javascript' that starts with the following JSON parser breaker: {}&&": "FAIL",
-      "CORB-blocks 'application/pdf' that starts with the following JSON parser breaker: )]}'": "FAIL",
-      "CORB-blocks 'application/pdf' that starts with the following JSON parser breaker: {} &&": "FAIL",
-      "CORB-blocks 'application/pdf' that starts with the following JSON parser breaker: {}&&": "FAIL",
-      "CORB-blocks 'application/zip' that starts with the following JSON parser breaker: )]}'": "FAIL",
-      "CORB-blocks 'application/zip' that starts with the following JSON parser breaker: {} &&": "FAIL",
-      "CORB-blocks 'application/zip' that starts with the following JSON parser breaker: {}&&": "FAIL",
-      "CORB-blocks 'image/svg+xml' that starts with the following JSON parser breaker: )]}'": "FAIL",
-      "CORB-blocks 'image/svg+xml' that starts with the following JSON parser breaker: {} &&": "FAIL",
-      "CORB-blocks 'image/svg+xml' that starts with the following JSON parser breaker: {}&&": "FAIL",
-      "CORB-blocks 'text/html' that starts with the following JSON parser breaker: )]}'": "FAIL",
-      "CORB-blocks 'text/html' that starts with the following JSON parser breaker: {} &&": "FAIL",
-      "CORB-blocks 'text/html' that starts with the following JSON parser breaker: {}&&": "FAIL",
-      "CORB-blocks 'text/json' that starts with the following JSON parser breaker: )]}'": "FAIL",
-      "CORB-blocks 'text/json' that starts with the following JSON parser breaker: {} &&": "FAIL",
-      "CORB-blocks 'text/json' that starts with the following JSON parser breaker: {}&&": "FAIL",
-      "CORB-blocks 'text/plain' that starts with the following JSON parser breaker: )]}'": "FAIL",
-      "CORB-blocks 'text/plain' that starts with the following JSON parser breaker: {} &&": "FAIL",
-      "CORB-blocks 'text/plain' that starts with the following JSON parser breaker: {}&&": "FAIL",
-      "CORB-blocks 'text/xml' that starts with the following JSON parser breaker: )]}'": "FAIL",
-      "CORB-blocks 'text/xml' that starts with the following JSON parser breaker: {} &&": "FAIL",
-      "CORB-blocks 'text/xml' that starts with the following JSON parser breaker: {}&&": "FAIL"
-    }
+    "total": 27
   },
   "fetch/corb/script-resource-with-nonsniffable-types.tentative.sub.html": {
     "harness": "TIMEOUT",
@@ -2766,51 +2717,8 @@
     "total": 64,
     "failures": {
       "ORB should block the response if Content-Type is: 'application/dash+xml'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/gzip'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/json'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/ld+json'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/msexcel'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/mspowerpoint'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/msword'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/msword-template'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/pdf'.  ": "FAIL",
       "ORB should block the response if Content-Type is: 'application/vnd.apple.mpegurl'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.ces-quickpoint'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.ces-quicksheet'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.ces-quickword'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.ms-excel'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.ms-excel.sheet.macroenabled.12'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.ms-powerpoint'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.ms-powerpoint.presentation.macroenabled.12'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.ms-word'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.ms-word.document.12'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.ms-word.document.macroenabled.12'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.msword'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.openxmlformats-officedocument.presentationml.template'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.openxmlformats-officedocument.spreadsheetml.template'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.presentation-openxml'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.presentation-openxmlm'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.spreadsheet-openxml'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/vnd.wordprocessing-openxml'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/x-gzip'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/x-protobuf'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/x-protobuffer'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/xhtml+xml'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/xml'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'application/zip'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'audio/mpegurl'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'multipart/byteranges'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'multipart/signed'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'text/csv'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'text/event-stream'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'text/html'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'text/json'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'text/vtt'.  ": "FAIL",
-      "ORB should block the response if Content-Type is: 'text/xml'.  ": "FAIL"
+      "ORB should block the response if Content-Type is: 'audio/mpegurl'.  ": "FAIL"
     }
   },
   "fetch/orb/tentative/img-png-mislabeled-as-html.sub.html": {
@@ -2823,11 +2731,8 @@
     "harness": "ERROR",
     "total": 39,
     "failures": {
-      "ORB should block opaque application/json (empty): <script src=...>": "FAIL",
       "ORB should block opaque application/json (empty): fetch(..., {mode: \"no-cors\"})": "FAIL",
-      "ORB should block opaque application/json (non-empty): <script src=...>": "FAIL",
       "ORB should block opaque application/json (non-empty): fetch(..., {mode: \"no-cors\"})": "FAIL",
-      "ORB should block opaque application/json which contains non ascii characters: <script src=...>": "FAIL",
       "ORB should block opaque application/json which contains non ascii characters: fetch(..., {mode: \"no-cors\"})": "FAIL",
       "ORB should block opaque font/ttf: <script src=...>": "FAIL",
       "ORB should block opaque font/ttf: fetch(..., {mode: \"no-cors\"})": "FAIL",
@@ -2874,11 +2779,9 @@
     "total": 1
   },
   "fetch/orb/tentative/status.sub.any.js": {
-    "harness": "ERROR",
     "total": 10,
     "failures": {
       "ORB should block opaque response with non-ok status: fetch(..., {mode: \"no-cors\"})": "FAIL",
-      "ORB should block opaque-response-blocklisted MIME type with status 206: <script src=...>": "FAIL",
       "ORB should block opaque-response-blocklisted MIME type with status 206: fetch(..., {mode: \"no-cors\"})": "FAIL"
     }
   },

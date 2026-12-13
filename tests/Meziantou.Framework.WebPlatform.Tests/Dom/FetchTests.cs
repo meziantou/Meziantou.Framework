@@ -849,6 +849,69 @@ public sealed class FetchTests : IDisposable
         await WaitUntilAsync(() => document.Title == "a:canceled" && body.IsDisposed, () => document.Title + ":" + body.IsDisposed);
     }
 
+    // https://github.com/annevk/orb
+    [Theory]
+    [InlineData("text/html", "", "<!DOCTYPE html><p>", true)]
+    [InlineData("text/html", "", "window.executed = true", false)]
+    [InlineData("text/html", "", "<!--/*--><html><body><script><!--//*/\nwindow.executed = true", false)]
+    [InlineData("text/html", "", "<!-- comment -->\n<html><body>", true)]
+    [InlineData("text/xml", "", "<?xml version='1.0'?><a/>", true)]
+    [InlineData("application/json", "", "[1, 2]", true)]
+    [InlineData("application/json", "", "", true)]
+    [InlineData("application/json", "", "'use strict'; window.executed = true", false)]
+    [InlineData("text/plain", "", "{ \"a\": 1 }", true)]
+    [InlineData("text/plain", "", "{}", false)]
+    [InlineData("text/plain", "nosniff", "window.executed = true", true)]
+    [InlineData("application/pdf", "", "window.executed = true", true)]
+    [InlineData("text/javascript", "", ")]}'\n{}", true)]
+    [InlineData("text/javascript", "nosniff", "window.executed = true", false)]
+    [InlineData("", "", "window.executed = true", false)]
+    public void OpaqueResponseBlocking_Script(string contentType, string contentTypeOptions, string content, bool blocked)
+    {
+        List<KeyValuePair<string, string>> headers = [new("X-Content-Type-Options", contentTypeOptions)];
+        if (contentType.Length > 0)
+        {
+            headers.Add(new("Content-Type", contentType));
+        }
+
+        _loader.Responses["https://other.example/resource"] = new DocumentResource(content) { Headers = headers };
+        var document = Load("""
+            <script>
+              const script = document.createElement('script');
+              script.onload = () => document.title = 'load';
+              script.onerror = () => document.title = 'error';
+              script.src = 'https://other.example/resource';
+              document.head.append(script);
+            </script>
+            """);
+
+        Assert.Equal(blocked ? "error" : "load", document.Title);
+    }
+
+    [Fact]
+    public void OpaqueResponseBlocking_DoesNotBlockTheFetchMethodNorTheSameOriginResponses()
+    {
+        foreach (var url in new[] { "https://other.example/data", "https://example.com/data" })
+        {
+            _loader.Responses[url] = new DocumentResource("{}") { Headers = [new("Content-Type", "application/json")] };
+        }
+
+        var document = Load("""
+            <script>
+              (async () => {
+                const response = await fetch('https://other.example/data', { mode: 'no-cors' });
+                const script = document.createElement('script');
+                script.onload = () => document.title = response.type + '|load';
+                script.onerror = () => document.title = response.type + '|error';
+                script.src = 'data';
+                document.head.append(script);
+              })();
+            </script>
+            """);
+
+        Assert.Equal("opaque|load", document.Title);
+    }
+
     [Fact]
     public void HttpCache_ReusesAFreshResponse()
     {

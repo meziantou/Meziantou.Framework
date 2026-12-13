@@ -896,7 +896,7 @@ of its parent document until the new document is loaded; a reload or a traversal
   | `No-Vary-Search` | The query parameters that a response of the HTTP cache (see [The fetch algorithm](#the-fetch-algorithm)), or a prefetched or prerendered response (see [Speculative loading](#speculative-loading)), does not depend on |
   | `Strict-Transport-Security` | The host of an `https:` response becomes a Known HSTS Host: its later `http:` requests are sent to its `https:` URL, without fallback (see [BrowsingContextOptions.Hsts](../../../docs/WebPlatform/05-LoadingPages/02-NetworkRequests.md#upgrade-the-requests-of-the-hsts-hosts)) |
   | `Supports-Loading-Mode` | `credentialed-prerender`: a cross-origin same-site document can be prerendered; `prerender-cross-origin-frames`: the cross-origin frames of the document are loaded while it is prerendered |
-  | `X-Content-Type-Options` | `nosniff`: a script whose MIME type is not a JavaScript MIME type, or a style sheet whose MIME type is not `text/css`, is a network error |
+  | `X-Content-Type-Options` | `nosniff`: a script whose MIME type is not a JavaScript MIME type, or a style sheet whose MIME type is not `text/css`, is a network error. A cross-origin image, media resource or script whose MIME type is an HTML, JSON or XML MIME type or `text/plain` too (see [The fetch algorithm](#the-fetch-algorithm)) |
   | `X-Frame-Options` | `DENY` and `SAMEORIGIN`: the document of a nested navigable is replaced by an error document (see [Navigations and document directives](#navigations-and-document-directives)) |
 
   The other headers are ignored.
@@ -1465,6 +1465,13 @@ body. The other responses are processed once their body is fully received (the f
 the media resources, and the body of a request created from a `ReadableStream` is read before the request is sent. A synchronous
 `XMLHttpRequest` blocks the event loop until the loader completes (`DocumentRequest.IsSynchronous` is true): the loader
 must not wait for a task of the event loop.
+
+The cross-origin `no-cors` responses of the images, media elements and scripts are checked by
+[Opaque Response Blocking](https://github.com/annevk/orb), as in Chromium and Firefox: a response labeled as HTML, JSON, XML or
+plain text is a network error when it has `X-Content-Type-Options: nosniff` or when its content is HTML, XML or JSON (a
+mislabeled image or script still loads), as well as a response with the MIME type of another kind of document (PDF, ZIP, CSV,
+Office documents...) or that starts with a JSON parser breaker (e.g. `)]}'`). As in the browsers, the opaque responses of
+`fetch()` are not blocked: the page cannot read them.
 
 The responses are stored in an HTTP cache ([RFC 9111](https://httpwg.org/specs/rfc9111.html), `HttpCache`): a private
 cache shared by the browsing contexts and the workers that use the same `DocumentLoader`, partitioned by the top-level site

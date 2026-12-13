@@ -145,4 +145,29 @@ public static partial class WebPlatformFuzzTargets
         cache.Invalidate(storedKey);
         FuzzAssert.True(cache.Select(requestedKey, includeCredentials: false, []) is null, "The invalidated response is selected");
     }
+
+    /// <summary>The tokens of the opaque response blocking target.</summary>
+    private static string[] OpaqueResponseTokens => ["text/html", "text/plain", "application/json", "text/xml", "image/png", "text/css", "text/javascript", "\n", ")]}'", "{}&&", "{\"a\":", "[", "<!--", "-->", "<html>", "<?xml", "ID3", "OggS", "RIFF"];
+
+    /// <summary>
+    /// Checks a response whose <c>Content-Type</c> is the first line of the input and whose body is the rest of it: a
+    /// response blocked with any content is blocked with <c>nosniff</c> too, and the style sheets and the responses of
+    /// <c>fetch()</c> are never blocked.
+    /// </summary>
+    public static void OpaqueResponses(ReadOnlySpan<byte> data)
+    {
+        var separator = data.IndexOf((byte)'\n');
+        var contentType = FuzzText.Decode(separator < 0 ? data : data[..separator]);
+        var content = separator < 0 ? [] : data[(separator + 1)..];
+        List<KeyValuePair<string, string>> headers = [new("Content-Type", contentType)];
+        List<KeyValuePair<string, string>> nosniffHeaders = [.. headers, new("X-Content-Type-Options", "nosniff")];
+        foreach (var destination in (ReadOnlySpan<RequestDestination>)[RequestDestination.Image, RequestDestination.Audio, RequestDestination.Video, RequestDestination.Script])
+        {
+            var blocked = OpaqueResponseBlocking.IsBlocked(destination, 200, headers, content);
+            FuzzAssert.True(!blocked || OpaqueResponseBlocking.IsBlocked(destination, 200, nosniffHeaders, content), "The response is blocked without nosniff, but not with it");
+            FuzzAssert.True(!OpaqueResponseBlocking.IsBlocked(destination, 200, [new("Content-Type", "text/css")], content), "A style sheet is blocked");
+        }
+
+        FuzzAssert.True(!OpaqueResponseBlocking.IsBlocked(RequestDestination.Empty, 200, nosniffHeaders, content), "The response of fetch() is blocked");
+    }
 }

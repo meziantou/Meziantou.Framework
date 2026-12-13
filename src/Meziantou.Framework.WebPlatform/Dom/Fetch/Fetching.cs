@@ -358,6 +358,13 @@ internal static class Fetching
         // Step 14: the filtered response
         if (!response.IsNetworkError && response.Type == FetchResponseType.Default)
         {
+            // https://github.com/annevk/orb
+            if (request.ResponseTainting == FetchResponseTainting.Opaque && !request.IsUserAgentRequest && request.CurrentUrl.Scheme is "http" or "https"
+                && OpaqueResponseBlocking.IsBlocked(request.Destination, response.Status, response.HeaderList, response.Resource is { } resource ? EmbeddedResources.GetBytes(resource) : response.Body))
+            {
+                return FetchResponse.NetworkError();
+            }
+
             if (request.ResponseTainting == FetchResponseTainting.Cors)
             {
                 var headerNames = FetchHeaders.ExtractTokenList(response.HeaderList, "Access-Control-Expose-Headers", out _) ?? [];

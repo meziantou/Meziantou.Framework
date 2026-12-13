@@ -1,6 +1,7 @@
 ---
 title: Flow documents
-description: Build a document from headings, paragraphs, lists, images and tables: the library breaks the text into lines and the blocks into pages, and tags the document for accessibility.
+slug: flowdocuments
+description: "Build a document from headings, paragraphs, lists, images and tables: the library breaks the text into lines and the blocks into pages, and tags the document for accessibility."
 ---
 
 ## Build a document from blocks

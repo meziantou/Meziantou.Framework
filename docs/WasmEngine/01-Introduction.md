@@ -1,6 +1,6 @@
 ---
 title: Introduction
-description: A WebAssembly engine written in .NET: compile and run modules with host functions, memories, exceptions, limits and telemetry.
+description: "A WebAssembly engine written in .NET: compile and run modules with host functions, memories, exceptions, limits and telemetry."
 ---
 
 `Meziantou.Framework.WasmEngine` runs WebAssembly modules inside a .NET application. It is written in .NET, without

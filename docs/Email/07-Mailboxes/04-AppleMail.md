@@ -1,6 +1,7 @@
 ---
 title: Apple Mail (.emlx)
-description: Read and write the .emlx files of Apple Mail: the message, its flags and the properties Apple Mail stores after it.
+slug: applemail
+description: "Read and write the .emlx files of Apple Mail: the message, its flags and the properties Apple Mail stores after it."
 ---
 
 Apple Mail stores each message in an `.emlx` file: the size of the message on the first line, the message, then an XML

@@ -49,14 +49,16 @@ public static partial class CompressionFuzzTargets
 
     /// <summary>
     /// <c>options, data</c>: the encoder compresses the data with blocks of <c>1 + options % 9</c> hundreds of kB (randomized
-    /// when bit 4 of <c>options</c> is set), and the decoder returns the data. The encoder writes the same data whether the
+    /// when bit 4 of <c>options</c> is set, or else with 3 passes when bit 5 is set), and the decoder returns the data. The encoder writes the same data whether the
     /// input is written at once or in 2 parts.
     /// </summary>
     private static void BZip2RoundTripTarget(ReadOnlySpan<byte> data)
     {
         var options = FuzzInput.ReadByte(ref data);
+        var randomize = (options & 0x10) is not 0;
+        var passes = !randomize && (options & 0x20) is not 0 ? 3 : 1;
         using var compressed = new MemoryStream();
-        using (var encoder = new BZip2EncoderStream(compressed, 1 + (options % 9), leaveOpen: true, randomize: (options & 0x10) is not 0))
+        using (var encoder = new BZip2EncoderStream(compressed, 1 + (options % 9), leaveOpen: true, randomize, passes))
         {
             // Write in 2 parts, to cross the boundary of the writes
             var half = data.Length / 2;
@@ -65,7 +67,7 @@ public static partial class CompressionFuzzTargets
         }
 
         using var compressedAtOnce = new MemoryStream();
-        using (var encoder = new BZip2EncoderStream(compressedAtOnce, 1 + (options % 9), leaveOpen: true, randomize: (options & 0x10) is not 0))
+        using (var encoder = new BZip2EncoderStream(compressedAtOnce, 1 + (options % 9), leaveOpen: true, randomize, passes))
         {
             encoder.Write(data);
         }
@@ -216,10 +218,12 @@ public static partial class CompressionFuzzTargets
     private static IEnumerable<FuzzSeed> GetBZip2RoundTripSeeds()
     {
         yield return new FuzzSeed("empty", new byte[] { 8 });
+        yield return new FuzzSeed("runs-passes", (byte[])[0x20, .. Enumerable.Range(0, 60).SelectMany(i => Enumerable.Repeat((byte)i, i))]);
         yield return new FuzzSeed("runs", (byte[])[0x10, .. Enumerable.Repeat((byte)'a', 300), .. "abcabcabc"u8, .. Enumerable.Repeat((byte)0, 5)]);
         foreach (var (name, data) in GetCompressionTestFiles("BZip2/", ".bz2"))
         {
             yield return new FuzzSeed(name, (byte[])[0, .. data]);
+            yield return new FuzzSeed(name + "-passes", (byte[])[0x20, .. data]);
         }
     }
 

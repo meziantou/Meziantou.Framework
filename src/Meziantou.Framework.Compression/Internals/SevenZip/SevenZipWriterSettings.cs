@@ -103,12 +103,9 @@ internal sealed class SevenZipWriterSettings
         };
     }
 
-    private static CompressionLevel GetDeflateLevel(int level) => level switch
-    {
-        <= 2 => CompressionLevel.Fastest,
-        >= 8 => CompressionLevel.SmallestSize,
-        _ => CompressionLevel.Optimal,
-    };
+    // DeflateStream is faster than 7-Zip and compresses less at the same level: Optimal gives about the size of the levels 1 to 4
+    // of 7-Zip, and SmallestSize is the closest to the other ones
+    private static CompressionLevel GetDeflateLevel(int level) => level <= 4 ? CompressionLevel.Optimal : CompressionLevel.SmallestSize;
 
     private SevenZipEncoderSpec GetAesSpec()
     {

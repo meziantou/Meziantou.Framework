@@ -357,6 +357,59 @@ public sealed class BZip2StreamTests
         Assert.Equal(data, Decompress(output.ToArray()));
     }
 
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(1, 7)]
+    [InlineData(9, 2)]
+    [InlineData(9, 7)]
+    public void RoundTrip_SeveralPasses(int blockSize, int passes)
+    {
+        // Parts of different kinds compress better in separate blocks. The runs test the CRC of the parts of a block: the length of
+        // a run can be equal to the bytes next to it, such as 5 bytes 1 (the bytes 1, 1, 1, 1, 1) followed by a byte 1 or 2.
+        byte[] data =
+        [
+            .. CreateText(60_000, 1),
+            .. CreateRandomData(30_000, 2),
+            .. Enumerable.Range(0, 20_000).SelectMany(i => Enumerable.Repeat((byte)(i % 7), 1 + (i % 13))),
+            .. Enumerable.Repeat((byte)0, 100_000),
+            .. Enumerable.Range(0, 300).SelectMany(i => Enumerable.Repeat((byte)i, i)),
+        ];
+
+        var onePass = CompressWithPasses(data, blockSize, 1);
+        var severalPasses = CompressWithPasses(data, blockSize, passes);
+        Assert.HasCountLessThan(onePass.Length, severalPasses);
+        Assert.Equal(data, Decompress(severalPasses));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(1023)]
+    [InlineData(1024)]
+    [InlineData(50_000)]
+    public void RoundTrip_SeveralPasses_OneRun(int length)
+    {
+        var data = new byte[length];
+        Assert.Equal(data, Decompress(CompressWithPasses(data, 9, 7)));
+    }
+
+    [Fact]
+    public void SeveralPasses_RandomizedBlocks_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => new BZip2EncoderStream(Stream.Null, 1, leaveOpen: true, randomize: true, passes: 2));
+    }
+
+    private static byte[] CompressWithPasses(byte[] data, int blockSize, int passes)
+    {
+        using var output = new MemoryStream();
+        using (var stream = new BZip2EncoderStream(output, blockSize, leaveOpen: true, passes: passes))
+        {
+            stream.Write(data);
+        }
+
+        return output.ToArray();
+    }
+
     [Fact]
     public void RoundTrip_ConcatenatedStreams()
     {

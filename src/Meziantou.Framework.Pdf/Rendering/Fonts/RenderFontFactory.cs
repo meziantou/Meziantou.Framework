@@ -291,7 +291,13 @@ internal static class RenderFontFactory
             if (text(code) is not { Length: > 0 } characters)
                 return null;
 
-            var glyph = face.MapCodePoint(char.ConvertToUtf32(characters, 0));
+            var character = char.ConvertToUtf32(characters, 0);
+            var glyph = face.MapCodePoint(character);
+            if (glyph == 0 && SymbolCharacters.GetEquivalent(character) is { } equivalent)
+            {
+                glyph = face.MapCodePoint(equivalent);
+            }
+
             if (glyph == 0)
                 return null;
 

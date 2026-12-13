@@ -566,16 +566,17 @@ A font that the document does not embed is replaced, in this order, by:
 
 1. the font `PdfRenderOptions.FontResolver` returns for it (`PdfFontRequest`: its name, weight, style and kind);
 2. for a standard font (Helvetica, Times, Courier and their aliases, such as Arial), the bundled Liberation font of its
-   kind and style, whose glyphs have the same widths;
+   kind and style, whose glyphs have the same widths; for Symbol and ZapfDingbats, the bundled DejaVu Sans;
 3. a font of the system that matches its name, weight and style, then one of its kind (serif, sans serif, fixed
    pitch), unless `PdfRenderOptions.UseSystemFonts` is `false`;
 4. the bundled Liberation font of its kind.
 
-The bundled fonts (SIL Open Font License 1.1, see `THIRD-PARTY-NOTICES.md`) have the characters of the Latin encodings
-of PDF. With `UseSystemFonts` set to `false`, the rendering does not depend on the fonts of the machine. Symbol and
-ZapfDingbats are only replaced by the resolver or the fonts of the system. The glyphs of a replacement font are scaled
-horizontally to the widths of the document. The bundled fonts take about 135 KB: a trimmed application that neither
-renders documents nor converts them to PDF/A does not include them.
+The bundled fonts (see `THIRD-PARTY-NOTICES.md`) have the characters of the Latin encodings of PDF (Liberation, SIL Open
+Font License 1.1), and those of Symbol and ZapfDingbats (DejaVu Sans, Bitstream Vera license), except the extenders of
+the arrows and of the radical sign, and the Apple logo. With `UseSystemFonts` set to `false`, the rendering does not
+depend on the fonts of the machine. The glyphs of a replacement font are scaled horizontally to the widths of the
+document. The bundled fonts take about 160 KB: a trimmed application that neither renders documents nor converts them to
+PDF/A does not include them.
 
 ### Limits of the rendering
 

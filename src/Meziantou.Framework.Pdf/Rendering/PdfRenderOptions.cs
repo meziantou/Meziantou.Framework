@@ -169,7 +169,7 @@ public sealed class PdfRenderOptions
 
     /// <summary>
     /// Gets or initializes the font that replaces a font the document does not embed. When it is <see langword="null"/>
-    /// or returns <see langword="null"/>, a standard font is replaced by a bundled font of the same widths, another font
+    /// or returns <see langword="null"/>, a standard font is replaced by a bundled font, another font
     /// by a font of the system, else by a bundled font of its kind.
     /// </summary>
     public Func<PdfFontRequest, FontFace?>? FontResolver { get; init; }

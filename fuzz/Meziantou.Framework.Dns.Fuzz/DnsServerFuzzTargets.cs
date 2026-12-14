@@ -556,8 +556,16 @@ internal static class DnsServerFuzzTargets
     /// </summary>
     private static void CheckAdditionalSection(DnsMessage? message, string? error, ReadOnlySpan<byte> data)
     {
-        if (data.Length < 12)
+        const int HeaderLength = 12;
+        if (data.Length < HeaderLength)
             return;
+
+        // A name can point into the header, whose record counts are about to change: it would not be the same name
+        for (var i = HeaderLength; i < data.Length - 1; i++)
+        {
+            if (data[i] is 0xC0 && data[i + 1] < HeaderLength)
+                return;
+        }
 
         var authorityCount = BinaryPrimitives.ReadUInt16BigEndian(data[8..]);
         var recordCount = authorityCount + BinaryPrimitives.ReadUInt16BigEndian(data[10..]);

@@ -40,11 +40,13 @@ internal static class DnsClientFuzzTargets
     /// canonical order of these names (<c>DnsNameComparer</c>) is a total order that agrees with its equality. Reusing the
     /// names reached by a compression pointer (<c>DnsNameCache</c>) changes neither the message nor the error.
     /// </summary>
-    public static void Response(ReadOnlySpan<byte> data)
+    [FuzzTarget("dns-client-response")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetResponseSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.WireTokens), MemberType = typeof(DnsSeeds))]
+    public static void Response(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var preserveRawRecordData = (options & 1) is not 0;
-        var age = FuzzInput.Pick(Ages, (byte)(options >> 1));
+        var age = FuzzReader.Pick(Ages, (byte)(options >> 1));
 
         CheckNameCache(data);
 
@@ -151,6 +153,9 @@ internal static class DnsClientFuzzTargets
     /// trust, in order. With the IANA root trust anchors, a forged chain cannot be signed by the root key, so validation
     /// must never report Secure or Insecure (an authenticated unsigned delegation), and it must not throw.
     /// </summary>
+    [FuzzTarget("dns-client-dnssec")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetDnssecSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.WireTokens), MemberType = typeof(DnsSeeds))]
     public static void Dnssec(ReadOnlySpan<byte> data)
     {
         if (!TryReadDnssecInput(data, signRecords: false, out var now, out var messages))
@@ -172,6 +177,9 @@ internal static class DnsClientFuzzTargets
     /// Secure when its NSEC and NSEC3 records get more RRSIG records, of another zone, that do not verify. A response that
     /// is not Secure does not become Secure with more RRSIG records that do not verify.
     /// </summary>
+    [FuzzTarget("dns-client-dnssec-signed")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetDnssecSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.WireTokens), MemberType = typeof(DnsSeeds))]
     public static void SignedDnssec(ReadOnlySpan<byte> data)
     {
         if (!TryReadDnssecInput(data, signRecords: true, out var now, out var messages))
@@ -633,9 +641,10 @@ internal static class DnsClientFuzzTargets
     /// byte that picks the bit to flip, a private key and a message: the signature of the message verifies, and flipping
     /// one bit of the signature or of the message makes it invalid.
     /// </summary>
-    public static void EdDsa(ReadOnlySpan<byte> data)
+    [FuzzTarget("dns-client-eddsa")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetEdDsaSeeds), MemberType = typeof(DnsSeeds))]
+    public static void EdDsa(byte selector, ReadOnlySpan<byte> data)
     {
-        var selector = FuzzInput.ReadByte(ref data);
         var algorithm = (selector & 1) is 0 ? (byte)15 : (byte)16;
         var keySize = algorithm is 15 ? Ed25519.KeySize : Ed448.KeySize;
         var signatureSize = algorithm is 15 ? Ed25519.SignatureSize : Ed448.SignatureSize;
@@ -686,11 +695,12 @@ internal static class DnsClientFuzzTargets
     /// 5.3.1), they verify, and changing one byte of one of them (after its identifier, before its TSIG record) makes
     /// the verification fail.
     /// </summary>
-    public static void Tsig(ReadOnlySpan<byte> data)
+    [FuzzTarget("dns-client-tsig")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetTsigSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.TransferTokens), MemberType = typeof(DnsSeeds))]
+    public static void Tsig(byte algorithmIndex, byte unsignedMask, byte tamper, ReadOnlySpan<byte> data)
     {
-        var algorithm = FuzzInput.Pick(TsigAlgorithms, FuzzInput.ReadByte(ref data));
-        var unsignedMask = FuzzInput.ReadByte(ref data);
-        var tamper = FuzzInput.ReadByte(ref data);
+        var algorithm = FuzzReader.Pick(TsigAlgorithms, algorithmIndex);
         var messages = ReadMessages(data, MaxTransferMessages);
         if (messages.Count is 0)
             return;
@@ -767,9 +777,11 @@ internal static class DnsClientFuzzTargets
     /// refused transfer is one message, and an accepted one starts with an SOA record and ends with the SOA record of the
     /// same version, or is the SOA record alone for an IXFR client that is up to date.
     /// </summary>
-    public static void ZoneTransfer(ReadOnlySpan<byte> data)
+    [FuzzTarget("dns-client-zone-transfer")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetZoneTransferSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.TransferTokens), MemberType = typeof(DnsSeeds))]
+    public static void ZoneTransfer(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         if (data.Length < 4)
             return;
 
@@ -827,6 +839,9 @@ internal static class DnsClientFuzzTargets
     /// <see cref="DnsProtocolException"/>, exactly when the COOKIE option is repeated, has an invalid length or does not
     /// echo the client cookie (RFC 7873); otherwise the server cookie is the end of the option.
     /// </summary>
+    [FuzzTarget("dns-client-cookie")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetCookieSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.TransferTokens), MemberType = typeof(DnsSeeds))]
     public static void Cookie(ReadOnlySpan<byte> data)
     {
         if (data.Length < DnsCookies.ClientCookieLength)
@@ -960,7 +975,7 @@ internal static class DnsClientFuzzTargets
         byte[] encoded;
         try
         {
-            var writer = new DnsWireWriter(64);
+            using var writer = new DnsWireWriter(64);
             writer.WriteDomainName(name);
             encoded = writer.ToArray();
         }

@@ -15,14 +15,16 @@ public static partial class ImagingFuzzTargets
     /// shorter. The colors filter independently and the same way, so exchanging the red and the blue of the source
     /// exchanges them in the result, bit for bit; an image whose alphas are all 1 keeps them.
     /// </summary>
-    private static void ResizeFloatTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-resize-float")]
+    [FuzzSeedSource(nameof(GetResizeFloatSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ResizeFloatTarget(byte mode, byte widthByte, byte heightByte, byte outputWidthByte, byte outputHeightByte, ReadOnlySpan<byte> data)
     {
-        var mode = FuzzInput.ReadByte(ref data);
         var filter = ResizeFilters[(mode & 0x7F) % ResizeFilters.Length];
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 40);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 40);
-        var outputWidth = 1 + (FuzzInput.ReadByte(ref data) % 40);
-        var outputHeight = 1 + (FuzzInput.ReadByte(ref data) % 40);
+        var width = 1 + (widthByte % 40);
+        var height = 1 + (heightByte % 40);
+        var outputWidth = 1 + (outputWidthByte % 40);
+        var outputHeight = 1 + (outputHeightByte % 40);
         var samples = new float[width * height * 4];
         for (var i = 0; i < samples.Length && !data.IsEmpty; i++)
         {
@@ -76,13 +78,13 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetResizeFloatSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetResizeFloatSeeds()
     {
         // Opaque images, images with alphas of every kind, special values, and the sizes of the unit tests
-        yield return new FuzzSeed("opaque-bicubic-2x", (byte[])[0x81, 15, 9, 7, 4, 120, 200, 40, 0, 90, 30, 250, 1, 60, 60, 60, 2]);
-        yield return new FuzzSeed("opaque-upscale", (byte[])[0x80, 3, 2, 37, 20, 100, 30, 200, 3]);
-        yield return new FuzzSeed("one-translucent-pixel", (byte[])[2, 21, 5, 6, 3, 17, 40, 63, 0, 80, 120, 160, 128]);
-        yield return new FuzzSeed("special-values", (byte[])[4, 9, 9, 4, 4, 11, 10, 9, 0, 8, 7, 6, 12, 5, 4, 13, 1]);
-        yield return new FuzzSeed("single-pixel", (byte[])[3, 0, 0, 0, 0, 200, 100, 50, 0]);
+        yield return ("opaque-bicubic-2x", [0x81, 15, 9, 7, 4, 120, 200, 40, 0, 90, 30, 250, 1, 60, 60, 60, 2]);
+        yield return ("opaque-upscale", [0x80, 3, 2, 37, 20, 100, 30, 200, 3]);
+        yield return ("one-translucent-pixel", [2, 21, 5, 6, 3, 17, 40, 63, 0, 80, 120, 160, 128]);
+        yield return ("special-values", [4, 9, 9, 4, 4, 11, 10, 9, 0, 8, 7, 6, 12, 5, 4, 13, 1]);
+        yield return ("single-pixel", [3, 0, 0, 0, 0, 200, 100, 50, 0]);
     }
 }

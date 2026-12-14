@@ -13,7 +13,7 @@ namespace Meziantou.Framework.DnsFuzz;
 /// names are in presentation format, and answers its clients with Meziantou.Framework.DnsServer, whose names are the labels
 /// joined with dots.
 /// </summary>
-internal static class DnsProxyFuzzTargets
+public static class DnsProxyFuzzTargets
 {
     /// <summary>
     /// The input is the answer of an upstream server. The proxy converts each record but the OPT record: the conversion fails
@@ -22,6 +22,9 @@ internal static class DnsProxyFuzzTargets
     /// applies to the names of the questions gives the upstream name back. The request history lists
     /// each converted record.
     /// </summary>
+    [FuzzTarget("dns-proxy-records")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetProxySeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.ProxyTokens), MemberType = typeof(DnsSeeds))]
     public static void Records(ReadOnlySpan<byte> data)
     {
         ClientResponse.DnsResponseMessage response;
@@ -91,7 +94,7 @@ internal static class DnsProxyFuzzTargets
 
     private static byte[] WriteClientName(string name)
     {
-        var writer = new ClientProtocol.DnsWireWriter();
+        using var writer = new ClientProtocol.DnsWireWriter();
         writer.WriteDomainName(name);
         return writer.ToArray();
     }

@@ -25,10 +25,10 @@ public static class WasmEngineFuzzTargets
     // The magic number and the version, the section ids, the types, and the opcodes of the control instructions, of the
     // legacy exception handling instructions (try, catch, throw, rethrow, delegate, catch_all) and of try_table, and the
     // memory.copy and memory.fill instructions
-    private static readonly string[] BinaryTokens = ["\0asm\u0001\0\0\0", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008", "\u0009", "\u000A", "\u000B", "\u000C", "\u000D", "\u0002@", "\u0003@", "\u0004@", "\u0006@", "\u0006\u007F", "\u0007\u0000", "\u0008\u0000", "\u0009\u0000", "\u0018\u0000", "\u0018\u0001", "\u0019", "\u001F@", "\u000C\u0000", "\u000E", "`", "i", "\u007F", "~", "}", "|", "{", "p", "o", " \u0000", "A\u0000", "\u0010\u0000", "û", "ü", "ý", "þ", "ü\u000A\u0000\u0000", "ü\u000B\u0000"];
+    internal static readonly byte[][] BinaryTokens = FuzzDictionary.Binary("\0asm\u0001\0\0\0", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008", "\u0009", "\u000A", "\u000B", "\u000C", "\u000D", "\u0002@", "\u0003@", "\u0004@", "\u0006@", "\u0006\u007F", "\u0007\u0000", "\u0008\u0000", "\u0009\u0000", "\u0018\u0000", "\u0018\u0001", "\u0019", "\u001F@", "\u000C\u0000", "\u000E", "`", "i", "\u007F", "~", "}", "|", "{", "p", "o", " \u0000", "A\u0000", "\u0010\u0000", "û", "ü", "ý", "þ", "ü\u000A\u0000\u0000", "ü\u000B\u0000");
 
     // The keywords of the text format
-    private static readonly string[] TextTokens = ["(module", "(func", "(param", "(result", "(local", "(memory", "(table", "(global", "(export", "(import", "(tag", "(type", "(struct", "(array", "(field", "(mut", "(ref", "(elem", "(data", "(start", "shared", "i32", "i64", "f32", "f64", "v128", "funcref", "externref", "anyref", "exnref", "null", "local.get", "local.set", "global.get", "i32.const", "i64.const", "i32.add", "i32.load", "i32.store", "memory.grow", "memory.copy", "memory.fill", "table.grow", "call", "call_indirect", "return_call", "block", "loop", "if", "else", "end", "br", "br_if", "br_table", "unreachable", "try_table", "catch", "catch_all", "throw", "throw_ref", "try", "delegate", "rethrow", "struct.new", "array.new", "ref.null", "ref.func", "ref.i31", "any.convert_extern", "memory.atomic.notify", "memory.atomic.wait32", "(rec", "(sub", "final", "binary", "quote", "(@name", "(;", ";)", ";;", "nullref", "eqref", "i31ref", ")", "$f", "0", "1"];
+    internal static readonly string[] TextTokens = ["(module", "(func", "(param", "(result", "(local", "(memory", "(table", "(global", "(export", "(import", "(tag", "(type", "(struct", "(array", "(field", "(mut", "(ref", "(elem", "(data", "(start", "shared", "i32", "i64", "f32", "f64", "v128", "funcref", "externref", "anyref", "exnref", "null", "local.get", "local.set", "global.get", "i32.const", "i64.const", "i32.add", "i32.load", "i32.store", "memory.grow", "memory.copy", "memory.fill", "table.grow", "call", "call_indirect", "return_call", "block", "loop", "if", "else", "end", "br", "br_if", "br_table", "unreachable", "try_table", "catch", "catch_all", "throw", "throw_ref", "try", "delegate", "rethrow", "struct.new", "array.new", "ref.null", "ref.func", "ref.i31", "any.convert_extern", "memory.atomic.notify", "memory.atomic.wait32", "(rec", "(sub", "final", "binary", "quote", "(@name", "(;", ";)", ";;", "nullref", "eqref", "i31ref", ")", "$f", "0", "1"];
 
     private static readonly WasmRuntime Runtime = new(new WasmRuntimeOptions { MaxMemorySize = MaxMemorySize, MaxStackSize = 256 * 1024 });
 
@@ -37,24 +37,11 @@ public static class WasmEngineFuzzTargets
 
     private static byte[]? s_codeCacheReaderModule;
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("wasm-validate-compile", ValidateCompileTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("wasm-wat2wasm", WatToWasmTarget) { Seeds = GetTextSeeds, Dictionary = TextTokens },
-        new("wasm-instantiate", InstantiateTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("wasm-compiled-interpreted", CompiledInterpretedTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("wasm-code-cache", CodeCacheTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("wasm-code-cache-reader", CodeCacheReaderTarget) { Seeds = GetCodeCacheSeeds },
-        new("wasm-generator-binary", WasmSourceGeneratorFuzzTargets.BinaryTarget) { Seeds = () => GetSeeds().Concat(WasmSourceGeneratorFuzzTargets.GetBinarySeeds()), Dictionary = BinaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("wasm-generator-text", WasmSourceGeneratorFuzzTargets.TextTarget) { Seeds = () => GetTextSeeds().Concat(WasmSourceGeneratorFuzzTargets.GetTextSeeds()), Dictionary = TextTokens },
-        .. WasmComponentFuzzTargets.All,
-    ];
-
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    internal static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         foreach (var (name, text) in Modules)
         {
-            yield return new FuzzSeed(name, WasmRuntime.WatToWasm(text));
+            yield return (name, WasmRuntime.WatToWasm(text));
         }
     }
 
@@ -62,22 +49,25 @@ public static class WasmEngineFuzzTargets
     private static byte[] CodeCacheReaderModule => s_codeCacheReaderModule ??= WasmRuntime.WatToWasm(Modules.Single(module => module.Name == "code-cache").Text);
 
     /// <summary>The code of the caches of the code-cache module (the bytes between the header and the hash).</summary>
-    private static IEnumerable<FuzzSeed> GetCodeCacheSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCodeCacheSeeds()
     {
         var cache = Runtime.Compile(CodeCacheReaderModule).CreateCodeCache();
-        yield return new FuzzSeed("code-cache", cache.AsMemory(CodeCache.HeaderSize, cache.Length - CodeCache.HeaderSize - CodeCache.HashSize));
-        yield return new FuzzSeed("empty", new byte[] { 0 });
+        yield return ("code-cache", cache[CodeCache.HeaderSize..^CodeCache.HashSize]);
+        yield return ("empty", [0]);
     }
 
-    private static IEnumerable<FuzzSeed> GetTextSeeds()
+    internal static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()
     {
         foreach (var (name, text) in Modules)
         {
-            yield return new FuzzSeed(name, FuzzText.Encode(text));
+            yield return (name, FuzzText.Encode(text));
         }
     }
 
-    private static void ValidateCompileTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasm-validate-compile")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(BinaryTokens))]
+    internal static void ValidateCompileTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         var valid = Runtime.Validate(bytes);
@@ -115,7 +105,10 @@ public static class WasmEngineFuzzTargets
         }
     }
 
-    private static void CodeCacheTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasm-code-cache")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(BinaryTokens))]
+    internal static void CodeCacheTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         WasmModule module;
@@ -159,7 +152,9 @@ public static class WasmEngineFuzzTargets
     }
 
     /// <summary>The reader of the code of a cache, without the checks of the header and of the hash: a malformed code only throws a <see cref="CodeCacheFormatException"/>.</summary>
-    private static void CodeCacheReaderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasm-code-cache-reader")]
+    [FuzzSeedSource(nameof(GetCodeCacheSeeds))]
+    internal static void CodeCacheReaderTarget(ReadOnlySpan<byte> data)
     {
         var module = ModuleDecoder.DecodeWithoutCode(CodeCacheReaderModule, CodeCacheRuntime.Registry);
         try
@@ -174,9 +169,11 @@ public static class WasmEngineFuzzTargets
         FuzzAssert.Equal(module.Functions.Count - module.ImportedFunctionCount, module.Code.Count, "The cache does not have the code of every function");
     }
 
-    private static void WatToWasmTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasm-wat2wasm")]
+    [FuzzSeedSource(nameof(GetTextSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    internal static void WatToWasmTarget(string text)
     {
-        var text = FuzzText.Decode(data);
         byte[] bytes;
         try
         {
@@ -204,7 +201,10 @@ public static class WasmEngineFuzzTargets
         }
     }
 
-    private static void InstantiateTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasm-instantiate")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(BinaryTokens))]
+    internal static void InstantiateTarget(ReadOnlySpan<byte> data)
     {
         WasmModule module;
         try
@@ -278,7 +278,10 @@ public static class WasmEngineFuzzTargets
     /// the calls continuing in .NET code from their first loop iteration (OSR): the results, the traps and the exported memories and globals agree, until a call is interrupted or exhausts the stack
     /// (the compiled code uses the stack of .NET, so the limits are reached at another depth).
     /// </summary>
-    private static void CompiledInterpretedTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasm-compiled-interpreted")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(BinaryTokens))]
+    internal static void CompiledInterpretedTarget(ReadOnlySpan<byte> data)
     {
         // A failure of the compiler to .NET code is a failure of the target, instead of interpreting the function
         JitOps.ThrowOnInvalidProgram = true;

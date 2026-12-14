@@ -46,7 +46,7 @@ public static partial class WebPlatformFuzzTargets
     private static readonly string[] CanvasTokens = ["\u0002\u0004", "\u0000\u0001", "\u0003\u0000", "\u0002\u0000\u0004", "\u0000\u0002\u0001", "\u0002\u0007\u0004", "\u0002\u0008"];
 
     /// <summary>
-    /// The context of the canvas targets, one per thread: <c>Meziantou.Framework.Fuzzing.Tests</c> replays the targets in
+    /// The context of the canvas targets, one per thread: <c>FuzzReplayTests</c> runs the targets in
     /// parallel, and a context used by two targets at once mixes their drawing states (a <c>reset()</c> of one target
     /// replaces the state another target is reading).
     /// </summary>
@@ -67,6 +67,9 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>Runs the operations of the input on a 2D context, and checks the stack of its drawing states against a model.</summary>
+    [FuzzTarget("webplatform-canvas-state")]
+    [FuzzSeedSource(nameof(GetCanvasSeeds))]
+    [FuzzDictionary(nameof(CanvasTokens))]
     public static void CanvasState(ReadOnlySpan<byte> data)
     {
         var context = FuzzCanvasContext;
@@ -235,7 +238,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The seeds of the canvas target: the scenarios of the unit tests and of the web-platform-tests of the layers.</summary>
-    private static IEnumerable<FuzzSeed> GetCanvasSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCanvasSeeds()
     {
         byte[][] scenarios =
         [
@@ -261,7 +264,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("canvas-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("canvas-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 

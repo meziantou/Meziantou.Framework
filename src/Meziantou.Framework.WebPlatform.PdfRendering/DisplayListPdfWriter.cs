@@ -20,7 +20,9 @@ internal sealed partial class DisplayListPdfWriter
 {
     private readonly PdfDocumentWriter _owner;
     private readonly PdfContentBuilder _builder;
-    private readonly bool _tagged;
+
+    /// <summary>The page whose content is marked with the structure elements and the artifacts of the document, or null when the content is not marked.</summary>
+    private readonly PdfPage? _taggedPage;
     private readonly Stack<WriterState> _savedStates = new();
     private DisplayList _list = DisplayList.Empty;
     private int _index;
@@ -34,21 +36,22 @@ internal sealed partial class DisplayListPdfWriter
     private bool _markedContentOpen;
     private PdfStructureElement? _markedElement;
     private PdfArtifactType _markedArtifact;
+    private long _markedPosition;
 
     /// <param name="owner">The document being written: its caches and its structure.</param>
     /// <param name="builder">The builder of the content stream.</param>
     /// <param name="state">The transforms and the clip at the start of the content stream.</param>
-    /// <param name="tagged">Whether the content is marked with the structure elements and the artifacts of the document (the content of a page).</param>
-    public DisplayListPdfWriter(PdfDocumentWriter owner, PdfContentBuilder builder, WriterState state, bool tagged)
+    /// <param name="taggedPage">The page the content is painted on, when it is marked with the structure elements and the artifacts of the document (the content of a page or of a group), or null.</param>
+    public DisplayListPdfWriter(PdfDocumentWriter owner, PdfContentBuilder builder, WriterState state, PdfPage? taggedPage)
     {
         _owner = owner;
         _builder = builder;
         _state = state;
-        _tagged = tagged;
+        _taggedPage = taggedPage;
     }
 
-    /// <summary>The first drawing item the writer wrote (the item whose structure element a transparency group belongs to).</summary>
-    public DisplayItem? FirstDrawItem { get; private set; }
+    /// <summary>The first drawing item the writer wrote: a group without any is not drawn.</summary>
+    private DisplayItem? FirstDrawItem { get; set; }
 
     /// <summary>Writes a whole display list.</summary>
     public void Write(DisplayList displayList)
@@ -352,13 +355,17 @@ internal sealed partial class DisplayListPdfWriter
         }
 
         var form = _owner.Pdf.CreateForm(ToPdfRectangle(bounds), matrix: null, new PdfTransparencyGroup { ColorSpace = PdfDeviceColorSpace.Rgb, Isolated = true });
-        var writer = new DisplayListPdfWriter(_owner, form.CreateContentBuilder(), _state with { ToStream = DisplayMatrix.Identity }, tagged: false);
+
+        // The content of the group is marked in the group (14.7.5.2.2), which is drawn outside of any marked content: it can
+        // have several structure elements
+        CloseMarkedContent();
+        var formBuilder = _taggedPage is null ? form.CreateContentBuilder() : form.CreateContentBuilder(_taggedPage);
+        var writer = new DisplayListPdfWriter(_owner, formBuilder, _state with { ToStream = DisplayMatrix.Identity }, _taggedPage);
         _index = writer.WriteScope(_list, start + 1);
         if (writer.FirstDrawItem is not { } first)
             return;
 
         FirstDrawItem ??= first;
-        Mark(GetFirstDrawItem(_list.Items[start..end].ToArray()) ?? first);
         _builder.SaveGraphicsState();
         _builder.SetGraphicsState(_owner.GetGraphicsState(opacity, ToPdf(layer.BlendMode)));
         _builder.DrawForm(form);
@@ -447,7 +454,7 @@ internal sealed partial class DisplayListPdfWriter
     private static bool IsPorterDuff(BlendMode mode) => mode is not BlendMode.Normal && mode < BlendMode.Multiply;
 
     /// <summary>
-    /// Returns the item whose structure element a group of items (a transparency group, a rasterized scope) is marked with:
+    /// Returns the item whose structure element a group of items (a rasterized scope) is marked with:
     /// the first item that is content (a text, an image), else the first drawing item.
     /// </summary>
     private DisplayItem? GetFirstDrawItem(IEnumerable<DisplayItem> items)
@@ -458,7 +465,7 @@ internal sealed partial class DisplayListPdfWriter
             if (item is SaveItem or SaveLayerItem or RestoreItem or TransformItem or ClipRectItem or ClipRoundedRectItem or ClipPathItem)
                 continue;
 
-            if (!_tagged || _owner.Structure.GetContentElement(item, out _) is not null)
+            if (_taggedPage is null || _owner.Structure.GetContentElement(item, out _) is not null)
                 return item;
 
             first ??= item;
@@ -469,34 +476,39 @@ internal sealed partial class DisplayListPdfWriter
 
     /// <summary>
     /// Starts the marked-content sequence of the structure element or of the artifact an item belongs to (on a tagged page):
-    /// the consecutive items of a structure element are one sequence.
+    /// the consecutive items of a structure element are one sequence, unless other content of the element is between them in
+    /// the document (a positioned element is painted after the text around it).
     /// </summary>
     private void Mark(DisplayItem item)
     {
-        if (!_tagged)
+        if (_taggedPage is null)
             return;
 
         var element = _owner.Structure.GetContentElement(item, out var artifact);
-        Mark(element, artifact);
+        Mark(element, artifact, element is null ? 0 : _owner.Structure.GetPosition(item));
     }
 
     private void MarkArtifact(PdfArtifactType artifact)
     {
-        if (_tagged)
+        if (_taggedPage is not null)
         {
-            Mark(element: null, artifact);
+            Mark(element: null, artifact, position: 0);
         }
     }
 
-    private void Mark(PdfStructureElement? element, PdfArtifactType artifact)
+    private void Mark(PdfStructureElement? element, PdfArtifactType artifact, long position)
     {
-        if (_markedContentOpen && element == _markedElement && (element is not null || artifact == _markedArtifact))
+        if (_markedContentOpen && element == _markedElement && (element is null ? artifact == _markedArtifact : _owner.Structure.IsContinuous(element, _markedPosition, position)))
+        {
+            _markedPosition = position;
             return;
+        }
 
         CloseMarkedContent();
         if (element is not null)
         {
             _builder.BeginStructureElement(element);
+            _owner.Structure.AddContent(element, position);
         }
         else
         {
@@ -506,6 +518,7 @@ internal sealed partial class DisplayListPdfWriter
         _markedContentOpen = true;
         _markedElement = element;
         _markedArtifact = artifact;
+        _markedPosition = position;
     }
 
     private void CloseMarkedContent()

@@ -1,8 +1,10 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Meziantou.Framework.DnsClient;
 using Meziantou.Framework.DnsClient.Internal;
 using Meziantou.Framework.DnsClient.Response;
 using Meziantou.Framework.DnsClient.Response.Records;
+using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.DnsFuzz;
 
@@ -57,9 +59,27 @@ internal static class DnssecSigningKey
                 if (rrset.Length is 0)
                     continue;
 
-                signature.Signature = Key.SignData(DnssecCanonicalizer.GetSignedData(rrset, signature), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+                var signedData = DnssecCanonicalizer.GetSignedData(rrset, signature);
+                CheckSignedData(rrset, signature, signedData);
+                signature.Signature = Key.SignData(signedData, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
             }
         }
+    }
+
+    /// <summary>
+    /// Checks that the signed data is the fields of the signature followed by each record in the order of its RDATA. The
+    /// signature cannot tell: the fuzzer and the validator compute the data with the same code.
+    /// </summary>
+    private static void CheckSignedData(DnsRecord[] rrset, DnsRrsigRecord signature, byte[] signedData)
+    {
+        var prefix = DnssecCanonicalizer.GetSignedData([], signature);
+        var expected = new List<byte>(prefix);
+        foreach (var record in rrset.OrderBy(DnssecCanonicalizer.GetCanonicalRData, Comparer<byte[]>.Create((x, y) => x.AsSpan().SequenceCompareTo(y))))
+        {
+            expected.AddRange(DnssecCanonicalizer.GetSignedData([record], signature).AsSpan(prefix.Length));
+        }
+
+        FuzzAssert.True(signedData.AsSpan().SequenceEqual(CollectionsMarshal.AsSpan(expected)), "The signed data must hold the records in the order of their RDATA");
     }
 
     private static byte[] GetPublicKey()

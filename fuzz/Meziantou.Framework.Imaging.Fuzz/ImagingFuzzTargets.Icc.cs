@@ -13,10 +13,8 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 public static partial class ImagingFuzzTargets
 {
     // The signatures of the profile classes, color spaces, tags, tag types, processing elements and calculator operations.
-    // A property: All, in another file of the class, reads it, and the initializers of the files of a partial class run in
-    // no defined order
-    private static string[] IccTokens =>
-    [
+    private static byte[][] IccTokens =>
+    FuzzDictionary.Binary([
         "acsp", "mntr", "prtr", "scnr", "spac", "abst", "link", "nmcl", "RGB ", "GRAY", "CMYK", "XYZ ", "Lab ", "\0\0\0\0",
         "A2B0", "A2B1", "A2B2", "A2B3", "B2A0", "B2A1", "B2A2", "B2A3", "wtpt", "c2sp", "ncl2", "mpet", "cvst", "matf", "clut",
         "calc", "tint", "bACS", "eACS", "curf", "parf", "samf", "sngf", "clcf", "func", "clmt", "data", "in  ", "out ", "tget",
@@ -25,12 +23,15 @@ public static partial class ImagingFuzzTargets
         "div ", "pow ", "gama", "sqrt", "eq  ", "lt  ", "not ", "rnum", "ctop", "ptoc", "NaN ", "+INF", "true", "tary", "tstr",
         "ncol", "tnt0", "name", "pcs ", "dev ", "utf8", "fl32", "fl16", "ui16", "ui08", "\u0005\0\0\0", "\u0004@\0\0",
         "\u0002@\0\0", "\u007Fÿÿÿ", "\u0080\0\0\0",
-    ];
+    ]);
 
     // Colors of every device channel count: the corners of the device space and points between them
     private static readonly float[] IccSampleLevels = [0, 0.25f, 0.5f, 0.75f, 1];
 
-    private static void IccNamedColorsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-icc-named-colors", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetIccSeeds))]
+    [FuzzDictionary(nameof(IccTokens))]
+    internal static void IccNamedColorsTarget(ReadOnlySpan<byte> data)
     {
         var profile = new IccProfile(new MetadataBlob(data.ToArray()));
         if (profile.ProfileClass != IccProfileClass.NamedColor)
@@ -77,7 +78,10 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static void IccProfileConversionTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-icc-conversion", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetIccSeeds))]
+    [FuzzDictionary(nameof(IccTokens))]
+    internal static void IccProfileConversionTarget(ReadOnlySpan<byte> data)
     {
         var profile = new IccProfile(new MetadataBlob(data.ToArray()));
 
@@ -167,7 +171,7 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetIccSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetIccSeeds()
     {
         var assembly = typeof(ImagingFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith("Seeds/icc/", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -175,7 +179,7 @@ public static partial class ImagingFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var buffer = new MemoryStream();
             stream.CopyTo(buffer);
-            yield return new FuzzSeed(name["Seeds/icc/".Length..^".icc".Length], buffer.ToArray());
+            yield return (name["Seeds/icc/".Length..^".icc".Length], buffer.ToArray());
         }
     }
 }

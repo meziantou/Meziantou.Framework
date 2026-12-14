@@ -797,6 +797,68 @@ public sealed class DnssecValidatorTests
         Assert.Contains((byte)'*', signedData);
     }
 
+    [Theory]
+    [InlineData(3, "03777777" + "076578616D706C6503636F6D00")] // www.example.com
+    [InlineData(2, "012A" + "076578616D706C6503636F6D00")] // *.example.com
+    [InlineData(0, "012A" + "00")] // *
+    public void GetSignedData_WritesTheRecordsInCanonicalOrder(byte labels, string ownerName)
+    {
+        // The RDATA has duplicates, and values that are a prefix of another one
+        DnsRecord[] rrset =
+        [
+            CreateTxtRecord("WWW.Example.COM", "b"),
+            CreateTxtRecord("www.example.com", "a", "b"),
+            CreateTxtRecord("www.EXAMPLE.com.", "a"),
+            CreateTxtRecord("www.example.com", "aa"),
+            CreateTxtRecord("WWW.Example.COM", "a"),
+        ];
+        var signature = CreateRecord(
+            new DnsRrsigRecord
+            {
+                TypeCovered = DnsQueryType.TXT,
+                Algorithm = 8,
+                Labels = labels,
+                OriginalTtl = 3600,
+                SignatureExpiration = 0x01020304,
+                SignatureInception = 0x05060708,
+                KeyTag = 0x090A,
+                SignerName = "Example.COM",
+            },
+            "www.example.com",
+            DnsQueryType.RRSIG);
+
+        // Owner name, type TXT, class IN, and the original TTL
+        var recordStart = ownerName + "0010" + "0001" + "00000E10";
+        var expected = "0010" + "08" + labels.ToString("X2", CultureInfo.InvariantCulture) + "00000E10" + "01020304" + "05060708" + "090A" + "076578616D706C6503636F6D00"
+            + recordStart + "0002" + "0161"
+            + recordStart + "0002" + "0161"
+            + recordStart + "0004" + "01610162"
+            + recordStart + "0002" + "0162"
+            + recordStart + "0003" + "026161";
+        Assert.Equal(expected, Convert.ToHexString(DnssecCanonicalizer.GetSignedData(rrset, signature)));
+
+        static DnsRecord CreateTxtRecord(string name, params string[] text)
+        {
+            var record = CreateRecord(new DnsTxtRecord { Text = text }, name, DnsQueryType.TXT);
+            record.Name = name; // CreateRecord downcases the name
+            return record;
+        }
+    }
+
+    [Fact]
+    public void ComputeDigest_HashesTheCanonicalOwnerNameAndTheKey()
+    {
+        var key = CreateRecord(new DnsDnskeyRecord { Flags = 257, Protocol = 3, Algorithm = 8, PublicKey = [1, 2, 3, 4] }, "Example.COM", DnsQueryType.DNSKEY);
+        var data = Convert.FromHexString("076578616D706C6503636F6D00" + "0101" + "03" + "08" + "01020304");
+
+#pragma warning disable CA5350 // DNSSEC DS digest type 1 is SHA-1 by specification.
+        Assert.Equal(SHA1.HashData(data), DnssecCanonicalizer.ComputeDigest("Example.COM", key, digestType: 1));
+#pragma warning restore CA5350
+        Assert.Equal(SHA256.HashData(data), DnssecCanonicalizer.ComputeDigest("Example.COM", key, digestType: 2));
+        Assert.Equal(SHA384.HashData(data), DnssecCanonicalizer.ComputeDigest("Example.COM", key, digestType: 4));
+        Assert.Empty(DnssecCanonicalizer.ComputeDigest("Example.COM", key, digestType: 9));
+    }
+
     public enum WwwDsProof
     {
         NsecNoData,

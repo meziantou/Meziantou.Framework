@@ -87,6 +87,20 @@ internal sealed class JsClosure : JsFunction
 
     public bool IsClassConstructorFunction => (Flags & ObjectFlags.ClassConstructor) != 0;
 
+    /// <summary>Creates the prototype object of a constructor (MakeConstructor), or the prototype of the generator objects.</summary>
+    private protected override JsValue CreateLazySlotValue()
+    {
+        var intrinsics = Realm.Intrinsics;
+
+        // Not a constructor: no constructor property
+        if (Template.IsGenerator)
+            return new JsObject(Template.IsAsync ? intrinsics.AsyncGeneratorPrototype : intrinsics.GeneratorPrototype);
+
+        var prototype = new JsObject(intrinsics.ObjectPrototype);
+        prototype.InitializeProperties(Realm.Engine.ClosureShapes.Constructor, [this]);
+        return prototype;
+    }
+
     internal override string? GetSourceText()
     {
         if (ClassDefinition is not null)

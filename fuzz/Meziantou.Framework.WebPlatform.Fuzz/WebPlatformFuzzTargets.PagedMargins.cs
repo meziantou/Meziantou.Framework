@@ -17,6 +17,8 @@ public static partial class WebPlatformFuzzTargets
     private const int PagedMarginsMaxBlocks = 12;
 
     /// <summary>Decodes the input to a document whose blocks have margins, and checks the position of the blocks in the pages.</summary>
+    [FuzzTarget("webplatform-paged-margins")]
+    [FuzzSeedSource(nameof(GetPagedMarginsSeeds))]
     public static void PagedMargins(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -100,7 +102,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The seeds: the scenarios of the unit tests (pages of 200px, a block of 100px then blocks whose margins are at the break).</summary>
-    private static IEnumerable<FuzzSeed> GetPagedMarginsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPagedMarginsSeeds()
     {
         byte[][] scenarios =
         [
@@ -117,7 +119,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("paged-margins-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("paged-margins-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 }

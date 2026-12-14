@@ -10,7 +10,7 @@ namespace Meziantou.Framework.Barcodes.Fuzz;
 /// day 00, a valid check digit becomes invalid when it changes), and the element strings checked against the dictionary
 /// must also follow the syntax rules, report positions inside the data, and encode as GS1-128 with the same text.
 /// </summary>
-internal static partial class Gs1FuzzTargets
+public static partial class Gs1FuzzTargets
 {
     private static readonly string[] LinterNames =
     [
@@ -27,16 +27,12 @@ internal static partial class Gs1FuzzTargets
         "0123456789", "250131", "251200", "240229", "1259", "2360", "/", "%2F", "%", "=", "==", "#", "-", "999", "250", "978", "FR", "GB82WEST",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("barcodes-gs1-linters", LintersTarget) { Seeds = GetLinterSeeds, Dictionary = Tokens },
-        new("barcodes-gs1-element", ElementTarget) { Seeds = GetElementSeeds, Dictionary = Tokens },
-    ];
-
-    private static void LintersTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-gs1-linters")]
+    [FuzzSeedSource(nameof(GetLinterSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void LintersTarget(byte nameIndex, string text)
     {
-        var name = FuzzInput.Pick(LinterNames, FuzzInput.ReadByte(ref data));
-        var text = FuzzInput.ReadText(data);
+        var name = FuzzReader.Pick(LinterNames, nameIndex);
         var result = Gs1Linters.Lint(name, text);
 
         FuzzAssert.Equal(result.Error is Gs1LintError.None, result.IsValid, "IsValid is the absence of error");
@@ -72,10 +68,13 @@ internal static partial class Gs1FuzzTargets
         }
     }
 
-    private static void ElementTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-gs1-element")]
+    [FuzzSeedSource(nameof(GetElementSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ElementTarget(ReadOnlySpan<byte> data)
     {
-        var applicationIdentifier = FuzzInput.ReadText(FuzzInput.ReadUntil(ref data, 0));
-        var value = FuzzInput.ReadText(data);
+        var applicationIdentifier = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
+        var value = FuzzText.Decode(data);
 
         Gs1Element? syntax = null;
         try
@@ -140,10 +139,10 @@ internal static partial class Gs1FuzzTargets
         }
     }
 
-    private static List<FuzzSeed> GetLinterSeeds()
+    private static List<(string Name, byte[] Data)> GetLinterSeeds()
     {
         using var document = FuzzResources.ReadJson(typeof(Gs1FuzzTargets).Assembly, "Seeds/gs1-linter-tests.json");
-        var seeds = new List<FuzzSeed>();
+        var seeds = new List<(string Name, byte[] Data)>();
         var index = 0;
         foreach (var testCase in document.RootElement.EnumerateArray())
         {
@@ -157,7 +156,7 @@ internal static partial class Gs1FuzzTargets
         return seeds;
     }
 
-    private static IEnumerable<FuzzSeed> GetElementSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetElementSeeds()
     {
         var index = 0;
         foreach (var file in (string[])["Gs1DictionaryTests.cs", "BarCode128Tests.cs"])
@@ -165,7 +164,7 @@ internal static partial class Gs1FuzzTargets
             var text = FuzzResources.ReadText(typeof(Gs1FuzzTargets).Assembly, "Seeds/" + file);
             foreach (Match match in ElementRegex().Matches(text))
             {
-                yield return new FuzzSeed($"gs1-element-{index++}", (byte[])[.. FuzzText.Encode(match.Groups["ai"].Value), 0, .. FuzzText.Encode(Regex.Unescape(match.Groups["value"].Value))]);
+                yield return ($"gs1-element-{index++}", [.. FuzzText.Encode(match.Groups["ai"].Value), 0, .. FuzzText.Encode(Regex.Unescape(match.Groups["value"].Value))]);
             }
         }
     }

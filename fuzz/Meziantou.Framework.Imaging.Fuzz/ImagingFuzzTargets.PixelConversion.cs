@@ -15,13 +15,15 @@ public static partial class ImagingFuzzTargets
     /// has its level in the three colors, and the gray formats go back to themselves through the color format of their
     /// precision.
     /// </summary>
-    private static void PixelConversionTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-pixel-conversion")]
+    [FuzzSeedSource(nameof(GetPixelConversionSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void PixelConversionTarget(byte sourceByte, byte destinationByte, byte flags, byte widthByte, byte heightByte, ReadOnlySpan<byte> data)
     {
-        var source = ConversionFormats[FuzzInput.ReadByte(ref data) % ConversionFormats.Length];
-        var destination = ConversionFormats[FuzzInput.ReadByte(ref data) % ConversionFormats.Length];
-        var flags = FuzzInput.ReadByte(ref data);
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 16);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 4);
+        var source = ConversionFormats[sourceByte % ConversionFormats.Length];
+        var destination = ConversionFormats[destinationByte % ConversionFormats.Length];
+        var width = 1 + (widthByte % 16);
+        var height = 1 + (heightByte % 4);
         var options = new PixelConversionOptions
         {
             OutOfRangeSamples = (flags & 1) != 0 ? OutOfRangeSampleHandling.Clip : OutOfRangeSampleHandling.Reject,
@@ -73,10 +75,13 @@ public static partial class ImagingFuzzTargets
     /// evaluates the formulas in double precision. The inks also check the copies of the pixels: a clone has the bytes of
     /// the image, and a vertical flip puts each row at the mirrored row.
     /// </summary>
-    private static void DeviceCmykTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-device-cmyk")]
+    [FuzzSeedSource(nameof(GetDeviceCmykSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void DeviceCmykTarget(byte widthByte, byte heightByte, ReadOnlySpan<byte> data)
     {
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 64);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 3);
+        var width = 1 + (widthByte % 64);
+        var height = 1 + (heightByte % 3);
         using var inks = Create<Cmyk32>(data, width, height);
         using var colors = inks.CloneAs<Rgb24>(new PixelConversionOptions { CmykConversion = CmykPixelConversionOptions.Default });
         var source = new Cmyk32[width * height];
@@ -102,12 +107,12 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetDeviceCmykSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDeviceCmykSeeds()
     {
-        yield return new FuzzSeed("one-pixel", (byte[])[0, 0, 10, 20, 30, 40]);
-        yield return new FuzzSeed("paper-and-full-black", (byte[])[1, 0, 0, 0, 0, 0, 255, 255, 255, 255]);
-        yield return new FuzzSeed("vector-and-tail", (byte[])[16, 2, 0, 1, 2, 3, 127, 128, 129, 255, 7, 99, 200, 13, 254, 1, 64, 191]);
-        yield return new FuzzSeed("wide-rows", (byte[])[63, 2, 255, 0, 128, 77, 3, 250, 6, 9, 12, 15, 18, 21, 24, 27]);
+        yield return ("one-pixel", [0, 0, 10, 20, 30, 40]);
+        yield return ("paper-and-full-black", [1, 0, 0, 0, 0, 0, 255, 255, 255, 255]);
+        yield return ("vector-and-tail", [16, 2, 0, 1, 2, 3, 127, 128, 129, 255, 7, 99, 200, 13, 254, 1, 64, 191]);
+        yield return ("wide-rows", [63, 2, 255, 0, 128, 77, 3, 250, 6, 9, 12, 15, 18, 21, 24, 27]);
     }
 
     private static byte[] GetFrameBytes(Image image)
@@ -168,7 +173,7 @@ public static partial class ImagingFuzzTargets
         _ => throw new InvalidOperationException("The format is not listed."),
     };
 
-    private static IEnumerable<FuzzSeed> GetPixelConversionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPixelConversionSeeds()
     {
         // The float gray formats are the last four of the list of conversion formats; the first byte picks the source
         var count = (byte)ConversionFormats.Length;
@@ -176,9 +181,9 @@ public static partial class ImagingFuzzTargets
         var laHalf = (byte)Array.IndexOf(ConversionFormats, PixelFormat.LaHalf);
         var rgbaFloat = (byte)Array.IndexOf(ConversionFormats, PixelFormat.RgbaFloat);
         var gray8 = (byte)Array.IndexOf(ConversionFormats, PixelFormat.Gray8);
-        yield return new FuzzSeed("grayfloat-to-gray8-clip", (byte[])[grayFloat, gray8, 1, 3, 0, 0, 0, 0x80, 0x3F, 0, 0, 0x20, 0x40, 0, 0, 0x80, 0xBF]);
-        yield return new FuzzSeed("lahalf-to-rgbafloat", (byte[])[laHalf, rgbaFloat, 0, 1, 1, 0, 0x3C, 0, 0x38, 0, 0x7E, 0, 0x3C]);
-        yield return new FuzzSeed("rgbafloat-to-grayfloat-background", (byte[])[rgbaFloat, grayFloat, 2, 0, 0, 0, 0, 0x80, 0x3F, 0, 0, 0, 0x3F, 0, 0, 0, 0, 0, 0, 0, 0x3F]);
-        yield return new FuzzSeed("every-format", (byte[])[(byte)(count - 1), 0, 7, 7, 3, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0xFF, 0x7F, 0x80]);
+        yield return ("grayfloat-to-gray8-clip", [grayFloat, gray8, 1, 3, 0, 0, 0, 0x80, 0x3F, 0, 0, 0x20, 0x40, 0, 0, 0x80, 0xBF]);
+        yield return ("lahalf-to-rgbafloat", [laHalf, rgbaFloat, 0, 1, 1, 0, 0x3C, 0, 0x38, 0, 0x7E, 0, 0x3C]);
+        yield return ("rgbafloat-to-grayfloat-background", [rgbaFloat, grayFloat, 2, 0, 0, 0, 0, 0x80, 0x3F, 0, 0, 0, 0x3F, 0, 0, 0, 0, 0, 0, 0, 0x3F]);
+        yield return ("every-format", [(byte)(count - 1), 0, 7, 7, 3, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0xFF, 0x7F, 0x80]);
     }
 }

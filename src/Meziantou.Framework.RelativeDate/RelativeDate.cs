@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Meziantou.Framework;
 
@@ -34,6 +36,9 @@ namespace Meziantou.Framework;
 [StructLayout(LayoutKind.Auto)]
 public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IEquatable<RelativeDate>, IFormattable
 {
+    // Keyed by reference: the ResourceManager returns the same string instance for a given text
+    private static readonly ConditionalWeakTable<string, CompositeFormat> CompositeFormats = [];
+
     /// <remarks>
     /// Null on a default instance. A struct cannot intercept its own zero-initialization, so every read must fall back to <see cref="System.TimeProvider.System"/>.
     /// </remarks>
@@ -256,7 +261,23 @@ public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IE
 
     private static string GetString(string name, CultureInfo culture) => LocalizationProvider.Current.GetString(name, culture);
 
-    private static string GetString(string name, CultureInfo culture, int value) => string.Format(culture, LocalizationProvider.Current.GetString(name, culture), value);
+    private static string GetString(string name, CultureInfo culture, int value)
+    {
+        var provider = LocalizationProvider.Current;
+        var format = provider.GetString(name, culture);
+
+        // A custom provider can create a new string on each call, so parsing and caching its texts could cost more than boxing the value
+        if (!ReferenceEquals(provider, ResxLocalizationProvider.Instance))
+            return string.Format(culture, format, value);
+
+        if (!CompositeFormats.TryGetValue(format, out var compositeFormat))
+        {
+            compositeFormat = CompositeFormat.Parse(format);
+            CompositeFormats.TryAdd(format, compositeFormat);
+        }
+
+        return string.Format(culture, compositeFormat, value);
+    }
 
     int IComparable.CompareTo(object? obj) => obj switch
     {

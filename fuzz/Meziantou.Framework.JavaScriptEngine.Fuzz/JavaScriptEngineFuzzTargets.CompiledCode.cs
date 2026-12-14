@@ -37,16 +37,18 @@ public static partial class JavaScriptEngineFuzzTargets
 
     // The script runs interpreted, compiled on the first call, and compiled after a few calls or iterations (the first
     // byte of the input): the outcomes must be the same
-    private static void CompiledCode(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-compiled-code")]
+    [FuzzSeedSource(nameof(GetCompiledCodeSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void CompiledCode(byte thresholdByte, string code)
     {
-        var threshold = 2 + (FuzzInput.ReadByte(ref data) % 30);
-        var code = FuzzText.Decode(data);
+        var threshold = 2 + (thresholdByte % 30);
         var interpreted = RunScript(realm => realm.Execute(code, "script.js"), new JsEngineOptions { EnableCompilation = false });
         CheckSameOutcome(interpreted, RunScript(realm => realm.Execute(code, "script.js"), new JsEngineOptions { CompilationThreshold = 1 }), "The compiled code and the interpreter run the script differently");
         CheckSameOutcome(interpreted, RunScript(realm => realm.Execute(code, "script.js"), new JsEngineOptions { CompilationThreshold = threshold }), $"The script runs differently when its functions are compiled after {threshold} calls or iterations");
     }
 
-    private static IEnumerable<FuzzSeed> GetCompiledCodeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCompiledCodeSeeds()
     {
         foreach (var (name, code) in JavaScriptSeeds.Scripts.Concat(CompiledCodeScripts))
         {

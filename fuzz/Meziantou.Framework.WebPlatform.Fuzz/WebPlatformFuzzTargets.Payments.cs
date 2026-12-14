@@ -31,6 +31,9 @@ public static partial class WebPlatformFuzzTargets
     /// written back as JSON parses to the same manifest. The input as a payment method identifier is valid when it is a valid
     /// URL-based identifier or a valid standardized identifier.
     /// </summary>
+    [FuzzTarget("webplatform-payment-method-manifest")]
+    [FuzzSeedSource(nameof(GetPaymentMethodManifestSeeds))]
+    [FuzzDictionary(nameof(PaymentMethodManifestTokens))]
     public static void PaymentMethodManifestTarget(ReadOnlySpan<byte> data)
     {
         var manifest = PaymentMethodManifest.Parse(data, PaymentMethodManifestUrl);
@@ -74,6 +77,9 @@ public static partial class WebPlatformFuzzTargets
     /// (with quoted parameter values) parses to the same target and parameters, and that the payment method manifest found
     /// in the lines is the target of one of them.
     /// </summary>
+    [FuzzTarget("webplatform-link-header")]
+    [FuzzSeedSource(nameof(GetLinkHeaderSeeds))]
+    [FuzzDictionary(nameof(LinkHeaderTokens))]
     public static void LinkHeaderTarget(string input)
     {
         var values = input.Split('\n');
@@ -96,7 +102,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPaymentMethodManifestSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPaymentMethodManifestSeeds()
     {
         string[] inputs =
         [
@@ -123,10 +129,10 @@ public static partial class WebPlatformFuzzTargets
             "secure-payment-confirmation",
             "a--b",
         ];
-        return inputs.Select((input, index) => new FuzzSeed($"payment-method-manifest-{index}", Encoding.UTF8.GetBytes(input)));
+        return inputs.Select((input, index) => ($"payment-method-manifest-{index}", Encoding.UTF8.GetBytes(input)));
     }
 
-    private static IEnumerable<FuzzSeed> GetLinkHeaderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLinkHeaderSeeds()
     {
         string[] inputs =
         [
@@ -142,6 +148,6 @@ public static partial class WebPlatformFuzzTargets
             "<manifest.json> rel=\"payment-method-manifest\"",
             "<a>; title=\"a \\\"quoted\\\" \\\\ value\"; anchor",
         ];
-        return inputs.Select((input, index) => new FuzzSeed($"link-header-{index}", Encoding.UTF8.GetBytes(input)));
+        return inputs.Select((input, index) => ($"link-header-{index}", Encoding.UTF8.GetBytes(input)));
     }
 }

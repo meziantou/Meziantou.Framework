@@ -236,6 +236,11 @@ internal static partial class JsInterpreter
     {
         ref readonly var key = ref frame.Code.Keys[name];
         var head = frame.Caches[cache];
+
+        // The first read of the prototype of a function changes its shape: the site may know the new one
+        if (obj.EvaluateLazySlotForCache(key) && head is not null && TryGetFromCache(head, obj, target, frame.Realm.Engine.InlineCacheEpoch, out var lazyValue))
+            return lazyValue;
+
         if (head is { Kind: PropertyCacheKind.Megamorphic })
             return GetPropertyMegamorphic(frame.Realm.Engine, head, obj, key, target);
 
@@ -505,6 +510,11 @@ internal static partial class JsInterpreter
         {
             var engine = frame.Realm.Engine;
             var head = frame.Caches[cache];
+
+            // The prototype of a function is replaced before it was created (F.prototype = ...): the site may know the new shape
+            if (obj.SkipLazySlotForSet(key) && head is not null && TrySetFromCache(head, obj, target, value, engine))
+                return;
+
             if (head is { Kind: PropertyCacheKind.Megamorphic })
             {
                 var megamorphicCache = engine.MegamorphicCache;

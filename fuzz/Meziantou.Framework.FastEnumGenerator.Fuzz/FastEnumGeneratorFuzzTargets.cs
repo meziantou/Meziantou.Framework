@@ -21,18 +21,14 @@ public static partial class FastEnumGeneratorFuzzTargets
         "9223372036854775808", "18446744073709551615", "18446744073709551616", "\u0660", "\uFF11", "\u0130", "\u212A",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("fast-enum-parse", Parse) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// The first byte selects the enum and <c>ignoreCase</c>, the rest is the text to parse.
     /// </summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("fast-enum-parse")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(byte options, string text)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(data);
         var ignoreCase = (options & 0x80) != 0;
         switch ((options & 0x7F) % 3)
         {
@@ -117,7 +113,7 @@ public static partial class FastEnumGeneratorFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         var index = 0;
         foreach (var text in Tokens.Concat(GetTestStrings()).Distinct(StringComparer.Ordinal))

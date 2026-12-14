@@ -32,13 +32,14 @@ internal sealed partial class Painter
             return;
 
         var source = (Dom.Node?)fragment.Run.Node ?? fragment.Run.Element;
+        var glyphSource = new GlyphSource(source, fragment.Run.Node is null ? 0 : fragment.Start, fragment.Run.Node is null && IsAfterPseudoElement(fragment.Run.PseudoElement), fragment.IsEllipsis);
         var runs = fragment.ShapedText is not null && fragment.GlyphCount > 0 ? BuildGlyphRuns(fragment, offset) : [];
         if (_textPaintOverride is { } mask)
         {
             // The mask of background-clip: text is "the geometry of the text including any decorations and emphasis marks"
             var maskLine = GetTextLine(fragment, offset);
             PaintDecorations(fragment, maskLine, GetAppliedDecorations(fragment), TextDecorationLines.Underline | TextDecorationLines.Overline | TextDecorationLines.LineThrough, mask, source);
-            DrawGlyphRuns(runs, mask, source);
+            DrawGlyphRuns(runs, mask, glyphSource);
             PaintEmphasisMarks(fragment, offset, maskLine, source, mask);
             return;
         }
@@ -64,7 +65,7 @@ internal sealed partial class Painter
                 _builder.Transform(DisplayMatrix.Translation(shadow.X, shadow.Y));
                 var shadowPaint = new DisplayPaint(shadow.Color) { BlurSigma = shadow.Blur / 2 };
                 PaintDecorations(fragment, line, decorations, TextDecorationLines.Underline | TextDecorationLines.Overline, shadowPaint, source);
-                DrawGlyphRuns(runs, shadowPaint, source);
+                DrawGlyphRuns(runs, shadowPaint, glyphSource);
                 PaintDecorations(fragment, line, decorations, TextDecorationLines.LineThrough, shadowPaint, source);
                 _builder.Restore();
             }
@@ -350,7 +351,7 @@ internal sealed partial class Painter
             {
                 if (shadow is not null)
                 {
-                    DrawGlyphRuns(glyphRuns, shadow, source);
+                    DrawGlyphRuns(glyphRuns, shadow, glyphSource);
                 }
                 else
                 {
@@ -391,23 +392,23 @@ internal sealed partial class Painter
         {
             if (stroke is not null && strokeFirst)
             {
-                DrawGlyphRuns(glyphRuns, stroke, source);
+                DrawGlyphRuns(glyphRuns, stroke, glyphSource);
             }
 
             if (!color.IsTransparent)
             {
-                DrawGlyphRuns(glyphRuns, new DisplayPaint(color), source, colorize: true);
+                DrawGlyphRuns(glyphRuns, new DisplayPaint(color), glyphSource, colorize: true);
             }
             else if (stroke is null)
             {
                 // The glyphs of a transparent text draw nothing, but the text is painted: it is contentful for the paint timing
                 // (https://w3c.github.io/paint-timing/#contentful, see ContentfulPaintScanner)
-                DrawGlyphRuns(glyphRuns, new DisplayPaint(DisplayColor.Transparent), source);
+                DrawGlyphRuns(glyphRuns, new DisplayPaint(DisplayColor.Transparent), glyphSource);
             }
 
             if (stroke is not null && !strokeFirst)
             {
-                DrawGlyphRuns(glyphRuns, stroke, source);
+                DrawGlyphRuns(glyphRuns, stroke, glyphSource);
             }
         }
     }
@@ -570,7 +571,7 @@ internal sealed partial class Painter
     /// Draws glyph runs with a paint. The color glyphs are drawn with the colors of their palette when
     /// <paramref name="colorize"/> (the fill of the text), else with the paint (a shadow, a mask); they are not stroked.
     /// </summary>
-    private void DrawGlyphRuns(List<PositionedGlyphRun> runs, DisplayPaint paint, Dom.Node? source, bool colorize = false)
+    private void DrawGlyphRuns(List<PositionedGlyphRun> runs, DisplayPaint paint, GlyphSource source, bool colorize = false)
     {
         foreach (var run in runs)
         {

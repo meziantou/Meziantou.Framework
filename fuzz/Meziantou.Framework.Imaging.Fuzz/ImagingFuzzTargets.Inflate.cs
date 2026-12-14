@@ -16,17 +16,20 @@ public static partial class ImagingFuzzTargets
     private const int InflateGuardLength = 64;
     private const byte InflateGuardByte = 0xCD;
 
-    private static string[] InflateTokens =>
-    [
+    private static byte[][] InflateTokens =>
+    FuzzDictionary.Binary([
         "x\u0001", "x^", "x\u009C", "xÚ", "\u0003\0", "\u0001\0\0ÿÿ", "\0\0ÿÿ", "\u0004", "\u0005", "í",
         "ÿ", "\0", "ÿÿÿÿ",
-    ];
+    ]);
 
     /// <summary>The input is a byte of zlib level (0 to 9), a byte of piece size (1 to 256) and the data.</summary>
-    private static void InflateRoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-inflate-round-trip")]
+    [FuzzSeedSource(nameof(GetInflateSeeds))]
+    [FuzzDictionary(nameof(InflateTokens))]
+    internal static void InflateRoundTripTarget(byte levelByte, byte pieceSizeByte, ReadOnlySpan<byte> data)
     {
-        var level = FuzzInput.ReadByte(ref data) % 10;
-        var pieceSize = 1 + FuzzInput.ReadByte(ref data);
+        var level = levelByte % 10;
+        var pieceSize = 1 + pieceSizeByte;
         using var compressed = new MemoryStream();
         using (var zlib = new ZLibStream(compressed, new ZLibCompressionOptions { CompressionLevel = level }, leaveOpen: true))
         {
@@ -70,9 +73,11 @@ public static partial class ImagingFuzzTargets
     /// The input is a byte of options (bit 0: raw deflate data instead of a zlib datastream; bits 1-7: the piece size
     /// of the streaming decoder, 1 to 128) and the datastream.
     /// </summary>
-    private static void InflateAgreementTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-inflate-agreement")]
+    [FuzzSeedSource(nameof(GetInflateAgreementSeeds))]
+    [FuzzDictionary(nameof(InflateTokens))]
+    internal static void InflateAgreementTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var raw = (options & 1) != 0;
         var pieceSize = 1 + (options >> 1);
         var expected = new byte[InflateOutputLimit];
@@ -218,7 +223,7 @@ public static partial class ImagingFuzzTargets
         return result.ToArray();
     }
 
-    private static IEnumerable<FuzzSeed> GetInflateSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetInflateSeeds()
     {
         // The data of the unit tests at every level: empty, short, repetitive (distance 1 to 15 patterns, long runs),
         // text and noise (stored blocks)
@@ -237,14 +242,14 @@ public static partial class ImagingFuzzTargets
 
         for (var level = 0; level < 10; level++)
         {
-            yield return new FuzzSeed(FormattableString.Invariant($"empty-{level}"), (byte[])[(byte)level, 7]);
-            yield return new FuzzSeed(FormattableString.Invariant($"text-{level}"), (byte[])[(byte)level, 0, .. text]);
-            yield return new FuzzSeed(FormattableString.Invariant($"noise-{level}"), (byte[])[(byte)level, 200, .. noise]);
-            yield return new FuzzSeed(FormattableString.Invariant($"patterns-{level}"), (byte[])[(byte)level, 31, .. patterns]);
+            yield return (FormattableString.Invariant($"empty-{level}"), [(byte)level, 7]);
+            yield return (FormattableString.Invariant($"text-{level}"), [(byte)level, 0, .. text]);
+            yield return (FormattableString.Invariant($"noise-{level}"), [(byte)level, 200, .. noise]);
+            yield return (FormattableString.Invariant($"patterns-{level}"), [(byte)level, 31, .. patterns]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetInflateAgreementSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetInflateAgreementSeeds()
     {
         foreach (var seed in GetInflateSeeds())
         {
@@ -260,14 +265,14 @@ public static partial class ImagingFuzzTargets
             if (input.Length == 0)
                 continue;
 
-            yield return new FuzzSeed(seed.Name + "-zlib", (byte[])[(byte)(seedData[1] << 1), .. input]);
-            yield return new FuzzSeed(seed.Name + "-raw", (byte[])[(byte)((seedData[1] << 1) | 1), .. input.AsSpan(2, input.Length - 6)]);
+            yield return (seed.Name + "-zlib", [(byte)(seedData[1] << 1), .. input]);
+            yield return (seed.Name + "-raw", [(byte)((seedData[1] << 1) | 1), .. input.AsSpan(2, input.Length - 6)]);
         }
 
         // The block types and the errors of the unit tests
         foreach (var (name, data) in InflateTestStreams)
         {
-            yield return new FuzzSeed(name, (byte[])[1, .. data]);
+            yield return (name, [1, .. data]);
         }
     }
 

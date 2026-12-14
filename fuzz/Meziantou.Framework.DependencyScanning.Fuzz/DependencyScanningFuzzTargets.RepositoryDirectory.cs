@@ -13,14 +13,16 @@ public static partial class DependencyScanningFuzzTargets
     // Does not exist, so no .git directory can make a directory under it match
     private const string RepositoryDirectoryRoot = "/meziantou-fuzz-missing-root";
 
-    // A property, because All, in the other part of the class, can be initialized before a field of this part
     private static string[] RepositoryDirectoryTokens => ["\n", "/", "\\", ".git", ".github", ".gitlab", "workflows", ".", "..", RepositoryDirectoryRoot];
 
     /// <summary>The first line is the relative directory, the rest is the directory of the file.</summary>
-    private static void IsInRepositoryDirectory(ReadOnlySpan<byte> data)
+    [FuzzTarget("repository-directory")]
+    [FuzzSeedSource(nameof(GetRepositoryDirectorySeeds))]
+    [FuzzDictionary(nameof(RepositoryDirectoryTokens))]
+    internal static void IsInRepositoryDirectory(ReadOnlySpan<byte> data)
     {
-        var relativeDirectory = FuzzInput.ReadText(FuzzInput.ReadUntil(ref data, (byte)'\n'));
-        var directory = FuzzInput.ReadText(data);
+        var relativeDirectory = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
+        var directory = FuzzText.Decode(data);
 
         var result = new CandidateFileContext(RepositoryDirectoryRoot, directory, "file.yml").IsInRepositoryDirectory(relativeDirectory);
         var normalizedRelativeDirectory = Normalize(relativeDirectory).Trim('/');
@@ -38,7 +40,7 @@ public static partial class DependencyScanningFuzzTargets
         static string Normalize(string path) => path.Replace('\\', '/');
     }
 
-    private static IEnumerable<FuzzSeed> GetRepositoryDirectorySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRepositoryDirectorySeeds()
     {
         (string RelativeDirectory, string Directory)[] inputs =
         [
@@ -55,7 +57,7 @@ public static partial class DependencyScanningFuzzTargets
 
         for (var i = 0; i < inputs.Length; i++)
         {
-            yield return new FuzzSeed("repository-directory-" + i, Encoding.UTF8.GetBytes(inputs[i].RelativeDirectory + "\n" + inputs[i].Directory));
+            yield return ("repository-directory-" + i, Encoding.UTF8.GetBytes(inputs[i].RelativeDirectory + "\n" + inputs[i].Directory));
         }
     }
 }

@@ -6,9 +6,6 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 
 public static partial class WebPlatformFuzzTargets
 {
-    /// <summary>The maximum length of the input of the find-in-page target (a query and a page).</summary>
-    private const int WindowFindMaxLength = 4096;
-
     /// <summary>The maximum number of successive searches of the find-in-page target.</summary>
     private const int WindowFindMaxSearches = 32;
 
@@ -87,12 +84,15 @@ public static partial class WebPlatformFuzzTargets
     /// Types keys (see <see cref="DateTimeFieldsKeys"/>) in a date and time control (the type is selected by the first byte),
     /// and checks its value after each key: the empty string or a valid value of the type (setting it again keeps it).
     /// </summary>
+    [FuzzTarget("webplatform-date-time-fields")]
+    [FuzzSeedSource(nameof(GetDateTimeFieldsSeeds))]
+    [FuzzDictionary(nameof(DateTimeFieldsTokens))]
     public static void DateTimeFields(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
             return;
 
-        var type = DateTimeFieldsTypes[FuzzInput.ReadByte(ref data) % DateTimeFieldsTypes.Length];
+        var type = DateTimeFieldsTypes[FuzzReader.ReadByte(ref data) % DateTimeFieldsTypes.Length];
         using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance });
         var document = context.Navigate("https://example.com/", _ => $"<!DOCTYPE html><input id=control type={type}><input id=next>");
         context.EventLoop.RunUntilIdle();
@@ -101,7 +101,7 @@ public static partial class WebPlatformFuzzTargets
         var keyboard = context.Input.Keyboard;
         for (var i = 0; i < DateTimeFieldsMaxKeys && !data.IsEmpty; i++)
         {
-            var key = DateTimeFieldsKeys[FuzzInput.ReadByte(ref data) % DateTimeFieldsKeys.Length];
+            var key = DateTimeFieldsKeys[FuzzReader.ReadByte(ref data) % DateTimeFieldsKeys.Length];
             keyboard.Press(key);
             if (!ReferenceEquals(document.ActiveElement, control))
             {
@@ -117,7 +117,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWindowFindSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWindowFindSeeds()
     {
         string[] inputs =
         [
@@ -129,11 +129,11 @@ public static partial class WebPlatformFuzzTargets
         ];
         for (var i = 0; i < inputs.Length; i++)
         {
-            yield return new FuzzSeed("find-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(inputs[i]));
+            yield return ("find-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(inputs[i]));
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetDateTimeFieldsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDateTimeFieldsSeeds()
     {
         static byte Key(string key) => (byte)Array.IndexOf(DateTimeFieldsKeys, key);
         byte[][] scenarios =
@@ -153,7 +153,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("date-time-fields-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("date-time-fields-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 }

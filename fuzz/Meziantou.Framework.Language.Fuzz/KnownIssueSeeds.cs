@@ -4,7 +4,7 @@ namespace Meziantou.Framework.Language.Fuzz;
 
 /// <summary>
 /// The seeds that fail on library bugs the fuzzer found and that are not fixed yet. Every other seed must pass
-/// (Meziantou.Framework.Fuzzing.Tests); remove the entries of a bug once it is fixed.
+/// (fuzz/Shared/FuzzReplayTests.cs); remove the entries of a bug once it is fixed.
 /// </summary>
 internal static class KnownIssueSeeds
 {
@@ -79,12 +79,5 @@ internal static class KnownIssueSeeds
         ("language-toml", "invalid/table/newline-02"),
     ];
 
-    public static FuzzTarget ExcludeKnownIssues(FuzzTarget target)
-    {
-        return new FuzzTarget(target.Name, target.Action)
-        {
-            Seeds = () => target.Seeds().Where(seed => !Excluded.Contains((target.Name, seed.Name))),
-            Dictionary = target.Dictionary,
-        };
-    }
+    public static IEnumerable<(string Name, byte[] Data)> Exclude(string target, IEnumerable<(string Name, byte[] Data)> seeds) => seeds.Where(seed => !Excluded.Contains((target, seed.Name)));
 }

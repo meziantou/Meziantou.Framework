@@ -64,7 +64,7 @@ internal static class DnsTsig
             mac = hmac.GetHashAndReset();
         }
 
-        var writer = new DnsWireWriter(message.Length + 128);
+        using var writer = new DnsWireWriter(message.Length + 128);
         writer.WriteBytes(message);
         writer.WriteUInt16At((ushort)(BinaryPrimitives.ReadUInt16BigEndian(message[10..]) + 1), 10); // ARCOUNT
         writer.WriteDomainName(key.CanonicalName);
@@ -75,7 +75,7 @@ internal static class DnsTsig
         writer.WriteUInt16(0);
         var rdataStart = writer.Position;
         writer.WriteDomainName(GetAlgorithmName(key.Algorithm));
-        WriteUInt48(ref writer, timeSigned);
+        writer.WriteUInt48(timeSigned);
         writer.WriteUInt16(fudge);
         writer.WriteUInt16((ushort)mac.Length);
         writer.WriteBytes(mac);
@@ -98,7 +98,7 @@ internal static class DnsTsig
     /// <summary>Appends the TSIG variables (RFC 8945 section 4.3.3), or only the timers for the next messages of a transfer.</summary>
     public static void AppendVariables(IncrementalHash hmac, DnsTsigKey key, ulong timeSigned, ushort fudge, DnsResponseCode error, ReadOnlySpan<byte> otherData, bool timersOnly)
     {
-        var writer = new DnsWireWriter(128);
+        using var writer = new DnsWireWriter(128);
         if (!timersOnly)
         {
             writer.WriteDomainName(key.CanonicalName);
@@ -107,7 +107,7 @@ internal static class DnsTsig
             writer.WriteDomainName(GetAlgorithmName(key.Algorithm));
         }
 
-        WriteUInt48(ref writer, timeSigned);
+        writer.WriteUInt48(timeSigned);
         writer.WriteUInt16(fudge);
         if (!timersOnly)
         {
@@ -117,11 +117,5 @@ internal static class DnsTsig
         }
 
         hmac.AppendData(writer.WrittenSpan);
-    }
-
-    private static void WriteUInt48(ref DnsWireWriter writer, ulong value)
-    {
-        writer.WriteUInt16((ushort)(value >> 32));
-        writer.WriteUInt32((uint)value);
     }
 }

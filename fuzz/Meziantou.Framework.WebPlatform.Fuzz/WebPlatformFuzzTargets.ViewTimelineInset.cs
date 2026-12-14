@@ -94,14 +94,14 @@ public static partial class WebPlatformFuzzTargets
     /// <summary>Whether a value is the keyword auto, compared ASCII case-insensitively (a non-ASCII character never matches).</summary>
     private static bool IsAsciiAuto(string value) => Ascii.EqualsIgnoreCase(value, "auto");
 
-    private static IEnumerable<FuzzSeed> GetViewTimelineInsetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetViewTimelineInsetSeeds()
     {
         // The items of the unit tests (ScrollTimelineTests.ViewTimeline_InsetSequenceAcceptsKeywordStrings) and of
         // scroll-animations/view-timelines/view-timeline-inset.html
         string[] values = ["auto", "auto\nAUTO", "Auto", "auto\nauto\nauto", "10px", "", "auto ", "\nauto", "none", "autö"];
         for (var i = 0; i < values.Length; i++)
         {
-            yield return new FuzzSeed("view-timeline-inset-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
+            yield return ("view-timeline-inset-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
         }
     }
 }

@@ -22,7 +22,10 @@ public static partial class UriFuzzTargets
     /// The parameters are written with <see cref="System.Text.Encodings.Web.UrlEncoder"/>, which replaces an unpaired
     /// surrogate with U+FFFD, so the expected parameters that are written get the same replacement.
     /// </remarks>
-    private static void QueryStringTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("uri-query-string")]
+    [FuzzSeedSource(nameof(GetQueryStringSeeds))]
+    [FuzzDictionary(nameof(QueryStringTokens))]
+    internal static void QueryStringTarget(ReadOnlySpan<byte> data)
     {
         var texts = ReadTexts(data, 1 + (2 * MaxQueryStringParameters));
         var uri = texts.Count > 0 ? texts[0] : "";
@@ -109,14 +112,16 @@ public static partial class UriFuzzTargets
     /// Every operation gives the same result, whatever the number of parameters, and both hold the same parameters in the
     /// same order. Each operation is a byte (its kind, and the number of consecutive names it applies to) and a name.
     /// </summary>
-    private static void QueryStringCollectionTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("uri-query-string-collection")]
+    [FuzzSeedSource(nameof(GetQueryStringCollectionSeeds))]
+    internal static void QueryStringCollectionTarget(ReadOnlySpan<byte> data)
     {
         var collection = new QueryStringParameterCollection();
         var model = new List<(string Name, List<string> Values)>();
         for (var step = 0; step < MaxQueryStringCollectionOperations && !data.IsEmpty; step++)
         {
-            var operation = FuzzInput.ReadByte(ref data);
-            var first = FuzzInput.ReadByte(ref data);
+            var operation = FuzzReader.ReadByte(ref data);
+            var first = FuzzReader.ReadByte(ref data);
             for (var i = 0; i <= operation >> 3; i++)
             {
                 var name = "k" + (first + i).ToString(CultureInfo.InvariantCulture);
@@ -184,7 +189,7 @@ public static partial class UriFuzzTargets
             => string.Join("&", parameters.Select(parameter => parameter.Name + "=" + string.Join(",", parameter.Values)));
     }
 
-    private static IEnumerable<FuzzSeed> GetQueryStringCollectionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetQueryStringCollectionSeeds()
     {
         const byte Append = 0;
         const byte Set = 3;
@@ -193,13 +198,13 @@ public static partial class UriFuzzTargets
         const byte Clear = 7;
         const byte ManyNames = 31 << 3;
 
-        yield return new FuzzSeed("empty", Array.Empty<byte>());
-        yield return new FuzzSeed("few", new byte[] { Append, 0, Append, 1, Append, 0, Set, 1, Get, 0, Remove, 0, Remove, 0, Clear, 0, Append, 0 });
+        yield return ("empty", Array.Empty<byte>());
+        yield return ("few", [Append, 0, Append, 1, Append, 0, Set, 1, Get, 0, Remove, 0, Remove, 0, Clear, 0, Append, 0]);
 
         // Each operation applies to 32 names
-        yield return new FuzzSeed("threshold", new byte[] { Append | ManyNames, 0, Get | ManyNames, 0, Append, 32, Get | ManyNames, 1, Append | ManyNames, 0 });
-        yield return new FuzzSeed("many", new byte[] { Append | ManyNames, 0, Append | ManyNames, 32, Set | ManyNames, 16, Remove | ManyNames, 8, Append | ManyNames, 0, Get | ManyNames, 0, Remove | ManyNames, 0, Remove | ManyNames, 32, Append | ManyNames, 0 });
-        yield return new FuzzSeed("clear", new byte[] { Append | ManyNames, 0, Append | ManyNames, 32, Clear, 0, Get | ManyNames, 0, Append | ManyNames, 32, Append | ManyNames, 0 });
+        yield return ("threshold", [Append | ManyNames, 0, Get | ManyNames, 0, Append, 32, Get | ManyNames, 1, Append | ManyNames, 0]);
+        yield return ("many", [Append | ManyNames, 0, Append | ManyNames, 32, Set | ManyNames, 16, Remove | ManyNames, 8, Append | ManyNames, 0, Get | ManyNames, 0, Remove | ManyNames, 0, Remove | ManyNames, 32, Append | ManyNames, 0]);
+        yield return ("clear", [Append | ManyNames, 0, Append | ManyNames, 32, Clear, 0, Get | ManyNames, 0, Append | ManyNames, 32, Append | ManyNames, 0]);
     }
 
     private static void CheckUri(string uri, string prefix, string fragment, string expected, string operation)
@@ -241,30 +246,30 @@ public static partial class UriFuzzTargets
     private static string Format(QueryStringParameterCollection parameters)
         => string.Join(", ", parameters.Select(parameter => FuzzAssert.Format(parameter.Key) + ": [" + string.Join(", ", parameter.Value.Select(FuzzAssert.Format)) + "]"));
 
-    private static IEnumerable<FuzzSeed> GetQueryStringSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetQueryStringSeeds()
     {
-        yield return new FuzzSeed("empty", Array.Empty<byte>());
-        yield return new FuzzSeed("parse", Encode([], "http://www.example.com/?a=1&b=2&a=3&c&=d&+e+=f+g&%41=%42#hash"));
-        yield return new FuzzSeed("add", Encode([], "http://www.example.com/?a=old&extra=b#hash", "a", "1", "b", "2", "b", "3"));
-        yield return new FuzzSeed("names-without-equals", Encode([], "http://www.example.com/?a%20b&c+d&%41", "a b", "1", "A", "2", "a b", "3"));
-        yield return new FuzzSeed("repeated-names", Encode([], "http://www.example.com/?existing=1&x=0", "x", "1", "y", "2", "x", "3"));
-        yield return new FuzzSeed("repeated-names-without-query", Encode([], "http://www.example.com/", "x", "1", "y", "2", "x", "3"));
-        yield return new FuzzSeed("fragment", Encode([], "http://www.example.com/#/search?x=1", "x", "1"));
-        yield return new FuzzSeed("special", Encode([], "?a b=c d&%=%&\u00E9=\u00E9", " a&b=", "=?#%+"));
+        yield return ("empty", Array.Empty<byte>());
+        yield return ("parse", Encode([], "http://www.example.com/?a=1&b=2&a=3&c&=d&+e+=f+g&%41=%42#hash"));
+        yield return ("add", Encode([], "http://www.example.com/?a=old&extra=b#hash", "a", "1", "b", "2", "b", "3"));
+        yield return ("names-without-equals", Encode([], "http://www.example.com/?a%20b&c+d&%41", "a b", "1", "A", "2", "a b", "3"));
+        yield return ("repeated-names", Encode([], "http://www.example.com/?existing=1&x=0", "x", "1", "y", "2", "x", "3"));
+        yield return ("repeated-names-without-query", Encode([], "http://www.example.com/", "x", "1", "y", "2", "x", "3"));
+        yield return ("fragment", Encode([], "http://www.example.com/#/search?x=1", "x", "1"));
+        yield return ("special", Encode([], "?a b=c d&%=%&\u00E9=\u00E9", " a&b=", "=?#%+"));
 
-        yield return new FuzzSeed("empty-query", Encode([], "http://www.example.com/?#hash", "a", "1"));
-        yield return new FuzzSeed("unpaired-surrogates", Encode([], "http://www.example.com/", "\uD83D", "a\uDE00", "b\uD83D", "\uDE00c"));
+        yield return ("empty-query", Encode([], "http://www.example.com/?#hash", "a", "1"));
+        yield return ("unpaired-surrogates", Encode([], "http://www.example.com/", "\uD83D", "a\uDE00", "b\uD83D", "\uDE00c"));
 
         // Longer than the initial buffer, and longer once encoded
-        yield return new FuzzSeed("long-value", Encode([], "http://www.example.com/", new string('a', 300), new string('\u00E9', 300), "b", string.Concat(Enumerable.Repeat("\U0001F600", 100))));
+        yield return ("long-value", Encode([], "http://www.example.com/", new string('a', 300), new string('\u00E9', 300), "b", string.Concat(Enumerable.Repeat("\U0001F600", 100))));
 
         // More names than the number from which the collection indexes them
-        yield return new FuzzSeed("many-names", Encode([], "?" + string.Join('&', Enumerable.Range(0, 40).Select(i => string.Create(CultureInfo.InvariantCulture, $"k{i}={i}"))) + "&k0=b&k39=c", "k20", "1", "new", "2"));
+        yield return ("many-names", Encode([], "?" + string.Join('&', Enumerable.Range(0, 40).Select(i => string.Create(CultureInfo.InvariantCulture, $"k{i}={i}"))) + "&k0=b&k39=c", "k20", "1", "new", "2"));
 
         var literals = GetStringLiterals("QueryStringUtilitiesTests.cs").ToList();
         foreach (var literal in literals)
         {
-            yield return new FuzzSeed("literal", Encode([], literal, "a", "1"));
+            yield return ("literal", Encode([], literal, "a", "1"));
         }
     }
 }

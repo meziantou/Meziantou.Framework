@@ -36,12 +36,14 @@ public static partial class ImagingFuzzTargets
         Limits = new ImageResourceLimits { MaxLiveAllocationBytes = 4L << 20 },
     };
 
-    private static string[] AuxiliaryImageTokens =>
+    private static byte[][] AuxiliaryImageTokens =>
     [
-        .. HeifDecoderTokens, "tmap", "altr", "grpl", "urn:com:apple:photo:2020:aux:hdrgainmap", "urn:mpeg:hevc:2015:auxid:2", "urn:mpeg:mpegB:cicp:systems:auxiliary:depth",
-        "ÿØ", "ÿÙ", "ÿá", "ÿâ", "MPF\0", "II*\0", "MM\0*", "\u0000°", "\u0001°", "\u0002°",
-        "http://ns.adobe.com/xap/1.0/\0", "http://ns.adobe.com/hdr-gain-map/1.0/", "hdrgm:Version=\"1.0\"", "hdrgm:GainMapMax", "hdrgm:HDRCapacityMax", "urn:iso:std:iso:ts:21496:-1",
-        "v/1\u0001", "preview\0preview\0", "tiles\0tiledesc\0\u0009\0\0\0", "\u0001\0\0\0", "\u0002\0\0\0", "\0\0\0\0",
+        .. HeifDecoderTokens,
+        .. FuzzDictionary.Binary(
+            "tmap", "altr", "grpl", "urn:com:apple:photo:2020:aux:hdrgainmap", "urn:mpeg:hevc:2015:auxid:2", "urn:mpeg:mpegB:cicp:systems:auxiliary:depth", "ÿØ",
+            "ÿÙ", "ÿá", "ÿâ", "MPF\0", "II*\0", "MM\0*", "\u0000°", "\u0001°", "\u0002°", "http://ns.adobe.com/xap/1.0/\0",
+            "http://ns.adobe.com/hdr-gain-map/1.0/", "hdrgm:Version=\"1.0\"", "hdrgm:GainMapMax", "hdrgm:HDRCapacityMax", "urn:iso:std:iso:ts:21496:-1",
+            "v/1\u0001", "preview\0preview\0", "tiles\0tiledesc\0\u0009\0\0\0", "\u0001\0\0\0", "\u0002\0\0\0", "\0\0\0\0"),
     ];
 
     private static string[] CubeLutTokens =>
@@ -51,19 +53,16 @@ public static partial class ImagingFuzzTargets
         char.ConvertFromUtf32(0xFEFF),
     ];
 
-    private static FuzzTarget[] GetParserTargets() =>
-    [
-        new("imaging-auxiliary-images", AuxiliaryImagesTarget) { Seeds = GetAuxiliaryImageSeeds, Dictionary = AuxiliaryImageTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("imaging-cube-lut", CubeLutTarget) { Seeds = GetCubeLutSeeds, Dictionary = CubeLutTokens },
-    ];
-
     /// <summary>
     /// The auxiliary images of a file: only documented exceptions; the same images from a span and from a stream read in short
     /// reads; no image for the formats that store none; a resolution level and only it has a level; each decoded image has the
     /// size it describes, and its untyped and <see cref="Rgba64"/> decodes succeed together; the gain map that an HDR decode
     /// applies is one of the images, and an HDR decode has the size of the primary image.
     /// </summary>
-    private static void AuxiliaryImagesTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-auxiliary-images", MaxLength = 256 * 1024)]
+    [FuzzSeedSource(nameof(GetAuxiliaryImageSeeds))]
+    [FuzzDictionary(nameof(AuxiliaryImageTokens))]
+    internal static void AuxiliaryImagesTarget(ReadOnlySpan<byte> data)
     {
         var input = data.ToArray();
         var fromSpan = LoadAuxiliaryImages(() => AuxiliaryImageCollection.Load(input, AuxiliaryConfiguration));
@@ -154,7 +153,10 @@ public static partial class ImagingFuzzTargets
     /// exception; a table applies to every pixel format, and both interpolations give the same colors on the points of the
     /// lattice.
     /// </summary>
-    private static void CubeLutTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-cube-lut")]
+    [FuzzSeedSource(nameof(GetCubeLutSeeds))]
+    [FuzzDictionary(nameof(CubeLutTokens))]
+    internal static void CubeLutTarget(ReadOnlySpan<byte> data)
     {
         var text = FuzzText.Decode(data);
         var parsed = ParseCubeLut(() => CubeLut.Parse(text, CubeLutConfiguration));
@@ -270,15 +272,15 @@ public static partial class ImagingFuzzTargets
         _ => throw new InvalidOperationException("The format is not listed."),
     };
 
-    private static IEnumerable<FuzzSeed> GetAuxiliaryImageSeeds() =>
+    private static IEnumerable<(string Name, byte[] Data)> GetAuxiliaryImageSeeds() =>
     [
         .. GetEmbeddedSeeds("Seeds/gainmaps/"), .. GetEmbeddedSeeds("Seeds/decoders/avif/"), .. GetEmbeddedSeeds("Seeds/decoders/heic/"), .. GetEmbeddedSeeds("Seeds/decoders/jpeg/"),
         .. GetEmbeddedSeeds("Seeds/decoders/exr/"), .. GetEmbeddedSeeds("Seeds/dng/"), .. GetOpenExrDecoderSeeds(),
     ];
 
-    private static IEnumerable<FuzzSeed> GetCubeLutSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCubeLutSeeds()
     {
-        static FuzzSeed Text(string name, string text) => new(name, FuzzText.Encode(text));
+        static (string Name, byte[] Data) Text(string name, string text) => (name, FuzzText.Encode(text));
 
         yield return Text("negative-1d", "TITLE \"Negative\"\nLUT_1D_SIZE 2\n1 1 1\n0 0 0\n");
         yield return Text("negative-3d", "TITLE \"Negative\"\nLUT_3D_SIZE 2\n1 1 1\n0 1 1\n1 0 1\n0 0 1\n1 1 0\n0 1 0\n1 0 0\n0 0 0\n");

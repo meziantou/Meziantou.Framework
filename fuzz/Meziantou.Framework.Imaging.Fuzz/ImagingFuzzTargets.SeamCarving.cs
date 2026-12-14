@@ -11,12 +11,13 @@ public static partial class ImagingFuzzTargets
     /// the target size on every frame, keeps a hotspot inside the canvas, and gives the same pixels when it runs again on a
     /// copy (determinism). A reduction by one column of an opaque 8-bit image gives pixels that all come from the image.
     /// </summary>
-    private static void SeamCarvingTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-seam-carving")]
+    [FuzzSeedSource(nameof(GetSeamCarvingSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void SeamCarvingTarget(byte targetWidthByte, byte targetHeightByte, byte masks, byte hotspot, ReadOnlySpan<byte> data)
     {
-        var targetWidth = 1 + (FuzzInput.ReadByte(ref data) % 24);
-        var targetHeight = 1 + (FuzzInput.ReadByte(ref data) % 24);
-        var masks = FuzzInput.ReadByte(ref data);
-        var hotspot = FuzzInput.ReadByte(ref data);
+        var targetWidth = 1 + (targetWidthByte % 24);
+        var targetHeight = 1 + (targetHeightByte % 24);
         using var image = CreateImage(ref data, maxSide: 12);
         if (hotspot != 0)
         {
@@ -72,17 +73,17 @@ public static partial class ImagingFuzzTargets
         return mask;
     }
 
-    private static IEnumerable<FuzzSeed> GetSeamCarvingSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeamCarvingSeeds()
     {
         // The cases of the unit tests: a reduction of a row and of a column, an enlargement, masks, an animation with a
         // hotspot, a translucent blend, and the other pixel formats
-        yield return new FuzzSeed("row-reduction", (byte[])[2, 0, 0, 0, 2, 3, 0, 0, 10, 30, 200, 210]);
-        yield return new FuzzSeed("column-reduction", (byte[])[0, 2, 0, 0, 2, 0, 3, 0, 10, 30, 200, 210]);
-        yield return new FuzzSeed("enlargement", (byte[])[4, 0, 0, 0, 2, 3, 0, 0, 10, 30, 200, 210]);
-        yield return new FuzzSeed("masks", (byte[])[3, 5, 3 | (1 << 2), 0, 1, 7, 5, 0, 250, 250, 250, 255, 0, 0, 0x0F, 0xF0]);
-        yield return new FuzzSeed("animation-hotspot", (byte[])[3, 2, 0, 0x21, 1, 4, 2, 0x81, 10, 10, 10, 250, 250, 250, 250, 250, 250, 10, 10, 10]);
-        yield return new FuzzSeed("translucent", (byte[])[2, 0, 0, 0, 0, 1, 0, 0, 200, 100, 50, 255, 0, 0, 0, 0]);
-        yield return new FuzzSeed("half-floats", (byte[])[1, 1, 0, 0, 7, 3, 1, 0, 0x00, 0x3C, 0x00, 0x38, 0xFF, 0x7F, 0x00, 0x3C]);
-        yield return new FuzzSeed("packed", (byte[])[5, 5, 2, 0, 8, 6, 6, 1, 0x1F, 0x00, 0xE0, 0x07, 0x00, 0xF8]);
+        yield return ("row-reduction", [2, 0, 0, 0, 2, 3, 0, 0, 10, 30, 200, 210]);
+        yield return ("column-reduction", [0, 2, 0, 0, 2, 0, 3, 0, 10, 30, 200, 210]);
+        yield return ("enlargement", [4, 0, 0, 0, 2, 3, 0, 0, 10, 30, 200, 210]);
+        yield return ("masks", [3, 5, 3 | (1 << 2), 0, 1, 7, 5, 0, 250, 250, 250, 255, 0, 0, 0x0F, 0xF0]);
+        yield return ("animation-hotspot", [3, 2, 0, 0x21, 1, 4, 2, 0x81, 10, 10, 10, 250, 250, 250, 250, 250, 250, 10, 10, 10]);
+        yield return ("translucent", [2, 0, 0, 0, 0, 1, 0, 0, 200, 100, 50, 255, 0, 0, 0, 0]);
+        yield return ("half-floats", [1, 1, 0, 0, 7, 3, 1, 0, 0x00, 0x3C, 0x00, 0x38, 0xFF, 0x7F, 0x00, 0x3C]);
+        yield return ("packed", [5, 5, 2, 0, 8, 6, 6, 1, 0x1F, 0x00, 0xE0, 0x07, 0x00, 0xF8]);
     }
 }

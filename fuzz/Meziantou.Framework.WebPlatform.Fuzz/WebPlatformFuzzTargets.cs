@@ -58,7 +58,7 @@ public static partial class WebPlatformFuzzTargets
     private const int XPathMaxLength = 256;
 
     // The cost is exponential in the nesting of the predicates (each one may evaluate a path from the root for each node): the
-    // expressions nested deeper are not evaluated (6 levels of //.//*[...] take seconds, which libFuzzer reports as slow units)
+    // expressions nested deeper are not evaluated (6 levels of //.//*[...] take seconds, which slows down the campaigns)
     private const int XPathMaxPredicateDepth = 4;
 
     // The number of round trips (parse, serialize) after which the serialization of an HTML document is the same markup
@@ -139,163 +139,164 @@ public static partial class WebPlatformFuzzTargets
     ];
 
     /// <summary>The tokens of the font target: the signatures and the tags of the tables (binary).</summary>
-    private static readonly string[] FontTokens =
-    [
+    private static readonly byte[][] FontTokens =
+    FuzzDictionary.Binary([
         "\u0000\u0001\u0000\u0000", "OTTO", "true", "ttcf", "wOFF", "wOF2", "head", "hhea", "hmtx", "maxp", "cmap", "name", "OS/2", "post",
         "glyf", "loca", "CFF ", "CFF2", "GPOS", "GSUB", "GDEF", "BASE", "MATH", "kern", "fvar", "gvar", "avar", "HVAR", "MVAR", "STAT",
         "COLR", "CPAL", "SVG ", "sbix", "CBDT", "CBLC", "\u00FF\u00FF", "\u0000\u0000", "\u0080\u0000",
-    ];
+    ]);
 
     /// <summary>The tokens of the text decoder target: the byte order marks and the escapes of the encodings (binary).</summary>
-    private static readonly string[] TextDecoderTokens =
-    [
+    private static readonly byte[][] TextDecoderTokens =
+    FuzzDictionary.Binary([
         "\u00EF\u00BB\u00BF", "\u00FE\u00FF", "\u00FF\u00FE", "\u001B$B", "\u001B$@", "\u001B(B", "\u001B(J", "\u001B(I", "\u001B$)C",
         "\u008E", "\u008F", "\u0081\u0030\u0081\u0030", "\u0084\u0031\u00A4\u0039", "\u00A1\u00A1", "\u0082\u00A0", "\u00C3\u00A9",
         "\u00F0\u009F\u0098\u0080", "\u00ED\u00A0\u0080", "\u00F4\u0090\u0080\u0080", "\u00D8\u0000\u00DC\u0000", "\u0000\u00D8",
-    ];
+    ]);
 
     /// <summary>The tokens of the inflate target: the headers and the block headers of the formats (binary).</summary>
-    private static readonly string[] InflateTokens =
-    [
+    private static readonly byte[][] InflateTokens =
+    FuzzDictionary.Binary([
         "\u001F\u008B\u0008\u0000", "\u001F\u008B\u0008\u001F", "\u0078\u009C", "\u0078\u0001", "\u0078\u00DA", "\u0078\u00BB",
         "\u0001\u0000\u0000\u00FF\u00FF", "\u0000\u0000\u00FF\u00FF", "\u0003\u0000", "\u0004\u00C0", "\u0005\u00C1",
         "\u0000\u0000\u0000\u0000", "\u00FF\u00FF\u00FF\u00FF", "\u000B\u0002\u0080", "\u0006",
-    ];
+    ]);
 
     /// <summary>The tokens of the WebAssembly target: the header, the section ids and the names of the custom sections (binary).</summary>
-    private static readonly string[] WasmTokens =
-    [
+    private static readonly byte[][] WasmTokens =
+    FuzzDictionary.Binary([
         "\u0000asm\u0001\u0000\u0000\u0000", "\u0000asm", "\u0001\u0000\u0000\u0000", "\u0000\u0004name", "\u0000\u000FsourceMappingURL",
         "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008", "\u0009", "\u000A", "\u000B", "\u000C", "\u000D",
         "\u0060", "\u007F", "\u007E", "\u007D", "\u007C", "\u0070", "\u006F", "\u0000\u0001memory", "\u0080\u0080\u0080\u0080\u0000", "\u00FF\u00FF\u00FF\u00FF\u000F",
-    ];
+    ]);
 
-    /// <summary>The targets: the text targets receive the decoded input (<see cref="FuzzText.Decode"/>), the binary targets the bytes.</summary>
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("webplatform-html", data => Html(FuzzText.Decode(data))) { Seeds = () => GetSeeds("html"), Dictionary = HtmlTokens },
-        new("webplatform-html-streaming", HtmlStreaming) { Seeds = () => GetSeeds("html-streaming"), Dictionary = HtmlStreamingTokens },
-        new("webplatform-xml", data => Xml(FuzzText.Decode(data))) { Seeds = () => GetSeeds("xml"), Dictionary = XmlTokens },
-        new("webplatform-css", data => Css(FuzzText.Decode(data))) { Seeds = () => GetSeeds("css"), Dictionary = CssTokens },
-        new("webplatform-selectors", data => Selectors(FuzzText.Decode(data))) { Seeds = () => GetSeeds("selectors"), Dictionary = SelectorsTokens },
-        new("webplatform-sibling-selectors", data => SiblingSelectors(FuzzText.Decode(data))) { Seeds = GetSiblingSelectorsSeeds, Dictionary = SiblingSelectorsTokens },
-        new("webplatform-style-sheet-list", data => StyleSheetLists(FuzzText.Decode(data))) { Seeds = GetStyleSheetListSeeds, Dictionary = StyleSheetListTokens },
-        new("webplatform-attribute-invalidation", data => AttributeInvalidation(FuzzText.Decode(data))) { Seeds = GetAttributeInvalidationSeeds, Dictionary = AttributeInvalidationTokens },
-        new("webplatform-incremental-page-layout", data => IncrementalPageLayout(FuzzText.Decode(data))) { Seeds = GetIncrementalPageLayoutSeeds, Dictionary = IncrementalPageLayoutTokens },
-        new("webplatform-style", data => Style(FuzzText.Decode(data.Length > StyleMaxLength ? data[..StyleMaxLength] : data))) { Seeds = () => GetSeeds("style"), Dictionary = StyleTokens },
-        new("webplatform-layout-style-groups", data => LayoutStyleGroups(FuzzText.Decode(data.Length > LayoutStyleGroupsMaxLength ? data[..LayoutStyleGroupsMaxLength] : data))) { Seeds = GetLayoutStyleGroupsSeeds, Dictionary = LayoutStyleGroupsTokens },
-        new("webplatform-link-parameters", data => LinkParameters(FuzzText.Decode(data.Length > LinkParametersMaxLength ? data[..LinkParametersMaxLength] : data))) { Seeds = () => GetSeeds("link-parameters"), Dictionary = LinkParametersTokens },
-        new("webplatform-xpath", data => XPath(FuzzText.Decode(data.Length > XPathMaxLength ? data[..XPathMaxLength] : data))) { Seeds = () => GetSeeds("xpath") },
-        new("webplatform-xslt", Xslt) { Seeds = GetXsltSeeds, Dictionary = XsltTokens },
-        new("webplatform-sanitizer", data => Sanitizer(FuzzText.Decode(data))) { Seeds = GetSanitizerSeeds, Dictionary = SanitizerTokens },
-        new("webplatform-url", data => Url(FuzzText.Decode(data))) { Seeds = () => GetSeeds("url"), Dictionary = UrlTokens },
-        new("webplatform-urlencoded", UrlEncoded) { Seeds = GetUrlEncodedSeeds, Dictionary = UrlEncodedTokens },
-        new("webplatform-ordered-set", OrderedSet) { Seeds = GetOrderedSetSeeds, Dictionary = OrderedSetTokens },
-        new("webplatform-urlpattern", data => UrlPattern(FuzzText.Decode(data))) { Seeds = () => GetSeeds("url").Concat(GetSeeds("urlpattern")), Dictionary = UrlPatternTokens },
-        new("webplatform-font", data => Font(data.ToArray())) { Seeds = () => GetSeeds("font"), Dictionary = FontTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("webplatform-text-decoder", TextDecoding) { Seeds = () => GetSeeds("text-decoder"), Dictionary = TextDecoderTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("webplatform-cookies", Cookies) { Seeds = () => GetSeeds("cookies"), Dictionary = CookieTokens },
-        new("webplatform-inflate", Inflate) { Seeds = GetInflateSeeds, Dictionary = InflateTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("webplatform-wasm", Wasm) { Seeds = () => GetSeeds("wasm"), Dictionary = WasmTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("webplatform-wasm-module-cache", WasmModuleCacheTarget) { Seeds = GetWasmModuleCacheSeeds, Dictionary = WasmModuleCacheTokens },
-        new("webplatform-encoding-sniff", EncodingSniff) { Seeds = GetEncodingSniffSeeds },
-        new("webplatform-webvtt", WebVttFile) { Seeds = () => GetSeeds("webvtt").Select((seed, index) => seed with { Data = (byte[])[(byte)index, .. seed.Data.Span] }) },
-        new("webplatform-audio", Audio) { Seeds = GetAudioSeeds },
-        new("webplatform-form-data", FormDataBody) { Seeds = GetFormDataSeeds },
-        new("webplatform-event-stream", EventStream) { Seeds = GetEventStreamSeeds },
-        new("webplatform-mime", data => Mime(FuzzText.Decode(data))) { Seeds = GetMimeSeeds },
-        new("webplatform-canvas-state", CanvasState) { Seeds = GetCanvasSeeds, Dictionary = CanvasTokens },
-        new("webplatform-png-color-chunks", PngColorChunks) { Seeds = GetPngColorChunksSeeds, Dictionary = HdrImageTokens },
-        new("webplatform-canvas-hdr", CanvasHdr) { Seeds = GetCanvasHdrSeeds },
-        new("webplatform-hdr-image", HdrImage) { Seeds = GetHdrImageSeeds, Dictionary = HdrImageTokens },
-        new("webplatform-canvas-text", CanvasText) { Seeds = GetCanvasTextSeeds, Dictionary = CanvasTextTokens },
-        new("webplatform-canvas-drawables", data => CanvasDrawElements(FuzzText.Decode(data.Length > CanvasDrawablesMaxLength ? data[..CanvasDrawablesMaxLength] : data))) { Seeds = () => GetSeeds("canvas-drawable"), Dictionary = CanvasDrawablesTokens },
-        new("webplatform-canvas-filter", CanvasFilterDescription) { Seeds = GetCanvasFilterSeeds, Dictionary = CanvasFilterTokens },
-        new("webplatform-svg-text-shapes", SvgTextShapes) { Seeds = GetSvgTextShapesSeeds, Dictionary = SvgTextShapeTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("webplatform-svg-length", data => SvgLengthValue(FuzzText.Decode(data.Length > SvgLengthMaxLength ? data[..SvgLengthMaxLength] : data))) { Seeds = GetSvgLengthSeeds, Dictionary = SvgLengthTokens },
-        new("webplatform-svg-references", SvgReferences) { Seeds = GetSvgReferencesSeeds },
-        new("webplatform-svg-minify", data => SvgMinify(FuzzText.Decode(data.Length > SvgMinifyMaxLength ? data[..SvgMinifyMaxLength] : data))) { Seeds = GetSvgMinifySeeds, Dictionary = SvgMinifyTokens },
-        new("webplatform-svg-minify-html", data => SvgMinifyHtml(FuzzText.Decode(data.Length > SvgMinifyMaxLength ? data[..SvgMinifyMaxLength] : data))) { Seeds = GetSvgMinifyHtmlSeeds, Dictionary = SvgMinifyHtmlTokens },
-        new("webplatform-svg-minify-lossy", data => SvgMinifyLossy(FuzzText.Decode(data.Length > SvgMinifyMaxLength ? data[..SvgMinifyMaxLength] : data))) { Seeds = GetSvgMinifyLossySeeds, Dictionary = SvgMinifyLossyTokens },
-        new("webplatform-svg-minify-html-lossy", data => SvgMinifyHtmlLossy(FuzzText.Decode(data.Length > SvgMinifyMaxLength ? data[..SvgMinifyMaxLength] : data))) { Seeds = GetSvgMinifyHtmlLossySeeds, Dictionary = SvgMinifyLossyTokens },
-        new("webplatform-svg-minify-value", data => SvgMinifyValue(data.Length > SvgMinifyValueMaxLength ? data[..SvgMinifyValueMaxLength] : data)) { Seeds = GetSvgMinifyValueSeeds, Dictionary = SvgMinifyTokens },
-        new("webplatform-view-timeline-inset", data => ViewTimelineInset(FuzzText.Decode(data.Length > ViewTimelineInsetMaxLength ? data[..ViewTimelineInsetMaxLength] : data))) { Seeds = GetViewTimelineInsetSeeds, Dictionary = ViewTimelineInsetTokens },
-        new("webplatform-display-color", data => DisplayColorParse(FuzzText.Decode(data.Length > DisplayColorMaxLength ? data[..DisplayColorMaxLength] : data))) { Seeds = GetDisplayColorSeeds, Dictionary = DisplayColorTokens },
-        new("webplatform-smil-time", SmilTimeArithmetic) { Seeds = GetSmilTimeSeeds },
-        new("webplatform-container-timing-region", ContainerTimingRegions) { Seeds = GetContainerTimingRegionSeeds },
-        new("webplatform-token-list", data => TokenListMutations(FuzzText.Decode(data.Length > TokenListMaxLength ? data[..TokenListMaxLength] : data))) { Seeds = GetTokenListSeeds, Dictionary = TokenListTokens },
-        new("webplatform-math-layout", MathLayout) { Seeds = GetMathLayoutSeeds, Dictionary = MathLayoutTokens },
-        new("webplatform-exclusions", Exclusions) { Seeds = GetExclusionsSeeds, Dictionary = ExclusionsTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("webplatform-first-line-inner-text", FirstLineInnerText) { Seeds = GetFirstLineInnerTextSeeds, Dictionary = FirstLineInnerTextTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("webplatform-hyphenation", Hyphenation) { Seeds = GetHyphenationSeeds, Dictionary = HyphenationTokens },
-        new("webplatform-hyphenation-dictionary", HyphenationDictionaryData) { Seeds = GetHyphenationDictionarySeeds, Dictionary = HyphenationDictionaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("webplatform-paged-inline-size", PagedInlineSize) { Seeds = GetPagedInlineSizeSeeds, Dictionary = PagedInlineSizeTokens },
-        new("webplatform-paged-inline-size-rows", PagedInlineSizeRows) { Seeds = GetPagedInlineSizeRowSeeds, Dictionary = PagedInlineSizeTokens },
-        new("webplatform-paged-margins", PagedMargins) { Seeds = GetPagedMarginsSeeds },
-        new("webplatform-paged-inline-size-sliced", PagedInlineSizeSliced) { Seeds = GetPagedInlineSizeSlicedSeeds, Dictionary = PagedInlineSizeTokens },
-        new("webplatform-paged-inline-size-reflowed-rows", PagedInlineSizeReflowedRows) { Seeds = GetPagedInlineSizeReflowedRowSeeds, Dictionary = PagedInlineSizeTokens },
-        new("webplatform-paged-inline-size-columns", PagedInlineSizeColumns) { Seeds = GetPagedInlineSizeColumnSeeds, Dictionary = PagedInlineSizeTokens },
-        new("webplatform-videoframe-copyto", VideoFrameCopyTo) { Seeds = GetVideoFrameCopyToSeeds },
-        new("webplatform-videoframe-buffer", VideoFrameBuffer) { Seeds = GetVideoFrameBufferSeeds },
-        new("webplatform-audiodata", AudioDataTarget) { Seeds = GetAudioDataSeeds },
-        new("webplatform-convolver", Convolver) { Seeds = GetConvolverSeeds },
-        new("webplatform-media-codec-string", data => MediaCodecStringTarget(FuzzText.Decode(data))) { Seeds = GetMediaCodecStringSeeds, Dictionary = MediaCodecStringTokens },
-        new("webplatform-webm-writer", WebMWriterTarget) { Seeds = GetWebMWriterSeeds },
-        new("webplatform-media-container", MediaContainerTarget) { Seeds = GetMediaContainerSeeds, Dictionary = MediaContainerTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("webplatform-media-segments", MediaSegmentsTarget) { Seeds = GetMediaSegmentsSeeds, Dictionary = MediaContainerTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("webplatform-integrity", data => Integrity(FuzzText.Decode(data))) { Seeds = GetIntegritySeeds, Dictionary = IntegrityTokens },
-        new("webplatform-connection-allowlist", data => ConnectionAllowlistHeader(FuzzText.Decode(data))) { Seeds = GetConnectionAllowlistSeeds, Dictionary = ConnectionAllowlistTokens },
-        new("webplatform-address-space", data => AddressSpaceOfHost(FuzzText.Decode(data))) { Seeds = GetAddressSpaceSeeds, Dictionary = AddressSpaceTokens },
-        new("webplatform-http-cache", data => CacheFreshness(FuzzText.Decode(data))) { Seeds = () => GetSeeds("http-cache"), Dictionary = HttpCacheTokens },
-        new("webplatform-opaque-response-blocking", OpaqueResponses) { Seeds = () => GetSeeds("opaque-response-blocking"), Dictionary = OpaqueResponseTokens },
-        new("webplatform-http-cache-no-vary-search", data => CacheNoVarySearch(FuzzText.Decode(data))) { Seeds = () => GetSeeds("http-cache-no-vary-search"), Dictionary = HttpCacheNoVarySearchTokens },
-        new("webplatform-http-cache-ranges", data => CacheRanges(FuzzText.Decode(data))) { Seeds = () => GetSeeds("http-cache-ranges"), Dictionary = HttpCacheRangeTokens },
-        new("webplatform-image-metadata", ImageMetadataTarget) { Seeds = GetImageMetadataSeeds, Dictionary = ImageMetadataTokens },
-        new("webplatform-webauthn", WebAuthentication) { Seeds = GetWebAuthnSeeds, Dictionary = WebAuthnTokens },
-        new("webplatform-media-constraints", MediaConstraints) { Seeds = GetMediaConstraintsSeeds, Dictionary = MediaConstraintsTokens },
-        new("webplatform-clearkey-initdata", ClearKeyInitData) { Seeds = GetClearKeyInitDataSeeds, Dictionary = ClearKeyTokens },
-        new("webplatform-clearkey-response", ClearKeyResponse) { Seeds = GetClearKeyResponseSeeds, Dictionary = ClearKeyTokens },
-        new("webplatform-cenc-decrypt", CencDecrypt) { Seeds = GetCencDecryptSeeds },
-        new("webplatform-clearkey-stored-session", ClearKeyStoredSession) { Seeds = GetClearKeyStoredSessionSeeds, Dictionary = ClearKeyTokens },
-        new("webplatform-use-as-dictionary", data => UseAsDictionary(FuzzText.Decode(data))) { Seeds = GetUseAsDictionarySeeds, Dictionary = StructuredFieldTokens },
-        new("webplatform-dictionary-decompression", DictionaryDecompression) { Seeds = GetDictionaryDecompressionSeeds },
-        new("webplatform-integrity-signatures", data => IntegritySignatureVerification(FuzzText.Decode(data))) { Seeds = GetIntegritySignatureSeeds, Dictionary = StructuredFieldTokens },
-        new("webplatform-pinch-zoom", PinchZoom) { Seeds = GetPinchZoomSeeds, Dictionary = PinchZoomTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("webplatform-user-scroll", UserScroll) { Seeds = GetUserScrollSeeds, Dictionary = UserScrollTokens },
-        new("webplatform-raster-culling", RasterCulling) { Seeds = GetRasterCullingSeeds, Dictionary = RasterCullingTokens },
-        new("webplatform-entries-path", data => EntriesPathResolution(FuzzText.Decode(data))) { Seeds = GetEntriesPathSeeds, Dictionary = EntriesPathTokens },
-        new("webplatform-drag-and-drop", DragAndDrop) { Seeds = GetDragAndDropSeeds, Dictionary = DragTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("webplatform-window-find", data => WindowFind(FuzzText.Decode(data.Length > WindowFindMaxLength ? data[..WindowFindMaxLength] : data))) { Seeds = GetWindowFindSeeds, Dictionary = WindowFindTokens },
-        new("webplatform-date-time-fields", DateTimeFields) { Seeds = GetDateTimeFieldsSeeds, Dictionary = DateTimeFieldsTokens },
-        new("webplatform-speculation-rules", data => SpeculationRules(FuzzText.Decode(data))) { Seeds = GetSpeculationRulesSeeds, Dictionary = SpeculationRulesTokens },
-        new("webplatform-payment-method-manifest", PaymentMethodManifestTarget) { Seeds = GetPaymentMethodManifestSeeds, Dictionary = PaymentMethodManifestTokens },
-        new("webplatform-link-header", data => LinkHeaderTarget(FuzzText.Decode(data))) { Seeds = GetLinkHeaderSeeds, Dictionary = LinkHeaderTokens },
-        new("webplatform-fedcm", FedCm) { Seeds = GetFedCmSeeds, Dictionary = FedCmTokens },
-        new("webplatform-digital-credential-request", data => DigitalCredentialRequestData(FuzzText.Decode(data))) { Seeds = GetDigitalCredentialRequestSeeds, Dictionary = DigitalCredentialRequestTokens },
-        new("webplatform-nel-header", data => NetworkErrorLoggingHeader(FuzzText.Decode(data))) { Seeds = GetNetworkErrorLoggingSeeds, Dictionary = NetworkErrorLoggingTokens },
-        new("webplatform-hsts-header", data => StrictTransportSecurityHeaderTarget(FuzzText.Decode(data))) { Seeds = GetStrictTransportSecuritySeeds, Dictionary = StrictTransportSecurityTokens },
-        new("webplatform-hsts-preload", data => HstsPreloadTarget(FuzzText.Decode(data))) { Seeds = GetHstsPreloadSeeds, Dictionary = HstsPreloadTokens },
-        new("webplatform-csp", ContentSecurityPolicyTarget) { Seeds = GetContentSecurityPolicySeeds, Dictionary = ContentSecurityPolicyTokens },
-        new("webplatform-security-headers", SecurityHeaders) { Seeds = GetSecurityHeadersSeeds, Dictionary = SecurityHeadersTokens },
-        new("webplatform-media-content-type", data => MediaContentTypeTarget(FuzzText.Decode(data))) { Seeds = GetMediaContentTypeSeeds, Dictionary = MediaContentTypeTokens },
-        new("webplatform-webrtc-sdp", data => WebRtcSdpTarget(FuzzText.Decode(data))) { Seeds = GetSdpSeeds, Dictionary = SdpTokens },
-        new("webplatform-webrtc-ice-candidate", data => WebRtcIceCandidateTarget(FuzzText.Decode(data))) { Seeds = GetIceCandidateSeeds, Dictionary = IceCandidateTokens },
-        new("webplatform-webrtc-ice-server-url", data => WebRtcIceServerUrlTarget(FuzzText.Decode(data))) { Seeds = GetIceServerUrlSeeds, Dictionary = IceServerUrlTokens },
-        new("webplatform-pi-attributes", data => ProcessingInstructionAttributes(FuzzText.Decode(data))) { Seeds = GetProcessingInstructionAttributesSeeds, Dictionary = ProcessingInstructionAttributesTokens },
-        new("webplatform-ndef-message", NdefMessageTarget) { Seeds = GetNdefMessageSeeds, Dictionary = NdefMessageTokens },
-        new("webplatform-webusb", WebUsb) { Seeds = GetWebUsbSeeds },
-        new("webplatform-bluetooth-uuid", data => BluetoothUuidTarget(FuzzText.Decode(data))) { Seeds = GetBluetoothUuidSeeds, Dictionary = BluetoothUuidTokens },
-        new("webplatform-bluetooth-request-device", BluetoothRequestDeviceTarget) { Seeds = GetBluetoothRequestDeviceSeeds, Dictionary = BluetoothRequestDeviceTokens },
-        new("webplatform-screen-details", ScreenDetailsTarget) { Seeds = GetScreenDetailsSeeds },
-        new("webplatform-hid-report-descriptor", HidReportDescriptorTarget) { Seeds = GetHidReportDescriptorSeeds },
-        new("webplatform-midi-messages", MidiMessagesTarget) { Seeds = GetMidiMessagesSeeds },
-        new("webplatform-glsl", GlslShaders) { Seeds = () => GetSeeds("glsl"), Dictionary = GlslTokens },
-        new("webplatform-s3tc", S3tcBlocks) { Seeds = GetS3tcBlocksSeeds },
-        new("webplatform-wgsl", WgslShaders) { Seeds = () => GetSeeds("wgsl"), Dictionary = WgslTokens },
-        new("webplatform-webgpu-texture-blocks", WebGpuTextureBlocks) { Seeds = GetWebGpuTextureBlocksSeeds },
-        new("webplatform-webgpu-texel-codecs", WebGpuTexelCodecs) { Seeds = GetWebGpuTexelCodecsSeeds },
-        new("webplatform-accessibility", data => AccessibilityProperties(FuzzText.Decode(data.Length > AccessibilityMaxLength ? data[..AccessibilityMaxLength] : data))) { Seeds = GetAccessibilitySeeds, Dictionary = AccessibilityTokens },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetHtmlSeeds() => GetSeeds("html");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetHtmlStreamingSeeds() => GetSeeds("html-streaming");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetXmlSeeds() => GetSeeds("xml");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCssSeeds() => GetSeeds("css");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetSelectorsSeeds() => GetSeeds("selectors");
+
+    [FuzzTarget("webplatform-style")]
+    [FuzzSeedSource(nameof(GetStyleSeeds))]
+    [FuzzDictionary(nameof(StyleTokens))]
+    internal static void WebplatformStyle(string text) => Style(text);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetStyleSeeds() => GetSeeds("style");
+
+    [FuzzTarget("webplatform-layout-style-groups", MaxLength = LayoutStyleGroupsMaxLength)]
+    [FuzzSeedSource(nameof(GetLayoutStyleGroupsSeeds))]
+    [FuzzDictionary(nameof(LayoutStyleGroupsTokens))]
+    internal static void WebplatformLayoutStyleGroups(string text) => LayoutStyleGroups(text);
+
+    [FuzzTarget("webplatform-link-parameters", MaxLength = LinkParametersMaxLength)]
+    [FuzzSeedSource(nameof(GetLinkParametersSeeds))]
+    [FuzzDictionary(nameof(LinkParametersTokens))]
+    internal static void WebplatformLinkParameters(string text) => LinkParameters(text);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetLinkParametersSeeds() => GetSeeds("link-parameters");
+
+    [FuzzTarget("webplatform-xpath", MaxLength = XPathMaxLength)]
+    [FuzzSeedSource(nameof(GetXpathSeeds))]
+    internal static void WebplatformXpath(string text) => XPath(text);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetXpathSeeds() => GetSeeds("xpath");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetUrlSeeds() => GetSeeds("url");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetUrlPatternSeeds() => GetSeeds("url").Concat(GetSeeds("urlpattern"));
+
+    [FuzzTarget("webplatform-font", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetFontSeeds))]
+    [FuzzDictionary(nameof(FontTokens))]
+    internal static void WebplatformFont(ReadOnlySpan<byte> data) => Font(data.ToArray());
+
+    private static IEnumerable<(string Name, byte[] Data)> GetFontSeeds() => GetSeeds("font");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetTextDecoderSeeds() => GetSeeds("text-decoder");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCookiesSeeds() => GetSeeds("cookies");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetWasmSeeds() => GetSeeds("wasm");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetWebVttFileSeeds() => GetSeeds("webvtt").Select((seed, index) => seed with { Data = (byte[])[(byte)index, .. seed.Data] });
+
+    [FuzzTarget("webplatform-canvas-drawables")]
+    [FuzzSeedSource(nameof(GetCanvasDrawableSeeds))]
+    [FuzzDictionary(nameof(CanvasDrawablesTokens))]
+    internal static void WebplatformCanvasDrawables(string text) => CanvasDrawElements(text);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetCanvasDrawableSeeds() => GetSeeds("canvas-drawable");
+
+    [FuzzTarget("webplatform-svg-length", MaxLength = SvgLengthMaxLength)]
+    [FuzzSeedSource(nameof(GetSvgLengthSeeds))]
+    [FuzzDictionary(nameof(SvgLengthTokens))]
+    internal static void WebplatformSvgLength(string text) => SvgLengthValue(text);
+
+    [FuzzTarget("webplatform-svg-minify")]
+    [FuzzSeedSource(nameof(GetSvgMinifySeeds))]
+    [FuzzDictionary(nameof(SvgMinifyTokens))]
+    internal static void WebplatformSvgMinify(string text) => SvgMinify(text);
+
+    [FuzzTarget("webplatform-svg-minify-html")]
+    [FuzzSeedSource(nameof(GetSvgMinifyHtmlSeeds))]
+    [FuzzDictionary(nameof(SvgMinifyHtmlTokens))]
+    internal static void WebplatformSvgMinifyHtml(string text) => SvgMinifyHtml(text);
+
+    [FuzzTarget("webplatform-svg-minify-lossy")]
+    [FuzzSeedSource(nameof(GetSvgMinifyLossySeeds))]
+    [FuzzDictionary(nameof(SvgMinifyLossyTokens))]
+    internal static void WebplatformSvgMinifyLossy(string text) => SvgMinifyLossy(text);
+
+    [FuzzTarget("webplatform-svg-minify-html-lossy")]
+    [FuzzSeedSource(nameof(GetSvgMinifyHtmlLossySeeds))]
+    [FuzzDictionary(nameof(SvgMinifyLossyTokens))]
+    internal static void WebplatformSvgMinifyHtmlLossy(string text) => SvgMinifyHtmlLossy(text);
+
+    [FuzzTarget("webplatform-svg-minify-value", MaxLength = SvgMinifyValueMaxLength)]
+    [FuzzSeedSource(nameof(GetSvgMinifyValueSeeds))]
+    [FuzzDictionary(nameof(SvgMinifyTokens))]
+    internal static void WebplatformSvgMinifyValue(ReadOnlySpan<byte> data) => SvgMinifyValue(data);
+
+    [FuzzTarget("webplatform-view-timeline-inset", MaxLength = ViewTimelineInsetMaxLength)]
+    [FuzzSeedSource(nameof(GetViewTimelineInsetSeeds))]
+    [FuzzDictionary(nameof(ViewTimelineInsetTokens))]
+    internal static void WebplatformViewTimelineInset(string text) => ViewTimelineInset(text);
+
+    [FuzzTarget("webplatform-display-color", MaxLength = DisplayColorMaxLength)]
+    [FuzzSeedSource(nameof(GetDisplayColorSeeds))]
+    [FuzzDictionary(nameof(DisplayColorTokens))]
+    internal static void WebplatformDisplayColor(string text) => DisplayColorParse(text);
+
+    [FuzzTarget("webplatform-token-list", MaxLength = TokenListMaxLength)]
+    [FuzzSeedSource(nameof(GetTokenListSeeds))]
+    [FuzzDictionary(nameof(TokenListTokens))]
+    internal static void WebplatformTokenList(string text) => TokenListMutations(text);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetHttpCacheSeeds() => GetSeeds("http-cache");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetOpaqueResponseBlockingSeeds() => GetSeeds("opaque-response-blocking");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetHttpCacheNoVarySearchSeeds() => GetSeeds("http-cache-no-vary-search");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetHttpCacheRangesSeeds() => GetSeeds("http-cache-ranges");
+
+    [FuzzTarget("webplatform-window-find")]
+    [FuzzSeedSource(nameof(GetWindowFindSeeds))]
+    [FuzzDictionary(nameof(WindowFindTokens))]
+    internal static void WebplatformWindowFind(string text) => WindowFind(text);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetGlslSeeds() => GetSeeds("glsl");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetWgslSeeds() => GetSeeds("wgsl");
+
+    [FuzzTarget("webplatform-accessibility", MaxLength = AccessibilityMaxLength)]
+    [FuzzSeedSource(nameof(GetAccessibilitySeeds))]
+    [FuzzDictionary(nameof(AccessibilityTokens))]
+    internal static void WebplatformAccessibility(string text) => AccessibilityProperties(text);
 
     /// <summary>
     /// The labels of the text decoder target and the name of their encoding (null when the label is not supported): a label
@@ -333,7 +334,7 @@ public static partial class WebPlatformFuzzTargets
     ];
 
     /// <summary>The embedded seeds of a target (the resources <c>Seeds/&lt;directory&gt;/*</c>).</summary>
-    private static IEnumerable<FuzzSeed> GetSeeds(string directory)
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds(string directory)
     {
         var assembly = typeof(WebPlatformFuzzTargets).Assembly;
         var prefix = "Seeds/" + directory + "/";
@@ -343,11 +344,14 @@ public static partial class WebPlatformFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name[prefix.Length..], memory.ToArray());
+            yield return (name[prefix.Length..], memory.ToArray());
         }
     }
 
     /// <summary>Parses an HTML document and fragments, serializes and formats them, and parses the serialization.</summary>
+    [FuzzTarget("webplatform-html")]
+    [FuzzSeedSource(nameof(GetHtmlSeeds))]
+    [FuzzDictionary(nameof(HtmlTokens))]
     public static void Html(string input)
     {
         var document = HtmlDocumentParser.ParseDocument(input);
@@ -611,10 +615,12 @@ public static partial class WebPlatformFuzzTargets
     /// element has its style sheet once the stream is closed. The mutation records of the templates that patch content expose the
     /// attributes of the filter only, and each template starts (or is aborted) before its other records.
     /// </summary>
-    public static void HtmlStreaming(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-html-streaming")]
+    [FuzzSeedSource(nameof(GetHtmlStreamingSeeds))]
+    [FuzzDictionary(nameof(HtmlStreamingTokens))]
+    public static void HtmlStreaming(byte chunkLengthByte, string input)
     {
-        var chunkLength = FuzzInput.ReadByte(ref data) % 16 + 1;
-        var input = FuzzText.Decode(data);
+        var chunkLength = chunkLengthByte % 16 + 1;
         foreach (var method in new[] { "html", "append", "prepend", "before", "after" })
         {
             foreach (var target in new[] { "target", "template", "style", "table", "noscript", "anchor", "body" })
@@ -707,6 +713,9 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>Parses an XML document with the parser and with DOMParser, and serializes it.</summary>
+    [FuzzTarget("webplatform-xml")]
+    [FuzzSeedSource(nameof(GetXmlSeeds))]
+    [FuzzDictionary(nameof(XmlTokens))]
     public static void Xml(string input)
     {
         try
@@ -758,6 +767,9 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>Parses a style sheet, a declaration block and a condition, and serializes them.</summary>
+    [FuzzTarget("webplatform-css")]
+    [FuzzSeedSource(nameof(GetCssSeeds))]
+    [FuzzDictionary(nameof(CssTokens))]
     public static void Css(string input)
     {
         CssNumbers(input);
@@ -881,6 +893,9 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>Parses selectors and matches them against a document.</summary>
+    [FuzzTarget("webplatform-selectors")]
+    [FuzzSeedSource(nameof(GetSelectorsSeeds))]
+    [FuzzDictionary(nameof(SelectorsTokens))]
     public static void Selectors(string input)
     {
         var document = QueryDocument.Value;
@@ -982,6 +997,9 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>Parses a URL, and checks that parsing its serialization returns the same URL.</summary>
+    [FuzzTarget("webplatform-url", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetUrlSeeds))]
+    [FuzzDictionary(nameof(UrlTokens))]
     public static void Url(string input)
     {
         foreach (var @base in new string?[] { null, "https://user:pass@example.com:8080/a/b/c?d#e", "file:///C:/a/b", "data:text/plain,a", "web+demo:/a/b" })
@@ -1033,6 +1051,9 @@ public static partial class WebPlatformFuzzTargets
     /// that decides without its regular expression (a lone wildcard, a fixed text) decides as its regular expression does and
     /// returns the same groups.
     /// </summary>
+    [FuzzTarget("webplatform-urlpattern", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetUrlPatternSeeds))]
+    [FuzzDictionary(nameof(UrlPatternTokens))]
     public static void UrlPattern(string input)
     {
         try
@@ -1168,19 +1189,20 @@ public static partial class WebPlatformFuzzTargets
     /// label read from the input up to a NUL byte), the option byte (fatal, ignoreBOM), the two lengths of the chunks
     /// (alternately), then the bytes to decode.
     /// </summary>
-    public static void TextDecoding(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-text-decoder")]
+    [FuzzSeedSource(nameof(GetTextDecoderSeeds))]
+    [FuzzDictionary(nameof(TextDecoderTokens))]
+    public static void TextDecoding(byte labelByte, byte options, ReadOnlySpan<byte> data)
     {
-        var labelByte = FuzzInput.ReadByte(ref data);
-        var options = FuzzInput.ReadByte(ref data);
-        var chunkLength1 = FuzzInput.ReadByte(ref data) % 8;
-        var chunkLength2 = FuzzInput.ReadByte(ref data) % 8;
+        var chunkLength1 = FuzzReader.ReadByte(ref data) % 8;
+        var chunkLength2 = FuzzReader.ReadByte(ref data) % 8;
         if (chunkLength1 == 0 && chunkLength2 == 0)
         {
             chunkLength1 = 1;
         }
 
         var isKnownLabel = labelByte < TextDecoderLabels.Length;
-        var (label, expectedEncoding) = isKnownLabel ? TextDecoderLabels[labelByte] : (System.Text.Encoding.Latin1.GetString(FuzzInput.ReadUntil(ref data, 0)), null);
+        var (label, expectedEncoding) = isKnownLabel ? TextDecoderLabels[labelByte] : (System.Text.Encoding.Latin1.GetString(FuzzReader.ReadUntil(ref data, 0)), null);
         var decoderOptions = new TextDecoderOptions { Fatal = (options & 1) != 0, IgnoreBom = (options & 2) != 0 };
         TextDecoder decoder;
         try
@@ -1309,14 +1331,17 @@ public static partial class WebPlatformFuzzTargets
     /// Stores the cookies of Set-Cookie headers (one per line, the first byte picks the URL in <see cref="CookieUrls"/>) and
     /// retrieves them: a cookie that is stored and not expired is returned for the URL when its path matches.
     /// </summary>
-    public static void Cookies(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-cookies")]
+    [FuzzSeedSource(nameof(GetCookiesSeeds))]
+    [FuzzDictionary(nameof(CookieTokens))]
+    public static void Cookies(byte urlIndex, string text)
     {
-        var url = FuzzInput.Pick(CookieUrls, FuzzInput.ReadByte(ref data));
+        var url = FuzzReader.Pick(CookieUrls, urlIndex);
         var path = DomUrl.Parse(url)!.Pathname;
         var clock = new FixedTimeProvider();
         var now = clock.GetUtcNow();
         var jar = new CookieJar(clock);
-        foreach (var header in FuzzInput.ReadText(data).Split('\n').Take(64))
+        foreach (var header in text.Split('\n').Take(64))
         {
             _ = jar.SetCookie(url, header);
 

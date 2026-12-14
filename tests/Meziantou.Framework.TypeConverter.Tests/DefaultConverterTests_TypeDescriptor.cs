@@ -165,4 +165,153 @@ public sealed class DefaultConverterTests_TypeDescriptor
         Assert.True(converted);
         Assert.Equal(expected, value);
     }
+
+    private static readonly Type[] NumberTypes =
+    [
+        typeof(byte), typeof(sbyte), typeof(short), typeof(ushort), typeof(int), typeof(uint), typeof(long), typeof(ulong), typeof(float), typeof(double), typeof(decimal),
+    ];
+
+    // Its text is only converted by the last TypeConverter fallback
+    private sealed class TextValue(string text)
+    {
+        public override string ToString() => text;
+    }
+
+    // TryChangeType must accept every text that the TypeConverter of the number type accepts
+    [Theory]
+    [InlineData(" 42 ")]
+    [InlineData("\u00A042\u00A0")] // Trimmed by the TypeConverter, but not by the TryParse methods
+    [InlineData("\u00A0-1.5\u00A0")]
+    [InlineData("\u00A0-1;5\u00A0")]
+    [InlineData("#FF")]
+    [InlineData(" #7f ")]
+    [InlineData("#")]
+    [InlineData("#XY")]
+    [InlineData("0x1F")]
+    [InlineData(" 0X1F ")]
+    [InlineData("&hFF")]
+    [InlineData("&H7f")]
+    [InlineData("(42)")]
+    [InlineData("1,000")]
+    [InlineData("1e5")]
+    [InlineData("300")]
+    [InlineData("5000000000")]
+    [InlineData("79228162514264337593543950336")]
+    [InlineData("1e400")]
+    [InlineData("NaN")]
+    [InlineData("abc")]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void TryConvert_TextToNumber_AcceptsTheTextsOfTheTypeConverter(string text)
+    {
+        var customCulture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        customCulture.NumberFormat.NumberDecimalSeparator = ";";
+
+        var converter = new DefaultConverter();
+        foreach (var type in NumberTypes)
+        {
+            foreach (var culture in new[] { CultureInfo.InvariantCulture, customCulture, null })
+            {
+                object? expected;
+                try
+                {
+                    expected = TypeDescriptor.GetConverter(type).ConvertFrom(context: null, culture, text);
+                }
+                catch
+                {
+                    expected = null;
+                }
+
+                foreach (var input in new object[] { text, new TextValue(text) })
+                {
+                    var converted = converter.TryChangeType(input, type, culture, out var value);
+                    if (expected is not null)
+                    {
+                        Assert.True(converted);
+                        Assert.Equal(expected, value);
+                    }
+                    else if (!converted)
+                    {
+                        Assert.Equal(Activator.CreateInstance(type), value);
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(typeof(int), "#FF", 255)]
+    [InlineData(typeof(int), "&hFF", 255)]
+    [InlineData(typeof(int), "\u00A042\u00A0", 42)]
+    [InlineData(typeof(long), "#FF", 255L)]
+    [InlineData(typeof(byte), "#FF", (byte)255)]
+    [InlineData(typeof(double), "\u00A01.5\u00A0", 1.5d)]
+    [InlineData(typeof(bool), "#FF", true)]
+    [InlineData(typeof(bool), "&h0", false)]
+    public void TryConvert_TextOnlyAcceptedByTheTypeConverter(Type type, string text, object expected)
+    {
+        var converter = new DefaultConverter();
+        Assert.True(converter.TryChangeType(text, type, CultureInfo.InvariantCulture, out var value));
+        Assert.Equal(expected, value);
+    }
+
+    // A TypeConverter only takes a CultureInfo: with another provider, it uses the current culture
+    [Fact]
+    public void TryConvert_TextToNumber_ProviderIsNotACulture_FallsBackToTheCurrentCulture()
+    {
+        var currentCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            culture.NumberFormat.NumberDecimalSeparator = ";";
+            CultureInfo.CurrentCulture = culture;
+
+            var converter = new DefaultConverter();
+            Assert.True(converter.TryChangeType("1;5", NumberFormatInfo.InvariantInfo, out double value));
+            Assert.Equal(1.5d, value);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = currentCulture;
+        }
+    }
+
+    private sealed class CustomSByteConverter : SByteConverter
+    {
+        public override object? ConvertFrom(ITypeDescriptorContext? context, CultureInfo? culture, object value)
+        {
+            if (value is "custom text")
+                return (sbyte)12;
+
+            return base.ConvertFrom(context, culture, value);
+        }
+    }
+
+    [Fact]
+    public void TryConvert_TextToNumber_CustomTypeConverterOfTheNumberType()
+    {
+        // The registration is global: the converter behaves as the default one for the other texts
+        var provider = TypeDescriptor.AddAttributes(typeof(sbyte), new TypeConverterAttribute(typeof(CustomSByteConverter)));
+        try
+        {
+            var converter = new DefaultConverter();
+            Assert.True(converter.TryChangeType("custom text", CultureInfo.InvariantCulture, out sbyte value));
+            Assert.Equal((sbyte)12, value);
+
+            Assert.True(converter.TryChangeType(new TextValue("custom text"), CultureInfo.InvariantCulture, out value));
+            Assert.Equal((sbyte)12, value);
+        }
+        finally
+        {
+            TypeDescriptor.RemoveProvider(provider, typeof(sbyte));
+        }
+    }
+
+    [Fact]
+    public void TryConvert_OverflowingNumber()
+    {
+        var converter = new DefaultConverter();
+        Assert.False(converter.TryChangeType(5_000_000_000L, CultureInfo.InvariantCulture, out int value));
+        Assert.Equal(0, value);
+    }
 }

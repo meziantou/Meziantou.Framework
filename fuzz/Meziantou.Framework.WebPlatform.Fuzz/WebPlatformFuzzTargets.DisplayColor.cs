@@ -42,7 +42,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetDisplayColorSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDisplayColorSeeds()
     {
         string[] values =
         [
@@ -54,7 +54,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < values.Length; i++)
         {
-            yield return new FuzzSeed("display-color-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
+            yield return ("display-color-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
         }
     }
 }

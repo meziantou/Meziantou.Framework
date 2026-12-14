@@ -33,20 +33,14 @@ public static partial class TextDiffFuzzTargets
         "--- ", "+++ ", "@@ -", " +", " @@", ",", "0", "1", "2", "10", "\\ No newline at end of file\n", "\n", "\r\n", "\t", " ", "-", "+", "a\n", "diff --git ",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("textdiff-diff", Diff) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("textdiff-hierarchy", Hierarchy) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("textdiff-unified-roundtrip", UnifiedRoundTrip) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("textdiff-unified-parse", UnifiedParse) { Seeds = GetPatchSeeds, Dictionary = PatchTokens },
-        new("textdiff-merge", Merge) { Seeds = GetMergeSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>Diffs two texts without a limit, with an edit cost limit and with an expired timeout, and checks every result.</summary>
-    private static void Diff(ReadOnlySpan<byte> data)
+    [FuzzTarget("textdiff-diff")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Diff(ReadOnlySpan<byte> data)
     {
         var options = ReadOptions(ref data, out var maxEditCost);
-        var oldText = FuzzText.Decode(FuzzInput.ReadUntil(ref data, TextSeparator));
+        var oldText = FuzzText.Decode(FuzzReader.ReadUntil(ref data, TextSeparator));
         var newText = FuzzText.Decode(data);
 
         var unlimited = TextDiff.ComputeDiff(oldText, newText, options);
@@ -92,11 +86,14 @@ public static partial class TextDiffFuzzTargets
     }
 
     /// <summary>Diffs two texts line by line, then word by word, then character by character, and checks that the result rebuilds both texts.</summary>
-    private static void Hierarchy(ReadOnlySpan<byte> data)
+    [FuzzTarget("textdiff-hierarchy")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Hierarchy(ReadOnlySpan<byte> data)
     {
         var options = ReadOptions(ref data, out var maxEditCost);
         options.MaxEditCost = maxEditCost;
-        var oldText = FuzzText.Decode(FuzzInput.ReadUntil(ref data, TextSeparator));
+        var oldText = FuzzText.Decode(FuzzReader.ReadUntil(ref data, TextSeparator));
         var newText = FuzzText.Decode(data);
         var expectedOld = options.IgnoreEndOfLine ? oldText.ReplaceLineEndings("\n") : oldText;
         var expectedNew = options.IgnoreEndOfLine ? newText.ReplaceLineEndings("\n") : newText;
@@ -113,11 +110,13 @@ public static partial class TextDiffFuzzTargets
     }
 
     /// <summary>Writes the unified diff of two texts, reads it back and applies it to the old text.</summary>
-    private static void UnifiedRoundTrip(ReadOnlySpan<byte> data)
+    [FuzzTarget("textdiff-unified-roundtrip")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void UnifiedRoundTrip(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var contextLines = FuzzInput.ReadByte(ref data) % 8;
-        var oldText = FuzzText.Decode(FuzzInput.ReadUntil(ref data, TextSeparator));
+        var contextLines = FuzzReader.ReadByte(ref data) % 8;
+        var oldText = FuzzText.Decode(FuzzReader.ReadUntil(ref data, TextSeparator));
         var newText = FuzzText.Decode(data);
 
         var diff = UnifiedDiff.Create(oldText, newText, new UnifiedDiffOptions { Algorithm = Algorithms[flags & 3], ContextLines = contextLines });
@@ -138,9 +137,12 @@ public static partial class TextDiffFuzzTargets
     }
 
     /// <summary>Reads an arbitrary unified diff, writes each file back and reads it again, then applies it to a text.</summary>
-    private static void UnifiedParse(ReadOnlySpan<byte> data)
+    [FuzzTarget("textdiff-unified-parse")]
+    [FuzzSeedSource(nameof(GetPatchSeeds))]
+    [FuzzDictionary(nameof(PatchTokens))]
+    internal static void UnifiedParse(ReadOnlySpan<byte> data)
     {
-        var patch = FuzzText.Decode(FuzzInput.ReadUntil(ref data, TextSeparator));
+        var patch = FuzzText.Decode(FuzzReader.ReadUntil(ref data, TextSeparator));
         var text = FuzzText.Decode(data);
 
         IReadOnlyList<UnifiedDiffFile> files;
@@ -181,12 +183,15 @@ public static partial class TextDiffFuzzTargets
     }
 
     /// <summary>Merges three texts and checks the regions, and that a merge with an unchanged side takes the other side.</summary>
-    private static void Merge(ReadOnlySpan<byte> data)
+    [FuzzTarget("textdiff-merge")]
+    [FuzzSeedSource(nameof(GetMergeSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Merge(ReadOnlySpan<byte> data)
     {
         var options = ReadOptions(ref data, out var maxEditCost);
         options.MaxEditCost = maxEditCost;
-        var baseText = FuzzText.Decode(FuzzInput.ReadUntil(ref data, TextSeparator));
-        var oursText = FuzzText.Decode(FuzzInput.ReadUntil(ref data, TextSeparator));
+        var baseText = FuzzText.Decode(FuzzReader.ReadUntil(ref data, TextSeparator));
+        var oursText = FuzzText.Decode(FuzzReader.ReadUntil(ref data, TextSeparator));
         var theirsText = FuzzText.Decode(data);
         var mergeOptions = new TextMergeOptions { DiffOptions = options, ConflictStyle = (options.Algorithm is TextDiffAlgorithm.Myers) ? TextMergeConflictStyle.Diff3 : TextMergeConflictStyle.Merge };
 
@@ -258,8 +263,8 @@ public static partial class TextDiffFuzzTargets
 
     private static TextDiffOptions ReadOptions(ref ReadOnlySpan<byte> data, out int? maxEditCost)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var editCost = FuzzInput.ReadByte(ref data);
+        var flags = FuzzReader.ReadByte(ref data);
+        var editCost = FuzzReader.ReadByte(ref data);
         maxEditCost = editCost is NoEditCostLimit ? null : editCost;
         return new TextDiffOptions
         {
@@ -356,7 +361,7 @@ public static partial class TextDiffFuzzTargets
 
     // Each pair of consecutive string literals of the unit tests, which are mostly an old and a new text, with a few
     // combinations of options, and the nested regions of the stack overflow guard of the unit tests
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         byte[][] prefixes =
         [
@@ -371,12 +376,12 @@ public static partial class TextDiffFuzzTargets
         for (var i = 0; i + 1 < texts.Count; i++)
         {
             var prefix = prefixes[i % prefixes.Length];
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"{i:D3}"), (byte[])[.. prefix, .. FuzzText.Encode(texts[i]), TextSeparator, .. FuzzText.Encode(texts[i + 1])]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"{i:D3}"), [.. prefix, .. FuzzText.Encode(texts[i]), TextSeparator, .. FuzzText.Encode(texts[i + 1])]);
         }
 
         byte[] nestedRegions = [.. FuzzText.Encode(CreateNestedAnchorText(16, "old")), TextSeparator, .. FuzzText.Encode(CreateNestedAnchorText(16, "new"))];
-        yield return new FuzzSeed("nested-anchors-patience", (byte[])[0x01, NoEditCostLimit, .. nestedRegions]);
-        yield return new FuzzSeed("nested-anchors-histogram", (byte[])[0x02, NoEditCostLimit, .. nestedRegions]);
+        yield return ("nested-anchors-patience", [0x01, NoEditCostLimit, .. nestedRegions]);
+        yield return ("nested-anchors-histogram", [0x02, NoEditCostLimit, .. nestedRegions]);
     }
 
     // Regions that nest: each one holds a single anchor for Patience and Histogram, and the region before that anchor
@@ -406,7 +411,7 @@ public static partial class TextDiffFuzzTargets
     }
 
     // The patches of the unit tests, each followed by the string literal after it
-    private static IEnumerable<FuzzSeed> GetPatchSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPatchSeeds()
     {
         var texts = GetTestStrings().ToList();
         for (var i = 0; i < texts.Count; i++)
@@ -415,17 +420,17 @@ public static partial class TextDiffFuzzTargets
                 continue;
 
             var text = i + 1 < texts.Count ? texts[i + 1] : "";
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"{i:D3}"), (byte[])[.. FuzzText.Encode(texts[i]), TextSeparator, .. FuzzText.Encode(text)]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"{i:D3}"), [.. FuzzText.Encode(texts[i]), TextSeparator, .. FuzzText.Encode(text)]);
         }
 
         // The patches built by concatenating literals, as the documentation example does
         var source = FuzzResources.ReadText(typeof(TextDiffFuzzTargets).Assembly, "TextDiffTests.cs");
         var patch = string.Concat(StringLiteralRegex().Matches(source[source.IndexOf("diff --git a/greeting.txt", StringComparison.Ordinal)..]).Take(8).Select(match => Unescape(match.Groups["value"].Value)));
-        yield return new FuzzSeed("greeting", (byte[])[.. FuzzText.Encode(patch), TextSeparator, .. FuzzText.Encode("Hello\nWorld\n")]);
+        yield return ("greeting", [.. FuzzText.Encode(patch), TextSeparator, .. FuzzText.Encode("Hello\nWorld\n")]);
     }
 
     // Each triple of consecutive string literals of the unit tests: a base, ours and theirs
-    private static IEnumerable<FuzzSeed> GetMergeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMergeSeeds()
     {
         byte[][] prefixes =
         [
@@ -439,7 +444,7 @@ public static partial class TextDiffFuzzTargets
         for (var i = 0; i + 2 < texts.Count; i++)
         {
             var prefix = prefixes[i % prefixes.Length];
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"{i:D3}"), (byte[])[.. prefix, .. FuzzText.Encode(texts[i]), TextSeparator, .. FuzzText.Encode(texts[i + 1]), TextSeparator, .. FuzzText.Encode(texts[i + 2])]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"{i:D3}"), [.. prefix, .. FuzzText.Encode(texts[i]), TextSeparator, .. FuzzText.Encode(texts[i + 1]), TextSeparator, .. FuzzText.Encode(texts[i + 2])]);
         }
     }
 

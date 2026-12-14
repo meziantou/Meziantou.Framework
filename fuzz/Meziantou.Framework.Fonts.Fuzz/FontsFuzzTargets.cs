@@ -95,40 +95,40 @@ public static class FontsFuzzTargets
     ];
 
     // The tags of the bitmap tables, of the image types of sbix, and the signature of a PNG image
-    private static readonly string[] BitmapTokens =
-    [
+    private static readonly byte[][] BitmapTokens =
+    FuzzDictionary.Binary([
         "EBLC", "EBDT", "CBLC", "CBDT", "bloc", "bdat", "bhed", "head", "sbix", "glyf", "loca", "CFF ",
         "png ", "jpg ", "tiff", "dupe", "\x89PNG\r\n\x1A\n", "IHDR", "\0\x02\0\0", "\0\x03\0\0",
-    ];
+    ]);
 
     // The magic number of a gzip member, and the markup of the documents of the SVG table
-    private static readonly string[] SvgTokens =
-    [
+    private static readonly byte[][] SvgTokens =
+    FuzzDictionary.Binary([
         "\x1F\x8B\x08", "\x1F\x8B\x08\x00\x00\x00\x00\x00\x00\xFF", "\0\0", "\0\x01", "\xFF\xFF", "\0\0\0\x0A",
         "<svg", "</svg>", "xmlns=\"http://www.w3.org/2000/svg\"", "id=\"glyph", "<g", "<use", "<path", "<rect", "d=\"", "fill=\"",
-    ];
+    ]);
 
     private static readonly Lazy<SortedDictionary<uint, byte[]>> SvgBaseTables = new(() =>
     {
         var seed = GetFontSeeds().First(seed => seed.Name == "boxes.ttf");
-        return CopyTables(FontLoader.Load(seed.Data.Span, SharedEnvironment)[0]);
+        return CopyTables(FontLoader.Load(seed.Data, SharedEnvironment)[0]);
     });
 
-    private static readonly string[] ShapingTokens =
-    [
+    private static readonly byte[][] ShapingTokens =
+    FuzzDictionary.Binary([
         "cmap", "GSUB", "GPOS", "GDEF", "morx", "mort", "kerx", "kern", "feat", "trak", "ankr", "hmtx", "vmtx", "VORG", "maxp",
         "liga", "dlig", "smcp", "c2sc", "ss01", "onum", "frac", "swsh", "zero", "salt", "vert", "vrt2", "ccmp", "locl", "mark", "mkmk",
         "latn", "arab", "DFLT", "dflt", "TRK ", "\0\0", "\0\x01", "\xFF\xFF",
-    ];
+    ]);
 
     // The tokens of the tuple variation store: the version of the table, the flags of the tuple variations (embedded
     // peak, intermediate region, private points, shared points), the ends of an axis, and the control bytes of the runs
     // of packed point numbers and deltas
-    private static readonly string[] TupleVariationTokens =
-    [
+    private static readonly byte[][] TupleVariationTokens =
+    FuzzDictionary.Binary([
         "\x00\x01\x00\x00", "\x80\x00", "\xA0\x00", "\xC0\x00", "\xE0\x00", "\x40\x00", "\xC0\x00", "\x20\x00",
         "\x00", "\x80", "\x40", "\x7F", "\xBF",
-    ];
+    ]);
 
     /// <summary>The <c>cvar</c> tables of the unit tests (one axis, four control values).</summary>
     private static readonly (string Name, byte[] Table)[] ControlValueVariationTables =
@@ -141,34 +141,19 @@ public static class FontsFuzzTargets
     ];
 
     // The signatures of the containers, a zlib header and the tokens of a WOFF metadata document
-    private static readonly string[] WoffBlocksTokens =
-    [
+    private static readonly byte[][] WoffBlocksTokens =
+    FuzzDictionary.Binary([
         "wOFF", "wOF2", "\0\x01\0\0", "OTTO", "x\xDA", "x\x9C", "\xEF\xBB\xBF",
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>", "<metadata version=\"1.0\">", "</metadata>", "<vendor name=\"", "<text xml:lang=\"", "\"/>",
-    ];
+    ]);
 
     // The records of a zip archive, the methods Stored and Deflate, the flags of the data descriptor and encryption, and the name of the entry the build writes
-    private static readonly string[] CompressedResourceTokens =
-    [
+    private static readonly byte[][] CompressedResourceTokens =
+    FuzzDictionary.Binary([
         "PK\x03\x04", "PK\x01\x02", "PK\x05\x06", "\x14\0", "\0\0", "\x08\0", "\x02\0", "\x08\x08", "\x01\0", "\xFF\xFF\xFF\xFF", "content",
-    ];
+    ]);
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("fonts-hinting", Hinting) { Seeds = GetHintingSeeds },
-        new("fonts-hinting-bytecode", HintingBytecode) { Seeds = GetBytecodeSeeds },
-        new("fonts-cff-hints", CffHints) { Seeds = GetCffHintSeeds },
-        new("fonts-cvar", ControlValueVariations) { Seeds = GetControlValueVariationSeeds, Dictionary = TupleVariationTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("fonts-subset", Subset) { Seeds = () => GetFontSeeds().Select((seed, index) => seed with { Data = (byte[])[(byte)index, (byte)(index * 13), .. seed.Data.Span] }) },
-        new("fonts-shaping", Shaping) { Seeds = GetShapingSeeds, Dictionary = ShapingTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("fonts-split-runs", SplitRuns) { Seeds = GetSplitRunsSeeds, Dictionary = SplitRunsTokens },
-        new("fonts-bitmaps", Bitmaps) { Seeds = GetBitmapSeeds, Dictionary = BitmapTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("fonts-svg-table", ReadSvgTable) { Seeds = GetSvgTableSeeds, Dictionary = SvgTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("fonts-svg-document", ExpandSvgDocument) { Seeds = GetSvgDocumentSeeds, Dictionary = SvgTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("fonts-woff-blocks", WoffBlocks) { Seeds = GetWoffBlocksSeeds, Dictionary = WoffBlocksTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("fonts-compressed-resource", ReadCompressedResource) { Seeds = GetCompressedResourceSeeds, Dictionary = CompressedResourceTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        .. Type1FuzzTargets.All,
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetSubsetSeeds() => GetFontSeeds().Select((seed, index) => seed with { Data = (byte[])[(byte)index, (byte)(index * 13), .. seed.Data] });
 
     /// <summary>
     /// Reads a compressed resource (<c>common/CompressedResource.cs</c>, which the library compiles): the input is the
@@ -176,7 +161,10 @@ public static class FontsFuzzTargets
     /// <see cref="InvalidDataException"/>. The content has the uncompressed size of the local header, and the archive
     /// <see cref="ZipArchive"/> writes for it, as the build does, reads back to it.
     /// </summary>
-    private static void ReadCompressedResource(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-compressed-resource", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetCompressedResourceSeeds))]
+    [FuzzDictionary(nameof(CompressedResourceTokens))]
+    internal static void ReadCompressedResource(ReadOnlySpan<byte> data)
     {
         byte[] content;
         try
@@ -195,7 +183,7 @@ public static class FontsFuzzTargets
         FuzzAssert.True(roundTrip.AsSpan().SequenceEqual(content), "The archive ZipArchive writes for the content reads back to other bytes");
     }
 
-    private static IEnumerable<FuzzSeed> GetCompressedResourceSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCompressedResourceSeeds()
     {
         // The smallest resources of the library, as the build compresses them
         var assembly = typeof(AfmFontMetrics).Assembly;
@@ -204,12 +192,12 @@ public static class FontsFuzzTargets
             using var stream = assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"The resource '{name}' is missing.");
             using var memoryStream = new MemoryStream();
             stream.CopyTo(memoryStream);
-            yield return new FuzzSeed(name, memoryStream.ToArray());
+            yield return (name, memoryStream.ToArray());
         }
 
         // An empty entry, which is stored, and a short entry
-        yield return new FuzzSeed("empty", CreateCompressedResource([]));
-        yield return new FuzzSeed("short", CreateCompressedResource("StartFontMetrics 4.1\nFontName Helvetica\nEndFontMetrics\n"u8.ToArray()));
+        yield return ("empty", CreateCompressedResource([]));
+        yield return ("short", CreateCompressedResource("StartFontMetrics 4.1\nFontName Helvetica\nEndFontMetrics\n"u8.ToArray()));
     }
 
     /// <summary>Writes a compressed resource as the build does (<c>eng/CompressedEmbeddedResources.targets</c>): a zip archive whose only entry is named "content".</summary>
@@ -231,10 +219,12 @@ public static class FontsFuzzTargets
     /// the pixels of the others are those of the box they declare, and the outline at the size is made of rectangles
     /// of whole pixels of a strike.
     /// </summary>
-    private static void Bitmaps(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-bitmaps")]
+    [FuzzSeedSource(nameof(GetBitmapSeeds))]
+    [FuzzDictionary(nameof(BitmapTokens))]
+    internal static void Bitmaps(byte flags, byte sizeByte, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var size = ReadSize(FuzzInput.ReadByte(ref data));
+        var size = ReadSize(sizeByte);
         FontFace[] faces;
         try
         {
@@ -322,17 +312,17 @@ public static class FontsFuzzTargets
     /// other formats of the tables (masks of several bits per pixel, colors of 32 bits per pixel, glyphs made of other
     /// glyphs), without outlines, and with the tags of Apple.
     /// </summary>
-    private static IEnumerable<FuzzSeed> GetBitmapSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBitmapSeeds()
     {
         var fonts = GetFontSeeds("Seeds/bitmaps/").Concat(GetFontSeeds().Where(font => font.Name == "monochrome-boxes.ttf")).ToList();
         foreach (var font in fonts)
         {
-            yield return new FuzzSeed(font.Name, (byte[])[1, 10, .. font.Data.Span]);
-            yield return new FuzzSeed("bitmap-only-" + font.Name, (byte[])[0, 26, .. WithoutOutlines(GetTables(font.Data.Span), useAppleTags: false)]);
+            yield return (font.Name, [1, 10, .. font.Data]);
+            yield return ("bitmap-only-" + font.Name, [0, 26, .. WithoutOutlines(GetTables(font.Data), useAppleTags: false)]);
         }
 
-        var tables = GetTables(fonts.Single(font => font.Name == "monochrome-boxes.ttf").Data.Span);
-        yield return new FuzzSeed("monochrome-boxes-apple", (byte[])[0, 0x80 | 2, .. WithoutOutlines(tables, useAppleTags: true)]);
+        var tables = GetTables(fonts.Single(font => font.Name == "monochrome-boxes.ttf").Data);
+        yield return ("monochrome-boxes-apple", [0, 0x80 | 2, .. WithoutOutlines(tables, useAppleTags: true)]);
 
         // Masks of 2, 4 and 8 bits per pixel, a glyph made of the others, and colors of 32 bits per pixel, at 16 pixels per em.
         foreach (var (bitDepth, imageFormat) in ((int, int)[])[(2, 1), (4, 7), (8, 2), (1, 6)])
@@ -343,7 +333,7 @@ public static class FontsFuzzTargets
             strike.Glyphs.Add(new FontBitmapGlyph(6, 0, -2, 10, 8, []) { ImageFormat = 9, Components = [(2, 0, 0), (3, 4, 3), (5, 1, 1)] });
             var withMasks = new SortedDictionary<uint, byte[]>(tables);
             (withMasks[FontTags.Eblc], withMasks[FontTags.Ebdt]) = FontBitmapWriter.WriteMonochromeBitmaps([strike]);
-            yield return new FuzzSeed($"masks-{bitDepth}-{imageFormat}", (byte[])[1, 10, .. FontSubsetter.WriteSfnt(FontTags.TrueType, withMasks)]);
+            yield return ($"masks-{bitDepth}-{imageFormat}", [1, 10, .. FontSubsetter.WriteSfnt(FontTags.TrueType, withMasks)]);
         }
 
         var colors = new FontBitmapStrike { PixelsPerEm = 16, IndexFormat = 3, ImageFormat = 1, BitDepth = 32 };
@@ -351,8 +341,8 @@ public static class FontsFuzzTargets
         colors.Glyphs.Add(new FontBitmapGlyph(6, 0, 0, 6, 6, []) { ImageFormat = 8, Components = [(2, 0, 0), (2, 2, 2)] });
         var withColors = new SortedDictionary<uint, byte[]>(tables);
         (withColors[FontTags.Cblc], withColors[FontTags.Cbdt]) = FontBitmapWriter.WriteColorBitmaps([colors]);
-        yield return new FuzzSeed("colors", (byte[])[0, 10, .. FontSubsetter.WriteSfnt(FontTags.TrueType, withColors)]);
-        yield return new FuzzSeed("colors-bitmap-only", (byte[])[0, 0x80 | 10, .. WithoutOutlines(withColors, useAppleTags: false)]);
+        yield return ("colors", [0, 10, .. FontSubsetter.WriteSfnt(FontTags.TrueType, withColors)]);
+        yield return ("colors-bitmap-only", [0, 0x80 | 10, .. WithoutOutlines(withColors, useAppleTags: false)]);
 
         static SortedDictionary<uint, byte[]> GetTables(ReadOnlySpan<byte> font) => CopyTables(FontLoader.Load(font, SharedEnvironment)[0]);
 
@@ -382,7 +372,10 @@ public static class FontsFuzzTargets
     /// <see cref="FontException"/>, the private data cannot be longer than the file, and the blocks read the same at
     /// each call.
     /// </summary>
-    private static void WoffBlocks(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-woff-blocks")]
+    [FuzzSeedSource(nameof(GetWoffBlocksSeeds))]
+    [FuzzDictionary(nameof(WoffBlocksTokens))]
+    internal static void WoffBlocks(ReadOnlySpan<byte> data)
     {
         var copy = data.ToArray();
         var fromSpan = LoadOutcome(() => FontLoader.Load((ReadOnlySpan<byte>)copy, SharedEnvironment));
@@ -450,7 +443,7 @@ public static class FontsFuzzTargets
     }
 
     /// <summary>The containers of the font seeds, with and without a metadata block and a private data block.</summary>
-    private static IEnumerable<FuzzSeed> GetWoffBlocksSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWoffBlocksSeeds()
     {
         var metadata = "\uFEFF<?xml version=\"1.0\" encoding=\"UTF-8\"?><metadata version=\"1.0\"><vendor name=\"Meziantou \u00E9\"/></metadata>"u8.ToArray();
         byte[] privateData = [1, 2, 3, 4, 5];
@@ -463,9 +456,9 @@ public static class FontsFuzzTargets
 
             var isWoff2 = signature == FontTags.Woff2;
             yield return seed;
-            yield return new FuzzSeed("metadata-" + seed.Name, AppendBlocks(file, isWoff2, metadata, privateData: null));
-            yield return new FuzzSeed("private-" + seed.Name, AppendBlocks(file, isWoff2, metadata: null, privateData));
-            yield return new FuzzSeed("both-" + seed.Name, AppendBlocks(file, isWoff2, metadata, privateData));
+            yield return ("metadata-" + seed.Name, AppendBlocks(file, isWoff2, metadata, privateData: null));
+            yield return ("private-" + seed.Name, AppendBlocks(file, isWoff2, metadata: null, privateData));
+            yield return ("both-" + seed.Name, AppendBlocks(file, isWoff2, metadata, privateData));
         }
     }
 
@@ -524,12 +517,13 @@ public static class FontsFuzzTargets
     /// quotient of the first byte by 3, two bits per axis: the default, the minimum, the maximum or the middle of the
     /// default and the maximum) and the size.
     /// </summary>
-    private static void Hinting(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-hinting", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetHintingSeeds))]
+    internal static void Hinting(byte options, byte sizeByte, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var mode = (GlyphHinting)(options % 3);
         var instance = options / 3;
-        var size = ReadSize(FuzzInput.ReadByte(ref data));
+        var size = ReadSize(sizeByte);
         FontFace[] faces;
         try
         {
@@ -572,9 +566,10 @@ public static class FontsFuzzTargets
     /// <see cref="Hinting"/>). The outline decoded with a sink of hints is the one decoded without, and the hinting
     /// values of the private DICTs are finite, with zones in pairs.
     /// </summary>
-    private static void CffHints(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-cff-hints", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetCffHintSeeds))]
+    internal static void CffHints(byte instance, ReadOnlySpan<byte> data)
     {
-        var instance = FuzzInput.ReadByte(ref data);
         FontFace[] faces;
         try
         {
@@ -650,14 +645,14 @@ public static class FontsFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetCffHintSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCffHintSeeds()
     {
         foreach (var seed in GetFontSeeds())
         {
             if (seed.Name.EndsWith(".otf", StringComparison.Ordinal))
             {
-                yield return new FuzzSeed(seed.Name, (byte[])[0, .. seed.Data.Span]);
-                yield return new FuzzSeed("instance-" + seed.Name, (byte[])[6, .. seed.Data.Span]);
+                yield return (seed.Name, [0, .. seed.Data]);
+                yield return ("instance-" + seed.Name, [6, .. seed.Data]);
             }
         }
     }
@@ -687,14 +682,17 @@ public static class FontsFuzzTargets
     /// variation has a peak of zero on every axis: such a tuple ignores every axis, so it applies everywhere, the default
     /// included, as in HarfBuzz and FreeType.
     /// </summary>
-    private static void ControlValueVariations(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-cvar")]
+    [FuzzSeedSource(nameof(GetControlValueVariationSeeds))]
+    [FuzzDictionary(nameof(TupleVariationTokens))]
+    internal static void ControlValueVariations(ReadOnlySpan<byte> data)
     {
-        var axisCount = (FuzzInput.ReadByte(ref data) % 4) + 1;
-        var controlValueCount = FuzzInput.ReadByte(ref data) * 4;
+        var axisCount = (FuzzReader.ReadByte(ref data) % 4) + 1;
+        var controlValueCount = FuzzReader.ReadByte(ref data) * 4;
         var coordinates = new int[axisCount];
         for (var i = 0; i < axisCount; i++)
         {
-            var value = (short)((FuzzInput.ReadByte(ref data) << 8) | FuzzInput.ReadByte(ref data));
+            var value = (short)((FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data));
             coordinates[i] = Math.Clamp((int)value, -FontInstance.TableOne, FontInstance.TableOne);
         }
 
@@ -751,13 +749,15 @@ public static class FontsFuzzTargets
     /// replace and the glyph whose instructions are replaced, then come the font program, the control value program and
     /// the control values (each one a 16-bit big-endian length and its bytes), and the instructions of the glyph.
     /// </summary>
-    private static void HintingBytecode(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-hinting-bytecode")]
+    [FuzzSeedSource(nameof(GetBytecodeSeeds))]
+    internal static void HintingBytecode(ReadOnlySpan<byte> data)
     {
         var bases = BytecodeBases.Value;
-        var baseFont = bases[FuzzInput.ReadByte(ref data) % bases.Count];
-        var size = ReadSize(FuzzInput.ReadByte(ref data));
-        var flags = FuzzInput.ReadByte(ref data);
-        var glyphChoice = FuzzInput.ReadByte(ref data);
+        var baseFont = bases[FuzzReader.ReadByte(ref data) % bases.Count];
+        var size = ReadSize(FuzzReader.ReadByte(ref data));
+        var flags = FuzzReader.ReadByte(ref data);
+        var glyphChoice = FuzzReader.ReadByte(ref data);
 
         var tables = new SortedDictionary<uint, byte[]>(baseFont.Tables);
         var head = (byte[])tables[FontTags.Head].Clone();
@@ -774,11 +774,11 @@ public static class FontsFuzzTargets
             var maxp = (byte[])tables[FontTags.Maxp].Clone();
             tables[FontTags.Maxp] = maxp;
             BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(14), 2);
-            BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(16), FuzzInput.ReadByte(ref data));
-            BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(18), FuzzInput.ReadByte(ref data));
-            BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(20), FuzzInput.ReadByte(ref data));
-            BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(22), FuzzInput.ReadByte(ref data));
-            BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(24), (ushort)(FuzzInput.ReadByte(ref data) * 4));
+            BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(16), FuzzReader.ReadByte(ref data));
+            BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(18), FuzzReader.ReadByte(ref data));
+            BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(20), FuzzReader.ReadByte(ref data));
+            BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(22), FuzzReader.ReadByte(ref data));
+            BinaryPrimitives.WriteUInt16BigEndian(maxp.AsSpan(24), (ushort)(FuzzReader.ReadByte(ref data) * 4));
         }
 
         if ((flags & 0x02) != 0)
@@ -809,10 +809,10 @@ public static class FontsFuzzTargets
     }
 
     /// <summary>Subsets a font file, or an instance of it: option bytes give whether the instructions are kept, the glyphs to keep and the instance.</summary>
-    private static void Subset(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-subset", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetSubsetSeeds))]
+    internal static void Subset(byte flags, byte count, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var count = FuzzInput.ReadByte(ref data);
         FontFace[] faces;
         try
         {
@@ -843,13 +843,15 @@ public static class FontsFuzzTargets
     /// size, then come the length of the text and a byte per character, which selects a character the font maps or one
     /// of <see cref="SpecialCharacters"/>, then the font.
     /// </summary>
-    private static void Shaping(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-shaping", MaxLength = 512 * 1024)]
+    [FuzzSeedSource(nameof(GetShapingSeeds))]
+    [FuzzDictionary(nameof(ShapingTokens))]
+    internal static void Shaping(byte flags, byte scriptByte, byte featureBitsByte1, byte featureBitsByte2, byte pointSizeByte, byte lengthByte, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var script = ShapingScripts[FuzzInput.ReadByte(ref data) % ShapingScripts.Length];
-        var featureBits = (FuzzInput.ReadByte(ref data) << 8) | FuzzInput.ReadByte(ref data);
-        var pointSize = ReadPointSize(FuzzInput.ReadByte(ref data));
-        var length = FuzzInput.ReadByte(ref data) % (MaxShapedCharacters + 1);
+        var script = ShapingScripts[scriptByte % ShapingScripts.Length];
+        var featureBits = (featureBitsByte1 << 8) | featureBitsByte2;
+        var pointSize = ReadPointSize(pointSizeByte);
+        var length = lengthByte % (MaxShapedCharacters + 1);
         var characters = data[..Math.Min(length, data.Length)];
         data = data[characters.Length..];
 
@@ -894,10 +896,12 @@ public static class FontsFuzzTargets
     /// text. The runs, in the order of the text, must cover it without overlap, have one level and one script, and
     /// their order must be the one of the Unicode Bidirectional Algorithm.
     /// </summary>
-    private static void SplitRuns(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-split-runs")]
+    [FuzzSeedSource(nameof(GetSplitRunsSeeds))]
+    [FuzzDictionary(nameof(SplitRunsTokens))]
+    internal static void SplitRuns(byte directionByte, string text)
     {
-        var direction = (UnicodeBidiDirection)(FuzzInput.ReadByte(ref data) % 3);
-        var text = FuzzText.Decode(data);
+        var direction = (UnicodeBidiDirection)(directionByte % 3);
         var runs = TextShaper.SplitRuns(text, direction);
 
         // The levels of the line: its trailing white space has the level of the paragraph (rule L1)
@@ -1672,7 +1676,7 @@ public static class FontsFuzzTargets
 
     private static byte[] ReadSection(ref ReadOnlySpan<byte> data)
     {
-        var length = (FuzzInput.ReadByte(ref data) << 8) | FuzzInput.ReadByte(ref data);
+        var length = (FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data);
         length = Math.Min(length, data.Length);
         var section = data[..length].ToArray();
         data = data[length..];
@@ -1731,7 +1735,7 @@ public static class FontsFuzzTargets
         var bases = new List<BaseFont>();
         foreach (var name in BytecodeBaseNames)
         {
-            var face = FontLoader.Load(fonts[name].Span, SharedEnvironment)[0];
+            var face = FontLoader.Load(fonts[name], SharedEnvironment)[0];
             var tables = CopyTables(face);
 
             // maxp version 1.0 has the sizes of the state of the programs
@@ -1767,7 +1771,7 @@ public static class FontsFuzzTargets
         return bases;
     }
 
-    private static IEnumerable<FuzzSeed> GetHintingSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHintingSeeds()
     {
         var index = 0;
         foreach (var seed in GetFontSeeds())
@@ -1775,16 +1779,16 @@ public static class FontsFuzzTargets
             foreach (var mode in new[] { GlyphHinting.Full, GlyphHinting.Light })
             {
                 byte[] prefix = [(byte)mode, (byte)(index++ * 11)];
-                yield return new FuzzSeed($"{mode}-{seed.Name}", (byte[])[.. prefix, .. seed.Data.Span]);
+                yield return ($"{mode}-{seed.Name}", [.. prefix, .. seed.Data]);
             }
 
             // An instance of a variable font too: the first axis at its maximum, the second one at its minimum
             byte[] instance = [(byte)((int)GlyphHinting.Full + (3 * 6)), (byte)(index++ * 11)];
-            yield return new FuzzSeed($"Full-instance-{seed.Name}", (byte[])[.. instance, .. seed.Data.Span]);
+            yield return ($"Full-instance-{seed.Name}", [.. instance, .. seed.Data]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetControlValueVariationSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetControlValueVariationSeeds()
     {
         // The tables of the variable fonts of the seeds, at instances of their axes, and tables built by hand
         var index = 0;
@@ -1793,7 +1797,7 @@ public static class FontsFuzzTargets
             FontFace face;
             try
             {
-                face = FontLoader.Load(seed.Data.Span, SharedEnvironment)[0];
+                face = FontLoader.Load(seed.Data, SharedEnvironment)[0];
             }
             catch (FontException)
             {
@@ -1806,17 +1810,17 @@ public static class FontsFuzzTargets
             foreach (var coordinates in new[] { (FontInstance.TableOne, 0), (-FontInstance.TableOne, FontInstance.TableOne / 2), (FontInstance.TableOne / 3, FontInstance.TableOne) })
             {
                 byte[] prefix = [(byte)(face.Axes.Length - 1), (byte)((cvt.Length / 2 + 3) / 4), (byte)(coordinates.Item1 >> 8), (byte)coordinates.Item1, (byte)(coordinates.Item2 >> 8), (byte)coordinates.Item2];
-                yield return new FuzzSeed($"{seed.Name}-{index++}", (byte[])[.. prefix, .. cvar.Span]);
+                yield return ($"{seed.Name}-{index++}", [.. prefix, .. cvar.Span]);
             }
         }
 
         foreach (var (name, table) in ControlValueVariationTables)
         {
-            yield return new FuzzSeed(name, (byte[])[0, 1, 0x20, 0x00, .. table]);
+            yield return (name, [0, 1, 0x20, 0x00, .. table]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetBytecodeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBytecodeSeeds()
     {
         var bases = BytecodeBases.Value;
         for (var baseIndex = 0; baseIndex < bases.Count; baseIndex++)
@@ -1837,17 +1841,17 @@ public static class FontsFuzzTargets
                     .. Section(baseFont.Tables.GetValueOrDefault(Cvt)),
                     .. instructions,
                 ];
-                yield return new FuzzSeed($"{baseFont.Name}-{glyphChoice}", data);
+                yield return ($"{baseFont.Name}-{glyphChoice}", data);
             }
         }
 
         var boxes = bases.Count - 1;
 
         // A function that touches a point, called by the glyph (PUSHB 0, FDEF, PUSHB 1, MDAP[r], ENDF / PUSHB 0, CALL), with a control value program that does nothing (PUSHB 0, POP)
-        yield return new FuzzSeed("boxes-function", (byte[])[(byte)boxes, 12, 0x01 | 0x02 | 0x04, 0, 0, 4, 2, 0, 16, 0, 7, 0xB0, 0, 0x2C, 0xB0, 1, 0x2F, 0x2D, 0, 3, 0xB0, 0, 0x21, 0xB0, 0, 0x2B]);
+        yield return ("boxes-function", [(byte)boxes, 12, 0x01 | 0x02 | 0x04, 0, 0, 4, 2, 0, 16, 0, 7, 0xB0, 0, 0x2C, 0xB0, 1, 0x2F, 0x2D, 0, 3, 0xB0, 0, 0x21, 0xB0, 0, 0x2B]);
 
         // A function that calls itself, which exhausts the budget (FontTests)
-        yield return new FuzzSeed("boxes-recursion", (byte[])[(byte)boxes, 12, 0x01 | 0x02 | 0x04, 0, 0, 0, 2, 0, 16, 0, 14, 0xB0, 0, 0x2C, 0x2D, 0xB0, 1, 0x2C, 0xB8, 0x7F, 0xFF, 0xB0, 0, 0x2A, 0x2D, 0, 3, 0xB0, 0, 0x21, 0xB8, 0x7F, 0xFF, 0xB0, 1, 0x2A]);
+        yield return ("boxes-recursion", [(byte)boxes, 12, 0x01 | 0x02 | 0x04, 0, 0, 0, 2, 0, 16, 0, 14, 0xB0, 0, 0x2C, 0x2D, 0xB0, 1, 0x2C, 0xB8, 0x7F, 0xFF, 0xB0, 0, 0x2A, 0x2D, 0, 3, 0xB0, 0, 0x21, 0xB8, 0x7F, 0xFF, 0xB0, 1, 0x2A]);
 
         static byte[] Section(byte[]? table) => table is null ? [0, 0] : [(byte)(table.Length >> 8), (byte)table.Length, .. table];
     }
@@ -1858,7 +1862,7 @@ public static class FontsFuzzTargets
     /// between classes; once in a left-to-right run, and once with other settings: features and a size, a right-to-left
     /// run, a vertical one.
     /// </summary>
-    private static IEnumerable<FuzzSeed> GetShapingSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetShapingSeeds()
     {
         const int Characters = 20;
         byte[] text = [.. Enumerable.Range(0, Characters).Select(i => (byte)i), .. Enumerable.Range(0, Characters).Reverse().SelectMany(i => new[] { (byte)i, (byte)i })];
@@ -1879,7 +1883,7 @@ public static class FontsFuzzTargets
 
             for (var variant = 0; variant < options.Length; variant++)
             {
-                yield return new FuzzSeed($"{variant}-{seed.Name}", (byte[])[.. options[variant], (byte)text.Length, .. text, .. seed.Data.Span]);
+                yield return ($"{variant}-{seed.Name}", [.. options[variant], (byte)text.Length, .. text, .. seed.Data]);
             }
 
             index++;
@@ -1887,7 +1891,7 @@ public static class FontsFuzzTargets
     }
 
     // The seeds of the split target: the texts of the unit tests, in each direction
-    private static IEnumerable<FuzzSeed> GetSplitRunsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSplitRunsSeeds()
     {
         string[] texts =
         [
@@ -1916,7 +1920,10 @@ public static class FontsFuzzTargets
     /// range must contain the glyph, a document that is not compressed must be the bytes of the font, and expanding a
     /// compressed one must only throw <see cref="FontException"/>.
     /// </summary>
-    private static void ReadSvgTable(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-svg-table")]
+    [FuzzSeedSource(nameof(GetSvgTableSeeds))]
+    [FuzzDictionary(nameof(SvgTokens))]
+    internal static void ReadSvgTable(ReadOnlySpan<byte> data)
     {
         var tables = new SortedDictionary<uint, byte[]>(SvgBaseTables.Value) { [FontTags.Svg] = data.ToArray() };
         var face = LoadSingle(FontSubsetter.WriteSfnt(FontTags.TrueType, tables), "The font with the SVG table of the input");
@@ -1957,7 +1964,10 @@ public static class FontsFuzzTargets
     /// Puts a document from the input in an <c>SVG </c> table twice, as it is and compressed with gzip, for two ranges
     /// of glyphs: the text of both must be the input.
     /// </summary>
-    private static void ExpandSvgDocument(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-svg-document")]
+    [FuzzSeedSource(nameof(GetSvgDocumentSeeds))]
+    [FuzzDictionary(nameof(SvgTokens))]
+    internal static void ExpandSvgDocument(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
             return;
@@ -2017,17 +2027,17 @@ public static class FontsFuzzTargets
         """<svg xmlns="http://www.w3.org/2000/svg"><g id="glyph1">""",
     ];
 
-    private static IEnumerable<FuzzSeed> GetSvgTableSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgTableSeeds()
     {
         var documents = SvgDocuments.Select(System.Text.Encoding.UTF8.GetBytes).ToArray();
-        yield return new FuzzSeed("svg-boxes", WriteSvgTable([(1, 1, documents[1]), (2, 3, documents[0]), (4, 4, Gzip(documents[1])), (5, 5, documents[2])]));
-        yield return new FuzzSeed("svg-shared", WriteSvgTable([(1, 1, Gzip(documents[0])), (2, 2, documents[2])]));
+        yield return ("svg-boxes", WriteSvgTable([(1, 1, documents[1]), (2, 3, documents[0]), (4, 4, Gzip(documents[1])), (5, 5, documents[2])]));
+        yield return ("svg-shared", WriteSvgTable([(1, 1, Gzip(documents[0])), (2, 2, documents[2])]));
     }
 
-    private static IEnumerable<FuzzSeed> GetSvgDocumentSeeds()
-        => SvgDocuments.Select((document, index) => new FuzzSeed("svg-document-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), System.Text.Encoding.UTF8.GetBytes(document)));
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgDocumentSeeds()
+        => SvgDocuments.Select((document, index) => ("svg-document-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), System.Text.Encoding.UTF8.GetBytes(document)));
 
-    private static IEnumerable<FuzzSeed> GetFontSeeds(string prefix = "Seeds/fonts/")
+    private static IEnumerable<(string Name, byte[] Data)> GetFontSeeds(string prefix = "Seeds/fonts/")
     {
         var assembly = typeof(FontsFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -2035,7 +2045,7 @@ public static class FontsFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name[prefix.Length..], memory.ToArray());
+            yield return (name[prefix.Length..], memory.ToArray());
         }
     }
 

@@ -53,9 +53,11 @@ public static partial class WebPlatformFuzzTargets
     /// Decompresses the input (an option byte gives the format and the size of the chunks) in one call and in chunks, and
     /// compares the output with the decoders of the base class library. The input is also compressed and decompressed.
     /// </summary>
-    public static void Inflate(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-inflate")]
+    [FuzzSeedSource(nameof(GetInflateSeeds))]
+    [FuzzDictionary(nameof(InflateTokens))]
+    public static void Inflate(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var format = CompressionFormats[options & 3];
         var chunkSeed = options >> 2;
 
@@ -155,6 +157,9 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>Reads the sections of a WebAssembly module, and looks up exports and imports.</summary>
+    [FuzzTarget("webplatform-wasm")]
+    [FuzzSeedSource(nameof(GetWasmSeeds))]
+    [FuzzDictionary(nameof(WasmTokens))]
     public static void Wasm(ReadOnlySpan<byte> data)
     {
         var sections = WasmModuleSections.Read(data);
@@ -182,11 +187,12 @@ public static partial class WebPlatformFuzzTargets
     /// the chunks): the prefixes that the sniffing algorithm says determine the encoding must give the encoding of the
     /// whole document, and the encoding detector must guess the same encoding from chunks.
     /// </summary>
-    public static void EncodingSniff(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-encoding-sniff")]
+    [FuzzSeedSource(nameof(GetEncodingSniffSeeds))]
+    public static void EncodingSniff(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var transportEncoding = FuzzInput.Pick(TransportEncodingLabels, options);
-        var defaultEncoding = FuzzInput.Pick(DefaultEncodings, (byte)(options >> 3));
+        var transportEncoding = FuzzReader.Pick(TransportEncodingLabels, options);
+        var defaultEncoding = FuzzReader.Pick(DefaultEncodings, (byte)(options >> 3));
         var chunkSeed = options >> 5;
 
         FuzzAssert.True(EncodingSniffer.TrySniff(data, isComplete: true, transportEncoding, out var expected, out var expectedLateDeclaration), "The sniffing of a whole document is not determined");
@@ -256,6 +262,9 @@ public static partial class WebPlatformFuzzTargets
     /// animated image is never more animated than the whole image (the frames are only counted when their headers are complete,
     /// so a longer input only finds more frames).
     /// </summary>
+    [FuzzTarget("webplatform-image-metadata")]
+    [FuzzSeedSource(nameof(GetImageMetadataSeeds))]
+    [FuzzDictionary(nameof(ImageMetadataTokens))]
     public static void ImageMetadataTarget(ReadOnlySpan<byte> data)
     {
         var isAnimated = ImageMetadata.IsAnimated(data);
@@ -281,17 +290,17 @@ public static partial class WebPlatformFuzzTargets
     /// The seeds of the image metadata target: minimal images (headers and chunks without valid pixel data) of the animated
     /// formats, animated and still: GIF, PNG and APNG, WebP, AVIF.
     /// </summary>
-    private static IEnumerable<FuzzSeed> GetImageMetadataSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetImageMetadataSeeds()
     {
-        yield return new FuzzSeed("gif-animated", CreateGif(frames: 2));
-        yield return new FuzzSeed("gif-still", CreateGif(frames: 1));
-        yield return new FuzzSeed("apng-animated", CreatePng(animationFrames: 2));
-        yield return new FuzzSeed("apng-one-frame", CreatePng(animationFrames: 1));
-        yield return new FuzzSeed("png-still", CreatePng(animationFrames: null));
-        yield return new FuzzSeed("webp-animated", CreateWebP(animated: true));
-        yield return new FuzzSeed("webp-still", CreateWebP(animated: false));
-        yield return new FuzzSeed("avif-sequence", CreateFileType("avis", "avif", "msf1"));
-        yield return new FuzzSeed("avif-still", CreateFileType("avif", "mif1", "miaf"));
+        yield return ("gif-animated", CreateGif(frames: 2));
+        yield return ("gif-still", CreateGif(frames: 1));
+        yield return ("apng-animated", CreatePng(animationFrames: 2));
+        yield return ("apng-one-frame", CreatePng(animationFrames: 1));
+        yield return ("png-still", CreatePng(animationFrames: null));
+        yield return ("webp-animated", CreateWebP(animated: true));
+        yield return ("webp-still", CreateWebP(animated: false));
+        yield return ("avif-sequence", CreateFileType("avis", "avif", "msf1"));
+        yield return ("avif-still", CreateFileType("avif", "mif1", "miaf"));
 
         static byte[] CreateGif(int frames)
         {
@@ -394,9 +403,10 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>Parses a WebVTT file (an option byte gives the chunks) in one call and in chunks, and the text of its cues.</summary>
-    public static void WebVttFile(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-webvtt", MaxLength = 256 * 1024)]
+    [FuzzSeedSource(nameof(GetWebVttFileSeeds))]
+    public static void WebVttFile(byte chunkSeed, ReadOnlySpan<byte> data)
     {
-        var chunkSeed = FuzzInput.ReadByte(ref data);
         var cues = new List<VttCue>();
         var regions = new List<VttRegion>();
         var styleSheets = new List<string>();
@@ -444,9 +454,11 @@ public static partial class WebPlatformFuzzTargets
         => string.Create(CultureInfo.InvariantCulture, $"{region.Id}|{region.Width:R}|{region.Lines}|{region.RegionAnchorX:R}|{region.RegionAnchorY:R}|{region.ViewportAnchorX:R}|{region.ViewportAnchorY:R}|{region.Scroll}");
 
     /// <summary>Decodes an audio file (WAV or FLAC) at a sample rate an option byte gives.</summary>
-    public static void Audio(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-audio", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetAudioSeeds))]
+    public static void Audio(byte sampleRateIndex, ReadOnlySpan<byte> data)
     {
-        var sampleRate = FuzzInput.Pick(AudioSampleRates, FuzzInput.ReadByte(ref data));
+        var sampleRate = FuzzReader.Pick(AudioSampleRates, sampleRateIndex);
         DecodedAudio decoded;
         try
         {
@@ -475,9 +487,11 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>Parses the body of a request as a FormData: an option byte gives its MIME type.</summary>
-    public static void FormDataBody(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-form-data")]
+    [FuzzSeedSource(nameof(GetFormDataSeeds))]
+    public static void FormDataBody(byte mimeTypeIndex, ReadOnlySpan<byte> data)
     {
-        var mimeType = FuzzInput.Pick(FormDataMimeTypes, FuzzInput.ReadByte(ref data));
+        var mimeType = FuzzReader.Pick(FormDataMimeTypes, mimeTypeIndex);
         var bytes = data.ToArray();
         FormData formData;
         try
@@ -511,9 +525,10 @@ public static partial class WebPlatformFuzzTargets
     /// Parses an event stream (an option byte gives the chunks and the initial last event ID) in one call and in chunks,
     /// and compares the events with an implementation of the specification.
     /// </summary>
-    public static void EventStream(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-event-stream")]
+    [FuzzSeedSource(nameof(GetEventStreamSeeds))]
+    public static void EventStream(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var lastEventId = (options & 1) != 0 ? "initial" : "";
         var whole = ParseEventStream(data, [data.Length], lastEventId);
         var chunked = ParseEventStream(data, GetChunkSizes(data.Length, options >> 1), lastEventId);
@@ -616,6 +631,8 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>Parses a MIME type and a data: URL, and parses their serializations again.</summary>
+    [FuzzTarget("webplatform-mime")]
+    [FuzzSeedSource(nameof(GetMimeSeeds))]
     public static void Mime(string input)
     {
         if (MimeType.Parse(input) is { } mimeType)
@@ -634,7 +651,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetInflateSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetInflateSeeds()
     {
         byte[][] payloads =
         [
@@ -667,14 +684,14 @@ public static partial class WebPlatformFuzzTargets
 
                     // The chunks vary with the seeds
                     byte[] seed = [(byte)(format | ((index % 9) << 2)), .. output.ToArray()];
-                    yield return new FuzzSeed($"{CompressionFormats[format]}-{level}-{index}", seed);
+                    yield return ($"{CompressionFormats[format]}-{level}-{index}", seed);
                     index++;
                 }
             }
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetEncodingSniffSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetEncodingSniffSeeds()
     {
         string[] documents =
         [
@@ -692,34 +709,34 @@ public static partial class WebPlatformFuzzTargets
         {
             foreach (var encoding in new[] { Encoding.UTF8, Encoding.Latin1 })
             {
-                yield return new FuzzSeed($"document-{index++}", (byte[])[(byte)index, .. encoding.GetBytes(document)]);
+                yield return ($"document-{index++}", [(byte)index, .. encoding.GetBytes(document)]);
             }
         }
 
         // Byte order marks, and bytes of legacy encodings without declaration
-        yield return new FuzzSeed("utf-8-bom", (byte[])[0, 0xEF, 0xBB, 0xBF, .. "<p>\u00E9"u8]);
-        yield return new FuzzSeed("utf-16le-bom", (byte[])[1, .. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("<p>\u00E9")]);
-        yield return new FuzzSeed("utf-16be-bom", (byte[])[2, .. Encoding.BigEndianUnicode.GetPreamble(), .. Encoding.BigEndianUnicode.GetBytes("<p>\u00E9")]);
-        yield return new FuzzSeed("shift_jis", (byte[])[3, .. "<p>"u8, 0x82, 0xA0, 0x82, 0xA2, 0x82, 0xA4, 0x93, 0xFA, 0x96, 0x7B]);
-        yield return new FuzzSeed("windows-1251", (byte[])[4, .. "<p>"u8, 0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2, 0x20, 0xEC, 0xE8, 0xF0]);
-        yield return new FuzzSeed("euc-kr", (byte[])[5, .. "<p>"u8, 0xC7, 0xD1, 0xB1, 0xB9, 0xBE, 0xEE]);
+        yield return ("utf-8-bom", [0, 0xEF, 0xBB, 0xBF, .. "<p>\u00E9"u8]);
+        yield return ("utf-16le-bom", [1, .. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("<p>\u00E9")]);
+        yield return ("utf-16be-bom", [2, .. Encoding.BigEndianUnicode.GetPreamble(), .. Encoding.BigEndianUnicode.GetBytes("<p>\u00E9")]);
+        yield return ("shift_jis", [3, .. "<p>"u8, 0x82, 0xA0, 0x82, 0xA2, 0x82, 0xA4, 0x93, 0xFA, 0x96, 0x7B]);
+        yield return ("windows-1251", [4, .. "<p>"u8, 0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2, 0x20, 0xEC, 0xE8, 0xF0]);
+        yield return ("euc-kr", [5, .. "<p>"u8, 0xC7, 0xD1, 0xB1, 0xB9, 0xBE, 0xEE]);
         foreach (var seed in GetSeeds("html").Take(20))
         {
-            yield return seed with { Name = "html-" + seed.Name, Data = (byte[])[(byte)index++, .. seed.Data.Span] };
+            yield return seed with { Name = "html-" + seed.Name, Data = (byte[])[(byte)index++, .. seed.Data] };
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetAudioSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAudioSeeds()
     {
         foreach (var seed in GetSeeds("audio"))
         {
-            yield return seed with { Data = (byte[])[2, .. seed.Data.Span] };
+            yield return seed with { Data = (byte[])[2, .. seed.Data] };
         }
 
         // WAV files: PCM of 8, 16, 24 and 32 bits, IEEE floating-point numbers, mono and stereo
         foreach (var (format, bits, channels) in new[] { (1, 8, 1), (1, 16, 2), (1, 24, 1), (1, 32, 2), (3, 32, 1), (3, 64, 2) })
         {
-            yield return new FuzzSeed($"wav-{format}-{bits}-{channels}", (byte[])[(byte)(bits + channels), .. CreateWav(format, bits, channels, sampleRate: 22050, frames: 48)]);
+            yield return ($"wav-{format}-{bits}-{channels}", [(byte)(bits + channels), .. CreateWav(format, bits, channels, sampleRate: 22050, frames: 48)]);
         }
     }
 
@@ -748,7 +765,7 @@ public static partial class WebPlatformFuzzTargets
         return wav;
     }
 
-    private static IEnumerable<FuzzSeed> GetFormDataSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFormDataSeeds()
     {
         (int MimeType, string Body)[] bodies =
         [
@@ -761,10 +778,10 @@ public static partial class WebPlatformFuzzTargets
             (3, "--x--"),
             (4, "a=b"),
         ];
-        return bodies.Select((body, index) => new FuzzSeed($"form-data-{index}", (byte[])[(byte)body.MimeType, .. Encoding.UTF8.GetBytes(body.Body)]));
+        return bodies.Select((body, index) => ($"form-data-{index}", (byte[])[(byte)body.MimeType, .. Encoding.UTF8.GetBytes(body.Body)]));
     }
 
-    private static IEnumerable<FuzzSeed> GetEventStreamSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetEventStreamSeeds()
     {
         string[] streams =
         [
@@ -777,10 +794,10 @@ public static partial class WebPlatformFuzzTargets
             "data: unterminated",
             "data\rdata\r\rdata: \u00E9\u4E00\U0001F600\n\n",
         ];
-        return streams.Select((stream, index) => new FuzzSeed($"event-stream-{index}", (byte[])[(byte)index, .. Encoding.UTF8.GetBytes(stream)]));
+        return streams.Select((stream, index) => ($"event-stream-{index}", (byte[])[(byte)index, .. Encoding.UTF8.GetBytes(stream)]));
     }
 
-    private static IEnumerable<FuzzSeed> GetMimeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMimeSeeds()
     {
         // The tests of WPT: the MIME types are the "input" of the objects of mime-types.json, the data: URLs the first item
         // of the arrays of data-urls.json

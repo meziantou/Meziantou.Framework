@@ -50,14 +50,11 @@ public static partial class ByteSizeFuzzTargets
 
     private static readonly long[] FormatExamples = [0, 1, -1, 32, 249, 1_000, 1_024, 1_510_000, 9_007_199_254_740_991, 9_007_199_254_740_992, 9_007_199_254_740_993, 999_999_999_999_999, 1_000_000_000_000_001, 1L << 60, long.MaxValue, long.MinValue, long.MaxValue - 1];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("bytesize-parse", Parse) { Seeds = GetParseSeeds, Dictionary = Tokens },
-        new("bytesize-format", Format) { Seeds = GetFormatSeeds },
-    ];
-
     /// <summary>The input is a text. The parsers agree for each provider, and with the reference implementation for the invariant culture.</summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("bytesize-parse")]
+    [FuzzSeedSource(nameof(GetParseSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(ReadOnlySpan<byte> data)
     {
         var text = FuzzText.Decode(data);
         byte[]? utf8;
@@ -151,7 +148,9 @@ public static partial class ByteSizeFuzzTargets
     }
 
     /// <summary>The input is a number of bytes. The formatters agree for each format, and the text parses back to the same size.</summary>
-    private static void Format(ReadOnlySpan<byte> data)
+    [FuzzTarget("bytesize-format")]
+    [FuzzSeedSource(nameof(GetFormatSeeds))]
+    internal static void Format(ReadOnlySpan<byte> data)
     {
         Span<byte> valueBytes = stackalloc byte[sizeof(long)];
         valueBytes.Clear();
@@ -199,15 +198,15 @@ public static partial class ByteSizeFuzzTargets
         return T.TryParse(text, provider, out value);
     }
 
-    private static IEnumerable<FuzzSeed> GetParseSeeds() => ParseExamples.Select((text, index) => FuzzSeed.FromText("example-" + index.ToString(CultureInfo.InvariantCulture), text));
+    private static IEnumerable<(string Name, byte[] Data)> GetParseSeeds() => ParseExamples.Select((text, index) => FuzzSeed.FromText("example-" + index.ToString(CultureInfo.InvariantCulture), text));
 
-    private static IEnumerable<FuzzSeed> GetFormatSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFormatSeeds()
     {
         foreach (var value in FormatExamples)
         {
             var data = new byte[sizeof(long)];
             BinaryPrimitives.WriteInt64LittleEndian(data, value);
-            yield return new FuzzSeed("value-" + value.ToString(CultureInfo.InvariantCulture), data);
+            yield return ("value-" + value.ToString(CultureInfo.InvariantCulture), data);
         }
     }
 

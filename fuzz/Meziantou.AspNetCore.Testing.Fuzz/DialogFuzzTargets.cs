@@ -13,16 +13,9 @@ namespace Meziantou.AspNetCore.Testing.Fuzz;
 /// </summary>
 public static class DialogFuzzTargets
 {
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("aspnetcore-testing-dialogs", Dialogs)
-        {
-            Seeds = GetSeeds,
-            Dictionary = ["\n", ":", "|", "a", "a:", "d", "n", "h", "A:", "C:", "P:", "\r", "\r\n", "Delete?", "Name"],
-        },
-    ];
+    private static readonly string[] DialogsTokens = ["\n", ":", "|", "a", "a:", "d", "n", "h", "A:", "C:", "P:", "\r", "\r\n", "Delete?", "Name"];
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         yield return FuzzSeed.FromText("defaults", "A:Hello\nC:Delete?\nP:Name|Ada");
         yield return FuzzSeed.FromText("queued", "d\nC:Delete?\na:Invoice.pdf\nP:New name|Report.pdf\na\nC:Delete?\nA:Deleted");
@@ -32,9 +25,11 @@ public static class DialogFuzzTargets
         yield return FuzzSeed.FromText("no-answer-handler", "n\nC:Delete?\nh\nn\nP:Name|x");
     }
 
-    private static void Dialogs(ReadOnlySpan<byte> data)
+    [FuzzTarget("aspnetcore-testing-dialogs")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(DialogsTokens))]
+    internal static void Dialogs(string text)
     {
-        var text = FuzzText.Decode(data);
         using var page = new FuzzPage();
         page.Dialogs.Mode = DialogMode.Loose;
         var window = page.BrowsingContext.Window;

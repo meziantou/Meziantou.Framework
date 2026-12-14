@@ -13,9 +13,11 @@ public static partial class GeoFuzzTargets
     /// root object can be in any order; the streaming reader only differs when the root has several <c>type</c>,
     /// <c>features</c> or <c>name</c> members, or a <c>features</c> member and another type than <c>FeatureCollection</c>.
     /// </summary>
-    private static void GeoJsonStreamTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-geojson-stream", MaxLength = 256 * 1024)]
+    [FuzzSeedSource(nameof(GetGeoJsonStreamSeeds))]
+    [FuzzDictionary(nameof(JsonTokens))]
+    internal static void GeoJsonStreamTarget(byte chunk, ReadOnlySpan<byte> data)
     {
-        var chunk = FuzzInput.ReadByte(ref data);
         var bytes = data.ToArray();
         var expected = Read(() => GeoJson.Read(new MemoryStream(bytes, writable: false)));
         var (actual, error) = ReadAll(() => GeoJson.ReadFeaturesAsync(new ShortReadStream(bytes, GetChunkLength(chunk), canSeek: false)));
@@ -36,11 +38,12 @@ public static partial class GeoFuzzTargets
     /// and <see cref="Shapefile.ReadZip(Stream, ShapefileReaderOptions?)"/> return, from streams whose reads return at most
     /// <c>1 + chunk % 64</c> bytes, and fail when they fail.
     /// </summary>
-    private static void ShapefileStreamTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-shapefile-stream")]
+    [FuzzSeedSource(nameof(GetShapefileStreamSeeds))]
+    [FuzzDictionary(nameof(ShapefileTokens))]
+    internal static void ShapefileStreamTarget(byte chunk, byte flags, byte lengthByte1, byte lengthByte2, ReadOnlySpan<byte> data)
     {
-        var chunk = FuzzInput.ReadByte(ref data);
-        var flags = FuzzInput.ReadByte(ref data);
-        var length = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
+        var length = lengthByte1 | (lengthByte2 << 8);
         var shp = data[..Math.Min(length, data.Length)].ToArray();
         var dbf = (flags & 1) is 0 ? null : data[shp.Length..].ToArray();
         var options = new ShapefileReaderOptions { Encoding = (flags & 4) is 0 ? null : Encoding.Latin1 };
@@ -77,10 +80,11 @@ public static partial class GeoFuzzTargets
     /// stream that cannot seek reads the features whose bounds intersect the box. A read that only visits a part of the
     /// data may succeed where a read of the whole data fails.
     /// </summary>
-    private static void FlatGeobufStreamTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-flatgeobuf-stream", MaxLength = 256 * 1024)]
+    [FuzzSeedSource(nameof(GetFlatGeobufStreamSeeds))]
+    [FuzzDictionary(nameof(FlatGeobufTokens))]
+    internal static void FlatGeobufStreamTarget(byte chunk, byte options, ReadOnlySpan<byte> data)
     {
-        var chunk = FuzzInput.ReadByte(ref data);
-        var options = FuzzInput.ReadByte(ref data);
         var box = ReadBox(ref data);
         var bytes = data.ToArray();
         var chunkLength = GetChunkLength(chunk);
@@ -117,20 +121,20 @@ public static partial class GeoFuzzTargets
     }
 
     // The seeds of the targets that read the whole data, read 1, 7 and any number of bytes at a time
-    private static IEnumerable<FuzzSeed> GetGeoJsonStreamSeeds() => WithChunks(GetGeoJsonSeeds());
+    private static IEnumerable<(string Name, byte[] Data)> GetGeoJsonStreamSeeds() => WithChunks(GetGeoJsonSeeds());
 
-    private static IEnumerable<FuzzSeed> GetShapefileStreamSeeds() => WithChunks(GetShapefileSeeds());
+    private static IEnumerable<(string Name, byte[] Data)> GetShapefileStreamSeeds() => WithChunks(GetShapefileSeeds());
 
-    private static IEnumerable<FuzzSeed> GetFlatGeobufStreamSeeds() => WithChunks(GetFlatGeobufSeeds());
+    private static IEnumerable<(string Name, byte[] Data)> GetFlatGeobufStreamSeeds() => WithChunks(GetFlatGeobufSeeds());
 
-    private static IEnumerable<FuzzSeed> WithChunks(IEnumerable<FuzzSeed> seeds)
+    private static IEnumerable<(string Name, byte[] Data)> WithChunks(IEnumerable<(string Name, byte[] Data)> seeds)
     {
         byte[] chunks = [0, 6, 255];
         var i = 0;
         foreach (var seed in seeds)
         {
             var chunk = chunks[i++ % chunks.Length];
-            yield return new FuzzSeed(seed.Name, (byte[])[chunk, .. seed.Data.ToArray()]);
+            yield return (seed.Name, [chunk, .. seed.Data.ToArray()]);
         }
     }
 

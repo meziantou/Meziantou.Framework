@@ -10,13 +10,10 @@ namespace Meziantou.Framework.Email.Fuzz;
 /// </summary>
 public static partial class EmailFuzzTargets
 {
-    // Computed: the tokens are a field of another file, which can be initialized after the fields of this one
-    private static IReadOnlyList<FuzzTarget> ConvertTargets =>
-    [
-        new("mailbox-convert", MailboxConvert) { Seeds = GetMailboxConvertSeeds, Dictionary = MailboxTokens },
-    ];
-
-    private static void MailboxConvert(ReadOnlySpan<byte> data)
+    [FuzzTarget("mailbox-convert")]
+    [FuzzSeedSource(nameof(GetMailboxConvertSeeds))]
+    [FuzzDictionary(nameof(MailboxTokens))]
+    internal static void MailboxConvert(ReadOnlySpan<byte> data)
     {
         var directory = Path.Combine(Path.GetTempPath(), "mailbox-convert-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -108,7 +105,7 @@ public static partial class EmailFuzzTargets
         return Convert.ToHexString([.. result]);
     }
 
-    private static IEnumerable<FuzzSeed> GetMailboxConvertSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMailboxConvertSeeds()
     {
         var assembly = typeof(EmailFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(MailboxSeedPrefix, StringComparison.Ordinal) && name.EndsWith(".mbox", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -116,7 +113,7 @@ public static partial class EmailFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name[MailboxSeedPrefix.Length..], memory.ToArray());
+            yield return (name[MailboxSeedPrefix.Length..], memory.ToArray());
         }
     }
 }

@@ -11,7 +11,7 @@ namespace Meziantou.Framework.SyntaxHighlighting.Fuzz;
 /// emitter's own <c>&lt;span class="..."&gt;</c> and <c>&lt;/span&gt;</c> tags, balanced, never between the two halves of
 /// a surrogate pair, and everything else is the input with <c>&amp; &lt; &gt; " '</c> escaped, so that removing the tags
 /// and decoding the five entities gives the input back. The match timeout is left infinite: catastrophic backtracking
-/// is a bug, which libFuzzer reports as a timeout. A large finite timeout, which compiles every regex again, gives the
+/// is a bug, which the fuzzer reports as a timeout. A large finite timeout, which compiles every regex again, gives the
 /// same output; the language names are case-insensitive; and the class prefix only changes the first class of the tags.
 /// </summary>
 public static class SyntaxHighlightingFuzzTargets
@@ -71,29 +71,24 @@ public static class SyntaxHighlightingFuzzTargets
 
     private static readonly string[] PrefixTreeTokens = [",", "-", "_", ":", "(", " ", "\n", "%", "a", "ab", "abc", "A", "AB", "border", "-top", "-color", "k", "K", "K", "é", "\U0001F600"];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("highlight", Highlight) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("highlight-language-name", HighlightLanguageName) { Seeds = GetLanguageNameSeeds, Dictionary = [.. Tokens, .. Languages] },
-        new("highlight-class-prefix", HighlightClassPrefix) { Seeds = GetClassPrefixSeeds, Dictionary = [.. Tokens, .. ClassPrefixes.Where(prefix => prefix.Length > 0), "hljs", "language-", "\0"] },
-        new("highlight-prefix-tree", HighlightPrefixTree) { Seeds = GetPrefixTreeSeeds, Dictionary = PrefixTreeTokens },
-    ];
+    private static readonly string[] HighlightClassPrefixTokens = [.. ClassPrefixes.Where(prefix => prefix.Length > 0), "hljs", "language-", "\0"];
 
     /// <summary>
     /// The input is two bytes that select the language (little endian), a byte of options (<c>IgnoreIllegals</c>, the
     /// class prefix, and in its high bit the comparison with a finite match timeout), then the text.
     /// </summary>
-    private static void Highlight(ReadOnlySpan<byte> data)
+    [FuzzTarget("highlight")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Highlight(byte selectorByte1, byte selectorByte2, byte flags, string text)
     {
-        var selector = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
-        var flags = FuzzInput.ReadByte(ref data);
+        var selector = selectorByte1 | (selectorByte2 << 8);
         var language = Languages[selector % Languages.Length];
         var options = new HighlightOptions
         {
             IgnoreIllegals = (flags & 1) == 0,
             ClassPrefix = ClassPrefixes[((flags & 0x7F) >> 1) % ClassPrefixes.Length],
         };
-        var text = FuzzText.Decode(data);
 
         var html = SyntaxHighlighter.Highlight(text, language, options);
         CheckHtml(text, html, language);
@@ -113,19 +108,22 @@ public static class SyntaxHighlightingFuzzTargets
     /// and <see cref="SyntaxHighlighter.Highlight"/> agree, and a supported name highlights like the identifier it matches
     /// ignoring the case of ASCII letters (no other character folds to an ASCII one).
     /// </summary>
-    private static void HighlightLanguageName(ReadOnlySpan<byte> data)
+    [FuzzTarget("highlight-language-name")]
+    [FuzzSeedSource(nameof(GetLanguageNameSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(Languages))]
+    internal static void HighlightLanguageName(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         string name;
         if ((flags & 1) == 0)
         {
-            var selector = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
-            var caseMask = FuzzInput.ReadByte(ref data);
+            var selector = FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8);
+            var caseMask = FuzzReader.ReadByte(ref data);
             name = ChangeCase(Languages[selector % Languages.Length], caseMask);
         }
         else
         {
-            name = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+            name = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         }
 
         var options = DefaultOptions[(flags >> 1) & 1];
@@ -167,12 +165,16 @@ public static class SyntaxHighlightingFuzzTargets
     /// exactly when it contains a character other than an ASCII letter, a digit, <c>-</c> or <c>_</c>; an accepted prefix
     /// replaces <c>hljs-</c> at the start of the class attributes and changes nothing else.
     /// </summary>
-    private static void HighlightClassPrefix(ReadOnlySpan<byte> data)
+    [FuzzTarget("highlight-class-prefix")]
+    [FuzzSeedSource(nameof(GetClassPrefixSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(HighlightClassPrefixTokens))]
+    internal static void HighlightClassPrefix(ReadOnlySpan<byte> data)
     {
-        var selector = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
-        var flags = FuzzInput.ReadByte(ref data);
+        var selector = FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8);
+        var flags = FuzzReader.ReadByte(ref data);
         var language = Languages[selector % Languages.Length];
-        var prefix = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+        var prefix = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         var text = FuzzText.Decode(data);
         var isValid = prefix.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
 
@@ -318,7 +320,7 @@ public static class SyntaxHighlightingFuzzTargets
         return html[start..Math.Min(html.Length, index + 40)];
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         for (var i = 0; i < Languages.Length; i++)
         {
@@ -342,7 +344,7 @@ public static class SyntaxHighlightingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetLanguageNameSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLanguageNameSeeds()
     {
         for (var i = 0; i < Languages.Length; i++)
         {
@@ -357,7 +359,7 @@ public static class SyntaxHighlightingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetClassPrefixSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetClassPrefixSeeds()
     {
         string[] prefixes = ["hljs-", "", "x_-9", "my-", "A", "-", "_", "hljs-hljs-", "a b", "a\"b", "<", "&", "x>", "\u00E9", "\uD800", "\U0001F600", "a.b", "a\tb", "\uFF41"];
         for (var i = 0; i < prefixes.Length; i++)
@@ -374,12 +376,14 @@ public static class SyntaxHighlightingFuzzTargets
     /// of the words from the longest to the shortest: at a position, the words that match are prefixes of one another, and
     /// both patterns try the longest first. The matches are compared from every position of the start of the text.
     /// </summary>
-    private static void HighlightPrefixTree(ReadOnlySpan<byte> data)
+    [FuzzTarget("highlight-prefix-tree", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetPrefixTreeSeeds))]
+    [FuzzDictionary(nameof(PrefixTreeTokens))]
+    internal static void HighlightPrefixTree(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var caseInsensitive = (flags & 1) != 0;
         var suffix = PrefixTreeSuffixes[(flags >> 1) % PrefixTreeSuffixes.Length];
-        var words = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0)).Split(',');
+        var words = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0)).Split(',');
         var text = FuzzText.Decode(data);
         var isValid = !caseInsensitive || words.All(word => Ascii.IsValid(word));
 
@@ -415,7 +419,7 @@ public static class SyntaxHighlightingFuzzTargets
 
     private static string DescribeMatch(Match match) => match.Success ? match.Index + ":" + match.Groups[1].Value + ":" + match.Value : "none";
 
-    private static IEnumerable<FuzzSeed> GetPrefixTreeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPrefixTreeSeeds()
     {
         // The lists of the CSS grammar, with what follows them there, on a style sheet (case-insensitive)
         (string Name, IEnumerable<string> Words, int Suffix)[] lists =
@@ -446,5 +450,5 @@ public static class SyntaxHighlightingFuzzTargets
         yield return FuzzSeed.FromText("non-ascii-ignore-case", [1, .. FuzzText.Encode("café,cafe"), 0], "CAFÉ");
     }
 
-    private static FuzzSeed CreateSeed(string name, int languageIndex, byte flags, string text) =>FuzzSeed.FromText(name, [(byte)languageIndex, (byte)(languageIndex >> 8), flags], text);
+    private static (string Name, byte[] Data) CreateSeed(string name, int languageIndex, byte flags, string text) =>FuzzSeed.FromText(name, [(byte)languageIndex, (byte)(languageIndex >> 8), flags], text);
 }

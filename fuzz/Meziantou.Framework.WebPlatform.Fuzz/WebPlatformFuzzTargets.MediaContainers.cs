@@ -12,19 +12,19 @@ public static partial class WebPlatformFuzzTargets
     private static readonly string[] MediaSegmentTypes = ["video/mp4", "video/webm", "audio/mpeg", "audio/aac"];
 
     /// <summary>The tokens of the media containers: the signatures, the box types of ISO BMFF, the element IDs of EBML, the headers of the audio streams.</summary>
-    private static string[] MediaContainerTokens =>
-    [
+    private static byte[][] MediaContainerTokens =>
+    FuzzDictionary.Binary([
         "OggS", "RIFF", "WAVE", "fmt ", "data", "fact", "fLaC", "ID3", "Xing", "Info", "VBRI", "LAME", "\u0001vorbis", "OpusHead", "\u0080theora", "\u007FFLAC", "Speex   ",
         "ftyp", "styp", "moov", "moof", "mdat", "mvhd", "mvex", "mehd", "trex", "trak", "tkhd", "edts", "elst", "mdia", "mdhd", "elng", "hdlr", "vide", "soun",
         "minf", "stbl", "stsd", "stts", "ctts", "stsz", "stsc", "stco", "co64", "stss", "avc1", "avc3", "avcC", "vp08", "vp09", "av01", "mp4a", "Opus", "pasp",
         "encv", "enca", "sinf", "frma", "schm", "schi", "tenc", "pssh", "senc", "saiz", "saio", "sgpd", "sbgp", "seig", "cenc", "cbcs", "mfhd", "traf", "tfhd", "tfdt", "trun", "sidx",
-        FuzzTarget.BinaryToken([0x1A, 0x45, 0xDF, 0xA3]), FuzzTarget.BinaryToken([0x18, 0x53, 0x80, 0x67]), FuzzTarget.BinaryToken([0x15, 0x49, 0xA9, 0x66]),
-        FuzzTarget.BinaryToken([0x16, 0x54, 0xAE, 0x6B]), FuzzTarget.BinaryToken([0x1F, 0x43, 0xB6, 0x75]), FuzzTarget.BinaryToken([0x2A, 0xD7, 0xB1]),
-        FuzzTarget.BinaryToken([0x44, 0x89]), FuzzTarget.BinaryToken([0xAE]), FuzzTarget.BinaryToken([0xD7]), FuzzTarget.BinaryToken([0x86]), FuzzTarget.BinaryToken([0xE0]),
-        FuzzTarget.BinaryToken([0xB0]), FuzzTarget.BinaryToken([0xBA]), FuzzTarget.BinaryToken([0xA3]), FuzzTarget.BinaryToken([0xA0]), FuzzTarget.BinaryToken([0xA1]),
-        FuzzTarget.BinaryToken([0x9B]), FuzzTarget.BinaryToken([0xE7]), FuzzTarget.BinaryToken([0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
-        FuzzTarget.BinaryToken([0x9D, 0x01, 0x2A]), FuzzTarget.BinaryToken([0xFF, 0xFB, 0x90, 0x00]), FuzzTarget.BinaryToken([0xFF, 0xF1, 0x50, 0x80]),
-    ];
+        FuzzDictionary.Bytes([0x1A, 0x45, 0xDF, 0xA3]), FuzzDictionary.Bytes([0x18, 0x53, 0x80, 0x67]), FuzzDictionary.Bytes([0x15, 0x49, 0xA9, 0x66]),
+        FuzzDictionary.Bytes([0x16, 0x54, 0xAE, 0x6B]), FuzzDictionary.Bytes([0x1F, 0x43, 0xB6, 0x75]), FuzzDictionary.Bytes([0x2A, 0xD7, 0xB1]),
+        FuzzDictionary.Bytes([0x44, 0x89]), FuzzDictionary.Bytes([0xAE]), FuzzDictionary.Bytes([0xD7]), FuzzDictionary.Bytes([0x86]), FuzzDictionary.Bytes([0xE0]),
+        FuzzDictionary.Bytes([0xB0]), FuzzDictionary.Bytes([0xBA]), FuzzDictionary.Bytes([0xA3]), FuzzDictionary.Bytes([0xA0]), FuzzDictionary.Bytes([0xA1]),
+        FuzzDictionary.Bytes([0x9B]), FuzzDictionary.Bytes([0xE7]), FuzzDictionary.Bytes([0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]),
+        FuzzDictionary.Bytes([0x9D, 0x01, 0x2A]), FuzzDictionary.Bytes([0xFF, 0xFB, 0x90, 0x00]), FuzzDictionary.Bytes([0xFF, 0xF1, 0x50, 0x80]),
+    ]);
 
     /// <summary>
     /// Reads the metadata of a media file: the container is the sniffed one, there are 1 to 64 tracks, the duration is unknown
@@ -34,6 +34,9 @@ public static partial class WebPlatformFuzzTargets
     /// the tracks of the file. The answer of <see cref="MetadataMediaBackend.Match"/> agrees with the metadata, with
     /// <see cref="MetadataMediaBackend.CreatePlayer"/> and with the backend combined by <see cref="MediaBackend.Combine"/>.
     /// </summary>
+    [FuzzTarget("webplatform-media-container", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetMediaContainerSeeds))]
+    [FuzzDictionary(nameof(MediaContainerTokens))]
     public static void MediaContainerTarget(ReadOnlySpan<byte> data)
     {
         var container = MediaContainer.SniffContainer(data);
@@ -110,6 +113,9 @@ public static partial class WebPlatformFuzzTargets
     /// have finite timestamps, a duration that is not negative and the ID of a track of the last initialization segment. The
     /// loop stops where the SourceBuffer runs the append error algorithm.
     /// </summary>
+    [FuzzTarget("webplatform-media-segments", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetMediaSegmentsSeeds))]
+    [FuzzDictionary(nameof(MediaContainerTokens))]
     public static void MediaSegmentsTarget(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
@@ -166,7 +172,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMediaContainerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMediaContainerSeeds()
     {
         foreach (var seed in GetSeeds("media"))
         {
@@ -175,16 +181,16 @@ public static partial class WebPlatformFuzzTargets
 
         foreach (var (name, data) in CreateMediaSeeds())
         {
-            yield return new FuzzSeed(name, data);
+            yield return (name, data);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMediaSegmentsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMediaSegmentsSeeds()
     {
         // The seeds of the containers that have a byte stream format, after the byte that selects the type
         foreach (var seed in GetMediaContainerSeeds())
         {
-            var index = MediaContainer.SniffContainer(seed.Data.Span) switch
+            var index = MediaContainer.SniffContainer(seed.Data) switch
             {
                 "mp4" => 0,
                 "webm" => 1,
@@ -195,7 +201,7 @@ public static partial class WebPlatformFuzzTargets
 
             if (index >= 0)
             {
-                yield return new FuzzSeed(seed.Name, (byte[])[(byte)index, .. seed.Data.Span]);
+                yield return (seed.Name, [(byte)index, .. seed.Data]);
             }
         }
     }

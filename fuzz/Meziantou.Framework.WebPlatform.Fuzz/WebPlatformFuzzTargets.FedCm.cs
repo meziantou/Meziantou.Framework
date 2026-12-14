@@ -26,6 +26,9 @@ public static partial class WebPlatformFuzzTargets
     /// scalar value strings (USVString), every account is displayable, the token of an identity assertion is a JSON text,
     /// and the accounts and the disconnected account survive a round trip through their JSON serialization.
     /// </summary>
+    [FuzzTarget("webplatform-fedcm")]
+    [FuzzSeedSource(nameof(GetFedCmSeeds))]
+    [FuzzDictionary(nameof(FedCmTokens))]
     public static void FedCm(ReadOnlySpan<byte> data)
     {
         if (IdentityProviderResponses.ParseWellKnown(data) is { } wellKnown)
@@ -125,7 +128,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetFedCmSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFedCmSeeds()
     {
         // The responses of the unit tests (HostDeviceApisTests.IdentityProviderResponses_*) and of the handlers of fedcm/support
         string[] responses =
@@ -156,7 +159,7 @@ public static partial class WebPlatformFuzzTargets
         ];
         foreach (var (response, index) in responses.Select((response, index) => (response, index)))
         {
-            yield return new FuzzSeed($"fedcm-{index}", Encoding.UTF8.GetBytes(response));
+            yield return ($"fedcm-{index}", Encoding.UTF8.GetBytes(response));
         }
     }
 }

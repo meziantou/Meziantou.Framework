@@ -21,12 +21,14 @@ public static partial class WebPlatformFuzzTargets
     private const string SvgTextAlphabet = "ab cdefg hij\nklm אב ال";
 
     /// <summary>
-    /// The tokens of the target: the kinds of the shapes followed by their sizes, and words (a property: the list of the
-    /// targets, in another file, is initialized before the fields of this one).
+    /// The tokens of the target: the kinds of the shapes followed by their sizes, and words.
     /// </summary>
-    private static string[] SvgTextShapeTokens => ["\u0000\u0010\u0010\u0080\u0080", "\u0001\u0080\u0080@", "\u0003  À@", "aaa a", "\u000c\u000c"];
+    private static byte[][] SvgTextShapeTokens => FuzzDictionary.Binary("\u0000\u0010\u0010\u0080\u0080", "\u0001\u0080\u0080@", "\u0003  À@", "aaa a", "\u000c\u000c");
 
     /// <summary>Decodes the input to an SVG text with a shape-inside, and checks its layout.</summary>
+    [FuzzTarget("webplatform-svg-text-shapes")]
+    [FuzzSeedSource(nameof(GetSvgTextShapesSeeds))]
+    [FuzzDictionary(nameof(SvgTextShapeTokens))]
     public static void SvgTextShapes(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -126,7 +128,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The seeds: the scenarios of the unit tests (a rectangle, shapes that overflow into the next one around a subtracted shape, a padding, a circle) and the WPT ones.</summary>
-    private static IEnumerable<FuzzSeed> GetSvgTextShapesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgTextShapesSeeds()
     {
         byte[][] scenarios =
         [
@@ -146,7 +148,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("svg-text-shapes-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("svg-text-shapes-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 }

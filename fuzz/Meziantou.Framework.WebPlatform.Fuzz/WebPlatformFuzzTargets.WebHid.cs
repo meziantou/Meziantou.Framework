@@ -14,6 +14,8 @@ public static partial class WebPlatformFuzzTargets
     /// finds it), the report IDs are 0 when the descriptor has no Report ID item, a range has its minimum before its maximum,
     /// and an item has at most 256 strings.
     /// </summary>
+    [FuzzTarget("webplatform-hid-report-descriptor")]
+    [FuzzSeedSource(nameof(GetHidReportDescriptorSeeds))]
     public static void HidReportDescriptorTarget(ReadOnlySpan<byte> data)
     {
         var descriptor = HidReportDescriptor.Parse(data, index => index % 7 == 0 ? null : "String " + index.ToString(CultureInfo.InvariantCulture));
@@ -55,7 +57,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetHidReportDescriptorSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHidReportDescriptorSeeds()
     {
         byte[][] seeds =
         [
@@ -78,7 +80,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("hid-report-descriptor-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("hid-report-descriptor-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 

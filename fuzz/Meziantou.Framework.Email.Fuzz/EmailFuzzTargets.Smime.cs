@@ -14,20 +14,18 @@ public static partial class EmailFuzzTargets
 {
     private static readonly Lazy<X509Certificate2> SmimeCertificate = new(CreateSmimeCertificate);
 
-    private static readonly string[] SmimeTokens =
-    [
+    private static readonly byte[][] SmimeTokens =
+    FuzzDictionary.Binary([
         "Content-Type: multipart/signed; protocol=\"application/pkcs7-signature\"; micalg=sha-256; boundary=b\r\n", "Content-Type: application/pkcs7-signature\r\n",
         "Content-Type: application/pkcs7-mime; smime-type=signed-data\r\n", "Content-Type: application/pkcs7-mime; smime-type=enveloped-data\r\n", "smime-type=authEnveloped-data",
         "application/x-pkcs7-mime", "application/x-pkcs7-signature", "Content-Transfer-Encoding: base64\r\n", "--b\r\n", "--b--\r\n", "\r\n",
         BinaryToken([0x30, 0x82]), BinaryToken([0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x02]), BinaryToken([0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x03]),
-    ];
+    ]);
 
-    private static IReadOnlyList<FuzzTarget> SmimeTargets { get; } =
-    [
-        new("smime-read", SmimeRead) { Seeds = GetSmimeSeeds, Dictionary = SmimeTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
-
-    private static void SmimeRead(ReadOnlySpan<byte> data)
+    [FuzzTarget("smime-read")]
+    [FuzzSeedSource(nameof(GetSmimeSeeds))]
+    [FuzzDictionary(nameof(SmimeTokens))]
+    internal static void SmimeRead(ReadOnlySpan<byte> data)
     {
         var message = MimeMessage.Load(data.ToArray());
         CheckSmime(message.Body, depth: 0);
@@ -89,7 +87,7 @@ public static partial class EmailFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSmimeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSmimeSeeds()
     {
         var certificate = SmimeCertificate.Value;
         var content = new MimePart();
@@ -110,21 +108,21 @@ public static partial class EmailFuzzTargets
         signed.ContentType = contentType;
         signed.Parts.Add(content);
         signed.Parts.Add(signature);
-        yield return new FuzzSeed("clear-signed", CreateMessage(signed));
+        yield return ("clear-signed", CreateMessage(signed));
 
         // Opaque-signed: the content inside the signature
         var opaque = new SignedCms(new ContentInfo(contentBytes));
         opaque.ComputeSignature(new System.Security.Cryptography.Pkcs.CmsSigner(certificate));
-        yield return new FuzzSeed("opaque-signed", CreateMessage(CreatePkcs7Part(opaque.Encode(), "signed-data")));
+        yield return ("opaque-signed", CreateMessage(CreatePkcs7Part(opaque.Encode(), "signed-data")));
 
         // Encrypted for the certificate, then a signed entity encrypted
         var envelope = new EnvelopedCms(new ContentInfo(contentBytes));
         envelope.Encrypt(new CmsRecipient(certificate));
-        yield return new FuzzSeed("encrypted", CreateMessage(CreatePkcs7Part(envelope.Encode(), "enveloped-data")));
+        yield return ("encrypted", CreateMessage(CreatePkcs7Part(envelope.Encode(), "enveloped-data")));
 
         var signedEnvelope = new EnvelopedCms(new ContentInfo(Serialize(signed)));
         signedEnvelope.Encrypt(new CmsRecipient(certificate));
-        yield return new FuzzSeed("signed-encrypted", CreateMessage(CreatePkcs7Part(signedEnvelope.Encode(), "enveloped-data")));
+        yield return ("signed-encrypted", CreateMessage(CreatePkcs7Part(signedEnvelope.Encode(), "enveloped-data")));
     }
 
     private static MimePart CreatePkcs7Part(byte[] content, string smimeType)

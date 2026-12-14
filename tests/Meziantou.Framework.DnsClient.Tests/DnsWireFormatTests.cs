@@ -14,7 +14,7 @@ public sealed class DnsWireFormatTests
     [Fact]
     public void WriteDomainName_SimpleLabel()
     {
-        var writer = new DnsWireWriter();
+        using var writer = new DnsWireWriter();
         writer.WriteDomainName("example.com");
         var bytes = writer.ToArray();
 
@@ -30,7 +30,7 @@ public sealed class DnsWireFormatTests
     [Fact]
     public void WriteDomainName_RootDomain()
     {
-        var writer = new DnsWireWriter();
+        using var writer = new DnsWireWriter();
         writer.WriteDomainName(".");
         var bytes = writer.ToArray();
 
@@ -41,13 +41,33 @@ public sealed class DnsWireFormatTests
     [Fact]
     public void WriteDomainName_TrailingDot()
     {
-        var writer = new DnsWireWriter();
+        using var writer = new DnsWireWriter();
         writer.WriteDomainName("example.com.");
         var bytes = writer.ToArray();
 
         // Should be same as without trailing dot
         Assert.HasCount(13, bytes);
         Assert.Equal(0, bytes[12]);
+    }
+
+    [Fact]
+    public void DnsWireWriter_GrowsItsBufferAndKeepsTheWrittenBytes()
+    {
+        var expected = new byte[10_000];
+        for (var i = 0; i < expected.Length; i++)
+        {
+            expected[i] = (byte)(i * 7);
+        }
+
+        using var writer = new DnsWireWriter(16);
+        for (var i = 0; i < expected.Length; i += 100)
+        {
+            writer.WriteBytes(expected.AsSpan(i, 100));
+        }
+
+        Assert.Equal(expected.Length, writer.Position);
+        Assert.Equal(expected, writer.ToArray());
+        Assert.Equal(expected, writer.WrittenSpan.ToArray());
     }
 
     [Fact]
@@ -137,7 +157,7 @@ public sealed class DnsWireFormatTests
     [Fact]
     public void DecodeResponse_OptRecord_PopulatesEdnsMetadata()
     {
-        var writer = new DnsWireWriter(512);
+        using var writer = new DnsWireWriter(512);
 
         writer.WriteUInt16(0x1234);
         writer.WriteUInt16(0x8180);
@@ -242,7 +262,7 @@ public sealed class DnsWireFormatTests
     public void DecodeResponse_BasicResponse()
     {
         // Craft a minimal DNS response with 1 A record answer
-        var writer = new DnsWireWriter(512);
+        using var writer = new DnsWireWriter(512);
 
         // Header
         writer.WriteUInt16(0x1234); // ID
@@ -284,7 +304,7 @@ public sealed class DnsWireFormatTests
 
     private static byte[] CreateResponseWithARecord()
     {
-        var writer = new DnsWireWriter(512);
+        using var writer = new DnsWireWriter(512);
 
         writer.WriteUInt16(0x1234);
         writer.WriteUInt16(0x8180);
@@ -310,7 +330,7 @@ public sealed class DnsWireFormatTests
     [Fact]
     public void DecodeResponse_MxRecord()
     {
-        var writer = new DnsWireWriter(512);
+        using var writer = new DnsWireWriter(512);
 
         // Header
         writer.WriteUInt16(0x0001);
@@ -351,7 +371,7 @@ public sealed class DnsWireFormatTests
     [Fact]
     public void DecodeResponse_TxtRecord()
     {
-        var writer = new DnsWireWriter(512);
+        using var writer = new DnsWireWriter(512);
 
         // Header
         writer.WriteUInt16(0x0001);
@@ -387,7 +407,7 @@ public sealed class DnsWireFormatTests
     [Fact]
     public void DecodeResponse_SoaRecord()
     {
-        var writer = new DnsWireWriter(512);
+        using var writer = new DnsWireWriter(512);
 
         // Header
         writer.WriteUInt16(0x0001);
@@ -643,7 +663,7 @@ public sealed class DnsWireFormatTests
     [Fact]
     public void DecodeResponse_RepeatedOwnerNames_AreEqual()
     {
-        var writer = new DnsWireWriter(512);
+        using var writer = new DnsWireWriter(512);
         writer.WriteBytes([0x12, 0x34, 0x81, 0x80, 0, 1, 0, 3, 0, 0, 0, 0]);
         writer.WriteDomainName("www.example.com");
         writer.WriteUInt16((ushort)DnsQueryType.A);
@@ -825,7 +845,7 @@ public sealed class DnsWireFormatTests
     [Fact]
     public void WriteDomainName_RoundTripsEscapedLabels()
     {
-        var writer = new DnsWireWriter();
+        using var writer = new DnsWireWriter();
         writer.WriteDomainName(@"evil\.com");
         var bytes = writer.ToArray();
 
@@ -841,7 +861,7 @@ public sealed class DnsWireFormatTests
 
         Assert.Throws<DnsProtocolException>(() =>
         {
-            var writer = new DnsWireWriter();
+            using var writer = new DnsWireWriter();
             writer.WriteDomainName(name);
         });
     }
@@ -852,7 +872,7 @@ public sealed class DnsWireFormatTests
         // Silently substituting '?' would query a different name than the caller asked for.
         Assert.Throws<DnsProtocolException>(() =>
         {
-            var writer = new DnsWireWriter();
+            using var writer = new DnsWireWriter();
             writer.WriteDomainName("münchen.de");
         });
     }

@@ -11,7 +11,7 @@ namespace Meziantou.Framework.DnsFuzz;
 /// queried names against them: parsing never throws and reports each line it skips, and the engine never throws and
 /// returns the rule a naive evaluation of every rule would pick.
 /// </summary>
-internal static class DnsFilterFuzzTargets
+public static class DnsFilterFuzzTargets
 {
     private const int MaxQueries = 16;
     private const int MaxReferenceRules = 64;
@@ -26,10 +26,12 @@ internal static class DnsFilterFuzzTargets
     /// each diagnostic points to a line of the list, in order. The rules match one thing (an exact domain, a suffix or a
     /// pattern) with normalized names, and a rule without client scoping matches the domain it names on its own.
     /// </summary>
-    public static void List(ReadOnlySpan<byte> data)
+    [FuzzTarget("dns-filter-list")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetFilterListSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.FilterTokens), MemberType = typeof(DnsSeeds))]
+    public static void List(byte formatByte, string text)
     {
-        var format = (DnsFilterListFormat)(FuzzInput.ReadByte(ref data) % 4);
-        var text = FuzzInput.ReadText(data);
+        var format = (DnsFilterListFormat)(formatByte % 4);
 
         var result = DnsFilterListReader.ParseWithDiagnostics(text, format);
         var lines = ReadLines(text);
@@ -80,10 +82,13 @@ internal static class DnsFilterFuzzTargets
     /// match on their own, whatever the order of the list. The shortcuts of the pattern rules (the literals a name must
     /// contain, the domain suffix the rule is indexed by) never reject a name the regular expression matches.
     /// </summary>
+    [FuzzTarget("dns-filter-engine")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetFilterEngineSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.FilterTokens), MemberType = typeof(DnsSeeds))]
     public static void Engine(ReadOnlySpan<byte> data)
     {
-        var format = (DnsFilterListFormat)(FuzzInput.ReadByte(ref data) % 4);
-        var text = FuzzInput.ReadText(FuzzInput.ReadUntil(ref data, 0));
+        var format = (DnsFilterListFormat)(FuzzReader.ReadByte(ref data) % 4);
+        var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
 
         // The backtracking engine (the fallback for the constructs NonBacktracking does not support) is only bounded by a
         // 2-second timeout, which a fuzzer cannot afford for each query
@@ -116,16 +121,16 @@ internal static class DnsFilterFuzzTargets
 
         for (var i = 0; i < MaxQueries && !data.IsEmpty; i++)
         {
-            var queryType = (DnsFilterQueryType)((FuzzInput.ReadByte(ref data) << 8) | FuzzInput.ReadByte(ref data));
-            var clientSelector = FuzzInput.ReadByte(ref data);
+            var queryType = (DnsFilterQueryType)((FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data));
+            var clientSelector = FuzzReader.ReadByte(ref data);
             var client = new DnsClientInfo
             {
-                Address = FuzzInput.Pick(ClientAddresses, clientSelector),
-                Name = FuzzInput.Pick(ClientNames, (byte)(clientSelector >> 3)),
-                Tags = FuzzInput.Pick(ClientTags, (byte)(clientSelector >> 5)),
+                Address = FuzzReader.Pick(ClientAddresses, clientSelector),
+                Name = FuzzReader.Pick(ClientNames, (byte)(clientSelector >> 3)),
+                Tags = FuzzReader.Pick(ClientTags, (byte)(clientSelector >> 5)),
             };
 
-            var domain = FuzzInput.ReadText(FuzzInput.ReadUntil(ref data, 0));
+            var domain = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
             var result = engine.Evaluate(domain, queryType, client);
             CheckResult(result, rules);
             queries.Add((domain, queryType, client, result));

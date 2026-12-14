@@ -11,18 +11,21 @@ namespace Meziantou.Framework.JavaScriptEngine.Fuzz;
 /// </summary>
 public static partial class JavaScriptEngineFuzzTargets
 {
-    private static string[] CldrStringTokens =>
-    [
+    private static byte[][] CldrStringTokens =>
+    FuzzDictionary.Binary([
         "&", "<", "<<", "<<<", "<*", "=", "\n", "'", "[before 2]", "[reorder Hani]", "\\u",
-        FuzzTarget.BinaryToken([0x80]), FuzzTarget.BinaryToken([0xBF]), FuzzTarget.BinaryToken([0xC0, 0x00]), FuzzTarget.BinaryToken([0xFF, 0xFF, 0xFF, 0x7F]),
-        FuzzTarget.BinaryToken(CldrCodePointDeltas.Encode("\u4E00\u4E01\u4E03")), FuzzTarget.BinaryToken(CldrCodePointDeltas.Encode("\U00020000")),
-        FuzzTarget.BinaryToken(CldrCodePointDeltas.Encode("\uD7FF")), FuzzTarget.BinaryToken(CldrCodePointDeltas.Encode("\U0010FFFF")),
-    ];
+        FuzzDictionary.Bytes([0x80]), FuzzDictionary.Bytes([0xBF]), FuzzDictionary.Bytes([0xC0, 0x00]), FuzzDictionary.Bytes([0xFF, 0xFF, 0xFF, 0x7F]),
+        FuzzDictionary.Bytes(CldrCodePointDeltas.Encode("\u4E00\u4E01\u4E03")), FuzzDictionary.Bytes(CldrCodePointDeltas.Encode("\U00020000")),
+        FuzzDictionary.Bytes(CldrCodePointDeltas.Encode("\uD7FF")), FuzzDictionary.Bytes(CldrCodePointDeltas.Encode("\U0010FFFF")),
+    ]);
 
     // The first byte chooses the direction: 0 decodes the data, else encodes the text (FuzzText)
-    private static void CldrStrings(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-cldr-strings")]
+    [FuzzSeedSource(nameof(GetCldrStringSeeds))]
+    [FuzzDictionary(nameof(CldrStringTokens))]
+    internal static void CldrStrings(byte option, ReadOnlySpan<byte> data)
     {
-        if (FuzzInput.ReadByte(ref data) == 0)
+        if (option == 0)
         {
             string decoded;
             try
@@ -73,7 +76,7 @@ public static partial class JavaScriptEngineFuzzTargets
     }
 
     // The tailoring rules of the unit tests of the collation
-    private static IEnumerable<FuzzSeed> GetCldrStringSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCldrStringSeeds()
     {
         string[] texts =
         [
@@ -83,7 +86,7 @@ public static partial class JavaScriptEngineFuzzTargets
         var index = 0;
         foreach (var text in texts)
         {
-            yield return new FuzzSeed($"decode-{index}", (byte[])[0, .. CldrCodePointDeltas.Encode(text)]);
+            yield return ($"decode-{index}", [0, .. CldrCodePointDeltas.Encode(text)]);
             yield return FuzzSeed.FromText($"encode-{index}", [1], text);
             index++;
         }

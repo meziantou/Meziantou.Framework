@@ -10,17 +10,11 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Fuzz;
 /// to an <c>error-code</c>: they never throw another exception, never give the file system a path that is not canonical,
 /// never change the files outside of the preopened directory, and read no more bytes than asked.
 /// </summary>
-internal static class WasiComponentFuzzTargets
+public static class WasiComponentFuzzTargets
 {
     private const int MaxOperations = 128;
 
     private static readonly string[] Tokens = ["\n", "/", "..", ".", "//", "../", "./", "\\", "\0", "dir", "file.txt", "link", "secret.txt", "new", "CON", "a.", "é"];
-
-    public static IEnumerable<FuzzTarget> All =>
-    [
-        new("wasi-component-files", FilesTarget) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("wasi-component-host-files", HostFilesTarget) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
 
     private enum Operation
     {
@@ -47,7 +41,10 @@ internal static class WasiComponentFuzzTargets
     /// The input is a sequence of operations: a byte of the operation, a byte of the descriptor (an index in the open
     /// descriptors, the preopened directory first), a byte of flags, then the paths (or the text) each ending with a new line.
     /// </summary>
-    private static void FilesTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasi-component-files")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void FilesTarget(ReadOnlySpan<byte> data)
     {
         var fileSystem = new CheckedFileSystem();
         fileSystem.Add("dir", linkTarget: null, isDirectory: true);
@@ -62,7 +59,10 @@ internal static class WasiComponentFuzzTargets
     /// operations are relative to the open directories): the files next to the directory never change, and the directory
     /// stays a directory.
     /// </summary>
-    private static void HostFilesTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasi-component-host-files")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void HostFilesTarget(ReadOnlySpan<byte> data)
     {
         var parent = Directory.CreateTempSubdirectory("wasi-fuzz-");
         try
@@ -102,10 +102,10 @@ internal static class WasiComponentFuzzTargets
         var descriptors = new List<WasiFileDescriptor> { new(fileSystem, "", isDirectory: true, stream: null, canRead: true, canWrite: false, canMutate: true) };
         for (var count = 0; count < MaxOperations && !data.IsEmpty; count++)
         {
-            var operation = (Operation)(FuzzInput.ReadByte(ref data) % (int)Operation.Count);
-            var descriptor = descriptors[FuzzInput.ReadByte(ref data) % descriptors.Count];
-            var other = descriptors[FuzzInput.ReadByte(ref data) % descriptors.Count];
-            var flags = FuzzInput.ReadByte(ref data);
+            var operation = (Operation)(FuzzReader.ReadByte(ref data) % (int)Operation.Count);
+            var descriptor = descriptors[FuzzReader.ReadByte(ref data) % descriptors.Count];
+            var other = descriptors[FuzzReader.ReadByte(ref data) % descriptors.Count];
+            var flags = FuzzReader.ReadByte(ref data);
             var path = ReadText(ref data);
             try
             {
@@ -123,7 +123,7 @@ internal static class WasiComponentFuzzTargets
         }
     }
 
-    private static string ReadText(ref ReadOnlySpan<byte> data) => FuzzText.Decode(FuzzInput.ReadUntil(ref data, (byte)'\n'));
+    private static string ReadText(ref ReadOnlySpan<byte> data) => FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
 
     private static void Run(Operation operation, WasiFileDescriptor descriptor, WasiFileDescriptor other, byte flags, string path, ref ReadOnlySpan<byte> data, List<WasiFileDescriptor> descriptors)
     {
@@ -211,7 +211,7 @@ internal static class WasiComponentFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         // The operations of the filesystem tests of WASI 0.3 (open, write, read, stat, rename, links, directories)
         yield return Seed("open-write-read",
@@ -271,7 +271,7 @@ internal static class WasiComponentFuzzTargets
         }
     }
 
-    private static FuzzSeed Seed(string name, params (Operation Operation, byte Descriptor, byte Other, byte Flags, string Text)[] operations)
+    private static (string Name, byte[] Data) Seed(string name, params (Operation Operation, byte Descriptor, byte Other, byte Flags, string Text)[] operations)
     {
         var bytes = new List<byte>();
         foreach (var (operation, descriptor, other, flags, text) in operations)
@@ -281,6 +281,6 @@ internal static class WasiComponentFuzzTargets
             bytes.Add((byte)'\n');
         }
 
-        return new FuzzSeed(name, bytes.ToArray());
+        return (name, bytes.ToArray());
     }
 }

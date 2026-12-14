@@ -22,9 +22,12 @@ public static partial class MediaTagsFuzzTargets
     /// <c>length, comments</c>: <c>comments</c> is a list of Vorbis comments separated by a new line, read from a FLAC file.
     /// <c>length</c> (16-bit little-endian) selects where the file is truncated.
     /// </summary>
-    private static void VorbisComments(ReadOnlySpan<byte> data)
+    [FuzzTarget("mediatags-vorbis-comments")]
+    [FuzzSeedSource(nameof(GetVorbisCommentsSeeds))]
+    [FuzzDictionary(nameof(VorbisCommentsTokens))]
+    internal static void VorbisComments(byte truncatedLengthByte1, byte truncatedLengthByte2, ReadOnlySpan<byte> data)
     {
-        var truncatedLength = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
+        var truncatedLength = truncatedLengthByte1 | (truncatedLengthByte2 << 8);
         var comments = Encoding.UTF8.GetString(data).Split('\n').Where(comment => comment.Contains('=', StringComparison.Ordinal)).ToList();
         var file = BuildFlac(comments);
 
@@ -57,9 +60,12 @@ public static partial class MediaTagsFuzzTargets
     }
 
     /// <summary><c>version, date, genre</c>: the content of the date and genre frames of an ID3v2.3 or ID3v2.4 tag, separated by a new line.</summary>
-    private static void Id3v2Values(ReadOnlySpan<byte> data)
+    [FuzzTarget("mediatags-id3v2-values")]
+    [FuzzSeedSource(nameof(GetId3v2ValuesSeeds))]
+    [FuzzDictionary(nameof(Id3v2ValuesTokens))]
+    internal static void Id3v2Values(byte versionByte, ReadOnlySpan<byte> data)
     {
-        var version = (FuzzInput.ReadByte(ref data) & 1) is 0 ? (byte)4 : (byte)3;
+        var version = (versionByte & 1) is 0 ? (byte)4 : (byte)3;
         var separator = data.IndexOf((byte)'\n');
         var date = separator < 0 ? [] : data[..separator];
         var genre = data[(separator + 1)..];
@@ -212,7 +218,7 @@ public static partial class MediaTagsFuzzTargets
         int ReadSynchsafe(int position) => (file[position] << 21) | (file[position + 1] << 14) | (file[position + 2] << 7) | file[position + 3];
     }
 
-    private static IEnumerable<FuzzSeed> GetVorbisCommentsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetVorbisCommentsSeeds()
     {
         (string Name, string Comments)[] seeds =
         [
@@ -231,19 +237,19 @@ public static partial class MediaTagsFuzzTargets
         {
             foreach (var length in (byte[])[4, 6, 20, 42])
             {
-                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"{name}-{length}"), (byte[])[length, 0, .. Encoding.UTF8.GetBytes(comments)]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"{name}-{length}"), [length, 0, .. Encoding.UTF8.GetBytes(comments)]);
             }
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetId3v2ValuesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetId3v2ValuesSeeds()
     {
         string[] values = ["2024\n17", "2024-07-26T14:30\n17\0Pop", "2024\u00002025\n\0Rock\0\0Pop", "unknown\n(51)(39)", "2024-07-26\n(4)Eurodisco", "\n(17)((text)", "20240726\nRX\0CR\0(RX)", "2024\n(200)\0255", "2024\n(17)17\0(17)(foo"];
         for (var i = 0; i < values.Length; i++)
         {
             for (byte version = 0; version < 2; version++)
             {
-                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"{i}-{version}"), (byte[])[version, .. Encoding.UTF8.GetBytes(values[i])]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"{i}-{version}"), [version, .. Encoding.UTF8.GetBytes(values[i])]);
             }
         }
     }

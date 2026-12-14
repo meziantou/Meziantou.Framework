@@ -22,7 +22,7 @@ public static partial class WebPlatformFuzzTargets
     private static string[] WasmModuleCacheTokens => ["\0asm\u0001\0\0\0", "\u0001", "\u0002", "\u0003", "\u0005", "\u0006", "\u0007", "\u000A", "\u000B", "`", "\u007F", "~", "}", "|", "p", "o", " \u0000", "A\u0000", "j", "\u0010\u0000"];
 
     /// <summary>The modules of the tests of the cache, and the modules of the WebAssembly seeds.</summary>
-    private static IEnumerable<FuzzSeed> GetWasmModuleCacheSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWasmModuleCacheSeeds()
     {
         string[] modules =
         [
@@ -37,7 +37,7 @@ public static partial class WebPlatformFuzzTargets
         ];
         for (var i = 0; i < modules.Length; i++)
         {
-            yield return new FuzzSeed("module-cache-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), WasmEngine.WasmRuntime.WatToWasm(modules[i]));
+            yield return ("module-cache-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), WasmEngine.WasmRuntime.WatToWasm(modules[i]));
         }
 
         foreach (var seed in GetSeeds("wasm"))
@@ -47,6 +47,9 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>Compiles the module and its variants with and without the cache, and checks that they agree.</summary>
+    [FuzzTarget("webplatform-wasm-module-cache")]
+    [FuzzSeedSource(nameof(GetWasmModuleCacheSeeds))]
+    [FuzzDictionary(nameof(WasmModuleCacheTokens))]
     public static void WasmModuleCacheTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();

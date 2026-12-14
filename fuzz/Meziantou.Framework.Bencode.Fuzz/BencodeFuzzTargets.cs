@@ -42,24 +42,15 @@ public static partial class BencodeFuzzTargets
         "3:GBK", "12:windows-1251", "9:shift_jis", "10:iso-8859-1", "5:UTF-8", "6:utf-16", "32:", "64:", "96:",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("bencode-parse", Parse) { Seeds = GetParseSeeds, Dictionary = Tokens },
-        new("bencode-pipe-reader", PipeReaderParse) { Seeds = GetPipeReaderSeeds, Dictionary = Tokens },
-        new("bencode-reader", Reader) { Seeds = GetPipeReaderSeeds, Dictionary = Tokens },
-        new("bencode-writer", Writer) { Seeds = GetWriterSeeds },
-        new("bencode-torrent", Torrent) { Seeds = GetTorrentSeeds, Dictionary = Tokens },
-        new("bencode-stream-writer", StreamWriter) { Seeds = GetStreamWriterSeeds },
-        new("bencode-torrent-text", TorrentText) { Seeds = GetTorrentTextSeeds },
-        new("bencode-torrent-pieces", TorrentPieces) { Seeds = GetTorrentPiecesSeeds },
-    ];
-
     /// <summary>
     /// The input is a document. <see cref="BencodeDocument.Parse"/> accepts it exactly when the reference validator does. A
     /// decoded value is consistent (dictionary lookups, depth, UTF-8 decoding), writing it in insertion order gives the input
     /// back, and its canonical encoding sorts the keys, decodes to the same value, and is a fixed point.
     /// </summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("bencode-parse", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetParseSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(ReadOnlySpan<byte> data)
     {
         var isValid = IsValidDocument(data);
         BencodeDocument document;
@@ -99,10 +90,12 @@ public static partial class BencodeFuzzTargets
     /// (odd <c>mode</c>). It decodes to the value the span decoder returns, or both reject it. The decoder follows the
     /// <see cref="System.IO.Pipelines.PipeReader"/> contract and consumes the whole document when it succeeds.
     /// </summary>
-    private static void PipeReaderParse(ReadOnlySpan<byte> data)
+    [FuzzTarget("bencode-pipe-reader", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetPipeReaderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void PipeReaderParse(byte mode, byte sizerByte, ReadOnlySpan<byte> data)
     {
-        var mode = FuzzInput.ReadByte(ref data);
-        var sizer = new ChunkSizer(FuzzInput.ReadByte(ref data));
+        var sizer = new ChunkSizer(sizerByte);
         var bytes = data.ToArray();
 
         BencodeValue? expected;
@@ -159,10 +152,12 @@ public static partial class BencodeFuzzTargets
     /// <c>mode</c> choose the containers it reads with <see cref="BencodeReader.ReadValueAsync"/> or skips with
     /// <see cref="BencodeReader.SkipAsync"/>, which give the value or the end of the container.
     /// </summary>
-    private static void Reader(ReadOnlySpan<byte> data)
+    [FuzzTarget("bencode-reader", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetPipeReaderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Reader(byte mode, byte sizerByte, ReadOnlySpan<byte> data)
     {
-        var mode = FuzzInput.ReadByte(ref data);
-        var sizer = new ChunkSizer(FuzzInput.ReadByte(ref data));
+        var sizer = new ChunkSizer(sizerByte);
         var bytes = data.ToArray();
         var isValid = IsValidDocument(bytes, allowDuplicateKeys: true);
 
@@ -333,14 +328,16 @@ public static partial class BencodeFuzzTargets
     /// <see cref="InvalidOperationException"/> and writes nothing, and the output is always the model's. A complete output
     /// decodes, unless it holds a duplicate key or too many nested containers, and writes back to the same bytes.
     /// </summary>
-    private static void Writer(ReadOnlySpan<byte> data)
+    [FuzzTarget("bencode-writer")]
+    [FuzzSeedSource(nameof(GetWriterSeeds))]
+    internal static void Writer(ReadOnlySpan<byte> data)
     {
         var output = new ArrayBufferWriter<byte>();
         var writer = new BencodeWriter(output);
         var model = new WriterModel();
         while (!data.IsEmpty)
         {
-            var opcode = FuzzInput.ReadByte(ref data) % 12;
+            var opcode = FuzzReader.ReadByte(ref data) % 12;
             byte[] expectedBytes;
             bool isValid;
             Action call;
@@ -469,10 +466,12 @@ public static partial class BencodeFuzzTargets
     /// model whose encoding is a fixed point, whose 'info' dictionary is the one it was read from, and whose info-hash is the
     /// one of the model. After an edit made in place, the info-hash is the hash of the written 'info' dictionary.
     /// </summary>
+    [FuzzTarget("bencode-torrent", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetTorrentSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
     [SuppressMessage("Security", "CA5350:Do Not Use Weak Cryptographic Algorithms", Justification = "BitTorrent v1 info-hash is SHA-1.")]
-    private static void Torrent(ReadOnlySpan<byte> data)
+    internal static void Torrent(byte sizerSeed, ReadOnlySpan<byte> data)
     {
-        var sizerSeed = FuzzInput.ReadByte(ref data);
         var sizer = new ChunkSizer(sizerSeed);
         var bytes = data.ToArray();
 
@@ -591,9 +590,11 @@ public static partial class BencodeFuzzTargets
     /// way it writes them. Writing it to a stream gives the bytes <see cref="BencodeValueExtensions.ToUtf8ByteArray"/> returns,
     /// in writes that are bounded unless it holds a custom value, and canceling during a write stops there.
     /// </summary>
-    private static void StreamWriter(ReadOnlySpan<byte> data)
+    [FuzzTarget("bencode-stream-writer")]
+    [FuzzSeedSource(nameof(GetStreamWriterSeeds))]
+    internal static void StreamWriter(byte cancelAtWriteByte, ReadOnlySpan<byte> data)
     {
-        var cancelAtWrite = FuzzInput.ReadByte(ref data) + 1;
+        var cancelAtWrite = cancelAtWriteByte + 1;
         var budget = 1_000_000;
         var value = ReadValue(ref data, ref budget, depth: 0);
 
@@ -642,7 +643,7 @@ public static partial class BencodeFuzzTargets
     private static BencodeValue ReadValue(ref ReadOnlySpan<byte> data, ref int budget, int depth)
     {
         // A missing byte reads as 0, which is not a container, so the value ends with the data
-        var opcode = FuzzInput.ReadByte(ref data);
+        var opcode = FuzzReader.ReadByte(ref data);
         switch (opcode % 5)
         {
             case 0:
@@ -653,7 +654,7 @@ public static partial class BencodeFuzzTargets
 
             case 2 when depth < MaxDepth:
                 var list = new BencodeList();
-                while (!data.IsEmpty && (FuzzInput.ReadByte(ref data) & 3) is not 0)
+                while (!data.IsEmpty && (FuzzReader.ReadByte(ref data) & 3) is not 0)
                 {
                     list.Add(ReadValue(ref data, ref budget, depth + 1));
                 }
@@ -662,7 +663,7 @@ public static partial class BencodeFuzzTargets
 
             case 3 when depth < MaxDepth:
                 var dictionary = new BencodeDictionary();
-                while (!data.IsEmpty && (FuzzInput.ReadByte(ref data) & 3) is not 0)
+                while (!data.IsEmpty && (FuzzReader.ReadByte(ref data) & 3) is not 0)
                 {
                     var key = ReadSizedString(ref data, ref budget);
                     var value = ReadValue(ref data, ref budget, depth + 1);
@@ -683,10 +684,10 @@ public static partial class BencodeFuzzTargets
     {
         // The lengths around BencodeStreamEncoder.FlushThreshold and BencodeStreamEncoder.MaxDirectWriteLength
         int[] baseLengths = [0, 0, 0, 1000, 16 * 1024, 64 * 1024, 128 * 1024, 200_000];
-        var length = FuzzInput.Pick(baseLengths, FuzzInput.ReadByte(ref data)) + (sbyte)FuzzInput.ReadByte(ref data);
+        var length = FuzzReader.Pick(baseLengths, FuzzReader.ReadByte(ref data)) + (sbyte)FuzzReader.ReadByte(ref data);
         length = Math.Clamp(length, 0, budget);
         budget -= length;
-        var fill = FuzzInput.ReadByte(ref data);
+        var fill = FuzzReader.ReadByte(ref data);
         var bytes = new byte[length];
         for (var i = 0; i < bytes.Length; i++)
         {
@@ -709,11 +710,12 @@ public static partial class BencodeFuzzTargets
     /// before anything is written, when the encoding cannot represent it, such as an unpaired surrogate in UTF-8. Otherwise, it
     /// is read back as it was written.
     /// </summary>
-    private static void TorrentText(ReadOnlySpan<byte> data)
+    [FuzzTarget("bencode-torrent-text")]
+    [FuzzSeedSource(nameof(GetTorrentTextSeeds))]
+    internal static void TorrentText(byte fieldByte, byte encodingNameByte, string text)
     {
-        var field = FuzzInput.ReadByte(ref data) % 4;
-        var encodingName = FuzzInput.Pick<string?>([null, "UTF-8", "not-an-encoding", "windows-1252", "iso-8859-1", "utf-16"], FuzzInput.ReadByte(ref data));
-        var text = FuzzText.Decode(data);
+        var field = fieldByte % 4;
+        var encodingName = FuzzReader.Pick<string?>([null, "UTF-8", "not-an-encoding", "windows-1252", "iso-8859-1", "utf-16"], encodingNameByte);
         var torrent = new TorrentFile
         {
             Encoding = encodingName,
@@ -775,10 +777,11 @@ public static partial class BencodeFuzzTargets
     /// has one hash per piece of its content, computed without overflow. The content does not include the symbolic links, and
     /// includes the padding files.
     /// </summary>
-    private static void TorrentPieces(ReadOnlySpan<byte> data)
+    [FuzzTarget("bencode-torrent-pieces")]
+    [FuzzSeedSource(nameof(GetTorrentPiecesSeeds))]
+    internal static void TorrentPieces(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var hashCount = FuzzInput.ReadByte(ref data) % 16;
+        var hashCount = FuzzReader.ReadByte(ref data) % 16;
         var pieceLength = Math.Max(1, ReadLength(ref data));
         if ((options & 1) is not 0)
         {
@@ -844,7 +847,7 @@ public static partial class BencodeFuzzTargets
 
         static long ReadFile(ref ReadOnlySpan<byte> data, IDictionary<BencodeString, BencodeValue> additionalKeys, ref BigInteger contentLength)
         {
-            if (FuzzInput.Pick<string?>([null, null, "p", "l", "x", "hl", ""], FuzzInput.ReadByte(ref data)) is { } attributes)
+            if (FuzzReader.Pick<string?>([null, null, "p", "l", "x", "hl", ""], FuzzReader.ReadByte(ref data)) is { } attributes)
             {
                 additionalKeys.Add(new BencodeString("attr"u8.ToArray()), new BencodeString(Encoding.ASCII.GetBytes(attributes)));
             }
@@ -857,11 +860,11 @@ public static partial class BencodeFuzzTargets
         // A length of at most 8 bytes, so that the small ones and the ones near the maximum are as likely
         static long ReadLength(ref ReadOnlySpan<byte> data)
         {
-            var size = FuzzInput.ReadByte(ref data) % 9;
+            var size = FuzzReader.ReadByte(ref data) % 9;
             var result = 0UL;
             for (var i = 0; i < size; i++)
             {
-                result = (result << 8) | FuzzInput.ReadByte(ref data);
+                result = (result << 8) | FuzzReader.ReadByte(ref data);
             }
 
             return (long)(result & long.MaxValue);
@@ -1319,7 +1322,7 @@ public static partial class BencodeFuzzTargets
 
     private static byte[] ReadBytes(ref ReadOnlySpan<byte> data)
     {
-        var length = Math.Min(FuzzInput.ReadByte(ref data) % 32, data.Length);
+        var length = Math.Min(FuzzReader.ReadByte(ref data) % 32, data.Length);
         var result = data[..length].ToArray();
         data = data[length..];
         return result;
@@ -1327,9 +1330,9 @@ public static partial class BencodeFuzzTargets
 
     private static byte[] EncodeString(ReadOnlySpan<byte> value) => [.. Encoding.ASCII.GetBytes(value.Length.ToString(CultureInfo.InvariantCulture) + ":"), .. value];
 
-    private static IEnumerable<FuzzSeed> GetParseSeeds() => GetDocuments().Select(seed => new FuzzSeed(seed.Name, seed.Data));
+    private static IEnumerable<(string Name, byte[] Data)> GetParseSeeds() => GetDocuments().Select(seed => (seed.Name, seed.Data));
 
-    private static IEnumerable<FuzzSeed> GetPipeReaderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPipeReaderSeeds()
     {
         var index = 0;
         foreach (var (name, document) in GetDocuments())
@@ -1337,78 +1340,78 @@ public static partial class BencodeFuzzTargets
             // Alternate the pipe and the stream, whole documents and small chunks
             var mode = (byte)(index & 1);
             var chunks = (byte)((index >> 1) % 3 switch { 0 => 0, 1 => 0x10, _ => 0x37 });
-            yield return new FuzzSeed(name, (byte[])[mode, chunks, .. document]);
+            yield return (name, [mode, chunks, .. document]);
             index++;
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTorrentSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTorrentSeeds()
     {
         var index = 0;
         foreach (var (name, document) in GetDocuments())
         {
-            yield return new FuzzSeed(name, (byte[])[(byte)(index++ % 3 switch { 0 => 0, 1 => 0x23, _ => 0x85 }), .. document]);
+            yield return (name, [(byte)(index++ % 3 switch { 0 => 0, 1 => 0x23, _ => 0x85 }), .. document]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWriterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWriterSeeds()
     {
         // d 3:cow 3:moo 4:spam l i42e 3:abc e e, then Complete
-        yield return new FuzzSeed("dictionary", (byte[])[6, 7, 3, .. "cow"u8, 1, 3, .. "moo"u8, 8, 4, .. "spam"u8, 4, 0, 42, 0, 0, 0, 0, 0, 0, 0, 3, 3, .. "abc"u8, 5, 9, 10]);
-        yield return new FuzzSeed("integer", (byte[])[0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F, 10]);
-        yield return new FuzzSeed("string", (byte[])[2, 5, .. "hello"u8, 10]);
-        yield return new FuzzSeed("big-integer", (byte[])[4, 11, 12, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F, 11, 1, 0x80, 5, 10]);
+        yield return ("dictionary", [6, 7, 3, .. "cow"u8, 1, 3, .. "moo"u8, 8, 4, .. "spam"u8, 4, 0, 42, 0, 0, 0, 0, 0, 0, 0, 3, 3, .. "abc"u8, 5, 9, 10]);
+        yield return ("integer", [0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F, 10]);
+        yield return ("string", [2, 5, .. "hello"u8, 10]);
+        yield return ("big-integer", [4, 11, 12, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F, 11, 1, 0x80, 5, 10]);
 
         // Out-of-order calls: a value where a key is expected, a key in a list, mismatched ends, a second root
-        yield return new FuzzSeed("invalid-calls", (byte[])[6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 5, 7, 1, (byte)'a', 5, 9, 9, 4, 10, 7, 1, (byte)'b', 5, 0, 2, 0, 0, 0, 0, 0, 0, 0]);
-        yield return new FuzzSeed("duplicate-key", (byte[])[6, 7, 1, (byte)'a', 0, 1, 0, 0, 0, 0, 0, 0, 0, 7, 1, (byte)'a', 0, 2, 0, 0, 0, 0, 0, 0, 0, 9]);
-        yield return new FuzzSeed("deep", (byte[])[.. Enumerable.Repeat((byte)4, 70), .. Enumerable.Repeat((byte)5, 70)]);
-        yield return new FuzzSeed("utf8", (byte[])[3, 7, .. FuzzText.Encode("café\ud800")]);
+        yield return ("invalid-calls", [6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 5, 7, 1, (byte)'a', 5, 9, 9, 4, 10, 7, 1, (byte)'b', 5, 0, 2, 0, 0, 0, 0, 0, 0, 0]);
+        yield return ("duplicate-key", [6, 7, 1, (byte)'a', 0, 1, 0, 0, 0, 0, 0, 0, 0, 7, 1, (byte)'a', 0, 2, 0, 0, 0, 0, 0, 0, 0, 9]);
+        yield return ("deep", [.. Enumerable.Repeat((byte)4, 70), .. Enumerable.Repeat((byte)5, 70)]);
+        yield return ("utf8", [3, 7, .. FuzzText.Encode("café\ud800")]);
     }
 
-    private static IEnumerable<FuzzSeed> GetStreamWriterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetStreamWriterSeeds()
     {
-        yield return new FuzzSeed("integer", (byte[])[0, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
-        yield return new FuzzSeed("empty-string", (byte[])[0, 1, 0, 0, 0]);
-        yield return new FuzzSeed("below-the-buffer", (byte[])[0, 1, 4, 0xFF, 1]);
-        yield return new FuzzSeed("above-the-buffer", (byte[])[0, 1, 4, 0, 1]);
-        yield return new FuzzSeed("above-a-write", (byte[])[1, 1, 5, 1, 1]);
+        yield return ("integer", [0, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
+        yield return ("empty-string", [0, 1, 0, 0, 0]);
+        yield return ("below-the-buffer", [0, 1, 4, 0xFF, 1]);
+        yield return ("above-the-buffer", [0, 1, 4, 0, 1]);
+        yield return ("above-a-write", [1, 1, 5, 1, 1]);
 
         // A list of strings of 1000 bytes that fill the buffer, then a dictionary with unsorted large keys, and a custom value
-        yield return new FuzzSeed("list", (byte[])[0, 2, .. Enumerable.Repeat((byte[])[1, 1, 3, 0, 7], 40).SelectMany(item => item), 0]);
-        yield return new FuzzSeed("dictionary", (byte[])[2, 3, 1, 4, 5, 9, 1, 7, 0, 3, 1, 0, 1, 5, 2, 1, 1, 5, 1, 1, 0, 1, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        yield return new FuzzSeed("custom", (byte[])[0, 2, 1, 4, 1, 3, 0, 1, 1, 4, 2, 1, 1, 0, 5, 1, 0, 0]);
-        yield return new FuzzSeed("nested", (byte[])[0, .. Enumerable.Repeat((byte[])[2, 1], 64).SelectMany(item => item), 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+        yield return ("list", [0, 2, .. Enumerable.Repeat((byte[])[1, 1, 3, 0, 7], 40).SelectMany(item => item), 0]);
+        yield return ("dictionary", [2, 3, 1, 4, 5, 9, 1, 7, 0, 3, 1, 0, 1, 5, 2, 1, 1, 5, 1, 1, 0, 1, 3, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        yield return ("custom", [0, 2, 1, 4, 1, 3, 0, 1, 1, 4, 2, 1, 1, 0, 5, 1, 0, 0]);
+        yield return ("nested", [0, .. Enumerable.Repeat((byte[])[2, 1], 64).SelectMany(item => item), 0, 1, 0, 0, 0, 0, 0, 0, 0]);
     }
 
-    private static IEnumerable<FuzzSeed> GetTorrentTextSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTorrentTextSeeds()
     {
         string[] texts = ["", "text", "caf\u00e9", "\u65e5\u672c", "\ud83d\ude00", "\ud800", "\udc00", "a\ud83db", "\ude00\ud83d"];
         for (var i = 0; i < texts.Length; i++)
         {
             for (byte encoding = 0; encoding < 6; encoding++)
             {
-                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"text-{i}-{encoding}"), (byte[])[(byte)(i + encoding), encoding, .. FuzzText.Encode(texts[i])]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"text-{i}-{encoding}"), [(byte)(i + encoding), encoding, .. FuzzText.Encode(texts[i])]);
             }
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTorrentPiecesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTorrentPiecesSeeds()
     {
         // The valid count, one less and one more, of a single file, several files, and a hybrid torrent
         byte[] max = [8, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF];
         for (byte count = 0; count < 3; count++)
         {
             var options = (byte)(4 | (count << 3));
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"single-file-{count}"), (byte[])[options, 0, 1, 2, 0, 1, 5]);
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"empty-{count}"), (byte[])[options, 0, 1, 2, 0, 0]);
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"files-{count}"), (byte[])[(byte)(options | 2), 0, 1, 2, 0, 1, 3, 0, 1, 3, 2, 1, 1]);
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"symbolic-link-{count}"), (byte[])[(byte)(options | 2), 0, 1, 2, 0, 1, 3, 3, 1, 200]);
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"overflow-{count}"), (byte[])[(byte)(options | 2), 0, .. max, 0, .. max, 0, .. max, 0, .. max]);
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"hybrid-{count}"), (byte[])[(byte)(options | 3), 0, 1, 0, 0, 2, 0x80, 0, 2, 1, 1]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"single-file-{count}"), [options, 0, 1, 2, 0, 1, 5]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"empty-{count}"), [options, 0, 1, 2, 0, 0]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"files-{count}"), [(byte)(options | 2), 0, 1, 2, 0, 1, 3, 0, 1, 3, 2, 1, 1]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"symbolic-link-{count}"), [(byte)(options | 2), 0, 1, 2, 0, 1, 3, 3, 1, 200]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"overflow-{count}"), [(byte)(options | 2), 0, .. max, 0, .. max, 0, .. max, 0, .. max]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"hybrid-{count}"), [(byte)(options | 3), 0, 1, 0, 0, 2, 0x80, 0, 2, 1, 1]);
         }
 
-        yield return new FuzzSeed("too-many-pieces", (byte[])[0, 1, 1, 1, 0, .. max]);
+        yield return ("too-many-pieces", [0, 1, 1, 1, 0, .. max]);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetDocuments()

@@ -17,23 +17,26 @@ public static partial class ImagingFuzzTargets
     /// image; a lossless compression (PXR24 of half samples and B44 of float samples included) decodes to the pixels of the
     /// uncompressed scan-line file, whatever the tiles, the levels and the line order, and DWA keeps the alpha of that file.
     /// </summary>
-    private static void OpenExrEncoderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-openexr-encoder")]
+    [FuzzSeedSource(nameof(GetOpenExrEncoderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void OpenExrEncoderTarget(ReadOnlySpan<byte> data)
     {
-        var compression = (OpenExrCompression)(FuzzInput.ReadByte(ref data) % 10);
-        var tilingByte = FuzzInput.ReadByte(ref data);
-        var tileWidth = 1 + (FuzzInput.ReadByte(ref data) % 32);
-        var tileHeight = 1 + (FuzzInput.ReadByte(ref data) % 32);
-        var lineOrder = (OpenExrLineOrder)(FuzzInput.ReadByte(ref data) % 3);
-        var pixelType = (FuzzInput.ReadByte(ref data) % 3) switch
+        var compression = (OpenExrCompression)(FuzzReader.ReadByte(ref data) % 10);
+        var tilingByte = FuzzReader.ReadByte(ref data);
+        var tileWidth = 1 + (FuzzReader.ReadByte(ref data) % 32);
+        var tileHeight = 1 + (FuzzReader.ReadByte(ref data) % 32);
+        var lineOrder = (OpenExrLineOrder)(FuzzReader.ReadByte(ref data) % 3);
+        var pixelType = (FuzzReader.ReadByte(ref data) % 3) switch
         {
             0 => (OpenExrPixelType?)null,
             1 => OpenExrPixelType.Half,
             _ => OpenExrPixelType.Float,
         };
-        var level = (float)FuzzInput.ReadByte(ref data);
-        var format = OpenExrFormats[FuzzInput.ReadByte(ref data) % OpenExrFormats.Length];
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 24);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 24);
+        var level = (float)FuzzReader.ReadByte(ref data);
+        var format = OpenExrFormats[FuzzReader.ReadByte(ref data) % OpenExrFormats.Length];
+        var width = 1 + (FuzzReader.ReadByte(ref data) % 24);
+        var height = 1 + (FuzzReader.ReadByte(ref data) % 24);
         var tiling = (tilingByte & 3) == 0 ? null : new OpenExrTiling
         {
             TileWidth = tileWidth,
@@ -117,20 +120,20 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetOpenExrEncoderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetOpenExrEncoderSeeds()
     {
         // The settings of the unit tests: every compression, scan lines and tiles, the three level modes and line orders
         byte[] pixels = [0, 60, 120, 255, 7, 200, 13, 128, 64, 1, 90, 33, 250, 17, 180, 99];
         for (var compression = 0; compression < 10; compression++)
         {
-            yield return new FuzzSeed($"lines-{compression}", (byte[])[(byte)compression, 0, 0, 0, 1, 1, 45, 1, 9, 6, .. pixels]);
-            yield return new FuzzSeed($"tiles-{compression}", (byte[])[(byte)compression, 1, 4, 3, 0, 0, 45, 0, 13, 7, .. pixels]);
+            yield return ($"lines-{compression}", [(byte)compression, 0, 0, 0, 1, 1, 45, 1, 9, 6, .. pixels]);
+            yield return ($"tiles-{compression}", [(byte)compression, 1, 4, 3, 0, 0, 45, 0, 13, 7, .. pixels]);
         }
 
-        yield return new FuzzSeed("mipmap-round-down", (byte[])[3, 2, 7, 5, 1, 2, 0, 0, 19, 11, .. pixels]);
-        yield return new FuzzSeed("ripmap-round-up", (byte[])[4, 7, 2, 3, 2, 1, 0, 1, 10, 23, .. pixels]);
-        yield return new FuzzSeed("dwab-gray-ripmap", (byte[])[9, 3, 8, 8, 0, 2, 200, 4, 17, 17, .. pixels]);
-        yield return new FuzzSeed("b44a-mipmap-half", (byte[])[7, 6, 4, 4, 1, 1, 0, 1, 8, 8, .. pixels]);
-        yield return new FuzzSeed("random-lines", (byte[])[3, 0, 0, 0, 2, 0, 0, 0, 2, 2, .. pixels]);
+        yield return ("mipmap-round-down", [3, 2, 7, 5, 1, 2, 0, 0, 19, 11, .. pixels]);
+        yield return ("ripmap-round-up", [4, 7, 2, 3, 2, 1, 0, 1, 10, 23, .. pixels]);
+        yield return ("dwab-gray-ripmap", [9, 3, 8, 8, 0, 2, 200, 4, 17, 17, .. pixels]);
+        yield return ("b44a-mipmap-half", [7, 6, 4, 4, 1, 1, 0, 1, 8, 8, .. pixels]);
+        yield return ("random-lines", [3, 0, 0, 0, 2, 0, 0, 0, 2, 2, .. pixels]);
     }
 }

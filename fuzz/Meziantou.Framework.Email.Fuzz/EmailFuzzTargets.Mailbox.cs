@@ -22,21 +22,23 @@ public static partial class EmailFuzzTargets
         "// <!-- <mdb:mork:z v=\"1.4\"/> -->\n", "< <(a=c)>", "(80=", "(^80=", "(^80^81)", "[1:^80", "{1:^80 {(k^81:c)(s=9)}", "@$${1{@", "@$$}1}@", "@$$}~~}@", "$C3$A9", "\\)", "\\\n",
     ];
 
-    private static IReadOnlyList<FuzzTarget> MailboxTargets { get; } =
-    [
-        new("mbox-read", MboxRead) { Seeds = () => GetMailboxSeeds(".mbox", prefix: true), Dictionary = MailboxTokens },
-        new("emlx-read", EmlxRead) { Seeds = () => GetMailboxSeeds(".emlx", prefix: false), Dictionary = MailboxTokens },
-        new("mork-read", MorkRead) { Seeds = () => GetMailboxSeeds(".msf", prefix: false), Dictionary = MailboxTokens },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetMailboxMboxSeeds() => GetMailboxSeeds(".mbox", prefix: true);
 
-    private static void MboxRead(ReadOnlySpan<byte> data)
+    private static IEnumerable<(string Name, byte[] Data)> GetMailboxEmlxSeeds() => GetMailboxSeeds(".emlx", prefix: false);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetMailboxMsfSeeds() => GetMailboxSeeds(".msf", prefix: false);
+
+    [FuzzTarget("mbox-read")]
+    [FuzzSeedSource(nameof(GetMailboxMboxSeeds))]
+    [FuzzDictionary(nameof(MailboxTokens))]
+    internal static void MboxRead(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
         {
             return;
         }
 
-        var format = FuzzInput.Pick(Enum.GetValues<MboxFormat>(), data[0]);
+        var format = FuzzReader.Pick(Enum.GetValues<MboxFormat>(), data[0]);
         var options = new MboxReadOptions { Format = format, MessageOptions = MailboxMimeOptions };
         List<MboxMessage> messages;
         try
@@ -72,7 +74,10 @@ public static partial class EmailFuzzTargets
         }
     }
 
-    private static void EmlxRead(ReadOnlySpan<byte> data)
+    [FuzzTarget("emlx-read")]
+    [FuzzSeedSource(nameof(GetMailboxEmlxSeeds))]
+    [FuzzDictionary(nameof(MailboxTokens))]
+    internal static void EmlxRead(ReadOnlySpan<byte> data)
     {
         EmlxMessage message;
         try
@@ -94,7 +99,10 @@ public static partial class EmailFuzzTargets
         FuzzAssert.Equal(message.Message.Subject, copy.Message.Subject, "The subject of a message written in an .emlx file reads back differently");
     }
 
-    private static void MorkRead(ReadOnlySpan<byte> data)
+    [FuzzTarget("mork-read")]
+    [FuzzSeedSource(nameof(GetMailboxMsfSeeds))]
+    [FuzzDictionary(nameof(MailboxTokens))]
+    internal static void MorkRead(ReadOnlySpan<byte> data)
     {
         MorkDocument document;
         try
@@ -163,7 +171,7 @@ public static partial class EmailFuzzTargets
         return result.ToArray();
     }
 
-    private static IEnumerable<FuzzSeed> GetMailboxSeeds(string extension, bool prefix)
+    private static IEnumerable<(string Name, byte[] Data)> GetMailboxSeeds(string extension, bool prefix)
     {
         var assembly = typeof(EmailFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(MailboxSeedPrefix, StringComparison.Ordinal) && name.EndsWith(extension, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -178,7 +186,7 @@ public static partial class EmailFuzzTargets
             }
 
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name[MailboxSeedPrefix.Length..], memory.ToArray());
+            yield return (name[MailboxSeedPrefix.Length..], memory.ToArray());
         }
     }
 }

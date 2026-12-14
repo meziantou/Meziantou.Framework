@@ -11,7 +11,7 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// <see cref="IniDocumentSyntax.RemoveSections"/>, whose keys are gone from the text they write. A second target reads
 /// the git dialect and the escapes of the generic one, where every value, line breaks included, reads back exactly.
 /// </summary>
-internal static class IniFuzzTargets
+public static class IniFuzzTargets
 {
     /// <summary>Separates the document from the value <see cref="IniDocumentSyntax.SetValue"/> writes (an invalid UTF-8 byte, so it never ends a character).</summary>
     private const byte ValueSeparator = 0xFF;
@@ -25,23 +25,18 @@ internal static class IniFuzzTargets
         "\\\n", "\\\r\n", "\\\"", "\\\\", "\\n", "\\t", "\\b", "\\r", "\\0", "\\;", "\\#", "\\'", "\\x", "[remote \"a\\\"b\"]", "[branch.main]", "x\"y z\"w",
     ];
 
-    public static IReadOnlyList<FuzzTarget> Targets { get; } =
-    [
-        new("language-ini", Parse) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("language-ini-dialects", ParseDialects) { Seeds = GetDialectSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// Byte 0: the options (bits 0-1 inline comments, 2 keys without value, 3 multiline values, 4 no quoted values, 5 report
     /// duplicates, 6 ordinal names, 7 the other edits). Byte 1: bit 0 sets a value, the other bits pick the property; with
     /// bit 7 of byte 0, bits 0-1 pick SetValue, SetValues, RemoveProperties, or RemoveSections, and the other bits what they
     /// edit. Then the document, then 0xFF and the value to set.
     /// </summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-ini")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(byte flags, byte edit, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var edit = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(FuzzInput.ReadUntil(ref data, ValueSeparator));
+        var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, ValueSeparator));
         var value = FuzzText.Decode(data);
         var options = new IniParseOptions
         {
@@ -61,11 +56,12 @@ internal static class IniFuzzTargets
     /// without value, 4 no quoted values, and 5 multiline values. Bit 6 reports duplicates, and bit 7 picks the other edits.
     /// Then as <see cref="Parse"/>. A new section is named after the value, so that git writes the value as a subsection.
     /// </summary>
-    private static void ParseDialects(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-ini-dialects")]
+    [FuzzSeedSource(nameof(GetDialectSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ParseDialects(byte flags, byte edit, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var edit = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(FuzzInput.ReadUntil(ref data, ValueSeparator));
+        var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, ValueSeparator));
         var value = FuzzText.Decode(data);
         var options = (flags & 1) != 0
             ? IniParseOptions.Git with { ReportDuplicates = (flags & 64) != 0 }
@@ -348,7 +344,7 @@ internal static class IniFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         yield return FuzzSeed.FromText("simple", [0, 0], "; leading comment\n[database]\nserver=localhost\nport: 5432\n\n# another comment\n[features]\nenabled=true\nempty=\n");
         yield return FuzzSeed.FromText("invalid", [0, 0], "[invalid\nkey without separator\n]=value\n");
@@ -374,7 +370,7 @@ internal static class IniFuzzTargets
         yield return Seed("remove-sections-missing", 128 | 2, 3 | (63 << 2), "[s] # c\nk=v # c\n[t]\n", "");
     }
 
-    private static IEnumerable<FuzzSeed> GetDialectSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDialectSeeds()
     {
         const string Git = "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = https://example.com/repo.git\n\tfetch = +refs/heads/*:refs/remotes/origin/* ; comment\n[alias]\n\tlg = log --graph \\\n\t\t--oneline\n\tsay = \"!echo \\\"hello\\\" # not a comment\"\n";
         yield return Seed("git", 1, 0, Git, "");
@@ -393,7 +389,7 @@ internal static class IniFuzzTargets
         yield return Seed("escapes-set-values", 128, 1 | (1 << 2), Escapes, "\"v\"");
     }
 
-    private static FuzzSeed Seed(string name, byte flags, byte edit, string text, string value)
+    private static (string Name, byte[] Data) Seed(string name, byte flags, byte edit, string text, string value)
         => new(name, (byte[])[flags, edit, .. FuzzText.Encode(text), ValueSeparator, .. FuzzText.Encode(value)]);
 
     private sealed record Layout(List<IniPropertySyntax> Global, List<(IniSectionSyntax Section, List<IniPropertySyntax> Properties)> Sections);

@@ -57,17 +57,13 @@ public static partial class CodeDomFuzzTargets
         TypeXmlSummary,
     }
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("codedom-comment", Comment) { Seeds = GetCommentSeeds, Dictionary = Tokens },
-        new("codedom-literal", Literal) { Seeds = GetLiteralSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>The input is a placement byte, then the text of the comment.</summary>
-    private static void Comment(ReadOnlySpan<byte> data)
+    [FuzzTarget("codedom-comment")]
+    [FuzzSeedSource(nameof(GetCommentSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Comment(byte placementIndex, string text)
     {
-        var placement = FuzzInput.Pick(Placements, FuzzInput.ReadByte(ref data));
-        var text = FuzzText.Decode(data);
+        var placement = FuzzReader.Pick(Placements, placementIndex);
 
         string code;
         try
@@ -90,10 +86,11 @@ public static partial class CodeDomFuzzTargets
     }
 
     /// <summary>The input is the value of a string literal; its first characters are also written as character literals.</summary>
-    private static void Literal(ReadOnlySpan<byte> data)
+    [FuzzTarget("codedom-literal")]
+    [FuzzSeedSource(nameof(GetLiteralSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Literal(string value)
     {
-        var value = FuzzText.Decode(data);
-
         var code = new LiteralExpression(value).ToCsharpString();
         var token = ParseLiteral(code, SyntaxKind.StringLiteralToken);
         FuzzAssert.Equal(value, token.ValueText, $"The string literal {code} does not read back as its value");
@@ -213,7 +210,7 @@ public static partial class CodeDomFuzzTargets
         return unit;
     }
 
-    private static IEnumerable<FuzzSeed> GetCommentSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCommentSeeds()
     {
         var index = 0;
         foreach (var placement in Placements)
@@ -231,7 +228,7 @@ public static partial class CodeDomFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetLiteralSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLiteralSeeds()
     {
         var index = 0;
         foreach (var text in GetPayloads().Concat(GetTestStrings()))

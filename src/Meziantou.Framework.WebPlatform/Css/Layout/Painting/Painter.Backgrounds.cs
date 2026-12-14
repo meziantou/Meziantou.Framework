@@ -833,11 +833,11 @@ internal sealed partial class Painter
                     // An SVG image is laid out in its concrete object size, then scaled to the snapped rectangle (laid out in
                     // the snapped rectangle, whose aspect ratio is not exactly the one of the image, it would be letterboxed)
                     _builder.Transform(DisplayMatrix.Translation(tile.X, tile.Y).PreConcat(DisplayMatrix.Scale(tile.Width / tileWidth, tile.Height / tileHeight)));
-                    image.Draw(_builder, new PhysicalRect(0, 0, tileWidth, tileHeight), style.Element);
+                    DrawImage(image, new PhysicalRect(0, 0, tileWidth, tileHeight), style.Element, style.PseudoElement);
                 }
                 else
                 {
-                    image.Draw(_builder, tile, style.Element);
+                    DrawImage(image, tile, style.Element, style.PseudoElement);
                 }
             }
             else if (image.CreateShader(tile.Size) is { } single)

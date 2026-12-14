@@ -28,6 +28,9 @@ public static partial class WebPlatformFuzzTargets
     /// with its url record, the records that can contain records return them or null, the other ones throw a
     /// <c>NotSupportedError</c>, and the attributes of the text and mime records are set.
     /// </summary>
+    [FuzzTarget("webplatform-ndef-message")]
+    [FuzzSeedSource(nameof(GetNdefMessageSeeds))]
+    [FuzzDictionary(nameof(NdefMessageTokens))]
     public static void NdefMessageTarget(ReadOnlySpan<byte> data)
     {
         // A JSON node decodes its strings when they are read: invalid UTF-8 would throw then, in the description of the message
@@ -180,7 +183,7 @@ public static partial class WebPlatformFuzzTargets
         static string? GetString(JsonObject value, string name) => value[name] is JsonValue member && member.TryGetValue<string>(out var text) ? text : null;
     }
 
-    private static IEnumerable<FuzzSeed> GetNdefMessageSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNdefMessageSeeds()
     {
         string[] seeds =
         [

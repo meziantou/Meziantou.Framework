@@ -5073,6 +5073,107 @@ public sealed class PdfDocumentTests
     }
 
     [Fact]
+    public void Example_TaggedForm()
+    {
+        var fontData = File.ReadAllBytes(TestHarness.RepositoryPaths.Fonts / "noto-sans" / "NotoSans-Regular.subset.ttf");
+
+        #region Pdf_TaggedForm
+        var font = PdfFont.Load(fontData);
+        var document = new PdfDocument { PdfUAConformance = PdfUAConformance.PdfUA1, Language = "en-US" };
+        document.Information.Title = "Report";
+        var root = document.StructureTree.AddElement("Document");
+        var heading = root.AddElement("H1");
+        var paragraph = root.AddElement("P");
+        var page = document.Pages.Add(PdfSize.A4);
+
+        // A translucent group with a heading and a paragraph, painted once on the page
+        var form = document.CreateForm(new PdfRectangle(0, 0, 300, 100), matrix: null, new PdfTransparencyGroup { Isolated = true });
+        form.CreateContentBuilder(page)
+            .BeginStructureElement(heading).DrawText("Title", font, 24, 10, 60).EndMarkedContent()
+            .BeginStructureElement(paragraph).DrawText("Text", font, 12, 10, 20).EndMarkedContent();
+
+        page.CreateContentBuilder()
+            .SetGraphicsState(new PdfExtGState { FillAlpha = 0.5 })
+            .DrawForm(form);
+
+        var pdf = document.ToByteArray();
+        #endregion
+
+        var read = PdfDocument.Open(pdf);
+        Assert.True(PdfAccessibilityInspector.Inspect(read).HasNoIssues);
+        var kid = Assert.Single((PdfArray)read.StructureTree.Elements[0].Children[1].Dictionary[PdfName.Create("K")]!);
+        var content = Assert.IsType<PdfStream>(((PdfDictionary)kid).GetResolved(PdfName.Create("Stm")));
+        Assert.True(content.Dictionary.ContainsKey(PdfName.Create("StructParents")));
+        Assert.Equal("Title\nText", read.Pages[0].ExtractText());
+
+        // The copy of a page is not tagged, its forms neither
+        var target = new PdfDocument();
+        target.Pages.Add(read.Pages[0]);
+        var copy = PdfDocument.Open(target.ToByteArray());
+        Assert.False(copy.StructureTree.Exists);
+        Assert.DoesNotContain("/StructParents", System.Text.Encoding.Latin1.GetString(target.ToByteArray()), StringComparison.Ordinal);
+
+        // The marked content of the form is removed with its page
+        read.Pages.Add(PdfSize.A4);
+        read.Pages.RemoveAt(0);
+        var removed = PdfDocument.Open(read.ToByteArray());
+        Assert.All(removed.StructureTree.Elements[0].Children, element => Assert.True(element.Dictionary[PdfName.Create("K")] is null or PdfArray { Count: 0 }));
+    }
+
+    [Fact]
+    public void AccessibilityIssuesInAFormAreReported()
+    {
+        var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
+        var document = new PdfDocument();
+        var root = document.StructureTree.AddElement("Document");
+        var first = root.AddElement("P");
+        var second = root.AddElement("P");
+        var page = document.Pages.Add(PdfSize.A4);
+        var form = document.CreateForm(new PdfRectangle(0, 0, 300, 100));
+        form.CreateContentBuilder(page)
+            .BeginStructureElement(second).DrawText("Second", font, 12, 10, 20).EndMarkedContent()
+            .BeginStructureElement(first).DrawText("First", font, 12, 10, 60).EndMarkedContent()
+            .DrawText("Untagged", font, 12, 10, 80);
+        page.CreateContentBuilder().DrawForm(form);
+
+        var issues = PdfAccessibilityInspector.Inspect(PdfDocument.Open(document.ToByteArray())).Issues.Select(issue => issue.Kind).ToList();
+
+        Assert.Contains(PdfAccessibilityIssueKind.ReadingOrder, issues);
+        Assert.Contains(PdfAccessibilityIssueKind.UntaggedContent, issues);
+        var other = new PdfDocument().Pages.Add(PdfSize.A4);
+        Assert.Throws<ArgumentException>(() => form.CreateContentBuilder(other));
+        Assert.Throws<InvalidOperationException>(() => form.CreateContentBuilder().BeginStructureElement(first));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AccessibilityOfAFormWithoutStructureElement(bool isArtifact)
+    {
+        var document = new PdfDocument();
+        document.StructureTree.AddElement("Document");
+        var page = document.Pages.Add(PdfSize.A4);
+        var form = document.CreateForm(new PdfRectangle(0, 0, 300, 100));
+        var content = form.CreateContentBuilder(page);
+        if (isArtifact)
+        {
+            content.BeginArtifact(PdfArtifactType.Background);
+        }
+
+        content.Rectangle(new PdfRectangle(0, 0, 10, 10)).Fill();
+        if (isArtifact)
+        {
+            content.EndMarkedContent();
+        }
+
+        page.CreateContentBuilder().DrawForm(form);
+
+        var issues = PdfAccessibilityInspector.Inspect(PdfDocument.Open(document.ToByteArray())).Issues.Select(issue => issue.Kind);
+
+        Assert.Equal(!isArtifact, issues.Contains(PdfAccessibilityIssueKind.UntaggedContent));
+    }
+
+    [Fact]
     public void AccessibilityIssuesAreReported()
     {
         var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);

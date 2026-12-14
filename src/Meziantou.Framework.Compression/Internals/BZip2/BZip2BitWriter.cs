@@ -1,9 +1,11 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Compression.Internals.BZip2;
 
 /// <summary>Writes bits, most significant bit first, to a buffer that grows as needed.</summary>
 internal sealed class BZip2BitWriter
 {
-    private byte[] _buffer = new byte[64 * 1024];
+    private byte[] _buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
     private int _length;
     private ulong _bits;
     private int _bitCount;
@@ -22,7 +24,10 @@ internal sealed class BZip2BitWriter
     {
         if (_length + 8 > _buffer.Length)
         {
-            Array.Resize(ref _buffer, _buffer.Length * 2);
+            var buffer = ArrayPool<byte>.Shared.Rent(_buffer.Length * 2);
+            _buffer.AsSpan(0, _length).CopyTo(buffer);
+            ArrayPool<byte>.Shared.Return(_buffer);
+            _buffer = buffer;
         }
 
         while (_bitCount >= 8)
@@ -58,5 +63,13 @@ internal sealed class BZip2BitWriter
         }
 
         WriteTo(output);
+    }
+
+    /// <summary>Returns the buffer to the pool: the writer cannot be used anymore.</summary>
+    public void Release()
+    {
+        ArrayPool<byte>.Shared.Return(_buffer);
+        _buffer = [];
+        _length = 0;
     }
 }

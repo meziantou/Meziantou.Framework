@@ -14,7 +14,7 @@ public static partial class GeoFuzzTargets
 
     private static readonly string[] PolylineTexts = ["_p~iF~ps|U_ulLnnqC_mqNvxq`@", "_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI", "??", ""];
 
-    private static IEnumerable<FuzzSeed> GetGeoJsonSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGeoJsonSeeds()
     {
         for (var i = 0; i < GeoJsonTexts.Length; i++)
         {
@@ -23,20 +23,20 @@ public static partial class GeoFuzzTargets
 
         foreach (var (name, data) in GetTestFiles(".geojson"))
         {
-            yield return new FuzzSeed(name, data);
+            yield return (name, data);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTopoJsonSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTopoJsonSeeds()
     {
         foreach (var (name, data) in GetTestFiles(".topojson"))
         {
-            yield return new FuzzSeed(name, (byte[])[0, .. data]);
-            yield return new FuzzSeed(name + "-quantized", (byte[])[100, .. data]);
+            yield return (name, [0, .. data]);
+            yield return (name + "-quantized", [100, .. data]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWktSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWktSeeds()
     {
         var index = 0;
         foreach (var columns in GetWktTable())
@@ -49,7 +49,7 @@ public static partial class GeoFuzzTargets
         yield return FuzzSeed.FromText("empty", "GEOMETRYCOLLECTION (POINT EMPTY, POLYGON (EMPTY, (0 0, 1 0, 1 1, 0 0)))");
     }
 
-    private static IEnumerable<FuzzSeed> GetWkbSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWkbSeeds()
     {
         var index = 0;
         foreach (var columns in GetWktTable())
@@ -57,22 +57,22 @@ public static partial class GeoFuzzTargets
             // The legacy WKB of OGR is "-" for the geometries it cannot write
             foreach (var column in new[] { 1, 2, 3 }.Where(column => columns[column] is not "-"))
             {
-                yield return new FuzzSeed("wkb-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-" + column.ToString(System.Globalization.CultureInfo.InvariantCulture), Convert.FromHexString(columns[column]));
+                yield return ("wkb-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "-" + column.ToString(System.Globalization.CultureInfo.InvariantCulture), Convert.FromHexString(columns[column]));
             }
 
             index++;
         }
 
         // EWKB with the Z flag and the SRID 4326, as PostGIS writes it
-        yield return new FuzzSeed("ewkb", Convert.FromHexString("01010000A0E6100000000000000000F03F00000000000000400000000000000840"));
+        yield return ("ewkb", Convert.FromHexString("01010000A0E6100000000000000000F03F00000000000000400000000000000840"));
 
         // Big-endian: a line, a polygon, and a multi-line-string of a little-endian line and a big-endian line
-        yield return new FuzzSeed("big-endian-line", Convert.FromHexString("0000000002000000023FF0000000000000400000000000000040080000000000004010000000000000"));
-        yield return new FuzzSeed("big-endian-polygon", Convert.FromHexString("0000000003000000010000000400000000000000000000000000000000401000000000000000000000000000004010000000000000401000000000000000000000000000000000000000000000"));
-        yield return new FuzzSeed("mixed-byte-orders", Convert.FromHexString("000000000500000002010200000002000000000000000000F03F00000000000000400000000000000840000000000000104000000000020000000240140000000000004018000000000000401C0000000000004020000000000000"));
+        yield return ("big-endian-line", Convert.FromHexString("0000000002000000023FF0000000000000400000000000000040080000000000004010000000000000"));
+        yield return ("big-endian-polygon", Convert.FromHexString("0000000003000000010000000400000000000000000000000000000000401000000000000000000000000000004010000000000000401000000000000000000000000000000000000000000000"));
+        yield return ("mixed-byte-orders", Convert.FromHexString("000000000500000002010200000002000000000000000000F03F00000000000000400000000000000840000000000000104000000000020000000240140000000000004018000000000000401C0000000000004020000000000000"));
     }
 
-    private static IEnumerable<FuzzSeed> GetPolylineSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPolylineSeeds()
     {
         for (var i = 0; i < PolylineTexts.Length; i++)
         {
@@ -80,37 +80,37 @@ public static partial class GeoFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetKmlSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetKmlSeeds()
     {
         foreach (var (name, data) in GetTestFiles(".kml"))
         {
-            yield return new FuzzSeed(name, (byte[])[0, .. data]);
+            yield return (name, [0, .. data]);
         }
 
         foreach (var (name, data) in GetTestFiles(".kmz"))
         {
-            yield return new FuzzSeed(name, (byte[])[1, .. data]);
+            yield return (name, [1, .. data]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetGpxSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGpxSeeds()
     {
         foreach (var (name, data) in GetTestFiles(".gpx"))
         {
-            yield return new FuzzSeed(name, data);
+            yield return (name, data);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetShapefileSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetShapefileSeeds()
     {
         var files = GetTestFiles("").ToList();
         foreach (var (name, shp) in files.Where(file => file.Name.EndsWith(".shp", StringComparison.OrdinalIgnoreCase)))
         {
             var dbf = files.FirstOrDefault(file => string.Equals(file.Name, name[..^4] + ".dbf", StringComparison.OrdinalIgnoreCase)).Data ?? [];
             byte[] length = [(byte)shp.Length, (byte)(shp.Length >> 8)];
-            yield return new FuzzSeed(name, (byte[])[1, .. length, .. shp, .. dbf]);
-            yield return new FuzzSeed(name + "-zip", (byte[])[3, .. length, .. shp, .. dbf]);
-            yield return new FuzzSeed(name + "-nodbf", (byte[])[0, .. length, .. shp]);
+            yield return (name, [1, .. length, .. shp, .. dbf]);
+            yield return (name + "-zip", [3, .. length, .. shp, .. dbf]);
+            yield return (name + "-nodbf", [0, .. length, .. shp]);
         }
     }
 

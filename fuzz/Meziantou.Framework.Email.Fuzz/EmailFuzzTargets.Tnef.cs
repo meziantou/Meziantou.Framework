@@ -14,23 +14,20 @@ public static partial class EmailFuzzTargets
 
     private static readonly PstReadOptions TnefOptions = new() { MaxPropertySize = 4 * 1024 * 1024, MaxEmbeddedMessageDepth = 8, VerifyChecksums = false };
 
-    private static readonly string[] TnefTokens =
-    [
+    private static readonly byte[][] TnefTokens =
+    FuzzDictionary.Binary([
         BinaryToken([0x78, 0x9F, 0x3E, 0x22]), BinaryToken([0x01, 0x06, 0x90, 0x08, 0x00, 0x04, 0x00, 0x00, 0x00]), BinaryToken([0x01, 0x07, 0x90, 0x06, 0x00]),
         BinaryToken([0x01, 0x03, 0x90, 0x06, 0x00]), BinaryToken([0x01, 0x04, 0x90, 0x06, 0x00]), BinaryToken([0x02, 0x05, 0x90, 0x06, 0x00]), BinaryToken([0x02, 0x02, 0x90, 0x06, 0x00]),
         BinaryToken([0x01, 0x08, 0x80, 0x07, 0x00]), BinaryToken([0x01, 0x04, 0x80, 0x01, 0x00]), BinaryToken([0x02, 0x0F, 0x80, 0x06, 0x00]), BinaryToken([0x02, 0x10, 0x80, 0x01, 0x00]),
         BinaryToken([0x1F, 0x00, 0x37, 0x00]), BinaryToken([0x02, 0x01, 0x01, 0x37]), BinaryToken([0x0D, 0x00, 0x01, 0x37]), BinaryToken([0x1F, 0x10, 0x00, 0x80]), BinaryToken([0x03, 0x00, 0x05, 0x37]),
         BinaryToken([0x07, 0x03, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46]), BinaryToken([0x29, 0x03, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46]),
         "IPM.Microsoft Mail.Note", "IPM.Note",
-    ];
+    ]);
 
-    private static IReadOnlyList<FuzzTarget> TnefTargets { get; } =
-    [
-        new("tnef-read", TnefRead) { Seeds = GetTnefSeeds, Dictionary = TnefTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("tnef-roundtrip", TnefRoundTrip) { Seeds = GetTnefSeeds, Dictionary = TnefTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
-
-    private static void TnefRead(ReadOnlySpan<byte> data)
+    [FuzzTarget("tnef-read", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetTnefSeeds))]
+    [FuzzDictionary(nameof(TnefTokens))]
+    internal static void TnefRead(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         try
@@ -55,7 +52,10 @@ public static partial class EmailFuzzTargets
         }
     }
 
-    private static void TnefRoundTrip(ReadOnlySpan<byte> data)
+    [FuzzTarget("tnef-roundtrip", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetTnefSeeds))]
+    [FuzzDictionary(nameof(TnefTokens))]
+    internal static void TnefRoundTrip(ReadOnlySpan<byte> data)
     {
         var first = new List<string>();
         MapiMessage item;
@@ -82,7 +82,7 @@ public static partial class EmailFuzzTargets
         FuzzAssert.Equal(string.Join('\n', first), string.Join('\n', second), "The copy of the copy of an item differs from the copy");
     }
 
-    private static IEnumerable<FuzzSeed> GetTnefSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTnefSeeds()
     {
         var assembly = typeof(EmailFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(TnefSeedPrefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -90,7 +90,7 @@ public static partial class EmailFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name[TnefSeedPrefix.Length..], memory.ToArray());
+            yield return (name[TnefSeedPrefix.Length..], memory.ToArray());
         }
 
         var embedded = new MapiMessageBuilder { Subject = "Inner", Body = "Inner body" };
@@ -98,6 +98,6 @@ public static partial class EmailFuzzTargets
         var message = new MapiMessageBuilder { Subject = "Hello", Body = "Body", Categories = ["Red", "Blue"] };
         message.Recipients.Add(new MapiRecipientBuilder("Bob", "bob@example.com"));
         message.Attachments.Add(MapiAttachmentBuilder.FromMessage(embedded));
-        yield return new FuzzSeed("writer", TnefFile.ToByteArray(message));
+        yield return ("writer", TnefFile.ToByteArray(message));
     }
 }

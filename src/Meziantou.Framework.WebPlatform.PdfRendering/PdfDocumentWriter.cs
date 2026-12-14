@@ -59,13 +59,15 @@ internal sealed class PdfDocumentWriter
             var builder = pdfPage.CreateContentBuilder();
             builder.Transform(PdfGeometry.ToPdf(pageMatrix));
             var state = new WriterState(pageMatrix, DisplayMatrix.Identity, new PhysicalRect(0, 0, size.Width, size.Height));
-            new DisplayListPdfWriter(this, builder, state, Structure.IsTagged).Write(page.DisplayList);
+            new DisplayListPdfWriter(this, builder, state, Structure.IsTagged ? pdfPage : null).Write(page.DisplayList);
         }
 
         if (Options.IncludeLinks)
         {
             Structure.AddLinks(pdfPages);
         }
+
+        Structure.SortTree();
 
         if (Options.IncludeOutlines)
         {

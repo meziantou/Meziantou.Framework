@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Urls;
@@ -15,11 +14,11 @@ public static partial class WebPlatformFuzzTargets
         "fc00", "fd00", "fe80", "fec0", "2001:db8", "3fff", "localhost", ".localhost", ".local",
     ];
 
-    private static IEnumerable<FuzzSeed> GetAddressSpaceSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAddressSpaceSeeds()
     {
         foreach (var host in new[] { "8.8.8.8", "127.0.0.1", "0x7f.1", "2130706433", "192.168.1.1", "172.31.255.255", "198.18.0.1", "0.0.0.0", "0.0.0.1", "[::]", "[::1]", "[fd00::1]", "[fe80::1]", "[2001:db8::1]", "[::ffff:127.0.0.1]", "[::ffff:c0a8:101]", "localhost", "a.localhost", "printer.local", "example.com" })
         {
-            yield return new FuzzSeed(host, Encoding.UTF8.GetBytes(host));
+            yield return FuzzSeed.FromText(host, host);
         }
     }
 
@@ -27,6 +26,9 @@ public static partial class WebPlatformFuzzTargets
     /// Determines the address space of a host: whatever its notation (hexadecimal, octal, IPv4-mapped...), the URL of an IP
     /// address is in the address space of the address, and a potentially trustworthy <c>http:</c> host is on the device.
     /// </summary>
+    [FuzzTarget("webplatform-address-space")]
+    [FuzzSeedSource(nameof(GetAddressSpaceSeeds))]
+    [FuzzDictionary(nameof(AddressSpaceTokens))]
     public static void AddressSpaceOfHost(string input)
     {
         if (UrlParser.Parse("http://" + input + "/", baseUrl: null) is not { Host: { } host } url)

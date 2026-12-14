@@ -584,4 +584,100 @@ public class DefaultConverterTests_StringTo
         Assert.True(converted);
         Assert.Equal(decimal.Parse(text, NumberStyles.Float | NumberStyles.AllowThousands, cultureInfo), value);
     }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("   ", "")]
+    [InlineData("AQ==", "01")]
+    [InlineData("AQ ID BA==", "01020304")]
+    [InlineData("0a1b", "D1AD5B")] // Also valid hexadecimal, but base64 has priority
+    [InlineData("ab cd", "69B71D")]
+    [InlineData("0x", "")]
+    [InlineData("0X0a1b", "0A1B")]
+    [InlineData("0A1B2C", "0A1B2C")]
+    public void TryConvert_StringToByteArray_ValidText(string text, string expectedHex)
+    {
+        var converter = new DefaultConverter();
+        var converted = converter.TryChangeType(text, CultureInfo.InvariantCulture, out byte[]? value);
+        Assert.True(converted);
+        Assert.Equal(Convert.FromHexString(expectedHex), value);
+    }
+
+    [Theory]
+    [InlineData("AQ")]
+    [InlineData("AQIDBA===")]
+    [InlineData("0x0")]
+    [InlineData("0xGG")]
+    [InlineData("0x0A 1B")]
+    [InlineData("not base64")]
+    [InlineData("é")]
+    public void TryConvert_StringToByteArray_InvalidText(string text)
+    {
+        var converter = new DefaultConverter();
+        var converted = converter.TryChangeType(text, CultureInfo.InvariantCulture, out byte[]? value);
+        Assert.False(converted);
+        Assert.Null(value);
+    }
+
+    [Theory]
+    [InlineData(191)]
+    [InlineData(192)]
+    [InlineData(193)]
+    [InlineData(301)]
+    public void TryConvert_StringToByteArray_LongText(int length)
+    {
+        var converter = new DefaultConverter();
+        var bytes = new byte[length];
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            bytes[i] = (byte)(i * 7);
+        }
+
+        Assert.True(converter.TryChangeType(Convert.ToBase64String(bytes), CultureInfo.InvariantCulture, out byte[]? base64Value));
+        Assert.Equal(bytes, base64Value);
+
+        Assert.True(converter.TryChangeType("0x" + Convert.ToHexString(bytes), CultureInfo.InvariantCulture, out byte[]? prefixedValue));
+        Assert.Equal(bytes, prefixedValue);
+
+        // The length of the hexadecimal text of an odd number of bytes is not a multiple of 4: it is not valid base64
+        if (length % 2 is 1)
+        {
+            Assert.True(converter.TryChangeType(Convert.ToHexString(bytes), CultureInfo.InvariantCulture, out byte[]? hexValue));
+            Assert.Equal(bytes, hexValue);
+        }
+    }
+
+    [Theory]
+    [InlineData(typeof(int), "abc")]
+    [InlineData(typeof(int), "3000000000")]
+    [InlineData(typeof(double), "abc")]
+    [InlineData(typeof(decimal), "abc")]
+    [InlineData(typeof(bool), "true")]
+    [InlineData(typeof(byte[]), "0A1B2C")]
+    [InlineData(typeof(byte[]), "not base64")]
+    public void TryConvert_DoesNotThrowInternally(Type type, string text)
+    {
+        var converter = new DefaultConverter();
+        var threadId = Environment.CurrentManagedThreadId;
+        var exceptions = new List<Exception>();
+        EventHandler<System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs> handler = (_, e) =>
+        {
+            if (Environment.CurrentManagedThreadId == threadId)
+            {
+                exceptions.Add(e.Exception);
+            }
+        };
+
+        AppDomain.CurrentDomain.FirstChanceException += handler;
+        try
+        {
+            converter.TryChangeType(text, type, CultureInfo.InvariantCulture, out _);
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= handler;
+        }
+
+        Assert.Empty(exceptions);
+    }
 }

@@ -141,6 +141,72 @@ public sealed class InterpreterTests
         Assert.Equal(expected, Run(code));
     }
 
+    // The prototype object of a function is created when the property is first read: no script can tell
+    [Theory]
+    [InlineData("var r = []; for (var f of [function () { }, function () { 'use strict'; }, function* () { }, async function* () { }]) { var before = Reflect.ownKeys(f).join(); f.prototype; r.push(before, before === Reflect.ownKeys(f).join()); } r.join('|')", "length,name,arguments,caller,prototype|true|length,name,prototype|true|length,name,prototype|true|length,name,prototype|true")]
+    [InlineData("function f() { } var p = f.prototype; [p === f.prototype, p === f['proto' + 'type'], p === Object.getOwnPropertyDescriptor(f, 'prototype').value, p === Reflect.get(f, 'prototype'), p.constructor === f, Object.getPrototypeOf(p) === Object.prototype, Reflect.ownKeys(p).join()].join()", "true,true,true,true,true,true,constructor")]
+    [InlineData("function f() { } var d = Object.getOwnPropertyDescriptor(f, 'prototype'); [typeof d.value, d.value === f.prototype, d.value.constructor === f, d.writable, d.enumerable, d.configurable].join()", "object,true,true,true,false,false")]
+    [InlineData("var d = Object.getOwnPropertyDescriptors(function () { }); typeof d.prototype.value + Object.keys(d).join()", "objectlength,name,arguments,caller,prototype")]
+    [InlineData("function f() { } Object.freeze(f); var p = f.prototype; f.prototype = 1; [Object.isFrozen(f), typeof p, p === f.prototype, p.constructor === f].join()", "true,object,true,true")]
+    [InlineData("function f() { } Object.seal(f); f.prototype = 1; [Object.isSealed(f), Object.isFrozen(f), f.prototype].join()", "true,false,1")]
+    [InlineData("function f() { } Object.preventExtensions(f); [Object.isFrozen(f), f.prototype.constructor === f].join()", "false,true")]
+    [InlineData("function f() { } f.a = 1; f.b = 2; [JSON.stringify(Object.assign({}, f)), JSON.stringify({ ...f }), Object.values(f).join(), Object.entries(f).join('|'), Object.keys(f).join(), f.prototype.constructor === f, Reflect.ownKeys(f).join()].join(';')", "{\"a\":1,\"b\":2};{\"a\":1,\"b\":2};1,2;a,1|b,2;a,b;true;length,name,arguments,caller,prototype,a,b")]
+    [InlineData("function f() { this.x = 1; } var o = new f(); [o instanceof f, Object.getPrototypeOf(o) === f.prototype, o.constructor === f, ({}) instanceof f].join()", "true,true,true,false")]
+    [InlineData("function f() { } [Reflect.construct(Object, [], f) instanceof f, Reflect.construct(function () { }, [], f).constructor === f, new (f.bind(null))() instanceof f].join()", "true,true,true")]
+    [InlineData("function f() { } var p = { x: 1 }; f.prototype = p; [f.prototype === p, new f().x, Reflect.ownKeys(f).join(), JSON.stringify(Object.getOwnPropertyDescriptor(f, 'prototype'))].join()", "true,1,length,name,arguments,caller,prototype,{\"value\":{\"x\":1},\"writable\":true,\"enumerable\":false,\"configurable\":false}")]
+    [InlineData("function f() { } var p = {}; [Reflect.defineProperty(f, 'prototype', { value: p, writable: false }), f.prototype === p, Reflect.set(f, 'prototype', 1), f.prototype === p].join()", "true,true,false,true")]
+    [InlineData("function f() { } [Reflect.defineProperty(f, 'prototype', { writable: false }), f.prototype.constructor === f, Reflect.defineProperty(f, 'prototype', { enumerable: true }), Reflect.defineProperty(f, 'prototype', { get() { } }), delete f.prototype].join()", "true,true,false,false,false")]
+    [InlineData("function f() { } delete f.name; [f.prototype.constructor === f, Reflect.ownKeys(f).join()].join()", "true,length,arguments,caller,prototype")]
+    [InlineData("function f() { } f.a = 1; delete f.a; f.b = 2; [f.prototype.constructor === f, Reflect.ownKeys(f).join()].join()", "true,length,name,arguments,caller,prototype,b")]
+    [InlineData("function f() { } for (var i = 0; i < 100; i++) f['k' + i] = i; [f.prototype.constructor === f, f.k99, Reflect.ownKeys(f).length].join()", "true,99,105")]
+    [InlineData("function read(f) { return f.prototype; } var r = []; for (var i = 0; i < 40; i++) { var f = function () { }; if (i % 3 === 0) f.prototype; if (i % 5 === 0) f.a = 1; var p = read(f); r.push(p !== undefined && p === read(f) && p.constructor === f); } r.every(x => x)", "true")]
+    [InlineData("function write(f, v) { f.prototype = v; } function read(f) { return f.prototype; } var r = []; for (var i = 0; i < 40; i++) { var f = function () { }; if (i % 3 === 0) f.prototype; write(f, i); r.push(read(f) === i); } r.every(x => x)", "true")]
+    [InlineData("function read(f, k) { return f[k]; } var r = []; for (var i = 0; i < 40; i++) { var f = function () { }; var p = read(f, 'prototype'); r.push(p.constructor === f && p === read(f, 'prototype') && read(f, 'length') === 0); } r.every(x => x)", "true")]
+    [InlineData("function len(f) { return f.length + f.name + typeof f.call; } function f(a) { } var r = [len(f), len(f)]; f.prototype; r.push(len(f), len(f)); r.join()", "1ffunction,1ffunction,1ffunction,1ffunction")]
+    [InlineData("function read(o) { return o.prototype; } function f() { } var o = Object.create(f); var r = [len(o), len(o)]; function len(o) { return o.length; } r.push(read(o) === read(o), read(o) === f.prototype, len(o)); f.prototype = 5; r.push(read(o)); o.prototype = 6; r.push(read(o), f.prototype, Object.hasOwn(o, 'prototype')); r.join()", "0,0,true,true,0,5,6,5,true")]
+    [InlineData("function read(f) { return f.prototype; } var r = []; for (var i = 0; i < 300; i++) { var f = function () { }; for (var j = 0; j < i % 8; j++) f['p' + j] = j; r.push(read(f).constructor === f); } r.every(x => x)", "true")]
+    [InlineData("function Base() { } class C extends Base { } [Object.getPrototypeOf(C.prototype) === Base.prototype, new C() instanceof Base, Object.getPrototypeOf(C) === Base].join()", "true,true,true")]
+    [InlineData("function f() { } var k = []; for (var key in f) { k.push(key); } f.a = 1; for (var key in f) { k.push(key); f.prototype; } [k.join(), 'prototype' in f, Object.hasOwn(f, 'prototype'), f.propertyIsEnumerable('prototype')].join()", "a,true,true,false")]
+    [InlineData("function* g() { } var i = g(); [Object.getPrototypeOf(i) === g.prototype, Reflect.ownKeys(g.prototype).length, i instanceof g].join()", "true,0,true")]
+    [InlineData("async function* g() { } var i = g(); [Object.getPrototypeOf(i) === g.prototype, Object.getPrototypeOf(g.prototype) === Object.getPrototypeOf((async function* () { }).prototype)].join()", "true,true")]
+    public void Evaluate_LazyFunctionPrototype(string code, string expected)
+    {
+        Assert.Equal(expected, Run(code));
+    }
+
+    [Fact]
+    public void LazyFunctionPrototype_IsCreatedOnFirstRead()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        var function = realm.Evaluate("globalThis.f = function () { }; f.a = 1; Reflect.ownKeys(f); Object.assign({}, f); f.length; f(); f").AsObject();
+        Assert.True(((Shape)function.Map!).LazySlot >= 0);
+
+        var prototype = realm.Evaluate("f.prototype").AsObject();
+        Assert.Equal(-1, ((Shape)function.Map!).LazySlot);
+        Assert.Same(prototype, function.GetProperty("prototype").AsObject());
+
+        // The functions that get the same properties in the same order have the same shape once their prototypes are created
+        var other = realm.Evaluate("globalThis.g = function () { }; g.prototype; g.a = 1; g").AsObject();
+        Assert.Same(function.Map, other.Map);
+
+        // The prototype is not created when it is replaced
+        Assert.Equal(-1, ((Shape)realm.Evaluate("globalThis.h = function () { }; h.prototype = null; h").AsObject().Map!).LazySlot);
+    }
+
+    [Fact]
+    public void LazyFunctionPrototype_HostReads()
+    {
+        using var engine = new JsEngine();
+        var realm = engine.CreateRealm();
+        using var scope = engine.Enter();
+        var function = realm.Evaluate("(function () { })").AsObject();
+        Assert.True(function.TryGetOwnProperty("prototype", out var prototype));
+        Assert.Same(prototype.Value.AsObject(), function.GetProperty("prototype").AsObject());
+        Assert.Same(function, prototype.Value.AsObject().GetProperty("constructor").AsObject());
+    }
+
     [Theory]
     [InlineData("1 + 2", "3")]
     [InlineData("'a' + 1", "a1")]

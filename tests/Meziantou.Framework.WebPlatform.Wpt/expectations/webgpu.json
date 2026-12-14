@@ -6105,10 +6105,10 @@
     "total": 2
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,mutation,mesa,no_input:no_input:*": {
-    "total": 2
+    "total": 14
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,mutation,mesa,uniform_input:uniform_input:*": {
-    "total": 3
+    "total": 5
   },
   "webgpu/cts.https.html?q=webgpu:shader,execution,override:logical:*": {
     "total": 3
@@ -6880,6 +6880,9 @@
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,expression,call,builtin,barriers:only_in_compute:*": {
     "total": 24
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,validation,expression,call,builtin,bitcast:ai_to_u32:*": {
+    "total": 10
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,expression,call,builtin,bitcast:bad_const_to_f16:*": {
     "total": 12
@@ -8314,6 +8317,9 @@
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,expression,call,builtin,value_constructor:struct_zero_value:*": {
     "total": 8
+  },
+  "webgpu/cts.https.html?q=webgpu:shader,validation,expression,call,builtin,value_constructor:u32_abstract_int_values:*": {
+    "total": 22
   },
   "webgpu/cts.https.html?q=webgpu:shader,validation,expression,call,builtin,value_constructor:vector_copy:*": {
     "total": 49

@@ -1,10 +1,15 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.DnsClient.Protocol;
 
+/// <summary>
+/// Writes the DNS wire format to a buffer rented from the pool. The writer must be disposed, and must not be copied:
+/// each copy would return the same buffer.
+/// </summary>
 [StructLayout(LayoutKind.Auto)]
-internal ref struct DnsWireWriter
+internal ref struct DnsWireWriter : IDisposable
 {
     private byte[] _buffer;
     private int _position;
@@ -16,12 +21,25 @@ internal ref struct DnsWireWriter
 
     public DnsWireWriter(int initialCapacity)
     {
-        _buffer = new byte[initialCapacity];
+        _buffer = ArrayPool<byte>.Shared.Rent(initialCapacity);
         _position = 0;
+    }
+
+    /// <summary>Returns the buffer to the pool. <see cref="WrittenSpan"/> must not be used afterwards.</summary>
+    public void Dispose()
+    {
+        var buffer = _buffer;
+        _buffer = [];
+        _position = 0;
+        if (buffer.Length > 0)
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     public readonly int Position => _position;
 
+    /// <summary>The bytes written so far, valid until the next write or <see cref="Dispose"/>.</summary>
     public readonly ReadOnlySpan<byte> WrittenSpan => _buffer.AsSpan(0, _position);
 
     public byte[] ToArray()
@@ -43,6 +61,13 @@ internal ref struct DnsWireWriter
         EnsureCapacity(4);
         BinaryPrimitives.WriteUInt32BigEndian(_buffer.AsSpan(_position), value);
         _position += 4;
+    }
+
+    /// <summary>Writes the low 48 bits of <paramref name="value"/>.</summary>
+    public void WriteUInt48(ulong value)
+    {
+        WriteUInt16((ushort)(value >> 32));
+        WriteUInt32((uint)value);
     }
 
     public void WriteByte(byte value)
@@ -104,8 +129,10 @@ internal ref struct DnsWireWriter
             return;
 
         var newSize = Math.Max(_buffer.Length * 2, required);
-        var newBuffer = new byte[newSize];
-        _buffer.AsSpan(0, _position).CopyTo(newBuffer);
+        var oldBuffer = _buffer;
+        var newBuffer = ArrayPool<byte>.Shared.Rent(newSize);
+        oldBuffer.AsSpan(0, _position).CopyTo(newBuffer);
         _buffer = newBuffer;
+        ArrayPool<byte>.Shared.Return(oldBuffer);
     }
 }

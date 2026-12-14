@@ -42,7 +42,7 @@ internal static class DnsTestMessages
         var questionEnd = GetQuestionSectionEnd(query);
         var encodedName = query.AsSpan(12, questionEnd - 12 - 4).ToArray();
 
-        var writer = new DnsWireWriter(512);
+        using var writer = new DnsWireWriter(512);
         writer.WriteBytes(query.AsSpan(0, questionEnd));
         writer.WriteUInt16At(0x8180, 2); // QR + RD + RA
         writer.WriteUInt16At(1, 6); // ANCOUNT
@@ -84,7 +84,7 @@ internal static class DnsTestMessages
     /// <summary>An SOA record of a test zone, whose only meaningful field is the serial.</summary>
     public static TestRecord Soa(string zone, uint serial)
     {
-        var writer = new DnsWireWriter(64);
+        using var writer = new DnsWireWriter(64);
         writer.WriteDomainName("ns." + zone);
         writer.WriteDomainName("hostmaster." + zone);
         writer.WriteUInt32(serial);
@@ -107,7 +107,7 @@ internal static class DnsTestMessages
         var hasOpt = cookie is not null || (ushort)responseCode > 15;
         var questionEnd = GetQuestionSectionEnd(query);
 
-        var writer = new DnsWireWriter(512);
+        using var writer = new DnsWireWriter(512);
         writer.WriteBytes(query.AsSpan(0, includeQuestion ? questionEnd : 12));
         writer.WriteUInt16At((ushort)(0x8400 | (BinaryPrimitives.ReadUInt16BigEndian(query.AsSpan(2)) & 0x7900) | ((ushort)responseCode & 0x0F)), 2); // QR + AA + OPCODE + RD + RCODE
         writer.WriteUInt16At(includeQuestion ? BinaryPrimitives.ReadUInt16BigEndian(query.AsSpan(4)) : (ushort)0, 4);

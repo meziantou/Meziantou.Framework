@@ -1,0 +1,156 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AMinuteAgo" xml:space="preserve">
+    <value>минуту назад</value>
+  </data>
+  <data name="AnHourAgo" xml:space="preserve">
+    <value>час назад</value>
+  </data>
+  <data name="InAMinute" xml:space="preserve">
+    <value>через минуту</value>
+  </data>
+  <data name="InAnHour" xml:space="preserve">
+    <value>через час</value>
+  </data>
+  <data name="InManyDays" xml:space="preserve">
+    <value>через {0} дней</value>
+  </data>
+  <data name="InManyDays_Few" xml:space="preserve">
+    <value>через {0} дня</value>
+  </data>
+  <data name="InManyDays_One" xml:space="preserve">
+    <value>через {0} день</value>
+  </data>
+  <data name="InManyHours" xml:space="preserve">
+    <value>через {0} часов</value>
+  </data>
+  <data name="InManyHours_Few" xml:space="preserve">
+    <value>через {0} часа</value>
+  </data>
+  <data name="InManyHours_One" xml:space="preserve">
+    <value>через {0} час</value>
+  </data>
+  <data name="InManyMinutes" xml:space="preserve">
+    <value>через {0} минут</value>
+  </data>
+  <data name="InManyMinutes_Few" xml:space="preserve">
+    <value>через {0} минуты</value>
+  </data>
+  <data name="InManyMinutes_One" xml:space="preserve">
+    <value>через {0} минуту</value>
+  </data>
+  <data name="InManyMonths" xml:space="preserve">
+    <value>через {0} месяцев</value>
+  </data>
+  <data name="InManyMonths_Few" xml:space="preserve">
+    <value>через {0} месяца</value>
+  </data>
+  <data name="InManySeconds" xml:space="preserve">
+    <value>через {0} секунд</value>
+  </data>
+  <data name="InManySeconds_Few" xml:space="preserve">
+    <value>через {0} секунды</value>
+  </data>
+  <data name="InManySeconds_One" xml:space="preserve">
+    <value>через {0} секунду</value>
+  </data>
+  <data name="InManyYears" xml:space="preserve">
+    <value>через {0} лет</value>
+  </data>
+  <data name="InManyYears_Few" xml:space="preserve">
+    <value>через {0} года</value>
+  </data>
+  <data name="InManyYears_One" xml:space="preserve">
+    <value>через {0} год</value>
+  </data>
+  <data name="InOneMonth" xml:space="preserve">
+    <value>через месяц</value>
+  </data>
+  <data name="InOneSecond" xml:space="preserve">
+    <value>через секунду</value>
+  </data>
+  <data name="InOneYear" xml:space="preserve">
+    <value>через год</value>
+  </data>
+  <data name="ManyDaysAgo" xml:space="preserve">
+    <value>{0} дней назад</value>
+  </data>
+  <data name="ManyDaysAgo_Few" xml:space="preserve">
+    <value>{0} дня назад</value>
+  </data>
+  <data name="ManyDaysAgo_One" xml:space="preserve">
+    <value>{0} день назад</value>
+  </data>
+  <data name="ManyHoursAgo" xml:space="preserve">
+    <value>{0} часов назад</value>
+  </data>
+  <data name="ManyHoursAgo_Few" xml:space="preserve">
+    <value>{0} часа назад</value>
+  </data>
+  <data name="ManyHoursAgo_One" xml:space="preserve">
+    <value>{0} час назад</value>
+  </data>
+  <data name="ManyMinutesAgo" xml:space="preserve">
+    <value>{0} минут назад</value>
+  </data>
+  <data name="ManyMinutesAgo_Few" xml:space="preserve">
+    <value>{0} минуты назад</value>
+  </data>
+  <data name="ManyMinutesAgo_One" xml:space="preserve">
+    <value>{0} минуту назад</value>
+  </data>
+  <data name="ManyMonthsAgo" xml:space="preserve">
+    <value>{0} месяцев назад</value>
+  </data>
+  <data name="ManyMonthsAgo_Few" xml:space="preserve">
+    <value>{0} месяца назад</value>
+  </data>
+  <data name="ManySecondsAgo" xml:space="preserve">
+    <value>{0} секунд назад</value>
+  </data>
+  <data name="ManySecondsAgo_Few" xml:space="preserve">
+    <value>{0} секунды назад</value>
+  </data>
+  <data name="ManySecondsAgo_One" xml:space="preserve">
+    <value>{0} секунду назад</value>
+  </data>
+  <data name="ManyYearsAgo" xml:space="preserve">
+    <value>{0} лет назад</value>
+  </data>
+  <data name="ManyYearsAgo_Few" xml:space="preserve">
+    <value>{0} года назад</value>
+  </data>
+  <data name="ManyYearsAgo_One" xml:space="preserve">
+    <value>{0} год назад</value>
+  </data>
+  <data name="Now" xml:space="preserve">
+    <value>сейчас</value>
+  </data>
+  <data name="OneMonthAgo" xml:space="preserve">
+    <value>месяц назад</value>
+  </data>
+  <data name="OneSecondAgo" xml:space="preserve">
+    <value>секунду назад</value>
+  </data>
+  <data name="OneYearAgo" xml:space="preserve">
+    <value>год назад</value>
+  </data>
+  <data name="Tomorrow" xml:space="preserve">
+    <value>завтра</value>
+  </data>
+  <data name="Yesterday" xml:space="preserve">
+    <value>вчера</value>
+  </data>
+</root>

@@ -5,8 +5,8 @@ description: Write relative dates in the included languages, add a language, or 
 
 ## Choose the language
 
-The texts are included in Dutch, English, French, German, Italian, Japanese, Korean, Portuguese, Simplified Chinese,
-Spanish and Turkish. Pass the culture to [ToString](cref:Meziantou.Framework.RelativeDate.ToString):
+The texts are included in Czech, Dutch, English, French, German, Italian, Japanese, Korean, Polish, Portuguese, Russian,
+Simplified Chinese, Spanish, Traditional Chinese and Turkish. Pass the culture to [ToString](cref:Meziantou.Framework.RelativeDate.ToString):
 
 <!-- ref:../../tests/Meziantou.Framework.RelativeDate.Tests/RelativeDateTests.cs;region=RelativeDate_Cultures;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -27,6 +27,8 @@ Assert.Equal("Modifié il y a 3 jours", string.Create(CultureInfo.GetCultureInfo
 <!-- endref -->
 
 - A specific culture uses the texts of its language: `fr-FR` and `fr-CA` use the French texts.
+- For Chinese, the region selects the script: `zh-TW`, `zh-HK` and `zh-MO` use the Traditional Chinese texts, `zh-CN` and
+  `zh-SG` the Simplified Chinese ones.
 - A culture without texts uses the English ones, as does the invariant culture.
 - Without a culture, the text uses `CultureInfo.CurrentUICulture`. In ASP.NET Core, the request localization middleware
   sets it for each request.
@@ -84,6 +86,64 @@ these tests in parallel with the others.
 
 The same approach adds a language: return your translations when `culture` is that language, and the previous
 provider's texts otherwise.
+
+### Plural forms
+
+In some languages, the form of a unit depends on the count: Russian writes `2 дня назад`, `5 дней назад` and
+`21 день назад`. For these languages, [RelativeDate](cref:Meziantou.Framework.RelativeDate) first asks the provider for a name with a suffix:
+
+| Language | `_One` | `_Few` | No suffix |
+| --- | --- | --- | --- |
+| Belarusian, Russian, Ukrainian | 21, 31, ..., 101, 121, but not 11 or 111 | 2 to 4, 22 to 24, ..., but not 12 to 14 | Other counts |
+| Polish | | 2 to 4, 22 to 24, ..., but not 12 to 14 | Other counts |
+| Czech, Slovak | | 2 to 4 | Other counts |
+
+The suffixes apply to the names that start with `Many` or `InMany`, such as `ManyDaysAgo_Few`. When the provider returns
+an empty string, [RelativeDate](cref:Meziantou.Framework.RelativeDate) asks for the name without the suffix, so a unit with a single form needs a single text.
+In the other languages, the provider never receives a name with a suffix.
+
+Belarusian, Slovak and Ukrainian have no included texts, but a custom provider can add them with their plural forms:
+
+<!-- ref:../../tests/Meziantou.Framework.RelativeDate.Tests/RelativeDateTests.cs;region=RelativeDate_PluralFormsProvider;format=md-fenced-code-block;dedent=true -->
+```csharp
+private sealed class UkrainianLocalizationProvider(ILocalizationProvider inner) : ILocalizationProvider
+{
+    public string GetString(string name, CultureInfo? culture)
+    {
+        var text = (culture?.TwoLetterISOLanguageName, name) switch
+        {
+            ("uk", "ManyDaysAgo_One") => "{0} день тому", // 21
+            ("uk", "ManyDaysAgo_Few") => "{0} дні тому", // 2 to 4, 22 to 24
+            ("uk", "ManyDaysAgo") => "{0} днів тому", // The other counts
+            // ... the other texts
+            _ => null,
+        };
+
+        return text ?? inner.GetString(name, culture);
+    }
+}
+```
+<!-- endref -->
+
+<!-- ref:../../tests/Meziantou.Framework.RelativeDate.Tests/RelativeDateTests.cs;region=RelativeDate_UsePluralForms;format=md-fenced-code-block;dedent=true -->
+```csharp
+LocalizationProvider.Current = new UkrainianLocalizationProvider(LocalizationProvider.Current);
+
+var timeProvider = new FakeTimeProvider(new DateTimeOffset(2024, 6, 15, 12, 0, 0, TimeSpan.Zero));
+string Format(int days)
+{
+    var date = RelativeDate.Get(timeProvider.GetUtcNow().AddDays(-days), timeProvider);
+    return date.ToString(format: null, CultureInfo.GetCultureInfo("uk"));
+}
+
+Assert.Equal("3 дні тому", Format(3));
+Assert.Equal("5 днів тому", Format(5));
+Assert.Equal("21 день тому", Format(21));
+```
+<!-- endref -->
+
+A provider that replaces `ManyDaysAgo` in one of these languages must also replace `ManyDaysAgo_One` and
+`ManyDaysAgo_Few`. Otherwise, the included texts are still used for these counts.
 
 ### Resource names
 

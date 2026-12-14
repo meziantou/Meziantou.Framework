@@ -27,7 +27,7 @@ namespace Meziantou.Framework;
 /// </code>
 /// </example>
 /// <remarks>
-/// This type provides localized relative date/time strings for multiple languages: Dutch, English, French, German, Italian, Japanese, Korean, Portuguese, Simplified Chinese, Spanish and Turkish.
+/// This type provides localized relative date/time strings for multiple languages: Czech, Dutch, English, French, German, Italian, Japanese, Korean, Polish, Portuguese, Russian, Simplified Chinese, Spanish, Traditional Chinese and Turkish.
 /// The default localization can be customized by setting <see cref="LocalizationProvider.Current"/>.
 /// <para>
 /// Equality and ordering are defined over the instant alone. The time provider is display state: two instances that compare equal, and hash the same, can still render differently.
@@ -264,7 +264,13 @@ public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IE
     private static string GetString(string name, CultureInfo culture, int value)
     {
         var provider = LocalizationProvider.Current;
-        var format = provider.GetString(name, culture);
+        var format = GetPluralSuffix(culture, value) is { } suffix ? provider.GetString(name + suffix, culture) : null;
+
+        // The text without a suffix is for the other counts, and for the units that have a single form
+        if (string.IsNullOrEmpty(format))
+        {
+            format = provider.GetString(name, culture);
+        }
 
         // A custom provider can create a new string on each call, so parsing and caching its texts could cost more than boxing the value
         if (!ReferenceEquals(provider, ResxLocalizationProvider.Instance))
@@ -277,6 +283,22 @@ public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IE
         }
 
         return string.Format(culture, compositeFormat, value);
+    }
+
+    /// <summary>Gets the suffix of the resource to use for a count, or <see langword="null"/> for the resource without a suffix.</summary>
+    /// <remarks>The rules are the ones of the Unicode CLDR for integers: https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html</remarks>
+    private static string? GetPluralSuffix(CultureInfo culture, int value)
+    {
+        return culture.TwoLetterISOLanguageName switch
+        {
+            "cs" or "sk" => value is >= 2 and <= 4 ? "_Few" : null,
+            "pl" => IsSlavicFew(value) ? "_Few" : null,
+            "be" or "ru" or "uk" when value % 10 is 1 && value % 100 is not 11 => "_One",
+            "be" or "ru" or "uk" => IsSlavicFew(value) ? "_Few" : null,
+            _ => null,
+        };
+
+        static bool IsSlavicFew(int value) => value % 10 is >= 2 and <= 4 && value % 100 is not (>= 12 and <= 14);
     }
 
     int IComparable.CompareTo(object? obj) => obj switch

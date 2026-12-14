@@ -14,9 +14,12 @@ public static partial class WebPlatformFuzzTargets
     private static readonly string[] HyphenationDictionaryWords = ["hyphenation", "Silbentrennung", "associate", "разделение", "हिन्दीभाषा", "abc", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"];
 
     /// <summary>The magic number and the version of the format, the fields of its header.</summary>
-    private static string[] HyphenationDictionaryTokens => ["\u0003\u0001", "\u0003\u0002", "\u0000\u0000", "ÿÿ", "\u0001\u0000"];
+    private static byte[][] HyphenationDictionaryTokens => FuzzDictionary.Binary("\u0003\u0001", "\u0003\u0002", "\u0000\u0000", "ÿÿ", "\u0001\u0000");
 
     /// <summary>Reads a hyphenation dictionary, and hyphenates words with it.</summary>
+    [FuzzTarget("webplatform-hyphenation-dictionary", MaxLength = 256 * 1024)]
+    [FuzzSeedSource(nameof(GetHyphenationDictionarySeeds))]
+    [FuzzDictionary(nameof(HyphenationDictionaryTokens))]
     public static void HyphenationDictionaryData(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
@@ -47,7 +50,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The seeds: the dictionaries of the library (the small ones, and nb, whose resource has 2 variants).</summary>
-    private static IEnumerable<FuzzSeed> GetHyphenationDictionarySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHyphenationDictionarySeeds()
     {
         (string Resource, byte Variant)[] seeds = [("as", 0), ("hi", 0), ("eu", 0), ("pt", 0), ("la", 0), ("el", 0), ("tk", 0), ("nb", 1)];
         foreach (var (resource, variant) in seeds)
@@ -56,7 +59,7 @@ public static partial class WebPlatformFuzzTargets
             using var output = new MemoryStream();
             output.WriteByte(variant);
             stream.CopyTo(output);
-            yield return new FuzzSeed("hyphenation-dictionary-" + resource, output.ToArray());
+            yield return ("hyphenation-dictionary-" + resource, output.ToArray());
         }
     }
 }

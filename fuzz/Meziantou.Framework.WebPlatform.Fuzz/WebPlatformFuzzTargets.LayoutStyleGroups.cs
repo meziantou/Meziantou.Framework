@@ -64,5 +64,5 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetLayoutStyleGroupsSeeds() => GetSeeds("layout-style-groups");
+    private static IEnumerable<(string Name, byte[] Data)> GetLayoutStyleGroupsSeeds() => GetSeeds("layout-style-groups");
 }

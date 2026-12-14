@@ -29,15 +29,19 @@ public static partial class HttpCachingFuzzTargets
     /// with its times in another offset, and the entry read back by the cache give the same results; and
     /// <see cref="HttpCachePersistenceEntry.HasSameSecondaryKey"/> is symmetric and implies equal secondary-key hashes.
     /// </summary>
-    private static void PersistenceEntry(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-caching-persistence-entry")]
+    [FuzzSeedSource(nameof(GetPersistenceEntrySeeds))]
+    [FuzzDictionary(nameof(StructuredFieldTokens))]
+    [FuzzDictionary(nameof(QueryTokens))]
+    internal static void PersistenceEntry(ReadOnlySpan<byte> data)
     {
         var reader = new InputReader(data);
-        var payload = FuzzInput.Pick(SeededPayloads, reader.ReadByte());
+        var payload = FuzzReader.Pick(SeededPayloads, reader.ReadByte());
         var entry = ReadPersistenceEntry(reader);
         entry.SerializedResponse = payload.Payload;
         var now = ReadDate(reader);
         var mutation = reader.ReadByte();
-        var offset = FuzzInput.Pick(Offsets, reader.ReadByte());
+        var offset = FuzzReader.Pick(Offsets, reader.ReadByte());
 
         var results = Evaluate(entry, now);
         FuzzAssert.True(results.FreshnessLifetime >= TimeSpan.Zero, $"The freshness lifetime is negative: {results.FreshnessLifetime}");
@@ -281,13 +285,13 @@ public static partial class HttpCachingFuzzTargets
     private static string ReadSecondaryKeyHeaderName(InputReader reader)
     {
         var value = reader.ReadByte();
-        return value is 0xFF ? reader.ReadLine() : FuzzInput.Pick(SecondaryKeyHeaderNames, value);
+        return value is 0xFF ? reader.ReadLine() : FuzzReader.Pick(SecondaryKeyHeaderNames, value);
     }
 
     private static string ReadSecondaryKeyHeaderValue(InputReader reader)
     {
         var value = reader.ReadByte();
-        return value is 0xFF ? reader.ReadLine() : FuzzInput.Pick(SecondaryKeyHeaderValues, value);
+        return value is 0xFF ? reader.ReadLine() : FuzzReader.Pick(SecondaryKeyHeaderValues, value);
     }
 
     /// <summary>
@@ -315,7 +319,7 @@ public static partial class HttpCachingFuzzTargets
             _ => new DateTimeOffset((long)((ulong)reader.ReadInt64(8) % ((ulong)DateTime.MaxValue.Ticks + 1)), TimeSpan.Zero),
         };
 
-        return ToOffset(value, FuzzInput.Pick(Offsets, (byte)(selector >> 4)));
+        return ToOffset(value, FuzzReader.Pick(Offsets, (byte)(selector >> 4)));
 
         static DateTimeOffset FromUtcTicks(long ticks) => new(Math.Clamp(ticks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks), TimeSpan.Zero);
     }
@@ -361,7 +365,7 @@ public static partial class HttpCachingFuzzTargets
         return new SeededPayload(statusCode, Encoding.UTF8.GetBytes(body), Serialize(response));
     }
 
-    private static IEnumerable<FuzzSeed> GetPersistenceEntrySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPersistenceEntrySeeds()
     {
         // The payload, the entry (flags, times, optional values, headers, texts), the time of the evaluation, the change
         // of the secondary key, and the offset.
@@ -394,7 +398,7 @@ public static partial class HttpCachingFuzzTargets
         yield return EntrySeed("all-flags", 3, 0xFF, 0xFF, 0x03, 0, 1, 2, 3, 5, 6, 4, 7, 1, 3, 2, 1, 3, 3, 4, 4, "params", "", "\"etag\"", 2, 9, 0);
     }
 
-    private static FuzzSeed EntrySeed(string name, params object[] parts) => new("entry-" + name, InputReader.Create(parts));
+    private static (string Name, byte[] Data) EntrySeed(string name, params object[] parts) => ("entry-" + name, InputReader.Create(parts));
 
     private sealed record SeededPayload(HttpStatusCode StatusCode, byte[] Body, byte[] Payload);
 

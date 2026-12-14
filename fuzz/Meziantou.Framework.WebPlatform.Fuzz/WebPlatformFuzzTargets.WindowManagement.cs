@@ -23,6 +23,8 @@ public static partial class WebPlatformFuzzTargets
     /// primary screen), <c>window.screen</c> has the size of the current screen, and <c>isExtended</c> tells whether there
     /// are several screens.
     /// </summary>
+    [FuzzTarget("webplatform-screen-details")]
+    [FuzzSeedSource(nameof(GetScreenDetailsSeeds))]
     public static void ScreenDetailsTarget(ReadOnlySpan<byte> data)
     {
         var provider = new ScreenProvider();
@@ -137,7 +139,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetScreenDetailsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetScreenDetailsSeeds()
     {
         static byte[] Screen(short left, short top, ushort width, ushort height, byte flags)
         {
@@ -170,7 +172,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("screen-details-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("screen-details-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 }

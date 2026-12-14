@@ -45,24 +45,12 @@ public static partial class UriFuzzTargets
         "?", "&", "=", "#", "+", "%", "%20", "%2B", "%26", "%3D", "%23", "%3F", "%25", "%C3%A9", "%ED%A0%80", "%ff", "%", " ", "\t", "\n", "\u00A0", "\u2028", "\u00E9", "\uD800", "\U0001F600", "a=1", "b=2", "a", "http://www.example.com/", "?a=1&b=2#hash",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("uri-urlpattern", UrlPatternTarget) { Seeds = GetUrlPatternSeeds, Dictionary = UrlPatternTokens },
-        new("uri-urlpattern-collection", UrlPatternCollectionTarget) { Seeds = GetUrlPatternCollectionSeeds, Dictionary = UrlPatternTokens },
-        new("uri-urlpattern-webplatform", UrlPatternWebPlatformTarget) { Seeds = GetUrlPatternSeeds, Dictionary = UrlPatternTokens },
-        new("uri-url-parser", UrlParserTarget) { Seeds = GetUrlParserSeeds, Dictionary = UrlTokens },
-        new("uri-canonicalizer", CanonicalizerTarget) { Seeds = GetCanonicalizerSeeds, Dictionary = UrlTokens },
-        new("uri-public-suffix", PublicSuffixTarget) { Seeds = GetPublicSuffixSeeds, Dictionary = DomainTokens },
-        new("uri-query-string", QueryStringTarget) { Seeds = GetQueryStringSeeds, Dictionary = QueryStringTokens },
-        new("uri-query-string-collection", QueryStringCollectionTarget) { Seeds = GetQueryStringCollectionSeeds },
-    ];
-
     private static List<string> ReadTexts(ReadOnlySpan<byte> data, int max)
     {
         var result = new List<string>();
         while (!data.IsEmpty && result.Count < max)
         {
-            result.Add(FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator)));
+            result.Add(FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator)));
         }
 
         return result;

@@ -65,20 +65,16 @@ public static class FrameworkFuzzTargets
         "A", "B", "C", "D", "E", "F", "G", "H", "W", "L", "M", "N", "R", "S", "T", "Y", "1", " ", "\t", ((char)0xA0).ToString(), "-", "'", "PH", "SCH", "EAU", "é", "Ç", ((char)0x301).ToString(), "ß", "ﬁ", ((char)0x130).ToString(),
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("framework-soundex", Soundex) { Seeds = GetSoundexSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// The input is an option byte, then a text. The low bits of the option pick the values of the letters (English, French, values
     /// of several digits), and <see cref="UseReplacements"/> applies replacements before computing the code.
     /// </summary>
-    private static void Soundex(ReadOnlySpan<byte> data)
+    [FuzzTarget("framework-soundex")]
+    [FuzzSeedSource(nameof(GetSoundexSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Soundex(byte options, string text)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
-        var values = FuzzInput.Pick(Values, (byte)(options & 3));
+        var values = FuzzReader.Pick(Values, (byte)(options & 3));
         var replace = (options & UseReplacements) != 0 ? Replacements : null;
 
         string expected;
@@ -214,7 +210,7 @@ public static class FrameworkFuzzTargets
         return sb.ToString();
     }
 
-    private static IEnumerable<FuzzSeed> GetSoundexSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSoundexSeeds()
     {
         for (var index = 0; index < Examples.Length; index++)
         {

@@ -54,15 +54,15 @@ public static class Type1FuzzTargets
         """));
 
     // The tokens of the font programs: the keys, the operators of their layout, the signatures of PFA and PFB files
-    private static readonly string[] FileTokens =
-    [
+    private static readonly byte[][] FileTokens =
+    FuzzDictionary.Binary([
         "%!PS-AdobeFont-1.0", "%!FontType1", "\u0080\x01", "\u0080\x02", "\u0080\x03",
         "/FontType", "/FontName", "/FontInfo", "/FontMatrix", "/FontBBox", "/Encoding", "StandardEncoding", "/PaintType",
         "/ItalicAngle", "/isFixedPitch", "/UnderlinePosition", "/BlendDesignPositions", "/CIDFontType",
         "/Private", "/Subrs", "/CharStrings", "/lenIV", "/BlueValues", "/OtherSubrs",
         "RD", "-|", "ND", "|-", "NP", "|", "dup", "put", "def", "readonly", "noaccess", "begin", "end", "dict", "array",
         "currentfile", "eexec", "closefile", "cleartomark", "true", "false", "16#FF", "(", ")", "[", "]", "{", "}", "<<", ">>",
-    ];
+    ]);
 
     // The operators of Type 1 charstrings
     private static readonly string[] CharstringTokens =
@@ -86,22 +86,17 @@ public static class Type1FuzzTargets
         "f_f_i", "f_i.alt", "a.sc", "g42", "uniD800", "dalethatafpatah", "a1", "",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("fonts-type1", LoadFile) { Seeds = GetFileSeeds, Dictionary = FileTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("fonts-type1-charstrings", LoadCharstrings) { Seeds = GetCharstringSeeds, Dictionary = CharstringTokens },
-        new("fonts-glyph-names", GlyphNames) { Seeds = GetGlyphNameSeeds, Dictionary = GlyphNameTokens },
-    ];
-
     /// <summary>
     /// Gets the characters of a glyph name with <see cref="AdobeGlyphList"/>: the first byte says whether the font is ITC
     /// Zapf Dingbats, the rest is the name. The text is not empty and is valid UTF-16, a name of one character gives the
     /// same character with both methods, and a suffix after a period does not change the text of a name.
     /// </summary>
-    private static void GlyphNames(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-glyph-names")]
+    [FuzzSeedSource(nameof(GetGlyphNameSeeds))]
+    [FuzzDictionary(nameof(GlyphNameTokens))]
+    internal static void GlyphNames(byte zapfDingbatsByte, string name)
     {
-        var zapfDingbats = (FuzzInput.ReadByte(ref data) & 1) != 0;
-        var name = FuzzInput.ReadText(data);
+        var zapfDingbats = (zapfDingbatsByte & 1) != 0;
         var text = AdobeGlyphList.ToUnicode(name, zapfDingbats);
         if (text is not null)
         {
@@ -139,7 +134,7 @@ public static class Type1FuzzTargets
         return true;
     }
 
-    private static IEnumerable<FuzzSeed> GetGlyphNameSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGlyphNameSeeds()
     {
         foreach (var name in GlyphNameSeeds)
         {
@@ -149,9 +144,12 @@ public static class Type1FuzzTargets
     }
 
     /// <summary>Loads a PFA or PFB file: the first byte says whether the metrics of an AFM file are given.</summary>
-    private static void LoadFile(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-type1", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetFileSeeds))]
+    [FuzzDictionary(nameof(FileTokens))]
+    internal static void LoadFile(byte withMetricsByte, ReadOnlySpan<byte> data)
     {
-        var withMetrics = (FuzzInput.ReadByte(ref data) & 1) != 0;
+        var withMetrics = (withMetricsByte & 1) != 0;
         if (!Type1Font.HasSignature(data))
             return;
 
@@ -173,10 +171,12 @@ public static class Type1FuzzTargets
     /// bit 1: charstrings that are not encrypted), the length of the subroutine 5 and its bytes, then the charstring of
     /// the glyph A, which the accented characters use.
     /// </summary>
-    private static void LoadCharstrings(ReadOnlySpan<byte> data)
+    [FuzzTarget("fonts-type1-charstrings")]
+    [FuzzSeedSource(nameof(GetCharstringSeeds))]
+    [FuzzDictionary(nameof(CharstringTokens))]
+    internal static void LoadCharstrings(byte options, byte subroutineLengthByte, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var subroutineLength = Math.Min(FuzzInput.ReadByte(ref data), data.Length);
+        var subroutineLength = Math.Min(subroutineLengthByte, data.Length);
         var writer = FontType1Writer.Sample(standardEncoding: (options & 4) != 0);
         writer.Subroutines[5] = data[..subroutineLength].ToArray();
         writer.CharStrings[2] = ("A", data[subroutineLength..].ToArray());
@@ -240,7 +240,7 @@ public static class Type1FuzzTargets
         return sink.ToString();
     }
 
-    private static IEnumerable<FuzzSeed> GetFileSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFileSeeds()
     {
         var standard = FontType1Writer.Sample(standardEncoding: true);
         standard.LenIV = -1;
@@ -257,19 +257,19 @@ public static class Type1FuzzTargets
         ];
         foreach (var (name, data) in fonts)
         {
-            yield return new FuzzSeed(name, (byte[])[0, .. data]);
-            yield return new FuzzSeed("afm-" + name, (byte[])[1, .. data]);
+            yield return (name, [0, .. data]);
+            yield return ("afm-" + name, [1, .. data]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetCharstringSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCharstringSeeds()
     {
         var sample = FontType1Writer.Sample();
         var subroutine = sample.Subroutines[5];
         for (var i = 1; i < sample.CharStrings.Count; i++)
         {
             var (name, charstring) = sample.CharStrings[i];
-            yield return new FuzzSeed(name, (byte[])[(byte)(i % 8), (byte)subroutine.Length, .. subroutine, .. charstring]);
+            yield return (name, [(byte)(i % 8), (byte)subroutine.Length, .. subroutine, .. charstring]);
         }
     }
 

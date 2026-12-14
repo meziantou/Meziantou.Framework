@@ -22,10 +22,12 @@ public static partial class ImagingFuzzTargets
     /// is the nearest 8-bit image without dithering; with dithering, every visible color component is within one 8-bit step
     /// of its 16-bit value, gray stays gray, and fully transparent pixels keep their nearest colors.
     /// </summary>
-    private static void WebPEncoderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-webp-encoder")]
+    [FuzzSeedSource(nameof(GetWebPEncoderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void WebPEncoderTarget(byte options, byte effortByte, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var effort = FuzzInput.ReadByte(ref data) % 10;
+        var effort = effortByte % 10;
         var lossy = (options & 1) != 0;
         var encoder = new WebPEncoder
         {
@@ -122,17 +124,19 @@ public static partial class ImagingFuzzTargets
     /// coefficient can take a level that is cheaper than a zero), their cost is not above the one of the plain quantization, and the
     /// positions before the first one are zero.
     /// </summary>
-    private static void WebPTrellisTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-webp-trellis")]
+    [FuzzSeedSource(nameof(GetWebPTrellisSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void WebPTrellisTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var first = options & 1;
         var type = (options >> 1) & 3;
         var context = (options >> 3) % 3;
-        var index = FuzzInput.ReadByte(ref data) % 128;
+        var index = FuzzReader.ReadByte(ref data) % 128;
         int dcStep = Vp8Tables.DcQuantizer[index];
         int acStep = Vp8Tables.AcQuantizer[index];
-        var lambda = FuzzInput.ReadByte(ref data) / 256.0 * acStep * acStep / 256;
-        var change = FuzzInput.ReadByte(ref data);
+        var lambda = FuzzReader.ReadByte(ref data) / 256.0 * acStep * acStep / 256;
+        var change = FuzzReader.ReadByte(ref data);
         var probabilities = Vp8Tables.DefaultTokenProbabilities.ToArray();
         for (var i = 0; i < probabilities.Length; i++)
         {
@@ -143,7 +147,7 @@ public static partial class ImagingFuzzTargets
         for (var i = 0; i < coefficients.Length; i++)
         {
             // The range of the transforms of 8-bit residuals
-            coefficients[i] = (short)(FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8)) % 16_384;
+            coefficients[i] = (short)(FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8)) % 16_384;
         }
 
         var costs = new ushort[Vp8Encoder.LevelCostCount];
@@ -179,30 +183,30 @@ public static partial class ImagingFuzzTargets
         static double SumOfSquares(int[] values) => values.Sum(value => (double)value * value);
     }
 
-    private static IEnumerable<FuzzSeed> GetWebPTrellisSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWebPTrellisSeeds()
     {
-        yield return new FuzzSeed("empty", (byte[])[]);
-        yield return new FuzzSeed("small-levels", (byte[])[0x06, 40, 20, 0, 100, 0, 40, 0, 30, 0, 0xE0, 0xFF, 25, 0, 0, 0, 12, 0, 45, 0]);
-        yield return new FuzzSeed("without-dc", (byte[])[0x09, 60, 20, 0, 100, 0, 90, 0, 0x80, 0xFF, 80, 0, 25, 0, 0, 0, 12, 0, 45, 0]);
-        yield return new FuzzSeed("large-levels", (byte[])[0x10, 0, 255, 3, 0xFF, 0x3F, 0x00, 0xC0, 0x34, 0x12, 0xFF, 0x7F]);
-        yield return new FuzzSeed("level-cheaper-than-zero", (byte[])[0xEE, 0x1D, 0xF3, 0xAD, 0x56, 0x74, 0xAE, 0x81, 0x02, 0x24, 0x5D, 0xB5, 0x7E]);
-        yield return new FuzzSeed("last-position", (byte[])[0x02, 20, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 0]);
+        yield return ("empty", []);
+        yield return ("small-levels", [0x06, 40, 20, 0, 100, 0, 40, 0, 30, 0, 0xE0, 0xFF, 25, 0, 0, 0, 12, 0, 45, 0]);
+        yield return ("without-dc", [0x09, 60, 20, 0, 100, 0, 90, 0, 0x80, 0xFF, 80, 0, 25, 0, 0, 0, 12, 0, 45, 0]);
+        yield return ("large-levels", [0x10, 0, 255, 3, 0xFF, 0x3F, 0x00, 0xC0, 0x34, 0x12, 0xFF, 0x7F]);
+        yield return ("level-cheaper-than-zero", [0xEE, 0x1D, 0xF3, 0xAD, 0x56, 0x74, 0xAE, 0x81, 0x02, 0x24, 0x5D, 0xB5, 0x7E]);
+        yield return ("last-position", [0x02, 20, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 0]);
     }
 
-    private static IEnumerable<FuzzSeed> GetWebPEncoderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWebPEncoderSeeds()
     {
         // The cases of the unit tests: a 16-bit ramp dithered losslessly, 16-bit gray, colored stripes with sharp YUV,
         // an animation for the non-seekable output, and 8-bit pixels that dithering leaves unchanged
-        yield return new FuzzSeed("dithered-ramp", (byte[])[0x04, 5, 4, 23, 7, 0, 0x30, 0x75, 0x34, 0x77, 0xCF, 0x8A, 0xFF, 0xFF, 0x38, 0x75, 0x3C, 0x77, 0xC7, 0x8A, 0xFF, 0xFF]);
-        yield return new FuzzSeed("dithered-gray", (byte[])[0x04, 5, 3, 15, 3, 0, 0xE8, 0x03, 0x00, 0x00, 0xCD, 0x07, 0x41, 0x9C, 0xB2, 0x0B, 0x42, 0x9C]);
-        yield return new FuzzSeed("sharp-yuv-stripes", (byte[])[0xE3, 5, 0, 20, 15, 0, 255, 0, 0, 255, 0, 0, 255, 255, 0, 255, 0, 255, 255, 255, 0, 255]);
-        yield return new FuzzSeed("lossy-dithered-sharp", (byte[])[0x77, 3, 4, 17, 11, 0, 0x00, 0x10, 0x00, 0x80, 0xFF, 0xFF, 0x7F, 0x7F, 0x12, 0x34, 0x56, 0x78]);
-        yield return new FuzzSeed("animation", (byte[])[0x00, 4, 0, 6, 5, 2, 10, 20, 30, 255, 40, 50, 60, 0, 70, 80, 90, 128]);
+        yield return ("dithered-ramp", [0x04, 5, 4, 23, 7, 0, 0x30, 0x75, 0x34, 0x77, 0xCF, 0x8A, 0xFF, 0xFF, 0x38, 0x75, 0x3C, 0x77, 0xC7, 0x8A, 0xFF, 0xFF]);
+        yield return ("dithered-gray", [0x04, 5, 3, 15, 3, 0, 0xE8, 0x03, 0x00, 0x00, 0xCD, 0x07, 0x41, 0x9C, 0xB2, 0x0B, 0x42, 0x9C]);
+        yield return ("sharp-yuv-stripes", [0xE3, 5, 0, 20, 15, 0, 255, 0, 0, 255, 0, 0, 255, 255, 0, 255, 0, 255, 255, 255, 0, 255]);
+        yield return ("lossy-dithered-sharp", [0x77, 3, 4, 17, 11, 0, 0x00, 0x10, 0x00, 0x80, 0xFF, 0xFF, 0x7F, 0x7F, 0x12, 0x34, 0x56, 0x78]);
+        yield return ("animation", [0x00, 4, 0, 6, 5, 2, 10, 20, 30, 255, 40, 50, 60, 0, 70, 80, 90, 128]);
 
         // Lossless images of several tiles, at the efforts that make prefix code groups and parse with their costs
-        yield return new FuzzSeed("lossless-groups", (byte[])[0x00, 5, 0, 23, 23, 0, 10, 20, 30, 255, 10, 20, 30, 255, 200, 7, 91, 255, 33, 180, 5, 255, 10, 20, 30, 255]);
-        yield return new FuzzSeed("lossless-smallest", (byte[])[0x00, 9, 0, 23, 22, 0, 1, 2, 3, 255, 90, 14, 203, 128, 7, 77, 177, 0, 1, 2, 3, 255, 4, 4, 4, 255, 250, 3, 99, 255]);
-        yield return new FuzzSeed("eight-bit-dithering", (byte[])[0x04, 5, 0, 12, 9, 0, 1, 2, 3, 4, 250, 128, 64, 32]);
+        yield return ("lossless-groups", [0x00, 5, 0, 23, 23, 0, 10, 20, 30, 255, 10, 20, 30, 255, 200, 7, 91, 255, 33, 180, 5, 255, 10, 20, 30, 255]);
+        yield return ("lossless-smallest", [0x00, 9, 0, 23, 22, 0, 1, 2, 3, 255, 90, 14, 203, 128, 7, 77, 177, 0, 1, 2, 3, 255, 4, 4, 4, 255, 250, 3, 99, 255]);
+        yield return ("eight-bit-dithering", [0x04, 5, 0, 12, 9, 0, 1, 2, 3, 4, 250, 128, 64, 32]);
     }
 
     /// <summary>A write-only stream that cannot seek, like a network stream.</summary>

@@ -39,6 +39,9 @@ public static partial class WebPlatformFuzzTargets
 
     private static string[] AttributeInvalidationTokens => [.. Enumerable.Range(0, 13).Select(static i => ((char)('a' + i)).ToString())];
 
+    [FuzzTarget("webplatform-attribute-invalidation")]
+    [FuzzSeedSource(nameof(GetAttributeInvalidationSeeds))]
+    [FuzzDictionary(nameof(AttributeInvalidationTokens))]
     public static void AttributeInvalidation(string input)
     {
         if (input.Length > AttributeInvalidationMaxLength)
@@ -104,7 +107,7 @@ public static partial class WebPlatformFuzzTargets
         static int Index(char value, int count) => (int)((uint)(value - 'a') % (uint)count);
     }
 
-    private static IEnumerable<FuzzSeed> GetAttributeInvalidationSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAttributeInvalidationSeeds()
     {
         // (element, attribute, value) as indexes; the value index after the last value removes the attribute
         (int Element, int Attribute, int Value)[][] values =
@@ -128,7 +131,7 @@ public static partial class WebPlatformFuzzTargets
                 text.Append((char)('a' + element)).Append((char)('a' + attribute)).Append((char)('a' + value));
             }
 
-            yield return new FuzzSeed("attribute-invalidation-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(text.ToString()));
+            yield return ("attribute-invalidation-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(text.ToString()));
         }
     }
 }

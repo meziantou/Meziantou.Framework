@@ -12,14 +12,9 @@ public static partial class CompressionFuzzTargets
 {
     // The magic numbers of a frame and of a skippable frame, frame header descriptors (one segment, with a checksum), the
     // header of a last raw block of 0 bytes and of a last RLE block of 2 bytes
-    private static string[] ZstandardTokens => ["(\u00B5/\u00FD", "P*M\u0018", "\u0020", "\u0024", "\u0001\u0000\u0000", "\u0013\u0000\u0000"];
+    private static byte[][] ZstandardTokens => FuzzDictionary.Binary("(\u00B5/\u00FD", "P*M\u0018", "\u0020", "\u0024", "\u0001\u0000\u0000", "\u0013\u0000\u0000");
 
     private static int[] ZstandardLevels => [1, 3, 9, 19];
-
-    private static FuzzTarget[] ZstandardTargets =>
-    [
-        new("zstd-decoder", ZstdDecoderTarget) { Seeds = GetZstdDecoderSeeds, Dictionary = ZstandardTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
 
     /// <summary>
     /// <c>options, data</c>: when bit 0 of <c>options</c> is clear, <c>data</c> are Zstandard frames. When it is set (on .NET 11
@@ -30,9 +25,11 @@ public static partial class CompressionFuzzTargets
     /// grows, returns the data that <c>ZstandardStream</c> compressed, and on .NET 11 returns the data that
     /// <c>ZstandardStream</c> decodes when both accept the frames.
     /// </summary>
-    private static void ZstdDecoderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("zstd-decoder")]
+    [FuzzSeedSource(nameof(GetZstdDecoderSeeds))]
+    [FuzzDictionary(nameof(ZstandardTokens))]
+    internal static void ZstdDecoderTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         byte[] frames;
         byte[]? expected = null;
         if ((options & 1) is 0)
@@ -43,8 +40,8 @@ public static partial class CompressionFuzzTargets
         {
 #if NET11_0_OR_GREATER
             var corrupt = (options & 8) is not 0;
-            var position = corrupt ? FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8) : 0;
-            var mask = corrupt ? FuzzInput.ReadByte(ref data) : (byte)0;
+            var position = corrupt ? FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8) : 0;
+            var mask = corrupt ? FuzzReader.ReadByte(ref data) : (byte)0;
 
             // The decoder below returns at most MaxDecodedLength bytes
             if (data.Length > MaxDecodedLength)
@@ -119,21 +116,21 @@ public static partial class CompressionFuzzTargets
 #endif
     }
 
-    private static IEnumerable<FuzzSeed> GetZstdDecoderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetZstdDecoderSeeds()
     {
         foreach (var (name, data) in GetCompressionTestFiles("Archive/", ".zst"))
         {
-            yield return new FuzzSeed(name, (byte[])[0, .. data]);
+            yield return (name, [0, .. data]);
         }
 
         // The frames of the unit tests of the decoder (tests/Meziantou.Framework.Imaging.Exr.Tests/ExrCompressionTests.cs):
         // a raw block and an RLE block; a skippable frame before it; zstd -19 of 600 bytes (raw literals, repeated matches,
         // a checksum); zstd -3 --no-check of 2000 letters (Huffman-coded literals in four streams)
         byte[] rawAndRle = [0x28, 0xB5, 0x2F, 0xFD, 0x20, 7, 0x20, 0, 0, (byte)'a', (byte)'b', (byte)'c', (byte)'d', 0x1B, 0, 0, (byte)'z'];
-        yield return new FuzzSeed("zstd-raw-rle", (byte[])[0, .. rawAndRle]);
-        yield return new FuzzSeed("zstd-skippable", (byte[])[0, 0x5A, 0x2A, 0x4D, 0x18, 2, 0, 0, 0, 1, 2, .. rawAndRle]);
-        yield return new FuzzSeed("zstd-repeated", (byte[])[0, .. Convert.FromHexString("28b52ffd6458015d0100b8616272616361646162726120303b203132333435363b200700ec6c5007c80764066401f20199156ed601dc2881c1")]);
-        yield return new FuzzSeed("zstd-four-streams", (byte[])[0, .. Convert.FromHexString(
+        yield return ("zstd-raw-rle", [0, .. rawAndRle]);
+        yield return ("zstd-skippable", [0, 0x5A, 0x2A, 0x4D, 0x18, 2, 0, 0, 0, 1, 2, .. rawAndRle]);
+        yield return ("zstd-repeated", [0, .. Convert.FromHexString("28b52ffd6458015d0100b8616272616361646162726120303b203132333435363b200700ec6c5007c80764066401f20199156ed601dc2881c1")]);
+        yield return ("zstd-four-streams", [0, .. Convert.FromHexString(
             ""
             + "28b52ffd60d00645130012c90a05e00f69b00e2c104ef765b666fcba6b8a0bf5133e57d6c2bd8852eadeca505b7a71b9591b382b05068405"
             + "8154a8f1eea6d0182104108481d65b3d11f0351ba50ebc004a105e636641a123ec94fd1e28714ea68cd984a153919a0dfa636f505367979b"
@@ -168,11 +165,11 @@ public static partial class CompressionFuzzTargets
 
         for (var level = 0; level < ZstandardLevels.Length; level++)
         {
-            yield return new FuzzSeed($"zstd-compress-text-{ZstandardLevels[level]}", (byte[])[(byte)(1 | (level << 1)), .. text]);
-            yield return new FuzzSeed($"zstd-compress-runs-{ZstandardLevels[level]}", (byte[])[(byte)(1 | (level << 1)), .. runs]);
-            yield return new FuzzSeed($"zstd-compress-patterns-{ZstandardLevels[level]}", (byte[])[(byte)(1 | (level << 1)), .. patterns]);
+            yield return ($"zstd-compress-text-{ZstandardLevels[level]}", [(byte)(1 | (level << 1)), .. text]);
+            yield return ($"zstd-compress-runs-{ZstandardLevels[level]}", [(byte)(1 | (level << 1)), .. runs]);
+            yield return ($"zstd-compress-patterns-{ZstandardLevels[level]}", [(byte)(1 | (level << 1)), .. patterns]);
         }
 
-        yield return new FuzzSeed("zstd-compress-corrupt", (byte[])[1 | 8, 20, 0, 0x10, .. text]);
+        yield return ("zstd-compress-corrupt", [1 | 8, 20, 0, 0x10, .. text]);
     }
 }

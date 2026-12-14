@@ -15,7 +15,9 @@ public static partial class HttpCachingFuzzTargets
     /// that may be obsolete; read, remove or prune. After each operation, the store holds exactly the entries of a reference
     /// LRU cache, which evicts the least recently used entries until it is within the limits, and its accounting matches.
     /// </summary>
-    private static void BoundedStore(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-caching-bounded-store")]
+    [FuzzSeedSource(nameof(GetBoundedStoreSeeds))]
+    internal static void BoundedStore(ReadOnlySpan<byte> data)
     {
         var reader = new InputReader(data);
         var countByte = reader.ReadByte();
@@ -121,13 +123,13 @@ public static partial class HttpCachingFuzzTargets
         };
     }
 
-    private static IEnumerable<FuzzSeed> GetBoundedStoreSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBoundedStoreSeeds()
     {
         // The limits, then operations: a write is followed by its variant and its size, the other operations take no argument
-        yield return new FuzzSeed("count-and-size", InputReader.Create(2, 10, 0, 0, 3, 4, 0, 3, 1, 8, 0, 3, 12, 0, 9, 1, 5, 9, 13));
-        yield return new FuzzSeed("variants", InputReader.Create(3, 0, 0, 0, 3, 0, 1, 3, 0, 2, 3, 1, 4, 0, 1, 3, 0, 4, 1, 3));
-        yield return new FuzzSeed("remove-and-prune", InputReader.Create(4, 64, 0, 0x80, 5, 4, 0, 6, 2, 3, 0, 0, 1, 1));
-        yield return new FuzzSeed("too-large", InputReader.Create(0, 5, 0, 0, 6, 1));
-        yield return new FuzzSeed("unbounded-count", InputReader.Create(0, 20, 0, 0, 10, 4, 0, 10, 8, 0, 10, 12, 0, 10, 1, 5));
+        yield return ("count-and-size", InputReader.Create(2, 10, 0, 0, 3, 4, 0, 3, 1, 8, 0, 3, 12, 0, 9, 1, 5, 9, 13));
+        yield return ("variants", InputReader.Create(3, 0, 0, 0, 3, 0, 1, 3, 0, 2, 3, 1, 4, 0, 1, 3, 0, 4, 1, 3));
+        yield return ("remove-and-prune", InputReader.Create(4, 64, 0, 0x80, 5, 4, 0, 6, 2, 3, 0, 0, 1, 1));
+        yield return ("too-large", InputReader.Create(0, 5, 0, 0, 6, 1));
+        yield return ("unbounded-count", InputReader.Create(0, 20, 0, 0, 10, 4, 0, 10, 8, 0, 10, 12, 0, 10, 1, 5));
     }
 }

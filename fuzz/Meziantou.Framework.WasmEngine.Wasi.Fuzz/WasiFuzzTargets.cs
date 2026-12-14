@@ -28,14 +28,6 @@ public static class WasiFuzzTargets
 
     private static readonly string[] PathTokens = ["/", "..", ".", "//", "../", "./", "\\", ":", "\0", "dir", "file.txt", "link", "loop", "escape", "parent", "secret.txt", "jail", "CON", "NUL", "COM1", "a.", "=", "\n", "é", "�"];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("wasi-path", PathTarget) { Seeds = GetPathSeeds, Dictionary = PathTokens },
-        new("wasi-calls", CallsTarget) { Seeds = GetCallSeeds, Dictionary = PathTokens },
-        .. WasiComponentFuzzTargets.All,
-        .. WasiNetworkFuzzTargets.All,
-    ];
-
     // ------------------------------------------------------------------------------------------------------------
     // wasi-path
     // ------------------------------------------------------------------------------------------------------------
@@ -44,13 +36,12 @@ public static class WasiFuzzTargets
     /// The input is a byte of options (bit 0: follow the last link; bit 1: resolve from the directory <c>dir</c>) and
     /// lines: <c>name=target</c> adds a link, <c>name/</c> a directory, <c>name</c> a file, and the last line is the path.
     /// </summary>
-    private static void PathTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasi-path")]
+    [FuzzSeedSource(nameof(GetPathSeeds))]
+    [FuzzDictionary(nameof(PathTokens))]
+    internal static void PathTarget(byte options, string text)
     {
-        if (data.IsEmpty)
-            return;
-
-        var options = data[0];
-        var lines = FuzzText.Decode(data[1..]).Split('\n');
+        var lines = text.Split('\n');
         var fileSystem = CreateFileSystem();
         for (var i = 0; i < lines.Length - 1; i++)
         {
@@ -108,7 +99,7 @@ public static class WasiFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPathSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPathSeeds()
     {
         // The paths of the unit tests of the resolution
         (byte Options, string Text)[] seeds =
@@ -136,7 +127,7 @@ public static class WasiFuzzTargets
 
         foreach (var (options, text) in seeds)
         {
-            yield return new FuzzSeed(text.Replace('\n', '_').Replace('/', '-'), (byte[])[options, .. FuzzText.Encode(text)]);
+            yield return (text.Replace('\n', '_').Replace('/', '-'), [options, .. FuzzText.Encode(text)]);
         }
     }
 
@@ -196,7 +187,10 @@ public static class WasiFuzzTargets
     /// The input is the initial bytes of the memory (a 16-bit length and the bytes), then calls: the function (a byte),
     /// and its arguments. The descriptors are bytes (-1 to 18), the pointers 16-bit, the lengths 8-bit, the 64-bit values 64-bit.
     /// </summary>
-    private static void CallsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasi-calls")]
+    [FuzzSeedSource(nameof(GetCallSeeds))]
+    [FuzzDictionary(nameof(PathTokens))]
+    internal static void CallsTarget(ReadOnlySpan<byte> data)
     {
         var reader = new CallReader(data);
         var memory = new byte[MemorySize];
@@ -550,7 +544,7 @@ public static class WasiFuzzTargets
 
     private readonly record struct Fd(int Value);
 
-    private static IEnumerable<FuzzSeed> GetCallSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCallSeeds()
     {
         const ulong AllRights = (1UL << 30) - 1;
         var root = new Fd(3);
@@ -573,7 +567,7 @@ public static class WasiFuzzTargets
             .Call(Call.FdFilestatSetSize, new Fd(5), 4u)
             .Call(Call.FdAllocate, new Fd(5), 0u, 100u)
             .Call(Call.FdClose, new Fd(5));
-        yield return new FuzzSeed("files", files.ToArray());
+        yield return ("files", files.ToArray());
 
         // Directories: create, list, rename, remove
         var directories = new CallWriter();
@@ -587,7 +581,7 @@ public static class WasiFuzzTargets
             .Call(Call.PathRename, root, directory, directoryLength, root, renamed, renamedLength)
             .Call(Call.PathRemoveDirectory, root, renamed, renamedLength)
             .Call(Call.PathRemoveDirectory, root, dot, dotLength);
-        yield return new FuzzSeed("directories", directories.ToArray());
+        yield return ("directories", directories.ToArray());
 
         // The limits of the in-memory file system of /other (16 KiB): files that fill it, a link that does not fit, a file
         // that stays in memory while it is open after its names are deleted, a file that shrinks, files left open
@@ -621,7 +615,7 @@ public static class WasiFuzzTargets
             .Call(Call.FdFilestatSetSize, new Fd(6), 0u)
             .Call(Call.PathRename, other, b, bLength, other, renamedFile, renamedFileLength)
             .Call(Call.PathRename, other, c, cLength, other, renamedFile, renamedFileLength);
-        yield return new FuzzSeed("memory-limits", limits.ToArray());
+        yield return ("memory-limits", limits.ToArray());
 
         // Links that escape the directory, a loop, and the links of the tests of the links
         var links = new CallWriter();
@@ -642,7 +636,7 @@ public static class WasiFuzzTargets
             .Call(Call.PathFilestatGet, root, (byte)1, link, linkLength, (ushort)128)
             .Call(Call.PathLink, root, (byte)0, target, targetLength, root, hardLink, hardLinkLength)
             .Call(Call.PathRename, root, hardLink, hardLinkLength, root, escape, escapeLength);
-        yield return new FuzzSeed("links", links.ToArray());
+        yield return ("links", links.ToArray());
 
         // A directory held open, removed or renamed, then replaced with a link to the parent of the root: the link is
         // created deeper, where its target is inside the root, then its directory is moved up (a link moved alone is
@@ -685,7 +679,7 @@ public static class WasiFuzzTargets
                 .Call(Call.PathOpen, new Fd(5), (byte)1, secret, secretLength, (ushort)(WasiRights.OpenCreate | WasiRights.OpenTruncate), AllRights, AllRights, (ushort)0, (ushort)64)
                 .Call(Call.FdReaddir, (ushort)256, (ushort)512, (ushort)68, new Fd(5), (byte)0)
                 .Call(Call.FdFilestatGet, new Fd(5), (ushort)128);
-            yield return new FuzzSeed(rename ? "replaced-directory-rename" : "replaced-directory-remove", replaced.ToArray());
+            yield return (rename ? "replaced-directory-rename" : "replaced-directory-remove", replaced.ToArray());
         }
 
         // The standard streams, the arguments, the clocks, the random numbers, the rights, poll_oneoff and the exit
@@ -711,13 +705,13 @@ public static class WasiFuzzTargets
             .Call(Call.FdRenumber, new Fd(4), root)
             .Call(Call.SockShutdown, new Fd(1))
             .Call(Call.ProcExit, (byte)3);
-        yield return new FuzzSeed("process", process.ToArray());
+        yield return ("process", process.ToArray());
 
         // poll_oneoff sleeps until the first of two clocks: the sleep checks the interruption of the store
         var sleep = new CallWriter();
         sleep.Subscription(640, userData: 1, clockId: 1, timeout: 1_000_000);
         sleep.Subscription(688, userData: 2, clockId: 0, timeout: 5_000_000);
         sleep.Call(Call.PollOneoff, (ushort)640, (ushort)768, (byte)2, (ushort)80);
-        yield return new FuzzSeed("sleep", sleep.ToArray());
+        yield return ("sleep", sleep.ToArray());
     }
 }

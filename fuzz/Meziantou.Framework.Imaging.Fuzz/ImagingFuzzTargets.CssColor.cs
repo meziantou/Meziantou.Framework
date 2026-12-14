@@ -14,9 +14,11 @@ public static partial class ImagingFuzzTargets
         "e308", "e-308", "1e306", "-", "+", ".5", "360", "0", "100%",
     ];
 
-    private static void CssColorTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-css-color")]
+    [FuzzSeedSource(nameof(GetCssColorSeeds))]
+    [FuzzDictionary(nameof(CssColorTokens))]
+    internal static void CssColorTarget(string text)
     {
-        var text = FuzzText.Decode(data);
         if (Hsl.TryParse(text, out var hsl, out var alpha))
         {
             CheckCssColor(text, alpha, hsl.H, hsl.S, hsl.L, hsl.H);
@@ -63,7 +65,7 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.True(alpha is >= 0 and <= 1, "The alpha is not in [0, 1]: " + text);
     }
 
-    private static IEnumerable<FuzzSeed> GetCssColorSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCssColorSeeds()
     {
         string[] texts =
         [

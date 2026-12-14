@@ -29,10 +29,12 @@ public static partial class UnicodeFuzzTargets
     /// last delimiter is its first character, which an encoder never writes, decodes like the text without it.
     /// </para>
     /// </summary>
-    private static void Idna(ReadOnlySpan<byte> data)
+    [FuzzTarget("unicode-idna")]
+    [FuzzSeedSource(nameof(GetIdnaSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    [FuzzDictionary(nameof(IdnaTokens))]
+    internal static void Idna(byte flags, string text)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(data);
         var options = new UnicodeIdnaOptions
         {
             CheckHyphens = (flags & 0x01) == 0,
@@ -125,7 +127,7 @@ public static partial class UnicodeFuzzTargets
     /// <summary>A4_1 and A4_2: at most 253 characters, and labels of 1 to 63 characters, the root label included.</summary>
     private static bool HasDnsLengths(string domainName) => domainName.Length <= 253 && domainName.Split('.').All(label => label.Length is >= 1 and <= 63);
 
-    private static IEnumerable<FuzzSeed> GetIdnaSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetIdnaSeeds()
     {
         foreach (var (index, line) in Sample(ReadConformanceLines("IdnaTestV2.txt.gz"), 300))
         {
@@ -152,5 +154,5 @@ public static partial class UnicodeFuzzTargets
         yield return IdnaSeed("ace-leading-delimiter", 0x40, "xn---ca.xn---kva.example");
     }
 
-    private static FuzzSeed IdnaSeed(string name, byte flags, string domainName) => new(name, (byte[])[flags, .. FuzzText.Encode(domainName)]);
+    private static (string Name, byte[] Data) IdnaSeed(string name, byte flags, string domainName) => (name, (byte[])[flags, .. FuzzText.Encode(domainName)]);
 }

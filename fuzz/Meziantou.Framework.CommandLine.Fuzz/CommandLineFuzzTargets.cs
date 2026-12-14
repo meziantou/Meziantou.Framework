@@ -18,14 +18,12 @@ public static class CommandLineFuzzTargets
         "-?", "/?", " /help", "\t--HELP", "first\0\0  second",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("commandline-parser", Parse) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
-
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("commandline-parser")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(string text)
     {
-        var args = FuzzText.Decode(data).Split('\0');
+        var args = text.Split('\0');
         var parser = new CommandLineParser();
         parser.Parse(args);
 
@@ -70,5 +68,5 @@ public static class CommandLineFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds() => Examples.Select((text, index) => FuzzSeed.FromText("example-" + index.ToString(CultureInfo.InvariantCulture), text));
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds() => Examples.Select((text, index) => FuzzSeed.FromText("example-" + index.ToString(CultureInfo.InvariantCulture), text));
 }

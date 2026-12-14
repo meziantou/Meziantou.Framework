@@ -119,16 +119,13 @@ public static partial class DependencyScanningFuzzTargets
         "$(", "<PropertyGroup>", "</PropertyGroup>", " Condition=\"", "#:property ", "def ", "val ", "ext.", "ext {", "extra[", " by extra(", "version: ", "version.ref = ", "$", "${project.ext.",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("dependency-scan", Scan) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("repository-directory", IsInRepositoryDirectory) { Seeds = GetRepositoryDirectorySeeds, Dictionary = RepositoryDirectoryTokens },
-    ];
-
     /// <summary>The first byte selects the scenario, the rest is the content of its files.</summary>
-    private static void Scan(ReadOnlySpan<byte> data)
+    [FuzzTarget("dependency-scan")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Scan(byte scenarioIndex, ReadOnlySpan<byte> data)
     {
-        var scenario = FuzzInput.Pick(Scenarios, FuzzInput.ReadByte(ref data));
+        var scenario = FuzzReader.Pick(Scenarios, scenarioIndex);
         var fileSystem = new InMemoryFileSystem();
         var filePath = Root + "/" + scenario.Path;
         fileSystem.AddFile(filePath, (scenario.ExtraFiles.Length is 0 ? data : ReadFile(ref data)).ToArray());
@@ -664,7 +661,7 @@ public static partial class DependencyScanningFuzzTargets
         return result;
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         foreach (var (path, content) in TestFiles.Read(FuzzResources.ReadText(typeof(DependencyScanningFuzzTargets).Assembly, "ScannerTests.cs")))
         {
@@ -672,10 +669,10 @@ public static partial class DependencyScanningFuzzTargets
             if (index < 0)
                 continue;
 
-            yield return new FuzzSeed("test-" + path, CreateInput(index, Encoding.UTF8.GetBytes(content)));
+            yield return ("test-" + path, CreateInput(index, Encoding.UTF8.GetBytes(content)));
         }
 
-        yield return new FuzzSeed("gitmodules-with-index", CreateInput(
+        yield return ("gitmodules-with-index", CreateInput(
             FindScenario(".gitmodules"),
             """
             [submodule "lib"]
@@ -694,7 +691,7 @@ public static partial class DependencyScanningFuzzTargets
                 url = https://github.com/meziantou/repo.git
             """u8.ToArray()));
 
-        yield return new FuzzSeed("packages-config-with-project", CreateInput(
+        yield return ("packages-config-with-project", CreateInput(
             FindScenario("packages.config"),
             """
             <?xml version="1.0" encoding="utf-8"?>
@@ -714,15 +711,15 @@ public static partial class DependencyScanningFuzzTargets
             </Project>
             """u8.ToArray()));
 
-        yield return new FuzzSeed("project-packages-config-with-project", CreateInput(
+        yield return ("project-packages-config-with-project", CreateInput(
             FindScenario("packages.Project.config"),
             "<packages>\n  <package id=\"Microsoft.Net.Compilers\" version=\"2.10.0\" developmentDependency=\"true\" />\n</packages>\n"u8.ToArray(),
             "<Project>\n  <Import Project=\"..\\packages\\Microsoft.Net.Compilers.2.10.0\\build\\Microsoft.Net.Compilers.props\" />\n  <Error Condition=\"!Exists('..\\packages\\Microsoft.Net.Compilers.2.10.0\\build\\Microsoft.Net.Compilers.props')\" Text=\"Missing\" />\n</Project>\n"u8.ToArray()));
 
-        yield return new FuzzSeed("utf16-package-json", CreateInput(FindScenario("package.json"), [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("""{ "dependencies": { "react": "^18.2.0" } }""")]));
-        yield return new FuzzSeed("renovate", CreateInput(FindScenario("renovate.json"), """{ "extends": ["config:recommended", "github>meziantou/renovate-config#v1.0.0"] }"""u8.ToArray()));
-        yield return new FuzzSeed("compose", CreateInput(FindScenario("compose.yaml"), "services:\n  web:\n    image: nginx:1.25\n  db:\n    image: \"postgres:16@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n"u8.ToArray()));
-        yield return new FuzzSeed("directory-packages-props", CreateInput(FindScenario("Directory.Packages.props"), "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"xunit\" Version=\"2.9.0\" />\n    <GlobalPackageReference Include=\"Meziantou.Analyzer\" Version=\"2.0.1\" />\n  </ItemGroup>\n</Project>\n"u8.ToArray()));
+        yield return ("utf16-package-json", CreateInput(FindScenario("package.json"), [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes("""{ "dependencies": { "react": "^18.2.0" } }""")]));
+        yield return ("renovate", CreateInput(FindScenario("renovate.json"), """{ "extends": ["config:recommended", "github>meziantou/renovate-config#v1.0.0"] }"""u8.ToArray()));
+        yield return ("compose", CreateInput(FindScenario("compose.yaml"), "services:\n  web:\n    image: nginx:1.25\n  db:\n    image: \"postgres:16@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n"u8.ToArray()));
+        yield return ("directory-packages-props", CreateInput(FindScenario("Directory.Packages.props"), "<Project>\n  <ItemGroup>\n    <PackageVersion Include=\"xunit\" Version=\"2.9.0\" />\n    <GlobalPackageReference Include=\"Meziantou.Analyzer\" Version=\"2.0.1\" />\n  </ItemGroup>\n</Project>\n"u8.ToArray()));
     }
 
     private static int FindScenario(string path)

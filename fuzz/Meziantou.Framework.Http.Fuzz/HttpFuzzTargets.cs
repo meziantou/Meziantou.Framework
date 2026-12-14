@@ -35,19 +35,12 @@ public static class HttpFuzzTargets
     // The labels of the hosts of the policy scripts: a few domains, with case variants, and names that are not valid hosts
     private static readonly string[] Labels = ["a", "b", "example", "com", "org", "co", "uk", "EXAMPLE", "Com", "xn--bcher-kva", "", "-", "a-b", "123", "localhost", "\u00E9", "\uFF21", "a b"];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("http-hsts-header", HstsHeader) { Seeds = GetHstsHeaderSeeds, Dictionary = HstsTokens },
-        new("http-hsts-policies", HstsPolicies) { Seeds = GetHstsPoliciesSeeds },
-        new("http-hsts-preload", HstsPreload) { Seeds = GetHstsPreloadSeeds, Dictionary = PreloadTokens },
-        new("http-hsts-redirect", HstsRedirect) { Seeds = GetHstsRedirectSeeds, Dictionary = RedirectTokens },
-        new("http-link-header", LinkHeader) { Seeds = GetLinkHeaderSeeds, Dictionary = LinkTokens },
-    ];
-
     /// <summary>Sends a request whose response has the header, and reads the policy it leaves for the host.</summary>
-    private static void HstsHeader(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-hsts-header")]
+    [FuzzSeedSource(nameof(GetHstsHeaderSeeds))]
+    [FuzzDictionary(nameof(HstsTokens))]
+    internal static void HstsHeader(string header)
     {
-        var header = FuzzText.Decode(data);
         var clock = new ManualClock(Start);
         var policies = new HstsDomainPolicyCollection(clock, includePreloadDomains: false);
 
@@ -113,11 +106,14 @@ public static class HttpFuzzTargets
     /// redirect response must be returned; a <see cref="CredentialCache"/> must not change the chain. No hop may carry
     /// the authorization headers of the request.
     /// </summary>
-    private static void HstsRedirect(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-hsts-redirect")]
+    [FuzzSeedSource(nameof(GetHstsRedirectSeeds))]
+    [FuzzDictionary(nameof(RedirectTokens))]
+    internal static void HstsRedirect(byte credentialsByte, byte statusCodeIndex, string text)
     {
-        var credentials = (RedirectCredentials)(FuzzInput.ReadByte(ref data) % 4);
-        var statusCode = FuzzInput.Pick(RedirectStatusCodes, FuzzInput.ReadByte(ref data));
-        var lines = FuzzText.Decode(data).Split('\n');
+        var credentials = (RedirectCredentials)(credentialsByte % 4);
+        var statusCode = FuzzReader.Pick(RedirectStatusCodes, statusCodeIndex);
+        var lines = text.Split('\n');
         if (!Uri.TryCreate(lines[0], UriKind.Absolute, out var start) || (start.Scheme != Uri.UriSchemeHttp && start.Scheme != Uri.UriSchemeHttps))
         {
             start = new Uri("http://example.com/start");
@@ -200,11 +196,13 @@ public static class HttpFuzzTargets
     /// Runs a script of operations (add, remove, look up, move the clock forward, clear) on collections of policies, and
     /// checks the answers against a dictionary of the policies.
     /// </summary>
-    private static void HstsPolicies(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-hsts-policies")]
+    [FuzzSeedSource(nameof(GetHstsPoliciesSeeds))]
+    internal static void HstsPolicies(ReadOnlySpan<byte> data)
     {
         var clock = new ManualClock(Start);
         var policies = new HstsDomainPolicyCollection(clock, includePreloadDomains: false);
-        var maxLearnedPolicies = (FuzzInput.ReadByte(ref data) % 8) + 1;
+        var maxLearnedPolicies = (FuzzReader.ReadByte(ref data) % 8) + 1;
         var bounded = new HstsDomainPolicyCollection(clock, includePreloadDomains: false, maxLearnedPolicies);
         var preloaded = new HstsDomainPolicyCollection(clock, includePreloadDomains: true);
         var model = new Dictionary<string, (DateTimeOffset ExpiresAt, bool IncludeSubdomains)>(StringComparer.Ordinal);
@@ -214,7 +212,7 @@ public static class HttpFuzzTargets
         var isModelExact = true;
         for (var operations = 0; !data.IsEmpty && operations < 512; operations++)
         {
-            var operation = FuzzInput.ReadByte(ref data);
+            var operation = FuzzReader.ReadByte(ref data);
             var host = ReadHost(ref data);
             var key = GetModelKey(host);
             switch (operation % 8)
@@ -222,7 +220,7 @@ public static class HttpFuzzTargets
                 case 0 or 1:
                     {
                         var includeSubdomains = (operation & 0x10) != 0;
-                        var minutes = (sbyte)FuzzInput.ReadByte(ref data);
+                        var minutes = (sbyte)FuzzReader.ReadByte(ref data);
                         var expiresAt = clock.Now.AddMinutes(minutes);
                         if (!TryAdd(policies, host, expiresAt, includeSubdomains, useMaxAge: operation % 8 == 0, clock))
                         {
@@ -306,7 +304,7 @@ public static class HttpFuzzTargets
                     }
 
                 case 6:
-                    clock.Now = clock.Now.AddMinutes(FuzzInput.ReadByte(ref data));
+                    clock.Now = clock.Now.AddMinutes(FuzzReader.ReadByte(ref data));
                     break;
 
                 default:
@@ -339,9 +337,11 @@ public static class HttpFuzzTargets
     /// Looks a host up in the preload list, which is searched where it is stored, and checks the answer against a
     /// dictionary of the entries the list enumerates.
     /// </summary>
-    private static void HstsPreload(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-hsts-preload")]
+    [FuzzSeedSource(nameof(GetHstsPreloadSeeds))]
+    [FuzzDictionary(nameof(PreloadTokens))]
+    internal static void HstsPreload(string host)
     {
-        var host = FuzzText.Decode(data);
         var policies = PreloadModel.Policies;
         var mustUpgrade = policies.MustUpgradeRequest(host);
         FuzzAssert.Equal(mustUpgrade, policies.MustUpgradeRequest(host.AsSpan()), $"The overloads of MustUpgradeRequest do not agree for '{host}'");
@@ -365,9 +365,11 @@ public static class HttpFuzzTargets
     }
 
     /// <summary>Parses a Link header, writes its links in a canonical form, and parses them again.</summary>
-    private static void LinkHeader(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-link-header")]
+    [FuzzSeedSource(nameof(GetLinkHeaderSeeds))]
+    [FuzzDictionary(nameof(LinkTokens))]
+    internal static void LinkHeader(string header)
     {
-        var header = FuzzText.Decode(data);
         var links = LinkHeaderValue.Parse(header).ToList();
         FuzzAssert.True(links.Count <= header.AsSpan().Count('<'), "There are more links than '<'");
         foreach (var link in links)
@@ -439,7 +441,7 @@ public static class HttpFuzzTargets
     private static string ReadHost(ref ReadOnlySpan<byte> data)
     {
         // 1 to 4 labels, and up to 2 trailing dots
-        var shape = FuzzInput.ReadByte(ref data);
+        var shape = FuzzReader.ReadByte(ref data);
         var host = new StringBuilder();
         for (var i = 0; i <= (shape & 3); i++)
         {
@@ -448,7 +450,7 @@ public static class HttpFuzzTargets
                 host.Append('.');
             }
 
-            host.Append(FuzzInput.Pick(Labels, FuzzInput.ReadByte(ref data)));
+            host.Append(FuzzReader.Pick(Labels, FuzzReader.ReadByte(ref data)));
         }
 
         host.Append('.', (shape >> 2) % 3);
@@ -604,7 +606,7 @@ public static class HttpFuzzTargets
         static bool IsQuotedPairCharacter(char c) => c is '\t' or ' ' or (>= '\x21' and <= '\x7E') or (>= '\x80' and <= '\xFF');
     }
 
-    private static IEnumerable<FuzzSeed> GetHstsHeaderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHstsHeaderSeeds()
     {
         string[] headers =
         [
@@ -628,17 +630,17 @@ public static class HttpFuzzTargets
         return headers.Select((header, index) => FuzzSeed.FromText($"header-{index}", header));
     }
 
-    private static IEnumerable<FuzzSeed> GetHstsPoliciesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHstsPoliciesSeeds()
     {
         // The limit, then operations: an operation byte, a host (shape, labels) and the operands of the operation
-        yield return new FuzzSeed("add-then-look-up", (byte[])[3, 0x10, 1, 2, 3, 60, 3, 2, 0, 2, 3, 5, 1, 2, 3, 4, 1, 2, 3]);
-        yield return new FuzzSeed("expire", (byte[])[1, 0, 0, 2, 10, 6, 0, 0, 20, 3, 0, 2, 5, 0, 2]);
-        yield return new FuzzSeed("subdomains", (byte[])[2, 0x10, 1, 2, 3, 100, 0, 1, 3, 100, 3, 2, 0, 2, 3, 3, 3, 1, 2, 3, 2, 1, 2, 3, 3, 2, 0, 2, 3]);
-        yield return new FuzzSeed("evict", (byte[])[0, 0, 0, 0, 10, 0, 0, 1, 10, 0, 0, 4, 10, 0, 1, 1, 3, 10, 3, 0, 0, 3, 0, 1, 7, 0, 0]);
-        yield return new FuzzSeed("idn", (byte[])[4, 0, 1, 15, 3, 20, 3, 1, 9, 3, 5, 1, 16, 3, 7, 0, 0]);
+        yield return ("add-then-look-up", [3, 0x10, 1, 2, 3, 60, 3, 2, 0, 2, 3, 5, 1, 2, 3, 4, 1, 2, 3]);
+        yield return ("expire", [1, 0, 0, 2, 10, 6, 0, 0, 20, 3, 0, 2, 5, 0, 2]);
+        yield return ("subdomains", [2, 0x10, 1, 2, 3, 100, 0, 1, 3, 100, 3, 2, 0, 2, 3, 3, 3, 1, 2, 3, 2, 1, 2, 3, 3, 2, 0, 2, 3]);
+        yield return ("evict", [0, 0, 0, 0, 10, 0, 0, 1, 10, 0, 0, 4, 10, 0, 1, 1, 3, 10, 3, 0, 0, 3, 0, 1, 7, 0, 0]);
+        yield return ("idn", [4, 0, 1, 15, 3, 20, 3, 1, 9, 3, 5, 1, 16, 3, 7, 0, 0]);
     }
 
-    private static IEnumerable<FuzzSeed> GetHstsPreloadSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHstsPreloadSeeds()
     {
         string[] hosts =
         [
@@ -681,7 +683,7 @@ public static class HttpFuzzTargets
         return hosts.Select((host, index) => FuzzSeed.FromText($"host-{index}", host));
     }
 
-    private static IEnumerable<FuzzSeed> GetHstsRedirectSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHstsRedirectSeeds()
     {
         string[] chains =
         [
@@ -715,7 +717,7 @@ public static class HttpFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetLinkHeaderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLinkHeaderSeeds()
     {
         string[] headers =
         [

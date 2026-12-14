@@ -31,6 +31,9 @@ public static partial class WebPlatformFuzzTargets
     private static string[] HyphenationTokens => [.. new[] { "eetj", "\u00D6ssz", "l\u00B7l", "\u0140l", "ck", "a-a", "a\u00AD-a", "a\u2019a", "e\u00AD\u00EBn", "e\u00ADe\u0308n" }.Select(EncodeHyphenationText)];
 
     /// <summary>Decodes the input to a hyphenated text, and checks its layout.</summary>
+    [FuzzTarget("webplatform-hyphenation")]
+    [FuzzSeedSource(nameof(GetHyphenationSeeds))]
+    [FuzzDictionary(nameof(HyphenationTokens))]
     public static void Hyphenation(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -75,7 +78,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The seeds: the scenarios of the unit tests (the spelling changes and the repeated hyphens).</summary>
-    private static IEnumerable<FuzzSeed> GetHyphenationSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHyphenationSeeds()
     {
         (int Language, int Mode, int Width, string Text)[] scenarios =
         [
@@ -105,7 +108,7 @@ public static partial class WebPlatformFuzzTargets
         {
             var (language, mode, width, text) = scenarios[i];
             byte[] data = [(byte)language, (byte)mode, (byte)(width - 1), .. EncodeHyphenationText(text).Select(c => (byte)c)];
-            yield return new FuzzSeed("hyphenation-" + i.ToString(CultureInfo.InvariantCulture), data);
+            yield return ("hyphenation-" + i.ToString(CultureInfo.InvariantCulture), data);
         }
     }
 

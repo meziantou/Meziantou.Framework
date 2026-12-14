@@ -24,16 +24,14 @@ public static partial class EmailFuzzTargets
         "\\n", "\\,", "\\;", "\r\n ", ":", ";", ",", "\"",
     ];
 
-    private static IReadOnlyList<FuzzTarget> CalendarTargets { get; } =
-    [
-        new("vcard-read", VCardRead) { Seeds = () => GetCalendarSeeds(".vcf"), Dictionary = CalendarTokens },
-        new("ical-read", ICalendarRead) { Seeds = () => GetCalendarSeeds(".ics").Concat(GetTimeZoneSeeds()), Dictionary = CalendarTokens },
-        new("ical-recurrence", RecurrenceRead) { Seeds = GetRecurrenceRuleSeeds, Dictionary = CalendarTokens },
-        new("ical-duration", DurationRead) { Seeds = GetDurationSeeds, Dictionary = CalendarTokens },
-        new("meeting-uid", MeetingUid) { Seeds = GetMeetingUidSeeds },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetCalendarVcfSeeds() => GetCalendarSeeds(".vcf");
 
-    private static void VCardRead(ReadOnlySpan<byte> data)
+    private static IEnumerable<(string Name, byte[] Data)> GetICalendarReadSeeds() => GetCalendarSeeds(".ics").Concat(GetTimeZoneSeeds());
+
+    [FuzzTarget("vcard-read")]
+    [FuzzSeedSource(nameof(GetCalendarVcfSeeds))]
+    [FuzzDictionary(nameof(CalendarTokens))]
+    internal static void VCardRead(ReadOnlySpan<byte> data)
     {
         foreach (var card in VCard.Load(data))
         {
@@ -48,7 +46,10 @@ public static partial class EmailFuzzTargets
         }
     }
 
-    private static void ICalendarRead(ReadOnlySpan<byte> data)
+    [FuzzTarget("ical-read")]
+    [FuzzSeedSource(nameof(GetICalendarReadSeeds))]
+    [FuzzDictionary(nameof(CalendarTokens))]
+    internal static void ICalendarRead(ReadOnlySpan<byte> data)
     {
         IReadOnlyList<VCalendar> calendars;
         try
@@ -117,7 +118,10 @@ public static partial class EmailFuzzTargets
     }
 
     /// <summary>A duration written and read back is the same, and a duration with a fraction of a second is rejected.</summary>
-    private static void DurationRead(ReadOnlySpan<byte> data)
+    [FuzzTarget("ical-duration")]
+    [FuzzSeedSource(nameof(GetDurationSeeds))]
+    [FuzzDictionary(nameof(CalendarTokens))]
+    internal static void DurationRead(ReadOnlySpan<byte> data)
     {
         if (CalendarDuration.Parse(FuzzText.Decode(data)) is { } parsed)
         {
@@ -142,7 +146,7 @@ public static partial class EmailFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetDurationSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDurationSeeds()
     {
         string[] durations = ["P1W", "PT1H30M", "-P1D", "PT0S", "PT1S", "-PT1S", "-P1DT1H1M1S", "P", "PT0.5S"];
         for (var i = 0; i < durations.Length; i++)
@@ -155,7 +159,7 @@ public static partial class EmailFuzzTargets
         {
             var data = new byte[sizeof(long)];
             BinaryPrimitives.WriteInt64LittleEndian(data, ticks[i]);
-            yield return new FuzzSeed("ticks-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), data);
+            yield return ("ticks-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), data);
         }
     }
 
@@ -196,7 +200,9 @@ public static partial class EmailFuzzTargets
     }
 
     /// <summary>A UID stored in a global object identifier reads back unchanged, except an encoded identifier, which reads back in uppercase without its instance date, and stays the same after that.</summary>
-    private static void MeetingUid(ReadOnlySpan<byte> data)
+    [FuzzTarget("meeting-uid")]
+    [FuzzSeedSource(nameof(GetMeetingUidSeeds))]
+    internal static void MeetingUid(ReadOnlySpan<byte> data)
     {
         _ = Internals.GlobalObjectId.ToUid(data);
         var text = FuzzText.Decode(data);
@@ -210,7 +216,7 @@ public static partial class EmailFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMeetingUidSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMeetingUidSeeds()
     {
         yield return FuzzSeed.FromText("third-party", "meeting-42@example.com");
         yield return FuzzSeed.FromText("encoded", "040000008200E00074C5B7101A82E00807EA0302C0E2F0E9B9D3D801000000000000000010000000C4A5E4E6E6AE4F4BA0E9D1A4B2A3C1F0");
@@ -218,9 +224,11 @@ public static partial class EmailFuzzTargets
         yield return FuzzSeed.FromText("empty", "");
     }
 
-    private static void RecurrenceRead(ReadOnlySpan<byte> data)
+    [FuzzTarget("ical-recurrence")]
+    [FuzzSeedSource(nameof(GetRecurrenceRuleSeeds))]
+    [FuzzDictionary(nameof(CalendarTokens))]
+    internal static void RecurrenceRead(string text)
     {
-        var text = FuzzText.Decode(data);
         var newLine = text.IndexOf('\n', StringComparison.Ordinal);
         var start = new DateTime(2026, 1, 15, 9, 0, 0);
         if (newLine >= 0 && CalendarDateTime.Parse(text[..newLine]) is { } parsed)
@@ -297,7 +305,7 @@ public static partial class EmailFuzzTargets
     // The types are a set: their order can change, and vCard 2.1 adds the type internet to the email addresses. The line breaks are normalized before the sort: a CR and the LF it reads back as do not have the same order
     private static string Types(IEnumerable<string> types) => string.Join("/", types.Where(type => type != "internet").Select(NormalizeLineBreaks).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
 
-    private static IEnumerable<FuzzSeed> GetCalendarSeeds(string extension)
+    private static IEnumerable<(string Name, byte[] Data)> GetCalendarSeeds(string extension)
     {
         var assembly = typeof(EmailFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(CalendarSeedPrefix, StringComparison.Ordinal) && name.EndsWith(extension, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -305,11 +313,11 @@ public static partial class EmailFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name[CalendarSeedPrefix.Length..], memory.ToArray());
+            yield return (name[CalendarSeedPrefix.Length..], memory.ToArray());
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTimeZoneSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTimeZoneSeeds()
     {
         string[] events =
         [
@@ -330,7 +338,7 @@ public static partial class EmailFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetRecurrenceRuleSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRecurrenceRuleSeeds()
     {
         string[] rules =
         [
@@ -347,7 +355,7 @@ public static partial class EmailFuzzTargets
 
         for (var i = 0; i < rules.Length; i++)
         {
-            yield return new FuzzSeed("rule-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), FuzzText.Encode(rules[i]));
+            yield return ("rule-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), FuzzText.Encode(rules[i]));
         }
 
         // The rules of the tests of python-dateutil: name, start, rule and occurrences, separated by tabulations
@@ -356,7 +364,7 @@ public static partial class EmailFuzzTargets
         while (reader.ReadLine() is { } line)
         {
             var fields = line.Split('\t');
-            yield return new FuzzSeed("dateutil-" + fields[0], FuzzText.Encode(fields[1] + "\n" + fields[2]));
+            yield return ("dateutil-" + fields[0], FuzzText.Encode(fields[1] + "\n" + fields[2]));
         }
     }
 }

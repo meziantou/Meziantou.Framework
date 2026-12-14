@@ -36,14 +36,6 @@ public static class ChartsFuzzTargets
     ];
 
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("charts-plot", PlotTarget) { Seeds = GetPlotSeeds, Dictionary = Tokens },
-        new("charts-hierarchy", HierarchyTarget) { Seeds = GetHierarchySeeds, Dictionary = Tokens },
-        new("charts-geojson", GeoJsonTarget) { Seeds = GetGeoJsonSeeds, Dictionary = GeoJsonTokens },
-        new("charts-transforms", TransformsTarget) { Seeds = GetTransformsSeeds },
-    ];
-
     private enum PlotKind
     {
         Bar,
@@ -81,13 +73,13 @@ public static class ChartsFuzzTargets
     /// <c>@</c> followed by a number of days since 2000-01-01, a number when it parses as one (<c>NaN</c> and
     /// <c>Infinity</c> included), and a category otherwise.
     /// </summary>
-    private static void PlotTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("charts-plot")]
+    [FuzzSeedSource(nameof(GetPlotSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void PlotTarget(byte kindByte, byte scales, byte options, byte size, string text)
     {
-        var kind = PlotKinds[FuzzInput.ReadByte(ref data) % PlotKinds.Length];
-        var scales = FuzzInput.ReadByte(ref data);
-        var options = FuzzInput.ReadByte(ref data);
-        var size = FuzzInput.ReadByte(ref data);
-        var (title, rows) = ReadRows(FuzzText.Decode(data));
+        var kind = PlotKinds[kindByte % PlotKinds.Length];
+        var (title, rows) = ReadRows(text);
 
         var plot = CreatePlot(title, size, options);
         plot.XScale = CreateScale(scales & 7);
@@ -117,12 +109,12 @@ public static class ChartsFuzzTargets
     /// is the path of the node (or its identifier), the second its value, the third the identifier of its parent.
     /// <see cref="Hierarchy.Stratify"/> may only reject the rows with an <see cref="ArgumentException"/>.
     /// </summary>
-    private static void HierarchyTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("charts-hierarchy")]
+    [FuzzSeedSource(nameof(GetHierarchySeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void HierarchyTarget(byte selector, byte options, byte size, string text)
     {
-        var selector = FuzzInput.ReadByte(ref data);
-        var options = FuzzInput.ReadByte(ref data);
-        var size = FuzzInput.ReadByte(ref data);
-        var (title, rows) = ReadRows(FuzzText.Decode(data));
+        var (title, rows) = ReadRows(text);
 
         HierarchyNode<Row?> root;
         if ((selector & 0x10) == 0)
@@ -166,11 +158,11 @@ public static class ChartsFuzzTargets
     /// throws a <see cref="FormatException"/> or gives features, read the same from a string and from a stream, that a
     /// map draws.
     /// </summary>
-    private static void GeoJsonTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("charts-geojson")]
+    [FuzzSeedSource(nameof(GetGeoJsonSeeds))]
+    [FuzzDictionary(nameof(GeoJsonTokens))]
+    internal static void GeoJsonTarget(byte flags, string json)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var json = FuzzText.Decode(data);
-
         IReadOnlyList<GeoFeature> features;
         try
         {
@@ -242,13 +234,14 @@ public static class ChartsFuzzTargets
     /// grouping by a time keeps the distinct times, identical values have a bin, and a log axis has a limited number of
     /// ticks for any base.
     /// </summary>
-    private static void TransformsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("charts-transforms")]
+    [FuzzSeedSource(nameof(GetTransformsSeeds))]
+    internal static void TransformsTarget(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         Span<byte> buffer = stackalloc byte[8];
         for (var i = 0; i < buffer.Length; i++)
         {
-            buffer[i] = FuzzInput.ReadByte(ref data);
+            buffer[i] = FuzzReader.ReadByte(ref data);
         }
 
         var bits = System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(buffer);
@@ -622,7 +615,7 @@ public static class ChartsFuzzTargets
         return false;
     }
 
-    private static IEnumerable<FuzzSeed> GetPlotSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPlotSeeds()
     {
         const string Categories = "Sales\na,10,x,1,lbl\nb,20,y,2,lbl\nc,-5,x,1,lbl\nd,15.5,y,2,total\n";
         const string Numbers = "Numbers\n1,2,3,4,5\n2,4,1,3,6\n3,1,2,5,4\n4,8,6,2,3\n5,3,9,7,2\n6,5,4,4,8\n";
@@ -654,7 +647,7 @@ public static class ChartsFuzzTargets
         yield return FuzzSeed.FromText("empty", [(byte)PlotKind.Line, 0, 0, 0], "");
     }
 
-    private static IEnumerable<FuzzSeed> GetHierarchySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHierarchySeeds()
     {
         const string Paths = "Files\nsrc/app/main.cs,120\nsrc/app/util.cs,40\nsrc/lib/a.cs,60\ndocs/readme.md,10\ndocs/,5\ntests/t.cs,0\n";
         const string Ids = "Org\nceo,10,\ncto,5,ceo\ncfo,4,ceo\ndev,3,cto\nops,2,cto\nacc,1,cfo\n";
@@ -671,7 +664,7 @@ public static class ChartsFuzzTargets
         yield return FuzzSeed.FromText("empty", [1, 0, 0], "");
     }
 
-    private static IEnumerable<FuzzSeed> GetTransformsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTransformsSeeds()
     {
         yield return CreateSeed("regression-unix-seconds", 2 << 3, 1_000_000_000, [0, 1, 4]);
         yield return CreateSeed("regression-unix-milliseconds", 8, 1_767_225_600_000 % (1L << 40), [1, 5, 2, 8, 200]);
@@ -689,16 +682,16 @@ public static class ChartsFuzzTargets
         yield return CreateSeed("log-base", 14, BitConverter.DoubleToInt64Bits(1e-10), [1, 10]);
         yield return CreateSeed("log-huge-base", 14, BitConverter.DoubleToInt64Bits(1e308), [1, 10]);
 
-        static FuzzSeed CreateSeed(string name, byte flags, long bits, byte[] values)
+        static (string Name, byte[] Data) CreateSeed(string name, byte flags, long bits, byte[] values)
         {
             var bytes = new byte[9];
             bytes[0] = flags;
             System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(1), bits);
-            return new FuzzSeed(name, (byte[])[.. bytes, .. values]);
+            return (name, (byte[])[.. bytes, .. values]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetGeoJsonSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGeoJsonSeeds()
     {
         string[] documents =
         [

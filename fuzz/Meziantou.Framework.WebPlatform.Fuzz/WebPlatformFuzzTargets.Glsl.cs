@@ -12,10 +12,6 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
-    // The cost of the compilation grows with the size of the shader: the longer inputs are truncated
-    private const int GlslMaxLength = 8192;
-
-    // A property, not a field: the list of the targets, in another file of the partial class, can be initialized first
     private static string[] GlslTokens =>
     [
         "#version 300 es\n", "#version 100\n", "#define ", "#undef ", "#if ", "#ifdef ", "#ifndef ", "#elif ", "#else\n", "#endif\n", "#extension ", " : enable\n",
@@ -32,9 +28,11 @@ public static partial class WebPlatformFuzzTargets
         "1e10", "0x7FFFFFFF", "4294967295u", "true", "false",
     ];
 
-    public static void GlslShaders(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-glsl")]
+    [FuzzSeedSource(nameof(GetGlslSeeds))]
+    [FuzzDictionary(nameof(GlslTokens))]
+    public static void GlslShaders(string source)
     {
-        var source = FuzzText.Decode(data.Length > GlslMaxLength ? data[..GlslMaxLength] : data);
         var separator = source.IndexOf("\n---\n", StringComparison.Ordinal);
         var vertexSource = separator < 0 ? source : source[..separator];
         var fragmentSource = separator < 0 ? source : source[(separator + 5)..];

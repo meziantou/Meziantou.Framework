@@ -22,10 +22,13 @@ public static partial class SchedulingFuzzTargets
     /// in order: in the first days after the start they are exactly those <see cref="CronReference"/> finds by scanning every
     /// day. The evaluations in a time zone are consistent with the wall-clock one.
     /// </summary>
-    private static void Cron(ReadOnlySpan<byte> data)
+    [FuzzTarget("scheduling-cron")]
+    [FuzzSeedSource(nameof(GetCronSeeds))]
+    [FuzzDictionary(nameof(CronTokens))]
+    internal static void Cron(ReadOnlySpan<byte> data)
     {
         var start = ReadStart(ref data, allowLocal: true);
-        var timeZone = FuzzInput.Pick(TimeZones, FuzzInput.ReadByte(ref data));
+        var timeZone = FuzzReader.Pick(TimeZones, FuzzReader.ReadByte(ref data));
         var text = FuzzText.Decode(data);
 
         var parsed = CronExpression.TryParse(text, out var expression);
@@ -109,7 +112,7 @@ public static partial class SchedulingFuzzTargets
         FuzzAssert.Equal(expected.GetHashCode(), actual.GetHashCode(), $"{FuzzAssert.Format(expected.ToString())} and {what} have different hash codes");
     }
 
-    private static IEnumerable<FuzzSeed> GetCronSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCronSeeds()
     {
         var literals = GetStringLiterals("CronExpressionTests.cs").Where(literal => literal.Length < 200).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         var index = 0;

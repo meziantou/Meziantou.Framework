@@ -18,7 +18,7 @@ public static partial class WebPlatformFuzzTargets
         "href=", "xlink:href=", "attributeName=href", "to=", "values=", "dur=1s", "javascript:", "=\"", "\"", "'", ">", "/>", "<!--", "-->",
     ];
 
-    private static IEnumerable<FuzzSeed> GetSanitizerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSanitizerSeeds()
     {
         string[] inputs =
         [
@@ -35,10 +35,13 @@ public static partial class WebPlatformFuzzTargets
             "<div><template shadowrootmode=open><svg><set onbegin=x to=1></set></svg></template></div>",
         ];
 
-        return inputs.Select((input, index) => new FuzzSeed($"sanitizer-{index}", Encoding.UTF8.GetBytes(input)));
+        return inputs.Select((input, index) => ($"sanitizer-{index}", Encoding.UTF8.GetBytes(input)));
     }
 
     /// <summary>Sanitizes the input with the safe methods (the default configuration, an empty one, and one that allows every attribute of the input) and checks that no script remains.</summary>
+    [FuzzTarget("webplatform-sanitizer")]
+    [FuzzSeedSource(nameof(GetSanitizerSeeds))]
+    [FuzzDictionary(nameof(SanitizerTokens))]
     public static void Sanitizer(string input)
     {
         var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><div></div>");

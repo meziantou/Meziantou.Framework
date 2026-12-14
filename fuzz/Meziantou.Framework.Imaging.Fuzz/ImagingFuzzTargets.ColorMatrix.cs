@@ -16,17 +16,19 @@ public static partial class ImagingFuzzTargets
     /// The bit 2 of the byte of pixel format makes the rows of the matrix read one sample each (the other coefficients of
     /// the samples are zero), as brightness, contrast, invert and opacity do: Arm64 looks them up in tables.
     /// </summary>
-    private static void ColorMatrixTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-color-matrix")]
+    [FuzzSeedSource(nameof(GetColorMatrixSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ColorMatrixTarget(byte formatByte, ReadOnlySpan<byte> data)
     {
-        var formatByte = FuzzInput.ReadByte(ref data);
         var format = formatByte % 4;
         var isDiagonal = (formatByte & 4) != 0;
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 64);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 3);
+        var width = 1 + (FuzzReader.ReadByte(ref data) % 64);
+        var height = 1 + (FuzzReader.ReadByte(ref data) % 3);
         var values = new double[20];
         for (var i = 0; i < values.Length; i++)
         {
-            var b = FuzzInput.ReadByte(ref data);
+            var b = FuzzReader.ReadByte(ref data);
             values[i] = b < SpecialCoefficients.Length ? SpecialCoefficients[b] : (b - 136) / 32.0;
         }
 
@@ -114,17 +116,17 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetColorMatrixSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetColorMatrixSeeds()
     {
         // The matrices of the unit tests: sepia (keeps the alpha), opacity, sums beyond the samples and infinities, on
         // widths around the groups of 4 and 8 pixels and their tails
-        yield return new FuzzSeed("rgba32-sepia-like", (byte[])[0, 18, 1, 161, 197, 142, 16, 136, 148, 186, 137, 16, 136, 141, 158, 132, 16, 136, 0, 0, 0, 3, 0, 0, 10, 200, 30, 255, 99, 0, 7, 128]);
-        yield return new FuzzSeed("bgra32-opacity", (byte[])[1, 7, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 148, 0, 1, 250, 128, 0, 64]);
-        yield return new FuzzSeed("rgb24-infinities", (byte[])[2, 33, 2, 10, 12, 6, 3, 0, 11, 13, 9, 0, 3, 200, 100, 3, 0, 0, 0, 0, 0, 3, 0, 1, 77, 0, 255]);
-        yield return new FuzzSeed("rgba64-random", (byte[])[3, 9, 1, 40, 200, 100, 150, 20, 220, 60, 33, 140, 70, 90, 180, 250, 17, 131, 160, 3, 0, 255, 255, 0, 0, 18, 52, 86, 120]);
-        yield return new FuzzSeed("rgba32-diagonal", (byte[])[4, 47, 2, 180, 0, 0, 0, 20, 0, 150, 0, 0, 120, 0, 0, 100, 0, 9, 0, 0, 0, 120, 0, 1, 250, 128, 0, 64, 17, 200]);
-        yield return new FuzzSeed("bgra32-diagonal-alpha-kept", (byte[])[5, 35, 1, 140, 0, 0, 0, 0, 0, 200, 0, 0, 0, 0, 0, 90, 0, 7, 0, 0, 0, 3, 0, 0, 10, 220, 30, 255, 99, 0]);
-        yield return new FuzzSeed("rgb24-diagonal", (byte[])[6, 63, 0, 160, 0, 0, 0, 12, 0, 120, 0, 0, 10, 0, 0, 170, 0, 4, 0, 0, 0, 3, 0, 1, 77, 0, 255, 128, 64]);
-        yield return new FuzzSeed("rgba32-single-pixel", (byte[])[0, 0, 0, 5, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 3, 0, 1, 200, 100, 50, 25]);
+        yield return ("rgba32-sepia-like", [0, 18, 1, 161, 197, 142, 16, 136, 148, 186, 137, 16, 136, 141, 158, 132, 16, 136, 0, 0, 0, 3, 0, 0, 10, 200, 30, 255, 99, 0, 7, 128]);
+        yield return ("bgra32-opacity", [1, 7, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 148, 0, 1, 250, 128, 0, 64]);
+        yield return ("rgb24-infinities", [2, 33, 2, 10, 12, 6, 3, 0, 11, 13, 9, 0, 3, 200, 100, 3, 0, 0, 0, 0, 0, 3, 0, 1, 77, 0, 255]);
+        yield return ("rgba64-random", [3, 9, 1, 40, 200, 100, 150, 20, 220, 60, 33, 140, 70, 90, 180, 250, 17, 131, 160, 3, 0, 255, 255, 0, 0, 18, 52, 86, 120]);
+        yield return ("rgba32-diagonal", [4, 47, 2, 180, 0, 0, 0, 20, 0, 150, 0, 0, 120, 0, 0, 100, 0, 9, 0, 0, 0, 120, 0, 1, 250, 128, 0, 64, 17, 200]);
+        yield return ("bgra32-diagonal-alpha-kept", [5, 35, 1, 140, 0, 0, 0, 0, 0, 200, 0, 0, 0, 0, 0, 90, 0, 7, 0, 0, 0, 3, 0, 0, 10, 220, 30, 255, 99, 0]);
+        yield return ("rgb24-diagonal", [6, 63, 0, 160, 0, 0, 0, 12, 0, 120, 0, 0, 10, 0, 0, 170, 0, 4, 0, 0, 0, 3, 0, 1, 77, 0, 255, 128, 64]);
+        yield return ("rgba32-single-pixel", [0, 0, 0, 5, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 3, 0, 1, 200, 100, 50, 25]);
     }
 }

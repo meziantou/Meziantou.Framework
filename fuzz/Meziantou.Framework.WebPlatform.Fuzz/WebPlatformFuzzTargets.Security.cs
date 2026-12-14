@@ -12,8 +12,7 @@ public static partial class WebPlatformFuzzTargets
     private static readonly byte[] IntegrityBody = "window.ran = true;"u8.ToArray();
 
     /// <summary>
-    /// The tokens of the integrity target: the algorithms, the structured field syntax and the keys of the headers (a property:
-    /// the static fields of the partial files are initialized in an unspecified order, and <see cref="All"/> reads it).
+    /// The tokens of the integrity target: the algorithms, the structured field syntax and the keys of the headers.
     /// </summary>
     private static string[] IntegrityTokens =>
     [
@@ -27,6 +26,9 @@ public static partial class WebPlatformFuzzTargets
     /// matches it, the policy only has the defined sources and destinations, and the URL parser flags the dangling markup
     /// of its input.
     /// </summary>
+    [FuzzTarget("webplatform-integrity")]
+    [FuzzSeedSource(nameof(GetIntegritySeeds))]
+    [FuzzDictionary(nameof(IntegrityTokens))]
     public static void Integrity(string input)
     {
         var parsed = SubresourceIntegrity.Parse(input);
@@ -101,7 +103,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetIntegritySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetIntegritySeeds()
     {
         string[] inputs =
         [

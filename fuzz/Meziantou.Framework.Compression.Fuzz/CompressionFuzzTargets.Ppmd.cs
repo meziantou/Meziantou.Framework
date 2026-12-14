@@ -16,24 +16,25 @@ public static partial class CompressionFuzzTargets
     private const int PpmdMaxCheckedLength = 64 << 10;
 
     /// <summary>The orders, the memory sizes, the zip headers (order, memory, restore method) and the bytes of the range coders.</summary>
-    private static string[] PpmdTokens =>
-    [
+    private static byte[][] PpmdTokens =>
+    FuzzDictionary.Binary([
         "\u0002", "\u0006", "\u0010", " ", "@",
         "\0\0\u0001\0", "\0\0\u0010\0", "\0\0\0\u0001", "\0\u0008\0\0",
         "\u0007\0", "\u0007\u0010", "\u000F\u0010", "\u0001\0", "\u00F7\u0010",
         "\0\0\0\0", "\u00FF\u00FF\u00FF\u00FF", "\0\u00FF",
-    ];
+    ]);
 
-    private static FuzzTarget[] PpmdTargets =>
-    [
-        new("ppmd7-decode", Ppmd7DecodeTarget) { Seeds = () => GetPpmdSeeds(".ppmd7"), Dictionary = PpmdTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("ppmd8-decode", Ppmd8DecodeTarget) { Seeds = () => GetPpmdSeeds(".ppmd8"), Dictionary = PpmdTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("ppmd-rar-decode", PpmdRarDecodeTarget) { Seeds = () => GetPpmdSeeds(".ppmd7a"), Dictionary = PpmdTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("ppmd7-roundtrip", Ppmd7RoundTripTarget) { Seeds = GetPpmd7RoundTripSeeds, Dictionary = PpmdTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetPpmdPpmd7Seeds() => GetPpmdSeeds(".ppmd7");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPpmdPpmd8Seeds() => GetPpmdSeeds(".ppmd8");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPpmdPpmd7aSeeds() => GetPpmdSeeds(".ppmd7a");
 
     /// <summary>The 5 bytes of the 7z coder properties (order, memory size), then the packed stream, decoded up to its end marker.</summary>
-    private static void Ppmd7DecodeTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("ppmd7-decode")]
+    [FuzzSeedSource(nameof(GetPpmdPpmd7Seeds))]
+    [FuzzDictionary(nameof(PpmdTokens))]
+    internal static void Ppmd7DecodeTarget(ReadOnlySpan<byte> data)
     {
         if (data.Length < 5)
             return;
@@ -62,7 +63,10 @@ public static partial class CompressionFuzzTargets
     }
 
     /// <summary>The data of a zip entry of method 98: 2 bytes of parameters (order, memory size, restore method), then the stream.</summary>
-    private static void Ppmd8DecodeTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("ppmd8-decode", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetPpmdPpmd8Seeds))]
+    [FuzzDictionary(nameof(PpmdTokens))]
+    internal static void Ppmd8DecodeTarget(ReadOnlySpan<byte> data)
     {
         if (data.Length < 2)
             return;
@@ -95,10 +99,12 @@ public static partial class CompressionFuzzTargets
     /// The order, the memory size in MiB minus one (modulo 16), then the bytes of the blocks: the decoder decodes a block up to
     /// an error, then continues the model with a new range decoder on the remaining bytes, as RAR does for the next block.
     /// </summary>
-    private static void PpmdRarDecodeTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("ppmd-rar-decode")]
+    [FuzzSeedSource(nameof(GetPpmdPpmd7aSeeds))]
+    [FuzzDictionary(nameof(PpmdTokens))]
+    internal static void PpmdRarDecodeTarget(byte order, byte memorySizeByte, ReadOnlySpan<byte> data)
     {
-        int order = FuzzInput.ReadByte(ref data);
-        var memorySize = ((FuzzInput.ReadByte(ref data) & 0xF) + 1) << 20;
+        var memorySize = ((memorySizeByte & 0xF) + 1) << 20;
         var source = new PpmdFuzzByteSource(data.ToArray());
         var decoder = new PpmdRarDecoder();
         try
@@ -128,10 +134,13 @@ public static partial class CompressionFuzzTargets
     }
 
     /// <summary>The order (2 to 64), the memory size (2 KiB to 1 MiB), then the data to encode and decode.</summary>
-    private static void Ppmd7RoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("ppmd7-roundtrip", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetPpmd7RoundTripSeeds))]
+    [FuzzDictionary(nameof(PpmdTokens))]
+    internal static void Ppmd7RoundTripTarget(byte orderByte, byte memorySizeByte, ReadOnlySpan<byte> data)
     {
-        var order = 2 + (FuzzInput.ReadByte(ref data) % 63);
-        var memorySize = 2048u << (FuzzInput.ReadByte(ref data) % 10);
+        var order = 2 + (orderByte % 63);
+        var memorySize = 2048u << (memorySizeByte % 10);
         var input = data.ToArray();
         var encoded = EncodePpmd7(input, order, memorySize);
         using var decoder = new Ppmd7DecoderStream(new MemoryStream(encoded), order, memorySize, input.Length, PpmdMaxMemoryUsage, leaveOpen: false);
@@ -163,17 +172,17 @@ public static partial class CompressionFuzzTargets
         return output.ToArray();
     }
 
-    private static IEnumerable<FuzzSeed> GetPpmdSeeds(string extension)
+    private static IEnumerable<(string Name, byte[] Data)> GetPpmdSeeds(string extension)
     {
         const string Prefix = "TestData/Ppmd/";
         var assembly = typeof(CompressionFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(Prefix, StringComparison.Ordinal) && name.EndsWith(extension, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
-            yield return new FuzzSeed(name[Prefix.Length..], ReadPpmdResource(assembly, name));
+            yield return (name[Prefix.Length..], ReadPpmdResource(assembly, name));
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPpmd7RoundTripSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPpmd7RoundTripSeeds()
     {
         const string Prefix = "TestData/Ppmd/";
         var assembly = typeof(CompressionFuzzTargets).Assembly;
@@ -182,7 +191,7 @@ public static partial class CompressionFuzzTargets
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(Prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
             var (order, memory) = parameters[index++ % parameters.Length];
-            yield return new FuzzSeed(name[Prefix.Length..], (byte[])[order, memory, .. ReadPpmdResource(assembly, name)]);
+            yield return (name[Prefix.Length..], [order, memory, .. ReadPpmdResource(assembly, name)]);
         }
     }
 

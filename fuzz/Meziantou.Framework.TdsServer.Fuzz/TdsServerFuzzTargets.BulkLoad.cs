@@ -34,7 +34,7 @@ public static partial class TdsServerFuzzTargets
         new("Json", TdsColumnType.Json),
     ];
 
-    // libFuzzer dictionaries hold bytes below 0x80 only: the tokens (COLMETADATA 0x81, ROW 0xD1, DONE 0xFD) and the
+    // Characters below 0x80 only (a text dictionary is written as UTF-8): the tokens (COLMETADATA 0x81, ROW 0xD1, DONE 0xFD) and the
     // types above it are in the seeds. These are the fixed-length types, the TYPE_INFO of the nullable ones, and the
     // user type and flags of a column.
     private static readonly string[] BulkLoadTokens =
@@ -140,7 +140,10 @@ public static partial class TdsServerFuzzTargets
     /// the input describes a result set, as for the serializer: the rows of the result set the server sends are the rows a
     /// client sends, so the parser must read back the columns and the values.
     /// </summary>
-    private static void BulkLoad(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-bulk-load")]
+    [FuzzSeedSource(nameof(GetBulkLoadSeeds))]
+    [FuzzDictionary(nameof(BulkLoadTokens))]
+    internal static void BulkLoad(ReadOnlySpan<byte> data)
     {
         foreach (var protocol in (TdsClientProtocol[])[LatestProtocolWithJson, new(TdsClientProtocol.Tds71, IsJsonSupported: false)])
         {
@@ -314,9 +317,11 @@ public static partial class TdsServerFuzzTargets
     /// The input is the SQL text of a request. The statements <c>SqlBulkCopy</c> sends are recognized the same way every
     /// time, their names come from the text, and a name or a statement formatted back with quoted names is read back the same.
     /// </summary>
-    private static void BulkCopyCommand(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-bulk-copy-command")]
+    [FuzzSeedSource(nameof(GetBulkCopyCommandSeeds))]
+    [FuzzDictionary(nameof(BulkCopyCommandTokens))]
+    internal static void BulkCopyCommand(string text)
     {
-        var text = FuzzText.Decode(data);
         var isInsertBulk = TdsBulkCopyCommandParser.TryParseInsertBulk(text, out var tableName, out var options);
         FuzzAssert.Equal(isInsertBulk, TdsBulkCopyCommandParser.TryParseInsertBulk(text, out var tableNameAgain, out var optionsAgain), "The insert bulk statement must be recognized the same way every time");
         if (isInsertBulk)
@@ -499,7 +504,7 @@ public static partial class TdsServerFuzzTargets
         };
     }
 
-    private static IEnumerable<FuzzSeed> GetBulkLoadSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBulkLoadSeeds()
     {
         yield return Seed("sqlclient", Convert.FromHexString(SqlClientBulkLoad));
 
@@ -541,7 +546,7 @@ public static partial class TdsServerFuzzTargets
         static byte[] PlpValue(ReadOnlySpan<byte> value) => [.. BitConverter.GetBytes((ulong)value.Length), .. BitConverter.GetBytes(value.Length), .. value, 0x00, 0x00, 0x00, 0x00];
     }
 
-    private static IEnumerable<FuzzSeed> GetBulkCopyCommandSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBulkCopyCommandSeeds()
     {
         yield return FuzzSeed.FromText("sqlclient-metadata-query", SqlClientMetadataQuery);
         yield return FuzzSeed.FromText("sqlclient-metadata-query-database", SqlClientMetadataQuery.Replace("'[sales].[Order Lines]'", "'[db]..[Odd]]Name]'", StringComparison.Ordinal));
@@ -559,7 +564,7 @@ public static partial class TdsServerFuzzTargets
         yield return FuzzSeed.FromText("not-a-metadata-query", "select @@trancount; select * from Orders");
     }
 
-    private static IEnumerable<FuzzSeed> GetBulkCopyMessagesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBulkCopyMessagesSeeds()
     {
         // The requests SqlBulkCopy sends: the metadata query, insert bulk, and the rows
         var metadataQuery = TdsWire.SqlBatchPayload(SqlClientMetadataQuery);

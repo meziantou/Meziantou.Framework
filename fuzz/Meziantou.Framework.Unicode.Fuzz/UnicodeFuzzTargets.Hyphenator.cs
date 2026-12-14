@@ -18,17 +18,19 @@ public static partial class UnicodeFuzzTargets
     /// breaks are compared with a direct application of every pattern at every position of the word (Liang's algorithm
     /// without the trie).
     /// </summary>
-    private static void Hyphenation(ReadOnlySpan<byte> data)
+    [FuzzTarget("unicode-hyphenator")]
+    [FuzzSeedSource(nameof(GetHyphenatorSeeds))]
+    [FuzzDictionary(nameof(HyphenatorTokens))]
+    internal static void Hyphenation(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var options = new HyphenatorOptions
         {
             LeftHyphenMin = 1 + (flags & 3),
             RightHyphenMin = 1 + ((flags >> 2) & 3),
             MaxWordLength = (flags & 0x20) != 0 ? 8 : HyphenatorOptions.Default.MaxWordLength,
         };
-        var patternBytes = FuzzInput.ReadUntil(ref data, PartSeparator);
-        var exceptionBytes = FuzzInput.ReadUntil(ref data, PartSeparator);
+        var patternBytes = FuzzReader.ReadUntil(ref data, PartSeparator);
+        var exceptionBytes = FuzzReader.ReadUntil(ref data, PartSeparator);
         var patterns = FuzzText.Decode(patternBytes);
         var exceptions = FuzzText.Decode(exceptionBytes);
         var useUtf8 = (flags & 0x10) != 0;
@@ -266,7 +268,7 @@ public static partial class UnicodeFuzzTargets
         return result;
     }
 
-    private static IEnumerable<FuzzSeed> GetHyphenatorSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHyphenatorSeeds()
     {
         (string Name, byte Flags, string Patterns, string Exceptions, string Words)[] seeds =
         [
@@ -285,7 +287,7 @@ public static partial class UnicodeFuzzTargets
 
         foreach (var (name, flags, patterns, exceptions, words) in seeds)
         {
-            yield return new FuzzSeed(name, (byte[])[flags, .. FuzzText.Encode(patterns), PartSeparator, .. FuzzText.Encode(exceptions), PartSeparator, .. FuzzText.Encode(words)]);
+            yield return (name, [flags, .. FuzzText.Encode(patterns), PartSeparator, .. FuzzText.Encode(exceptions), PartSeparator, .. FuzzText.Encode(words)]);
         }
     }
 }

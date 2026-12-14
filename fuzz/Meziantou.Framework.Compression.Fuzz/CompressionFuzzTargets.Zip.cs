@@ -21,19 +21,16 @@ public static partial class CompressionFuzzTargets
         "\u0001\u0000\u0018\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000",
     ];
 
-    private static FuzzTarget[] ZipTargets =>
-    [
-        new("zip-read", ZipReadTarget) { Seeds = GetZipReadSeeds, Dictionary = ZipTokens },
-        new("zip-reader", ZipReaderTarget) { Seeds = GetZipReaderSeeds, Dictionary = ZipTokens },
-    ];
-
     /// <summary>
     /// <c>data</c>: a zip archive, read by <see cref="ZipArchive"/> with the password <c>password</c>. It rejects
     /// invalid data with an <see cref="InvalidDataException"/> (an <see cref="ArchivePasswordException"/> for a wrong
     /// password, a <see cref="NotSupportedException"/> for a method it does not support), and never throws anything else.
     /// The content of an entry that reads to its end has the length of the entry.
     /// </summary>
-    private static void ZipReadTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("zip-read", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetZipReadSeeds))]
+    [FuzzDictionary(nameof(ZipTokens))]
+    internal static void ZipReadTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         try
@@ -78,9 +75,12 @@ public static partial class CompressionFuzzTargets
     /// <see cref="ZipArchive"/> reads it, the forward-only reader returns the same entries with the same contents,
     /// or the same exception for each content.
     /// </summary>
-    private static void ZipReaderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("zip-reader", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetZipReaderSeeds))]
+    [FuzzDictionary(nameof(ZipTokens))]
+    internal static void ZipReaderTarget(byte maxReadByte, ReadOnlySpan<byte> data)
     {
-        var maxRead = 1 + (FuzzInput.ReadByte(ref data) * 16);
+        var maxRead = 1 + (maxReadByte * 16);
         var bytes = data.ToArray();
         var forward = new List<(string Name, byte[]? Content, Type? Error, bool Complete)>();
         Type? forwardError = null;
@@ -231,20 +231,20 @@ public static partial class CompressionFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetZipReadSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetZipReadSeeds()
     {
         foreach (var (name, data) in GetZipTestFiles())
         {
-            yield return new FuzzSeed(name, data);
+            yield return (name, data);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetZipReaderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetZipReaderSeeds()
     {
         foreach (var (name, data) in GetZipTestFiles())
         {
-            yield return new FuzzSeed(name, (byte[])[0, .. data]);
-            yield return new FuzzSeed(name + "-large-reads", (byte[])[255, .. data]);
+            yield return (name, [0, .. data]);
+            yield return (name + "-large-reads", [255, .. data]);
         }
     }
 

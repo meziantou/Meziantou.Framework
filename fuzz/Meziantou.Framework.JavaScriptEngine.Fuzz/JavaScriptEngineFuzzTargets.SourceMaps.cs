@@ -26,7 +26,6 @@ public static partial class JavaScriptEngineFuzzTargets
         "C:\\src\\bundle.js.map", "C:/src/bundle.js.map", "webpack://app/bundle.js.map", "a:b", "http://[::1]:80/x.map", "data:application/json,{}", "", "//host/path.map", "x/./y/../z.map",
     ];
 
-    // A property: the field initializers of the partial files run in no particular order, and All reads it
     private static string[] SourceMapTokens =>
     [
         "{", "}", "[", "]", ":", ",", "\"", "\\", "\\u0000", "null", "true", "3", "3.0", "-1", "2147483647", "4294967296",
@@ -37,10 +36,13 @@ public static partial class JavaScriptEngineFuzzTargets
     ];
 
     // The input is the URL of the source map (an index into SourceMapUrls), its JSON text, NUL, and a stack trace
-    private static void SourceMap(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-source-map")]
+    [FuzzSeedSource(nameof(GetSourceMapSeeds))]
+    [FuzzDictionary(nameof(SourceMapTokens))]
+    internal static void SourceMap(ReadOnlySpan<byte> data)
     {
-        var url = FuzzInput.Pick(SourceMapUrls, FuzzInput.ReadByte(ref data));
-        var json = FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator));
+        var url = FuzzReader.Pick(SourceMapUrls, FuzzReader.ReadByte(ref data));
+        var json = FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator));
         var stackTrace = FuzzText.Decode(data);
 
         JsSourceMap? sourceMap;
@@ -114,7 +116,7 @@ public static partial class JavaScriptEngineFuzzTargets
         FuzzAssert.Equal(document.RootElement.GetProperty("sources").GetArrayLength(), sourceMap.Sources.Count, "The source map does not have one source per item of its sources");
     }
 
-    private static IEnumerable<FuzzSeed> GetSourceMapSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSourceMapSeeds()
     {
         const string Stack = "Error: boom\n    at check (bundle.js:1:5)\n    at bundle.js:2:1\n    at other.js:1:1\n    at <anonymous>\nnot a frame bundle.js:1:1";
         string[] maps =
@@ -134,14 +136,16 @@ public static partial class JavaScriptEngineFuzzTargets
         var index = 0;
         foreach (var map in maps)
         {
-            yield return new FuzzSeed($"source-map-{index}", (byte[])[(byte)(index % SourceMapUrls.Length), .. FuzzText.Encode(map), Separator, .. FuzzText.Encode(Stack)]);
+            yield return ($"source-map-{index}", [(byte)(index % SourceMapUrls.Length), .. FuzzText.Encode(map), Separator, .. FuzzText.Encode(Stack)]);
             index++;
         }
     }
 
     // The input builds the mappings of a source map: the sources and the sections, then a list of segments and line breaks.
     // The target writes the source map, parses it, and maps the positions around each segment
-    private static void SourceMapMappings(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-source-map-mappings")]
+    [FuzzSeedSource(nameof(GetSourceMapMappingsSeeds))]
+    internal static void SourceMapMappings(ReadOnlySpan<byte> data)
     {
         var model = MappingModel.Read(ref data);
         var json = model.ToJson();
@@ -182,16 +186,16 @@ public static partial class JavaScriptEngineFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSourceMapMappingsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSourceMapMappingsSeeds()
     {
         // header (sections, sources), offsets, then operations: 0 new line, 1 generated column only, other a mapping
-        yield return new FuzzSeed("mappings-simple", (byte[])[0, 2, 0, 0, 0, 2, 4, 0, 0, 4, 0, 0, 0, 3, 0, 1, 2, 5, 1, 7, 3]);
-        yield return new FuzzSeed("mappings-unsorted", (byte[])[3, 10, 2, 0, 3, 1, 0, 2, 2, 5, 1, 1, 1, 4, 1, 7, 0, 0, 5, 0, 1, 1]);
-        yield return new FuzzSeed("mappings-sections", (byte[])[1, 3, 7, 2, 0, 0, 0, 2, 4, 1, 1, 1, 0, 6, 2, 0, 0, 9]);
-        yield return new FuzzSeed("mappings-two-sections", (byte[])[5, 2, 5, 2, 3, 1, 1, 0, 2, 3, 0, 2, 0, 1, 0, 0, 2, 0, 0, 1, 1]);
-        yield return new FuzzSeed("mappings-large", (byte[])[0, 2, 255, 0, 251, 252, 253, 2, 254, 0, 255, 255, 0, 2, 0, 0, 250, 251]);
-        yield return new FuzzSeed("mappings-max-values", (byte[])[0, 2, 0, 0, 250, 250, 0, 1, 250, 2, 251, 0, 251, 251]);
-        yield return new FuzzSeed("mappings-duplicate-columns", (byte[])[0, 2, 4, 0, 1, 2, 3, 2, 4, 0, 5, 6, 1, 4, 2, 4, 0, 7, 8]);
+        yield return ("mappings-simple", [0, 2, 0, 0, 0, 2, 4, 0, 0, 4, 0, 0, 0, 3, 0, 1, 2, 5, 1, 7, 3]);
+        yield return ("mappings-unsorted", [3, 10, 2, 0, 3, 1, 0, 2, 2, 5, 1, 1, 1, 4, 1, 7, 0, 0, 5, 0, 1, 1]);
+        yield return ("mappings-sections", [1, 3, 7, 2, 0, 0, 0, 2, 4, 1, 1, 1, 0, 6, 2, 0, 0, 9]);
+        yield return ("mappings-two-sections", [5, 2, 5, 2, 3, 1, 1, 0, 2, 3, 0, 2, 0, 1, 0, 0, 2, 0, 0, 1, 1]);
+        yield return ("mappings-large", [0, 2, 255, 0, 251, 252, 253, 2, 254, 0, 255, 255, 0, 2, 0, 0, 250, 251]);
+        yield return ("mappings-max-values", [0, 2, 0, 0, 250, 250, 0, 1, 250, 2, 251, 0, 251, 251]);
+        yield return ("mappings-duplicate-columns", [0, 2, 4, 0, 1, 2, 3, 2, 4, 0, 5, 6, 1, 4, 2, 4, 0, 7, 8]);
     }
 
     /// <summary>Mappings, their source map, and a direct search of the original position of a position.</summary>
@@ -212,7 +216,7 @@ public static partial class JavaScriptEngineFuzzTargets
         public static MappingModel Read(ref ReadOnlySpan<byte> data)
         {
             var model = new MappingModel();
-            var header = FuzzInput.ReadByte(ref data);
+            var header = FuzzReader.ReadByte(ref data);
             model.Sources = SourceNames[..(1 + (header / 3 % SourceNames.Length))];
             switch (header % 3)
             {
@@ -228,7 +232,7 @@ public static partial class JavaScriptEngineFuzzTargets
             var line = 0;
             while (!data.IsEmpty && model._segments.Count < 500)
             {
-                var operation = FuzzInput.ReadByte(ref data);
+                var operation = FuzzReader.ReadByte(ref data);
                 switch (operation % 8)
                 {
                     case 0:
@@ -240,7 +244,7 @@ public static partial class JavaScriptEngineFuzzTargets
                         break;
                     default:
                         var column = ReadValue(ref data);
-                        var source = FuzzInput.ReadByte(ref data) % model.Sources.Length;
+                        var source = FuzzReader.ReadByte(ref data) % model.Sources.Length;
                         model._segments.Add(new Segment(line, column, source, ReadValue(ref data), ReadValue(ref data), HasName: (operation & 8) != 0));
                         break;
                 }
@@ -252,11 +256,11 @@ public static partial class JavaScriptEngineFuzzTargets
         // A small value, a value of a few thousands, or a value at the limits of the 32-bit values of the mappings
         private static int ReadValue(ref ReadOnlySpan<byte> data)
         {
-            var value = FuzzInput.ReadByte(ref data);
+            var value = FuzzReader.ReadByte(ref data);
             return value switch
             {
                 < 200 => value,
-                < 250 => ((value - 200) * 1000) + FuzzInput.ReadByte(ref data),
+                < 250 => ((value - 200) * 1000) + FuzzReader.ReadByte(ref data),
                 250 => int.MaxValue,
                 251 => int.MaxValue - 1,
                 252 => 1 << 30,

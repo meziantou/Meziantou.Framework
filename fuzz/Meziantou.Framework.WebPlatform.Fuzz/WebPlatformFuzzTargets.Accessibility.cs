@@ -51,7 +51,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The seeds: the documents of the accessibility unit tests, with and without aria-owns.</summary>
-    private static IEnumerable<FuzzSeed> GetAccessibilitySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAccessibilitySeeds()
     {
         string[] documents =
         [
@@ -70,7 +70,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < documents.Length; i++)
         {
-            yield return new FuzzSeed("accessibility-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(documents[i]));
+            yield return ("accessibility-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(documents[i]));
         }
     }
 }

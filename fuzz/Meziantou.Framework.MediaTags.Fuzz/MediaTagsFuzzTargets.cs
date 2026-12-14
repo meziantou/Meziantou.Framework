@@ -17,8 +17,8 @@ public static partial class MediaTagsFuzzTargets
 
     private static readonly MediaFormat[] Formats = Enum.GetValues<MediaFormat>();
 
-    private static readonly string[] Tokens =
-    [
+    private static readonly byte[][] Tokens =
+    FuzzDictionary.Binary([
         // Signatures
         "ID3", "TAG", "fLaC", "OggS", "OpusHead", "OpusTags", "\u0001vorbis", "\u0003vorbis", "\u0005vorbis", "RIFF", "RIFX", "RF64", "WAVE", "LIST", "INFO", "id3 ", "ID3 ", "data", "fmt ", "FORM", "AIFF", "AIFC", "COMM", "SSND",
         // MP4 atoms
@@ -41,7 +41,7 @@ public static partial class MediaTagsFuzzTargets
         BinaryToken(new Guid("C5F8CBEA-5BAF-4877-8467-AA8C44FA4CCA").ToByteArray()), BinaryToken(new Guid("44231C94-9498-49D1-A141-1D134E457054").ToByteArray()),
         BinaryToken(new Guid("BC19EFC0-5B4D-11CF-A8FD-00805F5C442B").ToByteArray()),
         BinaryToken(Encoding.Unicode.GetBytes("WM/Picture\0")), BinaryToken(Encoding.Unicode.GetBytes("WM/TrackNumber\0")), BinaryToken(Encoding.Unicode.GetBytes("WM/AlbumTitle\0")),
-    ];
+    ]);
 
     /// <summary>The characters the tag formats give a meaning to, and the names of the fields that a custom field can shadow.</summary>
     private static readonly string[] ValueTokens =
@@ -52,25 +52,21 @@ public static partial class MediaTagsFuzzTargets
 
     private static readonly string[] Mp4ItemTypes = ["©nam", "©ART", "©alb", "aART", "©gen", "©day", "trkn", "disk", "©cmt", "tmpo", "cpil", "stik", "tvsn", "----", "©too"];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("mediatags-read", Read) { Seeds = GetReadSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("mediatags-write", Write) { Seeds = GetWriteSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("mediatags-write-values", WriteValues) { Seeds = GetWriteValuesSeeds, Dictionary = ValueTokens },
-        new("mediatags-native-fields", NativeFields) { Seeds = GetNativeFieldsSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("mediatags-vorbis-comments", VorbisComments) { Seeds = GetVorbisCommentsSeeds, Dictionary = [.. Tokens, "\n", "DESCRIPTION=", "UNSYNCEDLYRICS=", "MOOD=", "2024-07-26"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("mediatags-mp4-items", Mp4Items) { Seeds = GetMp4ItemsSeeds, Dictionary = [.. Mp4ItemTypes, "com.apple.iTunes", "org.example", ":", "ISRC", "REPLAYGAIN_TRACK_GAIN", "-1.00 dB", "2024-07-26"] },
-        new("mediatags-id3v2-values", Id3v2Values) { Seeds = GetId3v2ValuesSeeds, Dictionary = ["\0", "\n", "(", ")", "((", "(17)", "17", "RX", "CR", "(RX)", "2024", "2024-07-26T14:30", "Rock"] },
-    ];
+    private static readonly byte[][] VorbisCommentsTokens = [.. Tokens, .. FuzzDictionary.Binary("\n", "DESCRIPTION=", "UNSYNCEDLYRICS=", "MOOD=", "2024-07-26")];
+
+    private static readonly string[] Mp4ItemsTokens = ["com.apple.iTunes", "org.example", ":", "ISRC", "REPLAYGAIN_TRACK_GAIN", "-1.00 dB", "2024-07-26"];
+
+    private static readonly string[] Id3v2ValuesTokens = ["\0", "\n", "(", ")", "((", "(17)", "17", "RX", "CR", "(RX)", "2024", "2024-07-26T14:30", "Rock"];
 
     /// <summary>
     /// <c>format, layout, file</c>: <c>format</c> 0 detects the format, any other value forces one. <c>layout</c> gives the number
     /// of bytes before the file in the stream (low 4 bits) and the most bytes a read returns (high 4 bits).
     /// </summary>
-    private static void Read(ReadOnlySpan<byte> data)
+    [FuzzTarget("mediatags-read", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetReadSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Read(byte formatSelector, byte layout, ReadOnlySpan<byte> data)
     {
-        var formatSelector = FuzzInput.ReadByte(ref data);
-        var layout = FuzzInput.ReadByte(ref data);
         var file = data.ToArray();
         var format = GetFormat(formatSelector);
 
@@ -103,11 +99,11 @@ public static partial class MediaTagsFuzzTargets
     /// gives the tags (low 2 bits: those read from the file, a full set, or none through <see cref="MediaFile.RemoveTags(Stream, Stream, MediaFormat)"/>)
     /// and the options (the other bits). <c>layout</c> is the one of the read target.
     /// </summary>
-    private static void Write(ReadOnlySpan<byte> data)
+    [FuzzTarget("mediatags-write", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetWriteSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Write(byte formatSelector, byte mode, byte layout, ReadOnlySpan<byte> data)
     {
-        var formatSelector = FuzzInput.ReadByte(ref data);
-        var mode = FuzzInput.ReadByte(ref data);
-        var layout = FuzzInput.ReadByte(ref data);
         var file = data.ToArray();
 
         MediaFormat format;
@@ -219,7 +215,7 @@ public static partial class MediaTagsFuzzTargets
     }
 
     /// <summary>Gets the token of bytes that are not text: <see cref="FuzzText"/> encodes U+DC00 + b as the byte b.</summary>
-    private static string BinaryToken(byte[] bytes) => FuzzTarget.BinaryToken(bytes);
+    private static string BinaryToken(byte[] bytes) => FuzzDictionary.Bytes(bytes);
 
     private static MediaTagResult WriteTags(Stream input, Stream output, MediaTagInfo tags, MediaFormat format, MediaTagWriteOptions options, bool remove)
         => remove ? MediaFile.RemoveTags(input, output, format) : MediaFile.WriteTags(input, output, tags, format, options);
@@ -389,21 +385,21 @@ public static partial class MediaTagsFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetReadSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetReadSeeds()
     {
         foreach (var (name, data) in GetTestFiles())
         {
-            yield return new FuzzSeed(name, (byte[])[0, 0, .. data]);
+            yield return (name, [0, 0, .. data]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWriteSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWriteSeeds()
     {
         foreach (var (name, data) in GetTestFiles())
         {
             for (byte mode = 0; mode < 3; mode++)
             {
-                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"{name}-{mode}"), (byte[])[0, mode, 0, .. data]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"{name}-{mode}"), [0, mode, 0, .. data]);
             }
         }
     }

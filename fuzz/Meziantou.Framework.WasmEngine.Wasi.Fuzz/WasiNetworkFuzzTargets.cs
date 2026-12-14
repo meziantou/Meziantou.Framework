@@ -15,7 +15,7 @@ namespace Meziantou.Framework.WasmEngine.Wasi.Fuzz;
 /// sockets to the same port of the same address, and deliver the datagrams and the bytes they send.</item>
 /// </list>
 /// </summary>
-internal static class WasiNetworkFuzzTargets
+public static class WasiNetworkFuzzTargets
 {
     private const int MaxOperations = 64;
 
@@ -25,14 +25,7 @@ internal static class WasiNetworkFuzzTargets
 
     private static readonly int[] Ports = [0, 1000, 1001, 49152];
 
-    public static IEnumerable<FuzzTarget> All =>
-    [
-        new("wasi-http-syntax", HttpSyntaxTarget) { Seeds = GetHttpSeeds, Dictionary = HttpTokens },
-        new("wasi-socket-address", SocketAddressTarget) { Seeds = GetAddressSeeds },
-        new("wasi-memory-network", MemoryNetworkTarget) { Seeds = GetNetworkSeeds },
-    ];
-
-    private static IEnumerable<FuzzSeed> GetHttpSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHttpSeeds()
     {
         // The inputs of the unit tests of the syntax
         yield return FuzzSeed.FromText("names", "content-type\nX-Custom_1!\n\nbad name\nbad:name");
@@ -42,9 +35,12 @@ internal static class WasiNetworkFuzzTargets
         yield return FuzzSeed.FromText("content-lengths", "0\n48\n 48\t\n999999999999999999\n1000000000000000000\n-1\n+1\n4 8\n48, 48\n0x10");
     }
 
-    private static void HttpSyntaxTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasi-http-syntax")]
+    [FuzzSeedSource(nameof(GetHttpSeeds))]
+    [FuzzDictionary(nameof(HttpTokens))]
+    internal static void HttpSyntaxTarget(string input)
     {
-        foreach (var text in FuzzInput.ReadText(data).Split('\n'))
+        foreach (var text in input.Split('\n'))
         {
             var isToken = text.Length > 0 && text.All(WasiHttpSyntax.IsTokenCharacter);
             FuzzAssert.Equal(isToken, WasiHttpSyntax.IsValidFieldName(text), "IsValidFieldName(" + FuzzAssert.Format(text) + ")");
@@ -88,24 +84,26 @@ internal static class WasiNetworkFuzzTargets
         FuzzAssert.False(WasiHttp.HasValidContentLength([("content-length", value)], 1, HttpMethod.Get, 304), "The response 304 has no body: " + FuzzAssert.Format(text));
     }
 
-    private static IEnumerable<FuzzSeed> GetAddressSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAddressSeeds()
     {
-        yield return new FuzzSeed("ipv4", (byte[])[0, 0x1F, 0x90, 127, 0, 0, 1]);
-        yield return new FuzzSeed("ipv6", (byte[])[1, 0x01, 0xBB, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 3]);
+        yield return ("ipv4", [0, 0x1F, 0x90, 127, 0, 0, 1]);
+        yield return ("ipv6", [1, 0x01, 0xBB, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 3]);
     }
 
     /// <summary>The input is the family (even: IPv4), the port (2 bytes), the address (4 or 16 bytes), and the scope of an IPv6 address (4 bytes).</summary>
-    private static void SocketAddressTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasi-socket-address")]
+    [FuzzSeedSource(nameof(GetAddressSeeds))]
+    internal static void SocketAddressTarget(ReadOnlySpan<byte> data)
     {
-        var isV6 = (FuzzInput.ReadByte(ref data) & 1) == 1;
-        var port = (ushort)((FuzzInput.ReadByte(ref data) << 8) | FuzzInput.ReadByte(ref data));
+        var isV6 = (FuzzReader.ReadByte(ref data) & 1) == 1;
+        var port = (ushort)((FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data));
         var parts = new ComponentValue[isV6 ? 8 : 4];
         for (var i = 0; i < parts.Length; i++)
         {
-            parts[i] = isV6 ? ComponentValue.FromU16((ushort)((FuzzInput.ReadByte(ref data) << 8) | FuzzInput.ReadByte(ref data))) : ComponentValue.FromU8(FuzzInput.ReadByte(ref data));
+            parts[i] = isV6 ? ComponentValue.FromU16((ushort)((FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data))) : ComponentValue.FromU8(FuzzReader.ReadByte(ref data));
         }
 
-        var scope = (uint)(FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8) | (FuzzInput.ReadByte(ref data) << 16) | (FuzzInput.ReadByte(ref data) << 24));
+        var scope = (uint)(FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8) | (FuzzReader.ReadByte(ref data) << 16) | (FuzzReader.ReadByte(ref data) << 24));
         var value = isV6
             ? ComponentValue.FromCase("ipv6", ComponentValue.FromRecord(ComponentValue.FromU16(port), ComponentValue.FromU32(0), ComponentValue.FromTuple(parts), ComponentValue.FromU32(scope)))
             : ComponentValue.FromCase("ipv4", ComponentValue.FromRecord(ComponentValue.FromU16(port), ComponentValue.FromTuple(parts)));
@@ -129,16 +127,18 @@ internal static class WasiNetworkFuzzTargets
         Count,
     }
 
-    private static IEnumerable<FuzzSeed> GetNetworkSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNetworkSeeds()
     {
         // A listener and a connection; two UDP sockets that exchange a datagram; two sockets on the same port
-        yield return new FuzzSeed("tcp", (byte[])[0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 4, 1, 0, 0]);
-        yield return new FuzzSeed("udp", (byte[])[1, 0, 0, 1, 0, 0, 2, 0, 0, 0, 2, 1, 0, 0, 5, 1, 0, 0]);
-        yield return new FuzzSeed("conflict", (byte[])[0, 0, 0, 0, 0, 0, 2, 0, 0, 1, 2, 1, 1, 1]);
+        yield return ("tcp", [0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 4, 1, 0, 0]);
+        yield return ("udp", [1, 0, 0, 1, 0, 0, 2, 0, 0, 0, 2, 1, 0, 0, 5, 1, 0, 0]);
+        yield return ("conflict", [0, 0, 0, 0, 0, 0, 2, 0, 0, 1, 2, 1, 1, 1]);
     }
 
     /// <summary>The input is a sequence of operations: a byte of the operation, a byte of the socket, and two bytes of the address and the port.</summary>
-    private static void MemoryNetworkTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasi-memory-network")]
+    [FuzzSeedSource(nameof(GetNetworkSeeds))]
+    internal static void MemoryNetworkTarget(ReadOnlySpan<byte> data)
     {
         var network = new WasiInMemoryNetwork();
         var tcp = new List<WasiTcpSocket>();
@@ -149,10 +149,10 @@ internal static class WasiNetworkFuzzTargets
         {
             for (var count = 0; count < MaxOperations && !data.IsEmpty; count++)
             {
-                var operation = (NetworkOperation)(FuzzInput.ReadByte(ref data) % (int)NetworkOperation.Count);
-                var index = FuzzInput.ReadByte(ref data);
-                var address = FuzzInput.Pick(Addresses, FuzzInput.ReadByte(ref data));
-                var endPoint = new IPEndPoint(address, FuzzInput.Pick(Ports, FuzzInput.ReadByte(ref data)));
+                var operation = (NetworkOperation)(FuzzReader.ReadByte(ref data) % (int)NetworkOperation.Count);
+                var index = FuzzReader.ReadByte(ref data);
+                var address = FuzzReader.Pick(Addresses, FuzzReader.ReadByte(ref data));
+                var endPoint = new IPEndPoint(address, FuzzReader.Pick(Ports, FuzzReader.ReadByte(ref data)));
                 try
                 {
                     Run(operation, index, endPoint);
@@ -186,7 +186,7 @@ internal static class WasiNetworkFuzzTargets
                     break;
 
                 case NetworkOperation.Bind when index % 2 == 0 && tcp.Count > 0:
-                    var tcpSocket = FuzzInput.Pick(tcp, index);
+                    var tcpSocket = FuzzReader.Pick(tcp, index);
                     if (tcpSocket.LocalEndPoint is null && tcpSocket.RemoteEndPoint is null)
                     {
                         tcpSocket.Bind(endPoint);
@@ -195,7 +195,7 @@ internal static class WasiNetworkFuzzTargets
                     break;
 
                 case NetworkOperation.Bind when udp.Count > 0:
-                    var udpSocket = FuzzInput.Pick(udp, index);
+                    var udpSocket = FuzzReader.Pick(udp, index);
                     if (udpSocket.LocalEndPoint is null)
                     {
                         udpSocket.Bind(endPoint);
@@ -204,7 +204,7 @@ internal static class WasiNetworkFuzzTargets
                     break;
 
                 case NetworkOperation.Listen when tcp.Count > 0:
-                    var listener = FuzzInput.Pick(tcp, index);
+                    var listener = FuzzReader.Pick(tcp, index);
                     if (listener.LocalEndPoint is not null && listener.RemoteEndPoint is null && !accepted.Contains(listener))
                     {
                         listener.Listen(16);
@@ -231,7 +231,7 @@ internal static class WasiNetworkFuzzTargets
                     break;
 
                 case NetworkOperation.SendDatagram when udp.Count > 0:
-                    var sender = FuzzInput.Pick(udp, index);
+                    var sender = FuzzReader.Pick(udp, index);
                     var receiver = udp.Find(socket => socket != sender && socket.LocalEndPoint is { } local && local.Port == endPoint.Port && local.AddressFamily == endPoint.AddressFamily && (local.Address.Equals(endPoint.Address) || local.Address.Equals(IPAddress.Any) || local.Address.Equals(IPAddress.IPv6Any)));
                     if (sender.LocalEndPoint is { } senderEndPoint && senderEndPoint.AddressFamily != endPoint.AddressFamily)
                         break;
@@ -254,14 +254,14 @@ internal static class WasiNetworkFuzzTargets
                 case NetworkOperation.Dispose when tcp.Count + udp.Count > 0:
                     if (index % 2 == 0 && tcp.Count > 0)
                     {
-                        var disposed = FuzzInput.Pick(tcp, index);
+                        var disposed = FuzzReader.Pick(tcp, index);
                         disposed.Dispose();
                         tcp.Remove(disposed);
                         listeners.Remove(disposed);
                     }
                     else if (udp.Count > 0)
                     {
-                        var disposed = FuzzInput.Pick(udp, index);
+                        var disposed = FuzzReader.Pick(udp, index);
                         disposed.Dispose();
                         udp.Remove(disposed);
                     }

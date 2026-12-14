@@ -24,10 +24,13 @@ public static partial class UnicodeFuzzTargets
     /// can follow one once an other dot above is removed (<c>U+2071 U+0307 U+0307</c>), and is removed by a second
     /// conversion. An ASCII text gives the result of the invariant culture, with the dotted and the dotless I in Turkic.
     /// </summary>
-    private static void CaseMapping(ReadOnlySpan<byte> data)
+    [FuzzTarget("unicode-case-mapping")]
+    [FuzzSeedSource(nameof(GetCaseMappingSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    [FuzzDictionary(nameof(CaseMappingTokens))]
+    internal static void CaseMapping(byte languageIndex, string text)
     {
-        var (language, mappingLanguage) = FuzzInput.Pick(CaseMappingLanguages, FuzzInput.ReadByte(ref data));
-        var text = FuzzText.Decode(data);
+        var (language, mappingLanguage) = FuzzReader.Pick(CaseMappingLanguages, languageIndex);
 
         var upper = UnicodeCaseMapping.ToUpper(text, language);
         var lower = UnicodeCaseMapping.ToLower(text, language);
@@ -159,7 +162,7 @@ public static partial class UnicodeFuzzTargets
         return false;
     }
 
-    private static IEnumerable<FuzzSeed> GetCaseMappingSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCaseMappingSeeds()
     {
         (string Name, string Text)[] texts =
         [
@@ -175,13 +178,13 @@ public static partial class UnicodeFuzzTargets
         {
             for (var language = 0; language < 4; language++)
             {
-                yield return new FuzzSeed($"{name}-{language}", (byte[])[(byte)language, .. FuzzText.Encode(text)]);
+                yield return ($"{name}-{language}", [(byte)language, .. FuzzText.Encode(text)]);
             }
         }
 
         foreach (var (name, text) in HandWrittenTexts)
         {
-            yield return new FuzzSeed($"text-{name}", (byte[])[0, .. FuzzText.Encode(text)]);
+            yield return ($"text-{name}", [0, .. FuzzText.Encode(text)]);
         }
     }
 }

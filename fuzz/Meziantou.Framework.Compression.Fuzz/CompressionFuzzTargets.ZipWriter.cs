@@ -34,12 +34,6 @@ public static partial class CompressionFuzzTargets
 
     private static string[] ZipWriterTokens => ["ÿ", "\u0000", "\u0001", "\u0002", "/", "dir/", "é", "日本", "hello"];
 
-    private static FuzzTarget[] ZipWriterTargets =>
-    [
-        new("zip-roundtrip", ZipRoundTripTarget) { Seeds = GetZipRoundTripSeeds, Dictionary = ZipWriterTokens },
-        new("ppmd8-roundtrip", Ppmd8RoundTripTarget) { Seeds = GetPpmd8RoundTripSeeds, Dictionary = PpmdTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
-
     /// <summary>
     /// <c>method, encryption, options, entries</c>: the compression method and the encryption (indexes), the options (bit 0:
     /// a seekable output, bit 1: <see cref="Zip64Mode.Always"/>, bit 2: an update that deletes the first entry, bits 3-4: the
@@ -47,11 +41,14 @@ public static partial class CompressionFuzzTargets
     /// with a Unix mode and a comment), the name, 0, and the content. The archive is read back by <see cref="ZipArchive"/> and
     /// by the forward-only reader, which return the names, the contents, the methods and the metadata written.
     /// </summary>
-    private static void ZipRoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("zip-roundtrip")]
+    [FuzzSeedSource(nameof(GetZipRoundTripSeeds))]
+    [FuzzDictionary(nameof(ZipWriterTokens))]
+    internal static void ZipRoundTripTarget(ReadOnlySpan<byte> data)
     {
-        var method = FuzzInput.Pick(ZipWriterMethods, FuzzInput.ReadByte(ref data));
-        var encryption = FuzzInput.Pick(ZipWriterEncryptions, FuzzInput.ReadByte(ref data));
-        var flags = FuzzInput.ReadByte(ref data);
+        var method = FuzzReader.Pick(ZipWriterMethods, FuzzReader.ReadByte(ref data));
+        var encryption = FuzzReader.Pick(ZipWriterEncryptions, FuzzReader.ReadByte(ref data));
+        var flags = FuzzReader.ReadByte(ref data);
         var seekable = (flags & 1) != 0;
         var level = ((flags >> 3) & 3) switch
         {
@@ -80,9 +77,9 @@ public static partial class CompressionFuzzTargets
         var names = new HashSet<string>(StringComparer.Ordinal);
         while (!data.IsEmpty && entries.Count < 16)
         {
-            var part = FuzzInput.ReadUntil(ref data, ZipWriterEntrySeparator);
-            var kind = FuzzInput.ReadByte(ref part) % 4;
-            var name = GetZipFuzzName(FuzzInput.ReadUntil(ref part, 0), entries.Count, isDirectory: kind is 1);
+            var part = FuzzReader.ReadUntil(ref data, ZipWriterEntrySeparator);
+            var kind = FuzzReader.ReadByte(ref part) % 4;
+            var name = GetZipFuzzName(FuzzReader.ReadUntil(ref part, 0), entries.Count, isDirectory: kind is 1);
             if (!names.Add(name))
                 continue;
 
@@ -205,11 +202,14 @@ public static partial class CompressionFuzzTargets
     /// data to encode with the PPMd var.I encoder of zip method 98, which decode to themselves with a known length and up to
     /// the end marker.
     /// </summary>
-    private static void Ppmd8RoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("ppmd8-roundtrip", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetPpmd8RoundTripSeeds))]
+    [FuzzDictionary(nameof(PpmdTokens))]
+    internal static void Ppmd8RoundTripTarget(byte orderByte, byte memorySizeByte, byte restoreMethodByte, ReadOnlySpan<byte> data)
     {
-        var order = 2 + (FuzzInput.ReadByte(ref data) % 15);
-        var memorySize = (1u << 16) << (FuzzInput.ReadByte(ref data) % 6);
-        var restoreMethod = FuzzInput.ReadByte(ref data) % 2;
+        var order = 2 + (orderByte % 15);
+        var memorySize = (1u << 16) << (memorySizeByte % 6);
+        var restoreMethod = restoreMethodByte % 2;
         var input = data.ToArray();
         var encoded = EncodePpmd8(input, order, memorySize, restoreMethod);
         using (var decoder = new Ppmd8DecoderStream(new MemoryStream(encoded), order, memorySize, restoreMethod, input.Length, PpmdMaxMemoryUsage, leaveOpen: false))
@@ -239,7 +239,7 @@ public static partial class CompressionFuzzTargets
     private static string GetZipFuzzName(ReadOnlySpan<byte> bytes, int index, bool isDirectory)
     {
         // A name that round trips through UTF-8, without the characters the readers change (backslashes) or reject
-        var text = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(FuzzInput.ReadText(bytes)));
+        var text = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(FuzzText.Decode(bytes)));
         var name = new StringBuilder(text.Length + 4);
         foreach (var c in text)
         {
@@ -261,7 +261,7 @@ public static partial class CompressionFuzzTargets
         return copy.ToArray();
     }
 
-    private static IEnumerable<FuzzSeed> GetZipRoundTripSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetZipRoundTripSeeds()
     {
         // The cases of the unit tests: every method and encryption, on seekable and non-seekable outputs, with the files of
         // ZipArchiveWriteTests (an empty file, text, a small file, a directory and a nested file) and a link
@@ -281,12 +281,12 @@ public static partial class CompressionFuzzTargets
             for (var encryption = 0; encryption < 5; encryption++)
             {
                 var flags = (byte)((method + encryption) % 2 | (encryption is 4 ? 2 : 0) | (method is 1 ? 4 : 0) | ((encryption % 4) << 3));
-                yield return new FuzzSeed($"method{method}-encryption{encryption}", (byte[])[(byte)method, (byte)encryption, flags, .. entries]);
+                yield return ($"method{method}-encryption{encryption}", [(byte)method, (byte)encryption, flags, .. entries]);
             }
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPpmd8RoundTripSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPpmd8RoundTripSeeds()
     {
         const string Prefix = "TestData/Ppmd/";
         var assembly = typeof(CompressionFuzzTargets).Assembly;
@@ -295,7 +295,7 @@ public static partial class CompressionFuzzTargets
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(Prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
         {
             var (order, memory, restore) = parameters[index++ % parameters.Length];
-            yield return new FuzzSeed(name[Prefix.Length..], (byte[])[order, memory, restore, .. ReadPpmdResource(assembly, name)]);
+            yield return (name[Prefix.Length..], [order, memory, restore, .. ReadPpmdResource(assembly, name)]);
         }
     }
 

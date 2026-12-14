@@ -77,26 +77,24 @@ public static class ProcessWrapperFuzzTargets
 
     private static readonly string[] BatchFilePaths = ["", "run.bat", "RUN.CMD", @"""C:\my scripts\run.cmd""", @"C:\a""b\run.cmd", @"C:\100%\%USERNAME%\run.cmd", @"C:\a&b^c!d(1)\run.cmd", @"C:\scripts\", @"C:\scripts\..", "run.bat. ", ".", "\"\""];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("processwrapper-output", Output) { Seeds = GetOutputSeeds, Dictionary = Tokens },
-        new("processwrapper-output-max-line-length", OutputWithMaxLineLength) { Seeds = GetOutputWithMaxLineLengthSeeds, Dictionary = Tokens },
-        new("processwrapper-text-reader", ReadText) { Seeds = GetTextSeeds, Dictionary = Tokens },
-        new("processwrapper-batch-arguments", BatchArgumentsTarget) { Seeds = GetBatchArgumentsSeeds, Dictionary = BatchTokens },
-    ];
+    [FuzzTarget("processwrapper-output", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetOutputSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Output(ReadOnlySpan<byte> data) => CheckOutput(data, maxLineLength: null);
 
-    private static void Output(ReadOnlySpan<byte> data) => CheckOutput(data, maxLineLength: null);
-
-    private static void OutputWithMaxLineLength(ReadOnlySpan<byte> data)
+    [FuzzTarget("processwrapper-output-max-line-length", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetOutputWithMaxLineLengthSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void OutputWithMaxLineLength(byte maxLineLengthByte, ReadOnlySpan<byte> data)
     {
-        var maxLineLength = FuzzInput.ReadByte(ref data) + 1;
+        var maxLineLength = maxLineLengthByte + 1;
         CheckOutput(data, maxLineLength);
     }
 
     private static void CheckOutput(ReadOnlySpan<byte> data, int? maxLineLength)
     {
-        var firstChunkSize = FuzzInput.ReadByte(ref data) + 1;
-        var otherChunkSize = FuzzInput.ReadByte(ref data) + 1;
+        var firstChunkSize = FuzzReader.ReadByte(ref data) + 1;
+        var otherChunkSize = FuzzReader.ReadByte(ref data) + 1;
 
         var text = Encoding.UTF8.GetString(data);
         var expected = new List<string>();
@@ -178,11 +176,13 @@ public static class ProcessWrapperFuzzTargets
         lines.Add(line);
     }
 
-    private static void ReadText(ReadOnlySpan<byte> data)
+    [FuzzTarget("processwrapper-text-reader", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetTextSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ReadText(byte charCountByte, byte bufferSizeByte, string text)
     {
-        var charCount = FuzzInput.ReadByte(ref data) + 1;
-        var bufferSize = FuzzInput.ReadByte(ref data) + 1;
-        var text = FuzzInput.ReadText(data);
+        var charCount = charCountByte + 1;
+        var bufferSize = bufferSizeByte + 1;
         var expected = Encoding.UTF8.GetBytes(text);
 
         using var syncReader = new ChunkedTextReader(text, charCount);
@@ -218,9 +218,12 @@ public static class ProcessWrapperFuzzTargets
         FuzzAssert.Equal(0, read(buffer), "The source gives bytes after its end");
     }
 
-    private static void BatchArgumentsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("processwrapper-batch-arguments")]
+    [FuzzSeedSource(nameof(GetBatchArgumentsSeeds))]
+    [FuzzDictionary(nameof(BatchTokens))]
+    internal static void BatchArgumentsTarget(string text)
     {
-        var parts = FuzzInput.ReadText(data).Split(ArgumentSeparator);
+        var parts = text.Split(ArgumentSeparator);
         var batchFilePath = parts[0].Length is 0 ? DefaultBatchFilePath : parts[0];
         var arguments = parts[1..];
 
@@ -422,7 +425,7 @@ public static class ProcessWrapperFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetBatchArgumentsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBatchArgumentsSeeds()
     {
         for (var i = 0; i < BatchArguments.Length; i++)
             yield return FuzzSeed.FromText($"arguments-{i}", string.Join(ArgumentSeparator, ["", .. BatchArguments[i]]));
@@ -431,7 +434,7 @@ public static class ProcessWrapperFuzzTargets
             yield return FuzzSeed.FromText($"path-{i}", string.Join(ArgumentSeparator, [BatchFilePaths[i], "a&b", "%PATH%"]));
     }
 
-    private static IEnumerable<FuzzSeed> GetOutputSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetOutputSeeds()
     {
         foreach (var seed in GetTextSeeds())
             yield return seed;
@@ -441,22 +444,22 @@ public static class ProcessWrapperFuzzTargets
         for (var i = 0; i < outputs.Length; i++)
         {
             for (byte chunk = 0; chunk < 4; chunk++)
-                yield return new FuzzSeed($"invalid-utf8-{i}-{chunk}", (byte[])[chunk, chunk, .. outputs[i]]);
+                yield return ($"invalid-utf8-{i}-{chunk}", [chunk, chunk, .. outputs[i]]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetOutputWithMaxLineLengthSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetOutputWithMaxLineLengthSeeds()
     {
         // Maximum line lengths of 1, 2, 3, 4 and 256
         byte[] maxLineLengths = [0, 1, 2, 3, 255];
         foreach (var maxLineLength in maxLineLengths)
         {
             foreach (var seed in GetOutputSeeds())
-                yield return new FuzzSeed($"max-{maxLineLength + 1}-{seed.Name}", (byte[])[maxLineLength, .. seed.Data.Span]);
+                yield return ($"max-{maxLineLength + 1}-{seed.Name}", [maxLineLength, .. seed.Data]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTextSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()
     {
         for (var i = 0; i < Texts.Length; i++)
         {

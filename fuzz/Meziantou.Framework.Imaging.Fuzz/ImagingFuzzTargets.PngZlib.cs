@@ -16,10 +16,13 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// </remarks>
 public static partial class ImagingFuzzTargets
 {
-    private static void PngZlibTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-png-zlib")]
+    [FuzzSeedSource(nameof(GetPngZlibSeeds))]
+    [FuzzDictionary(nameof(PngImageDataTokens))]
+    internal static void PngZlibTarget(byte levelByte, byte pieceSizeByte, ReadOnlySpan<byte> data)
     {
-        var level = FuzzInput.ReadByte(ref data) % 10;
-        var pieceSize = 1 + (FuzzInput.ReadByte(ref data) % 64);
+        var level = levelByte % 10;
+        var pieceSize = 1 + (pieceSizeByte % 64);
 
         using var expected = new MemoryStream();
         using (var stream = new ZLibStream(expected, new ZLibCompressionOptions { CompressionLevel = level }, leaveOpen: true))
@@ -76,7 +79,7 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.True(output.AsSpan(0, written).SequenceEqual(data), "The inflated data differs from the compressed data");
     }
 
-    private static IEnumerable<FuzzSeed> GetPngZlibSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPngZlibSeeds()
     {
         // Every level, pieces of 1 byte to whole writes, empty, short, repetitive and less compressible data
         byte[] text = [.. "Meziantou.Framework.Imaging PNG zlib datastream, Meziantou.Framework.Imaging PNG zlib datastream"u8];
@@ -88,11 +91,11 @@ public static partial class ImagingFuzzTargets
 
         for (var level = 0; level < 10; level++)
         {
-            yield return new FuzzSeed(FormattableString.Invariant($"empty-{level}"), (byte[])[(byte)level, 63]);
-            yield return new FuzzSeed(FormattableString.Invariant($"text-{level}"), (byte[])[(byte)level, 0, .. text]);
-            yield return new FuzzSeed(FormattableString.Invariant($"noise-{level}"), (byte[])[(byte)level, (byte)(level * 7), .. noise]);
+            yield return (FormattableString.Invariant($"empty-{level}"), [(byte)level, 63]);
+            yield return (FormattableString.Invariant($"text-{level}"), [(byte)level, 0, .. text]);
+            yield return (FormattableString.Invariant($"noise-{level}"), [(byte)level, (byte)(level * 7), .. noise]);
         }
 
-        yield return new FuzzSeed("one-byte", (byte[])[6, 4, 42]);
+        yield return ("one-byte", [6, 4, 42]);
     }
 }

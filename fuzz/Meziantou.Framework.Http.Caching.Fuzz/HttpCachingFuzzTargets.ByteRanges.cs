@@ -16,7 +16,10 @@ public static partial class HttpCachingFuzzTargets
     /// single range that its <c>Content-Range</c> describes or a <c>multipart/byteranges</c> body with one part per range, a
     /// 416 whose <c>Content-Range</c> gives the length, or the unchanged 200 response.
     /// </summary>
-    private static void ByteRangesTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-caching-byte-ranges")]
+    [FuzzSeedSource(nameof(GetByteRangesSeeds))]
+    [FuzzDictionary(nameof(ByteRangeTokens))]
+    internal static void ByteRangesTarget(ReadOnlySpan<byte> data)
     {
         var reader = new InputReader(data);
         var length = reader.ReadByte() | (reader.ReadByte() << 8);
@@ -108,7 +111,7 @@ public static partial class HttpCachingFuzzTargets
         return item.To is > 0 && length > 0;
     }
 
-    private static IEnumerable<FuzzSeed> GetByteRangesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetByteRangesSeeds()
     {
         yield return ByteRangesSeed("single", 17, "bytes=5-11");
         yield return ByteRangesSeed("suffix", 17, "bytes=-4");
@@ -125,9 +128,9 @@ public static partial class HttpCachingFuzzTargets
         yield return ByteRangesSeed("too-many", 1000, "bytes=" + string.Join(", ", Enumerable.Range(0, 20).Select(i => string.Create(CultureInfo.InvariantCulture, $"{i * 10}-{i * 10 + 1}"))));
     }
 
-    private static FuzzSeed ByteRangesSeed(string name, int length, string range)
+    private static (string Name, byte[] Data) ByteRangesSeed(string name, int length, string range)
     {
         byte[] data = [(byte)length, (byte)(length >> 8), .. Encoding.UTF8.GetBytes(range)];
-        return new FuzzSeed(name, data);
+        return (name, data);
     }
 }

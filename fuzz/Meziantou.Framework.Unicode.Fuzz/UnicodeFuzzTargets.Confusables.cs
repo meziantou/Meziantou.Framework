@@ -11,9 +11,13 @@ public static partial class UnicodeFuzzTargets
     /// ill-formed strings), symmetric, compares the skeletons, and throws <see cref="ArgumentException"/> only when
     /// the strings differ and one of them is ill-formed.
     /// </summary>
-    private static void Confusables(ReadOnlySpan<byte> data)
+    [FuzzTarget("unicode-confusables")]
+    [FuzzSeedSource(nameof(GetConfusableSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    [FuzzDictionary(nameof(ConfusablesTokens))]
+    internal static void Confusables(ReadOnlySpan<byte> data)
     {
-        var a = FuzzText.Decode(FuzzInput.ReadUntil(ref data, PartSeparator));
+        var a = FuzzText.Decode(FuzzReader.ReadUntil(ref data, PartSeparator));
         var b = FuzzText.Decode(data);
 
         _ = Unicode.ReplaceConfusablesCharacters(a);
@@ -72,7 +76,7 @@ public static partial class UnicodeFuzzTargets
         return skeleton;
     }
 
-    private static IEnumerable<FuzzSeed> GetConfusableSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetConfusableSeeds()
     {
         (string Name, string A, string B)[] pairs =
         [
@@ -95,13 +99,13 @@ public static partial class UnicodeFuzzTargets
 
         foreach (var (name, a, b) in pairs)
         {
-            yield return new FuzzSeed(name, (byte[])[.. FuzzText.Encode(a), PartSeparator, .. FuzzText.Encode(b)]);
+            yield return (name, [.. FuzzText.Encode(a), PartSeparator, .. FuzzText.Encode(b)]);
         }
 
         foreach (var (name, text) in HandWrittenTexts)
         {
             var encoded = FuzzText.Encode(text);
-            yield return new FuzzSeed(name, (byte[])[.. encoded, PartSeparator, .. Encoding.UTF8.GetBytes(Unicode.ReplaceConfusablesCharacters(IsWellFormed(text) ? text : "x"))]);
+            yield return (name, [.. encoded, PartSeparator, .. Encoding.UTF8.GetBytes(Unicode.ReplaceConfusablesCharacters(IsWellFormed(text) ? text : "x"))]);
         }
     }
 }

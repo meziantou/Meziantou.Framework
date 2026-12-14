@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-Restores the corpus that the SharpFuzz campaigns reached (.github/workflows/fuzz-sharpfuzz.yml).
+Restores the corpus that the coverage-guided campaigns reached (.github/workflows/fuzz-coverage-guided.yml).
 
 .DESCRIPTION
-Every run of the fuzz-sharpfuzz workflow uploads the corpus of every project as the artifact fuzz-corpus, laid out as
+Every run of the fuzz-coverage-guided workflow uploads the corpus of every project as the artifact fuzz-corpus, laid out as
 <project>/<architecture>/<target>.tar.gz (see eng/archive-fuzz-corpus.ps1; the artifacts of older runs have a directory
 of inputs instead of each archive): the corpus of the projects it fuzzed, and the corpus of the other projects, carried
 over from the previous run. This script downloads the most recent one, from the runs of the current branch first, then

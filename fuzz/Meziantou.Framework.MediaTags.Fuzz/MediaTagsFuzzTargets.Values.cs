@@ -100,10 +100,12 @@ public static partial class MediaTagsFuzzTargets
     /// the write options (low 3 bits, as the mode of the write target) and whether a custom field may be named like a field
     /// the reader knows (bit 3). <c>values</c> is a list of fields, read by <see cref="ReadTagValues"/>.
     /// </summary>
-    private static void WriteValues(ReadOnlySpan<byte> data)
+    [FuzzTarget("mediatags-write-values")]
+    [FuzzSeedSource(nameof(GetWriteValuesSeeds))]
+    [FuzzDictionary(nameof(ValueTokens))]
+    internal static void WriteValues(byte formatByte, byte options, ReadOnlySpan<byte> data)
     {
-        var format = Formats[FuzzInput.ReadByte(ref data) % Formats.Length];
-        var options = FuzzInput.ReadByte(ref data);
+        var format = Formats[formatByte % Formats.Length];
         var writeOptions = new MediaTagWriteOptions
         {
             WriteId3v1Tag = (options & 0x01) is 0,
@@ -192,7 +194,7 @@ public static partial class MediaTagsFuzzTargets
         var budget = MaxLongValueBudget;
         while (!data.IsEmpty)
         {
-            var field = FuzzInput.ReadByte(ref data);
+            var field = FuzzReader.ReadByte(ref data);
             switch (field % 26)
             {
                 case 0: tags.Title = ReadValueText(ref data, ref budget); break;
@@ -217,7 +219,7 @@ public static partial class MediaTagsFuzzTargets
                 case 19: SetNumber(ReadValueNumber(ref data), value => tags.DiscTotal = value, maxValue: int.MaxValue, nameof(MediaTagInfo.DiscTotal)); break;
                 case 20: SetNumber(ReadValueNumber(ref data), value => tags.Bpm = value, maxValue: int.MaxValue, nameof(MediaTagInfo.Bpm)); break;
                 case 21:
-                    tags.IsCompilation = (FuzzInput.ReadByte(ref data) % 3) switch
+                    tags.IsCompilation = (FuzzReader.ReadByte(ref data) % 3) switch
                     {
                         0 => null,
                         1 => true,
@@ -226,7 +228,7 @@ public static partial class MediaTagsFuzzTargets
                     break;
 
                 case 22:
-                    var components = FuzzInput.ReadByte(ref data);
+                    var components = FuzzReader.ReadByte(ref data);
                     tags.ReplayGain = (components & 0x10) is not 0 ? null : new ReplayGainInfo
                     {
                         TrackGain = (components & 0x01) is 0 ? null : ReadValueDouble(ref data),
@@ -237,8 +239,8 @@ public static partial class MediaTagsFuzzTargets
                     break;
 
                 case 23:
-                    var pictureType = (MediaPictureType)FuzzInput.ReadByte(ref data);
-                    var nulls = FuzzInput.ReadByte(ref data);
+                    var pictureType = (MediaPictureType)FuzzReader.ReadByte(ref data);
+                    var nulls = FuzzReader.ReadByte(ref data);
                     var mimeType = ReadValueText(ref data, ref budget);
                     var description = ReadValueText(ref data, ref budget);
                     tags.Pictures.Add(new MediaPicture
@@ -262,7 +264,7 @@ public static partial class MediaTagsFuzzTargets
 
                 default:
                     // Clears a field, so that a field can be missing after an input set it
-                    switch (FuzzInput.ReadByte(ref data) % 4)
+                    switch (FuzzReader.ReadByte(ref data) % 4)
                     {
                         case 0: tags.Pictures.Clear(); break;
                         case 1: tags.CustomFields.Clear(); break;
@@ -303,12 +305,12 @@ public static partial class MediaTagsFuzzTargets
 
     private static byte[] ReadValueBytes(ref ReadOnlySpan<byte> data, ref int budget)
     {
-        var length = FuzzInput.ReadByte(ref data);
+        var length = FuzzReader.ReadByte(ref data);
         if (length < 0xC0)
             return Take(ref data, length).ToArray();
 
         var pattern = Take(ref data, (length & 0x0F) + 1);
-        var repeatedLength = (FuzzInput.ReadByte(ref data) + 1) * 1024;
+        var repeatedLength = (FuzzReader.ReadByte(ref data) + 1) * 1024;
         if (pattern.IsEmpty || repeatedLength > budget)
             return pattern.ToArray();
 
@@ -332,7 +334,7 @@ public static partial class MediaTagsFuzzTargets
     /// <summary>A byte below 0xF0 is its value; the others select a limit of the formats, or read a little-endian 32-bit value.</summary>
     private static int ReadValueNumber(ref ReadOnlySpan<byte> data)
     {
-        var value = FuzzInput.ReadByte(ref data);
+        var value = FuzzReader.ReadByte(ref data);
         return value switch
         {
             0xFF => int.MaxValue,
@@ -344,7 +346,7 @@ public static partial class MediaTagsFuzzTargets
             0xF9 => 10000,
             0xF8 => 255,
             0xF7 => 256,
-            0xF0 => FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8) | (FuzzInput.ReadByte(ref data) << 16) | (FuzzInput.ReadByte(ref data) << 24),
+            0xF0 => FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8) | (FuzzReader.ReadByte(ref data) << 16) | (FuzzReader.ReadByte(ref data) << 24),
             _ => value,
         };
     }
@@ -352,14 +354,14 @@ public static partial class MediaTagsFuzzTargets
     /// <summary>A byte below 0x80 selects a special value; otherwise the next 8 bytes are the little-endian bits of the value.</summary>
     private static double ReadValueDouble(ref ReadOnlySpan<byte> data)
     {
-        var selector = FuzzInput.ReadByte(ref data);
+        var selector = FuzzReader.ReadByte(ref data);
         if (selector < 0x80)
             return SpecialDoubles[selector % SpecialDoubles.Length];
 
         var bits = 0L;
         for (var i = 0; i < 8; i++)
         {
-            bits |= (long)FuzzInput.ReadByte(ref data) << (i * 8);
+            bits |= (long)FuzzReader.ReadByte(ref data) << (i * 8);
         }
 
         return BitConverter.Int64BitsToDouble(bits);
@@ -613,7 +615,7 @@ public static partial class MediaTagsFuzzTargets
 
     private static string Ascii(string value) => Encoding.ASCII.GetString(Encoding.ASCII.GetBytes(value));
 
-    private static IEnumerable<FuzzSeed> GetWriteValuesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWriteValuesSeeds()
     {
         var edgeValues = new ValueWriter()
             .Text(0, "Title\0with\0nulls\0\0")
@@ -704,19 +706,19 @@ public static partial class MediaTagsFuzzTargets
         for (byte format = 0; format < Formats.Length; format++)
         {
             var name = Formats[format].ToString();
-            yield return new FuzzSeed($"{name}-empty", (byte[])[format, 0]);
-            yield return new FuzzSeed($"{name}-full", (byte[])[format, 0, .. full.ToArray()]);
-            yield return new FuzzSeed($"{name}-edge-values", (byte[])[format, 0, .. edgeValues.ToArray()]);
-            yield return new FuzzSeed($"{name}-edge-values-without-id3v1-or-padding", (byte[])[format, 0x03, .. edgeValues.ToArray()]);
-            yield return new FuzzSeed($"{name}-edge-texts", (byte[])[format, 0, .. edgeTexts.ToArray()]);
-            yield return new FuzzSeed($"{name}-genres", (byte[])[format, 0, .. genres.ToArray()]);
-            yield return new FuzzSeed($"{name}-limits", (byte[])[format, 0, .. limits.ToArray()]);
-            yield return new FuzzSeed($"{name}-out-of-range-numbers", (byte[])[format, 0, .. outOfRange.ToArray()]);
-            yield return new FuzzSeed($"{name}-custom-field-name-with-equals", (byte[])[format, 0, .. nameWithEquals.ToArray()]);
-            yield return new FuzzSeed($"{name}-custom-field-name-with-null", (byte[])[format, 0, .. nameWithNull.ToArray()]);
-            yield return new FuzzSeed($"{name}-picture-mime-type-with-null", (byte[])[format, 0, .. mimeTypeWithNull.ToArray()]);
-            yield return new FuzzSeed($"{name}-picture-description-with-null", (byte[])[format, 0, .. descriptionWithNull.ToArray()]);
-            yield return new FuzzSeed($"{name}-reserved-names", (byte[])[format, 0x08, .. reserved.ToArray()]);
+            yield return ($"{name}-empty", [format, 0]);
+            yield return ($"{name}-full", [format, 0, .. full.ToArray()]);
+            yield return ($"{name}-edge-values", [format, 0, .. edgeValues.ToArray()]);
+            yield return ($"{name}-edge-values-without-id3v1-or-padding", [format, 0x03, .. edgeValues.ToArray()]);
+            yield return ($"{name}-edge-texts", [format, 0, .. edgeTexts.ToArray()]);
+            yield return ($"{name}-genres", [format, 0, .. genres.ToArray()]);
+            yield return ($"{name}-limits", [format, 0, .. limits.ToArray()]);
+            yield return ($"{name}-out-of-range-numbers", [format, 0, .. outOfRange.ToArray()]);
+            yield return ($"{name}-custom-field-name-with-equals", [format, 0, .. nameWithEquals.ToArray()]);
+            yield return ($"{name}-custom-field-name-with-null", [format, 0, .. nameWithNull.ToArray()]);
+            yield return ($"{name}-picture-mime-type-with-null", [format, 0, .. mimeTypeWithNull.ToArray()]);
+            yield return ($"{name}-picture-description-with-null", [format, 0, .. descriptionWithNull.ToArray()]);
+            yield return ($"{name}-reserved-names", [format, 0x08, .. reserved.ToArray()]);
         }
     }
 

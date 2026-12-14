@@ -67,27 +67,25 @@ public static partial class CsvFuzzTargets
 
     private static readonly string[] Tokens = [",", ";", "\t", "|", "\"", "\"\"", "'", "\r", "\n", "\r\n", ",\"", "\",", "\"\r\n", "\uFEFF", "\u8000", "\uFF0C", "\u0100", "😀", "é", "true", "1.5", "2026-11-21", "First", "Text,Number,Ratio,Kind,Date,Flag,bytes"];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("csv-reader", Reader) { Seeds = GetReaderSeeds, Dictionary = Tokens },
-        new("csv-reader-bad-data", ReaderBadData) { Seeds = GetReaderBadDataSeeds, Dictionary = Tokens },
-        new("csv-detect-separator", DetectSeparator) { Seeds = GetDetectSeparatorSeeds, Dictionary = [.. Tokens, "#", "# a,b\n"] },
-        new("csv-max-row-length", MaxRowLength) { Seeds = GetMaxRowLengthSeeds, Dictionary = Tokens },
-        new("csv-duplicate-names", DuplicateNames) { Seeds = GetDuplicateNamesSeeds },
-        new("csv-roundtrip", RoundTrip) { Seeds = GetRoundTripSeeds, Dictionary = [.. Tokens, "=", "+", "-", "@", "=1+1"] },
-        new("csv-writer", Writer) { Seeds = GetWriterSeeds, Dictionary = [.. Tokens, "=", "+", "-", "@", "\t", "=1+1"] },
-        new("csv-writer-comment", WriterComment) { Seeds = GetWriterCommentSeeds, Dictionary = [.. Tokens, "#", "=", "+", "-", "@", "\t", "=1+1"] },
-        new("csv-serializer-metadata", SerializerMetadata) { Seeds = GetSerializerMetadataSeeds, Dictionary = [.. Tokens, "#", "A", "1"] },
-        new("csv-serializer-roundtrip", SerializerRoundTrip) { Seeds = GetSerializerRoundTripSeeds, Dictionary = Tokens },
-        new("csv-deserialize", Deserialize) { Seeds = GetDeserializeSeeds, Dictionary = Tokens },
-        new("csv-deserialize-errors", DeserializeErrors) { Seeds = GetDeserializeSeeds, Dictionary = Tokens },
-        new("csv-deserialize-parallel", DeserializeParallel) { Seeds = GetDeserializeParallelSeeds, Dictionary = Tokens },
-        new("csv-iso8601", ParseIso8601) { Seeds = GetIso8601Seeds, Dictionary = ["-", ":", "T", "Z", ".", "+", "2024", "02", "29", "23", "59", "0000000", "+02:00", "+14:00", "0001-01-01", "9999-12-31"] },
-        new("csv-decimal", ParseDecimal) { Seeds = GetDecimalSeeds, Dictionary = ["-", ".", "0", "9", "00", "1.50", "123456789", "999999999999999999", " ", ",", "+", "e"] },
-        new("csv-numbers", ParseNumbers) { Seeds = GetNumberSeeds, Dictionary = ["-", ".", "0", "9", "00", "1.5", "999999999", "2147483648", "999999999999999", "9223372036854775808", " ", ",", "+", "e", "E", "NaN"] },
-        new("csv-floating-point", ParseFloatingPoint) { Seeds = GetFloatingPointSeeds, Dictionary = ["-", "+", ".", "0", "9", "e", "E", "e-", "e+", "22", "23", "2048", "65504", "16777216", "9007199254740992", "0.1", "NaN", "Infinity", " ", ","] },
-        new("csv-header", HeaderLookup) { Seeds = GetHeaderSeeds, Dictionary = [",", "Id", "Name", "id", "NAME", "é"] },
-    ];
+    private static readonly string[] DetectSeparatorTokens = ["#", "# a,b\n"];
+
+    private static readonly string[] RoundTripTokens = ["=", "+", "-", "@", "=1+1"];
+
+    private static readonly string[] WriterTokens = ["=", "+", "-", "@", "\t", "=1+1"];
+
+    private static readonly string[] WriterCommentTokens = ["#", "=", "+", "-", "@", "\t", "=1+1"];
+
+    private static readonly string[] SerializerMetadataTokens = ["#", "A", "1"];
+
+    private static readonly string[] ParseIso8601Tokens = ["-", ":", "T", "Z", ".", "+", "2024", "02", "29", "23", "59", "0000000", "+02:00", "+14:00", "0001-01-01", "9999-12-31"];
+
+    private static readonly string[] ParseDecimalTokens = ["-", ".", "0", "9", "00", "1.50", "123456789", "999999999999999999", " ", ",", "+", "e"];
+
+    private static readonly string[] ParseNumbersTokens = ["-", ".", "0", "9", "00", "1.5", "999999999", "2147483648", "999999999999999", "9223372036854775808", " ", ",", "+", "e", "E", "NaN"];
+
+    private static readonly string[] ParseFloatingPointTokens = ["-", "+", ".", "0", "9", "e", "E", "e-", "e+", "22", "23", "2048", "65504", "16777216", "9007199254740992", "0.1", "NaN", "Infinity", " ", ","];
+
+    private static readonly string[] HeaderLookupTokens = [",", "Id", "Name", "id", "NAME", "é"];
 
     /// <summary>
     /// <c>dialect, chunks, text</c>: <c>dialect</c> picks the separator (bits 0-2), the quote (bits 3-5), and whether the first row is a header
@@ -97,12 +95,12 @@ public static partial class CsvFuzzTargets
     /// asynchronously (the reads of the chunks complete asynchronously), and with and without pooling the strings. Without a header row, they are the
     /// records of the reference parser.
     /// </summary>
+    [FuzzTarget("csv-reader", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetReaderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "ReadUtf16 and ReadUtf8 dispose the readers")]
-    private static void Reader(ReadOnlySpan<byte> data)
+    internal static void Reader(byte dialect, byte chunks, string text)
     {
-        var dialect = FuzzInput.ReadByte(ref data);
-        var chunks = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
         var separator = ReaderSeparators[dialect & 0x07];
         var quote = ReaderQuotes[(dialect >> 3) & 0x07];
         var hasHeaderRow = (dialect & 0x40) != 0;
@@ -185,11 +183,11 @@ public static partial class CsvFuzzTargets
     /// are the same whatever the SIMD path, the chunks and whether the data is read asynchronously, they are in the order of the data and point into the
     /// records, and strict mode throws the first one, at the same position when reading asynchronously. With a handler that skips every record with an error, the readers return the other records.
     /// </summary>
-    private static void ReaderBadData(ReadOnlySpan<byte> data)
+    [FuzzTarget("csv-reader-bad-data")]
+    [FuzzSeedSource(nameof(GetReaderBadDataSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ReaderBadData(byte dialect, byte chunks, string text)
     {
-        var dialect = FuzzInput.ReadByte(ref data);
-        var chunks = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
         var separator = ReaderSeparators[dialect & 0x07];
         var quote = ReaderQuotes[(dialect >> 3) & 0x07];
         if (separator is '\r' or '\n' || quote is '\r' or '\n' || quote == separator)
@@ -299,12 +297,13 @@ public static partial class CsvFuzzTargets
     /// (bit 3) and the spaces around the values are trimmed (bit 4). The readers detect the separator that a reference detector finds in the first record,
     /// which is never the quote, whatever the encoding and the chunks, and read the records that an explicit separator gives.
     /// </summary>
+    [FuzzTarget("csv-detect-separator")]
+    [FuzzSeedSource(nameof(GetDetectSeparatorSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(DetectSeparatorTokens))]
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "ReadUtf16 and ReadUtf8 dispose the readers")]
-    private static void DetectSeparator(ReadOnlySpan<byte> data)
+    internal static void DetectSeparator(byte dialect, byte chunks, string text)
     {
-        var dialect = FuzzInput.ReadByte(ref data);
-        var chunks = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
         char? quote = (dialect & 0x03) switch { 0 => '"', 1 => ',', 2 => ';', _ => null };
         var options = new CsvReaderOptions
         {
@@ -413,11 +412,12 @@ public static partial class CsvFuzzTargets
     /// <c>limit, chunks, text</c>: reading the text in chunks with a maximum row length returns the records up to the first one that is longer than the
     /// limit, whose length does not count its line terminator, then throws. It does not throw when there is no such record.
     /// </summary>
-    private static void MaxRowLength(ReadOnlySpan<byte> data)
+    [FuzzTarget("csv-max-row-length")]
+    [FuzzSeedSource(nameof(GetMaxRowLengthSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void MaxRowLength(byte limitByte, byte chunks, string text)
     {
-        var limit = 1 + FuzzInput.ReadByte(ref data);
-        var chunks = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
+        var limit = 1 + limitByte;
         var options = new CsvReaderOptions { HasHeaderRow = false, BufferSize = 1 + (chunks % 17) };
         var limited = options with { MaxRowLength = limit };
 
@@ -462,11 +462,12 @@ public static partial class CsvFuzzTargets
     /// written, with the generated metadata and with reflection, as UTF-16 and as UTF-8. <c>options</c> picks the naming policy (bit 0), whether the case is
     /// ignored (bit 1), the fields are included (bit 2) and the records are converted in parallel (bit 3).
     /// </summary>
+    [FuzzTarget("csv-duplicate-names")]
+    [FuzzSeedSource(nameof(GetDuplicateNamesSeeds))]
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
-    private static void DuplicateNames(ReadOnlySpan<byte> data)
+    internal static void DuplicateNames(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var includeFields = (flags & 0x04) != 0;
         var options = new CsvSerializerOptions
         {
@@ -497,7 +498,7 @@ public static partial class CsvFuzzTargets
         static string Describe(FuzzDuplicateNames record) => string.Create(CultureInfo.InvariantCulture, $"{record.Value} {record.value} {record.First} {record.Second} {record.Field}");
     }
 
-    private static IEnumerable<FuzzSeed> GetDetectSeparatorSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDetectSeparatorSeeds()
     {
         var index = 0;
         foreach (var (name, text) in GetTexts())
@@ -513,7 +514,7 @@ public static partial class CsvFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMaxRowLengthSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMaxRowLengthSeeds()
     {
         var index = 0;
         foreach (var (name, text) in GetTexts())
@@ -529,11 +530,11 @@ public static partial class CsvFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetDuplicateNamesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDuplicateNamesSeeds()
     {
         for (var flags = 0; flags < 16; flags++)
         {
-            yield return new FuzzSeed("duplicate-names-" + flags.ToString(CultureInfo.InvariantCulture), (byte[])[(byte)flags, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+            yield return ("duplicate-names-" + flags.ToString(CultureInfo.InvariantCulture), [(byte)flags, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
         }
     }
 
@@ -613,9 +614,11 @@ public static partial class CsvFuzzTargets
     /// serializer reads without a handler when it reports no error. Skipping the records with an error reads the other records. The generated metadata,
     /// the reflection-based metadata and the UTF-8 path report the same errors.
     /// </summary>
-    private static void DeserializeErrors(ReadOnlySpan<byte> data)
+    [FuzzTarget("csv-deserialize-errors")]
+    [FuzzSeedSource(nameof(GetDeserializeSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void DeserializeErrors(string text)
     {
-        var text = FuzzInput.ReadText(data);
         var ignored = DeserializeWithErrors(text, utf8: false, generated: true, CsvDeserializationErrorAction.Ignore, out var errors);
         var reflection = DeserializeWithErrors(text, utf8: false, generated: false, CsvDeserializationErrorAction.Ignore, out var reflectionErrors);
         FuzzAssert.Equal(DescribeResult(ignored, errors), DescribeResult(reflection, reflectionErrors), "The generated metadata and the reflection report different errors");
@@ -669,10 +672,11 @@ public static partial class CsvFuzzTargets
     /// Reading the data from a stream in chunks, into a small buffer that the batches borrow, gives the same result. The public overloads give the same
     /// result, pooling the strings when bit 0 is set.
     /// </summary>
-    private static void DeserializeParallel(ReadOnlySpan<byte> data)
+    [FuzzTarget("csv-deserialize-parallel")]
+    [FuzzSeedSource(nameof(GetDeserializeParallelSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void DeserializeParallel(byte mode, string text)
     {
-        var mode = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
         var maxBatchRows = 1 + (mode & 7);
         var maxPendingBatches = 1 + ((mode >> 3) & 3);
         var utf8 = (mode & 0x20) != 0;
@@ -776,14 +780,14 @@ public static partial class CsvFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetDeserializeParallelSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDeserializeParallelSeeds()
     {
         // Batches of 1 to 8 records, UTF-16 and UTF-8, without a handler, ignoring and skipping the errors
         byte[] modes = [0x00, 0x09, 0x23, 0x5A, 0x9F, 0x41, 0xB2, 0x07];
         var index = 0;
         foreach (var seed in GetDeserializeSeeds())
         {
-            yield return new FuzzSeed("parallel-" + seed.Name, (byte[])[modes[index++ % modes.Length], .. seed.Data.Span]);
+            yield return ("parallel-" + seed.Name, [modes[index++ % modes.Length], .. seed.Data]);
         }
     }
 
@@ -804,10 +808,12 @@ public static partial class CsvFuzzTargets
     /// apostrophe prefix. The rows are separated by <c>FF</c> and their values by <c>FE</c>;
     /// <c>FD</c> alone is <see langword="null"/>. Without a quote, the values lose the separator and the line terminators, which cannot be written.
     /// </summary>
-    private static void RoundTrip(ReadOnlySpan<byte> data)
+    [FuzzTarget("csv-roundtrip")]
+    [FuzzSeedSource(nameof(GetRoundTripSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(RoundTripTokens))]
+    internal static void RoundTrip(byte dialect, byte options, ReadOnlySpan<byte> data)
     {
-        var dialect = FuzzInput.ReadByte(ref data);
-        var options = FuzzInput.ReadByte(ref data);
         var separator = WriterSeparators[dialect & 0x07];
         var quote = WriterQuotes[(dialect >> 3) & 0x03];
         var newLine = EndOfLines[(dialect >> 5) & 0x03];
@@ -819,11 +825,11 @@ public static partial class CsvFuzzTargets
         var rows = new List<string?[]>();
         while (!data.IsEmpty)
         {
-            var rowData = FuzzInput.ReadUntil(ref data, 0xFF);
+            var rowData = FuzzReader.ReadUntil(ref data, 0xFF);
             var values = new List<string?>();
             while (!rowData.IsEmpty)
             {
-                var value = FuzzInput.ReadUntil(ref rowData, 0xFE);
+                var value = FuzzReader.ReadUntil(ref rowData, 0xFE);
                 values.Add(value is [0xFD] ? null : RemoveUnquotable(FuzzText.Decode(value), separator, quote));
             }
 
@@ -900,11 +906,13 @@ public static partial class CsvFuzzTargets
     /// The writers write what a reference escaper writes, value by value; the UTF-8 writer writes the same data from the values as UTF-8 bytes, and
     /// the asynchronous methods write the same data to a stream or a text writer.
     /// </summary>
+    [FuzzTarget("csv-writer")]
+    [FuzzSeedSource(nameof(GetWriterSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(WriterTokens))]
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "WriteRowsAsync disposes the writers")]
-    private static void Writer(ReadOnlySpan<byte> data)
+    internal static void Writer(byte dialect, byte options, ReadOnlySpan<byte> data)
     {
-        var dialect = FuzzInput.ReadByte(ref data);
-        var options = FuzzInput.ReadByte(ref data);
         var separator = WriterSeparators[dialect & 0x07];
         var quote = WriterQuotes[(dialect >> 3) & 0x03];
         var utf8 = (dialect & 0x80) != 0 && separator <= 0x7F && quote is null or <= (char)0x7F;
@@ -921,11 +929,11 @@ public static partial class CsvFuzzTargets
         var rows = new List<string?[]>();
         while (!data.IsEmpty)
         {
-            var rowData = FuzzInput.ReadUntil(ref data, 0xFF);
+            var rowData = FuzzReader.ReadUntil(ref data, 0xFF);
             var values = new List<string?>();
             while (!rowData.IsEmpty)
             {
-                var value = FuzzInput.ReadUntil(ref rowData, 0xFE);
+                var value = FuzzReader.ReadUntil(ref rowData, 0xFE);
                 values.Add(value is [0xFD] ? null : FuzzText.Decode(value));
             }
 
@@ -1055,10 +1063,12 @@ public static partial class CsvFuzzTargets
     /// writers reject the dialects they cannot write. They write what a reference escaper writes, and throw for the rows that would be comments when the
     /// values cannot be quoted. Otherwise, the rows read back as they were written: none is read as a comment, and no prefix ends a value.
     /// </summary>
-    private static void WriterComment(ReadOnlySpan<byte> data)
+    [FuzzTarget("csv-writer-comment")]
+    [FuzzSeedSource(nameof(GetWriterCommentSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(WriterCommentTokens))]
+    internal static void WriterComment(byte dialect, byte flags, ReadOnlySpan<byte> data)
     {
-        var dialect = FuzzInput.ReadByte(ref data);
-        var flags = FuzzInput.ReadByte(ref data);
         var separator = CommentSeparators[dialect & 0x03];
         var comment = CommentCharacters[(dialect >> 2) & 0x07];
         var quote = CommentQuotes[(dialect >> 5) & 0x03];
@@ -1099,11 +1109,11 @@ public static partial class CsvFuzzTargets
         var rows = new List<string[]>();
         while (!data.IsEmpty)
         {
-            var rowData = FuzzInput.ReadUntil(ref data, 0xFF);
+            var rowData = FuzzReader.ReadUntil(ref data, 0xFF);
             var values = new List<string>();
             while (!rowData.IsEmpty)
             {
-                var value = FuzzText.Decode(FuzzInput.ReadUntil(ref rowData, 0xFE));
+                var value = FuzzText.Decode(FuzzReader.ReadUntil(ref rowData, 0xFE));
                 values.Add(utf8 ? Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(value)) : value);
             }
 
@@ -1182,11 +1192,14 @@ public static partial class CsvFuzzTargets
     /// reflection, and read back. <c>options</c> picks the header row (bit 0), the converters (bits 1-2), the comment character (bits 3-4) and the case
     /// of the names (bit 5). The ignored members are neither written nor read.
     /// </summary>
+    [FuzzTarget("csv-serializer-metadata")]
+    [FuzzSeedSource(nameof(GetSerializerMetadataSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(SerializerMetadataTokens))]
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
-    private static void SerializerMetadata(ReadOnlySpan<byte> data)
+    internal static void SerializerMetadata(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var converters = new List<CsvConverter>();
         if ((flags & 0x02) != 0)
         {
@@ -1209,10 +1222,10 @@ public static partial class CsvFuzzTargets
         var records = new List<FuzzDerivedRecord>();
         while (!data.IsEmpty)
         {
-            var value = FuzzInput.ReadByte(ref data);
+            var value = FuzzReader.ReadByte(ref data);
 
             // A byte order mark at the start of the data is not a value
-            var text = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0xFF)).TrimStart('\uFEFF');
+            var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0xFF)).TrimStart('\uFEFF');
             records.Add(new FuzzDerivedRecord(value, value + 1) { Text = text, Opaque = (value & 1) != 0 ? null : new FuzzOpaque(value), Amount = value / 4m, Secret = "secret" });
         }
 
@@ -1251,14 +1264,14 @@ public static partial class CsvFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWriterCommentSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWriterCommentSeeds()
     {
         var index = 0;
         foreach (var (name, text) in GetTexts())
         {
             var data = new List<byte> { (byte)(((index % 4) << 2) | (index % 3 is 0 ? 0x80 : 0)), (byte)((index % 2) | (index % 5 is 0 ? 0x04 : 0) | ((index % 2) << 4)) };
             AddRows(data, text);
-            yield return new FuzzSeed("writer-comment-" + name, data.ToArray());
+            yield return ("writer-comment-" + name, data.ToArray());
             index++;
         }
 
@@ -1267,16 +1280,16 @@ public static partial class CsvFuzzTargets
         {
             foreach (var flags in (byte[])[0x00, 0x04, 0x06, 0x09, 0x0C, 0x25, 0x36])
             {
-                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"writer-comment-{dialect}-{flags}"), (byte[])[(byte)dialect, flags, .. "#a"u8, 0xFE, .. "#b"u8, 0xFF, .. "=1"u8, 0xFE, .. "-é"u8, 0xFF, .. "'#"u8, 0xFF, 0xFF, .. "1"u8, 0xFE, 0xFE, .. "a"u8]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"writer-comment-{dialect}-{flags}"), [(byte)dialect, flags, .. "#a"u8, 0xFE, .. "#b"u8, 0xFF, .. "=1"u8, 0xFE, .. "-é"u8, 0xFF, .. "'#"u8, 0xFF, 0xFF, .. "1"u8, 0xFE, 0xFE, .. "a"u8]);
             }
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSerializerMetadataSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSerializerMetadataSeeds()
     {
         for (var flags = 0; flags < 64; flags++)
         {
-            yield return new FuzzSeed("serializer-metadata-" + flags.ToString(CultureInfo.InvariantCulture), (byte[])[(byte)flags, 1, .. "a"u8, 0xFF, 2, .. "#b,c"u8, 0xFF, 16, .. "A\""u8, 0xFF, 255]);
+            yield return ("serializer-metadata-" + flags.ToString(CultureInfo.InvariantCulture), [(byte)flags, 1, .. "a"u8, 0xFF, 2, .. "#b,c"u8, 0xFF, 16, .. "A\""u8, 0xFF, 255]);
         }
     }
 
@@ -1325,14 +1338,17 @@ public static partial class CsvFuzzTargets
     /// <c>SerializeAsync</c> writes the same data from a sequence and from an asynchronous sequence, and the overloads that read a
     /// <see cref="TextReader"/> or a <see cref="Stream"/>, synchronously and asynchronously, read the records back (see <see cref="CheckDeserializeOverloads"/>).
     /// </summary>
+    [FuzzTarget("csv-serializer-roundtrip")]
+    [FuzzSeedSource(nameof(GetSerializerRoundTripSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
-    private static void SerializerRoundTrip(ReadOnlySpan<byte> data)
+    internal static void SerializerRoundTrip(ReadOnlySpan<byte> data)
     {
         var records = new List<FuzzRecord>();
         while (!data.IsEmpty)
         {
-            records.Add(CreateRecord(FuzzInput.ReadUntil(ref data, 0xFF)));
+            records.Add(CreateRecord(FuzzReader.ReadUntil(ref data, 0xFF)));
         }
 
         var typeInfo = FuzzCsvContext.Default.FuzzRecord;
@@ -1472,11 +1488,13 @@ public static partial class CsvFuzzTargets
     /// overloads that read a <see cref="TextReader"/> or a <see cref="Stream"/>, synchronously and asynchronously, agree (see
     /// <see cref="CheckDeserializeOverloads"/>).
     /// </summary>
+    [FuzzTarget("csv-deserialize")]
+    [FuzzSeedSource(nameof(GetDeserializeSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The fuzz targets compare the reflection-based serializer with the generated one.")]
-    private static void Deserialize(ReadOnlySpan<byte> data)
+    internal static void Deserialize(string text)
     {
-        var text = FuzzInput.ReadText(data);
         var generated = TryDeserialize(() => CsvSerializer.Deserialize(text, FuzzCsvContext.Default.FuzzRecord));
         var reflection = TryDeserialize(() => CsvSerializer.Deserialize<FuzzRecord>(text));
         FuzzAssert.Equal(generated, reflection, "The generated metadata and the reflection read different records");
@@ -1509,9 +1527,11 @@ public static partial class CsvFuzzTargets
     /// <c>text</c>: the fast parsers of the round-trip date and time format accept a subset of what the parsers of the BCL accept, and return the same
     /// values, from UTF-16 and from UTF-8.
     /// </summary>
-    private static void ParseIso8601(ReadOnlySpan<byte> data)
+    [FuzzTarget("csv-iso8601")]
+    [FuzzSeedSource(nameof(GetIso8601Seeds))]
+    [FuzzDictionary(nameof(ParseIso8601Tokens))]
+    internal static void ParseIso8601(string text)
     {
-        var text = FuzzInput.ReadText(data);
         var utf8 = Encoding.UTF8.GetBytes(text);
         var invariant = CultureInfo.InvariantCulture;
         try
@@ -1561,7 +1581,10 @@ public static partial class CsvFuzzTargets
     /// same values, with the same scale and sign, in UTF-16 and in UTF-8. The fast formatter, and the writers, write the value made of the first 13 bytes
     /// as <see cref="decimal.ToString(IFormatProvider?)"/> does.
     /// </summary>
-    private static void ParseDecimal(ReadOnlySpan<byte> data)
+    [FuzzTarget("csv-decimal")]
+    [FuzzSeedSource(nameof(GetDecimalSeeds))]
+    [FuzzDictionary(nameof(ParseDecimalTokens))]
+    internal static void ParseDecimal(ReadOnlySpan<byte> data)
     {
         if (data.Length >= 13)
         {
@@ -1595,7 +1618,7 @@ public static partial class CsvFuzzTargets
             FuzzAssert.Equal(expectedText + "," + expectedText + "\n", Encoding.UTF8.GetString(buffer.WrittenSpan), "The UTF-8 writer does not write the decimal as the BCL writes it");
         }
 
-        var text = FuzzInput.ReadText(data);
+        var text = FuzzText.Decode(data);
         var utf8 = Encoding.UTF8.GetBytes(text);
         var parsed = Serialization.Converters.DecimalCsvConverter.TryParsePlain(text.AsSpan(), out var result);
         var utf8Parsed = Serialization.Converters.DecimalCsvConverter.TryParsePlain((ReadOnlySpan<byte>)utf8, out var utf8Result);
@@ -1617,9 +1640,11 @@ public static partial class CsvFuzzTargets
     /// up to 15 decimals (bits 1-4); otherwise <c>value</c> is the text. The fast parsers of <see cref="int"/> and <see cref="long"/> agree
     /// in UTF-16 and UTF-8, and give the value of the BCL; the texts of doubles check that they are rejected or parsed as the BCL parses them.
     /// </summary>
-    private static void ParseNumbers(ReadOnlySpan<byte> data)
+    [FuzzTarget("csv-numbers")]
+    [FuzzSeedSource(nameof(GetNumberSeeds))]
+    [FuzzDictionary(nameof(ParseNumbersTokens))]
+    internal static void ParseNumbers(byte mode, ReadOnlySpan<byte> data)
     {
-        var mode = FuzzInput.ReadByte(ref data);
         string text;
         if ((mode & 1) != 0 && data.Length >= 8)
         {
@@ -1629,7 +1654,7 @@ public static partial class CsvFuzzTargets
         }
         else
         {
-            text = FuzzInput.ReadText(data);
+            text = FuzzText.Decode(data);
         }
 
         var utf8 = Encoding.UTF8.GetBytes(text);
@@ -1654,7 +1679,7 @@ public static partial class CsvFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetNumberSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNumberSeeds()
     {
         string[] values = ["0", "-0", "0.0", "-0.00", "007", "1.5", "-123.45", "0.1", "999999999", "1234567890", "2147483648", "-2147483648", "999999999999999999", "9223372036854775808", "999999999999999", "9999999999999999", "0.123456789012345", "12345678.9012345", "9007199254740993", "1.", ".5", "1e3", "+1", " 1", "1,000", "NaN"];
         for (var i = 0; i < values.Length; i++)
@@ -1668,11 +1693,11 @@ public static partial class CsvFuzzTargets
             var bytes = new byte[9];
             bytes[0] = (byte)(1 | ((i % 8) << 1));
             BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(1), doubles[i]);
-            yield return new FuzzSeed("double-" + i.ToString(CultureInfo.InvariantCulture), bytes);
+            yield return ("double-" + i.ToString(CultureInfo.InvariantCulture), bytes);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetDecimalSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDecimalSeeds()
     {
         string[] values = ["0", "-0", "1.50", "-123.45", "007", "123456789012345678", "-12345678901234567.8", "1234567890123456789", "0.000000000000000001", "1.", ".5", "1e3", "1,000"];
         for (var i = 0; i < values.Length; i++)
@@ -1688,7 +1713,10 @@ public static partial class CsvFuzzTargets
     /// <see cref="double"/> values writes the text of the BCL for this value, and for the value rounded to a few decimals, and the formatter of
     /// <see cref="float"/> values for the float of the first 4 bytes.
     /// </summary>
-    private static void ParseFloatingPoint(ReadOnlySpan<byte> data)
+    [FuzzTarget("csv-floating-point")]
+    [FuzzSeedSource(nameof(GetFloatingPointSeeds))]
+    [FuzzDictionary(nameof(ParseFloatingPointTokens))]
+    internal static void ParseFloatingPoint(ReadOnlySpan<byte> data)
     {
         if (data.Length >= 8)
         {
@@ -1710,7 +1738,7 @@ public static partial class CsvFuzzTargets
             CheckFloatingPoint<Half>(half.ToString("F" + decimals, CultureInfo.InvariantCulture));
         }
 
-        var text = FuzzInput.ReadText(data);
+        var text = FuzzText.Decode(data);
         CheckFloatingPoint<double>(text);
         CheckFloatingPoint<float>(text);
         CheckFloatingPoint<Half>(text);
@@ -1768,7 +1796,7 @@ public static partial class CsvFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetFloatingPointSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFloatingPointSeeds()
     {
         // The values of the unit tests
         string[] values =
@@ -1799,7 +1827,7 @@ public static partial class CsvFuzzTargets
         {
             var bits = new byte[8];
             BinaryPrimitives.WriteInt64LittleEndian(bits, BitConverter.DoubleToInt64Bits(formatted[i]));
-            yield return new FuzzSeed("floating-point-bits-" + i.ToString(CultureInfo.InvariantCulture), bits);
+            yield return ("floating-point-bits-" + i.ToString(CultureInfo.InvariantCulture), bits);
         }
 
         // The bits of floats in the first 4 bytes, and of a double whose low half is 0 after them: with and without an exponent, the smallest
@@ -1809,7 +1837,7 @@ public static partial class CsvFuzzTargets
         {
             var bits = new byte[8];
             BinaryPrimitives.WriteInt32LittleEndian(bits, BitConverter.SingleToInt32Bits(singles[i]));
-            yield return new FuzzSeed("floating-point-single-bits-" + i.ToString(CultureInfo.InvariantCulture), bits);
+            yield return ("floating-point-single-bits-" + i.ToString(CultureInfo.InvariantCulture), bits);
         }
     }
 
@@ -1818,10 +1846,12 @@ public static partial class CsvFuzzTargets
     /// by commas; each byte of <c>lookups</c> picks a name of a column, one of another case, or a missing one, as the instance of the header, a
     /// reused instance, or a new one. Whatever the order and the instances, the header finds the first column with the name, as a linear search does.
     /// </summary>
-    private static void HeaderLookup(ReadOnlySpan<byte> data)
+    [FuzzTarget("csv-header")]
+    [FuzzSeedSource(nameof(GetHeaderSeeds))]
+    [FuzzDictionary(nameof(HeaderLookupTokens))]
+    internal static void HeaderLookup(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var names = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0xFF)).Split(',');
+        var names = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0xFF)).Split(',');
         if (names.Length > 64)
         {
             names = names[..64];
@@ -1845,14 +1875,14 @@ public static partial class CsvFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetHeaderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHeaderSeeds()
     {
-        yield return new FuzzSeed("header-in-order", (byte[])[0x00, .. "Id,Name,Email,Amount"u8, 0xFF, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3]);
-        yield return new FuzzSeed("header-any-order", (byte[])[0x01, .. "Id,Name,id,Email"u8, 0xFF, 3, 2, 1, 0, 0x44, 0x83, 6, 5, 4, 8, 0xC2, 2, 1]);
-        yield return new FuzzSeed("header-wide", (byte[])[0x00, .. Encoding.UTF8.GetBytes(string.Join(',', Enumerable.Range(0, 20).Select(i => "c" + (i % 18).ToString(CultureInfo.InvariantCulture)))), 0xFF, 0, 1, 19, 18, 0x52, 0x93, 40, 20, 19, 0, 17]);
+        yield return ("header-in-order", [0x00, .. "Id,Name,Email,Amount"u8, 0xFF, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3]);
+        yield return ("header-any-order", [0x01, .. "Id,Name,id,Email"u8, 0xFF, 3, 2, 1, 0, 0x44, 0x83, 6, 5, 4, 8, 0xC2, 2, 1]);
+        yield return ("header-wide", [0x00, .. Encoding.UTF8.GetBytes(string.Join(',', Enumerable.Range(0, 20).Select(i => "c" + (i % 18).ToString(CultureInfo.InvariantCulture)))), 0xFF, 0, 1, 19, 18, 0x52, 0x93, 40, 20, 19, 0, 17]);
     }
 
-    private static IEnumerable<FuzzSeed> GetIso8601Seeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetIso8601Seeds()
     {
         string[] values = ["2020-01-01T00:00:00.0000000Z", "2026-11-21T00:00:00.0000000", "2020-03-05T12:34:56.7890000+02:00", "2024-02-29", "12:34:56", "12:34:56.1234567", "23:59:59.9999999", "0001-01-01T00:00:00.0000000-01:00", "9999-12-31T23:59:59.9999999+14:00"];
         for (var i = 0; i < values.Length; i++)
@@ -1863,7 +1893,7 @@ public static partial class CsvFuzzTargets
 
     private static FuzzRecord CreateRecord(ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
+        var flags = FuzzReader.ReadByte(ref data);
         var number = data.Length >= 4 ? BinaryPrimitives.ReadInt32LittleEndian(data) : flags;
         var ratio = data.Length >= 12 ? BinaryPrimitives.ReadDoubleLittleEndian(data[4..]) : flags / 4.0;
         var dayNumber = data.Length >= 16 ? (int)(BinaryPrimitives.ReadUInt32LittleEndian(data[12..]) % (uint)DateOnly.MaxValue.DayNumber) : flags * 1000;
@@ -1988,7 +2018,7 @@ public static partial class CsvFuzzTargets
         return new string([.. value.Where(c => c != separator && c is not '\r' and not '\n')]);
     }
 
-    private static IEnumerable<FuzzSeed> GetReaderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetReaderSeeds()
     {
         var index = 0;
         foreach (var (name, text) in GetTexts())
@@ -2021,7 +2051,7 @@ public static partial class CsvFuzzTargets
         yield return FuzzSeed.FromText("pooled-strings-short", [0x00, 0xCB], pooled);
     }
 
-    private static IEnumerable<FuzzSeed> GetReaderBadDataSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetReaderBadDataSeeds()
     {
         var index = 0;
         foreach (var (name, text) in GetTexts())
@@ -2043,42 +2073,42 @@ public static partial class CsvFuzzTargets
         yield return FuzzSeed.FromText("bad-data-trimmed-errors-chunks", [0x00, 0x93], trimmed + trimmedErrors + trimmed);
     }
 
-    private static IEnumerable<FuzzSeed> GetRoundTripSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRoundTripSeeds()
     {
         var index = 0;
         foreach (var (name, text) in GetTexts())
         {
             var data = new List<byte> { (byte)((index % 8) | ((index % 4) << 5) | (index % 5 is 0 ? 0x80 : 0)), (byte)((index % 2) | (index % 3 is 0 ? 0 : 0x26) | (index % 7 is 0 ? 0x80 : 0)) };
             AddRows(data, text);
-            yield return new FuzzSeed(name, data.ToArray());
+            yield return (name, data.ToArray());
             index++;
         }
 
-        yield return new FuzzSeed("special-values", (byte[])[0x00, 0x00, .. "a,b"u8, 0xFE, .. "\"q\""u8, 0xFE, .. "line\r\nbreak"u8, 0xFE, 0xFE, 0xFD, 0xFF, 0xFD, 0xFF, 0xFF, .. "x"u8]);
-        yield return new FuzzSeed("header", (byte[])[0x00, 0x01, .. "A"u8, 0xFE, .. "B"u8, 0xFE, .. "A"u8, 0xFF, .. "1"u8, 0xFE, .. "2"u8, 0xFF, .. "3"u8]);
-        yield return new FuzzSeed("no-quote", (byte[])[0x10 | 0x80, 0x22, .. "a,b"u8, 0xFE, .. "c\nd"u8, 0xFF, .. "e\"f"u8]);
-        yield return new FuzzSeed("utf8-always", (byte[])[0x80, 0x80, .. "é"u8, 0xFE, .. "😀"u8, 0xFF, 0xFD]);
-        yield return new FuzzSeed("surrogates", (byte[])[0x07 | 0x18 | 0x40, 0x03, .. FuzzText.Encode("\uD800x\uDC00"), 0xFE, .. FuzzText.Encode("\uDC00\uDC00"), 0xFF, .. FuzzText.Encode("😀")]);
-        yield return new FuzzSeed("formulas", (byte[])[0x00, 0x40, .. "=1+1"u8, 0xFE, .. "+a"u8, 0xFE, .. "-"u8, 0xFE, .. "@x,y"u8, 0xFE, .. "\t\"q\""u8, 0xFF, .. "\rz"u8, 0xFE, .. "'=x"u8]);
-        yield return new FuzzSeed("formulas-apostrophe-quote", (byte[])[0x08, 0x40, .. "=1"u8, 0xFE, .. "+a'b"u8, 0xFE, .. "plain"u8, 0xFE, .. "@x"u8, 0xFE, .. "-"u8, 0xFE, .. "="u8]);
-        yield return new FuzzSeed("formulas-apostrophe-quote-utf8-always", (byte[])[0x08 | 0x80, 0x40 | 0x80, .. "=1"u8, 0xFE, .. "a"u8, 0xFF, .. "-'"u8]);
-        yield return new FuzzSeed("formulas-no-quote", (byte[])[0x10, 0x40, .. "=1"u8, 0xFE, .. "@a"u8]);
+        yield return ("special-values", [0x00, 0x00, .. "a,b"u8, 0xFE, .. "\"q\""u8, 0xFE, .. "line\r\nbreak"u8, 0xFE, 0xFE, 0xFD, 0xFF, 0xFD, 0xFF, 0xFF, .. "x"u8]);
+        yield return ("header", [0x00, 0x01, .. "A"u8, 0xFE, .. "B"u8, 0xFE, .. "A"u8, 0xFF, .. "1"u8, 0xFE, .. "2"u8, 0xFF, .. "3"u8]);
+        yield return ("no-quote", [0x10 | 0x80, 0x22, .. "a,b"u8, 0xFE, .. "c\nd"u8, 0xFF, .. "e\"f"u8]);
+        yield return ("utf8-always", [0x80, 0x80, .. "é"u8, 0xFE, .. "😀"u8, 0xFF, 0xFD]);
+        yield return ("surrogates", [0x07 | 0x18 | 0x40, 0x03, .. FuzzText.Encode("\uD800x\uDC00"), 0xFE, .. FuzzText.Encode("\uDC00\uDC00"), 0xFF, .. FuzzText.Encode("😀")]);
+        yield return ("formulas", [0x00, 0x40, .. "=1+1"u8, 0xFE, .. "+a"u8, 0xFE, .. "-"u8, 0xFE, .. "@x,y"u8, 0xFE, .. "\t\"q\""u8, 0xFF, .. "\rz"u8, 0xFE, .. "'=x"u8]);
+        yield return ("formulas-apostrophe-quote", [0x08, 0x40, .. "=1"u8, 0xFE, .. "+a'b"u8, 0xFE, .. "plain"u8, 0xFE, .. "@x"u8, 0xFE, .. "-"u8, 0xFE, .. "="u8]);
+        yield return ("formulas-apostrophe-quote-utf8-always", [0x08 | 0x80, 0x40 | 0x80, .. "=1"u8, 0xFE, .. "a"u8, 0xFF, .. "-'"u8]);
+        yield return ("formulas-no-quote", [0x10, 0x40, .. "=1"u8, 0xFE, .. "@a"u8]);
     }
 
-    private static IEnumerable<FuzzSeed> GetWriterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWriterSeeds()
     {
         var index = 0;
         foreach (var (name, text) in GetTexts())
         {
             var data = new List<byte> { (byte)((index % 8) | ((index % 4) << 5) | (index % 5 is 0 ? 0x80 : 0)), (byte)((index % 4) | (index % 3 is 0 ? 0x04 : 0) | ((index % 6) << 3)) };
             AddRows(data, text);
-            yield return new FuzzSeed("writer-" + name, data.ToArray());
+            yield return ("writer-" + name, data.ToArray());
             index++;
         }
 
-        yield return new FuzzSeed("formulas", (byte[])[0x00, 0x04, .. "=1+1"u8, 0xFE, .. "+a"u8, 0xFE, .. "-"u8, 0xFE, .. "@x,y"u8, 0xFE, .. "\t\"q\""u8, 0xFF, .. "\rz"u8]);
-        yield return new FuzzSeed("always-small-buffer", (byte[])[0x80, 0x01 | 0x04, .. "a\"b"u8, 0xFE, 0xFD, 0xFE, 0xFE, .. "é😀"u8, 0xFF, 0xFD]);
-        yield return new FuzzSeed("never", (byte[])[0x01, 0x02 | 0x08, .. "a;b"u8, 0xFE, .. "c\nd"u8]);
+        yield return ("formulas", [0x00, 0x04, .. "=1+1"u8, 0xFE, .. "+a"u8, 0xFE, .. "-"u8, 0xFE, .. "@x,y"u8, 0xFE, .. "\t\"q\""u8, 0xFF, .. "\rz"u8]);
+        yield return ("always-small-buffer", [0x80, 0x01 | 0x04, .. "a\"b"u8, 0xFE, 0xFD, 0xFE, 0xFE, .. "é😀"u8, 0xFF, 0xFD]);
+        yield return ("never", [0x01, 0x02 | 0x08, .. "a;b"u8, 0xFE, .. "c\nd"u8]);
     }
 
     // The texts of the tests split into rows on their line terminators and into values on commas
@@ -2105,15 +2135,15 @@ public static partial class CsvFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSerializerRoundTripSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSerializerRoundTripSeeds()
     {
-        yield return new FuzzSeed("empty", Array.Empty<byte>());
-        yield return new FuzzSeed("one", (byte[])[0x00, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF8, 0x3F, 10, 0, 0, 0, .. "text, with \"quotes\""u8]);
-        yield return new FuzzSeed("nulls", (byte[])[0x01 | 0x02 | 0x10 | 0x40, 0xFF, 0x24, .. "a\r\nb"u8]);
-        yield return new FuzzSeed("several", (byte[])[0x04, .. "x"u8, 0xFF, 0x08, .. "y"u8, 0xFF, 0x20, .. "😀é"u8]);
+        yield return ("empty", Array.Empty<byte>());
+        yield return ("one", [0x00, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF8, 0x3F, 10, 0, 0, 0, .. "text, with \"quotes\""u8]);
+        yield return ("nulls", [0x01 | 0x02 | 0x10 | 0x40, 0xFF, 0x24, .. "a\r\nb"u8]);
+        yield return ("several", [0x04, .. "x"u8, 0xFF, 0x08, .. "y"u8, 0xFF, 0x20, .. "😀é"u8]);
     }
 
-    private static IEnumerable<FuzzSeed> GetDeserializeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDeserializeSeeds()
     {
         yield return FuzzSeed.FromText("valid", [], "Text,Number,Ratio,Kind,Date,Flag,bytes\r\nabc,1,1.5,First,2026-11-21,true,AQID\r\n,0,,None,,false,\r\n");
         yield return FuzzSeed.FromText("invalid-number", [], "Text,Number\nabc,x");

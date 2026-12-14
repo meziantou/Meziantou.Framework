@@ -584,4 +584,75 @@ public class DefaultConverterTests_StringTo
         Assert.True(converted);
         Assert.Equal(decimal.Parse(text, NumberStyles.Float | NumberStyles.AllowThousands, cultureInfo), value);
     }
+
+    // The number-converter fast path mirrors BaseNumberConverter.ConvertFrom: it must keep
+    // every accepted spelling working and only skip conversions that would have thrown.
+    [Theory]
+    [InlineData(" 42 ", 42)]
+    [InlineData("#FF", 255)]
+    [InlineData("0x1F", 31)]
+    [InlineData("&hFF", 255)]
+    public void TryConvert_StringToInt_AcceptedSpelling(string text, int expected)
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        Assert.True(converter.TryChangeType(text, cultureInfo, out int value));
+        Assert.Equal(expected, value);
+    }
+
+    [Theory]
+    [InlineData("(42)")]
+    [InlineData("1,000")]
+    public void TryConvert_StringToInt_NumberStylesIntegerRejects(string text)
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        Assert.False(converter.TryChangeType(text, cultureInfo, out int _));
+    }
+
+    [Theory]
+    [InlineData("1e5", 100000d)]
+    public void TryConvert_StringToDouble_Exponent(string text, double expected)
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        Assert.True(converter.TryChangeType(text, cultureInfo, out double value));
+        Assert.Equal(expected, value);
+    }
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("yes")]
+    [InlineData("abc")]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void TryConvert_ToInt_RejectedTextFallsBackToDefault(string text)
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        Assert.False(converter.TryChangeType(text, cultureInfo, out int value));
+        Assert.Equal(0, value);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("yes", true)]
+    [InlineData("abc", false)]
+    public void TryConvert_StringToBool_UsesBooleanConverter(string text, bool expected)
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        Assert.Equal(expected, converter.TryChangeType(text, cultureInfo, out bool value));
+        Assert.Equal(expected, value);
+    }
+
+    // A long overflowing an int must return false (the default), never leak a wrapped value.
+    [Fact]
+    public void TryConvert_OverflowingLongToInt_ReturnsDefault()
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+        Assert.False(converter.TryChangeType(5_000_000_000L, cultureInfo, out int value));
+        Assert.Equal(0, value);
+    }
 }

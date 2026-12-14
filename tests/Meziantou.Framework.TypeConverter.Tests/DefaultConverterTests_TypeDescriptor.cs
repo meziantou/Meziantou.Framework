@@ -165,4 +165,31 @@ public sealed class DefaultConverterTests_TypeDescriptor
         Assert.True(converted);
         Assert.Equal(expected, value);
     }
+
+    // A custom converter derived from a stock numeric converter must still be invoked:
+    // the fast path only recognizes the exact stock converter types via GetType() ==,
+    // as a derived converter may accept texts the stock one rejects.
+    private sealed class AcceptAnythingIntConverter : Int32Converter
+    {
+        public override object? ConvertFrom(ITypeDescriptorContext? context, CultureInfo? culture, object value)
+        {
+            return new CustomIntValue();
+        }
+    }
+
+    [TypeConverter(typeof(AcceptAnythingIntConverter))]
+    private sealed class CustomIntValue
+    {
+    }
+
+    [Fact]
+    public void TryConvert_DerivedNumericConverter_IsNotSkippedByFastPath()
+    {
+        var converter = new DefaultConverter();
+        var cultureInfo = CultureInfo.InvariantCulture;
+
+        // "abc" is rejected by the stock Int32Converter, but the derived converter accepts it.
+        Assert.True(converter.TryChangeType("abc", cultureInfo, out CustomIntValue? value));
+        Assert.NotNull(value);
+    }
 }

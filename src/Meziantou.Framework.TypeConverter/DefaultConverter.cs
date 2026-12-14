@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Globalization;
 using System.Reflection;
 
 namespace Meziantou.Framework;
@@ -30,6 +32,8 @@ namespace Meziantou.Framework;
 /// </example>
 public class DefaultConverter : IConverter
 {
+    private static readonly ConcurrentDictionary<(Type Source, Type Target), MethodInfo?> ImplicitConversionCache = new();
+
     /// <summary>Gets or sets the format to use when converting byte arrays to strings.</summary>
     public ByteArrayToStringFormat ByteArrayToStringFormat { get; set; } = ByteArrayToStringFormat.Base64;
 
@@ -85,6 +89,54 @@ public class DefaultConverter : IConverter
                type == typeof(uint) || type == typeof(ulong) || type == typeof(ushort) ||
                type == typeof(bool) || type == typeof(double) || type == typeof(float) ||
                type == typeof(decimal) || type == typeof(byte) || type == typeof(sbyte);
+    }
+
+    // Mirrors the decision made by the stock BaseNumberConverter.ConvertFrom: when it would
+    // throw a FormatException/OverflowException, skip the call entirely so the fallback does
+    // not pay for the exception. Derived or custom converters are left untouched as they may
+    // accept texts the stock converters reject.
+    private static bool NumberConverterRejects(TypeConverter converter, string? text, CultureInfo? culture)
+    {
+        if (text is null)
+            return false;
+
+        var converterType = converter.GetType();
+        var isIntegral = converterType == typeof(ByteConverter) || converterType == typeof(SByteConverter) ||
+                         converterType == typeof(Int16Converter) || converterType == typeof(UInt16Converter) ||
+                         converterType == typeof(Int32Converter) || converterType == typeof(UInt32Converter) ||
+                         converterType == typeof(Int64Converter) || converterType == typeof(UInt64Converter);
+        var isFloatingPoint = converterType == typeof(SingleConverter) || converterType == typeof(DoubleConverter) ||
+                              converterType == typeof(DecimalConverter);
+        if (!isIntegral && !isFloatingPoint)
+            return false;
+
+        var span = text.AsSpan().Trim();
+        if (span.IsEmpty)
+            return true;
+
+        // Hex notation is handled by the integral converters themselves; let them decide.
+        if (isIntegral && (span.StartsWith("#", StringComparison.OrdinalIgnoreCase) ||
+                           span.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ||
+                           span.StartsWith("&h", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        culture ??= CultureInfo.CurrentCulture;
+        var formatInfo = (NumberFormatInfo?)culture.GetFormat(typeof(NumberFormatInfo));
+        var styles = isIntegral ? NumberStyles.Integer : NumberStyles.Float;
+
+        if (converterType == typeof(ByteConverter)) return !byte.TryParse(span, styles, formatInfo, out _);
+        if (converterType == typeof(SByteConverter)) return !sbyte.TryParse(span, styles, formatInfo, out _);
+        if (converterType == typeof(Int16Converter)) return !short.TryParse(span, styles, formatInfo, out _);
+        if (converterType == typeof(UInt16Converter)) return !ushort.TryParse(span, styles, formatInfo, out _);
+        if (converterType == typeof(Int32Converter)) return !int.TryParse(span, styles, formatInfo, out _);
+        if (converterType == typeof(UInt32Converter)) return !uint.TryParse(span, styles, formatInfo, out _);
+        if (converterType == typeof(Int64Converter)) return !long.TryParse(span, styles, formatInfo, out _);
+        if (converterType == typeof(UInt64Converter)) return !ulong.TryParse(span, styles, formatInfo, out _);
+        if (converterType == typeof(SingleConverter)) return !float.TryParse(span, styles, formatInfo, out _);
+        if (converterType == typeof(DoubleConverter)) return !double.TryParse(span, styles, formatInfo, out _);
+        return !decimal.TryParse(span, styles, formatInfo, out _);
     }
 
     private static bool IsNullOrEmptyString(object? input)
@@ -1233,7 +1285,8 @@ public class DefaultConverter : IConverter
         try
         {
             ctConverter = TypeDescriptor.GetConverter(conversionType);
-            if (ctConverter is not null && ctConverter.CanConvertFrom(inputType))
+            if (ctConverter is not null && ctConverter.CanConvertFrom(inputType) &&
+                !(input is string text && NumberConverterRejects(ctConverter, text, provider as CultureInfo)))
             {
                 if (provider is CultureInfo cultureInfo)
                 {
@@ -1271,8 +1324,12 @@ public class DefaultConverter : IConverter
         {
             if (ctConverter is not null && input is not string && ctConverter.CanConvertFrom(typeof(string)))
             {
-                value = ctConverter.ConvertFrom(context: null, provider as CultureInfo, Convert.ToString(input, provider)!);
-                return true;
+                var text = Convert.ToString(input, provider);
+                if (!NumberConverterRejects(ctConverter, text, provider as CultureInfo))
+                {
+                    value = ctConverter.ConvertFrom(context: null, provider as CultureInfo, text!);
+                    return true;
+                }
             }
         }
         catch
@@ -1295,7 +1352,18 @@ public class DefaultConverter : IConverter
     /// <returns><see langword="true"/> if an implicit conversion operator was found and succeeded; otherwise, <see langword="false"/>.</returns>
     protected virtual bool TryConvertUsingImplicitConverter(object? input, Type conversionType, IFormatProvider? provider, out object? value)
     {
-        var op = ReflectionUtilities.GetImplicitConversion(input, conversionType);
+        MethodInfo? op;
+        if (input is null || input.GetType().Assembly.IsCollectible || conversionType.Assembly.IsCollectible)
+        {
+            // A collectible assembly's MethodInfo must not be kept alive by a static cache.
+            op = ReflectionUtilities.GetImplicitConversion(input, conversionType);
+        }
+        else
+        {
+            var key = (Source: input.GetType(), Target: conversionType);
+            op = ImplicitConversionCache.GetOrAdd(key, static (key, value) => ReflectionUtilities.GetImplicitConversion(value, key.Target), input);
+        }
+
         if (op == null)
         {
             value = default;

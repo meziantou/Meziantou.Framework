@@ -84,6 +84,10 @@ public static class PooledMemoryStreamFuzzTargets
                     FuzzAssert.True(expected.AsSpan().SequenceEqual(actual), "The streams read different bytes");
                     break;
 
+                case Operation.ReadByte:
+                    FuzzAssert.Equal(reference.ReadByte(), pooled.ReadByte(), "The streams read a different byte");
+                    break;
+
                 case Operation.AppendBufferWriter:
                     IBufferWriter<byte> writer = pooled;
                     var span = writer.GetSpan(FuzzReader.ReadByte(ref data));
@@ -166,6 +170,13 @@ public static class PooledMemoryStreamFuzzTargets
             yield return Seed($"empty-write-after-seek-{blocks}", [blocks, (byte)Operation.Seek, 4, (byte)Operation.Write, 0, 3]);
             yield return Seed($"reserved-capacity-{blocks}", [blocks, (byte)Operation.SetCapacity, 100, (byte)Operation.AppendBufferWriter, 30, 20, (byte)Operation.SetLength, 7, (byte)Operation.WriteByte, (byte)Operation.Seek, 0, (byte)Operation.Read, 40, (byte)Operation.WriteToOther]);
 
+            // The blocks end at 1, 4, 12, 16 and 80 bytes, depending on the sizes
+            foreach (byte position in new byte[] { 0, 3, 11, 15, 79, 98 })
+                yield return Seed($"read-byte-across-blocks-{blocks}-{position}", [blocks, (byte)Operation.Write, 100, 0, (byte)Operation.Seek, position, (byte)Operation.ReadByte, (byte)Operation.ReadByte, (byte)Operation.ReadByte]);
+
+            yield return Seed($"read-byte-after-seek-backwards-{blocks}", [blocks, (byte)Operation.Write, 100, 0, (byte)Operation.Seek, 99, (byte)Operation.ReadByte, (byte)Operation.Seek, 15, (byte)Operation.ReadByte, (byte)Operation.ReadByte, (byte)Operation.Seek, 0, (byte)Operation.ReadByte]);
+            yield return Seed($"read-byte-after-truncation-{blocks}", [blocks, (byte)Operation.Write, 100, 0, (byte)Operation.Seek, 99, (byte)Operation.ReadByte, (byte)Operation.SetLength, 5, (byte)Operation.ReadByte, (byte)Operation.Seek, 4, (byte)Operation.ReadByte, (byte)Operation.ReadByte]);
+
             foreach (var copy in new[] { Operation.CopyToSelf, Operation.CopyToAsyncSelf, Operation.WriteToSelf })
             {
                 foreach (byte position in new byte[] { 0, 2, 5, 9 })
@@ -208,6 +219,7 @@ public static class PooledMemoryStreamFuzzTargets
         CopyToAsyncSelf,
         WriteToSelf,
         WriteToOther,
+        ReadByte,
         Count,
     }
 }

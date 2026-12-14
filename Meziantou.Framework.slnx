@@ -42,6 +42,7 @@
     <Project Path="benchmarks/Meziantou.Framework.NtpServer.Benchmarks/Meziantou.Framework.NtpServer.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.OpenTelemetryCollector.Benchmarks/Meziantou.Framework.OpenTelemetryCollector.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Pdf.Benchmarks/Meziantou.Framework.Pdf.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.PooledMemoryStream.Benchmarks/Meziantou.Framework.PooledMemoryStream.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.ProcessWrapper.Benchmarks/Meziantou.Framework.ProcessWrapper.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.PublicApiGenerator.Benchmarks/Meziantou.Framework.PublicApiGenerator.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.RelativeDate.Benchmarks/Meziantou.Framework.RelativeDate.Benchmarks.csproj" />

@@ -471,7 +471,7 @@ internal sealed partial class DisplayListPdfWriter
 
         void MarkImage()
         {
-            foreach (var (item, _, imageSource) in contents)
+            foreach (var (item, _, _, imageSource) in contents)
             {
                 if (item is not DrawGlyphsItem && _taggedPage is not null && _owner.Structure.GetContentElement(item, imageSource, out _) is not null)
                 {
@@ -485,32 +485,33 @@ internal sealed partial class DisplayListPdfWriter
     }
 
     /// <summary>
-    /// Returns the drawing items of a scope that show something, with their transform to the coordinates of the scope and
-    /// the node whose image they are a part of: the drawings of the masks and of the groups that are transparent are left out.
+    /// Returns the drawing items of a scope that show something, with their transform to the coordinates of the scope, the
+    /// bounds of the clips of the scope they are in (in the same coordinates) and the node whose image they are a part of: the
+    /// drawings of the masks, of the groups that are transparent and of the clips that are empty are left out.
     /// </summary>
-    private List<(DisplayItem Item, DisplayMatrix Matrix, Node? ImageSource)> GetContents(IReadOnlyList<DisplayItem> items)
+    private List<(DisplayItem Item, DisplayMatrix Matrix, PhysicalRect? Clip, Node? ImageSource)> GetContents(IReadOnlyList<DisplayItem> items)
     {
-        var result = new List<(DisplayItem Item, DisplayMatrix Matrix, Node? ImageSource)>();
-        var saved = new Stack<(DisplayMatrix Matrix, Node? ImageSource, bool IsHidden)>();
-        var (matrix, imageSource, isHidden) = (DisplayMatrix.Identity, _state.ImageSource, false);
+        var result = new List<(DisplayItem Item, DisplayMatrix Matrix, PhysicalRect? Clip, Node? ImageSource)>();
+        var saved = new Stack<(DisplayMatrix Matrix, PhysicalRect? Clip, Node? ImageSource, bool IsHidden)>();
+        var (matrix, clip, imageSource, isHidden) = (DisplayMatrix.Identity, (PhysicalRect?)null, _state.ImageSource, false);
         foreach (var item in items)
         {
             switch (item)
             {
                 case SaveItem save:
-                    saved.Push((matrix, imageSource, isHidden));
+                    saved.Push((matrix, clip, imageSource, isHidden));
                     imageSource = _owner.Structure.GetImageSource(save, imageSource);
                     break;
 
                 case SaveLayerItem layer:
-                    saved.Push((matrix, imageSource, isHidden));
+                    saved.Push((matrix, clip, imageSource, isHidden));
                     isHidden |= layer.Opacity <= 0 || PdfGeometry.IsMask(layer.BlendMode);
                     break;
 
                 case RestoreItem:
                     if (saved.Count > 0)
                     {
-                        (matrix, imageSource, isHidden) = saved.Pop();
+                        (matrix, clip, imageSource, isHidden) = saved.Pop();
                     }
 
                     break;
@@ -519,13 +520,22 @@ internal sealed partial class DisplayListPdfWriter
                     matrix = matrix.PreConcat(transform.Matrix);
                     break;
 
-                case ClipRectItem or ClipRoundedRectItem or ClipPathItem:
+                case ClipRectItem clipRect:
+                    Clip(clipRect.Rect);
+                    break;
+
+                case ClipRoundedRectItem clipRect:
+                    Clip(clipRect.Rect.Rect);
+                    break;
+
+                case ClipPathItem clipPath:
+                    Clip(clipPath.Path.GetBounds());
                     break;
 
                 default:
                     if (!isHidden)
                     {
-                        result.Add((item, matrix, imageSource));
+                        result.Add((item, matrix, clip, imageSource));
                     }
 
                     break;
@@ -533,6 +543,22 @@ internal sealed partial class DisplayListPdfWriter
         }
 
         return result;
+
+        void Clip(PhysicalRect rect)
+        {
+            if (!(rect.Width > 0) || !(rect.Height > 0))
+            {
+                isHidden = true;
+                return;
+            }
+
+            // The bounds of an area that a 3D transform puts partly behind the viewer are unknown: it does not clip
+            if (PdfGeometry.TryTransform(matrix, rect) is not { } bounds)
+                return;
+
+            clip = clip is { } current ? PdfGeometry.Intersect(current, bounds) : bounds;
+            isHidden |= clip.Value.IsEmpty;
+        }
     }
 
     /// <summary>
@@ -609,7 +635,7 @@ internal sealed partial class DisplayListPdfWriter
         {
             Mark(item);
             Rasterize([item], PdfGeometry.GetBounds(item));
-            DrawInvisibleTexts([(item, DisplayMatrix.Identity, _state.ImageSource)]);
+            DrawInvisibleTexts([(item, DisplayMatrix.Identity, null, _state.ImageSource)]);
             return;
         }
 

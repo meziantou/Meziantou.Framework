@@ -628,6 +628,7 @@ public sealed class PdfPrintTests : IDisposable
     [InlineData("<table><thead><tr><td rowspan=2>A</td><td>B</td></tr></thead><tbody><tr><td>C</td><td>D</td></tr></tbody></table>", "1x1 1x1 1x1 1x1")]
     [InlineData("<table><tr><td>A</td><td rowspan=2>B</td></tr><tr><td colspan=2>C</td></tr></table>", "1x1 2x1 1x1")]
     [InlineData("<table><tr><td colspan=2>A</td></tr><tr><td colspan=2>B</td></tr></table>", "1x2 1x2")]
+    [InlineData("<table><tr><td colspan=2>A</td></tr><tr><td>B</td></tr></table>", "1x1 1x1")]
     public void PrintToPdf_SpansOfTheCellsStayInTheTable(string html, string expected)
     {
         var context = _pages.Load(PageStyle + html);
@@ -637,6 +638,41 @@ public sealed class PdfPrintTests : IDisposable
         Assert.Equal(expected, string.Join(' ', Descendants(pdf.StructureTree.Elements).Where(element => element.Type is "TD").Select(cell => GetSpan(cell, "RowSpan") + "x" + GetSpan(cell, "ColSpan"))));
 
         static string GetSpan(PdfStructureElement cell, string name) => cell.GetAttribute("Table", name) is PdfInteger value ? value.Value.ToString(CultureInfo.InvariantCulture) : "1";
+    }
+
+    [Theory]
+    [InlineData("<iframe style='width: 200px; height: 60px' srcdoc='<p>Shown</p><div style=height:300px></div><p>Clipped</p>'></iframe>", true)]
+    [InlineData("<div style='height: 40px; overflow: hidden'><p>Shown</p><div style='height: 300px'></div><p>Clipped</p></div>", true)]
+    [InlineData("<p>Shown</p><p style='position: absolute; clip: rect(0, 0, 0, 0)'>Clipped</p>", false)]
+    [InlineData("<p>Shown</p><p style='clip-path: inset(50%)'>Clipped</p>", false)]
+    public void PrintToPdf_AFilterKeepsTheClipsOfTheTexts(string html, bool hasClippedText)
+    {
+        var text = Print("");
+        var filtered = Print("filter: grayscale(1)");
+        var transformed = Print("transform: perspective(2000px) rotateY(5deg)");
+
+        Assert.Contains("Shown", text, StringComparison.Ordinal);
+        Assert.Equal(hasClippedText, text.Contains("Clipped", StringComparison.Ordinal));
+        Assert.Equal(text, filtered);
+        Assert.Equal(hasClippedText, transformed.Contains("Clipped", StringComparison.Ordinal));
+
+        string Print(string style)
+        {
+            var context = _pages.Load(PageStyle + "<div style='" + style + "'>" + html + "</div>");
+            var page = Reopen(context.PrintToPdf()).Pages[0];
+
+            // The invisible texts over the image of the scope have its clips
+            if (hasClippedText && style.Length > 0)
+            {
+                var content = string.Join(' ', Encoding.Latin1.GetString(page.GetContentData()).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                var invisibleText = content.LastIndexOf(" 3 Tr ", StringComparison.Ordinal);
+                Assert.NotEqual(-1, invisibleText);
+                var scope = content[content.LastIndexOf("BDC q ", invisibleText, StringComparison.Ordinal)..invisibleText];
+                Assert.Contains(" re W n ", scope, StringComparison.Ordinal);
+            }
+
+            return page.ExtractText();
+        }
     }
 
     [Theory]

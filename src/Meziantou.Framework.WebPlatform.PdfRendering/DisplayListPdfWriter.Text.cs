@@ -29,7 +29,7 @@ internal sealed partial class DisplayListPdfWriter
         // The glyphs of a transparent text draw nothing, but it is a text of the document (the background is often clipped to it)
         if (paint is { Shader: null, BlendMode: BlendMode.Normal } && paint.Color.IsTransparent)
         {
-            DrawInvisibleTexts([(draw, DisplayMatrix.Identity, _state.ImageSource)]);
+            DrawInvisibleTexts([(draw, DisplayMatrix.Identity, null, _state.ImageSource)]);
             return;
         }
 
@@ -226,15 +226,20 @@ internal sealed partial class DisplayListPdfWriter
     }
 
     /// <summary>Adds the texts of items that are drawn as an image, or that draw nothing, with their structure elements.</summary>
-    private void DrawInvisibleTexts(IEnumerable<(DisplayItem Item, DisplayMatrix Matrix, Node? ImageSource)> items)
+    private void DrawInvisibleTexts(IEnumerable<(DisplayItem Item, DisplayMatrix Matrix, PhysicalRect? Clip, Node? ImageSource)> items)
     {
-        foreach (var (item, matrix, imageSource) in items)
+        foreach (var (item, matrix, clip, imageSource) in items)
         {
             if (item is not DrawGlyphsItem { IsDecoration: false } draw || GetFace(draw.Run.Font) is not { } face || PdfGeometry.Flatten(matrix, PdfGeometry.GetBounds(item)) is not { } transform)
                 continue;
 
             Mark(draw, imageSource);
             _builder.SaveGraphicsState();
+            if (clip is { } area)
+            {
+                _builder.Rectangle(area.X, area.Y, area.Width, area.Height).Clip().EndPath();
+            }
+
             _builder.Transform(PdfGeometry.ToPdf(transform));
             DrawInvisibleText(face, draw);
             _builder.RestoreGraphicsState();

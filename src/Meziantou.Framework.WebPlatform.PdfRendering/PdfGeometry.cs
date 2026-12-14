@@ -81,6 +81,22 @@ internal static class PdfGeometry
         return new PhysicalRect(left, top, right - left, bottom - top);
     }
 
+    /// <summary>Returns the bounds of a rectangle transformed by a transform, or null when a 3D transform puts a part of it behind the viewer.</summary>
+    public static PhysicalRect? TryTransform(DisplayMatrix matrix, PhysicalRect rect)
+    {
+        if (matrix.Matrix3d is { } matrix3d
+            && !(LayoutTransforms.TryTransformPoint(matrix3d, new PhysicalOffset(rect.Left, rect.Top), out _)
+                && LayoutTransforms.TryTransformPoint(matrix3d, new PhysicalOffset(rect.Right, rect.Top), out _)
+                && LayoutTransforms.TryTransformPoint(matrix3d, new PhysicalOffset(rect.Right, rect.Bottom), out _)
+                && LayoutTransforms.TryTransformPoint(matrix3d, new PhysicalOffset(rect.Left, rect.Bottom), out _)))
+        {
+            return null;
+        }
+
+        var bounds = Transform(matrix, rect);
+        return double.IsFinite(bounds.Width) && double.IsFinite(bounds.Height) ? bounds : null;
+    }
+
     /// <summary>Returns the intersection of two rectangles (empty when they do not intersect).</summary>
     public static PhysicalRect Intersect(PhysicalRect first, PhysicalRect second)
     {

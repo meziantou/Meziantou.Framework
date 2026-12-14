@@ -1,7 +1,6 @@
-<Project Sdk="Meziantou.NET.Sdk">
-  <!-- SharpFuzz targets of Meziantou.Framework.PooledMemoryStream. See fuzz/README.md. -->
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.PooledMemoryStream. See fuzz/README.md. -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <!-- Avoid a namespace segment "PooledMemoryStream" that would collide with the PooledMemoryStream type. -->
     <RootNamespace>Meziantou.Framework.PooledMemoryStreamFuzz</RootNamespace>

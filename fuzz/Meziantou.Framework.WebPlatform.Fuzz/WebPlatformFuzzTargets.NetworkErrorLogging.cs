@@ -21,6 +21,9 @@ public static partial class WebPlatformFuzzTargets
     /// its fractions are between 0 and 1, its header names are lowercase, and serializing it as a NEL header and parsing
     /// that header gives the same policy. An invalid header is ignored (null), never an exception.
     /// </summary>
+    [FuzzTarget("webplatform-nel-header")]
+    [FuzzSeedSource(nameof(GetNetworkErrorLoggingSeeds))]
+    [FuzzDictionary(nameof(NetworkErrorLoggingTokens))]
     public static void NetworkErrorLoggingHeader(string input)
     {
         // Processing the header never throws (it runs in a task of the event loop): an invalid header is ignored
@@ -105,7 +108,7 @@ public static partial class WebPlatformFuzzTargets
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    private static IEnumerable<FuzzSeed> GetNetworkErrorLoggingSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNetworkErrorLoggingSeeds()
     {
         string[] inputs =
         [
@@ -123,6 +126,6 @@ public static partial class WebPlatformFuzzTargets
             "[]",
             "{",
         ];
-        return inputs.Select((input, index) => new FuzzSeed($"nel-{index}", Encoding.UTF8.GetBytes(input)));
+        return inputs.Select((input, index) => ($"nel-{index}", Encoding.UTF8.GetBytes(input)));
     }
 }

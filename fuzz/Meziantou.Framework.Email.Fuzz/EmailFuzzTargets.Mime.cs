@@ -28,16 +28,10 @@ public static partial class EmailFuzzTargets
 
     private static readonly MimeReadOptions MimeOptions = new() { MaxDepth = 16, MaxParts = 256, MaxSize = 1024 * 1024 };
 
-    private static IReadOnlyList<FuzzTarget> MimeTargets { get; } =
-    [
-        new("mime-read", MimeRead) { Seeds = GetMimeSeeds, Dictionary = MimeTokens },
-        new("mime-roundtrip", MimeRoundTrip) { Seeds = GetMimeSeeds, Dictionary = MimeTokens },
-        new("mime-encodings", MimeEncodings) { Seeds = GetMimeEncodingSeeds, Dictionary = MimeTokens },
-        new("mime-encodings-reference", MimeEncodingsReference) { Seeds = GetMimeEncodingReferenceSeeds, Dictionary = MimeEncodingTokens },
-        new("mime-boundary-reference", MimeBoundary) { Seeds = GetMimeBoundarySeeds, Dictionary = MimeBoundaryTokens },
-    ];
-
-    private static void MimeRead(ReadOnlySpan<byte> data)
+    [FuzzTarget("mime-read", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetMimeSeeds))]
+    [FuzzDictionary(nameof(MimeTokens))]
+    internal static void MimeRead(ReadOnlySpan<byte> data)
     {
         MimeMessage message;
         try
@@ -60,7 +54,10 @@ public static partial class EmailFuzzTargets
         FuzzAssert.True(reread.ToByteArray().AsSpan().SequenceEqual(written), "The written message is not written back byte for byte");
     }
 
-    private static void MimeRoundTrip(ReadOnlySpan<byte> data)
+    [FuzzTarget("mime-roundtrip", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetMimeSeeds))]
+    [FuzzDictionary(nameof(MimeTokens))]
+    internal static void MimeRoundTrip(ReadOnlySpan<byte> data)
     {
         EmailMessage email;
         try
@@ -103,7 +100,10 @@ public static partial class EmailFuzzTargets
         FuzzAssert.Equal(string.Join("|", replyTo), string.Join("|", copy.ReplyTo.Select(address => address.ToString())), "The reply addresses differ in an Outlook item");
     }
 
-    private static void MimeEncodings(ReadOnlySpan<byte> data)
+    [FuzzTarget("mime-encodings")]
+    [FuzzSeedSource(nameof(GetMimeEncodingSeeds))]
+    [FuzzDictionary(nameof(MimeTokens))]
+    internal static void MimeEncodings(ReadOnlySpan<byte> data)
     {
         FuzzAssert.True(MimeEncoding.DecodeQuotedPrintable(MimeEncoding.EncodeQuotedPrintable(NormalizeLineBreaks(data))).AsSpan().SequenceEqual(NormalizeLineBreaks(data)), "Quoted-printable does not round trip");
         FuzzAssert.True(MimeEncoding.DecodeBase64(MimeEncoding.EncodeBase64(data)).AsSpan().SequenceEqual(data), "Base64 does not round trip");
@@ -132,7 +132,10 @@ public static partial class EmailFuzzTargets
     /// The fast paths of base64 and quoted-printable give the bytes of the scalar implementations they replace: the vectorized
     /// base64 decoder agrees with the lenient one on any input, whatever it falls back on.
     /// </summary>
-    private static void MimeEncodingsReference(ReadOnlySpan<byte> data)
+    [FuzzTarget("mime-encodings-reference")]
+    [FuzzSeedSource(nameof(GetMimeEncodingReferenceSeeds))]
+    [FuzzDictionary(nameof(MimeEncodingTokens))]
+    internal static void MimeEncodingsReference(ReadOnlySpan<byte> data)
     {
         var expected = MimeEncodingReference.DecodeBase64(data);
         FuzzAssert.True(expected.AsSpan().SequenceEqual(MimeEncoding.DecodeBase64(data)), "Base64 decodes differently from the lenient decoder");
@@ -148,7 +151,10 @@ public static partial class EmailFuzzTargets
     /// The search of the delimiter lines of a multipart finds the lines of the line-by-line search it replaced, and stops at
     /// the same position. The first byte is the length of the boundary (up to 63 bytes, longer than the bytes the parser searches), followed by the boundary, then the content.
     /// </summary>
-    private static void MimeBoundary(ReadOnlySpan<byte> data)
+    [FuzzTarget("mime-boundary-reference")]
+    [FuzzSeedSource(nameof(GetMimeBoundarySeeds))]
+    [FuzzDictionary(nameof(MimeBoundaryTokens))]
+    internal static void MimeBoundary(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
         {
@@ -254,7 +260,7 @@ public static partial class EmailFuzzTargets
         return true;
     }
 
-    private static IEnumerable<FuzzSeed> GetMimeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMimeSeeds()
     {
         var assembly = typeof(EmailFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(MimeSeedPrefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -262,21 +268,21 @@ public static partial class EmailFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name[MimeSeedPrefix.Length..], memory.ToArray());
+            yield return (name[MimeSeedPrefix.Length..], memory.ToArray());
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMimeEncodingSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMimeEncodingSeeds()
     {
         yield return FuzzSeed.FromText("ascii", "Hello world");
         yield return FuzzSeed.FromText("accents", "Réunion à Zürich 😀 = ? _");
         yield return FuzzSeed.FromText("encoded-word", "=?utf-8?q?caf=C3=A9?=");
         yield return FuzzSeed.FromText("date", "Tue, 1 Jul 2003 10:52:37 +0200");
         yield return FuzzSeed.FromText("addresses", "\"Smith, John\" <john@example.com>, Team: a@example.com;");
-        yield return new FuzzSeed("binary", Enumerable.Range(0, 256).Select(i => (byte)i).ToArray());
+        yield return ("binary", Enumerable.Range(0, 256).Select(i => (byte)i).ToArray());
     }
 
-    private static IEnumerable<FuzzSeed> GetMimeEncodingReferenceSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMimeEncodingReferenceSeeds()
     {
         foreach (var seed in GetMimeEncodingSeeds())
         {
@@ -294,7 +300,7 @@ public static partial class EmailFuzzTargets
         yield return FuzzSeed.FromText("quoted-printable", "caf=C3=A9 =\r\nsoft = break= \r\nend=4 =4G a_b \t\r\nlast\t");
     }
 
-    private static IEnumerable<FuzzSeed> GetMimeBoundarySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMimeBoundarySeeds()
     {
         // The length of the boundary, the boundary, then the content of the multipart
         yield return FuzzSeed.FromText("crlf", [3], "XYZpreamble\r\n--XYZ\r\nContent-Type: text/plain\r\n\r\nHello --XYZ\r\n--XYZ \t\r\n\r\nWorld\r\n--XYZx\r\n--XYZ--\r\nepilogue\r\n--XYZ\r\n");

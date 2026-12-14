@@ -52,6 +52,13 @@ public partial class Document
     /// <summary>https://html.spec.whatwg.org/multipage/dom.html#is-initial-about:blank</summary>
     internal bool IsInitialAboutBlank { get; set; }
 
+    /// <summary>
+    /// Whether <c>window.open()</c> loaded an <c>about:blank</c> URL in the initial <c>about:blank</c> document of a new popup:
+    /// as in the browsers, the next document does not reuse its window (the document is still an initial <c>about:blank</c>
+    /// document, which the next navigation replaces in the session history).
+    /// </summary>
+    internal bool IsAboutBlankLoaded { get; set; }
+
     /// <summary>https://html.spec.whatwg.org/multipage/dom.html#concept-document-about-base-url</summary>
     internal UrlRecord? AboutBaseUrl { get; set; }
 

@@ -74,26 +74,23 @@ public static class JsonPathFuzzTargets
 
     private static readonly byte[] SampleDocumentUtf8 = Encoding.UTF8.GetBytes(SampleDocument);
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("jsonpath-parse", Parse) { Seeds = GetParseSeeds, Dictionary = Tokens },
-        new("jsonpath-evaluate", Evaluate) { Seeds = GetEvaluateSeeds, Dictionary = Tokens },
-        new("jsonpath-number-comparison", CompareNumbers) { Seeds = GetNumberComparisonSeeds, Dictionary = NumberTokens },
-        new("jsonpath-property-names", EvaluatePropertyNames) { Seeds = GetPropertyNamesSeeds, Dictionary = NameTokens },
-    ];
-
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("jsonpath-parse")]
+    [FuzzSeedSource(nameof(GetParseSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(string expression)
     {
-        var expression = FuzzText.Decode(data);
         if (ParseExpression(expression) is { } path)
         {
             EvaluateAndCheck(path, SampleDocumentUtf8);
         }
     }
 
-    private static void Evaluate(ReadOnlySpan<byte> data)
+    [FuzzTarget("jsonpath-evaluate")]
+    [FuzzSeedSource(nameof(GetEvaluateSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Evaluate(ReadOnlySpan<byte> data)
     {
-        var expression = FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator));
+        var expression = FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator));
         if (ParseExpression(expression) is { } path)
         {
             // The document is parsed from its UTF-8 bytes: a string holding an unpaired surrogate makes System.Text.Json
@@ -332,9 +329,12 @@ public static class JsonPathFuzzTargets
     /// document with the three navigators, and as a value of the document and a literal. An exact comparison of the
     /// numbers as integers scaled by a power of ten gives the expected answer.
     /// </summary>
-    private static void CompareNumbers(ReadOnlySpan<byte> data)
+    [FuzzTarget("jsonpath-number-comparison")]
+    [FuzzSeedSource(nameof(GetNumberComparisonSeeds))]
+    [FuzzDictionary(nameof(NumberTokens))]
+    internal static void CompareNumbers(ReadOnlySpan<byte> data)
     {
-        var left = FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator));
+        var left = FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator));
         var right = FuzzText.Decode(data);
         if (!ExactNumber.TryParse(left, out var leftNumber) || !ExactNumber.TryParse(right, out var rightNumber))
             return;
@@ -362,7 +362,7 @@ public static class JsonPathFuzzTargets
         FuzzAssert.Equal(expected is 0 ? 1 : 0, deep.Evaluate(JsonNode.Parse($$"""[[{"a":{{left}}},{"a":{{right}}}]]""")).Count, $"Objects holding {left} and {right}");
     }
 
-    private static IEnumerable<FuzzSeed> GetNumberComparisonSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNumberComparisonSeeds()
     {
         (string Left, string Right)[] pairs =
         [
@@ -375,7 +375,7 @@ public static class JsonPathFuzzTargets
 
         foreach (var (left, right) in pairs)
         {
-            yield return new FuzzSeed($"{left} vs {right}", (byte[])[.. FuzzText.Encode(left), Separator, .. FuzzText.Encode(right)]);
+            yield return ($"{left} vs {right}", [.. FuzzText.Encode(left), Separator, .. FuzzText.Encode(right)]);
         }
     }
 
@@ -384,7 +384,10 @@ public static class JsonPathFuzzTargets
     /// names, as a JSON document writes them. The path of each property of a document that repeats them must have the name
     /// that System.Text.Json reads.
     /// </summary>
-    private static void EvaluatePropertyNames(ReadOnlySpan<byte> data)
+    [FuzzTarget("jsonpath-property-names", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetPropertyNamesSeeds))]
+    [FuzzDictionary(nameof(NameTokens))]
+    internal static void EvaluatePropertyNames(ReadOnlySpan<byte> data)
     {
         if (!Utf8.IsValid(data))
             return;
@@ -394,7 +397,7 @@ public static class JsonPathFuzzTargets
         while (!data.IsEmpty)
         {
             // A name with an unescaped quote would add other tokens to the document
-            var name = "\"" + FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator)) + "\"";
+            var name = "\"" + FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator)) + "\"";
             if (!IsJsonString(name))
                 return;
 
@@ -450,7 +453,7 @@ public static class JsonPathFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPropertyNamesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPropertyNamesSeeds()
     {
         (string Name, string[] Names)[] seeds =
         [
@@ -754,7 +757,7 @@ public static class JsonPathFuzzTargets
         return builder.ToString();
     }
 
-    private static IEnumerable<FuzzSeed> GetParseSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetParseSeeds()
     {
         using var document = FuzzResources.ReadJson(typeof(JsonPathFuzzTargets).Assembly, "cts.json");
         foreach (var test in document.RootElement.GetProperty("tests").EnumerateArray())
@@ -763,13 +766,13 @@ public static class JsonPathFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetEvaluateSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetEvaluateSeeds()
     {
         using var document = FuzzResources.ReadJson(typeof(JsonPathFuzzTargets).Assembly, "cts.json");
         foreach (var test in document.RootElement.GetProperty("tests").EnumerateArray())
         {
             var json = test.TryGetProperty("document", out var value) ? value.GetRawText() : SampleDocument;
-            yield return new FuzzSeed(test.GetProperty("name").GetString()!, (byte[])[.. FuzzText.Encode(test.GetProperty("selector").GetString()!), Separator, .. FuzzText.Encode(json)]);
+            yield return (test.GetProperty("name").GetString()!, [.. FuzzText.Encode(test.GetProperty("selector").GetString()!), Separator, .. FuzzText.Encode(json)]);
         }
     }
 

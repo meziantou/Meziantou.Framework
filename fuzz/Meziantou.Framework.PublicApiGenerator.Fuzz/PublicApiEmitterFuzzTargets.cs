@@ -24,14 +24,11 @@ public static class PublicApiEmitterFuzzTargets
         "", " ", "int", "System.", "Demo", "{", "}", ";", "\n", "\r\n", "a\nb", "a\rb", "\"text\"", "'c'", "    ", "x",
     ];
 
-    public static IReadOnlyList<FuzzTarget> Targets { get; } =
-    [
-        new("publicapi-emitter-text", EmitterText) { Seeds = GetEmitterTextSeeds, Dictionary = TextTokens },
-        new("publicapi-declaration-writer", DeclarationWriterText) { Seeds = GetDeclarationWriterSeeds },
-    ];
-
     // The first line is the namespace, the rest is the source of the types
-    private static void EmitterText(ReadOnlySpan<byte> data)
+    [FuzzTarget("publicapi-emitter-text")]
+    [FuzzSeedSource(nameof(GetEmitterTextSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    internal static void EmitterText(ReadOnlySpan<byte> data)
     {
         var text = Encoding.UTF8.GetString(data);
         var lineBreakIndex = text.IndexOf('\n', StringComparison.Ordinal);
@@ -60,7 +57,9 @@ public static class PublicApiEmitterFuzzTargets
     }
 
     // Each byte is an operation, applied to a writer that keeps the segments and to a text-only writer
-    private static void DeclarationWriterText(ReadOnlySpan<byte> data)
+    [FuzzTarget("publicapi-declaration-writer")]
+    [FuzzSeedSource(nameof(GetDeclarationWriterSeeds))]
+    internal static void DeclarationWriterText(ReadOnlySpan<byte> data)
     {
         var newLine = data.Length > 0 && data[0] % 2 == 1 ? "\r\n" : "\n";
         var writers = new List<(DeclarationWriter Segments, DeclarationWriter Text)>
@@ -295,7 +294,7 @@ public static class PublicApiEmitterFuzzTargets
     }
 
     /// <summary>Sources like the generated ones: references inside and outside string and character literals, already qualified references, identifiers that only end with the segment, and every kind of line break.</summary>
-    private static IEnumerable<FuzzSeed> GetEmitterTextSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetEmitterTextSeeds()
     {
         yield return FuzzSeed.FromText("system", "System\npublic sealed class Demo : System.IDisposable\n{\n    public string Name { get => throw null; }\n    [System.Obsolete(\"Use System.Text instead\")]\n    public char Separator = '.';\n    public void Dispose() { }\n}\n");
         yield return FuzzSeed.FromText("generic", "System.Collections.Generic\npublic class Generic.List<T> : Generic.IList<T>, global::Generic.ICollection<T>, MyGeneric.X, a.Generic.B, _Generic.C, Generic1.D\n");
@@ -307,7 +306,7 @@ public static class PublicApiEmitterFuzzTargets
     }
 
     /// <summary>Operation sequences: writes, line breaks, indentations, nested writers written back with another indentation, and queries.</summary>
-    private static IEnumerable<FuzzSeed> GetDeclarationWriterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDeclarationWriterSeeds()
     {
         yield return FuzzSeed.FromText("lines", "\u0010\u0002\u0018\u0002\u0002\u0050\u0007\u000F");
         yield return FuzzSeed.FromText("nested-indented", "\u0001\u000B\u0004\u0020\u0002\u0028\u0002\u0002\u0030\u0006\u0002\u0017\u0006");

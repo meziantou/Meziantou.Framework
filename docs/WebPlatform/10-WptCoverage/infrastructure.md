@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of infrastructure, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 243 | 269 | 0 | 90% |
+| [Stable](#stable-tests) | 244 | 269 | 0 | 91% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 38 | 61 | 0 | 62% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **285** | **334** | **0** | **85%** |
+| **All** | **286** | **334** | **0** | **86%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
 - **TEST RUNNER**: 12 (2 passed by two browsers or more)
 - **OUT OF SCOPE**: 29 (2 passed by two browsers or more)
 
@@ -31,7 +30,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`assumptions/cookie.html`](https://wpt.fyi/results/infrastructure/assumptions/cookie.html) | Pass | 1 / 1 | CFS |  |  |
 | [`assumptions/document-fonts-ready.html`](https://wpt.fyi/results/infrastructure/assumptions/document-fonts-ready.html) | Pass | 1 / 1 | CFS |  |  |
 | [`assumptions/html-elements.html`](https://wpt.fyi/results/infrastructure/assumptions/html-elements.html) | Pass | 11 / 11 | CFS |  |  |
-| [`assumptions/non-local-ports.sub.window.js`](https://wpt.fyi/results/infrastructure/assumptions/non-local-ports.sub.window.js) | Fail | 4 / 5 | CF | NOT IMPLEMENTED | Local Network Access: a fetch from the `http-public` address space to a local address is not blocked |
+| [`assumptions/non-local-ports.sub.window.js`](https://wpt.fyi/results/infrastructure/assumptions/non-local-ports.sub.window.js) | Pass | 5 / 5 | CF |  |  |
 | [`assumptions/non-secure-context.any.js`](https://wpt.fyi/results/infrastructure/assumptions/non-secure-context.any.js) | Pass | 4 / 4 | CFS |  |  |
 | [`channels/test_call.html`](https://wpt.fyi/results/infrastructure/channels/test_call.html) | Pass | 1 / 1 | CFS |  |  |
 | [`channels/test_postMessage.html`](https://wpt.fyi/results/infrastructure/channels/test_postMessage.html) | Pass | 1 / 1 | CFS |  |  |

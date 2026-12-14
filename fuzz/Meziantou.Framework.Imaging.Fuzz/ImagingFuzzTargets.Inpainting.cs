@@ -10,10 +10,12 @@ public static partial class ImagingFuzzTargets
     /// the input. A mask of every pixel is rejected; a failure leaves the image unchanged. Otherwise the pixels outside the
     /// mask keep their bytes, the fill of a uniform opaque 8-bit image is that color, and a second run gives the same pixels.
     /// </summary>
-    private static void InpaintingTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-inpainting")]
+    [FuzzSeedSource(nameof(GetInpaintingSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void InpaintingTarget(byte radiusByte, byte offset, ReadOnlySpan<byte> data)
     {
-        var radius = 1 + (FuzzInput.ReadByte(ref data) % 8);
-        var offset = FuzzInput.ReadByte(ref data);
+        var radius = 1 + (radiusByte % 8);
         using var image = CreateImage(ref data, maxSide: 16);
         var mask = CreateMask(image.Size, offset, data);
         using var copy = image.Clone();
@@ -56,15 +58,15 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.Equal(Snapshot(image), Snapshot(copy), "Two inpaintings of the same image differ");
     }
 
-    private static IEnumerable<FuzzSeed> GetInpaintingSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetInpaintingSeeds()
     {
         // The cases of the unit tests: a scratch, a uniform region, a ramp, every frame with a poster, translucent pixels
-        yield return new FuzzSeed("scratch", (byte[])[4, 0, 1, 15, 9, 0, 50, 40, 120, 54, 45, 120, 0xFF, 0x00, 0x00]);
-        yield return new FuzzSeed("uniform-translucent", (byte[])[4, 3, 0, 8, 6, 0, 30, 60, 90, 200]);
-        yield return new FuzzSeed("ramp-gray16", (byte[])[2, 1, 3, 15, 7, 0, 100, 0, 110, 0, 120, 0, 130, 0]);
-        yield return new FuzzSeed("animation-poster", (byte[])[0, 5, 1, 4, 4, 0x81, 10, 20, 30, 200, 100, 50]);
-        yield return new FuzzSeed("premultiplied", (byte[])[0, 1, 0, 2, 0, 0, 255, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 0]);
-        yield return new FuzzSeed("full-mask", (byte[])[0, 0, 2, 1, 1, 0, 0xFF]);
-        yield return new FuzzSeed("floats", (byte[])[3, 2, 6, 3, 3, 0, 0, 0, 0x80, 0x3F, 0, 0, 0x80, 0x7F, 0, 0, 0, 0]);
+        yield return ("scratch", [4, 0, 1, 15, 9, 0, 50, 40, 120, 54, 45, 120, 0xFF, 0x00, 0x00]);
+        yield return ("uniform-translucent", [4, 3, 0, 8, 6, 0, 30, 60, 90, 200]);
+        yield return ("ramp-gray16", [2, 1, 3, 15, 7, 0, 100, 0, 110, 0, 120, 0, 130, 0]);
+        yield return ("animation-poster", [0, 5, 1, 4, 4, 0x81, 10, 20, 30, 200, 100, 50]);
+        yield return ("premultiplied", [0, 1, 0, 2, 0, 0, 255, 0, 0, 255, 0, 0, 0, 0, 0, 255, 0, 0]);
+        yield return ("full-mask", [0, 0, 2, 1, 1, 0, 0xFF]);
+        yield return ("floats", [3, 2, 6, 3, 3, 0, 0, 0, 0x80, 0x3F, 0, 0, 0x80, 0x7F, 0, 0, 0, 0]);
     }
 }

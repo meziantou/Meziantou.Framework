@@ -28,6 +28,9 @@ public static partial class WebPlatformFuzzTargets
     /// matches no URL of another origin, and the structured dictionary serializes to a value that parses to the same
     /// serialization.
     /// </summary>
+    [FuzzTarget("webplatform-use-as-dictionary")]
+    [FuzzSeedSource(nameof(GetUseAsDictionarySeeds))]
+    [FuzzDictionary(nameof(StructuredFieldTokens))]
     public static void UseAsDictionary(string input)
     {
         var dictionaryUrl = UrlParser.Parse("https://example.com/app/dictionary.txt", baseUrl: null)!;
@@ -57,6 +60,8 @@ public static partial class WebPlatformFuzzTargets
     /// length; the same data decode to the same output, and a Brotli stream without dictionary decodes as the decoder of the
     /// base class library decodes it.
     /// </summary>
+    [FuzzTarget("webplatform-dictionary-decompression")]
+    [FuzzSeedSource(nameof(GetDictionaryDecompressionSeeds))]
     public static void DictionaryDecompression(ReadOnlySpan<byte> data)
     {
         if (data.Length < 2)
@@ -99,6 +104,9 @@ public static partial class WebPlatformFuzzTargets
     /// Verifies the signatures of the response headers of the input (one <c>name: value</c> header per line) and checks
     /// the result: the valid keys are Ed25519 keys, a failure has no valid key, and the verification is deterministic.
     /// </summary>
+    [FuzzTarget("webplatform-integrity-signatures")]
+    [FuzzSeedSource(nameof(GetIntegritySignatureSeeds))]
+    [FuzzDictionary(nameof(StructuredFieldTokens))]
     public static void IntegritySignatureVerification(string input)
     {
         var headers = new List<KeyValuePair<string, string>>();
@@ -131,7 +139,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetUseAsDictionarySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetUseAsDictionarySeeds()
     {
         string[] inputs =
         [
@@ -147,17 +155,17 @@ public static partial class WebPlatformFuzzTargets
             "a=1.5;b=:AQID:, c=(1 2.25 \"x\");d, e=?0",
         ];
 
-        return inputs.Select((input, index) => new FuzzSeed($"use-as-dictionary-{index}.txt", Encoding.UTF8.GetBytes(input)));
+        return inputs.Select((input, index) => ($"use-as-dictionary-{index}.txt", Encoding.UTF8.GetBytes(input)));
     }
 
-    private static IEnumerable<FuzzSeed> GetDictionaryDecompressionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDictionaryDecompressionSeeds()
     {
         // The data of fetch/compression-dictionary/resources/compressed-data.py (WPT), compressed with "This is a test dictionary.\n"
         var dictionary = "This is a test dictionary.\n"u8.ToArray();
         var dcb = Convert.FromHexString("a198018062a44c1ddf12848caec2ca6022076e810514c9b7c3448ebc16e0150eecc1ee34333e0d");
         var dcz = Convert.FromHexString("28b52ffd2434f5000098636f6d70726573736564617461207573696e67030059f97354462726109e99f2bc");
-        yield return new FuzzSeed("dcb.bin", (byte[])[0, (byte)dictionary.Length, .. dictionary, .. dcb]);
-        yield return new FuzzSeed("dcz.bin", (byte[])[1, (byte)dictionary.Length, .. dictionary, .. dcz]);
+        yield return ("dcb.bin", [0, (byte)dictionary.Length, .. dictionary, .. dcb]);
+        yield return ("dcz.bin", [1, (byte)dictionary.Length, .. dictionary, .. dcz]);
 
         using var compressed = new MemoryStream();
         using (var brotli = new System.IO.Compression.BrotliStream(compressed, System.IO.Compression.CompressionLevel.SmallestSize, leaveOpen: true))
@@ -165,10 +173,10 @@ public static partial class WebPlatformFuzzTargets
             brotli.Write(Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("This is a test dictionary. ", 20))));
         }
 
-        yield return new FuzzSeed("brotli-without-dictionary.bin", (byte[])[0, 0, .. compressed.ToArray()]);
+        yield return ("brotli-without-dictionary.bin", [0, 0, .. compressed.ToArray()]);
     }
 
-    private static IEnumerable<FuzzSeed> GetIntegritySignatureSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetIntegritySignatureSeeds()
     {
         // The responses of subresource-integrity/signatures/tentative/header-component.window.js (WPT)
         string[] inputs =
@@ -178,6 +186,6 @@ public static partial class WebPlatformFuzzTargets
             "Unencoded-Digest: sha-512=:AAAA:\nSignature-Input: a=(\"unencoded-digest\";sf);keyid=\"xDnP380zcL4rJ76rXYjeHlfMyPZEOqpJYjsjEppbuXE=\";tag=\"ed25519-integrity\", b=(\"@authority\";req \"@scheme\";req \"@method\";req \"@target-uri\";req \"@request-target\";req \"accept\";req)\nSignature: a=:AA==:, b=:AA==:",
         ];
 
-        return inputs.Select((input, index) => new FuzzSeed($"integrity-signature-{index}.txt", Encoding.UTF8.GetBytes(input)));
+        return inputs.Select((input, index) => ($"integrity-signature-{index}.txt", Encoding.UTF8.GetBytes(input)));
     }
 }

@@ -1,7 +1,6 @@
-<Project Sdk="Meziantou.NET.Sdk">
-  <!-- SharpFuzz targets of Meziantou.Framework.ProcessWrapper. See fuzz/README.md. -->
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.ProcessWrapper. See fuzz/README.md. -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <!-- Avoid a namespace segment "ProcessWrapper" that would collide with the ProcessWrapper type. -->
     <RootNamespace>Meziantou.Framework.ProcessWrapperFuzz</RootNamespace>

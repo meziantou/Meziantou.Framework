@@ -25,9 +25,12 @@ public static partial class JavaScriptEngineFuzzTargets
         ("lazy-global-this", "Object.setPrototypeOf(globalThis, null); Reflect.ownKeys(globalThis).length"),
     ];
 
-    private static void LazyIntrinsics(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-lazy-intrinsics")]
+    [FuzzSeedSource(nameof(GetLazyIntrinsicsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(LazyIntrinsicsTokens))]
+    internal static void LazyIntrinsics(string code)
     {
-        var code = FuzzText.Decode(data);
         var names = GetGlobalNames();
         var lazy = RunScript(realm => realm.Execute(code, "script.js"));
         var eager = RunScript(realm =>
@@ -65,7 +68,7 @@ public static partial class JavaScriptEngineFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetLazyIntrinsicsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLazyIntrinsicsSeeds()
     {
         foreach (var (name, code) in JavaScriptSeeds.Scripts.Concat(LazyIntrinsicsScripts))
         {

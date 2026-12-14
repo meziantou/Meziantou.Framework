@@ -1,9 +1,9 @@
-<Project Sdk="Meziantou.NET.Sdk">
-  <!-- SharpFuzz targets of Meziantou.Framework.Slug. See fuzz/README.md. -->
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.Slug. See fuzz/README.md. -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
+    <GlobalizationSensitive>true</GlobalizationSensitive>
     <!-- Not Meziantou.Framework.Slug.Fuzz: the namespace would hide the Slug type -->
     <RootNamespace>Meziantou.Framework.SlugFuzz</RootNamespace>
   </PropertyGroup>

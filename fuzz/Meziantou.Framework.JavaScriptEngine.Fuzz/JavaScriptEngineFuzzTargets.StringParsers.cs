@@ -13,10 +13,12 @@ public static partial class JavaScriptEngineFuzzTargets
     private static string[] StringParserTokens => StringParserData.Tokens;
 
     /// <summary>Parses the text (after an option byte that chooses the builtin) with a builtin, and parses its serialization.</summary>
-    private static void StringParsers(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-string-parsers")]
+    [FuzzSeedSource(nameof(GetStringParserSeeds))]
+    [FuzzDictionary(nameof(StringParserTokens))]
+    internal static void StringParsers(byte parserIndex, string input)
     {
-        var parser = FuzzInput.Pick(StringParserData.Scripts, FuzzInput.ReadByte(ref data));
-        var input = FuzzText.Decode(data);
+        var parser = FuzzReader.Pick(StringParserData.Scripts, parserIndex);
         var script = $$"""
             (() => {
               let value;
@@ -44,7 +46,7 @@ public static partial class JavaScriptEngineFuzzTargets
         FuzzAssert.False(outcome.Text.Contains("FAIL:", StringComparison.Ordinal), $"{parser.Name}: {outcome.Text}");
     }
 
-    private static IEnumerable<FuzzSeed> GetStringParserSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetStringParserSeeds()
     {
         var index = 0;
         for (var parser = 0; parser < StringParserData.Scripts.Length; parser++)

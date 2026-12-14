@@ -48,18 +48,13 @@ public static class TemplatingFuzzTargets
         }.Distinct(StringComparer.Ordinal).Select(path => MetadataReference.CreateFromFile(path)),
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("templating-load", Load) { Seeds = GetLoadSeeds, Dictionary = TemplateTokens },
-        new("templating-argument-type", ArgumentType) { Seeds = GetArgumentTypeSeeds },
-        new("templating-indented-writer", IndentedWriter) { Seeds = GetIndentedWriterSeeds },
-    ];
-
     /// <summary>The input is the index of the delimiters, then the text of the template.</summary>
-    private static void Load(ReadOnlySpan<byte> data)
+    [FuzzTarget("templating-load")]
+    [FuzzSeedSource(nameof(GetLoadSeeds))]
+    [FuzzDictionary(nameof(TemplateTokens))]
+    internal static void Load(byte delimitersIndex, string text)
     {
-        var (startDelimiter, endDelimiter) = FuzzInput.Pick(Delimiters, FuzzInput.ReadByte(ref data));
-        var text = FuzzInput.ReadText(data);
+        var (startDelimiter, endDelimiter) = FuzzReader.Pick(Delimiters, delimitersIndex);
 
         using var template = new Template();
         using var readerTemplate = new Template();
@@ -138,7 +133,9 @@ public static class TemplatingFuzzTargets
     }
 
     /// <summary>The input describes the type of the output, then the type of an argument.</summary>
-    private static void ArgumentType(ReadOnlySpan<byte> data)
+    [FuzzTarget("templating-argument-type")]
+    [FuzzSeedSource(nameof(GetArgumentTypeSeeds))]
+    internal static void ArgumentType(ReadOnlySpan<byte> data)
     {
         var outputType = ReadType(ref data, depth: 0);
         var argumentType = ReadType(ref data, depth: 0);
@@ -162,17 +159,17 @@ public static class TemplatingFuzzTargets
 
     private static Type? ReadType(ref ReadOnlySpan<byte> data, int depth)
     {
-        var kind = FuzzInput.ReadByte(ref data);
+        var kind = FuzzReader.ReadByte(ref data);
         if (depth >= MaxTypeDepth)
-            return FuzzInput.Pick(SimpleTypes, kind);
+            return FuzzReader.Pick(SimpleTypes, kind);
 
         switch (kind % 4)
         {
             case 0:
-                return FuzzInput.Pick(SimpleTypes, FuzzInput.ReadByte(ref data));
+                return FuzzReader.Pick(SimpleTypes, FuzzReader.ReadByte(ref data));
 
             case 1:
-                var rank = (FuzzInput.ReadByte(ref data) % 3) + 1;
+                var rank = (FuzzReader.ReadByte(ref data) % 3) + 1;
                 var elementType = ReadType(ref data, depth + 1);
                 return rank is 1 ? elementType?.MakeArrayType() : elementType?.MakeArrayType(rank);
 
@@ -181,7 +178,7 @@ public static class TemplatingFuzzTargets
                 return valueType is { IsValueType: true } && Nullable.GetUnderlyingType(valueType) is null ? typeof(Nullable<>).MakeGenericType(valueType) : valueType;
 
             default:
-                var definition = FuzzInput.Pick(GenericTypes, FuzzInput.ReadByte(ref data));
+                var definition = FuzzReader.Pick(GenericTypes, FuzzReader.ReadByte(ref data));
                 var arguments = new Type[definition.GetGenericArguments().Length];
                 for (var i = 0; i < arguments.Length; i++)
                 {
@@ -229,7 +226,9 @@ public static class TemplatingFuzzTargets
     }
 
     /// <summary>Each byte is an operation: write a text, end a line, write a line without indentation, or change the indentation.</summary>
-    private static void IndentedWriter(ReadOnlySpan<byte> data)
+    [FuzzTarget("templating-indented-writer")]
+    [FuzzSeedSource(nameof(GetIndentedWriterSeeds))]
+    internal static void IndentedWriter(ReadOnlySpan<byte> data)
     {
         using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
         using var writer = new IndentedTextWriter(output, "\t") { Indent = 0 };
@@ -286,7 +285,7 @@ public static class TemplatingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetLoadSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLoadSeeds()
     {
         var tests = CSharpSyntaxTree.ParseText(FuzzResources.ReadText(typeof(TemplatingFuzzTargets).Assembly, "TemplateTest.cs"));
         var texts = tests.GetRoot().DescendantTokens().Where(token => token.IsKind(SyntaxKind.StringLiteralToken)).Select(token => token.ValueText).Distinct(StringComparer.Ordinal);
@@ -303,25 +302,25 @@ public static class TemplatingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetArgumentTypeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetArgumentTypeSeeds()
     {
         for (byte i = 0; i < SimpleTypes.Length; i++)
         {
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"simple-{i}"), (byte[])[0, i, 2, 0, i]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"simple-{i}"), [0, i, 2, 0, i]);
         }
 
         for (byte i = 0; i < GenericTypes.Length; i++)
         {
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"generic-{i}"), (byte[])[0, 5, 3, i, 0, 1, 3, 0, 0, 2, 0, 4, 1, 1, 0, 0]);
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"generic-output-{i}"), (byte[])[3, i, 1, 0, 1, 1, 0, 1]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"generic-{i}"), [0, 5, 3, i, 0, 1, 3, 0, 0, 2, 0, 4, 1, 1, 0, 0]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"generic-output-{i}"), [3, i, 1, 0, 1, 1, 0, 1]);
         }
 
-        yield return new FuzzSeed("jagged-arrays", (byte[])[1, 0, 1, 1, 0, 0, 1, 1, 1, 2, 1, 0, 0, 1]);
+        yield return ("jagged-arrays", [1, 0, 1, 1, 0, 0, 1, 1, 1, 2, 1, 0, 0, 1]);
     }
 
-    private static IEnumerable<FuzzSeed> GetIndentedWriterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetIndentedWriterSeeds()
     {
-        yield return new FuzzSeed("write-line-no-tabs", (byte[])[4, 0, 2, 1]);
-        yield return new FuzzSeed("all", (byte[])[0, 1, 4, 0, 3, 4, 2, 0, 1, 5, 2, 2, 1, 5, 5, 0]);
+        yield return ("write-line-no-tabs", [4, 0, 2, 1]);
+        yield return ("all", [0, 1, 4, 0, 3, 4, 2, 0, 1, 5, 2, 2, 1, 5, 5, 0]);
     }
 }

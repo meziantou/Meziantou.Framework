@@ -12,29 +12,11 @@ namespace Meziantou.AspNetCore.Testing.Fuzz;
 /// </summary>
 public static class LocatorFuzzTargets
 {
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("aspnetcore-testing-locators", Locators)
-        {
-            Seeds = GetSeeds,
-            Dictionary =
-            [
-                "c:", ":scope", "r:", "rh:", "re:", "t:", "te:", "l:", "le:", "p:", "a:", "T:", "i:", "\n",
-                "button", "link", "heading", "listitem", "checkbox", "textbox", "img",
-                "<button>", "</button>", "<a href=\"#\">", "<h1>", "<ul><li>", "<label for=\"x\">", "<label>", "</label>", "<input id=\"x\">", "<input type=\"submit\" value=\"Go\">",
-                "<select>", "</select>", "<option>", "<option selected>", "<textarea>", "</textarea>", "<button type=\"button\">", "<input type=\"number\" value=\"3\">", "<input type=\"checkbox\">", "aria-valuetext=\"", "aria-valuenow=\"",
-                "&#8203;", "&#160;", "&#x3000;", "\t", "  ", "<input type=submit value=\"", "<label for=\"", "<output id=\"", "<noscript>",
-                "<img alt=\"", "placeholder=\"", "title=\"", "data-testid=\"", "aria-label=\"", "aria-labelledby=\"", "aria-hidden=\"true\"", "role=\"", "style=\"display: none\"", "<script>", "<style>", " id=\"",
-            ],
-        },
-        new("aspnetcore-testing-fill-values", FillValues)
-        {
-            Seeds = GetFillValueSeeds,
-            Dictionary = ["-", "+", ".", "e", "E", "e+", "e-", "0", "9", " ", "Infinity", "NaN", "1e999", "2026", "-07", "-01", "T", ":", ":00", "W", "#", "ff", "FF"],
-        },
-    ];
+    private static readonly string[] LocatorsTokens = ["c:", ":scope", "r:", "rh:", "re:", "t:", "te:", "l:", "le:", "p:", "a:", "T:", "i:", "\n", "button", "link", "heading", "listitem", "checkbox", "textbox", "img", "<button>", "</button>", "<a href=\"#\">", "<h1>", "<ul><li>", "<label for=\"x\">", "<label>", "</label>", "<input id=\"x\">", "<input type=\"submit\" value=\"Go\">", "<select>", "</select>", "<option>", "<option selected>", "<textarea>", "</textarea>", "<button type=\"button\">", "<input type=\"number\" value=\"3\">", "<input type=\"checkbox\">", "aria-valuetext=\"", "aria-valuenow=\"", "&#8203;", "&#160;", "&#x3000;", "\t", "  ", "<input type=submit value=\"", "<label for=\"", "<output id=\"", "<noscript>", "<img alt=\"", "placeholder=\"", "title=\"", "data-testid=\"", "aria-label=\"", "aria-labelledby=\"", "aria-hidden=\"true\"", "role=\"", "style=\"display: none\"", "<script>", "<style>", " id=\""];
 
-    private static IEnumerable<FuzzSeed> GetFillValueSeeds()
+    private static readonly string[] FillValuesTokens = ["-", "+", ".", "e", "E", "e+", "e-", "0", "9", " ", "Infinity", "NaN", "1e999", "2026", "-07", "-01", "T", ":", ":00", "W", "#", "ff", "FF"];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetFillValueSeeds()
     {
         yield return FuzzSeed.FromText("range", [0], "7");
         yield return FuzzSeed.FromText("range-exponent", [0], "2.5e0");
@@ -53,13 +35,12 @@ public static class LocatorFuzzTargets
     /// Fills an input whose value is set (a range, a date, a time, a color): a rejected value leaves the input unchanged,
     /// an accepted value is a value of the input (the empty string only for an empty text), within the bounds of a range.
     /// </summary>
-    private static void FillValues(ReadOnlySpan<byte> data)
+    [FuzzTarget("aspnetcore-testing-fill-values")]
+    [FuzzSeedSource(nameof(GetFillValueSeeds))]
+    [FuzzDictionary(nameof(FillValuesTokens))]
+    internal static void FillValues(byte typeIndex, string text)
     {
-        if (data.IsEmpty)
-            return;
-
-        var type = ValueInputTypes[data[0] % ValueInputTypes.Length];
-        var text = FuzzText.Decode(data[1..]);
+        var type = ValueInputTypes[typeIndex % ValueInputTypes.Length];
         using var page = new FuzzPage();
         if (page.Document.Body is not { } body)
             return;
@@ -108,7 +89,7 @@ public static class LocatorFuzzTargets
         <input type="submit" value="Send now">
         """;
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         yield return FuzzSeed.FromText("role", "r:button:Delete\n" + UsersMarkup);
         yield return FuzzSeed.FromText("role-exact-hidden", "reh:heading:Hidden heading\n" + UsersMarkup);
@@ -133,9 +114,11 @@ public static class LocatorFuzzTargets
         yield return FuzzSeed.FromText("label-for", "l:Name\n<label for=name>Name</label><input id=name><input id=name><label for=panel>Panel</label><div id=panel></div><label for=secret>Secret</label><input id=secret type=hidden><label for=size>Size</label><span id=size></span><select id=size></select><label for=>Empty <input></label><label for=amount>Amount</label><output id=amount></output>");
     }
 
-    private static void Locators(ReadOnlySpan<byte> data)
+    [FuzzTarget("aspnetcore-testing-locators")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(LocatorsTokens))]
+    internal static void Locators(string input)
     {
-        var input = FuzzText.Decode(data);
         var newLine = input.IndexOf('\n', StringComparison.Ordinal);
         if (newLine < 0)
             return;

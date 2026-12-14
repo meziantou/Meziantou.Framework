@@ -23,11 +23,6 @@ public static partial class AvatarFuzzTargets
 
     private static readonly int[] Sizes = [64, 1, 2, 3, 7, 16, 32, 33, 100, 128, 255, 1000];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("avatar-generator", GeneratorTarget) { Seeds = GetSeeds, Dictionary = NameTokens },
-    ];
-
     /// <summary>
     /// The input is a byte of options (shape, size, decorative, accessible label, explicit bigram), then the name, then,
     /// after a NUL byte, the explicit bigram or the accessible label. <see cref="AvatarGenerator.CreateSvg(string, AvatarOptions)"/>
@@ -35,10 +30,12 @@ public static partial class AvatarFuzzTargets
     /// <see cref="ArgumentException"/>, or both succeed. Then the SVG of both is well-formed XML, the scene draws the
     /// bigram and the colors of the SVG, its initials are at most 80% of the size wide, and its title is the accessible label.
     /// </summary>
-    private static void GeneratorTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("avatar-generator")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(NameTokens))]
+    internal static void GeneratorTarget(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var name = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+        var name = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         var extra = FuzzText.Decode(data);
         var options = new AvatarOptions
         {
@@ -151,7 +148,7 @@ public static partial class AvatarFuzzTargets
         return builder.ToString();
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         yield return FuzzSeed.FromText("default", [0], "John Doe");
         yield return FuzzSeed.FromText("explicit-bigram", [0x80 | 1], "John Doe\0JD");

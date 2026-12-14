@@ -38,21 +38,16 @@ public static partial class VersioningFuzzTargets
         "1.0.0+21AF26D3----117B344092BD", "1.9.0", "1.10.0", "1.11.0", "0.1.0", "v1.2.3", "V1.2.3",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("semver-parse", Parse) { Seeds = GetParseSeeds, Dictionary = Tokens },
-        new("semver-compare", Compare) { Seeds = GetCompareSeeds, Dictionary = Tokens },
-        new("semver-range", Range) { Seeds = GetRangeSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// Parses a version with every overload and checks them against the semver.org regular expression. A valid version
     /// formats back to its input (without the <c>v</c> prefix), the constructors rebuild it, and the next versions are
     /// greater stable versions.
     /// </summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("semver-parse")]
+    [FuzzSeedSource(nameof(GetParseSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(string text)
     {
-        var text = FuzzText.Decode(data);
         var version = ParseVersion(text);
 
         var core = text.Length > 0 && text[0] is 'v' or 'V' ? text[1..] : text;
@@ -89,7 +84,10 @@ public static partial class VersioningFuzzTargets
     /// transitive), agrees with a reference implementation of the precedence rules of semver.org, and with
     /// <see cref="SemanticVersion.Equals(SemanticVersion)"/>, <see cref="SemanticVersion.GetHashCode"/> and the operators.
     /// </summary>
-    private static void Compare(ReadOnlySpan<byte> data)
+    [FuzzTarget("semver-compare")]
+    [FuzzSeedSource(nameof(GetCompareSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Compare(ReadOnlySpan<byte> data)
     {
         var versions = ReadVersions(data);
         foreach (var version in versions)
@@ -135,10 +133,13 @@ public static partial class VersioningFuzzTargets
     /// bounds, and an npm range is satisfied by the versions that satisfy each of its whitespace-separated comparators. An npm range is accepted exactly when
     /// a reference implementation of node-semver's grammar accepts it, with the same bounds.
     /// </summary>
-    private static void Range(ReadOnlySpan<byte> data)
+    [FuzzTarget("semver-range")]
+    [FuzzSeedSource(nameof(GetRangeSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Range(ReadOnlySpan<byte> data)
     {
-        var syntax = (byte)(FuzzInput.ReadByte(ref data) % 2);
-        var text = FuzzText.Decode(FuzzInput.ReadUntil(ref data, (byte)'\n'));
+        var syntax = (byte)(FuzzReader.ReadByte(ref data) % 2);
+        var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
         var versions = ReadVersions(data);
 
         var range = syntax is RangeSyntaxNpm ? ParseNpmRange(text) : ParseNuGetRange(text);
@@ -620,7 +621,7 @@ public static partial class VersioningFuzzTargets
         var versions = new List<SemanticVersion>();
         while (!data.IsEmpty && versions.Count < MaxVersions)
         {
-            var line = FuzzText.Decode(FuzzInput.ReadUntil(ref data, (byte)'\n'));
+            var line = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
             if (SemanticVersion.TryParse(line, out var version))
             {
                 versions.Add(version);
@@ -632,7 +633,7 @@ public static partial class VersioningFuzzTargets
 
     private static bool FitsInt32(string value) => int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
-    private static IEnumerable<FuzzSeed> GetParseSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetParseSeeds()
     {
         var index = 0;
         foreach (var text in SemVerExamples.Concat(GetTestStrings()).Distinct(StringComparer.Ordinal))
@@ -641,7 +642,7 @@ public static partial class VersioningFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetCompareSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCompareSeeds()
     {
         yield return FuzzSeed.FromText("semver-precedence-1", string.Join('\n', SemVerPrecedenceExamples.Take(MaxVersions)));
         yield return FuzzSeed.FromText("semver-precedence-2", string.Join('\n', SemVerPrecedenceExamples.Skip(MaxVersions - 1)));
@@ -654,7 +655,7 @@ public static partial class VersioningFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetRangeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRangeSeeds()
     {
         const string Probes = "\n0.9.0\n1.0.0-alpha\n1.0.0\n1.5.0\n2.0.0\n2.0.1";
         var index = 0;

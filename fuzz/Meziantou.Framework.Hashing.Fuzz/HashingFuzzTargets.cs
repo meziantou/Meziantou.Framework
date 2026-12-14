@@ -29,26 +29,16 @@ public static partial class HashingFuzzTargets
 
     private static readonly string[] BcryptTokens = ["$", "$2$", "$2a$", "$2b$", "$2x$", "$2y$", "$04$", "$05$", "$31$", "$32$", "$03$", ".", "/", "O", "e", "u", "C", "\0"];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("hashing-checksums", Checksums) { Seeds = GetChecksumSeeds },
-        new("hashing-sha3", Sha3Digest) { Seeds = GetMessageSeeds },
-        new("hashing-shake", ShakeOutput) { Seeds = GetShakeSeeds },
-        new("hashing-kmac", KmacOutput) { Seeds = GetKmacSeeds, Dictionary = ["KMAC"] },
-        new("hashing-kangarootwelve", KangarooTwelveOutput) { Seeds = GetKangarooTwelveSeeds },
-        new("hashing-blake2b", Blake2bDigest) { Seeds = GetBlake2bSeeds },
-        new("hashing-argon2", Argon2Tag) { Seeds = GetArgon2Seeds },
-        new("hashing-bcrypt-parse", BcryptParse) { Seeds = GetBcryptParseSeeds, Dictionary = BcryptTokens },
-        new("hashing-bcrypt-hash", BcryptHash) { Seeds = GetBcryptHashSeeds },
-    ];
+    private static readonly string[] KmacOutputTokens = ["KMAC"];
 
     /// <summary>
     /// A byte selects where the message is split, then comes the message. CRC-32 and Adler-32 match the bit-at-a-time
     /// references, Append over the two parts gives the checksum of the whole, and an unaligned copy gives the same result.
     /// </summary>
-    private static void Checksums(ReadOnlySpan<byte> data)
+    [FuzzTarget("hashing-checksums")]
+    [FuzzSeedSource(nameof(GetChecksumSeeds))]
+    internal static void Checksums(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var message = ReadMessage(ref data);
 
         var crc = Crc32.Compute(message);
@@ -73,9 +63,10 @@ public static partial class HashingFuzzTargets
     /// A byte selects the size of the digest, then comes the message. The array and span overloads agree, a destination of
     /// another length is rejected, and the digest matches the base class library when the platform supports SHA-3.
     /// </summary>
-    private static void Sha3Digest(ReadOnlySpan<byte> data)
+    [FuzzTarget("hashing-sha3")]
+    [FuzzSeedSource(nameof(GetMessageSeeds))]
+    internal static void Sha3Digest(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var message = ReadMessage(ref data);
         int[] sizes = [224, 256, 384, 512];
         var size = sizes[options & 0x03];
@@ -117,11 +108,11 @@ public static partial class HashingFuzzTargets
     /// reading the output in parts give the one-shot output, a shorter output is a prefix of it, Reset starts over, and
     /// SHAKE (empty N and S) matches the base class library when the platform supports it.
     /// </summary>
-    private static void ShakeOutput(ReadOnlySpan<byte> data)
+    [FuzzTarget("hashing-shake")]
+    [FuzzSeedSource(nameof(GetShakeSeeds))]
+    internal static void ShakeOutput(byte options, byte outputLengthByte, byte chunking, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var outputLength = FuzzInput.ReadByte(ref data) | ((options & 0x30) << 4);
-        var chunking = FuzzInput.ReadByte(ref data);
+        var outputLength = outputLengthByte | ((options & 0x30) << 4);
         var functionName = ReadField(ref data);
         var customization = ReadField(ref data);
         var message = ReadMessage(ref data);
@@ -181,10 +172,12 @@ public static partial class HashingFuzzTargets
     /// and the message. The array and span overloads agree, and the code matches the base class library when the platform
     /// supports KMAC and OpenSSL accepts the lengths (a key of 4 to 512 bytes, a customization string of at most 512).
     /// </summary>
-    private static void KmacOutput(ReadOnlySpan<byte> data)
+    [FuzzTarget("hashing-kmac")]
+    [FuzzSeedSource(nameof(GetKmacSeeds))]
+    [FuzzDictionary(nameof(KmacOutputTokens))]
+    internal static void KmacOutput(byte options, byte outputLengthByte, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var outputLength = FuzzInput.ReadByte(ref data) | ((options & 0x30) << 4);
+        var outputLength = outputLengthByte | ((options & 0x30) << 4);
         var key = ReadField(ref data);
         var customization = ReadField(ref data);
         var message = ReadMessage(ref data);
@@ -219,11 +212,11 @@ public static partial class HashingFuzzTargets
     /// TurboSHAKE; TurboSHAKE rejects a domain separation byte outside 0x01 to 0x7F, its overloads agree, and a shorter
     /// output is a prefix of a longer one.
     /// </summary>
-    private static void KangarooTwelveOutput(ReadOnlySpan<byte> data)
+    [FuzzTarget("hashing-kangarootwelve")]
+    [FuzzSeedSource(nameof(GetKangarooTwelveSeeds))]
+    internal static void KangarooTwelveOutput(byte options, byte outputLengthByte, byte domainSeparation, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var outputLength = FuzzInput.ReadByte(ref data) | ((options & 0x30) << 4);
-        var domainSeparation = FuzzInput.ReadByte(ref data);
+        var outputLength = outputLengthByte | ((options & 0x30) << 4);
         var customization = ReadField(ref data);
         var message = ReadMessage(ref data);
         var securityStrength = (options & 0x01) is 0 ? 128 : 256;
@@ -263,10 +256,11 @@ public static partial class HashingFuzzTargets
     /// the message. The digest matches the reference implementation, whether it is computed in one call, into a span, or
     /// appended in parts to an instance that is reused after GetHashAndReset.
     /// </summary>
-    private static void Blake2bDigest(ReadOnlySpan<byte> data)
+    [FuzzTarget("hashing-blake2b")]
+    [FuzzSeedSource(nameof(GetBlake2bSeeds))]
+    internal static void Blake2bDigest(byte hashSizeByte, byte chunking, ReadOnlySpan<byte> data)
     {
-        var hashSize = FuzzInput.ReadByte(ref data) % (Blake2b.MaxHashSize + 2);
-        var chunking = FuzzInput.ReadByte(ref data);
+        var hashSize = hashSizeByte % (Blake2b.MaxHashSize + 2);
         var message = ReadMessage(ref data);
 
         if (hashSize is < 1 or > Blake2b.MaxHashSize)
@@ -319,13 +313,12 @@ public static partial class HashingFuzzTargets
     /// data. A parameter out of the range of RFC 9106 throws ArgumentOutOfRangeException from both overloads; otherwise
     /// both overloads give the same tag, twice.
     /// </summary>
-    private static void Argon2Tag(ReadOnlySpan<byte> data)
+    [FuzzTarget("hashing-argon2")]
+    [FuzzSeedSource(nameof(GetArgon2Seeds))]
+    internal static void Argon2Tag(byte typeAndVersion, byte parallelismByte, byte memorySizeInKiB, byte passesByte, byte outputLength, ReadOnlySpan<byte> data)
     {
-        var typeAndVersion = FuzzInput.ReadByte(ref data);
-        var parallelism = FuzzInput.ReadByte(ref data) % 5;
-        var memorySizeInKiB = FuzzInput.ReadByte(ref data);
-        var passes = FuzzInput.ReadByte(ref data) % 4;
-        var outputLength = FuzzInput.ReadByte(ref data);
+        var parallelism = parallelismByte % 5;
+        var passes = passesByte % 4;
         var password = ReadField(ref data);
         var salt = ReadField(ref data);
         var secret = ReadField(ref data);
@@ -380,10 +373,12 @@ public static partial class HashingFuzzTargets
     /// compares the parsed revision and work factor; Verify never throws, except NotSupportedException for "$2x$"; and
     /// hashing the password with the hash as the salt keeps its revision, work factor and salt.
     /// </summary>
-    private static void BcryptParse(ReadOnlySpan<byte> data)
+    [FuzzTarget("hashing-bcrypt-parse")]
+    [FuzzSeedSource(nameof(GetBcryptParseSeeds))]
+    [FuzzDictionary(nameof(BcryptTokens))]
+    internal static void BcryptParse(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var password = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+        var password = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         var hash = FuzzText.Decode(data);
 
         var isValid = ReferenceImplementations.TryParseBcryptHash(hash, out var expectedVersion, out var expectedWorkFactor);
@@ -456,9 +451,10 @@ public static partial class HashingFuzzTargets
     /// and only depends on the first 72 bytes of the password. "$2x$" is rejected, and so is a password that UTF-8
     /// cannot encode, which Verify rejects too.
     /// </summary>
-    private static void BcryptHash(ReadOnlySpan<byte> data)
+    [FuzzTarget("hashing-bcrypt-hash")]
+    [FuzzSeedSource(nameof(GetBcryptHashSeeds))]
+    internal static void BcryptHash(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         Span<byte> saltBytes = stackalloc byte[16];
         var salt = data[..Math.Min(16, data.Length)];
         salt.CopyTo(saltBytes);
@@ -567,7 +563,7 @@ public static partial class HashingFuzzTargets
     /// <summary>Reads a length (1 byte) and that many bytes, or what remains.</summary>
     private static ReadOnlySpan<byte> ReadField(ref ReadOnlySpan<byte> data)
     {
-        var length = Math.Min(FuzzInput.ReadByte(ref data), data.Length);
+        var length = Math.Min(FuzzReader.ReadByte(ref data), data.Length);
         var field = data[..length];
         data = data[length..];
         return field;
@@ -579,7 +575,7 @@ public static partial class HashingFuzzTargets
     /// </summary>
     private static byte[] ReadMessage(ref ReadOnlySpan<byte> data)
     {
-        var length = (FuzzInput.ReadByte(ref data) << 8) | FuzzInput.ReadByte(ref data);
+        var length = (FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data);
         var pattern = data;
         data = default;
         if (length is 0)
@@ -626,7 +622,7 @@ public static partial class HashingFuzzTargets
     }
 
     /// <summary>Builds a seed of the targets that read option bytes, length-prefixed fields, then a message.</summary>
-    private static FuzzSeed Seed(string name, ReadOnlySpan<byte> options, ReadOnlySpan<byte[]> fields, ReadOnlySpan<byte> message, ushort repeatTo = 0)
+    private static (string Name, byte[] Data) Seed(string name, ReadOnlySpan<byte> options, ReadOnlySpan<byte[]> fields, ReadOnlySpan<byte> message, ushort repeatTo = 0)
     {
         var bytes = new List<byte>(options.Length + message.Length + 2);
         bytes.AddRange(options);
@@ -639,10 +635,10 @@ public static partial class HashingFuzzTargets
         bytes.Add((byte)(repeatTo >> 8));
         bytes.Add((byte)repeatTo);
         bytes.AddRange(message);
-        return new FuzzSeed(name, bytes.ToArray());
+        return (name, bytes.ToArray());
     }
 
-    private static IEnumerable<FuzzSeed> GetChecksumSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetChecksumSeeds()
     {
         yield return Seed("empty", [0], [], []);
         yield return Seed("text", [0x80], [], "The quick brown fox jumps over the lazy dog"u8);
@@ -654,7 +650,7 @@ public static partial class HashingFuzzTargets
         yield return Seed("zeros", [0x31], [], [], 4096);
     }
 
-    private static IEnumerable<FuzzSeed> GetMessageSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMessageSeeds()
     {
         for (byte size = 0; size < 4; size++)
         {
@@ -664,7 +660,7 @@ public static partial class HashingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetShakeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetShakeSeeds()
     {
         yield return Seed("shake128-empty", [0x00, 32, 0x00], [[], []], []);
         yield return Seed("shake256-abc", [0x07, 64, 0x35], [[], []], "abc"u8);
@@ -673,7 +669,7 @@ public static partial class HashingFuzzTargets
         yield return Seed("cshake256-function", [0x15, 64, 0x6E], ["KMAC"u8.ToArray(), "My Tagged Application"u8.ToArray()], [0xA3], 1600);
     }
 
-    private static IEnumerable<FuzzSeed> GetKmacSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetKmacSeeds()
     {
         var key = Enumerable.Range(0x40, 32).Select(value => (byte)value).ToArray();
         yield return Seed("kmac128", [0x00, 32], [key, []], [0x00, 0x01, 0x02, 0x03]);
@@ -682,7 +678,7 @@ public static partial class HashingFuzzTargets
         yield return Seed("kmac256-empty-key", [0x11, 7], [[], []], "abc"u8);
     }
 
-    private static IEnumerable<FuzzSeed> GetKangarooTwelveSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetKangarooTwelveSeeds()
     {
         yield return Seed("kt128-empty", [0x00, 32, 0x1F], [[]], []);
         yield return Seed("kt256-customization", [0x01, 64, 0x01], ["customization"u8.ToArray()], "abc"u8);
@@ -692,7 +688,7 @@ public static partial class HashingFuzzTargets
         yield return Seed("turboshake-zero-domain", [0x00, 16, 0x00], [[]], "abc"u8);
     }
 
-    private static IEnumerable<FuzzSeed> GetBlake2bSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBlake2bSeeds()
     {
         yield return Seed("empty", [64, 0], [], []);
         yield return Seed("abc", [64, 0x11], [], "abc"u8);
@@ -703,7 +699,7 @@ public static partial class HashingFuzzTargets
         yield return Seed("too-large-size", [65, 0], [], "abc"u8);
     }
 
-    private static IEnumerable<FuzzSeed> GetArgon2Seeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetArgon2Seeds()
     {
         // type | version << 2, p, m, t, T, then password, salt, secret and associated data
         var password = Enumerable.Repeat((byte)0x01, 32).ToArray();
@@ -712,20 +708,20 @@ public static partial class HashingFuzzTargets
         byte[] associatedData = [0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04];
         foreach (var type in (byte[])[0, 1, 2])
         {
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"rfc9106-{type}"), (byte[])[(byte)(type | 0x04), 4, 32, 3, 32, 32, .. password, 16, .. salt, 8, .. secret, .. associatedData]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"rfc9106-{type}"), [(byte)(type | 0x04), 4, 32, 3, 32, 32, .. password, 16, .. salt, 8, .. secret, .. associatedData]);
         }
 
-        yield return new FuzzSeed("version10", (byte[])[0x02, 1, 8, 1, 4, 8, .. "password"u8, 8, .. "somesalt"u8, 0]);
-        yield return new FuzzSeed("long-tag", (byte[])[0x06, 2, 64, 2, 200, 8, .. "password"u8, 8, .. "somesalt"u8, 0]);
-        yield return new FuzzSeed("invalid-memory", (byte[])[0x06, 4, 31, 1, 32, 0, 0, 0]);
-        yield return new FuzzSeed("invalid-type", (byte[])[0x07, 1, 8, 1, 32, 0, 0, 0]);
-        yield return new FuzzSeed("invalid-version", (byte[])[0xF8, 1, 8, 1, 32, 0, 0, 0]);
-        yield return new FuzzSeed("invalid-parallelism", (byte[])[0x06, 0, 8, 1, 32, 0, 0, 0]);
-        yield return new FuzzSeed("invalid-passes", (byte[])[0x06, 1, 8, 0, 32, 0, 0, 0]);
-        yield return new FuzzSeed("invalid-tag", (byte[])[0x06, 1, 8, 1, 3, 0, 0, 0]);
+        yield return ("version10", [0x02, 1, 8, 1, 4, 8, .. "password"u8, 8, .. "somesalt"u8, 0]);
+        yield return ("long-tag", [0x06, 2, 64, 2, 200, 8, .. "password"u8, 8, .. "somesalt"u8, 0]);
+        yield return ("invalid-memory", [0x06, 4, 31, 1, 32, 0, 0, 0]);
+        yield return ("invalid-type", [0x07, 1, 8, 1, 32, 0, 0, 0]);
+        yield return ("invalid-version", [0xF8, 1, 8, 1, 32, 0, 0, 0]);
+        yield return ("invalid-parallelism", [0x06, 0, 8, 1, 32, 0, 0, 0]);
+        yield return ("invalid-passes", [0x06, 1, 8, 0, 32, 0, 0, 0]);
+        yield return ("invalid-tag", [0x06, 1, 8, 1, 3, 0, 0, 0]);
     }
 
-    private static IEnumerable<FuzzSeed> GetBcryptParseSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBcryptParseSeeds()
     {
         var index = 0;
         foreach (var hash in GetTestHashes())
@@ -745,21 +741,21 @@ public static partial class HashingFuzzTargets
         yield return FuzzSeed.FromText("unpaired-surrogate", [0x00], "pass\uD800word\0" + valid);
     }
 
-    private static IEnumerable<FuzzSeed> GetBcryptHashSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBcryptHashSeeds()
     {
         var salt = Enumerable.Range(0, 16).Select(value => (byte)(value * 17)).ToArray();
         for (byte version = 0; version < 5; version++)
         {
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"version-{version}"), (byte[])[version, .. salt, .. FuzzText.Encode("password")]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"version-{version}"), [version, .. salt, .. FuzzText.Encode("password")]);
         }
 
-        yield return new FuzzSeed("empty-password", (byte[])[0x02, .. salt]);
-        yield return new FuzzSeed("work-factor-5", (byte[])[0x0A, .. salt, .. FuzzText.Encode("p@ss w0rd")]);
-        yield return new FuzzSeed("unicode", (byte[])[0x04, .. salt, .. FuzzText.Encode("mot de passe 🔒 é")]);
-        yield return new FuzzSeed("72-bytes", (byte[])[0x01, .. salt, .. FuzzText.Encode(new string('a', 72))]);
-        yield return new FuzzSeed("71-bytes", (byte[])[0x02, .. salt, .. FuzzText.Encode(new string('a', 71))]);
-        yield return new FuzzSeed("long-revision-2", (byte[])[0x00, .. salt, .. FuzzText.Encode(new string('b', 100))]);
-        yield return new FuzzSeed("unpaired-surrogate", (byte[])[0x02, .. salt, .. FuzzText.Encode("pass\uD800word")]);
+        yield return ("empty-password", [0x02, .. salt]);
+        yield return ("work-factor-5", [0x0A, .. salt, .. FuzzText.Encode("p@ss w0rd")]);
+        yield return ("unicode", [0x04, .. salt, .. FuzzText.Encode("mot de passe 🔒 é")]);
+        yield return ("72-bytes", [0x01, .. salt, .. FuzzText.Encode(new string('a', 72))]);
+        yield return ("71-bytes", [0x02, .. salt, .. FuzzText.Encode(new string('a', 71))]);
+        yield return ("long-revision-2", [0x00, .. salt, .. FuzzText.Encode(new string('b', 100))]);
+        yield return ("unpaired-surrogate", [0x02, .. salt, .. FuzzText.Encode("pass\uD800word")]);
     }
 
     /// <summary>Gets the bcrypt hashes of the unit tests: the string literals that start with "$2".</summary>

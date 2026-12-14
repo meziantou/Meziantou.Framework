@@ -14,18 +14,14 @@ public static class HumanReadableSerializerDateFuzzTargets
     private const byte WholeSecondFlag = 0x80;
     private const int MaxOffsetMinutes = 14 * 60;
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("human-readable-serializer-date", SerializeDate) { Seeds = GetSeeds },
-    ];
-
     /// <summary>
     /// The input is an option byte (bits 0-1: Utc, Local, Unspecified or <see cref="DateTimeOffset"/>; bit 7: remove the fraction of second),
     /// the ticks (8 bytes, little endian), then the offset in minutes (2 bytes, little endian).
     /// </summary>
-    private static void SerializeDate(ReadOnlySpan<byte> data)
+    [FuzzTarget("human-readable-serializer-date")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    internal static void SerializeDate(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var ticks = (long)(ReadUInt64(ref data) % (ulong)(DateTime.MaxValue.Ticks + 1));
         if ((options & WholeSecondFlag) != 0)
         {
@@ -75,7 +71,7 @@ public static class HumanReadableSerializerDateFuzzTargets
         Span<byte> bytes = stackalloc byte[sizeof(ulong)];
         for (var i = 0; i < bytes.Length; i++)
         {
-            bytes[i] = FuzzInput.ReadByte(ref data);
+            bytes[i] = FuzzReader.ReadByte(ref data);
         }
 
         return BinaryPrimitives.ReadUInt64LittleEndian(bytes);
@@ -83,12 +79,12 @@ public static class HumanReadableSerializerDateFuzzTargets
 
     private static ushort ReadUInt16(ref ReadOnlySpan<byte> data)
     {
-        var low = FuzzInput.ReadByte(ref data);
-        var high = FuzzInput.ReadByte(ref data);
+        var low = FuzzReader.ReadByte(ref data);
+        var high = FuzzReader.ReadByte(ref data);
         return (ushort)(low | (high << 8));
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         // The dates of the unit tests
         var dateTimes = new[]
@@ -111,12 +107,12 @@ public static class HumanReadableSerializerDateFuzzTargets
         {
             for (var kind = 0; kind < 3; kind++)
             {
-                yield return new FuzzSeed(FormattableString.Invariant($"date-{i}-kind-{kind}"), CreateSeed((byte)kind, dateTimes[i].Ticks, 0));
+                yield return (FormattableString.Invariant($"date-{i}-kind-{kind}"), CreateSeed((byte)kind, dateTimes[i].Ticks, 0));
             }
 
             foreach (var offset in offsets)
             {
-                yield return new FuzzSeed(FormattableString.Invariant($"date-{i}-offset-{offset}"), CreateSeed(3, dateTimes[i].Ticks, offset));
+                yield return (FormattableString.Invariant($"date-{i}-offset-{offset}"), CreateSeed(3, dateTimes[i].Ticks, offset));
             }
         }
     }

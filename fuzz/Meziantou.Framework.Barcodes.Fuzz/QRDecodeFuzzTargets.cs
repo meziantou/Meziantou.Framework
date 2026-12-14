@@ -16,26 +16,28 @@ internal static class QRDecodeFuzzTargets
         "HELLO WORLD", "12345", "0123456789", "https://www.meziantou.net", "Hello, World!", "café", "日本語", "ABC12345678901234567890abc日本語",
     ];
 
-    private static readonly string[] ModuleTokens = ["\0\0\0\0", "\xFF\xFF\xFF\xFF", "\x55\x55", "\xAA\xAA", "\x7F", "\x80"];
+    private static readonly byte[][] ModuleTokens = FuzzDictionary.Binary("\0\0\0\0", "\xFF\xFF\xFF\xFF", "\x55\x55", "\xAA\xAA", "\x7F", "\x80");
 
     private static readonly string[] Barcode2DSeedTexts =
     [
         "Hello", "HELLO WORLD 12345", "hello world", "*ABC>123*\r", "@ABC^_@DEF", "0123456789012345678901234567890123", "caf\u00E9", "Ελληνικά 漢字",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("barcodes-decode-qrcode", DecodeTarget) { Seeds = GetSeeds, Dictionary = ModuleTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("barcodes-decode-2d", Decode2DTarget) { Seeds = Get2DSeeds, Dictionary = ModuleTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("barcodes-read-qrcode-image", ReadQRCodeImageTarget) { Seeds = GetImageSeeds, Dictionary = ModuleTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("barcodes-read-qrcode-roundtrip", ReadQRCodeRoundTripTarget) { Seeds = () => SeedTexts.Select((text, index) => FuzzSeed.FromText($"roundtrip-{index}", [(byte)index, (byte)(index * 37)], text)), Dictionary = ["HELLO", "0123456789", "https://", "日本"] },
-        new("barcodes-read-2d-image", Read2DImageTarget) { Seeds = Get2DImageSeeds, Dictionary = ModuleTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("barcodes-read-2d-roundtrip", Read2DRoundTripTarget) { Seeds = () => Barcode2DSeedTexts.Select((text, index) => FuzzSeed.FromText($"roundtrip-2d-{index}", [(byte)index, (byte)(index * 37)], text)), Dictionary = ["HELLO", "0123456789", "abc", "*>\r", "@^_"] },
-        new("barcodes-read-photo-roundtrip", ReadPhotoRoundTripTarget) { Seeds = GetPhotoSeeds, Dictionary = ["HELLO", "0123456789", "https://", "\x00\x00\x00\x00", "\xFF\xFF\xFF\xFF"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("barcodes-read-linear-image", ReadLinearImageTarget) { Seeds = GetLinearImageSeeds, Dictionary = ModuleTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("barcodes-read-linear-roundtrip", ReadLinearRoundTripTarget) { Seeds = () => Enumerable.Range(0, 8).Select(index => FuzzSeed.FromText($"roundtrip-linear-{index}", [(byte)index, (byte)(index * 37)], index % 2 == 0 ? "590123412345" : "SKU-123")), Dictionary = ["0123456789", "ABC", "abc", "-. $/+%"] },
-        new("barcodes-decode-linear", DecodeLinearTarget) { Seeds = GetLinearSeeds, Dictionary = ["\x01\x01\x01", "\x02\x02", "\x03", "\x04", "\x0A", "\x00"] },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetReadQRCodeRoundTripSeeds() => SeedTexts.Select((text, index) => FuzzSeed.FromText($"roundtrip-{index}", [(byte)index, (byte)(index * 37)], text));
+
+    private static readonly string[] ReadQRCodeRoundTripTokens = ["HELLO", "0123456789", "https://", "日本"];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetRead2DRoundTripSeeds() => Barcode2DSeedTexts.Select((text, index) => FuzzSeed.FromText($"roundtrip-2d-{index}", [(byte)index, (byte)(index * 37)], text));
+
+    private static readonly string[] Read2DRoundTripTokens = ["HELLO", "0123456789", "abc", "*>\r", "@^_"];
+
+    private static readonly byte[][] ReadPhotoRoundTripTokens = FuzzDictionary.Binary("HELLO", "0123456789", "https://", "\x00\x00\x00\x00", "\xFF\xFF\xFF\xFF");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetReadLinearRoundTripSeeds() => Enumerable.Range(0, 8).Select(index => FuzzSeed.FromText($"roundtrip-linear-{index}", [(byte)index, (byte)(index * 37)], index % 2 == 0 ? "590123412345" : "SKU-123"));
+
+    private static readonly string[] ReadLinearRoundTripTokens = ["0123456789", "ABC", "abc", "-. $/+%"];
+
+    private static readonly string[] DecodeLinearTokens = ["\x01\x01\x01", "\x02\x02", "\x03", "\x04", "\x0A", "\x00"];
 
     internal static bool[,] GetModules(QRCode qr)
     {
@@ -52,7 +54,7 @@ internal static class QRDecodeFuzzTargets
     }
 
     // The first byte selects the type and the second the size; the next bytes are the modules, row by row, 8 per byte
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         for (var index = 0; index < SeedTexts.Length; index++)
         {
@@ -75,7 +77,7 @@ internal static class QRDecodeFuzzTargets
         yield return CreateSeed("decode-eci", 0, QRCode.Create("Café", ErrorCorrectionLevel.M, new QRCodeOptions { EciAssignmentNumber = QRCodeOptions.Utf8EciAssignmentNumber }));
     }
 
-    private static FuzzSeed CreateSeed(string name, byte type, QRCode qr)
+    private static (string Name, byte[] Data) CreateSeed(string name, byte type, QRCode qr)
     {
         var size = type switch
         {
@@ -87,7 +89,7 @@ internal static class QRDecodeFuzzTargets
         var modules = GetModules(qr);
         byte[] bytes = [type, (byte)size, .. PackModules(modules)];
         EnsureSameModules(modules, ReadQRCodeModules(bytes), name);
-        return new FuzzSeed(name, bytes);
+        return (name, bytes);
     }
 
     private static byte[] PackModules(bool[,] modules)
@@ -132,7 +134,7 @@ internal static class QRDecodeFuzzTargets
     }
 
     // The first two bytes are the width and the height minus one, the next ones the gray levels, row by row
-    private static FuzzSeed CreateImageSeed(string name, Image<Rgba32> image)
+    private static (string Name, byte[] Data) CreateImageSeed(string name, Image<Rgba32> image)
     {
         var pixels = new Rgba32[image.Width * image.Height];
         image.Frames[0].CopyPixelDataTo(pixels);
@@ -141,13 +143,13 @@ internal static class QRDecodeFuzzTargets
         if (width != image.Width || height != image.Height || !grays.Select(gray => gray.Value).SequenceEqual(pixels.Select(pixel => pixel.R)))
             throw new InvalidOperationException($"The seed {name} does not give back its {image.Width}x{image.Height} image, but {width}x{height} pixels");
 
-        return new FuzzSeed(name, bytes);
+        return (name, bytes);
     }
 
     private static (int Width, int Height, Gray8[] Pixels) ReadGrayPixels(ReadOnlySpan<byte> data)
     {
-        var width = 1 + FuzzInput.ReadByte(ref data);
-        var height = 1 + FuzzInput.ReadByte(ref data);
+        var width = 1 + FuzzReader.ReadByte(ref data);
+        var height = 1 + FuzzReader.ReadByte(ref data);
         var pixels = new Gray8[width * height];
         for (var i = 0; i < pixels.Length && i < data.Length; i++)
         {
@@ -169,8 +171,8 @@ internal static class QRDecodeFuzzTargets
 
     private static bool[,] ReadQRCodeModules(ReadOnlySpan<byte> data)
     {
-        var type = FuzzInput.ReadByte(ref data) % 4;
-        var size = FuzzInput.ReadByte(ref data);
+        var type = FuzzReader.ReadByte(ref data) % 4;
+        var size = FuzzReader.ReadByte(ref data);
         var (height, width) = type switch
         {
             0 => (21 + (4 * (size % 40)), 21 + (4 * (size % 40))),
@@ -182,7 +184,10 @@ internal static class QRDecodeFuzzTargets
         return ReadModules(data, height, width);
     }
 
-    private static void DecodeTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-decode-qrcode")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(ModuleTokens))]
+    internal static void DecodeTarget(ReadOnlySpan<byte> data)
     {
         var modules = ReadQRCodeModules(data);
         var height = modules.GetLength(0);
@@ -240,7 +245,7 @@ internal static class QRDecodeFuzzTargets
     }
 
     // The first byte selects the type, the next two the height and the width; the next bytes are the modules, row by row
-    private static IEnumerable<FuzzSeed> Get2DSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> Get2DSeeds()
     {
         for (var index = 0; index < Barcode2DSeedTexts.Length; index++)
         {
@@ -258,7 +263,7 @@ internal static class QRDecodeFuzzTargets
     }
 
     // The reader adds one to the stored height and width, so that every byte value is a valid size
-    private static FuzzSeed Create2DSeed(string name, Barcode2D barcode)
+    private static (string Name, byte[] Data) Create2DSeed(string name, Barcode2D barcode)
     {
         var modules = new bool[barcode.Height, barcode.Width];
         for (var row = 0; row < barcode.Height; row++)
@@ -275,18 +280,21 @@ internal static class QRDecodeFuzzTargets
             throw new InvalidOperationException($"The seed {name} is read as a {type} symbol");
 
         EnsureSameModules(modules, readModules, name);
-        return new FuzzSeed(name, bytes);
+        return (name, bytes);
     }
 
     private static (Barcode2DType Type, bool[,] Modules) Read2DModules(ReadOnlySpan<byte> data)
     {
-        var type = (Barcode2DType)(FuzzInput.ReadByte(ref data) % 3);
-        var height = 1 + FuzzInput.ReadByte(ref data);
-        var width = 1 + FuzzInput.ReadByte(ref data);
+        var type = (Barcode2DType)(FuzzReader.ReadByte(ref data) % 3);
+        var height = 1 + FuzzReader.ReadByte(ref data);
+        var width = 1 + FuzzReader.ReadByte(ref data);
         return (type, ReadModules(data, height, width));
     }
 
-    private static void Decode2DTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-decode-2d")]
+    [FuzzSeedSource(nameof(Get2DSeeds))]
+    [FuzzDictionary(nameof(ModuleTokens))]
+    internal static void Decode2DTarget(ReadOnlySpan<byte> data)
     {
         var (type, modules) = Read2DModules(data);
 
@@ -309,7 +317,7 @@ internal static class QRDecodeFuzzTargets
     }
 
     // Each byte is the width of a run; a 0 byte separates the scan lines
-    private static IEnumerable<FuzzSeed> GetLinearSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLinearSeeds()
     {
         Barcode[] barcodes =
         [
@@ -363,11 +371,14 @@ internal static class QRDecodeFuzzTargets
                 bytes.AddRange(tail.Select(width => (byte)width));
             }
 
-            yield return new FuzzSeed($"decode-linear-{barcode.Type}", bytes.ToArray());
+            yield return ($"decode-linear-{barcode.Type}", bytes.ToArray());
         }
     }
 
-    private static void DecodeLinearTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-decode-linear")]
+    [FuzzSeedSource(nameof(GetLinearSeeds))]
+    [FuzzDictionary(nameof(DecodeLinearTokens))]
+    internal static void DecodeLinearTarget(ReadOnlySpan<byte> data)
     {
         var lines = new List<int[]>();
         var current = new List<int>();
@@ -398,7 +409,7 @@ internal static class QRDecodeFuzzTargets
         FuzzAssert.Equal(results.Count, again.Count, "The number of results of the same lines");
     }
 
-    private static IEnumerable<FuzzSeed> GetImageSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetImageSeeds()
     {
         foreach (var (name, qr) in new[] { ("standard", QRCode.Create("HELLO")), ("micro", QRCode.CreateMicroQR("12345")), ("rmqr", QRCode.CreateRMQR("HELLO")) })
         {
@@ -407,7 +418,10 @@ internal static class QRDecodeFuzzTargets
         }
     }
 
-    private static void ReadQRCodeImageTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-read-qrcode-image")]
+    [FuzzSeedSource(nameof(GetImageSeeds))]
+    [FuzzDictionary(nameof(ModuleTokens))]
+    internal static void ReadQRCodeImageTarget(ReadOnlySpan<byte> data)
     {
         var (width, height, pixels) = ReadGrayPixels(data);
 
@@ -422,11 +436,12 @@ internal static class QRDecodeFuzzTargets
     }
 
     // A QR code rendered with modules of 3 to 6 pixels, turned by a multiple of 90°, is read back
-    private static void ReadQRCodeRoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-read-qrcode-roundtrip")]
+    [FuzzSeedSource(nameof(GetReadQRCodeRoundTripSeeds))]
+    [FuzzDictionary(nameof(ReadQRCodeRoundTripTokens))]
+    internal static void ReadQRCodeRoundTripTarget(byte typeByte, byte flags, string text)
     {
-        var type = (QRCodeType)(FuzzInput.ReadByte(ref data) % 3);
-        var flags = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
+        var type = (QRCodeType)(typeByte % 3);
         QRCode qr;
         try
         {
@@ -460,7 +475,7 @@ internal static class QRDecodeFuzzTargets
         FuzzAssert.True(results.Count is 1 && results[0].Text == expected && results[0].Result.Type == type, $"The {type} code of version {qr.Version} is read as [{string.Join(", ", results.Select(result => result.Result.Type + " " + result.Text))}]");
     }
 
-    private static IEnumerable<FuzzSeed> Get2DImageSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> Get2DImageSeeds()
     {
         foreach (var (name, barcode) in new[] { ("datamatrix", Barcode2D.CreateDataMatrix("HELLO")), ("pdf417", Barcode2D.CreatePdf417("HELLO", new Pdf417Options { Columns = 1, RowHeight = 2 })), ("aztec", Barcode2D.CreateAztec("HELLO")) })
         {
@@ -469,7 +484,10 @@ internal static class QRDecodeFuzzTargets
         }
     }
 
-    private static void Read2DImageTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-read-2d-image", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(Get2DImageSeeds))]
+    [FuzzDictionary(nameof(ModuleTokens))]
+    internal static void Read2DImageTarget(ReadOnlySpan<byte> data)
     {
         var (width, height, pixels) = ReadGrayPixels(data);
 
@@ -484,11 +502,12 @@ internal static class QRDecodeFuzzTargets
     }
 
     // A Data Matrix, PDF417 or Aztec symbol rendered with modules of 3 to 6 pixels, turned by a multiple of 90°, is read back
-    private static void Read2DRoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-read-2d-roundtrip")]
+    [FuzzSeedSource(nameof(GetRead2DRoundTripSeeds))]
+    [FuzzDictionary(nameof(Read2DRoundTripTokens))]
+    internal static void Read2DRoundTripTarget(byte typeByte, byte flags, string text)
     {
-        var type = (Barcode2DType)(FuzzInput.ReadByte(ref data) % 3);
-        var flags = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
+        var type = (Barcode2DType)(typeByte % 3);
         Barcode2D barcode;
         try
         {
@@ -522,7 +541,7 @@ internal static class QRDecodeFuzzTargets
         FuzzAssert.True(results.Count is 1 && results[0].Text == expected && results[0].Result.Type == type, $"The {type} symbol of {barcode.Width}x{barcode.Height} modules is read as [{string.Join(", ", results.Select(result => result.Result.Type + " " + result.Text))}]");
     }
 
-    private static IEnumerable<FuzzSeed> GetLinearImageSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLinearImageSeeds()
     {
         foreach (var (name, barcode) in new[] { ("ean13", Barcode.CreateEan13("590123412345")), ("code128", Barcode.CreateCode128("AB12")), ("databar", Barcode.CreateGs1DataBarLimited("1501234567890")) })
         {
@@ -531,7 +550,10 @@ internal static class QRDecodeFuzzTargets
         }
     }
 
-    private static void ReadLinearImageTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-read-linear-image")]
+    [FuzzSeedSource(nameof(GetLinearImageSeeds))]
+    [FuzzDictionary(nameof(ModuleTokens))]
+    internal static void ReadLinearImageTarget(ReadOnlySpan<byte> data)
     {
         var (width, height, pixels) = ReadGrayPixels(data);
 
@@ -544,11 +566,12 @@ internal static class QRDecodeFuzzTargets
     }
 
     // A linear barcode rendered with modules of 2 to 4 pixels, turned by a multiple of 90°, is read back
-    private static void ReadLinearRoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-read-linear-roundtrip")]
+    [FuzzSeedSource(nameof(GetReadLinearRoundTripSeeds))]
+    [FuzzDictionary(nameof(ReadLinearRoundTripTokens))]
+    internal static void ReadLinearRoundTripTarget(byte kindByte, byte flags, string text)
     {
-        var kind = FuzzInput.ReadByte(ref data) % 4;
-        var flags = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
+        var kind = kindByte % 4;
         Barcode barcode;
         try
         {
@@ -584,7 +607,7 @@ internal static class QRDecodeFuzzTargets
     }
 
     // The seeds of the photograph target: the 3 symbologies, with no distortion, then with each distortion
-    private static IEnumerable<FuzzSeed> GetPhotoSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPhotoSeeds()
     {
         byte[][] distortions = [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [12, 0, 0, 20, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 128, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 200], [3, 30, 8, 0, 25, 4, 30, 6, 64, 120]];
         for (var type = 0; type < 3; type++)
@@ -599,19 +622,22 @@ internal static class QRDecodeFuzzTargets
     // A QR code, Data Matrix or Aztec symbol, photographed: in perspective, turned, blurred, under uneven lighting. The
     // readers may not read it, but what they read is its text: the error correction of these symbologies keeps the
     // misreads out.
-    private static void ReadPhotoRoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-read-photo-roundtrip")]
+    [FuzzSeedSource(nameof(GetPhotoSeeds))]
+    [FuzzDictionary(nameof(ReadPhotoRoundTripTokens))]
+    internal static void ReadPhotoRoundTripTarget(ReadOnlySpan<byte> data)
     {
-        var type = FuzzInput.ReadByte(ref data) % 3;
-        var moduleSize = 3 + (FuzzInput.ReadByte(ref data) % 4);
+        var type = FuzzReader.ReadByte(ref data) % 3;
+        var moduleSize = 3 + (FuzzReader.ReadByte(ref data) % 4);
         var corners = new byte[8];
         for (var i = 0; i < corners.Length; i++)
         {
-            corners[i] = FuzzInput.ReadByte(ref data);
+            corners[i] = FuzzReader.ReadByte(ref data);
         }
 
-        var blur = FuzzInput.ReadByte(ref data);
-        var lighting = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
+        var blur = FuzzReader.ReadByte(ref data);
+        var lighting = FuzzReader.ReadByte(ref data);
+        var text = FuzzText.Decode(data);
         string expected;
         Image<Rgba32> image;
         try

@@ -13,7 +13,7 @@ namespace Meziantou.Framework.DnsFuzz;
 /// wire reader and encoder: a message one library encodes decodes to the same message with the other, and both decoders
 /// read the same message from the same bytes.
 /// </summary>
-internal static class DnsInteropFuzzTargets
+public static class DnsInteropFuzzTargets
 {
     /// <summary>
     /// The input is a message, decoded by the server (<c>DecodeQuery</c>) and by the client (<c>DecodeResponse</c>). The
@@ -22,6 +22,9 @@ internal static class DnsInteropFuzzTargets
     /// they agree on every field. The client writes names in presentation format, which is converted to the text the server
     /// uses; the response codes are only compared with at most one OPT record, as each decoder reads a different one.
     /// </summary>
+    [FuzzTarget("dns-wire-differential")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetDifferentialSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.WireTokens), MemberType = typeof(DnsSeeds))]
     public static void Decoders(ReadOnlySpan<byte> data)
     {
         ServerProtocol.DnsMessage serverMessage;
@@ -58,6 +61,8 @@ internal static class DnsInteropFuzzTargets
     /// names case-insensitively). The client encodes a query with the same questions and EDNS options; it decodes back to the
     /// same presentation-format names with the client, and to the same names, exactly, with the server.
     /// </summary>
+    [FuzzTarget("dns-message-roundtrip")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetRoundTripSeeds), MemberType = typeof(DnsSeeds))]
     public static void RoundTrip(ReadOnlySpan<byte> data)
     {
         var (message, generator) = DnsMessageGenerator.Generate(data);

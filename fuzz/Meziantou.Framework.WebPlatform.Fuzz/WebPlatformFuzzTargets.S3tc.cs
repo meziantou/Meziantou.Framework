@@ -15,6 +15,8 @@ public static partial class WebPlatformFuzzTargets
 {
     private static readonly uint[] S3tcFormats = [0x83F0, 0x83F1, 0x83F2, 0x83F3];
 
+    [FuzzTarget("webplatform-s3tc")]
+    [FuzzSeedSource(nameof(GetS3tcBlocksSeeds))]
     public static void S3tcBlocks(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
@@ -51,7 +53,7 @@ public static partial class WebPlatformFuzzTargets
         static bool IsUnit(float value) => value is >= 0 and <= 1;
     }
 
-    private static IEnumerable<FuzzSeed> GetS3tcBlocksSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetS3tcBlocksSeeds()
     {
         byte[][] seeds =
         [
@@ -71,7 +73,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("s3tc-blocks-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("s3tc-blocks-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 }

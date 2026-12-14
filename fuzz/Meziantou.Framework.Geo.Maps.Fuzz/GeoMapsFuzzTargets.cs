@@ -35,17 +35,16 @@ public static class GeoMapsFuzzTargets
 
     private static readonly Lazy<byte[]> Template = new(CreateTemplate);
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("geo-maps-metadata", MetadataTarget) { Seeds = GetMetadataSeeds, Dictionary = JsonTokens },
-        new("geo-maps-geopackage", GeoPackageTarget) { Seeds = GetGeoPackageSeeds, Dictionary = [.. GeoPackageTokens, .. JsonTokens], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
+    private static readonly byte[][] GeoPackageTokens2 = FuzzDictionary.Binary([.. GeoPackageTokens, .. JsonTokens]);
 
     /// <summary>
     /// <c>data</c>: the <c>metadata.json</c> file of a folder map. The map opens or throws a <see cref="FormatException"/>,
     /// and the metadata written back reads as the same metadata.
     /// </summary>
-    private static void MetadataTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-maps-metadata")]
+    [FuzzSeedSource(nameof(GetMetadataSeeds))]
+    [FuzzDictionary(nameof(JsonTokens))]
+    internal static void MetadataTarget(ReadOnlySpan<byte> data)
     {
         using var directory = new TemporaryFolder();
         var path = Path.Combine(directory.Path, "region");
@@ -77,14 +76,17 @@ public static class GeoMapsFuzzTargets
     /// real (NULL for NaN, which SQLite does not store), a blob or NULL. The map opens and its layers load, or they throw a <see cref="FormatException"/>. A bounded
     /// load gives the features of a full load that intersect the box, and the map written back is stable.
     /// </summary>
-    private static void GeoPackageTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-maps-geopackage")]
+    [FuzzSeedSource(nameof(GetGeoPackageSeeds))]
+    [FuzzDictionary(nameof(GeoPackageTokens2))]
+    internal static void GeoPackageTarget(ReadOnlySpan<byte> data)
     {
-        var geometryKind = FuzzInput.ReadByte(ref data) % 4;
-        var column = FuzzInput.Pick(TemplateColumns, FuzzInput.ReadByte(ref data));
-        var valueKind = FuzzInput.ReadByte(ref data) % 5;
-        var metadataLength = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
+        var geometryKind = FuzzReader.ReadByte(ref data) % 4;
+        var column = FuzzReader.Pick(TemplateColumns, FuzzReader.ReadByte(ref data));
+        var valueKind = FuzzReader.ReadByte(ref data) % 5;
+        var metadataLength = FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8);
         var metadata = Take(ref data, metadataLength);
-        var value = Take(ref data, FuzzInput.ReadByte(ref data));
+        var value = Take(ref data, FuzzReader.ReadByte(ref data));
         var geometry = data.ToArray();
 
         using var directory = new TemporaryFolder();
@@ -97,7 +99,7 @@ public static class GeoMapsFuzzTargets
             {
                 using var command = connection.CreateCommand();
                 command.CommandText = "UPDATE gpkg_metadata SET metadata = $metadata";
-                command.Parameters.AddWithValue("$metadata", FuzzInput.ReadText(metadata));
+                command.Parameters.AddWithValue("$metadata", FuzzText.Decode(metadata));
                 command.ExecuteNonQuery();
             }
 
@@ -107,13 +109,13 @@ public static class GeoMapsFuzzTargets
                 command.Parameters.AddWithValue("$geometry", geometryKind switch
                 {
                     0 => (object)geometry,
-                    1 => FuzzInput.ReadText(geometry),
+                    1 => FuzzText.Decode(geometry),
                     2 => DBNull.Value,
                     _ => ReadInt64(geometry),
                 });
                 command.Parameters.AddWithValue("$value", valueKind switch
                 {
-                    0 => (object)FuzzInput.ReadText(value),
+                    0 => (object)FuzzText.Decode(value),
                     1 => ReadInt64(value),
                     2 => BitConverter.Int64BitsToDouble(ReadInt64(value)) is var number && !double.IsNaN(number) ? number : DBNull.Value,
                     3 => value.ToArray(),
@@ -338,7 +340,7 @@ public static class GeoMapsFuzzTargets
         return builder.ToString();
     }
 
-    private static IEnumerable<FuzzSeed> GetMetadataSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMetadataSeeds()
     {
         yield return FuzzSeed.FromText("full", """{"region":"CH","name":"Switzerland","attribution":"© OpenStreetMap contributors","bounds":[5.9,45.8,10.5,47.8],"lastModified":"2024-02-29T13:45:00.123Z","layers":{"Borders":1},"sources":[{"name":"country-levels","url":"https://example.com/","license":"ODbL"}]}""");
         yield return FuzzSeed.FromText("minimal", """{"region":"world"}""");
@@ -346,7 +348,7 @@ public static class GeoMapsFuzzTargets
         yield return FuzzSeed.FromText("offset", """{"lastModified":"2024-02-29T13:45:00+05:30","sources":[{"name":"a"},{"url":"relative"},null]}""");
     }
 
-    private static IEnumerable<FuzzSeed> GetGeoPackageSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGeoPackageSeeds()
     {
         var metadata = Encoding.UTF8.GetBytes("""{"region":"region","name":"Region","bounds":[0,0,40,40],"lastModified":"2024-02-29T13:45:00.123Z","sources":[{"name":"Test"}]}""");
         byte[] length = [(byte)metadata.Length, (byte)(metadata.Length >> 8)];
@@ -354,14 +356,14 @@ public static class GeoMapsFuzzTargets
         var polygon = ToGeoPackage(new GeoPolygon([[new(0, 0), new(5, 0), new(5, 5), new(0, 0)]]), envelope: true);
         var point = ToGeoPackage(new GeoPoint(new GeoPosition(1, 1)), envelope: false);
         byte[] text = Encoding.UTF8.GetBytes("text");
-        yield return new FuzzSeed("polygon", (byte[])[0, 0, 0, .. length, .. metadata, (byte)text.Length, .. text, .. polygon]);
-        yield return new FuzzSeed("point-integer", (byte[])[0, 2, 1, .. length, .. metadata, 8, 1, 2, 3, 4, 5, 6, 7, 8, .. point]);
-        yield return new FuzzSeed("real", (byte[])[0, 4, 2, .. length, .. metadata, 8, 0, 0, 0, 0, 0, 0, 0xF0, 0x3F, .. polygon]);
-        yield return new FuzzSeed("tiny", (byte[])[0, 7, 1, .. length, .. metadata, 1, 0x80, .. polygon]);
-        yield return new FuzzSeed("date", (byte[])[0, 5, 0, .. length, .. metadata, 10, .. "2024-02-29"u8, .. polygon]);
-        yield return new FuzzSeed("blob", (byte[])[0, 6, 3, .. length, .. metadata, 2, 0xFF, 0x00, .. polygon]);
-        yield return new FuzzSeed("null", (byte[])[2, 0, 4, 0, 0, 0]);
-        yield return new FuzzSeed("empty-flag", (byte[])[0, 0, 4, 0, 0, 0, .. "GP\u0000\u0011"u8, 0xE6, 0x10, 0, 0]);
+        yield return ("polygon", [0, 0, 0, .. length, .. metadata, (byte)text.Length, .. text, .. polygon]);
+        yield return ("point-integer", [0, 2, 1, .. length, .. metadata, 8, 1, 2, 3, 4, 5, 6, 7, 8, .. point]);
+        yield return ("real", [0, 4, 2, .. length, .. metadata, 8, 0, 0, 0, 0, 0, 0, 0xF0, 0x3F, .. polygon]);
+        yield return ("tiny", [0, 7, 1, .. length, .. metadata, 1, 0x80, .. polygon]);
+        yield return ("date", [0, 5, 0, .. length, .. metadata, 10, .. "2024-02-29"u8, .. polygon]);
+        yield return ("blob", [0, 6, 3, .. length, .. metadata, 2, 0xFF, 0x00, .. polygon]);
+        yield return ("null", [2, 0, 4, 0, 0, 0]);
+        yield return ("empty-flag", [0, 0, 4, 0, 0, 0, .. "GP\u0000\u0011"u8, 0xE6, 0x10, 0, 0]);
     }
 
     // GP, version 0, little-endian with an optional envelope [minx, maxx, miny, maxy], SRS 4326, then the WKB

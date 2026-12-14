@@ -5833,7 +5833,7 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     // The media elements play the streams once a media backend enables their processing model
-    private sealed class NoMediaBackend : MediaBackend
+    internal sealed class NoMediaBackend : MediaBackend
     {
         public override MediaTypeSupport CanPlayType(string mimeType, IReadOnlyList<string> codecs) => MediaTypeSupport.NotSupported;
 

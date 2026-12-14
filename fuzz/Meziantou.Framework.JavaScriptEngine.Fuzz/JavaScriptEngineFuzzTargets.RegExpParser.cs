@@ -18,10 +18,12 @@ public static partial class JavaScriptEngineFuzzTargets
     private static readonly string[] RegExpParserFlags = ["", "i", "m", "s", "u", "v", "iu", "iv", "ims", "imsu", "imsv"];
 
     // The input is the flags (an index into RegExpParserFlags) and the pattern
-    private static void RegExpParser(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-regexp-parser", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetRegExpParserSeeds))]
+    [FuzzDictionary(nameof(RegExpTokens))]
+    internal static void RegExpParser(byte flagsTextIndex, string pattern)
     {
-        var flagsText = FuzzInput.Pick(RegExpParserFlags, FuzzInput.ReadByte(ref data));
-        var pattern = FuzzText.Decode(data);
+        var flagsText = FuzzReader.Pick(RegExpParserFlags, flagsTextIndex);
         FuzzAssert.True(RegExpFlagsExtensions.TryParse(flagsText, out var flags), $"The flags '{flagsText}' are not valid");
 
         var isValid = JavaScriptEngine.RegExpParser.TryParse(pattern, flags, out var result, out var error);
@@ -132,7 +134,7 @@ public static partial class JavaScriptEngineFuzzTargets
         return false;
     }
 
-    private static IEnumerable<FuzzSeed> GetRegExpParserSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRegExpParserSeeds()
     {
         // The patterns and the flags of the conformance corpus of Meziantou.Framework.Language.Regex, checked against V8,
         // and of the V8 corpus of the matcher tests
@@ -153,11 +155,11 @@ public static partial class JavaScriptEngineFuzzTargets
         foreach (var seed in GetRegExpSeeds())
         {
             // A RegExp seed is the pattern, NUL, the flags (see RegExpFlagBits), and the subject
-            var bytes = seed.Data.Span;
-            var pattern = FuzzInput.ReadUntil(ref bytes, Separator);
-            var flags = DecodeRegExpFlags(FuzzInput.ReadByte(ref bytes));
+            ReadOnlySpan<byte> bytes = seed.Data;
+            var pattern = FuzzReader.ReadUntil(ref bytes, Separator);
+            var flags = DecodeRegExpFlags(FuzzReader.ReadByte(ref bytes));
             var flagsIndex = Array.IndexOf(RegExpParserFlags, new string([.. flags.Where(c => c is 'i' or 'm' or 's' or 'u' or 'v').Order()]));
-            yield return new FuzzSeed("parser-" + seed.Name, (byte[])[(byte)Math.Max(0, flagsIndex), .. pattern]);
+            yield return ("parser-" + seed.Name, [(byte)Math.Max(0, flagsIndex), .. pattern]);
         }
     }
 }

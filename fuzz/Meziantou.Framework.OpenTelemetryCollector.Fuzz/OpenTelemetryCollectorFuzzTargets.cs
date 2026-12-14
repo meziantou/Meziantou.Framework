@@ -56,17 +56,14 @@ public static class OpenTelemetryCollectorFuzzTargets
         "{" + string.Join(',', Enumerable.Range(0, 65).Select(i => "\"p" + (i % 64).ToString(CultureInfo.InvariantCulture) + "\":1")) + "}",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("opentelemetry-json-normalization", JsonNormalization) { Seeds = GetJsonSeeds, Dictionary = JsonTokens },
-        new("opentelemetry-tail-sampler", TailSampler) { Seeds = GetTailSamplerSeeds },
-    ];
-
     /// <summary>
     /// <c>payload</c>, as received (not necessarily UTF-8): both conversions throw the same exception, or give the same
     /// JSON values, which the Protobuf JSON parser reads into the same requests.
     /// </summary>
-    private static void JsonNormalization(ReadOnlySpan<byte> data)
+    [FuzzTarget("opentelemetry-json-normalization")]
+    [FuzzSeedSource(nameof(GetJsonSeeds))]
+    [FuzzDictionary(nameof(JsonTokens))]
+    internal static void JsonNormalization(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         var expected = Capture(() => OpenTelemetryHttpPayload.NormalizeJsonWithDocument(bytes));
@@ -97,7 +94,9 @@ public static class OpenTelemetryCollectorFuzzTargets
     /// (forward or backward), flushes the expired traces, or exports spans. Both handlers sample, dispatch and reject the
     /// same spans.
     /// </summary>
-    private static void TailSampler(ReadOnlySpan<byte> data)
+    [FuzzTarget("opentelemetry-tail-sampler")]
+    [FuzzSeedSource(nameof(GetTailSamplerSeeds))]
+    internal static void TailSampler(ReadOnlySpan<byte> data)
     {
         var expected = RunTailSampler(data, disableExpirationLowerBounds: true);
         var actual = RunTailSampler(data, disableExpirationLowerBounds: false);
@@ -119,10 +118,10 @@ public static class OpenTelemetryCollectorFuzzTargets
         var log = new List<string>();
         var tailSampler = new OpenTelemetryTailSampler
         {
-            MaxTraceDuration = TimeSpan.FromSeconds(1 + (FuzzInput.ReadByte(ref data) % 60)),
-            MaxBufferedSpansPerTrace = 1 + (FuzzInput.ReadByte(ref data) % 8),
-            MaxBufferedSpans = 1 + FuzzInput.ReadByte(ref data),
-            OverflowPolicy = (OpenTelemetryTailBufferOverflowPolicy)(FuzzInput.ReadByte(ref data) % 3),
+            MaxTraceDuration = TimeSpan.FromSeconds(1 + (FuzzReader.ReadByte(ref data) % 60)),
+            MaxBufferedSpansPerTrace = 1 + (FuzzReader.ReadByte(ref data) % 8),
+            MaxBufferedSpans = 1 + FuzzReader.ReadByte(ref data),
+            OverflowPolicy = (OpenTelemetryTailBufferOverflowPolicy)(FuzzReader.ReadByte(ref data) % 3),
             ShouldSample = (context, _) =>
             {
                 log.Add($"sample {context.TraceId} {context.HandlerContext.Method} timedOut={context.TimedOut} spans={context.Spans.Count} root={context.IsRootSpanObserved} first={context.FirstSpanReceivedAt:O} at={context.EvaluationTime:O}");
@@ -137,12 +136,12 @@ public static class OpenTelemetryCollectorFuzzTargets
             return ValueTask.CompletedTask;
         }
 
-        var traceCount = 1 + FuzzInput.ReadByte(ref data);
+        var traceCount = 1 + FuzzReader.ReadByte(ref data);
         var operation = 0;
         while (!data.IsEmpty)
         {
             operation++;
-            var code = FuzzInput.ReadByte(ref data);
+            var code = FuzzReader.ReadByte(ref data);
             switch (code % 8)
             {
                 case 0:
@@ -162,7 +161,7 @@ public static class OpenTelemetryCollectorFuzzTargets
                     var spanCount = 1 + (code >> 6);
                     for (var i = 0; i < spanCount && !data.IsEmpty; i++)
                     {
-                        var spanCode = FuzzInput.ReadByte(ref data);
+                        var spanCode = FuzzReader.ReadByte(ref data);
                         var traceId = new byte[16];
                         BinaryPrimitives.WriteInt32LittleEndian(traceId, (spanCode >> 1) % traceCount);
                         var spanId = new byte[8];
@@ -189,18 +188,18 @@ public static class OpenTelemetryCollectorFuzzTargets
         return log;
     }
 
-    private static IEnumerable<FuzzSeed> GetJsonSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetJsonSeeds()
     {
         for (var i = 0; i < JsonSeeds.Length; i++)
         {
-            yield return new FuzzSeed("json-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(JsonSeeds[i]));
+            yield return ("json-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(JsonSeeds[i]));
         }
 
-        yield return new FuzzSeed("json-invalid-utf8-value", Convert.FromHexString("7B2261223A22FF227D"));
-        yield return new FuzzSeed("json-invalid-utf8-name", Convert.FromHexString("7B22FF223A317D"));
+        yield return ("json-invalid-utf8-value", Convert.FromHexString("7B2261223A22FF227D"));
+        yield return ("json-invalid-utf8-name", Convert.FromHexString("7B22FF223A317D"));
     }
 
-    private static IEnumerable<FuzzSeed> GetTailSamplerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTailSamplerSeeds()
     {
         // duration, span limit, buffer limit, policy, trace count, then operations: spans of traces without their root
         // span, a clock that moves forward past the duration, backward, then forward again, and flushes
@@ -217,7 +216,7 @@ public static class OpenTelemetryCollectorFuzzTargets
                 2, 0x0F, 1, 2, 0x06,
             ];
 
-            yield return new FuzzSeed("tail-sampler-policy-" + policy.ToString(CultureInfo.InvariantCulture), (byte[])[10, 2, 6, policy, 16, .. operations]);
+            yield return ("tail-sampler-policy-" + policy.ToString(CultureInfo.InvariantCulture), [10, 2, 6, policy, 16, .. operations]);
         }
     }
 

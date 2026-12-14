@@ -43,11 +43,12 @@ public static partial class JavaScriptEngineFuzzTargets
     }
 
     // The input is the mode, the number of the event at which the Terminate and Throw modes throw, and the script
-    private static void Debugger(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-debugger")]
+    [FuzzSeedSource(nameof(GetDebuggerSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Debugger(byte modeByte, byte stopAt, string code)
     {
-        var mode = (DebuggerMode)(FuzzInput.ReadByte(ref data) % 4);
-        var stopAt = FuzzInput.ReadByte(ref data);
-        var code = FuzzText.Decode(data);
+        var mode = (DebuggerMode)(modeByte % 4);
 
         var expected = RunScript(realm => realm.Execute(code, DebuggerScriptUrl));
 
@@ -131,7 +132,7 @@ public static partial class JavaScriptEngineFuzzTargets
         debugger.CheckNoFailure();
     }
 
-    private static IEnumerable<FuzzSeed> GetDebuggerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDebuggerSeeds()
     {
         var index = 0;
         foreach (var (name, code) in JavaScriptSeeds.Scripts.Concat(JavaScriptSeeds.DebuggerScripts))

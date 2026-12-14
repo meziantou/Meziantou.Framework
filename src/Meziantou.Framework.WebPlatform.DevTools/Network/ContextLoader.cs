@@ -334,6 +334,7 @@ internal sealed class ContextLoader(BrowserContextHost context, DocumentLoader? 
             Headers = resource.Headers,
             Url = resource.Url,
             RedirectUrls = resource.RedirectUrls,
+            AddressSpace = resource.AddressSpace,
         };
         Complete(info, buffered, body);
         return buffered;

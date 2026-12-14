@@ -28,6 +28,9 @@ public static partial class WebPlatformFuzzTargets
 
     private static string[] PdfStructureTokens => [.. Enumerable.Range(0, 26).Select(static i => ((char)('a' + i)).ToString()), ")", "."];
 
+    [FuzzTarget("webplatform-pdf-structure")]
+    [FuzzSeedSource(nameof(GetPdfStructureSeeds))]
+    [FuzzDictionary(nameof(PdfStructureTokens))]
     public static void PdfStructure(string input)
     {
         if (input.Length > PdfStructureMaxLength)
@@ -94,7 +97,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPdfStructureSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPdfStructureSeeds()
     {
         string[] values =
         [
@@ -112,7 +115,7 @@ public static partial class WebPlatformFuzzTargets
         ];
         for (var i = 0; i < values.Length; i++)
         {
-            yield return new FuzzSeed("pdf-structure-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
+            yield return ("pdf-structure-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
         }
     }
 }

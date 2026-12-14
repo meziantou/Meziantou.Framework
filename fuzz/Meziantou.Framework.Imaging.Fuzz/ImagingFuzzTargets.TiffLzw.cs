@@ -11,15 +11,18 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
-    private static string[] TiffLzwTokens =>
-    [
+    private static byte[][] TiffLzwTokens =>
+    FuzzDictionary.Binary([
         // The clear code and the end of information code at the start of a byte, in 9 bits, then common byte codes
         "\u0080\0", "\u0080\u0080", "\u0080@", "\0\0", "\0\u0080", "ÿÿ", "\u0001\u0000", "\u007FÀ",
-    ];
+    ]);
 
-    private static void TiffLzwTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-tiff-lzw", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetTiffLzwSeeds))]
+    [FuzzDictionary(nameof(TiffLzwTokens))]
+    internal static void TiffLzwTarget(byte capacityByte1, byte capacityByte2, ReadOnlySpan<byte> data)
     {
-        var capacity = (FuzzInput.ReadByte(ref data) << 8) | FuzzInput.ReadByte(ref data);
+        var capacity = (capacityByte1 << 8) | capacityByte2;
         var block = data.ToArray();
         var scope = AllocationScope.Create(configuration: null);
         using var decoder = new TiffLzwDecoder(scope);
@@ -56,18 +59,18 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.True(decoded.AsSpan().SequenceEqual(output), "The encoded output decodes to other bytes");
     }
 
-    private static IEnumerable<FuzzSeed> GetTiffLzwSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTiffLzwSeeds()
     {
         // The strips of the unit tests: the example of TIFF 6.0 (section 13), table codes that are the entry being defined
         // or an earlier one, a clear in the middle, and malformed codes (a code the table does not hold, a table code
         // after a clear, data that stops before the block is full)
-        yield return new FuzzSeed("specification-example", Pack(9, 256, 7, 258, 8, 8, 258, 6, 6, 257));
-        yield return new FuzzSeed("entry-being-defined", Pack(3, 256, 7, 258, 257));
-        yield return new FuzzSeed("earlier-entry", Pack(7, 256, 7, 8, 258, 260, 257));
-        yield return new FuzzSeed("clear", Pack(9, 256, 7, 8, 258, 260, 256, 9, 258, 257));
-        yield return new FuzzSeed("unknown-code", Pack(4, 256, 7, 300));
-        yield return new FuzzSeed("table-code-after-clear", Pack(4, 256, 258));
-        yield return new FuzzSeed("truncated", Pack(4, 256, 7));
+        yield return ("specification-example", Pack(9, 256, 7, 258, 8, 8, 258, 6, 6, 257));
+        yield return ("entry-being-defined", Pack(3, 256, 7, 258, 257));
+        yield return ("earlier-entry", Pack(7, 256, 7, 8, 258, 260, 257));
+        yield return ("clear", Pack(9, 256, 7, 8, 258, 260, 256, 9, 258, 257));
+        yield return ("unknown-code", Pack(4, 256, 7, 300));
+        yield return ("table-code-after-clear", Pack(4, 256, 258));
+        yield return ("truncated", Pack(4, 256, 7));
 
         // Strips of the encoder: the output of the horizontal predictor (short strings) and noise (the codes grow to 12
         // bits and the table is cleared)
@@ -90,8 +93,8 @@ public static partial class ImagingFuzzTargets
             }
         }
 
-        yield return new FuzzSeed("predictor", Encode(predictor));
-        yield return new FuzzSeed("noise", Encode(noise));
+        yield return ("predictor", Encode(predictor));
+        yield return ("noise", Encode(noise));
 
         static byte[] Pack(int capacity, params int[] codes)
         {

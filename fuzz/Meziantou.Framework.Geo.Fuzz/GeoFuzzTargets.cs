@@ -29,11 +29,11 @@ public static partial class GeoFuzzTargets
         "CIRCULARSTRING", "TRIANGLE",
     ];
 
-    private static readonly string[] WkbTokens =
-    [
+    private static readonly byte[][] WkbTokens =
+    FuzzDictionary.Binary([
         "\u0001\u0001\u0000\u0000\u0000", "\u0000\u0000\u0000\u0000\u0001", "\u0001é\u0003\u0000\u0000", "\u0001\u0007\u0000\u0000\u0000", "\u0001\u0001\u0000\u0000 æ\u0010\u0000\u0000",
         "\u0000\u0000\u0000\u0000\u0000\u0000ø\u007F", "ÿÿÿ\u007F",
-    ];
+    ]);
 
     private static readonly string[] XmlTokens =
     [
@@ -47,46 +47,30 @@ public static partial class GeoFuzzTargets
 
     private static readonly string[] PolylineTokens = ["?", "@", "_", "~", "`", "_p~iF~ps|U_ulLnnqC_mqNvxq`@", "~~~~~~~", "??"];
 
-    private static readonly string[] ShapefileTokens =
-    [
+    private static readonly byte[][] ShapefileTokens =
+    FuzzDictionary.Binary([
         "\u0000\u0000'\u000A", "è\u0003\u0000\u0000", "\u0001\u0000\u0000\u0000", "\u0003\u0000\u0000\u0000", "\u0005\u0000\u0000\u0000", "\u0008\u0000\u0000\u0000", "\u000B\u0000\u0000\u0000", "\u000D\u0000\u0000\u0000",
         "\u000F\u0000\u0000\u0000", "\u001F\u0000\u0000\u0000", "ÿÿÿ\u007F", "\u0003", "\u000D", "\u001A", "*", " ", "C", "N", "F", "L", "D", "M", "?", "T", "19991231", "00000000",
-    ];
+    ]);
 
-    private static readonly string[] FlatGeobufTokens =
-    [
+    private static readonly byte[][] FlatGeobufTokens =
+    FuzzDictionary.Binary([
         "fgb\u0003fgb\u0000", "fgb\u0003fgb\u0001", "\u0000\u0000\u0000\u0000", "\u0001\u0000\u0000\u0000", "\u0010\u0000", "\u0002\u0000", "ÿÿÿÿ", "ÿÿÿ\u007F", "\u0000\u0000\u0000\u0000\u0000\u0000ð?", "\u0000\u0000\u0000\u0000\u0000\u0000ø\u007F",
         "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u000B", "\u000C", "\u000D", "\u000E", "{}", "[1]", "2024-02-29T13:45:00Z", "EPSG", "WGS 84",
-    ];
+    ]);
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("geo-geojson", GeoJsonTarget) { Seeds = GetGeoJsonSeeds, Dictionary = JsonTokens },
-        new("geo-topojson", TopoJsonTarget) { Seeds = GetTopoJsonSeeds, Dictionary = JsonTokens },
-        new("geo-wkt", WktTarget) { Seeds = GetWktSeeds, Dictionary = WktTokens },
-        new("geo-wkb", WkbTarget) { Seeds = GetWkbSeeds, Dictionary = WkbTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("geo-polyline", PolylineTarget) { Seeds = GetPolylineSeeds, Dictionary = PolylineTokens },
-        new("geo-kml", KmlTarget) { Seeds = GetKmlSeeds, Dictionary = XmlTokens },
-        new("geo-gpx", GpxTarget) { Seeds = GetGpxSeeds, Dictionary = XmlTokens },
-        new("geo-shapefile", ShapefileTarget) { Seeds = GetShapefileSeeds, Dictionary = ShapefileTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("geo-flatgeobuf", FlatGeobufTarget) { Seeds = GetFlatGeobufSeeds, Dictionary = FlatGeobufTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("geo-geojson-stream", GeoJsonStreamTarget) { Seeds = GetGeoJsonStreamSeeds, Dictionary = JsonTokens },
-        new("geo-shapefile-stream", ShapefileStreamTarget) { Seeds = GetShapefileStreamSeeds, Dictionary = ShapefileTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("geo-flatgeobuf-stream", FlatGeobufStreamTarget) { Seeds = GetFlatGeobufStreamSeeds, Dictionary = FlatGeobufTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("geo-tcx", TcxTarget) { Seeds = GetTcxSeeds, Dictionary = TcxTokens },
-        new("geo-fit", FitTarget) { Seeds = GetFitSeeds, Dictionary = FitTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("geo-geojson-seq", GeoJsonSequenceTarget) { Seeds = GetGeoJsonSequenceSeeds, Dictionary = [.. JsonTokens, "\u001E", "\n"] },
-        new("geo-operations", OperationsTarget) { Seeds = GetOperationsSeeds },
-        new("geo-projection", ProjectionTarget) { Seeds = GetProjectionSeeds },
-    ];
+    private static readonly string[] GeoJsonSequenceTokens = ["\u001E", "\n"];
 
     /// <summary>
     /// <c>text</c>: the GeoJSON text. Reading it from a string and from its UTF-8 bytes gives the same features, and
     /// <see cref="GeoJson.Format"/> is stable.
     /// </summary>
-    private static void GeoJsonTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-geojson", MaxLength = 256 * 1024)]
+    [FuzzSeedSource(nameof(GetGeoJsonSeeds))]
+    [FuzzDictionary(nameof(JsonTokens))]
+    internal static void GeoJsonTarget(ReadOnlySpan<byte> data)
     {
-        var text = FuzzInput.ReadText(data);
+        var text = FuzzText.Decode(data);
         var bytes = data.ToArray();
         var features = Read(() => GeoJson.Parse(text));
         if (IsStrictUtf8(data))
@@ -106,10 +90,11 @@ public static partial class GeoFuzzTargets
     /// <c>options, text</c>: <c>options</c> 0 writes without quantization, any other value with a quantization of
     /// <c>2 + options * 97</c>. The objects read from the topology are written back, and the writer is stable.
     /// </summary>
-    private static void TopoJsonTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-topojson")]
+    [FuzzSeedSource(nameof(GetTopoJsonSeeds))]
+    [FuzzDictionary(nameof(JsonTokens))]
+    internal static void TopoJsonTarget(byte options, string text)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
         var objects = Read(() => TopoJson.ParseObjects(text));
         var all = Read(() => TopoJson.Parse(text));
         FuzzAssert.Equal(objects is null, all is null, "ParseObjects and Parse disagree on whether the topology is valid");
@@ -139,9 +124,11 @@ public static partial class GeoFuzzTargets
     }
 
     /// <summary><c>text</c>: the WKT. What is read is written back to WKT and to WKB, and both writers are stable.</summary>
-    private static void WktTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-wkt")]
+    [FuzzSeedSource(nameof(GetWktSeeds))]
+    [FuzzDictionary(nameof(WktTokens))]
+    internal static void WktTarget(string text)
     {
-        var text = FuzzInput.ReadText(data);
         var geometry = Read(() => WellKnownText.Parse(text));
         if (geometry is null)
             return;
@@ -159,10 +146,13 @@ public static partial class GeoFuzzTargets
     }
 
     /// <summary><c>wkb</c>: the WKB, also read as hexadecimal text. What is read is written back, and the writer is stable.</summary>
-    private static void WkbTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-wkb")]
+    [FuzzSeedSource(nameof(GetWkbSeeds))]
+    [FuzzDictionary(nameof(WkbTokens))]
+    internal static void WkbTarget(ReadOnlySpan<byte> data)
     {
         var geometry = Read(data.ToArray(), static bytes => WellKnownBinary.Read(bytes));
-        var hex = FuzzInput.ReadText(data);
+        var hex = FuzzText.Decode(data);
         _ = Read(() => WellKnownBinary.ParseHex(hex));
         if (geometry is null)
             return;
@@ -182,10 +172,12 @@ public static partial class GeoFuzzTargets
     /// <c>precision, text</c>: <c>precision</c> modulo 11 is the number of decimal digits. The decoded positions encode to a
     /// polyline that decodes to the same positions.
     /// </summary>
-    private static void PolylineTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-polyline")]
+    [FuzzSeedSource(nameof(GetPolylineSeeds))]
+    [FuzzDictionary(nameof(PolylineTokens))]
+    internal static void PolylineTarget(byte precisionByte, string text)
     {
-        var precision = FuzzInput.ReadByte(ref data) % 11;
-        var text = FuzzInput.ReadText(data);
+        var precision = precisionByte % 11;
         IReadOnlyList<GeoPosition> positions;
         try
         {
@@ -206,11 +198,13 @@ public static partial class GeoFuzzTargets
     /// <c>mode, data</c>: <c>mode</c> 0 reads the data as KML, any other value as KMZ. The features are written back as KML
     /// and KMZ, and the writers are stable.
     /// </summary>
-    private static void KmlTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-kml", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetKmlSeeds))]
+    [FuzzDictionary(nameof(XmlTokens))]
+    internal static void KmlTarget(byte mode, ReadOnlySpan<byte> data)
     {
-        var mode = FuzzInput.ReadByte(ref data);
         var bytes = data.ToArray();
-        var text = FuzzInput.ReadText(data);
+        var text = FuzzText.Decode(data);
         var features = mode is 0 ? Read(() => Kml.Read(new MemoryStream(bytes, writable: false))) : Read(() => Kmz.Read(new MemoryStream(bytes, writable: false)));
         if (mode is 0)
         {
@@ -230,10 +224,13 @@ public static partial class GeoFuzzTargets
     }
 
     /// <summary><c>data</c>: the GPX. The features are written back, and the writer is stable.</summary>
-    private static void GpxTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-gpx")]
+    [FuzzSeedSource(nameof(GetGpxSeeds))]
+    [FuzzDictionary(nameof(XmlTokens))]
+    internal static void GpxTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
-        var text = FuzzInput.ReadText(data);
+        var text = FuzzText.Decode(data);
         var features = Read(() => Gpx.Read(new MemoryStream(bytes, writable: false)));
         _ = Read(() => Gpx.Parse(text));
         if (features is null)
@@ -252,10 +249,12 @@ public static partial class GeoFuzzTargets
     /// single type of geometry, and the writer settles: after a few writes, reading what it wrote and writing it again gives
     /// the same files.
     /// </summary>
-    private static void ShapefileTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-shapefile")]
+    [FuzzSeedSource(nameof(GetShapefileSeeds))]
+    [FuzzDictionary(nameof(ShapefileTokens))]
+    internal static void ShapefileTarget(byte flags, byte lengthByte1, byte lengthByte2, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var length = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
+        var length = lengthByte1 | (lengthByte2 << 8);
         var shp = data[..Math.Min(length, data.Length)].ToArray();
         var dbf = (flags & 1) is 0 ? null : data[shp.Length..].ToArray();
         var options = new ShapefileReaderOptions { Encoding = (flags & 4) is 0 ? null : Encoding.Latin1 };

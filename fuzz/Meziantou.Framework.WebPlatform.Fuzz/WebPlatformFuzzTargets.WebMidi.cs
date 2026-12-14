@@ -14,6 +14,8 @@ public static partial class WebPlatformFuzzTargets
     /// bytes are split, and that the messages of valid data are its bytes (the System Real Time messages are returned before
     /// the message that contains them).
     /// </summary>
+    [FuzzTarget("webplatform-midi-messages")]
+    [FuzzSeedSource(nameof(GetMidiMessagesSeeds))]
     public static void MidiMessagesTarget(ReadOnlySpan<byte> data)
     {
         var error = MidiMessages.Validate(data, out var containsSysEx);
@@ -49,7 +51,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMidiMessagesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMidiMessagesSeeds()
     {
         byte[][] seeds =
         [
@@ -75,7 +77,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("midi-messages-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("midi-messages-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 }

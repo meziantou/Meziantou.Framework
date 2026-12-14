@@ -31,14 +31,10 @@ public static class PublicApiGeneratorFuzzTargets
         "AssemblyInfo.g.cs", "GlobalNamespace.g.cs", "Demo", "demo", "DEMO", "Foo", "foo",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("publicapi-deps-json", DependencyFile) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("publicapi-file-names", FileNames) { Seeds = GetFileNameSeeds, Dictionary = FileNameTokens },
-        .. PublicApiEmitterFuzzTargets.Targets,
-    ];
-
-    private static void FileNames(ReadOnlySpan<byte> data)
+    [FuzzTarget("publicapi-file-names")]
+    [FuzzSeedSource(nameof(GetFileNameSeeds))]
+    [FuzzDictionary(nameof(FileNameTokens))]
+    internal static void FileNames(ReadOnlySpan<byte> data)
     {
         var names = Encoding.UTF8.GetString(data).Split('\n');
         var files = names.Select((name, index) => new PublicApiFile(name, index.ToString(CultureInfo.InvariantCulture))).ToList();
@@ -78,14 +74,17 @@ public static class PublicApiGeneratorFuzzTargets
         return false;
     }
 
-    private static IEnumerable<FuzzSeed> GetFileNameSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFileNameSeeds()
     {
         yield return FuzzSeed.FromText("distinct", "AssemblyInfo.g.cs\nDemo.g.cs\nGlobalNamespace.g.cs");
         yield return FuzzSeed.FromText("case-conflicts", "Demo.FOO.g.cs\nDemo.Foo.g.cs\nDemo.foo.g.cs");
         yield return FuzzSeed.FromText("suffix-conflict", "Demo.g.cs\ndemo.g.cs\nDemo~2.g.cs\nSample.cs\nsample.cs\n\n");
     }
 
-    private static void DependencyFile(ReadOnlySpan<byte> data)
+    [FuzzTarget("publicapi-deps-json")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void DependencyFile(ReadOnlySpan<byte> data)
     {
         var content = data.ToArray();
         IReadOnlySet<string> names;
@@ -151,7 +150,7 @@ public static class PublicApiGeneratorFuzzTargets
     }
 
     /// <summary>The dependency files of the unit tests and of the SDK: packages, project references, assets that are not assemblies, invalid JSON.</summary>
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         yield return FuzzSeed.FromText("empty-object", "{}");
         yield return FuzzSeed.FromText("invalid", """{ "targets": """);

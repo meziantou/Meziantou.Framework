@@ -1,93 +1,21 @@
 <Project Sdk="Meziantou.NET.Sdk.Test">
   <!--
-    Replays the seeds and the committed regressions (fuzz/*.Fuzz/Regressions/<target>) of every SharpFuzz target, so
-    that every CI build checks them; the coverage-guided campaigns run weekly (.github/workflows/fuzz-sharpfuzz.yml).
+    Tests the host shared by the fuzz projects and the weekly fuzz workflows. It must not reference a library nor a fuzz
+    project: every change of a library would build and test all of them. Each fuzz project tests its own targets
+    (fuzz/Shared/FuzzReplayTests.cs).
   -->
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
+    <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Meziantou.Framework.FullPath\Meziantou.Framework.FullPath.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Fuzzing\Meziantou.Framework.Fuzzing.csproj" />
-    <ProjectReference Include="..\Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz\Meziantou.AspNetCore.Authentication.HttpBasic.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.AspNetCore.Components.Fuzz\Meziantou.AspNetCore.Components.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.AspNetCore.Testing.Fuzz\Meziantou.AspNetCore.Testing.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.FileReferencer.Fuzz\Meziantou.FileReferencer.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.AnsiFormatting.Fuzz\Meziantou.Framework.AnsiFormatting.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Assertions.Fuzz\Meziantou.Framework.Assertions.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.AtlassianDataFormat.Fuzz\Meziantou.Framework.AtlassianDataFormat.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Avatar.Fuzz\Meziantou.Framework.Avatar.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Barcodes.Fuzz\Meziantou.Framework.Barcodes.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Bencode.Fuzz\Meziantou.Framework.Bencode.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.BloomFilters.Fuzz\Meziantou.Framework.BloomFilters.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.ByteSize.Fuzz\Meziantou.Framework.ByteSize.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Charts.Fuzz\Meziantou.Framework.Charts.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.CodeDom.Fuzz\Meziantou.Framework.CodeDom.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.CodeOwners.Fuzz\Meziantou.Framework.CodeOwners.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.CommandLine.Fuzz\Meziantou.Framework.CommandLine.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Compression.Fuzz\Meziantou.Framework.Compression.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Csv.Fuzz\Meziantou.Framework.Csv.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.DependencyScanning.Fuzz\Meziantou.Framework.DependencyScanning.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Diagrams.Fuzz\Meziantou.Framework.Diagrams.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Dns.Fuzz\Meziantou.Framework.Dns.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Email.Fuzz\Meziantou.Framework.Email.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.FastEnumGenerator.Fuzz\Meziantou.Framework.FastEnumGenerator.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.FileConversion.Tool.Fuzz\Meziantou.Framework.FileConversion.Tool.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Fonts.Fuzz\Meziantou.Framework.Fonts.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Fuzz\Meziantou.Framework.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Geo.Fuzz\Meziantou.Framework.Geo.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Geo.GeoPackage.Fuzz\Meziantou.Framework.Geo.GeoPackage.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Geo.GeoParquet.Fuzz\Meziantou.Framework.Geo.GeoParquet.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Geo.Maps.Fuzz\Meziantou.Framework.Geo.Maps.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Globbing.Fuzz\Meziantou.Framework.Globbing.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Graphviz.Fuzz\Meziantou.Framework.Graphviz.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Hashing.Fuzz\Meziantou.Framework.Hashing.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.HtmlSanitizer.Fuzz\Meziantou.Framework.HtmlSanitizer.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.HtmlToMarkdown.Fuzz\Meziantou.Framework.HtmlToMarkdown.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Http.Caching.Fuzz\Meziantou.Framework.Http.Caching.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Http.Fuzz\Meziantou.Framework.Http.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Http.Htpasswd.Fuzz\Meziantou.Framework.Http.Htpasswd.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.HumanReadableSerializer.Fuzz\Meziantou.Framework.HumanReadableSerializer.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Imaging.Fuzz\Meziantou.Framework.Imaging.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.JavaScriptEngine.Fuzz\Meziantou.Framework.JavaScriptEngine.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.JsonPath.Fuzz\Meziantou.Framework.JsonPath.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Language.Fuzz\Meziantou.Framework.Language.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Markdown.Fuzz\Meziantou.Framework.Markdown.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.MediaTags.Fuzz\Meziantou.Framework.MediaTags.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Ntp.Fuzz\Meziantou.Framework.Ntp.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.OpenTelemetryCollector.Fuzz\Meziantou.Framework.OpenTelemetryCollector.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Pdf.Fuzz\Meziantou.Framework.Pdf.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Pdf.VectorGraphics.Fuzz\Meziantou.Framework.Pdf.VectorGraphics.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.PooledMemoryStream.Fuzz\Meziantou.Framework.PooledMemoryStream.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.ProcessWrapper.Fuzz\Meziantou.Framework.ProcessWrapper.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.PublicApiGenerator.Fuzz\Meziantou.Framework.PublicApiGenerator.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.RelativeDate.Fuzz\Meziantou.Framework.RelativeDate.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.RobotsTxt.Fuzz\Meziantou.Framework.RobotsTxt.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Scheduling.Fuzz\Meziantou.Framework.Scheduling.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.SimpleQueryLanguage.Fuzz\Meziantou.Framework.SimpleQueryLanguage.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Slug.Fuzz\Meziantou.Framework.Slug.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.SnapshotTesting.Imaging.Fuzz\Meziantou.Framework.SnapshotTesting.Imaging.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.SyntaxHighlighting.Fuzz\Meziantou.Framework.SyntaxHighlighting.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.TaggedValues.Analyzer.Fuzz\Meziantou.Framework.TaggedValues.Analyzer.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.TdsServer.Fuzz\Meziantou.Framework.TdsServer.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Templating.Fuzz\Meziantou.Framework.Templating.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.TemporaryContainers.Fuzz\Meziantou.Framework.TemporaryContainers.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.TextDiff.Fuzz\Meziantou.Framework.TextDiff.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Toml.Fuzz\Meziantou.Framework.Toml.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.TypeConverter.Fuzz\Meziantou.Framework.TypeConverter.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Unicode.Fuzz\Meziantou.Framework.Unicode.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Unicode.Dictionaries.Fuzz\Meziantou.Framework.Unicode.Dictionaries.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Uri.Fuzz\Meziantou.Framework.Uri.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.VectorGraphics.Fuzz\Meziantou.Framework.VectorGraphics.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Versioning.Fuzz\Meziantou.Framework.Versioning.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.WasmEngine.Fuzz\Meziantou.Framework.WasmEngine.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.WasmEngine.Wasi.Fuzz\Meziantou.Framework.WasmEngine.Wasi.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.WebPlatform.DevTools.Fuzz\Meziantou.Framework.WebPlatform.DevTools.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.WebPlatform.Fuzz\Meziantou.Framework.WebPlatform.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.WebPlatform.JavaScript.Fuzz\Meziantou.Framework.WebPlatform.JavaScript.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.WebTransport.Fuzz\Meziantou.Framework.WebTransport.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz\Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz.csproj" />
-    <ProjectReference Include="..\Meziantou.Framework.Yaml.Fuzz\Meziantou.Framework.Yaml.Fuzz.csproj" />
+    <Compile Include="../Shared/FuzzCampaign*.cs" LinkBase="Shared" />
+    <!-- The tests read them from the repository: CI runs the tests of the projects whose files changed -->
+    <None Include="../../.github/workflows/fuzz-*.yml" LinkBase="Workflows" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Meziantou.Framework.Fuzzing/Meziantou.Framework.Fuzzing.csproj" />
   </ItemGroup>
 </Project>

@@ -13,9 +13,11 @@ public static partial class ImagingFuzzTargets
     /// <see cref="ArgumentException"/> or return a finite, invertible homography, and the robust one reports inliers that are
     /// within its threshold and the same result on a second run.
     /// </summary>
-    private static void HomographyTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-homography")]
+    [FuzzSeedSource(nameof(GetHomographySeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void HomographyTarget(byte mode, ReadOnlySpan<byte> data)
     {
-        var mode = FuzzInput.ReadByte(ref data);
         var source = new List<PointD>();
         var destination = new List<PointD>();
         if ((mode & 1) == 0)
@@ -100,12 +102,15 @@ public static partial class ImagingFuzzTargets
     /// first frame of an image (<see cref="CreateImage"/>) preceded by bytes of largest angle and precision: the frame is
     /// unchanged, the angle is within the largest one, and a second run gives the same angle.
     /// </summary>
-    private static void SkewTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-skew")]
+    [FuzzSeedSource(nameof(GetSkewSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void SkewTarget(byte optionsIndex, byte optionsIndex2, ReadOnlySpan<byte> data)
     {
         var options = new SkewEstimationOptions
         {
-            MaxAngle = FuzzInput.Pick([15, 45, 0.5, 5, 30], FuzzInput.ReadByte(ref data)),
-            Precision = FuzzInput.Pick([0.05, 0.5, 0.01, 0.2], FuzzInput.ReadByte(ref data)),
+            MaxAngle = FuzzReader.Pick([15, 45, 0.5, 5, 30], optionsIndex),
+            Precision = FuzzReader.Pick([0.05, 0.5, 0.01, 0.2], optionsIndex2),
         };
         using var image = CreateImage(ref data, maxSide: 40);
         var before = Snapshot(image);
@@ -125,7 +130,7 @@ public static partial class ImagingFuzzTargets
     }
 
     private static PointD ReadPoint(ref ReadOnlySpan<byte> data, double scale)
-        => new((sbyte)FuzzInput.ReadByte(ref data) * scale, (sbyte)FuzzInput.ReadByte(ref data) * scale);
+        => new((sbyte)FuzzReader.ReadByte(ref data) * scale, (sbyte)FuzzReader.ReadByte(ref data) * scale);
 
     private static void CheckTransform(ProjectiveTransform transform)
     {
@@ -151,24 +156,24 @@ public static partial class ImagingFuzzTargets
         return false;
     }
 
-    private static IEnumerable<FuzzSeed> GetHomographySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHomographySeeds()
     {
         // The cases of the unit tests: exact correspondences, a page and its corners, outliers, collinear points, the identity
-        yield return new FuzzSeed("exact", (byte[])[0, 5, 3, 0xF8, 2, 6, 7, 0xFD, 0xFC, 10, 20, 0xF0, 30, 40, 0x90, 0x70, 0x10, 0, 0, 0x20, 0x30]);
-        yield return new FuzzSeed("page", (byte[])[1, 31, 18, 0, 0, 0x7F, 42, 0x7F, 0, 0x7F, 0x7F, 0x7F, 0x7F, 12, 0x7F, 0, 0x7F]);
-        yield return new FuzzSeed("outliers", (byte[])[3, 0, 0, 5, 7, 10, 0, 15, 7, 10, 10, 15, 17, 0, 10, 5, 17, 5, 5, 10, 12, 40, 50, 0x90, 2, 8, 8, 0xA0, 0x60]);
-        yield return new FuzzSeed("collinear", (byte[])[1, 0, 0, 0, 0, 1, 1, 1, 0, 2, 2, 1, 1, 3, 3, 0, 1]);
-        yield return new FuzzSeed("identity", (byte[])[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 0xFF, 0xFE, 10, 0x80]);
-        yield return new FuzzSeed("many-samples", (byte[])[0xFE, 4, 1, 3, 2, 6, 5, 9, 8, 12, 11, 15, 14, 18, 17, 21, 20, 24, 23]);
+        yield return ("exact", [0, 5, 3, 0xF8, 2, 6, 7, 0xFD, 0xFC, 10, 20, 0xF0, 30, 40, 0x90, 0x70, 0x10, 0, 0, 0x20, 0x30]);
+        yield return ("page", [1, 31, 18, 0, 0, 0x7F, 42, 0x7F, 0, 0x7F, 0x7F, 0x7F, 0x7F, 12, 0x7F, 0, 0x7F]);
+        yield return ("outliers", [3, 0, 0, 5, 7, 10, 0, 15, 7, 10, 10, 15, 17, 0, 10, 5, 17, 5, 5, 10, 12, 40, 50, 0x90, 2, 8, 8, 0xA0, 0x60]);
+        yield return ("collinear", [1, 0, 0, 0, 0, 1, 1, 1, 0, 2, 2, 1, 1, 3, 3, 0, 1]);
+        yield return ("identity", [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 3, 0xFF, 0xFE, 10, 0x80]);
+        yield return ("many-samples", [0xFE, 4, 1, 3, 2, 6, 5, 9, 8, 12, 11, 15, 14, 18, 17, 21, 20, 24, 23]);
     }
 
-    private static IEnumerable<FuzzSeed> GetSkewSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSkewSeeds()
     {
         // The cases of the unit tests: lines of text, light text on dark paper, a blank frame, a transparent frame
-        yield return new FuzzSeed("text-lines", (byte[])[0, 0, 2, 39, 39, 0, 250, 250, 250, 250, 30, 30, 30, 250, 250, 250]);
-        yield return new FuzzSeed("light-on-dark", (byte[])[3, 2, 0, 39, 29, 0, 20, 30, 40, 255, 240, 240, 240, 255]);
-        yield return new FuzzSeed("blank", (byte[])[0, 0, 1, 20, 20, 0, 250, 250, 250]);
-        yield return new FuzzSeed("transparent", (byte[])[1, 1, 0, 19, 19, 0, 0, 0, 0, 0]);
-        yield return new FuzzSeed("fine", (byte[])[2, 2, 2, 31, 31, 0, 0, 255, 255, 0, 255, 0]);
+        yield return ("text-lines", [0, 0, 2, 39, 39, 0, 250, 250, 250, 250, 30, 30, 30, 250, 250, 250]);
+        yield return ("light-on-dark", [3, 2, 0, 39, 29, 0, 20, 30, 40, 255, 240, 240, 240, 255]);
+        yield return ("blank", [0, 0, 1, 20, 20, 0, 250, 250, 250]);
+        yield return ("transparent", [1, 1, 0, 19, 19, 0, 0, 0, 0, 0]);
+        yield return ("fine", [2, 2, 2, 31, 31, 0, 0, 255, 255, 0, 255, 0]);
     }
 }

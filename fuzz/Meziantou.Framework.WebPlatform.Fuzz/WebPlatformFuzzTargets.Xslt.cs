@@ -37,7 +37,7 @@ public static partial class WebPlatformFuzzTargets
         "node()", "text()", "comment()", "processing-instruction()", "@*", "*", "/", "//", "..", ".", "|", "[", "]", "$", "{", "}", "'", "\"", "\0",
     ];
 
-    private static IEnumerable<FuzzSeed> GetXsltSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetXsltSeeds()
     {
         static string Sheet(string body, string attributes = "") => "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\"" + attributes + ">" + body + "</xsl:stylesheet>";
         (string Stylesheet, string Source)[] inputs =
@@ -71,7 +71,7 @@ public static partial class WebPlatformFuzzTargets
             (Sheet("""<xsl:template match="/"><xsl:call-template name="t"><xsl:with-param name="n" select="number(root/@n)"/></xsl:call-template></xsl:template><xsl:template name="t"><xsl:param name="n"/><xsl:variable name="f"><e><xsl:copy-of select="/root/*"/></e></xsl:variable><xsl:if test="$n &gt; 0"><xsl:copy-of select="$f"/><xsl:call-template name="t"><xsl:with-param name="n" select="$n - 1"/></xsl:call-template><xsl:call-template name="t"><xsl:with-param name="n" select="$n - 1"/></xsl:call-template></xsl:if></xsl:template>"""), "<root n='40'><a/><b/></root>"),
         ];
 
-        return inputs.Select((input, index) => new FuzzSeed($"xslt-{index}", (byte[])[.. Encoding.UTF8.GetBytes(input.Stylesheet), 0, .. Encoding.UTF8.GetBytes(input.Source)]));
+        return inputs.Select((input, index) => ($"xslt-{index}", (byte[])[.. Encoding.UTF8.GetBytes(input.Stylesheet), 0, .. Encoding.UTF8.GetBytes(input.Source)]));
     }
 
     /// <summary>
@@ -80,6 +80,9 @@ public static partial class WebPlatformFuzzTargets
     /// transformToFragment() and transformToDocument() agree (they fail together, and the XML result of both is the same
     /// tree), and a transformation gives the same result when it runs again.
     /// </summary>
+    [FuzzTarget("webplatform-xslt")]
+    [FuzzSeedSource(nameof(GetXsltSeeds))]
+    [FuzzDictionary(nameof(XsltTokens))]
     public static void Xslt(ReadOnlySpan<byte> data)
     {
         if (data.Length > XsltMaxLength)
@@ -87,7 +90,7 @@ public static partial class WebPlatformFuzzTargets
             data = data[..XsltMaxLength];
         }
 
-        var stylesheetText = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+        var stylesheetText = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         var sourceText = FuzzText.Decode(data);
         Document stylesheet;
         Document source;

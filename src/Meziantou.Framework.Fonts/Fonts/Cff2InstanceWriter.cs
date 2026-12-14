@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
 
@@ -35,8 +36,7 @@ internal static class Cff2InstanceWriter
     public static byte[] Write(FontFace face, SortedSet<int> glyphs, string fontName)
     {
         var glyphCount = face.GlyphCount;
-        var charStrings = new byte[glyphCount][];
-        Array.Fill(charStrings, [EndChar]);
+        using var charStrings = new CharStringIndex(glyphCount);
         var box = WriteCharStrings(face, glyphs, charStrings);
 
         // charset: glyph i has the CID i (format 2, one range from CID 1)
@@ -54,7 +54,6 @@ internal static class Cff2InstanceWriter
         var nameIndex = CffSubsetWriter.WriteIndex([Encoding.ASCII.GetBytes(fontName)]);
         var stringIndex = CffSubsetWriter.WriteIndex([Encoding.ASCII.GetBytes("Adobe"), Encoding.ASCII.GetBytes("Identity")]);
         var globalSubroutines = CffSubsetWriter.WriteIndex([]);
-        var charStringsIndex = CffSubsetWriter.WriteIndex(charStrings);
 
         var privateDict = new List<byte>();
         CffSubsetWriter.WriteEntries(privateDict, [(NominalWidthOperator, [0])]);
@@ -92,26 +91,27 @@ internal static class Cff2InstanceWriter
         var charsetOffset = HeaderLength + nameIndex.Length + BuildTopDict(0, 0, 0, 0).Length + stringIndex.Length + globalSubroutines.Length;
         var fdSelectOffset = charsetOffset + charset.Length;
         var charStringsOffset = fdSelectOffset + fdSelect.Length;
-        var fdArrayOffset = charStringsOffset + charStringsIndex.Length;
+        var fdArrayOffset = charStringsOffset + charStrings.IndexLength;
         var fdArray = BuildFdArray(fdArrayOffset + BuildFdArray(0).Length);
+        var topDict = BuildTopDict(charsetOffset, fdSelectOffset, charStringsOffset, fdArrayOffset);
 
-        return
-        [
-            1, 0, HeaderLength, 4,
-            .. nameIndex,
-            .. BuildTopDict(charsetOffset, fdSelectOffset, charStringsOffset, fdArrayOffset),
-            .. stringIndex,
-            .. globalSubroutines,
-            .. charset,
-            .. fdSelect,
-            .. charStringsIndex,
-            .. fdArray,
-            .. privateDict,
-        ];
+        var output = new byte[fdArrayOffset + fdArray.Length + privateDict.Count];
+        ReadOnlySpan<byte> header = [1, 0, HeaderLength, 4];
+        header.CopyTo(output);
+        nameIndex.CopyTo(output, HeaderLength);
+        topDict.CopyTo(output, HeaderLength + nameIndex.Length);
+        stringIndex.CopyTo(output, HeaderLength + nameIndex.Length + topDict.Length);
+        globalSubroutines.CopyTo(output, charsetOffset - globalSubroutines.Length);
+        charset.CopyTo(output, charsetOffset);
+        fdSelect.CopyTo(output, fdSelectOffset);
+        charStrings.WriteIndex(output.AsSpan(charStringsOffset, charStrings.IndexLength));
+        fdArray.CopyTo(output, fdArrayOffset);
+        privateDict.CopyTo(output, fdArrayOffset + fdArray.Length);
+        return output;
     }
 
     /// <summary>Writes the charstrings of the glyphs, and returns the box of their points.</summary>
-    private static double[] WriteCharStrings(FontFace face, SortedSet<int> glyphs, byte[][] charStrings)
+    private static double[] WriteCharStrings(FontFace face, SortedSet<int> glyphs, CharStringIndex charStrings)
     {
         var limits = face.Data.Limits;
         var allocator = face.Data.Environment.CreateAllocator("FontSubsetter");
@@ -119,7 +119,7 @@ internal static class Cff2InstanceWriter
         using var output = new FontByteWriter(allocator);
         var writer = new Type2CharstringWriter(output);
         var sink = new CharstringSink(writer);
-        double[] box = [0, 0, 0, 0];
+        double xMin = 0, yMin = 0, xMax = 0, yMax = 0;
         var isEmpty = true;
         long total = 0;
         foreach (var glyph in glyphs)
@@ -133,9 +133,10 @@ internal static class Cff2InstanceWriter
                 face.DecodeOutline(glyph, sink, scratch, ref budget);
                 if (writer.HasPoints)
                 {
-                    box = isEmpty
-                        ? [writer.XMin, writer.YMin, writer.XMax, writer.YMax]
-                        : [Math.Min(box[0], writer.XMin), Math.Min(box[1], writer.YMin), Math.Max(box[2], writer.XMax), Math.Max(box[3], writer.YMax)];
+                    xMin = isEmpty ? writer.XMin : Math.Min(xMin, writer.XMin);
+                    yMin = isEmpty ? writer.YMin : Math.Min(yMin, writer.YMin);
+                    xMax = isEmpty ? writer.XMax : Math.Max(xMax, writer.XMax);
+                    yMax = isEmpty ? writer.YMax : Math.Max(yMax, writer.YMax);
                     isEmpty = false;
                 }
             }
@@ -151,16 +152,107 @@ internal static class Cff2InstanceWriter
             if (total > limits.MaxFontBytes)
                 throw new FontResourceLimitException(FontResourceLimitKind.FontBytes, limits.MaxFontBytes, total);
 
-            charStrings[glyph] = output.Written.ToArray();
+            charStrings.Add(glyph, output.Written);
         }
 
-        return [Math.Floor(box[0]), Math.Floor(box[1]), Math.Ceiling(box[2]), Math.Ceiling(box[3])];
+        charStrings.Complete();
+        return [Math.Floor(xMin), Math.Floor(yMin), Math.Ceiling(xMax), Math.Ceiling(yMax)];
     }
 
     private static void WriteOffset(List<byte> dict, int offset, int @operator)
     {
         CffSubsetWriter.WriteFixedInteger(dict, offset);
         CffSubsetWriter.WriteOperator(dict, @operator);
+    }
+
+    /// <summary>
+    /// The charstrings of a font, one after the other in a pooled buffer, and the <c>CharStrings</c> INDEX made of them.
+    /// A glyph without charstring is empty: its charstring is <c>endchar</c>.
+    /// </summary>
+    /// <remarks>
+    /// The buffer does not come from the <see cref="FontAllocator"/>: the charstrings are limited by
+    /// <see cref="FontResourceLimits.MaxFontBytes"/>.
+    /// </remarks>
+    private sealed class CharStringIndex(int glyphCount) : IDisposable
+    {
+        private const int HeaderLength = 3;
+
+        // The position of the charstring of each glyph, then the end of the last one
+        private readonly int[] _offsets = new int[glyphCount + 1];
+        private byte[] _data = ArrayPool<byte>.Shared.Rent(4096);
+        private int _length;
+        private int _count;
+
+        /// <summary>Gets the length of the INDEX, once the charstrings are complete.</summary>
+        public int IndexLength => checked(HeaderLength + ((glyphCount + 1) * OffsetSize) + _length);
+
+        private int OffsetSize => _length switch
+        {
+            < 0xFF => 1,
+            < 0xFFFF => 2,
+            < 0xFFFFFF => 3,
+            _ => 4,
+        };
+
+        /// <summary>Adds the charstring of a glyph; the glyphs are added in increasing order.</summary>
+        public void Add(int glyph, ReadOnlySpan<byte> charString)
+        {
+            AddEmptyGlyphs(glyph);
+            Append(charString);
+        }
+
+        /// <summary>Adds the empty glyphs after the last one.</summary>
+        public void Complete() => AddEmptyGlyphs(glyphCount);
+
+        /// <summary>Writes the INDEX, whose length is <see cref="IndexLength"/>.</summary>
+        public void WriteIndex(Span<byte> destination)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(destination, (ushort)glyphCount);
+            var offsetSize = OffsetSize;
+            destination[2] = (byte)offsetSize;
+            var position = HeaderLength;
+            foreach (var offset in _offsets)
+            {
+                // The offsets of an INDEX start at 1
+                var value = offset + 1;
+                for (var shift = (offsetSize - 1) * 8; shift >= 0; shift -= 8)
+                {
+                    destination[position++] = (byte)(value >> shift);
+                }
+            }
+
+            _data.AsSpan(0, _length).CopyTo(destination[position..]);
+        }
+
+        public void Dispose()
+        {
+            ArrayPool<byte>.Shared.Return(_data);
+            _data = [];
+        }
+
+        private void AddEmptyGlyphs(int end)
+        {
+            while (_count < end)
+            {
+                Append([EndChar]);
+            }
+        }
+
+        private void Append(ReadOnlySpan<byte> charString)
+        {
+            var end = checked(_length + charString.Length);
+            if (end > _data.Length)
+            {
+                var data = ArrayPool<byte>.Shared.Rent((int)Math.Max(end, Math.Min(Array.MaxLength, _data.Length * 2L)));
+                _data.AsSpan(0, _length).CopyTo(data);
+                ArrayPool<byte>.Shared.Return(_data);
+                _data = data;
+            }
+
+            charString.CopyTo(_data.AsSpan(_length));
+            _length = end;
+            _offsets[++_count] = end;
+        }
     }
 
     /// <summary>Writes the outline of a glyph as a Type 2 charstring; the quadratic curves become cubic ones.</summary>

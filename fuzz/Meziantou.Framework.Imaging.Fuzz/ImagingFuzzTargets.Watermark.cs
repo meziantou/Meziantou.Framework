@@ -8,7 +8,6 @@ public static partial class ImagingFuzzTargets
     private const int MaxWatermarkText = 32;
 
     /// <summary>The words of the watermarks, the characters of the subset that draw nothing, and one the subset does not have.</summary>
-    /// <remarks>A property: <see cref="All"/>, in another part of the class, may be initialized first.</remarks>
     private static string[] WatermarkTokens =>
     [
         "DRAFT", "CONFIDENTIAL", "SAMPLE", "© 2026", " ", "\n", "\t", "é", "€", "中", "\u0001",
@@ -25,13 +24,15 @@ public static partial class ImagingFuzzTargets
     /// unchanged. Otherwise the size and the frames are kept, an opacity of 0 changes nothing, a horizontal watermark
     /// against an edge leaves the pixels between that edge and the margin unchanged, and a second run gives the same pixels.
     /// </summary>
-    private static void WatermarkTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-watermark")]
+    [FuzzSeedSource(nameof(GetWatermarkSeeds))]
+    [FuzzDictionary(nameof(WatermarkTokens))]
+    internal static void WatermarkTarget(byte flags, byte fontSizeByte, byte rotationByte, byte opacityByte, byte lengthByte, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var fontSize = (FuzzInput.ReadByte(ref data) + 1) / 4.0;
-        var rotation = (FuzzInput.ReadByte(ref data) - 128) * 3.0;
-        var opacity = FuzzInput.ReadByte(ref data) / 255.0;
-        var length = FuzzInput.ReadByte(ref data) / 4.0;
+        var fontSize = (fontSizeByte + 1) / 4.0;
+        var rotation = (rotationByte - 128) * 3.0;
+        var opacity = opacityByte / 255.0;
+        var length = lengthByte / 4.0;
         using var image = CreateImage(ref data, maxSide: 24);
         var text = FuzzText.Decode(data);
         if (text.Length > MaxWatermarkText)
@@ -122,7 +123,7 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWatermarkSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWatermarkSeeds()
     {
         // The cases of the unit tests: every position, a quarter turn, the default size along the diagonal, a tiled text,
         // an animation with a poster, an opacity of 0, spaces only, and a character the font does not have

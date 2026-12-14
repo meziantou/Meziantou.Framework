@@ -12,8 +12,8 @@ public static partial class BloomFiltersFuzzTargets
 {
     private const int MaxValues = 4096;
 
-    private static readonly string[] Tokens =
-    [
+    private static readonly byte[][] Tokens =
+    FuzzDictionary.Binary([
         "MZBF",
         Token(0x01, 0x00), // format version
         Token(0x01), Token(0x02), Token(0x03), // filter kinds
@@ -21,23 +21,19 @@ public static partial class BloomFiltersFuzzTargets
         Token(0x00, 0x02, 0x00, 0x00), // 512 hash functions
         Token(0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F), // long.MaxValue
         Token(0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x3F, 0x00), // the largest block count
-    ];
-
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("bloomfilter-snapshot", Snapshot) { Seeds = GetSnapshotSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("bloomfilter-blocked-operations", BlockedOperations) { Seeds = GetOperationSeeds },
-        new("bloomfilter-addrange", ClassicAndCountingAddRange) { Seeds = GetAddRangeSeeds, Dictionary = ValueTokens },
-    ];
+    ]);
 
     /// <summary>
     /// <c>kind, snapshot</c>: <c>kind</c> picks the filter that loads the snapshot (Bloom, counting or blocked). A
     /// snapshot that loads saves back to the bytes it was read from; any other input throws an
     /// <see cref="InvalidDataException"/>.
     /// </summary>
-    private static void Snapshot(ReadOnlySpan<byte> data)
+    [FuzzTarget("bloomfilter-snapshot")]
+    [FuzzSeedSource(nameof(GetSnapshotSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Snapshot(byte kindByte, ReadOnlySpan<byte> data)
     {
-        var kind = FuzzInput.ReadByte(ref data) % 3;
+        var kind = kindByte % 3;
         var bytes = data.ToArray();
 
         // A seekable stream: the length is checked before the filter is allocated, so a corrupted size cannot allocate
@@ -77,12 +73,13 @@ public static partial class BloomFiltersFuzzTargets
     /// <c>algorithm, blocks, hashes (2 bytes), split, values</c>: the values are 64-bit little-endian integers, the first
     /// <c>split</c> go to a filter, the others to a second one.
     /// </summary>
-    private static void BlockedOperations(ReadOnlySpan<byte> data)
+    [FuzzTarget("bloomfilter-blocked-operations")]
+    [FuzzSeedSource(nameof(GetOperationSeeds))]
+    internal static void BlockedOperations(byte algorithmByte, byte blockCountByte, byte hashCountByte1, byte hashCountByte2, byte split, ReadOnlySpan<byte> data)
     {
-        var algorithm = FuzzInput.ReadByte(ref data) % 3;
-        var blockCount = 1 + (FuzzInput.ReadByte(ref data) % 16);
-        var hashCount = 1 + ((FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8)) % 512);
-        var split = FuzzInput.ReadByte(ref data);
+        var algorithm = algorithmByte % 3;
+        var blockCount = 1 + (blockCountByte % 16);
+        var hashCount = 1 + ((hashCountByte1 | (hashCountByte2 << 8)) % 512);
 
         var values = new ulong[Math.Min(MaxValues, data.Length / sizeof(ulong))];
         for (var i = 0; i < values.Length; i++)
@@ -239,7 +236,7 @@ public static partial class BloomFiltersFuzzTargets
         return stream.ToArray();
     }
 
-    private static IEnumerable<FuzzSeed> GetSnapshotSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSnapshotSeeds()
     {
         // The sizes of the snapshot unit tests: one bit, a partial word, whole words, several blocks
         foreach (var bitCount in (long[])[1, 63, 64, 65, 1000])
@@ -279,7 +276,7 @@ public static partial class BloomFiltersFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetOperationSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetOperationSeeds()
     {
         // Lengths around the vector widths, so the scalar tails run
         foreach (var count in (int[])[0, 1, 3, 7, 33, 200])
@@ -297,12 +294,12 @@ public static partial class BloomFiltersFuzzTargets
                     BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(5 + (i * sizeof(ulong))), unchecked((ulong)i * 0x9E3779B97F4A7C15UL));
                 }
 
-                yield return new FuzzSeed($"values-{count}-algorithm-{algorithm}", data);
+                yield return ($"values-{count}-algorithm-{algorithm}", data);
             }
         }
     }
 
-    private static FuzzSeed Seed(string name, byte kind, byte[] snapshot) => new(name, (byte[])[kind, .. snapshot]);
+    private static (string Name, byte[] Data) Seed(string name, byte kind, byte[] snapshot) => (name, (byte[])[kind, .. snapshot]);
 
-    private static string Token(params ReadOnlySpan<byte> bytes) => FuzzTarget.BinaryToken(bytes);
+    private static string Token(params ReadOnlySpan<byte> bytes) => FuzzDictionary.Bytes(bytes);
 }

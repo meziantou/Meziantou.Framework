@@ -8,6 +8,13 @@
         "Meziantou.DocumentationGenerator"
       ],
       "rollForward": false
+    },
+    "meziantou.fuzztesting.tool": {
+      "version": "1.0.4",
+      "commands": [
+        "dotnet-fuzz"
+      ],
+      "rollForward": false
     }
   }
 }

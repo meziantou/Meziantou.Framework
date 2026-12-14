@@ -27,6 +27,9 @@ public static partial class WebPlatformFuzzTargets
     /// the URLs of the list rules are HTTP(S) URLs. A text that is not JSON, or whose rules are not valid, is rejected with the
     /// documented exceptions.
     /// </summary>
+    [FuzzTarget("webplatform-speculation-rules")]
+    [FuzzSeedSource(nameof(GetSpeculationRulesSeeds))]
+    [FuzzDictionary(nameof(SpeculationRulesTokens))]
     public static void SpeculationRules(string input)
     {
         var replaced = SpeculationRuleSet.ReplaceLoneSurrogates(input);
@@ -91,7 +94,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSpeculationRulesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSpeculationRulesSeeds()
     {
         string[] inputs =
         [
@@ -105,6 +108,6 @@ public static partial class WebPlatformFuzzTargets
             "[]",
             "{",
         ];
-        return inputs.Select((input, index) => new FuzzSeed($"speculation-rules-{index}", Encoding.UTF8.GetBytes(input)));
+        return inputs.Select((input, index) => ($"speculation-rules-{index}", Encoding.UTF8.GetBytes(input)));
     }
 }

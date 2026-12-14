@@ -11,23 +11,25 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
-    // The signatures, the versions and color modes of the header, the identifiers of the image resources the decoder reads,
-    // the keys of the tagged blocks of the layers, and the PackBits headers. A property: All, in another file of the class,
-    // reads it, and the initializers of the files of a partial class run in no defined order
-    private static string[] PsdTokens =>
-    [
+    // The signatures, the versions and color modes of the header, the identifiers of the image resources the decoder reads, the
+    // keys of the tagged blocks of the layers, and the PackBits headers.
+    private static byte[][] PsdTokens =>
+    FuzzDictionary.Binary([
         "8BPS", "8BIM", "8B64", "MeSa", "\0\x01", "\0\x02", "\0\0\0\0\0\0", "\0\x03", "\0\x04", "\0\x05", "\0\x38",
         "\0\x01\0\0", "\0\x08", "\0\x10", "\0\x20", "\0\0", "\0\x03\0\0", "\0\x09", "\0\x07",
         "\x03\xed", "\x04\x0f", "\x04\x17", "\x04\x21", "\x04\x22", "\x04\x24", "\x04\x0c", "\x04\x04",
         "Layr", "Lr16", "Lr32", "LMsk", "\xff\xff", "\0\0\0\x02", "\0\0\x03\0", "\0\x02\x78\x9c", "\0\x03\x78\x9c", "\x7f", "\x80", "\x81", "\xff",
-    ];
+    ]);
 
     private static readonly ImageConfiguration PsdConfiguration = new()
     {
         Limits = new ImageResourceLimits { MaxEncodedBytes = 4 * 1024 * 1024, MaxFramePixels = 1 << 20, MaxMetadataBytes = 1 << 20 },
     };
 
-    private static void PsdTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-psd")]
+    [FuzzSeedSource(nameof(GetPsdSeeds))]
+    [FuzzDictionary(nameof(PsdTokens))]
+    internal static void PsdTarget(ReadOnlySpan<byte> data)
     {
         var input = data.ToArray();
         var header = Catch(() => Image.Identify(input, new ImageIdentifyOptions { Configuration = PsdConfiguration }));
@@ -84,7 +86,7 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPsdSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPsdSeeds()
     {
         var assembly = typeof(ImagingFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith("Seeds/psd/", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -92,7 +94,7 @@ public static partial class ImagingFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var buffer = new MemoryStream();
             stream.CopyTo(buffer);
-            yield return new FuzzSeed(name["Seeds/psd/".Length..^".psd".Length], buffer.ToArray());
+            yield return (name["Seeds/psd/".Length..^".psd".Length], buffer.ToArray());
         }
     }
 }

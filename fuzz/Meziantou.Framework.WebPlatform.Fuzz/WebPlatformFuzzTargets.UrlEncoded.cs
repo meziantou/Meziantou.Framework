@@ -14,16 +14,19 @@ public static partial class WebPlatformFuzzTargets
     /// <summary>The tokens of the application/x-www-form-urlencoded target.</summary>
     private static string[] UrlEncodedTokens => ["&", "=", "+", "%", "%2B", "%25", "%26", "%3D", "%00", "%EF%BB%BF", "%C3%A9", "%C3", "%F0%9F%98%80", "%zz", "%2", "a=1&b=1&", "é", "\uFEFF"];
 
-    private static IEnumerable<FuzzSeed> GetUrlEncodedSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetUrlEncodedSeeds()
     {
         string[] inputs = ["", "a=1&b=2", "a=1&b=1&a=2&b=2&a=3", "a=%20b&c=d~", "a+b=c+d%2B", "%", "%%", "%4", "%zz%41", "=%EF%BB%BFx", "a=%C3&b=%E9", "&&=&a", "a=" + new string('x', 300) + "%41+"];
-        return inputs.Select((input, index) => new FuzzSeed($"seed-{index}", Encoding.UTF8.GetBytes(input)));
+        return inputs.Select((input, index) => ($"seed-{index}", Encoding.UTF8.GetBytes(input)));
     }
 
     /// <summary>
     /// Compares the percent-decoding, the application/x-www-form-urlencoded parser and the methods of URLSearchParams with
     /// direct implementations of the specification.
     /// </summary>
+    [FuzzTarget("webplatform-urlencoded")]
+    [FuzzSeedSource(nameof(GetUrlEncodedSeeds))]
+    [FuzzDictionary(nameof(UrlEncodedTokens))]
     public static void UrlEncoded(ReadOnlySpan<byte> data)
     {
         var bytes = data[..Math.Min(data.Length, UrlEncodedMaxLength)].ToArray();
@@ -70,13 +73,16 @@ public static partial class WebPlatformFuzzTargets
     /// <summary>The tokens of the ordered set target.</summary>
     private static string[] OrderedSetTokens => [" ", "\t", "\n", "\f", "\r", "\u00A0", "a b c d e f g h i j k l m n o p q r s t ", "a", "A"];
 
-    private static IEnumerable<FuzzSeed> GetOrderedSetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetOrderedSetSeeds()
     {
         string[] inputs = ["", "  ", "a b a", "a\tb\nc\fd\re", "a A a\u00A0b", "a b c d e f g h i j k l m n o p q r s t a q t u u"];
-        return inputs.Select((input, index) => new FuzzSeed($"seed-{index}", Encoding.UTF8.GetBytes(input)));
+        return inputs.Select((input, index) => ($"seed-{index}", Encoding.UTF8.GetBytes(input)));
     }
 
     /// <summary>Compares the ordered set parser with a linear implementation of the specification.</summary>
+    [FuzzTarget("webplatform-ordered-set")]
+    [FuzzSeedSource(nameof(GetOrderedSetSeeds))]
+    [FuzzDictionary(nameof(OrderedSetTokens))]
     public static void OrderedSet(ReadOnlySpan<byte> data)
     {
         var text = FuzzText.Decode(data[..Math.Min(data.Length, UrlEncodedMaxLength)]);

@@ -32,15 +32,6 @@ public static class HumanReadableSerializerFuzzTargets
         "\uD800", "a\uDC00b",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("human-readable-serializer-text", SerializeText) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("human-readable-serializer-dictionary-keys", SerializeDictionaryKeys) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("human-readable-serializer-exception", SerializeException) { Seeds = GetSeeds, Dictionary = Tokens },
-        .. HumanReadableSerializerGraphFuzzTargets.All,
-        .. HumanReadableSerializerDateFuzzTargets.All,
-    ];
-
     private static readonly HumanReadableSerializerOptions ExceptionOptions = CreateExceptionOptions(showInvisibleCharacters: false);
     private static readonly HumanReadableSerializerOptions ShowInvisibleCharactersExceptionOptions = CreateExceptionOptions(showInvisibleCharacters: true);
 
@@ -59,10 +50,12 @@ public static class HumanReadableSerializerFuzzTargets
     }
 
     /// <summary>The input is an option byte (bit 0: show the invisible characters) followed by a text.</summary>
-    private static void SerializeText(ReadOnlySpan<byte> data)
+    [FuzzTarget("human-readable-serializer-text")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void SerializeText(byte showInvisibleCharactersByte, string text)
     {
-        var showInvisibleCharacters = (FuzzInput.ReadByte(ref data) & 1) != 0;
-        var text = FuzzInput.ReadText(data);
+        var showInvisibleCharacters = (showInvisibleCharactersByte & 1) != 0;
         var options = showInvisibleCharacters ? ShowInvisibleCharactersOptions : DefaultOptions;
 
         var output = HumanReadableSerializer.Serialize(text, options);
@@ -102,10 +95,12 @@ public static class HumanReadableSerializerFuzzTargets
     /// The input is an option byte (bit 0: show the invisible characters) followed by a text. The characters of the text are the keys of dictionaries.
     /// A dictionary whose keys are characters is written as the dictionary whose keys are the same strings, unless a key is written on several lines.
     /// </summary>
-    private static void SerializeDictionaryKeys(ReadOnlySpan<byte> data)
+    [FuzzTarget("human-readable-serializer-dictionary-keys")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void SerializeDictionaryKeys(byte showInvisibleCharactersByte, string text)
     {
-        var showInvisibleCharacters = (FuzzInput.ReadByte(ref data) & 1) != 0;
-        var text = FuzzInput.ReadText(data);
+        var showInvisibleCharacters = (showInvisibleCharactersByte & 1) != 0;
         var options = showInvisibleCharacters ? ShowInvisibleCharactersOptions : DefaultOptions;
 
         // Sorted, so the Hashtable, whose keys are sorted, is written in the same order
@@ -138,10 +133,12 @@ public static class HumanReadableSerializerFuzzTargets
     /// The input is an option byte (bit 0: show the invisible characters) followed by a text, used as the message of an exception and the key of its data.
     /// The exception is written as an object with the same members.
     /// </summary>
-    private static void SerializeException(ReadOnlySpan<byte> data)
+    [FuzzTarget("human-readable-serializer-exception")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void SerializeException(byte showInvisibleCharactersByte, string text)
     {
-        var showInvisibleCharacters = (FuzzInput.ReadByte(ref data) & 1) != 0;
-        var text = FuzzInput.ReadText(data);
+        var showInvisibleCharacters = (showInvisibleCharactersByte & 1) != 0;
         var options = showInvisibleCharacters ? ShowInvisibleCharactersExceptionOptions : ExceptionOptions;
 
         var exception = new InvalidOperationException(text, new ArgumentException(text, text));
@@ -178,7 +175,7 @@ public static class HumanReadableSerializerFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         for (var i = 0; i < Examples.Length; i++)
         {

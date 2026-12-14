@@ -89,13 +89,13 @@ internal static class ClearSiteData
                 {
                     if (!browsingContext.IsDestroyed)
                     {
-                        NavigationalPrefetch.ProcessClearSiteData(browsingContext, url, headers);
+                        NavigationalPrefetch.ProcessClearSiteData(browsingContext, url, headers, isNavigation: false);
                     }
                 });
             }
             else
             {
-                NavigationalPrefetch.ProcessClearSiteData(browsingContext, url, response.HeaderList);
+                NavigationalPrefetch.ProcessClearSiteData(browsingContext, url, response.HeaderList, isNavigation: false);
             }
         }
 

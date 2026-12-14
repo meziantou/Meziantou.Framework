@@ -10,7 +10,10 @@ public static partial class ImagingFuzzTargets
     /// "not a number", a color has no difference with itself, full turns do not change a rotation or a hue, tone curves
     /// stay between their ordinates, and an inverse that is returned is the one of a matrix scaled by a power of two.
     /// </summary>
-    private static void NumericRangeTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-numeric-range")]
+    [FuzzSeedSource(nameof(GetNumericRangeSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void NumericRangeTarget(ReadOnlySpan<byte> data)
     {
         Span<double> v = stackalloc double[8];
         for (var i = 0; i < v.Length; i++)
@@ -95,7 +98,7 @@ public static partial class ImagingFuzzTargets
         FuzzAssert.True(projective.TryTransform(point, out var result) && result == point, "A multiple of the identity moves a point");
     }
 
-    private static IEnumerable<FuzzSeed> GetNumericRangeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNumericRangeSeeds()
     {
         // The values of the unit tests: large, small and ordinary ones
         yield return CreateNumericRangeSeed("ordinary", 0, 0.25, 0.5, 0.75, 1, 1, 0.3, 2);
@@ -105,7 +108,7 @@ public static partial class ImagingFuzzTargets
         yield return CreateNumericRangeSeed("subnormal", -double.Epsilon, -1, 0, double.MaxValue, double.Epsilon, 1e-320, 0, 1);
     }
 
-    private static FuzzSeed CreateNumericRangeSeed(string name, params ReadOnlySpan<double> values)
+    private static (string Name, byte[] Data) CreateNumericRangeSeed(string name, params ReadOnlySpan<double> values)
     {
         var data = new byte[values.Length * sizeof(double)];
         for (var i = 0; i < values.Length; i++)
@@ -113,6 +116,6 @@ public static partial class ImagingFuzzTargets
             BinaryPrimitives.WriteDoubleLittleEndian(data.AsSpan(i * sizeof(double)), values[i]);
         }
 
-        return new FuzzSeed(name, data);
+        return (name, data);
     }
 }

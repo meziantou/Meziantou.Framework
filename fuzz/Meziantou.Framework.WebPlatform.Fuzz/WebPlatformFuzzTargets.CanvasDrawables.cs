@@ -13,9 +13,6 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
-    /// <summary>The maximum length of the contents of the canvas (the cost of the layout and of the snapshots grows with them).</summary>
-    private const int CanvasDrawablesMaxLength = 4096;
-
     /// <summary>The maximum number of drawable elements that the target draws.</summary>
     private const int CanvasDrawablesMaxElements = 16;
 

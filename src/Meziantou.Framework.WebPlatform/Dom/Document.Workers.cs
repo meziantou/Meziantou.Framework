@@ -60,6 +60,7 @@ public partial class Document
         {
             document.ConnectionAllowlists = policySource!.ConnectionAllowlists;
             document.RequiredConnectionAllowlist = policySource.RequiredConnectionAllowlist;
+            document.AddressSpace = policySource.AddressSpace;
         }
 
         // The CSP list is cloned with its self-origin (https://html.spec.whatwg.org/multipage/workers.html#initialize-worker-policy-container):

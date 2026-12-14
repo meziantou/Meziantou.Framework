@@ -86,11 +86,13 @@ public static partial class AssertionsFuzzTargets
         public SequenceMode Mode => (SequenceMode)((Flags >> ModeShift) & 3);
     }
 
-    private static void Sequences(ReadOnlySpan<byte> data)
+    [FuzzTarget("assertions-sequences")]
+    [FuzzSeedSource(nameof(GetSequenceSeeds))]
+    [FuzzDictionary(nameof(SequenceTokens))]
+    internal static void Sequences(byte typeByte, byte flags, byte optionsByte, ReadOnlySpan<byte> data)
     {
-        var type = (SequenceType)(FuzzInput.ReadByte(ref data) % (int)(SequenceType.String + 1));
-        var flags = FuzzInput.ReadByte(ref data);
-        var options = new SequenceOptions(flags, FuzzInput.ReadByte(ref data));
+        var type = (SequenceType)(typeByte % (int)(SequenceType.String + 1));
+        var options = new SequenceOptions(flags, optionsByte);
         switch (type)
         {
             case SequenceType.Byte:
@@ -347,7 +349,7 @@ public static partial class AssertionsFuzzTargets
         return new DateTimeOffset(ticks, TimeSpan.FromMinutes(offsetMinutes));
     }
 
-    private static IEnumerable<FuzzSeed> GetSequenceSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSequenceSeeds()
     {
         // Every item type in every mode, with lengths around the vector widths
         var bytes = new byte[16 * 37];
@@ -384,7 +386,7 @@ public static partial class AssertionsFuzzTargets
         yield return Seed("strings-null-item", SequenceType.String, SequenceMode.ReplaceOne, HolderFlag, index: 1, Strings("a", "b", null));
     }
 
-    private static FuzzSeed Seed(string name, SequenceType type, SequenceMode mode, int flags, byte index, byte[] items) => new($"sequence-{name}", (byte[])[(byte)type, (byte)(flags | ((int)mode << ModeShift)), index, .. items]);
+    private static (string Name, byte[] Data) Seed(string name, SequenceType type, SequenceMode mode, int flags, byte index, byte[] items) => ($"sequence-{name}", (byte[])[(byte)type, (byte)(flags | ((int)mode << ModeShift)), index, .. items]);
 
     private static byte[] Int32s(params int[] values)
     {

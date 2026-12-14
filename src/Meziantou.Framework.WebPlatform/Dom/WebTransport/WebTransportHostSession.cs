@@ -65,7 +65,8 @@ internal sealed class WebTransportHostSession
 
         // https://w3c.github.io/webtransport/#verify-a-certificate-hash: no certificate matches a list of hashes whose
         // algorithms are all unsupported, so the session fails; the PKI is not used instead
-        if (Fetching.IsBlocked(fetchRequest) || (usesCertificateHashes && request.ServerCertificateHashes.Count == 0) || client.EnvironmentOptions?.DocumentLoader is not { } loader)
+        if (Fetching.IsBlocked(fetchRequest) || (usesCertificateHashes && request.ServerCertificateHashes.Count == 0) || client.EnvironmentOptions?.DocumentLoader is not { } loader
+            || (LocalNetworkAccess.GetAddressSpace(fetchRequest.CurrentUrl) is { } addressSpace && !LocalNetworkAccess.IsAllowed(fetchRequest, addressSpace)))
         {
             session._state = SessionState.Ended;
             session.QueueTask(() => events.Failed("The WebTransport session is blocked"));
@@ -88,7 +89,7 @@ internal sealed class WebTransportHostSession
 
         ActiveSessions.GetOrCreateValue(global).Add(session);
         global.EventLoop.BeginOperation();
-        _ = session.ConnectAsync(loader, connectionRequest);
+        _ = session.ConnectAsync(loader, connectionRequest, fetchRequest);
         return session;
     }
 
@@ -138,7 +139,7 @@ internal sealed class WebTransportHostSession
         }
     }
 
-    private async Task ConnectAsync(DocumentLoader loader, WebTransportConnectionRequest request)
+    private async Task ConnectAsync(DocumentLoader loader, WebTransportConnectionRequest request, FetchRequest fetchRequest)
     {
         WebTransportConnection? connection = null;
         try
@@ -161,6 +162,13 @@ internal sealed class WebTransportHostSession
                 }
 
                 return;
+            }
+
+            // https://wicg.github.io/local-network-access/#integration-with-webtransport
+            if (connection is not null && !LocalNetworkAccess.IsAllowed(fetchRequest, connection.AddressSpace ?? LocalNetworkAccess.GetAddressSpace(fetchRequest.CurrentUrl)))
+            {
+                _ = DisposeConnectionAsync(connection);
+                connection = null;
             }
 
             if (connection is null)

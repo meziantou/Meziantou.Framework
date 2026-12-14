@@ -11,9 +11,11 @@ public static partial class GeoFuzzTargets
     /// what it wrote and writing it again gives the same bytes. A bounded read of the output gives the features whose bounds
     /// intersect the box, as a read of the whole output does once filtered.
     /// </summary>
-    private static void FlatGeobufTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-flatgeobuf", MaxLength = 256 * 1024)]
+    [FuzzSeedSource(nameof(GetFlatGeobufSeeds))]
+    [FuzzDictionary(nameof(FlatGeobufTokens))]
+    internal static void FlatGeobufTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var box = ReadBox(ref data);
         var bytes = data.ToArray();
         var features = Read(() => FlatGeobuf.Read(bytes));
@@ -47,10 +49,10 @@ public static partial class GeoFuzzTargets
 
     private static GeoBounds ReadBox(ref ReadOnlySpan<byte> data)
     {
-        var a = (sbyte)FuzzInput.ReadByte(ref data);
-        var b = (sbyte)FuzzInput.ReadByte(ref data);
-        var c = (sbyte)FuzzInput.ReadByte(ref data);
-        var d = (sbyte)FuzzInput.ReadByte(ref data);
+        var a = (sbyte)FuzzReader.ReadByte(ref data);
+        var b = (sbyte)FuzzReader.ReadByte(ref data);
+        var c = (sbyte)FuzzReader.ReadByte(ref data);
+        var d = (sbyte)FuzzReader.ReadByte(ref data);
         return new GeoBounds(Math.Min(a, c), Math.Min(b, d), Math.Max(a, c), Math.Max(b, d));
     }
 
@@ -62,13 +64,13 @@ public static partial class GeoFuzzTargets
         return Describe(collection);
     }
 
-    private static IEnumerable<FuzzSeed> GetFlatGeobufSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFlatGeobufSeeds()
     {
         foreach (var (name, data) in GetTestFiles(".fgb"))
         {
-            yield return new FuzzSeed(name, (byte[])[0, 0x80, 0x80, 0x7F, 0x7F, .. data]);
-            yield return new FuzzSeed(name + "-bounded", (byte[])[1, 0xF6, 0xF6, 10, 10, .. data]);
-            yield return new FuzzSeed(name + "-noindex", (byte[])[3 | (6 << 2), 0, 0, 40, 40, .. data]);
+            yield return (name, [0, 0x80, 0x80, 0x7F, 0x7F, .. data]);
+            yield return (name + "-bounded", [1, 0xF6, 0xF6, 10, 10, .. data]);
+            yield return (name + "-noindex", [3 | (6 << 2), 0, 0, 40, 40, .. data]);
         }
     }
 }

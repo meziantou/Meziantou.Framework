@@ -24,20 +24,12 @@ public static class GeoParquetFuzzTargets
     // The decompressed pages of the codec target are at most 1 MB
     private const int MaxDecompressedLength = 1 << 20;
 
-    private static readonly string[] ParquetTokens =
-    [
+    private static readonly byte[][] ParquetTokens =
+    FuzzDictionary.Binary([
         "PAR1", "PARE", "geo", "\"primary_column\"", "\"columns\"", "\"encoding\"", "\"WKB\"", "\"covering\"", "\"bbox\"", "\"xmin\"", "geometry",
         "\u0015", "\u0016", "\u0018", "\u0019", "\u001C", "&", "\u0000", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008",
         "ÿÿÿÿ\u000F", "\u0080\u0080\u0080\u0080\u0010", "\u0001\u0001\u0000\u0000\u0000", "\u0000\u0000\u0000\u0000\u0000\u0000ø\u007F",
-    ];
-
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("geo-geoparquet", GeoParquetTarget) { Seeds = GetGeoParquetSeeds, Dictionary = ParquetTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("geo-parquet-compression", ParquetCompressionTarget) { Seeds = GetParquetCompressionSeeds, Dictionary = ParquetTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("geo-parquet-encodings", ParquetEncodingsTarget) { Seeds = GetParquetEncodingsSeeds, Dictionary = ParquetTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("geo-parquet-values", ParquetValuesTarget) { Seeds = GetParquetValuesSeeds },
-    ];
+    ]);
 
     /// <summary>
     /// <c>options, west, south, east, north, data</c>: a GeoParquet file. The readers reject an invalid file with a
@@ -49,9 +41,11 @@ public static class GeoParquetFuzzTargets
     /// read that skips a row group may succeed where a read of the whole file fails. The box crosses the antimeridian with
     /// bit 6 of <c>options</c>.
     /// </summary>
-    private static void GeoParquetTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-geoparquet", MaxLength = 256 * 1024)]
+    [FuzzSeedSource(nameof(GetGeoParquetSeeds))]
+    [FuzzDictionary(nameof(ParquetTokens))]
+    internal static void GeoParquetTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var box = ReadBox(ref data);
         if ((options & 0x40) is not 0)
         {
@@ -103,11 +97,14 @@ public static class GeoParquetFuzzTargets
     /// Meziantou.Framework.Imaging, gives them too. The data, framed as a Hadoop LZ4 block of several chunks of literals, is
     /// decompressed to itself.
     /// </summary>
-    private static void ParquetCompressionTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-parquet-compression")]
+    [FuzzSeedSource(nameof(GetParquetCompressionSeeds))]
+    [FuzzDictionary(nameof(ParquetTokens))]
+    internal static void ParquetCompressionTarget(byte codecIndex, byte lengthByte1, byte lengthByte2, byte lengthByte3, ReadOnlySpan<byte> data)
     {
         int[] codecs = [ParquetCompression.Uncompressed, ParquetCompression.Snappy, ParquetCompression.Gzip, ParquetCompression.Brotli, ParquetCompression.Lz4Hadoop, ParquetCompression.Zstd, ParquetCompression.Lz4Raw];
-        var codec = FuzzInput.Pick(codecs, FuzzInput.ReadByte(ref data));
-        var length = (FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8) | (FuzzInput.ReadByte(ref data) << 16)) % (MaxDecompressedLength + 1);
+        var codec = FuzzReader.Pick(codecs, codecIndex);
+        var length = (lengthByte1 | (lengthByte2 << 8) | (lengthByte3 << 16)) % (MaxDecompressedLength + 1);
         var input = data.ToArray();
         if (codec == ParquetCompression.Zstd)
         {
@@ -215,11 +212,14 @@ public static class GeoParquetFuzzTargets
     /// data with a <see cref="FormatException"/>, return the number of values they are asked for, and the values fit in
     /// their bit width.
     /// </summary>
-    private static void ParquetEncodingsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-parquet-encodings", MaxLength = 256 * 1024)]
+    [FuzzSeedSource(nameof(GetParquetEncodingsSeeds))]
+    [FuzzDictionary(nameof(ParquetTokens))]
+    internal static void ParquetEncodingsTarget(byte kindByte, byte bitWidthByte, byte countByte1, byte countByte2, ReadOnlySpan<byte> data)
     {
-        var kind = FuzzInput.ReadByte(ref data) % 5;
-        var bitWidth = FuzzInput.ReadByte(ref data) % 33;
-        var count = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
+        var kind = kindByte % 5;
+        var bitWidth = bitWidthByte % 33;
+        var count = countByte1 | (countByte2 << 8);
         try
         {
             switch (kind)
@@ -270,7 +270,9 @@ public static class GeoParquetFuzzTargets
     /// <c>value (8 bytes, little-endian)</c>: a timestamp in nanoseconds is the tick that contains it, rounded down also
     /// before the epoch, and the first two bytes, as a FLOAT16, keep their bits.
     /// </summary>
-    private static void ParquetValuesTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-parquet-values")]
+    [FuzzSeedSource(nameof(GetParquetValuesSeeds))]
+    internal static void ParquetValuesTarget(ReadOnlySpan<byte> data)
     {
         if (data.Length < 8)
             return;
@@ -289,13 +291,13 @@ public static class GeoParquetFuzzTargets
             new(["value"], new ParquetMetadata.SchemaElement { Name = "value", Type = type, TypeLength = length, LogicalType = logicalType }, maxDefinitionLevel: 0, maxRepetitionLevel: 0);
     }
 
-    private static IEnumerable<FuzzSeed> GetParquetValuesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetParquetValuesSeeds()
     {
         foreach (var value in new[] { 0L, 1, 99, 100, -1, -99, -100, -101, 0x3800, 0x8000, 0x7C00, 0xFC00, 0x7E00, long.MinValue, long.MaxValue })
         {
             var data = new byte[8];
             BinaryPrimitives.WriteInt64LittleEndian(data, value);
-            yield return new FuzzSeed(value.ToString(CultureInfo.InvariantCulture), data);
+            yield return (value.ToString(CultureInfo.InvariantCulture), data);
         }
     }
 
@@ -333,34 +335,34 @@ public static class GeoParquetFuzzTargets
         return task.GetAwaiter().GetResult();
     }
 
-    private static IEnumerable<FuzzSeed> GetGeoParquetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGeoParquetSeeds()
     {
         foreach (var (name, data) in GetTestFiles())
         {
-            yield return new FuzzSeed(name, (byte[])[255, 0x80, 0x80, 0x7F, 0x7F, .. data]);
-            yield return new FuzzSeed(name + "-bounded", (byte[])[0x80 | 6, 0xE2, 0, 0xE7, 10, .. data]);
+            yield return (name, [255, 0x80, 0x80, 0x7F, 0x7F, .. data]);
+            yield return (name + "-bounded", [0x80 | 6, 0xE2, 0, 0xE7, 10, .. data]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetParquetCompressionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetParquetCompressionSeeds()
     {
         byte[] text = [.. "GeoParquet GeoParquet GeoParquet, a columnar format of features"u8];
-        yield return new FuzzSeed("uncompressed", (byte[])[0, (byte)text.Length, 0, 0, .. text]);
+        yield return ("uncompressed", [0, (byte)text.Length, 0, 0, .. text]);
         // A literal, a copy of 8 bytes at offset 4, and a literal: "abcdabcdabcdwxyz"
-        yield return new FuzzSeed("snappy", (byte[])[1, 16, 0, 0, 16, 0x0C, .. "abcd"u8, 0x11, 4, 0x0C, .. "wxyz"u8]);
-        yield return new FuzzSeed("gzip", (byte[])[2, (byte)text.Length, 0, 0, .. Compress(text, stream => new GZipStream(stream, CompressionLevel.Optimal))]);
-        yield return new FuzzSeed("brotli", (byte[])[3, (byte)text.Length, 0, 0, .. Compress(text, stream => new BrotliStream(stream, CompressionLevel.Optimal))]);
+        yield return ("snappy", [1, 16, 0, 0, 16, 0x0C, .. "abcd"u8, 0x11, 4, 0x0C, .. "wxyz"u8]);
+        yield return ("gzip", [2, (byte)text.Length, 0, 0, .. Compress(text, stream => new GZipStream(stream, CompressionLevel.Optimal))]);
+        yield return ("brotli", [3, (byte)text.Length, 0, 0, .. Compress(text, stream => new BrotliStream(stream, CompressionLevel.Optimal))]);
         // A sequence of 3 literals and a match of 5 bytes at offset 3, then the last literals: "abcabcabxyz"
-        yield return new FuzzSeed("lz4-hadoop", (byte[])[4, 11, 0, 0, 0, 0, 0, 11, 0, 0, 0, 10, 0x31, .. "abc"u8, 3, 0, 0x30, .. "xyz"u8]);
+        yield return ("lz4-hadoop", [4, 11, 0, 0, 0, 0, 0, 11, 0, 0, 0, 10, 0x31, .. "abc"u8, 3, 0, 0x30, .. "xyz"u8]);
         // Two chunks in a block: "ABCDEF"
-        yield return new FuzzSeed("lz4-hadoop-chunks", (byte[])[4, 6, 0, 0, 0, 0, 0, 6, 0, 0, 0, 4, 0x30, .. "ABC"u8, 0, 0, 0, 4, 0x30, .. "DEF"u8]);
-        yield return new FuzzSeed("lz4-raw", (byte[])[6, 11, 0, 0, 0x31, .. "abc"u8, 3, 0, 0x30, .. "xyz"u8]);
+        yield return ("lz4-hadoop-chunks", [4, 6, 0, 0, 0, 0, 0, 6, 0, 0, 0, 4, 0x30, .. "ABC"u8, 0, 0, 0, 4, 0x30, .. "DEF"u8]);
+        yield return ("lz4-raw", [6, 11, 0, 0, 0x31, .. "abc"u8, 3, 0, 0x30, .. "xyz"u8]);
         // The text compressed by the zstd tool (-19 --check): Huffman literals, sequences and the checksum of the frame
-        yield return new FuzzSeed("zstd-checksum", (byte[])[5, (byte)text.Length, 0, 0, .. Convert.FromHexString("28b52ffd243f650100a202090ed0e79248cadd944c88293007a25be797e853c98aae33eab954121b7541f169cec21e020100fe8a177724fc37")]);
+        yield return ("zstd-checksum", [5, (byte)text.Length, 0, 0, .. Convert.FromHexString("28b52ffd243f650100a202090ed0e79248cadd944c88293007a25be797e853c98aae33eab954121b7541f169cec21e020100fe8a177724fc37")]);
         // 300 zeros compressed by the zstd tool: an RLE literal and a long match
-        yield return new FuzzSeed("zstd-zeros", (byte[])[5, 44, 1, 0, .. Convert.FromHexString("28b52ffd602c004d00001000000100272ac002")]);
+        yield return ("zstd-zeros", [5, 44, 1, 0, .. Convert.FromHexString("28b52ffd602c004d00001000000100272ac002")]);
 #if NET11_0_OR_GREATER
-        yield return new FuzzSeed("zstd", (byte[])[5, (byte)text.Length, 0, 0, .. Compress(text, stream => new ZstandardStream(stream, CompressionLevel.Optimal))]);
+        yield return ("zstd", [5, (byte)text.Length, 0, 0, .. Compress(text, stream => new ZstandardStream(stream, CompressionLevel.Optimal))]);
 #endif
 
         static byte[] Compress(byte[] data, Func<Stream, Stream> create)
@@ -375,13 +377,13 @@ public static class GeoParquetFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetParquetEncodingsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetParquetEncodingsSeeds()
     {
         // An RLE run of 5 then 8 bit-packed values, BIT_PACKED, and DELTA_BINARY_PACKED: block of 128, 4 miniblocks, 5 values
-        yield return new FuzzSeed("rle-hybrid", (byte[])[0, 3, 13, 0, 0x0A, 5, 0x03, 0x88, 0xC6, 0xFA]);
-        yield return new FuzzSeed("rle-hybrid-zero-bit", (byte[])[0, 0, 8, 0, 0x03]);
-        yield return new FuzzSeed("bit-packed", (byte[])[1, 3, 8, 0, 0x05, 0x39, 0x77]);
-        yield return new FuzzSeed("delta", (byte[])[2, 0, 5, 0, 0x80, 0x01, 0x04, 0x05, 0x02, 0x02, 0x01, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x00, 0x00]);
+        yield return ("rle-hybrid", [0, 3, 13, 0, 0x0A, 5, 0x03, 0x88, 0xC6, 0xFA]);
+        yield return ("rle-hybrid-zero-bit", [0, 0, 8, 0, 0x03]);
+        yield return ("bit-packed", [1, 3, 8, 0, 0x05, 0x39, 0x77]);
+        yield return ("delta", [2, 0, 5, 0, 0x80, 0x01, 0x04, 0x05, 0x02, 0x02, 0x01, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x00, 0x00]);
 
         // The footers and the first page headers of the test files
         foreach (var (name, file) in GetTestFiles())
@@ -389,10 +391,10 @@ public static class GeoParquetFuzzTargets
             var metadataLength = BitConverter.ToInt32(file, file.Length - 8);
             if (metadataLength > 0 && metadataLength < file.Length - 8)
             {
-                yield return new FuzzSeed(name + "-footer", (byte[])[3, 0, 0, 0, .. file.AsSpan(file.Length - 8 - metadataLength, metadataLength)]);
+                yield return (name + "-footer", [3, 0, 0, 0, .. file.AsSpan(file.Length - 8 - metadataLength, metadataLength)]);
             }
 
-            yield return new FuzzSeed(name + "-page", (byte[])[4, 0, 0, 0, .. file.AsSpan(4, Math.Min(256, file.Length - 4))]);
+            yield return (name + "-page", [4, 0, 0, 0, .. file.AsSpan(4, Math.Min(256, file.Length - 4))]);
         }
     }
 

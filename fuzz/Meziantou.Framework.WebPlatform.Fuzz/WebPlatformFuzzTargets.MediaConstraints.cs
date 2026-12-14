@@ -54,6 +54,9 @@ public static partial class WebPlatformFuzzTargets
     /// a failure names a required constraint of the basic set (or none), and the result does not depend on the run. The
     /// hidden pan, tilt and zoom are never selected, and a required constraint on them cannot be satisfied.
     /// </summary>
+    [FuzzTarget("webplatform-media-constraints", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetMediaConstraintsSeeds))]
+    [FuzzDictionary(nameof(MediaConstraintsTokens))]
     public static void MediaConstraints(ReadOnlySpan<byte> data)
     {
         MediaTrackConstraints constraints;
@@ -241,7 +244,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The seeds of the media-constraints target: the constraints of the unit tests and of the web-platform-tests.</summary>
-    private static IEnumerable<FuzzSeed> GetMediaConstraintsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMediaConstraintsSeeds()
     {
         string[] seeds =
         [
@@ -266,11 +269,11 @@ public static partial class WebPlatformFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("media-constraints-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(seeds[i]));
+            yield return ("media-constraints-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(seeds[i]));
         }
 
         // Hundreds of advanced constraint sets with distinct values: the candidate settings stay bounded
         var advanced = string.Join(",", Enumerable.Range(1, 300).Select(i => string.Create(CultureInfo.InvariantCulture, $$"""{"width":{"min":{{i}},"ideal":{{i * 3}}},"height":{"ideal":{{i * 2}}},"aspectRatio":{{1 + (i / 300d)}},"frameRate":{{i % 60}},"zoom":{{1 + (i % 18 / 2d)}}}""")));
-        yield return new FuzzSeed("media-constraints-many-advanced-sets", Encoding.UTF8.GetBytes("""{"width":{"min":100},"advanced":[""" + advanced + "]}"));
+        yield return ("media-constraints-many-advanced-sets", Encoding.UTF8.GetBytes("""{"width":{"min":100},"advanced":[""" + advanced + "]}"));
     }
 }

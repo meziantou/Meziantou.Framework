@@ -13,23 +13,19 @@ public static partial class EmailFuzzTargets
 {
     private const string MsgSeedPrefix = "TestData/Msg/";
 
-    private static readonly string[] MsgTokens =
-    [
+    private static readonly byte[][] MsgTokens =
+    FuzzDictionary.Binary([
         BinaryToken([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), BinaryToken([0x3E, 0x00, 0x03, 0x00, 0xFE, 0xFF, 0x09, 0x00, 0x06, 0x00]), BinaryToken([0x3E, 0x00, 0x04, 0x00, 0xFE, 0xFF, 0x0C, 0x00, 0x06, 0x00]),
         BinaryToken([0xFE, 0xFF, 0xFF, 0xFF]), BinaryToken([0xFD, 0xFF, 0xFF, 0xFF]), BinaryToken([0xFC, 0xFF, 0xFF, 0xFF]), BinaryToken([0x00, 0x10, 0x00, 0x00]),
         Utf16Token("Root Entry"), Utf16Token("__properties_version1.0"), Utf16Token("__nameid_version1.0"), Utf16Token("__recip_version1.0_#00000000"), Utf16Token("__attach_version1.0_#00000000"),
         Utf16Token("__substg1.0_0037001F"), Utf16Token("__substg1.0_1000001F"), Utf16Token("__substg1.0_3701000D"), Utf16Token("__substg1.0_37010102"), Utf16Token("__substg1.0_00030102"), Utf16Token("__substg1.0_8000101F-00000000"),
         BinaryToken([0x1F, 0x00, 0x37, 0x00, 0x06, 0x00, 0x00, 0x00]), BinaryToken([0x03, 0x00, 0x05, 0x37, 0x06, 0x00, 0x00, 0x00]), BinaryToken([0x0D, 0x00, 0x01, 0x37, 0x06, 0x00, 0x00, 0x00]),
-    ];
+    ]);
 
-    private static IReadOnlyList<FuzzTarget> MsgTargets { get; } =
-    [
-        new("msg-read", MsgRead) { Seeds = GetMsgSeeds, Dictionary = MsgTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("msg-roundtrip", MsgRoundTrip) { Seeds = GetMsgSeeds, Dictionary = MsgTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("cfb-write", CompoundFileWrite) { Seeds = GetCompoundFileWriteSeeds, Dictionary = MsgTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
-
-    private static void MsgRead(ReadOnlySpan<byte> data)
+    [FuzzTarget("msg-read", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetMsgSeeds))]
+    [FuzzDictionary(nameof(MsgTokens))]
+    internal static void MsgRead(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -49,7 +45,10 @@ public static partial class EmailFuzzTargets
         }
     }
 
-    private static void MsgRoundTrip(ReadOnlySpan<byte> data)
+    [FuzzTarget("msg-roundtrip", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetMsgSeeds))]
+    [FuzzDictionary(nameof(MsgTokens))]
+    internal static void MsgRoundTrip(ReadOnlySpan<byte> data)
     {
         MapiMessage item;
         var first = new List<string>();
@@ -81,23 +80,26 @@ public static partial class EmailFuzzTargets
     }
 
     /// <summary>Writes the storages and streams the input describes in a compound file, and reads them back.</summary>
-    private static void CompoundFileWrite(ReadOnlySpan<byte> data)
+    [FuzzTarget("cfb-write")]
+    [FuzzSeedSource(nameof(GetCompoundFileWriteSeeds))]
+    [FuzzDictionary(nameof(MsgTokens))]
+    internal static void CompoundFileWrite(ReadOnlySpan<byte> data)
     {
         var root = new CfbWriterStorage("Root Entry");
         var storages = new List<CfbWriterStorage> { root };
-        var count = FuzzInput.ReadByte(ref data);
+        var count = FuzzReader.ReadByte(ref data);
         root.Clsid = new Guid(count, 1, 2, new byte[8]);
         for (var i = 0; i < count && !data.IsEmpty; i++)
         {
-            var kind = FuzzInput.ReadByte(ref data);
-            var parent = FuzzInput.Pick(storages, FuzzInput.ReadByte(ref data));
+            var kind = FuzzReader.ReadByte(ref data);
+            var parent = FuzzReader.Pick(storages, FuzzReader.ReadByte(ref data));
 
             // The names differ by their number, and the letters before it test the order of the tree
             var name = new StringBuilder();
-            var letters = FuzzInput.ReadByte(ref data) % 12;
+            var letters = FuzzReader.ReadByte(ref data) % 12;
             for (var j = 0; j < letters; j++)
             {
-                name.Append((char)FuzzInput.Pick("aBcDeFgHiJ_-.é"u8.ToArray().Select(b => (char)b).ToArray(), FuzzInput.ReadByte(ref data)));
+                name.Append((char)FuzzReader.Pick("aBcDeFgHiJ_-.é"u8.ToArray().Select(b => (char)b).ToArray(), FuzzReader.ReadByte(ref data)));
             }
 
             name.Append('#').Append(i);
@@ -109,9 +111,9 @@ public static partial class EmailFuzzTargets
             }
             else
             {
-                var size = (FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8)) % 10_000;
+                var size = (FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8)) % 10_000;
                 var content = new byte[size];
-                var seed = FuzzInput.ReadByte(ref data);
+                var seed = FuzzReader.ReadByte(ref data);
                 for (var j = 0; j < content.Length; j++)
                 {
                     content[j] = (byte)(seed + (j * 7));
@@ -145,7 +147,7 @@ public static partial class EmailFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMsgSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMsgSeeds()
     {
         var assembly = typeof(EmailFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(MsgSeedPrefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -153,7 +155,7 @@ public static partial class EmailFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name[MsgSeedPrefix.Length..], memory.ToArray());
+            yield return (name[MsgSeedPrefix.Length..], memory.ToArray());
         }
 
         // A file of the writer, with an embedded message and a multi-valued named property
@@ -162,14 +164,14 @@ public static partial class EmailFuzzTargets
         var message = new MapiMessageBuilder { Subject = "Hello", Body = "Body", Categories = ["Red", "Blue"] };
         message.Recipients.Add(new MapiRecipientBuilder("Bob", "bob@example.com"));
         message.Attachments.Add(MapiAttachmentBuilder.FromMessage(embedded));
-        yield return new FuzzSeed("writer", MsgFile.ToByteArray(message));
+        yield return ("writer", MsgFile.ToByteArray(message));
     }
 
-    private static IEnumerable<FuzzSeed> GetCompoundFileWriteSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCompoundFileWriteSeeds()
     {
-        yield return new FuzzSeed("empty", new byte[] { 0 });
-        yield return new FuzzSeed("streams", new byte[] { 3, 1, 0, 2, 0, 1, 10, 0, 7, 2, 0, 3, 1, 2, 3, 0x10, 0x10, 9, 1, 0, 0, 0x00, 0x20, 4 });
-        yield return new FuzzSeed("storages", new byte[] { 4, 0, 0, 1, 2, 0, 0, 0, 3, 1, 1, 1, 0, 1, 3, 4, 2, 0, 10, 0, 0x50, 0, 1 });
+        yield return ("empty", [0]);
+        yield return ("streams", [3, 1, 0, 2, 0, 1, 10, 0, 7, 2, 0, 3, 1, 2, 3, 0x10, 0x10, 9, 1, 0, 0, 0x00, 0x20, 4]);
+        yield return ("storages", [4, 0, 0, 1, 2, 0, 0, 0, 3, 1, 1, 1, 0, 1, 3, 4, 2, 0, 10, 0, 0x50, 0, 1]);
     }
 
     private static string Utf16Token(string value) => BinaryToken(Encoding.Unicode.GetBytes(value));

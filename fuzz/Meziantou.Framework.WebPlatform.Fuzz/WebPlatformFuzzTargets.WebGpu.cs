@@ -11,9 +11,6 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
-    // The cost of the compilation grows with the size of the shader: the longer inputs are truncated
-    private const int WgslMaxLength = 8192;
-
     // The interpreter runs the compute entry points whose memories are small, with a budget of statements
     private const int WgslMaxMemoryBytes = 64 * 1024;
 
@@ -39,9 +36,11 @@ public static partial class WebPlatformFuzzTargets
         "quadSwapX(", "quadSwapDiagonal(",
     ];
 
-    public static void WgslShaders(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-wgsl")]
+    [FuzzSeedSource(nameof(GetWgslSeeds))]
+    [FuzzDictionary(nameof(WgslTokens))]
+    public static void WgslShaders(string source)
     {
-        var source = FuzzText.Decode(data.Length > WgslMaxLength ? data[..WgslMaxLength] : data);
         var module = WgslCompiler.Compile(source, WgslCompileOptions.AllExtensions);
         var again = WgslCompiler.Compile(source, WgslCompileOptions.AllExtensions);
         FuzzAssert.Equal(module.Success, again.Success, "The compilation is not deterministic");
@@ -124,6 +123,8 @@ public static partial class WebPlatformFuzzTargets
     ];
 
     /// <summary>The first byte selects the format, the next bytes are blocks of the format (at most 64). An illegal ASTC block decodes to opaque magenta.</summary>
+    [FuzzTarget("webplatform-webgpu-texture-blocks")]
+    [FuzzSeedSource(nameof(GetWebGpuTextureBlocksSeeds))]
     public static void WebGpuTextureBlocks(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
@@ -175,7 +176,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWebGpuTextureBlocksSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWebGpuTextureBlocksSeeds()
     {
         for (var i = 0; i < WebGpuBlockFormats.Length; i++)
         {
@@ -187,11 +188,11 @@ public static partial class WebPlatformFuzzTargets
                 seed[j] = (byte)((j * 37) + (i * 11));
             }
 
-            yield return new FuzzSeed("webgpu-blocks-" + WebGpuBlockFormats[i].ToString().ToLowerInvariant(), seed);
+            yield return ("webgpu-blocks-" + WebGpuBlockFormats[i].ToString().ToLowerInvariant(), seed);
             if (WebGpuBlockFormats[i].ToString().StartsWith("Astc", StringComparison.Ordinal))
             {
                 byte[] blocks = [(byte)i, .. AstcSeedBlocks.SelectMany(Convert.FromHexString)];
-                yield return new FuzzSeed("webgpu-blocks-" + WebGpuBlockFormats[i].ToString().ToLowerInvariant() + "-encoded", blocks);
+                yield return ("webgpu-blocks-" + WebGpuBlockFormats[i].ToString().ToLowerInvariant() + "-encoded", blocks);
             }
         }
     }
@@ -202,6 +203,8 @@ public static partial class WebPlatformFuzzTargets
     private static readonly GpuTextureFormat[] WebGpuTexelFormats = [.. Enum.GetValues<GpuTextureFormat>().Where(GpuTexelCodec.IsSupported)];
 
     /// <summary>The first byte selects the format, the next bytes are texels of the format: decoding the encoding of a decoded texel gives the same values.</summary>
+    [FuzzTarget("webplatform-webgpu-texel-codecs")]
+    [FuzzSeedSource(nameof(GetWebGpuTexelCodecsSeeds))]
     public static void WebGpuTexelCodecs(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
@@ -240,13 +243,13 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWebGpuTexelCodecsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWebGpuTexelCodecsSeeds()
     {
         for (var i = 0; i < WebGpuTexelFormats.Length; i++)
         {
             var info = GpuFormats.Get(WebGpuTexelFormats[i]);
             byte[] seed = [(byte)i, .. Enumerable.Repeat((byte)0x00, info.BlockBytes), .. Enumerable.Repeat((byte)0xFF, info.BlockBytes), .. Enumerable.Range(0, info.BlockBytes).Select(j => (byte)((j * 53) + 7))];
-            yield return new FuzzSeed("webgpu-texels-" + WebGpuTexelFormats[i].ToString().ToLowerInvariant(), seed);
+            yield return ("webgpu-texels-" + WebGpuTexelFormats[i].ToString().ToLowerInvariant(), seed);
         }
     }
 }

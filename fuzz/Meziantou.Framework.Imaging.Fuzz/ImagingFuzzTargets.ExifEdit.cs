@@ -15,7 +15,10 @@ public static partial class ImagingFuzzTargets
         "II*\0", "MM\0*", "\u0008\0\0\0", "\0\0\0\u0008", "\u0012\u0001", "\u0001\u0012", "\u0001\u0002", "\u0002\u0002", "\u0011\u0001", "\u0017\u0001", "\u0003\0", "\u0004\0", "\u0001\0\0\0",
     ];
 
-    private static void ExifEditTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-exif-edit")]
+    [FuzzSeedSource(nameof(GetExifEditSeeds))]
+    [FuzzDictionary(nameof(ExifEditTokens))]
+    internal static void ExifEditTarget(ReadOnlySpan<byte> data)
     {
         if (!ExifTiff.ExifStructure.TryParse(data, out var structure, out _))
             return;
@@ -44,7 +47,7 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetExifEditSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetExifEditSeeds()
     {
         // IFD 0: Make (9 bytes at 38), Orientation and a link to IFD 1 at 48, whose thumbnail (20 bytes) is at 78
         byte[] block =
@@ -61,16 +64,16 @@ public static partial class ImagingFuzzTargets
             0, 0, 0, 0,
             .. "THUMBNAIL-THUMBNAIL!"u8,
         ];
-        yield return new FuzzSeed("thumbnail", block);
+        yield return ("thumbnail", block);
 
         // The thumbnail is where the value of Make is, then where IFD 0 is
         foreach (var offset in new byte[] { 38, 8, 20, 48 })
         {
             var overlapping = (byte[])block.Clone();
             overlapping[58] = offset;
-            yield return new FuzzSeed($"thumbnail-at-{offset}", overlapping);
+            yield return ($"thumbnail-at-{offset}", overlapping);
         }
 
-        yield return new FuzzSeed("minimal", ExifTiff.CreateMinimal(Metadata.ExifOrientation.RightTop));
+        yield return ("minimal", ExifTiff.CreateMinimal(Metadata.ExifOrientation.RightTop));
     }
 }

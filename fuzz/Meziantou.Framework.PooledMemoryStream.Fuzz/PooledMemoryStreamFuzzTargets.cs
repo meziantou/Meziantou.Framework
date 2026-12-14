@@ -18,14 +18,11 @@ public static class PooledMemoryStreamFuzzTargets
 
     private static readonly int[][] BlockSizes = [[1], [4], [4, 8], [16, 64, 256], [4096]];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("pooledmemorystream-operations", Operations) { Seeds = GetSeeds },
-    ];
-
-    private static void Operations(ReadOnlySpan<byte> data)
+    [FuzzTarget("pooledmemorystream-operations")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    internal static void Operations(ReadOnlySpan<byte> data)
     {
-        var options = new PooledMemoryStreamOptions { BufferSizes = [.. FuzzInput.Pick(BlockSizes, FuzzInput.ReadByte(ref data))] };
+        var options = new PooledMemoryStreamOptions { BufferSizes = [.. FuzzReader.Pick(BlockSizes, FuzzReader.ReadByte(ref data))] };
         using var pooled = new PooledMemoryStream(options);
         using var reference = new MemoryStream();
 
@@ -38,23 +35,23 @@ public static class PooledMemoryStreamFuzzTargets
                 reference.SetLength(1);
             }
 
-            var operation = FuzzInput.ReadByte(ref data);
+            var operation = FuzzReader.ReadByte(ref data);
             switch ((Operation)(operation % (int)Operation.Count))
             {
                 case Operation.Seek:
-                    var position = FuzzInput.ReadByte(ref data);
+                    var position = FuzzReader.ReadByte(ref data);
                     pooled.Position = position;
                     reference.Position = position;
                     break;
 
                 case Operation.SetLength:
-                    var length = FuzzInput.ReadByte(ref data);
+                    var length = FuzzReader.ReadByte(ref data);
                     pooled.SetLength(length);
                     reference.SetLength(length);
                     break;
 
                 case Operation.SetCapacity:
-                    pooled.Capacity = (int)pooled.Length + FuzzInput.ReadByte(ref data);
+                    pooled.Capacity = (int)pooled.Length + FuzzReader.ReadByte(ref data);
                     break;
 
                 case Operation.WriteByte:
@@ -63,25 +60,25 @@ public static class PooledMemoryStreamFuzzTargets
                     break;
 
                 case Operation.Write:
-                    var bytes = new byte[FuzzInput.ReadByte(ref data)];
+                    var bytes = new byte[FuzzReader.ReadByte(ref data)];
                     for (var j = 0; j < bytes.Length; j++)
                         bytes[j] = (byte)(i + j);
 
-                    Write(pooled, bytes, 0, bytes.Length, FuzzInput.ReadByte(ref data));
+                    Write(pooled, bytes, 0, bytes.Length, FuzzReader.ReadByte(ref data));
                     Write(reference, bytes, 0, bytes.Length, kind: 0);
                     break;
 
                 case Operation.WriteExposedBuffer:
                     var buffer = pooled.GetBuffer();
-                    var start = Math.Min(FuzzInput.ReadByte(ref data), buffer.Length);
-                    var count = Math.Min(FuzzInput.ReadByte(ref data), buffer.Length - start);
+                    var start = Math.Min(FuzzReader.ReadByte(ref data), buffer.Length);
+                    var count = Math.Min(FuzzReader.ReadByte(ref data), buffer.Length - start);
                     var source = buffer.AsSpan(start, count).ToArray();
-                    Write(pooled, buffer, start, count, FuzzInput.ReadByte(ref data));
+                    Write(pooled, buffer, start, count, FuzzReader.ReadByte(ref data));
                     Write(reference, source, 0, source.Length, kind: 0);
                     break;
 
                 case Operation.Read:
-                    var actual = new byte[FuzzInput.ReadByte(ref data)];
+                    var actual = new byte[FuzzReader.ReadByte(ref data)];
                     var expected = new byte[actual.Length];
                     FuzzAssert.Equal(reference.Read(expected, 0, expected.Length), pooled.Read(actual, 0, actual.Length), "The streams read a different number of bytes");
                     FuzzAssert.True(expected.AsSpan().SequenceEqual(actual), "The streams read different bytes");
@@ -89,8 +86,8 @@ public static class PooledMemoryStreamFuzzTargets
 
                 case Operation.AppendBufferWriter:
                     IBufferWriter<byte> writer = pooled;
-                    var span = writer.GetSpan(FuzzInput.ReadByte(ref data));
-                    var written = Math.Min(FuzzInput.ReadByte(ref data), span.Length);
+                    var span = writer.GetSpan(FuzzReader.ReadByte(ref data));
+                    var written = Math.Min(FuzzReader.ReadByte(ref data), span.Length);
                     span[..written].Fill(operation);
                     writer.Advance(written);
                     if (written > 0)
@@ -160,7 +157,7 @@ public static class PooledMemoryStreamFuzzTargets
         task.GetAwaiter().GetResult();
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         for (byte blocks = 0; blocks < BlockSizes.Length; blocks++)
         {
@@ -195,7 +192,7 @@ public static class PooledMemoryStreamFuzzTargets
         }
     }
 
-    private static FuzzSeed Seed(string name, byte[] data) => new(name, data);
+    private static (string Name, byte[] Data) Seed(string name, byte[] data) => (name, data);
 
     private enum Operation
     {

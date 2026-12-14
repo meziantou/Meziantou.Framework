@@ -22,6 +22,9 @@ public static partial class WebPlatformFuzzTargets
     /// the same patterns and parameters, an allowlist satisfies itself (as a required allowlist and as the
     /// <c>connectionallowlist</c> attribute of an iframe), and the validity of the attribute matches the parse of the value.
     /// </summary>
+    [FuzzTarget("webplatform-connection-allowlist")]
+    [FuzzSeedSource(nameof(GetConnectionAllowlistSeeds))]
+    [FuzzDictionary(nameof(ConnectionAllowlistTokens))]
     public static void ConnectionAllowlistHeader(string input)
     {
         var responseUrl = UrlParser.Parse("https://example.com/page", baseUrl: null)!;
@@ -76,7 +79,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetConnectionAllowlistSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetConnectionAllowlistSeeds()
     {
         string[] inputs =
         [

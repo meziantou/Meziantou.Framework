@@ -64,21 +64,7 @@ public static class YamlFuzzTargets
         new() { MaxDepth = 64, PropertyNameCaseInsensitive = true },
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("yaml-parser", Parser) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("yaml-syntax-tree", SyntaxTree) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("yaml-model", Model) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("yaml-deserialize", Deserialize) { Seeds = GetDeserializeSeeds, Dictionary = Tokens },
-        new("yaml-emitter", EmitterRoundTrip) { Seeds = GetEmitterSeeds, Dictionary = Tokens },
-        new("yaml-numerics", Numerics) { Seeds = GetNumericsSeeds, Dictionary = [.. Tokens, .. NumericsTokens] },
-        new("yaml-scalar-resolution", ScalarResolution) { Seeds = GetScalarResolutionSeeds, Dictionary = ScalarResolutionTokens },
-        new("yaml-utf8-reader", Utf8Reader) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("yaml-model-preserving-formatting", ModelPreservingFormatting) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("yaml-utf8-writer", Utf8Writer) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("yaml-deserialize-typed", YamlTypedFuzzTarget.Run) { Seeds = YamlTypedFuzzTarget.GetSeeds, Dictionary = YamlTypedFuzzTarget.Tokens },
-        new("yaml-buffered-node", BufferedNode) { Seeds = GetBufferedNodeSeeds, Dictionary = [.. Tokens, "$type", "$TYPE", "$type: "] },
-    ];
+    private static readonly string[] BufferedNodeTokens = ["$type", "$TYPE", "$type: "];
 
     /// <summary>
     /// The reader of the events of a buffered node, which polymorphic values are read from, reads the tokens that the reader
@@ -86,9 +72,12 @@ public static class YamlFuzzTargets
     /// are positions of the input. The node written back to text cannot have a key that is not a scalar: the events keep
     /// it.
     /// </summary>
-    private static void BufferedNode(ReadOnlySpan<byte> data)
+    [FuzzTarget("yaml-buffered-node")]
+    [FuzzSeedSource(nameof(GetBufferedNodeSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(BufferedNodeTokens))]
+    internal static void BufferedNode(byte flags, string yaml)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var options = new YamlSerializerOptions
         {
             MaxDepth = 64,
@@ -97,7 +86,6 @@ public static class YamlFuzzTargets
         };
         var removeTag = (flags & 4) != 0;
         var discriminatorPropertyName = (flags & 8) != 0 ? null : "$type";
-        var yaml = FuzzText.Decode(data);
 
         var fromText = YamlReader.Create(yaml, options);
         var fromEvents = YamlReader.Create(yaml, options);
@@ -183,7 +171,7 @@ public static class YamlFuzzTargets
     // The error of the node written back to text when it has a key that is not a scalar, such as "? [a]: b" or "*a : b"
     private const string NonScalarKeyMessage = "Expected a scalar key token but found '";
 
-    private static IEnumerable<FuzzSeed> GetBufferedNodeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBufferedNodeSeeds()
     {
         var index = 0;
         foreach (var (id, yaml) in GetSuiteCases())
@@ -225,7 +213,10 @@ public static class YamlFuzzTargets
     /// and <see cref="YamlDocument"/> holds the same nodes. A clone of a node holds the same nodes at the same positions.
     /// The fast paths of the common nodes read the same tokens, and report the same errors, as the general path.
     /// </summary>
-    private static void Utf8Reader(ReadOnlySpan<byte> data)
+    [FuzzTarget("yaml-utf8-reader")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Utf8Reader(ReadOnlySpan<byte> data)
     {
         var yaml = FuzzText.Decode(data);
         var utf8 = Encoding.UTF8.GetBytes(yaml);
@@ -264,9 +255,12 @@ public static class YamlFuzzTargets
     /// The writer writes YAML that reads back as the same nodes: the read-only document of the input, written with its
     /// styles, anchors and tags, gives the same values with the same types. Every scalar written as a string with the default style reads back as that string.
     /// </summary>
-    private static void Utf8Writer(ReadOnlySpan<byte> data)
+    [FuzzTarget("yaml-utf8-writer")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Utf8Writer(string text)
     {
-        var utf8 = Encoding.UTF8.GetBytes(FuzzText.Decode(data));
+        var utf8 = Encoding.UTF8.GetBytes(text);
         YamlDocument source;
         try
         {
@@ -803,9 +797,11 @@ public static class YamlFuzzTargets
     /// A loaded stream that did not change is written as its text, byte for byte. After values change, the text it
     /// writes loads to the same nodes as the stream.
     /// </summary>
-    private static void ModelPreservingFormatting(ReadOnlySpan<byte> data)
+    [FuzzTarget("yaml-model-preserving-formatting")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ModelPreservingFormatting(string yaml)
     {
-        var yaml = FuzzText.Decode(data);
         YamlStream stream;
         try
         {
@@ -1271,7 +1267,10 @@ public static class YamlFuzzTargets
         }
     }
 
-    private static void Parser(ReadOnlySpan<byte> data)
+    [FuzzTarget("yaml-parser")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parser(ReadOnlySpan<byte> data)
     {
         var yaml = FuzzText.Decode(data);
 
@@ -1359,9 +1358,11 @@ public static class YamlFuzzTargets
         return result.ToString();
     }
 
-    private static void SyntaxTree(ReadOnlySpan<byte> data)
+    [FuzzTarget("yaml-syntax-tree")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void SyntaxTree(string yaml)
     {
-        var yaml = FuzzText.Decode(data);
         var parserError = ReadEvents(Yaml.Parser.CreateParser(new StringReader(yaml))).Error;
 
         YamlSyntaxTree tree;
@@ -1432,9 +1433,11 @@ public static class YamlFuzzTargets
 
     private static string FormatTokens(IEnumerable<YamlSyntaxToken> tokens) => string.Join('\n', tokens.Select(token => FormattableString.Invariant($"{token.Kind} {token.Span.Start.Index}:{token.Span.Start.Line}:{token.Span.Start.Column}..{token.Span.End.Index}:{token.Span.End.Line}:{token.Span.End.Column} {token.Text}")));
 
-    private static void Model(ReadOnlySpan<byte> data)
+    [FuzzTarget("yaml-model")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Model(string yaml)
     {
-        var yaml = FuzzText.Decode(data);
         YamlStream stream;
         try
         {
@@ -1682,9 +1685,12 @@ public static class YamlFuzzTargets
         }
     }
 
-    private static void Deserialize(ReadOnlySpan<byte> data)
+    [FuzzTarget("yaml-deserialize")]
+    [FuzzSeedSource(nameof(GetDeserializeSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Deserialize(byte optionsByte1, byte optionsByte2, ReadOnlySpan<byte> data)
     {
-        var options = CreateSerializerOptions(FuzzInput.ReadByte(ref data), FuzzInput.ReadByte(ref data));
+        var options = CreateSerializerOptions(optionsByte1, optionsByte2);
         var yaml = FuzzText.Decode(data);
 
         var fromString = Capture(() => YamlSerializer.Deserialize<object>(yaml, options));
@@ -1991,10 +1997,11 @@ public static class YamlFuzzTargets
         }
     }
 
-    private static void EmitterRoundTrip(ReadOnlySpan<byte> data)
+    [FuzzTarget("yaml-emitter")]
+    [FuzzSeedSource(nameof(GetEmitterSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void EmitterRoundTrip(byte flags, string yaml)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var yaml = FuzzText.Decode(data);
         List<ParsingEvent> events;
         try
         {
@@ -2185,7 +2192,7 @@ public static class YamlFuzzTargets
 
     private static string FormatMark(Mark mark) => string.Create(CultureInfo.InvariantCulture, $"{mark.Index}:{mark.Line}:{mark.Column}");
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         foreach (var (id, yaml) in GetSuiteCases())
         {
@@ -2221,9 +2228,13 @@ public static class YamlFuzzTargets
     /// Byte 0: the options. Then a document read into members of the complex and floating-point types. A document that is
     /// read must be written, and the written YAML must read back to values that write the same YAML.
     /// </summary>
-    private static void Numerics(ReadOnlySpan<byte> data)
+    [FuzzTarget("yaml-numerics")]
+    [FuzzSeedSource(nameof(GetNumericsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(NumericsTokens))]
+    internal static void Numerics(byte optionsIndex, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.Pick(NumericsOptions, FuzzInput.ReadByte(ref data));
+        var options = FuzzReader.Pick(NumericsOptions, optionsIndex);
         var yaml = FuzzText.Decode(data);
         CheckDecimalDigits(data);
 
@@ -2336,10 +2347,11 @@ public static class YamlFuzzTargets
     /// number or another value, give the result of the parsers. The writer rejects an unpaired surrogate, with the same error
     /// and the same text before it, whichever way it writes the text.
     /// </summary>
-    private static void ScalarResolution(ReadOnlySpan<byte> data)
+    [FuzzTarget("yaml-scalar-resolution")]
+    [FuzzSeedSource(nameof(GetScalarResolutionSeeds))]
+    [FuzzDictionary(nameof(ScalarResolutionTokens))]
+    internal static void ScalarResolution(string text)
     {
-        var text = FuzzText.Decode(data);
-
         // YAML cannot represent an unpaired surrogate, which the writer rejects, and it writes every other text
         var expectedError = ContainsUnpairedSurrogate(text) ? "YamlException: A scalar contains an unpaired UTF-16 surrogate." : null;
         var kinds = (YamlSchemaKind[])[YamlSchemaKind.Json, YamlSchemaKind.Core, YamlSchemaKind.Extended];
@@ -2464,7 +2476,7 @@ public static class YamlFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetScalarResolutionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetScalarResolutionSeeds()
     {
         string[] texts =
         [
@@ -2481,7 +2493,7 @@ public static class YamlFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetNumericsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNumericsSeeds()
     {
         string[] documents =
         [
@@ -2595,7 +2607,7 @@ public static class YamlFuzzTargets
 #endif
     }
 
-    private static IEnumerable<FuzzSeed> GetDeserializeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDeserializeSeeds()
     {
         var index = 0;
         foreach (var (id, yaml) in GetSuiteCases())
@@ -2637,7 +2649,7 @@ public static class YamlFuzzTargets
     /// Each case with the default emitter, and with settings that vary from one case to the next. The outputs of the
     /// emitters of the suite (out.yaml and emit.yaml) are inputs too: they are the same data in another presentation.
     /// </summary>
-    private static IEnumerable<FuzzSeed> GetEmitterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetEmitterSeeds()
     {
         var index = 0;
         foreach (var (id, yaml) in GetSuiteCases().Concat(GetSuiteEmitterOutputs()))

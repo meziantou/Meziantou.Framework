@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Meziantou.Framework.Fuzzing;
 
-/// <summary>Checks the properties of the code under test. A violated property throws <see cref="FuzzAssertionException"/>, which libFuzzer reports as a crash.</summary>
+/// <summary>Checks the properties of the code under test. A violated property throws <see cref="FuzzAssertionException"/>, which the fuzzer reports as a crash.</summary>
+[StackTraceHidden] // The frames that identify a crash are those of the target and of the library
 public static class FuzzAssert
 {
     public static void True([DoesNotReturnIf(false)] bool condition, string message)

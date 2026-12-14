@@ -19,11 +19,6 @@ public static class HumanReadableSerializerGraphFuzzTargets
     private static readonly HumanReadableSerializerOptions ThrowOptions = CreateOptions(HumanReadableCycleHandling.Throw);
     private static readonly HumanReadableSerializerOptions WriteMarkerOptions = CreateOptions(HumanReadableCycleHandling.WriteMarker);
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("human-readable-serializer-graph", SerializeGraph) { Seeds = GetSeeds },
-    ];
-
     private static HumanReadableSerializerOptions CreateOptions(HumanReadableCycleHandling cycleHandling)
     {
         var options = new HumanReadableSerializerOptions { CycleHandling = cycleHandling };
@@ -35,17 +30,19 @@ public static class HumanReadableSerializerGraphFuzzTargets
     /// The input is the number of nodes, then for each node its kind and the targets of its two references.
     /// A target is a node index, the node count meaning <see langword="null"/>; bit 7 wraps the reference in a struct.
     /// </summary>
-    private static void SerializeGraph(ReadOnlySpan<byte> data)
+    [FuzzTarget("human-readable-serializer-graph")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    internal static void SerializeGraph(ReadOnlySpan<byte> data)
     {
-        var nodeCount = 1 + (FuzzInput.ReadByte(ref data) % MaxNodeCount);
+        var nodeCount = 1 + (FuzzReader.ReadByte(ref data) % MaxNodeCount);
         var kinds = new NodeKind[nodeCount];
         var edges = new byte[nodeCount * EdgeCount];
         for (var i = 0; i < nodeCount; i++)
         {
-            kinds[i] = (NodeKind)(FuzzInput.ReadByte(ref data) % 4);
+            kinds[i] = (NodeKind)(FuzzReader.ReadByte(ref data) % 4);
             for (var j = 0; j < EdgeCount; j++)
             {
-                edges[(i * EdgeCount) + j] = FuzzInput.ReadByte(ref data);
+                edges[(i * EdgeCount) + j] = FuzzReader.ReadByte(ref data);
             }
         }
 
@@ -180,20 +177,20 @@ public static class HumanReadableSerializerGraphFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         // The graphs of the unit tests: [node count - 1, then kind, first, second for each node]
-        yield return new FuzzSeed("self-reference", new byte[] { 0, 0, 0, 1 });
-        yield return new FuzzSeed("loop-of-three-objects", new byte[] { 2, 0, 1, 3, 0, 2, 3, 0, 0, 3 });
-        yield return new FuzzSeed("loop-not-including-root", new byte[] { 2, 0, 1, 3, 0, 2, 3, 0, 1, 3 });
-        yield return new FuzzSeed("list-containing-itself", new byte[] { 0, 1, 1, 0 });
-        yield return new FuzzSeed("cycle-through-list", new byte[] { 1, 0, 1, 2, 1, 0, 2 });
-        yield return new FuzzSeed("cycle-through-dictionary", new byte[] { 1, 2, 1, 2, 0, 0, 2 });
-        yield return new FuzzSeed("cycle-through-hashtable", new byte[] { 0, 3, 0, 1 });
-        yield return new FuzzSeed("cycle-through-struct", new byte[] { 1, 0, 1 | StructFlag, 2, 0, 0, 2 });
-        yield return new FuzzSeed("shared-instance", new byte[] { 2, 0, 1, 2, 0, 3, 3, 0, 1, 3 });
-        yield return new FuzzSeed("shared-instance-through-structs", new byte[] { 1, 1, 1 | StructFlag, 1 | StructFlag, 0, 2, 2 });
-        yield return new FuzzSeed("diamond", new byte[] { 3, 0, 1, 2, 1, 3, 4, 2, 3, 4, 0, 4, 4 });
+        yield return ("self-reference", [0, 0, 0, 1]);
+        yield return ("loop-of-three-objects", [2, 0, 1, 3, 0, 2, 3, 0, 0, 3]);
+        yield return ("loop-not-including-root", [2, 0, 1, 3, 0, 2, 3, 0, 1, 3]);
+        yield return ("list-containing-itself", [0, 1, 1, 0]);
+        yield return ("cycle-through-list", [1, 0, 1, 2, 1, 0, 2]);
+        yield return ("cycle-through-dictionary", [1, 2, 1, 2, 0, 0, 2]);
+        yield return ("cycle-through-hashtable", [0, 3, 0, 1]);
+        yield return ("cycle-through-struct", [1, 0, 1 | StructFlag, 2, 0, 0, 2]);
+        yield return ("shared-instance", [2, 0, 1, 2, 0, 3, 3, 0, 1, 3]);
+        yield return ("shared-instance-through-structs", [1, 1, 1 | StructFlag, 1 | StructFlag, 0, 2, 2]);
+        yield return ("diamond", [3, 0, 1, 2, 1, 3, 4, 2, 3, 4, 0, 4, 4]);
     }
 
     private enum NodeKind

@@ -19,7 +19,7 @@ namespace Meziantou.Framework.Barcodes.Fuzz;
 /// clears exactly the modules of the rectangle of whole modules around it, and only when the code stays readable with
 /// every codeword of the area wrong.
 /// </summary>
-internal static class RenderFuzzTargets
+public static class RenderFuzzTargets
 {
     private const int KindCount = 17;
 
@@ -63,31 +63,27 @@ internal static class RenderFuzzTargets
     ];
 
     // The signatures and the chunks, segments and markers the size reader looks at
-    private static readonly string[] LogoSizeTokens =
-    [
+    private static readonly byte[][] LogoSizeTokens =
+    FuzzDictionary.Binary([
         "\u0089PNG\r\n\u001A\n", "IHDR", "IDAT", "eXIf", "IEND", "GIF89a", "GIF87a", "RIFF", "WEBP", "VP8 ", "VP8L", "VP8X",
         "\u009d\u0001*", "/", "ÿØ", "ÿá", "Exif\u0000", "ÿÀ", "ÿÂ", "ÿÚ", "ÿÙ", "ÿÿ",
-    ];
-
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("barcodes-scene", SceneTarget) { Seeds = GetSceneSeeds, Dictionary = Tokens },
-        new("barcodes-console", ConsoleTarget) { Seeds = GetConsoleSeeds, Dictionary = Tokens },
-        new("barcodes-logo-size", LogoSizeTarget) { Seeds = GetLogoSizeSeeds, Dictionary = LogoSizeTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
+    ]);
 
 
-    private static void SceneTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-scene")]
+    [FuzzSeedSource(nameof(GetSceneSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void SceneTarget(ReadOnlySpan<byte> data)
     {
-        var kind = FuzzInput.ReadByte(ref data) % KindCount;
-        var moduleSize = FuzzInput.Pick(ModuleSizes, FuzzInput.ReadByte(ref data));
-        var moduleHeight = FuzzInput.Pick(ModuleSizes, FuzzInput.ReadByte(ref data));
-        var quietZone = (FuzzInput.ReadByte(ref data) % 14) - 2;
-        var flags = FuzzInput.ReadByte(ref data);
-        var textByte = FuzzInput.ReadByte(ref data);
-        var logoSizePercent = FuzzInput.Pick(LogoSizePercents, FuzzInput.ReadByte(ref data));
-        var logoFlags = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(FuzzInput.ReadUntil(ref data, 0));
+        var kind = FuzzReader.ReadByte(ref data) % KindCount;
+        var moduleSize = FuzzReader.Pick(ModuleSizes, FuzzReader.ReadByte(ref data));
+        var moduleHeight = FuzzReader.Pick(ModuleSizes, FuzzReader.ReadByte(ref data));
+        var quietZone = (FuzzReader.ReadByte(ref data) % 14) - 2;
+        var flags = FuzzReader.ReadByte(ref data);
+        var textByte = FuzzReader.ReadByte(ref data);
+        var logoSizePercent = FuzzReader.Pick(LogoSizePercents, FuzzReader.ReadByte(ref data));
+        var logoFlags = FuzzReader.ReadByte(ref data);
+        var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         var logoData = data.ToArray();
 
         var snap = (flags & 1) == 0;
@@ -334,7 +330,10 @@ internal static class RenderFuzzTargets
     /// The size a logo covers in its square comes from the header of the image: when the reader gives one, the decoder of
     /// Imaging, which the image renderer uses, decodes the image at that size, or rejects the data.
     /// </summary>
-    private static void LogoSizeTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-logo-size")]
+    [FuzzSeedSource(nameof(GetLogoSizeSeeds))]
+    [FuzzDictionary(nameof(LogoSizeTokens))]
+    internal static void LogoSizeTarget(ReadOnlySpan<byte> data)
     {
         if (!LogoImageSize.TryGetSize(data, out var width, out var height))
             return;
@@ -357,9 +356,9 @@ internal static class RenderFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetLogoSizeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLogoSizeSeeds()
     {
-        yield return new FuzzSeed("logo-size-green-png", GreenPng);
+        yield return ("logo-size-green-png", GreenPng);
         (string Name, ImageEncoder Encoder)[] encoders =
         [
             ("png", new PngEncoder()),
@@ -377,23 +376,23 @@ internal static class RenderFuzzTargets
                 using var image = new Image<Rgba32>(width, height, new Rgba32(0x25, 0x63, 0xeb));
                 using var stream = new MemoryStream();
                 image.Save(stream, encoder);
-                yield return new FuzzSeed($"logo-size-{name}-{width}x{height}", stream.ToArray());
+                yield return ($"logo-size-{name}-{width}x{height}", stream.ToArray());
             }
         }
 
         // A JPEG with Exif metadata, whose orientation can turn the image (the unit tests)
-        yield return new FuzzSeed("logo-size-jpeg-exif", (byte[])[0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x08, (byte)'E', (byte)'x', (byte)'i', (byte)'f', 0x00, 0x00, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x02, 0x01, 0x01, 0x11, 0x00]);
+        yield return ("logo-size-jpeg-exif", [0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x08, (byte)'E', (byte)'x', (byte)'i', (byte)'f', 0x00, 0x00, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x02, 0x01, 0x01, 0x11, 0x00]);
     }
 
-    private static void ConsoleTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-console")]
+    [FuzzSeedSource(nameof(GetConsoleSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ConsoleTarget(byte kindByte, byte flags, byte quietZoneByte, byte moduleWidthByte, byte moduleHeightByte, byte barHeightByte, string text)
     {
-        var kind = FuzzInput.ReadByte(ref data) % KindCount;
-        var flags = FuzzInput.ReadByte(ref data);
-        var quietZoneByte = FuzzInput.ReadByte(ref data);
-        var moduleWidth = FuzzInput.ReadByte(ref data) % 4;
-        var moduleHeight = FuzzInput.ReadByte(ref data) % 4;
-        var barHeight = FuzzInput.ReadByte(ref data) % 6;
-        var text = FuzzInput.ReadText(data);
+        var kind = kindByte % KindCount;
+        var moduleWidth = moduleWidthByte % 4;
+        var moduleHeight = moduleHeightByte % 4;
+        var barHeight = barHeightByte % 6;
 
         var symbol = CreateSymbol(kind, text);
         if (symbol is null)
@@ -627,7 +626,7 @@ internal static class RenderFuzzTargets
         FuzzAssert.Fail($"{name} accepts the options CreateScene rejects");
     }
 
-    private static IEnumerable<FuzzSeed> GetSceneSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSceneSeeds()
     {
         // The options of the unit tests (default sizes, no quiet zone, fractional sizes, text, logo), and invalid ones
         // The logo flags: 1 draws the modules under the logo, then the margin (bits 1-2), 8 adds a backdrop, and the corner
@@ -666,16 +665,16 @@ internal static class RenderFuzzTargets
             foreach (var variant in variants)
             {
                 byte[] logo = variant.Logo ? [0, .. GreenPng] : [0, 1, 2, 3];
-                yield return new FuzzSeed($"scene-{kind}-{variant.Name}", (byte[])[(byte)kind, variant.ModuleSize, variant.ModuleHeight, variant.QuietZone, variant.Flags, variant.TextByte, variant.LogoSizePercent, variant.LogoFlags, .. FuzzText.Encode(SeedTexts[kind]), .. logo]);
+                yield return ($"scene-{kind}-{variant.Name}", [(byte)kind, variant.ModuleSize, variant.ModuleHeight, variant.QuietZone, variant.Flags, variant.TextByte, variant.LogoSizePercent, variant.LogoFlags, .. FuzzText.Encode(SeedTexts[kind]), .. logo]);
             }
         }
 
         // A version 6 QR code of level L: its error correction recovers the modules under a logo of 10%, not of 20% (the
         // unit tests of the cleared area)
         var longText = FuzzText.Encode(new string('a', 120));
-        yield return new FuzzSeed("scene-0-logo-recovered", (byte[])[0, 1, 1, 6, 16, 0, 7, 2, .. longText, 0, .. GreenPng]);
-        yield return new FuzzSeed("scene-0-logo-too-large", (byte[])[0, 1, 1, 6, 16, 0, 0, 0, .. longText, 0, .. GreenPng]);
-        yield return new FuzzSeed("scene-0-logo-too-large-backdrop", (byte[])[0, 1, 1, 6, 16, 0, 0, 8, .. longText, 0, .. GreenPng]);
+        yield return ("scene-0-logo-recovered", [0, 1, 1, 6, 16, 0, 7, 2, .. longText, 0, .. GreenPng]);
+        yield return ("scene-0-logo-too-large", [0, 1, 1, 6, 16, 0, 0, 0, .. longText, 0, .. GreenPng]);
+        yield return ("scene-0-logo-too-large-backdrop", [0, 1, 1, 6, 16, 0, 0, 8, .. longText, 0, .. GreenPng]);
 
         // Wide and tall logos clear the band of their square they cover (the unit tests of non-square logos)
         foreach (var (width, height) in new[] { (64, 32), (32, 64), (50, 7) })
@@ -684,8 +683,8 @@ internal static class RenderFuzzTargets
             using var stream = new MemoryStream();
             logoImage.Save(stream, new PngEncoder());
             var url = FuzzText.Encode(SeedTexts[16]);
-            yield return new FuzzSeed($"scene-16-logo-{width}x{height}", (byte[])[16, 2, 2, 6, 16, 0, 0, 0, .. url, 0, .. stream.ToArray()]);
-            yield return new FuzzSeed($"scene-16-logo-{width}x{height}-backdrop", (byte[])[16, 2, 2, 6, 16, 0, 0, 8 | 2, .. url, 0, .. stream.ToArray()]);
+            yield return ($"scene-16-logo-{width}x{height}", [16, 2, 2, 6, 16, 0, 0, 0, .. url, 0, .. stream.ToArray()]);
+            yield return ($"scene-16-logo-{width}x{height}-backdrop", [16, 2, 2, 6, 16, 0, 0, 8 | 2, .. url, 0, .. stream.ToArray()]);
         }
 
         // The layout of the digits of EAN and UPC with an add-on: the default text, a large font that shrinks to fit between
@@ -700,12 +699,12 @@ internal static class RenderFuzzTargets
         {
             foreach (var variant in textVariants)
             {
-                yield return new FuzzSeed($"scene-{kind}-addon-{variant.Name}", (byte[])[(byte)kind, variant.ModuleSize, variant.ModuleHeight, variant.QuietZone, variant.Flags, variant.TextByte, 0, 0, .. FuzzText.Encode(text), 0]);
+                yield return ($"scene-{kind}-addon-{variant.Name}", [(byte)kind, variant.ModuleSize, variant.ModuleHeight, variant.QuietZone, variant.Flags, variant.TextByte, 0, 0, .. FuzzText.Encode(text), 0]);
             }
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetConsoleSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetConsoleSeeds()
     {
         // The options of the unit tests: the defaults, no quiet zone, inverted colors, wider and taller modules, the text
         (string Name, byte Flags, byte QuietZone, byte ModuleWidth, byte ModuleHeight, byte BarHeight)[] variants =

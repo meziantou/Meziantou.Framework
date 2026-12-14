@@ -22,7 +22,7 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// the text is not a value a key/value pair accepts. And the shell words of <see cref="ShellFactory.Word(string, ShellDialect)"/>
 /// and <see cref="ShellFactory.QuotedString"/>, which read back as one argument holding the value.
 /// </summary>
-internal static class SyntaxFactoryFuzzTargets
+public static class SyntaxFactoryFuzzTargets
 {
     private static readonly string[] Tokens =
     [
@@ -80,20 +80,17 @@ internal static class SyntaxFactoryFuzzTargets
         ShellWord,
     }
 
-    public static IReadOnlyList<FuzzTarget> Targets { get; } =
-    [
-        new("language-syntax-factory", Run) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// Byte 0: the factory (<see cref="Mode"/>). Byte 1: the options (TOML: bit 0 reads TOML 1.0, the other bits the
     /// nesting limit of <see cref="TomlFactory.ParseValue"/>; INI: the options of the language-ini target; shell: the
     /// dialect, and bit 7 quotes the value always). Then the value: a text, or the little-endian bytes of a number.
     /// </summary>
-    private static void Run(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-syntax-factory")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Run(byte modeByte, byte flags, ReadOnlySpan<byte> data)
     {
-        var mode = (Mode)(FuzzInput.ReadByte(ref data) % (byte)(Mode.ShellWord + 1));
-        var flags = FuzzInput.ReadByte(ref data);
+        var mode = (Mode)(modeByte % (byte)(Mode.ShellWord + 1));
         var tomlOptions = new TomlParseOptions
         {
             Version = (flags & 1) == 0 ? TomlVersion.V1_1 : TomlVersion.V1_0,
@@ -157,7 +154,7 @@ internal static class SyntaxFactoryFuzzTargets
     /// </summary>
     private static void ShellWord(string value, byte flags)
     {
-        var dialect = FuzzInput.Pick(ShellDialects, (byte)(flags & 0x7F));
+        var dialect = FuzzReader.Pick(ShellDialects, (byte)(flags & 0x7F));
         var alwaysQuote = (flags & 0x80) != 0;
         var word = alwaysQuote ? ShellFactory.Word(ShellFactory.QuotedString(value, dialect)) : ShellFactory.Word(value, dialect);
         var context = $"{(alwaysQuote ? "QuotedString" : "Word")}({FuzzAssert.Format(value)}, {dialect.Name})";
@@ -428,7 +425,7 @@ internal static class SyntaxFactoryFuzzTargets
         return new DateTimeOffset(ticks, TimeSpan.FromMinutes(minutes));
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         Mode[] textModes = [Mode.TomlString, Mode.TomlKeyPart, Mode.JsonString, Mode.CssIdentifier, Mode.IniKey, Mode.IniSectionName, Mode.IniValue];
         foreach (var mode in textModes)
@@ -469,8 +466,8 @@ internal static class SyntaxFactoryFuzzTargets
         yield return NumberSeed(Mode.TomlLocalDate, 0, DateOnly.MaxValue.DayNumber);
         yield return NumberSeed(Mode.TomlLocalTime, 0, new TimeOnly(7, 32).Ticks);
         yield return NumberSeed(Mode.TomlLocalTime, 1, TimeOnly.MaxValue.Ticks);
-        yield return new FuzzSeed("TomlOffsetDateTime-utc", (byte[])[(byte)Mode.TomlOffsetDateTime, 0, .. BitConverter.GetBytes(dateTime.Ticks), 0, 0]);
-        yield return new FuzzSeed("TomlOffsetDateTime-offset", (byte[])[(byte)Mode.TomlOffsetDateTime, 1, .. BitConverter.GetBytes(dateTime.AddTicks(1).Ticks), .. BitConverter.GetBytes((short)-420)]);
+        yield return ("TomlOffsetDateTime-utc", [(byte)Mode.TomlOffsetDateTime, 0, .. BitConverter.GetBytes(dateTime.Ticks), 0, 0]);
+        yield return ("TomlOffsetDateTime-offset", [(byte)Mode.TomlOffsetDateTime, 1, .. BitConverter.GetBytes(dateTime.AddTicks(1).Ticks), .. BitConverter.GetBytes((short)-420)]);
 
         for (var i = 0; i < TomlValues.Length; i++)
         {
@@ -493,7 +490,7 @@ internal static class SyntaxFactoryFuzzTargets
             }
         }
 
-        static FuzzSeed NumberSeed(Mode mode, byte flags, long value)
+        static (string Name, byte[] Data) NumberSeed(Mode mode, byte flags, long value)
             => new(string.Create(CultureInfo.InvariantCulture, $"{mode}-{value}"), (byte[])[(byte)mode, flags, .. BitConverter.GetBytes(value)]);
     }
 }

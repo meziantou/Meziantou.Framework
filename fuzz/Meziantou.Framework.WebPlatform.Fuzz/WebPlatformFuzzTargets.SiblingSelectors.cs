@@ -19,6 +19,9 @@ public static partial class WebPlatformFuzzTargets
 
     private static string[] SiblingSelectorsTokens => ["p", "s", "i", "b", " ", "-", "<", "pppppppppppppppppppppppppppppppp"];
 
+    [FuzzTarget("webplatform-sibling-selectors")]
+    [FuzzSeedSource(nameof(GetSiblingSelectorsSeeds))]
+    [FuzzDictionary(nameof(SiblingSelectorsTokens))]
     public static void SiblingSelectors(string input)
     {
         if (input.Length > SiblingSelectorsMaxLength)
@@ -107,7 +110,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSiblingSelectorsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSiblingSelectorsSeeds()
     {
         string[] values =
         [
@@ -120,7 +123,7 @@ public static partial class WebPlatformFuzzTargets
         ];
         for (var i = 0; i < values.Length; i++)
         {
-            yield return new FuzzSeed("sibling-selectors-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
+            yield return ("sibling-selectors-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
         }
     }
 }

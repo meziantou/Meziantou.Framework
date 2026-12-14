@@ -27,13 +27,11 @@ public static partial class WebPlatformFuzzTargets
     private static readonly string[] CanvasTextTokens = ["\u202D", "\u202E", "\u202C", "\u2066", "\u2067", "\u2069", "\u200D", "\u200C", "\uFE0F", "\u263A", "\U0001F3C1", "\U0001F468\u200D\U0001F469", "\u05D0", "\u05E7", "\u0627\u0644", "\u0301", "fi", "ffl", "\t", "\0", "(", ")", "-"];
 
     /// <summary>Runs the text cluster and shaped text APIs on a text, and checks the properties of their results.</summary>
-    public static void CanvasText(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-canvas-text")]
+    [FuzzSeedSource(nameof(GetCanvasTextSeeds))]
+    [FuzzDictionary(nameof(CanvasTextTokens))]
+    public static void CanvasText(byte options, string text)
     {
-        if (data.IsEmpty)
-            return;
-
-        var options = data[0];
-        var text = FuzzText.Decode(data[1..]);
         if (text.Length > CanvasTextMaxLength)
         {
             text = text[..CanvasTextMaxLength];
@@ -167,7 +165,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetCanvasTextSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCanvasTextSeeds()
     {
         // The texts of the unit tests and of the web-platform-tests, with their options: (rtl, align, baseline, spacing)
         (string Text, byte Options)[] scenarios =
@@ -196,7 +194,7 @@ public static partial class WebPlatformFuzzTargets
         for (var i = 0; i < scenarios.Length; i++)
         {
             byte[] seed = [scenarios[i].Options, .. System.Text.Encoding.UTF8.GetBytes(scenarios[i].Text)];
-            yield return new FuzzSeed("canvas-text-" + i.ToString(CultureInfo.InvariantCulture), seed);
+            yield return ("canvas-text-" + i.ToString(CultureInfo.InvariantCulture), seed);
         }
     }
 }

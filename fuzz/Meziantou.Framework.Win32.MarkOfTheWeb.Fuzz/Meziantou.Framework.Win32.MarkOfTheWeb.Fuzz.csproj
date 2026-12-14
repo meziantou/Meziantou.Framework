@@ -1,7 +1,6 @@
-<Project Sdk="Meziantou.NET.Sdk">
-  <!-- SharpFuzz targets of Meziantou.Framework.Win32.MarkOfTheWeb. See fuzz/README.md. -->
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.Win32.MarkOfTheWeb. See fuzz/README.md. -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
     <!-- Not Meziantou.Framework.Win32.MarkOfTheWeb.Fuzz: the namespace would hide the MarkOfTheWeb type -->

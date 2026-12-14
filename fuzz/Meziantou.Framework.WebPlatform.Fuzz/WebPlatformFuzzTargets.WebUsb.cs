@@ -39,6 +39,8 @@ public static partial class WebPlatformFuzzTargets
     /// configurations of the device, a claimed interface belongs to the current configuration of an opened device, and the
     /// alternate setting of an interface is one of its alternate settings.
     /// </summary>
+    [FuzzTarget("webplatform-webusb")]
+    [FuzzSeedSource(nameof(GetWebUsbSeeds))]
     public static void WebUsb(ReadOnlySpan<byte> data)
     {
         var descriptor = CreateFuzzUsbDescriptor(ref data);
@@ -61,9 +63,9 @@ public static partial class WebPlatformFuzzTargets
         var operations = Math.Min(data.Length, 200);
         for (var i = 0; i < operations && !data.IsEmpty; i++)
         {
-            var operation = (byte)(FuzzInput.ReadByte(ref data) % UsbOperationCount);
-            var a = data.IsEmpty ? (byte)0 : FuzzInput.ReadByte(ref data);
-            var b = data.IsEmpty ? (byte)0 : FuzzInput.ReadByte(ref data);
+            var operation = (byte)(FuzzReader.ReadByte(ref data) % UsbOperationCount);
+            var a = data.IsEmpty ? (byte)0 : FuzzReader.ReadByte(ref data);
+            var b = data.IsEmpty ? (byte)0 : FuzzReader.ReadByte(ref data);
             switch (operation)
             {
                 case UsbOpen:
@@ -207,7 +209,7 @@ public static partial class WebPlatformFuzzTargets
     // 3 endpoints (the classes include the protected classes, the endpoint numbers include the invalid ones)
     private static UsbDeviceDescriptor CreateFuzzUsbDescriptor(ref ReadOnlySpan<byte> data)
     {
-        byte Next(ref ReadOnlySpan<byte> input) => input.IsEmpty ? (byte)0 : FuzzInput.ReadByte(ref input);
+        byte Next(ref ReadOnlySpan<byte> input) => input.IsEmpty ? (byte)0 : FuzzReader.ReadByte(ref input);
 
         var configurations = new List<UsbConfigurationDescriptor>();
         var configurationCount = Next(ref data) % 4;
@@ -314,7 +316,7 @@ public static partial class WebPlatformFuzzTargets
             => device.Answer<IReadOnlyList<UsbOutTransfer>>(status => [.. packetLengths.Select(length => new UsbOutTransfer(status, length))], cancellationToken);
     }
 
-    private static IEnumerable<FuzzSeed> GetWebUsbSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWebUsbSeeds()
     {
         byte[][] scenarios =
         [
@@ -333,7 +335,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("webusb-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("webusb-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 }

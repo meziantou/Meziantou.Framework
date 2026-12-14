@@ -14,9 +14,11 @@ public static partial class UnicodeFuzzTargets
     /// combining classes and the primary composites that the library exposes, which checks the quick checks and the
     /// buffers of the main algorithm. The unpaired surrogates are kept, in order.
     /// </summary>
-    private static void Normalization(ReadOnlySpan<byte> data)
+    [FuzzTarget("unicode-normalization")]
+    [FuzzSeedSource(nameof(GetNormalizationSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    internal static void Normalization(string text)
     {
-        var text = FuzzText.Decode(data);
         var results = new Dictionary<NormalizationForm, string>();
         foreach (var form in NormalizationForms)
         {
@@ -181,7 +183,7 @@ public static partial class UnicodeFuzzTargets
         return builder.ToString();
     }
 
-    private static IEnumerable<FuzzSeed> GetNormalizationSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNormalizationSeeds()
     {
         foreach (var (index, line) in Sample(ReadConformanceLines("NormalizationTest.txt.gz"), 300))
         {

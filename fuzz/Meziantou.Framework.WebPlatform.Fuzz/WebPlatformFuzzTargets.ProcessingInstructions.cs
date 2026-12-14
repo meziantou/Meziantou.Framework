@@ -7,7 +7,7 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 // The pseudo-attributes of the processing instructions (https://dom.spec.whatwg.org/#concept-pi-update-attributes-from-data)
 public static partial class WebPlatformFuzzTargets
 {
-    /// <summary>The tokens of the pseudo-attributes target (a property: the static fields of the partial files are initialized in an unspecified order).</summary>
+    /// <summary>The tokens of the pseudo-attributes target.</summary>
     private static string[] ProcessingInstructionAttributesTokens =>
     [
         "=", "\"", "'", " ", "\t", "\n", "\r", "&amp;", "&lt;", "&gt;", "&quot;", "&apos;", "&#", "&#x", ";", "<", ">", "\0",
@@ -19,6 +19,9 @@ public static partial class WebPlatformFuzzTargets
     /// and valid attribute names, and the data that a processing instruction serializes from the attributes parses to the
     /// same attributes, in the same order.
     /// </summary>
+    [FuzzTarget("webplatform-pi-attributes")]
+    [FuzzSeedSource(nameof(GetProcessingInstructionAttributesSeeds))]
+    [FuzzDictionary(nameof(ProcessingInstructionAttributesTokens))]
     public static void ProcessingInstructionAttributes(string input)
     {
         var attributes = PseudoAttributes.Parse(input);
@@ -67,7 +70,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The seeds of the pseudo-attributes target: the data of the unit tests and of the web-platform-tests.</summary>
-    private static IEnumerable<FuzzSeed> GetProcessingInstructionAttributesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetProcessingInstructionAttributesSeeds()
     {
         string[] inputs =
         [
@@ -97,7 +100,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < inputs.Length; i++)
         {
-            yield return new FuzzSeed("pi-attributes-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(inputs[i]));
+            yield return ("pi-attributes-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(inputs[i]));
         }
     }
 }

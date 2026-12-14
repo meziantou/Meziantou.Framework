@@ -25,19 +25,15 @@ public static class PdfVectorGraphicsFuzzTargets
         return SceneFontFace.Load(stream);
     })));
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("pdf-vectorgraphics-scene", SceneTarget) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("pdf-vectorgraphics-features", FeaturesTarget) { Seeds = GetFeaturesSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// The input is a byte of options (fonts, scale), then a list of elements: a byte selects the kind of element and its
     /// options, a byte picks a number, and the text up to the next NUL byte gives its text, hyperlink or family.
     /// </summary>
-    private static void SceneTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-vectorgraphics-scene")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void SceneTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var pdfOptions = new ScenePdfOptions { Fonts = (options & 1) != 0 ? Fonts.Value : null, Scale = 0.25 + ((options >> 1) & 7) / 4.0 };
         var scene = CreateScene(data, out var absoluteLinks, out var hasFilter);
         if (hasFilter)
@@ -73,9 +69,11 @@ public static class PdfVectorGraphicsFuzzTargets
     /// text can be extracted and its page rendered, and drawing the scene twice gives the same file. A pattern, a marker
     /// or a use that draws itself does not loop.
     /// </summary>
-    private static void FeaturesTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-vectorgraphics-features")]
+    [FuzzSeedSource(nameof(GetFeaturesSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void FeaturesTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var pdfOptions = new ScenePdfOptions { Fonts = (options & 1) != 0 ? Fonts.Value : null };
         var scene = Meziantou.Framework.VectorGraphics.Fuzz.FeatureSceneBuilder.Create(data, allowFilters: false, out _);
         var bytes = scene.ToPdf(pdfOptions).ToByteArray();
@@ -86,7 +84,7 @@ public static class PdfVectorGraphicsFuzzTargets
         using var image = reopened.Pages[0].Render(new PdfRenderOptions { Dpi = 18 });
     }
 
-    private static IEnumerable<FuzzSeed> GetFeaturesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFeaturesSeeds()
     {
         // The scenes of the unit tests: patterns, markers, uses, view boxes, spaced texts and texts along a path, with and without fonts
         byte[][] seeds =
@@ -102,7 +100,7 @@ public static class PdfVectorGraphicsFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("features-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("features-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 
@@ -116,9 +114,9 @@ public static class PdfVectorGraphicsFuzzTargets
         var count = 0;
         while (data.Length >= 2 && count++ < 100)
         {
-            var kind = FuzzInput.ReadByte(ref data);
-            var value = FuzzInput.Pick(Values, FuzzInput.ReadByte(ref data));
-            var text = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+            var kind = FuzzReader.ReadByte(ref data);
+            var value = FuzzReader.Pick(Values, FuzzReader.ReadByte(ref data));
+            var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
             var parent = groups.Peek();
             var color = new SceneColor((byte)(kind * 37), (byte)(kind * 11), (byte)(kind * 5), (byte)(255 - (kind & 0xC0)));
             ScenePaint paint = (kind & 0x30) switch
@@ -215,7 +213,7 @@ public static class PdfVectorGraphicsFuzzTargets
         return scene;
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         byte[][] seeds =
         [
@@ -227,7 +225,7 @@ public static class PdfVectorGraphicsFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("scene-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("scene-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 }

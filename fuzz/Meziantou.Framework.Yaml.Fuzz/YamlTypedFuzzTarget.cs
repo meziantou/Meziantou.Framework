@@ -66,10 +66,12 @@ internal static class YamlTypedFuzzTarget
         return options;
     }
 
-    public static void Run(ReadOnlySpan<byte> data)
+    [FuzzTarget("yaml-deserialize-typed")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    public static void Run(byte optionsIndex, string yaml)
     {
-        var options = FuzzInput.Pick(Options, FuzzInput.ReadByte(ref data));
-        var yaml = FuzzText.Decode(data);
+        var options = FuzzReader.Pick(Options, optionsIndex);
         var context = new TypedFuzzContext(options);
 
         var reflection = Read(() => YamlSerializer.Deserialize<TypedPayload>(yaml, options));
@@ -314,7 +316,7 @@ internal static class YamlTypedFuzzTarget
         FuzzAssert.True(StrictUtf8.GetBytes(text).AsSpan().SequenceEqual(actual), $"{name} does not write the UTF-8 bytes of the text: {FuzzAssert.Format(text)}");
     }
 
-    public static IEnumerable<FuzzSeed> GetSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         string[] documents =
         [

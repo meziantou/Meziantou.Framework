@@ -8,7 +8,7 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// TOML 1.0 and 1.1 documents: the shared invariants, the values of the scalars (which only throw for tokens built by
 /// hand, never for parsed ones), the grouping of the properties under their table, and the key/value pairs and their lookup.
 /// </summary>
-internal static class TomlFuzzTargets
+public static class TomlFuzzTargets
 {
     private const int KeyValueSampleCount = 8;
     private const int MaxKeyValues = 512;
@@ -21,17 +21,14 @@ internal static class TomlFuzzTargets
         "1979-05-27", "07:32:00", "07:32", "1979-05-27T07:32:00Z", "1979-05-27 07:32:00.999999-07:00", "1979-05-27T07:32:00", "T", "Z", "+05:30",
     ];
 
-    public static IReadOnlyList<FuzzTarget> Targets { get; } =
-    [
-        new("language-toml", Parse) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetPassingParseSeeds() => KnownIssueSeeds.Exclude("language-toml", GetSeeds());
 
     /// <summary>Byte 0: bit 0 reads TOML 1.0 instead of 1.1. Byte 1: the nesting limit. Then the document.</summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-toml")]
+    [FuzzSeedSource(nameof(GetPassingParseSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(byte flags, byte depth, string text)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var depth = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(data);
         var options = new TomlParseOptions
         {
             Version = (flags & 1) == 0 ? TomlVersion.V1_1 : TomlVersion.V1_0,
@@ -320,7 +317,7 @@ internal static class TomlFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         using var document = FuzzResources.ReadJson(typeof(TomlFuzzTargets).Assembly, "toml-test.cases.json");
         foreach (var item in document.RootElement.EnumerateArray())
@@ -337,7 +334,7 @@ internal static class TomlFuzzTargets
             else
             {
                 // The cases that are not valid UTF-8 keep their bytes, which FuzzText reads as unpaired surrogates
-                yield return new FuzzSeed(name, (byte[])[flags, 0, .. Convert.FromBase64String(item.GetProperty("tomlBase64").GetString()!)]);
+                yield return (name, [flags, 0, .. Convert.FromBase64String(item.GetProperty("tomlBase64").GetString()!)]);
             }
         }
 

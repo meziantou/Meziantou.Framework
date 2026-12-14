@@ -11,16 +11,15 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
-    // The magic number, the FourCCs, the sizes of the structures and the flags. A property: All, in another file of the
-    // class, reads it, and the initializers of the files of a partial class run in no defined order
-    private static string[] DdsTokens =>
-    [
+    // The magic number, the FourCCs, the sizes of the structures and the flags.
+    private static byte[][] DdsTokens =>
+    FuzzDictionary.Binary([
         "DDS ", "DX10", "DXT1", "DXT2", "DXT3", "DXT4", "DXT5", "ATI1", "ATI2", "BC4U", "BC4S", "BC5U", "BC5S", "YUY2", "RGBG",
         "|\0\0\0", " \0\0\0", "\u0007\u0010\u0000\u0000", "\u0007\u0010\u0002\u0000", "\u0004\0\0\0", "@\0\0\0", "A\0\0\0", "\0\0\u0002\0",
         "\0\u0002\0\0", "\0þ\0\0", "\0\0 \0", "\u0003\0\0\0", "\u0004\0\0\0", "\u0002\0\0\0", "\u001C\0\0\0", "G\0\0\0",
         "b\0\0\0", "_\0\0\0", "`\0\0\0", "P\0\0\0", "S\0\0\0", "q\0\0\0", "t\0\0\0",
         "ÿÿÿÿ", "\0\0\0ÿ", "ÿ\0\0\0",
-    ];
+    ]);
 
     // Small textures: a file that declares a large one fails at the limits instead of allocating
     private static readonly ImageConfiguration DdsConfiguration = new()
@@ -31,7 +30,10 @@ public static partial class ImagingFuzzTargets
     /// <summary>The DXGI formats of the block target, selected by the first byte of its input.</summary>
     private static readonly uint[] DdsBlockFormats = [71, 74, 77, 80, 81, 83, 84, 95, 96, 98];
 
-    private static void DdsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-dds")]
+    [FuzzSeedSource(nameof(GetDdsSeeds))]
+    [FuzzDictionary(nameof(DdsTokens))]
+    internal static void DdsTarget(ReadOnlySpan<byte> data)
     {
         var input = data.ToArray();
         var identified = Catch(() => Image.Identify(input, new ImageIdentifyOptions { Configuration = DdsConfiguration, Mode = ImageIdentifyMode.FullScan }));
@@ -88,9 +90,12 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static void DdsBlockTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-dds-blocks")]
+    [FuzzSeedSource(nameof(GetDdsBlockSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void DdsBlockTarget(byte formatByte, ReadOnlySpan<byte> data)
     {
-        var format = DdsBlockFormats[FuzzInput.ReadByte(ref data) % DdsBlockFormats.Length];
+        var format = DdsBlockFormats[formatByte % DdsBlockFormats.Length];
         var blockLength = format is 71 or 80 or 81 ? 8 : 16;
         var block = new byte[blockLength];
         data[..Math.Min(data.Length, blockLength)].CopyTo(block);
@@ -161,7 +166,7 @@ public static partial class ImagingFuzzTargets
         return bytes;
     }
 
-    private static IEnumerable<FuzzSeed> GetDdsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDdsSeeds()
     {
         var assembly = typeof(ImagingFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith("Seeds/dds/", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -169,21 +174,21 @@ public static partial class ImagingFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var buffer = new MemoryStream();
             stream.CopyTo(buffer);
-            yield return new FuzzSeed(name["Seeds/dds/".Length..^".dds".Length], buffer.ToArray());
+            yield return (name["Seeds/dds/".Length..^".dds".Length], buffer.ToArray());
         }
     }
 
     /// <summary>The first block of the random blocks of the corpus, after the byte that selects their format.</summary>
-    private static IEnumerable<FuzzSeed> GetDdsBlockSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDdsBlockSeeds()
     {
-        foreach (var seed in GetDdsSeeds().Where(seed => seed.Name.StartsWith("random-", StringComparison.Ordinal) && seed.Data.Length > 148 && seed.Data.Span.Slice(84, 4).SequenceEqual("DX10"u8)))
+        foreach (var seed in GetDdsSeeds().Where(seed => seed.Name.StartsWith("random-", StringComparison.Ordinal) && seed.Data.Length > 148 && seed.Data.AsSpan(84, 4).SequenceEqual("DX10"u8)))
         {
-            var index = Array.IndexOf(DdsBlockFormats, BinaryPrimitives.ReadUInt32LittleEndian(seed.Data.Span[128..]));
+            var index = Array.IndexOf(DdsBlockFormats, BinaryPrimitives.ReadUInt32LittleEndian(seed.Data.AsSpan(128)));
             if (index < 0)
                 continue;
 
             var blockLength = DdsBlockFormats[index] is 71 or 80 or 81 ? 8 : 16;
-            yield return new FuzzSeed(seed.Name, (byte[])[(byte)index, .. seed.Data.Span.Slice(148, blockLength)]);
+            yield return (seed.Name, [(byte)index, .. seed.Data.AsSpan(148, blockLength)]);
         }
     }
 }

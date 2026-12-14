@@ -1,13 +1,11 @@
 namespace Meziantou.Framework.Fuzzing;
 
-/// <summary>An input of the initial corpus of a target.</summary>
-/// <param name="Name">A short name of the input, used for the file name of the seed.</param>
-/// <param name="Data">The input.</param>
-public sealed record FuzzSeed(string Name, ReadOnlyMemory<byte> Data)
+/// <summary>Creates the seeds that the members named by <c>[FuzzSeedSource]</c> return: the name of the input, shown when it fails, and its bytes.</summary>
+public static class FuzzSeed
 {
-    /// <summary>Creates a seed from a text, encoded so that <see cref="FuzzText.Decode"/> returns it unchanged.</summary>
-    public static FuzzSeed FromText(string name, string text) => new(name, FuzzText.Encode(text));
+    /// <summary>Creates a seed from a text, encoded so that <see cref="FuzzText.Decode"/> and the <see cref="string"/> parameters of the targets return it unchanged.</summary>
+    public static (string Name, byte[] Data) FromText(string name, string text) => (name, FuzzText.Encode(text));
 
-    /// <summary>Creates a seed made of option bytes followed by a text (<see cref="FuzzInput.ReadByte"/>, then <see cref="FuzzInput.ReadText"/>).</summary>
-    public static FuzzSeed FromText(string name, ReadOnlySpan<byte> prefix, string text) => new(name, (byte[])[.. prefix, .. FuzzText.Encode(text)]);
+    /// <summary>Creates a seed made of option bytes followed by a text (a target with <see cref="byte"/> parameters, then a <see cref="string"/>).</summary>
+    public static (string Name, byte[] Data) FromText(string name, ReadOnlySpan<byte> prefix, string text) => (name, [.. prefix, .. FuzzText.Encode(text)]);
 }

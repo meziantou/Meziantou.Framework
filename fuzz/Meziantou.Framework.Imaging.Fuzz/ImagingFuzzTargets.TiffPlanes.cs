@@ -16,10 +16,12 @@ public static partial class ImagingFuzzTargets
     private static readonly TiffCompression[] TiffPlaneCompressions = [TiffCompression.None, TiffCompression.Deflate, TiffCompression.Lzw, TiffCompression.PackBits];
     private static readonly TiffPixelLayout[] TiffPlaneLayouts = [TiffPixelLayout.Auto, TiffPixelLayout.Auto, TiffPixelLayout.Indexed, TiffPixelLayout.Bilevel];
 
-    private static void TiffPlanesTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-tiff-planes")]
+    [FuzzSeedSource(nameof(GetTiffPlanesSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void TiffPlanesTarget(byte settings, byte rowsPerStripByte, ReadOnlySpan<byte> data)
     {
-        var settings = FuzzInput.ReadByte(ref data);
-        var rowsPerStrip = FuzzInput.ReadByte(ref data) % 16;
+        var rowsPerStrip = rowsPerStripByte % 16;
         var layout = TiffPlaneLayouts[settings >> 6];
         var compression = TiffPlaneCompressions[settings & 3];
         var tiled = (settings & 8) != 0;
@@ -116,20 +118,20 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTiffPlanesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTiffPlanesSeeds()
     {
         // The cases of the unit tests: RGBA in uncompressed strips of 5 rows, RGB in LZW with the predictor, 16-bit RGB in
         // Deflate tiles with the predictor, floating-point RGBA (Deflate, its predictor), big-endian PackBits tiles,
         // a BigTIFF, the palette and bilevel layouts, and a gray page of one sample
-        yield return new FuzzSeed("rgba-none-strips", (byte[])[0x00, 5, 0, 37, 23, 0, 200, 30, 90, 255, 3, 5, 8, 21, 77, 1, 2, 250]);
-        yield return new FuzzSeed("rgb-lzw-predictor", (byte[])[0x06, 0, 1, 2, 1, 0, 1, 2, 3, 5, 1, 250]);
-        yield return new FuzzSeed("rgb48-deflate-tiles-predictor", (byte[])[0x0D, 0, 11, 20, 17, 0, 209, 3, 255, 255, 0, 0, 31, 0, 7, 1]);
-        yield return new FuzzSeed("float-deflate", (byte[])[0x01, 0, 6, 9, 4, 0, 0, 0, 128, 63, 0, 0, 192, 127, 0, 0, 128, 255, 1, 0, 0, 0]);
-        yield return new FuzzSeed("big-endian-packbits-tiles", (byte[])[0x1B, 0, 4, 21, 18, 0, 7, 13, 255, 0, 9, 9, 9, 9]);
-        yield return new FuzzSeed("bigtiff-lzw-rgba64", (byte[])[0x22, 7, 4, 30, 9, 0, 1, 2, 3, 4, 255, 255, 0, 100]);
-        yield return new FuzzSeed("indexed-lzw", (byte[])[0x82, 3, 1, 33, 21, 0, 32, 64, 96, 0, 0, 0, 224, 192, 224]);
-        yield return new FuzzSeed("bilevel-none-tiles", (byte[])[0xC8, 0, 2, 40, 17, 0, 0, 255, 255, 0, 255]);
-        yield return new FuzzSeed("gray-deflate", (byte[])[0x01, 4, 2, 37, 23, 0, 10, 12, 9, 200, 100, 0]);
+        yield return ("rgba-none-strips", [0x00, 5, 0, 37, 23, 0, 200, 30, 90, 255, 3, 5, 8, 21, 77, 1, 2, 250]);
+        yield return ("rgb-lzw-predictor", [0x06, 0, 1, 2, 1, 0, 1, 2, 3, 5, 1, 250]);
+        yield return ("rgb48-deflate-tiles-predictor", [0x0D, 0, 11, 20, 17, 0, 209, 3, 255, 255, 0, 0, 31, 0, 7, 1]);
+        yield return ("float-deflate", [0x01, 0, 6, 9, 4, 0, 0, 0, 128, 63, 0, 0, 192, 127, 0, 0, 128, 255, 1, 0, 0, 0]);
+        yield return ("big-endian-packbits-tiles", [0x1B, 0, 4, 21, 18, 0, 7, 13, 255, 0, 9, 9, 9, 9]);
+        yield return ("bigtiff-lzw-rgba64", [0x22, 7, 4, 30, 9, 0, 1, 2, 3, 4, 255, 255, 0, 100]);
+        yield return ("indexed-lzw", [0x82, 3, 1, 33, 21, 0, 32, 64, 96, 0, 0, 0, 224, 192, 224]);
+        yield return ("bilevel-none-tiles", [0xC8, 0, 2, 40, 17, 0, 0, 255, 255, 0, 255]);
+        yield return ("gray-deflate", [0x01, 4, 2, 37, 23, 0, 10, 12, 9, 200, 100, 0]);
     }
 
     /// <summary>A destination that cannot seek: an uncompressed one-page document is written to it forward only.</summary>

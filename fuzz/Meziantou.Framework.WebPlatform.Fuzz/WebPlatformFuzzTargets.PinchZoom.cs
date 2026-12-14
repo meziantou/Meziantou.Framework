@@ -31,14 +31,16 @@ public static partial class WebPlatformFuzzTargets
         <div style="height: 2000px"></div>
         """;
 
-    // (a property: the targets of the other part of the class read it when they are initialized, before the fields of this part)
-    private static string[] PinchZoomTokens => ["\u0000\u0080\u0080", "\u0001\u0080\u0080", "\u0002\u0000", "\u0002\u0001", "\u0003\u0000", "\u0003\u0001", "\u0004\u0000", "\u0004\u0001", "\u0005"];
+    private static byte[][] PinchZoomTokens => FuzzDictionary.Binary("\u0000\u0080\u0080", "\u0001\u0080\u0080", "\u0002\u0000", "\u0002\u0001", "\u0003\u0000", "\u0003\u0001", "\u0004\u0000", "\u0004\u0001", "\u0005");
 
     /// <summary>
     /// Plays a sequence of pinches of the touchpad, wheel rotations and touches of two fingers (see the operations above) on a
     /// page, and checks the visual viewport after each of them: its scale is between 1 and 5, it stays in the layout viewport,
     /// and its size is the size of the layout viewport divided by its scale.
     /// </summary>
+    [FuzzTarget("webplatform-pinch-zoom")]
+    [FuzzSeedSource(nameof(GetPinchZoomSeeds))]
+    [FuzzDictionary(nameof(PinchZoomTokens))]
     public static void PinchZoom(ReadOnlySpan<byte> data)
     {
         using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance });
@@ -51,10 +53,10 @@ public static partial class WebPlatformFuzzTargets
 
         for (var operation = 0; operation < PinchZoomMaxOperations && !data.IsEmpty; operation++)
         {
-            switch (FuzzInput.ReadByte(ref data) % PinchZoomOperationCount)
+            switch (FuzzReader.ReadByte(ref data) % PinchZoomOperationCount)
             {
                 case PinchZoomPinch:
-                    input.Pinch(ReadX(ref data), ReadY(ref data), (FuzzInput.ReadByte(ref data) + 1) / 32d);
+                    input.Pinch(ReadX(ref data), ReadY(ref data), (FuzzReader.ReadByte(ref data) + 1) / 32d);
                     break;
 
                 case PinchZoomWheel:
@@ -63,18 +65,18 @@ public static partial class WebPlatformFuzzTargets
 
                 case PinchZoomTouchDown:
                     {
-                        var finger = fingers[FuzzInput.ReadByte(ref data) % fingers.Length];
+                        var finger = fingers[FuzzReader.ReadByte(ref data) % fingers.Length];
                         finger.Move(ReadX(ref data), ReadY(ref data));
                         finger.Down();
                         break;
                     }
 
                 case PinchZoomTouchMove:
-                    fingers[FuzzInput.ReadByte(ref data) % fingers.Length].Move(ReadX(ref data), ReadY(ref data));
+                    fingers[FuzzReader.ReadByte(ref data) % fingers.Length].Move(ReadX(ref data), ReadY(ref data));
                     break;
 
                 case PinchZoomTouchUp:
-                    fingers[FuzzInput.ReadByte(ref data) % fingers.Length].Up();
+                    fingers[FuzzReader.ReadByte(ref data) % fingers.Length].Up();
                     break;
 
                 default:
@@ -101,15 +103,15 @@ public static partial class WebPlatformFuzzTargets
         context.EventLoop.RunUntilIdle();
 
         // The positions cover the viewport (800x600) and a margin outside of it
-        static double ReadX(ref ReadOnlySpan<byte> data) => FuzzInput.ReadByte(ref data) * 4d;
+        static double ReadX(ref ReadOnlySpan<byte> data) => FuzzReader.ReadByte(ref data) * 4d;
 
-        static double ReadY(ref ReadOnlySpan<byte> data) => FuzzInput.ReadByte(ref data) * 3d;
+        static double ReadY(ref ReadOnlySpan<byte> data) => FuzzReader.ReadByte(ref data) * 3d;
 
-        static double ReadDelta(ref ReadOnlySpan<byte> data) => (sbyte)FuzzInput.ReadByte(ref data) * 8d;
+        static double ReadDelta(ref ReadOnlySpan<byte> data) => (sbyte)FuzzReader.ReadByte(ref data) * 8d;
     }
 
     /// <summary>The seeds of the pinch zoom target: the gestures of the unit tests of the pinch zoom (<c>UserScrollingTests</c>).</summary>
-    private static IEnumerable<FuzzSeed> GetPinchZoomSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPinchZoomSeeds()
     {
         byte[][] scenarios =
         [
@@ -128,7 +130,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed($"scenario-{i}", scenarios[i]);
+            yield return ($"scenario-{i}", scenarios[i]);
         }
     }
 }

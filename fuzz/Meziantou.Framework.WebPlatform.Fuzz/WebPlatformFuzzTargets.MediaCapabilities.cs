@@ -25,6 +25,9 @@ public static partial class WebPlatformFuzzTargets
     /// tracks, the conversion of the RTP payload formats to codec strings and the color spaces of the codec strings do not
     /// throw (the codec strings of VP9, AV1 and HEVC are valid codec strings of the WebCodecs registry).
     /// </summary>
+    [FuzzTarget("webplatform-media-content-type")]
+    [FuzzSeedSource(nameof(GetMediaContentTypeSeeds))]
+    [FuzzDictionary(nameof(MediaContentTypeTokens))]
     public static void MediaContentTypeTarget(string input)
     {
         var channels = MediaCapabilitiesSupport.ParseChannels(input);
@@ -85,7 +88,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The content types of the unit tests and of the tests of WPT.</summary>
-    private static IEnumerable<FuzzSeed> GetMediaContentTypeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMediaContentTypeSeeds()
     {
         string[] seeds =
         [

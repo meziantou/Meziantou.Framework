@@ -7,7 +7,7 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// CSS style sheets and declaration lists: the shared invariants, the statements of the root reproducing the text, and
 /// the value helpers of <see cref="CssExtensions"/> on every token the parser produced.
 /// </summary>
-internal static class CssFuzzTargets
+public static class CssFuzzTargets
 {
     private static readonly string[] Tokens =
     [
@@ -18,17 +18,12 @@ internal static class CssFuzzTargets
         "calc(", "var(--x)", "and", "or", "not", "only", "screen", "(min-width: 10px)", "(width >= 600px)", "<", "<=", ">=", "from", "to", "@", "\n", "\t", "\f", "\r\n", " ",
     ];
 
-    public static IReadOnlyList<FuzzTarget> Targets { get; } =
-    [
-        new("language-css", Parse) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>Byte 0: bit 0 parses a declaration list instead of a style sheet. Byte 1: the nesting limit. Then the CSS.</summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-css")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(byte flags, byte depth, string text)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var depth = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(data);
         var options = new CssParseOptions
         {
             SourceKind = (flags & 1) == 0 ? CssSourceKind.StyleSheet : CssSourceKind.DeclarationList,
@@ -101,7 +96,7 @@ internal static class CssFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         string[] files = ["component_value_list.json", "one_component_value.json", "one_declaration.json", "blocks_contents.json", "one_rule.json", "stylesheet.json", "An+B.json"];
         foreach (var file in files)

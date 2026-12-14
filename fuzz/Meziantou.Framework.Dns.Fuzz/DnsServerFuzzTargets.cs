@@ -48,9 +48,12 @@ internal static class DnsServerFuzzTargets
     /// message (names compared ignoring case: the encoder compresses names case-insensitively). Encoding is a fixed point
     /// after one round, and the size-limited encoding fits in the limit, dropping the records and setting TC when needed.
     /// </summary>
-    public static void Message(ReadOnlySpan<byte> data)
+    [FuzzTarget("dns-server-message")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetMessageSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.WireTokens), MemberType = typeof(DnsSeeds))]
+    public static void Message(byte maxSizeIndex, ReadOnlySpan<byte> data)
     {
-        var maxSize = FuzzInput.Pick(ResponseSizes, FuzzInput.ReadByte(ref data));
+        var maxSize = FuzzReader.Pick(ResponseSizes, maxSizeIndex);
         DnsMessage message;
         try
         {
@@ -124,6 +127,9 @@ internal static class DnsServerFuzzTargets
     /// compressible name. The writer must produce the same bytes and throw the same exception at the same step as the
     /// dictionary of suffixes it used before (<see cref="DnsNameCompressionOracle"/>).
     /// </summary>
+    [FuzzTarget("dns-server-name-compression", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(DnsSeeds.GetNameCompressionSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.NameTokens), MemberType = typeof(DnsSeeds))]
     public static void NameCompression(ReadOnlySpan<byte> data)
     {
         const int MaxPaddingLength = 0x8000;
@@ -136,7 +142,7 @@ internal static class DnsServerFuzzTargets
             var paddingLength = 0;
             while (!data.IsEmpty)
             {
-                var line = FuzzInput.ReadText(FuzzInput.ReadUntil(ref data, (byte)'\n'));
+                var line = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
                 if (line.StartsWith('#', StringComparison.Ordinal))
                 {
                     var length = Math.Min((line.Length - 1) * 256, MaxPaddingLength - paddingLength);
@@ -217,10 +223,12 @@ internal static class DnsServerFuzzTargets
     /// EDNS version other than 0 with BADVERS, and its responses fit the size the transport and the client allow, echo
     /// the ID, the opcode and the questions, and decode with the client.
     /// </summary>
-    public static void Request(ReadOnlySpan<byte> data)
+    [FuzzTarget("dns-server-request")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetRequestSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.WireTokens), MemberType = typeof(DnsSeeds))]
+    public static void Request(byte protocolIndex, byte flags, ReadOnlySpan<byte> data)
     {
-        var protocol = FuzzInput.Pick(Protocols, FuzzInput.ReadByte(ref data));
-        var flags = FuzzInput.ReadByte(ref data);
+        var protocol = FuzzReader.Pick(Protocols, protocolIndex);
         var handlerKind = (RequestHandlerKind)(flags & 0x03);
         var replyWithFormatError = (flags & 0x04) is 0;
         var options = new DnsServerOptions { MaxUdpResponseSize = ResponseSizes[(flags >> 3) & 0x03] };
@@ -335,11 +343,13 @@ internal static class DnsServerFuzzTargets
     /// the request processor gives for the decoded bytes, 400 when it gives none or the parameter is missing or is not
     /// base64url, 413 for a parameter longer than a message can be, and 415 for a POST without the DNS content type.
     /// </summary>
-    public static void DnsOverHttps(ReadOnlySpan<byte> data)
+    [FuzzTarget("dns-server-doh")]
+    [FuzzSeedSource(nameof(DnsSeeds.GetDnsOverHttpsSeeds), MemberType = typeof(DnsSeeds))]
+    [FuzzDictionary(nameof(DnsSeeds.WireTokens), MemberType = typeof(DnsSeeds))]
+    public static void DnsOverHttps(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var mode = (DohMode)(flags & 0x07);
-        var server = FuzzInput.Pick(DohServer.All, (byte)(flags >> 4));
+        var server = FuzzReader.Pick(DohServer.All, (byte)(flags >> 4));
 
         var context = new DefaultHttpContext { RequestServices = server.Services };
         context.Response.Body = new MemoryStream();

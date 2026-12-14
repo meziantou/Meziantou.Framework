@@ -48,7 +48,6 @@ public static partial class WebPlatformFuzzTargets
 
     private static readonly double[] UserScrollInkDiameters = [6, 0.5, 0, -0d, -1, double.NaN, double.PositiveInfinity, double.NegativeInfinity, 1e300, double.Epsilon];
 
-    // (a property: the targets of the other part of the class read it when they are initialized, before the fields of this part)
     private static string[] UserScrollTokens => ["\u0000\u0010\u0010\u0000\u0008", "\u0001\u0000", "\u0001\u0004", "\u0002\u0010\u0010", "\u0003\u0010 ", "\u0004", "\u0005\u0010\u0010", "\u0006\u0000\u0000", "\u0007\u0008", "\u0008", "\u0009\u0000", "\u0009\u0001"];
 
     /// <summary>
@@ -59,9 +58,12 @@ public static partial class WebPlatformFuzzTargets
     /// invalid color. The screenshots draw the trail that did not expire, clipped to the presentation area in the viewport,
     /// with a finite stroke width that is not greater than its diameter.
     /// </summary>
+    [FuzzTarget("webplatform-user-scroll")]
+    [FuzzSeedSource(nameof(GetUserScrollSeeds))]
+    [FuzzDictionary(nameof(UserScrollTokens))]
     public static void UserScroll(ReadOnlySpan<byte> data)
     {
-        var smooth = !data.IsEmpty && (FuzzInput.ReadByte(ref data) & 1) != 0;
+        var smooth = !data.IsEmpty && (FuzzReader.ReadByte(ref data) & 1) != 0;
         var clock = new SteppedTimeProvider();
         using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = clock, Viewport = new ViewportOptions { Width = 400, Height = 300, SmoothUserScrolling = smooth } });
         var document = context.Navigate("https://example.com/", _ => UserScrollDocumentMarkup);
@@ -104,14 +106,14 @@ public static partial class WebPlatformFuzzTargets
         var pen = input.CreatePointer("pen");
         for (var operation = 0; operation < UserScrollMaxOperations && !data.IsEmpty; operation++)
         {
-            switch (FuzzInput.ReadByte(ref data) % UserScrollOperationCount)
+            switch (FuzzReader.ReadByte(ref data) % UserScrollOperationCount)
             {
                 case UserScrollWheel:
                     input.Wheel(ReadX(ref data), ReadY(ref data), ReadDelta(ref data), ReadDelta(ref data));
                     break;
 
                 case UserScrollKey:
-                    input.Keyboard.Press(UserScrollKeys[FuzzInput.ReadByte(ref data) % UserScrollKeys.Length]);
+                    input.Keyboard.Press(UserScrollKeys[FuzzReader.ReadByte(ref data) % UserScrollKeys.Length]);
                     break;
 
                 case UserScrollTouchDown:
@@ -132,8 +134,8 @@ public static partial class WebPlatformFuzzTargets
                     break;
 
                 case UserScrollInkStyle:
-                    (color, colorIsValid) = UserScrollInkColors[FuzzInput.ReadByte(ref data) % UserScrollInkColors.Length];
-                    diameter = UserScrollInkDiameters[FuzzInput.ReadByte(ref data) % UserScrollInkDiameters.Length];
+                    (color, colorIsValid) = UserScrollInkColors[FuzzReader.ReadByte(ref data) % UserScrollInkColors.Length];
+                    diameter = UserScrollInkDiameters[FuzzReader.ReadByte(ref data) % UserScrollInkDiameters.Length];
                     startTrail = true;
                     break;
 
@@ -142,11 +144,11 @@ public static partial class WebPlatformFuzzTargets
                     break;
 
                 case UserScrollPaint:
-                    CheckInkTrail((FuzzInput.ReadByte(ref data) & 1) != 0);
+                    CheckInkTrail((FuzzReader.ReadByte(ref data) & 1) != 0);
                     break;
 
                 default:
-                    RunFrames(FuzzInput.ReadByte(ref data) % 16);
+                    RunFrames(FuzzReader.ReadByte(ref data) % 16);
                     break;
             }
 
@@ -219,15 +221,15 @@ public static partial class WebPlatformFuzzTargets
         }
 
         // The positions cover the viewport (400x300) and a margin outside of it
-        static double ReadX(ref ReadOnlySpan<byte> data) => FuzzInput.ReadByte(ref data) * 2d;
+        static double ReadX(ref ReadOnlySpan<byte> data) => FuzzReader.ReadByte(ref data) * 2d;
 
-        static double ReadY(ref ReadOnlySpan<byte> data) => FuzzInput.ReadByte(ref data) * 1.5;
+        static double ReadY(ref ReadOnlySpan<byte> data) => FuzzReader.ReadByte(ref data) * 1.5;
 
-        static double ReadDelta(ref ReadOnlySpan<byte> data) => (sbyte)FuzzInput.ReadByte(ref data) * 4d;
+        static double ReadDelta(ref ReadOnlySpan<byte> data) => (sbyte)FuzzReader.ReadByte(ref data) * 4d;
     }
 
     /// <summary>The seeds of the user scroll target: the scrolls of the unit tests of the scroll timing (<c>UserScrollingTests</c>) and of the delegated ink trails.</summary>
-    private static IEnumerable<FuzzSeed> GetUserScrollSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetUserScrollSeeds()
     {
         byte[][] scenarios =
         [
@@ -252,7 +254,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed($"scenario-{i}", scenarios[i]);
+            yield return ($"scenario-{i}", scenarios[i]);
         }
     }
 

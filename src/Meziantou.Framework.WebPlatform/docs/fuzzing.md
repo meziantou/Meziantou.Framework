@@ -1,7 +1,7 @@
 # Fuzzing
 
-The parsers and the query engines process untrusted input. Coverage-guided fuzzing ([SharpFuzz](https://github.com/Metalnem/sharpfuzz)
-with [libFuzzer](https://llvm.org/docs/LibFuzzer.html)) looks for the inputs that crash them (unexpected exceptions,
+The parsers and the query engines process untrusted input. Coverage-guided fuzzing
+([Meziantou.FuzzTesting](https://github.com/meziantou/Meziantou.fuzztesting)) looks for the inputs that crash them (unexpected exceptions,
 stack overflows, out of memory) or hang them.
 
 ## Targets
@@ -29,26 +29,26 @@ API documents for invalid input (e.g. a `DomException` for an invalid selector).
 | `webplatform-script` | Runs the input as a script of a document, with the limits of an untrusted page (time, memory, statements, recursion), then the tasks and the timers it queued (with a fake clock): a script fails with a JavaScript exception or is stopped by a limit, the engine still evaluates code afterwards, and the document can be serialized and parsed again. Its dictionary has the names of the DOM APIs |
 
 The initial corpus of each target is embedded in the project: the files of `Seeds/<target>`, and the bundled fonts of
-the library for the `webplatform-font` target. `Meziantou.Framework.Fuzzing.Tests` runs every target on its seeds in
-every CI build.
+the library for the `webplatform-font` target. The tests of each project run its targets on their seeds and
+their regressions, in the CI build of every change of the library.
 
 ## Running
 
-`eng/run-fuzz.ps1` publishes the targets, instruments the library, and runs each target with libFuzzer (Linux only, see
-[fuzz/README.md](../../../fuzz/README.md#running-a-campaign)). The weekly `fuzz-sharpfuzz` workflow runs every target, keeps its
+`eng/run-fuzz.ps1` builds the targets and runs each one with `dotnet fuzz`, on any OS (see
+[fuzz/README.md](../../../fuzz/README.md#running-a-campaign)). The weekly `fuzz-coverage-guided` workflow runs every target, keeps its
 corpus from run to run, and opens an issue for each failed target:
 
 ```bash
-pwsh eng/run-fuzz.ps1 -Project fuzz/Meziantou.Framework.WebPlatform.Fuzz -DurationSeconds 600 -LibFuzzer ./libfuzzer-dotnet
+pwsh eng/run-fuzz.ps1 -Project fuzz/Meziantou.Framework.WebPlatform.Fuzz -DurationSeconds 600
 ```
 
 ## Reproducing a crash
 
 Run the target on the crashing input (without instrumentation, under the debugger if needed). When the bug is fixed, add
-the input to a unit test (e.g. `HardeningTests`) or commit it under `fuzz/Meziantou.Framework.WebPlatform.Fuzz/Regressions/<target>/`:
+the input to a unit test (e.g. `HardeningTests`) or commit it under `fuzz/Meziantou.Framework.WebPlatform.Fuzz/Regressions/<type>.<method>/`:
 
 ```bash
-dotnet run --project fuzz/Meziantou.Framework.WebPlatform.Fuzz --framework net10.0 -- webplatform-html artifacts/fuzz/results/webplatform-html/crash-...
+dotnet fuzz repro --project fuzz/Meziantou.Framework.WebPlatform.Fuzz --framework net10.0 --target webplatform-html artifacts/fuzz/results/webplatform-html/crashes/exception-...
 ```
 
 ## Limits

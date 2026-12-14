@@ -9,7 +9,7 @@ namespace Meziantou.Framework.Barcodes.Fuzz;
 /// structured append sequences must split the data across at most 16 symbols of one version that give the data back in
 /// order: the data codewords of each symbol are read back by <see cref="QRDataDecoder"/>, independently of the encoder.
 /// </summary>
-internal static class QRSegmentFuzzTargets
+public static class QRSegmentFuzzTargets
 {
     private static readonly Encoding ShiftJis = GetShiftJis();
 
@@ -37,25 +37,24 @@ internal static class QRSegmentFuzzTargets
         "The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.", new string('7', 400), "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("barcodes-qrcode-segments", SegmentsTarget) { Seeds = GetSegmentSeeds, Dictionary = ["\0\u0000", "\0\u0001", "\0\u0002", "\0\u0003", "\0\u0004", "\0\u0005", "0123456789", "ABC $%*+-./:", "abc", "漢字", "é", "€", "26", "3"] },
-        new("barcodes-qrcode-segment-optimizer", SegmentOptimizerTarget) { Seeds = GetSegmentOptimizerSeeds, Dictionary = ["0123456789", "ABC $%*+-./:", "abc", "漢字", "é", "€", "😀"] },
-        new("barcodes-qrcode-structured-append", StructuredAppendTarget) { Seeds = GetStructuredAppendSeeds, Dictionary = ["0123456789", "HELLO WORLD", "hello", "漢字", "é", "😀", "\uFEFF", " "] },
-    ];
+    private static readonly string[] SegmentsTokens = ["\0\u0000", "\0\u0001", "\0\u0002", "\0\u0003", "\0\u0004", "\0\u0005", "0123456789", "ABC $%*+-./:", "abc", "漢字", "é", "€", "26", "3"];
 
-    private static IEnumerable<FuzzSeed> GetSegmentSeeds()
+    private static readonly string[] SegmentOptimizerTokens = ["0123456789", "ABC $%*+-./:", "abc", "漢字", "é", "€", "😀"];
+
+    private static readonly string[] StructuredAppendTokens = ["0123456789", "HELLO WORLD", "hello", "漢字", "é", "😀", "\uFEFF", " "];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetSegmentSeeds()
     {
         for (var type = 0; type < 3; type++)
         {
             for (var index = 0; index < SegmentSeeds.Length; index++)
             {
-                yield return new FuzzSeed($"segments-{type}-{index}", (byte[])[(byte)type, (byte)(type is 2 ? 1 : 0), .. EncodeFields(SegmentSeeds[index])]);
+                yield return ($"segments-{type}-{index}", [(byte)type, (byte)(type is 2 ? 1 : 0), .. EncodeFields(SegmentSeeds[index])]);
             }
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSegmentOptimizerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSegmentOptimizerSeeds()
     {
         string[] texts = ["HELLO 0123456789 world", "item 12345678901234567890 OK", "漢字のテスト 123 ABC", "Café 😀 2026", "A1B2C3D4", "https://example.com/PRODUCT/0123456789"];
         for (var index = 0; index < texts.Length; index++)
@@ -69,17 +68,20 @@ internal static class QRSegmentFuzzTargets
 
     // The segmentation of the text takes the fewest bits, which an exhaustive search over the segments finds, and no
     // segmentation goes below the minimum number of bits of the text
-    private static void SegmentOptimizerTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-qrcode-segment-optimizer")]
+    [FuzzSeedSource(nameof(GetSegmentOptimizerSeeds))]
+    [FuzzDictionary(nameof(SegmentOptimizerTokens))]
+    internal static void SegmentOptimizerTarget(ReadOnlySpan<byte> data)
     {
-        var type = (QRCodeType)(FuzzInput.ReadByte(ref data) % 3);
+        var type = (QRCodeType)(FuzzReader.ReadByte(ref data) % 3);
         var version = type switch
         {
-            QRCodeType.MicroQR => 1 + (FuzzInput.ReadByte(ref data) % 4),
-            QRCodeType.RMQR => 1 + (FuzzInput.ReadByte(ref data) % 32),
-            _ => 1 + (FuzzInput.ReadByte(ref data) % 40),
+            QRCodeType.MicroQR => 1 + (FuzzReader.ReadByte(ref data) % 4),
+            QRCodeType.RMQR => 1 + (FuzzReader.ReadByte(ref data) % 32),
+            _ => 1 + (FuzzReader.ReadByte(ref data) % 40),
         };
-        var allowKanji = (FuzzInput.ReadByte(ref data) & 1) is not 0;
-        var text = FuzzInput.ReadText(data);
+        var allowKanji = (FuzzReader.ReadByte(ref data) & 1) is not 0;
+        var text = FuzzText.Decode(data);
         if (text.Length is 0)
             return;
 
@@ -190,7 +192,7 @@ internal static class QRSegmentFuzzTargets
         return QRSymbolFormat.GetModeIndicatorBits(type, version) + countBits + dataBits;
     }
 
-    private static IEnumerable<FuzzSeed> GetStructuredAppendSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetStructuredAppendSeeds()
     {
         for (var index = 0; index < StructuredAppendSeedTexts.Length; index++)
         {
@@ -202,7 +204,7 @@ internal static class QRSegmentFuzzTargets
 
         for (var index = 0; index < SegmentSeeds.Length; index++)
         {
-            yield return new FuzzSeed($"structured-append-segments-{index}", (byte[])[1, 0, 4, .. EncodeFields(SegmentSeeds[index])]);
+            yield return ($"structured-append-segments-{index}", [1, 0, 4, .. EncodeFields(SegmentSeeds[index])]);
         }
     }
 
@@ -224,10 +226,13 @@ internal static class QRSegmentFuzzTargets
         return [.. result];
     }
 
-    private static void SegmentsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-qrcode-segments")]
+    [FuzzSeedSource(nameof(GetSegmentSeeds))]
+    [FuzzDictionary(nameof(SegmentsTokens))]
+    internal static void SegmentsTarget(byte typeByte, byte levelByte, ReadOnlySpan<byte> data)
     {
-        var type = (QRCodeType)(FuzzInput.ReadByte(ref data) % 3);
-        var level = (ErrorCorrectionLevel)(FuzzInput.ReadByte(ref data) % 4);
+        var type = (QRCodeType)(typeByte % 3);
+        var level = (ErrorCorrectionLevel)(levelByte % 4);
         if (!TryReadSegments(data, out var segments, out var expected))
             return;
 
@@ -305,11 +310,13 @@ internal static class QRSegmentFuzzTargets
         }
     }
 
-    private static void StructuredAppendTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-qrcode-structured-append")]
+    [FuzzSeedSource(nameof(GetStructuredAppendSeeds))]
+    [FuzzDictionary(nameof(StructuredAppendTokens))]
+    internal static void StructuredAppendTarget(byte levelByte, byte maxVersionByte, byte flags, ReadOnlySpan<byte> data)
     {
-        var level = (ErrorCorrectionLevel)(FuzzInput.ReadByte(ref data) % 4);
-        var maxVersion = 1 + (FuzzInput.ReadByte(ref data) % 40);
-        var flags = FuzzInput.ReadByte(ref data);
+        var level = (ErrorCorrectionLevel)(levelByte % 4);
+        var maxVersion = 1 + (maxVersionByte % 40);
         var minVersion = 1 + ((flags >> 3) % maxVersion);
         var useEci = (flags & 1) is not 0;
         var kind = (flags >> 1) & 3;
@@ -326,7 +333,7 @@ internal static class QRSegmentFuzzTargets
             switch (kind)
             {
                 case 0 or 3:
-                    text = FuzzInput.ReadText(data);
+                    text = FuzzText.Decode(data);
                     if (text.Length is 0)
                         return;
 
@@ -517,13 +524,13 @@ internal static class QRSegmentFuzzTargets
         expected = [];
         while (!data.IsEmpty)
         {
-            var field = FuzzInput.ReadUntil(ref data, 0);
+            var field = FuzzReader.ReadUntil(ref data, 0);
             if (field.IsEmpty)
                 continue;
 
             var selector = field[0] % Selectors.Length;
             var content = field[1..];
-            var text = FuzzInput.ReadText(content);
+            var text = FuzzText.Decode(content);
             try
             {
                 switch (selector)

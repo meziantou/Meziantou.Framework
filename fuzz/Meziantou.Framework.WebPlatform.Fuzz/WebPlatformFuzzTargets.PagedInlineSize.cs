@@ -122,15 +122,27 @@ public static partial class WebPlatformFuzzTargets
     ];
 
     /// <summary>Decodes the input to a document whose first page has another inline size than the next ones, and checks its pages.</summary>
+    [FuzzTarget("webplatform-paged-inline-size")]
+    [FuzzSeedSource(nameof(GetPagedInlineSizeSeeds))]
+    [FuzzDictionary(nameof(PagedInlineSizeTokens))]
     public static void PagedInlineSize(ReadOnlySpan<byte> data) => PagedInlineSize(data, PagedInlineSizeContainers, rowsFollowTheirOrder: true);
 
     /// <summary>Decodes the input to a document whose first page has another inline size than the next ones, with rows whose items are aligned in them or span the next rows, and checks its pages.</summary>
+    [FuzzTarget("webplatform-paged-inline-size-rows")]
+    [FuzzSeedSource(nameof(GetPagedInlineSizeRowSeeds))]
+    [FuzzDictionary(nameof(PagedInlineSizeTokens))]
     public static void PagedInlineSizeRows(ReadOnlySpan<byte> data) => PagedInlineSize(data, PagedInlineSizeRowContainers, rowsFollowTheirOrder: false);
 
     /// <summary>Decodes the input to a document whose first page has another inline size than the next ones, with rows whose layout depends on the inline size, and checks its pages.</summary>
+    [FuzzTarget("webplatform-paged-inline-size-reflowed-rows")]
+    [FuzzSeedSource(nameof(GetPagedInlineSizeReflowedRowSeeds))]
+    [FuzzDictionary(nameof(PagedInlineSizeTokens))]
     public static void PagedInlineSizeReflowedRows(ReadOnlySpan<byte> data) => PagedInlineSize(data, PagedInlineSizeReflowedRowContainers, rowsFollowTheirOrder: false);
 
     /// <summary>Decodes the input to a document whose first page has another inline size than the next ones, with a multi-column container, and checks its pages.</summary>
+    [FuzzTarget("webplatform-paged-inline-size-columns")]
+    [FuzzSeedSource(nameof(GetPagedInlineSizeColumnSeeds))]
+    [FuzzDictionary(nameof(PagedInlineSizeTokens))]
     public static void PagedInlineSizeColumns(ReadOnlySpan<byte> data) => PagedInlineSize(data, PagedInlineSizeColumnContainers, rowsFollowTheirOrder: true, checksAvoidingRows: true);
 
     /// <param name="data">The input.</param>
@@ -246,7 +258,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The seeds: the scenarios of the unit tests (rows of 100px on a first page of 200x300 then pages of 400x300, a paragraph in a column flex container, an automatic grid, a flex container that wraps).</summary>
-    private static IEnumerable<FuzzSeed> GetPagedInlineSizeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPagedInlineSizeSeeds()
     {
         byte[][] scenarios =
         [
@@ -286,7 +298,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("paged-inline-size-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("paged-inline-size-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 
@@ -294,7 +306,7 @@ public static partial class WebPlatformFuzzTargets
     /// The seeds of the target of the aligned rows: the scenarios of the unit tests (pages of 100px whose first one is 200px wide and the next ones 400px wide, rows broken between the lines
     /// of the paragraphs of their items, an item aligned in the row, a cell that spans the next row).
     /// </summary>
-    private static IEnumerable<FuzzSeed> GetPagedInlineSizeRowSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPagedInlineSizeRowSeeds()
     {
         byte[][] scenarios =
         [
@@ -315,7 +327,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("paged-inline-size-rows-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("paged-inline-size-rows-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 
@@ -323,7 +335,7 @@ public static partial class WebPlatformFuzzTargets
     /// The seeds of the target of the rows whose layout depends on the inline size: the scenarios of the unit tests (pages of 100px
     /// whose first one is 200px wide and the next ones 400px wide, rows broken between the lines of the paragraphs of their items).
     /// </summary>
-    private static IEnumerable<FuzzSeed> GetPagedInlineSizeReflowedRowSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPagedInlineSizeReflowedRowSeeds()
     {
         byte[][] scenarios =
         [
@@ -348,7 +360,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("paged-inline-size-reflowed-rows-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("paged-inline-size-reflowed-rows-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 
@@ -356,24 +368,24 @@ public static partial class WebPlatformFuzzTargets
     /// The seeds of the target of the multi-column containers: the scenarios of the unit tests (rows of 100px that avoid breaks,
     /// a paragraph, on a first page of 200x300 then pages of 400x300) in each container.
     /// </summary>
-    private static IEnumerable<FuzzSeed> GetPagedInlineSizeColumnSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPagedInlineSizeColumnSeeds()
     {
         for (var i = 0; i < PagedInlineSizeColumnContainers.Length; i++)
         {
             var container = (byte)i;
-            yield return new FuzzSeed("paged-inline-size-columns-rows-" + i.ToString(CultureInfo.InvariantCulture), new byte[] { 35, 75, 55, container, 9, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100 });
-            yield return new FuzzSeed("paged-inline-size-columns-paragraph-" + i.ToString(CultureInfo.InvariantCulture), new byte[] { 35, 75, 55, container, 2, 2, 0, 39, 0, 50, 2, 0, 39 });
+            yield return ("paged-inline-size-columns-rows-" + i.ToString(CultureInfo.InvariantCulture), new byte[] { 35, 75, 55, container, 9, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100 });
+            yield return ("paged-inline-size-columns-paragraph-" + i.ToString(CultureInfo.InvariantCulture), new byte[] { 35, 75, 55, container, 2, 2, 0, 39, 0, 50, 2, 0, 39 });
 
             // (followed by a paragraph)
-            yield return new FuzzSeed("paged-inline-size-columns-after-" + i.ToString(CultureInfo.InvariantCulture), new byte[] { 35, 75, 55, container, 9, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 20 });
+            yield return ("paged-inline-size-columns-after-" + i.ToString(CultureInfo.InvariantCulture), new byte[] { 35, 75, 55, container, 9, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 1, 100, 20 });
         }
 
         // (pages of 200px, 300px and 400px: a page of 400x300 then pages of 300x300, rows of 100px and a paragraph)
-        yield return new FuzzSeed("paged-inline-size-columns-several-sizes", new byte[] { 75, 55, 55, 0, 11, 1, 100, 1, 100, 1, 100, 1, 100, 2, 0, 39, 1, 100, 1, 100, 1, 100, 1, 100, 2, 0, 39, 1, 100, 1, 100 });
+        yield return ("paged-inline-size-columns-several-sizes", [75, 55, 55, 0, 11, 1, 100, 1, 100, 1, 100, 1, 100, 2, 0, 39, 1, 100, 1, 100, 1, 100, 1, 100, 2, 0, 39, 1, 100, 1, 100]);
 
         // (pages of 400x300: a multi-column container nested in another one, after a block, with 12 rows of 50px that avoid breaks)
         var nested = (byte)Array.FindIndex(PagedInlineSizeColumnContainers, container => container.Start.EndsWith("<div style='height: 40px'></div><div style='columns: 2; column-gap: 0'>", StringComparison.Ordinal));
-        yield return new FuzzSeed("paged-inline-size-columns-nested", new byte[] { 75, 75, 55, nested, 11, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50 });
+        yield return ("paged-inline-size-columns-nested", [75, 75, 55, nested, 11, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50, 1, 50]);
     }
 
     /// <summary>
@@ -385,6 +397,9 @@ public static partial class WebPlatformFuzzTargets
     /// word is laid out once, and the parts of a sliced item continue each other (the same size, and the same inline position
     /// out of a row, from the end of the previous page).
     /// </summary>
+    [FuzzTarget("webplatform-paged-inline-size-sliced")]
+    [FuzzSeedSource(nameof(GetPagedInlineSizeSlicedSeeds))]
+    [FuzzDictionary(nameof(PagedInlineSizeTokens))]
     public static void PagedInlineSizeSliced(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -495,7 +510,7 @@ public static partial class WebPlatformFuzzTargets
     /// wide and the next ones 400px wide, content of 400px or 700px that the break slices, followed by a paragraph or beside one
     /// in a row).
     /// </summary>
-    private static IEnumerable<FuzzSeed> GetPagedInlineSizeSlicedSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPagedInlineSizeSlicedSeeds()
     {
         byte[][] scenarios =
         [
@@ -528,7 +543,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("paged-inline-size-sliced-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("paged-inline-size-sliced-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 

@@ -17,14 +17,14 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 public static partial class ImagingFuzzTargets
 {
     // The magic numbers and versions, the codes of the descriptors, bit depths, packings and encodings of the image element
-    // structure, and the packing codes of Cineon. A property: All, in another file of the class, reads it
-    private static string[] DpxTokens =>
-    [
+    // structure, and the packing codes of Cineon.
+    private static byte[][] DpxTokens =>
+    FuzzDictionary.Binary([
         "SDPX", "XPDS", "\x80\x2a\x5f\xd7", "\xd7\x5f\x2a\x80", "V1.0", "V2.0", "V4.5", "\xff\xff\xff\xff", "\0\0\0\0",
         "\x01", "\x02", "\x03", "\x04", "\x06", "\x32", "\x33", "\x34", "\x64", "\x65", "\x66", "\x67",
         "\x08", "\x0a", "\x0c", "\x10", "\x20", "\x40", "\0\x01", "\0\x02", "\x05", "\x85", "\x06",
         "\0\0\x06\x80", "\0\0\x04\0", "\0\0\x08\0", "\0\0\x20\0",
-    ];
+    ]);
 
     // Small images: a file that declares a large one fails at the limits instead of allocating
     private static readonly ImageConfiguration DpxConfiguration = new()
@@ -32,9 +32,15 @@ public static partial class ImagingFuzzTargets
         Limits = new ImageResourceLimits { MaxEncodedBytes = 4 * 1024 * 1024, MaxFramePixels = 1 << 20, MaxMetadataBytes = 1 << 20 },
     };
 
-    private static void DpxTarget(ReadOnlySpan<byte> data) => FilmScanTarget(data, ImageFormat.Dpx);
+    [FuzzTarget("imaging-dpx", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetDpxSeeds))]
+    [FuzzDictionary(nameof(DpxTokens))]
+    internal static void DpxTarget(ReadOnlySpan<byte> data) => FilmScanTarget(data, ImageFormat.Dpx);
 
-    private static void CineonTarget(ReadOnlySpan<byte> data) => FilmScanTarget(data, ImageFormat.Cineon);
+    [FuzzTarget("imaging-cineon")]
+    [FuzzSeedSource(nameof(GetCineonSeeds))]
+    [FuzzDictionary(nameof(DpxTokens))]
+    internal static void CineonTarget(ReadOnlySpan<byte> data) => FilmScanTarget(data, ImageFormat.Cineon);
 
     private static void FilmScanTarget(ReadOnlySpan<byte> data, ImageFormat format)
     {
@@ -167,11 +173,12 @@ public static partial class ImagingFuzzTargets
     /// depth (the scale tables are indexed by them); and the samples of a row are the stored values scaled by
     /// <c>(v × max' + max / 2) / max</c>, in the layout of the row.
     /// </summary>
-    private static void FilmScanRowTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-film-scan-rows")]
+    [FuzzSeedSource(nameof(GetFilmScanRowSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void FilmScanRowTarget(byte layout, byte depth, byte widthByte, ReadOnlySpan<byte> data)
     {
-        var layout = FuzzInput.ReadByte(ref data);
-        var depth = FuzzInput.ReadByte(ref data);
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 64);
+        var width = 1 + (widthByte % 64);
         var bigEndian = (layout & 0x80) != 0;
         if ((layout & 0x40) != 0)
         {
@@ -179,8 +186,8 @@ public static partial class ImagingFuzzTargets
             return;
         }
 
-        var (bits, packing) = FuzzInput.Pick(DpxRowDepths, depth);
-        var descriptor = FuzzInput.Pick(DpxRowDescriptors, (byte)(layout & 0x3F));
+        var (bits, packing) = FuzzReader.Pick(DpxRowDepths, depth);
+        var descriptor = FuzzReader.Pick(DpxRowDescriptors, (byte)(layout & 0x3F));
         var reader = new DpxRowReader(bigEndian, descriptor, bits, packing, width, yCbCr: null);
         var stored = RepeatRowBytes(data, (int)reader.StoredLineLength);
         var components = new uint[reader.ComponentsPerLine];
@@ -230,11 +237,11 @@ public static partial class ImagingFuzzTargets
     private static void CheckCineonRow(ReadOnlySpan<byte> data, byte layout, int bits, int width, bool bigEndian)
     {
         var channels = (layout & 1) == 0 ? 1 : 3;
-        var packing = FuzzInput.Pick(CineonRowPackings, (byte)(layout >> 1));
+        var packing = FuzzReader.Pick(CineonRowPackings, (byte)(layout >> 1));
         if (!CineonRowReader.IsSupported(packing, bits))
             return;
 
-        int[] channelOrder = channels == 1 ? [0] : FuzzInput.Pick(CineonRowChannelOrders, (byte)(layout >> 4));
+        int[] channelOrder = channels == 1 ? [0] : FuzzReader.Pick(CineonRowChannelOrders, (byte)(layout >> 4));
         var reader = new CineonRowReader(bigEndian, channels, bits, width, packing, CineonRowReader.HasPixelCells(channels, bits, packing), channelOrder);
         var stored = RepeatRowBytes(data, (int)reader.StoredLineLength);
         var samples = new uint[reader.SamplesPerLine];
@@ -277,7 +284,7 @@ public static partial class ImagingFuzzTargets
         return bytes;
     }
 
-    private static IEnumerable<FuzzSeed> GetFilmScanRowSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFilmScanRowSeeds()
     {
         // Every DPX depth and descriptor in both byte orders, and every Cineon packing for one and three channels, on widths
         // that leave the last 10-bit word full or with one or two components
@@ -287,7 +294,7 @@ public static partial class ImagingFuzzTargets
             for (var descriptor = 0; descriptor < DpxRowDescriptors.Length; descriptor++)
             {
                 var layout = (byte)(descriptor | (d % 2 == 0 ? 0x80 : 0));
-                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"dpx-{DpxRowDepths[d].Bits}-{DpxRowDepths[d].Packing}-{DpxRowDescriptors[descriptor]}"), (byte[])[layout, (byte)d, (byte)(4 + descriptor), .. line]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"dpx-{DpxRowDepths[d].Bits}-{DpxRowDepths[d].Packing}-{DpxRowDescriptors[descriptor]}"), [layout, (byte)d, (byte)(4 + descriptor), .. line]);
             }
         }
 
@@ -295,15 +302,15 @@ public static partial class ImagingFuzzTargets
         {
             for (var packing = 0; packing < CineonRowPackings.Length; packing++)
             {
-                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"cineon-{bits}-{CineonRowPackings[packing]}-gray"), (byte[])[(byte)(0x40 | (packing << 1)), (byte)(bits - 1), 6, .. line]);
-                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"cineon-{bits}-{CineonRowPackings[packing]}-rgb"), (byte[])[(byte)(0xC1 | (packing << 1) | ((bits % 6) << 4)), (byte)(bits - 1), 5, .. line]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"cineon-{bits}-{CineonRowPackings[packing]}-gray"), [(byte)(0x40 | (packing << 1)), (byte)(bits - 1), 6, .. line]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"cineon-{bits}-{CineonRowPackings[packing]}-rgb"), [(byte)(0xC1 | (packing << 1) | ((bits % 6) << 4)), (byte)(bits - 1), 5, .. line]);
             }
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetDpxSeeds() => GetEmbeddedSeeds("Seeds/dpx/");
+    private static IEnumerable<(string Name, byte[] Data)> GetDpxSeeds() => GetEmbeddedSeeds("Seeds/dpx/");
 
-    private static IEnumerable<FuzzSeed> GetCineonSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCineonSeeds()
     {
         foreach (var seed in GetEmbeddedSeeds("Seeds/cineon/"))
         {
@@ -311,25 +318,25 @@ public static partial class ImagingFuzzTargets
         }
 
         // Pixels in the cells of the packing: four 8-bit pixels in 32-bit cells, two 16-bit ones in two cells each
-        yield return new FuzzSeed("cells-8", CreateCineonCells(bits: 8, width: 4, dataLength: 16));
-        yield return new FuzzSeed("cells-16", CreateCineonCells(bits: 16, width: 2, dataLength: 16));
+        yield return ("cells-8", CreateCineonCells(bits: 8, width: 4, dataLength: 16));
+        yield return ("cells-16", CreateCineonCells(bits: 16, width: 2, dataLength: 16));
 
         // A user-defined section after the generic one, undefined ranges, and a text that starts with 0xFF
         using var image = new Image<Rgb24>(3, 1, new Rgb24(1, 2, 3));
         image.Metadata.CineonHeader = new CineonHeader { Label = "\u00FFlabel", FilmFormat = "ACADEMY", MinimumDataValues = [null, 1, 2], MaximumQuantities = [null, 1.5f, 2], BitsPerSample = 10 };
         var data = Save(image, new CineonEncoder());
-        yield return new FuzzSeed("undefined-ranges", data);
+        yield return ("undefined-ranges", data);
         var user = (byte[])data.Clone();
         (user[14], user[18]) = (0, 4);
-        yield return new FuzzSeed("user-section", user);
+        yield return ("user-section", user);
 
         // One channel: gray, then the red printing density, which is rejected
         using var gray = new Image<Gray8>(2, 1, new Gray8(10));
         var grayData = Save(gray, new CineonEncoder());
-        yield return new FuzzSeed("one-channel", grayData);
+        yield return ("one-channel", grayData);
         var red = (byte[])grayData.Clone();
         red[197] = 1;
-        yield return new FuzzSeed("one-red-channel", red);
+        yield return ("one-red-channel", red);
     }
 
     /// <summary>Creates a big-endian file of one line of three channels with packing 5, from the stream of samples the encoder writes.</summary>
@@ -349,7 +356,7 @@ public static partial class ImagingFuzzTargets
         return data;
     }
 
-    private static IEnumerable<FuzzSeed> GetEmbeddedSeeds(string prefix)
+    private static IEnumerable<(string Name, byte[] Data)> GetEmbeddedSeeds(string prefix)
     {
         var assembly = typeof(ImagingFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(prefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -357,7 +364,7 @@ public static partial class ImagingFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var buffer = new MemoryStream();
             stream.CopyTo(buffer);
-            yield return new FuzzSeed(Path.GetFileNameWithoutExtension(name[prefix.Length..]), buffer.ToArray());
+            yield return (Path.GetFileNameWithoutExtension(name[prefix.Length..]), buffer.ToArray());
         }
     }
 }

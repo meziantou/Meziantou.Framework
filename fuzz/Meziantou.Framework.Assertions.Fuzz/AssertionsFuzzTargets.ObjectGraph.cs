@@ -24,11 +24,13 @@ public static partial class AssertionsFuzzTargets
     // Changing the case of a name is the other name of its pair (index ^ 1); "" and "x" differ ignoring case too
     private static readonly string[] GraphNames = ["a", "A", "b", "B", "node", "NODE", "", "x"];
 
-    private static void ObjectGraph(ReadOnlySpan<byte> data)
+    [FuzzTarget("assertions-object-graph")]
+    [FuzzSeedSource(nameof(GetObjectGraphSeeds))]
+    internal static void ObjectGraph(ReadOnlySpan<byte> data)
     {
-        var count = 1 + (FuzzInput.ReadByte(ref data) % MaxGraphNodes);
-        var flags = FuzzInput.ReadByte(ref data);
-        var renamed = FuzzInput.ReadByte(ref data) % count;
+        var count = 1 + (FuzzReader.ReadByte(ref data) % MaxGraphNodes);
+        var flags = FuzzReader.ReadByte(ref data);
+        var renamed = FuzzReader.ReadByte(ref data) % count;
         var ignoreStringCase = (flags & GraphIgnoreStringCaseFlag) is not 0;
 
         var expected = CreateNodes(count);
@@ -36,22 +38,22 @@ public static partial class AssertionsFuzzTargets
         var nameIndexes = new int[count];
         for (var i = 0; i < count; i++)
         {
-            nameIndexes[i] = FuzzInput.ReadByte(ref data) % GraphNames.Length;
+            nameIndexes[i] = FuzzReader.ReadByte(ref data) % GraphNames.Length;
             expected[i].Name = GraphNames[nameIndexes[i]];
             actual[i].Name = GraphNames[nameIndexes[i]];
 
             // The value `count` is no next node
-            var next = FuzzInput.ReadByte(ref data) % (count + 1);
+            var next = FuzzReader.ReadByte(ref data) % (count + 1);
             if (next < count)
             {
                 expected[i].Next = expected[next];
                 actual[i].Next = actual[next];
             }
 
-            var childCount = FuzzInput.ReadByte(ref data) % 3;
+            var childCount = FuzzReader.ReadByte(ref data) % 3;
             for (var j = 0; j < childCount; j++)
             {
-                var child = FuzzInput.ReadByte(ref data) % count;
+                var child = FuzzReader.ReadByte(ref data) % count;
                 expected[i].Children.Add(expected[child]);
                 actual[i].Children.Add(actual[child]);
             }
@@ -122,7 +124,7 @@ public static partial class AssertionsFuzzTargets
     /// rings of 12 nodes whose children are listed in a different order. Also a node that cannot be reached, and a graph
     /// of shared nodes.
     /// </summary>
-    private static IEnumerable<FuzzSeed> GetObjectGraphSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetObjectGraphSeeds()
     {
         yield return GraphSeed("ring-20", 20, flags: 0, renamed: 0, i => (i % GraphNames.Length, (i + 1) % 20, []));
         yield return GraphSeed("ring-20-renamed", 20, RenameFlag | AppendToNameFlag, renamed: 10, i => (i % GraphNames.Length, (i + 1) % 20, []));
@@ -134,7 +136,7 @@ public static partial class AssertionsFuzzTargets
         yield return GraphSeed("shared", 40, RenameFlag | AppendToNameFlag, renamed: 39, i => (i % 6, 40, i < 39 ? [i + 1, 39] : []));
     }
 
-    private static FuzzSeed GraphSeed(string name, int count, int flags, byte renamed, Func<int, (int Name, int Next, int[] Children)> node)
+    private static (string Name, byte[] Data) GraphSeed(string name, int count, int flags, byte renamed, Func<int, (int Name, int Next, int[] Children)> node)
     {
         var bytes = new List<byte> { (byte)(count - 1), (byte)flags, renamed };
         for (var i = 0; i < count; i++)
@@ -146,7 +148,7 @@ public static partial class AssertionsFuzzTargets
             bytes.AddRange(children.Select(child => (byte)child));
         }
 
-        return new FuzzSeed($"graph-{name}", bytes.ToArray());
+        return ($"graph-{name}", bytes.ToArray());
     }
 
     private sealed class GraphNode

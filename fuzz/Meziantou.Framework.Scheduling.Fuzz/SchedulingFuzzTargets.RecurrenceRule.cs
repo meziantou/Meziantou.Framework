@@ -41,9 +41,11 @@ public static partial class SchedulingFuzzTargets
     /// parses back to a rule with the same parts and the same text, and which only holds ASCII outside the values of the
     /// <c>X-</c> extension parts. The humanizer describes any parsed rule in English and French.
     /// </summary>
-    private static void RecurrenceRuleParse(ReadOnlySpan<byte> data)
+    [FuzzTarget("scheduling-rrule-parse")]
+    [FuzzSeedSource(nameof(GetRecurrenceRuleParseSeeds))]
+    [FuzzDictionary(nameof(RecurrenceRuleTokens))]
+    internal static void RecurrenceRuleParse(string text)
     {
-        var text = FuzzText.Decode(data);
         var parsed = RecurrenceRule.TryParse(text, out var rule, out var error);
         var spanParsed = RecurrenceRule.TryParse(text.AsSpan(), out var spanRule, out var spanError);
         FuzzAssert.Equal(parsed, spanParsed, "TryParse(string) and TryParse(ReadOnlySpan<char>) disagree");
@@ -103,10 +105,13 @@ public static partial class SchedulingFuzzTargets
     /// rule parsed back from its text has the same occurrences, and the evaluations in a time zone are consistent with the
     /// wall-clock one.
     /// </summary>
-    private static void RecurrenceRuleOccurrences(ReadOnlySpan<byte> data)
+    [FuzzTarget("scheduling-rrule-occurrences")]
+    [FuzzSeedSource(nameof(GetRecurrenceRuleOccurrencesSeeds))]
+    [FuzzDictionary(nameof(RecurrenceRuleTokens))]
+    internal static void RecurrenceRuleOccurrences(ReadOnlySpan<byte> data)
     {
         var start = ReadStart(ref data, allowLocal: false);
-        var timeZone = FuzzInput.Pick(TimeZones, FuzzInput.ReadByte(ref data));
+        var timeZone = FuzzReader.Pick(TimeZones, FuzzReader.ReadByte(ref data));
         var text = FuzzText.Decode(data);
         if (!RecurrenceRule.TryParse(text, out var rule))
             return;
@@ -384,7 +389,7 @@ public static partial class SchedulingFuzzTargets
         FuzzAssert.Fail($"{what} does not throw a FormatException for an input TryParse rejects");
     }
 
-    private static IEnumerable<FuzzSeed> GetRecurrenceRuleParseSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRecurrenceRuleParseSeeds()
     {
         var index = 0;
         foreach (var rule in GetRecurrenceRuleSeedTexts())
@@ -393,7 +398,7 @@ public static partial class SchedulingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetRecurrenceRuleOccurrencesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRecurrenceRuleOccurrencesSeeds()
     {
         // The unit tests mostly start on 1997-09-02T09:00, the first notable start, in the time zone selected by the second byte
         var index = 0;

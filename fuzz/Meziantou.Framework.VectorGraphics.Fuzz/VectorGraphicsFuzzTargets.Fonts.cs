@@ -30,7 +30,10 @@ public static partial class VectorGraphicsFuzzTargets
     /// <see cref="SceneFontFace.Load(ReadOnlySpan{byte})"/> gives the faces of a font file, numbered in order and keeping
     /// the bytes of the file, or throws a <see cref="FontException"/>.
     /// </summary>
-    private static void FontFaceTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("vectorgraphics-fontface", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetFontFaceSeeds))]
+    [FuzzDictionary(nameof(FontFileTokens))]
+    internal static void FontFaceTarget(ReadOnlySpan<byte> data)
     {
         IReadOnlyList<SceneFontFace> faces;
         try
@@ -60,10 +63,12 @@ public static partial class VectorGraphicsFuzzTargets
     /// A measurer that measured the texts of the previous inputs measures a text, spaced or not, as a new one does.
     /// The SVG of a scene that uses the family is a well-formed document and is deterministic.
     /// </summary>
-    private static void FontsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("vectorgraphics-fonts")]
+    [FuzzSeedSource(nameof(GetFontsSeeds))]
+    [FuzzDictionary(nameof(FontFamilyTokens))]
+    internal static void FontsTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var family = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+        var family = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         var text = FuzzText.Decode(data);
         var fonts = Fonts.Value;
         var font = new SceneFont(1 + (options >> 3), Weight: (options & 1) != 0 ? 100 * (1 + ((options >> 3) % 9)) : SceneFont.NormalWeight, Italic: (options & 2) != 0, Family: family);
@@ -125,20 +130,20 @@ public static partial class VectorGraphicsFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetFontFaceSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFontFaceSeeds()
     {
         foreach (var file in FontFiles)
         {
             var bytes = ReadResource(file);
-            yield return new FuzzSeed("font-" + Path.GetFileNameWithoutExtension(file), bytes);
-            yield return new FuzzSeed("truncated-" + Path.GetFileNameWithoutExtension(file), bytes.AsMemory(0, bytes.Length / 2));
+            yield return ("font-" + Path.GetFileNameWithoutExtension(file), bytes);
+            yield return ("truncated-" + Path.GetFileNameWithoutExtension(file), bytes[..(bytes.Length / 2)]);
         }
 
-        yield return new FuzzSeed("empty", Array.Empty<byte>());
+        yield return ("empty", Array.Empty<byte>());
         yield return FuzzSeed.FromText("text", "not a font");
     }
 
-    private static IEnumerable<FuzzSeed> GetFontsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFontsSeeds()
     {
         (byte Options, string Family, string Text)[] seeds =
         [

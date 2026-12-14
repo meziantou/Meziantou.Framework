@@ -75,11 +75,14 @@ public static partial class JavaScriptEngineFuzzTargets
     private static readonly int[] BuiltinShortcutsRepeatCounts = [1, 2, 100, 5000];
 
     // The first byte chooses the number of copies of the input, then the input, the search string and the replacement
-    private static void BuiltinShortcuts(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-builtin-shortcuts")]
+    [FuzzSeedSource(nameof(GetBuiltinShortcutsSeeds))]
+    [FuzzDictionary(nameof(BuiltinShortcutsTokens))]
+    internal static void BuiltinShortcuts(ReadOnlySpan<byte> data)
     {
-        var repeat = FuzzInput.Pick(BuiltinShortcutsRepeatCounts, FuzzInput.ReadByte(ref data));
-        var input = FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator));
-        var search = FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator));
+        var repeat = FuzzReader.Pick(BuiltinShortcutsRepeatCounts, FuzzReader.ReadByte(ref data));
+        var input = FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator));
+        var search = FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator));
         var replacement = FuzzText.Decode(data);
 
         var outcome = RunScript(realm =>
@@ -102,7 +105,7 @@ public static partial class JavaScriptEngineFuzzTargets
         FuzzAssert.Equal("String:ok", outcome.Text, "A shortcut of a builtin does not give the result of the general algorithm");
     }
 
-    private static IEnumerable<FuzzSeed> GetBuiltinShortcutsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBuiltinShortcutsSeeds()
     {
         (string Input, string Search, string Replacement)[] values =
         [
@@ -114,7 +117,7 @@ public static partial class JavaScriptEngineFuzzTargets
             for (var repeat = 0; repeat < BuiltinShortcutsRepeatCounts.Length; repeat++)
             {
                 var (input, search, replacement) = values[i];
-                yield return new FuzzSeed($"{i}-{repeat}", (byte[])[(byte)repeat, .. FuzzText.Encode(input), Separator, .. FuzzText.Encode(search), Separator, .. FuzzText.Encode(replacement)]);
+                yield return ($"{i}-{repeat}", [(byte)repeat, .. FuzzText.Encode(input), Separator, .. FuzzText.Encode(search), Separator, .. FuzzText.Encode(replacement)]);
             }
         }
     }

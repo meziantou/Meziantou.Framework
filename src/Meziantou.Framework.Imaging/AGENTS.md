@@ -1130,7 +1130,7 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   Radiance; FFmpeg and Apple ImageIO read `m × 2^(e - 136)`, and the corpus and interop tests require exactly that
   difference), exact in single precision. The encoder truncates each color into its interval exactly
   (`RadianceFormat.FromColor`, a scaling by a power of two), so a decoded image encodes back to the same bytes (the
-  SharpFuzz target checks it). Header variables are metadata: one that cannot be read is skipped, never an error.
+  fuzz target checks it). Header variables are metadata: one that cannot be read is skipped, never an error.
   XYZE is identified and rejected by a load, since converting XYZ to RGB would be an implicit color conversion.
   `MetadataWritePlan` treats it as linear light only, like OpenEXR, with the same profiles of `LinearColorProfile`. A file
   without `PRIMARIES` is labeled linear sRGB, not with the standard primaries of the format, which only its own tools use:
@@ -1848,7 +1848,7 @@ thin public types over its `FontFace`.
   beyond them, and the rest of the paragraph is broken greedily: without it, a paragraph whose lines hold many break
   opportunities (a wide layout) was quadratic. Greedy breaking stays the default and is not changed by it. The cost
   model is documented on `TextLineBreakStrategy.Optimal` and in `docs/Imaging/08-Text/04-TextLayout.md`: change
-  both with it. `imaging-line-breaking` (SharpFuzz) checks it against greedy breaking.
+  both with it. `imaging-line-breaking` (a fuzz target) checks it against greedy breaking.
 - **Justification between characters** (`TextLayoutOptions.Justification`) classifies each glyph in `BuildLine`
   (`JustificationClass`, only when it is used) and marks the opportunities in `Finish`
   (`MarkJustificationOpportunities`), in display order: the room goes after the last glyph of a cluster and its marks,

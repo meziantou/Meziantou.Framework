@@ -3,7 +3,7 @@
 # week and a larger number of mutated inputs per seed. It writes a result.json and a failure.md file per failed test, so
 # the report job opens an issue for every failing test (or comments on the open one with the same title) with the
 # failure and the commands that reproduce it. The campaign runs on the night with the fewest campaigns (see
-# FUZZ_PROJECTS in fuzz-sharpfuzz.yml).
+# FUZZ_PROJECTS in fuzz-coverage-guided.yml).
 name: fuzz-pdf
 on:
   workflow_dispatch:

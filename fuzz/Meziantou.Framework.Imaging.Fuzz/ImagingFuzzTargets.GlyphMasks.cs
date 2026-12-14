@@ -20,7 +20,6 @@ public static partial class ImagingFuzzTargets
     });
 
     /// <summary>The letters of the font, the characters that end lines, and the ligature and the accents of the subset.</summary>
-    /// <remarks>A property: <see cref="All"/>, in another part of the class, may be initialized first.</remarks>
     private static string[] GlyphMaskTokens =>
     [
         "Hamburgefonstiv", "AV", "Ty", "To", "fi", "é", "À", "€", "42", " ", "\n", ".", "!", ":", "Wave",
@@ -37,12 +36,13 @@ public static partial class ImagingFuzzTargets
     /// synthetic bold, bit 1: synthetic oblique, bits 2 and 3: the hinting, none, light or full, bit 4: vertical lines,
     /// bit 5: hard edges, bit 6: a canvas that swaps the axes, bit 7: an underline and a translucent paint), then the text.
     /// </summary>
-    private static void GlyphMasksTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-glyph-masks")]
+    [FuzzSeedSource(nameof(GetGlyphMaskSeeds))]
+    [FuzzDictionary(nameof(GlyphMaskTokens))]
+    internal static void GlyphMasksTarget(byte sizeByte, byte originByte1, byte originByte2, byte flags, string text)
     {
-        var size = 6 + (FuzzInput.ReadByte(ref data) / 8.0);
-        var origin = new PointD(2 + (FuzzInput.ReadByte(ref data) / 64.0), 2 + (FuzzInput.ReadByte(ref data) / 64.0));
-        var flags = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(data);
+        var size = 6 + (sizeByte / 8.0);
+        var origin = new PointD(2 + (originByte1 / 64.0), 2 + (originByte2 / 64.0));
         if (text.Length > MaxGlyphMaskText)
         {
             text = text[..MaxGlyphMaskText];
@@ -127,7 +127,7 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetGlyphMaskSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGlyphMaskSeeds()
     {
         // The texts of the unit tests: two lines of curves, ligatures and accents at 15.25 pixels per em, with each option,
         // and short labels at the sizes of the comparisons with other libraries
@@ -144,6 +144,6 @@ public static partial class ImagingFuzzTargets
         yield return Seed("label", 12, 0, 0, 0, "Wave To. 42");
         yield return Seed("heading", 37.875, 32, 16, 0, "ToÀV");
 
-        static FuzzSeed Seed(string name, double size, byte x, byte y, byte flags, string text) => new(name, (byte[])[(byte)Math.Round((size - 6) * 8, MidpointRounding.AwayFromZero), x, y, flags, .. FuzzText.Encode(text)]);
+        static (string Name, byte[] Data) Seed(string name, double size, byte x, byte y, byte flags, string text) => (name, (byte[])[(byte)Math.Round((size - 6) * 8, MidpointRounding.AwayFromZero), x, y, flags, .. FuzzText.Encode(text)]);
     }
 }

@@ -22,8 +22,6 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
-    // The default attributes are found by computing the styles of the elements: the cost grows with the size of the document
-    private const int SvgMinifyMaxLength = 4096;
     private const int SvgMinifyValueMaxLength = 1024;
     private const int SvgMinifyValueKinds = 13;
 
@@ -604,7 +602,7 @@ public static partial class WebPlatformFuzzTargets
         return Math.Abs(expected - actual) <= relativeTolerance * Math.Max(1, Math.Max(Math.Abs(expected), Math.Abs(actual)));
     }
 
-    private static IEnumerable<FuzzSeed> GetSvgMinifySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgMinifySeeds()
     {
         string[] documents =
         [
@@ -628,11 +626,11 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < documents.Length; i++)
         {
-            yield return new FuzzSeed("svg-minify-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(documents[i]));
+            yield return ("svg-minify-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(documents[i]));
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSvgMinifyHtmlSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgMinifyHtmlSeeds()
     {
         string[] documents =
         [
@@ -651,7 +649,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < documents.Length; i++)
         {
-            yield return new FuzzSeed("svg-minify-html-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(documents[i]));
+            yield return ("svg-minify-html-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(documents[i]));
         }
 
         foreach (var seed in GetSvgMinifySeeds())
@@ -660,7 +658,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSvgMinifyValueSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgMinifyValueSeeds()
     {
         (byte Kind, string Value)[] values =
         [
@@ -687,7 +685,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < values.Length; i++)
         {
-            yield return new FuzzSeed("svg-minify-value-" + i.ToString(CultureInfo.InvariantCulture), (byte[])[values[i].Kind, .. Encoding.UTF8.GetBytes(values[i].Value)]);
+            yield return ("svg-minify-value-" + i.ToString(CultureInfo.InvariantCulture), [values[i].Kind, .. Encoding.UTF8.GetBytes(values[i].Value)]);
         }
     }
 }

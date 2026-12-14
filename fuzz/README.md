@@ -6,74 +6,101 @@ The fuzz projects live apart from `tests/` because their campaigns run at a diff
   harness.
 - `Meziantou.Framework.Pdf.FuzzTests`: deterministic mutation fuzz tests over the Pdf fixtures, and the replay of their
   regressions.
-- `Meziantou.Framework.*.Fuzz`: coverage-guided fuzzing with [SharpFuzz](https://github.com/Metalnem/sharpfuzz) and
-  [libFuzzer](https://llvm.org/docs/LibFuzzer.html) (through [libfuzzer-dotnet](https://github.com/Metalnem/libfuzzer-dotnet)).
+- `*.Fuzz`: coverage-guided fuzzing with [Meziantou.FuzzTesting](https://github.com/meziantou/Meziantou.fuzztesting)
+  (`dotnet fuzz`), one project per library.
+- `Meziantou.Framework.Fuzzing`: the helpers of the `*.Fuzz` projects. `Meziantou.Framework.Fuzzing.Tests` tests them, and
+  checks the weekly workflows.
 
-They run weekly, on x64 and on arm64. `.github/workflows/fuzz-sharpfuzz.yml` fuzzes the SharpFuzz projects: its
+They run weekly, on x64 and on arm64. `.github/workflows/fuzz-coverage-guided.yml` fuzzes the `*.Fuzz` projects: its
 `FUZZ_PROJECTS` table gives the component label of each project and the night of its campaign, and a manual run fuzzes
 one component or all of them. `.github/workflows/fuzz-imaging.yml` and `.github/workflows/fuzz-pdf.yml` run the Imaging
 and the Pdf fuzz tests. Several campaigns run each night at 3:00 (Toronto time): a new project gets a row on a night
 with the fewest, and an option of the `component` input (`Meziantou.Framework.Fuzzing.Tests` checks both). A project with
-more than 30 targets sets `shards` in its row, so that each job fits in its time limit (a test checks it too). `eng/run-fuzz.ps1` (SharpFuzz) and `eng/run-fuzz-tests.ps1`
-(fuzz test projects) write a `result.json` and a `failure.md` file for each target under `artifacts/fuzz/results`, and
-`eng/report-fuzz-failures.ps1` opens an issue for each failed target, labeled with the component of the project. A
-failed target is a finding, not an error: the run succeeds once its issues are open. It fails only on an error of the
-campaign itself (a build error, an error of the tools, a job timeout) or of the report.
+more than 30 targets sets `shards` in its row, so that each job fits in its time limit (a test of the project checks it).
+`eng/run-fuzz.ps1` (`*.Fuzz` projects) and `eng/run-fuzz-tests.ps1` (`*.FuzzTests` projects) write a `result.json` and a
+`failure.md` file for each target under `artifacts/fuzz/results`, and `eng/report-fuzz-failures.ps1` opens an issue for
+each failed target, labeled with the component of the project. A failed target is a finding, not an error: the run
+succeeds once its issues are open. It fails only on an error of the campaign itself (a build error, an error of the
+fuzzer, a job timeout) or of the report.
 
-## SharpFuzz projects
+## Fuzz projects
 
-Each library has an executable project, `fuzz/<Library>.Fuzz`, that references the library and
-`Meziantou.Framework.Fuzzing` (the shared host). It declares its targets in a `<Library>FuzzTargets.All` list:
+Each library has its own project, `fuzz/<Library>.Fuzz`, that references only the library and
+`Meziantou.Framework.Fuzzing`. The same project has two uses:
 
-```csharp
-public static IReadOnlyList<FuzzTarget> All { get; } =
-[
-    new("yaml-parser", Parser) { Seeds = GetSeeds, Dictionary = Tokens },
-];
+- `dotnet test` runs each target once on the inputs of the repository: its seeds and its regressions. It does not fuzz. CI
+  runs it on the pull requests that change the library, so that a fixed failure does not come back.
+- `dotnet fuzz` fuzzes a target: it generates new inputs, guided by the code they cover, to find unknown failures.
 
-private static void Parser(ReadOnlySpan<byte> data)
-{
-    var yaml = FuzzText.Decode(data);
-    // Call the library, catch the exceptions it documents for invalid input, check properties with FuzzAssert
-}
+```bash
+dotnet test --project fuzz/Meziantou.Framework.Yaml.Fuzz
+dotnet tool restore
+dotnet fuzz run --project fuzz/Meziantou.Framework.Yaml.Fuzz --framework net10.0 --target yaml-parser --max-time 1m
 ```
 
-- A target receives the bytes libFuzzer generates. Any exception that escapes it is a failure: catch the exceptions the
+No project references the fuzz projects: a project that references all of them would be built and tested on almost every
+change.
+
+The project is a test project (`Meziantou.NET.Sdk.Test`) that sets `IncludeDefaultTestReferences` to `false`, so that it
+does not depend on the test libraries of the repository. `fuzz/Directory.Build.targets` adds the tests
+(`fuzz/Shared/FuzzReplayTests.cs`), which find the targets: the static methods marked with `[FuzzTarget]`.
+
+```csharp
+[FuzzTarget("yaml-parser", MaxLength = 8 * 1024)]
+[FuzzSeedSource(nameof(GetSeeds))]
+[FuzzDictionary(nameof(Tokens))]
+internal static void Parser(byte options, string yaml)
+{
+    // Call the library, catch the exceptions it documents for invalid input, check properties with FuzzAssert
+}
+
+private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
+{
+    yield return FuzzSeed.FromText("mapping", [0], "a: b");
+}
+
+private static readonly string[] Tokens = [":", "- ", "---"];
+```
+
+- A target receives the bytes the fuzzer generates. Any exception that escapes it is a failure: catch the exceptions the
   library documents for invalid input, and check the properties of the results with `FuzzAssert` (round trips, agreement
   between two implementations, bounds of the reported positions, ...). `FuzzAssert.True` and `FuzzAssert.False` only
   format an interpolated message when the assertion fails, so a message can hold the input and the output even in a
   loop over the elements of the output. A message built before the call (a `string` variable, `Equal`) costs its length
   on every call: in a loop, that makes the target quadratic.
-- `FuzzText.Decode` turns the bytes into a string that can hold unpaired surrogates; `FuzzInput` reads option bytes
-  (a dialect, a set of options) before the text.
+- The [parameters](https://github.com/meziantou/Meziantou.fuzztesting/blob/main/docs/writing-fuzz-targets.md#parameters) are
+  read from the input, in order: option bytes (a dialect, a set of options), then a `string` or a `ReadOnlySpan<byte>` that takes
+  the rest. A missing byte reads as 0, so every input is valid. The strings can hold unpaired surrogates
+  (`[assembly: LosslessStrings]`, set by `fuzz/Directory.Build.targets`). Use a `ReadOnlySpan<byte>` for a binary format, or
+  for a structure the parameters cannot describe, read with `FuzzReader` and `FuzzText.Decode` (which decodes a text the same
+  way): several texts with a separator between them, values read in a loop, or a text whose bytes the target also reads.
+- The methods are `internal`: the analyzers report the private ones as unused.
 - The seeds are the inputs the corpus starts from, usually the conformance suites of the unit tests, embedded in the fuzz
-  project. Every seed must pass.
-- The dictionary lists the tokens of the format (keywords, punctuation, magic numbers), which libFuzzer inserts into the
-  inputs. The tokens are written as UTF-8 by default, which is what a target that reads a text (`FuzzText.Decode`)
-  expects: `"é"` is the two bytes `C3 A9`. A target that reads a binary format sets
-  `DictionaryEncoding = FuzzDictionaryEncoding.Binary`: each character of a token is then one byte, so `"ÿØ"` is
-  the JPEG marker `FF D8` and `"\u0089PNG"` starts the PNG signature. A binary token cannot hold a character above
-  `U+00FF` (a test checks it). `FuzzTarget.BinaryToken(bytes)` makes a binary token from bytes. Pick the encoding from
-  how the target reads its input, not from the tokens: in a binary target, write a UTF-8 text token as its bytes
-  (`FuzzTarget.BinaryToken("é"u8)`). Do not build byte tokens with `FuzzText.Decode`: it turns the bytes from `0x80` up into
-  unpaired surrogates, which a dictionary writes as three bytes each.
-- Target names are unique across all the projects: they name the corpus directories and the issues.
-- `Program.cs` passes a lambda to `FuzzProgram.Run`: when fuzzing, the list is only built once SharpFuzz has set up the
-  memory the instrumented code writes its coverage to, so the static fields of the targets may call the library.
-
-```bash
-# List the targets, run a target on input files (any OS), write the seeds or the dictionary
-dotnet run --project fuzz/Meziantou.Framework.Yaml.Fuzz --framework net10.0 -- --list
-dotnet run --project fuzz/Meziantou.Framework.Yaml.Fuzz --framework net10.0 -- yaml-parser crash-1234 corpus/
-dotnet run --project fuzz/Meziantou.Framework.Yaml.Fuzz --framework net10.0 -- yaml-parser --seeds seeds/
-```
+  project. `[FuzzSeedSource]` names the static member that returns them, with the name of each one, shown when it fails.
+  Every target has seeds, and every seed must pass.
+- The dictionary lists the tokens of the format (keywords, punctuation, magic numbers), which the fuzzer inserts into the
+  inputs. `[FuzzDictionary]` names the static member that returns them, and several attributes combine several members. The
+  strings are written as UTF-8, which is what a target that reads a text expects: `"é"` is the two bytes `C3 A9`. A target
+  that reads a binary format uses `FuzzDictionary.Binary(tokens)`: each character of a token is then one byte, so `"ÿØ"` is
+  the JPEG marker `FF D8` and `"\u0089PNG"` starts the PNG signature. It throws when a token has a character above `U+00FF`.
+  `FuzzDictionary.Bytes(bytes)` makes one of its tokens from bytes. Pick the encoding from how the target reads its input,
+  not from the tokens: in a binary target, write a UTF-8 text token as its bytes (`FuzzDictionary.Bytes("é"u8)`). Do not build
+  byte tokens with `FuzzText.Decode`: it turns the bytes from `0x80` up into unpaired surrogates, which a dictionary writes
+  as three bytes each.
+- `MaxLength` is the maximum length of the inputs, 4096 bytes by default. The fuzzer truncates the longer inputs without an
+  error, the seeds and the regressions included: set it when one is longer (a test checks it). Set a
+  lower one when the cost of the target grows with its input, instead of truncating the input in the target.
+- Target names are unique in the project: they name the directories of the corpus, and the issues. The directories of the
+  regressions have the names of the type and of the method: renaming the method means renaming its directory (a test checks
+  that each one matches a target).
+- A process-wide setting of the application (such as the default timeout of the regular expressions) goes in a
+  `[ModuleInitializer]`: `dotnet fuzz` and the test runner load the assembly, and call no entry point.
 
 ### Checked builds
 
-The SharpFuzz projects and `Meziantou.Framework.Fuzzing.Tests` build the libraries they fuzz as checked builds: an
-optimized `Release` build that defines `DEBUG`, so `Debug.Assert` and the `[Conditional("DEBUG")]` methods are compiled
-in. An internal invariant that only an assertion checks then fails the fuzz run instead of passing silently, as it would
-in the `Release` build of the package.
+The fuzz projects build the libraries they fuzz as checked builds: an optimized `Release` build that defines `DEBUG`, so
+`Debug.Assert` and the `[Conditional("DEBUG")]` methods are compiled in. An internal invariant that only an assertion
+checks then fails the fuzz run instead of passing silently, as it would in the `Release` build of the package.
 
 - `fuzz/Directory.Build.props` sets `CheckedBuild=true` in the projects of `fuzz/` (not in the `*.FuzzTests` projects),
   and `fuzz/Directory.Build.targets` passes it to the projects they reference outside `fuzz/` (except the analyzers and
@@ -82,49 +109,46 @@ in the `Release` build of the package.
   property is not overwritten. `/p:CheckedBuild=false` builds the fuzz projects without the assertions. The checked
   builds of the libraries do not run the analyzers: the build without the property analyzes the same sources, and running
   them twice would double the duration of the CI job that builds every project.
-- A failed assertion calls `Environment.FailFast`: the process ends, libfuzzer-dotnet exits from the fuzz callback, and
-  libFuzzer reports it as a crash (`fuzz target exited`) and saves the input as `crash-*`. The library cannot catch it.
-  The assertion message and its stack trace are in the log. Running the target on the input (`dotnet run ... -- <target>
-  <file>`) ends the same way, with a non-zero exit code.
-- `Meziantou.Framework.Fuzzing.Tests` replaces the trace listeners (`DebugAssertListener`), so that a failed assertion
-  fails the test of its target instead of ending the test run: it throws a `FuzzAssertionException`, and the test reports
-  it even when the library catches the exception. `LibrariesAreCheckedBuilds` checks that every `Meziantou.*` assembly the
-  targets reference is a checked build (`[assembly: AssemblyMetadata("CheckedBuild", "true")]`).
+- Meziantou.FuzzTesting replaces the trace listeners, in the tests and in the campaigns: a failed assertion throws instead of
+  ending the process, and it fails the target even when the library catches the exception.
+- The `LibrariesAreCheckedBuilds` test checks that every `Meziantou.*` assembly the project references is a checked build
+  (`[assembly: AssemblyMetadata("CheckedBuild", "true")]`).
 
 ### Running a campaign
 
-libfuzzer-dotnet runs on Linux. `eng/run-fuzz.ps1` publishes the project (a checked build, see above), instruments the `Meziantou.*`
-assemblies with `sharpfuzz`, and fuzzes each target for a fixed time:
+`eng/run-fuzz.ps1` fuzzes each target of a project for a fixed time, as the weekly workflow does, on any OS. It builds the
+project (a checked build, see above), then runs `dotnet fuzz`, a local tool of the repository (`dotnet-tools.json`), which
+instruments the library and the targets:
 
 ```bash
-dotnet tool install --global SharpFuzz.CommandLine --version 2.3.0
-curl -L -o libfuzzer-dotnet https://github.com/Metalnem/libfuzzer-dotnet/releases/download/v2025.05.02.0904/libfuzzer-dotnet-ubuntu
-chmod +x libfuzzer-dotnet
-pwsh eng/run-fuzz.ps1 -Project fuzz/Meziantou.Framework.Yaml.Fuzz -DurationSeconds 60 -LibFuzzer ./libfuzzer-dotnet
+pwsh eng/run-fuzz.ps1 -Project fuzz/Meziantou.Framework.Yaml.Fuzz -DurationSeconds 60
+pwsh eng/run-fuzz.ps1 -Project fuzz/Meziantou.Framework.Yaml.Fuzz -Targets yaml-parser,yaml-emitter -Jobs 4
 ```
 
-There is no arm64 release of libfuzzer-dotnet. On arm64, build it from source, with `abort()` instead of
-`__builtin_trap()`: the trap that reports a failure to libFuzzer raises a SIGTRAP there, which libFuzzer does not handle,
-so it would not save the failing input. The weekly workflows fuzz on both architectures, so that the hardware
-intrinsics paths of both (SSE/AVX and AdvSimd) run.
+By default, it uses every core (`-Jobs 0`): one process per core, which can use 2 GB of memory each. The weekly workflow
+fuzzes on x64 and on arm64, so that the hardware intrinsics paths of both (SSE/AVX and AdvSimd) run.
+
+A target does not stop at its first failure: each distinct failure is reported once. Each target gets
+`artifacts/fuzz/results/<target>`: the log of the fuzzer, the failing inputs and their reports
+(`crashes/<kind>-<hash>` and `.txt`), and `failure.md`, the body of the issue the weekly workflow opens.
+
+To reproduce a failure, run the target on its input:
 
 ```bash
-sudo apt-get install -y --no-install-recommends clang libclang-rt-dev
-curl -L -o libfuzzer-dotnet.cc https://raw.githubusercontent.com/Metalnem/libfuzzer-dotnet/bd39d4e88d715ab460a929943645be2a186cde52/libfuzzer-dotnet.cc
-sed -i 's/__builtin_trap();/abort();/' libfuzzer-dotnet.cc
-clang -O2 -fsanitize=fuzzer libfuzzer-dotnet.cc -o libfuzzer-dotnet
+dotnet fuzz repro --project fuzz/Meziantou.Framework.Yaml.Fuzz --framework net10.0 --target yaml-parser artifacts/fuzz/results/yaml-parser/crashes/exception-1ad427114a7b521f
 ```
 
-Each target gets `artifacts/fuzz/results/<target>`: the libFuzzer log, the failing input (`crash-*`, `timeout-*`),
-and `failure.md`, the body of the issue the weekly workflow opens.
+The [documentation of `dotnet fuzz`](https://github.com/meziantou/Meziantou.fuzztesting/blob/main/docs/cli.md) describes
+its other commands, such as `minimize` and `coverage`.
 
 ### Corpus
 
-The corpus of each target is kept in `artifacts/fuzz-corpus/<target>`: libFuzzer adds the inputs that reach new
-coverage, and `eng/run-fuzz.ps1` minimizes it after a campaign that passes. Each weekly campaign starts from the corpus
+The corpus of each target is kept in `artifacts/fuzz-corpus/<target>`: the fuzzer adds the inputs that reach new
+coverage, and `eng/run-fuzz.ps1` minimizes it after the campaign (the inputs that fail are not kept). The hidden file
+`.fuzzer-state.json` has what the fuzzer learned besides the inputs (their maximum length, its dictionaries). Each weekly campaign starts from the corpus
 the previous one reached:
 
-- Every run of `fuzz-sharpfuzz.yml` uploads the corpus of every project as its `fuzz-corpus` artifact, laid out as
+- Every run of `fuzz-coverage-guided.yml` uploads the corpus of every project as its `fuzz-corpus` artifact, laid out as
   `<project>/<arch>/<target>.tar.gz` (`eng/archive-fuzz-corpus.ps1`): hundreds of thousands of separate files take too
   long to upload. Its `save-corpus` job takes the `fuzz-corpus` artifact of the previous run and replaces
   the corpus of the projects the run fuzzed.
@@ -147,8 +171,16 @@ pwsh eng/restore-fuzz-corpus.ps1 -Path artifacts/fuzz-corpus -Project Meziantou.
 
 ### Regressions
 
-Once a failure is fixed, commit its input under `fuzz/<Library>.Fuzz/Regressions/<target>/`.
-`Meziantou.Framework.Fuzzing.Tests` runs every target on its seeds and on its regressions in every CI build.
+Once a failure is fixed, commit its input under `fuzz/<Library>.Fuzz/Regressions/<type>.<method>/`, the folder that
+`dotnet fuzz` also starts from:
+
+```bash
+dotnet fuzz promote --project fuzz/Meziantou.Framework.Yaml.Fuzz --target yaml-parser artifacts/fuzz/results/yaml-parser/crashes/exception-1ad427114a7b521f
+dotnet test --project fuzz/Meziantou.Framework.Yaml.Fuzz
+```
+
+The tests of the project run every target on its seeds and on its regressions, in the CI build of every pull request that
+affects the library. A campaign does not report the regressions that still fail: these tests do.
 
 ## Imaging fuzz tests
 

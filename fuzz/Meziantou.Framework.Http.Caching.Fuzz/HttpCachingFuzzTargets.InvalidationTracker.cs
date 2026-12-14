@@ -15,7 +15,9 @@ public static partial class HttpCachingFuzzTargets
     /// since its operation started, an invalidation completes exactly when the writes of its keys that had already started
     /// are complete, and the tracker forgets the invalidations once no operation is in progress.
     /// </summary>
-    private static void InvalidationTracker(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-caching-invalidation-tracker")]
+    [FuzzSeedSource(nameof(GetInvalidationTrackerSeeds))]
+    internal static void InvalidationTracker(ReadOnlySpan<byte> data)
     {
         var tracker = new CacheInvalidationTracker();
         var operations = new List<TrackedOperation>();
@@ -116,21 +118,21 @@ public static partial class HttpCachingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetInvalidationTrackerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetInvalidationTrackerSeeds()
     {
         const byte Begin = 0, End = 1, Invalidate = 2, InvalidateTwo = 3, Write = 4, PendingWrite = 5, Complete = 6;
         const byte Key1 = 1 << 3, Key2 = 2 << 3, Operation1 = 1 << 5, Operation2 = 2 << 5;
 
-        yield return new FuzzSeed("write", (byte[])[Begin, Write, End]);
-        yield return new FuzzSeed("write-after-invalidation", (byte[])[Begin, Invalidate, Write, Write | Key1, End]);
-        yield return new FuzzSeed("operation-after-invalidation", (byte[])[Begin, Invalidate, Begin, Write, Write | Operation1, End, Write, End]);
-        yield return new FuzzSeed("invalidation-without-operation", (byte[])[Invalidate, Begin, Write, End]);
-        yield return new FuzzSeed("invalidation-waits-for-write", (byte[])[Begin, PendingWrite, Invalidate, Invalidate | Key1, Complete, Write, End]);
-        yield return new FuzzSeed("invalidation-does-not-wait-for-later-write", (byte[])[Begin, PendingWrite, Invalidate, Begin, PendingWrite | Operation1, Complete, Complete, End, End]);
-        yield return new FuzzSeed("two-invalidations-wait", (byte[])[Begin, PendingWrite, Invalidate, Invalidate, Complete, End]);
-        yield return new FuzzSeed("several-keys", (byte[])[Begin, PendingWrite | Key2, InvalidateTwo | Key2 | Operation2, Write, Write | Key1, Complete, End]);
-        yield return new FuzzSeed("invalidated-twice", (byte[])[Begin, Invalidate, Begin, Invalidate, End, Write, Begin, Write | Operation1, End, End]);
-        yield return new FuzzSeed("long-operation", (byte[])[Begin, Begin, Begin, Invalidate, End | Operation1, Invalidate | Key1, End | Operation1, Write, Write | Key1, Write | Key2, End]);
+        yield return ("write", [Begin, Write, End]);
+        yield return ("write-after-invalidation", [Begin, Invalidate, Write, Write | Key1, End]);
+        yield return ("operation-after-invalidation", [Begin, Invalidate, Begin, Write, Write | Operation1, End, Write, End]);
+        yield return ("invalidation-without-operation", [Invalidate, Begin, Write, End]);
+        yield return ("invalidation-waits-for-write", [Begin, PendingWrite, Invalidate, Invalidate | Key1, Complete, Write, End]);
+        yield return ("invalidation-does-not-wait-for-later-write", [Begin, PendingWrite, Invalidate, Begin, PendingWrite | Operation1, Complete, Complete, End, End]);
+        yield return ("two-invalidations-wait", [Begin, PendingWrite, Invalidate, Invalidate, Complete, End]);
+        yield return ("several-keys", [Begin, PendingWrite | Key2, InvalidateTwo | Key2 | Operation2, Write, Write | Key1, Complete, End]);
+        yield return ("invalidated-twice", [Begin, Invalidate, Begin, Invalidate, End, Write, Begin, Write | Operation1, End, End]);
+        yield return ("long-operation", [Begin, Begin, Begin, Invalidate, End | Operation1, Invalidate | Key1, End | Operation1, Write, Write | Key1, Write | Key2, End]);
     }
 
     private sealed class TrackedOperation(CacheInvalidationTracker.Operation operation)

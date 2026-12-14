@@ -21,30 +21,22 @@ public static partial class CompressionFuzzTargets
     // A decoder that reads 1 byte at a time reads at most this length
     private const int MaxOneByteDecodedLength = 1 << 16;
 
-    // The magic numbers of bzip2: the header, the start of the blocks (31 41 59 26 53 59), the ASCII start of the end of
-    // the stream (17 72 45 38 50). The dictionaries are UTF-8: the bytes from 0x80 cannot be tokens. The members are
-    // properties, not fields: All, in another file of the class, may be initialized first.
+    // The magic numbers of bzip2: the header, the start of the blocks (31 41 59 26 53 59), the ASCII start of the end of the
+    // stream (17 72 45 38 50). The dictionaries are UTF-8: the bytes from 0x80 cannot be tokens.
     private static string[] BZip2Tokens => ["BZh9", "BZh1", "1AY&SY", "\u0017rE8P", "\u0000\u0000\u0000\u0000"];
 
     private static string[] UnixCompressTokens => ["\u001F", "\u0010", "\u000C", "\u0000\u0001"];
 
     private static string[] DeflateTokens => ["\u0001\u0000\u0000", "\u0003", "\u0005", "\u0000\u0000"];
 
-    private static FuzzTarget[] BZip2Targets =>
-    [
-        new("bzip2-decode", BZip2DecodeTarget) { Seeds = GetBZip2Seeds, Dictionary = BZip2Tokens },
-        new("bzip2-roundtrip", BZip2RoundTripTarget) { Seeds = GetBZip2RoundTripSeeds, Dictionary = BZip2Tokens },
-        new("unix-compress-decode", UnixCompressDecodeTarget) { Seeds = GetUnixCompressSeeds, Dictionary = UnixCompressTokens },
-        new("deflate-roundtrip", DeflateRoundTripTarget) { Seeds = GetDeflateRoundTripSeeds, Dictionary = DeflateTokens },
-        new("deflate64-decode", Deflate64DecodeTarget) { Seeds = GetDeflate64Seeds, Dictionary = DeflateTokens },
-        new("zip-legacy-decode", ZipLegacyDecodeTarget) { Seeds = GetZipLegacySeeds },
-    ];
-
     /// <summary>
     /// <c>data</c>: bzip2 data. The decoder rejects invalid data with an <see cref="InvalidDataException"/>, and returns the same
     /// bytes when it is read 1 byte at a time.
     /// </summary>
-    private static void BZip2DecodeTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("bzip2-decode")]
+    [FuzzSeedSource(nameof(GetBZip2Seeds))]
+    [FuzzDictionary(nameof(BZip2Tokens))]
+    internal static void BZip2DecodeTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         CheckDecoder(() => new BZip2Stream(new MemoryStream(bytes), CompressionMode.Decompress), "bzip2");
@@ -55,9 +47,11 @@ public static partial class CompressionFuzzTargets
     /// when bit 4 of <c>options</c> is set, or else with 3 passes when bit 5 is set), and the decoder returns the data. The encoder writes the same data whether the
     /// input is written at once or in 2 parts.
     /// </summary>
-    private static void BZip2RoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("bzip2-roundtrip")]
+    [FuzzSeedSource(nameof(GetBZip2RoundTripSeeds))]
+    [FuzzDictionary(nameof(BZip2Tokens))]
+    internal static void BZip2RoundTripTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var randomize = (options & 0x10) is not 0;
         var passes = !randomize && (options & 0x20) is not 0 ? 3 : 1;
         using var compressed = new MemoryStream();
@@ -87,7 +81,10 @@ public static partial class CompressionFuzzTargets
     /// <c>data</c>: .Z data. The decoder rejects invalid data with an <see cref="InvalidDataException"/>, and returns the same
     /// bytes when it is read 1 byte at a time.
     /// </summary>
-    private static void UnixCompressDecodeTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("unix-compress-decode", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetUnixCompressSeeds))]
+    [FuzzDictionary(nameof(UnixCompressTokens))]
+    internal static void UnixCompressDecodeTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         CheckDecoder(() => new UnixCompressStream(new MemoryStream(bytes)), "compress");
@@ -99,9 +96,12 @@ public static partial class CompressionFuzzTargets
     /// the data, the input it did not consume is the end of the input. The Deflate data it decodes are the data that
     /// <see cref="DeflateStream"/> decodes, when it decodes them.
     /// </summary>
-    private static void Deflate64DecodeTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("deflate64-decode")]
+    [FuzzSeedSource(nameof(GetDeflate64Seeds))]
+    [FuzzDictionary(nameof(DeflateTokens))]
+    internal static void Deflate64DecodeTarget(byte deflate64Byte, ReadOnlySpan<byte> data)
     {
-        var deflate64 = (FuzzInput.ReadByte(ref data) & 1) is 0;
+        var deflate64 = (deflate64Byte & 1) is 0;
         var bytes = data.ToArray();
         CheckDecoder(() => new Deflate64DecoderStream(new MemoryStream(bytes), deflate64, leaveOpen: false), "deflate");
 
@@ -143,13 +143,12 @@ public static partial class CompressionFuzzTargets
     /// <see cref="DeflateStream"/> and the decoder of the library return the data. The encoder writes the same data whether the
     /// input is written at once or in parts, and it is never much larger than the input.
     /// </summary>
-    private static void DeflateRoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("deflate-roundtrip", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetDeflateRoundTripSeeds))]
+    [FuzzDictionary(nameof(DeflateTokens))]
+    internal static void DeflateRoundTripTarget(byte options, byte niceLength, byte depth, byte repeatByte, byte splitUnit, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var niceLength = FuzzInput.ReadByte(ref data);
-        var depth = FuzzInput.ReadByte(ref data);
-        var repeat = 1 + (FuzzInput.ReadByte(ref data) % 64);
-        var splitUnit = FuzzInput.ReadByte(ref data);
+        var repeat = 1 + (repeatByte % 64);
         var settings = (options & 3) is not 0 and var level
             ? DeflateEncoderSettings.FromSevenZipLevel(3 + (2 * level))
             : new DeflateEncoderSettings
@@ -210,10 +209,12 @@ public static partial class CompressionFuzzTargets
     /// of 8 KiB, bit 1 for the literal tree). The decoder rejects invalid data with an <see cref="InvalidDataException"/>,
     /// returns at most the length, and returns the same bytes when it is read 1 byte at a time.
     /// </summary>
-    private static void ZipLegacyDecodeTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("zip-legacy-decode", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetZipLegacySeeds))]
+    internal static void ZipLegacyDecodeTarget(byte methodByte, byte lengthByte1, byte lengthByte2, ReadOnlySpan<byte> data)
     {
-        var method = FuzzInput.ReadByte(ref data) % 9;
-        var length = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
+        var method = methodByte % 9;
+        var length = lengthByte1 | (lengthByte2 << 8);
         var bytes = data.ToArray();
         CheckDecoder(() => method switch
         {
@@ -283,54 +284,54 @@ public static partial class CompressionFuzzTargets
         return output.ToArray();
     }
 
-    private static IEnumerable<FuzzSeed> GetBZip2Seeds() => GetCompressionTestFiles("BZip2/", ".bz2").Select(file => new FuzzSeed(file.Name, file.Data));
+    private static IEnumerable<(string Name, byte[] Data)> GetBZip2Seeds() => GetCompressionTestFiles("BZip2/", ".bz2").Select(file => (file.Name, file.Data));
 
-    private static IEnumerable<FuzzSeed> GetBZip2RoundTripSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBZip2RoundTripSeeds()
     {
-        yield return new FuzzSeed("empty", new byte[] { 8 });
-        yield return new FuzzSeed("runs-passes", (byte[])[0x20, .. Enumerable.Range(0, 60).SelectMany(i => Enumerable.Repeat((byte)i, i))]);
-        yield return new FuzzSeed("runs", (byte[])[0x10, .. Enumerable.Repeat((byte)'a', 300), .. "abcabcabc"u8, .. Enumerable.Repeat((byte)0, 5)]);
+        yield return ("empty", [8]);
+        yield return ("runs-passes", [0x20, .. Enumerable.Range(0, 60).SelectMany(i => Enumerable.Repeat((byte)i, i))]);
+        yield return ("runs", [0x10, .. Enumerable.Repeat((byte)'a', 300), .. "abcabcabc"u8, .. Enumerable.Repeat((byte)0, 5)]);
         foreach (var (name, data) in GetCompressionTestFiles("BZip2/", ".bz2"))
         {
-            yield return new FuzzSeed(name, (byte[])[0, .. data]);
-            yield return new FuzzSeed(name + "-passes", (byte[])[0x20, .. data]);
+            yield return (name, [0, .. data]);
+            yield return (name + "-passes", [0x20, .. data]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetUnixCompressSeeds() => GetCompressionTestFiles("UnixCompress/", ".Z").Select(file => new FuzzSeed(file.Name, file.Data));
+    private static IEnumerable<(string Name, byte[] Data)> GetUnixCompressSeeds() => GetCompressionTestFiles("UnixCompress/", ".Z").Select(file => (file.Name, file.Data));
 
-    private static IEnumerable<FuzzSeed> GetDeflateRoundTripSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDeflateRoundTripSeeds()
     {
-        yield return new FuzzSeed("empty", new byte[] { 1, 0, 0, 0, 0 });
+        yield return ("empty", [1, 0, 0, 0, 0]);
         for (byte level = 1; level <= 3; level++)
         {
             var name = (3 + (2 * level)).ToString(CultureInfo.InvariantCulture);
-            yield return new FuzzSeed("text-" + name, (byte[])[level, 0, 0, 0, 0, .. "hello hello hello, Deflate, Deflate64, Deflate."u8]);
-            yield return new FuzzSeed("repeat-" + name, (byte[])[level, 0, 0, 63, 0, .. Enumerable.Range(0, 5000).Select(i => (byte)(i * i >> 5))]);
-            yield return new FuzzSeed("zeros-" + name, (byte[])[level, 0, 0, 40, 0, .. new byte[1000]]);
+            yield return ("text-" + name, [level, 0, 0, 0, 0, .. "hello hello hello, Deflate, Deflate64, Deflate."u8]);
+            yield return ("repeat-" + name, [level, 0, 0, 63, 0, .. Enumerable.Range(0, 5000).Select(i => (byte)(i * i >> 5))]);
+            yield return ("zeros-" + name, [level, 0, 0, 40, 0, .. new byte[1000]]);
         }
 
         // Compressed data, which is stored, then the same data with the shortest and the longest searches
         foreach (var (name, data) in GetCompressionTestFiles("BZip2/", ".bz2"))
         {
-            yield return new FuzzSeed(name, (byte[])[1, 0, 0, 0, 0, .. data]);
-            yield return new FuzzSeed(name + "-fast", (byte[])[0, 0, 1, 9, 0, .. data]);
-            yield return new FuzzSeed(name + "-slow", (byte[])[0x1C, 255, 255, 9, 7, .. data]);
+            yield return (name, [1, 0, 0, 0, 0, .. data]);
+            yield return (name + "-fast", [0, 0, 1, 9, 0, .. data]);
+            yield return (name + "-slow", [0x1C, 255, 255, 9, 7, .. data]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetDeflate64Seeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDeflate64Seeds()
     {
         foreach (var (name, entry) in GetZipEntries())
         {
             if (entry.Method is 9)
             {
-                yield return new FuzzSeed(name, (byte[])[0, .. entry.Data]);
+                yield return (name, [0, .. entry.Data]);
             }
         }
 
         // A fixed Huffman block of Deflate64: 'a', the length code 285 with 16 extra bits (997), the distance 1
-        yield return new FuzzSeed("deflate64-length285", (byte[])[0, 0x4B, 0x1C, 0x2D, 0x1F, 0x00, 0x00]);
+        yield return ("deflate64-length285", [0, 0x4B, 0x1C, 0x2D, 0x1F, 0x00, 0x00]);
 
         byte[] text = [.. "Deflate64 decodes Deflate too: Deflate, Deflate64, Deflate, Deflate64."u8];
         using var output = new MemoryStream();
@@ -339,10 +340,10 @@ public static partial class CompressionFuzzTargets
             deflate.Write(text);
         }
 
-        yield return new FuzzSeed("deflate", (byte[])[1, .. output.ToArray(), .. "trailing"u8]);
+        yield return ("deflate", [1, .. output.ToArray(), .. "trailing"u8]);
     }
 
-    private static IEnumerable<FuzzSeed> GetZipLegacySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetZipLegacySeeds()
     {
         foreach (var (name, entry) in GetZipEntries())
         {
@@ -355,12 +356,12 @@ public static partial class CompressionFuzzTargets
 
             if (method is { } value && entry.UncompressedSize <= ushort.MaxValue)
             {
-                yield return new FuzzSeed(name, (byte[])[value, (byte)entry.UncompressedSize, (byte)(entry.UncompressedSize >> 8), .. entry.Data]);
+                yield return (name, [value, (byte)entry.UncompressedSize, (byte)(entry.UncompressedSize >> 8), .. entry.Data]);
             }
         }
 
         // Reduce (factor 1): empty follower sets (256 times 6 bits of 0), then the literals 'a', 'b', 'c'
-        yield return new FuzzSeed("reduce", (byte[])[1, 3, 0, .. new byte[192], (byte)'a', (byte)'b', (byte)'c']);
+        yield return ("reduce", [1, 3, 0, .. new byte[192], (byte)'a', (byte)'b', (byte)'c']);
     }
 
     /// <summary>The entries of the zip files of the test data, from their local headers.</summary>

@@ -524,6 +524,48 @@ public class RelativeDateTests
         }
     }
 
+    // Swaps LocalizationProvider.Current, so it must not run beside any other test
+    [Theory(DisableParallelization = true)]
+    [InlineData("{")]
+    [InlineData("{1}")]
+    [InlineData("{0} {1}")]
+    public void CustomProvider_InvalidFormat_ThrowsFormatException(string text)
+    {
+        var previousProvider = LocalizationProvider.Current;
+        try
+        {
+            LocalizationProvider.Current = new ConstantLocalizationProvider(text);
+            var date = CreateTwoHoursAgo();
+
+            var expected = Assert.Throws<FormatException>(() => string.Format(CultureInfo.InvariantCulture, text, 2));
+            for (var i = 0; i < 2; i++)
+            {
+                var actual = Assert.Throws<FormatException>(() => date.ToString(format: null, CultureInfo.InvariantCulture));
+                Assert.Equal(expected.Message, actual.Message);
+            }
+        }
+        finally
+        {
+            LocalizationProvider.Current = previousProvider;
+        }
+    }
+
+    [Fact]
+    public void ToString_SameTextWithAnotherCountAndCulture()
+    {
+        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2024, 6, 15, 12, 0, 0, TimeSpan.Zero));
+        for (var count = 2; count < 24; count++)
+        {
+            var past = RelativeDate.Get(timeProvider.GetUtcNow().AddHours(-count), timeProvider);
+            var future = RelativeDate.Get(timeProvider.GetUtcNow().AddHours(count), timeProvider);
+
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"{count} hours ago"), past.ToString(format: null, CultureInfo.InvariantCulture));
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"il y a {count} heures"), past.ToString(format: null, CultureInfo.GetCultureInfo("fr-FR")));
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"in {count} hours"), future.ToString(format: null, CultureInfo.InvariantCulture));
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"dans {count} heures"), future.ToString(format: null, CultureInfo.GetCultureInfo("fr-FR")));
+        }
+    }
+
     [Fact]
     public void Documentation_Thresholds()
     {
@@ -639,6 +681,11 @@ public class RelativeDateTests
     private sealed class CultureFormatProvider(CultureInfo culture) : IFormatProvider
     {
         public object? GetFormat(Type? formatType) => formatType == typeof(CultureInfo) ? culture : null;
+    }
+
+    private sealed class ConstantLocalizationProvider(string text) : ILocalizationProvider
+    {
+        public string GetString(string name, CultureInfo? culture) => text;
     }
 
     private sealed class CultureEchoLocalizationProvider : ILocalizationProvider

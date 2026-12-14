@@ -16,4 +16,27 @@ public class DefaultConverterTests_ImplicitConverter
         Assert.True(converted);
         Assert.Equal(1, value);
     }
+
+    private sealed class FromText(string text)
+    {
+        public string Text { get; } = text;
+
+        public static implicit operator FromText(string text) => new(text);
+    }
+
+    // The operator is looked up once per pair of types
+    [Fact]
+    public void TryConvert_ImplicitConverter_RepeatedConversions()
+    {
+        var converter = new DefaultConverter();
+        foreach (var text in new[] { "a", "b" })
+        {
+            Assert.True(converter.TryChangeType(text, CultureInfo.InvariantCulture, out FromText? value));
+            Assert.Equal(text, value?.Text);
+
+            // Same source type or same target type, but no operator
+            Assert.False(converter.TryChangeType(text, CultureInfo.InvariantCulture, out ImplicitConverter? _));
+            Assert.False(converter.TryChangeType(42, CultureInfo.InvariantCulture, out FromText? _));
+        }
+    }
 }

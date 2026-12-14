@@ -3726,6 +3726,54 @@ public sealed class FontTests
         Assert.Equal(expectedHash, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(subset)));
     }
 
+    [Theory]
+    [InlineData("fonts/noto-sans-variable/NotoSans-Variable.subset.ttf", "none", "824A8FA76BC382D9B1FC729238F42438F5E29176DBA98E60199DE0696513EEDC")]
+    [InlineData("fonts/noto-sans-variable/NotoSans-Variable.subset.ttf", "first", "824A8FA76BC382D9B1FC729238F42438F5E29176DBA98E60199DE0696513EEDC")]
+    [InlineData("fonts/noto-sans-variable/NotoSans-Variable.subset.ttf", "last", "DEA9CB6CF150B757388C70A61FD8D9068196FC4EE08CB1A557024A24498FC7BC")]
+    [InlineData("fonts/noto-sans-variable/NotoSans-Variable.subset.ttf", "few", "4AA231862D19616B9BA4DBAAC3864E2CDA401776C32C66C5164E6200AC5C9CD7")]
+    [InlineData("fonts/noto-sans-variable/NotoSans-Variable.subset.ttf", "all", "38DF23287E129BD21BCE59100F992FF95557117ABAA6D5D9D055065FD88CE1CF")]
+    [InlineData("font-suites/truetype-hinting/Roboto-Variable.ttf", "none", "F6BCD0A832070C43C19C3F91057D1DC6D33ED2EBA42253B0AF08F7B1DC4C83F2")]
+    [InlineData("font-suites/truetype-hinting/Roboto-Variable.ttf", "first", "F6BCD0A832070C43C19C3F91057D1DC6D33ED2EBA42253B0AF08F7B1DC4C83F2")]
+    [InlineData("font-suites/truetype-hinting/Roboto-Variable.ttf", "last", "86389BD426B76CE3999DECEB1862B6530C3E347462F5C69C4E8FBBE9C6A4F3E0")]
+    [InlineData("font-suites/truetype-hinting/Roboto-Variable.ttf", "few", "9B6B97C03B7BE64FF69481238425425A19A5EDD2F31C855939B8FDE7205FB424")]
+    [InlineData("font-suites/truetype-hinting/Roboto-Variable.ttf", "all", "7C00D3E707D16DE9E66EC73C8BC2CED76774511D307AA4FD3657D76AFDAA95C9")]
+    public void ASubsetOfAnInstanceOfATrueTypeFontIsTheSameAsBefore(string path, string selection, string expectedHash)
+    {
+        // The hashes of the subsets written when the writer visited every glyph of the font
+        var root = Font.Load(FixtureRoot.GetDirectory() / path).Face;
+        var coordinates = new int[root.Axes.Length];
+        for (var i = 0; i < coordinates.Length; i++)
+        {
+            coordinates[i] = root.Axes[i].Tag == ShapingFeature.ToTag("wght") ? 700 << 16 : root.Axes[i].Default;
+        }
+
+        var face = root.WithCoordinates(coordinates);
+        Assert.NotNull(face.Instance);
+        int[] glyphs = selection switch
+        {
+            "all" => [.. Enumerable.Range(0, face.GlyphCount)],
+            "few" => [.. Enumerable.Range(0, face.GlyphCount).Where(glyph => glyph % 20 == 5)],
+            "last" => [face.GlyphCount - 1],
+            "first" => [0],
+            _ => [],
+        };
+
+        var subset = FontSubsetter.SubsetTrueType(face, glyphs);
+        Assert.Equal(expectedHash, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(subset)));
+
+        // The glyphs that are not kept are empty, and the last offset is the end of the table
+        var closure = FontSubsetter.GetClosure(face, glyphs);
+        var loca = GetSfntTable(subset, FontTags.Loca);
+        Assert.HasCount((face.GlyphCount + 1) * 4, loca);
+        Assert.Equal(GetSfntTable(subset, FontTags.Glyf).Length, BinaryPrimitives.ReadInt32BigEndian(loca.AsSpan(face.GlyphCount * 4)));
+        for (var glyph = 0; glyph < face.GlyphCount; glyph++)
+        {
+            var length = BinaryPrimitives.ReadInt32BigEndian(loca.AsSpan((glyph + 1) * 4)) - BinaryPrimitives.ReadInt32BigEndian(loca.AsSpan(glyph * 4));
+            Assert.True(length >= 0);
+            Assert.True(length == 0 || closure.Contains(glyph));
+        }
+    }
+
     /// <summary>Gets a table of a font file from its directory.</summary>
     private static byte[] GetSfntTable(byte[] font, uint tag)
     {

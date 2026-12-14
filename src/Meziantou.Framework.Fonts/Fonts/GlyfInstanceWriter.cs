@@ -35,7 +35,7 @@ internal static class GlyfInstanceWriter
     {
         var limits = face.Data.Limits;
         var glyphCount = face.GlyphCount;
-        var glyf = new List<byte>();
+        using var glyf = new PooledByteBuffer();
         var loca = new byte[(glyphCount + 1) * 4];
         var hmtx = new byte[glyphCount * 4];
         var limitsOfGlyphs = new GlyphLimits();
@@ -43,11 +43,20 @@ internal static class GlyfInstanceWriter
         var minLeftSideBearing = int.MaxValue;
         var minRightSideBearing = int.MaxValue;
         using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("FontSubsetter"));
-        for (var glyph = 0; glyph < glyphCount; glyph++)
+
+        // Only the kept glyphs are visited, in order: the glyphs before a kept glyph, and after the last one, are empty and
+        // start where the next kept glyph starts
+        var next = 0;
+        foreach (var glyph in glyphs)
         {
-            BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(glyph * 4), (uint)glyf.Count);
-            if (!glyphs.Contains(glyph))
+            if (glyph < 0)
                 continue;
+
+            if (glyph >= glyphCount)
+                break;
+
+            FontSubsetter.WriteLocations(loca, next, glyph, glyf.Length);
+            next = glyph + 1;
 
             var advance = GetAdvance(face, glyph);
             maxAdvance = Math.Max(maxAdvance, advance);
@@ -57,7 +66,7 @@ internal static class GlyfInstanceWriter
 
             // The most a point takes is a flag and two coordinates of two bytes, with the end of its contour
             var points = scratch.Points;
-            var length = glyf.Count + 16L + (7L * points.Length);
+            var length = glyf.Length + 16L + (7L * points.Length);
             if (length > limits.MaxFontBytes)
                 throw new FontResourceLimitException(FontResourceLimitKind.FontBytes, limits.MaxFontBytes, length);
 
@@ -67,8 +76,8 @@ internal static class GlyfInstanceWriter
             minRightSideBearing = Math.Min(minRightSideBearing, advance - box.XMax);
         }
 
-        BinaryPrimitives.WriteUInt32BigEndian(loca.AsSpan(glyphCount * 4), (uint)glyf.Count);
-        tables[FontTags.Glyf] = [.. glyf];
+        FontSubsetter.WriteLocations(loca, next, glyphCount, glyf.Length);
+        tables[FontTags.Glyf] = glyf.Written.ToArray();
         tables[FontTags.Loca] = loca;
         tables[FontTags.Hmtx] = hmtx;
 
@@ -156,7 +165,7 @@ internal static class GlyfInstanceWriter
     // A value that is not a number is not in the range
     private static bool IsInt16(double value) => value is >= short.MinValue and <= short.MaxValue;
 
-    private static (int XMin, int XMax) WriteGlyph(List<byte> glyf, ReadOnlySpan<GlyphPoint> points, ref GlyphLimits limits)
+    private static (int XMin, int XMax) WriteGlyph(PooledByteBuffer glyf, ReadOnlySpan<GlyphPoint> points, ref GlyphLimits limits)
     {
         var xMin = int.MaxValue;
         var yMin = int.MaxValue;
@@ -173,21 +182,25 @@ internal static class GlyfInstanceWriter
         }
 
         limits.Add(xMin, yMin, xMax, yMax, points.Length, contours);
-        AddInt16(glyf, contours);
-        AddInt16(glyf, xMin);
-        AddInt16(glyf, yMin);
-        AddInt16(glyf, xMax);
-        AddInt16(glyf, yMax);
+
+        // The header, the length of the instructions and the padding take at most 15 bytes; for the points, see Write
+        var output = glyf.GetSpan(16 + (7 * points.Length));
+        var position = 0;
+        AddInt16(output, ref position, contours);
+        AddInt16(output, ref position, xMin);
+        AddInt16(output, ref position, yMin);
+        AddInt16(output, ref position, xMax);
+        AddInt16(output, ref position, yMax);
         for (var i = 0; i < points.Length; i++)
         {
             if ((points[i].Flags & GlyphPoint.EndOfContour) != 0)
             {
-                AddInt16(glyf, i);
+                AddInt16(output, ref position, i);
             }
         }
 
         // The length of the instructions
-        AddInt16(glyf, 0);
+        AddInt16(output, ref position, 0);
 
         // The contours of variable fonts overlap: a flag of the first point tells the rasterizers that need to know it
         var flags = OverlapSimple;
@@ -198,7 +211,7 @@ internal static class GlyfInstanceWriter
             flags |= (point.Flags & GlyphPoint.OnCurve) != 0 ? OnCurvePoint : 0;
             flags |= GetFlags((int)point.X - previousX, XShortVector, XIsSameOrPositive);
             flags |= GetFlags((int)point.Y - previousY, YShortVector, YIsSameOrPositive);
-            glyf.Add((byte)flags);
+            output[position++] = (byte)flags;
             flags = 0;
             previousX = (int)point.X;
             previousY = (int)point.Y;
@@ -207,22 +220,24 @@ internal static class GlyfInstanceWriter
         previousX = 0;
         foreach (ref readonly var point in points)
         {
-            AddDelta(glyf, (int)point.X - previousX);
+            AddDelta(output, ref position, (int)point.X - previousX);
             previousX = (int)point.X;
         }
 
         previousY = 0;
         foreach (ref readonly var point in points)
         {
-            AddDelta(glyf, (int)point.Y - previousY);
+            AddDelta(output, ref position, (int)point.Y - previousY);
             previousY = (int)point.Y;
         }
 
-        while (glyf.Count % 4 != 0)
+        // Every glyph is padded, so the glyph starts at a multiple of 4
+        while (position % 4 != 0)
         {
-            glyf.Add(0);
+            output[position++] = 0;
         }
 
+        glyf.Advance(position);
         return (xMin, xMax);
     }
 
@@ -234,25 +249,25 @@ internal static class GlyfInstanceWriter
         _ => 0,
     };
 
-    private static void AddDelta(List<byte> output, int delta)
+    private static void AddDelta(Span<byte> output, ref int position, int delta)
     {
         if (delta == 0)
             return;
 
         if (delta is >= -255 and <= 255)
         {
-            output.Add((byte)Math.Abs(delta));
+            output[position++] = (byte)Math.Abs(delta);
         }
         else
         {
-            AddInt16(output, delta);
+            AddInt16(output, ref position, delta);
         }
     }
 
-    private static void AddInt16(List<byte> output, int value)
+    private static void AddInt16(Span<byte> output, ref int position, int value)
     {
-        output.Add((byte)(value >> 8));
-        output.Add((byte)value);
+        output[position++] = (byte)(value >> 8);
+        output[position++] = (byte)value;
     }
 
     private static void WriteInt16(byte[] table, int offset, int value)

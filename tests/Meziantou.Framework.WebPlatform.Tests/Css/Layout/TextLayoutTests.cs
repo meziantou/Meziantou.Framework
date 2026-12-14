@@ -576,6 +576,22 @@ public sealed class TextLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Documentation_KeepHangul()
+    {
+        #region WebPlatform_KeepHangul
+        using var context = new BrowsingContext();
+        var document = context.Navigate("https://example.com/", _ => """
+            <div style="width: min-content"><span id="normal">한국어 텍스트</span></div>
+            <div style="width: min-content; word-break: keep-hangul"><span id="keep">한국어 텍스트</span></div>
+            """);
+
+        // A line per syllable with normal, a line per word with keep-hangul
+        Assert.Equal(6, document.GetElementById("normal")!.GetClientRects().Count);
+        Assert.Equal(2, document.GetElementById("keep")!.GetClientRects().Count);
+        #endregion
+    }
+
+    [Fact]
     public void WordSpaceTransform_TheSpaceOfAWbrIsNotInTheDocument()
     {
         // The space of a wbr element has no text node: the geometry of the texts, the hit testing, the selection and innerText

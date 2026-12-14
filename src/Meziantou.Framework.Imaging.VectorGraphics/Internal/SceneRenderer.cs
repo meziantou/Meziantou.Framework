@@ -993,11 +993,22 @@ internal static class SceneRenderer
         private static double Normalize(double value) => double.IsFinite(value) ? Math.Clamp(value, -MaxSpacing, MaxSpacing) : 0;
     }
 
-    // A stroke that does not scale is measured in pixels of the canvas: its width and its dashes are scaled with the scene
     private static Pen CreatePen(SceneShape shape, DrawContext context)
     {
         // A stroke that does not scale is measured in pixels of the canvas: its width and its dashes are scaled with the scene
-        return CreatePen(context.GetBrush(shape.Stroke!), shape.StrokeWidth, shape.StrokeDashArray, shape.StrokeDashOffset, shape.MiterLimit, shape.LineCap, shape.LineJoin, shape.NonScalingStroke ? context.Options.Scale : null);
+        double? nonScalingScale = shape.NonScalingStroke ? context.Options.Scale : null;
+        var brush = context.GetBrush(shape.Stroke!);
+        if (shape.StrokeDashArray is { Count: > 0 } dashes)
+            return CreatePen(brush, shape.StrokeWidth, dashes, shape.StrokeDashOffset, shape.MiterLimit, shape.LineCap, shape.LineJoin, nonScalingScale);
+
+        // Consecutive shapes often have the same stroke (the bars of a chart): they share the pen, which is immutable
+        var key = new PenKey(brush, shape.StrokeWidth, shape.StrokeDashOffset, shape.MiterLimit, shape.LineCap, shape.LineJoin, nonScalingScale);
+        if (context.LastPen is { } lastPen && context.LastPenKey == key)
+            return lastPen;
+
+        var pen = CreatePen(brush, shape.StrokeWidth, dashArray: null, shape.StrokeDashOffset, shape.MiterLimit, shape.LineCap, shape.LineJoin, nonScalingScale);
+        (context.LastPen, context.LastPenKey) = (pen, key);
+        return pen;
     }
 
     // The outline of the glyphs of a text, with the width, the dashes and the joins of the text
@@ -1064,6 +1075,10 @@ internal static class SceneRenderer
 
     private static AffineTransform ToTransform(SceneTransform? transform) => transform is { } value ? new AffineTransform(value.A, value.B, value.C, value.D, value.E, value.F) : AffineTransform.Identity;
 
+    /// <summary>What a pen without dashes is created from.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    internal readonly record struct PenKey(Brush Brush, double Width, double DashOffset, double MiterLimit, SceneLineCap LineCap, SceneLineJoin LineJoin, double? NonScalingScale);
+
     internal sealed class DrawContext(SceneImageOptions options, Dictionary<ScenePaint, Brush> brushes)
     {
         public SceneImageOptions Options { get; } = options;
@@ -1077,6 +1092,16 @@ internal static class SceneRenderer
         // The patterns whose content is being drawn: a pattern cannot paint with itself; the same for the markers
         private readonly HashSet<PatternPaint> _drawingPatterns = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<SceneMarker> _drawingMarkers = new(ReferenceEqualityComparer.Instance);
+
+        // The conversion of a color to a paint creates a paint per shape: the brushes of the solid paints, which are
+        // immutable, are shared by color, not by paint
+        private readonly Dictionary<SceneColor, Brush> _solidBrushes = [];
+
+        /// <summary>Gets or sets the last pen created for a shape without dashes, from <see cref="LastPenKey"/>.</summary>
+        public Pen? LastPen { get; set; }
+
+        /// <summary>Gets or sets what <see cref="LastPen"/> was created from.</summary>
+        public PenKey LastPenKey { get; set; }
 
         private readonly HashSet<SceneUse> _drawingUses = new(ReferenceEqualityComparer.Instance);
 
@@ -1125,12 +1150,22 @@ internal static class SceneRenderer
             if (paint is PatternPaint drawing && _drawingPatterns.Contains(drawing))
                 return Transparent;
 
+            if (paint is SolidPaint solid)
+            {
+                if (!_solidBrushes.TryGetValue(solid.Color, out var solidBrush))
+                {
+                    solidBrush = ToBrush(solid.Color);
+                    _solidBrushes.Add(solid.Color, solidBrush);
+                }
+
+                return solidBrush;
+            }
+
             if (brushes.TryGetValue(paint, out var brush))
                 return brush;
 
             brush = paint switch
             {
-                SolidPaint solid => ToBrush(solid.Color),
                 PatternPaint pattern => CreatePatternBrush(pattern),
                 RadialGradientPaint radial => CreateRadialBrush(radial),
                 LinearGradientPaint gradient => new LinearGradientBrush(

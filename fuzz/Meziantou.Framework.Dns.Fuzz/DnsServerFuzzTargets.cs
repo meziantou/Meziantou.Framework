@@ -47,6 +47,8 @@ internal static class DnsServerFuzzTargets
     /// name splits into valid labels and every character string fits in 255 bytes, and the encoding decodes to the same
     /// message (names compared ignoring case: the encoder compresses names case-insensitively). Encoding is a fixed point
     /// after one round, and the size-limited encoding fits in the limit, dropping the records and setting TC when needed.
+    /// The additional section, whose last OPT record is extracted without being materialized, gives the same records and
+    /// the same exception as when every record is materialized.
     /// </summary>
     public static void Message(ReadOnlySpan<byte> data)
     {
@@ -56,12 +58,14 @@ internal static class DnsServerFuzzTargets
         {
             message = DnsMessageEncoder.DecodeQuery(data);
         }
-        catch (DnsProtocolException)
+        catch (DnsProtocolException ex)
         {
+            CheckAdditionalSection(message: null, ex.Message, data);
             return;
         }
 
         CheckDecodedMessage(message, data);
+        CheckAdditionalSection(message, error: null, data);
 
         var isRepresentable = IsRepresentable(message, includeRecords: true);
         byte[] encoded;
@@ -544,6 +548,66 @@ internal static class DnsServerFuzzTargets
                 return name;
             }, sortTypeBitMaps: false);
         }
+    }
+
+    /// <summary>
+    /// Decodes the message again with its additional records counted as authority records, which are all materialized,
+    /// then extracts the last OPT record from the result.
+    /// </summary>
+    private static void CheckAdditionalSection(DnsMessage? message, string? error, ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 12)
+            return;
+
+        var authorityCount = BinaryPrimitives.ReadUInt16BigEndian(data[8..]);
+        var recordCount = authorityCount + BinaryPrimitives.ReadUInt16BigEndian(data[10..]);
+        if (recordCount > ushort.MaxValue)
+            return;
+
+        var copy = data.ToArray();
+        BinaryPrimitives.WriteUInt16BigEndian(copy.AsSpan(8), (ushort)recordCount);
+        BinaryPrimitives.WriteUInt16BigEndian(copy.AsSpan(10), 0);
+
+        DnsMessage expected;
+        try
+        {
+            expected = DnsMessageEncoder.DecodeQuery(copy);
+        }
+        catch (DnsProtocolException ex)
+        {
+            FuzzAssert.Equal(ex.Message, error, "The additional section must throw the same exception as the authority section");
+            return;
+        }
+
+        FuzzAssert.True(message is not null, $"The additional section must decode as the authority section does: {error}");
+
+        var additionalRecords = expected.Authorities.Skip(authorityCount).ToList();
+        while (expected.Authorities.Count > authorityCount)
+        {
+            expected.Authorities.RemoveAt(expected.Authorities.Count - 1);
+        }
+
+        var optIndex = additionalRecords.FindLastIndex(record => record.Type is DnsQueryType.OPT);
+        if (optIndex >= 0)
+        {
+            var opt = additionalRecords[optIndex];
+            additionalRecords.RemoveAt(optIndex);
+            expected.EdnsOptions = new DnsEdnsOptions
+            {
+                UdpPayloadSize = (ushort)opt.Class,
+                ExtendedRCode = (byte)(opt.TimeToLive >> 24),
+                Version = (byte)(opt.TimeToLive >> 16),
+                DnssecOk = (opt.TimeToLive & 0x8000) is not 0,
+            };
+            expected.ResponseCode = (DnsResponseCode)(((opt.TimeToLive >> 24) << 4) | (uint)expected.ResponseCode);
+        }
+
+        foreach (var record in additionalRecords)
+        {
+            expected.AdditionalRecords.Add(record);
+        }
+
+        FuzzAssert.Equal(DnsMessageText.Format(expected, normalizeNames: false), DnsMessageText.Format(message, normalizeNames: false), "The additional section must give the records of the authority section, without the last OPT record");
     }
 
     private static void CheckName(string name)

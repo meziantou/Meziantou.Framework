@@ -5145,6 +5145,34 @@ public sealed class PdfDocumentTests
         Assert.Throws<InvalidOperationException>(() => form.CreateContentBuilder().BeginStructureElement(first));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AccessibilityOfAFormWithoutStructureElement(bool isArtifact)
+    {
+        var document = new PdfDocument();
+        document.StructureTree.AddElement("Document");
+        var page = document.Pages.Add(PdfSize.A4);
+        var form = document.CreateForm(new PdfRectangle(0, 0, 300, 100));
+        var content = form.CreateContentBuilder(page);
+        if (isArtifact)
+        {
+            content.BeginArtifact(PdfArtifactType.Background);
+        }
+
+        content.Rectangle(new PdfRectangle(0, 0, 10, 10)).Fill();
+        if (isArtifact)
+        {
+            content.EndMarkedContent();
+        }
+
+        page.CreateContentBuilder().DrawForm(form);
+
+        var issues = PdfAccessibilityInspector.Inspect(PdfDocument.Open(document.ToByteArray())).Issues.Select(issue => issue.Kind);
+
+        Assert.Equal(!isArtifact, issues.Contains(PdfAccessibilityIssueKind.UntaggedContent));
+    }
+
     [Fact]
     public void AccessibilityIssuesAreReported()
     {

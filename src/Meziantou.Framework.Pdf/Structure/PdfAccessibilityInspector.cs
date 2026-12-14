@@ -163,7 +163,8 @@ public static class PdfAccessibilityInspector
     /// <summary>
     /// Reads the content of a page: the painting operators that are neither in a marked-content sequence with a marked
     /// content identifier nor in an artifact, and the marked content identifiers in the order of the content (14.7.5). The
-    /// content of the forms that have marked content (<c>/StructParents</c>, 14.7.5.2.2) is read where they are painted.
+    /// content of the forms painted outside of any marked content, which can have its own (14.7.5.2.2), is read where they
+    /// are painted.
     /// </summary>
     private static (int Untagged, List<MarkedContent> Order) ReadContent(PdfPage page)
     {
@@ -216,10 +217,10 @@ public static class PdfAccessibilityInspector
                     case "EMC":
                         stack.TryPop(out _);
                         break;
-                    case "Do" when (stack.Count == 0 || !stack.Peek()) && depth < MaxDepth && operands is [PdfName formName, ..] && GetTaggedForm(resources, formName) is { } taggedForm:
-                        if (forms.Add(taggedForm) && Try(() => (ReadOnlyMemory<byte>?)taggedForm.GetDecodedData()) is { } formContent)
+                    case "Do" when (stack.Count == 0 || !stack.Peek()) && depth < MaxDepth && operands is [PdfName formName, ..] && GetForm(resources, formName) is { } nestedForm:
+                        if (forms.Add(nestedForm) && Try(() => (ReadOnlyMemory<byte>?)nestedForm.GetDecodedData()) is { } formContent)
                         {
-                            Read(formContent, Try(() => taggedForm.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary) ?? resources, taggedForm, depth + 1);
+                            Read(formContent, Try(() => nestedForm.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary) ?? resources, nestedForm, depth + 1);
                         }
 
                         break;
@@ -235,9 +236,9 @@ public static class PdfAccessibilityInspector
         }
     }
 
-    /// <summary>Gets the form of a name of the resources when its content is tagged.</summary>
-    private static PdfStream? GetTaggedForm(PdfDictionary? resources, PdfName name)
-        => Try(() => (resources?.GetResolved(PdfNames.XObject) as PdfDictionary)?.GetResolved(name) is PdfStream stream && stream.Dictionary.GetName(PdfNames.Subtype) == PdfNames.Form && stream.Dictionary.ContainsKey(PdfNames.StructParents) ? stream : null);
+    /// <summary>Gets the form of a name of the resources, or null when the name is not the one of a form.</summary>
+    private static PdfStream? GetForm(PdfDictionary? resources, PdfName name)
+        => Try(() => (resources?.GetResolved(PdfNames.XObject) as PdfDictionary)?.GetResolved(name) is PdfStream stream && stream.Dictionary.GetName(PdfNames.Subtype) == PdfNames.Form ? stream : null);
 
     private static bool HasXmpTitle(PdfDocument document)
     {

@@ -930,6 +930,72 @@ public sealed class SceneRendererTests
     }
 
     [Fact]
+    public void ShapesOfTheSameColorsShareTheirBrushesAndPens()
+    {
+        var red = new SolidPaint(SceneColor.Parse("#ff000080"));
+        var blue = new SolidPaint(SceneColor.Parse("#0000ff"));
+        var shared = CreateShapes(() => red, () => blue);
+        var distinct = CreateShapes(() => new SolidPaint(red.Color), () => new SolidPaint(blue.Color));
+
+        // Each shape drawn as a scene of its own shares nothing with the others
+        using var expected = new Image<Rgba32>(160, 160);
+        expected.Draw(canvas =>
+        {
+            foreach (var shape in shared)
+            {
+                canvas.DrawScene(CreateScene([shape]), new PointD(0, 0), new SceneImageOptions { Scale = 2 });
+            }
+        });
+
+        using var sharedImage = CreateScene(shared).ToImage(new SceneImageOptions { Scale = 2 });
+        using var distinctImage = CreateScene(distinct).ToImage(new SceneImageOptions { Scale = 2 });
+        for (var y = 0; y < 160; y++)
+        {
+            for (var x = 0; x < 160; x++)
+            {
+                Assert.Equal(expected.Frames[0][x, y], sharedImage.Frames[0][x, y]);
+                Assert.Equal(expected.Frames[0][x, y], distinctImage.Frames[0][x, y]);
+            }
+        }
+
+        // The group doubles the height of the strokes of 1, 4 and 1 units, not of the stroke of 4 units that does not scale
+        Assert.Equal(4, GetStrokeHeight(10));
+        Assert.Equal(16, GetStrokeHeight(30));
+        Assert.Equal(4, GetStrokeHeight(50));
+        Assert.Equal(8, GetStrokeHeight(70));
+
+        int GetStrokeHeight(int x) => Enumerable.Range(0, 40).Count(y => distinctImage.Frames[0][x, y] == Blue);
+
+        static Scene CreateScene(SceneShape[] shapes)
+        {
+            var scene = new Scene(80, 80, "sans-serif");
+            var group = scene.Root.Add(new SceneGroup { Transform = SceneTransform.Scale(1, 2) });
+            foreach (var shape in shapes)
+            {
+                group.Add(shape);
+            }
+
+            return scene;
+        }
+
+        static SceneShape[] CreateShapes(Func<ScenePaint> fill, Func<ScenePaint> stroke) =>
+        [
+            new SceneLine(0, 5, 10, 5) { Stroke = stroke(), StrokeWidth = 1 },
+            new SceneLine(10, 5, 20, 5) { Stroke = stroke(), StrokeWidth = 4 },
+            new SceneLine(20, 5, 30, 5) { Stroke = stroke(), StrokeWidth = 1 },
+            new SceneLine(30, 5, 40, 5) { Stroke = stroke(), StrokeWidth = 4, NonScalingStroke = true },
+            new SceneLine(42, 5, 50, 5) { Stroke = stroke(), StrokeWidth = 4 },
+            new SceneLine(54, 5, 60, 5) { Stroke = stroke(), StrokeWidth = 4, LineCap = SceneLineCap.Round },
+            new SceneLine(62, 5, 78, 5) { Stroke = stroke(), StrokeWidth = 4, StrokeDashArray = [2, 2] },
+            new SceneRectangle(4, 14, 10, 20) { Fill = fill(), Stroke = stroke(), StrokeWidth = 2 },
+            new SceneRectangle(20, 14, 10, 20) { Fill = fill(), Stroke = stroke(), StrokeWidth = 2 },
+            new SceneRectangle(36, 14, 10, 20) { Fill = stroke(), Stroke = fill(), StrokeWidth = 2 },
+            new SceneRectangle(52, 14, 10, 20) { Fill = fill(), Stroke = stroke(), StrokeWidth = 2, LineJoin = SceneLineJoin.Bevel },
+            new SceneRectangle(68, 14, 10, 20) { Fill = fill(), Stroke = stroke(), StrokeWidth = 2, MiterLimit = 1 },
+        ];
+    }
+
+    [Fact]
     public void FocalRadiusOfRadialGradients()
     {
         var scene = new Scene(40, 40, "sans-serif");

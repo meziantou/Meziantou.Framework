@@ -80,7 +80,7 @@ internal static class DnsProxyFuzzTargets
 
     private static byte[] WriteClientName(string name)
     {
-        var writer = new ClientProtocol.DnsWireWriter();
+        using var writer = new ClientProtocol.DnsWireWriter();
         writer.WriteDomainName(name);
         return writer.ToArray();
     }

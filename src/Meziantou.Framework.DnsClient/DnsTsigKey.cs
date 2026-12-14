@@ -30,7 +30,7 @@ public sealed class DnsTsigKey
         CanonicalName = DnssecCanonicalizer.NormalizeName(name);
         try
         {
-            var writer = new DnsWireWriter(64);
+            using var writer = new DnsWireWriter(64);
             writer.WriteDomainName(CanonicalName);
         }
         catch (DnsProtocolException ex)

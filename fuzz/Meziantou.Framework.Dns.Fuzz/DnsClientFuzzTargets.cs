@@ -960,7 +960,7 @@ internal static class DnsClientFuzzTargets
         byte[] encoded;
         try
         {
-            var writer = new DnsWireWriter(64);
+            using var writer = new DnsWireWriter(64);
             writer.WriteDomainName(name);
             encoded = writer.ToArray();
         }

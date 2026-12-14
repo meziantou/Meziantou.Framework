@@ -24,7 +24,7 @@ internal static class DnsMessageEncoder
     /// </param>
     public static byte[] EncodeQuery(DnsQueryMessage query, out ushort id, ReadOnlySpan<byte> cookie, uint? incrementalTransferSerial)
     {
-        var writer = new DnsWireWriter(512);
+        using var writer = new DnsWireWriter(512);
 
         // The query ID is the only thing an off-path attacker has to guess, so it must come from a CSPRNG rather
         // than from a predictable PRNG such as Random.Shared.

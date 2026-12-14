@@ -1234,7 +1234,7 @@ public sealed class DnsClientIntegrationTests
 
         private static byte[] EncodeName(string name)
         {
-            var writer = new Protocol.DnsWireWriter(64);
+            using var writer = new Protocol.DnsWireWriter(64);
             writer.WriteDomainName(name);
             return writer.ToArray();
         }

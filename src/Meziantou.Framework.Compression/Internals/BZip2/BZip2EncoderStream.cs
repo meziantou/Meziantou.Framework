@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Hashing;
 using System.Numerics;
 using Meziantou.Framework.Compression.Internals.IO;
@@ -18,7 +19,7 @@ internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
     private readonly int _blockSize100k;
     private readonly bool _randomize;
     private readonly int _passes;
-    private readonly byte[] _block;
+    private byte[] _block;
     private readonly int _maxBlockLength;
     private readonly BZip2BitWriter _writer = new();
     private readonly BZip2BlockCompressor _compressor = new();
@@ -50,10 +51,13 @@ internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
         _blockSize100k = blockSize100k;
         _randomize = randomize;
         _passes = passes;
-        _block = new byte[blockSize100k * BZip2Constants.BlockSizeUnit];
+
+        // The rented array can be longer than the block
+        var blockSize = blockSize100k * BZip2Constants.BlockSizeUnit;
+        _block = ArrayPool<byte>.Shared.Rent(blockSize);
 
         // As bzip2, the block ends when it has fewer than 19 free bytes: a run takes at most 5 bytes
-        _maxBlockLength = _block.Length - 19;
+        _maxBlockLength = blockSize - 19;
     }
 
     public override void Write(ReadOnlySpan<byte> buffer)
@@ -243,6 +247,9 @@ internal sealed class BZip2EncoderStream : WriteOnlyStreamBase
             }
             finally
             {
+                ArrayPool<byte>.Shared.Return(_block);
+                _block = [];
+                _writer.Release();
                 if (!_leaveOpen)
                 {
                     _output.Dispose();

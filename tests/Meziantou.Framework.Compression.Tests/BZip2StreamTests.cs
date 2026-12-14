@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using Meziantou.Framework.Compression.Internals.BZip2;
 
@@ -220,6 +221,53 @@ public sealed class BZip2StreamTests
     {
         var data = CreateRandomData(length, length);
         Assert.Equal(data, Decompress(Compress(data, blockSize: 1)));
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 1)]
+    [InlineData(1, 99_980)]
+    [InlineData(1, 99_981)]
+    [InlineData(1, 99_982)]
+    [InlineData(1, 99_983)]
+    [InlineData(9, 0)]
+    [InlineData(9, 1)]
+    [InlineData(9, 899_980)]
+    [InlineData(9, 899_981)]
+    [InlineData(9, 899_982)]
+    [InlineData(9, 899_983)]
+    public void RoundTrip_BlockBoundary(int blockSize, int length)
+    {
+        // Without runs, a byte of the input is a byte of the block: a block ends after 19 bytes less than its size, whatever the
+        // length of its buffer
+        var data = new byte[length];
+        for (var i = 0; i < data.Length; i++)
+        {
+            data[i] = (byte)(i % 251);
+        }
+
+        var compressed = Compress(data, blockSize);
+        Assert.Equal(data, Decompress(compressed));
+
+        // The CRC of the stream is the CRC of the block only when there is one block. The byte that ends a block is not in it.
+        if (length > 0)
+        {
+            var maxBlockLength = (blockSize * 100_000) - 19;
+            Assert.Equal(length <= maxBlockLength, GetStreamCrc(compressed) == BinaryPrimitives.ReadUInt32BigEndian(compressed.AsSpan(10)));
+        }
+    }
+
+    /// <summary>Gets the CRC at the end of the stream, which follows the magic number of the end of the stream and is not aligned on a byte.</summary>
+    private static uint GetStreamCrc(byte[] compressed)
+    {
+        var end = BinaryPrimitives.ReadUInt128BigEndian(compressed.AsSpan(compressed.Length - 16));
+        for (var padding = 0; padding < 8; padding++)
+        {
+            if (((ulong)(end >> (padding + 32)) & 0xFFFF_FFFF_FFFF) is 0x177245385090)
+                return (uint)(end >> padding);
+        }
+
+        throw new InvalidDataException("The end of the stream is not found.");
     }
 
     [Fact]
@@ -457,6 +505,59 @@ public sealed class BZip2StreamTests
 
         new BZip2Stream(output, CompressionMode.Compress).Dispose();
         Assert.False(output.CanWrite);
+    }
+
+    [Fact]
+    public void Encoder_DisposeTwice()
+    {
+        var data = CreateText(10_000, 1);
+        using var output = new MemoryStream();
+        var encoder = new BZip2EncoderStream(output, 1, leaveOpen: true);
+        encoder.Write(data);
+        encoder.Dispose();
+        var compressed = output.ToArray();
+        encoder.Dispose();
+        Assert.Equal(compressed, output.ToArray());
+
+        // The buffers must not be returned twice to the pool: two encoders would share them
+        var otherData = CreateText(10_000, 2);
+        using var firstOutput = new MemoryStream();
+        using var secondOutput = new MemoryStream();
+        using (var first = new BZip2EncoderStream(firstOutput, 1, leaveOpen: true))
+        using (var second = new BZip2EncoderStream(secondOutput, 1, leaveOpen: true))
+        {
+            first.Write(data);
+            second.Write(otherData);
+        }
+
+        Assert.Equal(data, Decompress(firstOutput.ToArray()));
+        Assert.Equal(otherData, Decompress(secondOutput.ToArray()));
+    }
+
+    [Fact]
+    public void Write_AfterDispose_Throws()
+    {
+        var encoder = new BZip2EncoderStream(Stream.Null, 1, leaveOpen: true);
+        encoder.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => encoder.Write([1]));
+
+        var stream = new BZip2Stream(Stream.Null, CompressionMode.Compress);
+        stream.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => stream.Write([1]));
+    }
+
+    [Fact]
+    public void Encoder_DisposeThrows_CannotBeUsedAnymore()
+    {
+        // The output is read-only: the encoder fails when it writes the block
+        using var output = new MemoryStream(new byte[10], writable: false);
+        var encoder = new BZip2EncoderStream(output, 1, leaveOpen: false);
+        encoder.Write(CreateText(10_000, 1));
+        Assert.Throws<NotSupportedException>(() => encoder.Dispose());
+        Assert.False(output.CanRead);
+
+        encoder.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => encoder.Write([1]));
     }
 
     [Theory]

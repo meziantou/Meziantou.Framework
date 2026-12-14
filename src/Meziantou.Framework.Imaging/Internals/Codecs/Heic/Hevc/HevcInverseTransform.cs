@@ -80,6 +80,145 @@ internal static class HevcInverseTransform
         }
     }
 
+    /// <summary>The largest bit depth of <see cref="TransformAndAdd"/>: the samples fit signed 16-bit lanes.</summary>
+    public const int MaxAddBitDepth = 15;
+
+    /// <summary>
+    /// Transforms the scaled transform coefficients of a block (<see cref="Transform(Span{int}, int, int, Span{int}, int, int, int)"/>),
+    /// and adds the rounded residual samples to the prediction samples, clipped to the range of the samples (Equation
+    /// 8-300). <see cref="HevcSimd.IsSupported"/> must be <see langword="true"/>.
+    /// </summary>
+    /// <param name="coefficients">The rows of the coefficients, <c>nTbS</c> values each. The values outside the first <paramref name="rows"/> rows are not read; in these rows, those from the column <paramref name="columns"/> to the next multiple of 16, or of 8 in a block of 8x8 coefficients, are zeros and the others are not read.</param>
+    /// <param name="log2TrafoSize">The base 2 logarithm of <c>nTbS</c>: 2 to 5.</param>
+    /// <param name="trType">The transform type: 1 for the discrete sine transform of a 4x4 block, otherwise 0.</param>
+    /// <param name="rows">The number of rows that can have coefficients that are not zero: 1 to <c>nTbS</c>.</param>
+    /// <param name="columns">The number of columns that can have coefficients that are not zero: a multiple of 4 up to <c>nTbS</c>.</param>
+    /// <param name="onlyDc">Whether the first coefficient is the only one that can be different from zero.</param>
+    /// <param name="scratch">A scratch of <c>nTbS * nTbS</c> values.</param>
+    /// <param name="residual">Another scratch of <c>nTbS * nTbS</c> values.</param>
+    /// <param name="samples">The samples of the plane from the first sample of the block: the prediction samples, replaced by the sums.</param>
+    /// <param name="stride">The number of samples of a row of the plane.</param>
+    /// <param name="bitDepth">The bit depth of the samples: 8 to <see cref="MaxAddBitDepth"/>.</param>
+    [SkipLocalsInit]
+    public static void TransformAndAdd(ReadOnlySpan<short> coefficients, int log2TrafoSize, int trType, int rows, int columns, bool onlyDc, Span<int> scratch, Span<int> residual, Span<ushort> samples, int stride, int bitDepth)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(log2TrafoSize, 2);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(log2TrafoSize, 5);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(bitDepth, MaxAddBitDepth);
+        var nTbS = 1 << log2TrafoSize;
+
+        // Equation 8-299. A rounded residual sample that does not fit 16 bits is saturated: its sum with a sample is out of
+        // the range of the samples on the same side
+        var residualShift = 20 - bitDepth;
+        var rounding = Vector128.Create(1 << (residualShift - 1));
+        var max = Vector128.Create((short)((1 << bitDepth) - 1));
+        if (onlyDc && trType is 0)
+        {
+            // The column 0 of g is 64 * d[ 0 ][ 0 ] rounded and clipped, the other columns are zeros, and every residual sample
+            // is 64 times that value, rounded
+            var g = Math.Clamp(((64 * coefficients[0]) + 64) >> 7, CoeffMin, CoeffMax);
+            var value = Vector128.Create((short)Math.Clamp(((64 * g) + (1 << (residualShift - 1))) >> residualShift, CoeffMin, CoeffMax));
+            for (var y = 0; y < nTbS; y++)
+            {
+                var row = samples.Slice(y * stride, nTbS);
+                if (row.Length is 4)
+                {
+                    AddResidual(Vector128.Create(Vector64.Create(row), default), value, max).GetLower().CopyTo(row);
+                    continue;
+                }
+
+                while (row.Length >= 8)
+                {
+                    AddResidual(Vector128.Create(row), value, max).CopyTo(row);
+                    row = row[8..];
+                }
+            }
+
+            return;
+        }
+
+        if (log2TrafoSize is 2)
+        {
+            var (r0, r1) = Vector128.Widen(Vector128.Create(coefficients));
+            var (r2, r3) = Vector128.Widen(Vector128.Create(coefficients[8..]));
+            Transform4(trType, ref r0, ref r1, ref r2, ref r3);
+            var round4 = Vector128.Create(64);
+            var rows01 = NarrowSaturate((r0 + round4) >> 7, (r1 + round4) >> 7);
+            var rows23 = NarrowSaturate((r2 + round4) >> 7, (r3 + round4) >> 7);
+            HevcSimd.Transpose4x4(ref rows01, ref rows23);
+            (r0, r1) = Vector128.Widen(rows01);
+            (r2, r3) = Vector128.Widen(rows23);
+            Transform4(trType, ref r0, ref r1, ref r2, ref r3);
+            rows01 = NarrowSaturate((r0 + rounding) >> residualShift, (r1 + rounding) >> residualShift);
+            rows23 = NarrowSaturate((r2 + rounding) >> residualShift, (r3 + rounding) >> residualShift);
+            HevcSimd.Transpose4x4(ref rows01, ref rows23);
+            var row0 = samples[..4];
+            var row1 = samples.Slice(stride, 4);
+            var row2 = samples.Slice(2 * stride, 4);
+            var row3 = samples.Slice(3 * stride, 4);
+            rows01 = AddResidual(Vector128.Create(Vector64.Create(row0), Vector64.Create(row1)), rows01, max).AsInt16();
+            rows23 = AddResidual(Vector128.Create(Vector64.Create(row2), Vector64.Create(row3)), rows23, max).AsInt16();
+            rows01.AsUInt16().GetLower().CopyTo(row0);
+            rows01.AsUInt16().GetUpper().CopyTo(row1);
+            rows23.AsUInt16().GetLower().CopyTo(row2);
+            rows23.AsUInt16().GetUpper().CopyTo(row3);
+            return;
+        }
+
+        var transposed = unsafe(MemoryMarshal.Cast<int, short>(scratch))[..(nTbS * nTbS)];
+        if (Avx2.IsSupported && log2TrafoSize >= 4)
+        {
+            TransformWide(residual, coefficients, transposed, log2TrafoSize, rows - 1, columns, residualShift);
+            for (var y = 0; y < nTbS; y++)
+            {
+                HevcSliceCoder.AddResidualRow(samples.Slice(y * stride, nTbS), residual.Slice(y * nTbS, nTbS), (1 << bitDepth) - 1);
+            }
+
+            return;
+        }
+
+        Span<Vector128<int>> sums = unsafe(stackalloc Vector128<int>[2 * 32]);
+        Span<Vector128<short>> pairs = unsafe(stackalloc Vector128<short>[2 * 8]);
+        TransformColumns(coefficients, transposed, log2TrafoSize, rows - 1, (columns + 7) & ~7, sums, pairs);
+        for (var y = 0; y < nTbS; y += 8)
+        {
+            // The lanes of the sums are 8 rows of residual samples
+            ColumnTransform(transposed, nTbS, y, log2TrafoSize, columns - 1, sums, pairs);
+            for (var x = 0; x < nTbS; x += 8)
+            {
+                var columnSums = sums.Slice(2 * x, 16);
+                var r0 = NarrowSaturate((columnSums[0] + rounding) >> residualShift, (columnSums[1] + rounding) >> residualShift);
+                var r1 = NarrowSaturate((columnSums[2] + rounding) >> residualShift, (columnSums[3] + rounding) >> residualShift);
+                var r2 = NarrowSaturate((columnSums[4] + rounding) >> residualShift, (columnSums[5] + rounding) >> residualShift);
+                var r3 = NarrowSaturate((columnSums[6] + rounding) >> residualShift, (columnSums[7] + rounding) >> residualShift);
+                var r4 = NarrowSaturate((columnSums[8] + rounding) >> residualShift, (columnSums[9] + rounding) >> residualShift);
+                var r5 = NarrowSaturate((columnSums[10] + rounding) >> residualShift, (columnSums[11] + rounding) >> residualShift);
+                var r6 = NarrowSaturate((columnSums[12] + rounding) >> residualShift, (columnSums[13] + rounding) >> residualShift);
+                var r7 = NarrowSaturate((columnSums[14] + rounding) >> residualShift, (columnSums[15] + rounding) >> residualShift);
+                HevcSimd.Transpose8x8(ref r0, ref r1, ref r2, ref r3, ref r4, ref r5, ref r6, ref r7);
+                var block = samples.Slice((y * stride) + x, (7 * stride) + 8);
+                AddRow(block, r0, max);
+                AddRow(block[stride..], r1, max);
+                AddRow(block[(2 * stride)..], r2, max);
+                AddRow(block[(3 * stride)..], r3, max);
+                AddRow(block[(4 * stride)..], r4, max);
+                AddRow(block[(5 * stride)..], r5, max);
+                AddRow(block[(6 * stride)..], r6, max);
+                AddRow(block[(7 * stride)..], r7, max);
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AddRow(Span<ushort> row, Vector128<short> residual, Vector128<short> max) => AddResidual(Vector128.Create(row), residual, max).CopyTo(row);
+
+    // Equation 8-300 on 8 samples of 15 bits at most
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<ushort> AddResidual(Vector128<ushort> samples, Vector128<short> residual, Vector128<short> max)
+    {
+        return Vector128.Min(Vector128.Max(Vector128.AddSaturate(samples.AsInt16(), residual), Vector128<short>.Zero), max).AsUInt16();
+    }
+
     /// <summary>The transformation of <see cref="Transform(Span{int}, int, int, Span{int})"/>, one sample at a time: the reference of the vector path.</summary>
     internal static void TransformScalar(Span<int> block, int log2TrafoSize, int trType, Span<int> scratch)
     {
@@ -209,33 +348,7 @@ internal static class HevcInverseTransform
         Span<Vector128<int>> sums = unsafe(stackalloc Vector128<int>[2 * 32]);
         Span<Vector128<short>> pairs = unsafe(stackalloc Vector128<short>[2 * 8]);
 
-        // 1. Each column of d is transformed to e; 2. g = Clip3( coeffMin, coeffMax, ( e + 64 ) >> 7 ), which the saturation
-        // of the narrowing to 16 bits is
-        var round = Vector128.Create(64);
-        for (var x = 0; x < width; x += 8)
-        {
-            ColumnTransform(coefficients, nTbS, x, log2TrafoSize, lastRow, sums, pairs);
-            for (var y = 0; y < nTbS; y += 8)
-            {
-                var g0 = NarrowSaturate((sums[(2 * y) + 0] + round) >> 7, (sums[(2 * y) + 1] + round) >> 7);
-                var g1 = NarrowSaturate((sums[(2 * y) + 2] + round) >> 7, (sums[(2 * y) + 3] + round) >> 7);
-                var g2 = NarrowSaturate((sums[(2 * y) + 4] + round) >> 7, (sums[(2 * y) + 5] + round) >> 7);
-                var g3 = NarrowSaturate((sums[(2 * y) + 6] + round) >> 7, (sums[(2 * y) + 7] + round) >> 7);
-                var g4 = NarrowSaturate((sums[(2 * y) + 8] + round) >> 7, (sums[(2 * y) + 9] + round) >> 7);
-                var g5 = NarrowSaturate((sums[(2 * y) + 10] + round) >> 7, (sums[(2 * y) + 11] + round) >> 7);
-                var g6 = NarrowSaturate((sums[(2 * y) + 12] + round) >> 7, (sums[(2 * y) + 13] + round) >> 7);
-                var g7 = NarrowSaturate((sums[(2 * y) + 14] + round) >> 7, (sums[(2 * y) + 15] + round) >> 7);
-                HevcSimd.Transpose8x8(ref g0, ref g1, ref g2, ref g3, ref g4, ref g5, ref g6, ref g7);
-                g0.CopyTo(transposed[((x * nTbS) + y)..]);
-                g1.CopyTo(transposed[(((x + 1) * nTbS) + y)..]);
-                g2.CopyTo(transposed[(((x + 2) * nTbS) + y)..]);
-                g3.CopyTo(transposed[(((x + 3) * nTbS) + y)..]);
-                g4.CopyTo(transposed[(((x + 4) * nTbS) + y)..]);
-                g5.CopyTo(transposed[(((x + 5) * nTbS) + y)..]);
-                g6.CopyTo(transposed[(((x + 6) * nTbS) + y)..]);
-                g7.CopyTo(transposed[(((x + 7) * nTbS) + y)..]);
-            }
-        }
+        TransformColumns(coefficients, transposed, log2TrafoSize, lastRow, width, sums, pairs);
 
         // 3. Each row of g is transformed to r, then rounded by Equation 8-299: the lanes of the sums are rows
         var rounding = Vector128.Create(residualShift > 0 ? 1 << (residualShift - 1) : 0);
@@ -262,6 +375,41 @@ internal static class HevcInverseTransform
                 r1.CopyTo(block[(((y + 5) * nTbS) + x)..]);
                 r2.CopyTo(block[(((y + 6) * nTbS) + x)..]);
                 r3.CopyTo(block[(((y + 7) * nTbS) + x)..]);
+            }
+        }
+    }
+
+    // The first pass of the transform of a block of 8x8 to 32x32 coefficients, 8 columns at a time: transposed receives the
+    // rows of the transposed g, of which only the first ones, width, a multiple of 8, have values that are not zero
+    private static void TransformColumns(ReadOnlySpan<short> coefficients, Span<short> transposed, int log2TrafoSize, int lastRow, int width, Span<Vector128<int>> sums, Span<Vector128<short>> pairs)
+    {
+        var nTbS = 1 << log2TrafoSize;
+
+        // 1. Each column of d is transformed to e; 2. g = Clip3( coeffMin, coeffMax, ( e + 64 ) >> 7 ), which the saturation
+        // of the narrowing to 16 bits is
+        var round = Vector128.Create(64);
+        for (var x = 0; x < width; x += 8)
+        {
+            ColumnTransform(coefficients, nTbS, x, log2TrafoSize, lastRow, sums, pairs);
+            for (var y = 0; y < nTbS; y += 8)
+            {
+                var g0 = NarrowSaturate((sums[(2 * y) + 0] + round) >> 7, (sums[(2 * y) + 1] + round) >> 7);
+                var g1 = NarrowSaturate((sums[(2 * y) + 2] + round) >> 7, (sums[(2 * y) + 3] + round) >> 7);
+                var g2 = NarrowSaturate((sums[(2 * y) + 4] + round) >> 7, (sums[(2 * y) + 5] + round) >> 7);
+                var g3 = NarrowSaturate((sums[(2 * y) + 6] + round) >> 7, (sums[(2 * y) + 7] + round) >> 7);
+                var g4 = NarrowSaturate((sums[(2 * y) + 8] + round) >> 7, (sums[(2 * y) + 9] + round) >> 7);
+                var g5 = NarrowSaturate((sums[(2 * y) + 10] + round) >> 7, (sums[(2 * y) + 11] + round) >> 7);
+                var g6 = NarrowSaturate((sums[(2 * y) + 12] + round) >> 7, (sums[(2 * y) + 13] + round) >> 7);
+                var g7 = NarrowSaturate((sums[(2 * y) + 14] + round) >> 7, (sums[(2 * y) + 15] + round) >> 7);
+                HevcSimd.Transpose8x8(ref g0, ref g1, ref g2, ref g3, ref g4, ref g5, ref g6, ref g7);
+                g0.CopyTo(transposed[((x * nTbS) + y)..]);
+                g1.CopyTo(transposed[(((x + 1) * nTbS) + y)..]);
+                g2.CopyTo(transposed[(((x + 2) * nTbS) + y)..]);
+                g3.CopyTo(transposed[(((x + 3) * nTbS) + y)..]);
+                g4.CopyTo(transposed[(((x + 4) * nTbS) + y)..]);
+                g5.CopyTo(transposed[(((x + 5) * nTbS) + y)..]);
+                g6.CopyTo(transposed[(((x + 6) * nTbS) + y)..]);
+                g7.CopyTo(transposed[(((x + 7) * nTbS) + y)..]);
             }
         }
     }

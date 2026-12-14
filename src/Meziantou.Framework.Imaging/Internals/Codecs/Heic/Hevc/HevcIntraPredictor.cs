@@ -171,26 +171,29 @@ internal static class HevcIntraPredictor
             return;
         }
 
-        // Equation 8-46, 8 samples at a time: each pair of products is at most nTbS * ( 2^10 - 1 ), and their sum with the
-        // rounding at most 2 * 32 * 1023 + 32 = 65504, which fits in 16 bits
+        // Equation 8-46, 8 columns at a time: each pair of products is at most nTbS * ( 2^10 - 1 ), and their sum with the
+        // rounding at most 2 * 32 * 1023 + 32 = 65504, which fits in 16 bits. The terms that do not depend on the sample on the
+        // left move by p[ -1 ][ nTbS ] - p[ x ][ -1 ] from a row to the next one
         var corner = nTbS * 2;
         var shift = int.Log2(nTbS) + 1;
         var topRight = Vector128.Create(p[corner + 1 + nTbS]);
-        int bottomLeft = p[corner - 1 - nTbS];
-        var rounding = Vector128.Create((ushort)nTbS);
+        var bottomLeft = Vector128.Create(p[corner - 1 - nTbS]);
         var top = p.Slice(corner + 1, nTbS);
-        var indices = Vector128.Create((ushort)1, 2, 3, 4, 5, 6, 7, 8);
-        for (var y = 0; y < nTbS; y++)
+        var left = p.Slice(corner - nTbS, nTbS);
+        destination = destination[..(((nTbS - 1) * stride) + nTbS)];
+        for (var x = 0; x < nTbS; x += 8)
         {
-            var row = destination.Slice(y * stride, nTbS);
-            var left = Vector128.Create(p[corner - 1 - y]);
-            var vertical = Vector128.Create((ushort)(nTbS - 1 - y));
-            var bottom = Vector128.Create((ushort)((y + 1) * bottomLeft));
-            for (var x = 0; x < nTbS; x += 8)
+            var above = Vector128.Create(top[x..]);
+            var right = Vector128.Create((ushort)1, 2, 3, 4, 5, 6, 7, 8) + Vector128.Create((ushort)x);
+            var weight = Vector128.Create((ushort)nTbS) - right;
+            var sum = (right * topRight) + (above * (ushort)(nTbS - 1)) + bottomLeft + Vector128.Create((ushort)nTbS);
+            var step = bottomLeft - above;
+            var position = x;
+            for (var y = nTbS - 1; y >= 0; y--)
             {
-                var right = indices + Vector128.Create((ushort)x);
-                var sum = ((Vector128.Create((ushort)nTbS) - right) * left) + (right * topRight) + (vertical * Vector128.Create(top[x..])) + bottom + rounding;
-                (sum >>> shift).CopyTo(row[x..]);
+                ((sum + (weight * left[y])) >>> shift).CopyTo(destination[position..]);
+                sum += step;
+                position += stride;
             }
         }
     }
@@ -249,16 +252,12 @@ internal static class HevcIntraPredictor
         var corner = nTbS * 2;
 
         // Equation 8-47
-        var sum = nTbS;
-        for (var i = 0; i < nTbS; i++)
-        {
-            sum += p[corner + 1 + i] + p[corner - 1 - i];
-        }
-
+        var sum = nTbS + Sum(p.Slice(corner - nTbS, nTbS)) + Sum(p.Slice(corner + 1, nTbS));
         var dcVal = sum >> (int.Log2(nTbS) + 1);
+        var values = Vector128.Create((ushort)dcVal);
         for (var y = 0; y < nTbS; y++)
         {
-            destination.Slice(y * stride, nTbS).Fill((ushort)dcVal);
+            FillRow(destination.Slice(y * stride, nTbS), values);
         }
 
         if (!edgeFilter)
@@ -274,6 +273,58 @@ internal static class HevcIntraPredictor
         for (var y = 1; y < nTbS; y++)
         {
             destination[y * stride] = (ushort)((p[corner - 1 - y] + (3 * dcVal) + 2) >> 2);
+        }
+    }
+
+    // The sum of 4, 8, 16 or 32 samples
+    private static int Sum(ReadOnlySpan<ushort> samples)
+    {
+        if (samples.Length is 4)
+            return samples[0] + samples[1] + samples[2] + samples[3];
+
+        var sum = Vector128<uint>.Zero;
+        while (samples.Length >= 8)
+        {
+            var (low, high) = Vector128.Widen(Vector128.Create(samples));
+            sum += low + high;
+            samples = samples[8..];
+        }
+
+        return (int)Vector128.Sum(sum);
+    }
+
+    // Sets a row of 4, 8, 16 or 32 samples: a call to Span.Fill costs more than the stores
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void FillRow(Span<ushort> row, Vector128<ushort> values)
+    {
+        if (row.Length is 4)
+        {
+            values.GetLower().CopyTo(row);
+            return;
+        }
+
+        while (row.Length >= 8)
+        {
+            values.CopyTo(row);
+            row = row[8..];
+        }
+    }
+
+    // Copies a row of 4, 8, 16 or 32 samples, as FillRow
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void CopyRow(ReadOnlySpan<ushort> source, Span<ushort> row)
+    {
+        if (row.Length is 4)
+        {
+            Vector64.Create(source).CopyTo(row);
+            return;
+        }
+
+        while (row.Length >= 8)
+        {
+            Vector128.Create(source).CopyTo(row);
+            source = source[8..];
+            row = row[8..];
         }
     }
 
@@ -299,6 +350,29 @@ internal static class HevcIntraPredictor
         var corner = nTbS * 2;
         int intraPredAngle = HevcIntraTables.IntraPredAngle[predModeIntra];
         var vertical = predModeIntra >= 18;
+        if (intraPredAngle is 0)
+        {
+            // Equations 8-59 and 8-67 without projection: each row is the row above the block, or its sample on the left
+            for (var y = 0; y < nTbS; y++)
+            {
+                var row = destination.Slice(y * stride, nTbS);
+                if (vertical)
+                {
+                    CopyRow(p.Slice(corner + 1, nTbS), row);
+                }
+                else
+                {
+                    FillRow(row, Vector128.Create(p[corner - 1 - y]));
+                }
+            }
+
+            if (edgeFilter)
+            {
+                FilterEdge(p, destination, stride, nTbS, vertical, (1 << bitDepth) - 1);
+            }
+
+            return;
+        }
 
         // ref[ x ] for x in the range -nTbS to 2 * nTbS, as in PredictAngularScalar: the elements that the interpolation
         // reads are written before, and the last element of the buffer is never read
@@ -312,12 +386,17 @@ internal static class HevcIntraPredictor
         var main = reference.Slice(nTbS, mainCount);
         if (vertical)
         {
-            p.Slice(corner, mainCount).CopyTo(main);
+            // The first element, then a multiple of 4
+            main[0] = p[corner];
+            CopyRow(p.Slice(corner + 1, nTbS), main.Slice(1, nTbS));
+            if (intraPredAngle > 0)
+            {
+                CopyRow(p.Slice(corner + 1 + nTbS, nTbS), main.Slice(1 + nTbS, nTbS));
+            }
         }
         else
         {
-            p.Slice(corner - mainCount + 1, mainCount).CopyTo(main);
-            main.Reverse();
+            ReverseCopy(p.Slice(corner - mainCount + 1, mainCount), main);
         }
 
         if (intraPredAngle < 0)
@@ -369,29 +448,42 @@ internal static class HevcIntraPredictor
                 Transpose(transposed, destination, stride, nTbS);
             }
         }
+    }
 
-        var maxValue = (1 << bitDepth) - 1;
+    // Copies samples in the reverse order: 1 more than a multiple of 4
+    private static void ReverseCopy(ReadOnlySpan<ushort> source, Span<ushort> destination)
+    {
+        destination = destination[..source.Length];
+        destination[0] = source[^1];
+        var x = 1;
+        for (; x + 8 <= destination.Length; x += 8)
+        {
+            Vector128.Shuffle(Vector128.Create(source[(source.Length - x - 8)..]), Vector128.Create((ushort)7, 6, 5, 4, 3, 2, 1, 0)).CopyTo(destination[x..]);
+        }
+
+        for (; x < destination.Length; x++)
+        {
+            destination[x] = source[source.Length - 1 - x];
+        }
+    }
+
+    // The first column of the vertical mode (Equation 8-60), or the first row of the horizontal mode (Equation 8-68)
+    private static void FilterEdge(ReadOnlySpan<ushort> p, Span<ushort> destination, int stride, int nTbS, bool vertical, int maxValue)
+    {
+        var corner = nTbS * 2;
         if (vertical)
         {
-            if (predModeIntra is HevcConstants.IntraAngular26 && edgeFilter)
+            for (var y = 0; y < nTbS; y++)
             {
-                // Equation 8-60
-                for (var y = 0; y < nTbS; y++)
-                {
-                    destination[y * stride] = (ushort)Math.Clamp(p[corner + 1] + ((p[corner - 1 - y] - p[corner]) >> 1), 0, maxValue);
-                }
+                destination[y * stride] = (ushort)Math.Clamp(p[corner + 1] + ((p[corner - 1 - y] - p[corner]) >> 1), 0, maxValue);
             }
 
             return;
         }
 
-        if (predModeIntra is HevcConstants.IntraAngular10 && edgeFilter)
+        for (var x = 0; x < nTbS; x++)
         {
-            // Equation 8-68
-            for (var x = 0; x < nTbS; x++)
-            {
-                destination[x] = (ushort)Math.Clamp(p[corner - 1] + ((p[corner + 1 + x] - p[corner]) >> 1), 0, maxValue);
-            }
+            destination[x] = (ushort)Math.Clamp(p[corner - 1] + ((p[corner + 1 + x] - p[corner]) >> 1), 0, maxValue);
         }
     }
 

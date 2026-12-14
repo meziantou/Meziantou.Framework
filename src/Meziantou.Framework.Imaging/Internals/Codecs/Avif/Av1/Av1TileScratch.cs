@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -54,7 +56,8 @@ internal sealed class Av1TileScratch : IDisposable
 
     private static int TransformLength => 1024 + 4096;
 
-    private static int CflLength => 1024;
+    // 1024 entries of 16 bits
+    private static int CflLength => 1024 / 2;
 
     private static int DequantLength => 1024;
 
@@ -66,7 +69,8 @@ internal sealed class Av1TileScratch : IDisposable
 
     private static int TxTypesLength => SuperblockSize4 * SuperblockSize4;
 
-    private static int LevelMapLength => (32 + LevelMapPadding) * (32 + LevelMapPadding);
+    /// <summary>Gets the number of entries of <see cref="LevelMap"/>.</summary>
+    public static int LevelMapLength => (32 + LevelMapPadding) * (32 + LevelMapPadding);
 
     /// <summary>Gets <c>Quant</c>: the coefficients of the transform block being read, Min(32, width) per row.</summary>
     public Span<int> Quant => _coefficients.Span[..QuantLength];
@@ -74,8 +78,11 @@ internal sealed class Av1TileScratch : IDisposable
     /// <summary>Gets the scratch of <see cref="Av1Reconstruction.Reconstruct"/>.</summary>
     public Span<int> Transform => _coefficients.Span.Slice(QuantLength, TransformLength);
 
-    /// <summary>Gets the scratch of <see cref="Av1Reconstruction.PredictChromaFromLuma"/>.</summary>
-    public Span<int> Cfl => _coefficients.Span.Slice(QuantLength + TransformLength, CflLength);
+    /// <summary>
+    /// Gets the subsampled luma samples that <see cref="Av1Reconstruction.PredictChromaFromLuma"/> stores for a transform
+    /// block, which the encoder reads.
+    /// </summary>
+    public Span<ushort> Cfl => unsafe(MemoryMarshal.Cast<int, ushort>(_coefficients.Span.Slice(QuantLength + TransformLength, CflLength)));
 
     /// <summary>
     /// Gets the dequantized coefficients of the transform block being decoded, Min(32, width) per row. The entries are zero

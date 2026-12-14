@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -13,7 +15,10 @@ internal ref partial struct HevcSliceCoder
 
     // sigCtx of every scan position of the blocks that use the context of transform_skip_context_enabled_flag, which is
     // in the ctxIdx of the decoding
-    private static ReadOnlySpan<byte> SingleSigCtx => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    private static ReadOnlySpan<byte> SingleSigCtx => new byte[SigCtxsPerBlock];
+
+    // The number of values of sigCtx of a block: 16 for the first sub-block or another one and each prevCsbf
+    private const int SigCtxsPerBlock = 2 * 4 * 16;
 
     /// <summary>
     /// Reads the transform coefficient levels of a transform block (clause 7.3.8.11 "Residual coding syntax" and clause
@@ -27,10 +32,11 @@ internal ref partial struct HevcSliceCoder
     /// the scaled transform coefficients <c>d</c> (clause 8.6.3), which the scaling process gives for each level as it is
     /// read.
     /// </param>
-    /// <param name="rows">The number of rows of the block that are written: the others are not cleared.</param>
-    /// <param name="columns">The number of columns of the block that are written in those rows: a multiple of 4.</param>
+    /// <param name="rows">The number of rows that can have values that are not zero, a multiple of 4: the others are not cleared.</param>
+    /// <param name="columns">The number of columns that can have values that are not zero, a multiple of 4: the others are cleared up to the next multiple of 16 in the first <paramref name="rows"/> rows.</param>
+    /// <param name="onlyDc">Whether the first coefficient is the only one that can be different from zero.</param>
     /// <returns><c>transform_skip_flag</c>.</returns>
-    private bool ResidualCoding(int log2TrafoSize, int cIdx, int predModeIntra, Span<int> coefficients, out int rows, out int columns)
+    private bool ResidualCoding(int log2TrafoSize, int cIdx, int predModeIntra, Span<short> coefficients, out int rows, out int columns, out bool onlyDc)
     {
         var nTbS = 1 << log2TrafoSize;
         var transformSkipFlag = false;
@@ -75,34 +81,41 @@ internal ref partial struct HevcSliceCoder
         }
 
         // The sub-block and the position in it of the last significant coefficient, which the syntax searches backwards
-        var subBlockScan = HevcScanOrder.Get(log2TrafoSize - 2, scanIdx);
+        var log2Sbs = log2TrafoSize - 2;
+        var subBlockScan = HevcScanOrder.Get(log2Sbs, scanIdx);
         var positionScan = HevcScanOrder.Get(2, scanIdx);
-        var lastSubBlock = subBlockScan.IndexOf((byte)(((lastSignificantCoeffY >> 2) << 4) | (lastSignificantCoeffX >> 2)));
-        var lastScanPos = positionScan.IndexOf((byte)(((lastSignificantCoeffY & 3) << 4) | (lastSignificantCoeffX & 3)));
+        var xS = lastSignificantCoeffX >> 2;
+        var yS = lastSignificantCoeffY >> 2;
+        var lastSubBlock = HevcScanOrder.GetIndex(log2Sbs, scanIdx, xS, yS);
+        var lastScanPos = HevcScanOrder.GetIndex(2, scanIdx, lastSignificantCoeffX & 3, lastSignificantCoeffY & 3);
+        onlyDc = (lastSubBlock | lastScanPos) is 0;
 
-        // The transform only reads the rows and the columns of the sub-blocks up to the last one: only they are cleared in
-        // the blocks of 16x16 and 32x32 coefficients. The residual of a block without transform is the whole block
-        if (transformSkipFlag || _cuTransquantBypassFlag || log2TrafoSize <= 3)
+        // The transform only reads the rows and the columns of the sub-blocks up to the last one: only they are cleared
+        if (scanIdx is HevcScanOrder.Diagonal)
         {
-            rows = nTbS;
-            columns = nTbS;
+            // The sub-blocks of the diagonals before the last one, and those of the last diagonal from its lowest one
+            var last = (1 << log2Sbs) - 1;
+            var diagonal = xS + yS;
+            rows = (Math.Min(diagonal, last) + 1) << 2;
+            columns = (Math.Max(xS, Math.Min(diagonal - 1, last)) + 1) << 2;
+        }
+        else
+        {
+            // The blocks of 4x4 and 8x8 coefficients: the last one of the two sub-blocks of a side makes it whole
+            rows = scanIdx is HevcScanOrder.Horizontal ? (yS + 1) << 2 : lastSubBlock > 0 ? 8 : 4;
+            columns = scanIdx is HevcScanOrder.Vertical ? (xS + 1) << 2 : lastSubBlock > 0 ? 8 : 4;
+        }
+
+        if (log2TrafoSize <= 3)
+        {
             coefficients[..(nTbS * nTbS)].Clear();
         }
         else
         {
-            var maxXS = 0;
-            var maxYS = 0;
-            foreach (var subBlock in subBlockScan[..(lastSubBlock + 1)])
-            {
-                maxXS = Math.Max(maxXS, HevcScanOrder.X(subBlock));
-                maxYS = Math.Max(maxYS, HevcScanOrder.Y(subBlock));
-            }
-
-            rows = (maxYS + 1) << 2;
-            columns = (maxXS + 1) << 2;
+            var cleared = (columns + 15) & ~15;
             for (var y = 0; y < rows; y++)
             {
-                coefficients.Slice(y << log2TrafoSize, columns).Clear();
+                coefficients.Slice(y << log2TrafoSize, cleared).Clear();
             }
         }
 
@@ -128,14 +141,27 @@ internal ref partial struct HevcSliceCoder
             }
         }
 
-        var subBlocksPerSide = 1 << (log2TrafoSize - 2);
-        Span<byte> codedSubBlockFlag = stackalloc byte[64];
         Span<byte> significant = stackalloc byte[16];
         Span<int> remaining = stackalloc int[16];
         var transformSkipContext = _sps.TransformSkipContextEnabledFlag && (transformSkipFlag || _cuTransquantBypassFlag);
         var implicitRdpcm = _sps.ImplicitRdpcmEnabledFlag && transformSkipFlag && predModeIntra is HevcConstants.IntraAngular10 or HevcConstants.IntraAngular26;
-        var levels = new HevcResidualLevels
+        var block = new HevcResidualBlock
         {
+            Cabac = _cabac,
+            SubBlock = lastSubBlock,
+            LastSubBlock = lastSubBlock,
+            LastScanPos = lastScanPos,
+            SubBlockScan = subBlockScan,
+            SigCtxs = transformSkipContext ? SingleSigCtx : SigCtxTable.AsSpan(GetSigCtxIndex(log2TrafoSize, cIdx, scanIdx, isNotFirstSubBlock: false, prevCsbf: 0), SigCtxsPerBlock),
+            CodedSubBlockContext = HevcContextLayout.CodedSubBlockFlag + (cIdx is 0 ? 0 : 2),
+
+            // sigCtx follows the 27 contexts of the luma for the chroma. The blocks that use the context of
+            // transform_skip_context_enabled_flag have a single sigCtx: 42 for the luma and 16 for the chroma
+            SigCoeffContext = HevcContextLayout.SigCoeffFlag + (cIdx is 0 ? 0 : 27) + (transformSkipContext ? (cIdx is 0 ? 42 : 16) : 0),
+            Greater1Context = HevcContextLayout.CoeffAbsLevelGreater1Flag + (cIdx is 0 ? 0 : 16),
+            Greater2Context = HevcContextLayout.CoeffAbsLevelGreater2Flag + (cIdx is 0 ? 0 : 4),
+            IsLuma = cIdx is 0,
+            Significant = significant,
             Coefficients = coefficients,
             PositionScan = positionScan,
             ScalingFactors = m,
@@ -148,104 +174,81 @@ internal ref partial struct HevcSliceCoder
             SignHidingAllowed = _pps.SignDataHidingEnabledFlag && !_cuTransquantBypassFlag && !implicitRdpcm && !_explicitRdpcmFlag,
             PersistentRice = _sps.PersistentRiceAdaptationEnabledFlag,
             SbType = (cIdx is 0 ? 2 : 0) + (transformSkipFlag || _cuTransquantBypassFlag ? 1 : 0),
-            Greater1Context = HevcContextLayout.CoeffAbsLevelGreater1Flag + (cIdx is 0 ? 0 : 16),
-            Greater2Context = HevcContextLayout.CoeffAbsLevelGreater2Flag + (cIdx is 0 ? 0 : 4),
             StatCoeff = _statCoeff,
         };
-        var greater1Ctx = 1;
         if (transformSkipContext)
         {
             _tools |= HevcTools.TransformSkipContext;
         }
 
-        // ctxIdx of sig_coeff_flag: sigCtx, after the 27 contexts of the luma for the chroma. The blocks that use the context
-        // of transform_skip_context_enabled_flag have a single sigCtx: 42 for the luma and 16 for the chroma
-        var sigCoeffFlagContext = HevcContextLayout.SigCoeffFlag + (cIdx is 0 ? 0 : 27) + (transformSkipContext ? (cIdx is 0 ? 42 : 16) : 0);
-
-        for (var i = lastSubBlock; i >= 0; i--)
+        do
         {
-            var xS = HevcScanOrder.X(subBlockScan[i]);
-            var yS = HevcScanOrder.Y(subBlockScan[i]);
-            var rightCsbf = xS < subBlocksPerSide - 1 ? codedSubBlockFlag[(yS * 8) + xS + 1] : 0;
-            var belowCsbf = yS < subBlocksPerSide - 1 ? codedSubBlockFlag[((yS + 1) * 8) + xS] : 0;
-            var inferSbDcSigCoeffFlag = false;
-            var csbf = true;
-            if (i < lastSubBlock && i > 0)
+            var numSig = ReadSubBlockFlags(ref block);
+            if (numSig > 0)
             {
-                // coded_sub_block_flag (clause 9.3.4.2.4)
-                var ctxInc = Math.Min(rightCsbf + belowCsbf, 1) + (cIdx is 0 ? 0 : 2);
-                csbf = _cabac.DecodeDecision(HevcContextLayout.CodedSubBlockFlag + ctxInc) is not 0;
-                inferSbDcSigCoeffFlag = true;
+                ReadCoefficientBins(ref block, numSig);
+                StoreCoefficients(ref block, numSig);
             }
-
-            if (!csbf)
-                continue;
-
-            codedSubBlockFlag[(yS * 8) + xS] = 1;
-
-            // sig_coeff_flag (clause 9.3.4.2.5): the scan positions of the significant coefficients, the last one first
-            var prevCsbf = rightCsbf + (belowCsbf << 1);
-            var sigCtxs = transformSkipContext ? SingleSigCtx : SigCtxTable.AsSpan(GetSigCtxIndex(log2TrafoSize, cIdx, scanIdx, (xS | yS) is not 0, prevCsbf), 16);
-            var numSig = 0;
-            var n = 15;
-            if (i == lastSubBlock)
-            {
-                significant[numSig++] = (byte)lastScanPos;
-                n = lastScanPos - 1;
-            }
-
-            numSig = ReadSigCoeffFlags(_cabac, sigCoeffFlagContext, sigCtxs, n, inferSbDcSigCoeffFlag, significant, numSig);
-            if (numSig is 0)
-                continue;
-
-            // ctxSet of coeff_abs_level_greater1_flag (clause 9.3.4.2.6): lastGreater1Ctx is greater1Ctx after the flags of the
-            // previous sub-block that has some
-            var ctxSet = (i is 0 || cIdx > 0 ? 0 : 2) + (greater1Ctx is 0 ? 1 : 0);
-            greater1Ctx = ReadCoefficientLevels(_cabac, ref levels, significant[..numSig], ctxSet, (yS << (log2TrafoSize + 2)) + (xS << 2));
         }
+        while (block.SubBlock >= 0);
 
-        _statCoeff = levels.StatCoeff;
-        _tools |= levels.Tools;
+        _statCoeff = block.StatCoeff;
+        _tools |= block.Tools;
         return transformSkipFlag;
     }
 
     // LastSignificantCoeffX and LastSignificantCoeffY before the swap of the vertical scan (Equations 7-74 to 7-77), from
     // last_sig_coeff_x_prefix, last_sig_coeff_y_prefix (clause 9.3.4.2.3) and their suffixes. Not inlined, like
-    // ReadSigCoeffFlags
+    // ReadSubBlockFlags
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (int X, int Y) ReadLastSignificantCoeff(HevcCabacDecoder cabac, int log2TrafoSize, int cIdx)
     {
         GetLastSigCoeffPrefixContext(log2TrafoSize, cIdx, out var ctxOffset, out var ctxShift);
-        var contexts = cabac.Contexts;
+        ref var data = ref cabac.BeginReadAhead();
+        ref var transitions = ref HevcCabacTables.TransitionsReference;
+        ref var contexts = ref unsafe(MemoryMarshal.GetReference(cabac.Contexts));
         var engine = cabac.Engine;
+
+        // The contexts of a prefix are the 18 contexts from LastSigCoeffXPrefix or LastSigCoeffYPrefix: ctxOffset is at most
+        // 15 and the prefix at most 9, shifted by ctxShift for the blocks larger than 4x4
         var cMax = (log2TrafoSize << 1) - 1;
         var lastSigCoeffXPrefix = 0;
-        while (lastSigCoeffXPrefix < cMax && engine.DecodeDecision(contexts, HevcContextLayout.LastSigCoeffXPrefix + (lastSigCoeffXPrefix >> ctxShift) + ctxOffset, cabac) is not 0)
+        while (lastSigCoeffXPrefix < cMax)
         {
+            var bin = engine.DecodeDecision(ref unsafe(Unsafe.Add(ref contexts, HevcContextLayout.LastSigCoeffXPrefix + (lastSigCoeffXPrefix >> ctxShift) + ctxOffset)), ref transitions);
+            engine.RefillUnchecked(ref data);
+            if (bin is 0)
+                break;
+
             lastSigCoeffXPrefix++;
         }
 
         var lastSigCoeffYPrefix = 0;
-        while (lastSigCoeffYPrefix < cMax && engine.DecodeDecision(contexts, HevcContextLayout.LastSigCoeffYPrefix + (lastSigCoeffYPrefix >> ctxShift) + ctxOffset, cabac) is not 0)
+        while (lastSigCoeffYPrefix < cMax)
         {
+            var bin = engine.DecodeDecision(ref unsafe(Unsafe.Add(ref contexts, HevcContextLayout.LastSigCoeffYPrefix + (lastSigCoeffYPrefix >> ctxShift) + ctxOffset)), ref transitions);
+            engine.RefillUnchecked(ref data);
+            if (bin is 0)
+                break;
+
             lastSigCoeffYPrefix++;
         }
 
+        cabac.EndReadAhead(engine);
         var lastSignificantCoeffX = lastSigCoeffXPrefix;
         if (lastSigCoeffXPrefix > 3)
         {
             var length = (lastSigCoeffXPrefix >> 1) - 1;
-            lastSignificantCoeffX = ((1 << length) * (2 + (lastSigCoeffXPrefix & 1))) + engine.DecodeBypassBits(length, cabac);
+            lastSignificantCoeffX = ((1 << length) * (2 + (lastSigCoeffXPrefix & 1))) + cabac.DecodeBypassBits(length);
         }
 
         var lastSignificantCoeffY = lastSigCoeffYPrefix;
         if (lastSigCoeffYPrefix > 3)
         {
             var length = (lastSigCoeffYPrefix >> 1) - 1;
-            lastSignificantCoeffY = ((1 << length) * (2 + (lastSigCoeffYPrefix & 1))) + engine.DecodeBypassBits(length, cabac);
+            lastSignificantCoeffY = ((1 << length) * (2 + (lastSigCoeffYPrefix & 1))) + cabac.DecodeBypassBits(length);
         }
 
-        cabac.Engine = engine;
         return (lastSignificantCoeffX, lastSignificantCoeffY);
     }
 
@@ -352,170 +355,367 @@ internal ref partial struct HevcSliceCoder
         return sigCtx;
     }
 
-    // sig_coeff_flag (clause 9.3.4.2.5) of the scan positions n to 0 of a sub-block, whose ctxIdx is contextBase + sigCtxs[ n ]:
-    // the positions of the significant coefficients are appended to significant after its first numSig items. Returns the
-    // number of significant coefficients. The loops of bins are not inlined in ResidualCoding, where the registers of the
-    // arithmetic decoder would not stay in registers (HevcCabacEngine)
+    // The context-coded bins of the next sub-block that has significant coefficients, in decoding order (clause 7.3.8.11):
+    // coded_sub_block_flag of the sub-blocks before it, its sig_coeff_flag, coeff_abs_level_greater1_flag and
+    // coeff_abs_level_greater2_flag. Returns the number of its significant coefficients, whose scan positions are in
+    // Significant, the last one first; 0 after the last sub-block. The bins are decoded in a method that calls nothing
+    // while it decodes, so that the registers of the arithmetic decoder stay in registers (HevcCabacEngine)
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ReadSigCoeffFlags(HevcCabacDecoder cabac, int contextBase, ReadOnlySpan<byte> sigCtxs, int n, bool inferSbDcSigCoeffFlag, Span<byte> significant, int numSig)
+    private static int ReadSubBlockFlags(scoped ref HevcResidualBlock block)
     {
-        var contexts = cabac.Contexts;
-        var engine = cabac.Engine;
-        var first = numSig;
+        var i = block.SubBlock;
+        ref var data = ref block.Cabac.BeginReadAhead();
+        ref var transitions = ref HevcCabacTables.TransitionsReference;
+        ref var contexts = ref unsafe(MemoryMarshal.GetReference(block.Cabac.Contexts));
 
-        // The position is written in any case and kept when the flag is 1: the flags are hard to predict
-        for (; n > 0; n--)
+        // 16 items, written at numSig, which is at most the number of scan positions read before
+        ref var significant = ref unsafe(MemoryMarshal.GetReference(block.Significant));
+        var engine = block.Cabac.Engine;
+        var codedSubBlocks = block.CodedSubBlocks;
+        var numSig = 0;
+        int position;
+        do
         {
-            significant[numSig] = (byte)n;
-            numSig += engine.DecodeDecision(contexts, contextBase + sigCtxs[n], cabac);
-        }
-
-        if (n is 0)
-        {
-            significant[numSig] = 0;
-            if (inferSbDcSigCoeffFlag && numSig == first)
+            // The sub-block ( xS, yS ) is the bit yS * 8 + xS of codedSubBlocks: csbfCtx (clause 9.3.4.2.4) has the flags of
+            // the sub-blocks on its right and below it, which are 0 outside the block
+            position = block.SubBlockScan[i];
+            var bit = ((position >> 1) & 0x38) | (position & 7);
+            var prevCsbf = (int)((((codedSubBlocks >> 1) & 0x7F7F7F7F7F7F7F7F) >> bit) & 1) | (int)((((codedSubBlocks >> 8) >> bit) & 1) << 1);
+            var first = 0;
+            var n = 15;
+            if (i == block.LastSubBlock)
             {
-                // The sub-block is coded and none of its other coefficients is significant
-                numSig++;
+                n = block.LastScanPos;
+                significant = (byte)n;
+                first = 1;
+                n--;
             }
-            else
+            else if (i > 0)
             {
-                numSig += engine.DecodeDecision(contexts, contextBase + sigCtxs[0], cabac);
+                var csbf = engine.DecodeDecision(ref unsafe(Unsafe.Add(ref contexts, block.CodedSubBlockContext + (prevCsbf is 0 ? 0 : 1))), ref transitions);
+                engine.RefillUnchecked(ref data);
+                if (csbf is 0)
+                    continue;
+            }
+
+            codedSubBlocks |= 1UL << bit;
+
+            // sig_coeff_flag (clause 9.3.4.2.5): SigCtxs has the 16 values of sigCtx of the 2 * 4 cases of a sub-block
+            ref var sigCtxs = ref unsafe(Unsafe.Add(ref MemoryMarshal.GetReference(block.SigCtxs), ((position is 0 ? 0 : 4) + prevCsbf) * 16));
+            ref var sigContexts = ref unsafe(Unsafe.Add(ref contexts, block.SigCoeffContext));
+            numSig = first;
+
+            // The position is written in any case and kept when the flag is 1: the flags are hard to predict
+            if (block.Log2TrafoSize is 2)
+            {
+                // Successive coefficients of a 4x4 block have different contexts (Table 9-50)
+                for (; n > 0; n--)
+                {
+                    unsafe { Unsafe.Add(ref significant, numSig) = (byte)n; }
+                    numSig += engine.DecodeDecision(ref unsafe(Unsafe.Add(ref sigContexts, (uint)Unsafe.Add(ref sigCtxs, n))), ref transitions);
+                    engine.RefillUnchecked(ref data);
+                }
+            }
+            else if (n > 0)
+            {
+                // A sub-block of a larger block has runs of coefficients of the same context
+                uint sigCtx = unsafe(Unsafe.Add(ref sigCtxs, n));
+                var transition = unsafe(Unsafe.Add(ref transitions, (uint)Unsafe.Add(ref sigContexts, sigCtx)));
+                while (true)
+                {
+                    unsafe { Unsafe.Add(ref significant, numSig) = (byte)n; }
+                    numSig += engine.DecodeDecision(ref transition, ref transitions);
+                    engine.RefillUnchecked(ref data);
+                    if (--n is 0)
+                        break;
+
+                    uint nextSigCtx = unsafe(Unsafe.Add(ref sigCtxs, n));
+                    if (nextSigCtx != sigCtx)
+                    {
+                        unsafe { Unsafe.Add(ref sigContexts, sigCtx) = HevcCabacEngine.GetContext(transition); }
+                        sigCtx = nextSigCtx;
+                        transition = unsafe(Unsafe.Add(ref transitions, (uint)Unsafe.Add(ref sigContexts, sigCtx)));
+                    }
+                }
+
+                unsafe { Unsafe.Add(ref sigContexts, sigCtx) = HevcCabacEngine.GetContext(transition); }
+            }
+
+            if (n is 0)
+            {
+                unsafe { Unsafe.Add(ref significant, numSig) = 0; }
+                if (i > 0 && numSig is 0)
+                {
+                    // The sub-block is coded and none of its other coefficients is significant: sig_coeff_flag is inferred
+                    numSig = 1;
+                }
+                else
+                {
+                    numSig += engine.DecodeDecision(ref unsafe(Unsafe.Add(ref sigContexts, (uint)sigCtxs)), ref transitions);
+                    engine.RefillUnchecked(ref data);
+                }
             }
         }
+        while (numSig is 0 && --i >= 0);
 
-        cabac.Engine = engine;
-        return numSig;
-    }
-
-    // The levels of the significant coefficients of a sub-block (clause 7.3.8.11), from coeff_abs_level_greater1_flag to
-    // coeff_abs_level_remaining, scaled and stored in the block: significant holds their scan positions in decoding order,
-    // subBlockOffset is the index in the block of the first coefficient of the sub-block. Returns greater1Ctx after the last
-    // coeff_abs_level_greater1_flag. Not inlined, like ReadSigCoeffFlags
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ReadCoefficientLevels(HevcCabacDecoder cabac, scoped ref HevcResidualLevels levels, ReadOnlySpan<byte> significant, int ctxSet, int subBlockOffset)
-    {
-        var contexts = cabac.Contexts;
-        var engine = cabac.Engine;
-        var numSig = significant.Length;
-
-        // coeff_abs_level_greater1_flag (clause 9.3.4.2.6) of the first 8 significant coefficients: the bit k of flags is the
-        // flag of the coefficient k. greater1Ctx is 0 after a flag equal to 1, otherwise 1 + the number of flags already read
-        var greater1Count = Math.Min(numSig, 8);
-        var greater1Context = levels.Greater1Context + (ctxSet * 4);
-        var flags = 0;
-        for (var k = 0; k < greater1Count; k++)
+        block.CodedSubBlocks = codedSubBlocks;
+        block.SubBlock = i - 1;
+        if (numSig is 0)
         {
-            var greater1Ctx = flags is 0 ? Math.Min(3, k + 1) : 0;
-            flags |= engine.DecodeDecision(contexts, greater1Context + greater1Ctx, cabac) << k;
+            block.Cabac.EndReadAhead(engine);
+            return 0;
         }
 
-        // coeff_abs_level_greater2_flag (clause 9.3.4.2.7): the first coefficient that is greater than 1
-        var firstGreater1 = flags & -flags;
+        // ctxSet of coeff_abs_level_greater1_flag (clause 9.3.4.2.6): one more when the last flag of the previous sub-block
+        // that has some left greater1Ctx at 0
+        var ctxSet = (i > 0 && block.IsLuma ? 2 : 0) + (block.HasGreater1 ? 1 : 0);
+        ref var greater1Contexts = ref unsafe(Unsafe.Add(ref contexts, block.Greater1Context + (ctxSet * 4)));
+
+        // The bit k of flags is coeff_abs_level_greater1_flag of the coefficient k, of the first 8 ones. greater1Ctx is 1, 2,
+        // then 3 up to the first flag equal to 1, and 0 after it: two loops, so that the context of a bin does not depend on
+        // the bin before it
+        var count = Math.Min(numSig, 8);
+        int flags;
+        var k = 0;
+        var greater1Ctx = 1;
+        do
+        {
+            var flag = engine.DecodeDecision(ref unsafe(Unsafe.Add(ref greater1Contexts, greater1Ctx)), ref transitions);
+            engine.RefillUnchecked(ref data);
+            flags = flag << k;
+            k++;
+            greater1Ctx += greater1Ctx < 3 ? 1 : 0;
+        }
+        while (k < count && flags is 0);
+
+        block.HasGreater1 = flags is not 0;
         var greater2Flag = 0;
         if (flags is not 0)
         {
-            greater2Flag = engine.DecodeDecision(contexts, levels.Greater2Context + ctxSet, cabac);
+            if (k < count)
+            {
+                var transition = unsafe(Unsafe.Add(ref transitions, (uint)greater1Contexts));
+                do
+                {
+                    flags |= engine.DecodeDecision(ref transition, ref transitions) << k;
+                    engine.RefillUnchecked(ref data);
+                    k++;
+                }
+                while (k < count);
+
+                greater1Contexts = HevcCabacEngine.GetContext(transition);
+            }
+
+            // coeff_abs_level_greater2_flag (clause 9.3.4.2.7): the first coefficient that is greater than 1
+            greater2Flag = engine.DecodeDecision(ref unsafe(Unsafe.Add(ref contexts, block.Greater2Context + ctxSet)), ref transitions);
+            engine.RefillUnchecked(ref data);
         }
+
+        block.Greater1Flags = flags;
+        block.Greater2Flag = greater2Flag;
+
+        // The first coefficient of the sub-block
+        block.SubBlockOffset = ((position >> 4) << (block.Log2TrafoSize + 2)) + ((position & 15) << 2);
+        block.Cabac.EndReadAhead(engine);
+        return numSig;
+    }
+
+    // The number of bypass bins that ReadCoefficientBins reads at once
+    private const int BinCount = 40;
+
+    // The bypass bins of the significant coefficients of a sub-block (clause 7.3.8.11): coeff_sign_flag and
+    // coeff_abs_level_remaining. The bins are the binary digits of ivlOffset / ivlCurrRange (HevcCabacDecoder.DecodeBypassBits):
+    // they are computed by groups of BinCount, from which the syntax elements are read, and the arithmetic decoder moves by
+    // the number of bins that they have. Apart from StoreCoefficients, so that the values of the loop stay in registers
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ReadCoefficientBins(scoped ref HevcResidualBlock block, int numSig)
+    {
+        ref var data = ref block.Cabac.BeginReadAhead();
+        var engine = block.Cabac.Engine;
+        engine.FillUnchecked(ref data);
+        var quotient = (engine.Offset >> (HevcCabacEngine.Scale - BinCount)) / (engine.Range >> HevcCabacEngine.Scale);
+        var bins = quotient << (64 - BinCount);
 
         // coeff_sign_flag: the sign of the last coefficient of the sub-block in decoding order is hidden in the parity of the
         // sum of the levels when the first and the last one are more than 3 scan positions apart
-        var signHidden = levels.SignHidingAllowed && significant[0] - significant[numSig - 1] > 3;
-        var signCount = signHidden ? numSig - 1 : numSig;
-        var signs = engine.DecodeBypassBits(signCount, cabac) << (16 - signCount);
-        if (signHidden)
-        {
-            levels.Tools |= HevcTools.SignDataHiding;
-        }
+        var signHidden = block.SignHidingAllowed && block.Significant[0] - block.Significant[numSig - 1] > 3;
+        var used = signHidden ? numSig - 1 : numSig;
+        var signs = bins & ~(ulong.MaxValue >> used);
+        bins <<= used;
 
         // coeff_abs_level_remaining (clause 9.3.3.11), in the order of the coefficients, of those whose baseLevel is the
         // largest that the flags give: the first 8 coefficients greater than 1 but the first one, which has it when it is
         // greater than 2, and the coefficients after the first 8 ones. The bit k of escapes is set for the coefficient k
-        var escapes = ((flags & ~firstGreater1) | (greater2Flag is not 0 ? firstGreater1 : 0) | ~0xFF) & ((1 << numSig) - 1);
-        var remaining = levels.Remaining;
+        var flags = block.Greater1Flags;
+        var firstGreater1 = flags & -flags;
+        var escapes = ((flags & ~firstGreater1) | (firstGreater1 * block.Greater2Flag) | ~0xFF) & ((1 << numSig) - 1);
+
+        // baseLevel of each coefficient k in the bits 2k and 2k + 1 (Equation 7-80 without coeff_abs_level_remaining): 1, plus
+        // its coeff_abs_level_greater1_flag, plus coeff_abs_level_greater2_flag for the first coefficient greater than 1. The
+        // bits k of flags move to the bits 2k, and the square of 1 << k is 1 << 2k
+        var baseLevels = (flags | (flags << 4)) & 0x0F0F;
+        baseLevels = (baseLevels | (baseLevels << 2)) & 0x3333;
+        baseLevels = (baseLevels | (baseLevels << 1)) & 0x5555;
+        baseLevels += 0x5555_5555 + (firstGreater1 * firstGreater1 * block.Greater2Flag);
+        block.BaseLevels = baseLevels;
+
+        // The value of the coefficient k of the 16 ones: k is the index of a bit of escapes
+        Debug.Assert(block.Remaining.Length is 16 && numSig <= 16);
+        ref var remaining = ref unsafe(MemoryMarshal.GetReference(block.Remaining));
+        unsafe
+        {
+            Vector128<int>.Zero.StoreUnsafe(ref remaining);
+            Vector128<int>.Zero.StoreUnsafe(ref remaining, 4);
+            Vector128<int>.Zero.StoreUnsafe(ref remaining, 8);
+            Vector128<int>.Zero.StoreUnsafe(ref remaining, 12);
+        }
+
+        // cRiceParam of a coeff_abs_level_remaining that is out of range: it is reported after the loop, which calls nothing
+        var invalidRiceParam = -1;
+        var sum = 0;
         if (escapes is not 0)
         {
-            levels.Tools |= HevcTools.EscapeCoefficients;
+            block.Tools |= HevcTools.EscapeCoefficients;
             var cLastAbsLevel = 0;
             var cLastRiceParam = 0;
-            if (levels.PersistentRice)
+            var maxRiceParam = 4;
+            if (block.PersistentRice)
             {
                 // Equation 9-22
-                cLastRiceParam = (int)((levels.StatCoeff >> (levels.SbType * 8)) & 0xFF) / 4;
+                cLastRiceParam = (int)((block.StatCoeff >> (block.SbType * 8)) & 0xFF) / 4;
+                maxRiceParam = int.MaxValue;
             }
 
             var pending = escapes;
-            var firstRemaining = true;
             do
             {
-                var k = BitOperations.TrailingZeroCount(pending);
-                pending &= pending - 1;
-
                 // Equations 9-24 and 9-25
-                var cRiceParam = cLastRiceParam + (cLastAbsLevel > 3 * (1 << cLastRiceParam) ? 1 : 0);
-                if (!levels.PersistentRice)
+                var cRiceParam = Math.Min(cLastRiceParam + (cLastAbsLevel > 3 * (1 << cLastRiceParam) ? 1 : 0), maxRiceParam);
+
+                // The prefix is a unary code, ended by a 0, and the suffix has cRiceParam bins, and one more for each bin of
+                // the prefix after the third one
+                var prefix = BitOperations.LeadingZeroCount(~bins);
+                var suffixLength = cRiceParam + (prefix > 3 ? prefix - 3 : 0);
+                var length = prefix + 1 + suffixLength;
+                if (length > BinCount - used)
                 {
-                    cRiceParam = Math.Min(cRiceParam, 4);
+                    // The bins of the next group start with this syntax element
+                    engine.Offset = (engine.Offset << used) - ((quotient >> (BinCount - used)) * engine.Range);
+                    engine.ExtraBits -= used;
+
+                    // A code longer than a group has a value that is out of range
+                    if (used is 0)
+                    {
+                        invalidRiceParam = cRiceParam;
+                        break;
+                    }
+
+                    used = 0;
+                    engine.FillUnchecked(ref data);
+                    quotient = (engine.Offset >> (HevcCabacEngine.Scale - BinCount)) / (engine.Range >> HevcCabacEngine.Scale);
+                    bins = quotient << (64 - BinCount);
+                    continue;
                 }
 
-                var coeffAbsLevelRemaining = engine.DecodeCoeffAbsLevelRemaining(cRiceParam, cabac);
-                if (firstRemaining && levels.PersistentRice)
+                var suffix = (long)((((bins << prefix) << 1) >> 1) >> (63 - suffixLength));
+                var value = ((prefix <= 3 ? prefix : (1L << (prefix - 3)) + 2) << cRiceParam) + suffix;
+                if (value > HevcCabacDecoder.MaxCoeffAbsLevelRemaining)
                 {
-                    UpdateStatCoeff(ref levels, coeffAbsLevelRemaining);
+                    invalidRiceParam = cRiceParam;
+                    break;
                 }
 
-                firstRemaining = false;
-                remaining[k] = coeffAbsLevelRemaining;
-                cLastAbsLevel = GetBaseLevel(flags, firstGreater1, greater2Flag, k) + coeffAbsLevelRemaining;
+                bins <<= length;
+                used += length;
+                var k = BitOperations.TrailingZeroCount(pending);
+                unsafe { Unsafe.Add(ref remaining, k) = (int)value; }
+                pending &= pending - 1;
+                sum += (int)value;
+                cLastAbsLevel = ((baseLevels >> (2 * k)) & 3) + (int)value;
                 cLastRiceParam = cRiceParam;
             }
             while (pending is not 0);
         }
 
-        cabac.Engine = engine;
-
-        // The transform coefficient levels, scaled (clause 8.6.3) when the coding unit does not bypass the scaling
-        var coefficients = levels.Coefficients;
-        var positionScan = levels.PositionScan;
-        var m = levels.ScalingFactors;
-        var log2TrafoSize = levels.Log2TrafoSize;
-        var sumAbsLevel = 0;
-        for (var k = 0; k < numSig; k++)
+        if (signHidden)
         {
-            // remaining is only read for the coefficients that have coeff_abs_level_remaining
-            var absLevel = GetBaseLevel(flags, firstGreater1, greater2Flag, k) + (remaining[k] & -((escapes >> k) & 1));
+            // The parity of the sum of the levels: the one of the sum of their baseLevel is the one of the number of odd ones
+            block.Tools |= HevcTools.SignDataHiding;
+            sum += BitOperations.PopCount((uint)baseLevels & (0x5555_5555u >> (32 - (2 * numSig))));
+            signs |= (ulong)(sum & 1) << (64 - numSig);
+        }
 
-            // The signs are hard to predict: 1 when the level is negative
-            var negative = (signs >> (15 - k)) & 1;
-            sumAbsLevel += absLevel;
-            if (signHidden && k == numSig - 1)
-            {
-                negative |= sumAbsLevel & 1;
-            }
+        block.Signs = signs;
+        engine.Offset = (engine.Offset << used) - ((quotient >> (BinCount - used)) * engine.Range);
+        engine.ExtraBits -= used;
+        block.Cabac.EndReadAhead(engine);
+        if (invalidRiceParam >= 0)
+            ThrowInvalidRemaining(block.Cabac, invalidRiceParam);
+
+        if (block.PersistentRice && escapes is not 0)
+        {
+            UpdateStatCoeff(ref block, block.Remaining[BitOperations.TrailingZeroCount(escapes)]);
+        }
+    }
+
+    // The transform coefficient levels of a sub-block, from the bins that ReadCoefficientBins read, scaled (clause 8.6.3) when
+    // the coding unit does not bypass the scaling
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void StoreCoefficients(scoped ref HevcResidualBlock block, int numSig)
+    {
+        var significant = block.Significant[..numSig];
+        ReadOnlySpan<int> remaining = block.Remaining[..numSig];
+        var coefficients = block.Coefficients;
+        var positionScan = block.PositionScan;
+        var m = block.ScalingFactors;
+        var log2TrafoSize = block.Log2TrafoSize;
+        var subBlockOffset = block.SubBlockOffset;
+        var baseLevels = block.BaseLevels;
+        var signs = block.Signs;
+        var levelScale = block.LevelScale;
+        var rounding = block.Rounding;
+        var bdShift = block.BdShift;
+        var uniform = block.Scaled && m.IsEmpty;
+        for (var k = 0; k < significant.Length; k++)
+        {
+            // The signs are hard to predict: -1 when the level is negative
+            var absLevel = (baseLevels & 3) + remaining[k];
+            baseLevels >>= 2;
+            var negative = (int)((long)signs >> 63);
+            signs <<= 1;
 
             // Clause 7.4.9.11: a transform coefficient level is in the range of CoeffMinY to CoeffMaxY
-            var level = (absLevel ^ -negative) + negative;
-            if (level is < HevcInverseTransform.CoeffMin or > HevcInverseTransform.CoeffMax)
+            var level = (absLevel ^ negative) - negative;
+            if (level != (short)level)
                 throw HevcErrors.Invalid("a transform coefficient level is out of range.");
 
             var position = positionScan[significant[k]];
             var index = subBlockOffset + (HevcScanOrder.Y(position) << log2TrafoSize) + HevcScanOrder.X(position);
-            coefficients[index] = levels.Scaled
-                ? (int)Math.Clamp((((m.IsEmpty ? level : level * m[index]) * levels.LevelScale) + levels.Rounding) >> levels.BdShift, HevcInverseTransform.CoeffMin, HevcInverseTransform.CoeffMax)
-                : level;
+            if (uniform)
+            {
+                coefficients[index] = (short)Math.Clamp(((level * levelScale) + rounding) >> bdShift, HevcInverseTransform.CoeffMin, HevcInverseTransform.CoeffMax);
+            }
+            else
+            {
+                coefficients[index] = block.Scaled
+                    ? (short)Math.Clamp(((level * m[index] * levelScale) + rounding) >> bdShift, HevcInverseTransform.CoeffMin, HevcInverseTransform.CoeffMax)
+                    : (short)level;
+            }
         }
-
-        return flags is 0 ? greater1Count + 1 : 0;
     }
 
-    // baseLevel of the coefficient k of a sub-block (Equation 7-80 without coeff_abs_level_remaining): 1, plus its
-    // coeff_abs_level_greater1_flag, plus coeff_abs_level_greater2_flag for the first coefficient greater than 1
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int GetBaseLevel(int flags, int firstGreater1, int greater2Flag, int k)
-        => 1 + ((flags >> k) & 1) + (((firstGreater1 >> k) & 1) * greater2Flag);
+    // Reports the error of a coeff_abs_level_remaining that starts at the next bin and that is out of range, or whose bins are
+    // past the end of the data
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowInvalidRemaining(HevcCabacDecoder cabac, int cRiceParam)
+    {
+        cabac.DecodeCoeffAbsLevelRemaining(cRiceParam);
+        throw HevcErrors.Invalid("a transform coefficient level is out of range.");
+    }
 
     // Equation 9-23
-    private static void UpdateStatCoeff(scoped ref HevcResidualLevels levels, int coeffAbsLevelRemaining)
+    private static void UpdateStatCoeff(scoped ref HevcResidualBlock levels, int coeffAbsLevelRemaining)
     {
         var shift = levels.SbType * 8;
         var statCoeff = (int)((levels.StatCoeff >> shift) & 0xFF);
@@ -532,12 +732,49 @@ internal ref partial struct HevcSliceCoder
         levels.Tools |= HevcTools.PersistentRiceAdaptation;
     }
 
-    // The parameters of the levels of a transform block that are the same for its sub-blocks (ReadCoefficientLevels)
+    // The state of the parsing of a transform block: what its sub-blocks have in common, and the sub-block being read
     [StructLayout(LayoutKind.Auto)]
-    private ref struct HevcResidualLevels
+    private ref struct HevcResidualBlock
     {
+        public HevcCabacDecoder Cabac;
+
+        // The next sub-block to read and the last one that has a significant coefficient, in scan order, and its last scan
+        // position
+        public int SubBlock;
+        public int LastSubBlock;
+        public int LastScanPos;
+        public ReadOnlySpan<byte> SubBlockScan;
+
+        // coded_sub_block_flag of the sub-block ( xS, yS ): the bit yS * 8 + xS
+        public ulong CodedSubBlocks;
+
+        // sigCtx of the 16 scan positions of a sub-block, for the first sub-block or another one and each prevCsbf
+        // (GetSigCtxIndex)
+        public ReadOnlySpan<byte> SigCtxs;
+
+        // ctxIdx of the first context of each syntax element for the colour component
+        public int CodedSubBlockContext;
+        public int SigCoeffContext;
+        public int Greater1Context;
+        public int Greater2Context;
+        public bool IsLuma;
+
+        // Whether the last sub-block read has a coeff_abs_level_greater1_flag equal to 1
+        public bool HasGreater1;
+
+        // The sub-block: the scan positions of its significant coefficients in decoding order, their flags, and the index in
+        // the block of its first coefficient
+        public Span<byte> Significant;
+        public int Greater1Flags;
+        public int Greater2Flag;
+        public int SubBlockOffset;
+
+        // baseLevel of its coefficient k in the bits 2k and 2k + 1, and its sign in the bit 63 - k
+        public int BaseLevels;
+        public ulong Signs;
+
         // The rows of the block: TransCoeffLevel, or the scaled transform coefficients d (ResidualCoding)
-        public Span<int> Coefficients;
+        public Span<short> Coefficients;
 
         // The positions of a sub-block in scan order
         public ReadOnlySpan<byte> PositionScan;
@@ -545,7 +782,7 @@ internal ref partial struct HevcSliceCoder
         // m[ x ][ y ] of the scaling list, empty when it is 16 for every coefficient (LevelScale is then multiplied by 16)
         public ReadOnlySpan<byte> ScalingFactors;
 
-        // coeff_abs_level_remaining of the 16 coefficients of a sub-block
+        // coeff_abs_level_remaining of the 16 coefficients of a sub-block: 0 for those that do not have it
         public Span<int> Remaining;
 
         public long LevelScale;
@@ -558,10 +795,6 @@ internal ref partial struct HevcSliceCoder
         public bool SignHidingAllowed;
         public bool PersistentRice;
         public int SbType;
-
-        // ctxIdx of the first coeff_abs_level_greater1_flag and coeff_abs_level_greater2_flag of the colour component
-        public int Greater1Context;
-        public int Greater2Context;
 
         // StatCoeff of the four sbType (Equation 9-23), and the coding tools that the levels use
         public uint StatCoeff;

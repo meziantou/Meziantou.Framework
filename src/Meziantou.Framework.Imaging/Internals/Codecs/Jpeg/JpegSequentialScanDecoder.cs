@@ -28,11 +28,12 @@ internal sealed class JpegSequentialScanDecoder : JpegScanDecoder
 
     /// <summary>
     /// Gets a value indicating whether the AC coefficients are stored quantized (16-bit integers) and dequantized by the
-    /// transform (<see cref="JpegIdct.TransformQuantized"/>), which converts and scales them in registers with AVX2 and
-    /// AVX-512, rather than converted and scaled one at a time as they are decoded. Elsewhere the transform would dequantize
-    /// them in a pass of its own, which costs more than the conversions of the decoded coefficients.
+    /// transform, which scales them in registers (<see cref="JpegIdct.TransformQuantized"/> with AVX2 and AVX-512,
+    /// <see cref="JpegSingleIdct"/> with AdvSimd), rather than converted and scaled one at a time as they are decoded. Elsewhere
+    /// the transform would dequantize them in a pass of its own, which costs more than the conversions of the decoded
+    /// coefficients.
     /// </summary>
-    private static bool StoresQuantizedCoefficients => Avx2.IsSupported;
+    private static bool StoresQuantizedCoefficients => Avx2.IsSupported || JpegSingleIdct.IsSupported;
 
     /// <summary>
     /// Gets a value indicating whether the nonzero coefficients of a block are found by one vector pass once it is decoded
@@ -362,7 +363,11 @@ internal sealed class JpegSequentialScanDecoder : JpegScanDecoder
         {
             // The quantized DC coefficient fits: it is checked to be in the range of 16-bit integers
             _coefficients[0] = (short)dc;
-            JpegIdct.TransformQuantized(_coefficients, scanComponent.Scales, _block, samples, stride, sparse);
+            if (!JpegSingleIdct.TryTransform(_coefficients, scanComponent.SingleTable, samples, stride, sparse))
+            {
+                JpegIdct.TransformQuantized(_coefficients, scanComponent.Scales, _block, samples, stride, sparse);
+            }
+
             JpegIdct.ClearCoefficients(_coefficients);
         }
         else

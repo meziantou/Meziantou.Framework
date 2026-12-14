@@ -1,5 +1,8 @@
 using System.Buffers.Binary;
+using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -37,30 +40,57 @@ internal static class BlockDecoder
     /// mode) to 16 RGBA texels of 8 bits.
     /// </summary>
     /// <param name="block">The 8 bytes of the block.</param>
-    /// <param name="rgba">The 64 bytes of the texels.</param>
-    public static void DecodeBc1(ReadOnlySpan<byte> block, Span<byte> rgba) => DecodeColors(block, rgba, threeColorMode: true);
+    /// <param name="rgba">The four rows of four texels.</param>
+    /// <param name="stride">The distance between two rows, in bytes.</param>
+    public static void DecodeBc1(ReadOnlySpan<byte> block, Span<byte> rgba, int stride = 16)
+    {
+        var bits = BinaryPrimitives.ReadUInt64LittleEndian(block);
+        var palette = GetColorPalette((uint)bits, threeColorMode: true);
+        bits >>= 32;
+        for (var y = 0; y < 4; y++)
+        {
+            GetColorRow(palette, (uint)bits >> (8 * y)).CopyTo(rgba.Slice(y * stride, 16));
+        }
+    }
 
     /// <summary>Decodes a BC2 block (section 18.3): 4-bit alpha, then the colors of BC1 in the four-color mode.</summary>
     /// <param name="block">The 16 bytes of the block.</param>
-    /// <param name="rgba">The 64 bytes of the texels.</param>
-    public static void DecodeBc2(ReadOnlySpan<byte> block, Span<byte> rgba)
+    /// <param name="rgba">The four rows of four texels.</param>
+    /// <param name="stride">The distance between two rows, in bytes.</param>
+    public static void DecodeBc2(ReadOnlySpan<byte> block, Span<byte> rgba, int stride = 16)
     {
-        DecodeColors(block[8..], rgba, threeColorMode: false);
         var alpha = BinaryPrimitives.ReadUInt64LittleEndian(block);
-        for (var i = 0; i < 16; i++)
+        var bits = BinaryPrimitives.ReadUInt64LittleEndian(block[8..]);
+        var palette = GetColorPalette((uint)bits, threeColorMode: false);
+        bits >>= 32;
+        for (var y = 0; y < 4; y++)
         {
-            // alpha(x, y) / 15, which is exactly a multiple of 17 on the 8-bit scale
-            rgba[(i * 4) + 3] = (byte)(((alpha >> (4 * i)) & 0xF) * 17);
+            // alpha(x, y) / 15, which is exactly a multiple of 17 on the 8-bit scale; each lane moves its 4 bits to the bits 12 to 15
+            var alphas = (((Vector128.Create((uint)(alpha >> (16 * y)) & 0xFFFF) * Vector128.Create(1u << 12, 1 << 8, 1 << 4, 1)) >> 12) & Vector128.Create(0xFu)) * Vector128.Create(17u << 24);
+            ((GetColorRow(palette, (uint)bits >> (8 * y)).AsUInt32() & Vector128.Create(0x00FFFFFFu)) | alphas).AsByte().CopyTo(rgba.Slice(y * stride, 16));
         }
     }
 
     /// <summary>Decodes a BC3 block (section 18.4): the alpha of BC4, then the colors of BC1 in the four-color mode.</summary>
     /// <param name="block">The 16 bytes of the block.</param>
-    /// <param name="rgba">The 64 bytes of the texels.</param>
-    public static void DecodeBc3(ReadOnlySpan<byte> block, Span<byte> rgba)
+    /// <param name="rgba">The four rows of four texels.</param>
+    /// <param name="stride">The distance between two rows, in bytes.</param>
+    public static void DecodeBc3(ReadOnlySpan<byte> block, Span<byte> rgba, int stride = 16)
     {
-        DecodeColors(block[8..], rgba, threeColorMode: false);
-        DecodeUnsignedChannel(block, rgba[3..], stride: 4);
+        var alpha = BinaryPrimitives.ReadUInt64LittleEndian(block);
+        var bits = BinaryPrimitives.ReadUInt64LittleEndian(block[8..]);
+        var palette = GetColorPalette((uint)bits, threeColorMode: false);
+        var alphaPalette = GetChannelPalette((byte)alpha, (byte)(alpha >> 8));
+        alpha >>= 16;
+        bits >>= 32;
+        for (var y = 0; y < 4; y++)
+        {
+            // Each lane moves its index of 3 bits to the bits 9 to 11, then to the highest byte; the three other bytes select
+            // an entry after the palette, which is 0
+            var alphaIndexes = ((Vector128.Create((uint)(alpha >> (12 * y)) & 0xFFF) * Vector128.Create(1u << 9, 1 << 6, 1 << 3, 1)) >> 9) & Vector128.Create(7u);
+            var alphas = Vector128.Shuffle(alphaPalette, ((alphaIndexes << 24) | Vector128.Create(0x00080808u)).AsByte());
+            ((GetColorRow(palette, (uint)bits >> (8 * y)) & Vector128.Create(0x00FFFFFFu).AsByte()) | alphas).CopyTo(rgba.Slice(y * stride, 16));
+        }
     }
 
     /// <summary>
@@ -72,30 +102,8 @@ internal static class BlockDecoder
     /// <param name="stride">The distance between two samples, in bytes.</param>
     public static void DecodeUnsignedChannel(ReadOnlySpan<byte> block, Span<byte> samples, int stride)
     {
-        int red0 = block[0];
-        int red1 = block[1];
-        Span<byte> palette = stackalloc byte[8];
-        palette[0] = (byte)red0;
-        palette[1] = (byte)red1;
-        if (red0 > red1)
-        {
-            for (var i = 1; i < 7; i++)
-            {
-                // ((7 - i) × RED0 + i × RED1) / 7: never a half on the 8-bit scale
-                palette[i + 1] = (byte)RoundDivide(((7 - i) * red0) + (i * red1), 7);
-            }
-        }
-        else
-        {
-            for (var i = 1; i < 5; i++)
-            {
-                palette[i + 1] = (byte)RoundDivide(((5 - i) * red0) + (i * red1), 5);
-            }
-
-            palette[6] = 0;
-            palette[7] = 255;
-        }
-
+        Span<byte> palette = stackalloc byte[16];
+        GetChannelPalette(block[0], block[1]).CopyTo(palette);
         var bits = ReadIndices48(block);
         for (var i = 0; i < 16; i++)
         {
@@ -148,130 +156,169 @@ internal static class BlockDecoder
 
     /// <summary>Decodes a BC7 block (section 20.1) to 16 RGBA texels of 8 bits.</summary>
     /// <param name="block">The 16 bytes of the block.</param>
-    /// <param name="rgba">The 64 bytes of the texels.</param>
-    public static void DecodeBc7(ReadOnlySpan<byte> block, Span<byte> rgba)
+    /// <param name="rgba">The four rows of four texels.</param>
+    /// <param name="stride">The distance between two rows, in bytes.</param>
+    public static void DecodeBc7(ReadOnlySpan<byte> block, Span<byte> rgba, int stride = 16)
     {
-        var reader = new BitReader(block);
-        var mode = 0;
-        while (mode < 8 && reader.Read(1) == 0)
-        {
-            mode++;
-        }
-
+        var mode = BitOperations.TrailingZeroCount(block[0] | 0x100);
         if (mode == 8)
         {
             // A low byte of 0 is reserved: every channel of every texel is 0
-            rgba[..64].Clear();
+            for (var y = 0; y < 4; y++)
+            {
+                rgba.Slice(y * stride, 16).Clear();
+            }
+
             return;
         }
 
-        var parameters = Bc7Modes[mode];
+        ref readonly var parameters = ref Bc7Modes[mode];
         var subsets = parameters.Subsets;
+        var reader = new BitReader(block);
+        reader.Read(mode + 1);
         var partition = (int)reader.Read(parameters.PartitionBits);
         var rotation = (int)reader.Read(parameters.RotationBits);
         var indexSelection = (int)reader.Read(parameters.IndexSelectionBits);
 
-        // The endpoints: every red value (endpoint 0 and 1 of each subset), then green, blue and alpha
+        // The endpoints: every red value (endpoint 0 and 1 of each subset), then green, blue and alpha (at most 30 bits each)
         var endpointCount = subsets * 2;
-        Span<byte> endpoints = stackalloc byte[6 * 4];
-        for (var channel = 0; channel < 3; channel++)
-        {
-            for (var e = 0; e < endpointCount; e++)
-            {
-                endpoints[(e * 4) + channel] = (byte)reader.Read(parameters.ColorBits);
-            }
-        }
-
-        for (var e = 0; e < endpointCount; e++)
-        {
-            endpoints[(e * 4) + 3] = parameters.AlphaBits == 0 ? (byte)255 : (byte)reader.Read(parameters.AlphaBits);
-        }
+        var colorBits = parameters.ColorBits;
+        var alphaBits = parameters.AlphaBits;
+        var reds = (uint)reader.Read(endpointCount * colorBits);
+        var greens = (uint)reader.Read(endpointCount * colorBits);
+        var blues = (uint)reader.Read(endpointCount * colorBits);
+        var alphas = (uint)reader.Read(endpointCount * alphaBits);
 
         // P-bits: one per endpoint, or one per subset shared by its two endpoints
-        Span<int> pBits = stackalloc int[6];
         var hasPBit = parameters.EndpointPBits || parameters.SharedPBits;
+        var pBits = 0u;
         if (parameters.EndpointPBits)
         {
-            for (var e = 0; e < endpointCount; e++)
-            {
-                pBits[e] = (int)reader.Read(1);
-            }
+            pBits = (uint)reader.Read(endpointCount);
         }
         else if (parameters.SharedPBits)
         {
-            for (var s = 0; s < subsets; s++)
-            {
-                var bit = (int)reader.Read(1);
-                pBits[s * 2] = bit;
-                pBits[(s * 2) + 1] = bit;
-            }
+            // Only the mode 1, of two subsets
+            pBits = (uint)reader.Read(subsets);
+            pBits = ((pBits & 1) * 0b0011) | ((pBits >> 1) * 0b1100);
         }
 
-        // Each value becomes the high bits of a byte, the P-bit below them, and its top bits are replicated below
+        // Each value becomes the high bits of a byte, the P-bit below them, and its top bits are replicated below. The three
+        // colors are computed together, in the bytes of an integer.
+        Span<uint> endpoints = stackalloc uint[8];
+        endpoints.Clear();
+        var colorMask = (1u << colorBits) - 1;
+        var alphaMask = (1u << alphaBits) - 1;
+        var colorPrecision = hasPBit ? colorBits + 1 : colorBits;
+        var alphaPrecision = hasPBit ? alphaBits + 1 : alphaBits;
+        var replicatedMask = (0xFFu >> colorPrecision) * 0x010101;
         for (var e = 0; e < endpointCount; e++)
         {
-            for (var channel = 0; channel < 4; channel++)
+            var color = (reds & colorMask) | ((greens & colorMask) << 8) | ((blues & colorMask) << 16);
+            var alpha = alphas & alphaMask;
+            reds >>= colorBits;
+            greens >>= colorBits;
+            blues >>= colorBits;
+            alphas >>= alphaBits;
+            if (hasPBit)
             {
-                var bits = channel == 3 ? parameters.AlphaBits : parameters.ColorBits;
-                if (bits == 0)
-                    continue;
-
-                int value = endpoints[(e * 4) + channel];
-                if (hasPBit)
-                {
-                    value = (value << 1) | pBits[e];
-                    bits++;
-                }
-
-                value <<= 8 - bits;
-                value |= value >> bits;
-                endpoints[(e * 4) + channel] = (byte)value;
+                var bit = pBits & 1;
+                pBits >>= 1;
+                color = (color << 1) | (bit * 0x010101);
+                alpha = (alpha << 1) | bit;
             }
+
+            color <<= 8 - colorPrecision;
+            color |= (color >> colorPrecision) & replicatedMask;
+            if (alphaBits == 0)
+            {
+                alpha = 255;
+            }
+            else
+            {
+                alpha <<= 8 - alphaPrecision;
+                alpha |= alpha >> alphaPrecision;
+            }
+
+            // The first endpoints of the subsets, then the second ones
+            endpoints[((e & 1) * 4) + (e >> 1)] = color | (alpha << 24);
         }
+
+        var starts = Vector128.Create(endpoints).AsByte();
+        var ends = Vector128.Create(endpoints[4..]).AsByte();
 
         // Primary indices, then secondary ones; the anchor of a subset has one bit less
-        Span<byte> primary = stackalloc byte[16];
-        Span<byte> secondary = stackalloc byte[16];
-        for (var i = 0; i < 16; i++)
+        var indexBits = parameters.IndexBits;
+        var indexes = InsertZero(reader.Read((16 * indexBits) - subsets), indexBits - 1);
+        var subsetCodes = 0u;
+        if (subsets == 2)
         {
-            var bits = BptcTables.IsAnchor(subsets, partition, i) ? parameters.IndexBits - 1 : parameters.IndexBits;
-            primary[i] = (byte)reader.Read(bits);
+            subsetCodes = BptcTables.TwoSubsetPartitions[partition];
+            indexes = InsertZero(indexes, ((BptcTables.TwoSubsetAnchors[partition] + 1) * indexBits) - 1);
+        }
+        else if (subsets == 3)
+        {
+            subsetCodes = BptcTables.ThreeSubsetPartitions[partition];
+            int anchor0 = BptcTables.ThreeSubsetSecondAnchors[partition];
+            int anchor1 = BptcTables.ThreeSubsetThirdAnchors[partition];
+            indexes = InsertZero(indexes, ((Math.Min(anchor0, anchor1) + 1) * indexBits) - 1);
+            indexes = InsertZero(indexes, ((Math.Max(anchor0, anchor1) + 1) * indexBits) - 1);
         }
 
-        if (parameters.SecondaryIndexBits > 0)
+        var secondaryIndexBits = parameters.SecondaryIndexBits;
+        if (secondaryIndexBits == 0)
         {
-            for (var i = 0; i < 16; i++)
+            var weightReader = new Bc7WeightReader(indexes, indexBits);
+            for (var y = 0; y < 4; y++)
             {
-                var bits = i == 0 ? parameters.SecondaryIndexBits - 1 : parameters.SecondaryIndexBits;
-                secondary[i] = (byte)reader.Read(bits);
+                InterpolateBc7Row(starts, ends, subsetCodes >> (8 * y), weightReader.ReadRow()).CopyTo(rgba.Slice(y * stride, 16));
             }
         }
-
-        var hasSecondary = parameters.SecondaryIndexBits > 0;
-        var colorFromSecondary = hasSecondary && indexSelection == 1;
-        var alphaFromSecondary = hasSecondary && indexSelection == 0;
-        var colorWeights = BptcTables.GetWeights(colorFromSecondary ? parameters.SecondaryIndexBits : parameters.IndexBits);
-        var alphaWeights = BptcTables.GetWeights(alphaFromSecondary ? parameters.SecondaryIndexBits : parameters.IndexBits);
-        for (var i = 0; i < 16; i++)
+        else
         {
-            var subset = BptcTables.GetSubset(subsets, partition, i);
-            var e0 = endpoints.Slice(subset * 8, 4);
-            var e1 = endpoints.Slice((subset * 8) + 4, 4);
-            int colorWeight = colorWeights[colorFromSecondary ? secondary[i] : primary[i]];
-            int alphaWeight = alphaWeights[alphaFromSecondary ? secondary[i] : primary[i]];
-            var texel = rgba.Slice(i * 4, 4);
-            for (var channel = 0; channel < 3; channel++)
-            {
-                texel[channel] = (byte)Interpolate(e0[channel], e1[channel], colorWeight);
-            }
+            // One subset: the colors and alpha have their own indices
+            var secondaryIndexes = InsertZero(reader.Read((16 * secondaryIndexBits) - 1), secondaryIndexBits - 1);
+            var colorReader = indexSelection == 0 ? new Bc7WeightReader(indexes, indexBits) : new Bc7WeightReader(secondaryIndexes, secondaryIndexBits);
+            var alphaReader = indexSelection == 0 ? new Bc7WeightReader(secondaryIndexes, secondaryIndexBits) : new Bc7WeightReader(indexes, indexBits);
 
-            texel[3] = (byte)Interpolate(e0[3], e1[3], alphaWeight);
-            if (rotation != 0)
+            // Table 120: 1 swaps alpha and red, 2 alpha and green, 3 alpha and blue
+            var rotationCodes = Vector128.Create(rotation switch
             {
-                // Table 120: 1 swaps alpha and red, 2 alpha and green, 3 alpha and blue
-                (texel[3], texel[rotation - 1]) = (texel[rotation - 1], texel[3]);
+                1 => 0x00020103u,
+                2 => 0x01020300u,
+                3 => 0x02030100u,
+                _ => 0x03020100u,
+            }) + Vector128.Create(0u, 0x04040404, 0x08080808, 0x0C0C0C0C);
+            for (var y = 0; y < 4; y++)
+            {
+                var weights = Vector128.ConditionalSelect(Vector128.Create(0x00FFFFFFu).AsByte(), colorReader.ReadRow(), alphaReader.ReadRow());
+                Vector128.Shuffle(InterpolateBc7Row(starts, ends, 0, weights), rotationCodes.AsByte()).CopyTo(rgba.Slice(y * stride, 16));
             }
         }
+    }
+
+    /// <summary>Interpolates a row of four BC7 texels: equation 2 of section 20.1.</summary>
+    /// <param name="starts">The first endpoint of each subset, RGBA.</param>
+    /// <param name="ends">The second endpoint of each subset, RGBA.</param>
+    /// <param name="subsetCodes">The subsets of the texels, 2 bits each.</param>
+    /// <param name="weights">The weight, from 0 to 64, of each channel.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> InterpolateBc7Row(Vector128<byte> starts, Vector128<byte> ends, uint subsetCodes, Vector128<byte> weights)
+    {
+        var start = GetColorRow(starts, subsetCodes);
+        var end = GetColorRow(ends, subsetCodes);
+        var inverse = Vector128.Create((byte)64) - weights;
+        var round = Vector128.Create((ushort)32);
+        var low = ((Vector128.WidenLower(start) * Vector128.WidenLower(inverse)) + (Vector128.WidenLower(end) * Vector128.WidenLower(weights)) + round) >>> 6;
+        var high = ((Vector128.WidenUpper(start) * Vector128.WidenUpper(inverse)) + (Vector128.WidenUpper(end) * Vector128.WidenUpper(weights)) + round) >>> 6;
+        return Vector128.Narrow(low, high);
+    }
+
+    /// <summary>Inserts a bit of value 0 at a position of an integer.</summary>
+    private static ulong InsertZero(ulong value, int position)
+    {
+        var low = (1UL << position) - 1;
+        return (value & low) | ((value & ~low) << 1);
     }
 
     /// <summary>Decodes a BC6H block (section 20.2) to 16 texels of four half-float bit patterns (red, green, blue, alpha 1).</summary>
@@ -388,45 +435,83 @@ internal static class BlockDecoder
         }
     }
 
-    /// <summary>The colors of BC1, BC2 and BC3 (section 18.1).</summary>
-    private static void DecodeColors(ReadOnlySpan<byte> block, Span<byte> rgba, bool threeColorMode)
+    /// <summary>Gets the four RGBA colors of a block of BC1, BC2 or BC3 (section 18.1), without the alpha of BC2 and BC3.</summary>
+    /// <param name="colors">The two endpoints, RGB565.</param>
+    /// <param name="threeColorMode">Whether the order of the endpoints selects the mode of three colors and a transparent black (BC1).</param>
+    /// <remarks>
+    /// A color is the nearest integer of <c>255 × s / d</c>, halves up, where <c>s</c> is a sum of endpoint values and
+    /// <c>d</c> 3 or 2 times their maximum. It is computed as <c>(s × m + a) &gt;&gt; 12</c>: the constants give the same
+    /// result for every <c>s</c> from 0 to <c>d</c> (the tests check them all).
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> GetColorPalette(uint colors, bool threeColorMode)
     {
-        var color0 = BinaryPrimitives.ReadUInt16LittleEndian(block);
-        var color1 = BinaryPrimitives.ReadUInt16LittleEndian(block[2..]);
-        var bits = BinaryPrimitives.ReadUInt32LittleEndian(block[4..]);
-        int r0 = color0 >> 11, g0 = (color0 >> 5) & 0x3F, b0 = color0 & 0x1F;
-        int r1 = color1 >> 11, g1 = (color1 >> 5) & 0x3F, b1 = color1 & 0x1F;
-
-        // The four colors of the palette, RGBA
-        Span<byte> palette = stackalloc byte[16];
-        SetColor(palette[0..], RoundDivide(r0 * 255, 31), RoundDivide(g0 * 255, 63), RoundDivide(b0 * 255, 31), 255);
-        SetColor(palette[4..], RoundDivide(r1 * 255, 31), RoundDivide(g1 * 255, 63), RoundDivide(b1 * 255, 31), 255);
-        if (!threeColorMode || color0 > color1)
+        // Each lane moves its channel to the bits 11 to 16
+        var mask = Vector128.Create(0xF800u, 0x07E0, 0x001F, 0);
+        var position = Vector128.Create(1u, 1 << 6, 1 << 11, 0);
+        var color0 = ((Vector128.Create(colors & 0xFFFF) & mask) * position) >>> 11;
+        var color1 = ((Vector128.Create(colors >> 16) & mask) * position) >>> 11;
+        var opaque = Vector128.Create(0u, 0, 0, 255);
+        if (!threeColorMode || (colors & 0xFFFF) > (colors >> 16))
         {
-            // (2 × RGB0 + RGB1) / 3 and (RGB0 + 2 × RGB1) / 3, on the 8-bit scale
-            SetColor(palette[8..], RoundDivide(((2 * r0) + r1) * 255, 3 * 31), RoundDivide(((2 * g0) + g1) * 255, 3 * 63), RoundDivide(((2 * b0) + b1) * 255, 3 * 31), 255);
-            SetColor(palette[12..], RoundDivide((r0 + (2 * r1)) * 255, 3 * 31), RoundDivide((g0 + (2 * g1)) * 255, 3 * 63), RoundDivide((b0 + (2 * b1)) * 255, 3 * 31), 255);
+            // RGB0, RGB1, (2 × RGB0 + RGB1) / 3 and (RGB0 + 2 × RGB1) / 3
+            var sum = color0 + color1;
+            var scale = Vector128.Create(11230u, 5526, 11230, 0);
+            var offset = Vector128.Create(2080u);
+            var thirds = Vector128.Narrow(((sum + color0) * scale) + offset >>> 12 | opaque, ((sum + color1) * scale) + offset >>> 12 | opaque);
+            var endpoints = Vector128.Narrow((color0 * Vector128.Create(3u) * scale) + offset >>> 12 | opaque, (color1 * Vector128.Create(3u) * scale) + offset >>> 12 | opaque);
+            return Vector128.Narrow(endpoints, thirds);
         }
         else
         {
-            // (RGB0 + RGB1) / 2, then transparent black
-            SetColor(palette[8..], RoundDivide((r0 + r1) * 255, 2 * 31), RoundDivide((g0 + g1) * 255, 2 * 63), RoundDivide((b0 + b1) * 255, 2 * 31), 255);
-            SetColor(palette[12..], 0, 0, 0, 0);
-        }
-
-        for (var i = 0; i < 16; i++)
-        {
-            var code = (int)(bits >> (2 * i)) & 3;
-            palette.Slice(code * 4, 4).CopyTo(rgba[(i * 4)..]);
+            // RGB0, RGB1, (RGB0 + RGB1) / 2, then transparent black
+            var scale = Vector128.Create(16844u, 8289, 16844, 0);
+            var offset = Vector128.Create(2130u);
+            var endpoints = Vector128.Narrow(((color0 + color0) * scale) + offset >>> 12 | opaque, ((color1 + color1) * scale) + offset >>> 12 | opaque);
+            return Vector128.Narrow(endpoints, Vector128.Narrow(((color0 + color1) * scale) + offset >>> 12 | opaque, Vector128<uint>.Zero));
         }
     }
 
-    private static void SetColor(Span<byte> destination, int r, int g, int b, int a)
+    /// <summary>Gets the four colors a row of a block selects.</summary>
+    /// <param name="palette">The four colors of the block.</param>
+    /// <param name="codes">The four codes of 2 bits, from the least significant bits; the other bits are ignored.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> GetColorRow(Vector128<byte> palette, uint codes)
     {
-        destination[0] = (byte)r;
-        destination[1] = (byte)g;
-        destination[2] = (byte)b;
-        destination[3] = (byte)a;
+        // Each lane moves its code to the bits 6 and 7; the code c selects the bytes 4c to 4c + 3
+        var code = ((Vector128.Create(codes & 0xFF) * Vector128.Create(1u << 6, 1 << 4, 1 << 2, 1)) >>> 6) & Vector128.Create(3u);
+        return Vector128.Shuffle(palette, ((code * Vector128.Create(0x04040404u)) + Vector128.Create(0x03020100u)).AsByte());
+    }
+
+    /// <summary>Gets the eight values of an unsigned RGTC channel (section 19.1), followed by 0s.</summary>
+    /// <param name="value0">The first endpoint.</param>
+    /// <param name="value1">The second endpoint.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> GetChannelPalette(uint value0, uint value1)
+    {
+        // The nearest integer of s / 7 and s / 5 (never a half) is (s + 3) / 7 and (s + 2) / 5; the multiplications by 9363
+        // and 13108 are exact divisions for the sums of weighted bytes (the tests check them all)
+        Vector128<uint> low;
+        Vector128<uint> high;
+        var first = Vector128.Create(value0);
+        var second = Vector128.Create(value1);
+        if (value0 > value1)
+        {
+            var offset = Vector128.Create(3u);
+            var scale = Vector128.Create(9363u);
+            low = (((first * Vector128.Create(7u, 0, 6, 5)) + (second * Vector128.Create(0u, 7, 1, 2)) + offset) * scale) >>> 16;
+            high = (((first * Vector128.Create(4u, 3, 2, 1)) + (second * Vector128.Create(3u, 4, 5, 6)) + offset) * scale) >>> 16;
+        }
+        else
+        {
+            // The two last values are 0 and 255
+            var offset = Vector128.Create(2u);
+            var scale = Vector128.Create(13108u);
+            low = (((first * Vector128.Create(5u, 0, 4, 3)) + (second * Vector128.Create(0u, 5, 1, 2)) + offset) * scale) >>> 16;
+            high = ((((first * Vector128.Create(2u, 1, 0, 0)) + (second * Vector128.Create(3u, 4, 0, 0)) + offset) * scale) >>> 16) | Vector128.Create(0u, 0, 0, 255);
+        }
+
+        return Vector128.Narrow(Vector128.Narrow(low, high), Vector128<ushort>.Zero);
     }
 
     /// <summary>Rounds a non-negative fraction to the nearest integer, halves up.</summary>
@@ -437,9 +522,6 @@ internal static class BlockDecoder
 
     /// <summary>Reads the 48 bits of the indices of an RGTC channel, after its two endpoints.</summary>
     private static ulong ReadIndices48(ReadOnlySpan<byte> block) => BinaryPrimitives.ReadUInt64LittleEndian(block) >> 16;
-
-    /// <summary>Equation 2 of section 20.1.</summary>
-    private static int Interpolate(int e0, int e1, int weight) => (((64 - weight) * e0) + (weight * e1) + 32) >> 6;
 
     private static int SignExtend(int value, int bits) => (value << (32 - bits)) >> (32 - bits);
 
@@ -504,6 +586,43 @@ internal static class BlockDecoder
         new(1, 0, 0, 0, 7, 7, EndpointPBits: true, SharedPBits: false, 4, 0),
         new(2, 6, 0, 0, 5, 5, EndpointPBits: true, SharedPBits: false, 2, 0),
     ];
+
+    /// <summary>Reads the weights of the rows of a BC7 block from its indices.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private ref struct Bc7WeightReader
+    {
+        private readonly Vector128<byte> _weights;
+        private readonly Vector128<uint> _positions;
+        private readonly int _bits;
+        private ulong _indexes;
+
+        /// <param name="indexes">The 16 indices, all of <paramref name="bits"/> bits.</param>
+        /// <param name="bits">The number of bits of an index: 2, 3 or 4.</param>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Bc7WeightReader(ulong indexes, int bits)
+        {
+            _indexes = indexes;
+            _bits = bits;
+            _positions = Vector128.Create(1u << (3 * bits), 1u << (2 * bits), 1u << bits, 1u);
+            _weights = bits switch
+            {
+                2 => Vector128.Create(BptcTables.Weights2[0], BptcTables.Weights2[1], BptcTables.Weights2[2], BptcTables.Weights2[3], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+                3 => Vector128.Create(Vector64.Create(BptcTables.Weights3), Vector64<byte>.Zero),
+                _ => Vector128.Create(BptcTables.Weights4),
+            };
+        }
+
+        /// <summary>Reads the weights of the next four texels, each one repeated for the four channels.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Vector128<byte> ReadRow()
+        {
+            // Each lane moves its index to the top of the bits of the row
+            var row = (uint)_indexes & ((1u << (4 * _bits)) - 1);
+            _indexes >>= 4 * _bits;
+            var index = ((Vector128.Create(row) * _positions) >>> (3 * _bits)) & Vector128.Create((1u << _bits) - 1);
+            return Vector128.Shuffle(_weights, (index * Vector128.Create(0x01010101u)).AsByte());
+        }
+    }
 
     /// <summary>Reads the bits of a 128-bit block from the least significant one.</summary>
     [StructLayout(LayoutKind.Auto)]

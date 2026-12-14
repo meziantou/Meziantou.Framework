@@ -387,6 +387,9 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
     reconstruction, the in-loop filters) and never duplicates them: the frame it keeps is the frame a decoder outputs.
     A syntax element is written by a `Write` method that sits on the same context derivation as its `Read` method in
     `Av1TileCoder`; extract the derivation when a `Read` method computes it inline.
+  - A change of a decoder kernel can change the encoder without changing a decoded pixel: the encoder reads back some
+    buffers of `Av1TileScratch` (the subsampled luma samples of `Cfl` for the search of the chroma from luma alphas).
+    After such a change, compare the bytes of encoded files as well as the decoded pixels.
   - The headers are written (`Av1HeaderWriter`), then parsed back by the parsers of the decoder: the encoder never
     derives a header variable itself.
   - The search encodes its candidates for real, records its decisions (`Av1EncoderWorkspace`) and replays the records to
@@ -525,6 +528,16 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   (`JpegXlColorTransform.PowerFiveTwelfths`, 3e-7 relative, against 1.1e-7 for `MathF.Pow`), in the vector paths and
   their scalar reference alike: it was 27 % of the instructions of a lossy decoding. The other transfer functions (BT.709,
   PQ, HLG, gamma) still call `MathF.Pow` per sample: no workload reaches them.
+- **Speed of the JPEG XL decoder.** What keeps the samples bit-identical while work is skipped:
+  - A tree of the weighted predictor on the properties 2, 3 and 9 to 15 is read from masks (`JpegXlMaTreeGroupTable`): two
+    words per property whatever the number of leaves, up to 64 groups of 64 leaves. `DecodeFlatRun` decodes a flat
+    area, where every error of the predictor is zero: its samples have one leaf, and only their tokens are read.
+  - The transform of a line of coefficients that are all +0 is the line itself (the factors are positive), so the first pass
+    of a large inverse DCT stops at the last coded line (`DequantizeCodedArea`). This does not hold for a -0.
+  - The edge-preserving filter computes the differences and the distances of the runs of filtered blocks only
+    (`GetFilteredRuns`), and Gaborish reads the planes instead of a ring when another filter writes them.
+  - Measured and dropped: selecting the ANS alias entry without a branch (the load then depends on the previous one: 3 to
+    18 % slower on lossless files, no gain on lossy ones), and converting the colors in the last filter (no gain).
 - **JPEG XL encoder** (`JpegXlEncoderCodec`, `Internals/Codecs/JpegXl/Encoding`). The headers are written, then parsed
   back by the readers of the decoder: the geometry of a frame is never derived twice. The lossy encoder
   (`JpegXlVarDctEncoder`) mirrors `JpegXlVarDctDecoder`: its forward DCT undoes the halving steps of the inverse DCT
@@ -914,6 +927,19 @@ All entry points (`Identify`, `Load`, readers; span, stream and path; sync and a
   - The MQ decoder keeps the LPS sub-interval at the bottom of the interval, as T.800 Annex C does; software decoders
     often use the opposite convention, and mixing the two decodes zeros. `Jpeg2000MqCoderTests` holds the test
     sequence of T.88.
+  - The coding passes are decoded by `Jpeg2000Tier1MqDecoder`, not by `Jpeg2000MqDecoder`, which follows the flow charts
+    (the JBIG2 decoder of Meziantou.Framework.Pdf uses it, and it is the reference of the tests). Both take the same
+    decisions on any bytes. The segment is cut beforehand into words without stuffed bits, so that a pass has no call: with one, the
+    JIT compiler spills the registers of the decoder in every iteration. A stuffed bit that is set is a carry that Annex C only adds
+    once the bits before it are consumed: adding it with the bytes read ahead changes the decisions of a damaged segment
+    (not those of a segment a coder wrote), hence the cut of the words there. `Prepare` bounds the words a stripe reads.
+  - The JIT compiler does not emit conditional selects in loops, and the decisions of this coder are unpredictable: the
+    selections are computed with sign masks. `DecodeEquiprobable` does not even branch on "no renormalization": it runs more
+    instructions than `Decode` and takes 5% to 10% fewer cycles for every context but the run-length one (Apple M5 Pro).
+    Writing the neighbors in the adjacent stripe without a branch on the row (`SetSignificant`) gained nothing.
+  - `Jpeg2000HtBlockDecoder.DecodeQuadRowSamples` reads the four samples of a quad without a branch on its significance
+    pattern, when they are in the code-block and their bits fit in the window; the loop below it decodes every other quad
+    and reports the errors.
   - The CxtVLC tables of T.814 Annex C (`Jpeg2000HtVlcTables`) are generated from the text of the Recommendation; the
     lookup is built when the type is first used and fails if a context is not a complete prefix code. The decoder
     follows the bit-stream procedures of clause 7 bit by bit, with their names.
@@ -2011,10 +2037,17 @@ thin public types over its `FontFace`.
   (`AdaptiveThresholdsMatchTheScalarReference`, and the brute-force formula of the `Threshold` fuzz target). It needs
   the numerator of the variance exact in `double`, so `area^2 * max^2` below 2^52; otherwise the exact formula runs. Measured on the 883 images of the barcode samples (Gray8, windows of 15 to 201): 7.7 to 5.3 G instructions,
   1.5 to 0.9 G cycles, with the row update in one pass and the luma of gray pixels copied.
+- An AV1 kernel whose taps may be outside the frame (the edges of CDEF) copies the block to a window and marks the missing
+  samples with 0x8000: the difference with a sample is always large enough for the constrain function to return 0, so
+  the kernel of the interior blocks filters the window without a mask.
 - A kernel that only has an `AdvSimd` path runs its scalar reference on x64. The AV1 vector kernels use `Av1Simd` for
   what `Vector128` does not express: each operation has an `AdvSimd` and an SSE branch, so the x64 branch only runs on
   x64 (the Windows and Linux CI legs, or an x64 machine). The inverse transform kernels are written once over
-  `ILanes`: with AVX2, blocks at least 8 wide run the column pass 8 columns at a time in `Vector256`. Lossless blocks
+  `ILanes`: with AVX2, blocks at least 8 wide run the column pass 8 columns at a time in `Vector256`. A block whose coefficients are small
+  (`FitsShortLanes`: a bound of the sum of the dequantized magnitudes, true for more than 95% of the 8-bit blocks) runs
+  them in 16-bit lanes (`ShortLanes`) whatever its bit depth: no clamp can apply, so the result is the same. A change of a
+  kernel or of the rounding needs the bound checked again (`Av1ShortLanesTransformsMatchTheScalarReferenceUpToTheirLargestMagnitudes`
+  and the `imaging-av1-transform` fuzz target). Lossless blocks
   (4x4 Walsh-Hadamard) have their own kernel (`TransformLosslessVector`). The encoder search does not call it: it copies
   the source, which is what a lossless transform block is reconstructed as
   (`TheReconstructionOfALosslessBlockIsItsSource`). Measured on 256x192 and 128x128 stills (instructions, efforts 0 to 7), the
@@ -2044,6 +2077,15 @@ thin public types over its `FontFace`.
   65,536-entry table per distinct curve, built with the same evaluation of every sample value, so it is exact, and
   rented from the scope of the conversion (a scope of the default limits for `IccColorTransform`). The last stage of a
   16-bit conversion is still evaluated: its inputs are the doubles that come out of a matrix, not 65,536 values.
+- Half of the decoding of a lossy WebP is the token loop (`Vp8Decoder.DecodeBlocks`), bound by the latency from one boolean
+  to the next and by the mispredicted branches. `Vp8BoolDecoder` holds the range as `R << 24`, so that its update is a
+  multiply-add, a count of leading zeros and shifts; each outcome of a boolean leads to its own code (no merged result
+  tested again), the refill has no unpredictable branch, and the state must stay in registers: no call in the loop, and
+  check the disassembly for spills after a change. A path must not consume more than the 33 bits a refill guarantees (the
+  remarks of the method list the longest ones).
+- VP8 reconstruction and loop filtering on Arm64 keep the pixels of a macroblock in vectors
+  (`Vp8Reconstruction.ReconstructSubBlocks`, `Vp8LoopFilter.AdvSimd.cs`) instead of reading back, with a wider load, what
+  the previous block or edge stored. The 16-bit inverse DCT is exact for coefficients below 2048 only.
 - Default parallelism is one worker (`ImageConfiguration.MaxDegreeOfParallelism`). Only `Resize`, the transformations,
   `Convolve`, the blurs (`GaussianBlur`, `BoxBlur`, `MedianBlur`, and `PercentileFilter`, which shares the median's
   plan), `Sharpen`, `DetectEdges`, `BilateralFilter` and `RadialBlur` (every pixel computed alone from a
@@ -2169,6 +2211,28 @@ thin public types over its `FontFace`.
     wavefront vectors by 2, 3 and 16 workers.
 
   Other decoding, encoding and drawing stay sequential.
+- HEVC entropy decoding (`HevcCabacEngine`, `HevcSliceCoder.Residual.cs`) is bound by latency: a bin that has the context of
+  the bin before it waits for the store of that context, then for two loads.
+  - Keep the bins of a sub-block in `NoInlining` methods that call nothing while they decode, on a local copy of the engine,
+    or the JIT spills its registers. They read ahead of the data (`BeginReadAhead`), and `EndReadAhead` reports a
+    truncation, before any other error of the bins.
+  - A run of bins of one context keeps its `Transitions` item in a register. This is slower for 4x4 blocks, whose
+    successive coefficients have different contexts.
+  - Bypass bins are the quotient of one division, 40 at a time.
+  - The 16-bit kernels depend on the bit depth: `HevcDeblockingFilter.MaxSegmentBitDepth` (a sum of 12 samples) and
+    `HevcInverseTransform.MaxAddBitDepth` (saturated residuals). Deeper pictures use the scalar or 32-bit path.
+- JPEG decoding.
+  - `JpegSingleIdct` computes the inverse DCT in single precision, and only keeps a block when the bound of its rounding
+    error proves that every sample is the one of the double-precision transform; `JpegIdct` computes the other blocks. A
+    change to one of them changes the proof: the bound is derived in the comments of the type.
+  - The refinement scans of progressive frames gather the correction bits of a block in one integer and apply them at its
+    end. A block without a nonzero coefficient needs no walk over the zero ones (most blocks of smooth images): keep that
+    path apart, the general one is up to 30% slower there.
+- Texture blocks (`BlockDecoder`, `AstcBlockDecoder.Ldr.cs`, `Etc2BlockDecoder`) are decoded straight into the rows of the
+  image, four texels per vector, with the palette or the endpoints in vector lanes. Their tests hold or call the scalar version.
+  `AstcBlockDecoder.TryDecodeLdr` declines the blocks it does not decode (HDR, void extents, illegal encodings), which
+  `DecodeScalar` handles with the errors. Meziantou.Framework.WebPlatform compiles these files too
+  (`SoftwareTexels`): build it and run its WebGPU tests after a change.
 - Static row callbacks allocate nothing per row (`PerformanceContractTests`).
 - This repository builds with the updated memory-safety rules: wrap `MemoryMarshal`, `Unsafe` and `Vector*.LoadUnsafe` /
   `StoreUnsafe` calls in `unsafe(...)`, or in an `unsafe { }` block for a statement.

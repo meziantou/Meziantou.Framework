@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -130,6 +131,15 @@ internal ref struct Av1LoopFilter
         var subX = plane is 0 ? 0 : sequence.SubsamplingX;
         var subY = plane is 0 ? 0 : sequence.SubsamplingY;
         var txSizes = filter._txSizes;
+        if (filter.TrySetFrameLevel(plane, pass))
+        {
+            // Without a filter level, no edge of the pass is filtered
+            if (filter._lvl is not 0)
+                filter.FilterRowsWithFrameLevel(plane, pass, rowStart, rowEnd, rowStep, cancellationToken);
+
+            return;
+        }
+
         for (var row = rowStart; row < rowEnd; row += pass is 0 ? 2 * rowStep : rowStep)
         {
             if ((row & 15) is 0)
@@ -193,6 +203,114 @@ internal ref struct Av1LoopFilter
                 }
             }
         }
+    }
+
+    // Sets the levels of the edges of a pass of a plane when they are the same for the whole frame: an intra frame without
+    // segments and without deltas per block, whose levels only depend on the header (ComputeFilterStrength)
+    private bool TrySetFrameLevel(int plane, int pass)
+    {
+        if (!_header.FrameIsIntra || _header.SegmentationEnabled || _header.DeltaLfPresent)
+            return false;
+
+        SetFilterStrength(ComputeLevel(plane is 0 ? pass : plane + 1, segment: 0, Av1Constants.IntraFrame, modeType: 0, deltaLf: 0));
+        return true;
+    }
+
+    // FilterRows with the levels of TrySetFrameLevel: the edges are the ones of TryGetEdge, which only depend on the
+    // transform sizes in an intra frame. The positions are in units of 4 samples of the plane
+    private readonly void FilterRowsWithFrameLevel(int plane, int pass, int rowStart, int rowEnd, int rowStep, CancellationToken cancellationToken)
+    {
+        var maxSize = plane is 0 ? 16 : 8;
+
+        // The edges whose first luma sample is in the frame. The sizes of a row are at the start of a row of blocks
+        var unitWidth = Av1Constants.MiSize << _subX;
+        var unitHeight = Av1Constants.MiSize << _subY;
+        var columns = Math.Min((_miCols + _subX) >> _subX, (_frameWidth + unitWidth - 1) / unitWidth);
+        var rows = Math.Min((_decodedMiRows + _subY) >> _subY, (_frameHeight + unitHeight - 1) / unitHeight);
+        var end = Math.Min((rowEnd + _subY) >> _subY, rows);
+        var rowCount = pass is 0 ? 2 : 1;
+        var count = 0;
+        for (var row = rowStart / rowStep; row < end; row += rowCount)
+        {
+            if ((count++ & 15) is 0)
+                cancellationToken.ThrowIfCancellationRequested();
+
+            var sizes = _txSizes.Slice(row * _miCols, columns);
+            var position = row * Av1Constants.MiSize * _stride;
+            if (pass is 0)
+            {
+                var hasRow2 = row + 1 < rows;
+                var sizes2 = hasRow2 ? _txSizes.Slice((row + 1) * _miCols, columns) : sizes;
+                var previous = 0;
+                var previous2 = 0;
+                for (var column = 0; column < columns;)
+                {
+                    // The vertical edges are the left columns of the transform blocks: the next one of a row is at the end of
+                    // its transform block
+                    int width = Av1Tables.TxWidth[sizes[column]];
+                    int width2 = Av1Tables.TxWidth[sizes2[column]];
+                    var x = column * Av1Constants.MiSize;
+                    if (column > 0)
+                    {
+                        var size = (x & (width - 1)) is 0 ? Math.Min(maxSize, Math.Min(width, previous)) : 0;
+                        var size2 = hasRow2 && (x & (width2 - 1)) is 0 ? Math.Min(maxSize, Math.Min(width2, previous2)) : 0;
+                        FilterEdgePair(plane, pass, position + x, size, size2);
+                    }
+
+                    previous = width;
+                    previous2 = width2;
+                    column = Math.Min((x | (width - 1)) + 1, (x | (width2 - 1)) + 1) >> Av1Constants.MiSizeLog2;
+                }
+            }
+            else if (row > 0)
+            {
+                var above = _txSizes.Slice((row - 1) * _miCols, columns);
+                var y = row * Av1Constants.MiSize;
+                for (var column = 0; column < columns; column += 2)
+                {
+                    var size = GetHorizontalEdgeSize(sizes, above, column, y, maxSize);
+                    var size2 = column + 1 < columns ? GetHorizontalEdgeSize(sizes, above, column + 1, y, maxSize) : 0;
+                    if ((size | size2) is not 0)
+                    {
+                        FilterEdgePair(plane, pass, position + (column * Av1Constants.MiSize), size, size2);
+                    }
+                    else if (column + 1 < columns)
+                    {
+                        // A transform block has an edge on the row in all its columns or in none: the next pair that may have
+                        // one has a column after the transform block of the second column
+                        var last = (((column + 1) * Av1Constants.MiSize) | (Av1Tables.TxWidth[sizes[column + 1]] - 1)) >> Av1Constants.MiSizeLog2;
+                        column = ((last + 1) & ~1) - 2;
+                    }
+                }
+            }
+        }
+
+        static int GetHorizontalEdgeSize(ReadOnlySpan<byte> sizes, ReadOnlySpan<byte> above, int column, int y, int maxSize)
+        {
+            int height = Av1Tables.TxHeight[sizes[column]];
+            return (y & (height - 1)) is 0 ? Math.Min(maxSize, Math.Min(height, (int)Av1Tables.TxHeight[above[column]])) : 0;
+        }
+    }
+
+    // Filters the edge at a position and the next one along its lines, with the levels of the frame and their filter sizes, 0
+    // for the positions without an edge
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private readonly void FilterEdgePair(int plane, int pass, int position, int filterSize, int filterSize2)
+    {
+        var (step, lineStep) = pass is 0 ? (1, _stride) : (_stride, 1);
+        if (filterSize == filterSize2)
+        {
+            if (filterSize is not 0)
+                FilterLinePairs(_samples, position, step, lineStep, plane, filterSize, _bitDepth, _limit, _blimit, _thresh, _limit, _blimit, _thresh);
+
+            return;
+        }
+
+        if (filterSize is not 0)
+            FilterLines(_samples, position, step, lineStep, plane, filterSize, _bitDepth, _limit, _blimit, _thresh);
+
+        if (filterSize2 is not 0)
+            FilterLines(_samples, position + (Av1Constants.MiSize * lineStep), step, lineStep, plane, filterSize2, _bitDepth, _limit, _blimit, _thresh);
     }
 
     // Filters the edge (row, col) and the next one along its lines (row2, col2), outside the frame for the last edge of an odd
@@ -327,7 +445,22 @@ internal ref struct Av1LoopFilter
     {
         if (Av1Simd.IsSupported && (step is 1 || lineStep is 1))
         {
-            FilterLinePairsVector(samples, position, step, lineStep, plane, filterSize, bitDepth, limit0, blimit0, thresh0, limit1, blimit1, thresh1);
+            if (filterSize is 4)
+            {
+                FilterLinePairsVector<Length4>(samples, position, step, lineStep, bitDepth, limit0, blimit0, thresh0, limit1, blimit1, thresh1);
+            }
+            else if (plane is not 0)
+            {
+                FilterLinePairsVector<Length6>(samples, position, step, lineStep, bitDepth, limit0, blimit0, thresh0, limit1, blimit1, thresh1);
+            }
+            else if (filterSize is 8)
+            {
+                FilterLinePairsVector<Length8>(samples, position, step, lineStep, bitDepth, limit0, blimit0, thresh0, limit1, blimit1, thresh1);
+            }
+            else
+            {
+                FilterLinePairsVector<Length16>(samples, position, step, lineStep, bitDepth, limit0, blimit0, thresh0, limit1, blimit1, thresh1);
+            }
         }
         else
         {
@@ -336,272 +469,384 @@ internal ref struct Av1LoopFilter
         }
     }
 
-    // FilterLinesVector for the 8 lines of two edges in 16-bit lanes
-    [SkipLocalsInit]
-    private static void FilterLinePairsVector(Span<ushort> samples, int position, int step, int lineStep, int plane, int filterSize, int bitDepth, int limit0, int blimit0, int thresh0, int limit1, int blimit1, int thresh1)
+    // FilterLinesVector for the 8 lines of two edges in 16-bit lanes, for a length of the filter (filterLen in section
+    // 7.14.6.2): a type argument, so that each length is compiled with its samples in registers. The samples p6 to q6 are the
+    // ones at the offsets -7 to 6 from the edge
+    private static void FilterLinePairsVector<TLength>(Span<ushort> samples, int position, int step, int lineStep, int bitDepth, int limit0, int blimit0, int thresh0, int limit1, int blimit1, int thresh1)
     {
-        var shift = bitDepth - 8;
-        int filterLen;
-        if (filterSize is 4)
+        // The samples of the lines that are read and written: 2, 4 or 8 on each side of a vertical edge, in 8 rows, or the
+        // ones of the filter on each side of a horizontal edge, in 8 columns. The slice checks their first and last ones, the
+        // others are between them
+        var isVertical = step is 1;
+        int reach;
+        if (isVertical)
         {
-            filterLen = 4;
-        }
-        else if (plane is not 0)
-        {
-            filterLen = 6;
-        }
-        else
-        {
-            filterLen = filterSize is 8 ? 8 : 16;
-        }
-
-        // The samples of the lines at the offsets -8 to 7 from the edge, index 8 + offset
-        var reach = filterSize >= 16 ? 7 : filterLen >= 8 ? 4 : filterLen >= 6 ? 3 : 2;
-        Span<Vector128<short>> v = unsafe(stackalloc Vector128<short>[16]);
-        int loaded;
-        if (step is 1)
-        {
-            // Vertical edges: 8 or 16 consecutive samples of 8 rows, transposed into the lanes
-            loaded = reach > 4 ? 8 : 4;
-            for (var start = -loaded; start < loaded; start += 8)
-            {
-                Av1Simd.LoadTransposed8(samples, position + start, lineStep, v.Slice(8 + start, 8));
-            }
+            reach = typeof(TLength) == typeof(Length4) ? 2 : typeof(TLength) == typeof(Length16) ? 8 : 4;
         }
         else
         {
-            // Horizontal edges: the 8 lines are 8 consecutive samples of a row
-            loaded = reach;
-            for (var k = -reach; k < reach; k++)
+            reach = typeof(TLength) == typeof(Length4) ? 2 : typeof(TLength) == typeof(Length6) ? 3 : typeof(TLength) == typeof(Length8) ? 4 : 7;
+        }
+
+        var first = position - (reach * step);
+        ref var origin = ref unsafe(MemoryMarshal.GetReference(samples[first..(isVertical ? position + (7 * lineStep) + reach : position + ((reach - 1) * step) + 8)]));
+        ref var edge = ref unsafe(Unsafe.Add(ref origin, reach * step));
+        var p6 = Vector128<short>.Zero;
+        var p5 = Vector128<short>.Zero;
+        var p4 = Vector128<short>.Zero;
+        var p3 = Vector128<short>.Zero;
+        var p2 = Vector128<short>.Zero;
+        Vector128<short> p1;
+        Vector128<short> p0;
+        Vector128<short> q0;
+        Vector128<short> q1;
+        var q2 = Vector128<short>.Zero;
+        var q3 = Vector128<short>.Zero;
+        var q4 = Vector128<short>.Zero;
+        var q5 = Vector128<short>.Zero;
+        var q6 = Vector128<short>.Zero;
+
+        // The outermost columns that the rows of 16 samples of a vertical edge hold, which the filter does not read
+        var p7 = Vector128<short>.Zero;
+        var q7 = Vector128<short>.Zero;
+        if (isVertical)
+        {
+            if (typeof(TLength) == typeof(Length4))
             {
-                v[8 + k] = Vector128.Create(samples.Slice(position + (k * step), 8)).AsInt16();
+                Av1Simd.TransposeRows4(LoadHalf(ref origin, 0), LoadHalf(ref origin, lineStep), LoadHalf(ref origin, 2 * lineStep), LoadHalf(ref origin, 3 * lineStep), LoadHalf(ref origin, 4 * lineStep), LoadHalf(ref origin, 5 * lineStep), LoadHalf(ref origin, 6 * lineStep), LoadHalf(ref origin, 7 * lineStep), out p1, out p0, out q0, out q1);
             }
-        }
-
-        var p0 = v[7];
-        var p1 = v[6];
-        var q0 = v[8];
-        var q1 = v[9];
-        var limitBd = Halves(limit0 << shift, limit1 << shift);
-        var threshBd = Halves(thresh0 << shift, thresh1 << shift);
-        var hevMask = Vector128.GreaterThan(Vector128.Abs(p1 - p0), threshBd) | Vector128.GreaterThan(Vector128.Abs(q1 - q0), threshBd);
-        var masked = Vector128.GreaterThan(Vector128.Abs(p1 - p0), limitBd)
-            | Vector128.GreaterThan(Vector128.Abs(q1 - q0), limitBd)
-            | Vector128.GreaterThan((Vector128.Abs(p0 - q0) * 2) + (Vector128.Abs(p1 - q1) >> 1), Halves(blimit0 << shift, blimit1 << shift));
-        if (filterLen >= 6)
-            masked |= Vector128.GreaterThan(Vector128.Abs(v[5] - p1), limitBd) | Vector128.GreaterThan(Vector128.Abs(v[10] - q1), limitBd);
-
-        if (filterLen >= 8)
-            masked |= Vector128.GreaterThan(Vector128.Abs(v[4] - v[5]), limitBd) | Vector128.GreaterThan(Vector128.Abs(v[11] - v[10]), limitBd);
-
-        if (masked == Vector128<short>.AllBitsSet)
-            return;
-
-        var thresholdBd = Vector128.Create((short)(1 << shift));
-        var flatMask = Vector128<short>.Zero;
-        if (filterSize >= 8)
-        {
-            flatMask = Vector128.LessThanOrEqual(Vector128.Abs(p1 - p0), thresholdBd) & Vector128.LessThanOrEqual(Vector128.Abs(q1 - q0), thresholdBd)
-                & Vector128.LessThanOrEqual(Vector128.Abs(v[5] - p0), thresholdBd) & Vector128.LessThanOrEqual(Vector128.Abs(v[10] - q0), thresholdBd);
-            if (filterLen >= 8)
-                flatMask &= Vector128.LessThanOrEqual(Vector128.Abs(v[4] - p0), thresholdBd) & Vector128.LessThanOrEqual(Vector128.Abs(v[11] - q0), thresholdBd);
-        }
-
-        var flatMask2 = Vector128<short>.Zero;
-        if (filterSize >= 16)
-        {
-            flatMask2 = Vector128<short>.AllBitsSet;
-            for (var k = 4; k <= 6; k++)
+            else if (typeof(TLength) == typeof(Length16))
             {
-                flatMask2 &= Vector128.LessThanOrEqual(Vector128.Abs(v[7 - k] - p0), thresholdBd) & Vector128.LessThanOrEqual(Vector128.Abs(v[8 + k] - q0), thresholdBd);
-            }
-        }
-
-        // The lines that each filter applies to
-        var unmasked = ~masked;
-        var useNarrow = filterSize is 4 ? unmasked : unmasked & ~flatMask;
-        var useWide8 = filterSize is 4 ? Vector128<short>.Zero : filterSize is 8 ? unmasked & flatMask : unmasked & flatMask & ~flatMask2;
-        var useWide16 = filterSize >= 16 ? unmasked & flatMask & flatMask2 : Vector128<short>.Zero;
-        Span<Vector128<short>> output = unsafe(stackalloc Vector128<short>[16]);
-        v.Slice(8 - loaded, 2 * loaded).CopyTo(output[(8 - loaded)..]);
-        if (useNarrow != Vector128<short>.Zero)
-            NarrowFilterPairs(v, output, hevMask, useNarrow, bitDepth);
-
-        if (useWide8 != Vector128<short>.Zero)
-        {
-            if (plane is 0)
-            {
-                WideFilter8Pairs(v, output, useWide8);
+                LoadTransposed(ref origin, lineStep, out p7, out p6, out p5, out p4, out p3, out p2, out p1, out p0);
+                LoadTransposed(ref edge, lineStep, out q0, out q1, out q2, out q3, out q4, out q5, out q6, out q7);
             }
             else
             {
-                WideFilter6Pairs(v, output, useWide8);
+                LoadTransposed(ref origin, lineStep, out p3, out p2, out p1, out p0, out q0, out q1, out q2, out q3);
+            }
+        }
+        else
+        {
+            p1 = Load(ref edge, -2 * step);
+            p0 = Load(ref edge, -step);
+            q0 = Load(ref edge, 0);
+            q1 = Load(ref edge, step);
+            if (typeof(TLength) != typeof(Length4))
+            {
+                p2 = Load(ref edge, -3 * step);
+                q2 = Load(ref edge, 2 * step);
+            }
+
+            if (typeof(TLength) == typeof(Length8) || typeof(TLength) == typeof(Length16))
+            {
+                p3 = Load(ref edge, -4 * step);
+                q3 = Load(ref edge, 3 * step);
+            }
+
+            if (typeof(TLength) == typeof(Length16))
+            {
+                p6 = Load(ref edge, -7 * step);
+                p5 = Load(ref edge, -6 * step);
+                p4 = Load(ref edge, -5 * step);
+                q4 = Load(ref edge, 4 * step);
+                q5 = Load(ref edge, 5 * step);
+                q6 = Load(ref edge, 6 * step);
             }
         }
 
-        if (useWide16 != Vector128<short>.Zero)
-            WideFilter16Pairs(v, output, useWide16);
+        // The filter mask process: a line is filtered when none of the differences is above its limit
+        var shift = bitDepth - 8;
+        var inner = Vector128.Max(Av1Simd.AbsoluteDifference(p1, p0), Av1Simd.AbsoluteDifference(q1, q0));
+        var steps = inner;
+        if (typeof(TLength) != typeof(Length4))
+            steps = Vector128.Max(steps, Vector128.Max(Av1Simd.AbsoluteDifference(p2, p1), Av1Simd.AbsoluteDifference(q2, q1)));
 
-        if (step is 1)
+        if (typeof(TLength) == typeof(Length8) || typeof(TLength) == typeof(Length16))
+            steps = Vector128.Max(steps, Vector128.Max(Av1Simd.AbsoluteDifference(p3, p2), Av1Simd.AbsoluteDifference(q3, q2)));
+
+        var across = Av1Simd.AbsoluteDifference(p0, q0);
+        var masked = Vector128.GreaterThan(steps, Halves(limit0 << shift, limit1 << shift))
+            | Vector128.GreaterThan(across + across + (Av1Simd.AbsoluteDifference(p1, q1) >> 1), Halves(blimit0 << shift, blimit1 << shift));
+        if (masked == Vector128<short>.AllBitsSet)
+            return;
+
+        // The lines that the narrow filter, the filter of 8 (6 for the chroma) samples and the one of 16 samples apply to
+        var useNarrow = ~masked;
+        var useWide = Vector128<short>.Zero;
+        var useWide16 = Vector128<short>.Zero;
+        var hasWide = false;
+        var hasWide16 = false;
+        if (typeof(TLength) != typeof(Length4))
         {
-            // The rows are written back whole: the samples that no filter changed are written with their value
-            for (var start = -loaded; start < loaded; start += 8)
+            var flat = Vector128.Max(inner, Vector128.Max(Av1Simd.AbsoluteDifference(p2, p0), Av1Simd.AbsoluteDifference(q2, q0)));
+            if (typeof(TLength) == typeof(Length8) || typeof(TLength) == typeof(Length16))
+                flat = Vector128.Max(flat, Vector128.Max(Av1Simd.AbsoluteDifference(p3, p0), Av1Simd.AbsoluteDifference(q3, q0)));
+
+            var thresholdBd = Vector128.Create((short)(1 << shift));
+            var isSteep = Vector128.GreaterThan(flat, thresholdBd);
+            useWide = Vector128.AndNot(useNarrow, isSteep);
+            useNarrow &= isSteep;
+            hasWide = useWide != Vector128<short>.Zero;
+            if (typeof(TLength) == typeof(Length16) && hasWide)
             {
-                Av1Simd.StoreTransposed8(samples, position + start, lineStep, output.Slice(8 + start, 8));
+                var flat2 = Vector128.Max(
+                    Vector128.Max(Vector128.Max(Av1Simd.AbsoluteDifference(p4, p0), Av1Simd.AbsoluteDifference(q4, q0)), Vector128.Max(Av1Simd.AbsoluteDifference(p5, p0), Av1Simd.AbsoluteDifference(q5, q0))),
+                    Vector128.Max(Av1Simd.AbsoluteDifference(p6, p0), Av1Simd.AbsoluteDifference(q6, q0)));
+                var isSteep2 = Vector128.GreaterThan(flat2, thresholdBd);
+                useWide16 = Vector128.AndNot(useWide, isSteep2);
+                useWide &= isSteep2;
+                hasWide16 = useWide16 != Vector128<short>.Zero;
+            }
+        }
+
+        var (o1, o0, r0, r1) = (p1, p0, q0, q1);
+        if (useNarrow != Vector128<short>.Zero)
+        {
+            var isHev = Vector128.GreaterThan(inner, Halves(thresh0 << shift, thresh1 << shift));
+            NarrowFilterPairs(ref o1, ref o0, ref r0, ref r1, isHev, useNarrow, bitDepth);
+        }
+
+        if (typeof(TLength) == typeof(Length4) || !hasWide)
+        {
+            // The narrow filter changes 2 samples on each side
+            if (isVertical)
+            {
+                StoreTransposed4(ref unsafe(Unsafe.Add(ref edge, -2)), lineStep, o1, o0, r0, r1);
+            }
+            else
+            {
+                Store(ref edge, -2 * step, o1);
+                Store(ref edge, -step, o0);
+                Store(ref edge, 0, r0);
+                Store(ref edge, step, r1);
             }
 
             return;
         }
 
-        // The filters write the offsets -6 to 5 at most
-        var written = Math.Min(reach, 6);
-        for (var k = -written; k < written; k++)
+        if (typeof(TLength) == typeof(Length6))
         {
-            output[8 + k].AsUInt16().CopyTo(samples.Slice(position + (k * step), 8));
+            WideFilter6Pairs(p2, p1, p0, q0, q1, q2, ref o1, ref o0, ref r0, ref r1, useWide);
+            if (isVertical)
+            {
+                StoreTransposed4(ref unsafe(Unsafe.Add(ref edge, -2)), lineStep, o1, o0, r0, r1);
+            }
+            else
+            {
+                Store(ref edge, -2 * step, o1);
+                Store(ref edge, -step, o0);
+                Store(ref edge, 0, r0);
+                Store(ref edge, step, r1);
+            }
+
+            return;
         }
 
+        // The filter of 8 samples changes 3 samples on each side
+        var o2 = p2;
+        var r2 = q2;
+        if (typeof(TLength) == typeof(Length8) || useWide != Vector128<short>.Zero)
+            WideFilter8Pairs(p3, p2, p1, p0, q0, q1, q2, q3, ref o2, ref o1, ref o0, ref r0, ref r1, ref r2, useWide);
+
+        if (typeof(TLength) == typeof(Length8) || !hasWide16)
+        {
+            if (isVertical)
+            {
+                StoreTransposed(ref unsafe(Unsafe.Add(ref edge, -4)), lineStep, p3, o2, o1, o0, r0, r1, r2, q3);
+            }
+            else
+            {
+                Store(ref edge, -3 * step, o2);
+                Store(ref edge, -2 * step, o1);
+                Store(ref edge, -step, o0);
+                Store(ref edge, 0, r0);
+                Store(ref edge, step, r1);
+                Store(ref edge, 2 * step, r2);
+            }
+
+            return;
+        }
+
+        // The filter of 16 samples changes 6 samples on each side. The sums are unsigned and wrap, their final values fit 16
+        // bits: each output adds the 13 samples around it and the 3 nearest ones, p6 and q6 for the ones beyond them
+        var wide = (p6 * 6) + p5 + p4 + p3 + p2 + p1 + p0 + q0;
+        var narrow = p6 + p5 + p4 + Vector128.Create((short)8);
+        var o5 = Select(useWide16, wide + narrow, p5);
+        wide += q1 - p6;
+        narrow += p3 - p6;
+        var o4 = Select(useWide16, wide + narrow, p4);
+        wide += q2 - p6;
+        narrow += p2 - p5;
+        var o3 = Select(useWide16, wide + narrow, p3);
+        wide += q3 - p6;
+        narrow += p1 - p4;
+        o2 = Select(useWide16, wide + narrow, o2);
+        wide += q4 - p6;
+        narrow += p0 - p3;
+        o1 = Select(useWide16, wide + narrow, o1);
+        wide += q5 - p6;
+        narrow += q0 - p2;
+        o0 = Select(useWide16, wide + narrow, o0);
+        wide += q6 - p6;
+        narrow += q1 - p1;
+        r0 = Select(useWide16, wide + narrow, r0);
+        wide += q6 - p5;
+        narrow += q2 - p0;
+        r1 = Select(useWide16, wide + narrow, r1);
+        wide += q6 - p4;
+        narrow += q3 - q0;
+        r2 = Select(useWide16, wide + narrow, r2);
+        wide += q6 - p3;
+        narrow += q4 - q1;
+        var r3 = Select(useWide16, wide + narrow, q3);
+        wide += q6 - p2;
+        narrow += q5 - q2;
+        var r4 = Select(useWide16, wide + narrow, q4);
+        wide += q6 - p1;
+        narrow += q6 - q3;
+        var r5 = Select(useWide16, wide + narrow, q5);
+        if (isVertical)
+        {
+            StoreTransposed(ref origin, lineStep, p7, p6, o5, o4, o3, o2, o1, o0);
+            StoreTransposed(ref edge, lineStep, r0, r1, r2, r3, r4, r5, q6, q7);
+        }
+        else
+        {
+            Store(ref edge, -6 * step, o5);
+            Store(ref edge, -5 * step, o4);
+            Store(ref edge, -4 * step, o3);
+            Store(ref edge, -3 * step, o2);
+            Store(ref edge, -2 * step, o1);
+            Store(ref edge, -step, o0);
+            Store(ref edge, 0, r0);
+            Store(ref edge, step, r1);
+            Store(ref edge, 2 * step, r2);
+            Store(ref edge, 3 * step, r3);
+            Store(ref edge, 4 * step, r4);
+            Store(ref edge, 5 * step, r5);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static Vector128<short> Halves(int first, int second) => Vector128.Create(Vector64.Create((short)first), Vector64.Create((short)second));
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Vector128<short> Select(Vector128<short> selected, Vector128<short> sum, Vector128<short> other) => Vector128.ConditionalSelect(selected, sum >>> 4, other);
     }
 
-    // NarrowFilterVector in 16-bit lanes
-    private static void NarrowFilterPairs(ReadOnlySpan<Vector128<short>> v, Span<Vector128<short>> output, Vector128<short> hevMask, Vector128<short> selected, int bitDepth)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> Load(ref ushort edge, int offset) => unsafe(Vector128.LoadUnsafe(ref Unsafe.Add(ref edge, offset))).AsInt16();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> LoadHalf(ref ushort edge, int offset) => unsafe(Vector64.LoadUnsafe(ref Unsafe.Add(ref edge, offset))).ToVector128().AsInt16();
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Store(ref ushort edge, int offset, Vector128<short> values)
+    {
+        unsafe
+        {
+            values.AsUInt16().StoreUnsafe(ref Unsafe.Add(ref edge, offset));
+        }
+    }
+
+    // The columns of 8 rows of 8 samples
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void LoadTransposed(ref ushort first, int lineStep, out Vector128<short> c0, out Vector128<short> c1, out Vector128<short> c2, out Vector128<short> c3, out Vector128<short> c4, out Vector128<short> c5, out Vector128<short> c6, out Vector128<short> c7)
+        => Av1Simd.Transpose(Load(ref first, 0), Load(ref first, lineStep), Load(ref first, 2 * lineStep), Load(ref first, 3 * lineStep), Load(ref first, 4 * lineStep), Load(ref first, 5 * lineStep), Load(ref first, 6 * lineStep), Load(ref first, 7 * lineStep), out c0, out c1, out c2, out c3, out c4, out c5, out c6, out c7);
+
+    // Writes 8 columns to 8 rows of 8 samples
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void StoreTransposed(ref ushort first, int lineStep, Vector128<short> c0, Vector128<short> c1, Vector128<short> c2, Vector128<short> c3, Vector128<short> c4, Vector128<short> c5, Vector128<short> c6, Vector128<short> c7)
+    {
+        Av1Simd.Transpose(c0, c1, c2, c3, c4, c5, c6, c7, out var row0, out var row1, out var row2, out var row3, out var row4, out var row5, out var row6, out var row7);
+        Store(ref first, 0, row0);
+        Store(ref first, lineStep, row1);
+        Store(ref first, 2 * lineStep, row2);
+        Store(ref first, 3 * lineStep, row3);
+        Store(ref first, 4 * lineStep, row4);
+        Store(ref first, 5 * lineStep, row5);
+        Store(ref first, 6 * lineStep, row6);
+        Store(ref first, 7 * lineStep, row7);
+    }
+
+    // Writes 4 columns to 8 rows of 4 samples
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void StoreTransposed4(ref ushort first, int lineStep, Vector128<short> c0, Vector128<short> c1, Vector128<short> c2, Vector128<short> c3)
+    {
+        Av1Simd.TransposeColumns4(c0, c1, c2, c3, out var rows01, out var rows23, out var rows45, out var rows67);
+        unsafe
+        {
+            rows01.AsUInt16().GetLower().StoreUnsafe(ref first);
+            rows01.AsUInt16().GetUpper().StoreUnsafe(ref Unsafe.Add(ref first, lineStep));
+            rows23.AsUInt16().GetLower().StoreUnsafe(ref Unsafe.Add(ref first, 2 * lineStep));
+            rows23.AsUInt16().GetUpper().StoreUnsafe(ref Unsafe.Add(ref first, 3 * lineStep));
+            rows45.AsUInt16().GetLower().StoreUnsafe(ref Unsafe.Add(ref first, 4 * lineStep));
+            rows45.AsUInt16().GetUpper().StoreUnsafe(ref Unsafe.Add(ref first, 5 * lineStep));
+            rows67.AsUInt16().GetLower().StoreUnsafe(ref Unsafe.Add(ref first, 6 * lineStep));
+            rows67.AsUInt16().GetUpper().StoreUnsafe(ref Unsafe.Add(ref first, 7 * lineStep));
+        }
+    }
+
+    // NarrowFilterVector in 16-bit lanes: p1 to q1 hold the samples, and receive the filtered ones on the lanes of selected
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void NarrowFilterPairs(ref Vector128<short> p1, ref Vector128<short> p0, ref Vector128<short> q0, ref Vector128<short> q1, Vector128<short> hevMask, Vector128<short> selected, int bitDepth)
     {
         var offset = Vector128.Create((short)(0x80 << (bitDepth - 8)));
-        var min = Vector128.Create((short)-(1 << (bitDepth - 1)));
-        var max = Vector128.Create((short)((1 << (bitDepth - 1)) - 1));
-        var ps1 = v[6] - offset;
-        var ps0 = v[7] - offset;
-        var qs0 = v[8] - offset;
-        var qs1 = v[9] - offset;
-        var filter = Vector128.ConditionalSelect(hevMask, Clamp(ps1 - qs1, min, max), Vector128<short>.Zero);
-        filter = Clamp(filter + ((qs0 - ps0) * 3), min, max);
-        var filter1 = Clamp(filter + Vector128.Create((short)4), min, max) >> 3;
-        var filter2 = Clamp(filter + Vector128.Create((short)3), min, max) >> 3;
-        output[8] = Vector128.ConditionalSelect(selected, Clamp(qs0 - filter1, min, max) + offset, output[8]);
-        output[7] = Vector128.ConditionalSelect(selected, Clamp(ps0 + filter2, min, max) + offset, output[7]);
-        var outer = selected & ~hevMask;
-        filter = (filter1 + Vector128<short>.One) >> 1;
-        output[9] = Vector128.ConditionalSelect(outer, Clamp(qs1 - filter, min, max) + offset, output[9]);
-        output[6] = Vector128.ConditionalSelect(outer, Clamp(ps1 + filter, min, max) + offset, output[6]);
+        var min = -offset;
+        var max = offset - Vector128<short>.One;
+        var ps1 = p1 - offset;
+        var ps0 = p0 - offset;
+        var qs0 = q0 - offset;
+        var qs1 = q1 - offset;
 
+        // The filters are zero on the lanes that are not selected, whose samples stay the same
+        var filter = hevMask & Clamp(ps1 - qs1, min, max);
+        var difference = qs0 - ps0;
+        filter = Clamp(filter + difference + difference + difference, min, max) & selected;
+        var filter1 = Vector128.Min(filter + Vector128.Create((short)4), max) >> 3;
+        var filter2 = Vector128.Min(filter + Vector128.Create((short)3), max) >> 3;
+        q0 = Clamp(qs0 - filter1, min, max) + offset;
+        p0 = Clamp(ps0 + filter2, min, max) + offset;
+        filter = Vector128.AndNot((filter1 + Vector128<short>.One) >> 1, hevMask) & selected;
+        q1 = Clamp(qs1 - filter, min, max) + offset;
+        p1 = Clamp(ps1 + filter, min, max) + offset;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static Vector128<short> Clamp(Vector128<short> value, Vector128<short> min, Vector128<short> max) => Vector128.Min(Vector128.Max(value, min), max);
     }
 
-    // WideFilterVector in 16-bit lanes: the sums are unsigned and wrap, their final values fit 16 bits. Written out for the
-    // filters of 8 luma samples (n = 3), of 6 chroma samples (n = 2) and of 16 samples (n = 6), with the taps in locals
-    private static void WideFilter8Pairs(ReadOnlySpan<Vector128<short>> v, Span<Vector128<short>> output, Vector128<short> selected)
+    // WideFilterVector in 16-bit lanes for the filter of 8 luma samples (n = 3): o2 to r2 receive the filtered samples on the
+    // lanes of selected
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WideFilter8Pairs(Vector128<short> p3, Vector128<short> p2, Vector128<short> p1, Vector128<short> p0, Vector128<short> q0, Vector128<short> q1, Vector128<short> q2, Vector128<short> q3, ref Vector128<short> o2, ref Vector128<short> o1, ref Vector128<short> o0, ref Vector128<short> r0, ref Vector128<short> r1, ref Vector128<short> r2, Vector128<short> selected)
     {
-        v = v[..16];
-        output = output[..16];
-        var p3 = v[4].AsUInt16();
-        var p2 = v[5].AsUInt16();
-        var p1 = v[6].AsUInt16();
-        var p0 = v[7].AsUInt16();
-        var q0 = v[8].AsUInt16();
-        var q1 = v[9].AsUInt16();
-        var q2 = v[10].AsUInt16();
-        var q3 = v[11].AsUInt16();
-        var wide = p3 + p3 + p3 + p2 + p1 + p0 + q0;
-        var narrow = p2;
-        var round = Vector128.Create((ushort)4);
-        output[5] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 3).AsInt16(), output[5]);
+        // The sum of the 7 samples around an output, p3 and q3 for the ones beyond them, plus the output and the rounding
+        var wide = p3 + p3 + p3 + p2 + p1 + p0 + q0 + Vector128.Create((short)4);
+        o2 = Vector128.ConditionalSelect(selected, (wide + p2) >>> 3, o2);
         wide += q1 - p3;
-        narrow += p1 - p2;
-        output[6] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 3).AsInt16(), output[6]);
+        o1 = Vector128.ConditionalSelect(selected, (wide + p1) >>> 3, o1);
         wide += q2 - p3;
-        narrow += p0 - p1;
-        output[7] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 3).AsInt16(), output[7]);
+        o0 = Vector128.ConditionalSelect(selected, (wide + p0) >>> 3, o0);
         wide += q3 - p3;
-        narrow += q0 - p0;
-        output[8] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 3).AsInt16(), output[8]);
+        r0 = Vector128.ConditionalSelect(selected, (wide + q0) >>> 3, r0);
         wide += q3 - p2;
-        narrow += q1 - q0;
-        output[9] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 3).AsInt16(), output[9]);
+        r1 = Vector128.ConditionalSelect(selected, (wide + q1) >>> 3, r1);
         wide += q3 - p1;
-        narrow += q2 - q1;
-        output[10] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 3).AsInt16(), output[10]);
+        r2 = Vector128.ConditionalSelect(selected, (wide + q2) >>> 3, r2);
     }
 
-    private static void WideFilter6Pairs(ReadOnlySpan<Vector128<short>> v, Span<Vector128<short>> output, Vector128<short> selected)
+    // WideFilter8Pairs for the filter of 6 chroma samples (n = 2)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WideFilter6Pairs(Vector128<short> p2, Vector128<short> p1, Vector128<short> p0, Vector128<short> q0, Vector128<short> q1, Vector128<short> q2, ref Vector128<short> o1, ref Vector128<short> o0, ref Vector128<short> r0, ref Vector128<short> r1, Vector128<short> selected)
     {
-        v = v[..16];
-        output = output[..16];
-        var p2 = v[5].AsUInt16();
-        var p1 = v[6].AsUInt16();
-        var p0 = v[7].AsUInt16();
-        var q0 = v[8].AsUInt16();
-        var q1 = v[9].AsUInt16();
-        var q2 = v[10].AsUInt16();
-        var wide = p2 + p2 + p1 + p0 + q0;
-        var narrow = p2 + p1 + p0;
-        var round = Vector128.Create((ushort)4);
-        output[6] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 3).AsInt16(), output[6]);
-        wide += q1 - p2;
-        narrow += q0 - p2;
-        output[7] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 3).AsInt16(), output[7]);
-        wide += q2 - p2;
-        narrow += q1 - p1;
-        output[8] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 3).AsInt16(), output[8]);
-        wide += q2 - p1;
-        narrow += q2 - p0;
-        output[9] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 3).AsInt16(), output[9]);
-    }
-
-    private static void WideFilter16Pairs(ReadOnlySpan<Vector128<short>> v, Span<Vector128<short>> output, Vector128<short> selected)
-    {
-        v = v[..16];
-        output = output[..16];
-        var p6 = v[1].AsUInt16();
-        var p5 = v[2].AsUInt16();
-        var p4 = v[3].AsUInt16();
-        var p3 = v[4].AsUInt16();
-        var p2 = v[5].AsUInt16();
-        var p1 = v[6].AsUInt16();
-        var p0 = v[7].AsUInt16();
-        var q0 = v[8].AsUInt16();
-        var q1 = v[9].AsUInt16();
-        var q2 = v[10].AsUInt16();
-        var q3 = v[11].AsUInt16();
-        var q4 = v[12].AsUInt16();
-        var q5 = v[13].AsUInt16();
-        var q6 = v[14].AsUInt16();
-        var wide = p6 + p6 + p6 + p6 + p6 + p6 + p5 + p4 + p3 + p2 + p1 + p0 + q0;
-        var narrow = p6 + p5 + p4;
-        var round = Vector128.Create((ushort)8);
-        output[2] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 4).AsInt16(), output[2]);
-        wide += q1 - p6;
-        narrow += p3 - p6;
-        output[3] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 4).AsInt16(), output[3]);
-        wide += q2 - p6;
-        narrow += p2 - p5;
-        output[4] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 4).AsInt16(), output[4]);
-        wide += q3 - p6;
-        narrow += p1 - p4;
-        output[5] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 4).AsInt16(), output[5]);
-        wide += q4 - p6;
-        narrow += p0 - p3;
-        output[6] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 4).AsInt16(), output[6]);
-        wide += q5 - p6;
-        narrow += q0 - p2;
-        output[7] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 4).AsInt16(), output[7]);
-        wide += q6 - p6;
-        narrow += q1 - p1;
-        output[8] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 4).AsInt16(), output[8]);
-        wide += q6 - p5;
-        narrow += q2 - p0;
-        output[9] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 4).AsInt16(), output[9]);
-        wide += q6 - p4;
-        narrow += q3 - q0;
-        output[10] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 4).AsInt16(), output[10]);
-        wide += q6 - p3;
-        narrow += q4 - q1;
-        output[11] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 4).AsInt16(), output[11]);
-        wide += q6 - p2;
-        narrow += q5 - q2;
-        output[12] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 4).AsInt16(), output[12]);
-        wide += q6 - p1;
-        narrow += q6 - q3;
-        output[13] = Vector128.ConditionalSelect(selected, ((wide + narrow + round) >> 4).AsInt16(), output[13]);
+        // The sum of the 5 samples around an output and the one of the 3 nearest, p2 and q2 for the ones beyond them
+        var sum = p2 + p2 + p2 + p1 + p1 + p0 + p0 + q0 + Vector128.Create((short)4);
+        o1 = Vector128.ConditionalSelect(selected, sum >>> 3, o1);
+        sum += q1 + q0 - p2 - p2;
+        o0 = Vector128.ConditionalSelect(selected, sum >>> 3, o0);
+        sum += q2 + q1 - p2 - p1;
+        r0 = Vector128.ConditionalSelect(selected, sum >>> 3, r0);
+        sum += q2 + q2 - p1 - p0;
+        r1 = Vector128.ConditionalSelect(selected, sum >>> 3, r1);
     }
 
     // The entries of the vectors of the samples are written before they are read: the masks and the filters read the
@@ -819,6 +1064,12 @@ internal ref struct Av1LoopFilter
             lvlSeg = ComputeLevel(i, segment, reference, modeType, deltaLf);
         }
 
+        SetFilterStrength(lvlSeg);
+    }
+
+    // The levels of section 7.14.4 from the filter level
+    private void SetFilterStrength(int lvlSeg)
+    {
         _lvl = lvlSeg;
         var sharpness = _header.LoopFilterSharpness;
         var shift = sharpness > 4 ? 2 : sharpness > 0 ? 1 : 0;
@@ -1012,4 +1263,13 @@ internal ref struct Av1LoopFilter
 
         static int Tap(ReadOnlySpan<int> values, int p, int n) => values[Math.Clamp(p, -(n + 1), n) + n + 1];
     }
+
+    // The lengths of the filters of FilterLinePairsVector
+    private readonly struct Length4;
+
+    private readonly struct Length6;
+
+    private readonly struct Length8;
+
+    private readonly struct Length16;
 }

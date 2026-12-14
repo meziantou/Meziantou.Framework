@@ -18,12 +18,12 @@ internal ref partial struct HevcSliceCoder
     private readonly int GetCuSkipFlagCtxInc(int x0, int y0)
     {
         var ctxInc = 0;
-        if (IsAvailable(x0, y0, x0 - 1, y0) && (GetCuFlags(x0 - 1, y0) & HevcPictureState.CuSkip) is not 0)
+        if (IsLeftAvailable(x0) && (GetCuFlags(x0 - 1, y0) & HevcPictureState.CuSkip) is not 0)
         {
             ctxInc++;
         }
 
-        if (IsAvailable(x0, y0, x0, y0 - 1) && (GetCuFlags(x0, y0 - 1) & HevcPictureState.CuSkip) is not 0)
+        if (IsAboveAvailable(y0) && (GetCuFlags(x0, y0 - 1) & HevcPictureState.CuSkip) is not 0)
         {
             ctxInc++;
         }

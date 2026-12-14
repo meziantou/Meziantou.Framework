@@ -120,7 +120,8 @@ internal static class Av1Reconstruction
     /// <param name="bitDepth">The bit depth of the samples.</param>
     /// <param name="rows">A bound of the rows of the coefficients that are not zero.</param>
     /// <param name="columns">A bound of the columns of the coefficients that are not zero.</param>
-    public static void ReconstructDequantized(Span<ushort> plane, int stride, int x, int y, ReadOnlySpan<int> dequant, int eob, Span<int> scratch, int txSz, int txType, bool lossless, int bitDepth, int rows, int columns)
+    /// <param name="magnitudes">At least the sum of the magnitudes of the coefficients, for the transforms in narrow lanes.</param>
+    public static void ReconstructDequantized(Span<ushort> plane, int stride, int x, int y, ReadOnlySpan<int> dequant, int eob, Span<int> scratch, int txSz, int txType, bool lossless, int bitDepth, int rows, int columns, int magnitudes = int.MaxValue)
     {
         var log2W = Av1Tables.TxWidthLog2[txSz];
         var log2H = Av1Tables.TxHeightLog2[txSz];
@@ -141,7 +142,7 @@ internal static class Av1Reconstruction
         {
             // The transform adds its residual to the samples as it computes it
             var flipUD = txType is Av1Constants.FlipadstDct or Av1Constants.FlipadstAdst or Av1Constants.VFlipadst or Av1Constants.FlipadstFlipadst;
-            if (Av1InverseTransform.TryTransformAdd(dequant, residual, txSz, txType, bitDepth, rows, columns, plane[((y * stride) + x)..], stride, flipUD))
+            if (Av1InverseTransform.TryTransformAdd(dequant, residual, txSz, txType, bitDepth, rows, columns, plane[((y * stride) + x)..], stride, flipUD, magnitudes))
                 return;
         }
 
@@ -298,27 +299,31 @@ internal static class Av1Reconstruction
     /// <param name="maxLumaW"><c>MaxLumaW</c>: the end of the reconstructed luma samples of the block.</param>
     /// <param name="maxLumaH"><c>MaxLumaH</c>.</param>
     /// <param name="bitDepth">The bit depth of the samples.</param>
-    /// <param name="scratch">Scratch for the subsampled luma samples (1024 entries).</param>
-    public static void PredictChromaFromLuma(ReadOnlySpan<ushort> luma, int lumaStride, Span<ushort> chroma, int chromaStride, int startX, int startY, int txSz, int alpha, int subX, int subY, int maxLumaW, int maxLumaH, int bitDepth, Span<int> scratch)
+    /// <param name="subsampled">Receives the subsampled luma samples times 8 of the transform block, its width per row (up to 1024 entries).</param>
+    public static void PredictChromaFromLuma(ReadOnlySpan<ushort> luma, int lumaStride, Span<ushort> chroma, int chromaStride, int startX, int startY, int txSz, int alpha, int subX, int subY, int maxLumaW, int maxLumaH, int bitDepth, Span<ushort> subsampled)
     {
         if (Av1Simd.IsSupported)
         {
-            PredictChromaFromLumaVector(luma, lumaStride, chroma, chromaStride, startX, startY, txSz, alpha, subX, subY, maxLumaW, maxLumaH, bitDepth, scratch);
+            PredictChromaFromLumaVector(luma, lumaStride, chroma, chromaStride, startX, startY, txSz, alpha, subX, subY, maxLumaW, maxLumaH, bitDepth, subsampled);
         }
         else
         {
-            PredictChromaFromLumaScalar(luma, lumaStride, chroma, chromaStride, startX, startY, txSz, alpha, subX, subY, maxLumaW, maxLumaH, bitDepth, scratch);
+            PredictChromaFromLumaScalar(luma, lumaStride, chroma, chromaStride, startX, startY, txSz, alpha, subX, subY, maxLumaW, maxLumaH, bitDepth, subsampled);
         }
     }
 
-    // PredictChromaFromLumaScalar with 4 samples at once. In a row, the luma columns of the chroma samples are not clamped
-    // up to the last one inside MaxLumaW, then they are all the clamped column: the samples up to it are subsampled 4 at a
-    // time (pairwise additions for a horizontal subsampling), the others take the value of the clamped column. The
-    // integer expressions are the scalar ones
-    private static void PredictChromaFromLumaVector(ReadOnlySpan<ushort> luma, int lumaStride, Span<ushort> chroma, int chromaStride, int startX, int startY, int txSz, int alpha, int subX, int subY, int maxLumaW, int maxLumaH, int bitDepth, Span<int> scratch)
+    // PredictChromaFromLumaScalar with 8 samples at once, 4 for the blocks of this width. In a row, the luma columns of the
+    // chroma samples are not clamped up to the last one inside MaxLumaW, then they are all the clamped column: the samples up
+    // to it are subsampled together (pairwise additions for a horizontal subsampling), the others take the value of the
+    // clamped column.
+    // The lanes have 16 bits: a subsampled luma is at most 8 * 4095, as its difference with the average, and a scaled
+    // difference at most 16 * 8 * 4095 / 64. Its magnitude, ( |alpha * difference| + 32 ) >> 6, is the rounded high half of the
+    // doubled product of |difference| by |alpha| * 512: ( 2 * |difference| * |alpha| * 512 + 2^15 ) >> 16
+    private static void PredictChromaFromLumaVector(ReadOnlySpan<ushort> luma, int lumaStride, Span<ushort> chroma, int chromaStride, int startX, int startY, int txSz, int alpha, int subX, int subY, int maxLumaW, int maxLumaH, int bitDepth, Span<ushort> subsampled)
     {
         var w = Av1Tables.TxWidth[txSz];
         var h = Av1Tables.TxHeight[txSz];
+        var lanes = w is 4 ? 4 : 8;
         var lastX = maxLumaW - (1 << subX);
         var count = Math.Clamp((lastX >> subX) - startX + 1, 0, w);
         var scale = 3 - subX - subY;
@@ -327,32 +332,20 @@ internal static class Av1Reconstruction
         for (var i = 0; i < h; i++)
         {
             var lumaY = Math.Min((startY + i) << subY, maxLumaH - (1 << subY));
-            var row0 = luma[(lumaY * lumaStride)..];
-            var row1 = subY is 0 ? row0 : luma[((lumaY + 1) * lumaStride)..];
-            var values = scratch.Slice(i * w, w);
+            var row0 = luma.Slice(lumaY * lumaStride, lumaStride);
+            var row1 = subY is 0 ? default : luma.Slice((lumaY + 1) * lumaStride, lumaStride);
+            var values = subsampled.Slice(i * w, w);
             var j = 0;
-            for (; j <= count - 4; j += 4)
+            for (; j <= count - lanes; j += lanes)
             {
                 var x = (startX + j) << subX;
-                Vector128<int> sum;
-                if (subX is 0)
-                {
-                    sum = Vector128.WidenLower(Vector64.Create(row0.Slice(x, 4)).ToVector128()).AsInt32();
-                    if (subY is not 0)
-                        sum += Vector128.WidenLower(Vector64.Create(row1.Slice(x, 4)).ToVector128()).AsInt32();
-                }
-                else
-                {
-                    var samples = Vector128.Create(row0.Slice(x, 8));
-                    if (subY is not 0)
-                        samples += Vector128.Create(row1.Slice(x, 8));
-
-                    sum = Av1Simd.AddPairwiseWidening(samples);
-                }
+                var sum = LoadSubsampled(row0, x, subX, lanes);
+                if (subY is not 0)
+                    sum += LoadSubsampled(row1, x, subX, lanes);
 
                 var v = sum << scale;
-                v.CopyTo(values[j..]);
-                total += v;
+                Store(v, values[j..], lanes);
+                total += Av1Simd.AddPairwiseWidening(v);
             }
 
             for (; j < w; j++)
@@ -368,7 +361,7 @@ internal static class Av1Reconstruction
                 }
 
                 var v = t << scale;
-                values[j] = v;
+                values[j] = (ushort)v;
                 lumaAverage += v;
             }
         }
@@ -376,29 +369,53 @@ internal static class Av1Reconstruction
         lumaAverage += Vector128.Sum(total);
         var shift = Av1Tables.TxWidthLog2[txSz] + Av1Tables.TxHeightLog2[txSz];
         lumaAverage = (lumaAverage + (1 << (shift - 1))) >> shift;
-        var average = Vector128.Create(lumaAverage);
-        var max = Vector128.Create((1 << bitDepth) - 1);
-        var rounding = Vector128.Create(32);
+        var average = Vector128.Create((short)lumaAverage);
+        var max = Vector128.Create((short)((1 << bitDepth) - 1));
+        var factor = Vector128.Create((short)(Math.Abs(alpha) << 9));
+        var alphaSign = Vector128.Create((short)(alpha >> 31));
         for (var i = 0; i < h; i++)
         {
             var row = chroma.Slice(((startY + i) * chromaStride) + startX, w);
-            var values = scratch.Slice(i * w, w);
-            for (var j = 0; j < w; j += 4)
+            var values = subsampled.Slice(i * w, w);
+            for (var j = 0; j < w; j += lanes)
             {
-                // (product + 32) >> 6 of the magnitude, with the sign of the product
-                var product = (Vector128.Create(values[j..]) - average) * alpha;
-                var sign = product >> 31;
-                var magnitude = (Vector128.Abs(product) + rounding) >> 6;
+                var difference = Load(values[j..], lanes).AsInt16() - average;
+                var sign = (difference >> 15) ^ alphaSign;
+                var magnitude = Av1Simd.MultiplyRoundedDoublingHigh(Vector128.Abs(difference), factor);
                 var scaled = (magnitude ^ sign) - sign;
-                var predicted = Vector128.WidenLower(Vector64.Create(row[j..]).ToVector128()).AsInt32();
-                var value = Vector128.Min(Vector128.Max(predicted + scaled, Vector128<int>.Zero), max);
-                Vector128.Narrow(value.AsUInt32(), value.AsUInt32()).GetLower().CopyTo(row[j..]);
+                var value = Vector128.Min(Vector128.Max(Load(row[j..], lanes).AsInt16() + scaled, Vector128<short>.Zero), max);
+                Store(value.AsUInt16(), row[j..], lanes);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Vector128<ushort> LoadSubsampled(ReadOnlySpan<ushort> row, int x, int subX, int lanes)
+        {
+            if (subX is 0)
+                return Load(row[x..], lanes);
+
+            return Av1Simd.AddPairwise(Vector128.Create(row[x..]).AsInt16(), lanes is 8 ? Vector128.Create(row[(x + 8)..]).AsInt16() : Vector128<short>.Zero).AsUInt16();
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Vector128<ushort> Load(ReadOnlySpan<ushort> values, int lanes) => lanes is 8 ? Vector128.Create(values) : Vector64.Create(values).ToVector128();
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static void Store(Vector128<ushort> values, Span<ushort> destination, int lanes)
+        {
+            if (lanes is 8)
+            {
+                values.CopyTo(destination);
+            }
+            else
+            {
+                values.GetLower().CopyTo(destination);
             }
         }
     }
 
     /// <summary>The scalar reference of <see cref="PredictChromaFromLuma"/>.</summary>
-    internal static void PredictChromaFromLumaScalar(ReadOnlySpan<ushort> luma, int lumaStride, Span<ushort> chroma, int chromaStride, int startX, int startY, int txSz, int alpha, int subX, int subY, int maxLumaW, int maxLumaH, int bitDepth, Span<int> scratch)
+    internal static void PredictChromaFromLumaScalar(ReadOnlySpan<ushort> luma, int lumaStride, Span<ushort> chroma, int chromaStride, int startX, int startY, int txSz, int alpha, int subX, int subY, int maxLumaW, int maxLumaH, int bitDepth, Span<ushort> subsampled)
     {
         var w = Av1Tables.TxWidth[txSz];
         var h = Av1Tables.TxHeight[txSz];
@@ -419,7 +436,7 @@ internal static class Av1Reconstruction
                 }
 
                 var v = t << (3 - subX - subY);
-                scratch[(i * w) + j] = v;
+                subsampled[(i * w) + j] = (ushort)v;
                 lumaAverage += v;
             }
         }
@@ -432,7 +449,7 @@ internal static class Av1Reconstruction
             var row = chroma.Slice(((startY + i) * chromaStride) + startX, w);
             for (var j = 0; j < w; j++)
             {
-                var product = alpha * (scratch[(i * w) + j] - lumaAverage);
+                var product = alpha * (subsampled[(i * w) + j] - lumaAverage);
                 var scaledLuma = product >= 0 ? (product + 32) >> 6 : -((-product + 32) >> 6);
                 row[j] = (ushort)Math.Clamp(row[j] + scaledLuma, 0, maxSample);
             }

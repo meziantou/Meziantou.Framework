@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -61,27 +60,26 @@ internal sealed class Vp8Decoder : IDisposable
     // previous one (not filtered yet)
     private const int WindowContextRows = 24;
 
-    private static ReadOnlySpan<sbyte> KeyFrameYModeTree => [-Vp8Tables.BPred, 2, 4, 6, -Vp8Tables.DcPred, -Vp8Tables.VPred, -Vp8Tables.HPred, -Vp8Tables.TmPred];
+    // The probabilities of a (block type, coefficient position): 3 contexts of 11 nodes; the dequantization factors of a segment:
+    // 16 positions (in zigzag order) of the luma, Y2 and chroma blocks
+    private const int PositionProbabilities = 3 * Vp8Tables.TokenNodes;
+    private const int TypeProbabilities = 17 * PositionProbabilities;
+    private const int LumaFactors = 0;
+    private const int Y2Factors = 16;
+    private const int ChromaFactors = 32;
+    private const int SegmentFactors = 48;
 
-    private static ReadOnlySpan<sbyte> UVModeTree => [-Vp8Tables.DcPred, 2, -Vp8Tables.VPred, 4, -Vp8Tables.HPred, -Vp8Tables.TmPred];
+    // The probabilities of the extra bits of DCT_CAT3 to DCT_CAT6 (Vp8Tables.Cat3Probabilities to Cat6Probabilities), each
+    // followed by a zero in its ExtraBitsStride entries
+    private const int ExtraBitsStride = 12;
 
-    private static ReadOnlySpan<sbyte> BModeTree =>
+    private static ReadOnlySpan<byte> ExtraBits =>
     [
-        -Vp8Tables.BDcPred, 2,
-        -Vp8Tables.BTmPred, 4,
-        -Vp8Tables.BVePred, 6,
-        8, 12,
-        -Vp8Tables.BHePred, 10,
-        -Vp8Tables.BRdPred, -Vp8Tables.BVrPred,
-        -Vp8Tables.BLdPred, 14,
-        -Vp8Tables.BVlPred, 16,
-        -Vp8Tables.BHdPred, -Vp8Tables.BHuPred,
+        173, 148, 140, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        176, 155, 140, 135, 0, 0, 0, 0, 0, 0, 0, 0,
+        180, 157, 141, 134, 130, 0, 0, 0, 0, 0, 0, 0,
+        254, 254, 243, 230, 196, 177, 153, 140, 133, 130, 129, 0,
     ];
-
-    private static ReadOnlySpan<sbyte> SegmentTree => [2, 4, -0, -1, -2, -3];
-
-    // The offset of the probabilities of each coefficient position's band (Vp8Tables.Bands x 3 contexts x 11 nodes)
-    private static ReadOnlySpan<byte> BandOffsets => [0, 33, 66, 99, 198, 132, 165, 198, 198, 198, 198, 198, 198, 198, 198, 231, 0];
 
     // The index of the above and of the left non-zero flag of each block (0-15 luma, 16-19 U, 20-23 V, 24 Y2)
     private static ReadOnlySpan<byte> AboveContextIndexes => [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 4, 5, 6, 7, 6, 7, 8];
@@ -91,9 +89,14 @@ internal sealed class Vp8Decoder : IDisposable
     private readonly AllocationScope _scope;
     private readonly CancellationToken _cancellationToken;
     private readonly byte[] _data;
-    private readonly byte[] _tokenProbabilities = new byte[4 * 8 * 3 * Vp8Tables.TokenNodes];
     private readonly short[] _coefficients = new short[25 * 16];
-    private readonly Quantizer[] _quantizers = new Quantizer[4];
+    private readonly byte[] _subModes = new byte[16];
+
+    // The token probabilities of each block type and coefficient position (the ones of the band of the position), then 33 zeros
+    // per block type for the position 16; the dequantization factors of each segment. The token loop moves by fixed steps in
+    // these tables instead of looking the band and the kind of coefficient (DC or AC) up
+    private readonly byte[] _positionProbabilities = new byte[4 * TypeProbabilities];
+    private readonly short[] _factors = new short[4 * SegmentFactors];
     private readonly byte[] _segmentFilterLevels = new byte[4];
     private readonly int[] _segmentQuantizers = new int[4];
     private readonly int[] _segmentLoopFilters = new int[4];
@@ -136,6 +139,9 @@ internal sealed class Vp8Decoder : IDisposable
     private uint _blocksWithAc;
     private uint _blocksWritten;
     private bool _lumaDcWritten;
+
+    // Whether the luma coefficients of the macroblock, predicted per sub-block, are in the range of the 16-bit inverse DCT
+    private bool _lumaFitsInt16;
 
     private Vp8Planes? _planes;
 
@@ -451,13 +457,23 @@ internal sealed class Vp8Decoder : IDisposable
         _partitions = new Vp8BoolDecoder[partitionCount];
         ParseQuantizers();
         _ = d.ReadBit(); // refresh_entropy_probs: irrelevant for a single key frame
-        Vp8Tables.DefaultTokenProbabilities.CopyTo(_tokenProbabilities);
+        Span<byte> probabilities = stackalloc byte[4 * 8 * PositionProbabilities];
+        Vp8Tables.DefaultTokenProbabilities.CopyTo(probabilities);
         var update = Vp8Tables.TokenUpdateProbabilities;
-        for (var i = 0; i < _tokenProbabilities.Length; i++)
+        for (var i = 0; i < probabilities.Length; i++)
         {
             if (d.ReadBool(update[i]))
             {
-                _tokenProbabilities[i] = (byte)d.ReadLiteral(8);
+                probabilities[i] = (byte)d.ReadLiteral(8);
+            }
+        }
+
+        for (var type = 0; type < 4; type++)
+        {
+            for (var position = 0; position < 16; position++)
+            {
+                probabilities.Slice(((type * 8) + Vp8Tables.Bands[position]) * PositionProbabilities, PositionProbabilities)
+                    .CopyTo(_positionProbabilities.AsSpan((type * TypeProbabilities) + (position * PositionProbabilities)));
             }
         }
 
@@ -486,16 +502,19 @@ internal sealed class Vp8Decoder : IDisposable
                 q = _absoluteSegmentValues ? _segmentQuantizers[segment] : q + _segmentQuantizers[segment];
             }
 
-            _quantizers[segment] = new Quantizer(
-                YDc: Vp8Tables.DcQuantizer[Clamp127(q + yDcDelta)],
-                YAc: Vp8Tables.AcQuantizer[Clamp127(q)],
-                Y2Dc: (short)(Vp8Tables.DcQuantizer[Clamp127(q + y2DcDelta)] * 2),
-                Y2Ac: (short)Math.Max(8, Vp8Tables.AcQuantizer[Clamp127(q + y2AcDelta)] * 155 / 100),
-                UVDc: (short)Math.Min(132, (int)Vp8Tables.DcQuantizer[Clamp127(q + uvDcDelta)]),
-                UVAc: Vp8Tables.AcQuantizer[Clamp127(q + uvAcDelta)]);
+            var factors = _factors.AsSpan(segment * SegmentFactors, SegmentFactors);
+            Fill(factors.Slice(LumaFactors, 16), Vp8Tables.DcQuantizer[Clamp127(q + yDcDelta)], Vp8Tables.AcQuantizer[Clamp127(q)]);
+            Fill(factors.Slice(Y2Factors, 16), Vp8Tables.DcQuantizer[Clamp127(q + y2DcDelta)] * 2, Math.Max(8, Vp8Tables.AcQuantizer[Clamp127(q + y2AcDelta)] * 155 / 100));
+            Fill(factors.Slice(ChromaFactors, 16), Math.Min(132, (int)Vp8Tables.DcQuantizer[Clamp127(q + uvDcDelta)]), Vp8Tables.AcQuantizer[Clamp127(q + uvAcDelta)]);
         }
 
         static int Clamp127(int value) => Math.Clamp(value, 0, 127);
+
+        static void Fill(Span<short> factors, int dc, int ac)
+        {
+            factors.Fill((short)ac);
+            factors[0] = (short)dc;
+        }
     }
 
     private void ComputeFilterLevels()
@@ -549,55 +568,7 @@ internal sealed class Vp8Decoder : IDisposable
 
     private void DecodeMacroblock(int mbX, int mbY, ref Vp8BoolDecoder tokens)
     {
-        // The header decoder state is held in locals (registers) for the modes of the macroblock
-        ref var d = ref _header;
-        d.Load(out var value, out var range, out var bits);
-        var segment = 0;
-        if (_updateSegmentMap)
-        {
-            segment = ReadTree(ref d, ref value, ref range, ref bits, SegmentTree, ref unsafe(MemoryMarshal.GetArrayDataReference(_segmentProbabilities)));
-        }
-
-        var skip = _skipEnabled && Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, _skipProbability);
-        var yMode = ReadTree(ref d, ref value, ref range, ref bits, KeyFrameYModeTree, ref unsafe(MemoryMarshal.GetReference(Vp8Tables.KeyFrameYModeProbabilities)));
-        Span<byte> subModes = stackalloc byte[16];
-        var aboveModes = _aboveModes.AsSpan(mbX * 4, 4);
-        if (yMode == Vp8Tables.BPred)
-        {
-            // Each sub-block mode selects 9 probabilities of the 10 x 10 x 9 table by the above and left modes (below 10)
-            ref var probabilities = ref unsafe(MemoryMarshal.GetReference(Vp8Tables.KeyFrameBModeProbabilities));
-            for (var y = 0; y < 4; y++)
-            {
-                var left = _leftModes[y];
-                for (var x = 0; x < 4; x++)
-                {
-                    var above = aboveModes[x];
-                    Debug.Assert(above < 10 && left < 10);
-                    var mode = (byte)ReadSubBlockMode(ref d, ref value, ref range, ref bits, ref unsafe(Unsafe.Add(ref probabilities, ((above * 10) + left) * 9)));
-                    subModes[(y * 4) + x] = mode;
-                    aboveModes[x] = mode;
-                    left = mode;
-                }
-
-                _leftModes[y] = left;
-            }
-        }
-        else
-        {
-            // The implied sub-block mode of a 16x16 mode, for the contexts of later B_PRED macroblocks
-            var implied = yMode switch
-            {
-                Vp8Tables.VPred => Vp8Tables.BVePred,
-                Vp8Tables.HPred => Vp8Tables.BHePred,
-                Vp8Tables.TmPred => Vp8Tables.BTmPred,
-                _ => Vp8Tables.BDcPred,
-            };
-            aboveModes.Fill((byte)implied);
-            _leftModes.AsSpan().Fill((byte)implied);
-        }
-
-        var uvMode = ReadTree(ref d, ref value, ref range, ref bits, UVModeTree, ref unsafe(MemoryMarshal.GetReference(Vp8Tables.KeyFrameUVModeProbabilities)));
-        d.Store(value, range, bits);
+        ParseModes(mbX, out var segment, out var skip, out var yMode, out var uvMode);
 
         // Residuals: the coefficients are all zero here (the blocks written by the previous macroblock were cleared)
         var coefficients = _coefficients.AsSpan();
@@ -605,6 +576,7 @@ internal sealed class Vp8Decoder : IDisposable
         _blocksWithAc = 0;
         _blocksWritten = 0;
         _lumaDcWritten = false;
+        _lumaFitsInt16 = true;
         var hasY2 = yMode != Vp8Tables.BPred;
         var nonZero = false;
         var aboveNonZero = _aboveNonZero.AsSpan(mbX * 9, 9);
@@ -641,7 +613,7 @@ internal sealed class Vp8Decoder : IDisposable
         var inner = !hasY2 || nonZero;
         _filterInfo[(mbY * _mbWidth) + mbX] = (byte)(level | (inner ? 0x80 : 0));
 
-        Vp8Reconstruction.ReconstructMacroblock(_planes!, mbX, mbY, _mbWidth, yMode, subModes, uvMode, coefficients, _blocksWithCoefficients, _blocksWithAc, _lumaOrigin);
+        Vp8Reconstruction.ReconstructMacroblock(_planes!, mbX, mbY, _mbWidth, yMode, _subModes, uvMode, coefficients, _blocksWithCoefficients, _blocksWithAc, _lumaOrigin, _lumaFitsInt16);
 
         // Clear only what was written, for the next macroblock
         for (var written = _blocksWritten; written != 0; written &= written - 1)
@@ -658,96 +630,189 @@ internal sealed class Vp8Decoder : IDisposable
         }
     }
 
-    /// <returns><see langword="true"/> when at least one block has a decoded non-zero coefficient.</returns>
+    /// <summary>Decodes the segment, the skip flag and the intra modes (the sub-block modes into <c>_subModes</c>) of a macroblock.</summary>
     /// <remarks>
-    /// The blocks are decoded in the order of the bitstream (Y2 first when present, then the 16 luma, 4 U and 4 V blocks)
-    /// by one inlined copy of the token loop, so that the arithmetic decoder state stays in registers for the whole
-    /// macroblock. The inverse WHT of the Y2 block runs after the tokens: the luma blocks of a macroblock with Y2 start at
-    /// position 1 and never write their DC.
+    /// <para>
+    /// The state of the header decoder is in locals and the method is not inlined, so that it stays in registers. The trees
+    /// are walked by branches: the probability of each node is at a fixed offset, so that its load does not wait for the
+    /// previous decision (a table walk loads the next node index first).
+    /// </para>
+    /// <para>
+    /// A decision consumes at most 7 bits, 2 with the constant probabilities, and a refill allows 33: the longest paths
+    /// between two refills are 3 decisions from the start, and 4 decisions then the first one of the next sub-block, whose
+    /// window is read before the refill.
+    /// </para>
     /// </remarks>
-    private bool DecodeResiduals(ref Vp8BoolDecoder tokens, int segment, bool hasY2, Span<byte> above, Span<byte> left)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void ParseModes(int mbX, out int segment, out bool skip, out int yMode, out int uvMode)
     {
-        ref readonly var q = ref _quantizers[segment];
-        var coefficients = _coefficients.AsSpan();
-        _ = above[8];
-        _ = left[8];
-        ref var aboveFlags = ref unsafe(MemoryMarshal.GetReference(above));
-        ref var leftFlags = ref unsafe(MemoryMarshal.GetReference(left));
-        ref var aboveIndexes = ref unsafe(MemoryMarshal.GetReference(AboveContextIndexes));
-        ref var leftIndexes = ref unsafe(MemoryMarshal.GetReference(LeftContextIndexes));
-        ref var probabilities = ref unsafe(MemoryMarshal.GetArrayDataReference(_tokenProbabilities));
-        ref var blocks = ref unsafe(MemoryMarshal.GetArrayDataReference(_coefficients));
-        var lumaType = hasY2 ? 0 : 3;
-        var lumaFirst = hasY2 ? 1 : 0;
-        var withCoefficients = 0u;
-        var withAc = 0u;
-        var y2End = 0;
-        var block = hasY2 ? 24 : 0;
-        tokens.Load(out var value, out var range, out var bits);
-        while (true)
+        var state = _header.Load();
+        ref var data = ref state.Data;
+        var value = state.Value;
+        var range = state.Range;
+        var bits = state.Bits;
+        var position = state.Position;
+        var end = state.End;
+        Vp8BoolDecoder.Refill(ref data, ref value, ref bits, ref position, end);
+        segment = 0;
+        if (_updateSegmentMap)
         {
-            int type;
-            int first;
-            short dcFactor;
-            short acFactor;
-            if (block < 16)
+            var probabilities = _segmentProbabilities;
+            segment = Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, probabilities[0])
+                ? (Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, probabilities[2]) ? 3 : 2)
+                : (Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, probabilities[1]) ? 1 : 0);
+        }
+
+        skip = _skipEnabled && Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, _skipProbability);
+        Vp8BoolDecoder.Refill(ref data, ref value, ref bits, ref position, end);
+        var aboveModes = _aboveModes.AsSpan(mbX * 4, 4);
+        var leftModes = _leftModes.AsSpan(0, 4);
+        if (!Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, Vp8Tables.KeyFrameYModeProbabilities[0]))
+        {
+            yMode = Vp8Tables.BPred;
+
+            // Each sub-block mode selects 9 probabilities of the 10 x 10 x 9 table by the above and left modes (below 10). The
+            // spans have 4, 4 and 16 elements, and x and y are below 4
+            ref var probabilities = ref unsafe(MemoryMarshal.GetReference(Vp8Tables.KeyFrameBModeProbabilities));
+            ref var above = ref unsafe(MemoryMarshal.GetReference(aboveModes));
+            ref var leftStart = ref unsafe(MemoryMarshal.GetReference(leftModes));
+            ref var subModes = ref unsafe(MemoryMarshal.GetReference(_subModes.AsSpan(0, 16)));
+            for (var y = 0; y < 4; y++)
             {
-                type = lumaType;
-                first = lumaFirst;
-                dcFactor = q.YDc;
-                acFactor = q.YAc;
+                int mode = unsafe(Unsafe.Add(ref leftStart, y));
+                for (var x = 0; x < 4; x++)
+                {
+                    int aboveMode = unsafe(Unsafe.Add(ref above, x));
+                    ref var p = ref unsafe(Unsafe.Add(ref probabilities, ((aboveMode * 10) + mode) * 9));
+                    var window = value >> Vp8BoolDecoder.WindowShift;
+                    Vp8BoolDecoder.Refill(ref data, ref value, ref bits, ref position, end);
+                    var split = Vp8BoolDecoder.Split(range, p);
+                    if (Vp8BoolDecoder.IsFalse(window, split))
+                    {
+                        Vp8BoolDecoder.Normalize(ref value, ref range, ref bits, split);
+                        mode = Vp8Tables.BDcPred;
+                        goto Done;
+                    }
+
+                    Vp8BoolDecoder.TakeTrue(ref value, ref range, ref bits, split, p);
+                    if (!Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 1))))
+                    {
+                        mode = Vp8Tables.BTmPred;
+                        goto Done;
+                    }
+
+                    if (!Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 2))))
+                    {
+                        mode = Vp8Tables.BVePred;
+                        goto Done;
+                    }
+
+                    Vp8BoolDecoder.Refill(ref data, ref value, ref bits, ref position, end);
+                    if (!Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 3))))
+                    {
+                        if (!Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 4))))
+                        {
+                            mode = Vp8Tables.BHePred;
+                            goto Done;
+                        }
+
+                        mode = Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 5))) ? Vp8Tables.BVrPred : Vp8Tables.BRdPred;
+                        goto Done;
+                    }
+
+                    if (!Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 6))))
+                    {
+                        mode = Vp8Tables.BLdPred;
+                        goto Done;
+                    }
+
+                    if (!Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 7))))
+                    {
+                        mode = Vp8Tables.BVlPred;
+                        goto Done;
+                    }
+
+                    mode = Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 8))) ? Vp8Tables.BHuPred : Vp8Tables.BHdPred;
+
+                Done:
+                    unsafe
+                    {
+                        Unsafe.Add(ref subModes, (y * 4) + x) = (byte)mode;
+                        Unsafe.Add(ref above, x) = (byte)mode;
+                    }
+                }
+
+                unsafe { Unsafe.Add(ref leftStart, y) = (byte)mode; }
             }
-            else if (block < 24)
+        }
+        else
+        {
+            // The implied sub-block mode of a 16x16 mode, for the contexts of later B_PRED macroblocks
+            int implied;
+            if (Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, Vp8Tables.KeyFrameYModeProbabilities[1]))
             {
-                type = 2;
-                first = 0;
-                dcFactor = q.UVDc;
-                acFactor = q.UVAc;
+                (yMode, implied) = Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, Vp8Tables.KeyFrameYModeProbabilities[3]) ? (Vp8Tables.TmPred, Vp8Tables.BTmPred) : (Vp8Tables.HPred, Vp8Tables.BHePred);
             }
             else
             {
-                type = 1;
-                first = 0;
-                dcFactor = q.Y2Dc;
-                acFactor = q.Y2Ac;
+                (yMode, implied) = Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, Vp8Tables.KeyFrameYModeProbabilities[2]) ? (Vp8Tables.VPred, Vp8Tables.BVePred) : (Vp8Tables.DcPred, Vp8Tables.BDcPred);
             }
 
-            // The flags and the block stay inside the 9 context flags and the 25 blocks of 16 coefficients (block < 25)
-            ref var aboveFlag = ref unsafe(Unsafe.Add(ref aboveFlags, Unsafe.Add(ref aboveIndexes, block)));
-            ref var leftFlag = ref unsafe(Unsafe.Add(ref leftFlags, Unsafe.Add(ref leftIndexes, block)));
-            ref var typeProbabilities = ref unsafe(Unsafe.Add(ref probabilities, type * 8 * 3 * Vp8Tables.TokenNodes));
-            ref var blockCoefficients = ref unsafe(Unsafe.Add(ref blocks, block * 16));
-            var end = DecodeBlock(ref tokens, ref value, ref range, ref bits, ref typeProbabilities, aboveFlag + leftFlag, first, ref blockCoefficients, dcFactor, acFactor);
-            var hasCoefficients = end > first;
-            aboveFlag = leftFlag = hasCoefficients ? (byte)1 : (byte)0;
-            if (hasCoefficients)
-            {
-                var bit = 1u << block;
-                withCoefficients |= bit;
-                if (end > 1)
-                {
-                    withAc |= bit;
-                }
-            }
-
-            if (block == 24)
-            {
-                y2End = end;
-                block = 0;
-            }
-            else if (++block == 24)
-            {
-                break;
-            }
+            aboveModes.Fill((byte)implied);
+            leftModes.Fill((byte)implied);
         }
 
-        tokens.Store(value, range, bits);
+        Vp8BoolDecoder.Refill(ref data, ref value, ref bits, ref position, end);
+        uvMode = !Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, Vp8Tables.KeyFrameUVModeProbabilities[0]) ? Vp8Tables.DcPred
+            : !Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, Vp8Tables.KeyFrameUVModeProbabilities[1]) ? Vp8Tables.VPred
+            : !Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, Vp8Tables.KeyFrameUVModeProbabilities[2]) ? Vp8Tables.HPred
+            : Vp8Tables.TmPred;
+        state.Value = value;
+        state.Range = range;
+        state.Bits = bits;
+        state.Position = position;
+        _header.Store(in state);
+    }
+
+    /// <summary>
+    /// Decodes the residual tokens of a macroblock into dequantized coefficients and applies the inverse WHT of the Y2 block,
+    /// updating the non-zero contexts and the block masks.
+    /// </summary>
+    /// <remarks>
+    /// The blocks are decoded in the order of the bitstream: Y2 first when present, then the 16 luma, 4 U and 4 V blocks. The
+    /// inverse WHT of the Y2 block runs after the tokens: the luma blocks of a macroblock with Y2 start at position 1 and
+    /// never write their DC.
+    /// </remarks>
+    /// <returns><see langword="true"/> when at least one block has a decoded non-zero coefficient.</returns>
+    private bool DecodeResiduals(ref Vp8BoolDecoder tokens, int segment, bool hasY2, Span<byte> above, Span<byte> left)
+    {
+        var factors = _factors.AsSpan(segment * SegmentFactors, SegmentFactors);
+        uint withCoefficients;
+        var y2End = 0;
+        var state = tokens.Load();
+        if (hasY2)
+        {
+            withCoefficients = DecodeBlocks(ref state, type: 1, 24, 25, first: 0, factors.Slice(Y2Factors, 16), above, left, out _);
+            y2End = (int)(withCoefficients >> 24) + (int)(_blocksWithAc >> 24);
+            withCoefficients |= DecodeBlocks(ref state, type: 0, 0, 16, first: 1, factors.Slice(LumaFactors, 16), above, left, out _);
+        }
+        else
+        {
+            withCoefficients = DecodeBlocks(ref state, type: 3, 0, 16, first: 0, factors.Slice(LumaFactors, 16), above, left, out var largeLevels);
+
+            // The coefficients are at most this product, or one factor when every level is 1
+            _lumaFitsInt16 = Math.Max(largeLevels, 1) * Math.Max(factors[LumaFactors], factors[LumaFactors + 1]) < Vp8Transforms.Int16CoefficientLimit;
+        }
+
+        withCoefficients |= DecodeBlocks(ref state, type: 2, 16, 24, first: 0, factors.Slice(ChromaFactors, 16), above, left, out _);
+        tokens.Store(in state);
         var nonZero = withCoefficients != 0;
         _blocksWritten = withCoefficients;
         if (y2End > 0)
         {
             // The Y2 block holds the DC of the 16 luma blocks: inverse WHT into coefficient 0 of each block. Without Y2
             // coefficient the luma DCs stay zero; with a Y2 DC only, the transform gives (dc + 3) >> 3 everywhere
+            var coefficients = _coefficients.AsSpan();
             var y2 = coefficients.Slice(24 * 16, 16);
             if (y2End == 1)
             {
@@ -767,165 +832,186 @@ internal sealed class Vp8Decoder : IDisposable
         }
 
         _blocksWithCoefficients = withCoefficients;
-        _blocksWithAc = withAc;
         return nonZero;
     }
 
-    /// <summary>Decodes the tokens of one block (RFC 6386 section 13) into dequantized coefficients in raster order.</summary>
-    /// <returns>The position following the last decoded token (the end-of-block position, or 16).</returns>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int DecodeBlock(ref Vp8BoolDecoder decoder, ref ulong value, ref uint range, ref int bits, ref byte probabilities, int context, int first, ref short coefficients, short dcFactor, short acFactor)
-    {
-        // The probabilities are addressed by reference: band < 8 and context < 3 keep every offset inside the 8 x 3 x 11
-        // table of the type, and the positions inside the 16-entry block and tables stay below 16 (17 for the band offsets)
-        Debug.Assert(first is 0 or 1);
-        Debug.Assert(context is >= 0 and < 3);
-        Debug.Assert(BandOffsets.Length == 17 && Vp8Tables.Zigzag.Length == 16);
-        ref var bandOffsets = ref unsafe(MemoryMarshal.GetReference(BandOffsets));
-        ref var zigzag = ref unsafe(MemoryMarshal.GetReference(Vp8Tables.Zigzag));
-        var i = first;
-        ref var p = ref unsafe(Unsafe.Add(ref probabilities, Unsafe.Add(ref bandOffsets, i) + (context * Vp8Tables.TokenNodes)));
-        while (Vp8BoolDecoder.ReadBool(ref decoder, ref value, ref range, ref bits, p))
-        {
-            while (!Vp8BoolDecoder.ReadBool(ref decoder, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 1))))
-            {
-                // DCT_0: the next token cannot be an end of block
-                if (++i == 16)
-                    return i;
-
-                p = ref unsafe(Unsafe.Add(ref probabilities, Unsafe.Add(ref bandOffsets, i)));
-            }
-
-            int coefficient;
-            int nextContext;
-            if (!Vp8BoolDecoder.ReadBool(ref decoder, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 2))))
-            {
-                coefficient = 1;
-                nextContext = 1;
-            }
-            else
-            {
-                coefficient = ReadLargeValue(ref decoder, ref value, ref range, ref bits, ref p);
-                nextContext = 2;
-            }
-
-            coefficient = Vp8BoolDecoder.ReadSigned(ref decoder, ref value, ref range, ref bits, coefficient);
-            unsafe
-            {
-                Unsafe.Add(ref coefficients, Unsafe.Add(ref zigzag, i)) = (short)(coefficient * (i > 0 ? acFactor : dcFactor));
-            }
-
-            if (++i == 16)
-                break;
-
-            p = ref unsafe(Unsafe.Add(ref probabilities, Unsafe.Add(ref bandOffsets, i) + (nextContext * Vp8Tables.TokenNodes)));
-        }
-
-        return i;
-    }
-
-    /// <summary>Decodes a sub-block mode (the tree <see cref="BModeTree"/>) with the arithmetic decoder state held by the caller.</summary>
+    /// <summary>
+    /// Decodes the tokens (RFC 6386 section 13) of the blocks <paramref name="block"/> to <paramref name="blockEnd"/> - 1 into
+    /// dequantized coefficients in raster order, and adds the blocks that may have an AC coefficient to <c>_blocksWithAc</c>.
+    /// </summary>
+    /// <param name="state">The state of the decoder of the partition.</param>
+    /// <param name="type">The block type of the token probabilities (0 to 3).</param>
+    /// <param name="block">The first block (0-15 luma, 16-19 U, 20-23 V, 24 Y2).</param>
+    /// <param name="blockEnd">The end of the blocks (at most 25).</param>
+    /// <param name="first">The first coefficient position of the blocks (0 or 1).</param>
+    /// <param name="factors">The 16 dequantization factors.</param>
+    /// <param name="above">The 9 non-zero flags of the blocks above.</param>
+    /// <param name="left">The 9 non-zero flags of the blocks on the left.</param>
+    /// <param name="largeLevels">The bitwise OR of the levels above 1 (at least the largest one).</param>
+    /// <returns>The blocks with at least one token before the end of block, one bit per block.</returns>
     /// <remarks>
-    /// The tree is walked by branches: the probability of each node is at a fixed offset, so that its load does not wait for
-    /// the previous decision (a table walk loads the next node index first).
+    /// <para>
+    /// The state stays in registers: the method is not inlined, and it calls nothing. Each outcome of a decision leads to its
+    /// own code, so that a decision takes one branch. The window of a decision that follows a refill is read before it: the
+    /// comparison does not wait for the refill.
+    /// </para>
+    /// <para>
+    /// A decision consumes at most 7 bits (2 with the constant probabilities of DCT_CAT1 and DCT_CAT2, 1 for a sign) and needs
+    /// a whole window, and a refill allows 33 bits. The longest paths from a refill are: end of block, zero, one, sign, then
+    /// the window of the next token (22 bits); four large-value nodes then a refill (28 bits), or three nodes, the 2 bits of
+    /// DCT_CAT2, the sign and the next window (26 bits); one extra bit, the sign and the next window (8 bits).
+    /// </para>
+    /// <para>
+    /// The tables are addressed by reference. A block moves one row of probabilities and one factor per coefficient position,
+    /// and stops at the position 16 before it reads its factor or its zigzag index; the row 16 exists and no probability of it
+    /// is used. The contexts are 0 to 2, the sum of two flags that are 0 or 1.
+    /// </para>
     /// </remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ReadSubBlockMode(ref Vp8BoolDecoder d, ref ulong value, ref uint range, ref int bits, ref byte p)
-    {
-        // The 9 probabilities of the node pairs 0, 2, ..., 16 of the tree
-        if (!Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, p))
-            return Vp8Tables.BDcPred;
-
-        if (!Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 1))))
-            return Vp8Tables.BTmPred;
-
-        if (!Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 2))))
-            return Vp8Tables.BVePred;
-
-        if (!Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 3))))
-        {
-            if (!Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 4))))
-                return Vp8Tables.BHePred;
-
-            return Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 5))) ? Vp8Tables.BVrPred : Vp8Tables.BRdPred;
-        }
-
-        if (!Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 6))))
-            return Vp8Tables.BLdPred;
-
-        if (!Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 7))))
-            return Vp8Tables.BVlPred;
-
-        return Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 8))) ? Vp8Tables.BHuPred : Vp8Tables.BHdPred;
-    }
-
-    /// <summary>Decodes a tree-coded value (RFC 6386 section 8.1) with the arithmetic decoder state held by the caller.</summary>
-    /// <remarks>The probability of node <c>i</c> is at <c>probabilities + i / 2</c>: the trees have at most 9 inner nodes, like their probability tables.</remarks>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ReadTree(ref Vp8BoolDecoder d, ref ulong value, ref uint range, ref int bits, ReadOnlySpan<sbyte> tree, ref byte probabilities)
-    {
-        var index = 0;
-        while ((index = tree[index + (Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref probabilities, index >> 1))) ? 1 : 0)]) > 0)
-        {
-        }
-
-        return -index;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ReadLargeValue(ref Vp8BoolDecoder d, ref ulong value, ref uint range, ref int bits, ref byte p)
-    {
-        if (!Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 3))))
-        {
-            if (!Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 4))))
-                return 2;
-
-            return 3 + (Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 5))) ? 1 : 0);
-        }
-
-        if (!Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 6))))
-        {
-            if (!Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 7))))
-                return 5 + (Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, 159) ? 1 : 0); // DCT_CAT1: 5-6
-
-            var high = Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, 165) ? 2 : 0;
-            return 7 + high + (Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, 145) ? 1 : 0); // DCT_CAT2: 7-10
-        }
-
-        // Rare: the state goes through memory, so that the hot path keeps it in registers without inlining this part
-        d.Store(value, range, bits);
-        var large = ReadLargeCategory(ref d, ref p);
-        d.Load(out value, out range, out bits);
-        return large;
-    }
-
-    /// <summary>Decodes DCT_CAT3 to DCT_CAT6 (the subtree at node 8) and their extra bits.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ReadLargeCategory(ref Vp8BoolDecoder d, ref byte p)
+    private uint DecodeBlocks(ref Vp8BoolDecoder.State state, int type, int block, int blockEnd, int first, ReadOnlySpan<short> factors, Span<byte> above, Span<byte> left, out int largeLevels)
     {
-        d.Load(out var value, out var range, out var bits);
-        var b1 = Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 8))) ? 1 : 0;
-        var b0 = Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 9 + b1))) ? 1 : 0;
-        var category = (2 * b1) + b0; // DCT_CAT3 to DCT_CAT6
-        var extra = category switch
+        const int Zero = 1;
+        const int One = 2;
+        const int ContextSize = Vp8Tables.TokenNodes;
+        ref var aboveIndexes = ref unsafe(MemoryMarshal.GetReference(AboveContextIndexes));
+        ref var leftIndexes = ref unsafe(MemoryMarshal.GetReference(LeftContextIndexes));
+        ref var aboveFlags = ref unsafe(MemoryMarshal.GetReference(above[..9]));
+        ref var leftFlags = ref unsafe(MemoryMarshal.GetReference(left[..9]));
+        ref var zigzag = ref unsafe(MemoryMarshal.GetReference(Vp8Tables.Zigzag));
+        ref var factorStart = ref unsafe(MemoryMarshal.GetReference(factors[..16]));
+        ref var blocks = ref unsafe(MemoryMarshal.GetReference(_coefficients.AsSpan(0, 25 * 16)));
+        ref var probabilities = ref unsafe(MemoryMarshal.GetReference(_positionProbabilities.AsSpan(type * TypeProbabilities, TypeProbabilities)));
+        ref var data = ref state.Data;
+        var value = state.Value;
+        var range = state.Range;
+        var bits = state.Bits;
+        var position = state.Position;
+        var end = state.End;
+        var withCoefficients = 0u;
+        var withAc = 0u;
+        var levels = 0;
+        do
         {
-            0 => Vp8Tables.Cat3Probabilities,
-            1 => Vp8Tables.Cat4Probabilities,
-            2 => Vp8Tables.Cat5Probabilities,
-            _ => Vp8Tables.Cat6Probabilities,
-        };
-        var extraBits = 0;
-        foreach (var probability in extra)
-        {
-            extraBits = (extraBits << 1) | (Vp8BoolDecoder.ReadBool(ref d, ref value, ref range, ref bits, probability) ? 1 : 0);
-        }
+            ref var aboveFlag = ref unsafe(Unsafe.Add(ref aboveFlags, Unsafe.Add(ref aboveIndexes, block)));
+            ref var leftFlag = ref unsafe(Unsafe.Add(ref leftFlags, Unsafe.Add(ref leftIndexes, block)));
+            ref var coefficients = ref unsafe(Unsafe.Add(ref blocks, block * 16));
+            var i = (nint)first;
 
-        d.Store(value, range, bits);
-        return extraBits + 3 + (8 << category);
+            // The probabilities of the position (its 3 contexts), and the ones of the token
+            ref var row = ref unsafe(Unsafe.Add(ref probabilities, first * PositionProbabilities));
+            ref var p = ref unsafe(Unsafe.Add(ref row, (aboveFlag + leftFlag) * ContextSize));
+            while (true)
+            {
+                var window = value >> Vp8BoolDecoder.WindowShift;
+                Vp8BoolDecoder.Refill(ref data, ref value, ref bits, ref position, end);
+                var split = Vp8BoolDecoder.Split(range, p);
+                if (Vp8BoolDecoder.IsFalse(window, split))
+                {
+                    Vp8BoolDecoder.Normalize(ref value, ref range, ref bits, split);
+                    break;
+                }
+
+                Vp8BoolDecoder.TakeTrue(ref value, ref range, ref bits, split, p);
+                window = value >> Vp8BoolDecoder.WindowShift;
+                while (true)
+                {
+                    split = Vp8BoolDecoder.Split(range, unsafe(Unsafe.Add(ref p, Zero)));
+                    if (!Vp8BoolDecoder.IsFalse(window, split))
+                        break;
+
+                    // DCT_0: the next token cannot be an end of block
+                    Vp8BoolDecoder.Normalize(ref value, ref range, ref bits, split);
+                    if (++i == 16)
+                        goto EndOfBlock;
+
+                    row = ref unsafe(Unsafe.Add(ref row, PositionProbabilities));
+                    p = ref row;
+                    window = value >> Vp8BoolDecoder.WindowShift;
+                    Vp8BoolDecoder.Refill(ref data, ref value, ref bits, ref position, end);
+                }
+
+                Vp8BoolDecoder.TakeTrue(ref value, ref range, ref bits, split, unsafe(Unsafe.Add(ref p, Zero)));
+                split = Vp8BoolDecoder.Split(range, unsafe(Unsafe.Add(ref p, One)));
+                row = ref unsafe(Unsafe.Add(ref row, PositionProbabilities));
+                int coefficient;
+                if (Vp8BoolDecoder.IsFalse(value >> Vp8BoolDecoder.WindowShift, split))
+                {
+                    Vp8BoolDecoder.Normalize(ref value, ref range, ref bits, split);
+                    coefficient = 1;
+                    p = ref unsafe(Unsafe.Add(ref row, ContextSize));
+                }
+                else
+                {
+                    Vp8BoolDecoder.TakeTrue(ref value, ref range, ref bits, split, unsafe(Unsafe.Add(ref p, One)));
+                    Vp8BoolDecoder.Refill(ref data, ref value, ref bits, ref position, end);
+                    if (!Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 3))))
+                    {
+                        coefficient = 2;
+                        if (Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 4))))
+                        {
+                            coefficient = Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 5))) ? 4 : 3;
+                        }
+                    }
+                    else if (!Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 6))))
+                    {
+                        if (!Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 7))))
+                        {
+                            coefficient = Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, 159) ? 6 : 5; // DCT_CAT1
+                        }
+                        else
+                        {
+                            coefficient = Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, 165) ? 9 : 7; // DCT_CAT2: 7-10
+                            coefficient += Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, 145) ? 1 : 0;
+                        }
+                    }
+                    else
+                    {
+                        // DCT_CAT3 to DCT_CAT6 (0 to 3) and their extra bits
+                        var category = Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 8)))
+                            ? (Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 10))) ? 3 : 2)
+                            : (Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, unsafe(Unsafe.Add(ref p, 9))) ? 1 : 0);
+                        ref var extra = ref unsafe(Unsafe.Add(ref MemoryMarshal.GetReference(ExtraBits), category * ExtraBitsStride));
+                        coefficient = 0;
+                        do
+                        {
+                            Vp8BoolDecoder.Refill(ref data, ref value, ref bits, ref position, end);
+                            coefficient = (coefficient << 1) | (Vp8BoolDecoder.ReadBool(ref value, ref range, ref bits, extra) ? 1 : 0);
+                            extra = ref unsafe(Unsafe.Add(ref extra, 1));
+                        }
+                        while (extra != 0);
+                        coefficient += 3 + (8 << category);
+                    }
+
+                    levels |= coefficient;
+                    p = ref unsafe(Unsafe.Add(ref row, 2 * ContextSize));
+                }
+
+                coefficient = Vp8BoolDecoder.ReadSigned(ref value, ref range, ref bits, coefficient);
+                unsafe
+                {
+                    Unsafe.Add(ref coefficients, Unsafe.Add(ref zigzag, i)) = (short)(coefficient * Unsafe.Add(ref factorStart, i));
+                }
+
+                if (++i == 16)
+                    break;
+            }
+
+        EndOfBlock:
+            var hasCoefficients = i > first;
+            aboveFlag = leftFlag = hasCoefficients ? (byte)1 : (byte)0;
+            withCoefficients |= (hasCoefficients ? 1u : 0u) << block;
+            withAc |= (i > 1 ? 1u : 0u) << block;
+        }
+        while (++block < blockEnd);
+
+        state.Value = value;
+        state.Range = range;
+        state.Bits = bits;
+        state.Position = position;
+        largeLevels = levels;
+        _blocksWithAc |= withAc;
+        return withCoefficients;
     }
 
     private static InvalidImageContentException Invalid(string message) => new(message, ImageFormat.WebP);
-
-    [StructLayout(LayoutKind.Auto)]
-    private readonly record struct Quantizer(short YDc, short YAc, short Y2Dc, short Y2Ac, short UVDc, short UVAc);
 }

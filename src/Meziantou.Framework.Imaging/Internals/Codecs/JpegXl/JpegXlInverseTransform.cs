@@ -43,7 +43,10 @@ internal static class JpegXlInverseTransform
     private static readonly float[] LowFrequencyScales = CreateLowFrequencyScales();
 
     // For each number of values N (1 to 32), at N + (k * N) + n: cos(pi * k * (n + 1/2) / N) * (k == 0 ? 1 : sqrt(2)) / N
-    private static readonly float[][] ForwardBasis = CreateForwardBasis();
+    private static readonly float[][] ForwardBasis = CreateForwardBasis(isTransposed: false);
+
+    // The same values, at (n * N) + k: the factors of a value in consecutive coefficients
+    private static readonly float[][] TransposedForwardBasis = CreateForwardBasis(isTransposed: true);
 
     /// <summary>Computes the samples of a block from its coefficients, for every transform type.</summary>
     /// <param name="transform">The transform type.</param>
@@ -51,7 +54,12 @@ internal static class JpegXlInverseTransform
     /// <param name="output">Receives the samples, in rows of <paramref name="stride"/> values.</param>
     /// <param name="stride">The distance between two rows of <paramref name="output"/>.</param>
     /// <param name="scratch">Scratch memory of <see cref="ScratchLength"/> values.</param>
-    public static void Apply(int transform, Span<float> coefficients, Span<float> output, int stride, Span<float> scratch)
+    /// <param name="codedLines">
+    /// For a DCT of more than 8x8 samples, the first line of coefficients from which every value is a positive zero: the
+    /// inverse transform of such a line, sums and differences of positive zeros multiplied by positive factors, is the line
+    /// itself.
+    /// </param>
+    public static void Apply(int transform, Span<float> coefficients, Span<float> output, int stride, Span<float> scratch, int codedLines = MaxSize)
     {
         switch (transform)
         {
@@ -77,7 +85,7 @@ internal static class JpegXlInverseTransform
                 break;
 
             default:
-                InverseDct(coefficients, JpegXlVarDctTables.BlocksHigh[transform] * 8, JpegXlVarDctTables.BlocksWide[transform] * 8, output, stride, scratch);
+                InverseDct(coefficients, JpegXlVarDctTables.BlocksHigh[transform] * 8, JpegXlVarDctTables.BlocksWide[transform] * 8, output, stride, scratch, codedLines);
                 break;
         }
     }
@@ -89,7 +97,8 @@ internal static class JpegXlInverseTransform
     /// <param name="output">Receives the samples.</param>
     /// <param name="stride">The distance between two rows of <paramref name="output"/>.</param>
     /// <param name="scratch">Scratch memory of at least 24 times the larger side.</param>
-    public static void InverseDct(Span<float> coefficients, int rows, int columns, Span<float> output, int stride, Span<float> scratch)
+    /// <param name="codedLines">The first line of coefficients from which every value is a positive zero.</param>
+    public static void InverseDct(Span<float> coefficients, int rows, int columns, Span<float> output, int stride, Span<float> scratch, int codedLines = MaxSize)
     {
         // Four (or eight) one-dimensional transforms at once, one per lane, each with the operations of the scalar one in the
         // same order
@@ -103,18 +112,18 @@ internal static class JpegXlInverseTransform
 
             if (Vector256.IsHardwareAccelerated && Avx.IsSupported && rows >= 8 && columns >= 8)
             {
-                InverseDctVector256(coefficients, rows, columns, output, stride, scratch);
+                InverseDctVector256(coefficients, rows, columns, output, stride, scratch, codedLines);
                 return;
             }
 
-            InverseDctVector(coefficients, rows, columns, output, stride, scratch);
+            InverseDctVector(coefficients, rows, columns, output, stride, scratch, codedLines);
             return;
         }
 
         InverseDctScalar(coefficients, rows, columns, output, stride, scratch);
     }
 
-    /// <summary>The scalar reference of <see cref="InverseDct(Span{float}, int, int, Span{float}, int, Span{float})"/>.</summary>
+    /// <summary>The scalar reference of <see cref="InverseDct(Span{float}, int, int, Span{float}, int, Span{float}, int)"/>.</summary>
     public static void InverseDctScalar(Span<float> coefficients, int rows, int columns, Span<float> output, int stride, Span<float> scratch)
     {
         var line = scratch[..Math.Max(rows, columns)];
@@ -211,7 +220,7 @@ internal static class JpegXlInverseTransform
     /// time, one per lane of a vector. The lines that are contiguous in memory are transposed 4x4 values at a time on the
     /// way in or out; the others are read in place, and their samples stored as vectors.
     /// </summary>
-    private static void InverseDctVector(Span<float> coefficients, int rows, int columns, Span<float> output, int stride, Span<float> scratch)
+    private static void InverseDctVector(Span<float> coefficients, int rows, int columns, Span<float> output, int stride, Span<float> scratch, int codedLines)
     {
         // Every position read or written is checked here, once for the block
         var size = Math.Max(rows, columns);
@@ -228,7 +237,7 @@ internal static class JpegXlInverseTransform
         if (rows < columns)
         {
             // Rows of horizontal frequencies, four at a time, then the columns of vertical frequencies, four at a time
-            for (var v = 0; v < rows; v += 4)
+            for (var v = 0; v < Math.Min(rows, codedLines); v += 4)
             {
                 var block = coefficients.Slice(v * columns, 4 * columns);
                 LoadTransposed(block, columns, line);
@@ -251,7 +260,7 @@ internal static class JpegXlInverseTransform
         else
         {
             // Transposed: rows of vertical frequencies, four at a time, then the rows of samples, four at a time
-            for (var u = 0; u < columns; u += 4)
+            for (var u = 0; u < Math.Min(columns, codedLines); u += 4)
             {
                 var block = coefficients.Slice(u * rows, 4 * rows);
                 LoadTransposed(block, rows, line);
@@ -278,7 +287,7 @@ internal static class JpegXlInverseTransform
     /// The operations of <see cref="InverseDctVector"/> on eight lines at a time, for a block whose sides are multiples of 8:
     /// the lines that are contiguous in memory are transposed 8x8 values at a time.
     /// </summary>
-    private static void InverseDctVector256(Span<float> coefficients, int rows, int columns, Span<float> output, int stride, Span<float> scratch)
+    private static void InverseDctVector256(Span<float> coefficients, int rows, int columns, Span<float> output, int stride, Span<float> scratch, int codedLines)
     {
         var size = Math.Max(rows, columns);
         if (coefficients.Length < rows * columns || output.Length < ((rows - 1) * stride) + columns || scratch.Length < 24 * size)
@@ -296,7 +305,7 @@ internal static class JpegXlInverseTransform
             if (rows < columns)
             {
                 // Rows of horizontal frequencies, eight at a time, then the columns of vertical frequencies, eight at a time
-                for (var v = 0; v < rows; v += 8)
+                for (var v = 0; v < Math.Min(rows, codedLines); v += 8)
                 {
                     ref var block = ref Unsafe.Add(ref source, v * columns);
                     LoadTransposed(ref block, columns, ref line);
@@ -316,7 +325,7 @@ internal static class JpegXlInverseTransform
             else
             {
                 // Transposed: rows of vertical frequencies, eight at a time, then the rows of samples, eight at a time
-                for (var u = 0; u < columns; u += 8)
+                for (var u = 0; u < Math.Min(columns, codedLines); u += 8)
                 {
                     ref var block = ref Unsafe.Add(ref source, u * rows);
                     LoadTransposed(ref block, rows, ref line);
@@ -879,34 +888,48 @@ internal static class JpegXlInverseTransform
     /// <summary>Loads four lines of <paramref name="length"/> values, one after the other, as the lanes of <paramref name="destination"/>.</summary>
     private static void LoadTransposed(ReadOnlySpan<float> source, int length, Span<Vector128<float>> destination)
     {
-        for (var k = 0; k < length; k += 4)
+        // Every position read or written is checked here, once for the lines
+        if (source.Length < 4 * length || destination.Length < length)
+            throw new ArgumentOutOfRangeException(nameof(length));
+
+        ref var start = ref unsafe(MemoryMarshal.GetReference(source));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(destination));
+        for (nint k = 0; k < length; k += 4)
         {
-            Transpose(
-                Vector128.Create(source.Slice(k, 4)),
-                Vector128.Create(source.Slice(length + k, 4)),
-                Vector128.Create(source.Slice((2 * length) + k, 4)),
-                Vector128.Create(source.Slice((3 * length) + k, 4)),
-                out var r0,
-                out var r1,
-                out var r2,
-                out var r3);
-            destination[k] = r0;
-            destination[k + 1] = r1;
-            destination[k + 2] = r2;
-            destination[k + 3] = r3;
+            unsafe
+            {
+                ref var block = ref Unsafe.Add(ref start, k);
+                ref var vectors = ref Unsafe.Add(ref target, k);
+                Transpose(Vector128.LoadUnsafe(ref block), Vector128.LoadUnsafe(ref block, (nuint)length), Vector128.LoadUnsafe(ref block, (nuint)(2 * length)), Vector128.LoadUnsafe(ref block, (nuint)(3 * length)), out var r0, out var r1, out var r2, out var r3);
+                vectors = r0;
+                Unsafe.Add(ref vectors, 1) = r1;
+                Unsafe.Add(ref vectors, 2) = r2;
+                Unsafe.Add(ref vectors, 3) = r3;
+            }
         }
     }
 
     /// <summary>Stores the lanes of <paramref name="source"/> as four lines of <paramref name="length"/> values, one after the other.</summary>
     private static void StoreTransposed(ReadOnlySpan<Vector128<float>> source, Span<float> destination, int length)
     {
-        for (var k = 0; k < length; k += 4)
+        // Every position read or written is checked here, once for the lines
+        if (destination.Length < 4 * length || source.Length < length)
+            throw new ArgumentOutOfRangeException(nameof(length));
+
+        ref var start = ref unsafe(MemoryMarshal.GetReference(source));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(destination));
+        for (nint k = 0; k < length; k += 4)
         {
-            Transpose(source[k], source[k + 1], source[k + 2], source[k + 3], out var r0, out var r1, out var r2, out var r3);
-            r0.CopyTo(destination.Slice(k, 4));
-            r1.CopyTo(destination.Slice(length + k, 4));
-            r2.CopyTo(destination.Slice((2 * length) + k, 4));
-            r3.CopyTo(destination.Slice((3 * length) + k, 4));
+            unsafe
+            {
+                ref var vectors = ref Unsafe.Add(ref start, k);
+                ref var block = ref Unsafe.Add(ref target, k);
+                Transpose(vectors, Unsafe.Add(ref vectors, 1), Unsafe.Add(ref vectors, 2), Unsafe.Add(ref vectors, 3), out var r0, out var r1, out var r2, out var r3);
+                r0.StoreUnsafe(ref block);
+                r1.StoreUnsafe(ref block, (nuint)length);
+                r2.StoreUnsafe(ref block, (nuint)(2 * length));
+                r3.StoreUnsafe(ref block, (nuint)(3 * length));
+            }
         }
     }
 
@@ -1014,6 +1037,74 @@ internal static class JpegXlInverseTransform
     /// <param name="scratch">Scratch memory of <see cref="ScratchLength"/> values.</param>
     public static void SetLowestFrequencies(ReadOnlySpan<float> lowFrequency, int lowFrequencyStride, int blocksHigh, int blocksWide, Span<float> coefficients, Span<float> scratch)
     {
+        if (!Vector128.IsHardwareAccelerated || blocksHigh < 4 || blocksWide < 4)
+        {
+            SetLowestFrequenciesScalar(lowFrequency, lowFrequencyStride, blocksHigh, blocksWide, coefficients, scratch);
+            return;
+        }
+
+        // The operations of the scalar reference on four coefficients at a time: each lane adds its products in the same
+        // order. The DCT of each row, for four horizontal frequencies
+        var horizontal = scratch[..(blocksHigh * blocksWide)];
+        var rowBasis = TransposedForwardBasis[blocksWide];
+        for (var y = 0; y < blocksHigh; y++)
+        {
+            var source = lowFrequency.Slice(y * lowFrequencyStride, blocksWide);
+            for (var u = 0; u < blocksWide; u += 4)
+            {
+                var sum = Vector128<float>.Zero;
+                for (var x = 0; x < source.Length; x++)
+                {
+                    sum += Vector128.Create(source[x]) * Vector128.Create(rowBasis.AsSpan((x * blocksWide) + u, 4));
+                }
+
+                sum.CopyTo(horizontal.Slice((y * blocksWide) + u, 4));
+            }
+        }
+
+        // The DCT of each column, for four coefficients of a line of the block: vertical frequencies when it is transposed
+        var stride = Math.Max(blocksHigh, blocksWide) * 8;
+        var rowScales = LowFrequencyScales.AsSpan(blocksWide, blocksWide);
+        var columnScales = LowFrequencyScales.AsSpan(blocksHigh, blocksHigh);
+        if (blocksHigh >= blocksWide)
+        {
+            var columnBasis = TransposedForwardBasis[blocksHigh];
+            for (var u = 0; u < blocksWide; u++)
+            {
+                for (var v = 0; v < blocksHigh; v += 4)
+                {
+                    var sum = Vector128<float>.Zero;
+                    for (var y = 0; y < blocksHigh; y++)
+                    {
+                        sum += Vector128.Create(horizontal[(y * blocksWide) + u]) * Vector128.Create(columnBasis.AsSpan((y * blocksHigh) + v, 4));
+                    }
+
+                    (sum * Vector128.Create(columnScales.Slice(v, 4)) * Vector128.Create(rowScales[u])).CopyTo(coefficients.Slice((u * stride) + v, 4));
+                }
+            }
+        }
+        else
+        {
+            var columnBasis = ForwardBasis[blocksHigh];
+            for (var v = 0; v < blocksHigh; v++)
+            {
+                for (var u = 0; u < blocksWide; u += 4)
+                {
+                    var sum = Vector128<float>.Zero;
+                    for (var y = 0; y < blocksHigh; y++)
+                    {
+                        sum += Vector128.Create(horizontal.Slice((y * blocksWide) + u, 4)) * Vector128.Create(columnBasis[(v * blocksHigh) + y]);
+                    }
+
+                    (sum * Vector128.Create(columnScales[v]) * Vector128.Create(rowScales.Slice(u, 4))).CopyTo(coefficients.Slice((v * stride) + u, 4));
+                }
+            }
+        }
+    }
+
+    /// <summary>The scalar reference of <see cref="SetLowestFrequencies"/>.</summary>
+    internal static void SetLowestFrequenciesScalar(ReadOnlySpan<float> lowFrequency, int lowFrequencyStride, int blocksHigh, int blocksWide, Span<float> coefficients, Span<float> scratch)
+    {
         var stride = Math.Max(blocksHigh, blocksWide) * 8;
         if (blocksHigh == 1 && blocksWide == 1)
         {
@@ -1065,7 +1156,61 @@ internal static class JpegXlInverseTransform
     /// The transform that stores samples: the block is four blocks of 4x4 samples; each stores the differences of its
     /// samples with the sample of its second row and second column, which is its mean minus the mean of the differences.
     /// </summary>
-    private static void ApplyIdentity(ReadOnlySpan<float> coefficients, Span<float> output, int stride)
+    internal static void ApplyIdentity(ReadOnlySpan<float> coefficients, Span<float> output, int stride)
+    {
+        if (!Vector128.IsHardwareAccelerated)
+        {
+            ApplyIdentityScalar(coefficients, output, stride);
+            return;
+        }
+
+        // The operations of the scalar reference on the four quarters of the block, one per lane: the coefficients of each are
+        // every second one of every second row. Every position read or written is checked here, once for the block
+        if (coefficients.Length < 64 || stride < 8 || output.Length < (7 * stride) + 8)
+            throw new ArgumentOutOfRangeException(nameof(output));
+
+        ref var source = ref unsafe(MemoryMarshal.GetReference(coefficients));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(output));
+        var sum = Vector128<float>.Zero;
+        for (nuint row = 0; row < 64; row += 16)
+        {
+            for (nuint column = row == 0 ? 2u : 0; column < 8; column += 2)
+            {
+                sum += unsafe(Vector128.Create(Vector64.LoadUnsafe(ref source, row + column), Vector64.LoadUnsafe(ref source, row + column + 8)));
+            }
+        }
+
+        Span<float> means = stackalloc float[4];
+        SplitLowestFrequency(coefficients, means);
+        var references = Vector128.Create<float>(means) - (sum * Vector128.Create(1f / 16));
+        for (nuint row = 0; row < 8; row++)
+        {
+            // The rows 0 to 3 are those of the upper quarters, from the even rows of coefficients
+            var start = ((2 * row) % 8) + (row / 4);
+            var left = Vector128.Create(references.GetElement((int)(row / 4) * 2));
+            var right = Vector128.Create(references.GetElement(((int)(row / 4) * 2) + 1));
+            Deinterleave(Load128(ref source, start * 8), Load128(ref source, (start * 8) + 4), out var even, out var odd);
+            unsafe
+            {
+                (even + left).StoreUnsafe(ref target, row * (nuint)stride);
+                (odd + right).StoreUnsafe(ref target, (row * (nuint)stride) + 4);
+            }
+        }
+
+        // The first position holds the mean: the difference of the first sample is stored where the reference would be
+        for (var y = 0; y < 2; y++)
+        {
+            for (var x = 0; x < 2; x++)
+            {
+                var reference = references.GetElement((y * 2) + x);
+                output[(((y * 4) + 1) * stride) + (x * 4) + 1] = reference;
+                output[(y * 4 * stride) + (x * 4)] = coefficients[((y + 2) * 8) + x + 2] + reference;
+            }
+        }
+    }
+
+    /// <summary>The scalar reference of <see cref="ApplyIdentity"/>.</summary>
+    internal static void ApplyIdentityScalar(ReadOnlySpan<float> coefficients, Span<float> output, int stride)
     {
         Span<float> means = stackalloc float[4];
         SplitLowestFrequency(coefficients, means);
@@ -1102,7 +1247,69 @@ internal static class JpegXlInverseTransform
     }
 
     /// <summary>Three nested transforms of 2x2 values: of the first 2x2 coefficients, then of the first 4x4, then of all of them.</summary>
-    private static void ApplyDct2(Span<float> coefficients, Span<float> output, int stride)
+    internal static void ApplyDct2(Span<float> coefficients, Span<float> output, int stride)
+    {
+        if (!Vector128.IsHardwareAccelerated)
+        {
+            ApplyDct2Scalar(coefficients, output, stride);
+            return;
+        }
+
+        // The operations of the scalar reference, two then four values at a time. Every position read or written is checked
+        // here, once for the block
+        if (coefficients.Length < 64 || stride < 8 || output.Length < (7 * stride) + 8)
+            throw new ArgumentOutOfRangeException(nameof(output));
+
+        ref var source = ref unsafe(MemoryMarshal.GetReference(coefficients));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(output));
+        Span<float> means = stackalloc float[4];
+        SplitLowestFrequency(coefficients, means);
+        coefficients[0] = means[0];
+        coefficients[1] = means[1];
+        coefficients[8] = means[2];
+        coefficients[9] = means[3];
+
+        // The first 4x4 coefficients: the columns 2 and 3 of a row go to the lanes 0 and 1; the other lanes are not used
+        var row0 = Load128(ref source, 0);
+        var row1 = Load128(ref source, 8);
+        var row2 = Load128(ref source, 16);
+        var row3 = Load128(ref source, 24);
+        Dct2(row0, Vector128.Create(row0.GetUpper(), row0.GetUpper()), row2, Vector128.Create(row2.GetUpper(), row2.GetUpper()), out var upper0, out _, out var lower0, out _);
+        Dct2(row1, Vector128.Create(row1.GetUpper(), row1.GetUpper()), row3, Vector128.Create(row3.GetUpper(), row3.GetUpper()), out var upper1, out _, out var lower1, out _);
+        unsafe
+        {
+            upper0.StoreUnsafe(ref source);
+            lower0.StoreUnsafe(ref source, 8);
+            upper1.StoreUnsafe(ref source, 16);
+            lower1.StoreUnsafe(ref source, 24);
+        }
+
+        for (nuint y = 0; y < 4; y++)
+        {
+            Dct2(Load128(ref source, y * 8), Load128(ref source, (y * 8) + 4), Load128(ref source, (y * 8) + 32), Load128(ref source, (y * 8) + 36), out var upperLeft, out var upperRight, out var lowerLeft, out var lowerRight);
+            unsafe
+            {
+                ref var rows = ref Unsafe.Add(ref target, 2 * y * (nuint)stride);
+                upperLeft.StoreUnsafe(ref rows);
+                upperRight.StoreUnsafe(ref rows, 4);
+                lowerLeft.StoreUnsafe(ref rows, (nuint)stride);
+                lowerRight.StoreUnsafe(ref rows, (nuint)stride + 4);
+            }
+        }
+    }
+
+    /// <summary>Four transforms of 2x2 values, one per lane: the two rows of eight values they give.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Dct2(Vector128<float> c00, Vector128<float> c01, Vector128<float> c10, Vector128<float> c11, out Vector128<float> upperLeft, out Vector128<float> upperRight, out Vector128<float> lowerLeft, out Vector128<float> lowerRight)
+    {
+        var sum = c00 + c01;
+        var difference = c00 - c01;
+        Interleave(sum + c10 + c11, sum - c10 - c11, out upperLeft, out upperRight);
+        Interleave(difference + c10 - c11, difference - c10 + c11, out lowerLeft, out lowerRight);
+    }
+
+    /// <summary>The scalar reference of <see cref="ApplyDct2"/>.</summary>
+    internal static void ApplyDct2Scalar(Span<float> coefficients, Span<float> output, int stride)
     {
         Span<float> work = stackalloc float[64];
         for (var size = 2; size <= 8; size *= 2)
@@ -1196,40 +1403,9 @@ internal static class JpegXlInverseTransform
         var c01 = coefficients[1];
         var c10 = coefficients[8];
         Span<float> block = stackalloc float[32];
-        Span<float> samples = stackalloc float[16];
-
-        // The corner: the coefficients at even rows and even columns
         var corner = block[..16];
-        for (var iy = 0; iy < 4; iy++)
-        {
-            for (var ix = 0; ix < 4; ix++)
-            {
-                corner[(iy * 4) + ix] = coefficients[(iy * 2 * 8) + (ix * 2)];
-            }
-        }
-
-        corner[0] = (c00 + c10 + c01) * 4;
-        samples.Clear();
-        var basis = JpegXlVarDctTables.AfvBasis;
-        for (var j = 0; j < 16; j++)
-        {
-            var coefficient = corner[j];
-            var row = basis.Slice(j * 16, 16);
-            for (var i = 0; i < 16; i++)
-            {
-                samples[i] += coefficient * row[i];
-            }
-        }
-
-        var cornerX = isRight ? 4 : 0;
         var cornerY = isBottom ? 4 : 0;
-        for (var iy = 0; iy < 4; iy++)
-        {
-            for (var ix = 0; ix < 4; ix++)
-            {
-                output[((cornerY + iy) * stride) + cornerX + ix] = samples[((isBottom ? 3 - iy : iy) * 4) + (isRight ? 3 - ix : ix)];
-            }
-        }
+        ApplyAfvCorner(kind, coefficients, output[((cornerY * stride) + (isRight ? 4 : 0))..], stride);
 
         // The 4x4 samples beside the corner: the coefficients at even rows and odd columns
         for (var iy = 0; iy < 4; iy++)
@@ -1251,6 +1427,141 @@ internal static class JpegXlInverseTransform
 
         block[0] = c00 - c10;
         InverseDct(block, 4, 8, output[((isBottom ? 0 : 4) * stride)..], stride, scratch);
+    }
+
+    /// <summary>
+    /// The corner of 4x4 samples of the AFV transform: the coefficients at even rows and even columns, each multiplied by its
+    /// row of the basis. The samples are mirrored towards the corner of the block that the kind selects.
+    /// </summary>
+    internal static void ApplyAfvCorner(int kind, ReadOnlySpan<float> coefficients, Span<float> output, int stride)
+    {
+        if (!Vector128.IsHardwareAccelerated)
+        {
+            ApplyAfvCornerScalar(kind, coefficients, output, stride);
+            return;
+        }
+
+        // The operations of the scalar reference on rows of four samples: each lane adds its products in the same order
+        Span<float> corner = stackalloc float[16];
+        GetAfvCornerCoefficients(coefficients, corner);
+        ref var basis = ref unsafe(MemoryMarshal.GetReference(JpegXlVarDctTables.AfvBasis[..256]));
+        var row0 = Vector128<float>.Zero;
+        var row1 = Vector128<float>.Zero;
+        var row2 = Vector128<float>.Zero;
+        var row3 = Vector128<float>.Zero;
+        for (var j = 0; j < corner.Length; j++)
+        {
+            var coefficient = Vector128.Create(corner[j]);
+            unsafe
+            {
+                ref var row = ref Unsafe.Add(ref basis, j * 16);
+                row0 += coefficient * Vector128.LoadUnsafe(ref row);
+                row1 += coefficient * Vector128.LoadUnsafe(ref row, 4);
+                row2 += coefficient * Vector128.LoadUnsafe(ref row, 8);
+                row3 += coefficient * Vector128.LoadUnsafe(ref row, 12);
+            }
+        }
+
+        if ((kind & 1) != 0)
+        {
+            var reversed = Vector128.Create(3, 2, 1, 0);
+            row0 = Vector128.Shuffle(row0, reversed);
+            row1 = Vector128.Shuffle(row1, reversed);
+            row2 = Vector128.Shuffle(row2, reversed);
+            row3 = Vector128.Shuffle(row3, reversed);
+        }
+
+        if ((kind & 2) != 0)
+        {
+            (row0, row1, row2, row3) = (row3, row2, row1, row0);
+        }
+
+        row0.CopyTo(output[..4]);
+        row1.CopyTo(output.Slice(stride, 4));
+        row2.CopyTo(output.Slice(2 * stride, 4));
+        row3.CopyTo(output.Slice(3 * stride, 4));
+    }
+
+    /// <summary>The scalar reference of <see cref="ApplyAfvCorner"/>.</summary>
+    internal static void ApplyAfvCornerScalar(int kind, ReadOnlySpan<float> coefficients, Span<float> output, int stride)
+    {
+        Span<float> corner = stackalloc float[16];
+        Span<float> samples = stackalloc float[16];
+        GetAfvCornerCoefficients(coefficients, corner);
+        samples.Clear();
+        var basis = JpegXlVarDctTables.AfvBasis;
+        for (var j = 0; j < 16; j++)
+        {
+            var coefficient = corner[j];
+            var row = basis.Slice(j * 16, 16);
+            for (var i = 0; i < 16; i++)
+            {
+                samples[i] += coefficient * row[i];
+            }
+        }
+
+        for (var iy = 0; iy < 4; iy++)
+        {
+            for (var ix = 0; ix < 4; ix++)
+            {
+                output[(iy * stride) + ix] = samples[(((kind & 2) != 0 ? 3 - iy : iy) * 4) + ((kind & 1) != 0 ? 3 - ix : ix)];
+            }
+        }
+    }
+
+    private static void GetAfvCornerCoefficients(ReadOnlySpan<float> coefficients, Span<float> corner)
+    {
+        for (var iy = 0; iy < 4; iy++)
+        {
+            for (var ix = 0; ix < 4; ix++)
+            {
+                corner[(iy * 4) + ix] = coefficients[(iy * 2 * 8) + (ix * 2)];
+            }
+        }
+
+        corner[0] = (coefficients[0] + coefficients[8] + coefficients[1]) * 4;
+    }
+
+    /// <summary>Alternates the values of two vectors.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Interleave(Vector128<float> a, Vector128<float> b, out Vector128<float> low, out Vector128<float> high)
+    {
+        if (AdvSimd.Arm64.IsSupported)
+        {
+            low = AdvSimd.Arm64.ZipLow(a, b);
+            high = AdvSimd.Arm64.ZipHigh(a, b);
+        }
+        else if (Sse.IsSupported)
+        {
+            low = Sse.UnpackLow(a, b);
+            high = Sse.UnpackHigh(a, b);
+        }
+        else
+        {
+            low = Vector128.Create(a.GetElement(0), b.GetElement(0), a.GetElement(1), b.GetElement(1));
+            high = Vector128.Create(a.GetElement(2), b.GetElement(2), a.GetElement(3), b.GetElement(3));
+        }
+    }
+
+    /// <summary>Separates the values at even and at odd positions of eight values.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Deinterleave(Vector128<float> low, Vector128<float> high, out Vector128<float> even, out Vector128<float> odd)
+    {
+        if (AdvSimd.Arm64.IsSupported)
+        {
+            even = AdvSimd.Arm64.UnzipEven(low, high);
+            odd = AdvSimd.Arm64.UnzipOdd(low, high);
+        }
+        else if (Sse.IsSupported)
+        {
+            even = Sse.Shuffle(low, high, 0b10_00_10_00);
+            odd = Sse.Shuffle(low, high, 0b11_01_11_01);
+        }
+        else
+        {
+            even = Vector128.Create(low.GetElement(0), low.GetElement(2), high.GetElement(0), high.GetElement(2));
+            odd = Vector128.Create(low.GetElement(1), low.GetElement(3), high.GetElement(1), high.GetElement(3));
+        }
     }
 
     /// <summary>Gets the lowest frequency of each quarter of a block from its first 2x2 coefficients.</summary>
@@ -1294,7 +1605,7 @@ internal static class JpegXlInverseTransform
         return result;
     }
 
-    private static float[][] CreateForwardBasis()
+    private static float[][] CreateForwardBasis(bool isTransposed)
     {
         var result = new float[33][];
         for (var count = 1; count <= 32; count *= 2)
@@ -1304,7 +1615,7 @@ internal static class JpegXlInverseTransform
             {
                 for (var n = 0; n < count; n++)
                 {
-                    basis[(k * count) + n] = (float)(Math.Cos(Math.PI * k * (n + 0.5) / count) * (k == 0 ? 1 : Math.Sqrt(2)) / count);
+                    basis[isTransposed ? (n * count) + k : (k * count) + n] = (float)(Math.Cos(Math.PI * k * (n + 0.5) / count) * (k == 0 ? 1 : Math.Sqrt(2)) / count);
                 }
             }
         }

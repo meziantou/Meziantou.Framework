@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -18,6 +19,12 @@ internal static class JpegXlModularDecoder
     // The predictors whose predictions the general loop computes all then selects: none, left, top, select, gradient and the
     // weighted average of the neighbors (13)
     private const int SelectablePredictors = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 13);
+
+    // Flat areas of channels that use the weighted predictor (DecodeFlatRun): the number of samples (a power of two)
+    // between two attempts, and the limits of a run
+    private const int FlatRunInterval = 8;
+    private const int MinFlatRun = 8;
+    private const int MaxFlatRun = 256;
 
     // The most properties a table of the general loop combines: the loop and the table keep fewer values in the 16 general
     // registers of x64, where a table of more properties is slower than the walk (Windows, Zen 5: +6 to +12% with 12
@@ -176,9 +183,17 @@ internal static class JpegXlModularDecoder
         var channel = image.Channels[channelIndex];
         var width = channel.Width;
         var height = channel.Height;
-        if (nodes[0].IsLeaf && !usesWeighted)
+        if (nodes[0].IsLeaf)
         {
-            DecodeSingleLeaf(reader, decoder, channel, nodes[0], distanceMultiplier, cancellationToken);
+            if (usesWeighted)
+            {
+                DecodeSingleWeightedLeaf(reader, decoder, image.WeightedPredictor, nodes, channel, distanceMultiplier, scope, cancellationToken);
+            }
+            else
+            {
+                DecodeSingleLeaf(reader, decoder, channel, nodes[0], distanceMultiplier, cancellationToken);
+            }
+
             return;
         }
 
@@ -203,19 +218,18 @@ internal static class JpegXlModularDecoder
         properties[0] = channelIndex;
         properties[1] = streamIndex;
         using var weighted = usesWeighted ? new JpegXlWeightedPredictor(image.WeightedPredictor, width, scope) : null;
-        var isSingleLeaf = nodes[0].IsLeaf;
 
         // The properties of the previous channels are computed a row at a time, all the references of a column together
         var referenceStride = found * PropertiesPerReference;
-        using var referenceProperties = found > 0 && !isSingleLeaf ? Av1PooledArray<int>.Rent(scope, (long)width * referenceStride, clear: false) : null;
+        using var referenceProperties = found > 0 ? Av1PooledArray<int>.Rent(scope, (long)width * referenceStride, clear: false) : null;
 
         // A tree whose decisions all test one property of the sample and its neighbors is a function of that property: a
         // table gives the leaf of each value between the smallest split value and the largest one plus one, which also
         // stand for the values below and above them
-        Span<int> leafTable = isSingleLeaf ? default : stackalloc int[MaxLeafTableLength];
+        Span<int> leafTable = stackalloc int[MaxLeafTableLength];
         var leaves = leafTable[..FillLeafTable(nodes, leafTable, out var tableProperty, out var tableLow)];
         var samples = channel.Samples;
-        if (weighted is not null && !isSingleLeaf && TryDecodeWeighted(reader, decoder, weighted, nodes, leaves, tableProperty, tableLow, channel, distanceMultiplier, scope, cancellationToken))
+        if (weighted is not null && TryDecodeWeighted(reader, decoder, weighted, nodes, leaves, tableProperty, tableLow, channel, distanceMultiplier, scope, cancellationToken))
             return;
 
         if (weighted is null && !leaves.IsEmpty && tableProperty != 8)
@@ -226,7 +240,7 @@ internal static class JpegXlModularDecoder
 
         // A tree of several properties is evaluated without a branch per decision when it can be a table: the decisions on
         // the samples are not predictable
-        using var tableBuffer = leaves.IsEmpty && !isSingleLeaf && JpegXlMaTreeTable.IsCandidate(nodes, anyProperty: true, MaxGeneralTablePropertyCount) ? Av1PooledArray<ulong>.Rent(scope, JpegXlMaTreeTable.BufferLength, clear: false) : null;
+        using var tableBuffer = leaves.IsEmpty && JpegXlMaTreeTable.IsCandidate(nodes, anyProperty: true, MaxGeneralTablePropertyCount) ? Av1PooledArray<ulong>.Rent(scope, JpegXlMaTreeTable.BufferLength, clear: false) : null;
         Span<JpegXlMaTreeTable.Slot> slots = stackalloc JpegXlMaTreeTable.Slot[JpegXlMaTreeTable.SlotBufferLength];
         scoped JpegXlMaTreeTable table = default;
         var hasTable = tableBuffer is not null && JpegXlMaTreeTable.TryCreate(nodes, decoder: null, tableBuffer.Span, slots, anyProperty: true, out table);
@@ -333,7 +347,7 @@ internal static class JpegXlModularDecoder
                     properties[9] = (int)(left + top - topLeft);
                     leafIndex = leaves[(int)(Math.Clamp(value, tableLow, (long)tableLow + leaves.Length - 1) - tableLow)];
                 }
-                else if (!isSingleLeaf)
+                else
                 {
                     // The groups of properties that no decision tests are not computed
                     if ((usedProperties & 0b1111_1000) != 0)
@@ -364,7 +378,7 @@ internal static class JpegXlModularDecoder
 
                     if (hasTable)
                     {
-                        leafIndex = table.GetCell(properties) & 0xFFFFFF;
+                        leafIndex = (int)(table.GetCell(properties) & 0xFFFFFF);
                     }
                     else
                     {
@@ -444,6 +458,23 @@ internal static class JpegXlModularDecoder
         }
 
         // A learned tree, which tests a few properties of the neighbors with a few split values each, is a table
+        using var groupBuffer = JpegXlMaTreeGroupTable.TryCreate(nodes, decoder, (long)channel.Width * channel.Height, scope, out var groupTable, out var testsPosition);
+        if (groupBuffer is not null)
+        {
+            if (testsPosition)
+            {
+                var selector = new GroupTableSelector<JpegXlMaTreeGroupTable.TestsPosition>(groupTable);
+                DecodeWeighted(reader, decoder, weighted, nodes, in selector, channel, distanceMultiplier, cancellationToken);
+            }
+            else
+            {
+                var selector = new GroupTableSelector<JpegXlMaTreeGroupTable.IgnoresPosition>(groupTable);
+                DecodeWeighted(reader, decoder, weighted, nodes, in selector, channel, distanceMultiplier, cancellationToken);
+            }
+
+            return true;
+        }
+
         if (!JpegXlMaTreeTable.IsCandidate(nodes, anyProperty: false))
             return false;
 
@@ -572,6 +603,23 @@ internal static class JpegXlModularDecoder
         }
     }
 
+    /// <summary>Decodes a channel whose samples all reach the same leaf, which uses the weighted predictor.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void DecodeSingleWeightedLeaf(
+        JpegXlBitReader reader,
+        JpegXlEntropyDecoder decoder,
+        JpegXlWeightedPredictorHeader header,
+        ReadOnlySpan<JpegXlMaTreeNode> nodes,
+        JpegXlModularChannel channel,
+        uint distanceMultiplier,
+        AllocationScope scope,
+        CancellationToken cancellationToken)
+    {
+        using var weighted = new JpegXlWeightedPredictor(header, channel.Width, scope);
+        var selector = new SingleWeightedLeafSelector((uint)decoder.GetCluster(nodes[0].LeftOrContext) << 24);
+        DecodeWeighted(reader, decoder, weighted, nodes, in selector, channel, distanceMultiplier, cancellationToken);
+    }
+
     private static bool AllUseWeightedPredictor(ReadOnlySpan<JpegXlMaTreeNode> nodes, ReadOnlySpan<int> leaves)
     {
         foreach (var leaf in leaves)
@@ -603,6 +651,7 @@ internal static class JpegXlModularDecoder
         var height = channel.Height;
         var samples = channel.Samples;
         var inline = decoder.CanReadInline && width >= 3;
+        var isPlain = inline && HasPlainLeaves(nodes);
         for (var y = 0; y < height; y++)
         {
             if ((y & 63) == 0)
@@ -617,7 +666,7 @@ internal static class JpegXlModularDecoder
             var sink = new WeightedSink<TSelector>(reader, decoder, nodes, in selector, y, row, above, twoAbove, distanceMultiplier);
             if (inline && y > 0)
             {
-                DecodeWeightedRowInline(reader, decoder, weighted, nodes, in selector, y, row, above, twoAbove, ref sink);
+                DecodeWeightedRowInline(reader, decoder, weighted, nodes, isPlain, in selector, y, row, above, twoAbove, ref sink);
             }
             else
             {
@@ -636,6 +685,7 @@ internal static class JpegXlModularDecoder
         JpegXlEntropyDecoder decoder,
         JpegXlWeightedPredictor weighted,
         ReadOnlySpan<JpegXlMaTreeNode> nodes,
+        bool isPlain,
         in TSelector selector,
         int y,
         Span<int> row,
@@ -670,6 +720,16 @@ internal static class JpegXlModularDecoder
             subNE = Vector128.LoadUnsafe(ref previousSubErrors, 4);
         }
 
+        // Every row has the length of the first one, and x + 1 stays below it in the loop: the positions are not checked again
+        if (row.Length != width || aboveRow.Length != width || topTopRow.Length != width || previousErrors.Length != width || currentErrors.Length != width || currentSubErrors.Length != width * 4)
+            throw new InvalidOperationException("The rows do not have the same length.");
+
+        ref var rowStart = ref unsafe(System.Runtime.InteropServices.MemoryMarshal.GetReference(row));
+        ref var aboveStart = ref unsafe(System.Runtime.InteropServices.MemoryMarshal.GetReference(aboveRow));
+        ref var twoAboveStart = ref unsafe(System.Runtime.InteropServices.MemoryMarshal.GetReference(topTopRow));
+        ref var previousErrorStart = ref unsafe(System.Runtime.InteropServices.MemoryMarshal.GetReference(previousErrors));
+        ref var currentErrorStart = ref unsafe(System.Runtime.InteropServices.MemoryMarshal.GetReference(currentErrors));
+        ref var currentSubErrorStart = ref unsafe(System.Runtime.InteropServices.MemoryMarshal.GetReference(currentSubErrors));
         var errorW = state.ErrorW;
         var west = state.West;
         var westWest = west;
@@ -677,37 +737,42 @@ internal static class JpegXlModularDecoder
         var w1 = state.W1;
         var w2 = state.W2;
         var w3 = state.W3;
-        var ww0 = state.WW0;
-        var ww1 = state.WW1;
-        var ww2 = state.WW2;
-        var ww3 = state.WW3;
+        var subW = Vector128.Create(w0, w1, w2, w3);
+        var subWW = Vector128.Create(state.WW0, state.WW1, state.WW2, state.WW3);
         var tables = new JpegXlEntropyDecoder.InlineTables(decoder, reader);
         var ansState = decoder.AnsState;
         reader.GetState(out var bits, out var bitCount, out var position);
-        for (var x = 1; x < last; x++)
+        for (nint x = 1; x < last; x++)
         {
             var subNW = subN;
             subN = subNE;
+            long north;
+            long northEast;
+            long northWest;
+            long northNorth;
+            long errorN;
+            long errorNW;
+            long errorNE;
             unsafe
             {
                 subNE = Vector128.LoadUnsafe(ref previousSubErrors, (nuint)((x + 1) * 4));
+                north = Unsafe.Add(ref aboveStart, x);
+                northEast = Unsafe.Add(ref aboveStart, x + 1);
+                northWest = Unsafe.Add(ref aboveStart, x - 1);
+                northNorth = Unsafe.Add(ref twoAboveStart, x);
+                errorN = Unsafe.Add(ref previousErrorStart, x);
+                errorNW = Unsafe.Add(ref previousErrorStart, x - 1);
+                errorNE = Unsafe.Add(ref previousErrorStart, x + 1);
             }
 
             // The errors above and those of the sample two on the left are known before the sample on the left
-            var above3 = subNW + subN + subNE;
-            long north = aboveRow[x];
-            long northEast = aboveRow[x + 1];
-            long northWest = aboveRow[x - 1];
-            long northNorth = topTopRow[x];
-            long errorN = previousErrors[x];
-            long errorNW = previousErrors[x - 1];
-            long errorNE = previousErrors[x + 1];
+            var sums = subNW + subN + subNE + subWW;
             var prediction = JpegXlWeightedPredictor.PredictSample(
                 in parameters,
-                above3.GetElement(0) + ww0 + w0,
-                above3.GetElement(1) + ww1 + w1,
-                above3.GetElement(2) + ww2 + w2,
-                above3.GetElement(3) + ww3 + w3,
+                sums.GetElement(0) + w0,
+                sums.GetElement(1) + w1,
+                sums.GetElement(2) + w2,
+                sums.GetElement(3) + w3,
                 north,
                 west,
                 northEast,
@@ -722,9 +787,8 @@ internal static class JpegXlModularDecoder
                 out var prediction2,
                 out var prediction3);
             var maxError = JpegXlWeightedPredictor.GetMaxError(errorW, errorN, errorNW, errorNE);
-            var cell = selector.GetCell(x, y, maxError, west, north, northWest, northEast, westWest, northNorth);
+            var cell = selector.GetCell((int)x, y, maxError, west, north, northWest, northEast, westWest, northNorth);
             var token = tables.Read((int)((uint)cell >> 24), ref ansState, ref bits, ref bitCount, ref position);
-            ref readonly var leaf = ref nodes[cell & 0xFFFFFF];
             var weightedPrediction = JpegXlWeightedPredictor.Round(prediction);
             long guess;
             if (selector.IsWeightedOnly)
@@ -734,7 +798,7 @@ internal static class JpegXlModularDecoder
             else
             {
                 // The gradient and the weighted predictor, which most learned trees mix, are selected without a branch
-                var predictor = leaf.RightOrPredictor;
+                var predictor = (int)(cell >> 32);
                 if ((uint)(predictor - 5) <= 1)
                 {
                     var isWeighted = -(long)(predictor - 5);
@@ -742,26 +806,139 @@ internal static class JpegXlModularDecoder
                 }
                 else
                 {
-                    var northEastEast = x + 2 < width ? aboveRow[x + 2] : northEast;
+                    var northEastEast = x + 2 < width ? unsafe(Unsafe.Add(ref aboveStart, x + 2)) : northEast;
                     guess = JpegXlModularTransform.Predict(predictor, west, north, northNorth, northWest, northEast, westWest, northEastEast, weightedPrediction);
                 }
             }
 
-            var sample = Sample(token, leaf.Multiplier, leaf.ValueOrOffset + guess);
-            row[x] = sample;
-            ww0 = w0;
-            ww1 = w1;
-            ww2 = w2;
-            ww3 = w3;
-            errorW = JpegXlWeightedPredictor.Record(prediction, prediction0, prediction1, prediction2, prediction3, sample, x, currentErrors, currentSubErrors, out w0, out w1, out w2, out w3);
+            int sample;
+            if (isPlain)
+            {
+                sample = JpegXlBitReader.UnpackSigned(token) + (int)guess;
+            }
+            else
+            {
+                ref readonly var leaf = ref nodes[(int)(cell & 0xFFFFFF)];
+                sample = Sample(token, leaf.Multiplier, leaf.ValueOrOffset + guess);
+            }
+
+            subWW = subW;
+            errorW = JpegXlWeightedPredictor.GetErrors(prediction, prediction0, prediction1, prediction2, prediction3, sample, out w0, out w1, out w2, out w3);
+            subW = Vector128.Create(w0, w1, w2, w3);
             westWest = west;
             west = sample;
+            unsafe
+            {
+                Unsafe.Add(ref rowStart, x) = sample;
+                Unsafe.Add(ref currentErrorStart, x) = (int)errorW;
+                subW.StoreUnsafe(ref currentSubErrorStart, (nuint)(x * 4));
+            }
+
+            // Samples that were predicted without error are often those of a flat area, which is decoded without predictions
+            if ((x & (FlatRunInterval - 1)) != 0 || selector.DependsOnPosition || (errorW | (west ^ westWest)) != 0 || (subW | subWW) != Vector128<uint>.Zero)
+                continue;
+
+            var run = DecodeFlatRun(in tables, nodes, in selector, (int)x, y, row, aboveRow, topTopRow, in errors, new JpegXlEntropyDecoder.InlineState(ansState, bits, bitCount, position));
+            if (run.Count == 0)
+                continue;
+
+            // The samples of the run have the state of the sample before it: only the position in the rows above moves
+            ansState = run.State.AnsState;
+            bits = run.State.Bits;
+            bitCount = run.State.BitCount;
+            position = run.State.Position;
+            x += run.Count;
+            unsafe
+            {
+                // The run ends before the last column: x + 1 is at most the last one
+                subN = Vector128.LoadUnsafe(ref previousSubErrors, (nuint)(x * 4));
+                subNE = Vector128.LoadUnsafe(ref previousSubErrors, (nuint)((x + 1) * 4));
+            }
         }
 
         decoder.AnsState = ansState;
         reader.SetState(bits, bitCount, position);
-        state = new JpegXlWeightedPredictor.RowState(w0, w1, w2, w3, ww0, ww1, ww2, ww3, errorW, west);
+        state = new JpegXlWeightedPredictor.RowState(w0, w1, w2, w3, subWW.GetElement(0), subWW.GetElement(1), subWW.GetElement(2), subWW.GetElement(3), errorW, west);
         JpegXlWeightedPredictor.PredictEdge(ref sink, in parameters, ref state, last, y, above, twoAbove, errors);
+    }
+
+    /// <summary>Gets a value indicating whether no leaf has an offset or a multiplier.</summary>
+    private static bool HasPlainLeaves(ReadOnlySpan<JpegXlMaTreeNode> nodes)
+    {
+        foreach (ref readonly var node in nodes)
+        {
+            if (node.IsLeaf && (node.ValueOrOffset != 0 || node.Multiplier != 1))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Decodes the samples after the column <paramref name="x"/> of a row that have the value of that sample, for
+    /// <see cref="DecodeWeightedRowInline"/>: while their neighbors all have that value and were predicted without error by
+    /// every sub-predictor, each of them is predicted exactly and has the same leaf, and a zero token gives it the same value,
+    /// without any error. The sample at <paramref name="x"/> and the one before it are in that case.
+    /// </summary>
+    /// <returns>The number of samples decoded, and the state of the readers after their tokens: the first token that is not zero is not read.</returns>
+    /// <remarks>
+    /// The four predictions are the value times 8, since every difference and every error is zero; the weighted average is
+    /// clamped to the neighbors, since the errors have the same sign, so it is the value times 8 as well.
+    /// </remarks>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (int Count, JpegXlEntropyDecoder.InlineState State) DecodeFlatRun<TSelector>(
+        in JpegXlEntropyDecoder.InlineTables tables,
+        ReadOnlySpan<JpegXlMaTreeNode> nodes,
+        in TSelector selector,
+        int x,
+        int y,
+        Span<int> row,
+        ReadOnlySpan<int> above,
+        ReadOnlySpan<int> twoAbove,
+        in JpegXlWeightedPredictor.RowErrors errors,
+        JpegXlEntropyDecoder.InlineState state)
+        where TSelector : struct, ILeafSelector, allows ref struct
+    {
+        // The columns from x on whose samples above are equal and have no error: the last one is the neighbor above on the
+        // right of the last sample of the run, which is thus before the last column of the row
+        var value = row[x];
+        var length = CountEqual(above.Slice(x, Math.Min(MaxFlatRun, row.Length - x)), value);
+        length = CountEqual(twoAbove.Slice(x, length), value);
+        length = CountEqual(errors.Previous.Slice(x, length), 0);
+        length = CountEqual(errors.PreviousSub.Slice(x * 4, length * 4), 0u) / 4;
+        var limit = length - 2;
+        if (limit < MinFlatRun)
+            return (0, state);
+
+        var cell = selector.GetCell(x + 1, y, maxError: 0, value, value, value, value, value, value);
+        ref readonly var leaf = ref nodes[(int)(cell & 0xFFFFFF)];
+        var guess = selector.IsWeightedOnly ? value : JpegXlModularTransform.Predict(leaf.RightOrPredictor, value, value, value, value, value, value, value, value);
+        if (Sample(0, leaf.Multiplier, leaf.ValueOrOffset + guess) != value)
+            return (0, state);
+
+        var cluster = (int)((uint)cell >> 24);
+        var ansState = state.AnsState;
+        var bits = state.Bits;
+        var bitCount = state.BitCount;
+        var position = state.Position;
+        var count = 0;
+        while (count < limit && tables.Read(cluster, ref ansState, ref bits, ref bitCount, ref position) == 0)
+        {
+            count++;
+            state = new JpegXlEntropyDecoder.InlineState(ansState, bits, bitCount, position);
+        }
+
+        row.Slice(x + 1, count).Fill(value);
+        errors.Current.Slice(x + 1, count).Clear();
+        errors.CurrentSub.Slice((x + 1) * 4, count * 4).Clear();
+        return (count, state);
+
+        static int CountEqual<T>(ReadOnlySpan<T> values, T value)
+            where T : IEquatable<T>
+        {
+            var index = values.IndexOfAnyExcept(value);
+            return index < 0 ? values.Length : index;
+        }
     }
 
     /// <summary>Gives the leaf of a sample, for <see cref="DecodeWeighted"/>.</summary>
@@ -770,8 +947,14 @@ internal static class JpegXlModularDecoder
         /// <summary>Gets a value indicating whether every leaf uses the weighted predictor.</summary>
         bool IsWeightedOnly { get; }
 
-        /// <summary>Returns the leaf of a sample, with the cluster of the context of the leaf in the high byte.</summary>
-        int GetCell(int x, int y, int maxError, long left, long top, long topLeft, long topRight, long leftLeft, long topTop);
+        /// <summary>Gets a value indicating whether the leaf may depend on the row and the column of the sample.</summary>
+        bool DependsOnPosition { get; }
+
+        /// <summary>
+        /// Returns the leaf of a sample: the index of its node in the low 24 bits, the cluster of its context in the 8 next ones,
+        /// and, unless <see cref="IsWeightedOnly"/>, its predictor from the bit 32 on.
+        /// </summary>
+        ulong GetCell(int x, int y, int maxError, long left, long top, long topLeft, long topRight, long leftLeft, long topTop);
     }
 
     /// <summary>The leaves of the values of the property of the weighted predictor, when they all use that predictor.</summary>
@@ -784,9 +967,41 @@ internal static class JpegXlModularDecoder
 
         public bool IsWeightedOnly => true;
 
+        public bool DependsOnPosition => false;
+
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        public int GetCell(int x, int y, int maxError, long left, long top, long topLeft, long topRight, long leftLeft, long topTop)
-            => _cells[(int)(Math.Min(Math.Max(maxError, _low), _high) - _low)];
+        public ulong GetCell(int x, int y, int maxError, long left, long top, long topLeft, long topRight, long leftLeft, long topTop)
+            => (uint)_cells[(int)(Math.Min(Math.Max(maxError, _low), _high) - _low)];
+    }
+
+    /// <summary>The leaves of a tree given by its table of groups of leaves.</summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    private readonly ref struct GroupTableSelector<TPosition>(JpegXlMaTreeGroupTable table) : ILeafSelector
+        where TPosition : struct
+    {
+        private readonly JpegXlMaTreeGroupTable _table = table;
+
+        public bool IsWeightedOnly => false;
+
+        public bool DependsOnPosition => typeof(TPosition) == typeof(JpegXlMaTreeGroupTable.TestsPosition);
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public ulong GetCell(int x, int y, int maxError, long left, long top, long topLeft, long topRight, long leftLeft, long topTop)
+            => _table.GetCell<TPosition>(x, y, maxError, left, top, topLeft, topRight, leftLeft, topTop);
+    }
+
+    /// <summary>The only leaf of a tree, which uses the weighted predictor.</summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    private readonly ref struct SingleWeightedLeafSelector(uint cell) : ILeafSelector
+    {
+        private readonly uint _cell = cell;
+
+        public bool IsWeightedOnly => true;
+
+        public bool DependsOnPosition => false;
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+        public ulong GetCell(int x, int y, int maxError, long left, long top, long topLeft, long topRight, long leftLeft, long topTop) => _cell;
     }
 
     /// <summary>The leaves of a tree given by its table.</summary>
@@ -797,8 +1012,10 @@ internal static class JpegXlModularDecoder
 
         public bool IsWeightedOnly => false;
 
+        public bool DependsOnPosition => true;
+
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
-        public int GetCell(int x, int y, int maxError, long left, long top, long topLeft, long topRight, long leftLeft, long topTop)
+        public ulong GetCell(int x, int y, int maxError, long left, long top, long topLeft, long topRight, long leftLeft, long topTop)
             => _table.GetCell(x, y, maxError, left, top, topLeft, topRight, leftLeft, topTop);
     }
 
@@ -837,7 +1054,7 @@ internal static class JpegXlModularDecoder
         public int Next(int x, long prediction, int maxError)
         {
             long guess;
-            int cell;
+            ulong cell;
             if (_selector.IsWeightedOnly)
             {
                 cell = _selector.GetCell(x, _y, maxError, 0, 0, 0, 0, 0, 0);
@@ -857,10 +1074,10 @@ internal static class JpegXlModularDecoder
                 long topTop = y > 1 ? _twoAbove[x] : top;
                 long topRightRight = x + 2 < width && y > 0 ? above[x + 2] : topRight;
                 cell = _selector.GetCell(x, y, maxError, left, top, topLeft, topRight, leftLeft, topTop);
-                guess = JpegXlModularTransform.Predict(_nodes[cell & 0xFFFFFF].RightOrPredictor, left, top, topTop, topLeft, topRight, leftLeft, topRightRight, prediction);
+                guess = JpegXlModularTransform.Predict(_nodes[(int)(cell & 0xFFFFFF)].RightOrPredictor, left, top, topTop, topLeft, topRight, leftLeft, topRightRight, prediction);
             }
 
-            ref readonly var leaf = ref _nodes[cell & 0xFFFFFF];
+            ref readonly var leaf = ref _nodes[(int)(cell & 0xFFFFFF)];
             var sample = Sample(_decoder.Read(_reader, leaf.LeftOrContext, _distanceMultiplier), leaf.Multiplier, leaf.ValueOrOffset + guess);
             _row[x] = sample;
             return sample;

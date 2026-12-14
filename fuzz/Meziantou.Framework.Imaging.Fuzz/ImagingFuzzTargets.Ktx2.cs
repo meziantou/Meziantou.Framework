@@ -1,4 +1,5 @@
 using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Imaging.Fuzz;
 
@@ -153,5 +154,73 @@ public static partial class ImagingFuzzTargets
             stream.CopyTo(buffer);
             yield return (name["Seeds/ktx2/".Length..^".ktx2".Length], buffer.ToArray());
         }
+    }
+
+    /// <summary>
+    /// An ASTC block of any bits and footprint: the vectorized decoder gives the texels or the exception of the scalar one,
+    /// and writes nothing between the rows.
+    /// </summary>
+    [FuzzTarget("imaging-astc-blocks")]
+    [FuzzSeedSource(nameof(GetAstcBlockSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void AstcBlockTarget(byte selector, ReadOnlySpan<byte> data)
+    {
+        // A byte of footprint and profile, then the 16 bytes of the block
+        var (blockWidth, blockHeight) = AstcFootprints[(selector & 0x3F) % AstcFootprints.Length];
+        var profile = (AstcProfile)(selector >> 6);
+        var block = new byte[16];
+        data[..Math.Min(data.Length, block.Length)].CopyTo(block);
+        var stride = (blockWidth * 8) + 3;
+        var expected = new byte[blockHeight * stride];
+        var actual = new byte[blockHeight * stride];
+        expected.AsSpan().Fill(0xA5);
+        actual.AsSpan().Fill(0xA5);
+        var expectedError = DecodeBlock(expected, AstcBlockDecoder.DecodeScalar);
+        var actualError = DecodeBlock(actual, AstcBlockDecoder.Decode);
+        FuzzAssert.Equal(expectedError, actualError, "The error of an ASTC block");
+        FuzzAssert.True(expected.AsSpan().SequenceEqual(actual), "The texels of an ASTC block");
+
+        string? DecodeBlock(byte[] texels, AstcDecoder decode)
+        {
+            try
+            {
+                decode(block, blockWidth, blockHeight, profile, texels, stride);
+                return null;
+            }
+            catch (InvalidImageContentException exception)
+            {
+                return exception.Message;
+            }
+        }
+    }
+
+    private delegate void AstcDecoder(ReadOnlySpan<byte> block, int blockWidth, int blockHeight, AstcProfile profile, Span<byte> destination, int stride);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetAstcBlockSeeds()
+    {
+        // Blocks of the encoder: solid, gradient and two colors, opaque or not, in every footprint
+        for (var footprint = 0; footprint < AstcFootprints.Length; footprint++)
+        {
+            var (width, height) = AstcFootprints[footprint];
+            for (var content = 0; content < 4; content++)
+            {
+                var texels = new byte[width * height * 4];
+                for (var i = 0; i < width * height; i++)
+                {
+                    var (x, y) = (i % width, i / width);
+                    var pixel = texels.AsSpan(i * 4, 4);
+                    pixel[0] = (byte)(content == 0 ? 40 : content == 1 ? x * 20 : x < y ? 250 : 10);
+                    pixel[1] = (byte)(content == 0 ? 90 : content == 1 ? y * 20 : x < y ? 20 : 200);
+                    pixel[2] = (byte)(content == 3 ? (x * y * 37) & 0xFF : 60);
+                    pixel[3] = (byte)(content == 2 ? 255 - (x * 15) : 255);
+                }
+
+                var profile = content % 2 == 0 ? AstcProfile.Srgb : AstcProfile.Linear;
+                yield return ($"{width}x{height}-{content}", [(byte)(footprint | ((int)profile << 6)), .. Encode(BlockKind.Astc, texels, width, height, srgb: profile == AstcProfile.Srgb, thorough: content == 3)]);
+            }
+        }
+
+        yield return ("void-extent", [0, 0xFC, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x34, 0x12, 0x78, 0x56, 0xBC, 0x9A, 0xFF, 0xFF]);
+        yield return ("reserved", [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     }
 }

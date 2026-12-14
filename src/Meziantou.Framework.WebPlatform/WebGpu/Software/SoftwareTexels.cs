@@ -186,7 +186,7 @@ internal static class SoftwareTexels
                 break;
             case GpuTextureFormat.Etc2Rgba8unorm or GpuTextureFormat.Etc2Rgba8unormSrgb:
                 Etc2BlockDecoder.DecodeColor(BinaryPrimitives.ReadUInt64BigEndian(block[8..]), punchthrough: false, bytes, 16);
-                Etc2BlockDecoder.DecodeAlpha(BinaryPrimitives.ReadUInt64BigEndian(block), bytes[3..], 16);
+                Etc2BlockDecoder.DecodeAlpha(BinaryPrimitives.ReadUInt64BigEndian(block), bytes, 16);
                 srgb = format == GpuTextureFormat.Etc2Rgba8unormSrgb;
                 break;
             case GpuTextureFormat.EacR11unorm or GpuTextureFormat.EacR11snorm or GpuTextureFormat.EacRg11unorm or GpuTextureFormat.EacRg11snorm:

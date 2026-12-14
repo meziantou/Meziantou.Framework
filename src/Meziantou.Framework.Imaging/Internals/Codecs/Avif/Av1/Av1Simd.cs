@@ -16,6 +16,16 @@ internal static class Av1Simd
     /// <summary>Whether the operations are hardware accelerated.</summary>
     public static bool IsSupported => AdvSimd.Arm64.IsSupported || Sse41.IsSupported;
 
+    /// <summary>The lanes of <paramref name="lower"/> then <paramref name="upper"/>, at most 255, in 8-bit lanes.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<byte> NarrowToByte(Vector128<ushort> lower, Vector128<ushort> upper)
+    {
+        if (AdvSimd.Arm64.IsSupported)
+            return AdvSimd.Arm64.UnzipEven(lower.AsByte(), upper.AsByte());
+
+        return Sse2.PackUnsignedSaturate(lower.AsInt16(), upper.AsInt16());
+    }
+
     /// <summary>The 64-bit products of the lanes 0 and 1 of <paramref name="left"/> and <paramref name="right"/>.</summary>
     // pmuldq multiplies the lanes 0 and 2: the lanes 0 and 1 (or 2 and 3) are first duplicated into the lanes 0 to 3
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -487,45 +497,108 @@ internal static class Av1Simd
     }
 
     /// <summary>
-    /// Loads 8 consecutive samples of 8 rows, from <paramref name="first"/>, as 8 vectors of 8 lanes (one per row): the
-    /// lane i of <c>columns[j]</c> is the sample <c>first + (i * lineStep) + j</c>.
+    /// The columns of 8 rows of 4 samples: the lane i of the output j is the lane j of the input i, in the lower half of its
+    /// vector.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void LoadTransposed8(ReadOnlySpan<ushort> samples, int first, int lineStep, Span<Vector128<short>> columns)
+    public static void TransposeRows4(Vector128<short> v0, Vector128<short> v1, Vector128<short> v2, Vector128<short> v3, Vector128<short> v4, Vector128<short> v5, Vector128<short> v6, Vector128<short> v7, out Vector128<short> r0, out Vector128<short> r1, out Vector128<short> r2, out Vector128<short> r3)
     {
-        Transpose(
-            Vector128.Create(samples.Slice(first, 8)).AsInt16(),
-            Vector128.Create(samples.Slice(first + lineStep, 8)).AsInt16(),
-            Vector128.Create(samples.Slice(first + (2 * lineStep), 8)).AsInt16(),
-            Vector128.Create(samples.Slice(first + (3 * lineStep), 8)).AsInt16(),
-            Vector128.Create(samples.Slice(first + (4 * lineStep), 8)).AsInt16(),
-            Vector128.Create(samples.Slice(first + (5 * lineStep), 8)).AsInt16(),
-            Vector128.Create(samples.Slice(first + (6 * lineStep), 8)).AsInt16(),
-            Vector128.Create(samples.Slice(first + (7 * lineStep), 8)).AsInt16(),
-            out columns[0],
-            out columns[1],
-            out columns[2],
-            out columns[3],
-            out columns[4],
-            out columns[5],
-            out columns[6],
-            out columns[7]);
+        var a0 = ZipLow(v0, v1).AsInt32();
+        var a1 = ZipLow(v2, v3).AsInt32();
+        var a2 = ZipLow(v4, v5).AsInt32();
+        var a3 = ZipLow(v6, v7).AsInt32();
+        var b0 = ZipLow(a0, a1).AsInt64();
+        var b1 = ZipHigh(a0, a1).AsInt64();
+        var b2 = ZipLow(a2, a3).AsInt64();
+        var b3 = ZipHigh(a2, a3).AsInt64();
+        r0 = ZipLow(b0, b2).AsInt16();
+        r1 = ZipHigh(b0, b2).AsInt16();
+        r2 = ZipLow(b1, b3).AsInt16();
+        r3 = ZipHigh(b1, b3).AsInt16();
     }
 
-    /// <summary>The inverse of <see cref="LoadTransposed8"/>.</summary>
+    /// <summary>The inverse of <see cref="TransposeRows4"/>, with two rows per output: the rows 2j and 2j + 1 in the output j.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void StoreTransposed8(Span<ushort> samples, int first, int lineStep, ReadOnlySpan<Vector128<short>> columns)
+    public static void TransposeColumns4(Vector128<short> v0, Vector128<short> v1, Vector128<short> v2, Vector128<short> v3, out Vector128<short> r0, out Vector128<short> r1, out Vector128<short> r2, out Vector128<short> r3)
     {
-        Transpose(columns[0], columns[1], columns[2], columns[3], columns[4], columns[5], columns[6], columns[7], out var r0, out var r1, out var r2, out var r3, out var r4, out var r5, out var r6, out var r7);
-        r0.AsUInt16().CopyTo(samples.Slice(first, 8));
-        r1.AsUInt16().CopyTo(samples.Slice(first + lineStep, 8));
-        r2.AsUInt16().CopyTo(samples.Slice(first + (2 * lineStep), 8));
-        r3.AsUInt16().CopyTo(samples.Slice(first + (3 * lineStep), 8));
-        r4.AsUInt16().CopyTo(samples.Slice(first + (4 * lineStep), 8));
-        r5.AsUInt16().CopyTo(samples.Slice(first + (5 * lineStep), 8));
-        r6.AsUInt16().CopyTo(samples.Slice(first + (6 * lineStep), 8));
-        r7.AsUInt16().CopyTo(samples.Slice(first + (7 * lineStep), 8));
+        var a0 = ZipLow(v0, v1).AsInt32();
+        var a1 = ZipHigh(v0, v1).AsInt32();
+        var a2 = ZipLow(v2, v3).AsInt32();
+        var a3 = ZipHigh(v2, v3).AsInt32();
+        r0 = ZipLow(a0, a2).AsInt16();
+        r1 = ZipHigh(a0, a2).AsInt16();
+        r2 = ZipLow(a1, a3).AsInt16();
+        r3 = ZipHigh(a1, a3).AsInt16();
     }
+
+    /// <summary>
+    /// Two 4x4 transpositions, of the lanes 0 to 3 and of the lanes 4 to 7: the lane i of the output j is the lane j of the input
+    /// i, and the lane 4 + i the lane 4 + j.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void TransposePairs4(Vector128<short> v0, Vector128<short> v1, Vector128<short> v2, Vector128<short> v3, out Vector128<short> r0, out Vector128<short> r1, out Vector128<short> r2, out Vector128<short> r3)
+    {
+        if (AdvSimd.Arm64.IsSupported)
+        {
+            var even0 = AdvSimd.Arm64.TransposeEven(v0, v1).AsInt32();
+            var odd0 = AdvSimd.Arm64.TransposeOdd(v0, v1).AsInt32();
+            var even1 = AdvSimd.Arm64.TransposeEven(v2, v3).AsInt32();
+            var odd1 = AdvSimd.Arm64.TransposeOdd(v2, v3).AsInt32();
+            r0 = AdvSimd.Arm64.TransposeEven(even0, even1).AsInt16();
+            r1 = AdvSimd.Arm64.TransposeEven(odd0, odd1).AsInt16();
+            r2 = AdvSimd.Arm64.TransposeOdd(even0, even1).AsInt16();
+            r3 = AdvSimd.Arm64.TransposeOdd(odd0, odd1).AsInt16();
+            return;
+        }
+
+        // The rows 0 to 3 of two columns, and the rows 4 to 7 of two columns
+        TransposeColumns4(v0, v1, v2, v3, out var low01, out var low23, out var high01, out var high23);
+        r0 = ZipLow(low01.AsInt64(), high01.AsInt64()).AsInt16();
+        r1 = ZipHigh(low01.AsInt64(), high01.AsInt64()).AsInt16();
+        r2 = ZipLow(low23.AsInt64(), high23.AsInt64()).AsInt16();
+        r3 = ZipHigh(low23.AsInt64(), high23.AsInt64()).AsInt16();
+    }
+
+    /// <summary><c>Round2( x, shift )</c> of the lanes, for a shift of at least 1.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<short> ShiftRightArithmeticRounded(Vector128<short> value, int shift)
+    {
+        if (AdvSimd.IsSupported)
+            return AdvSimd.ShiftArithmeticRounded(value, Vector128.Create((short)-shift));
+
+        return (value >> shift) + ((value >> (shift - 1)) & Vector128<short>.One);
+    }
+
+    /// <summary>The sums of the pairs of consecutive lanes of <paramref name="lower"/>, then of <paramref name="upper"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<short> AddPairwise(Vector128<short> lower, Vector128<short> upper)
+        => AdvSimd.Arm64.IsSupported ? AdvSimd.Arm64.AddPairwise(lower, upper) : Ssse3.HorizontalAdd(lower, upper);
+
+    /// <summary><c>(2 * left * right + (1 &lt;&lt; 15)) >> 16</c>, for lanes that are not both -32768.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<short> MultiplyRoundedDoublingHigh(Vector128<short> left, Vector128<short> right)
+        => AdvSimd.IsSupported ? AdvSimd.MultiplyRoundedDoublingSaturateHigh(left, right) : Ssse3.MultiplyHighRoundScale(left, right);
+
+    /// <summary>The magnitudes of the differences of lanes whose difference fits 16 bits with its sign.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Vector128<short> AbsoluteDifference(Vector128<short> left, Vector128<short> right)
+        => AdvSimd.IsSupported ? AdvSimd.AbsoluteDifference(left, right).AsInt16() : Vector128.Abs(left - right);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> ZipLow(Vector128<short> first, Vector128<short> second)
+        => AdvSimd.Arm64.IsSupported ? AdvSimd.Arm64.ZipLow(first, second) : Sse2.UnpackLow(first, second);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> ZipHigh(Vector128<short> first, Vector128<short> second)
+        => AdvSimd.Arm64.IsSupported ? AdvSimd.Arm64.ZipHigh(first, second) : Sse2.UnpackHigh(first, second);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<long> ZipLow(Vector128<long> first, Vector128<long> second)
+        => AdvSimd.Arm64.IsSupported ? AdvSimd.Arm64.ZipLow(first, second) : Sse2.UnpackLow(first, second);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<long> ZipHigh(Vector128<long> first, Vector128<long> second)
+        => AdvSimd.Arm64.IsSupported ? AdvSimd.Arm64.ZipHigh(first, second) : Sse2.UnpackHigh(first, second);
 
     /// <summary>An 8x8 transposition: the lane i of the output j is the lane j of the input i.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

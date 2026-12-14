@@ -279,4 +279,265 @@ public sealed class Jpeg2000BlockCoderTests
         Jpeg2000CodeBlockSegment[] tooMany = [new(0, length, 8)];
         Assert.Throws<InvalidImageContentException>(() => decoder.Decode(decoded, 1, 1, Jpeg2000Tier1Tables.OrientationLowHorizontal, style: 0, bitPlanes: 3, data, tooMany));
     }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(4, 4)]
+    [InlineData(5, 7)]
+    [InlineData(64, 16)]
+    [InlineData(63, 6)]
+    [InlineData(130, 5)]
+    [InlineData(256, 4)]
+    [InlineData(4, 256)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void ArbitrarySegmentsAreDecodedAsTheReferenceDoes(int width, int height)
+    {
+        // Every combination of the styles of the coding passes, on arbitrary bytes: the decoder is compared with the
+        // procedures of Annex D applied coefficient by coefficient
+        var scope = new AllocationScope(new ImageResourceLimits());
+        using var decoder = new Jpeg2000Tier1Decoder(scope);
+        var random = new Random((width * 2048) + height);
+        var decoded = new int[width * height];
+        for (var style = 0; style < 64; style++)
+        {
+            // Up to 30 bit-planes: the reference takes the sign of a neighbor from its coefficient, and 3 << 30 has that bit
+            var bitPlanes = random.Next(1, width * height > 256 ? 8 : 31);
+            var passCount = random.Next(1, (3 * bitPlanes) - 1);
+            var data = new byte[random.Next(2) == 0 ? 8 + (width * height) : random.Next(1, 100)];
+            for (var i = 0; i < data.Length; i++)
+            {
+                data[i] = i > 0 && data[i - 1] == 0xFF && random.Next(50) != 0 ? (byte)random.Next(0x90) : random.Next(10) == 0 ? (byte)0xFF : (byte)(random.Next(256) & random.Next(256));
+            }
+
+            // Consecutive segments, which end where the style terminates the coder
+            var segments = new List<Jpeg2000CodeBlockSegment>();
+            var start = 0;
+            var offset = 0;
+            for (var pass = 0; pass < passCount; pass++)
+            {
+                if (pass != passCount - 1 && !Jpeg2000CodeBlockSegment.IsTerminatedAfter(pass, style))
+                    continue;
+
+                var length = random.Next(Math.Min(data.Length - offset, (data.Length / 4) + 8) + 1);
+                segments.Add(new(offset, length, pass + 1 - start));
+                offset += length;
+                start = pass + 1;
+            }
+
+            var orientation = style % 3;
+            var expected = new int[width * height];
+            var isExpected = ReferenceBlockDecoder.TryDecode(expected, width, height, orientation, style, bitPlanes, data, segments);
+            try
+            {
+                decoder.Decode(decoded, width, height, orientation, style, bitPlanes, data, segments.ToArray());
+                Assert.True(isExpected);
+                Assert.True(expected.AsSpan().SequenceEqual(decoded), $"{width}x{height}, style {style}, {passCount} passes of {bitPlanes} bit-planes");
+            }
+            catch (InvalidImageContentException)
+            {
+                Assert.False(isExpected);
+            }
+        }
+    }
+
+    /// <summary>The decoding procedures of Annex D, one coefficient at a time, with the arithmetic decoder of the flow charts of Annex C.</summary>
+    private sealed class ReferenceBlockDecoder
+    {
+        private readonly int _width;
+        private readonly int _height;
+        private readonly int _orientation;
+        private readonly bool _isVerticallyCausal;
+        private readonly int[] _samples;
+        private readonly bool[] _significant;
+        private readonly bool[] _visited;
+        private readonly bool[] _refined;
+        private readonly byte[] _contexts = new byte[Jpeg2000Tier1Tables.ContextCount];
+        private Jpeg2000MqDecoder _mq;
+        private byte[]? _rawBits;
+        private int _rawPosition;
+
+        private ReferenceBlockDecoder(int[] samples, int width, int height, int orientation, int style)
+        {
+            _samples = samples;
+            _width = width;
+            _height = height;
+            _orientation = orientation;
+            _isVerticallyCausal = (style & Jpeg2000CodingStyle.StyleVerticallyCausal) != 0;
+            _significant = new bool[samples.Length];
+            _visited = new bool[samples.Length];
+            _refined = new bool[samples.Length];
+        }
+
+        /// <returns><see langword="false"/> when a segmentation symbol is wrong.</returns>
+        public static bool TryDecode(int[] samples, int width, int height, int orientation, int style, int bitPlanes, byte[] data, List<Jpeg2000CodeBlockSegment> segments)
+        {
+            var decoder = new ReferenceBlockDecoder(samples, width, height, orientation, style);
+            Jpeg2000Tier1Tables.ResetContexts(decoder._contexts);
+            var passCount = segments.Sum(segment => segment.PassCount);
+            var pass = 0;
+            foreach (var segment in segments)
+            {
+                var isRaw = (style & Jpeg2000CodingStyle.StyleBypass) != 0 && pass >= Jpeg2000CodeBlockSegment.FirstBypassPass && pass % 3 != 0;
+                if (isRaw)
+                {
+                    decoder._rawBits = ReadRawBits(data.AsSpan(segment.Offset, segment.Length));
+                    decoder._rawPosition = 0;
+                }
+                else
+                {
+                    decoder._rawBits = null;
+                    decoder._mq.Initialize(data, segment.Offset, segment.Length);
+                }
+
+                for (var i = 0; i < segment.PassCount; i++, pass++)
+                {
+                    if ((style & Jpeg2000CodingStyle.StyleReset) != 0)
+                    {
+                        Jpeg2000Tier1Tables.ResetContexts(decoder._contexts);
+                    }
+
+                    decoder.DecodePass(pass % 3, bitPlanes - 1 - ((pass + 2) / 3));
+                    if (pass % 3 != 0 || (style & Jpeg2000CodingStyle.StyleSegmentationSymbols) == 0)
+                        continue;
+
+                    var symbol = 0;
+                    for (var bit = 0; bit < 4; bit++)
+                    {
+                        symbol = (symbol << 1) | decoder.Decode(Jpeg2000Tier1Tables.ContextUniform);
+                    }
+
+                    // The last symbol of a segment that was cut may be wrong
+                    var isCut = passCount < (3 * bitPlanes) - 2 && !Jpeg2000CodeBlockSegment.IsTerminatedAfter(passCount - 1, style);
+                    if (symbol != 0b1010 && !(isCut && pass == passCount - 1))
+                        return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static byte[] ReadRawBits(ReadOnlySpan<byte> data)
+        {
+            var bits = new List<byte>();
+            for (var i = 0; i < data.Length; i++)
+            {
+                for (var bit = i > 0 && data[i - 1] == 0xFF ? 6 : 7; bit >= 0; bit--)
+                {
+                    bits.Add((byte)((data[i] >> bit) & 1));
+                }
+            }
+
+            return [.. bits];
+        }
+
+        private int Decode(int context)
+        {
+            if (_rawBits is not null)
+                return _rawPosition < _rawBits.Length ? _rawBits[_rawPosition++] : 1;
+
+            return _mq.Decode(ref _contexts[context]);
+        }
+
+        // The cleanup passes are the multiples of 3: the first pass is one
+        private void DecodePass(int type, int plane)
+        {
+            for (var stripe = 0; stripe < _height; stripe += 4)
+            {
+                for (var x = 0; x < _width; x++)
+                {
+                    var end = Math.Min(stripe + 4, _height);
+                    var y = stripe;
+                    if (type == 0 && end - stripe == 4 && IsRunLengthColumn(x, stripe))
+                    {
+                        if (Decode(Jpeg2000Tier1Tables.ContextRunLength) == 0)
+                            continue;
+
+                        y += Decode(Jpeg2000Tier1Tables.ContextUniform) << 1;
+                        y += Decode(Jpeg2000Tier1Tables.ContextUniform);
+                        DecodeSign(x, y, plane);
+                        y++;
+                    }
+
+                    for (; y < end; y++)
+                    {
+                        DecodeCoefficient(type, x, y, plane);
+                    }
+                }
+            }
+
+            if (type == 0)
+            {
+                Array.Clear(_visited);
+            }
+        }
+
+        private bool IsRunLengthColumn(int x, int stripe)
+        {
+            for (var y = stripe; y < stripe + 4; y++)
+            {
+                var index = (y * _width) + x;
+                if (_significant[index] || _visited[index] || GetNeighbors(x, y) != 0)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private void DecodeCoefficient(int type, int x, int y, int plane)
+        {
+            var index = (y * _width) + x;
+            var neighbors = GetNeighbors(x, y) & Jpeg2000Tier1Tables.NeighborMask;
+            if (type == 2)
+            {
+                if (_significant[index] && !_visited[index])
+                {
+                    var context = Jpeg2000Tier1Tables.ContextMagnitude + (_refined[index] ? 2 : neighbors != 0 ? 1 : 0);
+                    _samples[index] += Decode(context) != 0 ? 1 << plane : -(1 << plane);
+                    _refined[index] = true;
+                }
+
+                return;
+            }
+
+            if (_significant[index] || _visited[index] || (type == 1 && neighbors == 0))
+                return;
+
+            if (Decode(Jpeg2000Tier1Tables.GetZeroCodingContexts(_orientation)[(int)neighbors]) != 0)
+            {
+                DecodeSign(x, y, plane);
+            }
+
+            _visited[index] = type == 1;
+        }
+
+        private void DecodeSign(int x, int y, int plane)
+        {
+            // A raw sign is the bit itself
+            var entry = Jpeg2000Tier1Tables.GetSignContext(GetNeighbors(x, y));
+            var sign = Decode(entry & 0x7F) ^ (_rawBits is null ? entry >> 7 : 0);
+            var index = (y * _width) + x;
+            _samples[index] = (int)((3u << plane) | ((uint)sign << 31));
+            _significant[index] = true;
+        }
+
+        private uint GetNeighbors(int x, int y)
+        {
+            return Get(-1, 0, West, 0) | Get(1, 0, East, 1) | Get(0, -1, North, 2) | Get(0, 1, South, 3)
+                | Get(-1, -1, NorthWest, -1) | Get(1, -1, NorthEast, -1) | Get(-1, 1, SouthWest, -1) | Get(1, 1, SouthEast, -1);
+
+            uint Get(int dx, int dy, uint flag, int sign)
+            {
+                var column = x + dx;
+                var row = y + dy;
+                if (column < 0 || column >= _width || row < 0 || row >= _height || (_isVerticallyCausal && dy == 1 && y % 4 == 3))
+                    return 0;
+
+                var index = (row * _width) + column;
+                if (!_significant[index])
+                    return 0;
+
+                return flag | (sign >= 0 && _samples[index] < 0 ? 1u << (Jpeg2000Tier1Tables.NegativeShift + sign) : 0);
+            }
+        }
+    }
 }

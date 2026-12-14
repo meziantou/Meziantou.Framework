@@ -91,11 +91,18 @@ internal static partial class Av1InverseTransform
     /// <param name="destination">The predicted samples, from the top left sample of the block.</param>
     /// <param name="stride">The number of samples of a row of <paramref name="destination"/>.</param>
     /// <param name="flipUD">Whether the rows of the residual are added in reverse order.</param>
+    /// <param name="magnitudes">At least the sum of the magnitudes of the coefficients.</param>
     /// <returns><see langword="false"/> when the vector transforms do not apply: nothing is changed.</returns>
-    public static bool TryTransformAdd(ReadOnlySpan<int> dequant, Span<int> scratch, int txSz, int txType, int bitDepth, int rows, int columns, Span<ushort> destination, int stride, bool flipUD)
+    public static bool TryTransformAdd(ReadOnlySpan<int> dequant, Span<int> scratch, int txSz, int txType, int bitDepth, int rows, int columns, Span<ushort> destination, int stride, bool flipUD, int magnitudes)
     {
         if (!Av1Simd.IsSupported)
             return false;
+
+        if (FitsShortLanes(magnitudes, txSz, txType))
+        {
+            TransformAddShort(dequant, scratch, txSz, txType, bitDepth, rows, columns, destination, stride, flipUD);
+            return true;
+        }
 
         TransformVector(dequant, scratch, txSz, txType, bitDepth, rows, columns, inRange: true, destination, stride, flipUD);
         return true;

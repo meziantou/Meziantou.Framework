@@ -1,5 +1,8 @@
+using System.Diagnostics;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Flags = Meziantou.Framework.Imaging.Internals.Jpeg2000Tier1DecoderFlags;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -17,27 +20,22 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// decoded, the word shifted right by one is the magnitude.
 /// </para>
 /// <para>
-/// Each coefficient has a word of flags (<see cref="Jpeg2000Tier1Tables"/>): the significance of its eight neighbors, the
-/// sign of the four nearest ones, and its own state. A coefficient that becomes significant updates the flags of its
-/// neighbors, so that a context is one table lookup. The flags are stored in the order of the passes: stripe by stripe,
-/// with the four words of a column of a stripe next to each other, and a border of one column on each side and of one
-/// stripe above and below. A pass tests the four words of a column at once and skips the columns that it does not code.
+/// Each column of a stripe has a word of flags (<see cref="Jpeg2000Tier1DecoderFlags"/>): the significance and the sign of
+/// its coefficients and of their neighbors, and the state of its coefficients. A pass computes the set of the rows that it
+/// codes from that word, and only visits them. A coefficient that becomes significant updates the words of the columns
+/// around it, so that a context is one table lookup.
 /// </para>
 /// </remarks>
 internal sealed class Jpeg2000Tier1Decoder : IDisposable
 {
-    private const uint NeighborMask = Jpeg2000Tier1Tables.NeighborMask;
-    private const uint Significant = Jpeg2000Tier1Tables.Significant;
-    private const uint Visited = Jpeg2000Tier1Tables.Visited;
-    private const uint Refined = Jpeg2000Tier1Tables.Refined;
     private const int ContextMagnitude = Jpeg2000Tier1Tables.ContextMagnitude;
     private const int ContextRunLength = Jpeg2000Tier1Tables.ContextRunLength;
     private const int ContextUniform = Jpeg2000Tier1Tables.ContextUniform;
-    private const uint SignBit = 0x80000000;
 
-    private readonly Av1PooledArray<uint> _flagBuffer;
-    private readonly byte[] _contexts = new byte[Jpeg2000Tier1Tables.ContextCount];
-    private Jpeg2000MqDecoder _mq;
+    private readonly Av1PooledArray<ulong> _flagBuffer;
+    private readonly Av1PooledArray<ulong> _wordBuffer;
+    private readonly ulong[] _contexts = new ulong[Jpeg2000Tier1Tables.ContextCount];
+    private Jpeg2000Tier1MqDecoder _mq;
     private byte[] _rawData = [];
     private int _rawPosition;
     private int _rawEnd;
@@ -45,12 +43,20 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
     private int _rawByte;
     private int _width;
     private int _height;
-    private int _stripeStride;
     private bool _isVerticallyCausal;
 
     public Jpeg2000Tier1Decoder(AllocationScope scope)
     {
-        _flagBuffer = Av1PooledArray<uint>.Rent(scope, Jpeg2000Tier1Tables.MaxFlags, clear: false);
+        _flagBuffer = Av1PooledArray<ulong>.Rent(scope, Flags.MaxCount, clear: false);
+        try
+        {
+            _wordBuffer = Av1PooledArray<ulong>.Rent(scope, Jpeg2000Tier1MqDecoder.WordCount, clear: false);
+        }
+        catch
+        {
+            _flagBuffer.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Decodes the coding passes of a code-block.</summary>
@@ -67,11 +73,10 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
     {
         _width = width;
         _height = height;
-        _stripeStride = Jpeg2000Tier1Tables.GetStripeStride(width);
         _isVerticallyCausal = (style & Jpeg2000CodingStyle.StyleVerticallyCausal) != 0;
         samples = samples[..(width * height)];
         samples.Clear();
-        var flags = _flagBuffer.Span[..Jpeg2000Tier1Tables.GetStripeFlagCount(width, height)];
+        var flags = _flagBuffer.Span[..Flags.GetCount(width, height)];
         flags.Clear();
         ResetContexts();
 
@@ -89,7 +94,7 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
 
         var lastPass = passCount - 1;
         var isCut = passCount < (3 * bitPlanes) - 2 && !Jpeg2000CodeBlockSegment.IsTerminatedAfter(lastPass, style);
-        var zeroCoding = Jpeg2000Tier1Tables.GetZeroCodingContexts(orientation);
+        var zeroCoding = Flags.GetZeroCodingContexts(orientation);
         var pass = 0;
         foreach (var segment in segments)
         {
@@ -105,7 +110,7 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
             }
             else
             {
-                _mq.Initialize(data, segment.Offset, segment.Length);
+                _mq.Initialize(data, segment.Offset, segment.Length, _wordBuffer);
             }
 
             for (var i = 0; i < segment.PassCount; i++, pass++)
@@ -121,44 +126,45 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
                 }
 
                 var type = pass == 0 ? 2 : (pass - 1) % 3;
-                switch (type)
+                DecodePass(samples, flags, zeroCoding, plane, type, isRaw);
+                if (type == 2 && segmentationSymbols)
                 {
-                    case 0 when isRaw:
-                        DecodeRawSignificancePropagation(samples, flags, plane);
-                        break;
-
-                    case 0:
-                        DecodeSignificancePropagation(samples, flags, zeroCoding, plane);
-                        break;
-
-                    case 1 when isRaw:
-                        DecodeRawMagnitudeRefinement(samples, flags, plane);
-                        break;
-
-                    case 1:
-                        DecodeMagnitudeRefinement(samples, flags, plane);
-                        break;
-
-                    default:
-                        DecodeCleanup(samples, flags, zeroCoding, plane);
-                        if (segmentationSymbols)
-                        {
-                            // D.5: the symbols 1, 0, 1, 0 in the uniform context end each cleanup pass
-                            ref var uniform = ref _contexts[ContextUniform];
-                            var symbol = (_mq.Decode(ref uniform) << 3) | (_mq.Decode(ref uniform) << 2) | (_mq.Decode(ref uniform) << 1) | _mq.Decode(ref uniform);
-                            if (symbol != 0b1010 && !(isCut && pass == lastPass))
-                                throw Jpeg2000Format.Invalid("the segmentation symbol of a code-block is wrong.");
-                        }
-
-                        break;
+                    // D.5: the symbols 1, 0, 1, 0 in the uniform context end each cleanup pass
+                    if (DecodeSegmentationSymbol() != 0b1010 && !(isCut && pass == lastPass))
+                        throw Jpeg2000Format.Invalid("the segmentation symbol of a code-block is wrong.");
                 }
             }
         }
     }
 
-    public void Dispose() => _flagBuffer.Dispose();
+    public void Dispose()
+    {
+        _flagBuffer.Dispose();
+        _wordBuffer.Dispose();
+    }
 
-    private void ResetContexts() => Jpeg2000Tier1Tables.ResetContexts(_contexts);
+    // Table D.7: the state 0 with 0 as the more probable symbol, but for three of them
+    private void ResetContexts()
+    {
+        _contexts.AsSpan().Fill(Jpeg2000Tier1MqDecoder.GetState(state: 0, moreProbable: 0));
+        _contexts[0] = Jpeg2000Tier1MqDecoder.GetState(Jpeg2000MqTables.ZeroNeighborState, moreProbable: 0);
+        _contexts[ContextRunLength] = Jpeg2000Tier1MqDecoder.GetState(Jpeg2000MqTables.RunLengthState, moreProbable: 0);
+        _contexts[ContextUniform] = Jpeg2000Tier1MqDecoder.GetState(Jpeg2000MqTables.UniformState, moreProbable: 0);
+    }
+
+    private uint DecodeSegmentationSymbol()
+    {
+        _mq.Prepare(columns: 1);
+        var registers = _mq.Load();
+        var symbol = 0u;
+        for (var i = 0; i < 4; i++)
+        {
+            symbol = (symbol << 1) | Jpeg2000Tier1MqDecoder.Decode(ref registers, ref _contexts[ContextUniform], in Jpeg2000Tier1MqDecoder.StateTable, in _mq.Words);
+        }
+
+        _mq.Store(in registers);
+        return symbol;
+    }
 
     private int ReadRawBit()
     {
@@ -175,236 +181,272 @@ internal sealed class Jpeg2000Tier1Decoder : IDisposable
         return (_rawByte >> _rawBits) & 1;
     }
 
-    // The passes that use the arithmetic decoder work on a copy of it, so that its registers stay in processor registers;
-    // the copy is stored back at the end of the pass. The flags, the coefficients and the contexts are addressed through
-    // references: every index is within the code-block and its border, and every context comes from the tables
-    private void DecodeSignificancePropagation(Span<int> samples, Span<uint> flags, ReadOnlySpan<byte> zeroCoding, int plane)
+    private void DecodePass(Span<int> samples, Span<ulong> flags, ReadOnlySpan<byte> zeroCoding, int plane, int type, bool isRaw)
     {
         var width = _width;
         var height = _height;
-        var stripeStride = _stripeStride;
-        Jpeg2000Tier1Tables.CheckPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, zeroCoding.Length);
-        ref var flagStart = ref unsafe(MemoryMarshal.GetReference(flags));
-        ref var sampleStart = ref unsafe(MemoryMarshal.GetReference(samples));
-        ref var contexts = ref unsafe(MemoryMarshal.GetArrayDataReference(_contexts));
+        var stride = Flags.GetStride(width);
+
+        // The invariants of the unchecked accesses of the stripes: the buffers hold the code-block and, for the flags, its
+        // border. Every context comes from the tables
+        if (width * height > Jpeg2000Tier1Tables.MaxSamples || flags.Length < Flags.GetCount(width, height) || samples.Length < width * height || zeroCoding.Length != Flags.WindowCount)
+            throw new InvalidOperationException("The buffers of the coding pass do not hold the code-block.");
+
         ref var zeroCodingContexts = ref unsafe(MemoryMarshal.GetReference(zeroCoding));
-        var mq = _mq;
-        for (int stripe = 0, first = stripeStride + 4; stripe < height; stripe += 4, first += stripeStride)
+        for (int y = 0, first = stride + 1; y < height; y += 4, first += stride)
         {
-            var rows = Math.Min(4, height - stripe);
-            for (var x = 0; x < width; x++)
+            var rows = Flags.GetRowMask(height - y);
+            for (var x = 0; x < width; x += Jpeg2000Tier1MqDecoder.MaxColumns)
             {
-                // A column without an insignificant coefficient that has a significant neighbor is not coded: coding a
-                // coefficient of the column only changes the neighbors of the others
-                Jpeg2000Tier1Tables.AssertColumnWithinBorder(flags.Length, stripeStride, first + (x * 4));
-                ref var column = ref unsafe(Unsafe.Add(ref flagStart, first + (x * 4)));
-                if (!Jpeg2000Tier1Tables.HasSignificanceCandidate(ref column))
-                    continue;
+                var columns = Math.Min(Jpeg2000Tier1MqDecoder.MaxColumns, width - x);
 
-                for (var row = 0; row < rows; row++)
+                // The first and last words that SetSignificant writes
+                Debug.Assert(first + x - stride - 1 >= 0 && first + x + columns + stride < flags.Length);
+                ref var flag = ref unsafe(Unsafe.Add(ref MemoryMarshal.GetReference(flags), first + x));
+                ref var sample = ref unsafe(Unsafe.Add(ref MemoryMarshal.GetReference(samples), (y * width) + x));
+                if (isRaw)
                 {
-                    ref var flag = ref unsafe(Unsafe.Add(ref column, row));
-                    var value = flag;
-
-                    // An insignificant coefficient with a significant neighbor
-                    if ((value & Significant) != 0 || (value & NeighborMask) == 0)
-                        continue;
-
-                    if (mq.Decode(ref unsafe(Unsafe.Add(ref contexts, Unsafe.Add(ref zeroCodingContexts, (int)(value & NeighborMask))))) != 0)
+                    if (type == 0)
                     {
-                        var negative = DecodeSign(ref mq, ref contexts, value);
-                        SetSignificant(ref unsafe(Unsafe.Add(ref sampleStart, ((stripe + row) * width) + x)), ref flag, row, negative, plane);
+                        DecodeRawSignificancePropagation(ref flag, ref sample, columns, rows, plane);
+                    }
+                    else
+                    {
+                        DecodeRawMagnitudeRefinement(ref flag, ref sample, columns, rows, plane);
                     }
 
-                    flag |= Visited;
+                    continue;
                 }
-            }
-        }
 
-        _mq = mq;
-    }
-
-    private void DecodeRawSignificancePropagation(Span<int> samples, Span<uint> flags, int plane)
-    {
-        var width = _width;
-        var height = _height;
-        var stripeStride = _stripeStride;
-        Jpeg2000Tier1Tables.CheckPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, 256);
-        ref var flagStart = ref unsafe(MemoryMarshal.GetReference(flags));
-        ref var sampleStart = ref unsafe(MemoryMarshal.GetReference(samples));
-        for (int stripe = 0, first = stripeStride + 4; stripe < height; stripe += 4, first += stripeStride)
-        {
-            var rows = Math.Min(4, height - stripe);
-            for (var x = 0; x < width; x++)
-            {
-                Jpeg2000Tier1Tables.AssertColumnWithinBorder(flags.Length, stripeStride, first + (x * 4));
-                ref var column = ref unsafe(Unsafe.Add(ref flagStart, first + (x * 4)));
-                if (!Jpeg2000Tier1Tables.HasSignificanceCandidate(ref column))
-                    continue;
-
-                for (var row = 0; row < rows; row++)
+                _mq.Prepare(columns);
+                switch (type)
                 {
-                    ref var flag = ref unsafe(Unsafe.Add(ref column, row));
-                    if ((flag & Significant) != 0 || (flag & NeighborMask) == 0)
-                        continue;
+                    case 0:
+                        DecodeSignificancePropagation(ref flag, ref sample, ref zeroCodingContexts, columns, rows, plane);
+                        break;
 
-                    if (ReadRawBit() != 0)
-                    {
-                        SetSignificant(ref unsafe(Unsafe.Add(ref sampleStart, ((stripe + row) * width) + x)), ref flag, row, ReadRawBit() != 0, plane);
-                    }
+                    case 1:
+                        DecodeMagnitudeRefinement(ref flag, ref sample, columns, rows, plane);
+                        break;
 
-                    flag |= Visited;
+                    default:
+                        DecodeCleanup(ref flag, ref sample, ref zeroCodingContexts, columns, rows, plane);
+                        break;
                 }
             }
         }
     }
 
-    private void DecodeMagnitudeRefinement(Span<int> samples, Span<uint> flags, int plane)
+    // The passes over the columns of a stripe: "flag" is the word of the first column and "sample" its first coefficient. The
+    // ones that use the arithmetic decoder call nothing, so that its registers and the state of the loops stay in
+    // processor registers. The position of the bits of a row in the flags, three times the row, is what the loops over the
+    // rows use
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DecodeSignificancePropagation(ref ulong flag, ref int sample, ref byte zeroCoding, int columns, ulong rows, int plane)
     {
-        var width = _width;
-        var height = _height;
-        var stripeStride = _stripeStride;
-        var step = 1 << plane;
-        Jpeg2000Tier1Tables.CheckPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, 256);
-        ref var flagStart = ref unsafe(MemoryMarshal.GetReference(flags));
-        ref var sampleStart = ref unsafe(MemoryMarshal.GetReference(samples));
         ref var contexts = ref unsafe(MemoryMarshal.GetArrayDataReference(_contexts));
-        var mq = _mq;
-        for (int stripe = 0, first = stripeStride + 4; stripe < height; stripe += 4, first += stripeStride)
+        ref readonly var states = ref Jpeg2000Tier1MqDecoder.StateTable;
+        ref readonly var words = ref _mq.Words;
+        var width = _width;
+        var isVerticallyCausal = _isVerticallyCausal;
+        var significant = 3u << plane;
+        var registers = _mq.Load();
+        for (var x = 0; x < columns; x++)
         {
-            var rows = Math.Min(4, height - stripe);
-            for (var x = 0; x < width; x++)
+            ref var column = ref unsafe(Unsafe.Add(ref flag, x));
+            var value = column;
+            var candidates = Flags.GetSignificanceCandidates(value) & rows;
+            if (candidates == 0)
+                continue;
+
+            do
             {
-                Jpeg2000Tier1Tables.AssertColumnWithinBorder(flags.Length, stripeStride, first + (x * 4));
-                ref var column = ref unsafe(Unsafe.Add(ref flagStart, first + (x * 4)));
-                if (!Jpeg2000Tier1Tables.HasRefinementCandidate(ref column))
+                var row = BitOperations.TrailingZeroCount(candidates);
+                candidates &= candidates - 1;
+                var window = value >> row;
+                value |= Flags.Visited << row;
+                if (DecodeSignificance(ref registers, ref contexts, in states, in words, ref zeroCoding, window) == 0)
                     continue;
 
-                for (var row = 0; row < rows; row++)
-                {
-                    ref var flag = ref unsafe(Unsafe.Add(ref column, row));
-                    var value = flag;
+                var negative = DecodeSign(ref registers, ref contexts, in states, in words, window);
+                ref var coefficient = ref unsafe(Unsafe.Add(ref sample, (Flags.GetRow(row) * width) + x));
+                coefficient = (int)(significant | (negative << 31));
+                value = Flags.SetSignificant(ref column, value, row, Flags.GetStride(width), negative, isVerticallyCausal);
 
-                    // A coefficient that was significant before this bit-plane
-                    if ((value & (Significant | Visited)) != Significant)
-                        continue;
-
-                    // Table D.4
-                    var context = (value & Refined) != 0 ? ContextMagnitude + 2 : (value & NeighborMask) != 0 ? ContextMagnitude + 1 : ContextMagnitude;
-                    ref var sample = ref unsafe(Unsafe.Add(ref sampleStart, ((stripe + row) * width) + x));
-                    sample += mq.Decode(ref unsafe(Unsafe.Add(ref contexts, context))) != 0 ? step : -step;
-                    flag = value | Refined;
-                }
+                // The coefficient below has a significant neighbor now
+                candidates |= (Flags.FirstRow << 3 << row) & Flags.GetInsignificant(value) & rows;
             }
+            while (candidates != 0);
+
+            column = value;
         }
 
-        _mq = mq;
+        _mq.Store(in registers);
     }
 
-    private void DecodeRawMagnitudeRefinement(Span<int> samples, Span<uint> flags, int plane)
+    private void DecodeRawSignificancePropagation(ref ulong flag, ref int sample, int columns, ulong rows, int plane)
     {
-        var width = _width;
-        var height = _height;
-        var stripeStride = _stripeStride;
-        var step = 1 << plane;
-        Jpeg2000Tier1Tables.CheckPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, 256);
-        ref var flagStart = ref unsafe(MemoryMarshal.GetReference(flags));
-        ref var sampleStart = ref unsafe(MemoryMarshal.GetReference(samples));
-        for (int stripe = 0, first = stripeStride + 4; stripe < height; stripe += 4, first += stripeStride)
+        for (var x = 0; x < columns; x++)
         {
-            var rows = Math.Min(4, height - stripe);
-            for (var x = 0; x < width; x++)
+            ref var column = ref unsafe(Unsafe.Add(ref flag, x));
+            var value = column;
+            var candidates = Flags.GetSignificanceCandidates(value) & rows;
+            while (candidates != 0)
             {
-                Jpeg2000Tier1Tables.AssertColumnWithinBorder(flags.Length, stripeStride, first + (x * 4));
-                ref var column = ref unsafe(Unsafe.Add(ref flagStart, first + (x * 4)));
-                if (!Jpeg2000Tier1Tables.HasRefinementCandidate(ref column))
+                var row = BitOperations.TrailingZeroCount(candidates);
+                candidates &= candidates - 1;
+                value |= Flags.Visited << row;
+                if (ReadRawBit() == 0)
                     continue;
 
-                for (var row = 0; row < rows; row++)
-                {
-                    ref var flag = ref unsafe(Unsafe.Add(ref column, row));
-                    if ((flag & (Significant | Visited)) != Significant)
-                        continue;
-
-                    ref var sample = ref unsafe(Unsafe.Add(ref sampleStart, ((stripe + row) * width) + x));
-                    sample += ReadRawBit() != 0 ? step : -step;
-                    flag |= Refined;
-                }
+                var negative = (uint)ReadRawBit();
+                ref var coefficient = ref unsafe(Unsafe.Add(ref sample, (Flags.GetRow(row) * _width) + x));
+                coefficient = (int)((3u << plane) | (negative << 31));
+                value = Flags.SetSignificant(ref column, value, row, Flags.GetStride(_width), negative, _isVerticallyCausal);
+                candidates |= (Flags.FirstRow << 3 << row) & Flags.GetInsignificant(value) & rows;
             }
+
+            column = value;
         }
     }
 
-    private void DecodeCleanup(Span<int> samples, Span<uint> flags, ReadOnlySpan<byte> zeroCoding, int plane)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DecodeMagnitudeRefinement(ref ulong flag, ref int sample, int columns, ulong rows, int plane)
     {
-        var width = _width;
-        var height = _height;
-        var stripeStride = _stripeStride;
-        Jpeg2000Tier1Tables.CheckPassBuffers(flags.Length, samples.Length, width, height, _contexts.Length, zeroCoding.Length);
-        ref var flagStart = ref unsafe(MemoryMarshal.GetReference(flags));
-        ref var sampleStart = ref unsafe(MemoryMarshal.GetReference(samples));
         ref var contexts = ref unsafe(MemoryMarshal.GetArrayDataReference(_contexts));
-        ref var zeroCodingContexts = ref unsafe(MemoryMarshal.GetReference(zeroCoding));
-        var mq = _mq;
-        for (int stripe = 0, first = stripeStride + 4; stripe < height; stripe += 4, first += stripeStride)
+        ref readonly var states = ref Jpeg2000Tier1MqDecoder.StateTable;
+        ref readonly var words = ref _mq.Words;
+        var width = _width;
+        var registers = _mq.Load();
+        for (var x = 0; x < columns; x++)
         {
-            var rows = Math.Min(4, height - stripe);
-            for (var x = 0; x < width; x++)
+            ref var column = ref unsafe(Unsafe.Add(ref flag, x));
+            var value = column;
+            var candidates = Flags.GetRefinementCandidates(value) & rows;
+            if (candidates == 0)
+                continue;
+
+            column = value | (candidates * Flags.Refined);
+            do
             {
-                Jpeg2000Tier1Tables.AssertColumnWithinBorder(flags.Length, stripeStride, first + (x * 4));
-                ref var column = ref unsafe(Unsafe.Add(ref flagStart, first + (x * 4)));
-                var row = 0;
-                if (rows == 4 && Jpeg2000Tier1Tables.IsRunLengthColumn(ref column))
-                {
-                    // D.3.4: the four coefficients of the column are insignificant and have no significant neighbor
-                    if (mq.Decode(ref unsafe(Unsafe.Add(ref contexts, ContextRunLength))) == 0)
-                        continue;
+                var row = BitOperations.TrailingZeroCount(candidates);
+                candidates &= candidates - 1;
+                var window = value >> row;
 
-                    ref var uniform = ref unsafe(Unsafe.Add(ref contexts, ContextUniform));
-                    row = mq.Decode(ref uniform) << 1;
-                    row |= mq.Decode(ref uniform);
-                    ref var flag = ref unsafe(Unsafe.Add(ref column, row));
-                    var negative = DecodeSign(ref mq, ref contexts, flag);
-                    SetSignificant(ref unsafe(Unsafe.Add(ref sampleStart, ((stripe + row) * width) + x)), ref flag, row, negative, plane);
-                    row++;
-                }
-                else if (!Jpeg2000Tier1Tables.HasCleanupCandidate(ref column))
-                {
-                    // Every coefficient of the column is significant or was coded by the significance propagation pass
-                    Jpeg2000Tier1Tables.ClearVisited(ref column);
-                    continue;
-                }
+                // Table D.4
+                var context = (window & Flags.Refined) != 0 ? ContextMagnitude + 2 : (window & Flags.NeighborMask) != 0 ? ContextMagnitude + 1 : ContextMagnitude;
+                var decision = (int)Jpeg2000Tier1MqDecoder.DecodeEquiprobable(ref registers, ref unsafe(Unsafe.Add(ref contexts, context)), in states, in words);
 
-                for (; row < rows; row++)
-                {
-                    ref var flag = ref unsafe(Unsafe.Add(ref column, row));
-                    var value = flag;
-                    if ((value & (Significant | Visited)) == 0 && mq.Decode(ref unsafe(Unsafe.Add(ref contexts, Unsafe.Add(ref zeroCodingContexts, (int)(value & NeighborMask))))) != 0)
-                    {
-                        var negative = DecodeSign(ref mq, ref contexts, value);
-                        SetSignificant(ref unsafe(Unsafe.Add(ref sampleStart, ((stripe + row) * width) + x)), ref flag, row, negative, plane);
-                    }
-
-                    flag &= ~Visited;
-                }
+                // Adds 1 << plane, or subtracts it
+                ref var coefficient = ref unsafe(Unsafe.Add(ref sample, (Flags.GetRow(row) * width) + x));
+                coefficient += ((decision << 1) - 1) << plane;
             }
+            while (candidates != 0);
         }
 
-        _mq = mq;
+        _mq.Store(in registers);
+    }
+
+    private void DecodeRawMagnitudeRefinement(ref ulong flag, ref int sample, int columns, ulong rows, int plane)
+    {
+        for (var x = 0; x < columns; x++)
+        {
+            ref var column = ref unsafe(Unsafe.Add(ref flag, x));
+            var value = column;
+            var candidates = Flags.GetRefinementCandidates(value) & rows;
+            column = value | (candidates * Flags.Refined);
+            while (candidates != 0)
+            {
+                var row = BitOperations.TrailingZeroCount(candidates);
+                candidates &= candidates - 1;
+                ref var coefficient = ref unsafe(Unsafe.Add(ref sample, (Flags.GetRow(row) * _width) + x));
+                coefficient += ((ReadRawBit() << 1) - 1) << plane;
+            }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DecodeCleanup(ref ulong flag, ref int sample, ref byte zeroCoding, int columns, ulong rows, int plane)
+    {
+        ref var contexts = ref unsafe(MemoryMarshal.GetArrayDataReference(_contexts));
+        ref readonly var states = ref Jpeg2000Tier1MqDecoder.StateTable;
+        ref readonly var words = ref _mq.Words;
+        var width = _width;
+        var isVerticallyCausal = _isVerticallyCausal;
+        var significant = 3u << plane;
+        var registers = _mq.Load();
+        for (var x = 0; x < columns; x++)
+        {
+            ref var column = ref unsafe(Unsafe.Add(ref flag, x));
+            var value = column;
+            ulong candidates;
+            int row;
+            if (Flags.IsRunLengthColumn(value) && rows == Flags.AllRows)
+            {
+                // D.3.4: the four coefficients of the column are insignificant and have no significant neighbor
+                if (Jpeg2000Tier1MqDecoder.Decode(ref registers, ref unsafe(Unsafe.Add(ref contexts, ContextRunLength)), in states, in words) == 0)
+                    continue;
+
+                ref var uniform = ref unsafe(Unsafe.Add(ref contexts, ContextUniform));
+                row = (int)Jpeg2000Tier1MqDecoder.DecodeEquiprobable(ref registers, ref uniform, in states, in words) << 1;
+                row |= (int)Jpeg2000Tier1MqDecoder.DecodeEquiprobable(ref registers, ref uniform, in states, in words);
+                row *= 3;
+
+                // The rows below are coded one by one
+                candidates = Flags.AllRows & (~1UL << row);
+            }
+            else
+            {
+                candidates = Flags.GetCleanupCandidates(value) & rows;
+                while (true)
+                {
+                    if (candidates == 0)
+                        goto EndOfColumn;
+
+                    row = BitOperations.TrailingZeroCount(candidates);
+                    candidates &= candidates - 1;
+                    if (DecodeSignificance(ref registers, ref contexts, in states, in words, ref zeroCoding, value >> row) != 0)
+                        break;
+                }
+            }
+
+            while (true)
+            {
+                // The coefficient of the row is significant
+                var negative = DecodeSign(ref registers, ref contexts, in states, in words, value >> row);
+                ref var coefficient = ref unsafe(Unsafe.Add(ref sample, (Flags.GetRow(row) * width) + x));
+                coefficient = (int)(significant | (negative << 31));
+                value = Flags.SetSignificant(ref column, value, row, Flags.GetStride(width), negative, isVerticallyCausal);
+                while (true)
+                {
+                    if (candidates == 0)
+                        goto EndOfColumn;
+
+                    row = BitOperations.TrailingZeroCount(candidates);
+                    candidates &= candidates - 1;
+                    if (DecodeSignificance(ref registers, ref contexts, in states, in words, ref zeroCoding, value >> row) != 0)
+                        break;
+                }
+            }
+
+        EndOfColumn:
+            column = value & ~(Flags.AllRows * Flags.Visited);
+        }
+
+        _mq.Store(in registers);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool DecodeSign(ref Jpeg2000MqDecoder mq, ref byte contexts, uint flag)
+    private static uint DecodeSignificance(ref Jpeg2000Tier1MqDecoder.Registers registers, ref ulong contexts, ref readonly ulong states, ref readonly ulong words, ref byte zeroCoding, ulong window)
     {
-        var entry = Jpeg2000Tier1Tables.GetSignContext(flag);
-        var bit = mq.Decode(ref unsafe(Unsafe.Add(ref contexts, entry & 0x7F)));
-        return (bit ^ (entry >> 7)) != 0;
+        var context = unsafe(Unsafe.Add(ref zeroCoding, (nint)(window & Flags.NeighborMask)));
+        return Jpeg2000Tier1MqDecoder.DecodeEquiprobable(ref registers, ref unsafe(Unsafe.Add(ref contexts, context)), in states, in words);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void SetSignificant(ref int sample, ref uint flag, int row, bool negative, int plane)
+    private static uint DecodeSign(ref Jpeg2000Tier1MqDecoder.Registers registers, ref ulong contexts, ref readonly ulong states, ref readonly ulong words, ulong window)
     {
-        var value = 3u << plane;
-        sample = (int)(negative ? value | SignBit : value);
-        Jpeg2000Tier1Tables.SetSignificant(ref flag, row, _stripeStride, negative, updateNorth: !(_isVerticallyCausal && row == 0));
+        var entry = Flags.GetSignContext(window);
+        return Jpeg2000Tier1MqDecoder.DecodeEquiprobable(ref registers, ref unsafe(Unsafe.Add(ref contexts, entry & 0x7F)), in states, in words) ^ (uint)(entry >> 7);
     }
 }

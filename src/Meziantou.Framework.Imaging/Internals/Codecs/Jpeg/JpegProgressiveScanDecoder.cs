@@ -567,7 +567,9 @@ internal sealed class JpegProgressiveScanDecoder : JpegScanDecoder
     /// <summary>
     /// <see cref="DecodeAcRefinement"/> for a block whose bytes are buffered (<see cref="JpegScanDecoder.UncheckedReads"/>):
     /// one lookup of <see cref="JpegHuffmanTable.FastLookup"/> per symbol, which also gives the sign bit of a newly nonzero
-    /// coefficient when it fits, and the same bits read in the same order, with the same errors.
+    /// coefficient when it fits, and the same bits read in the same order, with the same errors. The correction bits of all the
+    /// symbols refine the coefficients that were nonzero before the block, in zig-zag order: they are gathered in one integer
+    /// and applied at the end of the block.
     /// </summary>
     private void DecodeAcRefinementUnchecked(JpegHuffmanTable table, int[] lookup, Span<short> block)
     {
@@ -581,6 +583,11 @@ internal sealed class JpegProgressiveScanDecoder : JpegScanDecoder
         // Only the coefficients of the band are refined: often none of them is nonzero yet
         var natural = JpegIdct.GetNonzeroMask(block) & _naturalBand;
         var nonzero = natural == 0 ? 0 : ToZigZagMask(natural);
+
+        // The zero coefficients of the band from k, and the correction bits read so far, the last one in the lowest bit
+        var zeros = ~nonzero & GetBandMask(k, end);
+        ulong corrections = 0;
+        var correctionCount = 0;
         if (endOfBandRun == 0)
         {
             while (k <= end)
@@ -610,7 +617,7 @@ internal sealed class JpegProgressiveScanDecoder : JpegScanDecoder
 
                     if ((symbol & 0x0F) == 1)
                     {
-                        sign = cursor.ReadBits(1) != 0 ? 1 : -1;
+                        sign = (cursor.ReadBits(1) << 1) - 1;
                     }
                 }
 
@@ -622,7 +629,9 @@ internal sealed class JpegProgressiveScanDecoder : JpegScanDecoder
                     if (size != 1)
                         throw Invalid("A JPEG AC refinement scan codes a magnitude other than 1.");
 
-                    value = sign > 0 ? positive : -positive;
+                    // 2^Al with the sign (1 or -1), without a branch on it
+                    var negative = sign >> 31;
+                    value = (positive ^ negative) - negative;
                 }
                 else if (run != 15)
                 {
@@ -633,15 +642,42 @@ internal sealed class JpegProgressiveScanDecoder : JpegScanDecoder
 
                 // Skip 'run' coefficients that are still zero (16 for ZRL), refining the nonzero ones on the way: the walk
                 // stops at the zero coefficient that follows them, or past the band
-                var zeros = ~nonzero & GetBandMask(k, end);
-                for (; run > 0 && zeros != 0; run--)
+                if (nonzero == 0)
                 {
+                    k = Math.Min(k + run, end + 1);
+                }
+                else
+                {
+                    // The first zeros are skipped without a branch: z & (z - 1) clears the lowest bit, z & (z - 0) clears none
+                    zeros &= zeros - ((uint)-run >> 31);
+                    zeros &= zeros - ((uint)(1 - run) >> 31);
+                    zeros &= zeros - ((uint)(2 - run) >> 31);
+                    zeros &= zeros - ((uint)(3 - run) >> 31);
+                    for (var remaining = run - 4; remaining > 0; remaining--)
+                    {
+                        zeros &= zeros - 1;
+                    }
+
+                    int stop;
+                    int count;
+                    if (zeros != 0)
+                    {
+                        // All the coefficients from k are nonzero but 'run' of them
+                        stop = BitOperations.TrailingZeroCount(zeros);
+                        count = stop - k - run;
+                    }
+                    else
+                    {
+                        stop = end + 1;
+                        count = BitOperations.PopCount(nonzero & GetBandMask(k, end));
+                    }
+
+                    corrections = ReadCorrectionBits(ref cursor, corrections, count);
+                    correctionCount += count;
+                    k = stop;
                     zeros &= zeros - 1;
                 }
 
-                var stop = zeros == 0 ? end + 1 : BitOperations.TrailingZeroCount(zeros);
-                RefineAll(ref cursor, block, nonzero & GetBandMask(k, stop - 1), positive);
-                k = stop;
                 if (value != 0)
                 {
                     if (k > end)
@@ -656,20 +692,70 @@ internal sealed class JpegProgressiveScanDecoder : JpegScanDecoder
 
         if (endOfBandRun > 0)
         {
-            RefineAll(ref cursor, block, nonzero & GetBandMask(k, end), positive);
+            var count = nonzero == 0 ? 0 : BitOperations.PopCount(nonzero & GetBandMask(k, end));
+            corrections = ReadCorrectionBits(ref cursor, corrections, count);
+            correctionCount += count;
             endOfBandRun--;
         }
 
         cursor.Commit(reader);
         _endOfBandRun = endOfBandRun;
+        if (corrections != 0)
+        {
+            // At most 63 bits: the first one goes to the top
+            ApplyCorrectionBits(block, nonzero, corrections << (64 - correctionCount), positive);
+        }
+
+        // Appends correction bits (none, often) to the ones that are already read
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static ulong ReadCorrectionBits(ref JpegEntropyReader.UncheckedCursor cursor, ulong corrections, int count)
+        {
+            cursor.Refill();
+            if (count > 32)
+            {
+                corrections = (corrections << 32) | cursor.PeekAndSkip(32);
+                count -= 32;
+                cursor.Refill();
+            }
+
+            return (corrections << count) | cursor.PeekAndSkipOrNone(count);
+        }
     }
 
     /// <summary>
-    /// <see cref="DecodeAcRefinementUnchecked"/> with the correction bits applied once, at the end of the block, instead of
-    /// symbol by symbol (x64 with BMI2): the coefficients they refine are the ones that were nonzero before the block, which
-    /// the walk does not change. The correction bits of each symbol are deposited at the positions of their coefficients
-    /// (PDEP, in bit-reversed zig-zag order, where the first bit read is the highest), and the zero coefficient after a run is
-    /// found by one deposit instead of a loop: the same bits are read in the same order, with the same errors.
+    /// Adds <c>2^Al</c> to the magnitude of the coefficients of a mask (zig-zag order) whose correction bit is set, unless
+    /// that bit of the magnitude is set already, as <see cref="RefineAll(ref JpegEntropyReader.Cursor, Span{short}, ulong, int)"/> does.
+    /// </summary>
+    /// <param name="block">The coefficients, in natural order.</param>
+    /// <param name="mask">The coefficients.</param>
+    /// <param name="corrections">Their correction bits, from the highest bit.</param>
+    /// <param name="bit"><c>2^Al</c>.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void ApplyCorrectionBits(Span<short> block, ulong mask, ulong corrections, int bit)
+    {
+        Debug.Assert(block.Length == 64);
+        ref var coefficients = ref unsafe(MemoryMarshal.GetReference(block));
+        ref var zigZag = ref unsafe(MemoryMarshal.GetReference(JpegIdct.ZigZag));
+        do
+        {
+            // There is a coefficient for each bit, the positions of the mask are at most 63, and so are the natural indexes
+            ref var coefficient = ref unsafe(Unsafe.Add(ref coefficients, Unsafe.Add(ref zigZag, BitOperations.TrailingZeroCount(mask))));
+            mask &= mask - 1;
+            int value = coefficient;
+            var sign = value >> 31;
+            var clear = (int)((uint)((((value ^ sign) - sign) & bit) - 1) >> 31);
+            var add = (int)(corrections >> 63) & clear;
+            coefficient = (short)(value + (((bit & -add) ^ sign) - sign));
+            corrections <<= 1;
+        }
+        while (corrections != 0);
+    }
+
+    /// <summary>
+    /// <see cref="DecodeAcRefinementUnchecked"/> with the bit deposit instruction (x64 with BMI2): the correction bits of each
+    /// symbol are deposited at the positions of their coefficients (PDEP, in bit-reversed zig-zag order, where the first bit
+    /// read is the highest), and the zero coefficient after a run is found by one deposit instead of a loop. The same bits are
+    /// read in the same order, with the same errors.
     /// </summary>
     private void DecodeAcRefinementDeferred(JpegHuffmanTable table, int[] lookup, Span<short> block)
     {

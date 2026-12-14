@@ -183,7 +183,7 @@ internal readonly ref struct JpegXlMaTreeTable
         {
             if (nodes[i].IsLeaf)
             {
-                leaves[firstLeaves[i]] = (uint)(i | ((decoder?.GetCluster(nodes[i].LeftOrContext) ?? 0) << 24));
+                leaves[firstLeaves[i]] = (uint)(i | ((decoder?.GetCluster(nodes[i].LeftOrContext) ?? 0) << 24)) | ((ulong)(uint)nodes[i].RightOrPredictor << 32);
             }
         }
 
@@ -232,7 +232,7 @@ internal readonly ref struct JpegXlMaTreeTable
     /// the vector loads and extractions of <see cref="GetCell(ReadOnlySpan{int})"/> take longer.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int GetCell(int x, int y, int maxError, long left, long top, long topLeft, long topRight, long leftLeft, long topTop)
+    public ulong GetCell(int x, int y, int maxError, long left, long top, long topLeft, long topRight, long leftLeft, long topTop)
     {
         var mask0 = ulong.MaxValue;
         var mask1 = ulong.MaxValue;
@@ -282,7 +282,7 @@ internal readonly ref struct JpegXlMaTreeTable
 
     /// <summary>Returns the leaf of a sample from all its properties, with the cluster of the context of the leaf in the high byte.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int GetCell(ReadOnlySpan<int> properties)
+    public ulong GetCell(ReadOnlySpan<int> properties)
     {
         var mask0 = ulong.MaxValue;
         var mask1 = ulong.MaxValue;
@@ -317,7 +317,7 @@ internal readonly ref struct JpegXlMaTreeTable
     /// and a longer latency.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int GetCellVector(ReadOnlySpan<int> properties)
+    public ulong GetCellVector(ReadOnlySpan<int> properties)
     {
         var low = Vector128<ulong>.AllBitsSet;
         var high = Vector128<ulong>.AllBitsSet;
@@ -368,10 +368,10 @@ internal readonly ref struct JpegXlMaTreeTable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int GetFirstLeaf(Vector128<ulong> low, Vector128<ulong> high) => GetFirstLeaf(low.GetElement(0), low.GetElement(1), high.GetElement(0), high.GetElement(1));
+    private ulong GetFirstLeaf(Vector128<ulong> low, Vector128<ulong> high) => GetFirstLeaf(low.GetElement(0), low.GetElement(1), high.GetElement(0), high.GetElement(1));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int GetFirstLeaf(ulong mask0, ulong mask1, ulong mask2, ulong mask3)
+    private ulong GetFirstLeaf(ulong mask0, ulong mask1, ulong mask2, ulong mask3)
     {
         // The first leaf left: the zeros of the first word that is not zero, plus 64 for each zero word before it
         var zeros = BitOperations.TrailingZeroCount(mask0);
@@ -388,7 +388,7 @@ internal readonly ref struct JpegXlMaTreeTable
             count += BitOperations.TrailingZeroCount(mask3) & isZero;
         }
 
-        return (int)_buffer[_leafOffset + count];
+        return _buffer[_leafOffset + count];
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -17,8 +17,13 @@ internal static class HevcScanOrder
 
     private static readonly byte[][] Orders = Create();
 
+    private static readonly byte[][] Indexes = CreateIndexes();
+
     /// <summary>Gets the positions of the scan <paramref name="scanIdx"/> of a block of <c>1 &lt;&lt; log2BlockSize</c> positions on a side.</summary>
     public static ReadOnlySpan<byte> Get(int log2BlockSize, int scanIdx) => Orders[(log2BlockSize * 3) + scanIdx];
+
+    /// <summary>Gets the index of the position ( x, y ) in the scan <paramref name="scanIdx"/> (<see cref="Get"/>).</summary>
+    public static int GetIndex(int log2BlockSize, int scanIdx, int x, int y) => Indexes[(log2BlockSize * 3) + scanIdx][(y << log2BlockSize) + x];
 
     /// <summary>Gets the horizontal component of a position.</summary>
     public static int X(byte position) => position & 15;
@@ -38,6 +43,23 @@ internal static class HevcScanOrder
         }
 
         return orders;
+    }
+
+    private static byte[][] CreateIndexes()
+    {
+        var indexes = new byte[Orders.Length][];
+        for (var i = 0; i < indexes.Length; i++)
+        {
+            var log2BlockSize = i / 3;
+            var order = Orders[i];
+            indexes[i] = new byte[order.Length];
+            for (var index = 0; index < order.Length; index++)
+            {
+                indexes[i][(Y(order[index]) << log2BlockSize) + X(order[index])] = (byte)index;
+            }
+        }
+
+        return indexes;
     }
 
     // Clause 6.5.3 "Up-right diagonal scan order array initialization process"

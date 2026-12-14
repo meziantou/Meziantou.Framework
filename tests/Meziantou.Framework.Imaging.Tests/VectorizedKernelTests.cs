@@ -1980,6 +1980,80 @@ public sealed class VectorizedKernelTests
 
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void JpegSinglePrecisionInverseDctMatchesTheScalarReferenceBitForBit()
+    {
+        var random = new Random(25);
+        const int Stride = 11;
+        var coefficients = new short[64];
+        var quantization = new ushort[64];
+        const int Rounds = 40_000;
+        var proven = 0;
+        for (var round = 0; round < Rounds; round++)
+        {
+            // Blocks like the ones of photographs, blocks of extreme values, and blocks whose samples are often exactly between
+            // two integers: the coefficients that only have rational terms (0 and 4 in each direction), and the
+            // coefficients of opposite signs that cancel each other on the diagonal
+            Array.Clear(coefficients);
+            var kind = round % 8;
+            var sparse = round % 16 < 8;
+            var density = random.NextDouble();
+            for (var i = 0; i < 64; i++)
+            {
+                quantization[i] = (ushort)(kind == 7 ? 255 : kind >= 4 ? 1 << random.Next(0, 5) : random.Next(1, 40));
+                if ((sparse && (i & 0b100_100) != 0) || (kind is 4 or 5 && (i & 0b011_011) != 0) || random.NextDouble() >= density)
+                    continue;
+
+                var magnitude = kind == 7 ? short.MaxValue : kind >= 4 ? 8 : 1 + (200 / (1 + i));
+                coefficients[i] = (short)random.Next(-magnitude, magnitude + 1);
+            }
+
+            if (kind == 6)
+            {
+                for (var i = 0; i < 64; i++)
+                {
+                    var transposed = ((i & 7) << 3) | (i >> 3);
+                    quantization[transposed] = quantization[i];
+                    if (transposed != i)
+                    {
+                        coefficients[transposed] = (short)-coefficients[i];
+                    }
+                }
+            }
+
+            var block = new double[64];
+            JpegIdct.DequantizeScalar(coefficients, Array.ConvertAll(quantization, value => (double)value), block);
+            var expected = new byte[(7 * Stride) + 8];
+            JpegIdct.TransformScalar(block, expected, Stride);
+            var actual = new byte[expected.Length];
+            var isProven = JpegSingleIdct.TryTransform(coefficients, JpegSingleIdct.CreateTable(quantization), actual, Stride, sparse);
+            Assert.Equal(isProven ? expected : new byte[expected.Length], actual);
+            proven += isProven ? 1 : 0;
+        }
+
+        // The transform is worth it only when it seldom fails; it fails on most blocks of the kinds 4 to 7
+        if (JpegSingleIdct.IsSupported)
+        {
+            Assert.True(proven > Rounds / 3, $"Only {proven} blocks are proven.");
+        }
+        else
+        {
+            Assert.Equal(0, proven);
+        }
+    }
+
+    [Fact]
+    public void JpegSinglePrecisionInverseDctRejectsLargeQuantizationValues()
+    {
+        var quantization = new ushort[64];
+        Array.Fill(quantization, (ushort)255);
+        Assert.HasCount(JpegSingleIdct.IsSupported ? 64 : 0, JpegSingleIdct.CreateTable(quantization));
+        quantization[63] = 256;
+        Assert.Empty(JpegSingleIdct.CreateTable(quantization));
+        Assert.False(JpegSingleIdct.TryTransform(new short[64], [], new byte[64], 8, sparse: false));
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void JpegNonzeroMaskMatchesTheScalarReference()
     {
         var random = new Random(24);
@@ -2742,6 +2816,224 @@ public sealed class VectorizedKernelTests
     }
 
     /// <summary>
+    /// The lines of coefficients from the first one that is known to hold positive zeros only are not transformed: the
+    /// samples are the same, for every shape and number of such lines.
+    /// </summary>
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void JpegXlInverseDctSkipsTheLinesOfZeros()
+    {
+        var random = new Random(189);
+        var sizes = new[] { 8, 16, 32, 64, 128, 256 };
+        var scratch = new float[JpegXlInverseTransform.ScratchLength];
+        foreach (var rows in sizes)
+        {
+            foreach (var columns in sizes)
+            {
+                var lineLength = Math.Max(rows, columns);
+                var lineCount = Math.Min(rows, columns);
+                for (var round = 0; round < 12; round++)
+                {
+                    var codedLines = round switch
+                    {
+                        0 => 0,
+                        1 => 1,
+                        2 => lineCount,
+                        _ => random.Next(0, lineCount + 1),
+                    };
+                    var coefficients = new float[rows * columns];
+                    for (var i = 0; i < codedLines * lineLength; i++)
+                    {
+                        coefficients[i] = random.Next(3) == 0 ? random.Next(2) == 0 ? 0f : -0f : (float)((random.NextDouble() - 0.5) * 64);
+                    }
+
+                    var expected = new float[rows * columns];
+                    var actual = new float[rows * columns];
+                    JpegXlInverseTransform.InverseDctScalar(coefficients.ToArray(), rows, columns, expected, columns, scratch);
+                    JpegXlInverseTransform.InverseDct(coefficients.ToArray(), rows, columns, actual, columns, scratch, codedLines);
+                    Assert.Equal(Array.ConvertAll(expected, BitConverter.SingleToInt32Bits), Array.ConvertAll(actual, BitConverter.SingleToInt32Bits));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void JpegXlLowestFrequenciesMatchTheScalarReferenceBitForBit()
+    {
+        var random = new Random(190);
+        var sizes = new[] { 1, 2, 4, 8, 16, 32 };
+        var scratch = new float[JpegXlInverseTransform.ScratchLength];
+        foreach (var blocksHigh in sizes)
+        {
+            foreach (var blocksWide in sizes)
+            {
+                for (var round = 0; round < 12; round++)
+                {
+                    var stride = blocksWide + (round % 3);
+                    var lowFrequency = new float[blocksHigh * stride];
+                    for (var i = 0; i < lowFrequency.Length; i++)
+                    {
+                        lowFrequency[i] = random.Next(6) == 0 ? random.Next(2) == 0 ? 0f : -0f : (float)((random.NextDouble() - 0.5) * (round % 2 == 0 ? 1 : 1e5));
+                    }
+
+                    var expected = new float[blocksHigh * blocksWide * 64];
+                    expected.AsSpan().Fill(5);
+                    var actual = expected.ToArray();
+                    JpegXlInverseTransform.SetLowestFrequenciesScalar(lowFrequency, stride, blocksHigh, blocksWide, expected, scratch);
+                    JpegXlInverseTransform.SetLowestFrequencies(lowFrequency, stride, blocksHigh, blocksWide, actual, scratch);
+                    Assert.Equal(Array.ConvertAll(expected, BitConverter.SingleToInt32Bits), Array.ConvertAll(actual, BitConverter.SingleToInt32Bits));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void JpegXlTransformsOfSmallBlocksMatchTheScalarReferenceBitForBit()
+    {
+        var random = new Random(191);
+        for (var round = 0; round < 2000; round++)
+        {
+            var coefficients = new float[64];
+            for (var i = 0; i < coefficients.Length; i++)
+            {
+                coefficients[i] = random.Next(3) switch
+                {
+                    0 => random.Next(2) == 0 ? 0f : -0f,
+                    1 => (float)((random.NextDouble() - 0.5) * 64),
+                    _ => (float)((random.NextDouble() - 0.5) * Math.Pow(10, random.Next(-20, 20))),
+                };
+            }
+
+            var stride = 8 + (round % 5);
+            var expected = new float[(7 * stride) + 8];
+            var actual = new float[expected.Length];
+            JpegXlInverseTransform.ApplyIdentityScalar(coefficients, expected, stride);
+            JpegXlInverseTransform.ApplyIdentity(coefficients, actual, stride);
+            AssertSameBits();
+
+            JpegXlInverseTransform.ApplyDct2Scalar(coefficients.ToArray(), expected, stride);
+            JpegXlInverseTransform.ApplyDct2(coefficients.ToArray(), actual, stride);
+            AssertSameBits();
+
+            for (var kind = 0; kind < 4; kind++)
+            {
+                JpegXlInverseTransform.ApplyAfvCornerScalar(kind, coefficients, expected, stride);
+                JpegXlInverseTransform.ApplyAfvCorner(kind, coefficients, actual, stride);
+                AssertSameBits();
+            }
+
+            void AssertSameBits() => Assert.Equal(Array.ConvertAll(expected, BitConverter.SingleToInt32Bits), Array.ConvertAll(actual, BitConverter.SingleToInt32Bits));
+        }
+    }
+
+    /// <summary>The coefficients that are outside the coded lines and columns of a block are those a whole dequantization gives.</summary>
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void JpegXlDequantizationOfTheCodedAreaMatchesTheOneOfTheBlock()
+    {
+        var random = new Random(192);
+        for (var round = 0; round < 1500; round++)
+        {
+            var blockLines = 1 << random.Next(0, 4);
+            var blockColumns = blockLines << random.Next(0, 3);
+            var lineLength = blockColumns * 8;
+            var size = blockLines * 8 * lineLength;
+            var quantized = new int[3][];
+            var matrices = new float[3][];
+            var expected = new float[3][];
+            var actual = new float[3][];
+            byte codedChannels = 0;
+            for (var c = 0; c < 3; c++)
+            {
+                quantized[c] = new int[size];
+                matrices[c] = new float[size];
+                expected[c] = new float[size];
+                actual[c] = new float[size];
+                actual[c].AsSpan().Fill(7);
+                for (var k = 0; k < size; k++)
+                {
+                    matrices[c][k] = (float)random.NextDouble() + 1e-6f;
+                }
+
+                // A few coefficients, up to a frequency, in some of the channels
+                var count = random.Next(3) == 0 ? 0 : random.Next(1, 12);
+                var maxLine = random.Next(1, (blockLines * 8) + 1);
+                var maxColumn = random.Next(1, lineLength + 1);
+                for (var k = 0; k < count; k++)
+                {
+                    quantized[c][(random.Next(maxLine) * lineLength) + random.Next(maxColumn)] = random.Next(-3, 4);
+                }
+
+                codedChannels |= (byte)(count > 0 ? 1 << c : 0);
+            }
+
+            // The biases and the correlations of a file can be negative
+            var steps = new JpegXlVarDctDecoder.DequantizationSteps(
+                StepY: (float)random.NextDouble() * 3,
+                StepX: (float)random.NextDouble(),
+                StepB: (float)random.NextDouble() * 2,
+                CorrelationX: (float)(random.NextDouble() - 0.5),
+                CorrelationB: (float)(random.NextDouble() - 0.5),
+                BiasX: (float)(random.NextDouble() - 0.5),
+                BiasY: (float)(random.NextDouble() - 0.5),
+                BiasB: (float)(random.NextDouble() - 0.5),
+                BiasNumerator: (float)random.NextDouble());
+            JpegXlVarDctDecoder.DequantizeScalar(quantized[0], quantized[1], quantized[2], matrices[0], matrices[1], matrices[2], steps, expected[0], expected[1], expected[2]);
+            var lines = JpegXlVarDctDecoder.DequantizeCodedArea(codedChannels, blockLines, blockColumns, quantized[0], quantized[1], quantized[2], matrices[0], matrices[1], matrices[2], steps, actual[0], actual[1], actual[2]);
+            Assert.InRange(lines, blockLines, blockLines * 8);
+            for (var c = 0; c < 3; c++)
+            {
+                Assert.Equal(Array.ConvertAll(expected[c], BitConverter.SingleToInt32Bits), Array.ConvertAll(actual[c], BitConverter.SingleToInt32Bits));
+                foreach (var value in expected[c].AsSpan(lines * lineLength))
+                {
+                    Assert.Equal(0, BitConverter.SingleToInt32Bits(value));
+                }
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void JpegXlLfSmoothingMatchesTheScalarReferenceBitForBit()
+    {
+        var random = new Random(193);
+        for (var round = 0; round < 1000; round++)
+        {
+            var width = round < 60 ? 3 + (round % 30) : random.Next(3, 100);
+            var range = round % 2 == 0 ? 0.01 : 4;
+            float[] Row() => [.. Enumerable.Range(0, width).Select(_ => (float)((random.NextDouble() - 0.5) * range))];
+            var top = Row();
+            var middle = Row();
+            var bottom = Row();
+            var factor = (float)random.NextDouble() + 1e-3f;
+            var expectedGaps = new float[width - 2];
+            expectedGaps.AsSpan().Fill(0.5f);
+            var actualGaps = expectedGaps.ToArray();
+            var expected = middle.ToArray();
+            var actual = middle.ToArray();
+            for (var x = 1; x < width - 1; x++)
+            {
+                const float SideWeight = 0.20345139757231578f;
+                const float CornerWeight = 0.0334829185968739f;
+                const float CenterWeight = 1f - (4f * (SideWeight + CornerWeight));
+                var corners = top[x - 1] + top[x + 1] + bottom[x - 1] + bottom[x + 1];
+                var sides = middle[x - 1] + middle[x + 1] + top[x] + bottom[x];
+                var smoothed = (corners * CornerWeight) + ((sides * SideWeight) + (middle[x] * CenterWeight));
+                var gap = MathF.Max(0.5f, MathF.Abs((middle[x] - smoothed) / factor));
+                expectedGaps[x - 1] = gap;
+                expected[x] = ((smoothed - middle[x]) * MathF.Max(0, 3f - (4f * gap))) + middle[x];
+            }
+
+            JpegXlVarDctDecoder.SmoothLfRow(top, middle, bottom, factor, actualGaps, actual);
+            JpegXlVarDctDecoder.BlendSmoothedLfRow(middle, actualGaps, actual);
+            Assert.Equal(Array.ConvertAll(expectedGaps, BitConverter.SingleToInt32Bits), Array.ConvertAll(actualGaps, BitConverter.SingleToInt32Bits));
+            Assert.Equal(Array.ConvertAll(expected, BitConverter.SingleToInt32Bits), Array.ConvertAll(actual, BitConverter.SingleToInt32Bits));
+        }
+    }
+
+    /// <summary>
     /// A DCT of 8x8 samples whose coefficients are zeros (of either sign) but the lowest frequency gives that value to
     /// every sample, bit for bit, which lets the decoder fill such a block: any value but a negative zero and NaN.
     /// </summary>
@@ -3415,36 +3707,42 @@ public sealed class VectorizedKernelTests
                 };
             }
 
+            var parameters = new JpegXlRestorationFilters.EdgePreservingStep(
+                SigmaScale: (float)random.NextDouble() * 2,
+                BorderScale: (float)random.NextDouble() * 3,
+                ScaleX: (float)random.NextDouble() * 40,
+                ScaleY: (float)random.NextDouble() * 2,
+                ScaleB: (float)random.NextDouble());
+
             // The distance of the samples of the rows a neighbor reads to their neighbor in each direction: the sum of the
-            // absolute differences over the patch, from the deepest direction above the row to the row
+            // absolute differences over the patch, weighted by channel, from the deepest direction above the row to the row
             var deepest = 0;
             for (var d = 0; d < directions.Length; d += 2)
             {
                 deepest = Math.Max(deepest, directions[d]);
             }
 
-            var distanceChannelLength = (deepest + 1) * paddedWidth;
-            var directionLength = 3 * distanceChannelLength;
+            var directionLength = (deepest + 1) * paddedWidth;
             var distances = new float[directions.Length / 2 * directionLength];
             for (var d = 0; d < directions.Length / 2; d++)
             {
                 int dy = directions[d * 2], dx = directions[(d * 2) + 1];
                 for (var y = -deepest; y <= 0; y++)
                 {
-                    for (var c = 0; c < 3; c++)
+                    for (var x = Math.Min(0, -dx); x <= width - 1 + Math.Max(0, -dx); x++)
                     {
-                        for (var x = Math.Min(0, -dx); x <= width - 1 + Math.Max(0, -dx); x++)
+                        Span<float> sums = [0, 0, 0];
+                        for (var c = 0; c < 3; c++)
                         {
-                            var sum = 0f;
                             for (var k = 0; k < patch.Length; k += 2)
                             {
                                 var sample = samples[(c * channelLength) + rowOffsets[border + y + patch[k]] + x + patch[k + 1]];
                                 var neighbor = samples[(c * channelLength) + rowOffsets[border + y + patch[k] + dy] + x + patch[k + 1] + dx];
-                                sum += MathF.Abs(sample - neighbor);
+                                sums[c] += MathF.Abs(sample - neighbor);
                             }
-
-                            distances[(d * directionLength) + (c * distanceChannelLength) + ((y + deepest) * paddedWidth) + border + x] = sum;
                         }
+
+                        distances[(d * directionLength) + ((y + deepest) * paddedWidth) + border + x] = (sums[0] * parameters.ScaleX) + (sums[1] * parameters.ScaleY) + (sums[2] * parameters.ScaleB);
                     }
                 }
             }
@@ -3477,12 +3775,6 @@ public sealed class VectorizedKernelTests
                 sigmaRow[i] = random.Next(5) == 0 ? -10 : (float)(-random.NextDouble() * 4);
             }
 
-            var parameters = new JpegXlRestorationFilters.EdgePreservingStep(
-                SigmaScale: (float)random.NextDouble() * 2,
-                BorderScale: (float)random.NextDouble() * 3,
-                ScaleX: (float)random.NextDouble() * 40,
-                ScaleY: (float)random.NextDouble() * 2,
-                ScaleB: (float)random.NextDouble());
             var isBorderRow = random.Next(2) == 0;
             var initial = new float[width];
             for (var i = 0; i < width; i++)
@@ -3492,7 +3784,7 @@ public sealed class VectorizedKernelTests
 
             var expected = new[] { initial.ToArray(), initial.ToArray(), initial.ToArray() };
             var actual = new[] { initial.ToArray(), initial.ToArray(), initial.ToArray() };
-            var row = new JpegXlRestorationFilters.EdgePreservingRow(samples, channelLength, rowOffsets, neighbors, patch, distances, distanceChannelLength, distanceOffsets, sigmaRow, isBorderRow, parameters);
+            var row = new JpegXlRestorationFilters.EdgePreservingRow(samples, channelLength, rowOffsets, neighbors, patch, distances, distanceOffsets, sigmaRow, isBorderRow, parameters);
             JpegXlRestorationFilters.FilterRowScalar(row, expected[0], expected[1], expected[2]);
             JpegXlRestorationFilters.FilterRow(row, actual[0], actual[1], actual[2]);
             for (var c = 0; c < 3; c++)
@@ -3524,7 +3816,7 @@ public sealed class VectorizedKernelTests
                 Assert.Equal(BitConverter.SingleToInt32Bits(MathF.Abs(first[i + 1] - second[i + 2])), BitConverter.SingleToInt32Bits(actual[i]));
             }
 
-            // The sums over a patch of 1, 3 (scalar only) or 5 differences, at positions on either side of the start
+            // The weighted sums over a patch of 1, 3 (scalar only) or 5 differences, at positions on either side of the start
             foreach (var patchLength in new[] { 1, 3, 5 })
             {
                 var terms = new int[patchLength];
@@ -3533,23 +3825,28 @@ public sealed class VectorizedKernelTests
                     terms[k] = random.Next(0, 6);
                 }
 
-                var differences = new float[length + 8];
+                var channelLength = length + 8 + random.Next(3);
+                var differences = new float[3 * channelLength];
                 for (var i = 0; i < differences.Length; i++)
                 {
-                    differences[i] = MathF.Abs(first[i % first.Length] - second[(i * 7) % second.Length]);
+                    differences[i] = random.Next(6) == 0 ? 0 : MathF.Abs(first[i % first.Length] - second[(i * 7) % second.Length]);
                 }
 
                 var start = random.Next(0, 3);
                 var sums = new float[length];
-                JpegXlRestorationFilters.SumPatch(differences, terms, start, sums);
+                var parameters = new JpegXlRestorationFilters.EdgePreservingStep(1, 1, ScaleX: (float)random.NextDouble() * 40, ScaleY: (float)random.NextDouble() * 5, ScaleB: (float)random.NextDouble() * 4);
+                JpegXlRestorationFilters.SumPatch(differences, channelLength, terms, start, parameters, sums);
                 for (var i = 0; i < length; i++)
                 {
-                    var expected = 0f;
+                    float sumX = 0, sumY = 0, sumB = 0;
                     foreach (var term in terms)
                     {
-                        expected += differences[term + start + i];
+                        sumX += differences[term + start + i];
+                        sumY += differences[channelLength + term + start + i];
+                        sumB += differences[(2 * channelLength) + term + start + i];
                     }
 
+                    var expected = (sumX * parameters.ScaleX) + (sumY * parameters.ScaleY) + (sumB * parameters.ScaleB);
                     Assert.Equal(BitConverter.SingleToInt32Bits(expected), BitConverter.SingleToInt32Bits(sums[i]));
                 }
             }
@@ -7357,6 +7654,29 @@ public sealed class VectorizedKernelTests
         CheckBridged<Rgba32, Abgr32>();
         CheckBridged<La32, Rgba64>();
         CheckBridged<Rgba64, La32>();
+        CheckBridged<Rgb48, Rgba64>();
+        CheckOpaque();
+
+        // The alpha that the 16-bit RGB pixels lose is opaque
+        [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+        static void CheckOpaque()
+        {
+            var random = new Random(48);
+            for (var length = 0; length <= 70; length++)
+            {
+                var source = new Rgba64[length];
+                for (var i = 0; i < length; i++)
+                {
+                    source[i] = new Rgba64((ushort)random.Next(65536), (ushort)random.Next(65536), (ushort)random.Next(65536), ushort.MaxValue);
+                }
+
+                var expected = new Rgb48[length + 2];
+                var actual = new Rgb48[length + 2];
+                PixelConverter.ConvertRowScalar<Rgba64, Rgb48>(source, expected);
+                PixelConverter.ConvertRow<Rgba64, Rgb48>(source, actual);
+                Assert.Equal(expected, actual);
+            }
+        }
 
         [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
         static void CheckBridged<TSource, TDestination>()
@@ -7786,11 +8106,13 @@ public sealed class VectorizedKernelTests
         {
             for (var i = 0; i < block.Length; i++)
             {
-                block[i] = (round % 4) switch
+                block[i] = (round % 6) switch
                 {
                     0 => (short)random.Next(-2048, 2049),
                     1 => (short)(random.Next(2) == 0 ? short.MinValue : short.MaxValue),
                     2 => (short)random.Next(-40, 41),
+                    3 => (short)(random.Next(2) == 0 ? -2047 : 2047), // the largest coefficients of the 16-bit lanes
+                    4 => (short)(random.Next(8) == 0 ? random.Next(-2, 2) * 2048 : random.Next(-2047, 2048)),
                     _ => (short)random.Next(short.MinValue, short.MaxValue + 1),
                 };
             }
@@ -8352,20 +8674,29 @@ public sealed class VectorizedKernelTests
                     };
                     var expected = reference.ReadBool(probability);
                     bool value;
-                    if (useLocals && probability == 128 && i % 2 == 0)
+                    if (useLocals)
                     {
-                        // A sign: the magnitude negated when the bit is set
-                        actual.Load(out var window, out var range, out var bits);
-                        var signed = Vp8BoolDecoder.ReadSigned(ref actual, ref window, ref range, ref bits, 1 + (i % 2047));
-                        actual.Store(window, range, bits);
-                        Assert.Equal(1 + (i % 2047), Math.Abs(signed));
-                        value = signed < 0;
-                    }
-                    else if (useLocals)
-                    {
-                        actual.Load(out var window, out var range, out var bits);
-                        value = Vp8BoolDecoder.ReadBool(ref actual, ref window, ref range, ref bits, probability);
-                        actual.Store(window, range, bits);
+                        // The state is refilled before every decision, or only when its window may miss bits
+                        var state = actual.Load();
+                        if (state.Bits < 0 || round % 4 == 0)
+                        {
+                            Vp8BoolDecoder.Refill(ref state.Data, ref state.Value, ref state.Bits, ref state.Position, state.End);
+                            Assert.InRange(state.Bits, 33, 40);
+                        }
+
+                        if (probability == 128 && i % 2 == 0)
+                        {
+                            // A sign: the magnitude negated when the bit is set
+                            var signed = Vp8BoolDecoder.ReadSigned(ref state.Value, ref state.Range, ref state.Bits, 1 + (i % 2047));
+                            Assert.Equal(1 + (i % 2047), Math.Abs(signed));
+                            value = signed < 0;
+                        }
+                        else
+                        {
+                            value = Vp8BoolDecoder.ReadBool(ref state.Value, ref state.Range, ref state.Bits, probability);
+                        }
+
+                        actual.Store(in state);
                     }
                     else
                     {
@@ -8448,6 +8779,9 @@ public sealed class VectorizedKernelTests
     [InlineData(8, 8, 10)]
     [InlineData(8, 8, 12)]
     [InlineData(4, 4, 8)]
+    [InlineData(4, 8, 8)]
+    [InlineData(8, 4, 8)]
+    [InlineData(4, 3, 8)]
     [InlineData(4, 8, 12)]
     [InlineData(8, 4, 10)]
     [InlineData(4, 3, 10)]
@@ -8492,7 +8826,7 @@ public sealed class VectorizedKernelTests
             var expected = new ushort[height * Stride];
             var actual = new ushort[height * Stride];
             Av1Cdef.FilterInteriorRowsScalar(expected, window, Stride, width, height, offsets, priStr, secStr, priShift, secShift, priTap0, priTap1, 2, 1);
-            Av1Cdef.FilterInteriorRows(actual, window, Stride, width, height, offsets, priStr, secStr, priShift, secShift, priTap0, priTap1, 2, 1);
+            Av1Cdef.FilterInteriorRows(actual, window, Stride, width, height, bitDepth == 8, offsets, priStr, secStr, priShift, secShift, priTap0, priTap1, 2, 1);
             Assert.Equal(expected, actual);
         }
     }
@@ -8635,10 +8969,37 @@ public sealed class VectorizedKernelTests
                 }
             }
 
+            // Flat blocks, with one sample that is not the same in half of them
             var x0 = random.Next(Stride - 8 + 1);
+            if (round % 7 < 2)
+            {
+                source.AsSpan().Fill((ushort)random.Next(maxSample + 1));
+                if (round % 7 is 1)
+                    source[((2 + random.Next(8)) * Stride) + x0 + random.Next(8)] = (ushort)random.Next(maxSample + 1);
+            }
+
             Av1Cdef.FindDirectionScalar(source, Stride, x0, bitDepth, out var expectedDirection, out var expectedVariance);
             Av1Cdef.FindDirection(source, Stride, x0, bitDepth, out var actualDirection, out var actualVariance);
             Assert.Equal((expectedDirection, expectedVariance), (actualDirection, actualVariance));
+        }
+    }
+
+    [Theory]
+    [InlineData(4, 4)]
+    [InlineData(4, 8)]
+    [InlineData(8, 4)]
+    [InlineData(8, 8)]
+    public void Av1CdefFlatBlocksHaveNoDifferentSampleInReachOfTheirTaps(int w, int h)
+    {
+        const int Stride = 19;
+        var window = new ushort[(h + 4) * Stride];
+        window.AsSpan().Fill(1023);
+        Assert.True(Av1Cdef.IsFlat(window, Stride, w, h));
+        for (var i = 0; i < window.Length; i++)
+        {
+            window[i] = 1022;
+            Assert.Equal(i % Stride >= w + 4, Av1Cdef.IsFlat(window, Stride, w, h));
+            window[i] = 1023;
         }
     }
 
@@ -9241,6 +9602,144 @@ public sealed class VectorizedKernelTests
         }
     }
 
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void Av1DistributionAdaptationMatchesTheScalarReference()
+    {
+        // Every number of symbols and every counter, with distributions that hold the extreme values
+        var random = new Random(43);
+        for (var n = 2; n <= 16; n++)
+        {
+            for (var counter = 0; counter <= 32; counter++)
+            {
+                for (var round = 0; round < 20; round++)
+                {
+                    var cdf = new ushort[n + 1];
+                    for (var i = 0; i < n - 1; i++)
+                    {
+                        cdf[i] = round is 0 ? (ushort)(i + 1) : round is 1 ? (ushort)(32768 - n + i + 1) : (ushort)random.Next(1, 32769);
+                    }
+
+                    cdf.AsSpan(0, n - 1).Sort();
+                    cdf[n - 1] = 32768;
+                    cdf[n] = (ushort)counter;
+                    for (var symbol = 0; symbol < n; symbol++)
+                    {
+                        var expected = cdf.ToArray();
+                        Av1Cdf.UpdateScalar(expected, symbol);
+                        var actual = cdf.ToArray();
+                        Av1Cdf.Update(actual, symbol);
+                        Assert.Equal(expected, actual);
+                        if (n > 8)
+                            continue;
+
+                        actual = cdf.ToArray();
+                        Av1Cdf.UpdateSmall(ref actual[0], n, symbol);
+                        Assert.Equal(expected, actual);
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void Av1ColorMapDecodingMatchesThePaletteColorContext(bool disableCdfUpdate)
+    {
+        // Color maps of every palette size, written with the color order and the context of GetPaletteColorContext: noisy ones, and
+        // ones whose samples are often the ones around them
+        const int Stride = 64;
+        var random = new Random(47);
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(Av1ColorMapDecodingMatchesThePaletteColorContext));
+        var colorOrder = new byte[Av1Constants.PaletteColors];
+        int[] sizes = [4, 5, 8, 12, 16, 32, 60, 64];
+        for (var round = 0; round < 700; round++)
+        {
+            var n = 2 + (round % 7);
+            var width = sizes[random.Next(sizes.Length)];
+            var height = sizes[random.Next(sizes.Length)];
+            var noise = 1 + random.Next(10);
+            var expected = new byte[Stride * Stride];
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    var choice = random.Next(10);
+                    expected[(y * Stride) + x] = choice < noise || (x is 0 && y is 0)
+                        ? (byte)random.Next(n)
+                        : expected[y is 0 || (x > 0 && choice % 2 is 0) ? (y * Stride) + x - 1 : ((y - 1) * Stride) + x];
+                }
+            }
+
+            var initial = new ushort[Av1Constants.PaletteColorContexts * (n + 1)];
+            for (var context = 0; context < Av1Constants.PaletteColorContexts; context++)
+            {
+                var cdf = initial.AsSpan(context * (n + 1), n);
+                for (var i = 0; i < n; i++)
+                {
+                    cdf[i] = (ushort)(32768 * (i + 1) / n);
+                }
+            }
+
+            using var output = new PooledPayloadWriter(scope);
+            var encoder = new Av1SymbolEncoder();
+            encoder.Initialize(output, disableCdfUpdate);
+            var encoded = initial.ToArray();
+            encoder.WriteNonSymmetric(expected[0], n);
+            for (var i = 1; i < height + width - 1; i++)
+            {
+                for (var j = Math.Min(i, width - 1); j >= Math.Max(0, i - height + 1); j--)
+                {
+                    var context = Av1Tables.PaletteColorContext[Av1TileCoder.GetPaletteColorContext(expected, i - j, j, colorOrder)];
+                    var index = Array.IndexOf(colorOrder, expected[((i - j) * Stride) + j]);
+                    encoder.WriteSymbol(encoded.AsSpan(context * (n + 1), n + 1), index);
+                }
+            }
+
+            encoder.WriteLiteral(0x2A5, 10);
+            var length = encoder.Finish();
+            var data = output.WrittenSpan[..length].ToArray();
+            var decoder = new Av1SymbolDecoder();
+            decoder.Initialize(data, 0, data.Length, disableCdfUpdate);
+            var decoded = initial.ToArray();
+            var actual = new byte[Stride * Stride];
+            Av1TileCoder.ReadColors(decoder, decoded, actual, n, width, height);
+            Assert.True(expected.AsSpan().SequenceEqual(actual), $"Round {round}: {width}x{height}, {n} colors.");
+            Assert.Equal(encoded, decoded);
+            Assert.Equal(0x2A5, decoder.ReadLiteral(10));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void Av1PaletteLookupMatchesTheScalarReference()
+    {
+        var random = new Random(53);
+        var palette = new ushort[Av1Constants.PaletteColors];
+        for (var length = 0; length <= 67; length++)
+        {
+            var indexes = new byte[length];
+            random.NextBytes(indexes);
+            for (var i = 0; i < indexes.Length; i++)
+            {
+                indexes[i] &= 7;
+            }
+
+            for (var i = 0; i < palette.Length; i++)
+            {
+                palette[i] = (ushort)random.Next(65536);
+            }
+
+            var expected = new ushort[length + 1];
+            var actual = new ushort[length + 1];
+            Av1TileCoder.LookUpColorsScalar(indexes, palette, expected);
+            Av1TileCoder.LookUpColors(indexes, palette, actual);
+            Assert.Equal(expected, actual);
+        }
+    }
+
     [Theory]
     [InlineData(8)]
     [InlineData(10)]
@@ -9329,6 +9828,106 @@ public sealed class VectorizedKernelTests
         }
     }
 
+    [Theory]
+    [InlineData(8)]
+    [InlineData(10)]
+    [InlineData(12)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void Av1ShortLanesTransformsMatchTheScalarReferenceUpToTheirLargestMagnitudes(int bitDepth)
+    {
+        // The coefficients have the largest sum of magnitudes that the transforms in 16-bit lanes accept, in one coefficient or
+        // in some whose signs add up at a sample
+        const int Stride = 80;
+        var random = new Random(47 + bitDepth);
+        var maxSample = (1 << bitDepth) - 1;
+        var scratch = new int[1024 + 4096];
+        var residual = new int[4096];
+        for (var txSz = 0; txSz < Av1Tables.TxWidth.Length; txSz++)
+        {
+            var w = 1 << Av1Tables.TxWidthLog2[txSz];
+            var h = 1 << Av1Tables.TxHeightLog2[txSz];
+            var tw = Math.Min(32, w);
+            var th = Math.Min(32, h);
+            for (var txType = 0; txType < Av1Constants.TxTypes; txType++)
+            {
+                var flipLR = txType is Av1Constants.DctFlipadst or Av1Constants.AdstFlipadst or Av1Constants.HFlipadst or Av1Constants.FlipadstFlipadst;
+                var flipUD = txType is Av1Constants.FlipadstDct or Av1Constants.FlipadstAdst or Av1Constants.VFlipadst;
+                var rowKind = Av1InverseTransform.GetRowKind(txType);
+                var columnKind = Av1InverseTransform.GetColumnKind(txType);
+                if (flipLR || (rowKind is Av1InverseTransform.Kind.Adst && w > 16) || (rowKind is Av1InverseTransform.Kind.Identity && w > 32)
+                    || (columnKind is Av1InverseTransform.Kind.Adst && h > 16) || (columnKind is Av1InverseTransform.Kind.Identity && h > 32))
+                {
+                    continue;
+                }
+
+                Assert.False(Av1InverseTransform.FitsShortLanes(1 << 15, txSz, txType));
+                Assert.False(Av1InverseTransform.FitsShortLanes(int.MaxValue, txSz, txType));
+                var largest = 1 << 15;
+                while (!Av1InverseTransform.FitsShortLanes(largest, txSz, txType))
+                {
+                    largest--;
+                }
+
+                for (var round = 0; round < 24; round++)
+                {
+                    // The low frequencies select the kernels of sparse inputs
+                    var maxRow = Math.Min(th, (round % 3) switch { 0 => 4, 1 => 8, _ => 32 });
+                    var maxColumn = Math.Min(tw, (round % 4) switch { 0 => 4, 1 => 8, _ => 32 });
+                    var dequant = new int[tw * th];
+                    var count = round < 6 ? 1 : random.Next(2, 40);
+                    var sample = random.Next(w * h);
+                    var remaining = largest;
+                    var rows = 1;
+                    var columns = 1;
+                    for (var i = 0; i < count; i++)
+                    {
+                        var row = random.Next(maxRow);
+                        var column = random.Next(maxColumn);
+                        var index = (row * tw) + column;
+                        var magnitude = i == count - 1 ? remaining : Math.Min(remaining, largest / count);
+                        remaining -= magnitude;
+                        if (dequant[index] is 0)
+                        {
+                            var unit = new int[tw * th];
+                            unit[index] = 4096;
+                            Av1InverseTransform.TransformScalar(unit, residual.AsSpan(0, w * h), txSz, txType, lossless: false, bitDepth);
+                            dequant[index] = residual[sample] < 0 ? -magnitude : magnitude;
+                        }
+                        else
+                        {
+                            dequant[index] += dequant[index] < 0 ? -magnitude : magnitude;
+                        }
+
+                        rows = Math.Max(rows, row + 1);
+                        columns = Math.Max(columns, column + 1);
+                    }
+
+                    Assert.Equal(largest, dequant.Sum(Math.Abs));
+                    var predicted = new ushort[(h + 2) * Stride];
+                    for (var i = 0; i < predicted.Length; i++)
+                    {
+                        predicted[i] = (ushort)random.Next(maxSample + 1);
+                    }
+
+                    var expected = predicted.ToArray();
+                    Av1InverseTransform.TransformScalar(dequant, residual.AsSpan(0, w * h), txSz, txType, lossless: false, bitDepth);
+                    for (var i = 0; i < h; i++)
+                    {
+                        for (var j = 0; j < w; j++)
+                        {
+                            var index = ((1 + (flipUD ? h - 1 - i : i)) * Stride) + 3 + j;
+                            expected[index] = (ushort)Math.Clamp(expected[index] + residual[(i * w) + j], 0, maxSample);
+                        }
+                    }
+
+                    var actual = predicted.ToArray();
+                    Av1Reconstruction.ReconstructDequantized(actual, Stride, 3, 1, dequant, eob: 2, scratch, txSz, txType, lossless: false, bitDepth, rows, columns, largest);
+                    Assert.True(expected.AsSpan().SequenceEqual(actual), $"Transform size {txSz}, type {txType}, round {round}.");
+                }
+            }
+        }
+    }
+
     [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void Av1FourSymbolDecodingMatchesTheSymbolDecoder()
@@ -9392,7 +9991,8 @@ public sealed class VectorizedKernelTests
         var random = new Random(bitDepth * 17);
         var maxSample = (1 << bitDepth) - 1;
         const int Stride = 160;
-        var scratch = new int[1024];
+        var expectedLuma = new ushort[1024];
+        var actualLuma = new ushort[1024];
         var sizes = Enumerable.Range(0, Av1Constants.TxSizesAll).Where(txSz => Av1Tables.TxWidth[txSz] <= 32 && Av1Tables.TxHeight[txSz] <= 32).ToArray();
         for (var round = 0; round < 6000; round++)
         {
@@ -9425,9 +10025,10 @@ public sealed class VectorizedKernelTests
 
             var actual = expected.ToArray();
             var alpha = random.Next(-16, 17);
-            Av1Reconstruction.PredictChromaFromLumaScalar(luma, Stride, expected, Stride, startX, startY, txSz, alpha, subX, subY, maxLumaW, maxLumaH, bitDepth, scratch);
-            Av1Reconstruction.PredictChromaFromLuma(luma, Stride, actual, Stride, startX, startY, txSz, alpha, subX, subY, maxLumaW, maxLumaH, bitDepth, scratch);
+            Av1Reconstruction.PredictChromaFromLumaScalar(luma, Stride, expected, Stride, startX, startY, txSz, alpha, subX, subY, maxLumaW, maxLumaH, bitDepth, expectedLuma);
+            Av1Reconstruction.PredictChromaFromLuma(luma, Stride, actual, Stride, startX, startY, txSz, alpha, subX, subY, maxLumaW, maxLumaH, bitDepth, actualLuma);
             Assert.True(expected.AsSpan().SequenceEqual(actual), $"Round {round}: transform size {txSz}, subsampling {subX}/{subY}, alpha {alpha}, limits {maxLumaW}x{maxLumaH}.");
+            Assert.True(expectedLuma.AsSpan(0, w * h).SequenceEqual(actualLuma.AsSpan(0, w * h)), $"Round {round}: the subsampled luma samples of the transform size {txSz}, subsampling {subX}/{subY}, limits {maxLumaW}x{maxLumaH}.");
         }
     }
 
@@ -10220,6 +10821,85 @@ public sealed class VectorizedKernelTests
     }
 
     [Theory]
+    [InlineData(2, 0)]
+    [InlineData(2, 1)]
+    [InlineData(3, 0)]
+    [InlineData(4, 0)]
+    [InlineData(5, 0)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void HevcTransformAndAddMatchesTheScalarReferences(int log2TrafoSize, int trType)
+    {
+        if (!HevcSimd.IsSupported)
+            return;
+
+        var random = new Random((log2TrafoSize * 10) + trType + 2000);
+        var nTbS = 1 << log2TrafoSize;
+        var stride = nTbS + 5;
+        var scratch = new int[nTbS * nTbS];
+        var residual = new int[nTbS * nTbS];
+        foreach (var bitDepth in new[] { 8, 10, 12, HevcInverseTransform.MaxAddBitDepth })
+        {
+            var maxValue = (1 << bitDepth) - 1;
+            for (var round = 0; round < 600; round++)
+            {
+                // The coefficients that the method may not read are garbage: those of the rows after the first ones, and those
+                // of the columns after the multiple of 16 (8 for a block of 8x8 coefficients) that follows the first ones
+                var onlyDc = round % 5 is 0;
+                var rows = onlyDc ? 4 : random.Next(1, nTbS + 1);
+                var columns = onlyDc ? 4 : 4 * random.Next(1, (nTbS / 4) + 1);
+                var cleared = Math.Min(nTbS, (columns + 15) & ~15);
+                var coefficients = new short[nTbS * nTbS];
+                var expectedResidual = new int[nTbS * nTbS];
+                for (var i = 0; i < coefficients.Length; i++)
+                {
+                    var (y, x) = (i / nTbS, i % nTbS);
+                    if (y >= rows || x >= cleared)
+                    {
+                        coefficients[i] = log2TrafoSize > 3 ? (short)random.Next(HevcInverseTransform.CoeffMin, HevcInverseTransform.CoeffMax + 1) : (short)0;
+                        continue;
+                    }
+
+                    if (x >= columns || (onlyDc && i > 0))
+                        continue;
+
+                    coefficients[i] = (short)((round % 4) switch
+                    {
+                        0 => random.Next(-512, 513),
+                        1 => random.Next(5) is 0 ? random.Next(-64, 65) : 0,
+                        2 => random.Next(2) is 0 ? HevcInverseTransform.CoeffMin : HevcInverseTransform.CoeffMax,
+                        _ => random.Next(HevcInverseTransform.CoeffMin, HevcInverseTransform.CoeffMax + 1),
+                    });
+                    expectedResidual[i] = coefficients[i];
+                }
+
+                var expected = new ushort[stride * nTbS];
+                for (var i = 0; i < expected.Length; i++)
+                {
+                    expected[i] = (ushort)(round % 3 is 0 ? random.Next(2) * maxValue : random.Next(maxValue + 1));
+                }
+
+                var actual = (ushort[])expected.Clone();
+                HevcInverseTransform.TransformScalar(expectedResidual, log2TrafoSize, trType, scratch);
+                var bdShift = 20 - bitDepth;
+                for (var i = 0; i < expectedResidual.Length; i++)
+                {
+                    expectedResidual[i] = (expectedResidual[i] + (1 << (bdShift - 1))) >> bdShift;
+                }
+
+                for (var y = 0; y < nTbS; y++)
+                {
+                    HevcSliceCoder.AddResidualRowScalar(expected.AsSpan(y * stride, nTbS), expectedResidual.AsSpan(y * nTbS, nTbS), maxValue);
+                }
+
+                Array.Fill(scratch, int.MinValue);
+                Array.Fill(residual, int.MinValue);
+                HevcInverseTransform.TransformAndAdd(coefficients, log2TrafoSize, trType, rows, columns, onlyDc, scratch, residual, actual, stride, bitDepth);
+                Assert.Equal(expected, actual);
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(8)]
     [InlineData(10)]
     [InlineData(11)]
@@ -10261,6 +10941,27 @@ public sealed class VectorizedKernelTests
                 HevcIntraPredictor.PredictPlanarScalar(neighbours, expectedPlanar, Stride, nTbS);
                 HevcIntraPredictor.PredictPlanar(neighbours, actualPlanar, Stride, nTbS, bitDepth);
                 Assert.Equal(expectedPlanar, actualPlanar);
+
+                foreach (var edgeFilter in new[] { false, true })
+                {
+                    // Equations 8-47 to 8-51
+                    var left = neighbours.Slice(nTbS, nTbS).ToArray();
+                    Array.Reverse(left);
+                    var above = neighbours.Slice((2 * nTbS) + 1, nTbS).ToArray();
+                    var dcVal = (left.Sum(value => value) + above.Sum(value => value) + nTbS) >> (log2 + 1);
+                    var expectedDc = new ushort[Stride * nTbS];
+                    for (var i = 0; i < nTbS * nTbS; i++)
+                    {
+                        var (y, x) = (i / nTbS, i % nTbS);
+                        expectedDc[(y * Stride) + x] = (ushort)(!edgeFilter || (x > 0 && y > 0) ? dcVal
+                            : (x | y) is 0 ? (left[0] + (2 * dcVal) + above[0] + 2) >> 2
+                            : ((x is 0 ? left[y] : above[x]) + (3 * dcVal) + 2) >> 2);
+                    }
+
+                    var actualDc = new ushort[Stride * nTbS];
+                    HevcIntraPredictor.PredictDc(neighbours, actualDc, Stride, nTbS, edgeFilter);
+                    Assert.Equal(expectedDc, actualDc);
+                }
 
                 foreach (var strong in new[] { false, true })
                 {
@@ -10573,6 +11274,73 @@ public sealed class VectorizedKernelTests
                 }
             }
         }
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(10)]
+    [InlineData(HevcDeblockingFilter.MaxSegmentBitDepth)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void HevcDeblockingSegmentsMatchTheReferenceByLine(int bitDepth)
+    {
+        if (!HevcSimd.IsSupported)
+            return;
+
+        // Segments of vertical and horizontal edges: flat sides with a step, slopes and noise, so that the decisions select
+        // the strong filter, the weak one and none, with the extremes of the range of the samples
+        var random = new Random(bitDepth + 5000);
+        var maxValue = (1 << bitDepth) - 1;
+        const int Stride = 24;
+        var strongCount = 0;
+        var filteredCount = 0;
+        for (var round = 0; round < 20_000; round++)
+        {
+            var vertical = random.Next(2) is 0;
+            var (filterP, filterQ) = (random.Next(4) > 0, random.Next(4) > 0);
+            var beta = random.Next(65) << (bitDepth - 8);
+            var tC = random.Next(25) << (bitDepth - 8);
+            var origin = (Stride * 8) + 10;
+            var noise = random.Next(4) switch
+            {
+                0 => 1,
+                1 => 3 << (bitDepth - 8),
+                2 => 12 << (bitDepth - 8),
+                _ => maxValue,
+            };
+            var sideP = random.Next(3) is 0 ? random.Next(2) * maxValue : random.Next(maxValue + 1);
+            var sideQ = random.Next(4) is 0 ? random.Next(maxValue + 1) : sideP + random.Next(-(8 << (bitDepth - 8)), (8 << (bitDepth - 8)) + 1);
+            var slope = random.Next(-2, 3) << (bitDepth - 8);
+            var samples = new ushort[Stride * 16];
+            for (var i = 0; i < samples.Length; i++)
+            {
+                var distance = vertical ? (i % Stride) - 10 : (i / Stride) - 8;
+                samples[i] = (ushort)Math.Clamp((distance < 0 ? sideP : sideQ) + (slope * distance) + random.Next(noise), 0, maxValue);
+            }
+
+            var expected = (ushort[])samples.Clone();
+            var actual = (ushort[])samples.Clone();
+            var expectedStrong = HevcDeblockingFilter.FilterLumaSegmentByLine(expected, origin, vertical, Stride, beta, tC, filterP, filterQ, maxValue);
+            var actualStrong = HevcDeblockingFilter.FilterLumaSegment(actual, origin, vertical, Stride, beta, tC, filterP, filterQ, maxValue);
+            Assert.Equal(expectedStrong, actualStrong);
+            Assert.Equal(expected, actual);
+            strongCount += actualStrong ? 1 : 0;
+            filteredCount += samples.AsSpan().SequenceEqual(actual) ? 0 : 1;
+
+            // The 2 lines of an edge of both chroma planes
+            var (tCCb, tCCr) = (random.Next(25) << (bitDepth - 8), random.Next(25) << (bitDepth - 8));
+            var cr = (ushort[])samples.Clone();
+            Array.Reverse(cr);
+            var (expectedCb, expectedCr) = ((ushort[])samples.Clone(), (ushort[])cr.Clone());
+            var (actualCb, actualCr) = ((ushort[])samples.Clone(), (ushort[])cr.Clone());
+            HevcDeblockingFilter.FilterChromaLines(expectedCb, origin, vertical, Stride, 2, tCCb, filterP, filterQ, maxValue);
+            HevcDeblockingFilter.FilterChromaLines(expectedCr, origin, vertical, Stride, 2, tCCr, filterP, filterQ, maxValue);
+            HevcDeblockingFilter.FilterChromaSegments(actualCb, actualCr, origin, vertical, Stride, tCCb, tCCr, filterP, filterQ, maxValue);
+            Assert.Equal(expectedCb, actualCb);
+            Assert.Equal(expectedCr, actualCr);
+        }
+
+        Assert.True(strongCount > 1000);
+        Assert.True(filteredCount - strongCount > 1000);
     }
 
     [Theory]
@@ -11004,7 +11772,9 @@ public sealed class VectorizedKernelTests
                 subModes[i] = (byte)random.Next(10);
             }
 
-            Vp8Reconstruction.ReconstructMacroblock(actual, mbX, mbY, 3, yMode, subModes, uvMode, coefficients, blocksWithCoefficients, blocksWithAc, lumaOrigin: 0);
+            // Both paths of the sub-block modes when the luma coefficients are small
+            var lumaFitsInt16 = random.Next(4) != 0 && Array.TrueForAll(coefficients[..256], coefficient => Math.Abs((int)coefficient) < Vp8Transforms.Int16CoefficientLimit);
+            Vp8Reconstruction.ReconstructMacroblock(actual, mbX, mbY, 3, yMode, subModes, uvMode, coefficients, blocksWithCoefficients, blocksWithAc, lumaOrigin: 0, lumaFitsInt16);
             var yStride = expected.YStride;
             var lumaOffset = (mbY * 16 * yStride) + (mbX * 16);
             if (yMode == Vp8Tables.BPred)
@@ -11122,6 +11892,41 @@ public sealed class VectorizedKernelTests
             Vp8LTransforms.AddGreenScalar(expected);
             Vp8LTransforms.AddGreen(actual);
             Assert.Equal(expected, actual);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void WebPLosslessColorIndexingMatchesTheScalarReference()
+    {
+        // Every bundling, with widths that leave every number of pixels in the last packed pixel of a row, below and above the
+        // number of packed pixels that takes the table of groups
+        var random = new Random(605);
+        var palette = new uint[256];
+        for (var widthBits = 0; widthBits <= 3; widthBits++)
+        {
+            for (var width = 1; width <= 67; width++)
+            {
+                foreach (var height in (ReadOnlySpan<int>)[1, 3, (Vp8LTransforms.ColorIndexingTableThreshold / width) + 8, 2000 / width * 8])
+                {
+                    FillRandom(palette);
+                    var packedWidth = (width + (1 << widthBits) - 1) >> widthBits;
+                    var expected = new uint[(width * height) + 3];
+                    FillRandom(expected);
+                    var actual = expected.ToArray();
+                    Vp8LTransforms.InverseColorIndexingScalar(expected.AsSpan(0, width * height), packedWidth, width, height, widthBits, palette);
+                    Vp8LTransforms.InverseColorIndexing(actual.AsSpan(0, width * height), packedWidth, width, height, widthBits, palette);
+                    Assert.True(expected.AsSpan().SequenceEqual(actual), $"{widthBits} width bits, {width} x {height}.");
+                }
+            }
+        }
+
+        void FillRandom(uint[] values)
+        {
+            for (var i = 0; i < values.Length; i++)
+            {
+                values[i] = (uint)random.NextInt64(1L << 32);
+            }
         }
     }
 
@@ -12296,6 +13101,27 @@ public sealed class VectorizedKernelTests
         }
 
         static T[][] Clone<T>(T[][] source) => Array.ConvertAll(source, values => (T[])values.Clone());
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void Jpeg2000HighThroughputPredictorsMatchTheScalarReference()
+    {
+        var random = new Random(814);
+        for (var quadsWide = 1; quadsWide <= Jpeg2000HtBlockDecoder.QuadRowLength; quadsWide += quadsWide < 40 ? 1 : 59)
+        {
+            var exponents = new byte[Jpeg2000HtBlockDecoder.ExponentRowLength];
+            for (var i = 0; i < exponents.Length; i++)
+            {
+                exponents[i] = (byte)(random.Next(3) == 0 ? 0 : random.Next(34));
+            }
+
+            var expected = new byte[Jpeg2000HtBlockDecoder.QuadRowLength];
+            var actual = new byte[Jpeg2000HtBlockDecoder.QuadRowLength];
+            Jpeg2000HtBlockDecoder.ComputePredictorsScalar(exponents, expected, quadsWide);
+            Jpeg2000HtBlockDecoder.ComputePredictors(exponents, actual, quadsWide);
+            Assert.Equal(expected[..quadsWide], actual[..quadsWide]);
+        }
     }
 
     [Fact]

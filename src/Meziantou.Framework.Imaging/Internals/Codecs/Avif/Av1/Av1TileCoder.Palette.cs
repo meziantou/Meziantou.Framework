@@ -1,3 +1,7 @@
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <content>The palette of a block (AV1 specification, sections 5.11.46, 5.11.49, 5.11.50 and 7.11.4).</content>
@@ -219,22 +223,138 @@ internal ref partial struct Av1TileCoder
 
     private readonly void ReadColorMap(Span<byte> colorMap, int paletteSize, int blockWidth, int blockHeight, int onscreenWidth, int onscreenHeight, bool isLuma)
     {
-        var cdfOffset = GetPaletteColorCdf(paletteSize, isLuma);
-        var cdfSize = paletteSize + 1;
-        Span<byte> colorOrder = stackalloc byte[Av1Constants.PaletteColors];
-        colorMap[0] = (byte)_symbols.ReadNonSymmetric(paletteSize);
-        for (var i = 1; i < onscreenHeight + onscreenWidth - 1; i++)
+        var cdf = _cdf.Slice(GetPaletteColorCdf(paletteSize, isLuma), Av1Constants.PaletteColorContexts * (paletteSize + 1));
+        ReadColors(_symbols, cdf, colorMap, paletteSize, onscreenWidth, onscreenHeight);
+        ExtendColorMap(colorMap, blockWidth, blockHeight, onscreenWidth, onscreenHeight);
+    }
+
+    // The palette_color_idx symbols, by diagonals, read on a copy of the state of the symbol decoder: a method of its own, whose
+    // few live values stay in registers. The color of a symbol is found from the neighbors without the whole color order of
+    // GetPaletteColorContext
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    internal static void ReadColors(Av1SymbolDecoder symbols, Span<ushort> cdf, Span<byte> colorMap, int paletteSize, int width, int height)
+    {
+        const int Stride = ColorMapStride;
+
+        // The checks of the references below: the positions are the ones of a block of at most 64x64 samples, whose neighbors to
+        // the left and above are only read when they are in it, and a context is one of the 5 distributions of the slice
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(width, Stride);
+        ref var map = ref colorMap[..(height * Stride)][0];
+        ref var distributions = ref cdf.Slice(0, Av1Constants.PaletteColorContexts * (paletteSize + 1))[0];
+        map = (byte)symbols.ReadNonSymmetric(paletteSize);
+        var adapts = symbols.AdaptsDistributions;
+        var state = symbols.Save();
+        unsafe
         {
-            for (var j = Math.Min(i, onscreenWidth - 1); j >= Math.Max(0, i - onscreenHeight + 1); j--)
+            for (var i = 1; i < height + width - 1; i++)
             {
-                var hash = GetPaletteColorContext(colorMap, i - j, j, colorOrder);
-                var ctx = Av1Tables.PaletteColorContext[hash];
-                var index = ReadSymbol(cdfOffset + (ctx * cdfSize), cdfSize);
-                colorMap[((i - j) * ColorMapStride) + j] = colorOrder[index];
+                var column = Math.Min(i, width - 1);
+                var last = Math.Max(0, i - height + 1);
+
+                // The offset of a sample, and the one of the first sample of the diagonal that has no neighbor above (the first
+                // row) or to the left (the first column)
+                nint offset = ((i - column) * Stride) + column;
+                if (column == i)
+                {
+                    var left = Unsafe.Add(ref map, offset - 1);
+                    Unsafe.Add(ref map, offset) = ReadColor1(symbols, ref state, ref distributions, 0, left, paletteSize, adapts);
+                    offset += Stride - 1;
+                    column--;
+                }
+
+                var interior = column - Math.Max(last, 1) + 1;
+                uint above = Unsafe.Add(ref map, offset - Stride);
+                for (; interior > 0; interior--)
+                {
+                    uint left = Unsafe.Add(ref map, offset - 1);
+                    uint aboveLeft = Unsafe.Add(ref map, offset - Stride - 1);
+                    Unsafe.Add(ref map, offset) = left == above && left == aboveLeft
+                        ? ReadColor1(symbols, ref state, ref distributions, 4, left, paletteSize, adapts)
+                        : ReadColor3(symbols, ref state, ref distributions, left, above, aboveLeft, paletteSize, adapts);
+
+                    // The sample to the left is above the next sample of the diagonal
+                    above = left;
+                    offset += Stride - 1;
+                }
+
+                if (last is 0)
+                    Unsafe.Add(ref map, offset) = ReadColor1(symbols, ref state, ref distributions, 0, above, paletteSize, adapts);
             }
         }
 
-        ExtendColorMap(colorMap, blockWidth, blockHeight, onscreenWidth, onscreenHeight);
+        symbols.Restore(state);
+    }
+
+    // The color of a sample whose neighbors have one color, in the color order of GetPaletteColorContext: it, then the others
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static byte ReadColor1(Av1SymbolDecoder symbols, ref Av1SymbolDecoder.State state, ref ushort distributions, int context, uint first, int paletteSize, bool adapts)
+    {
+        var symbol = (uint)symbols.ReadFrequentFirstSymbol(ref state, ref unsafe(Unsafe.Add(ref distributions, context * (paletteSize + 1))), paletteSize, adapts);
+        if (symbol is 0)
+            return (byte)first;
+
+        symbol--;
+        return (byte)(symbol + (symbol >= first ? 1u : 0));
+    }
+
+    // The color of a sample whose neighbors have several colors: the ones with a score, then the others in increasing order. The
+    // contexts are those of the hashes 6, 7 and 8 of GetPaletteColorContext
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static byte ReadColor3(Av1SymbolDecoder symbols, ref Av1SymbolDecoder.State state, ref ushort distributions, uint left, uint above, uint aboveLeft, int paletteSize, bool adapts)
+    {
+        uint first;
+        uint second;
+        var third = uint.MaxValue;
+        int context;
+        if (left == above)
+        {
+            (first, second, context) = (left, aboveLeft, 3);
+        }
+        else if (aboveLeft == above)
+        {
+            (first, second, context) = (above, left, 2);
+        }
+        else if (aboveLeft == left)
+        {
+            (first, second, context) = (left, above, 2);
+        }
+        else
+        {
+            (first, second, third, context) = (Math.Min(left, above), Math.Max(left, above), aboveLeft, 1);
+        }
+
+        var symbol = (uint)symbols.ReadFrequentFirstSymbol(ref state, ref unsafe(Unsafe.Add(ref distributions, context * (paletteSize + 1))), paletteSize, adapts);
+        if (symbol is 0)
+            return (byte)first;
+
+        if (symbol is 1)
+            return (byte)second;
+
+        symbol -= 2;
+        if (context is 1)
+        {
+            if (symbol is 0)
+                return (byte)third;
+
+            symbol--;
+        }
+
+        // The color of this index among the ones that have no score: the colors with a score are skipped in increasing order
+        var low = Math.Min(first, second);
+        var high = Math.Max(first, second);
+        if (third < low)
+        {
+            (third, low, high) = (high, third, low);
+        }
+        else if (third < high)
+        {
+            (third, high) = (high, third);
+        }
+
+        symbol += symbol >= low ? 1u : 0;
+        symbol += symbol >= high ? 1u : 0;
+        symbol += symbol >= third ? 1u : 0;
+        return (byte)symbol;
     }
 
     // The colors of the samples of the block that are not in the frame: the ones of the last column and of the last row
@@ -398,10 +518,34 @@ internal ref partial struct Av1TileCoder
         {
             var row = samples.Slice(((startY + i) * stride) + startX, w);
             var mapRow = map.Slice((((y * 4) + i) * ColorMapStride) + (x * 4), w);
-            for (var j = 0; j < w; j++)
+            LookUpColors(mapRow, palette, row);
+        }
+    }
+
+    /// <summary>Writes the color of each index of <paramref name="indexes"/>, at most 7, in the 8 colors of <paramref name="palette"/>.</summary>
+    internal static void LookUpColors(ReadOnlySpan<byte> indexes, ReadOnlySpan<ushort> palette, Span<ushort> destination)
+    {
+        var j = 0;
+        if (Vector128.IsHardwareAccelerated && BitConverter.IsLittleEndian && indexes.Length >= Vector128<ushort>.Count)
+        {
+            // The bytes of the color n are the bytes 2n and 2n + 1 of the table
+            var table = Vector128.Create(palette).AsByte();
+            for (; j <= indexes.Length - Vector128<ushort>.Count; j += Vector128<ushort>.Count)
             {
-                row[j] = palette[mapRow[j]];
+                var positions = (Vector128.WidenLower(Vector128.CreateScalar(BinaryPrimitives.ReadUInt64LittleEndian(indexes[j..])).AsByte()) * 0x0202) + Vector128.Create((ushort)0x0100);
+                Vector128.Shuffle(table, positions.AsByte()).AsUInt16().CopyTo(destination[j..]);
             }
+        }
+
+        LookUpColorsScalar(indexes[j..], palette, destination[j..]);
+    }
+
+    /// <summary>The scalar reference of <see cref="LookUpColors"/>.</summary>
+    internal static void LookUpColorsScalar(ReadOnlySpan<byte> indexes, ReadOnlySpan<ushort> palette, Span<ushort> destination)
+    {
+        for (var j = 0; j < indexes.Length; j++)
+        {
+            destination[j] = palette[indexes[j]];
         }
     }
 }

@@ -126,6 +126,10 @@ internal sealed class JpegXlEntropyDecoder : IDisposable
         set => _state = value;
     }
 
+    /// <summary>The state of the decoder and of the bit reader that <see cref="InlineTables"/> updates, as values.</summary>
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Auto)]
+    internal readonly record struct InlineState(uint AnsState, ulong Bits, int BitCount, int Position);
+
     /// <summary>Gets the cluster of a context.</summary>
     public int GetCluster(int context) => _contextMap.AsSpan(0, _contextMapLength)[context];
 

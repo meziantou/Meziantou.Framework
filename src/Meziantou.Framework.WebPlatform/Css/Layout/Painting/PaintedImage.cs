@@ -215,7 +215,7 @@ internal abstract class PaintedImage
         {
             if (!destination.IsEmpty)
             {
-                builder.Add(new DrawImageItem(Image, new PhysicalRect(0, 0, Image.Width, Image.Height), destination, sampling) { Source = source });
+                builder.Add(new DrawImageItem(Image, new PhysicalRect(0, 0, Image.Width, Image.Height), destination, sampling) { Source = source, IsAfterContent = builder.IsAfterContent });
             }
         }
     }

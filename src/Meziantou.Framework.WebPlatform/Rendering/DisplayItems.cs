@@ -37,6 +37,12 @@ internal abstract record DisplayItem
     /// contentful paints of the paint timing (#380).
     /// </summary>
     public Node? Source { get; init; }
+
+    /// <summary>
+    /// Whether a text or an image belongs to the <c>::after</c> pseudo-element of the element that is its <see cref="Source"/>,
+    /// after the content of the element: the other generated content (<c>::before</c>, <c>::marker</c>) is before it.
+    /// </summary>
+    public bool IsAfterContent { get; init; }
 }
 
 /// <summary>Saves the current transform and clip: the matching <see cref="RestoreItem"/> restores them.</summary>
@@ -160,12 +166,6 @@ internal sealed record DrawLineItem(PhysicalOffset Start, PhysicalOffset End, Di
 /// <summary>Fills (or strokes, e.g. <c>-webkit-text-stroke</c>) the outlines of glyphs.</summary>
 internal sealed record DrawGlyphsItem(GlyphRun Run, DisplayPaint Paint) : DisplayItem
 {
-    /// <summary>
-    /// Whether the glyphs are generated content after the content of the element that is their source (the <c>::after</c>
-    /// pseudo-element): the other generated content (<c>::before</c>, <c>::marker</c>) is before it.
-    /// </summary>
-    public bool IsAfterContent { get; init; }
-
     /// <inheritdoc/>
     public override DisplayItemKind Kind => DisplayItemKind.DrawGlyphs;
 }

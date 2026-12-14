@@ -527,6 +527,24 @@ public sealed class PdfPrintTests : IDisposable
         Assert.Equal([0, 2, 1], kids.Select(kid => (int)Assert.IsType<PdfInteger>(Assert.IsType<PdfDictionary>(kid)[PdfName.Create("MCID")]).Value));
     }
 
+    [Theory]
+    [InlineData("p::after { content: url(/a.png) }", new[] { 0, -1, 2 })]
+    [InlineData("p::after { content: ''; display: inline-block; width: 10px; height: 10px; background: url(/a.png) no-repeat }", new[] { 0, -1, 2, 3 })]
+    [InlineData("p::before { content: url(/a.png) }", new[] { 0, -1, 2 })]
+    public void PrintToPdf_GeneratedImagesAreReadAtTheirPlace(string style, int[] expected)
+    {
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(1, 1, new Rgba32(255, 0, 0, 255)), "image/png");
+        var context = _pages.Load(PageStyle + "<style>" + style + "</style><p>Text <code>code</code> end</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        // The first text, the Code element (-1), the last text: an image is in the marked content of the text it is beside, or
+        // after it for a background, whose clip starts another marked content
+        var paragraph = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children);
+        var kids = Assert.IsType<PdfArray>(paragraph.Dictionary[PdfName.Create("K")]);
+        Assert.Equal(expected, kids.Select(kid => (int)(((kid as PdfDictionary)?[PdfName.Create("MCID")] as PdfInteger)?.Value ?? -1)));
+    }
+
     [Fact]
     public void PrintToPdf_ScopeOfTheHeaderCells()
     {

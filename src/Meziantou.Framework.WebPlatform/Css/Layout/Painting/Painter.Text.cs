@@ -32,7 +32,7 @@ internal sealed partial class Painter
             return;
 
         var source = (Dom.Node?)fragment.Run.Node ?? fragment.Run.Element;
-        var isAfterContent = fragment.Run is { Node: null, PseudoElement: { } pseudoElement } && (pseudoElement == "after" || pseudoElement.StartsWith("after::", StringComparison.Ordinal));
+        var isAfterContent = fragment.Run.Node is null && IsAfterPseudoElement(fragment.Run.PseudoElement);
         var runs = fragment.ShapedText is not null && fragment.GlyphCount > 0 ? BuildGlyphRuns(fragment, offset) : [];
         if (_textPaintOverride is { } mask)
         {

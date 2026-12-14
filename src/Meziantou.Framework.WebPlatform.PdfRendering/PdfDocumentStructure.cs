@@ -96,7 +96,7 @@ internal sealed class PdfDocumentStructure
         if (info.StructureElement is { } structureElement && IsContent(item, info))
         {
             GetRecord(structureElement).HasContent = true;
-            _contents.Add((source, IsAfterContent(item)));
+            _contents.Add((source, item.IsAfterContent));
         }
     }
 
@@ -136,7 +136,7 @@ internal sealed class PdfDocumentStructure
     }
 
     /// <summary>Returns the position in the document of the content an item paints.</summary>
-    public int GetPosition(DisplayItem item) => item.Source is { } source ? GetPosition(source, IsAfterContent(item)) : 0;
+    public int GetPosition(DisplayItem item) => item.Source is { } source ? GetPosition(source, item.IsAfterContent) : 0;
 
     /// <summary>Whether nothing of a structure element is between two positions of its content: its other content, its children.</summary>
     public bool IsContinuous(PdfStructureElement element, int position, int nextPosition)
@@ -195,8 +195,6 @@ internal sealed class PdfDocumentStructure
     }
 
     private PdfStructureElement? GetContentElement(Element element) => _contentElements.GetValueOrDefault(element) ?? _structureElements.GetValueOrDefault(element) ?? _root;
-
-    private static bool IsAfterContent(DisplayItem item) => item is DrawGlyphsItem { IsAfterContent: true };
 
     private int GetPosition(Node source, bool isAfterContent)
     {

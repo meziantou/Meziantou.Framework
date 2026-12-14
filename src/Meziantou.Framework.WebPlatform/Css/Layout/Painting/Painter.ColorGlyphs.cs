@@ -33,7 +33,7 @@ internal sealed partial class Painter
     /// Adds a glyph run to the display list. The color glyphs of the run are drawn as their layers
     /// (<see cref="FontPalette.SplitColorGlyphs"/>) when <paramref name="palette"/> is the palette of the font of the run:
     /// with the colors of the palette when <paramref name="colorize"/> (the fill of the text), else with the paint (a shadow,
-    /// a mask); a stroke does not draw them. <paramref name="isAfterContent"/> is <see cref="DrawGlyphsItem.IsAfterContent"/>.
+    /// a mask); a stroke does not draw them. <paramref name="isAfterContent"/> is <see cref="DisplayItem.IsAfterContent"/>.
     /// </summary>
     private void AddGlyphRun(GlyphRun run, FontPalette? palette, DisplayPaint paint, bool colorize, Dom.Node? source, bool isAfterContent = false)
     {

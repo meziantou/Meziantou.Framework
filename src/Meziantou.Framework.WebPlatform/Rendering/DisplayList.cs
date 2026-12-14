@@ -325,6 +325,9 @@ internal sealed class DisplayListBuilder
     /// <summary>The number of operations appended so far.</summary>
     public int Count => _items.Count;
 
+    /// <summary>The <see cref="DisplayItem.IsAfterContent"/> of the images being drawn (see <see cref="Css.Layout.PaintedImage.Draw"/>).</summary>
+    public bool IsAfterContent { get; set; }
+
     public void Save()
     {
         _items.Add(SaveItem.Instance);

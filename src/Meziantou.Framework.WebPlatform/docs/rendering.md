@@ -226,7 +226,7 @@ the Imaging backend only.
   marked as the structure element of its first text or image.
 - The content of the pages is in painting order, and the structure tree in document order: once the pages are written,
   the content and the children of each structure element are sorted by the position of their node in the document (the
-  text of `::after` at the end of its element). The texts of an element painted one after the other are separate
+  text and images of `::after` at the end of its element). The texts of an element painted one after the other are separate
   marked-content sequences when a content painted later, such as a positioned element, is between them.
 - The links are one link annotation per line of each `a` element with an `href` (a URI, or a destination in the PDF
   document for a fragment of the document), in the `Link` structure element; the headings are the outline, nested by

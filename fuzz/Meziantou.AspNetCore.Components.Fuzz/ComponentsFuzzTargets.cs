@@ -19,18 +19,15 @@ public static partial class ComponentsFuzzTargets
         "\t", "\n", "\r", " ", "\0", "\u0001", "\u001F", "\u007F", "\u00A0", "\u017F", "\u0131", "\u212A", "\uFF1A",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("aspnetcore-components-inputurl", InputUrlValue) { Seeds = GetInputUrlSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// The value is rejected exactly when a reference made from the steps of the URL Standard finds a dangerous scheme, an
     /// accepted string is the value itself, and an accepted <see cref="Uri"/> that is absolute has none of these schemes.
     /// </summary>
-    private static void InputUrlValue(ReadOnlySpan<byte> data)
+    [FuzzTarget("aspnetcore-components-inputurl")]
+    [FuzzSeedSource(nameof(GetInputUrlSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void InputUrlValue(string value)
     {
-        var value = FuzzText.Decode(data);
         var dangerous = HasDangerousSchemeReference(value);
 
         var stringAccepted = UrlInput<string>.TryParse(value, out var stringResult);
@@ -67,7 +64,7 @@ public static partial class ComponentsFuzzTargets
         return false;
     }
 
-    private static IEnumerable<FuzzSeed> GetInputUrlSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetInputUrlSeeds()
     {
         var index = 0;
         foreach (var value in GetTestStrings())

@@ -14,6 +14,8 @@ public static partial class WebPlatformFuzzTargets
 {
     private const int SvgReferencesMaxElements = 48;
 
+    [FuzzTarget("webplatform-svg-references")]
+    [FuzzSeedSource(nameof(GetSvgReferencesSeeds))]
     public static void SvgReferences(ReadOnlySpan<byte> data)
     {
         using var context = new BrowsingContext();
@@ -68,7 +70,7 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.True(ReferenceEquals(hit, document.ElementFromPoint(5, 5)), "The hit test is not deterministic");
     }
 
-    private static IEnumerable<FuzzSeed> GetSvgReferencesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgReferencesSeeds()
     {
         byte[][] inputs =
         [
@@ -85,7 +87,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < inputs.Length; i++)
         {
-            yield return new FuzzSeed("svg-references-" + i.ToString(CultureInfo.InvariantCulture), inputs[i]);
+            yield return ("svg-references-" + i.ToString(CultureInfo.InvariantCulture), inputs[i]);
         }
     }
 }

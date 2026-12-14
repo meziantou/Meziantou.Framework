@@ -14,10 +14,12 @@ public static partial class UnicodeFuzzTargets
     /// level is 0, or 1). The overload that takes the text gives the same order except that it keeps surrogate pairs in
     /// order, so a well-formed text stays well-formed.
     /// </summary>
-    private static void Bidi(ReadOnlySpan<byte> data)
+    [FuzzTarget("unicode-bidi")]
+    [FuzzSeedSource(nameof(GetBidiSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    internal static void Bidi(byte directionByte, string paragraph)
     {
-        var direction = (UnicodeBidiDirection)(FuzzInput.ReadByte(ref data) % 3);
-        var paragraph = FuzzText.Decode(data);
+        var direction = (UnicodeBidiDirection)(directionByte % 3);
 
         // A paragraph separator, when there is one, is the last character of a paragraph (documented precondition)
         for (var index = 0; index < paragraph.Length;)
@@ -120,7 +122,7 @@ public static partial class UnicodeFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetBidiSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBidiSeeds()
     {
         foreach (var (index, line) in Sample(ReadConformanceLines("BidiCharacterTest.txt.gz"), 300))
         {

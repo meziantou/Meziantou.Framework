@@ -33,10 +33,13 @@ internal static class TomlTypedFuzzTarget
 
     private static (TomlSerializerContext Context, TomlSerializerOptions Options) Create(TomlSerializerContext context) => (context, context.Options with { TypeInfoResolver = null });
 
-    public static void Run(ReadOnlySpan<byte> data)
+    [FuzzTarget("toml-deserialize-typed")]
+    [FuzzSeedSource(nameof(TomlFuzzTargets.GetTypedSeeds), MemberType = typeof(TomlFuzzTargets))]
+    [FuzzDictionary(nameof(TomlFuzzTargets.Tokens), MemberType = typeof(TomlFuzzTargets))]
+    [FuzzDictionary(nameof(Tokens))]
+    public static void Run(byte contextIndex, string toml)
     {
-        var (context, options) = FuzzInput.Pick(Contexts, FuzzInput.ReadByte(ref data));
-        var toml = FuzzText.Decode(data);
+        var (context, options) = FuzzReader.Pick(Contexts, contextIndex);
 
         var reflection = Read(() => TomlSerializer.Deserialize<TypedPayload>(toml, options));
         var generated = Read(() => TomlSerializer.Deserialize<TypedPayload>(toml, context));
@@ -98,7 +101,7 @@ internal static class TomlTypedFuzzTarget
     private static string FormatError(TomlException exception)
         => exception.GetType().FullName + (exception.Span is { } span ? FormattableString.Invariant($" at {span.Start.Offset}{span.Start}..{span.End.Offset}{span.End}") : " without a location");
 
-    public static IEnumerable<FuzzSeed> GetSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         string[] documents =
         [

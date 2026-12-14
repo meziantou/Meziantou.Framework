@@ -32,18 +32,12 @@ public static class SlugFuzzTargets
         string.Concat(Enumerable.Repeat("ᾂ", 100)), "e" + new string('́', 50) + "a", string.Concat(Enumerable.Repeat("été ", 100)),
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("slug-create", Create) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>The input is a byte of flags, a byte that selects the maximum length and the separator, then the text.</summary>
-    private static void Create(ReadOnlySpan<byte> data)
+    [FuzzTarget("slug-create")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Create(byte flags, byte limits, string text)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var limits = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
-
         var isReplaceOverridden = (flags & 0b1000_0000) != 0;
         var options = isReplaceOverridden ? new ExpandingSlugOptions() : new SlugOptions();
         options.CasingTransformation = (flags & 0b11) switch
@@ -53,8 +47,8 @@ public static class SlugFuzzTargets
             _ => CasingTransformation.PreserveCase,
         };
         options.CanEndWithSeparator = (flags & 0b100) != 0;
-        options.MaximumLength = FuzzInput.Pick(MaximumLengths, (byte)(limits & 0xF));
-        options.Separator = FuzzInput.Pick(Separators, (byte)(limits >> 4));
+        options.MaximumLength = FuzzReader.Pick(MaximumLengths, (byte)(limits & 0xF));
+        options.Separator = FuzzReader.Pick(Separators, (byte)(limits >> 4));
         if ((flags & 0b1000) != 0)
         {
             // Allows every character
@@ -77,7 +71,7 @@ public static class SlugFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         // Default options, every character with a short limit, marks without limit, and a replacement of several characters
         (string Name, byte[] Prefix)[] prefixes = [("default", [0, 0]), ("all", [0b1001, 0x25]), ("marks", [0b1_0110, 0x31]), ("replace", [0b1000_1000, 0x01])];

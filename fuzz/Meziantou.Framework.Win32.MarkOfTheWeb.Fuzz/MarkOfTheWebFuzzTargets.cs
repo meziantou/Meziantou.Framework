@@ -28,16 +28,12 @@ public static partial class MarkOfTheWebFuzzTargets
         .. OtherLineSeparators.Select(c => c.ToString()),
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("motw-zone-identifier-parse", Parse) { Seeds = GetParseSeeds, Dictionary = Tokens },
-        new("motw-zone-identifier-create", Create) { Seeds = GetCreateSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>The input is the content of a stream. Parse agrees with the reference reader, and its values can be written back.</summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("motw-zone-identifier-parse")]
+    [FuzzSeedSource(nameof(GetParseSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(string content)
     {
-        var content = FuzzText.Decode(data);
         var zoneIdentifier = ZoneIdentifier.Parse(content);
 
         var expected = ReferenceParse(content);
@@ -74,11 +70,13 @@ public static partial class MarkOfTheWebFuzzTargets
     /// URL (third byte), the referrer URL, and the host URL (the rest). The content rejects the URLs that would end a
     /// line, has one line per entry, and parses back to its zone and URLs.
     /// </summary>
-    private static void Create(ReadOnlySpan<byte> data)
+    [FuzzTarget("motw-zone-identifier-create")]
+    [FuzzSeedSource(nameof(GetCreateSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Create(byte zoneByte, byte nullUrls, byte referrerLengthByte, ReadOnlySpan<byte> data)
     {
-        var zone = (UrlZone)(sbyte)FuzzInput.ReadByte(ref data);
-        var nullUrls = FuzzInput.ReadByte(ref data);
-        var referrerLength = Math.Min(FuzzInput.ReadByte(ref data), data.Length);
+        var zone = (UrlZone)(sbyte)zoneByte;
+        var referrerLength = Math.Min(referrerLengthByte, data.Length);
         var referrerUrl = (nullUrls & 1) is 0 ? FuzzText.Decode(data[..referrerLength]) : null;
         var hostUrl = (nullUrls & 2) is 0 ? FuzzText.Decode(data[referrerLength..]) : null;
 
@@ -174,7 +172,7 @@ public static partial class MarkOfTheWebFuzzTargets
         return (zone, GetValue("ReferrerUrl"), GetValue("HostUrl"));
     }
 
-    private static IEnumerable<FuzzSeed> GetParseSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetParseSeeds()
     {
         var index = 0;
         foreach (var content in GetTestStreams().Distinct(StringComparer.Ordinal))
@@ -192,7 +190,7 @@ public static partial class MarkOfTheWebFuzzTargets
         yield return FuzzSeed.FromText("null-in-url", "[ZoneTransfer]\nZoneId=3\nHostUrl=https://example.com/\0file.txt\n");
     }
 
-    private static IEnumerable<FuzzSeed> GetCreateSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCreateSeeds()
     {
         var urls = GetTestUrls().Distinct(StringComparer.Ordinal).ToArray();
         var index = 0;
@@ -212,12 +210,12 @@ public static partial class MarkOfTheWebFuzzTargets
         yield return CreateSeed("custom-zone", (UrlZone)100, "https://example.com/", "https://example.com/file.txt");
     }
 
-    private static FuzzSeed CreateSeed(string name, UrlZone zone, string? referrerUrl, string? hostUrl)
+    private static (string Name, byte[] Data) CreateSeed(string name, UrlZone zone, string? referrerUrl, string? hostUrl)
     {
         var referrer = FuzzText.Encode(referrerUrl ?? "");
         var host = FuzzText.Encode(hostUrl ?? "");
         var nullUrls = (referrerUrl is null ? 1 : 0) | (hostUrl is null ? 2 : 0);
-        return new FuzzSeed(name, (byte[])[(byte)(sbyte)zone, (byte)nullUrls, checked((byte)referrer.Length), .. referrer, .. host]);
+        return (name, (byte[])[(byte)(sbyte)zone, (byte)nullUrls, checked((byte)referrer.Length), .. referrer, .. host]);
     }
 
     /// <summary>Gets the contents of the streams of the unit tests: the arguments of <c>Parse</c> and of the theories, and the raw strings.</summary>

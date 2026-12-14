@@ -96,17 +96,17 @@ public static partial class PdfFuzzTargets
     ];
 
     // Rows of bilevel pixels: white, black, alternating, and strokes
-    private static readonly string[] Jbig2Tokens = ["\0", "\0\0\0\0", "\u00FF", "\u00FF\u00FF", "\u00AA", "\u0055", "\u000F", "\u00F0", "\u0018"];
+    private static readonly byte[][] Jbig2Tokens = FuzzDictionary.Binary("\0", "\0\0\0\0", "\u00FF", "\u00FF\u00FF", "\u00AA", "\u0055", "\u000F", "\u00F0", "\u0018");
 
     // The markers of JPEG and JPEG 2000, and the names of the boxes of a JPEG 2000 file
     // The headers of pdf-image-rgb-samples (8 bits, inverted, with a color key) and the sample values that end ranges
-    private static readonly string[] ImageRgbSampleTokens = ["\u0007", "\u000F", "\u0017", "'", "g", "\u0000", "ÿ", "\u0080", "\u007F", "\u0001", "\u000Fð"];
+    private static readonly byte[][] ImageRgbSampleTokens = FuzzDictionary.Binary("\u0007", "\u000F", "\u0017", "'", "g", "\u0000", "ÿ", "\u0080", "\u007F", "\u0001", "\u000Fð");
 
-    private static readonly string[] ImageTokens =
-    [
+    private static readonly byte[][] ImageTokens =
+    FuzzDictionary.Binary([
         "\u00FF\u00D8", "\u00FF\u00D9", "\u00FF\u00C0", "\u00FF\u00C1", "\u00FF\u00C2", "\u00FF\u00C4", "\u00FF\u00DA", "\u00FF\u00DB", "\u00FF\u00EE", "Adobe", "JFIF",
         "\u00FF\u004F", "\u00FF\u0051", "\u00FF\u0052", "\u00FF\u005C", "\u00FF\u0090", "\u00FF\u0093", "jP  ", "ftyp", "jp2 ", "jp2h", "ihdr", "colr", "pclr", "cmap", "cdef", "jp2c",
-    ];
+    ]);
 
     private static readonly string[] CMapTokens =
     [
@@ -142,57 +142,22 @@ public static partial class PdfFuzzTargets
         LoadFont("NotoNaskhArabic-Regular.subset.ttf"),
     ]);
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("pdf-fdf", Fdf) { Seeds = () => GetSeeds(".fdf"), Dictionary = FdfTokens },
-        new("pdf-xfdf", Xfdf) { Seeds = () => GetSeeds(".xfdf"), Dictionary = XfdfTokens },
-        new("pdf-round-trip", RoundTrip) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-diagnostics", Diagnostics) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-http-range", HttpRange) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-optimizer", Optimizer) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-annotation-appearances", AnnotationAppearances) { Seeds = GetAppearanceSeeds, Dictionary = AppearanceTokens },
-        new("pdf-annotation-model", AnnotationModel) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-document-views", DocumentViews) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-separations", Separations) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-compare", Compare) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-table", Table) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-header-footer", HeaderFooter) { Seeds = GetHeaderFooterSeeds, Dictionary = HeaderFooterTokens },
-        new("pdf-watermark", Watermark) { Seeds = GetWatermarkSeeds, Dictionary = WatermarkTokens },
-        new("pdf-flow-layout", FlowLayout) { Seeds = GetFlowLayoutSeeds, Dictionary = FlowLayoutTokens },
-        new("pdf-redaction", Redaction) { Seeds = GetRedactionSeeds, Dictionary = RedactionTokens },
-        new("pdf-auto-tag", AutoTag) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-accessibility", Accessibility) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-imposition", Imposition) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-script-extraction", ScriptExtraction) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-form-scripts", FormScripts) { Seeds = GetFormScriptSeeds, Dictionary = FormScriptTokens },
-        new("pdf-content-stream", ContentStream) { Seeds = GetContentStreamSeeds, Dictionary = ContentStreamTokens },
-        new("pdf-cmap", CMapTarget) { Seeds = GetCMapSeeds, Dictionary = CMapTokens },
-        new("pdf-invisible-text", InvisibleText) { Seeds = GetInvisibleTextSeeds, Dictionary = ["\u200D", "\uFE0F", "\uFEFF", "\uE000", "\U0001F468", "\U0001F1EB", "\u05D0"] },
-        new("pdf-jbig2-round-trip", Jbig2RoundTrip) { Seeds = GetJbig2RoundTripSeeds, Dictionary = Jbig2Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("pdf-element-matcher", ElementMatcher) { Seeds = GetElementMatcherSeeds },
-        new("pdf-choice-selection", ChoiceSelection) { Seeds = GetChoiceSelectionSeeds },
-        new("pdf-text-wrapping", TextWrapping) { Seeds = GetTextWrappingSeeds, Dictionary = TextWrappingTokens },
-        new("pdf-end-of-file", EndOfFile) { Seeds = GetEndOfFileSeeds, Dictionary = EndOfFileTokens },
-        new("pdf-bates", Bates) { Seeds = GetBatesSeeds },
-        new("pdf-page-labels", PageLabels) { Seeds = GetPageLabelSeeds },
-        new("pdf-remove-page", RemovePage) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-pdfa-conversion", PdfAConversion) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-pdfa-conversion-levels", PdfAConversionLevels) { Seeds = GetPdfAConversionLevelSeeds, Dictionary = PdfAConversionTokens },
-        new("pdf-pdfa-output-profile", PdfAOutputProfile) { Seeds = GetOutputProfileSeeds, Dictionary = ["acsp", "prtr", "mntr", "RGB ", "CMYK", "GRAY", "XYZ ", "Lab ", "A2B0", "kTRC"] },
-        new("pdf-image-samples", ImageSamples) { Seeds = GetImageSamplesSeeds, Dictionary = ImageTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("pdf-image-rgb-samples", ImageRgbSamples) { Seeds = GetImageRgbSamplesSeeds, Dictionary = ImageRgbSampleTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        .. DocumentTargets,
-        .. PredictorTargets,
-        .. TextSearchTargets,
-        .. SigningTargets,
-        .. SecurityTargets,
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetFdfSeeds() => GetSeeds(".fdf");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetXfdfSeeds() => GetSeeds(".xfdf");
+
+    private static readonly string[] InvisibleTextTokens = ["\u200D", "\uFE0F", "\uFEFF", "\uE000", "\U0001F468", "\U0001F1EB", "\u05D0"];
+
+    private static readonly string[] PdfAOutputProfileTokens = ["acsp", "prtr", "mntr", "RGB ", "CMYK", "GRAY", "XYZ ", "Lab ", "A2B0", "kTRC"];
 
     /// <summary>
     /// The input is an FDF file. Reading it only throws <see cref="PdfException"/>; the data read is written to a fixed
     /// point (FDF and XFDF), and the XFDF it writes reads back with the same names.
     /// </summary>
-    private static void Fdf(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-fdf")]
+    [FuzzSeedSource(nameof(GetFdfSeeds))]
+    [FuzzDictionary(nameof(FdfTokens))]
+    internal static void Fdf(ReadOnlySpan<byte> data)
     {
         PdfFormData formData;
         try
@@ -211,12 +176,15 @@ public static partial class PdfFuzzTargets
     /// The input is an XFDF document. Reading it only throws <see cref="InvalidPdfContentException"/>; the data read is
     /// written to a fixed point, and the XFDF written reads back as the same data.
     /// </summary>
-    private static void Xfdf(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-xfdf")]
+    [FuzzSeedSource(nameof(GetXfdfSeeds))]
+    [FuzzDictionary(nameof(XfdfTokens))]
+    internal static void Xfdf(string text)
     {
         PdfFormData formData;
         try
         {
-            formData = PdfFormData.ParseXfdf(FuzzText.Decode(data));
+            formData = PdfFormData.ParseXfdf(text);
         }
         catch (InvalidPdfContentException)
         {
@@ -273,7 +241,10 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>The input is a PDF file: when it can be read and written, the writer is deterministic and keeps its pages.</summary>
-    private static void RoundTrip(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-round-trip", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void RoundTrip(ReadOnlySpan<byte> data)
     {
         PdfRoundTripResult result;
         try
@@ -297,7 +268,10 @@ public static partial class PdfFuzzTargets
     /// written and read back with the same pages. The sanitizer keeps the bytes of the file and has nothing left to repair
     /// in its output.
     /// </summary>
-    private static void Optimizer(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-optimizer", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void Optimizer(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         PdfDocument document;
@@ -385,7 +359,10 @@ public static partial class PdfFuzzTargets
     /// reports that its cross-reference information was rebuilt, the offsets are in the file, the object numbers are
     /// positive, the list is bounded, and reading the file again adds nothing.
     /// </summary>
-    private static void Diagnostics(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-diagnostics", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void Diagnostics(ReadOnlySpan<byte> data)
     {
         PdfDocument document;
         try
@@ -421,7 +398,10 @@ public static partial class PdfFuzzTargets
     /// Both read the same document: the same pages and the same text of the first page after a prefetch, or both throw a
     /// documented exception.
     /// </summary>
-    private static void HttpRange(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-http-range", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void HttpRange(ReadOnlySpan<byte> data)
     {
         var file = data.ToArray();
         var options = new PdfReadOptions { MaxDecodedStreamLength = 1 << 20 };
@@ -494,7 +474,10 @@ public static partial class PdfFuzzTargets
     /// annotations of other pages and the widgets of signed signatures, the redactions are applied, and the document
     /// reads back.
     /// </summary>
-    private static void AnnotationModel(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-annotation-model", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void AnnotationModel(ReadOnlySpan<byte> data)
     {
         PdfDocument document;
         try
@@ -543,7 +526,10 @@ public static partial class PdfFuzzTargets
     /// <c>/Next</c> chains, the additional actions, the optional content, the viewer preferences, the portfolio and its
     /// folders, and the revisions, which are prefixes of the file in increasing order that open as documents.
     /// </summary>
-    private static void DocumentViews(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-document-views", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void DocumentViews(ReadOnlySpan<byte> data)
     {
         PdfDocument document;
         try
@@ -790,14 +776,11 @@ public static partial class PdfFuzzTargets
     /// text field whose value is drawn from it (rich text, comb or plain), and lines and polylines with endings, without
     /// appearances: the renderer generates them without throwing.
     /// </summary>
-    private static void AnnotationAppearances(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-annotation-appearances")]
+    [FuzzSeedSource(nameof(GetAppearanceSeeds))]
+    [FuzzDictionary(nameof(AppearanceTokens))]
+    internal static void AnnotationAppearances(byte options, byte endings, string text)
     {
-        if (data.Length < 2)
-            return;
-
-        var options = data[0];
-        var endings = data[1];
-        var text = FuzzText.Decode(data[2..]);
         var flags = ((options & 1) != 0 ? 1 << 25 : 0) | ((options & 2) != 0 ? 1 << 24 : 0) | ((options & 4) != 0 ? 1 << 12 : 0);
         var document = new PdfDocument();
         var page = document.Pages.Add(new PdfSize(200, 200));
@@ -847,7 +830,10 @@ public static partial class PdfFuzzTargets
     /// The input is a PDF file. The colorants of its first page, its print production report, the plate of each colorant
     /// (gray) and the overprint simulation (opaque) are computed without throwing other exceptions than <see cref="PdfException"/>.
     /// </summary>
-    private static void Separations(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-separations", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void Separations(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -886,7 +872,10 @@ public static partial class PdfFuzzTargets
     /// The input is a PDF file: a document compared with itself, and with the document written and read back, shows the
     /// same elements; the diff of an equivalent comparison is empty.
     /// </summary>
-    private static void Compare(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-compare", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void Compare(ReadOnlySpan<byte> data)
     {
         PdfDocument document;
         byte[] written;
@@ -926,7 +915,10 @@ public static partial class PdfFuzzTargets
     /// The input is a PDF file: the table of the crop box of its first page is rebuilt, or a reason is given. A table has
     /// as many cells in each row as columns, and its boundaries are sorted (left to right, top to bottom).
     /// </summary>
-    private static void Table(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-table", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void Table(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -957,9 +949,11 @@ public static partial class PdfFuzzTargets
     /// The input is a template: stamping it as a footer of a document of three pages either throws
     /// <see cref="ArgumentException"/> and leaves the document unchanged, or writes a document whose pages read back.
     /// </summary>
-    private static void HeaderFooter(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-header-footer")]
+    [FuzzSeedSource(nameof(GetHeaderFooterSeeds))]
+    [FuzzDictionary(nameof(HeaderFooterTokens))]
+    internal static void HeaderFooter(string template)
     {
-        var template = FuzzText.Decode(data);
         var document = new PdfDocument();
         for (var i = 0; i < 3; i++)
         {
@@ -990,9 +984,11 @@ public static partial class PdfFuzzTargets
     /// The input is a byte of padding, then PDF tokens: the end of file trailer the scanner finds, which reads the input in
     /// chunks, is the one the tokens of the lexer give. The padding moves the tokens around the end of the first chunk.
     /// </summary>
-    private static void EndOfFile(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-end-of-file")]
+    [FuzzSeedSource(nameof(GetEndOfFileSeeds))]
+    [FuzzDictionary(nameof(EndOfFileTokens))]
+    internal static void EndOfFile(byte padding, ReadOnlySpan<byte> data)
     {
-        var padding = FuzzInput.ReadByte(ref data);
         byte[] input = [.. padding == 0 ? [] : Enumerable.Repeat((byte)' ', 4096 - padding), .. data];
 
         FuzzAssert.Equal(FindWithLexer(input), new PdfEndOfFileScanner(new MemoryPdfInput(input), 0).Find(), "The scanner and the lexer find another end of file");
@@ -1031,7 +1027,7 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetEndOfFileSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetEndOfFileSeeds()
     {
         string[] texts =
         [
@@ -1043,7 +1039,7 @@ public static partial class PdfFuzzTargets
         {
             foreach (byte padding in (byte[])[0, 1, 12, 30])
             {
-                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"{i}-{padding}"), (byte[])[padding, .. Encoding.Latin1.GetBytes(texts[i])]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"{i}-{padding}"), [padding, .. Encoding.Latin1.GetBytes(texts[i])]);
             }
         }
     }
@@ -1052,11 +1048,11 @@ public static partial class PdfFuzzTargets
     /// The input is a first number (its distance to the greatest one), a first and a last page, then a number of pages per
     /// document. The Bates numbers either are rejected and leave the documents unchanged, or are contiguous.
     /// </summary>
-    private static void Bates(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-bates")]
+    [FuzzSeedSource(nameof(GetBatesSeeds))]
+    internal static void Bates(byte start, byte firstPageByte, byte lastPage, ReadOnlySpan<byte> data)
     {
-        var start = FuzzInput.ReadByte(ref data);
-        var firstPage = FuzzInput.ReadByte(ref data) % 4;
-        var lastPage = FuzzInput.ReadByte(ref data);
+        var firstPage = firstPageByte % 4;
         var documents = new List<PdfDocument>();
         foreach (var count in data[..Math.Min(data.Length, 6)])
         {
@@ -1098,29 +1094,31 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetBatesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBatesSeeds()
     {
-        yield return new FuzzSeed("one-document", (byte[])[0, 0, 0xFF, 2]);
-        yield return new FuzzSeed("last-number", (byte[])[2, 0, 0xFF, 2, 1]);
-        yield return new FuzzSeed("several-documents", (byte[])[1, 0, 0xFF, 2, 1]);
-        yield return new FuzzSeed("empty-document", (byte[])[1, 0, 0xFF, 2, 0]);
-        yield return new FuzzSeed("page-range", (byte[])[200, 1, 2, 4, 1, 3]);
-        yield return new FuzzSeed("no-page", (byte[])[200, 3, 0xFE, 4, 1, 3]);
+        yield return ("one-document", [0, 0, 0xFF, 2]);
+        yield return ("last-number", [2, 0, 0xFF, 2, 1]);
+        yield return ("several-documents", [1, 0, 0xFF, 2, 1]);
+        yield return ("empty-document", [1, 0, 0xFF, 2, 0]);
+        yield return ("page-range", [200, 1, 2, 4, 1, 3]);
+        yield return ("no-page", [200, 3, 0xFE, 4, 1, 3]);
     }
 
     /// <summary>
     /// The input is changes of the pages and of their labels, three bytes each. The index and the label of each page, which
     /// the document keeps between the changes, are those of the list of pages and of a document that just read the labels.
     /// </summary>
-    private static void PageLabels(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-page-labels")]
+    [FuzzSeedSource(nameof(GetPageLabelSeeds))]
+    internal static void PageLabels(ReadOnlySpan<byte> data)
     {
         var document = new PdfDocument();
         var pages = new List<PdfPage>();
         for (var changes = 0; changes < 40 && data.Length > 0; changes++)
         {
-            var kind = FuzzInput.ReadByte(ref data);
-            var first = FuzzInput.ReadByte(ref data);
-            var second = FuzzInput.ReadByte(ref data);
+            var kind = FuzzReader.ReadByte(ref data);
+            var first = FuzzReader.ReadByte(ref data);
+            var second = FuzzReader.ReadByte(ref data);
             switch (kind % 7)
             {
                 case 0 or 1:
@@ -1156,15 +1154,18 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPageLabelSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPageLabelSeeds()
     {
-        yield return new FuzzSeed("pages", (byte[])[0, 0, 0, 0, 1, 0, 0, 0, 0, 3, 0, 2, 2, 1, 0, 0, 1, 0]);
-        yield return new FuzzSeed("labels", (byte[])[0, 0, 0, 0, 1, 0, 0, 2, 0, 4, 0, 1, 4, 1, 200, 6, 1, 7, 5, 0, 0, 4, 2, 5, 3, 2, 0]);
-        yield return new FuzzSeed("letters", (byte[])[0, 0, 0, 4, 0, 4, 6, 0, 200, 4, 0, 5, 2, 0, 0]);
+        yield return ("pages", [0, 0, 0, 0, 1, 0, 0, 0, 0, 3, 0, 2, 2, 1, 0, 0, 1, 0]);
+        yield return ("labels", [0, 0, 0, 0, 1, 0, 0, 2, 0, 4, 0, 1, 4, 1, 200, 6, 1, 7, 5, 0, 0, 4, 2, 5, 3, 2, 0]);
+        yield return ("letters", [0, 0, 0, 4, 0, 4, 6, 0, 200, 4, 0, 5, 2, 0, 0]);
     }
 
     /// <summary>The input is a PDF file, whose first page is removed: no object of the saved document has a destination on the page.</summary>
-    private static void RemovePage(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-remove-page", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void RemovePage(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -1212,7 +1213,10 @@ public static partial class PdfFuzzTargets
     /// The input is a PDF file, converted to PDF/A-2b: a converted document has no file associated with one of its pages
     /// that is a file PDF/A-2 does not embed (a file that is not a PDF).
     /// </summary>
-    private static void PdfAConversion(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-pdfa-conversion", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void PdfAConversion(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -1238,7 +1242,10 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>The input is an ICC profile: the document it is the output profile of is converted to PDF/A only when a renderer can read the profile, and it is then saved.</summary>
-    private static void PdfAOutputProfile(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-pdfa-output-profile", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetOutputProfileSeeds))]
+    [FuzzDictionary(nameof(PdfAOutputProfileTokens))]
+    internal static void PdfAOutputProfile(ReadOnlySpan<byte> data)
     {
         var document = new PdfDocument();
         document.Pages.Add(PdfSize.A5);
@@ -1255,7 +1262,10 @@ public static partial class PdfFuzzTargets
     /// the conversion succeeds, and a converted document is saved and read back with the version of PDF of its part,
     /// without the document information (PDF/A-4), and without optional content or embedded files (PDF/A-1).
     /// </summary>
-    private static void PdfAConversionLevels(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-pdfa-conversion-levels", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfAConversionLevelSeeds))]
+    [FuzzDictionary(nameof(PdfAConversionTokens))]
+    internal static void PdfAConversionLevels(ReadOnlySpan<byte> data)
     {
         var file = data.ToArray();
         foreach (var level in new[] { PdfAConformance.PdfA1B, PdfAConformance.PdfA4, PdfAConformance.PdfA4E, PdfAConformance.PdfA4F })
@@ -1292,22 +1302,22 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>The PDF files of the seeds, and the documents of the tests of the conversion to PDF/A-1 and PDF/A-4.</summary>
-    private static IEnumerable<FuzzSeed> GetPdfAConversionLevelSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPdfAConversionLevelSeeds()
     {
         foreach (var seed in GetSeeds(".pdf"))
         {
             yield return seed;
         }
 
-        yield return new FuzzSeed("transparency-without-effect", CreatePdfASeed(
+        yield return ("transparency-without-effect", CreatePdfASeed(
             "q /GS0 gs 10 0 0 10 0 0 cm /Im0 Do Q",
             "<< /ExtGState << /GS0 << /ca 1 /CA 1 /BM [/Normal /Multiply] /SMask /None >> >> /XObject << /Im0 5 0 R >> >>",
             pageEntries: "/Group << /S /Transparency /CS /DeviceRGB >>",
             catalogEntries: "",
             PdfASeedStream("\u00124Vx\u009A¼", "/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 16 /SMask 6 0 R"),
             PdfASeedStream("àê", "/Type /XObject /Subtype /Image /Width 3 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 1")));
-        yield return new FuzzSeed("transparency", CreatePdfASeed("q /GS0 gs 0 0 10 10 re f Q", "<< /ExtGState << /GS0 << /ca 0.5 /BM /Multiply >> >> >>", pageEntries: "/Group << /S /Transparency >>", catalogEntries: ""));
-        yield return new FuzzSeed("optional-content", CreatePdfASeed(
+        yield return ("transparency", CreatePdfASeed("q /GS0 gs 0 0 10 10 re f Q", "<< /ExtGState << /GS0 << /ca 0.5 /BM /Multiply >> >> >>", pageEntries: "/Group << /S /Transparency >>", catalogEntries: ""));
+        yield return ("optional-content", CreatePdfASeed(
             "/OC /L0 BDC 0 0 10 10 re f EMC /Fm Do",
             "<< /Properties << /L0 5 0 R >> /XObject << /Fm 6 0 R >> >>",
             pageEntries: "",
@@ -1315,7 +1325,7 @@ public static partial class PdfFuzzTargets
             "<< /Type /OCG /Name (Layer) >>",
             PdfASeedStream("", "/Type /XObject /Subtype /Form /BBox [0 0 1 1] /OC 7 0 R"),
             "<< /Type /OCMD /OCGs [5 0 R] /P /AllOff >>"));
-        yield return new FuzzSeed("actions-and-files", CreatePdfASeed(
+        yield return ("actions-and-files", CreatePdfASeed(
             "",
             "<< >>",
             pageEntries: "/Annots [5 0 R 6 0 R] /PresSteps << >> /AA << /O << /S /JavaScript /JS (1) >> >>",
@@ -1324,7 +1334,7 @@ public static partial class PdfFuzzTargets
             "<< /Type /Annot /Subtype /FileAttachment /Rect [20 20 36 40] /FS 7 0 R >>",
             "<< /Type /Filespec /F (data.csv) /EF << /F 8 0 R >> >>",
             PdfASeedStream("a,b", "/Type /EmbeddedFile")));
-        yield return new FuzzSeed("font-subset", CreatePdfASeed(
+        yield return ("font-subset", CreatePdfASeed(
             "BT /F1 12 Tf 10 10 Td <0001> Tj ET",
             "<< /Font << /F1 5 0 R >> >>",
             pageEntries: "",
@@ -1355,14 +1365,14 @@ public static partial class PdfFuzzTargets
     /// <summary>Writes a stream object whose characters are the bytes of the data.</summary>
     private static string PdfASeedStream(string data, string entries) => "<< " + entries + " /Length " + data.Length.ToString(CultureInfo.InvariantCulture) + " >>\nstream\n" + data + "\nendstream";
 
-    private static IEnumerable<FuzzSeed> GetOutputProfileSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetOutputProfileSeeds()
     {
         var srgb = Imaging.Metadata.IccProfile.Srgb.Data.ToArray();
-        yield return new FuzzSeed("srgb", srgb);
-        yield return new FuzzSeed("gray", Imaging.Metadata.IccProfile.SrgbGray.Data.ToArray());
-        yield return new FuzzSeed("cmyk", Imaging.Metadata.IccProfile.Cgats001CompatibleCmyk.Data.ToArray());
-        yield return new FuzzSeed("truncated", srgb.AsMemory(0, srgb.Length - 4));
-        yield return new FuzzSeed("header", (byte[])[0, 0, 0, 20, 0, 0, 0, 0, 2, 0, 0, 0, .. "prtrRGB "u8]);
+        yield return ("srgb", srgb);
+        yield return ("gray", Imaging.Metadata.IccProfile.SrgbGray.Data.ToArray());
+        yield return ("cmyk", Imaging.Metadata.IccProfile.Cgats001CompatibleCmyk.Data.ToArray());
+        yield return ("truncated", srgb[..^4]);
+        yield return ("header", [0, 0, 0, 20, 0, 0, 0, 0, 2, 0, 0, 0, .. "prtrRGB "u8]);
     }
 
     /// <summary>
@@ -1372,12 +1382,11 @@ public static partial class PdfFuzzTargets
     /// either throws <see cref="ArgumentException"/> and leaves the document unchanged, or writes a document that reads
     /// back with the same pages, the pages outside the range unchanged and those of the range marked.
     /// </summary>
-    private static void Watermark(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-watermark")]
+    [FuzzSeedSource(nameof(GetWatermarkSeeds))]
+    [FuzzDictionary(nameof(WatermarkTokens))]
+    internal static void Watermark(byte options, byte firstPage, byte lastPage, byte margin, byte fontSize, byte tileSpacing, byte rotation, string text)
     {
-        if (data.Length < 7)
-            return;
-
-        var text = FuzzText.Decode(data[7..]);
         var document = new PdfDocument();
         for (var i = 0; i < 3; i++)
         {
@@ -1386,23 +1395,23 @@ public static partial class PdfFuzzTargets
 
         var before = document.ToByteArray();
         var contents = document.Pages.Select(page => page.GetContentData()).ToArray();
-        PdfWatermarkOptions options;
+        PdfWatermarkOptions watermark;
         try
         {
             // The negative values of the margin and the spacing are invalid
-            options = new PdfWatermarkOptions
+            watermark = new PdfWatermarkOptions
             {
-                Position = (PdfWatermarkPosition)((data[0] & 0x0F) % 10),
-                IsTiled = (data[0] & 0x10) != 0,
-                Placement = (data[0] & 0x20) != 0 ? PdfContentPlacement.Under : PdfContentPlacement.Over,
-                FirstPageIndex = data[1] & 3,
-                LastPageIndex = data[2] == 0xFF ? null : data[2] & 3,
-                Margin = (sbyte)data[3],
-                FontSize = data[4] == 0 ? null : data[4] / 2.0,
-                TileSpacing = data[5] == 0 ? null : (sbyte)data[5],
-                Rotation = data[6] == 0 ? null : (sbyte)data[6] * 3,
+                Position = (PdfWatermarkPosition)((options & 0x0F) % 10),
+                IsTiled = (options & 0x10) != 0,
+                Placement = (options & 0x20) != 0 ? PdfContentPlacement.Under : PdfContentPlacement.Over,
+                FirstPageIndex = firstPage & 3,
+                LastPageIndex = lastPage == 0xFF ? null : lastPage & 3,
+                Margin = (sbyte)margin,
+                FontSize = fontSize == 0 ? null : fontSize / 2.0,
+                TileSpacing = tileSpacing == 0 ? null : (sbyte)tileSpacing,
+                Rotation = rotation == 0 ? null : (sbyte)rotation * 3,
             };
-            document.AddWatermark(text, options);
+            document.AddWatermark(text, watermark);
         }
         catch (ArgumentException)
         {
@@ -1412,11 +1421,11 @@ public static partial class PdfFuzzTargets
 
         var read = PdfDocument.Open(document.ToByteArray());
         FuzzAssert.Equal(3, read.Pages.Count, "The watermarked document lost pages");
-        var last = Math.Min(options.LastPageIndex ?? 2, 2);
+        var last = Math.Min(watermark.LastPageIndex ?? 2, 2);
         for (var i = 0; i < 3; i++)
         {
             var content = read.Pages[i].GetContentData();
-            if (i < options.FirstPageIndex || i > last)
+            if (i < watermark.FirstPageIndex || i > last)
             {
                 FuzzAssert.True(content.AsSpan().SequenceEqual(contents[i]), "A page outside the range changed");
             }
@@ -1434,16 +1443,15 @@ public static partial class PdfFuzzTargets
     /// laid out without an exception, every line of every page is inside the margins, and the document reads back with
     /// its tags.
     /// </summary>
-    private static void FlowLayout(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-flow-layout")]
+    [FuzzSeedSource(nameof(GetFlowLayoutSeeds))]
+    [FuzzDictionary(nameof(FlowLayoutTokens))]
+    internal static void FlowLayout(byte options, string input)
     {
-        if (data.IsEmpty)
-            return;
-
-        var options = data[0];
         var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
 
         // The characters of the standard font: the others are an argument error of the caller
-        var text = new string([.. FuzzText.Decode(data[1..]).Take(4000).Where(c => c is '\n' || (c >= ' ' && font.CanEncode(c.ToString())))]);
+        var text = new string([.. input.Take(4000).Where(c => c is '\n' || (c >= ' ' && font.CanEncode(c.ToString())))]);
         var size = (options & 1) == 0 ? new PdfSize(200, 220) : PdfSize.A5;
         var alignment = (PdfTextAlignment)((options >> 1) & 3);
         var flow = new PdfFlowDocument(new PdfFlowOptions { PageSize = size, MarginLeft = 20, MarginRight = 20, MarginTop = 20, MarginBottom = 20, Footer = (page, count) => $"{page}/{count}" });
@@ -1588,7 +1596,10 @@ public static partial class PdfFuzzTargets
     /// its first page shows (only marked-content operators are added): the rendering is the same, the document reads back
     /// with a structure tree, and it cannot be tagged twice.
     /// </summary>
-    private static void AutoTag(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-auto-tag", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void AutoTag(ReadOnlySpan<byte> data)
     {
         PdfDocument document;
         try
@@ -1686,7 +1697,10 @@ public static partial class PdfFuzzTargets
     /// document that loses the content of an area is read back, a text that loses nothing has no glyph whose box is in the
     /// area, and the resources that retain removed content are streams.
     /// </summary>
-    private static void Redaction(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-redaction")]
+    [FuzzSeedSource(nameof(GetRedactionSeeds))]
+    [FuzzDictionary(nameof(RedactionTokens))]
+    internal static void Redaction(ReadOnlySpan<byte> data)
     {
         if (data.Length > 4096)
             return;
@@ -1807,7 +1821,7 @@ public static partial class PdfFuzzTargets
         return document;
     }
 
-    private static IEnumerable<FuzzSeed> GetRedactionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRedactionSeeds()
     {
         string[] seeds =
         [
@@ -1840,7 +1854,10 @@ public static partial class PdfFuzzTargets
     /// string of codes with it: each code is one to four bytes of the string, whose value is those bytes, and a CMap read
     /// again from the same bytes gives the same codes, texts and CIDs.
     /// </summary>
-    private static void CMapTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-cmap")]
+    [FuzzSeedSource(nameof(GetCMapSeeds))]
+    [FuzzDictionary(nameof(CMapTokens))]
+    internal static void CMapTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         CMap cmap;
@@ -1880,10 +1897,13 @@ public static partial class PdfFuzzTargets
     /// (1 to 300 pixels, most rows ending inside a byte) and one of height (1 to 64), then the rows, one bit per pixel, the
     /// missing bytes white.
     /// </summary>
-    private static void Jbig2RoundTrip(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-jbig2-round-trip")]
+    [FuzzSeedSource(nameof(GetJbig2RoundTripSeeds))]
+    [FuzzDictionary(nameof(Jbig2Tokens))]
+    internal static void Jbig2RoundTrip(byte widthByte, byte heightByte, ReadOnlySpan<byte> data)
     {
-        var width = 1 + (FuzzInput.ReadByte(ref data) * 300 / 256);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 64);
+        var width = 1 + (widthByte * 300 / 256);
+        var height = 1 + (heightByte % 64);
         var stride = (width + 7) / 8;
         var bitmap = new byte[stride * height];
         data[..Math.Min(data.Length, bitmap.Length)].CopyTo(bitmap);
@@ -1902,15 +1922,15 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetJbig2RoundTripSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetJbig2RoundTripSeeds()
     {
         // The sizes of the tests of the encoder: a pixel, a row of whole bytes, rows ending inside a byte, and a wide image
         // with white and repeated rows (typical prediction); then strokes like the glyphs of a scan
-        yield return new FuzzSeed("one-pixel", (byte[])[0, 0, 0x80]);
-        yield return new FuzzSeed("whole-bytes", (byte[])[7, 2, 0xA5, 0x5A, 0xFF]);
-        yield return new FuzzSeed("partial-bytes", (byte[])[65, 40, .. Enumerable.Range(0, 400).Select(i => (byte)(i * 37))]);
-        yield return new FuzzSeed("typical-rows", (byte[])[255, 9, .. new byte[38], .. Enumerable.Repeat((byte)0x3C, 38), .. Enumerable.Repeat((byte)0x3C, 38), .. new byte[38]]);
-        yield return new FuzzSeed("strokes", (byte[])[120, 30, .. Enumerable.Range(0, 30 * 15).Select(i => (byte)((i % 15) % 4 == 1 ? 0x0F : 0))]);
+        yield return ("one-pixel", [0, 0, 0x80]);
+        yield return ("whole-bytes", [7, 2, 0xA5, 0x5A, 0xFF]);
+        yield return ("partial-bytes", [65, 40, .. Enumerable.Range(0, 400).Select(i => (byte)(i * 37))]);
+        yield return ("typical-rows", [255, 9, .. new byte[38], .. Enumerable.Repeat((byte)0x3C, 38), .. Enumerable.Repeat((byte)0x3C, 38), .. new byte[38]]);
+        yield return ("strokes", [120, 30, .. Enumerable.Range(0, 30 * 15).Select(i => (byte)((i % 15) % 4 == 1 ? 0x0F : 0))]);
     }
 
     /// <summary>
@@ -1918,16 +1938,18 @@ public static partial class PdfFuzzTargets
     /// place is taken. The input is a byte of tolerance, then elements and places to find, of three bytes each (the kind and
     /// two coordinates).
     /// </summary>
-    private static void ElementMatcher(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-element-matcher")]
+    [FuzzSeedSource(nameof(GetElementMatcherSeeds))]
+    internal static void ElementMatcher(ReadOnlySpan<byte> data)
     {
         double[] tolerances = [0, 1e-9, 0.5, 2, 1e10, double.PositiveInfinity];
         double[] special = [double.NaN, double.PositiveInfinity, double.NegativeInfinity, 1e300, -1e12, 1e9];
-        var tolerance = FuzzInput.Pick(tolerances, FuzzInput.ReadByte(ref data));
+        var tolerance = FuzzReader.Pick(tolerances, FuzzReader.ReadByte(ref data));
         var items = new List<(int Id, double X, double Y)>();
         var searches = new List<(int Id, double X, double Y)>();
         while (data.Length >= 3 && items.Count + searches.Count < 500)
         {
-            var kind = FuzzInput.ReadByte(ref data);
+            var kind = FuzzReader.ReadByte(ref data);
             var x = ReadCoordinate(ref data);
             var y = ReadCoordinate(ref data);
             (kind % 2 == 0 ? items : searches).Add((items.Count, x, y));
@@ -1953,21 +1975,21 @@ public static partial class PdfFuzzTargets
 
         double ReadCoordinate(ref ReadOnlySpan<byte> data)
         {
-            var value = FuzzInput.ReadByte(ref data);
+            var value = FuzzReader.ReadByte(ref data);
             return value < special.Length ? special[value] : (value - 128) / 4.0;
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetElementMatcherSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetElementMatcherSeeds()
     {
         for (byte tolerance = 0; tolerance < 6; tolerance++)
         {
             // Elements, then the places of the elements in the reverse order
-            yield return new FuzzSeed("reversed-" + tolerance.ToString(CultureInfo.InvariantCulture), (byte[])[tolerance, .. Enumerable.Range(0, 60).SelectMany(i => (byte[])[0, (byte)(i * 4), (byte)(i * 7)]), .. Enumerable.Range(0, 60).Reverse().SelectMany(i => (byte[])[1, (byte)(i * 4), (byte)(i * 7)])]);
+            yield return ("reversed-" + tolerance.ToString(CultureInfo.InvariantCulture), [tolerance, .. Enumerable.Range(0, 60).SelectMany(i => (byte[])[0, (byte)(i * 4), (byte)(i * 7)]), .. Enumerable.Range(0, 60).Reverse().SelectMany(i => (byte[])[1, (byte)(i * 4), (byte)(i * 7)])]);
         }
 
-        yield return new FuzzSeed("special", (byte[])[2, .. Enumerable.Range(0, 64).SelectMany(i => (byte[])[(byte)(i / 32), (byte)(i % 8), (byte)(i % 6)])]);
-        yield return new FuzzSeed("same-place", (byte[])[2, .. Enumerable.Range(0, 64).SelectMany(i => (byte[])[(byte)(i / 32), 128, (byte)(128 + (i % 3))])]);
+        yield return ("special", [2, .. Enumerable.Range(0, 64).SelectMany(i => (byte[])[(byte)(i / 32), (byte)(i % 8), (byte)(i % 6)])]);
+        yield return ("same-place", [2, .. Enumerable.Range(0, 64).SelectMany(i => (byte[])[(byte)(i / 32), 128, (byte)(128 + (i % 3))])]);
     }
 
     /// <summary>
@@ -1975,20 +1997,22 @@ public static partial class PdfFuzzTargets
     /// and per value. The values are refused when one is not an option; otherwise they are read back in their order, with
     /// the indexes of their options in ascending order.
     /// </summary>
-    private static void ChoiceSelection(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-choice-selection")]
+    [FuzzSeedSource(nameof(GetChoiceSelectionSeeds))]
+    internal static void ChoiceSelection(ReadOnlySpan<byte> data)
     {
-        var count = FuzzInput.ReadByte(ref data) % 32;
+        var count = FuzzReader.ReadByte(ref data) % 32;
         var options = new List<PdfChoiceOption>();
         for (var i = 0; i < count; i++)
         {
-            var value = (FuzzInput.ReadByte(ref data) % 40).ToString(CultureInfo.InvariantCulture);
+            var value = (FuzzReader.ReadByte(ref data) % 40).ToString(CultureInfo.InvariantCulture);
             options.Add(new PdfChoiceOption(value, "Option " + value));
         }
 
         var values = new List<string>();
         while (!data.IsEmpty && values.Count < 32)
         {
-            values.Add((FuzzInput.ReadByte(ref data) % 40).ToString(CultureInfo.InvariantCulture));
+            values.Add((FuzzReader.ReadByte(ref data) % 40).ToString(CultureInfo.InvariantCulture));
         }
 
         var document = new PdfDocument();
@@ -2013,20 +2037,23 @@ public static partial class PdfFuzzTargets
         FuzzAssert.True(expected.SequenceEqual(indexes), "The indexes are not those of the options chosen, in ascending order");
     }
 
-    private static IEnumerable<FuzzSeed> GetChoiceSelectionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetChoiceSelectionSeeds()
     {
-        yield return new FuzzSeed("reversed", (byte[])[3, 10, 11, 12, 12, 10]);
-        yield return new FuzzSeed("duplicates", (byte[])[4, 1, 2, 3, 1, 3, 1, 3]);
-        yield return new FuzzSeed("one", (byte[])[2, 1, 2, 2]);
-        yield return new FuzzSeed("none", (byte[])[2, 1, 2]);
-        yield return new FuzzSeed("not-an-option", (byte[])[2, 1, 2, 3]);
+        yield return ("reversed", [3, 10, 11, 12, 12, 10]);
+        yield return ("duplicates", [4, 1, 2, 3, 1, 3, 1, 3]);
+        yield return ("one", [2, 1, 2, 2]);
+        yield return ("none", [2, 1, 2]);
+        yield return ("not-an-option", [2, 1, 2, 3]);
     }
 
     /// <summary>
     /// The input is a JPEG or a JPEG 2000 image. Its samples have the size their layout tells, and are the decoded data when
     /// they have 8 bits; the decode array [1 0] of a gray JPEG image inverts its pixels.
     /// </summary>
-    private static void ImageSamples(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-image-samples")]
+    [FuzzSeedSource(nameof(GetImageSamplesSeeds))]
+    [FuzzDictionary(nameof(ImageTokens))]
+    internal static void ImageSamples(ReadOnlySpan<byte> data)
     {
         var isJpeg = data.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8]);
         var document = new PdfDocument();
@@ -2079,7 +2106,7 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static List<FuzzSeed> GetImageSamplesSeeds()
+    private static List<(string Name, byte[] Data)> GetImageSamplesSeeds()
     {
         using var gray = Imaging.Image.ImportPixelData<Imaging.Gray8>([.. Enumerable.Range(0, 64).Select(i => new Imaging.Gray8((byte)(i * 3)))], 8, 8);
         using var rgb = Imaging.Image.ImportPixelData<Imaging.Rgb24>([.. Enumerable.Range(0, 64).Select(i => new Imaging.Rgb24((byte)i, 128, 255))], 8, 8);
@@ -2087,7 +2114,7 @@ public static partial class PdfFuzzTargets
         using var deepRgb = Imaging.Image.ImportPixelData<Imaging.Rgb48>([.. Enumerable.Range(0, 64).Select(i => new Imaging.Rgb48((ushort)(i * 1000), 1, 65535))], 8, 8);
         var jpeg = new Imaging.Formats.JpegEncoder();
         var jpeg2000 = new Imaging.Formats.Jpeg2000Encoder { Compression = Imaging.Formats.Jpeg2000Compression.Lossless };
-        List<FuzzSeed> seeds =
+        List<(string Name, byte[] Data)> seeds =
         [
             Create("gray.jpg", gray, jpeg),
             Create("rgb.jpg", rgb, jpeg),
@@ -2098,11 +2125,11 @@ public static partial class PdfFuzzTargets
         ];
         return seeds;
 
-        static FuzzSeed Create(string name, Imaging.Image image, Imaging.Formats.ImageEncoder encoder)
+        static (string Name, byte[] Data) Create(string name, Imaging.Image image, Imaging.Formats.ImageEncoder encoder)
         {
             using var stream = new MemoryStream();
             image.Save(stream, encoder);
-            return new FuzzSeed(name, stream.ToArray());
+            return (name, stream.ToArray());
         }
     }
 
@@ -2114,7 +2141,10 @@ public static partial class PdfFuzzTargets
     /// first byte has 0x40). DeviceRGB images are decoded with tables: the pixels are those of the conversion
     /// per pixel of a color space that converts as DeviceRGB does. The values of a mask are those of its decode array.
     /// </summary>
-    private static void ImageRgbSamples(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-image-rgb-samples")]
+    [FuzzSeedSource(nameof(GetImageRgbSamplesSeeds))]
+    [FuzzDictionary(nameof(ImageRgbSampleTokens))]
+    internal static void ImageRgbSamples(ReadOnlySpan<byte> data)
     {
         if (data.Length < 3)
             return;
@@ -2198,7 +2228,7 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetImageRgbSamplesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetImageRgbSamplesSeeds()
     {
         // The cases of the tests of the renderer: every bit depth, the three kinds of decode arrays, with and without a color
         // key mask, the data complete or truncated (with a stencil mask)
@@ -2226,7 +2256,7 @@ public static partial class PdfFuzzTargets
                             samples[i] = (byte)((i * 37) + (bitsPerComponent * 11));
                         }
 
-                        yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"bpc{bitsPerComponent}-decode{decode}{(colorKey ? "-key" : "")}{(truncated ? "-truncated" : "")}"), (byte[])[.. header, .. numbers, .. key, .. samples]);
+                        yield return (string.Create(CultureInfo.InvariantCulture, $"bpc{bitsPerComponent}-decode{decode}{(colorKey ? "-key" : "")}{(truncated ? "-truncated" : "")}"), [.. header, .. numbers, .. key, .. samples]);
                     }
                 }
             }
@@ -2241,7 +2271,7 @@ public static partial class PdfFuzzTargets
         public override Rendering.Colors.RgbColor ToRgb(ReadOnlySpan<double> components) => Rgb.ToRgb(components);
     }
 
-    private static IEnumerable<FuzzSeed> GetCMapSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCMapSeeds()
     {
         // The CMaps of the tests of the text extraction and of the renderer: code space ranges of one and two bytes, codes
         // mapped to texts one by one, by ranges and by arrays, to CIDs, to glyph names, and the PostScript around them
@@ -2258,7 +2288,7 @@ public static partial class PdfFuzzTargets
         ];
         for (var i = 0; i < cmaps.Length; i++)
         {
-            yield return new FuzzSeed("cmap-" + i.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(cmaps[i]));
+            yield return ("cmap-" + i.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(cmaps[i]));
         }
     }
 
@@ -2267,7 +2297,10 @@ public static partial class PdfFuzzTargets
     /// <see cref="PdfObjectParser"/> parses at its position, its accessors agree with that object, and the operands read
     /// as objects are the same. The text of a page that has the content is extracted without other exceptions than <see cref="PdfException"/>.
     /// </summary>
-    private static void ContentStream(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-content-stream")]
+    [FuzzSeedSource(nameof(GetContentStreamSeeds))]
+    [FuzzDictionary(nameof(ContentStreamTokens))]
+    internal static void ContentStream(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         var reader = new ContentStreamReader(bytes, maxDepth: 64);
@@ -2361,7 +2394,7 @@ public static partial class PdfFuzzTargets
         _ => false,
     };
 
-    private static IEnumerable<FuzzSeed> GetContentStreamSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetContentStreamSeeds()
     {
         // The contents of the tests of the content stream reader and of the text extraction
         string[] contents =
@@ -2380,11 +2413,11 @@ public static partial class PdfFuzzTargets
         ];
         for (var i = 0; i < contents.Length; i++)
         {
-            yield return new FuzzSeed("content-" + i.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(contents[i]));
+            yield return ("content-" + i.ToString(CultureInfo.InvariantCulture), Encoding.Latin1.GetBytes(contents[i]));
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetFlowLayoutSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFlowLayoutSeeds()
     {
         yield return FuzzSeed.FromText("document", [0x11], "# Title\nA paragraph of text that is long enough to be broken into several lines of the page.\n- One\n- Two\n|a|b\n|c|d\n|e\n---\n## Section\nEnd.");
         yield return FuzzSeed.FromText("columns", [0x26], "# Columns\nThe quick brown fox jumps over the lazy dog.\nThe quick brown fox jumps over the lazy dog.\n- item");
@@ -2397,7 +2430,7 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("tall-row-span", [0x00], "|a|b\n|" + string.Join(' ', Enumerable.Repeat("span", 50)) + "\n|" + string.Join(' ', Enumerable.Repeat("second", 40)) + "\n|after");
     }
 
-    private static IEnumerable<FuzzSeed> GetHeaderFooterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHeaderFooterSeeds()
     {
         yield return FuzzSeed.FromText("page", "Page {page} of {pages}");
         yield return FuzzSeed.FromText("date", "{date} {{label}} {label}");
@@ -2409,14 +2442,13 @@ public static partial class PdfFuzzTargets
     /// The input is a font size, a width, and a text: each line is a cluster of invisible text. The text is extracted as it
     /// was given, without the characters that cannot be shown, and the glyphs are where the clusters are.
     /// </summary>
-    private static void InvisibleText(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-invisible-text")]
+    [FuzzSeedSource(nameof(GetInvisibleTextSeeds))]
+    [FuzzDictionary(nameof(InvisibleTextTokens))]
+    internal static void InvisibleText(byte fontSizeByte, byte widthByte, string text)
     {
-        if (data.Length < 2)
-            return;
-
-        var fontSize = data[0] / 8d;
-        var width = data[1] - 8d;
-        var text = FuzzText.Decode(data[2..]);
+        var fontSize = fontSizeByte / 8d;
+        var width = widthByte - 8d;
         var lines = text.Split('\n');
         if (lines.Length > 64)
             return;
@@ -2462,7 +2494,7 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetInvisibleTextSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetInvisibleTextSeeds()
     {
         yield return FuzzSeed.FromText("text", [128, 48], "office\nhours");
         yield return FuzzSeed.FromText("emoji", [128, 28], "👨‍👩‍👧\n🇫🇷\n👍🏽");
@@ -2474,7 +2506,7 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("empty", [96, 48], "");
     }
 
-    private static IEnumerable<FuzzSeed> GetWatermarkSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWatermarkSeeds()
     {
         // The options of the tests of PdfPageTests: option bytes, then the text
         yield return FuzzSeed.FromText("centered", [0x00, 0x00, 0xFF, 36, 0, 0, 0], "DRAFT");
@@ -2490,7 +2522,10 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>The input is a PDF file: the accessibility inspector reports issues of existing pages only, and does not change the document.</summary>
-    private static void Accessibility(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-accessibility", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void Accessibility(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -2513,7 +2548,10 @@ public static partial class PdfFuzzTargets
     /// The input is a PDF file: its 2-up sheets have half as many pages, rounded up, and splitting its spreads adds one
     /// page per spread; both documents are written and read back.
     /// </summary>
-    private static void Imposition(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-imposition", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void Imposition(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -2539,7 +2577,10 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>The input is a PDF file: the scripts of its form and of its document are read without throwing other exceptions than <see cref="PdfException"/>.</summary>
-    private static void ScriptExtraction(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-script-extraction", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void ScriptExtraction(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -2570,9 +2611,12 @@ public static partial class PdfFuzzTargets
     /// host escapes, the failures of the scripts are diagnostics, and each field that changed is one change, which gives its
     /// last value.
     /// </summary>
-    private static void FormScripts(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-form-scripts")]
+    [FuzzSeedSource(nameof(GetFormScriptSeeds))]
+    [FuzzDictionary(nameof(FormScriptTokens))]
+    internal static void FormScripts(string input)
     {
-        var parts = FuzzText.Decode(data).Split('\0');
+        var parts = input.Split('\0');
         var document = new PdfDocument();
         var page = document.Pages.Add(PdfSize.A5);
         var a = document.Form.AddTextField(page, "A", new PdfRectangle(10, 10, 100, 30));
@@ -2609,7 +2653,7 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetFormScriptSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFormScriptSeeds()
     {
         yield return FuzzSeed.FromText("af", "AFNumber_Keystroke(2, 0, 0, 0, \"\", true);\0AFSimple_Calculate(\"SUM\", \"A\");\0var rate = 2;");
         yield return FuzzSeed.FromText("custom", "event.value = event.value + '0';\0event.value = this.getField('A').value * rate;\0var rate = 3;");
@@ -2626,21 +2670,20 @@ public static partial class PdfFuzzTargets
     /// are in the order of the text. With a hyphenator and a font that shapes the text, only the start of a long text is
     /// wrapped by measuring the whole texts.
     /// </summary>
-    private static void TextWrapping(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-text-wrapping")]
+    [FuzzSeedSource(nameof(GetTextWrappingSeeds))]
+    [FuzzDictionary(nameof(TextWrappingTokens))]
+    internal static void TextWrapping(byte fontIndex, byte sizeByte, byte widthByte, byte hyphenation, string text)
     {
-        var font = FuzzInput.Pick(TextWrappingFonts.Value, FuzzInput.ReadByte(ref data));
-        var sizeByte = FuzzInput.ReadByte(ref data);
-        var size = sizeByte >= 224 ? FuzzInput.Pick(TextWrappingSizes, sizeByte) : sizeByte / 8d;
-        var widthByte = FuzzInput.ReadByte(ref data);
-        var hyphenation = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
+        var font = FuzzReader.Pick(TextWrappingFonts.Value, fontIndex);
+        var size = sizeByte >= 224 ? FuzzReader.Pick(TextWrappingSizes, sizeByte) : sizeByte / 8d;
         if (text.Length > 512)
             return;
 
         double width;
         if (widthByte >= 240)
         {
-            width = FuzzInput.Pick(TextWrappingWidths, widthByte);
+            width = FuzzReader.Pick(TextWrappingWidths, widthByte);
         }
         else if (widthByte >= 120 && font.CanEncode(text[..Math.Min(widthByte - 120, text.Length)]))
         {
@@ -2738,7 +2781,7 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTextWrappingSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTextWrappingSeeds()
     {
         // The texts of the tests of PdfContentBuilderTests: the font, the size in eighths, the width, the hyphenator, then the text
         const byte Courier = (byte)PdfStandardFont.Courier;
@@ -2801,7 +2844,7 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetAppearanceSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAppearanceSeeds()
     {
         yield return FuzzSeed.FromText("rich-text", [1, 12], "<?xml version=\"1.0\"?><body xmlns=\"http://www.w3.org/1999/xhtml\"><p>Hello <b>bold</b> <span style=\"color:#FF0000;font-style:italic\">red</span></p><p style=\"font:bold 14pt Times\">Title</p></body>");
         yield return FuzzSeed.FromText("rich-text-multiline", [5, 34], "<body><p style=\"text-align:center;font-size:20px\">A<br/>B</p><div style=\"color:rgb(0,128,255);font-family:Courier\">C</div></body>");
@@ -2809,7 +2852,7 @@ public static partial class PdfFuzzTargets
         yield return FuzzSeed.FromText("plain", [0, 99], "Plain text");
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds(string extension)
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds(string extension)
     {
         var assembly = typeof(PdfFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.EndsWith(extension, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -2817,7 +2860,7 @@ public static partial class PdfFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name, memory.ToArray());
+            yield return (name, memory.ToArray());
         }
     }
 }

@@ -7,12 +7,11 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 public static partial class ImagingFuzzTargets
 {
     /// <summary>The command bytes of the paths of <see cref="StrokeTarget"/>, and a few commands with their points.</summary>
-    /// <remarks>A property: <see cref="All"/>, in another part of the class, may be initialized first.</remarks>
-    private static string[] StrokeTokens =>
-    [
+    private static byte[][] StrokeTokens =>
+    FuzzDictionary.Binary([
         "\0", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u007F", "\u0080", "ÿ",
         "\u0001\u0010\u0010", "\u0002\u0010\u0000  ", "\u0005\u0000\u00000\u0000",
-    ];
+    ]);
 
     /// <summary>The widths of the pens of <see cref="StrokeTarget"/>: hairlines, the outline of a heading, wide pens.</summary>
     private static readonly double[] StrokeWidths = [1.5, 1, 2, 0.25, 3.75, 5, 9.5, 24, 0.05, 0, 64];
@@ -64,20 +63,23 @@ public static partial class ImagingFuzzTargets
     /// narrows with the curves, and the hairlines are fuzzed on the other views (fuzz regression: a hairline on two thin
     /// ellipses and three curves took 1.5 seconds, and 1.6 more for the pieces kept apart).
     /// </remarks>
-    private static void StrokeTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-stroke")]
+    [FuzzSeedSource(nameof(GetStrokeSeeds))]
+    [FuzzDictionary(nameof(StrokeTokens))]
+    internal static void StrokeTarget(ReadOnlySpan<byte> data)
     {
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 48);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 48);
-        var penWidth = FuzzInput.Pick(StrokeWidths, FuzzInput.ReadByte(ref data));
-        var style = FuzzInput.ReadByte(ref data);
-        var miterLimit = 1 + (FuzzInput.ReadByte(ref data) / 16.0);
-        var dashes = new double[FuzzInput.ReadByte(ref data) % 4];
+        var width = 1 + (FuzzReader.ReadByte(ref data) % 48);
+        var height = 1 + (FuzzReader.ReadByte(ref data) % 48);
+        var penWidth = FuzzReader.Pick(StrokeWidths, FuzzReader.ReadByte(ref data));
+        var style = FuzzReader.ReadByte(ref data);
+        var miterLimit = 1 + (FuzzReader.ReadByte(ref data) / 16.0);
+        var dashes = new double[FuzzReader.ReadByte(ref data) % 4];
         for (var i = 0; i < dashes.Length; i++)
         {
-            dashes[i] = FuzzInput.ReadByte(ref data) / 8.0;
+            dashes[i] = FuzzReader.ReadByte(ref data) / 8.0;
         }
 
-        var view = FuzzInput.ReadByte(ref data) % (StrokeScales.Length + StrokePerspectives.Length);
+        var view = FuzzReader.ReadByte(ref data) % (StrokeScales.Length + StrokePerspectives.Length);
         var center = new PointD(width / 2.0, height / 2.0);
         var isSeenEdgeOn = view - StrokeScales.Length == 2;
         if (isSeenEdgeOn && penWidth == 0)
@@ -99,7 +101,7 @@ public static partial class ImagingFuzzTargets
         var maxCommands = !isSeenEdgeOn ? 64 : dashes.Length != 0 && cap != LineCap.Butt ? 8 : 16;
         for (var commands = 0; !data.IsEmpty && commands < maxCommands; commands++)
         {
-            var command = FuzzInput.ReadByte(ref data) % 6;
+            var command = FuzzReader.ReadByte(ref data) % 6;
             switch (command)
             {
                 case 0:
@@ -120,7 +122,7 @@ public static partial class ImagingFuzzTargets
                     break;
                 case 5:
                     // An ellipse of no height is a curve that turns back on itself
-                    builder.AddEllipse(ReadStrokePoint(ref data, center), FuzzInput.ReadByte(ref data) / 4.0, FuzzInput.ReadByte(ref data) / 4.0);
+                    builder.AddEllipse(ReadStrokePoint(ref data, center), FuzzReader.ReadByte(ref data) / 4.0, FuzzReader.ReadByte(ref data) / 4.0);
                     break;
                 default:
                     builder.MoveTo(ReadStrokePoint(ref data, center));
@@ -191,26 +193,26 @@ public static partial class ImagingFuzzTargets
     }
 
     private static PointD ReadStrokePoint(ref ReadOnlySpan<byte> data, PointD center)
-        => new(center.X + ((sbyte)FuzzInput.ReadByte(ref data) / 2.0), center.Y + ((sbyte)FuzzInput.ReadByte(ref data) / 2.0));
+        => new(center.X + ((sbyte)FuzzReader.ReadByte(ref data) / 2.0), center.Y + ((sbyte)FuzzReader.ReadByte(ref data) / 2.0));
 
-    private static IEnumerable<FuzzSeed> GetStrokeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetStrokeSeeds()
     {
         // The cases of the unit tests: a zigzag with each join and cap, a closed curve, a curve that turns back (an ellipse
         // of no height), a dashed polyline, a hairline outline of curves, a pen wider than the canvas
-        yield return new FuzzSeed("zigzag-miter", (byte[])[40, 40, 2, 0, 64, 0, 0, 0, 0xE0, 0xF0, 1, 0xF0, 0x10, 1, 0, 0xF0, 1, 0x10, 0x10, 1, 0x20, 0xF0]);
-        yield return new FuzzSeed("zigzag-round-square", (byte[])[40, 40, 4, 7, 64, 0, 0, 0, 0xE0, 0xF0, 1, 0xF0, 0x10, 1, 0, 0xF0, 1, 0x10, 0x10]);
-        yield return new FuzzSeed("closed-curve", (byte[])[47, 47, 0, 1, 64, 0, 0, 0, 0xD0, 0, 2, 0xD0, 0xD0, 0, 0xD0, 2, 0x30, 0xD0, 0x30, 0, 2, 0x30, 0x30, 0, 0x30, 4]);
-        yield return new FuzzSeed("turn-back", (byte[])[41, 8, 5, 1, 124, 0, 0, 5, 0x10, 0xF8, 64, 0]);
-        yield return new FuzzSeed("dashed", (byte[])[40, 40, 2, 3, 64, 2, 48, 16, 0, 0, 0xE0, 0xF0, 1, 0xF0, 0x10, 1, 0, 0xF0, 3, 0x10, 0x10, 0x20, 0, 0x30, 0x20]);
-        yield return new FuzzSeed("heading-outline", (byte[])[47, 30, 0, 0, 64, 0, 0, 0, 0xE0, 0x10, 3, 0xE0, 0xE0, 0x20, 0xE0, 0x20, 0x10, 3, 0x20, 0x30, 0xE0, 0x30, 0xE0, 0x10, 4]);
-        yield return new FuzzSeed("wide", (byte[])[16, 12, 10, 2, 16, 0, 1, 0, 0xF0, 0xF0, 2, 0x40, 0, 0x10, 0x10]);
-        yield return new FuzzSeed("aliased-mirrored", (byte[])[30, 30, 1, 0x81, 64, 0, 4, 5, 0, 0, 40, 20, 1, 0x30, 0x30]);
+        yield return ("zigzag-miter", [40, 40, 2, 0, 64, 0, 0, 0, 0xE0, 0xF0, 1, 0xF0, 0x10, 1, 0, 0xF0, 1, 0x10, 0x10, 1, 0x20, 0xF0]);
+        yield return ("zigzag-round-square", [40, 40, 4, 7, 64, 0, 0, 0, 0xE0, 0xF0, 1, 0xF0, 0x10, 1, 0, 0xF0, 1, 0x10, 0x10]);
+        yield return ("closed-curve", [47, 47, 0, 1, 64, 0, 0, 0, 0xD0, 0, 2, 0xD0, 0xD0, 0, 0xD0, 2, 0x30, 0xD0, 0x30, 0, 2, 0x30, 0x30, 0, 0x30, 4]);
+        yield return ("turn-back", [41, 8, 5, 1, 124, 0, 0, 5, 0x10, 0xF8, 64, 0]);
+        yield return ("dashed", [40, 40, 2, 3, 64, 2, 48, 16, 0, 0, 0xE0, 0xF0, 1, 0xF0, 0x10, 1, 0, 0xF0, 3, 0x10, 0x10, 0x20, 0, 0x30, 0x20]);
+        yield return ("heading-outline", [47, 30, 0, 0, 64, 0, 0, 0, 0xE0, 0x10, 3, 0xE0, 0xE0, 0x20, 0xE0, 0x20, 0x10, 3, 0x20, 0x30, 0xE0, 0x30, 0xE0, 0x10, 4]);
+        yield return ("wide", [16, 12, 10, 2, 16, 0, 1, 0, 0xF0, 0xF0, 2, 0x40, 0, 0x10, 0x10]);
+        yield return ("aliased-mirrored", [30, 30, 1, 0x81, 64, 0, 4, 5, 0, 0, 40, 20, 1, 0x30, 0x30]);
 
         // In perspective: a tilted dashed curve, a closed curve across a horizon, and a wide dashed pen on a circle of a
         // plane seen nearly edge-on, with and without dashes (fuzz regression)
-        yield return new FuzzSeed("perspective-tilt", (byte[])[40, 40, 7, 4, 64, 2, 48, 16, 5, 0, 0xE0, 0xF0, 3, 0x10, 0x10, 0x20, 0, 0x30, 0x20]);
-        yield return new FuzzSeed("perspective-horizon", (byte[])[47, 47, 7, 1, 64, 0, 6, 5, 0, 0, 120, 80]);
-        yield return new FuzzSeed("perspective-edge-on-dashed", (byte[])[47, 47, 10, 0, 64, 2, 54, 38, 7, 5, 0xE3, 0x04, 55, 55]);
-        yield return new FuzzSeed("perspective-edge-on", (byte[])[47, 47, 10, 0, 64, 0, 7, 5, 0xE3, 0x04, 55, 55, 0, 0x10, 0x20, 2, 0xE0, 0xE0, 0x30, 0xD0]);
+        yield return ("perspective-tilt", [40, 40, 7, 4, 64, 2, 48, 16, 5, 0, 0xE0, 0xF0, 3, 0x10, 0x10, 0x20, 0, 0x30, 0x20]);
+        yield return ("perspective-horizon", [47, 47, 7, 1, 64, 0, 6, 5, 0, 0, 120, 80]);
+        yield return ("perspective-edge-on-dashed", [47, 47, 10, 0, 64, 2, 54, 38, 7, 5, 0xE3, 0x04, 55, 55]);
+        yield return ("perspective-edge-on", [47, 47, 10, 0, 64, 0, 7, 5, 0xE3, 0x04, 55, 55, 0, 0x10, 0x20, 2, 0xE0, 0xE0, 0x30, 0xD0]);
     }
 }

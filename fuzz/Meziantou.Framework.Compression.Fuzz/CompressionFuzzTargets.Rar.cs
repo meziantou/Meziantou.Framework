@@ -17,27 +17,25 @@ public static partial class CompressionFuzzTargets
     // The key derivation of RAR5 runs 3 * 2^count iterations: the seeds use 2^15
     private const int RarMaxKdfCount = 16;
 
-    private static string[] RarTokens =>
-    [
+    private static byte[][] RarTokens =>
+    FuzzDictionary.Binary([
         "Rar!\u001A\u0007\u0000", "Rar!\u001A\u0007\u0001\u0000", "RE~^", "MZ",
         "s", "t", "u", "w", "x", "z", "{", "\u0080\u0080", "\u0000\u0080", "ÿÿÿÿ",
         "CMT", "QO", "ACL", "STM", "RR", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007",
-    ];
+    ]);
 
-    private static FuzzTarget[] RarTargets =>
-    [
-        new("rar-read", RarReadTarget) { Seeds = GetRarArchiveSeeds, Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("rar-reader", RarReaderTarget) { Seeds = GetRarArchiveSeeds, Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("rar5-unpack", Rar5UnpackTarget) { Seeds = () => GetRarUnpackSeeds(rar5: true), Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("rar29-unpack", Rar29UnpackTarget) { Seeds = () => GetRarUnpackSeeds(rar5: false), Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("rar-blake2sp", RarBlake2spTarget) { Seeds = GetRarBlake2spSeeds, Dictionary = RarTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetRar5UnpackSeeds() => GetRarUnpackSeeds(rar5: true);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetRar29UnpackSeeds() => GetRarUnpackSeeds(rar5: false);
 
     /// <summary>
     /// <c>options, data</c>: the BLAKE2sp hash of <c>data</c>, the hash of RAR5 entries, computed at once, without the
     /// vectorized code, and from chunks whose sizes come from <c>options</c>. The three hashes are equal.
     /// </summary>
-    private static void RarBlake2spTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("rar-blake2sp", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetRarBlake2spSeeds))]
+    [FuzzDictionary(nameof(RarTokens))]
+    internal static void RarBlake2spTarget(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
             return;
@@ -64,7 +62,7 @@ public static partial class CompressionFuzzTargets
         FuzzAssert.Equal(expected, Convert.ToHexStringLower(incremental.GetHash()), "BLAKE2sp returns another hash when the data are appended in chunks");
     }
 
-    private static IEnumerable<FuzzSeed> GetRarBlake2spSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRarBlake2spSeeds()
     {
         // The data of the unit tests, and the content of the RAR test files
         foreach (var length in (int[])[0, 512, 513, 960, 961, 1500, 5120])
@@ -76,13 +74,13 @@ public static partial class CompressionFuzzTargets
             }
 
             data[0] = (byte)length;
-            yield return new FuzzSeed("modulo251-" + length.ToString(System.Globalization.CultureInfo.InvariantCulture), data);
+            yield return ("modulo251-" + length.ToString(System.Globalization.CultureInfo.InvariantCulture), data);
         }
 
-        yield return new FuzzSeed("abc", "\u0000abc"u8.ToArray());
+        yield return ("abc", "\u0000abc"u8.ToArray());
         foreach (var (name, data) in GetRarTestFiles())
         {
-            yield return new FuzzSeed(name, (byte[])[(byte)data.Length, .. data]);
+            yield return (name, [(byte)data.Length, .. data]);
         }
     }
 
@@ -92,9 +90,11 @@ public static partial class CompressionFuzzTargets
     /// with an <see cref="InvalidDataException"/>, an <see cref="ArchivePasswordException"/> or a <see cref="NotSupportedException"/>,
     /// and an entry read to its end has its length.
     /// </summary>
-    private static void RarReadTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("rar-read", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetRarArchiveSeeds))]
+    [FuzzDictionary(nameof(RarTokens))]
+    internal static void RarReadTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         ReadRarArchive(data.ToArray(), (options & 1) != 0 ? RarPassword : null);
     }
 
@@ -103,9 +103,11 @@ public static partial class CompressionFuzzTargets
     /// return at most <c>1 + options / 2</c> bytes. When both the forward-only reader and <see cref="RarArchive"/> read the
     /// whole archive, they return the same entries, and the same content for the entries they both read to their end.
     /// </summary>
-    private static void RarReaderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("rar-reader", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetRarArchiveSeeds))]
+    [FuzzDictionary(nameof(RarTokens))]
+    internal static void RarReaderTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var password = (options & 1) != 0 ? RarPassword : null;
         var bytes = data.ToArray();
         var expected = ReadRarArchive(bytes, password);
@@ -143,9 +145,11 @@ public static partial class CompressionFuzzTargets
     /// with an <see cref="InvalidDataException"/>, returns at most the size of the file, and returns the same bytes
     /// whatever the size of the reads.
     /// </summary>
-    private static void Rar5UnpackTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("rar5-unpack", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetRar5UnpackSeeds))]
+    [FuzzDictionary(nameof(RarTokens))]
+    internal static void Rar5UnpackTarget(byte dictionary, ReadOnlySpan<byte> data)
     {
-        var dictionary = FuzzInput.ReadByte(ref data);
         var header = new RarFileHeader
         {
             Format = RarFormatVersion.Rar5,
@@ -164,9 +168,11 @@ public static partial class CompressionFuzzTargets
     /// <see cref="NotSupportedException"/> for a RarVM program, returns at most the size of the file, and returns the same
     /// bytes whatever the size of the reads.
     /// </summary>
-    private static void Rar29UnpackTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("rar29-unpack", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetRar29UnpackSeeds))]
+    [FuzzDictionary(nameof(RarTokens))]
+    internal static void Rar29UnpackTarget(byte version, ReadOnlySpan<byte> data)
     {
-        var version = FuzzInput.ReadByte(ref data);
         var header = new RarFileHeader
         {
             Format = RarFormatVersion.Rar4,
@@ -181,12 +187,12 @@ public static partial class CompressionFuzzTargets
 
     private static long ReadRarSize(ref ReadOnlySpan<byte> data)
     {
-        return (FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8) | (FuzzInput.ReadByte(ref data) << 16)) % (RarMaxOutput + 1);
+        return (FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8) | (FuzzReader.ReadByte(ref data) << 16)) % (RarMaxOutput + 1);
     }
 
     private static void CheckRarUnpack(RarFileHeader header, ref ReadOnlySpan<byte> data)
     {
-        var chunk = 1 + FuzzInput.ReadByte(ref data);
+        var chunk = 1 + FuzzReader.ReadByte(ref data);
         var input = data.ToArray();
         var whole = DecodeRar(header, input, header.UnpackedSize is 0 ? 1 : (int)header.UnpackedSize);
         if (whole is null)
@@ -300,16 +306,16 @@ public static partial class CompressionFuzzTargets
         return new RarEntrySummary(entry.FullName, entry.Length, hash, entry.HardLinkTarget is not null);
     }
 
-    private static IEnumerable<FuzzSeed> GetRarArchiveSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRarArchiveSeeds()
     {
         foreach (var (name, data) in GetRarTestFiles())
         {
-            yield return new FuzzSeed(name, (byte[])[0, .. data]);
-            yield return new FuzzSeed(name + "-password", (byte[])[7, .. data]);
+            yield return (name, [0, .. data]);
+            yield return (name + "-password", [7, .. data]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetRarUnpackSeeds(bool rar5)
+    private static IEnumerable<(string Name, byte[] Data)> GetRarUnpackSeeds(bool rar5)
     {
         foreach (var (name, data) in GetRarTestFiles())
         {
@@ -356,7 +362,7 @@ public static partial class CompressionFuzzTargets
                     continue;
                 }
 
-                yield return new FuzzSeed(name + "-" + entryName.Replace('/', '-'), (byte[])[options, (byte)size, (byte)(size >> 8), (byte)(size >> 16), 63, .. packed]);
+                yield return (name + "-" + entryName.Replace('/', '-'), [options, (byte)size, (byte)(size >> 8), (byte)(size >> 16), 63, .. packed]);
             }
         }
     }

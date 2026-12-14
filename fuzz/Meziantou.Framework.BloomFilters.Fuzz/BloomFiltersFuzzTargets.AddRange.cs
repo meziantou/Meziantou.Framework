@@ -29,10 +29,11 @@ public static partial class BloomFiltersFuzzTargets
 
     private delegate void RangeAction<in TFilter, T>(TFilter filter, ReadOnlySpan<T> values);
 
-    private static void ClassicAndCountingAddRange(ReadOnlySpan<byte> data)
+    [FuzzTarget("bloomfilter-addrange")]
+    [FuzzSeedSource(nameof(GetAddRangeSeeds))]
+    [FuzzDictionary(nameof(ValueTokens))]
+    internal static void ClassicAndCountingAddRange(byte options, byte split, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var split = FuzzInput.ReadByte(ref data);
         var signed = (options & SignedFlag) != 0;
         switch ((options & ~SignedFlag) % AddRangeFilterCount)
         {
@@ -207,7 +208,7 @@ public static partial class BloomFiltersFuzzTargets
     /// The values of the unit tests (BloomFilterTests: -50 to 49 with the minimum and maximum, 0 to 99 with the
     /// maximum), for every filter, and a batch shorter than a vector.
     /// </summary>
-    private static IEnumerable<FuzzSeed> GetAddRangeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAddRangeSeeds()
     {
         for (var filter = 0; filter < AddRangeFilterCount; filter++)
         {
@@ -215,9 +216,9 @@ public static partial class BloomFiltersFuzzTargets
             var signedValues = Enumerable.Range(-50, 100).Select(value => (long)value).Append(is32 ? int.MinValue : long.MinValue).Append(is32 ? int.MaxValue : long.MaxValue).ToArray();
             var unsignedValues = Enumerable.Range(0, 100).Select(value => (ulong)value).Append(is32 ? uint.MaxValue : ulong.MaxValue).ToArray();
 
-            yield return new FuzzSeed($"filter{filter}-signed", Encode((byte)(filter | SignedFlag), 128, signedValues.Select(value => (ulong)value), is32));
-            yield return new FuzzSeed($"filter{filter}-unsigned", Encode((byte)filter, 37, unsignedValues, is32));
-            yield return new FuzzSeed($"filter{filter}-short", Encode((byte)filter, 255, [1, 2, 3], is32));
+            yield return ($"filter{filter}-signed", Encode((byte)(filter | SignedFlag), 128, signedValues.Select(value => (ulong)value), is32));
+            yield return ($"filter{filter}-unsigned", Encode((byte)filter, 37, unsignedValues, is32));
+            yield return ($"filter{filter}-short", Encode((byte)filter, 255, [1, 2, 3], is32));
         }
     }
 

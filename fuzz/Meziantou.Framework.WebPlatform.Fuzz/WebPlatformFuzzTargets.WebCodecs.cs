@@ -25,6 +25,8 @@ public static partial class WebPlatformFuzzTargets
     private static readonly double[] VideoFrameCoordinates = [0, 1, 2, 3, 4, 7, 8, 0.5, 1.75, -1, -0.25, 9, 100, double.NaN, double.PositiveInfinity, uint.MaxValue];
 
     /// <summary>Runs <c>copyTo()</c> on a frame with the options of the input, and checks the bytes it writes.</summary>
+    [FuzzTarget("webplatform-videoframe-copyto")]
+    [FuzzSeedSource(nameof(GetVideoFrameCopyToSeeds))]
     public static void VideoFrameCopyTo(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -125,7 +127,7 @@ public static partial class WebPlatformFuzzTargets
         double Coordinate() => VideoFrameCoordinates[Next() % VideoFrameCoordinates.Length];
     }
 
-    private static IEnumerable<FuzzSeed> GetVideoFrameCopyToSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetVideoFrameCopyToSeeds()
     {
         byte[][] scenarios =
         [
@@ -144,7 +146,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("videoframe-copyto-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("videoframe-copyto-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 
@@ -181,6 +183,9 @@ public static partial class WebPlatformFuzzTargets
     /// Parses a codec string: a parsed string has the input as its value, and the profile, the level and the bit depth are in
     /// the ranges of its codec; the result does not depend on the run.
     /// </summary>
+    [FuzzTarget("webplatform-media-codec-string")]
+    [FuzzSeedSource(nameof(GetMediaCodecStringSeeds))]
+    [FuzzDictionary(nameof(MediaCodecStringTokens))]
     public static void MediaCodecStringTarget(string value)
     {
         if (!MediaCodecString.TryParse(value, out var codec))
@@ -236,7 +241,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMediaCodecStringSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMediaCodecStringSeeds()
     {
         // The strings of the unit tests (WebCodecsTests.MediaCodecString_*)
         string[] values =
@@ -269,6 +274,8 @@ public static partial class WebPlatformFuzzTargets
     /// no byte past the allocation size, a copy of the planes creates the same frame again, and the opaque formats are opaque
     /// once converted to RGB.
     /// </summary>
+    [FuzzTarget("webplatform-videoframe-buffer")]
+    [FuzzSeedSource(nameof(GetVideoFrameBufferSeeds))]
     public static void VideoFrameBuffer(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -404,7 +411,7 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.Equal(allocationSize, clone.AllocationSize(), "the clone keeps the pixels");
     }
 
-    private static IEnumerable<FuzzSeed> GetVideoFrameBufferSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetVideoFrameBufferSeeds()
     {
         // The inits of the unit tests (WebCodecsTests.VideoFrame_*): format, coded width, coded height, flags, [layout],
         // [visible rectangle], [display width], [display height], rotation, [color space], length (2 bytes), then the copies
@@ -433,7 +440,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("videoframe-buffer-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("videoframe-buffer-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 
@@ -448,6 +455,8 @@ public static partial class WebPlatformFuzzTargets
     /// allocation size; a copy of floats through <c>f32-planar</c>, and a copy of integers through <c>s32</c>, give the
     /// samples back.
     /// </summary>
+    [FuzzTarget("webplatform-audiodata")]
+    [FuzzSeedSource(nameof(GetAudioDataSeeds))]
     public static void AudioDataTarget(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -571,7 +580,7 @@ public static partial class WebPlatformFuzzTargets
         return [.. result];
     }
 
-    private static IEnumerable<FuzzSeed> GetAudioDataSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAudioDataSeeds()
     {
         // The data of the unit tests (WebCodecsTests.AudioData_*): format, channels, frames, sample rate, timestamp, length,
         // the samples, then the copies (frame count + 1, format + 1, plane, frame offset, extra bytes)
@@ -595,7 +604,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("audiodata-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("audiodata-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 
@@ -609,6 +618,8 @@ public static partial class WebPlatformFuzzTargets
     /// parents, the unknown sizes are the ones of the segment and the clusters), and its blocks are the frames, in order,
     /// with their tracks, timestamps, key flags and data.
     /// </summary>
+    [FuzzTarget("webplatform-webm-writer")]
+    [FuzzSeedSource(nameof(GetWebMWriterSeeds))]
     public static void WebMWriterTarget(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -686,7 +697,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWebMWriterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWebMWriterSeeds()
     {
         // The streams of the unit tests (WebCodecsTests.WebMWriter_*): track count - 1, the tracks (number - 1, video, codec,
         // private length + 1, private, width, height, sample rate, channels, codec delay), the document type, then the
@@ -703,7 +714,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("webm-writer-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("webm-writer-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 

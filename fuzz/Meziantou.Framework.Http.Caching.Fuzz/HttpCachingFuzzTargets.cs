@@ -23,29 +23,16 @@ public static partial class HttpCachingFuzzTargets
 
     private static readonly string[] QueryTokens = ["?", "&", "=", "+", "%", "%20", "%2B", "%26", "%3D", "%C3%A9", "%F0%9F%98%80", "%FF", "a", "b", "utm_source", "id"];
 
-    // A property rather than a field: the dictionaries are declared in the other files of this partial class, whose static
-    // fields may be initialized after the fields of this file.
-    public static IReadOnlyList<FuzzTarget> All =>
-    [
-        new("http-caching-structured-fields", StructuredFields) { Seeds = GetStructuredFieldsSeeds, Dictionary = StructuredFieldTokens },
-        new("http-caching-structured-fields-valid", ValidStructuredFields) { Seeds = GetValidStructuredFieldsSeeds },
-        new("http-caching-no-vary-search", NoVarySearch) { Seeds = GetNoVarySearchSeeds, Dictionary = [.. StructuredFieldTokens, .. QueryTokens] },
-        new("http-caching-response-serializer", ResponseSerializerRoundTrip) { Seeds = GetResponseSerializerSeeds, Dictionary = SerializerTokens },
-        new("http-caching-handler", Handler) { Seeds = GetHandlerSeeds, Dictionary = HandlerTokens },
-        new("http-caching-persistence-entry", PersistenceEntry) { Seeds = GetPersistenceEntrySeeds, Dictionary = [.. StructuredFieldTokens, .. QueryTokens] },
-        new("http-caching-byte-ranges", ByteRangesTarget) { Seeds = GetByteRangesSeeds, Dictionary = ByteRangeTokens },
-        new("http-caching-bounded-store", BoundedStore) { Seeds = GetBoundedStoreSeeds },
-        new("http-caching-invalidation-tracker", InvalidationTracker) { Seeds = GetInvalidationTrackerSeeds },
-    ];
-
     /// <summary>
     /// The input is a dictionary field value. Parsing never throws; a parsed dictionary has valid keys and printable
     /// strings, its serialization parses back to the same dictionary, and leading and trailing spaces do not change the
     /// result.
     /// </summary>
-    private static void StructuredFields(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-caching-structured-fields")]
+    [FuzzSeedSource(nameof(GetStructuredFieldsSeeds))]
+    [FuzzDictionary(nameof(StructuredFieldTokens))]
+    internal static void StructuredFields(string text)
     {
-        var text = FuzzText.Decode(data);
         var parsed = StructuredFieldsParser.TryParseDictionary(text, out var dictionary);
 
         // RFC 8941 Section 4.2: leading and trailing spaces are discarded
@@ -91,7 +78,9 @@ public static partial class HttpCachingFuzzTargets
     /// optional whitespace the syntax allows. The parser accepts every generated dictionary and reads the values it
     /// materializes (booleans and strings), keeping the last value of a duplicated key.
     /// </summary>
-    private static void ValidStructuredFields(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-caching-structured-fields-valid")]
+    [FuzzSeedSource(nameof(GetValidStructuredFieldsSeeds))]
+    internal static void ValidStructuredFields(ReadOnlySpan<byte> data)
     {
         var generator = new StructuredFieldGenerator(data);
         var (text, expected) = generator.GenerateDictionary();
@@ -105,9 +94,13 @@ public static partial class HttpCachingFuzzTargets
     /// value is a fixed point that describes the same config, and the canonicalized queries match a reference
     /// implementation of the draft (URL Standard form-urlencoded parsing, filtering, then sorting by code units).
     /// </summary>
-    private static void NoVarySearch(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-caching-no-vary-search")]
+    [FuzzSeedSource(nameof(GetNoVarySearchSeeds))]
+    [FuzzDictionary(nameof(StructuredFieldTokens))]
+    [FuzzDictionary(nameof(QueryTokens))]
+    internal static void NoVarySearch(ReadOnlySpan<byte> data)
     {
-        var header = FuzzText.Decode(FuzzInput.ReadUntil(ref data, (byte)'\n'));
+        var header = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
         var config = UrlVariationConfig.Parse(header);
         var canonical = config.ToHeaderValue();
         var reparsed = UrlVariationConfig.Parse(canonical);
@@ -119,7 +112,7 @@ public static partial class HttpCachingFuzzTargets
         var reference = ReferenceVariationConfig.FromCanonicalValue(canonical);
         for (var i = 0; i < 4 && !data.IsEmpty; i++)
         {
-            var text = FuzzText.Decode(FuzzInput.ReadUntil(ref data, (byte)'\n'));
+            var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
             if (!Uri.TryCreate("https://example.com/path?" + text, UriKind.Absolute, out var uri))
                 continue;
 
@@ -228,7 +221,7 @@ public static partial class HttpCachingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetStructuredFieldsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetStructuredFieldsSeeds()
     {
         string[] values =
         [
@@ -244,18 +237,18 @@ public static partial class HttpCachingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetValidStructuredFieldsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetValidStructuredFieldsSeeds()
     {
-        yield return new FuzzSeed("empty", Array.Empty<byte>());
+        yield return ("empty", Array.Empty<byte>());
         for (var i = 0; i < 16; i++)
         {
             // Deterministic pseudo-random bytes
             var seed = SHA512.HashData(BitConverter.GetBytes(i));
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"random-{i}"), seed);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"random-{i}"), seed);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetNoVarySearchSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNoVarySearchSeeds()
     {
         string[] queries = ["", "a=1&b=2", "b=2&a=1", "utm_source=x&id=3&id=1", "a+b=%20c&%C3%A9=%FF", "&&a&=b&c=", "q=%F0%9F%98%80&q=%ED%A0%80"];
         string[] headers =

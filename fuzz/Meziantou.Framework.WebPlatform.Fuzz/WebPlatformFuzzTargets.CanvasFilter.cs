@@ -50,6 +50,9 @@ public static partial class WebPlatformFuzzTargets
     private static readonly string[] CanvasFilterTokens = ["\u0001\u0000", "\u0001\u0001", "\u0001\u0004", "\u0004\u0002\u0001\u0003\u0001\u0004", "\u0005\u0001", "\u0006\u0003"];
 
     /// <summary>Decodes the input to the description of a filter, then checks the CanvasFilter and the layer of this description.</summary>
+    [FuzzTarget("webplatform-canvas-filter")]
+    [FuzzSeedSource(nameof(GetCanvasFilterSeeds))]
+    [FuzzDictionary(nameof(CanvasFilterTokens))]
     public static void CanvasFilterDescription(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -178,7 +181,7 @@ public static partial class WebPlatformFuzzTargets
     private static byte NextFilterByte(ReadOnlySpan<byte> data, ref int position) => position < data.Length ? data[position++] : (byte)0;
 
     /// <summary>The seeds: the descriptions of the unit tests and of the web-platform-tests.</summary>
-    private static IEnumerable<FuzzSeed> GetCanvasFilterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCanvasFilterSeeds()
     {
         byte[][] scenarios =
         [
@@ -207,7 +210,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("canvas-filter-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("canvas-filter-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 }

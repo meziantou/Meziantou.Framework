@@ -18,24 +18,25 @@ public static class RelativeDateFuzzTargets
         "2024-10-06T02:15:00", "2024-11-03T01:30:00", "1969-04-27T02:30:00", "0001-01-01T00:00:00", "9999-12-31T23:59:59",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("relative-date-local", LocalTarget) { Seeds = GetSeeds, Dictionary = [.. Dates, "T", "-", ":", "00", "30"] },
-    ];
+    private static readonly string[] LocalTokens = ["T", "-", ":", "00", "30"];
 
     /// <summary>
     /// The input is a byte that picks the time zone, then a date in the sortable format. The date, read as a local time,
     /// gives the instant the time zone gives, or the offset before the gap when a transition skips it.
     /// </summary>
-    private static void LocalTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("relative-date-local")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Dates))]
+    [FuzzDictionary(nameof(LocalTokens))]
+    internal static void LocalTarget(byte idIndex, string text)
     {
-        var id = FuzzInput.Pick(TimeZoneIds, FuzzInput.ReadByte(ref data));
+        var id = FuzzReader.Pick(TimeZoneIds, idIndex);
 #pragma warning disable MFGS0001 // Only Windows needs ICU to find an IANA ID, and the target ignores the time zones it does not find
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(id, out var timeZone))
 #pragma warning restore MFGS0001
             return;
 
-        if (!DateTime.TryParseExact(FuzzInput.ReadText(data), "s", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+        if (!DateTime.TryParseExact(text, "s", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
             return;
 
         var local = DateTime.SpecifyKind(time, DateTimeKind.Local);
@@ -61,7 +62,7 @@ public static class RelativeDateFuzzTargets
         FuzzAssert.Equal(RelativeDate.Get(expected), actual, $"{time:s} in {id} is not {expected:s}Z");
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         for (var zone = 0; zone < TimeZoneIds.Length; zone++)
         {

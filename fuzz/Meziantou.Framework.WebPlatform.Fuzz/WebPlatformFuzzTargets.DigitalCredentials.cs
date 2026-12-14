@@ -21,6 +21,9 @@ public static partial class WebPlatformFuzzTargets
     /// request is a JSON object, and the data of an unsigned request is valid when it is valid as the payload of a signed and of
     /// a multisigned request.
     /// </summary>
+    [FuzzTarget("webplatform-digital-credential-request")]
+    [FuzzSeedSource(nameof(GetDigitalCredentialRequestSeeds))]
+    [FuzzDictionary(nameof(DigitalCredentialRequestTokens))]
     public static void DigitalCredentialRequestData(string data)
     {
         var isObject = DigitalCredentialRequestValidation.IsValid("org-iso-mdoc", data);
@@ -36,7 +39,7 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.Equal(unsigned, DigitalCredentialRequestValidation.IsValid("openid4vp-v1-multisigned", JsonSerializer.Serialize(new { payload })), "The payload of a multisigned request");
     }
 
-    private static IEnumerable<FuzzSeed> GetDigitalCredentialRequestSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDigitalCredentialRequestSeeds()
     {
         // The requests of the unit tests (HostDeviceApisTests.DigitalCredential_*)
         string[] requests =
@@ -54,6 +57,6 @@ public static partial class WebPlatformFuzzTargets
             """{ "payload": "" }""",
         ];
 
-        return requests.Select((request, index) => new FuzzSeed("request-" + index, Encoding.UTF8.GetBytes(request)));
+        return requests.Select((request, index) => ("request-" + index, Encoding.UTF8.GetBytes(request)));
     }
 }

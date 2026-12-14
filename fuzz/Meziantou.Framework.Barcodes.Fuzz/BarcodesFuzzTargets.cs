@@ -142,32 +142,42 @@ public static class BarcodesFuzzTargets
 
     private static readonly double[] FontSizes = [14, 8, 30, 0.5, 200, 0, -1, double.NaN, 1e6];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("barcodes-qrcode", QRCodeTarget) { Seeds = () => QRSeedTexts.SelectMany((text, index) => new[] { 0, 1, 2 }.Select(type => FuzzSeed.FromText($"qrcode-{index}-{type}", [(byte)type, (byte)index], text))), Dictionary = Tokens },
-        new("barcodes-linear", LinearTarget) { Seeds = () => Enumerable.Range(0, 8).SelectMany(type => BarcodeSeedTexts.Select((text, index) => FuzzSeed.FromText($"linear-{type}-{index}", [(byte)type, (byte)index], text))), Dictionary = Tokens },
-        new("barcodes-gs1-databar", Gs1DataBarTarget) { Seeds = GetGs1DataBarSeeds, Dictionary = Gs1DataBarTokens },
-        new("barcodes-payload", PayloadTarget) { Seeds = GetPayloadSeeds, Dictionary = Tokens },
-        new("barcodes-2d", Barcode2DTarget) { Seeds = () => Enumerable.Range(0, 3).SelectMany(type => Barcode2DSeedTexts.SelectMany((text, index) => new[] { 0, 0x5A, 0xA5 }.Select(options => FuzzSeed.FromText($"2d-{type}-{index}-{options}", [(byte)type, (byte)options, (byte)index], text)))), Dictionary = [.. Tokens, .. Barcode2DTokens] },
-        new("barcodes-draw", DrawTarget) { Seeds = () => Enumerable.Range(0, 12).Select(kind => new FuzzSeed($"draw-{kind}", (byte[])[(byte)kind, (byte)(kind % 8), (byte)(kind * 37), (byte)(kind * 11), (byte)(kind % 3), .. FuzzText.Encode(kind < 3 ? "HELLO" : "12345678")])), Dictionary = Tokens },
-        new("barcodes-qrcode-mask-penalty", MaskPenaltyTarget) { Seeds = GetMaskPenaltySeeds, Dictionary = ["\x5D", "\xBA", "\x05\xD0", "\x0B\xA0", "\x00\x00", "\xFF\xFF", "\x55", "\xAA"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("barcodes-reed-solomon-remainder", ReedSolomonRemainderTarget) { Seeds = () => Enumerable.Range(0, 8).Select(index => new FuzzSeed($"reed-solomon-{index}", (byte[])[(byte)(index * 9), .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789")])), Dictionary = ["\x00", "\xFF", "\x01"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("barcodes-binary-galois-field-error-correction", BinaryGaloisFieldErrorCorrectionTarget) { Seeds = () => Enumerable.Range(0, 12).Select(index => new FuzzSeed($"binary-galois-field-{index}", (byte[])[(byte)index, (byte)(index * 13), .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789")])), Dictionary = ["\x00", "\xFF", "\x01"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("barcodes-pdf417-error-correction", Pdf417ErrorCorrectionTarget) { Seeds = () => Enumerable.Range(0, 9).Select(level => new FuzzSeed($"pdf417-error-correction-{level}", (byte[])[(byte)level, .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789"), 0xFF, 0xFF, 0x03, 0xA0])), Dictionary = ["\x00", "\xFF", "\x03\xA0", "\x08"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("barcodes-bit-buffer", BitBufferTarget) { Seeds = () => Enumerable.Range(0, 8).Select(index => new FuzzSeed($"bit-buffer-{index}", (byte[])[(byte)(index * 5), .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789")])), Dictionary = ["\x00", "\xFF", "\x20", "\x08"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        .. Gs1FuzzTargets.All,
-        .. QRSegmentFuzzTargets.All,
-        .. QRDecodeFuzzTargets.All,
-        .. RenderFuzzTargets.All,
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetQRCodeSeeds() => QRSeedTexts.SelectMany((text, index) => new[] { 0, 1, 2 }.Select(type => FuzzSeed.FromText($"qrcode-{index}-{type}", [(byte)type, (byte)index], text)));
+
+    private static IEnumerable<(string Name, byte[] Data)> GetLinearSeeds() => Enumerable.Range(0, 8).SelectMany(type => BarcodeSeedTexts.Select((text, index) => FuzzSeed.FromText($"linear-{type}-{index}", [(byte)type, (byte)index], text)));
+
+    private static IEnumerable<(string Name, byte[] Data)> GetBarcode2DSeeds() => Enumerable.Range(0, 3).SelectMany(type => Barcode2DSeedTexts.SelectMany((text, index) => new[] { 0, 0x5A, 0xA5 }.Select(options => FuzzSeed.FromText($"2d-{type}-{index}-{options}", [(byte)type, (byte)options, (byte)index], text))));
+
+    private static IEnumerable<(string Name, byte[] Data)> GetDrawSeeds() => Enumerable.Range(0, 12).Select(kind => ($"draw-{kind}", (byte[])[(byte)kind, (byte)(kind % 8), (byte)(kind * 37), (byte)(kind * 11), (byte)(kind % 3), .. FuzzText.Encode(kind < 3 ? "HELLO" : "12345678")]));
+
+    private static readonly byte[][] MaskPenaltyTokens = FuzzDictionary.Binary("\x5D", "\xBA", "\x05\xD0", "\x0B\xA0", "\x00\x00", "\xFF\xFF", "\x55", "\xAA");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetReedSolomonRemainderSeeds() => Enumerable.Range(0, 8).Select(index => ($"reed-solomon-{index}", (byte[])[(byte)(index * 9), .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789")]));
+
+    private static readonly byte[][] ReedSolomonRemainderTokens = FuzzDictionary.Binary("\x00", "\xFF", "\x01");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetBinaryGaloisFieldErrorCorrectionSeeds() => Enumerable.Range(0, 12).Select(index => ($"binary-galois-field-{index}", (byte[])[(byte)index, (byte)(index * 13), .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789")]));
+
+    private static readonly byte[][] BinaryGaloisFieldErrorCorrectionTokens = FuzzDictionary.Binary("\x00", "\xFF", "\x01");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPdf417ErrorCorrectionSeeds() => Enumerable.Range(0, 9).Select(level => ($"pdf417-error-correction-{level}", (byte[])[(byte)level, .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789"), 0xFF, 0xFF, 0x03, 0xA0]));
+
+    private static readonly byte[][] Pdf417ErrorCorrectionTokens = FuzzDictionary.Binary("\x00", "\xFF", "\x03\xA0", "\x08");
+
+    private static IEnumerable<(string Name, byte[] Data)> GetBitBufferSeeds() => Enumerable.Range(0, 8).Select(index => ($"bit-buffer-{index}", (byte[])[(byte)(index * 5), .. Encoding.ASCII.GetBytes("HELLO WORLD 0123456789")]));
+
+    private static readonly byte[][] BitBufferTokens = FuzzDictionary.Binary("\x00", "\xFF", "\x20", "\x08");
 
     // The first byte selects the size of the square matrix, from 1 to 177; the next bytes are the modules, row by row, 8 per
     // byte, repeated when the input is shorter than the matrix. The penalty must be the one of the straightforward rules,
     // and must not change when the matrix is transposed or mirrored (the rules treat rows and columns the same way, and the
     // two finder-like patterns are the reverse of each other).
-    private static void MaskPenaltyTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-qrcode-mask-penalty")]
+    [FuzzSeedSource(nameof(GetMaskPenaltySeeds))]
+    [FuzzDictionary(nameof(MaskPenaltyTokens))]
+    internal static void MaskPenaltyTarget(byte sizeByte, ReadOnlySpan<byte> data)
     {
-        var size = 1 + (FuzzInput.ReadByte(ref data) % 177);
+        var size = 1 + (sizeByte % 177);
         var modules = new bool[size, size];
         var transposed = new bool[size, size];
         var mirrored = new bool[size, size];
@@ -187,7 +197,7 @@ public static class BarcodesFuzzTargets
         FuzzAssert.Equal(penalty, MaskEvaluator.EvaluatePenalty(mirrored, size), "The penalty of the mirrored matrix");
     }
 
-    private static IEnumerable<FuzzSeed> GetMaskPenaltySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMaskPenaltySeeds()
     {
         string[] texts = ["HELLO WORLD", "https://www.meziantou.net/", "日本語", new string('7', 300), string.Concat(Enumerable.Repeat("The quick brown fox jumps over the lazy dog. ", 40))];
         for (var index = 0; index < texts.Length; index++)
@@ -203,12 +213,12 @@ public static class BarcodesFuzzTargets
                 }
             }
 
-            yield return new FuzzSeed($"mask-penalty-{index}", bytes);
+            yield return ($"mask-penalty-{index}", bytes);
         }
 
         // Finder-like patterns (10111010000 and 00001011101) in rows of 11 and 22 modules
-        yield return new FuzzSeed("mask-penalty-finder-like", (byte[])[10, 0b1011_1010, 0b0000_0000, 0b1011_1010]);
-        yield return new FuzzSeed("mask-penalty-finder-like-reversed", (byte[])[21, 0b0000_1011, 0b1010_0000, 0b0101_1101]);
+        yield return ("mask-penalty-finder-like", [10, 0b1011_1010, 0b0000_0000, 0b1011_1010]);
+        yield return ("mask-penalty-finder-like-reversed", [21, 0b0000_1011, 0b1010_0000, 0b0101_1101]);
     }
 
     // ISO/IEC 18004, 7.8.3, as the specification describes it
@@ -284,9 +294,12 @@ public static class BarcodesFuzzTargets
 
     // The first byte selects the degree of the generator (0 to 68, the most error correction codewords of a QR code block);
     // the rest is the data. The remainder must be the one of the polynomial long division.
-    private static void ReedSolomonRemainderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-reed-solomon-remainder")]
+    [FuzzSeedSource(nameof(GetReedSolomonRemainderSeeds))]
+    [FuzzDictionary(nameof(ReedSolomonRemainderTokens))]
+    internal static void ReedSolomonRemainderTarget(byte degreeByte, ReadOnlySpan<byte> data)
     {
-        var degree = FuzzInput.ReadByte(ref data) % 69;
+        var degree = degreeByte % 69;
         var generator = GaloisField.GenerateGeneratorPolynomial(degree);
         var expected = new byte[degree];
         foreach (var value in data)
@@ -310,9 +323,12 @@ public static class BarcodesFuzzTargets
     // The first byte selects the error correction level (0 to 8); the rest is the data, 2 bytes per codeword (0 to 928), at
     // most as many as a symbol holds with that level. The data followed by its error correction is a codeword of the
     // Reed-Solomon code: the correction finds no error.
-    private static void Pdf417ErrorCorrectionTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-pdf417-error-correction")]
+    [FuzzSeedSource(nameof(GetPdf417ErrorCorrectionSeeds))]
+    [FuzzDictionary(nameof(Pdf417ErrorCorrectionTokens))]
+    internal static void Pdf417ErrorCorrectionTarget(byte levelByte, ReadOnlySpan<byte> data)
     {
-        var level = FuzzInput.ReadByte(ref data) % 9;
+        var level = levelByte % 9;
         var errorCorrectionCount = Pdf417ErrorCorrection.GetCodewordCount(level);
         var codewords = new int[Math.Min(data.Length / 2, 928 - errorCorrectionCount) + errorCorrectionCount];
         var dataCount = codewords.Length - errorCorrectionCount;
@@ -329,9 +345,12 @@ public static class BarcodesFuzzTargets
     // The first byte selects the field (QR code, Data Matrix or one of the Aztec fields), the second one the degree of the
     // generator; the rest is the data, 2 bytes per codeword. The error correction must be the remainder of the polynomial
     // long division.
-    private static void BinaryGaloisFieldErrorCorrectionTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-binary-galois-field-error-correction")]
+    [FuzzSeedSource(nameof(GetBinaryGaloisFieldErrorCorrectionSeeds))]
+    [FuzzDictionary(nameof(BinaryGaloisFieldErrorCorrectionTokens))]
+    internal static void BinaryGaloisFieldErrorCorrectionTarget(byte fieldByte, byte degreeByte, ReadOnlySpan<byte> data)
     {
-        var field = (FuzzInput.ReadByte(ref data) % 6) switch
+        var field = (fieldByte % 6) switch
         {
             0 => BinaryGaloisField.QRCode256,
             1 => BinaryGaloisField.Field256,
@@ -340,7 +359,7 @@ public static class BarcodesFuzzTargets
             4 => BinaryGaloisField.Aztec1024,
             _ => BinaryGaloisField.Aztec4096,
         };
-        var degree = 1 + (FuzzInput.ReadByte(ref data) % Math.Min(70, field.Size - 2));
+        var degree = 1 + (degreeByte % Math.Min(70, field.Size - 2));
         var codewords = new int[data.Length / 2];
         for (var i = 0; i < codewords.Length; i++)
         {
@@ -380,7 +399,10 @@ public static class BarcodesFuzzTargets
 
     // Groups of 5 bytes: a length of 0 to 32 bits, then a value of 32 bits whose low bits are appended. The bytes of the
     // buffer must be the bits appended one at a time, most significant first.
-    private static void BitBufferTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-bit-buffer")]
+    [FuzzSeedSource(nameof(GetBitBufferSeeds))]
+    [FuzzDictionary(nameof(BitBufferTokens))]
+    internal static void BitBufferTarget(ReadOnlySpan<byte> data)
     {
         var buffer = new BitBuffer();
         var expected = new List<bool>();
@@ -410,11 +432,13 @@ public static class BarcodesFuzzTargets
         }
     }
 
-    private static void QRCodeTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-qrcode")]
+    [FuzzSeedSource(nameof(GetQRCodeSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void QRCodeTarget(byte typeByte, byte levelByte, string text)
     {
-        var type = (QRCodeType)(FuzzInput.ReadByte(ref data) % 3);
-        var level = (ErrorCorrectionLevel)(FuzzInput.ReadByte(ref data) % 4);
-        var text = FuzzInput.ReadText(data);
+        var type = (QRCodeType)(typeByte % 3);
+        var level = (ErrorCorrectionLevel)(levelByte % 4);
         if (!TryCreateQRCode(type, text, level, out var qr))
             return;
 
@@ -474,14 +498,17 @@ public static class BarcodesFuzzTargets
         FuzzAssert.Equal((qr.Height + 1) / 2, console.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length, "ToConsoleString line count");
     }
 
-    private static void LinearTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-linear")]
+    [FuzzSeedSource(nameof(GetLinearSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void LinearTarget(ReadOnlySpan<byte> data)
     {
-        var type = (BarcodeType)(FuzzInput.ReadByte(ref data) % 8);
-        var flags = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(FuzzInput.ReadUntil(ref data, 0));
+        var type = (BarcodeType)(FuzzReader.ReadByte(ref data) % 8);
+        var flags = FuzzReader.ReadByte(ref data);
+        var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         var extension = (flags & 3) switch
         {
-            1 => FuzzInput.ReadText(data),
+            1 => FuzzText.Decode(data),
             2 => "12",
             3 => "12345",
             _ => null,
@@ -527,11 +554,13 @@ public static class BarcodesFuzzTargets
 
     // UPC-E and GS1 DataBar: the texts carry the check digits recomputed here, the sizes are the ones of the
     // specification, a stacked symbol has the modules of the single-row symbol, and the renderers agree with the matrix
-    private static void Gs1DataBarTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-gs1-databar")]
+    [FuzzSeedSource(nameof(GetGs1DataBarSeeds))]
+    [FuzzDictionary(nameof(Gs1DataBarTokens))]
+    internal static void Gs1DataBarTarget(byte typeByte, byte segmentsPerRowByte, string text)
     {
-        var type = (BarcodeType)((int)BarcodeType.UpcE + (FuzzInput.ReadByte(ref data) % 7));
-        var segmentsPerRow = 2 * (1 + (FuzzInput.ReadByte(ref data) % 10));
-        var text = FuzzInput.ReadText(data);
+        var type = (BarcodeType)((int)BarcodeType.UpcE + (typeByte % 7));
+        var segmentsPerRow = 2 * (1 + (segmentsPerRowByte % 10));
         var elements = new List<Gs1Element>();
         if (type is BarcodeType.Gs1DataBarExpanded or BarcodeType.Gs1DataBarExpandedStacked)
         {
@@ -672,7 +701,7 @@ public static class BarcodesFuzzTargets
         return true;
     }
 
-    private static IEnumerable<FuzzSeed> GetGs1DataBarSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGs1DataBarSeeds()
     {
         for (var type = 0; type < 7; type++)
         {
@@ -683,10 +712,11 @@ public static class BarcodesFuzzTargets
         }
     }
 
-    private static void PayloadTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-payload")]
+    [FuzzSeedSource(nameof(GetPayloadSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void PayloadTarget(byte kind, byte options, ReadOnlySpan<byte> data)
     {
-        var kind = FuzzInput.ReadByte(ref data);
-        var options = FuzzInput.ReadByte(ref data);
         if (kind % 8 == 7)
         {
             CheckGeolocation(data);
@@ -696,7 +726,7 @@ public static class BarcodesFuzzTargets
         var fields = new List<string>();
         while (!data.IsEmpty && fields.Count < 8)
         {
-            fields.Add(FuzzInput.ReadText(FuzzInput.ReadUntil(ref data, 0)));
+            fields.Add(FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0)));
         }
 
         string Field(int index) => index < fields.Count ? fields[index] : "";
@@ -772,13 +802,15 @@ public static class BarcodesFuzzTargets
         TryCreateQRCode(QRCodeType.Standard, payload, ErrorCorrectionLevel.L, out _);
     }
 
-    private static void Barcode2DTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-2d")]
+    [FuzzSeedSource(nameof(GetBarcode2DSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(Barcode2DTokens))]
+    internal static void Barcode2DTarget(byte typeByte, byte flags, byte sizeByte, ReadOnlySpan<byte> data)
     {
-        var type = (Barcode2DType)(FuzzInput.ReadByte(ref data) % 3);
-        var flags = FuzzInput.ReadByte(ref data);
-        var sizeByte = FuzzInput.ReadByte(ref data);
+        var type = (Barcode2DType)(typeByte % 3);
         var binary = (flags & 0x80) != 0;
-        var text = FuzzInput.ReadText(data);
+        var text = FuzzText.Decode(data);
         var bytes = data.ToArray();
 
         Barcode2D? Create()
@@ -1346,14 +1378,13 @@ public static class BarcodesFuzzTargets
         return true;
     }
 
-    private static void DrawTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("barcodes-draw")]
+    [FuzzSeedSource(nameof(GetDrawSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void DrawTarget(byte kindByte, byte sizeIndex, byte quietZoneByte, byte flags, byte fontByte, string text)
     {
-        var kind = FuzzInput.ReadByte(ref data) % 11;
-        var sizeIndex = FuzzInput.ReadByte(ref data);
-        var quietZone = (FuzzInput.ReadByte(ref data) % 12) - 1;
-        var flags = FuzzInput.ReadByte(ref data);
-        var fontByte = FuzzInput.ReadByte(ref data);
-        var text = FuzzInput.ReadText(data);
+        var kind = kindByte % 11;
+        var quietZone = (quietZoneByte % 12) - 1;
 
         // The human-readable text of a barcode, in one of the bundled fonts
         var font = (fontByte % 3) switch
@@ -1957,7 +1988,7 @@ public static class BarcodesFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPayloadSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPayloadSeeds()
     {
         string[][] fields =
         [
@@ -1987,14 +2018,14 @@ public static class BarcodesFuzzTargets
             data[0] = 7;
             BinaryPrimitives.WriteDoubleLittleEndian(data.AsSpan(2), coordinates[index].Latitude);
             BinaryPrimitives.WriteDoubleLittleEndian(data.AsSpan(2 + sizeof(double)), coordinates[index].Longitude);
-            yield return new FuzzSeed($"payload-geolocation-{index}", data);
+            yield return ($"payload-geolocation-{index}", data);
         }
 
         for (var kind = 0; kind < 7; kind++)
         {
             foreach (var (values, index) in fields.Select((values, index) => (values, index)))
             {
-                yield return new FuzzSeed($"payload-{kind}-{index}", (byte[])[(byte)kind, 0, .. FuzzText.Encode(string.Join('\0', values))]);
+                yield return ($"payload-{kind}-{index}", [(byte)kind, 0, .. FuzzText.Encode(string.Join('\0', values))]);
             }
         }
     }

@@ -52,37 +52,10 @@ jobs:
             $testsPassed = $LASTEXITCODE -eq 0
 
             # The cases are also the seeds of the YAML fuzz targets, with emitter options the unit tests do not use.
-            # Replay the seeds and the regressions of every target, as Meziantou.Framework.Fuzzing.Tests does in CI.
-            $fuzzProject = "fuzz/Meziantou.Framework.Yaml.Fuzz"
-            $fuzzFramework = "net10.0"
-            dotnet build $fuzzProject -mt --configuration Release --framework $fuzzFramework
+            # Run every target on its seeds and its regressions, as CI does.
+            dotnet test --project "$PWD/fuzz/Meziantou.Framework.Yaml.Fuzz/Meziantou.Framework.Yaml.Fuzz.csproj" -mt --configuration Release
             if ($LASTEXITCODE -ne 0) {
               $testsPassed = $false
-            } else {
-              $fuzzTargets = dotnet run --project $fuzzProject --configuration Release --framework $fuzzFramework --no-build -- --list
-              if ($LASTEXITCODE -ne 0 -or -not $fuzzTargets) {
-                $testsPassed = $false
-              }
-              foreach ($fuzzTarget in $fuzzTargets) {
-                $seeds = Join-Path $env:RUNNER_TEMP "yaml-fuzz-seeds/$fuzzTarget"
-                dotnet run --project $fuzzProject --configuration Release --framework $fuzzFramework --no-build -- $fuzzTarget --seeds $seeds
-                if ($LASTEXITCODE -ne 0) {
-                  $testsPassed = $false
-                  continue
-                }
-
-                $inputs = @($seeds)
-                $regressions = "$fuzzProject/Regressions/$fuzzTarget"
-                if (Test-Path $regressions) {
-                  $inputs += $regressions
-                }
-
-                dotnet run --project $fuzzProject --configuration Release --framework $fuzzFramework --no-build -- $fuzzTarget @inputs
-                if ($LASTEXITCODE -ne 0) {
-                  Write-Host "::error::The fuzz target $fuzzTarget fails on its seeds or regressions"
-                  $testsPassed = $false
-                }
-              }
             }
 
             git config --global user.email "git@meziantou.net"

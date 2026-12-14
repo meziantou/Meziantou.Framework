@@ -25,6 +25,8 @@ public static partial class WebPlatformFuzzTargets
     /// Serializes the pixels of an extended tone mapped canvas in each format, and decodes the files: the standard dynamic
     /// range and the high dynamic range pixels are the ones of the canvas, within the precision of the format.
     /// </summary>
+    [FuzzTarget("webplatform-canvas-hdr")]
+    [FuzzSeedSource(nameof(GetCanvasHdrSeeds))]
     public static void CanvasHdr(ReadOnlySpan<byte> data)
     {
         if (data.Length < 2)
@@ -80,6 +82,9 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>Decodes an image: its high dynamic range rendition has its size, and finite components.</summary>
+    [FuzzTarget("webplatform-hdr-image", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetHdrImageSeeds))]
+    [FuzzDictionary(nameof(HdrImageTokens))]
     public static void HdrImage(ReadOnlySpan<byte> data)
     {
         if (data.Length > HdrImageMaxLength)
@@ -108,6 +113,9 @@ public static partial class WebPlatformFuzzTargets
     /// whatever their values, its size and its alpha do not depend on them, and black stays black. They are ignored when the
     /// image has a <c>sRGB</c> chunk.
     /// </summary>
+    [FuzzTarget("webplatform-png-color-chunks")]
+    [FuzzSeedSource(nameof(GetPngColorChunksSeeds))]
+    [FuzzDictionary(nameof(HdrImageTokens))]
     public static void PngColorChunks(ReadOnlySpan<byte> data)
     {
         // The flags of the chunks, then the numbers of the gamma and of the chromaticities
@@ -151,23 +159,23 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The seeds of <see cref="PngColorChunks"/>: the chunks of the unit tests, and values that describe no color space.</summary>
-    private static IEnumerable<FuzzSeed> GetPngColorChunksSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPngColorChunksSeeds()
     {
         byte[] srgb = [0, 0, 0x7A, 0x26, 0, 0, 0x80, 0x84, 0, 0, 0xFA, 0, 0, 0, 0x80, 0xE8, 0, 0, 0x75, 0x30, 0, 0, 0xEA, 0x60, 0, 0, 0x3A, 0x98, 0, 0, 0x17, 0x70];
         byte[] p3 = [0, 0, 0x7A, 0x26, 0, 0, 0x80, 0x84, 0, 1, 0x09, 0xA0, 0, 0, 0x7D, 0, 0, 0, 0x67, 0x84, 0, 1, 0x0D, 0x88, 0, 0, 0x3A, 0x98, 0, 0, 0x17, 0x70];
-        yield return new FuzzSeed("gamma-linear", (byte[])[1, 0, 1, 0x86, 0xA0]);
-        yield return new FuzzSeed("gamma-srgb", (byte[])[1, 0, 0, 0xB1, 0x8F]);
-        yield return new FuzzSeed("gamma-zero", (byte[])[3, 0, 0, 0, 0, .. srgb]);
-        yield return new FuzzSeed("gamma-max", (byte[])[3, 255, 255, 255, 255, .. srgb]);
-        yield return new FuzzSeed("gamma-one", (byte[])[1, 0, 0, 0, 1]);
-        yield return new FuzzSeed("srgb-primaries", (byte[])[3, 0, 0, 0xB1, 0x8F, .. srgb]);
-        yield return new FuzzSeed("p3-primaries", (byte[])[3, 0, 0, 0xB1, 0x8F, .. p3]);
-        yield return new FuzzSeed("primaries-only", (byte[])[2, 0, 0, 0, 0, .. p3]);
-        yield return new FuzzSeed("primaries-zero", (byte[])[3, 0, 0, 0xB1, 0x8F]);
+        yield return ("gamma-linear", [1, 0, 1, 0x86, 0xA0]);
+        yield return ("gamma-srgb", [1, 0, 0, 0xB1, 0x8F]);
+        yield return ("gamma-zero", [3, 0, 0, 0, 0, .. srgb]);
+        yield return ("gamma-max", [3, 255, 255, 255, 255, .. srgb]);
+        yield return ("gamma-one", [1, 0, 0, 0, 1]);
+        yield return ("srgb-primaries", [3, 0, 0, 0xB1, 0x8F, .. srgb]);
+        yield return ("p3-primaries", [3, 0, 0, 0xB1, 0x8F, .. p3]);
+        yield return ("primaries-only", [2, 0, 0, 0, 0, .. p3]);
+        yield return ("primaries-zero", [3, 0, 0, 0xB1, 0x8F]);
     }
 
     /// <summary>The seeds of <see cref="CanvasHdr"/>: highlights, colors outside of the gamut, translucent pixels, values that are not finite.</summary>
-    private static IEnumerable<FuzzSeed> GetCanvasHdrSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCanvasHdrSeeds()
     {
         Half[][] bitmaps =
         [
@@ -181,13 +189,13 @@ public static partial class WebPlatformFuzzTargets
         for (var i = 0; i < bitmaps.Length; i++)
         {
             var pixels = unsafe(MemoryMarshal.AsBytes(bitmaps[i].AsSpan())).ToArray();
-            yield return new FuzzSeed("srgb-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), (byte[])[(byte)((bitmaps[i].Length / 4) - 1), .. pixels]);
-            yield return new FuzzSeed("display-p3-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), (byte[])[(byte)(((bitmaps[i].Length / 4) - 1) | 16), .. pixels]);
+            yield return ("srgb-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), [(byte)((bitmaps[i].Length / 4) - 1), .. pixels]);
+            yield return ("display-p3-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), [(byte)(((bitmaps[i].Length / 4) - 1) | 16), .. pixels]);
         }
     }
 
     /// <summary>The seeds of <see cref="HdrImage"/>: the images of an extended tone mapped canvas, and one of the standard dynamic range.</summary>
-    private static IEnumerable<FuzzSeed> GetHdrImageSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHdrImageSeeds()
     {
         foreach (var value in (double[])[0.5, 3.294])
         {
@@ -198,7 +206,7 @@ public static partial class WebPlatformFuzzTargets
                 foreach (var type in HdrImageTypes)
                 {
                     if (CanvasContexts.Serialize(bitmap, type, quality: 1, HdrBackend, CanvasToneMappingMode.Extended) is { } file)
-                        yield return new FuzzSeed($"{(value > 1 ? "hdr" : "sdr")}-{colorSpace}-{type["image/".Length..]}", file.Data);
+                        yield return ($"{(value > 1 ? "hdr" : "sdr")}-{colorSpace}-{type["image/".Length..]}", file.Data);
                 }
             }
         }

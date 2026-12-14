@@ -23,24 +23,15 @@ public static partial class WebTransportFuzzTargets
         "origin", "wt-available-protocols", "wt-protocol", "\"", "\\", ",", ";", " ",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("webtransport-qpack-decoder", QPackDecoderTarget) { Seeds = GetQPackSeeds, Dictionary = Tokens },
-        new("webtransport-huffman", HuffmanTarget) { Seeds = GetHuffmanSeeds },
-        new("webtransport-capsules", CapsulesTarget) { Seeds = GetCapsuleSeeds },
-        new("webtransport-settings", SettingsTarget) { Seeds = GetSettingsSeeds },
-        new("webtransport-variable-length-integer", VariableLengthIntegerTarget) { Seeds = GetVariableLengthIntegerSeeds },
-        new("webtransport-structured-fields", StructuredFieldsTarget) { Seeds = GetStructuredFieldSeeds, Dictionary = Tokens },
-        new("webtransport-frame-reader", FrameReaderTarget) { Seeds = GetFrameReaderSeeds },
-    ];
-
     /// <summary>
     /// The first byte gives the size of the chunks (1 to 16 bytes) a stream returns the rest of the input in. The frames the
     /// reader reads from it are the ones of a parse of the whole input: same types, lengths and payloads (frames of an odd
     /// type are skipped). The input ends between two frames, or the reader fails with H3_FRAME_ERROR for a truncated frame
     /// and H3_EXCESSIVE_LOAD for a payload over the limit.
     /// </summary>
-    private static void FrameReaderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("webtransport-frame-reader")]
+    [FuzzSeedSource(nameof(GetFrameReaderSeeds))]
+    internal static void FrameReaderTarget(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
             return;
@@ -154,7 +145,10 @@ public static partial class WebTransportFuzzTargets
     }
 
     /// <summary>A decoded field section is re-encoded, and decodes to the same fields.</summary>
-    private static void QPackDecoderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("webtransport-qpack-decoder")]
+    [FuzzSeedSource(nameof(GetQPackSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void QPackDecoderTarget(ReadOnlySpan<byte> data)
     {
         List<QPackField> fields;
         try
@@ -176,7 +170,9 @@ public static partial class WebTransportFuzzTargets
     /// The input decodes to bytes whose encoding is the input (the code is prefix-free and the padding is canonical), and the
     /// encoding of the input decodes to the input.
     /// </summary>
-    private static void HuffmanTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("webtransport-huffman")]
+    [FuzzSeedSource(nameof(GetHuffmanSeeds))]
+    internal static void HuffmanTarget(ReadOnlySpan<byte> data)
     {
         var encoded = new List<byte>();
         Huffman.Encode(data, encoded);
@@ -202,7 +198,9 @@ public static partial class WebTransportFuzzTargets
     /// The capsules read from the input use a prefix of it, and re-encoding them gives capsules that read the same. A
     /// CLOSE_WEBTRANSPORT_SESSION capsule that decodes re-encodes to the same code and reason.
     /// </summary>
-    private static void CapsulesTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("webtransport-capsules")]
+    [FuzzSeedSource(nameof(GetCapsuleSeeds))]
+    internal static void CapsulesTarget(ReadOnlySpan<byte> data)
     {
         var capsules = new List<Capsule>();
         int consumed;
@@ -245,7 +243,9 @@ public static partial class WebTransportFuzzTargets
     }
 
     /// <summary>A SETTINGS frame that parses has unique, non-reserved identifiers.</summary>
-    private static void SettingsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("webtransport-settings")]
+    [FuzzSeedSource(nameof(GetSettingsSeeds))]
+    internal static void SettingsTarget(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -258,7 +258,9 @@ public static partial class WebTransportFuzzTargets
     }
 
     /// <summary>A variable-length integer that reads re-encodes in at most as many bytes, to the same value.</summary>
-    private static void VariableLengthIntegerTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("webtransport-variable-length-integer")]
+    [FuzzSeedSource(nameof(GetVariableLengthIntegerSeeds))]
+    internal static void VariableLengthIntegerTarget(ReadOnlySpan<byte> data)
     {
         if (!VariableLengthInteger.TryRead(data, out var value, out var length))
         {
@@ -274,9 +276,11 @@ public static partial class WebTransportFuzzTargets
     }
 
     /// <summary>A list of strings (wt-available-protocols) or a string (wt-protocol) that parses round-trips through serialization.</summary>
-    private static void StructuredFieldsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("webtransport-structured-fields")]
+    [FuzzSeedSource(nameof(GetStructuredFieldSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void StructuredFieldsTarget(string text)
     {
-        var text = FuzzText.Decode(data);
         if (StructuredFieldStrings.ParseList(text) is { } list)
         {
             FuzzAssert.True(list.SequenceEqual(StructuredFieldStrings.ParseList(StructuredFieldStrings.SerializeList(list)) ?? []), "The list does not round-trip");
@@ -298,15 +302,15 @@ public static partial class WebTransportFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetQPackSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetQPackSeeds()
     {
         var index = 0;
         foreach (var vector in GetTestVectors())
         {
-            yield return new FuzzSeed("vector-" + index++, vector);
+            yield return ("vector-" + index++, vector);
         }
 
-        yield return new FuzzSeed("connect-request", QPackEncoder.Encode(
+        yield return ("connect-request", QPackEncoder.Encode(
         [
             new(":method", "CONNECT"),
             new(":protocol", "webtransport"),
@@ -316,57 +320,57 @@ public static partial class WebTransportFuzzTargets
             new("origin", "https://example.com"),
             new("wt-available-protocols", "\"a\", \"b\""),
         ]));
-        yield return new FuzzSeed("response", QPackEncoder.Encode([new(":status", "200"), new("wt-protocol", "\"a\"")]));
+        yield return ("response", QPackEncoder.Encode([new(":status", "200"), new("wt-protocol", "\"a\"")]));
     }
 
-    private static IEnumerable<FuzzSeed> GetHuffmanSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHuffmanSeeds()
     {
         string[] values = ["www.example.com", "no-cache", "custom-key", "custom-value", "webtransport", "https://example.com"];
         foreach (var value in values)
         {
             var encoded = new List<byte>();
             Huffman.Encode(Encoding.ASCII.GetBytes(value), encoded);
-            yield return new FuzzSeed(value, encoded.ToArray());
+            yield return (value, encoded.ToArray());
         }
     }
 
     // The first byte is the size of the chunks, minus 1
-    private static IEnumerable<FuzzSeed> GetFrameReaderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFrameReaderSeeds()
     {
         var settings = Http3Settings.EncodeLocalSettings(MaxFieldSectionSize, maxSessions: 100);
         var headers = Http3FrameReader.EncodeFrame(Http3FrameType.Headers, QPackEncoder.Encode([new(":status", "200")]));
         var data = Http3FrameReader.EncodeFrame(Http3FrameType.Data, Capsule.EncodeClose(42, "bye"));
         var unknown = Http3FrameReader.EncodeFrame(0x21, "reserved"u8);
-        yield return new FuzzSeed("settings", (byte[])[0, .. settings]);
-        yield return new FuzzSeed("headers-and-data", (byte[])[2, .. headers, .. unknown, .. data]);
-        yield return new FuzzSeed("truncated-payload", (byte[])[15, .. data.AsSpan(0, data.Length - 1)]);
-        yield return new FuzzSeed("truncated-header", (byte[])[0, 0x40]);
-        yield return new FuzzSeed("payload-over-the-limit", (byte[])[3, 0x00, 0x48, 0x00]);
+        yield return ("settings", [0, .. settings]);
+        yield return ("headers-and-data", [2, .. headers, .. unknown, .. data]);
+        yield return ("truncated-payload", [15, .. data.AsSpan(0, data.Length - 1)]);
+        yield return ("truncated-header", [0, 0x40]);
+        yield return ("payload-over-the-limit", [3, 0x00, 0x48, 0x00]);
     }
 
-    private static IEnumerable<FuzzSeed> GetCapsuleSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCapsuleSeeds()
     {
-        yield return new FuzzSeed("close", Capsule.EncodeClose(42, "bye"));
-        yield return new FuzzSeed("drain", Capsule.Encode(Capsule.DrainWebTransportSession, []));
-        yield return new FuzzSeed("datagram-and-close", (byte[])[.. Capsule.Encode(Capsule.Datagram, "payload"u8), .. Capsule.EncodeClose(0, "")]);
+        yield return ("close", Capsule.EncodeClose(42, "bye"));
+        yield return ("drain", Capsule.Encode(Capsule.DrainWebTransportSession, []));
+        yield return ("datagram-and-close", [.. Capsule.Encode(Capsule.Datagram, "payload"u8), .. Capsule.EncodeClose(0, "")]);
     }
 
-    private static IEnumerable<FuzzSeed> GetSettingsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSettingsSeeds()
     {
         var frame = Http3Settings.EncodeLocalSettings(MaxFieldSectionSize, maxSessions: 100);
         VariableLengthInteger.TryRead(frame, out _, out var typeLength);
         VariableLengthInteger.TryRead(frame.AsSpan(typeLength), out _, out var lengthLength);
-        yield return new FuzzSeed("local-settings", frame.AsMemory(typeLength + lengthLength));
-        yield return new FuzzSeed("duplicate", new byte[] { 0x06, 0x01, 0x06, 0x02 });
+        yield return ("local-settings", frame[(typeLength + lengthLength)..]);
+        yield return ("duplicate", [0x06, 0x01, 0x06, 0x02]);
     }
 
-    private static IEnumerable<FuzzSeed> GetVariableLengthIntegerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetVariableLengthIntegerSeeds()
     {
         string[] vectors = ["c2197c5eff14e88c", "9d7f3e7d", "7bbd", "25", "4025"];
-        return vectors.Select(vector => new FuzzSeed(vector, Convert.FromHexString(vector)));
+        return vectors.Select(vector => (vector, Convert.FromHexString(vector)));
     }
 
-    private static IEnumerable<FuzzSeed> GetStructuredFieldSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetStructuredFieldSeeds()
     {
         yield return FuzzSeed.FromText("list", "\"a\", \"b c\", \"quote\\\"backslash\\\\\"");
         yield return FuzzSeed.FromText("item", " \"proto\";param=1 ");

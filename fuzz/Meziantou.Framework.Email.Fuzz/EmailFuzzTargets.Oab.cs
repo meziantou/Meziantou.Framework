@@ -12,19 +12,17 @@ public static partial class EmailFuzzTargets
 {
     private const string OabSeedPrefix = "TestData/Oab/";
 
-    private static readonly string[] OabTokens =
-    [
+    private static readonly byte[][] OabTokens =
+    FuzzDictionary.Binary([
         BinaryToken([0x20, 0x00, 0x00, 0x00]), BinaryToken([0x1F, 0x00, 0x00, 0x68]), BinaryToken([0x1E, 0x00, 0x03, 0x30]), BinaryToken([0x1F, 0x00, 0x01, 0x30]), BinaryToken([0x03, 0x10, 0x05, 0x68]),
         BinaryToken([0x02, 0x01, 0x22, 0x3A]), BinaryToken([0x1F, 0x10, 0x0F, 0x80]), BinaryToken([0x0D, 0x00, 0xD8, 0x8C]), BinaryToken([0x02, 0x11, 0x70, 0x3A]), BinaryToken([0x0B, 0x00, 0x40, 0x3A]),
         BinaryToken([0x81]), BinaryToken([0x82]), BinaryToken([0x84, 0xFF, 0xFF, 0xFF, 0xFF]), BinaryToken([0xF8]), BinaryToken([0x00]),
-    ];
+    ]);
 
-    private static IReadOnlyList<FuzzTarget> OabTargets { get; } =
-    [
-        new("oab-read", OabRead) { Seeds = GetOabSeeds, Dictionary = OabTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
-
-    private static void OabRead(ReadOnlySpan<byte> data)
+    [FuzzTarget("oab-read")]
+    [FuzzSeedSource(nameof(GetOabSeeds))]
+    [FuzzDictionary(nameof(OabTokens))]
+    internal static void OabRead(ReadOnlySpan<byte> data)
     {
         OabFile file;
         try
@@ -76,7 +74,7 @@ public static partial class EmailFuzzTargets
         return builder.ToString();
     }
 
-    private static IEnumerable<FuzzSeed> GetOabSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetOabSeeds()
     {
         var assembly = typeof(EmailFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(OabSeedPrefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -84,7 +82,7 @@ public static partial class EmailFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name[OabSeedPrefix.Length..], memory.ToArray());
+            yield return (name[OabSeedPrefix.Length..], memory.ToArray());
         }
 
         var book = OabFile.Create();
@@ -96,6 +94,6 @@ public static partial class EmailFuzzTargets
         record.Values[MapiPropertyTag.FromValue(0x0FFE0003)] = 300;
         record.Values[MapiPropertyTag.FromValue(0x3A40000B)] = true;
         book.Records.Add(record);
-        yield return new FuzzSeed("writer", book.ToByteArray());
+        yield return ("writer", book.ToByteArray());
     }
 }

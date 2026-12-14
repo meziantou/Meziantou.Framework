@@ -20,7 +20,7 @@ public static partial class JavaScriptEngineFuzzTargets
         "undefined", "null", "NaN", "Infinity", "-0", "2 ** 53", "1.5", "1n", "'x'", "{}", "[]", "() => 1", "Symbol()", "new Date(0)", "new Proxy({}, {})", "const c = {}; c.c = c;",
     ];
 
-    private static IEnumerable<FuzzSeed> GetBindingSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBindingSeeds()
     {
         yield return FuzzSeed.FromText("binding-class", "const item = new BindingItem('a', 2); item.count += item.add(1); [item.name, item.count, `${item}`, item.child().parent === item]");
         yield return FuzzSeed.FromText("binding-members", "const item = new BindingItem(); item.text = 'b'; item.ratio = 0.5; item.big = 2 ** 53 - 1; item.tag = 1.25; [item.concat('x', null), item.describe(1, { a: [1] }), item.items(), item.map().a, item.date(new Date(0)), item.square(3n)]");
@@ -33,9 +33,11 @@ public static partial class JavaScriptEngineFuzzTargets
     }
 
     // The input is a script that uses the exported classes
-    private static void Binding(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-binding")]
+    [FuzzSeedSource(nameof(GetBindingSeeds))]
+    [FuzzDictionary(nameof(BindingTokens))]
+    internal static void Binding(string code)
     {
-        var code = FuzzText.Decode(data);
         using var engine = CreateEngine(loader: null);
         var realm = engine.CreateRealm();
         var existing = new BindingItem("existing", 1);

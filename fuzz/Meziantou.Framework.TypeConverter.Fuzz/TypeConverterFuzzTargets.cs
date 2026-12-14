@@ -38,18 +38,15 @@ public static class TypeConverterFuzzTargets
         "2020-01-02", "2020-01-02T03:04:05+01:00", "1.02:03:04", "00000000-0000-0000-0000-000000000001", "79228162514264337593543950336", "fr-FR", "0x2",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("typeconverter-nullable", Nullable) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// The input is a text, converted to each value type and to its nullable type. Its length, and the numbers it
     /// represents, are converted too, as values that are not texts.
     /// </summary>
-    private static void Nullable(ReadOnlySpan<byte> data)
+    [FuzzTarget("typeconverter-nullable")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Nullable(string text)
     {
-        var text = FuzzText.Decode(data);
         var provider = CultureInfo.InvariantCulture;
         for (var i = 0; i < ValueTypes.Length; i++)
         {
@@ -107,5 +104,5 @@ public static class TypeConverterFuzzTargets
         FuzzAssert.True(Equals(value, nullableValue), $"The conversions of a {inputType} to {valueType} and to {valueType}? return different values");
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds() => Examples.Select((text, index) => FuzzSeed.FromText("example-" + index.ToString(CultureInfo.InvariantCulture), text));
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds() => Examples.Select((text, index) => FuzzSeed.FromText("example-" + index.ToString(CultureInfo.InvariantCulture), text));
 }

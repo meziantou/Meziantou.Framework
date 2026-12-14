@@ -15,7 +15,10 @@ public static partial class VectorGraphicsFuzzTargets
     /// (<c>href="#id"</c>, <c>url(#id)</c>) is to one of them, and a <c>clipPath</c> has only shapes and texts. A scene where two elements have the same identifier
     /// throws <see cref="InvalidOperationException"/>. The bounds of the scene are computed without looping.
     /// </summary>
-    private static void SvgFeaturesTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("vectorgraphics-svg-features")]
+    [FuzzSeedSource(nameof(GetSvgFeaturesSeeds))]
+    [FuzzDictionary(nameof(FeatureTokens))]
+    internal static void SvgFeaturesTarget(ReadOnlySpan<byte> data)
     {
         var scene = FeatureSceneBuilder.Create(data, allowFilters: true, out var hasDuplicateIds);
         var options = new SvgRenderOptions { IdPrefix = "p" + (data.Length % 3).ToString(CultureInfo.InvariantCulture) };
@@ -98,13 +101,15 @@ public static partial class VectorGraphicsFuzzTargets
     /// each command. A marker places its reference point on a vertex. A view box maps its box into its viewport (meet),
     /// over it (slice), or onto it (none). The reversed path has the same length, and reversing it twice gives it back.
     /// </summary>
-    private static void PathMeasureTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("vectorgraphics-path-measure")]
+    [FuzzSeedSource(nameof(GetPathMeasureSeeds))]
+    internal static void PathMeasureTarget(ReadOnlySpan<byte> data)
     {
         var builder = new PathBuilder();
-        var commandCount = Math.Min(FuzzInput.ReadByte(ref data) % 16, data.Length / 3);
+        var commandCount = Math.Min(FuzzReader.ReadByte(ref data) % 16, data.Length / 3);
         for (var i = 0; i < commandCount; i++)
         {
-            var kind = FuzzInput.ReadByte(ref data);
+            var kind = FuzzReader.ReadByte(ref data);
             switch (kind % 6)
             {
                 case 0:
@@ -198,7 +203,7 @@ public static partial class VectorGraphicsFuzzTargets
         // A view box maps its box into, over or onto its viewport
         var box = new SceneBounds(ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data));
         var viewport = new SceneBounds(ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data));
-        var alignment = FuzzInput.ReadByte(ref data);
+        var alignment = FuzzReader.ReadByte(ref data);
         var viewBox = new SceneViewBox(box, viewport) { Alignment = (SceneAspectRatio)(alignment % 10), Slice = (alignment & 16) != 0 };
         if (viewBox.GetTransform() is { } transform && Math.Max(Math.Max(Math.Abs(box.X), Math.Abs(box.Y)), Math.Max(box.Width, box.Height)) < 1e6 && Math.Max(Math.Max(Math.Abs(viewport.X), Math.Abs(viewport.Y)), Math.Max(viewport.Width, viewport.Height)) < 1e6 && Math.Min(box.Width, box.Height) > 1e-6 && Math.Min(viewport.Width, viewport.Height) > 1e-6)
         {
@@ -224,7 +229,7 @@ public static partial class VectorGraphicsFuzzTargets
         double Clamp(double distance) => double.IsNaN(distance) ? 0 : Math.Clamp(distance, 0, length);
     }
 
-    private static IEnumerable<FuzzSeed> GetSvgFeaturesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgFeaturesSeeds()
     {
         // The scenes of the unit tests: patterns, markers, uses, view boxes, spaced and decorated texts, texts along a path,
         // identifiers, clipping paths, paint options
@@ -251,11 +256,11 @@ public static partial class VectorGraphicsFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("svg-features-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("svg-features-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPathMeasureSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPathMeasureSeeds()
     {
         // The paths of the unit tests: a polyline, a closed square, a half circle, curves, a path without a move, and empty paths
         byte[][] seeds =
@@ -270,7 +275,7 @@ public static partial class VectorGraphicsFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("path-measure-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("path-measure-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 }

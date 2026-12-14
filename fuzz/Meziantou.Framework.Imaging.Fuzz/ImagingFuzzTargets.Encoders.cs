@@ -13,9 +13,11 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
-    private static void PsdEncoderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-psd-encoder")]
+    [FuzzSeedSource(nameof(GetPsdEncoderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void PsdEncoderTarget(byte settings, ReadOnlySpan<byte> data)
     {
-        var settings = FuzzInput.ReadByte(ref data);
         using var image = CreateImage(ref data, maxSide: 12);
         var encoder = new PsdEncoder
         {
@@ -71,9 +73,11 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static void DngEncoderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-dng-encoder")]
+    [FuzzSeedSource(nameof(GetDngEncoderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void DngEncoderTarget(byte settings, ReadOnlySpan<byte> data)
     {
-        var settings = FuzzInput.ReadByte(ref data);
         using var image = CreateImage(ref data, maxSide: 12);
         var encoder = new DngEncoder
         {
@@ -133,9 +137,11 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static void CineonEncoderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-cineon-encoder")]
+    [FuzzSeedSource(nameof(GetCineonEncoderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void CineonEncoderTarget(byte settings, ReadOnlySpan<byte> data)
     {
-        var settings = FuzzInput.ReadByte(ref data);
         using var image = CreateImage(ref data, maxSide: 12);
         var encoder = new CineonEncoder
         {
@@ -208,35 +214,35 @@ public static partial class ImagingFuzzTargets
         return bytes;
     }
 
-    private static IEnumerable<FuzzSeed> GetPsdEncoderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPsdEncoderSeeds()
     {
         // Settings, format, width, height, frames, then the pixels: RGBA with transparency, gray, 16-bit RGB, floats, a PSB file
-        yield return new FuzzSeed("rgba-rle", (byte[])[0, 0, 5, 3, 0, 10, 20, 30, 128, 200, 100, 50, 255, 0, 0, 0, 0]);
-        yield return new FuzzSeed("gray-raw", (byte[])[1, 2, 7, 2, 0, 0, 64, 128, 255]);
-        yield return new FuzzSeed("rgb48-psb", (byte[])[2, 11, 3, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-        yield return new FuzzSeed("float", (byte[])[0, 6, 2, 2, 0, 0, 0, 0x80, 0x3F, 0, 0, 0, 0x3F]);
-        yield return new FuzzSeed("la16", (byte[])[0, 5, 4, 4, 0, 90, 100, 30, 255]);
-        yield return new FuzzSeed("animated", (byte[])[0, 0, 2, 2, 2, 1, 2, 3, 4]);
+        yield return ("rgba-rle", [0, 0, 5, 3, 0, 10, 20, 30, 128, 200, 100, 50, 255, 0, 0, 0, 0]);
+        yield return ("gray-raw", [1, 2, 7, 2, 0, 0, 64, 128, 255]);
+        yield return ("rgb48-psb", [2, 11, 3, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        yield return ("float", [0, 6, 2, 2, 0, 0, 0, 0x80, 0x3F, 0, 0, 0, 0x3F]);
+        yield return ("la16", [0, 5, 4, 4, 0, 90, 100, 30, 255]);
+        yield return ("animated", [0, 0, 2, 2, 2, 1, 2, 3, 4]);
     }
 
-    private static IEnumerable<FuzzSeed> GetDngEncoderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDngEncoderSeeds()
     {
         // Settings (compression, tiles), format, width, height, frames, then the pixels
-        yield return new FuzzSeed("rgb-ljpeg", (byte[])[0, 1, 9, 5, 0, 10, 20, 30, 40, 50, 60]);
-        yield return new FuzzSeed("rgb-tiles", (byte[])[5, 1, 12, 12, 0, 1, 2, 3, 4, 5, 6, 7]);
-        yield return new FuzzSeed("gray16", (byte[])[1, 3, 4, 3, 0, 0x34, 0x12, 0xFF, 0xFF, 0, 0]);
-        yield return new FuzzSeed("float-deflate", (byte[])[3, 6, 2, 2, 0, 0, 0, 0x80, 0x3F, 0, 0, 0x80, 0x3F]);
-        yield return new FuzzSeed("float-negative", (byte[])[0, 6, 1, 1, 0, 0, 0, 0x80, 0xBF]);
-        yield return new FuzzSeed("transparent", (byte[])[0, 0, 2, 2, 0, 10, 20, 30, 40]);
+        yield return ("rgb-ljpeg", [0, 1, 9, 5, 0, 10, 20, 30, 40, 50, 60]);
+        yield return ("rgb-tiles", [5, 1, 12, 12, 0, 1, 2, 3, 4, 5, 6, 7]);
+        yield return ("gray16", [1, 3, 4, 3, 0, 0x34, 0x12, 0xFF, 0xFF, 0, 0]);
+        yield return ("float-deflate", [3, 6, 2, 2, 0, 0, 0, 0x80, 0x3F, 0, 0, 0x80, 0x3F]);
+        yield return ("float-negative", [0, 6, 1, 1, 0, 0, 0, 0x80, 0xBF]);
+        yield return ("transparent", [0, 0, 2, 2, 0, 10, 20, 30, 40]);
     }
 
-    private static IEnumerable<FuzzSeed> GetCineonEncoderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCineonEncoderSeeds()
     {
         // Settings (depth, reduction), format, width, height, frames, then the pixels
-        yield return new FuzzSeed("rgb10", (byte[])[0, 1, 7, 3, 0, 0, 64, 128, 192, 255]);
-        yield return new FuzzSeed("gray10", (byte[])[2, 2, 5, 1, 0, 1, 2, 3, 4, 5]);
-        yield return new FuzzSeed("rgb16", (byte[])[3, 11, 3, 2, 0, 0x34, 0x12, 0xFF, 0xFF]);
-        yield return new FuzzSeed("reduced", (byte[])[6, 4, 2, 2, 0, 0x34, 0x12, 0xFF, 0x7F, 0, 0, 0xFF, 0xFF]);
-        yield return new FuzzSeed("eight-bits", (byte[])[1, 0, 3, 3, 0, 255]);
+        yield return ("rgb10", [0, 1, 7, 3, 0, 0, 64, 128, 192, 255]);
+        yield return ("gray10", [2, 2, 5, 1, 0, 1, 2, 3, 4, 5]);
+        yield return ("rgb16", [3, 11, 3, 2, 0, 0x34, 0x12, 0xFF, 0xFF]);
+        yield return ("reduced", [6, 4, 2, 2, 0, 0x34, 0x12, 0xFF, 0x7F, 0, 0, 0xFF, 0xFF]);
+        yield return ("eight-bits", [1, 0, 3, 3, 0, 255]);
     }
 }

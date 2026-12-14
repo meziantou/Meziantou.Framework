@@ -14,20 +14,14 @@ public static partial class CompressionFuzzTargets
     private const long SevenZipMaxMemoryUsage = 16 * 1024 * 1024;
 
     // The invalid UTF-8 bytes are written as U+DC00 + byte (FuzzText)
-    private static string[] SevenZipTokens =>
-    [
+    private static byte[][] SevenZipTokens =>
+    FuzzDictionary.Binary([
         "7z\u00BC\u00AF'\u001C", "\u0000\u0004", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007", "\u0008", "\u0009", "\u000A",
         "\u000B", "\u000C", "\u000D", "\u000E", "\u000F", "\u0010", "\u0011", "\u0012", "\u0013", "\u0014", "\u0015", "\u0016", "\u0017", "\u0018", "\u0019",
         "\u0003\u0001\u0001", "!", "\u0003\u0004\u0001", "\u0004\u0002\u0002", "\u0004\u0001\u0008", "\u0004\u0001\u0009", "\u0003\u0003\u0001\u001B",
         "\u0003\u0003\u0001\u0003", "\u0003\u0003\u0002\u0005", "\u0003\u0003\u0004\u0001", "\u0003\u0003\u0005\u0001", "\u0003\u0003\u0007\u0001",
         "\u0003\u0003\u0008\u0005", "\u0006\u00F1\u0007\u0001", "\u0013", "#", "$", "D", "\u00FF\u00FF\u00FF\u00FF",
-    ];
-
-    private static FuzzTarget[] SevenZipTargets =>
-    [
-        new("7z-read", SevenZipReadTarget) { Seeds = GetSevenZipReadSeeds, Dictionary = SevenZipTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("7z-roundtrip", SevenZipRoundTripTarget) { Seeds = GetSevenZipRoundTripSeeds, Dictionary = SevenZipTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
+    ]);
 
     /// <summary>
     /// <c>options, data</c>: a 7z archive, read with the password "password" when bit 0 of <c>options</c> is set. The reader
@@ -36,9 +30,11 @@ public static partial class CompressionFuzzTargets
     /// Reading an archive twice gives the same entries, the content of each entry has its length and its CRC-32, and the
     /// entries can be read in any order.
     /// </summary>
-    private static void SevenZipReadTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("7z-read")]
+    [FuzzSeedSource(nameof(GetSevenZipReadSeeds))]
+    [FuzzDictionary(nameof(SevenZipTokens))]
+    internal static void SevenZipReadTarget(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var bytes = data.ToArray();
         var readerOptions = new ArchiveReaderOptions
         {
@@ -120,12 +116,14 @@ public static partial class CompressionFuzzTargets
     /// the same entries, in the same order, with the same content. Bits of <c>flags</c>: 0 solid, 1 encrypted, 2 encrypted
     /// headers, 3 uncompressed headers, 4-7 the number of files of a solid folder.
     /// </summary>
-    private static void SevenZipRoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("7z-roundtrip", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetSevenZipRoundTripSeeds))]
+    [FuzzDictionary(nameof(SevenZipTokens))]
+    internal static void SevenZipRoundTripTarget(byte methodIndex, byte flags, byte filterIndex, byte levelByte, ReadOnlySpan<byte> data)
     {
-        var method = FuzzInput.Pick(Enum.GetValues<SevenZipCompressionMethod>(), FuzzInput.ReadByte(ref data));
-        var flags = FuzzInput.ReadByte(ref data);
-        var filter = FuzzInput.Pick(Enum.GetValues<SevenZipFilter>(), FuzzInput.ReadByte(ref data));
-        var level = FuzzInput.ReadByte(ref data) % 10;
+        var method = FuzzReader.Pick(Enum.GetValues<SevenZipCompressionMethod>(), methodIndex);
+        var filter = FuzzReader.Pick(Enum.GetValues<SevenZipFilter>(), filterIndex);
+        var level = levelByte % 10;
         var encrypted = (flags & 2) is not 0;
         var options = new SevenZipCompressionOptions
         {
@@ -150,8 +148,8 @@ public static partial class CompressionFuzzTargets
         foreach (var part in Split(data, 0xFF))
         {
             ReadOnlySpan<byte> span = part;
-            var kind = FuzzInput.ReadByte(ref span) % 3;
-            var name = SanitizeName(Encoding.Latin1.GetString(FuzzInput.ReadUntil(ref span, 0)));
+            var kind = FuzzReader.ReadByte(ref span) % 3;
+            var name = SanitizeName(Encoding.Latin1.GetString(FuzzReader.ReadUntil(ref span, 0)));
             entries.Add((name, kind, kind is 0 ? span.ToArray() : []));
         }
 
@@ -201,13 +199,13 @@ public static partial class CompressionFuzzTargets
         var result = new List<byte[]>();
         while (!data.IsEmpty && result.Count < 64)
         {
-            result.Add(FuzzInput.ReadUntil(ref data, separator).ToArray());
+            result.Add(FuzzReader.ReadUntil(ref data, separator).ToArray());
         }
 
         return result;
     }
 
-    private static IEnumerable<FuzzSeed> GetSevenZipReadSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSevenZipReadSeeds()
     {
         var assembly = typeof(CompressionFuzzTargets).Assembly;
         foreach (var resourceName in GetSevenZipResources(assembly))
@@ -217,7 +215,7 @@ public static partial class CompressionFuzzTargets
             stream.CopyTo(buffer);
             var name = resourceName[SevenZipTestDataPrefix.Length..];
             var options = (byte)(name.Contains("encrypted", StringComparison.Ordinal) ? 1 : 0);
-            yield return new FuzzSeed(name, (byte[])[options, .. buffer.ToArray()]);
+            yield return (name, [options, .. buffer.ToArray()]);
         }
     }
 
@@ -228,20 +226,20 @@ public static partial class CompressionFuzzTargets
             .Order(StringComparer.Ordinal);
     }
 
-    private static IEnumerable<FuzzSeed> GetSevenZipRoundTripSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSevenZipRoundTripSeeds()
     {
         byte[] entries = [0, .. "a.txt"u8, 0, .. "Hello, 7z! Hello, 7z!"u8, 0xFF, 1, .. "dir"u8, 0, 0xFF, 2, .. "dir/empty.txt"u8, 0, 0xFF, 0, .. "app.exe"u8, 0, 0xE8, 1, 2, 3, 4, 0x90, 0xE8, 1, 2, 3, 4];
         var methods = Enum.GetValues<SevenZipCompressionMethod>();
         for (var i = 0; i < methods.Length; i++)
         {
-            yield return new FuzzSeed($"{methods[i]}-solid", (byte[])[(byte)i, 0x01, 0, 5, .. entries]);
-            yield return new FuzzSeed($"{methods[i]}-encrypted", (byte[])[(byte)i, 0x02 | 0x04, 0, 1, .. entries]);
+            yield return ($"{methods[i]}-solid", [(byte)i, 0x01, 0, 5, .. entries]);
+            yield return ($"{methods[i]}-encrypted", [(byte)i, 0x02 | 0x04, 0, 1, .. entries]);
         }
 
-        yield return new FuzzSeed("filter-x86-uncompressed-headers", (byte[])[0, 0x01 | 0x08 | 0x20, 2, 5, .. entries]);
-        yield return new FuzzSeed("empty", (byte[])[0, 0, 0, 5]);
+        yield return ("filter-x86-uncompressed-headers", [0, 0x01 | 0x08 | 0x20, 2, 5, .. entries]);
+        yield return ("empty", [0, 0, 0, 5]);
         byte[] largeEntry = [0, .. "large.bin"u8, 0, .. new byte[10_000], .. "Hello, 7z!"u8, 0xFF];
-        yield return new FuzzSeed("parallel-fast", (byte[])[0, 0x01, 0, 2, .. largeEntry, .. entries]);
-        yield return new FuzzSeed("parallel-normal", (byte[])[0, 0x02, 0, 6, .. largeEntry, .. entries]);
+        yield return ("parallel-fast", [0, 0x01, 0, 2, .. largeEntry, .. entries]);
+        yield return ("parallel-normal", [0, 0x02, 0, 6, .. largeEntry, .. entries]);
     }
 }

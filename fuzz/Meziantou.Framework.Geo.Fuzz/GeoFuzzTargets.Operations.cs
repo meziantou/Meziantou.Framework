@@ -37,10 +37,12 @@ public static partial class GeoFuzzTargets
     /// for shapes larger than a few units), a simplified line keeps a subset of the positions, and the vertices of a convex
     /// hull are the first positions of their coordinates.
     /// </summary>
-    private static void OperationsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-operations")]
+    [FuzzSeedSource(nameof(GetOperationsSeeds))]
+    internal static void OperationsTarget(byte scaleIndex, byte toleranceByte, ReadOnlySpan<byte> data)
     {
-        var scale = FuzzInput.Pick(OperationScales, FuzzInput.ReadByte(ref data));
-        var tolerance = FuzzInput.ReadByte(ref data) * scale / 16;
+        var scale = FuzzReader.Pick(OperationScales, scaleIndex);
+        var tolerance = toleranceByte * scale / 16;
         var box = ReadBox(ref data);
         box = new GeoBounds(box.West * scale, box.South * scale, box.East * scale, box.North * scale);
         var (firstRings, secondRings) = ReadPolygons(data, scale);
@@ -106,9 +108,11 @@ public static partial class GeoFuzzTargets
     /// <c>projection, longitude (8 bytes), latitude (8 bytes)</c>: the doubles are little-endian. Projecting a position and
     /// inverting the result gives the position back, and inverting any point never throws.
     /// </summary>
-    private static void ProjectionTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-projection")]
+    [FuzzSeedSource(nameof(GetProjectionSeeds))]
+    internal static void ProjectionTarget(byte projectionIndex, ReadOnlySpan<byte> data)
     {
-        var projection = FuzzInput.Pick(Projections, FuzzInput.ReadByte(ref data));
+        var projection = FuzzReader.Pick(Projections, projectionIndex);
         var x = ReadDouble(ref data);
         var y = ReadDouble(ref data);
 
@@ -155,7 +159,7 @@ public static partial class GeoFuzzTargets
         Span<byte> bytes = stackalloc byte[8];
         for (var i = 0; i < 8; i++)
         {
-            bytes[i] = FuzzInput.ReadByte(ref data);
+            bytes[i] = FuzzReader.ReadByte(ref data);
         }
 
         return BitConverter.ToDouble(bytes);
@@ -393,17 +397,17 @@ public static partial class GeoFuzzTargets
 
     private static string Format(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 
-    private static IEnumerable<FuzzSeed> GetOperationsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetOperationsSeeds()
     {
         // Two overlapping squares, a square with a hole, a bow-tie, a hole outside its exterior, collinear edges, spikes
-        yield return new FuzzSeed("overlapping-squares", (byte[])[0, 8, 0, 0, 0, 0, 10, 0, 10, 10, 0, 10, GeometrySeparator, 5, 5, 15, 5, 15, 15, 5, 15]);
-        yield return new FuzzSeed("hole", (byte[])[0, 4, 0xF6, 0xF6, 5, 5, 0, 0, 20, 0, 20, 20, 0, 20, 0, 0, RingSeparator, 5, 5, 5, 10, 10, 10, 10, 5, 5, 5, GeometrySeparator, 10, 0, 30, 0, 30, 30, 10, 30]);
-        yield return new FuzzSeed("bow-tie", (byte[])[1, 16, 0, 0, 8, 8, 0, 0, 10, 10, 10, 0, 0, 10, GeometrySeparator, 0, 0, 10, 0, 0, 10]);
-        yield return new FuzzSeed("hole-outside", (byte[])[0, 1, 0, 0, 50, 50, 0, 0, 4, 0, 4, 4, 0, 4, RingSeparator, 10, 10, 12, 10, 12, 12, 10, 12, GeometrySeparator, 2, 2, 11, 2, 11, 11, 2, 11]);
-        yield return new FuzzSeed("collinear", (byte[])[0, 2, 0, 0, 3, 3, 0, 0, 1, 0, 2, 0, 3, 0, 3, 3, 2, 3, 0, 3, 0, 0, GeometrySeparator, 1, 0, 2, 0, 2, 3, 1, 3]);
-        yield return new FuzzSeed("grid", (byte[])[2, 3, 0, 0, 2, 2, 0, 0, 3, 0, 3, 3, 0, 3, GeometrySeparator, 1, 1, 4, 1, 4, 4, 1, 4]);
-        yield return new FuzzSeed("spike", (byte[])[4, 40, 0x9C, 0x9C, 100, 100, 0, 0, 100, 0, 50, 1, 50, 100, 49, 1, 0, 0, GeometrySeparator, 0x9C, 0x9C, 0x7F, 0x9C, 0x7F, 0x7F]);
-        yield return new FuzzSeed("large", (byte[])[6, 1, 0x81, 0x81, 0x7F, 0x7F, 0x81, 0x81, 0x7F, 0x81, 0x7F, 0x7F, 0x81, 0x7F, GeometrySeparator, 0, 0, 0x7F, 0, 0, 0x7F]);
+        yield return ("overlapping-squares", [0, 8, 0, 0, 0, 0, 10, 0, 10, 10, 0, 10, GeometrySeparator, 5, 5, 15, 5, 15, 15, 5, 15]);
+        yield return ("hole", [0, 4, 0xF6, 0xF6, 5, 5, 0, 0, 20, 0, 20, 20, 0, 20, 0, 0, RingSeparator, 5, 5, 5, 10, 10, 10, 10, 5, 5, 5, GeometrySeparator, 10, 0, 30, 0, 30, 30, 10, 30]);
+        yield return ("bow-tie", [1, 16, 0, 0, 8, 8, 0, 0, 10, 10, 10, 0, 0, 10, GeometrySeparator, 0, 0, 10, 0, 0, 10]);
+        yield return ("hole-outside", [0, 1, 0, 0, 50, 50, 0, 0, 4, 0, 4, 4, 0, 4, RingSeparator, 10, 10, 12, 10, 12, 12, 10, 12, GeometrySeparator, 2, 2, 11, 2, 11, 11, 2, 11]);
+        yield return ("collinear", [0, 2, 0, 0, 3, 3, 0, 0, 1, 0, 2, 0, 3, 0, 3, 3, 2, 3, 0, 3, 0, 0, GeometrySeparator, 1, 0, 2, 0, 2, 3, 1, 3]);
+        yield return ("grid", [2, 3, 0, 0, 2, 2, 0, 0, 3, 0, 3, 3, 0, 3, GeometrySeparator, 1, 1, 4, 1, 4, 4, 1, 4]);
+        yield return ("spike", [4, 40, 0x9C, 0x9C, 100, 100, 0, 0, 100, 0, 50, 1, 50, 100, 49, 1, 0, 0, GeometrySeparator, 0x9C, 0x9C, 0x7F, 0x9C, 0x7F, 0x7F]);
+        yield return ("large", [6, 1, 0x81, 0x81, 0x7F, 0x7F, 0x81, 0x81, 0x7F, 0x81, 0x7F, 0x7F, 0x81, 0x7F, GeometrySeparator, 0, 0, 0x7F, 0, 0, 0x7F]);
 
         // A ring that zigzags, then goes over a line that crosses the zigzags many times
         var repeatedLine = new List<byte> { 0, 4, 1, 1, 8, 20 };
@@ -418,17 +422,17 @@ public static partial class GeoFuzzTargets
         }
 
         repeatedLine.AddRange([GeometrySeparator, 1, 1, 8, 1, 8, 30, 1, 30]);
-        yield return new FuzzSeed("line-gone-over-many-times", repeatedLine.ToArray());
+        yield return ("line-gone-over-many-times", repeatedLine.ToArray());
     }
 
-    private static IEnumerable<FuzzSeed> GetProjectionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetProjectionSeeds()
     {
         (double Longitude, double Latitude)[] positions = [(0, 0), (2.35, 48.86), (-180, 90), (179.999, -89.999), (135, 0), (-60.5, -90), (45, 85.05112878), (-96, 29.5)];
         for (var projection = 0; projection < Projections.Length; projection++)
         {
             for (var i = 0; i < positions.Length; i++)
             {
-                yield return new FuzzSeed(
+                yield return (
                     string.Create(CultureInfo.InvariantCulture, $"projection-{projection}-{i}"),
                     (byte[])[(byte)projection, .. BitConverter.GetBytes(positions[i].Longitude), .. BitConverter.GetBytes(positions[i].Latitude)]);
             }

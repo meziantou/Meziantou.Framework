@@ -7,12 +7,11 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 public static partial class ImagingFuzzTargets
 {
     /// <summary>The bytes of the contours of <see cref="SweepPiecesTarget"/>: point counts, the center, the ends of the signed range, and the piece limits.</summary>
-    /// <remarks>A property: <see cref="All"/>, in another part of the class, may be initialized first.</remarks>
-    private static string[] SweepPiecesTokens =>
-    [
+    private static byte[][] SweepPiecesTokens =>
+    FuzzDictionary.Binary([
         "\0", "\u0001", "\u0003", "\u0004", "\u0008", "\u000C", "\u007F", "\u0080", "\u0081", "ÿ",
         "\u0003\u0000\u0000@\u0000\u0000@", "\u0004ðð\u0010ð\u0010\u0010ð\u0010",
-    ];
+    ]);
 
     /// <summary>
     /// The coverages of contours read from the input, computed by the sweep and from the pieces of boundary of the rows
@@ -22,20 +21,23 @@ public static partial class ImagingFuzzTargets
     /// to the sweep), then contours: a byte of point count (3 to 10) and the points as pairs of signed bytes in quarters of
     /// a pixel around the center of the frame, which may be outside it.
     /// </summary>
-    private static void SweepPiecesTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-sweep-pieces")]
+    [FuzzSeedSource(nameof(GetSweepPiecesSeeds))]
+    [FuzzDictionary(nameof(SweepPiecesTokens))]
+    internal static void SweepPiecesTarget(ReadOnlySpan<byte> data)
     {
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 64);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 48);
-        var options = FuzzInput.ReadByte(ref data);
+        var width = 1 + (FuzzReader.ReadByte(ref data) % 64);
+        var height = 1 + (FuzzReader.ReadByte(ref data) % 48);
+        var options = FuzzReader.ReadByte(ref data);
         var fillRule = (options & 1) == 0 ? FillRule.NonZero : FillRule.EvenOdd;
         var pieceLimit = (options >> 1) is var limit && limit >= 64 ? CoverageRasterizer.MaxPiecesPerRow : limit;
         var contours = new List<(double X, double Y)[]>();
         while (!data.IsEmpty && contours.Count < 32)
         {
-            var points = new (double X, double Y)[3 + (FuzzInput.ReadByte(ref data) % 8)];
+            var points = new (double X, double Y)[3 + (FuzzReader.ReadByte(ref data) % 8)];
             for (var i = 0; i < points.Length; i++)
             {
-                points[i] = ((width / 2.0) + ((sbyte)FuzzInput.ReadByte(ref data) / 4.0), (height / 2.0) + ((sbyte)FuzzInput.ReadByte(ref data) / 4.0));
+                points[i] = ((width / 2.0) + ((sbyte)FuzzReader.ReadByte(ref data) / 4.0), (height / 2.0) + ((sbyte)FuzzReader.ReadByte(ref data) / 4.0));
             }
 
             contours.Add(points);
@@ -99,15 +101,15 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSweepPiecesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSweepPiecesSeeds()
     {
         // The shapes of the unit tests: a triangle, a square in each fill rule, two overlapping squares, a star that
         // crosses itself, a zigzag with more pieces than a small limit, contours beyond the frame
-        yield return new FuzzSeed("triangle", (byte[])[40, 30, 0x80, 3, 0xD0, 0xD8, 0x30, 0xE0, 0x00, 0x28]);
-        yield return new FuzzSeed("square-evenodd", (byte[])[32, 32, 0x81, 4, 0xE1, 0xE3, 0x1F, 0xE3, 0x1F, 0x1D, 0xE1, 0x1D]);
-        yield return new FuzzSeed("overlapping-squares", (byte[])[48, 40, 0x80, 4, 0xC0, 0xC8, 0x10, 0xC8, 0x10, 0x18, 0xC0, 0x18, 4, 0xF0, 0xE0, 0x40, 0xE0, 0x40, 0x30, 0xF0, 0x30]);
-        yield return new FuzzSeed("star", (byte[])[64, 48, 0x01, 5, 0x00, 0xA0, 0x38, 0x48, 0xA8, 0xE8, 0x58, 0xE8, 0xC8, 0x48]);
-        yield return new FuzzSeed("zigzag-small-limit", (byte[])[64, 32, 0x04, 10, 0x81, 0xC4, 0x9A, 0x3C, 0xB3, 0xC4, 0xCC, 0x3C, 0xE5, 0xC4, 0xFE, 0x3C, 0x17, 0xC4, 0x30, 0x3C, 0x49, 0xC4, 0x7F, 0x50]);
-        yield return new FuzzSeed("beyond-the-frame", (byte[])[20, 16, 0x02, 4, 0x80, 0x80, 0x7F, 0x90, 0x70, 0x7F, 0x88, 0x60]);
+        yield return ("triangle", [40, 30, 0x80, 3, 0xD0, 0xD8, 0x30, 0xE0, 0x00, 0x28]);
+        yield return ("square-evenodd", [32, 32, 0x81, 4, 0xE1, 0xE3, 0x1F, 0xE3, 0x1F, 0x1D, 0xE1, 0x1D]);
+        yield return ("overlapping-squares", [48, 40, 0x80, 4, 0xC0, 0xC8, 0x10, 0xC8, 0x10, 0x18, 0xC0, 0x18, 4, 0xF0, 0xE0, 0x40, 0xE0, 0x40, 0x30, 0xF0, 0x30]);
+        yield return ("star", [64, 48, 0x01, 5, 0x00, 0xA0, 0x38, 0x48, 0xA8, 0xE8, 0x58, 0xE8, 0xC8, 0x48]);
+        yield return ("zigzag-small-limit", [64, 32, 0x04, 10, 0x81, 0xC4, 0x9A, 0x3C, 0xB3, 0xC4, 0xCC, 0x3C, 0xE5, 0xC4, 0xFE, 0x3C, 0x17, 0xC4, 0x30, 0x3C, 0x49, 0xC4, 0x7F, 0x50]);
+        yield return ("beyond-the-frame", [20, 16, 0x02, 4, 0x80, 0x80, 0x7F, 0x90, 0x70, 0x7F, 0x88, 0x60]);
     }
 }

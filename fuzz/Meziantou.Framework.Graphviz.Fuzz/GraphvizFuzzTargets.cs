@@ -26,22 +26,17 @@ public static partial class GraphvizFuzzTargets
         "<f0>", "|", "\\{", "\\|", "{a|b}", "<b>", "</b>", "<br/>", "<table>", "<tr>", "<td>", "</td>", "</tr>", "</table>", "&amp;", "&#65;", "<!-- -->",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("graphviz-parse", ParseTarget) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("graphviz-round-trip", RoundTripTarget) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("graphviz-render", RenderTarget) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
-
     private static readonly GraphvizParseOptions Options = new() { MaxEdges = 400, MaxNodes = 200, MaxTextSize = 20_000, MaxDepth = 16, MaxInheritedAttributes = 20_000 };
 
     // The written text of an expanded graph can be longer than the text it was read from
     private static readonly GraphvizParseOptions WrittenOptions = new() { MaxEdges = 400, MaxNodes = 200, MaxTextSize = int.MaxValue, MaxDepth = 16, MaxInheritedAttributes = int.MaxValue };
 
     /// <summary><see cref="GraphvizDocument.Parse(string, GraphvizParseOptions?)"/> agrees with TryParse, and its errors and warnings are inside the text.</summary>
-    private static void ParseTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("graphviz-parse", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ParseTarget(string text)
     {
-        var text = FuzzText.Decode(data);
         var succeeded = GraphvizDocument.TryParse(text, Options, out var document, out var tryError);
         GraphvizParseError? error = null;
         try
@@ -110,9 +105,11 @@ public static partial class GraphvizFuzzTargets
     }
 
     /// <summary>A graph that reads writes back as a text that reads, and writing it again gives the same text.</summary>
-    private static void RoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("graphviz-round-trip")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void RoundTripTarget(string text)
     {
-        var text = FuzzText.Decode(data);
         if (!GraphvizDocument.TryParse(text, Options, out var document, out _))
             return;
 
@@ -128,9 +125,11 @@ public static partial class GraphvizFuzzTargets
     }
 
     /// <summary>Drawing a graph gives finite coordinates, and a well-formed SVG that is the same each time.</summary>
-    private static void RenderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("graphviz-render")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void RenderTarget(string text)
     {
-        var text = FuzzText.Decode(data);
         if (!GraphvizDocument.TryParse(text, Options, out var document, out _))
             return;
 
@@ -208,7 +207,7 @@ public static partial class GraphvizFuzzTargets
         static void Check(double value, string path, string name) => FuzzAssert.True(double.IsFinite(value), $"The {name} of {path} is {value}");
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         yield return FuzzSeed.FromText("simple", "digraph { a -> b }");
         yield return FuzzSeed.FromText("undirected", "graph G { a -- b -- c; c -- a [label=\"x\"] }");

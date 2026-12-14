@@ -96,14 +96,15 @@ public static class DevToolsFuzzTargets
         "GET ", "POST ", " HTTP/1.1", "\r\n", "\r\n\r\n", "Host: ", "Upgrade: websocket", "Sec-WebSocket-Key: ", "localhost", "127.0.0.1", "[::1]", ":9222",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("devtools-message", Message) { Seeds = () => MessageSeeds.Select((seed, index) => FuzzSeed.FromText("message-" + index, seed)), Dictionary = Tokens },
-        new("devtools-url-glob", Glob) { Seeds = () => GlobSeeds.Select((seed, index) => FuzzSeed.FromText("glob-" + index, seed.Pattern + "\0" + seed.Url)), Dictionary = Tokens },
-        new("devtools-http-request", Http) { Seeds = () => HttpSeeds.Select((seed, index) => new FuzzSeed("http-" + index, Encoding.Latin1.GetBytes(seed))), Dictionary = Tokens },
-        new("devtools-drag-data", DragDataParameter) { Seeds = () => DragDataSeeds.Select((seed, index) => FuzzSeed.FromText("drag-data-" + index, seed)), Dictionary = Tokens },
-        new("devtools-outgoing-message", OutgoingMessage) { Seeds = () => OutgoingMessageSeeds.Select((seed, index) => FuzzSeed.FromText("outgoing-message-" + index, seed)), Dictionary = Tokens },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetMessageSeeds() => MessageSeeds.Select((seed, index) => FuzzSeed.FromText("message-" + index, seed));
+
+    private static IEnumerable<(string Name, byte[] Data)> GetGlobSeeds() => GlobSeeds.Select((seed, index) => FuzzSeed.FromText("glob-" + index, seed.Pattern + "\0" + seed.Url));
+
+    private static IEnumerable<(string Name, byte[] Data)> GetHttpSeeds() => HttpSeeds.Select((seed, index) => ("http-" + index, Encoding.Latin1.GetBytes(seed)));
+
+    private static IEnumerable<(string Name, byte[] Data)> GetDragDataParameterSeeds() => DragDataSeeds.Select((seed, index) => FuzzSeed.FromText("drag-data-" + index, seed));
+
+    private static IEnumerable<(string Name, byte[] Data)> GetOutgoingMessageSeeds() => OutgoingMessageSeeds.Select((seed, index) => FuzzSeed.FromText("outgoing-message-" + index, seed));
 
 
     /// <summary>
@@ -111,7 +112,10 @@ public static class DevToolsFuzzTargets
     /// The input is the text of a string of the message (any UTF-16, unpaired surrogates included, as the strings of the pages),
     /// and, when it is JSON, the message itself (as the values that the server copies from the commands of the clients).
     /// </summary>
-    private static void OutgoingMessage(ReadOnlySpan<byte> data)
+    [FuzzTarget("devtools-outgoing-message")]
+    [FuzzSeedSource(nameof(GetOutgoingMessageSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void OutgoingMessage(ReadOnlySpan<byte> data)
     {
         var text = FuzzText.Decode(data);
         AssertSerializedAsToJsonString(new JsonObject
@@ -151,7 +155,10 @@ public static class DevToolsFuzzTargets
     /// Reads the drag data of <c>Input.dispatchDragEvent</c> (the files are not read from the disk): it is accepted or rejected
     /// with a <see cref="ProtocolException"/>, and the data has the strings of the items and a valid effectAllowed.
     /// </summary>
-    private static void DragDataParameter(ReadOnlySpan<byte> data)
+    [FuzzTarget("devtools-drag-data")]
+    [FuzzSeedSource(nameof(GetDragDataParameterSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void DragDataParameter(ReadOnlySpan<byte> data)
     {
         // The parameter is part of a message, and the server rejects a message that is not valid UTF-8 before reading it
         // (the JSON reader only validates the strings it decodes)
@@ -196,7 +203,10 @@ public static class DevToolsFuzzTargets
         }
     }
 
-    private static void Message(ReadOnlySpan<byte> data)
+    [FuzzTarget("devtools-message")]
+    [FuzzSeedSource(nameof(GetMessageSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Message(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         var isCommand = CdpMessage.TryParse(bytes, out var message, out var id, out var errorCode, out var errorMessage);
@@ -265,9 +275,12 @@ public static class DevToolsFuzzTargets
     }
 
     /// <summary>The input is a pattern and a URL separated by a zero byte: the pattern matches as the reference regular expression does.</summary>
-    private static void Glob(ReadOnlySpan<byte> data)
+    [FuzzTarget("devtools-url-glob")]
+    [FuzzSeedSource(nameof(GetGlobSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Glob(ReadOnlySpan<byte> data)
     {
-        var pattern = FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator));
+        var pattern = FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator));
         var url = FuzzText.Decode(data);
         if (pattern.Length > MaxGlobLength || url.Length > MaxGlobLength)
             return;
@@ -307,7 +320,10 @@ public static class DevToolsFuzzTargets
     }
 
     /// <summary>The input is the beginning of a connection: parsing never throws, and the accepted hosts are IP addresses or <c>localhost</c>.</summary>
-    private static void Http(ReadOnlySpan<byte> data)
+    [FuzzTarget("devtools-http-request")]
+    [FuzzSeedSource(nameof(GetHttpSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Http(ReadOnlySpan<byte> data)
     {
         var request = ReadRequest(data.ToArray());
         if (request is null)

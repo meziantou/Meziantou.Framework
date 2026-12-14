@@ -12,16 +12,12 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 
 public static partial class WebPlatformFuzzTargets
 {
-    /// <summary>The maximum length of the documents of the style target (the cost of the styles grows with the elements and the rules).</summary>
-    private const int StyleMaxLength = 4096;
-
     /// <summary>The maximum number of elements whose styles the style target checks.</summary>
     private const int StyleMaxElements = 32;
 
     /// <summary>The maximum number of elements whose computed values the style target reads in two orders (all the properties).</summary>
     private const int StyleMaxComputedElements = 8;
 
-    // (a property: the targets of the other part of the class read it when they are initialized, before the fields of this part)
     private static string[] StyleTokens =>
     [
         "<style>", "</style>", "<div>", "<p>", "<span>", "<ul>", "<li>", "<ol>", "<svg>", "<a ", " class=", " id=", " title=", " data-x=",

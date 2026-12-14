@@ -8,8 +8,7 @@ public static partial class VectorGraphicsFuzzTargets
 {
     private static readonly double[] FilterValues = [0, 1, -1, 0.5, 2.5, 10, -10, 128, 300, 1e-9, 1e9, -1e9, double.NaN, double.PositiveInfinity, 3.3, 255];
 
-    // A property: the list of the targets reads it, and the static fields of the partial files have no defined order
-    private static string[] FilterTokens => ["\0", "\u0001", "\u0002", "\u0010", "\u0011", "ÿ", "\u0080"];
+    private static byte[][] FilterTokens => FuzzDictionary.Binary("\0", "\u0001", "\u0002", "\u0010", "\u0011", "ÿ", "\u0080");
 
     /// <summary>
     /// The input picks the primitives of a filter graph, their inputs and their numbers. A primitive whose numbers are not
@@ -19,13 +18,16 @@ public static partial class VectorGraphicsFuzzTargets
     /// <c>SourceAlpha</c> or the result of an earlier primitive, and every <c>href</c> is an identifier of the SVG or the
     /// data of an image. The default region of the graph contains the bounds of the element.
     /// </summary>
-    private static void FilterGraphTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("vectorgraphics-filter-graph")]
+    [FuzzSeedSource(nameof(GetFilterGraphSeeds))]
+    [FuzzDictionary(nameof(FilterTokens))]
+    internal static void FilterGraphTarget(ReadOnlySpan<byte> data)
     {
         if (data.Length < 2)
             return;
 
-        var header = FuzzInput.ReadByte(ref data);
-        var regionValue = FuzzInput.Pick(FilterValues, FuzzInput.ReadByte(ref data));
+        var header = FuzzReader.ReadByte(ref data);
+        var regionValue = FuzzReader.Pick(FilterValues, FuzzReader.ReadByte(ref data));
         var scene = new Scene(100, 80, "sans-serif");
         var target = new SceneCircle(30, 30, 10) { Fill = SceneColor.Black, Id = (header & 1) != 0 ? "target" : null };
         scene.Root.Add(target);
@@ -34,9 +36,9 @@ public static partial class VectorGraphicsFuzzTargets
         var expectInvalid = false;
         while (data.Length >= 3 && primitives.Count < 12)
         {
-            var kind = FuzzInput.ReadByte(ref data);
-            var option = FuzzInput.ReadByte(ref data);
-            var value = FuzzInput.Pick(FilterValues, FuzzInput.ReadByte(ref data));
+            var kind = FuzzReader.ReadByte(ref data);
+            var option = FuzzReader.ReadByte(ref data);
+            var value = FuzzReader.Pick(FilterValues, FuzzReader.ReadByte(ref data));
             var index = primitives.Count;
             var input = ReadInput(option, index);
             var input2 = ReadInput((byte)(option >> 3), index);
@@ -229,7 +231,7 @@ public static partial class VectorGraphicsFuzzTargets
 
     private static readonly byte[] OnePixelPng = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGP4zwAE/0Ho////AB/uBftt3M6tAAAAAElFTkSuQmCC");
 
-    private static IEnumerable<FuzzSeed> GetFilterGraphSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFilterGraphSeeds()
     {
         // The graphs of the unit tests: a glow, a rough edge in a region, every primitive, and the images of the primitives
         byte[][] seeds =
@@ -242,7 +244,7 @@ public static partial class VectorGraphicsFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("filter-graph-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("filter-graph-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 }

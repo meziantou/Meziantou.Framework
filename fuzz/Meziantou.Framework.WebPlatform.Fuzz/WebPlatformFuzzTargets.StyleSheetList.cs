@@ -23,6 +23,9 @@ public static partial class WebPlatformFuzzTargets
 
     private static string[] StyleSheetListTokens => ["s", "v", "l", "p", "d", "h", "r", "m", "M", "a", "t", "x", "u", "w", "s0", "d0h0", "w0"];
 
+    [FuzzTarget("webplatform-style-sheet-list")]
+    [FuzzSeedSource(nameof(GetStyleSheetListSeeds))]
+    [FuzzDictionary(nameof(StyleSheetListTokens))]
     public static void StyleSheetLists(string input)
     {
         if (input.Length > StyleSheetListMaxLength)
@@ -197,7 +200,7 @@ public static partial class WebPlatformFuzzTargets
         public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken) => ValueTask.FromResult<DocumentResource?>(DocumentResource.Create("p { color: green }", "text/css"));
     }
 
-    private static IEnumerable<FuzzSeed> GetStyleSheetListSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetStyleSheetListSeeds()
     {
         string[] values =
         [
@@ -213,7 +216,7 @@ public static partial class WebPlatformFuzzTargets
         ];
         for (var i = 0; i < values.Length; i++)
         {
-            yield return new FuzzSeed("style-sheet-list-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
+            yield return ("style-sheet-list-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
         }
     }
 }

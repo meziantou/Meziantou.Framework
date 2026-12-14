@@ -13,13 +13,15 @@ public static partial class ImagingFuzzTargets
     /// away, a pixel the format cannot store or an unsupported working type leaves the image exactly as it was; a processor
     /// that succeeds gives frames of its size, the cropped and mirrored pixels when it works in the pixel type of the image.
     /// </summary>
-    private static void ProcessorTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-processor")]
+    [FuzzSeedSource(nameof(GetProcessorSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ProcessorTarget(byte workingByte, byte outputWidthByte, byte outputHeightByte, byte throwAtByte, byte hotspot, ReadOnlySpan<byte> data)
     {
-        var working = FuzzInput.ReadByte(ref data) % 3;
-        var outputWidth = FuzzInput.ReadByte(ref data) % 20;
-        var outputHeight = FuzzInput.ReadByte(ref data) % 20;
-        var throwAt = FuzzInput.ReadByte(ref data) % 5;
-        var hotspot = FuzzInput.ReadByte(ref data);
+        var working = workingByte % 3;
+        var outputWidth = outputWidthByte % 20;
+        var outputHeight = outputHeightByte % 20;
+        var throwAt = throwAtByte % 5;
         using var image = CreateImage(ref data, maxSide: 12);
         if (hotspot != 0)
         {
@@ -104,17 +106,17 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetProcessorSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetProcessorSeeds()
     {
         // The cases of the unit tests: a transposed gray image, a working format over an opaque format, a failing frame,
         // an empty size, a cut hotspot, and a format without alpha given a transparent pixel
-        yield return new FuzzSeed("transpose-gray", (byte[])[0, 2, 3, 9, 0, 2, 2, 1, 0, 1, 2, 3, 4, 5, 6]);
-        yield return new FuzzSeed("working-rgba64", (byte[])[1, 2, 3, 9, 0x21, 1, 2, 1, 0x81, 10, 20, 30]);
-        yield return new FuzzSeed("throwing-frame", (byte[])[0, 3, 3, 1, 0, 0, 3, 2, 1, 1, 2, 3, 4]);
-        yield return new FuzzSeed("empty-size", (byte[])[2, 0, 4, 9, 0, 0, 3, 2, 0, 1, 2, 3, 4]);
-        yield return new FuzzSeed("cut-hotspot", (byte[])[0, 2, 3, 9, 0x03, 0, 3, 2, 1, 1, 2, 3, 4]);
-        yield return new FuzzSeed("float-nan", (byte[])[2, 5, 5, 9, 0, 6, 2, 2, 0x82, 0xFF, 0xFF, 0xFF, 0x7F, 0, 0, 0x80, 0x3F]);
-        yield return new FuzzSeed("packed", (byte[])[0, 9, 9, 9, 0x44, 8, 4, 4, 0, 0x1F, 0xF8, 0xE0, 0x07]);
+        yield return ("transpose-gray", [0, 2, 3, 9, 0, 2, 2, 1, 0, 1, 2, 3, 4, 5, 6]);
+        yield return ("working-rgba64", [1, 2, 3, 9, 0x21, 1, 2, 1, 0x81, 10, 20, 30]);
+        yield return ("throwing-frame", [0, 3, 3, 1, 0, 0, 3, 2, 1, 1, 2, 3, 4]);
+        yield return ("empty-size", [2, 0, 4, 9, 0, 0, 3, 2, 0, 1, 2, 3, 4]);
+        yield return ("cut-hotspot", [0, 2, 3, 9, 0x03, 0, 3, 2, 1, 1, 2, 3, 4]);
+        yield return ("float-nan", [2, 5, 5, 9, 0, 6, 2, 2, 0x82, 0xFF, 0xFF, 0xFF, 0x7F, 0, 0, 0x80, 0x3F]);
+        yield return ("packed", [0, 9, 9, 9, 0x44, 8, 4, 4, 0, 0x1F, 0xF8, 0xE0, 0x07]);
     }
 
     /// <summary>Mirrors the top-left corner of the frame horizontally into a canvas of a given size; fails on one frame.</summary>

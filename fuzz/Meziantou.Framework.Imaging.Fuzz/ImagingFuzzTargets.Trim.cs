@@ -18,10 +18,12 @@ public static partial class ImagingFuzzTargets
     /// stored), an image that is all background becomes a single black pixel (transparent with alpha), and the cropped
     /// first frame holds the pixels of the padded box.
     /// </summary>
-    private static void TrimTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-trim")]
+    [FuzzSeedSource(nameof(GetTrimSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void TrimTarget(byte fuzzByte, byte padding, ReadOnlySpan<byte> data)
     {
-        var fuzz = FuzzInput.ReadByte(ref data) / 255d;
-        var padding = FuzzInput.ReadByte(ref data);
+        var fuzz = fuzzByte / 255d;
         var options = new AutoCropOptions
         {
             Fuzz = fuzz,
@@ -231,24 +233,24 @@ public static partial class ImagingFuzzTargets
         return distance <= threshold;
     }
 
-    private static IEnumerable<FuzzSeed> GetTrimSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTrimSeeds()
     {
         // The cases of the unit tests: gray levels 14/255 and 15/255 from the background at a fuzz of 10/255 (the limit is
         // sqrt(2) times the fuzz), a color 30/255 away in one channel at fuzz 15/255 and 12/255 (sqrt(6) times the fuzz),
         // translucent pixels on a transparent background, and a uniform image at fuzz 0
-        yield return new FuzzSeed("gray-at-fuzz", (byte[])[10, 0, 2, 4, 4, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 241, 255]);
-        yield return new FuzzSeed("gray-beyond-fuzz", (byte[])[10, 0, 2, 4, 4, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 240, 255]);
-        yield return new FuzzSeed("rgb-root-mean-square", (byte[])[15, 0x10, 1, 3, 3, 0, 255, 255, 255, 255, 255, 255, 225, 255, 255]);
-        yield return new FuzzSeed("rgb-beyond-fuzz", (byte[])[12, 0x05, 1, 3, 3, 0, 255, 255, 255, 255, 255, 255, 225, 255, 255]);
-        yield return new FuzzSeed("rgba-transparent", (byte[])[10, 0x15, 0, 5, 4, 0, 0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 5, 0, 0, 0, 0, 255, 0, 0, 20]);
-        yield return new FuzzSeed("rgba64-uniform", (byte[])[0, 0, 4, 3, 3, 0, 0xE8, 0x03, 0xD0, 0x07, 0xB8, 0x0B, 0xFF, 0xFF]);
+        yield return ("gray-at-fuzz", [10, 0, 2, 4, 4, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 241, 255]);
+        yield return ("gray-beyond-fuzz", [10, 0, 2, 4, 4, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 240, 255]);
+        yield return ("rgb-root-mean-square", [15, 0x10, 1, 3, 3, 0, 255, 255, 255, 255, 255, 255, 225, 255, 255]);
+        yield return ("rgb-beyond-fuzz", [12, 0x05, 1, 3, 3, 0, 255, 255, 255, 255, 255, 255, 225, 255, 255]);
+        yield return ("rgba-transparent", [10, 0x15, 0, 5, 4, 0, 0, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 5, 0, 0, 0, 0, 255, 0, 0, 20]);
+        yield return ("rgba64-uniform", [0, 0, 4, 3, 3, 0, 0xE8, 0x03, 0xD0, 0x07, 0xB8, 0x0B, 0xFF, 0xFF]);
 
         // Several frames and a poster, every format, weights and both padding modes
-        yield return new FuzzSeed("frames-poster-weights", (byte[])[20, 0x2F, 0, 9, 7, 0x82, 255, 255, 255, 255, 250, 250, 250, 255, 10, 20, 30, 255]);
-        yield return new FuzzSeed("float-contain", (byte[])[8, 0x15, 6, 5, 5, 0, 0, 0, 0xC0, 0x3F, 0, 0, 0xC0, 0x3F, 0, 0, 0xC0, 0x3F, 0, 0, 0x80, 0x3F, 0, 0, 0x80, 0xBE]);
-        yield return new FuzzSeed("half-expand", (byte[])[8, 0x05, 7, 6, 4, 1, 0, 0x3E, 0, 0x3E, 0, 0x3E, 0, 0x3C, 0, 0xB4, 0, 0x29, 0, 0x2B, 0, 0x3C]);
-        yield return new FuzzSeed("float-nan", (byte[])[8, 0, 6, 1, 1, 0, 0, 0, 0xC0, 0x7F, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0x3F]);
-        yield return new FuzzSeed("bgr565-gray16-a8", (byte[])[12, 0x3A, 8, 7, 5, 0x81, 0xFF, 0xFF, 0xDE, 0xF7, 0x00, 0x18]);
-        yield return new FuzzSeed("la16-rgb48-bgra32", (byte[])[40, 0x1B, 5, 6, 6, 2, 200, 255, 190, 255, 100, 128, 200, 0]);
+        yield return ("frames-poster-weights", [20, 0x2F, 0, 9, 7, 0x82, 255, 255, 255, 255, 250, 250, 250, 255, 10, 20, 30, 255]);
+        yield return ("float-contain", [8, 0x15, 6, 5, 5, 0, 0, 0, 0xC0, 0x3F, 0, 0, 0xC0, 0x3F, 0, 0, 0xC0, 0x3F, 0, 0, 0x80, 0x3F, 0, 0, 0x80, 0xBE]);
+        yield return ("half-expand", [8, 0x05, 7, 6, 4, 1, 0, 0x3E, 0, 0x3E, 0, 0x3E, 0, 0x3C, 0, 0xB4, 0, 0x29, 0, 0x2B, 0, 0x3C]);
+        yield return ("float-nan", [8, 0, 6, 1, 1, 0, 0, 0, 0xC0, 0x7F, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0x3F]);
+        yield return ("bgr565-gray16-a8", [12, 0x3A, 8, 7, 5, 0x81, 0xFF, 0xFF, 0xDE, 0xF7, 0x00, 0x18]);
+        yield return ("la16-rgb48-bgra32", [40, 0x1B, 5, 6, 6, 2, 200, 255, 190, 255, 100, 128, 200, 0]);
     }
 }

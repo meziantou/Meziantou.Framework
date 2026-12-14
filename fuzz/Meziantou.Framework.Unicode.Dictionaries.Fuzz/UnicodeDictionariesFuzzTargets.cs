@@ -45,22 +45,18 @@ public static class UnicodeDictionariesFuzzTargets
         "東京", "天気", "日本語", "です", "カタカナ", "ﾃﾞｰﾀ", "\U00020B9F",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("unicode-dictionaries-lookup", Lookup) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// The input is a byte (the list and the maximum length of the matches), then the text. At each position, the words
     /// <c>Matches</c> finds are the words of the list that start there (<c>TryGetValue</c>), in increasing length, with
     /// their value; and the engine of the list writes increasing breaks inside the text.
     /// </summary>
-    private static void Lookup(ReadOnlySpan<byte> data)
+    [FuzzTarget("unicode-dictionaries-lookup")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Lookup(byte options, string text)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var (kind, codePointBase, engine) = Lists[options % Lists.Length];
         var maxLength = (options / Lists.Length) % 8 is var limit and > 0 ? limit * 3 : int.MaxValue;
-        var text = FuzzText.Decode(data);
         var dictionary = IcuWordDictionary.Get(kind);
 
         Span<int> codeUnitLengths = stackalloc int[MaxMatches];
@@ -132,7 +128,7 @@ public static class UnicodeDictionariesFuzzTargets
     private static string Format(IEnumerable<(int Length, int CodePoints, int Value)> words)
         => string.Join(' ', words.Select(word => string.Create(CultureInfo.InvariantCulture, $"{word.Length}/{word.CodePoints}={word.Value}")));
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         foreach (var (name, kind, text) in SeedTexts)
         {

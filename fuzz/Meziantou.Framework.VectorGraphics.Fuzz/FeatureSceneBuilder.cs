@@ -36,10 +36,10 @@ internal static class FeatureSceneBuilder
         var count = 0;
         while (data.Length >= 2 && count++ < 100)
         {
-            var kind = FuzzInput.ReadByte(ref data);
-            var option = FuzzInput.ReadByte(ref data);
-            var value = FuzzInput.Pick(Values, option);
-            var text = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+            var kind = FuzzReader.ReadByte(ref data);
+            var option = FuzzReader.ReadByte(ref data);
+            var value = FuzzReader.Pick(Values, option);
+            var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
             var parent = groups.Peek();
             var color = new SceneColor((byte)(kind * 37), (byte)(option * 11), (byte)(kind * 5), (byte)(255 - (option & 0xC0)));
             SceneElement element;

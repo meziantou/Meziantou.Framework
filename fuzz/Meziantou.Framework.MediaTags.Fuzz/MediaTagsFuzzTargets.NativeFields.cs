@@ -23,25 +23,28 @@ public static partial class MediaTagsFuzzTargets
     /// that selects the tag type, the identifier (<see cref="ReadValueText"/>), the flags as a little-endian 16-bit value
     /// (or 32-bit when the byte that precedes them is 0xFF), and the data.
     /// </summary>
-    private static void NativeFields(ReadOnlySpan<byte> data)
+    [FuzzTarget("mediatags-native-fields")]
+    [FuzzSeedSource(nameof(GetNativeFieldsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void NativeFields(ReadOnlySpan<byte> data)
     {
-        var format = Formats[FuzzInput.ReadByte(ref data) % Formats.Length];
+        var format = Formats[FuzzReader.ReadByte(ref data) % Formats.Length];
         var files = ValueTestFiles.Where(file => file.Format == format).ToList();
         if (files.Count is 0)
             return;
 
-        var (fileName, file, _) = files[FuzzInput.ReadByte(ref data) % files.Count];
+        var (fileName, file, _) = files[FuzzReader.ReadByte(ref data) % files.Count];
         var budget = MaxLongValueBudget;
         var fields = new List<MediaNativeField>();
         while (!data.IsEmpty)
         {
-            var fieldTagType = TagTypes[FuzzInput.ReadByte(ref data) % TagTypes.Length];
+            var fieldTagType = TagTypes[FuzzReader.ReadByte(ref data) % TagTypes.Length];
             var id = ReadValueText(ref data, ref budget);
-            var wide = FuzzInput.ReadByte(ref data) is 0xFF;
-            var flags = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
+            var wide = FuzzReader.ReadByte(ref data) is 0xFF;
+            var flags = FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8);
             if (wide)
             {
-                flags |= (FuzzInput.ReadByte(ref data) << 16) | (FuzzInput.ReadByte(ref data) << 24);
+                flags |= (FuzzReader.ReadByte(ref data) << 16) | (FuzzReader.ReadByte(ref data) << 24);
             }
 
             fields.Add(new MediaNativeField { TagType = fieldTagType, Id = id, Flags = flags, Data = ReadValueBytes(ref data, ref budget) });
@@ -99,7 +102,7 @@ public static partial class MediaTagsFuzzTargets
 
     private static string DescribeNativeFields(IEnumerable<MediaNativeField> fields) => string.Join('\n', fields.Select(DescribeNativeField));
 
-    private static IEnumerable<FuzzSeed> GetNativeFieldsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNativeFieldsSeeds()
     {
         var id3v2 = new NativeFieldWriter()
             .Field(MediaTagType.Id3v2, "PRIV", 0, [.. "owner"u8, 0, 1, 2, 3])
@@ -131,14 +134,14 @@ public static partial class MediaTagsFuzzTargets
             var fileCount = ValueTestFiles.Count(file => file.Format == Formats[format]);
             for (byte file = 0; file < fileCount; file++)
             {
-                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"{name}-{file}-empty"), (byte[])[format, file]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"{name}-{file}-empty"), [format, file]);
             }
 
-            yield return new FuzzSeed($"{name}-id3v2", (byte[])[format, 0, .. id3v2.ToArray()]);
-            yield return new FuzzSeed($"{name}-mp4", (byte[])[format, 0, .. mp4.ToArray()]);
-            yield return new FuzzSeed($"{name}-ape", (byte[])[format, 0, .. ape.ToArray()]);
-            yield return new FuzzSeed($"{name}-asf", (byte[])[format, 0, .. asf.ToArray()]);
-            yield return new FuzzSeed($"{name}-invalid", (byte[])[format, 0, .. invalid.ToArray()]);
+            yield return ($"{name}-id3v2", [format, 0, .. id3v2.ToArray()]);
+            yield return ($"{name}-mp4", [format, 0, .. mp4.ToArray()]);
+            yield return ($"{name}-ape", [format, 0, .. ape.ToArray()]);
+            yield return ($"{name}-asf", [format, 0, .. asf.ToArray()]);
+            yield return ($"{name}-invalid", [format, 0, .. invalid.ToArray()]);
         }
     }
 

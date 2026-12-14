@@ -335,6 +335,7 @@ jobs:
             "tests/Meziantou.Framework.Imaging.Exr.Tests/Meziantou.Framework.Imaging.Exr.Tests.csproj" = 120
             "tests/Meziantou.Framework.Imaging.Tga.Tests/Meziantou.Framework.Imaging.Tga.Tests.csproj" = 63
             "tests/Meziantou.Framework.Imaging.Pnm.Tests/Meziantou.Framework.Imaging.Pnm.Tests.csproj" = 52
+            "fuzz/Meziantou.Framework.Imaging.Fuzz/Meziantou.Framework.Imaging.Fuzz.csproj" = 50
             "tests/Meziantou.Framework.Imaging.Qoi.Tests/Meziantou.Framework.Imaging.Qoi.Tests.csproj" = 36
             "tests/Meziantou.Framework.Imaging.Radiance.Tests/Meziantou.Framework.Imaging.Radiance.Tests.csproj" = 36
             "tests/Meziantou.Framework.Imaging.Psd.Tests/Meziantou.Framework.Imaging.Psd.Tests.csproj" = 30
@@ -366,6 +367,11 @@ jobs:
 
           $MaxShards = 2
           $ProjectsPerShard = 15
+
+          # A change of a library runs the fuzz projects (fuzz/*.Fuzz) that reference it, usually one or two: they go to the
+          # shards with the other tests. A change of a base library or of the fuzz host runs most of them, and they build
+          # their libraries again with the assertions (CheckedBuild): above this number, they get a job of their own.
+          $MaxFuzzProjectsInShards = 15
 
           # Fail explicitly when a configured project is renamed or removed instead of silently
           # ignoring it and unbalancing the shards.
@@ -466,6 +472,12 @@ jobs:
             }
 
             $rest = @($affected | Where-Object { $isolated -notcontains $_ -and $dns -notcontains $_ -and $imaging -notcontains $_ } | Sort-Object)
+            $fuzz = @($rest | Where-Object { $_ -like 'fuzz/*.Fuzz.csproj' })
+            if ($fuzz.Count -gt $MaxFuzzProjectsInShards) {
+              $groups += [pscustomobject]@{ id = "Fuzz"; projects = ($fuzz -join "`n"); framework = ""; invariant = $invariant }
+              $rest = @($rest | Where-Object { $fuzz -notcontains $_ })
+            }
+
             if ($rest.Count -gt 0) {
               $shardCount = [int][Math]::Min($MaxShards, [Math]::Max(1, [Math]::Ceiling($rest.Count / $ProjectsPerShard)))
               $shards = @(1..$shardCount | ForEach-Object { ,[System.Collections.Generic.List[string]]::new() })
@@ -701,9 +713,9 @@ jobs:
       # pinned in tests/Meziantou.Framework.WebPlatform.SpecData: they are fetched, not committed. The external test
       # suites of all the libraries come from the snapshots of their mirror repositories (eng/*/corpus.mirror.json,
       # tools/Meziantou.Framework.TestCorpus/readme.md), else from upstream: the files are the same, so the cache keys
-      # do not depend on the mirrors
+      # do not depend on the mirrors. The fuzz projects do not read them
       - name: Restore the WebPlatform external test suites
-        if: steps.build-project.outputs.has-project == 'true' && contains(matrix.test-group.projects, 'Meziantou.Framework.WebPlatform.')
+        if: steps.build-project.outputs.has-project == 'true' && matrix.test-group.id != 'Fuzz' && contains(matrix.test-group.projects, 'Meziantou.Framework.WebPlatform.')
         uses: actions/cache@v6.1.0
         with:
           path: tests/Meziantou.Framework.WebPlatform.External
@@ -711,7 +723,7 @@ jobs:
           restore-keys: webplatform-external-tests-
 
       - name: Fetch the WebPlatform external test suites
-        if: steps.build-project.outputs.has-project == 'true' && contains(matrix.test-group.projects, 'Meziantou.Framework.WebPlatform.')
+        if: steps.build-project.outputs.has-project == 'true' && matrix.test-group.id != 'Fuzz' && contains(matrix.test-group.projects, 'Meziantou.Framework.WebPlatform.')
         run: dotnet run --project tools/Meziantou.Framework.WebPlatform.SpecUpdate --configuration Release -- fetch-tests
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

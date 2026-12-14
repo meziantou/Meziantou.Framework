@@ -27,6 +27,9 @@ public static partial class WebPlatformFuzzTargets
     /// <c>webm</c>): the key IDs have 1 to 512 bytes, are not duplicated and are bounded in number, the result does not depend
     /// on the run, and the license request generated from them is a <c>keyids</c> Initialization Data with the same key IDs.
     /// </summary>
+    [FuzzTarget("webplatform-clearkey-initdata")]
+    [FuzzSeedSource(nameof(GetClearKeyInitDataSeeds))]
+    [FuzzDictionary(nameof(ClearKeyTokens))]
     public static void ClearKeyInitData(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
@@ -65,6 +68,9 @@ public static partial class WebPlatformFuzzTargets
     /// Parses a response of <c>update()</c>: the keys of a license have 16 bytes and a key ID of 1 to 512 bytes, without
     /// duplicated key ID, and a license (or a license release acknowledgement) serialized again is parsed to the same keys.
     /// </summary>
+    [FuzzTarget("webplatform-clearkey-response")]
+    [FuzzSeedSource(nameof(GetClearKeyResponseSeeds))]
+    [FuzzDictionary(nameof(ClearKeyTokens))]
     public static void ClearKeyResponse(ReadOnlySpan<byte> data)
     {
         var response = ClearKey.ParseResponse(data);
@@ -106,6 +112,9 @@ public static partial class WebPlatformFuzzTargets
     /// <see cref="ClearKey.MaxStoredSessionLength"/> bytes, and the keys or the released key IDs it has, stored again, are read
     /// back the same (load() reads what update() saves, also beyond the limit of a response).
     /// </summary>
+    [FuzzTarget("webplatform-clearkey-stored-session", MaxLength = 1024 * 1024)]
+    [FuzzSeedSource(nameof(GetClearKeyStoredSessionSeeds))]
+    [FuzzDictionary(nameof(ClearKeyTokens))]
     public static void ClearKeyStoredSession(ReadOnlySpan<byte> data)
     {
         if (ClearKey.ParseStoredSession(data) is not { } session)
@@ -125,7 +134,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetClearKeyStoredSessionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetClearKeyStoredSessionSeeds()
     {
         // The records that update() and remove() save: a session of 1024 keys whose IDs have 512 bytes (larger than a response), a small one, and a record of license destruction
         var largest = Enumerable.Range(0, ClearKey.MaxKeyCount).Select(i =>
@@ -135,9 +144,9 @@ public static partial class WebPlatformFuzzTargets
             keyId[1] = (byte)(i >> 8);
             return new ClearKeyKey(keyId, new byte[ClearKey.KeyLength]);
         }).ToList();
-        yield return new FuzzSeed("clearkey-stored-session-largest", ClearKey.SerializeStoredSession(largest, releasedKeyIds: null));
-        yield return new FuzzSeed("clearkey-stored-session-small", ClearKey.SerializeStoredSession([new ClearKeyKey(new byte[16], new byte[16])], releasedKeyIds: null));
-        yield return new FuzzSeed("clearkey-stored-session-released", ClearKey.SerializeStoredSession(keys: null, [new byte[16], [1, 2, 3]]));
+        yield return ("clearkey-stored-session-largest", ClearKey.SerializeStoredSession(largest, releasedKeyIds: null));
+        yield return ("clearkey-stored-session-small", ClearKey.SerializeStoredSession([new ClearKeyKey(new byte[16], new byte[16])], releasedKeyIds: null));
+        yield return ("clearkey-stored-session-released", ClearKey.SerializeStoredSession(keys: null, [new byte[16], [1, 2, 3]]));
     }
 
     /// <summary>
@@ -146,6 +155,8 @@ public static partial class WebPlatformFuzzTargets
     /// when the subsamples do not cover the sample; the clear bytes are kept; cenc decrypts with a key stream, so decrypting
     /// twice gives the sample back; cbcs keeps the bytes after the last complete block of each protected range.
     /// </summary>
+    [FuzzTarget("webplatform-cenc-decrypt")]
+    [FuzzSeedSource(nameof(GetCencDecryptSeeds))]
     public static void CencDecrypt(ReadOnlySpan<byte> data)
     {
         if (data.Length < 3)
@@ -220,7 +231,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetClearKeyInitDataSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetClearKeyInitDataSeeds()
     {
         byte[] commonPssh = [0x00, 0x00, 0x00, 0x44, .. "pssh"u8, 0x01, 0x00, 0x00, 0x00, 0x10, 0x77, 0xEF, 0xEC, 0xC0, 0xB2, 0x4D, 0x02, 0xAC, 0xE3, 0x3C, 0x1E, 0x52, 0xE2, 0xFB, 0x4B, 0x00, 0x00, 0x00, 0x02, .. Enumerable.Repeat((byte)1, 16), .. Enumerable.Repeat((byte)2, 16), 0x00, 0x00, 0x00, 0x00];
         byte[] otherPssh = [0x00, 0x00, 0x00, 0x24, .. "pssh"u8, 0x00, 0x00, 0x00, 0x00, .. Enumerable.Repeat((byte)0x55, 16), 0x00, 0x00, 0x00, 0x04, 1, 2, 3, 4];
@@ -237,11 +248,11 @@ public static partial class WebPlatformFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("clearkey-initdata-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("clearkey-initdata-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetClearKeyResponseSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetClearKeyResponseSeeds()
     {
         string[] seeds =
         [
@@ -255,11 +266,11 @@ public static partial class WebPlatformFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("clearkey-response-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(seeds[i]));
+            yield return ("clearkey-response-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(seeds[i]));
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetCencDecryptSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCencDecryptSeeds()
     {
         // The vectors of the unit tests (NIST SP 800-38A CTR and CBC), with and without subsamples and patterns
         var counter = Convert.FromHexString("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff");
@@ -278,7 +289,7 @@ public static partial class WebPlatformFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("cenc-decrypt-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("cenc-decrypt-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 }

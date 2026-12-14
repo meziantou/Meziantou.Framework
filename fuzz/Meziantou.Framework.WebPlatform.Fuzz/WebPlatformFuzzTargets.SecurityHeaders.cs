@@ -58,12 +58,13 @@ public static partial class WebPlatformFuzzTargets
     /// <c>Content-Security-Policy</c> header are the ones of its comma-separated parts, the sandboxing flags of the header
     /// are the ones of its <c>sandbox</c> directives, and the Trusted Types directives agree with the policy.
     /// </summary>
-    public static void ContentSecurityPolicyTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-csp")]
+    [FuzzSeedSource(nameof(GetContentSecurityPolicySeeds))]
+    [FuzzDictionary(nameof(ContentSecurityPolicyTokens))]
+    public static void ContentSecurityPolicyTarget(byte options, string input)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var fromMeta = (options & 1) != 0;
         var reportOnly = (options & 2) != 0;
-        var input = FuzzInput.ReadText(data);
 
         var policy = ContentSecurityPolicy.Parse(input, reportOnly, fromMeta);
         var directives = FormatDirectives(policy.Directives);
@@ -152,10 +153,12 @@ public static partial class WebPlatformFuzzTargets
     /// keywords and are the ones of a CSP <c>sandbox</c> directive, the report-only cross-origin policies are parsed as the
     /// enforced ones, and the Cross-Origin-Resource-Policy check blocks the responses that its policy does not allow.
     /// </summary>
-    public static void SecurityHeaders(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-security-headers")]
+    [FuzzSeedSource(nameof(GetSecurityHeadersSeeds))]
+    [FuzzDictionary(nameof(SecurityHeadersTokens))]
+    public static void SecurityHeaders(byte modeByte, string input)
     {
-        var mode = (SecurityHeaderMode)(FuzzInput.ReadByte(ref data) % 6);
-        var input = FuzzInput.ReadText(data);
+        var mode = (SecurityHeaderMode)(modeByte % 6);
         switch (mode)
         {
             case SecurityHeaderMode.ReferrerPolicyHeader:
@@ -339,7 +342,7 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.False(CrossOriginResourcePolicy.IsBlocked(origin, EmbedderPolicyValue.UnsafeNone, crossSite, headers, forNavigation: true, requestIncludesCredentials: true), $"The Cross-Origin-Resource-Policy header {FuzzAssert.Format(input)} blocks a navigation without embedder policy");
     }
 
-    private static IEnumerable<FuzzSeed> GetContentSecurityPolicySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetContentSecurityPolicySeeds()
     {
         string[] inputs =
         [
@@ -391,7 +394,7 @@ public static partial class WebPlatformFuzzTargets
         return inputs.SelectMany((input, index) => Enumerable.Range(0, 4).Select(options => FuzzSeed.FromText($"csp-{index}-{options}", [(byte)options], input)));
     }
 
-    private static IEnumerable<FuzzSeed> GetSecurityHeadersSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSecurityHeadersSeeds()
     {
         (SecurityHeaderMode Mode, string Input)[] inputs =
         [

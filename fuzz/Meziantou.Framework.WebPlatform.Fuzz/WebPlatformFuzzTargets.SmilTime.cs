@@ -12,6 +12,8 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 /// </summary>
 public static partial class WebPlatformFuzzTargets
 {
+    [FuzzTarget("webplatform-smil-time")]
+    [FuzzSeedSource(nameof(GetSmilTimeSeeds))]
     public static void SmilTimeArithmetic(ReadOnlySpan<byte> data)
     {
         if (data.Length < 24)
@@ -44,7 +46,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSmilTimeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSmilTimeSeeds()
     {
         (double X, double Y, double Count)[] values =
         [
@@ -68,7 +70,7 @@ public static partial class WebPlatformFuzzTargets
             BinaryPrimitives.WriteDoubleLittleEndian(bytes, values[i].X);
             BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(8), values[i].Y);
             BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(16), values[i].Count);
-            yield return new FuzzSeed("smil-time-" + i.ToString(CultureInfo.InvariantCulture), bytes);
+            yield return ("smil-time-" + i.ToString(CultureInfo.InvariantCulture), bytes);
         }
     }
 }

@@ -597,6 +597,20 @@ public sealed class PdfPrintTests : IDisposable
     [InlineData("<p><ruby><rb>a</rb><rt>1</rt></ruby> <ruby><a href='https://example.org/'>b</a><rt>2</rt></ruby></p>", "P(Ruby(RB RT) Ruby(RB(Link) RT))")]
     [InlineData("<ruby>a<span>b<rt>1</rt></span></ruby>", "Ruby(RB)")]
     [InlineData("<ruby>a<rtc><rt>1</rt></rtc></ruby>", "Ruby(RB RT)")]
+    [InlineData("<iframe srcdoc='<h1>A</h1><p>B <a href=https://example.org/>C</a></p><img alt=D src=/x.png>'></iframe><p>E</p>", "Div(H1 P(Link) Figure) P")]
+    [InlineData("<div role=table><h2>A</h2><div role=row><div role=cell>B</div><h3>C</h3>D</div></div>", "Table(TR(TD(H2) TD) TR(TD TD(H3)))")]
+    [InlineData("<ul>A<p>B</p><li>C</li><h2>D</h2></ul>", "L(LI(LBody(P)) LI(LBody) LI(LBody(H2)))")]
+    [InlineData("<table><caption>A</caption><caption>B</caption><thead><tr><th>C</th></tr></thead><thead><tr><th>D</th></tr></thead><tfoot><tr><td>E</td></tr></tfoot></table>", "Table(Caption TR(TD(Caption)) THead(TR(TH)) TBody(TR(TH)) TFoot(TR(TD)))")]
+    [InlineData("<table><thead><tr><th>A</th></tr></thead></table>", "Table(TBody(TR(TH)))")]
+    [InlineData("<table><thead><tr><th>A</th></tr></thead><tfoot><tr><td>B</td></tr></tfoot></table>", "Table(TBody(TR(TH)) TFoot(TR(TD)))")]
+    [InlineData("<iframe aria-hidden=true srcdoc='<h1>A</h1>'></iframe><p>B</p>", "P")]
+    [InlineData("<p>A <img alt=B width=20 height=20 src='data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"9\" height=\"9\"/></svg>'></p>", "P(Figure)")]
+    [InlineData("<p style='width: 20px; height: 20px; background: url(\"data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27><rect width=%279%27 height=%279%27/></svg>\")'></p>", "")]
+    [InlineData("<object aria-label=A data='data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"9\" height=\"9\"/></svg>'></object>", "Figure")]
+    [InlineData("<svg width=90 height=20><text y=9>A <a href='https://example.org/'>B</a> C</text><a href='https://example.org/'><rect width=9 height=9 /></a></svg>", "Figure(Link Link)")]
+    [InlineData("<table><tr><td>A</td><td>B</td><td>C</td></tr><tr><td>D</td></tr><tr><td colspan=9>E</td></tr></table>", "Table(TBody(TR(TD TD TD) TR(TD TD) TR(TD)))")]
+    [InlineData("<style>@page { margin: 20px; @top-center { content: 'Header' } @bottom-center { content: counter(page) } }</style><p>A</p>", "P")]
+    [InlineData("<canvas width=20 height=20>A <b>B</b></canvas><object data='/none'><p>C</p></object>", "P")]
     public void PrintToPdf_StructureTypes(string html, string expected)
     {
         var context = _pages.Load(PageStyle + html);
@@ -607,6 +621,219 @@ public sealed class PdfPrintTests : IDisposable
 
         static string Format(IEnumerable<PdfStructureElement> elements)
             => string.Join(' ', elements.Select(element => element.Type + (element.Children.Count > 0 ? "(" + Format(element.Children) + ")" : "")));
+    }
+
+    [Theory]
+    [InlineData("<table><tr><td>A</td><td>B</td><td>C</td></tr><tr><td>D</td></tr><tr><td colspan=9>E</td></tr></table>", "1x1 1x1 1x1 1x1 1x2 1x3")]
+    [InlineData("<table><tr><td rowspan=9>A</td><td>B</td></tr><tr><td>C</td></tr></table>", "2x1 1x1 1x1")]
+    [InlineData("<table><tr><td rowspan=0>A</td><td>B</td></tr><tr><td>C</td></tr></table>", "2x1 1x1 1x1")]
+    [InlineData("<table><thead><tr><td rowspan=2>A</td><td>B</td></tr></thead><tbody><tr><td>C</td><td>D</td></tr></tbody></table>", "1x1 1x1 1x1 1x1")]
+    [InlineData("<table><tr><td>A</td><td rowspan=2>B</td></tr><tr><td colspan=2>C</td></tr></table>", "1x1 2x1 1x1")]
+    [InlineData("<table><tr><td colspan=2>A</td></tr><tr><td colspan=2>B</td></tr></table>", "1x2 1x2")]
+    [InlineData("<table><tr><td colspan=2>A</td></tr><tr><td>B</td></tr></table>", "1x1 1x1")]
+    public void PrintToPdf_SpansOfTheCellsStayInTheTable(string html, string expected)
+    {
+        var context = _pages.Load(PageStyle + html);
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(expected, string.Join(' ', Descendants(pdf.StructureTree.Elements).Where(element => element.Type is "TD").Select(cell => GetSpan(cell, "RowSpan") + "x" + GetSpan(cell, "ColSpan"))));
+
+        static string GetSpan(PdfStructureElement cell, string name) => cell.GetAttribute("Table", name) is PdfInteger value ? value.Value.ToString(CultureInfo.InvariantCulture) : "1";
+    }
+
+    [Theory]
+    [InlineData("p::before { content: 'X' / 'Warning' }", "Span:Warning")]
+    [InlineData("p::after { content: 'X' / 'Warning'; text-shadow: 1px 1px red; text-decoration: underline }", "Span:Warning")]
+    [InlineData("p::before { content: 'X Y Z X Y Z X Y Z X Y Z X Y Z X Y Z' / 'Warning' }", "Span:Warning")]
+    [InlineData("p::before { content: url(/a.png) / 'Warning' }", "Figure:Warning")]
+    [InlineData("p::before { content: url(/a.svg) / 'Warning' }", "Figure:Warning")]
+    [InlineData("p { counter-increment: c } p::before { content: 'X' / 'Step ' counter(c) }", "Span:Step 1")]
+    [InlineData("p { filter: grayscale(1) } p::before { content: 'X' / 'Warning' }", "Span:Warning")]
+    [InlineData("p::before { content: 'X' / '' }", "")]
+    [InlineData("p::before { content: url(/a.png) / '' }", "")]
+    [InlineData("p::before { content: 'X' }", "")]
+    public void PrintToPdf_AlternateTextOfTheGeneratedContent(string style, string expected)
+    {
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(1, 1, new Rgba32(255, 0, 0, 255)), "image/png");
+        _pages.Resources["/a.svg"] = ("<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'><rect width='9' height='9'/></svg>"u8.ToArray(), "image/svg+xml");
+        var context = _pages.Load(PageStyle + "<style>" + style + "</style><p>Text</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        var paragraph = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children);
+        Assert.Equal("P", paragraph.Type);
+        Assert.Equal(expected, string.Join(' ', paragraph.Children.Select(element => element.Type + ":" + element.AlternateDescription)));
+        Assert.DoesNotContain(PdfAccessibilityIssueKind.UntaggedContent, PdfAccessibilityInspector.Inspect(pdf).Issues.Select(issue => issue.Kind));
+    }
+
+    [Theory]
+    [InlineData("<p>A <span lang=fr>B</span> <i lang=en>C</i></p>", "P(Span:fr)")]
+    [InlineData("<p>A <a lang=fr href='https://example.org/'>B</a></p>", "P(Link:fr)")]
+    [InlineData("<center lang=fr><p>A <span lang=fr>B</span> <span lang=en>C</span></p></center>", "P:fr(Span:en)")]
+    [InlineData("<table><tbody><tr lang=fr><td>A</td><td lang=en>B</td></tr></tbody></table>", "Table(TBody(TR:fr(TD TD:en)))")]
+    [InlineData("<iframe srcdoc='<html lang=fr><p>A</p><p lang=en>B</p></html>'></iframe>", "Div(P:fr P)")]
+    [InlineData("<ul><li><span lang=fr>A</span></li></ul>", "L(LI(LBody(Span:fr)))")]
+    public void PrintToPdf_LanguageOfTheStructureElements(string html, string expected)
+    {
+        var context = _pages.Load("<html lang=en>" + PageStyle + html);
+        context.Document!.DocumentElement!.SetAttribute("lang", "en");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(expected, Format(Assert.Single(pdf.StructureTree.Elements).Children));
+
+        static string Format(IEnumerable<PdfStructureElement> elements)
+            => string.Join(' ', elements.Select(element => element.Type + (element.Language is { } language ? ":" + language : "") + (element.Children.Count > 0 ? "(" + Format(element.Children) + ")" : "")));
+    }
+
+    [Theory]
+    [InlineData("<a href='https://example.org/' aria-label=Home style='display: block; width: 20px; height: 20px; background: url(/a.png)'></a>", "Home")]
+    [InlineData("<a href='https://example.org/' aria-label=Home style='display: block; width: 20px; height: 20px; background: linear-gradient(red, blue)'></a>", "Home")]
+    [InlineData("<a href='https://example.org/'><img src='/a.png' alt=Logo width=20 height=20></a>", "Logo")]
+    [InlineData("<a href='https://example.org/' aria-label=Spoken>Text</a>", "Spoken")]
+    [InlineData("<a href='https://example.org/'>Some <b>text</b></a>", "Some text")]
+    [InlineData("<a href='https://example.org/'><img src='/a.png' width=20 height=20></a>", "https://example.org/")]
+    public void PrintToPdf_DescriptionOfTheLinks(string html, string expected)
+    {
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(1, 1, new Rgba32(255, 0, 0, 255)), "image/png");
+        var context = _pages.Load(PageStyle + html);
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(expected, Assert.Single(pdf.Pages[0].Annotations.OfType<PdfLinkAnnotation>()).Contents);
+        Assert.Equal("Link", Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children).Type);
+    }
+
+    [Theory]
+    [InlineData("extra&shy;ordinary - word")]
+    [InlineData("<span style='hyphens: auto'>extraordinary</span>")]
+    public void PrintToPdf_HyphensOfTheLinesAreSoftHyphens(string html)
+    {
+        var context = _pages.Load(PageStyle + "<p lang=en style='width: 60px; font-family: sans-serif'>" + html + "</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        // The two parts of the word are on two lines: the word is joined when the text is extracted
+        Assert.Contains("extraordinary", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PrintToPdf_AlternateTextOfAFormula()
+    {
+        var context = _pages.Load(PageStyle + "<math alttext='x squared'><msup><mi>x</mi><mn>2</mn></msup></math>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal("x squared", Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children).AlternateDescription);
+    }
+
+    [Theory]
+    [InlineData("<iframe style='width: 200px; height: 60px' srcdoc='<p>Shown</p><div style=height:300px></div><p>Clipped</p>'></iframe>", true)]
+    [InlineData("<div style='height: 40px; overflow: hidden'><p>Shown</p><div style='height: 300px'></div><p>Clipped</p></div>", true)]
+    [InlineData("<p>Shown</p><p style='position: absolute; clip: rect(0, 0, 0, 0)'>Clipped</p>", false)]
+    [InlineData("<p>Shown</p><p style='clip-path: inset(50%)'>Clipped</p>", false)]
+    public void PrintToPdf_AFilterKeepsTheClipsOfTheTexts(string html, bool hasClippedText)
+    {
+        var text = Print("");
+        var filtered = Print("filter: grayscale(1)");
+        var transformed = Print("transform: perspective(2000px) rotateY(5deg)");
+
+        Assert.Contains("Shown", text, StringComparison.Ordinal);
+        Assert.Equal(hasClippedText, text.Contains("Clipped", StringComparison.Ordinal));
+        Assert.Equal(text, filtered);
+        Assert.Equal(hasClippedText, transformed.Contains("Clipped", StringComparison.Ordinal));
+
+        string Print(string style)
+        {
+            var context = _pages.Load(PageStyle + "<div style='" + style + "'>" + html + "</div>");
+            var page = Reopen(context.PrintToPdf()).Pages[0];
+
+            // The invisible texts over the image of the scope have its clips
+            if (hasClippedText && style.Length > 0)
+            {
+                var content = string.Join(' ', Encoding.Latin1.GetString(page.GetContentData()).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+                var invisibleText = content.LastIndexOf(" 3 Tr ", StringComparison.Ordinal);
+                Assert.NotEqual(-1, invisibleText);
+                var scope = content[content.LastIndexOf("BDC q ", invisibleText, StringComparison.Ordinal)..invisibleText];
+                Assert.Contains(" re W n ", scope, StringComparison.Ordinal);
+            }
+
+            return page.ExtractText();
+        }
+    }
+
+    [Theory]
+    [InlineData("<div style='filter: grayscale(1)'><h1>Title</h1><p>Text</p></div>", "H1 P")]
+    [InlineData("<div style='mask-image: linear-gradient(black, transparent)'><h1>Title</h1><p>Text</p></div>", "H1 P")]
+    [InlineData("<div style='transform: perspective(200px) rotateY(20deg)'><h1>Title</h1><p>Text</p></div>", "H1 P")]
+    [InlineData("<div style='opacity: 0.5'><div style='filter: grayscale(1)'><h1>Title</h1><p>Text</p></div></div>", "H1 P")]
+    [InlineData("<h1 style='background: linear-gradient(red, blue); background-clip: text; color: transparent'>Title</h1><p>Text</p>", "H1 P")]
+    [InlineData("<h1 style='text-shadow: 1px 1px red, 2px 2px 2px blue; -webkit-text-stroke: 1px red'>Title</h1><p>Text</p>", "H1 P")]
+    [InlineData("<h1 style='color: transparent; -webkit-text-stroke: 1px red'>Title</h1><p>Text</p>", "H1 P")]
+    public void PrintToPdf_EachTextIsReadOnce(string html, string types)
+    {
+        var context = _pages.Load(PageStyle + html);
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        // One marked-content sequence for each element: the images, the shadows and the strokes are artifacts
+        var text = pdf.Pages[0].ExtractText();
+        Assert.Contains("Title", text, StringComparison.Ordinal);
+        Assert.Contains("Text", text, StringComparison.Ordinal);
+        var elements = Descendants(pdf.StructureTree.Elements).Where(element => element.Dictionary[PdfName.Create("K")] is PdfArray kids && kids.Any(kid => kid is PdfDictionary dictionary && dictionary.ContainsKey(PdfName.Create("MCID")))).ToArray();
+        Assert.Equal(types, string.Join(' ', elements.Select(element => element.Type)));
+        Assert.All(elements, element => Assert.Single(Assert.IsType<PdfArray>(element.Dictionary[PdfName.Create("K")])));
+        Assert.DoesNotContain(PdfAccessibilityIssueKind.UntaggedContent, PdfAccessibilityInspector.Inspect(pdf).Issues.Select(issue => issue.Kind));
+    }
+
+    [Theory]
+    [InlineData("<math><mo>(</mo><mfrac><mi>a</mi><mfrac><mi>b</mi><mi>c</mi></mfrac></mfrac><mo>)</mo></math>", "()")]
+    [InlineData("<math><msqrt><mfrac><mi>a</mi><mfrac><mi>b</mi><mi>c</mi></mfrac></mfrac></msqrt></math>", "\u221A")]
+    public void PrintToPdf_StretchedMathSymbolsHaveTheirText(string html, string symbols)
+    {
+        var context = _pages.Load(PageStyle + "<p>" + html + "</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        var text = pdf.Pages[0].ExtractText();
+        Assert.All(symbols, symbol => Assert.Single(text, c => c == symbol));
+    }
+
+    [Fact]
+    public void PrintToPdf_LinksOfANestedDocument()
+    {
+        var context = _pages.Load(PageStyle + "<iframe title=Frame width=200 height=60 srcdoc='<a href=#end>A</a> <a href=https://example.org/>B</a><p id=end>C</p><p style=\"margin-top: 300px\"><a href=https://example.org/hidden>D</a></p>'></iframe>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        // The last link is scrolled out of the frame
+        Assert.Equal(2, pdf.Pages.Sum(page => page.Annotations.Count));
+        Assert.Equal("Frame", Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children).Title);
+    }
+
+    [Fact]
+    public void PrintToPdf_NestedDocumentSplitBetweenPagesIsReadOnce()
+    {
+        var context = _pages.Load(PageStyle + "<iframe width=200 height=500 srcdoc='<p>A</p><p style=\"margin-top: 350px\">B</p>'></iframe>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.True(pdf.Pages.Count > 1);
+        var paragraphs = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children).Children;
+        Assert.Equal(["P", "P"], paragraphs.Select(element => element.Type));
+        Assert.All(paragraphs, element => Assert.Single(Assert.IsType<PdfArray>(element.Dictionary[PdfName.Create("K")])));
+    }
+
+    [Fact]
+    public void PrintToPdf_LinksOfAnSvgImage()
+    {
+        var context = _pages.Load(PageStyle + "<svg width=90 height=20><a href='https://example.org/'><rect width=9 height=9 /></a><a xlink:href='https://example.org/'><text x=20 y=9>A</text></a></svg>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(2, pdf.Pages[0].Annotations.Count);
+        Assert.DoesNotContain(PdfAccessibilityIssueKind.UntaggedContent, PdfAccessibilityInspector.Inspect(pdf).Issues.Select(issue => issue.Kind));
     }
 
     [Theory]
@@ -621,9 +848,9 @@ public sealed class PdfPrintTests : IDisposable
         var pdf = Reopen(context.PrintToPdf());
 
         Assert.Equal(expected, string.Join(' ', Descendants(pdf.StructureTree.Elements).Where(element => element.Type == "TH").Select(cell => Assert.IsType<PdfName>(cell.GetAttribute("Table", "Scope")).Value)));
-
-        static IEnumerable<PdfStructureElement> Descendants(IEnumerable<PdfStructureElement> elements) => elements.SelectMany(element => Descendants(element.Children).Prepend(element));
     }
+
+    private static IEnumerable<PdfStructureElement> Descendants(IEnumerable<PdfStructureElement> elements) => elements.SelectMany(element => Descendants(element.Children).Prepend(element));
 
     [Theory]
     [InlineData("<table><thead><tr><th>Head</th></tr></thead><tfoot><tr><td>Foot</td></tr></tfoot><tbody><tr><td style='height: 80px'>A</td></tr><tr><td style='height: 80px'>B</td></tr></tbody></table>", "Head")]

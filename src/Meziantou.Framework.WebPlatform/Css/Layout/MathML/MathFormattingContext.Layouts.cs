@@ -244,7 +244,7 @@ internal sealed partial class MathFormattingContext
                 // "The radical target size for the stretchy radical glyph is the sum of RadicalRuleThickness, radical gap and the ink height of the base"
                 var target = thickness + gap + baseChild.InkAscent + baseChild.InkDescent;
                 glyph = MathStretchyGlyphs.Shape(font, parameters.EmSize, radical, SquareRootCharacter, vertical: true, target) ?? MathStretchyGlyphs.ShapeGlyph(font, parameters.EmSize, radical);
-                glyph = glyph with { IsMirrored = isMirrored };
+                glyph = glyph with { CodePoint = SquareRootCharacter, IsMirrored = isMirrored };
                 width = glyph.Width;
             }
             else

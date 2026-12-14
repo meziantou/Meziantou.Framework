@@ -32,7 +32,8 @@ internal sealed partial class Painter
             return;
 
         var source = (Dom.Node?)fragment.Run.Node ?? fragment.Run.Element;
-        var glyphSource = new GlyphSource(source, fragment.Run.Node is null ? 0 : fragment.Start, fragment.Run.Node is null && IsAfterPseudoElement(fragment.Run.PseudoElement), fragment.IsEllipsis);
+        // (the hyphen at the end of a line is not in the text of the document: it is read as a soft hyphen)
+        var glyphSource = new GlyphSource(source, fragment.Run.Node is null ? 0 : fragment.Start, fragment.Run.Node is null && IsAfterPseudoElement(fragment.Run.PseudoElement), fragment.IsEllipsis, AlternateText: fragment.IsHyphen ? "\u00AD" : null, GeneratedContent: fragment.Run.Node is null ? fragment.Run.PseudoElement : null);
         var runs = fragment.ShapedText is not null && fragment.GlyphCount > 0 ? BuildGlyphRuns(fragment, offset) : [];
         if (_textPaintOverride is { } mask)
         {
@@ -65,7 +66,7 @@ internal sealed partial class Painter
                 _builder.Transform(DisplayMatrix.Translation(shadow.X, shadow.Y));
                 var shadowPaint = new DisplayPaint(shadow.Color) { BlurSigma = shadow.Blur / 2 };
                 PaintDecorations(fragment, line, decorations, TextDecorationLines.Underline | TextDecorationLines.Overline, shadowPaint, source);
-                DrawGlyphRuns(runs, shadowPaint, glyphSource);
+                DrawGlyphRuns(runs, shadowPaint, glyphSource with { IsDecoration = true });
                 PaintDecorations(fragment, line, decorations, TextDecorationLines.LineThrough, shadowPaint, source);
                 _builder.Restore();
             }
@@ -390,9 +391,11 @@ internal sealed partial class Painter
 
         void PaintGlyphs(List<PositionedGlyphRun> glyphRuns, DisplayColor color, DisplayPaint? stroke)
         {
+            // The text is read once: the stroke of a text that is also filled decorates it
+            var strokeSource = color.IsTransparent ? glyphSource : glyphSource with { IsDecoration = true };
             if (stroke is not null && strokeFirst)
             {
-                DrawGlyphRuns(glyphRuns, stroke, glyphSource);
+                DrawGlyphRuns(glyphRuns, stroke, strokeSource);
             }
 
             if (!color.IsTransparent)
@@ -408,7 +411,7 @@ internal sealed partial class Painter
 
             if (stroke is not null && !strokeFirst)
             {
-                DrawGlyphRuns(glyphRuns, stroke, glyphSource);
+                DrawGlyphRuns(glyphRuns, stroke, strokeSource);
             }
         }
     }

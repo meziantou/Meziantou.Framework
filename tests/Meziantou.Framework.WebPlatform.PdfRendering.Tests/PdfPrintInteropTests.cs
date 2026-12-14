@@ -87,6 +87,11 @@ public sealed class PdfPrintInteropTests : IDisposable
     [InlineData("fixed", "<div style='position: fixed; top: 0'>Fixed</div><p>A</p><p style='break-before: page'>B</p>", "Fixed|A|B")]
     [InlineData("ruby", "<p>A <ruby>b<rt>1</rt>c<rt>2</rt></ruby> d</p>", "A|b|1|c|2|d")]
     [InlineData("pages", "<p>Before <a href='https://example.org/'>link</a> after<br style='break-after: page'></p><div style='break-before: page'>Second <code>code</code> page</div>", "Before|link|after|Second|code|page")]
+    [InlineData("filter", "<div style='filter: grayscale(1)'><h1>Title</h1><p>Before (one) <a href='https://example.org/'>link</a> after</p></div><p>End</p>", "Title|Before (one)|link|after|End")]
+    [InlineData("gradient", "<h1 style='background: linear-gradient(red, blue); background-clip: text; color: transparent'>Title</h1><p>End</p>", "Title|End")]
+    [InlineData("shadow-text", "<p style='text-shadow: 1px 1px red; -webkit-text-stroke: 1px red'>Text</p><p>End</p>", "Text|End")]
+    [InlineData("iframe", "<p>Before</p><iframe srcdoc='<h1>Title</h1><p>Text <code>code</code></p>'></iframe><p>After</p>", "Before|Title|Text|code|After")]
+    [InlineData("svg-text", "<svg width=200 height=30 aria-label=A><text y=20>One <a href='https://example.org/'>two</a> three</text></svg><p>End</p>", "One|two|three|End")]
     public async Task StructureIsReadInTheOrderOfTheDocument(string name, string html, string expected)
     {
         var cancellationToken = TestContext.Current.CancellationToken;

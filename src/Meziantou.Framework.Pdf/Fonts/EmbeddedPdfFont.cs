@@ -389,7 +389,8 @@ internal sealed class EmbeddedPdfFont : PdfFont
         var runes = new List<string>(text.Length);
         foreach (var rune in text.EnumerateRunes())
         {
-            if (!IsInvisible(rune))
+            // A soft hyphen alone is the hyphen displayed at the end of a line (ISO 32000-1, 14.8.2.2.3)
+            if (!IsInvisible(rune) || text is "\u00AD")
             {
                 runes.Add(rune.ToString());
             }

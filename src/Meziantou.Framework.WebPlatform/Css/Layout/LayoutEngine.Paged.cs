@@ -2990,6 +2990,8 @@ internal sealed partial class LayoutEngine
             if (marginBoxes is null || viewport is null)
                 return;
 
+            // (the headers and the footers of the pages are not a part of the content of the document)
+            builder.IsRepeated = true;
             foreach (var (fragment, zIndex) in marginBoxes)
             {
                 if (zIndex < 0 == negative)
@@ -2998,6 +3000,8 @@ internal sealed partial class LayoutEngine
                     builder.AddList(Painter.Paint(this, _document, sheet, PhysicalOffset.Zero, DisplayColor.Transparent));
                 }
             }
+
+            builder.IsRepeated = false;
         }
     }
 }

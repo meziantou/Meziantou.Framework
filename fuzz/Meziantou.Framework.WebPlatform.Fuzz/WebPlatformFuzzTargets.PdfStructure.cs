@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Meziantou.Framework.Fuzzing;
 using Meziantou.Framework.Pdf;
+using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.PdfRendering;
 
@@ -26,7 +27,16 @@ public static partial class WebPlatformFuzzTargets
         ("div", "role", "list"), ("div", "role", "listitem"), ("div", "role", "heading"), ("div", "role", "img"), ("div", "style", "opacity: 0.5"),
     ];
 
-    private static string[] PdfStructureTokens => [.. Enumerable.Range(0, 26).Select(static i => ((char)('a' + i)).ToString()), ")", "."];
+    // (the elements of the upper case letters)
+    private static readonly (string Name, string? Attribute, string? Value)[] PdfStructureOtherElements =
+    [
+        ("td", "rowspan", "3"), ("td", "colspan", "3"), ("th", "rowspan", "0"), ("td", "colspan", "1001"), ("a", "href", "https://example.org/"),
+        ("div", "style", "filter: grayscale(1)"), ("div", "style", "transform: rotateY(20deg)"), ("p", "style", "-webkit-text-stroke: 1px red; text-shadow: 1px 1px red"),
+        ("p", "style", "color: transparent; background: linear-gradient(red, blue); background-clip: text"), ("iframe", "srcdoc", "<h1>Title</h1><a href=#b>x</a><p id=b>y</p>"),
+        ("span", "lang", "fr"), ("p", "class", "alternate"), ("ul", "class", "alternate"), ("tr", "class", "decorative"), ("canvas", null, null),
+    ];
+
+    private static string[] PdfStructureTokens => [.. Enumerable.Range(0, 26).Select(static i => ((char)('a' + i)).ToString()), .. Enumerable.Range(0, 15).Select(static i => ((char)('A' + i)).ToString()), ")", "."];
 
     [FuzzTarget("webplatform-pdf-structure")]
     [FuzzSeedSource(nameof(GetPdfStructureSeeds))]
@@ -39,7 +49,7 @@ public static partial class WebPlatformFuzzTargets
         }
 
         using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance });
-        var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><style>@page { size: 300px 200px }</style><body>");
+        var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><style>@page { size: 300px 200px; @top-left { content: 'header' } } .alternate::before, .alternate::after { content: '!' / 'Warning' } .decorative::before { content: '!' / '' }</style><body>");
         var body = document.Body!;
         Element parent = body;
         foreach (var c in input)
@@ -48,9 +58,9 @@ public static partial class WebPlatformFuzzTargets
             {
                 parent = ReferenceEquals(parent, body) ? parent : parent.ParentElement!;
             }
-            else if (c is >= 'a' and <= 'z')
+            else if (c is (>= 'a' and <= 'z') or (>= 'A' and <= 'O'))
             {
-                var (name, attribute, value) = PdfStructureElements[c - 'a'];
+                var (name, attribute, value) = c >= 'a' ? PdfStructureElements[c - 'a'] : PdfStructureOtherElements[c - 'A'];
                 var element = document.CreateElement(name);
                 if (attribute is not null)
                 {
@@ -77,8 +87,58 @@ public static partial class WebPlatformFuzzTargets
             Check(root);
         }
 
+        // The rows of a table have the same number of columns, and its cells do not overlap
+        void CheckTable(PdfStructureElement table)
+        {
+            var covered = new List<int>();
+            int? columnCount = null;
+            foreach (var row in table.Children.SelectMany(child => child.Type == "TR" ? [child] : child.Children.Where(grandchild => grandchild.Type == "TR")))
+            {
+                var column = 0;
+                foreach (var cell in row.Children)
+                {
+                    while (column < covered.Count && covered[column] > 0)
+                    {
+                        column++;
+                    }
+
+                    for (var end = column + GetSpan(cell, "ColSpan"); column < end; column++)
+                    {
+                        if (column == covered.Count)
+                        {
+                            covered.Add(0);
+                        }
+
+                        FuzzAssert.True(covered[column] == 0, $"The cells of a table overlap: {body.InnerHtml}");
+                        covered[column] = GetSpan(cell, "RowSpan");
+                    }
+                }
+
+                var count = covered.Count(value => value > 0);
+                columnCount ??= count;
+                FuzzAssert.True(columnCount == count, $"A row has {count} columns instead of {columnCount}: {body.InnerHtml}");
+                for (var i = 0; i < covered.Count; i++)
+                {
+                    covered[i]--;
+                }
+            }
+
+            FuzzAssert.True(covered.TrueForAll(value => value <= 0), $"A cell goes past the last row: {body.InnerHtml}");
+        }
+
+        static int GetSpan(PdfStructureElement cell, string name) => cell.GetAttribute("Table", name) is PdfInteger value ? (int)value.Value : 1;
+
         void Check(PdfStructureElement element)
         {
+            if (element.Type == "Table")
+            {
+                var groups = element.Children.Select(child => child.Type).Where(type => type is "THead" or "TBody" or "TFoot").ToArray();
+                FuzzAssert.True(groups.Length == 0 || (groups.Contains("TBody") && groups.Count(type => type == "THead") <= 1 && groups.Count(type => type == "TFoot") <= 1), $"The groups of a table are {string.Join(' ', groups)}: {body.InnerHtml}");
+                CheckTable(element);
+            }
+
+            // The decorative content and the headers of the pages are not read, and the other alternative texts are not empty
+            FuzzAssert.True(element.AlternateDescription is not "", $"An alternate text is empty: {body.InnerHtml}");
             foreach (var child in element.Children)
             {
                 var isValid = child.Type switch
@@ -88,8 +148,9 @@ public static partial class WebPlatformFuzzTargets
                     "TH" or "TD" => element.Type == "TR",
                     "LI" => element.Type == "L",
                     "LBody" => element.Type == "LI",
+                    "Caption" when element.Type == "Table" => true,
                     "RB" or "RT" => element.Type == "Ruby",
-                    _ => true,
+                    _ => element.Type is not ("Table" or "THead" or "TBody" or "TFoot" or "TR" or "Ruby") && (element.Type != "L" || child.Type is "L" or "Caption"),
                 };
                 FuzzAssert.True(isValid, $"{child.Type} in {element.Type}: {body.InnerHtml}");
                 Check(child);
@@ -112,6 +173,16 @@ public static partial class WebPlatformFuzzTargets
             // A ruby with two annotations, an image with a heading, a translucent group
             "k.i.j.).l.)j.)).)",
             "yx.).)zx.)ad.f.",
+
+            // Spans that go past the table and rows of different lengths, links, rasterized scopes, gradient text, a nested document
+            "ade.)e.)e.))df.))dB.)A.))dD.)))",
+            "adC.)f.))df.)f.)))",
+            "FkE.).)yx.))GI.)H.))J)J",
+
+            // Languages, alternative texts of generated content in a paragraph, a list and a row, the fallback content of a canvas
+            "LK.K.))",
+            "Mh.))M.)adNf.))df.)))Ok.)",
+            "FL.K.)E.)))",
         ];
         for (var i = 0; i < values.Length; i++)
         {

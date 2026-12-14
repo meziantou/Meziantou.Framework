@@ -15,6 +15,9 @@ internal readonly record struct MathPlacedGlyph(ushort Glyph, double X, double Y
 /// </summary>
 internal sealed record MathShapedGlyph(MatchedFont Font, double EmSize, MathPlacedGlyph[] Glyphs, double Width, double Ascent, double Descent, double ItalicCorrection)
 {
+    /// <summary>The character the glyphs show: the operator, or the radical symbol.</summary>
+    public int CodePoint { get; init; }
+
     /// <summary>Whether the glyph is drawn mirrored around the center of its box (a radical symbol in right-to-left math).</summary>
     public bool IsMirrored { get; init; }
 }

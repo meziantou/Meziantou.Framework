@@ -11,7 +11,7 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 internal sealed partial class Painter
 {
     /// <summary>What a glyph run is the text of (see <see cref="DisplayItem.Source"/> and <see cref="DrawGlyphsItem"/>).</summary>
-    private readonly record struct GlyphSource(Dom.Node? Node, int Offset = 0, bool IsAfterContent = false, bool IsEllipsis = false, string? DecorationText = null)
+    private readonly record struct GlyphSource(Dom.Node? Node, int Offset = 0, bool IsAfterContent = false, bool IsEllipsis = false, string? AlternateText = null, bool IsDecoration = false, Dom.Node? TextNode = null, string? GeneratedContent = null)
     {
         public static implicit operator GlyphSource(Dom.Node? node) => new(node);
     }
@@ -45,13 +45,13 @@ internal sealed partial class Painter
     {
         if (palette is null || !palette.HasColorGlyph(run))
         {
-            _builder.Add(new DrawGlyphsItem(run, paint) { Source = source.Node, SourceOffset = source.Offset, IsAfterContent = source.IsAfterContent, IsEllipsis = source.IsEllipsis, DecorationText = source.DecorationText });
+            _builder.Add(new DrawGlyphsItem(run, paint) { Source = source.Node, SourceOffset = source.Offset, IsAfterContent = source.IsAfterContent, IsEllipsis = source.IsEllipsis, AlternateText = source.AlternateText, IsDecoration = source.IsDecoration, TextNode = source.TextNode, GeneratedContent = source.GeneratedContent });
             return;
         }
 
         foreach (var (layerRun, layerPaint) in palette.SplitColorGlyphs(run, paint, colorize))
         {
-            _builder.Add(new DrawGlyphsItem(layerRun, layerPaint) { Source = source.Node, SourceOffset = source.Offset, IsAfterContent = source.IsAfterContent, IsEllipsis = source.IsEllipsis, DecorationText = source.DecorationText });
+            _builder.Add(new DrawGlyphsItem(layerRun, layerPaint) { Source = source.Node, SourceOffset = source.Offset, IsAfterContent = source.IsAfterContent, IsEllipsis = source.IsEllipsis, AlternateText = source.AlternateText, IsDecoration = source.IsDecoration, TextNode = source.TextNode, GeneratedContent = source.GeneratedContent });
         }
     }
 }

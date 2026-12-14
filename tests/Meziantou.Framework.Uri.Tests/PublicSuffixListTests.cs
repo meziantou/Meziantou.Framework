@@ -199,6 +199,69 @@ public sealed class PublicSuffixListTests
     }
 
     [Fact]
+    public void TryGetDomainInfo_UppercaseInternationalizedDomain()
+    {
+        const string Domain = "WWW.B\u00DCCHER.DE";
+        Assert.True(PublicSuffixList.TryGetDomainInfo(Domain, out var info));
+        Assert.Equal("www.b\u00FCcher.de", info.Domain);
+        Assert.Equal("de", info.PublicSuffix);
+        Assert.Equal("b\u00FCcher.de", info.RegistrableDomain);
+        Assert.Equal("www", info.Subdomain);
+        Assert.Equal("de", PublicSuffixList.GetPublicSuffix(Domain));
+        Assert.Equal("b\u00FCcher.de", PublicSuffixList.GetRegistrableDomain(Domain));
+        Assert.False(PublicSuffixList.IsPublicSuffix(Domain));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(".")]
+    public void TryGetDomainInfo_MaximumLength(string suffix)
+    {
+        // 127 labels of 1 character and 126 dots: 253 characters
+        var domain = string.Join('.', Enumerable.Repeat("A", 127));
+        Assert.HasCount(253, domain);
+
+        Assert.True(PublicSuffixList.TryGetDomainInfo(domain + suffix, out var info));
+        Assert.Equal(domain.ToLowerInvariant(), info.Domain);
+        Assert.Equal("a", info.PublicSuffix);
+        Assert.Equal("a.a", info.RegistrableDomain);
+        Assert.Equal("a", PublicSuffixList.GetPublicSuffix(domain + suffix));
+        Assert.Equal("a.a", PublicSuffixList.GetRegistrableDomain(domain + suffix));
+    }
+
+    public static TheoryData<string> TooLongDomains() => new()
+    {
+        "a" + string.Join('.', Enumerable.Repeat("a", 127)), // 254 characters
+        string.Join('.', Enumerable.Repeat("a", 128)),
+    };
+
+    [Theory]
+    [MemberData(nameof(TooLongDomains))]
+    public void TryGetDomainInfo_TooLong(string domain)
+    {
+        Assert.False(PublicSuffixList.TryGetDomainInfo(domain, out var info));
+        Assert.Equal(default, info);
+        Assert.Null(PublicSuffixList.GetPublicSuffix(domain));
+        Assert.Null(PublicSuffixList.GetRegistrableDomain(domain));
+        Assert.False(PublicSuffixList.IsPublicSuffix(domain));
+    }
+
+    [Theory]
+    [InlineData("\uD800.com")]
+    [InlineData("www.\uDC00.com")]
+    public void TryGetDomainInfo_UnpairedSurrogate(string domain)
+    {
+        var isValid = PublicSuffixList.TryGetDomainInfo(domain, out var info);
+#if !INVARIANT_GLOBALIZATION_MODE_ENABLED
+        // Without ICU, the punycode conversion of .NET 11 accepts an unpaired surrogate
+        Assert.False(isValid);
+#endif
+        Assert.Equal(isValid ? info.PublicSuffix : null, PublicSuffixList.GetPublicSuffix(domain));
+        Assert.Equal(isValid ? info.RegistrableDomain : null, PublicSuffixList.GetRegistrableDomain(domain));
+        Assert.False(PublicSuffixList.IsPublicSuffix(domain));
+    }
+
+    [Fact]
     public void NullDomainDoesNotThrow()
     {
         Assert.False(PublicSuffixList.TryGetDomainInfo(domain: null, out var domainInfo));

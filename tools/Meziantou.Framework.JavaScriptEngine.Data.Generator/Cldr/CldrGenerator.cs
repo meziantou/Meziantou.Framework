@@ -152,6 +152,8 @@ internal static class CldrGenerator
             updated |= await UpdateTestDataAsync(root, common);
         }
 
+        updated |= await RelativeDatePluralRulesGenerator.RunAsync(root, source, jsonVersion);
+
         return updated ? 1 : 0;
     }
 

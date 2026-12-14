@@ -264,9 +264,9 @@ public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IE
     private static string GetString(string name, CultureInfo culture, int value)
     {
         var provider = LocalizationProvider.Current;
-        var format = GetPluralSuffix(culture, value) is { } suffix ? provider.GetString(name + suffix, culture) : null;
+        var format = PluralRules.GetSuffix(culture.TwoLetterISOLanguageName, value) is { } suffix ? provider.GetString(name + suffix, culture) : null;
 
-        // The text without a suffix is for the other counts, and for the units that have a single form
+        // The text without a suffix is for the category "other", and for the categories that have no text of their own
         if (string.IsNullOrEmpty(format))
         {
             format = provider.GetString(name, culture);
@@ -283,22 +283,6 @@ public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IE
         }
 
         return string.Format(culture, compositeFormat, value);
-    }
-
-    /// <summary>Gets the suffix of the resource to use for a count, or <see langword="null"/> for the resource without a suffix.</summary>
-    /// <remarks>The rules are the ones of the Unicode CLDR for integers: https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html</remarks>
-    private static string? GetPluralSuffix(CultureInfo culture, int value)
-    {
-        return culture.TwoLetterISOLanguageName switch
-        {
-            "cs" or "sk" => value is >= 2 and <= 4 ? "_Few" : null,
-            "pl" => IsSlavicFew(value) ? "_Few" : null,
-            "be" or "ru" or "uk" when value % 10 is 1 && value % 100 is not 11 => "_One",
-            "be" or "ru" or "uk" => IsSlavicFew(value) ? "_Few" : null,
-            _ => null,
-        };
-
-        static bool IsSlavicFew(int value) => value % 10 is >= 2 and <= 4 && value % 100 is not (>= 12 and <= 14);
     }
 
     int IComparable.CompareTo(object? obj) => obj switch

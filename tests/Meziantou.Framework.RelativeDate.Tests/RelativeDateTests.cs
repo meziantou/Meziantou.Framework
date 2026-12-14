@@ -449,7 +449,7 @@ public class RelativeDateTests
             if (suffixIndex < 0)
                 continue;
 
-            Assert.True(name[suffixIndex..] is "_One" or "_Few", name);
+            Assert.True(name[suffixIndex..] is "_Zero" or "_One" or "_Two" or "_Few" or "_Many", name);
             Assert.NotNull(neutralResources.GetString(name[..suffixIndex]));
             Assert.Contains("{0}", (string)entry.Value!);
             Assert.NotEqual(localizedResources.GetString(name[..suffixIndex]), (string)entry.Value!);
@@ -528,6 +528,44 @@ public class RelativeDateTests
         Assert.Equal(expectedFuture, RelativeDate.Get(timeProvider.GetUtcNow().AddMinutes(3), timeProvider).ToString(format: null, culture));
     }
 
+    [Fact]
+    public void PluralRules_MatchTheCldrSamples()
+    {
+        var count = 0;
+        foreach (var (languages, suffix, counts) in PluralRulesSamples.All)
+        {
+            foreach (var sample in counts.Split(", "))
+            {
+                var bounds = sample.Split('~');
+                var last = int.Parse(bounds[^1], CultureInfo.InvariantCulture);
+                for (var value = int.Parse(bounds[0], CultureInfo.InvariantCulture); value <= last; value++)
+                {
+                    foreach (var language in languages.Split(' '))
+                    {
+                        Assert.Equal((language, value, suffix), (language, value, PluralRules.GetSuffix(language, value)));
+                        count++;
+                    }
+                }
+            }
+        }
+
+        Assert.True(count > 1000);
+    }
+
+    [Theory]
+    [InlineData("ro", 19, "_Few")]
+    [InlineData("ro", 20, null)]
+    [InlineData("lv", 20, "_Zero")]
+    [InlineData("sl", 102, "_Two")]
+    [InlineData("ru", 10005, "_Many")]
+    [InlineData("en", 2, null)]
+    [InlineData("", 2, null)]
+    [InlineData("iv", 2, null)]
+    public void PluralRules_GetSuffix(string language, int count, string? expected)
+    {
+        Assert.Equal(expected, PluralRules.GetSuffix(language, count));
+    }
+
     private static void AssertPluralForms(string cultureName, int[] counts, Func<int, TimeSpan> getOffset, string expectedPast, string expectedFuture)
     {
         var culture = CultureInfo.GetCultureInfo(cultureName);
@@ -541,6 +579,8 @@ public class RelativeDateTests
     // Swaps LocalizationProvider.Current, so it must not run beside any other test
     [Theory(DisableParallelization = true)]
     [InlineData("ru", "ManyHoursAgo_Few,ManyHoursAgo")]
+    [InlineData("ar", "ManyHoursAgo_Two,ManyHoursAgo")]
+    [InlineData("fr", "ManyHoursAgo")]
     [InlineData("en", "ManyHoursAgo")]
     public void CustomProvider_IsAskedForAPluralForm_OnlyInTheLanguagesThatHaveSeveral(string cultureName, string expectedNames)
     {
@@ -833,7 +873,7 @@ public class RelativeDateTests
             {
                 ("uk", "ManyDaysAgo_One") => "{0} день тому", // 21
                 ("uk", "ManyDaysAgo_Few") => "{0} дні тому", // 2 to 4, 22 to 24
-                ("uk", "ManyDaysAgo") => "{0} днів тому", // The other counts
+                ("uk", "ManyDaysAgo") => "{0} днів тому", // The other counts, as ManyDaysAgo_Many has no text
                 // ... the other texts
                 _ => null,
             };

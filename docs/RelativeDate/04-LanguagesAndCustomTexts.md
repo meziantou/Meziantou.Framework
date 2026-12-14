@@ -90,19 +90,24 @@ provider's texts otherwise.
 ### Plural forms
 
 In some languages, the form of a unit depends on the count: Russian writes `2 дня назад`, `5 дней назад` and
-`21 день назад`. For these languages, [RelativeDate](cref:Meziantou.Framework.RelativeDate) first asks the provider for a name with a suffix:
+`21 день назад`. For these languages, [RelativeDate](cref:Meziantou.Framework.RelativeDate) first asks the provider for a name followed by the
+[plural category](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html) of the count in the
+Unicode CLDR: `_Zero`, `_One`, `_Two`, `_Few` or `_Many`. For instance:
 
-| Language | `_One` | `_Few` | No suffix |
-| --- | --- | --- | --- |
-| Belarusian, Russian, Ukrainian | 21, 31, ..., 101, 121, but not 11 or 111 | 2 to 4, 22 to 24, ..., but not 12 to 14 | Other counts |
-| Polish | | 2 to 4, 22 to 24, ..., but not 12 to 14 | Other counts |
-| Czech, Slovak | | 2 to 4 | Other counts |
+| Language | `_One` | `_Two` | `_Few` | `_Many` | No suffix |
+| --- | --- | --- | --- | --- | --- |
+| Russian, Ukrainian | 21, 31, 101 | | 2 to 4, 22 to 24 | 5 to 20, 25 to 30 | |
+| Polish | | | 2 to 4, 22 to 24 | 5 to 21, 25 to 31 | |
+| Czech, Slovak | | | 2 to 4 | | 5 or more |
+| Arabic | | 2 | 3 to 10 | 11 to 99 | 100 to 102 |
+| Romanian | | | 2 to 19, 101 to 119 | | 20 to 100 |
 
 The suffixes apply to the names that start with `Many` or `InMany`, such as `ManyDaysAgo_Few`. When the provider returns
-an empty string, [RelativeDate](cref:Meziantou.Framework.RelativeDate) asks for the name without the suffix, so a unit with a single form needs a single text.
-In the other languages, the provider never receives a name with a suffix.
+an empty string, [RelativeDate](cref:Meziantou.Framework.RelativeDate) asks for the name without the suffix, so the most common form needs no suffix, and a unit with
+a single form needs a single text. In the languages that use the same form for all the counts above 1, such as English
+and French, the provider never receives a name with a suffix.
 
-Belarusian, Slovak and Ukrainian have no included texts, but a custom provider can add them with their plural forms:
+A custom provider can add a language with its plural forms:
 
 <!-- ref:../../tests/Meziantou.Framework.RelativeDate.Tests/RelativeDateTests.cs;region=RelativeDate_PluralFormsProvider;format=md-fenced-code-block;dedent=true -->
 ```csharp
@@ -114,7 +119,7 @@ private sealed class UkrainianLocalizationProvider(ILocalizationProvider inner) 
         {
             ("uk", "ManyDaysAgo_One") => "{0} день тому", // 21
             ("uk", "ManyDaysAgo_Few") => "{0} дні тому", // 2 to 4, 22 to 24
-            ("uk", "ManyDaysAgo") => "{0} днів тому", // The other counts
+            ("uk", "ManyDaysAgo") => "{0} днів тому", // The other counts, as ManyDaysAgo_Many has no text
             // ... the other texts
             _ => null,
         };
@@ -142,8 +147,8 @@ Assert.Equal("21 день тому", Format(21));
 ```
 <!-- endref -->
 
-A provider that replaces `ManyDaysAgo` in one of these languages must also replace `ManyDaysAgo_One` and
-`ManyDaysAgo_Few`. Otherwise, the included texts are still used for these counts.
+A provider that replaces `ManyDaysAgo` in Czech, Polish or Russian must also replace the names with a
+suffix, such as `ManyDaysAgo_Few`. Otherwise, the included texts are still used for these counts.
 
 ### Resource names
 

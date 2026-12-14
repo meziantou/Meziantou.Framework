@@ -5,8 +5,8 @@ namespace Meziantou.Framework;
 /// Implement this interface to provide custom localization for <see cref="RelativeDate"/>.
 /// The default implementation uses embedded resource files for Czech, Dutch, English, French, German, Italian, Japanese, Korean, Polish, Portuguese, Russian, Simplified Chinese, Spanish, Traditional Chinese and Turkish translations.
 /// <para>
-/// In Belarusian, Czech, Polish, Russian, Slovak and Ukrainian, the form of a unit depends on the count. For these languages, <see cref="RelativeDate"/> first asks for
-/// the name of the text followed by <c>_One</c> (1, 21, 31, ...) or <c>_Few</c> (2 to 4, 22 to 24, ...), such as <c>ManyDaysAgo_Few</c>.
+/// In some languages, such as Arabic, Polish and Russian, the form of a unit depends on the count. For these languages, <see cref="RelativeDate"/> first asks for
+/// the name of the text followed by the plural category of the count in the Unicode CLDR (<c>_Zero</c>, <c>_One</c>, <c>_Two</c>, <c>_Few</c> or <c>_Many</c>), such as <c>ManyDaysAgo_Few</c>.
 /// When the provider returns an empty string, <see cref="RelativeDate"/> asks for the name without the suffix.
 /// </para>
 /// </remarks>

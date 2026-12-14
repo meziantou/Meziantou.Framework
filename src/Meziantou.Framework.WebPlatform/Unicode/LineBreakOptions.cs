@@ -58,6 +58,10 @@ internal enum WordBreakMode : byte
     Normal,
     BreakAll,
     KeepAll,
+
+    /// <summary><see cref="Normal"/>, with the characters of the Hangul script treated as alphabetic letters: Korean only breaks at the spaces, as Latin.</summary>
+    KeepHangul,
+
     Manual,
 
     /// <summary>

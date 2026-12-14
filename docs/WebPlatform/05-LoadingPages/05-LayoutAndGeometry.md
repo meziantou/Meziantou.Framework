@@ -142,6 +142,24 @@ browsers do not apply:
   `hyphens: auto` or a soft hyphen before the hyphen, in Bosnian, Croatian, Czech, Polish, Portuguese, Serbian, Slovak,
   Slovenian, Sorbian and Spanish (`biało-czerwony` is `biało-` `-czerwony`).
 
+By default, a line can break between any two Hangul syllables. With `word-break: keep-hangul`, Korean text only breaks where
+Latin text does, such as at the spaces, while the ideographs and the kana still break between any two characters. With
+`word-break: keep-all`, the words of all these scripts are kept together.
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Css/Layout/TextLayoutTests.cs;region=WebPlatform_KeepHangul;format=md-fenced-code-block;dedent=true -->
+```csharp
+using var context = new BrowsingContext();
+var document = context.Navigate("https://example.com/", _ => """
+    <div style="width: min-content"><span id="normal">한국어 텍스트</span></div>
+    <div style="width: min-content; word-break: keep-hangul"><span id="keep">한국어 텍스트</span></div>
+    """);
+
+// A line per syllable with normal, a line per word with keep-hangul
+Assert.Equal(6, document.GetElementById("normal")!.GetClientRects().Count);
+Assert.Equal(2, document.GetElementById("keep")!.GetClientRects().Count);
+```
+<!-- endref -->
+
 ## SVG text in shapes
 
 An SVG `text` element is laid out on one line, unless it is auto-wrapped: with `inline-size`, its lines are broken in a

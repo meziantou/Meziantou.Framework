@@ -66,7 +66,8 @@ context.PrintToPdf(stream, new PrintOptions
   transparent color has one as well.
 - **Images**, embedded once each. A JPEG image is embedded as it is. The browsing context needs a [RenderingBackend](cref:Meziantou.Framework.WebPlatform.Rendering.RenderingBackend)
   ([ImagingRenderingBackend](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackend)) to keep the bytes of the images.
-- **Links**: the `a` elements, of HTML and of SVG, are link annotations; a link to a fragment of the document goes to its place in the PDF.
+- **Links**: the `a` elements, of HTML and of SVG, are link annotations; a link to a fragment of the document goes to its place in the PDF. The
+  description of a link is its accessible name: its `aria-label`, its text or the alternate text of its image.
 - **Bookmarks**: the headings are the outline of the document.
 - **Metadata**: the title, the language, the author, the description and the keywords of the document.
 - **Structure**: the PDF is tagged. Its structure tree is made from the elements (headings, paragraphs, lists, tables,
@@ -81,7 +82,10 @@ context.PrintToPdf(stream, new PrintOptions
   the rows have the same number of columns.
 - **Nested documents**: the content of an `iframe` is in the structure, at the place of the `iframe`. Its `title` attribute
   is the title of the group. `aria-hidden="true"` on the `iframe` makes its content an artifact.
-- **Repeated content**: the shadows and the stroke of a text are artifacts: the text is read once. The header and the footer of a table, and the `position: fixed` elements, are painted on each page
+- **Languages**: the `lang` attribute of the elements, inline ones included, so that each text is read in its language.
+- **Generated content**: the text of `::before`, `::after` and `::marker` is read at its place. An alternative text
+  replaces it: `content: "⚠" / "Warning"` is read "Warning", and `content: "★" / ""` is an artifact.
+- **Repeated content**: the headers and the footers of the pages (the margin boxes of `@page`, such as a page number) are artifacts. The shadows and the stroke of a text are artifacts: the text is read once. The header and the footer of a table, and the `position: fixed` elements, are painted on each page
   and read once.
 
 ## PDF options

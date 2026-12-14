@@ -32,7 +32,8 @@ internal sealed partial class Painter
             return;
 
         var source = (Dom.Node?)fragment.Run.Node ?? fragment.Run.Element;
-        var glyphSource = new GlyphSource(source, fragment.Run.Node is null ? 0 : fragment.Start, fragment.Run.Node is null && IsAfterPseudoElement(fragment.Run.PseudoElement), fragment.IsEllipsis);
+        // (the hyphen at the end of a line is not in the text of the document: it is read as a soft hyphen)
+        var glyphSource = new GlyphSource(source, fragment.Run.Node is null ? 0 : fragment.Start, fragment.Run.Node is null && IsAfterPseudoElement(fragment.Run.PseudoElement), fragment.IsEllipsis, AlternateText: fragment.IsHyphen ? "\u00AD" : null, GeneratedContent: fragment.Run.Node is null ? fragment.Run.PseudoElement : null);
         var runs = fragment.ShapedText is not null && fragment.GlyphCount > 0 ? BuildGlyphRuns(fragment, offset) : [];
         if (_textPaintOverride is { } mask)
         {

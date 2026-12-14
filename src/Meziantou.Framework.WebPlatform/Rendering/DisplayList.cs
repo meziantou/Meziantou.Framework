@@ -331,6 +331,9 @@ internal sealed class DisplayListBuilder
     /// <summary>The <see cref="DisplayItem.IsRepeated"/> of the drawings being appended.</summary>
     public bool IsRepeated { get; set; }
 
+    /// <summary>The <see cref="DisplayItem.GeneratedContent"/> of the drawings being appended.</summary>
+    public string? GeneratedContent { get; set; }
+
     public void Save()
     {
         _items.Add(SaveItem.Instance);
@@ -416,6 +419,11 @@ internal sealed class DisplayListBuilder
         if (IsRepeated && item.Kind >= DisplayItemKind.DrawPaint)
         {
             item = item with { IsRepeated = true };
+        }
+
+        if (GeneratedContent is not null && item.Kind >= DisplayItemKind.DrawPaint)
+        {
+            item = item with { GeneratedContent = GeneratedContent };
         }
 
         if (!AddShapedCorners(item))

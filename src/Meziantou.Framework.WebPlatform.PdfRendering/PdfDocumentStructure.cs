@@ -81,6 +81,15 @@ internal sealed class PdfDocumentStructure
 
     /// <summary>The page on which each item of a nested document is read: a document split between pages is painted on each of them.</summary>
     private readonly Dictionary<DisplayItem, (int PageIndex, bool IsVisible)> _nestedItemPages = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The alternative texts of the generated content (<c>content: "!" / "Warning"</c>), or null.</summary>
+    private readonly Dictionary<(Element Element, string PseudoElement), string?> _generatedContentTexts = [];
+
+    /// <summary>The structure elements of the generated content that has an alternative text (null until the tree is built), in the order it is painted.</summary>
+    private readonly OrderedDictionary<(Element Element, string PseudoElement), (string Role, bool IsAfterContent, PdfStructureElement? StructureElement)> _generatedContents = [];
+
+    /// <summary>The language of the structure elements, theirs or the one they inherit.</summary>
+    private readonly Dictionary<PdfStructureElement, string?> _languages = new(ReferenceEqualityComparer.Instance);
     private int _nextPosition;
     private DisplayItem? _lastContent;
     private PdfStructureElement? _root;
@@ -144,7 +153,21 @@ internal sealed class PdfDocumentStructure
             }
         }
 
-        if (info.StructureElement is { } structureElement && !item.IsRepeated && IsContent(item, imageSource, info))
+        if (info.StructureElement is null || item.IsRepeated)
+            return;
+
+        if (GetAlternateText(item, source) is { } alternateText)
+        {
+            if (alternateText.Length > 0 && item is not DrawGlyphsItem { IsDecoration: true })
+            {
+                GetRecord(info.StructureElement).HasContent = true;
+                _generatedContents.TryAdd(((Element)source, item.GeneratedContent!), (item is DrawGlyphsItem && imageSource is null ? "Span" : "Figure", item.IsAfterContent, null));
+            }
+
+            return;
+        }
+
+        if (info.StructureElement is { } structureElement && IsContent(item, imageSource, info))
         {
             GetRecord(structureElement).HasContent = true;
             if (imageSource is null && item is DrawGlyphsItem { IsEllipsis: true })
@@ -182,7 +205,9 @@ internal sealed class PdfDocumentStructure
         }
 
         _root = pdf.StructureTree.AddElement("Document");
-        Build(documentElement, _root, needed, inheritedLanguage: documentElement.GetAttribute("lang"), contentElement: null);
+        _languages[_root] = documentElement.GetAttribute("lang");
+        Build(documentElement, _root, needed, _languages[_root], contentElement: null);
+        BuildGeneratedContents();
         foreach (var table in _tables)
         {
             CompleteTable(table);
@@ -200,6 +225,38 @@ internal sealed class PdfDocumentStructure
         {
             kids.Expected.Sort();
         }
+    }
+
+    /// <summary>Adds the structure elements of the generated content that has an alternative text, at its place in the document.</summary>
+    private void BuildGeneratedContents()
+    {
+        for (var i = 0; i < _generatedContents.Count; i++)
+        {
+            var (key, (role, isAfterContent, _)) = _generatedContents.GetAt(i);
+            if (GetInfo(key.Element)?.StructureElement is not { } element || GetContentElement(key.Element, element) is not { } parent)
+                continue;
+
+            var (start, end) = _positions.GetValueOrDefault(key.Element);
+            var position = isAfterContent ? end : start;
+            var structureElement = AddElement(GetValidParent(parent, role, position), role, position);
+            structureElement.AlternateDescription = _generatedContentTexts[key];
+            _generatedContents.SetAt(i, (role, isAfterContent, structureElement));
+        }
+    }
+
+    /// <summary>Returns the alternative text of the generated content an item draws, empty when it is decorative, or null when it has none.</summary>
+    private string? GetAlternateText(DisplayItem item, Node source)
+    {
+        if (item.GeneratedContent is not { } pseudoElement || source is not Element element)
+            return null;
+
+        if (!_generatedContentTexts.TryGetValue((element, pseudoElement), out var text))
+        {
+            text = Accessibility.GetGeneratedContentAlternateText(element, pseudoElement);
+            _generatedContentTexts.Add((element, pseudoElement), text);
+        }
+
+        return text;
     }
 
     /// <summary>Returns the position in the document of the content an item paints.</summary>
@@ -269,10 +326,13 @@ internal sealed class PdfDocumentStructure
         }
 
         artifactType = item is DrawLineItem or DrawGlyphsItem ? PdfArtifactType.Layout : PdfArtifactType.Background;
-        if (info.StructureElement is not { } element || !IsContent(item, imageSource, info))
+        if (info.StructureElement is not { } element)
             return null;
 
-        return GetContentElement(source, element);
+        if (GetAlternateText(item, source) is not null)
+            return item is DrawGlyphsItem { IsDecoration: true } ? null : _generatedContents.GetValueOrDefault(((Element)source, item.GeneratedContent!)).StructureElement;
+
+        return IsContent(item, imageSource, info) ? GetContentElement(source, element) : null;
     }
 
     private PdfStructureElement? GetContentElement(Node source, Element element) => _nodeElements.GetValueOrDefault(source) ?? _contentElements.GetValueOrDefault(element) ?? _structureElements.GetValueOrDefault(element) ?? _root;
@@ -358,6 +418,7 @@ internal sealed class PdfDocumentStructure
         kids.Expected.Add(ToPosition(nodePosition));
         var element = parent.AddElement(role);
         kids.Elements.Add(element);
+        _languages[element] = _languages.GetValueOrDefault(parent);
         return element;
     }
 
@@ -371,10 +432,11 @@ internal sealed class PdfDocumentStructure
             if (href is null || !TryGetLinkTarget(link, href, pages, out var uri, out var destination))
                 continue;
 
-            var contents = GetText(link);
+            // The name of the link: its text, or the alternate text of its image...
+            var contents = Accessibility.GetName(link);
             if (contents.Length == 0)
             {
-                contents = href;
+                contents = GetText(link) is { Length: > 0 } text ? text : href;
             }
 
             _structureElements.TryGetValue(link, out var structureElement);
@@ -474,7 +536,7 @@ internal sealed class PdfDocumentStructure
             parent = GetValidParent(parent, role, position);
             var structureElement = AddElement(parent, role, position);
             _structureElements[element] = structureElement;
-            SetLanguage(structureElement, language, inheritedLanguage);
+            SetLanguage(structureElement, language);
             SetAttributes(element, role, structureElement);
             if (role == "Table")
             {
@@ -491,7 +553,7 @@ internal sealed class PdfDocumentStructure
             }
             else if (role == "Ruby")
             {
-                BuildRuby(element, parent, structureElement, needed, language, inheritedLanguage);
+                BuildRuby(element, parent, structureElement, needed, language);
                 _positions[element] = (position, _nextPosition++);
                 return;
             }
@@ -574,7 +636,7 @@ internal sealed class PdfDocumentStructure
     /// Builds the content of a <c>ruby</c> element (14.8.4.4.2): the base text is in a <c>RB</c> structure element, and each base
     /// text with its annotations in its own <c>Ruby</c> structure element.
     /// </summary>
-    private void BuildRuby(Element element, PdfStructureElement parent, PdfStructureElement ruby, HashSet<Element> needed, string? language, string? inheritedLanguage)
+    private void BuildRuby(Element element, PdfStructureElement parent, PdfStructureElement ruby, HashSet<Element> needed, string? language)
     {
         PdfStructureElement? baseText = null;
         var isAnnotated = false;
@@ -596,7 +658,7 @@ internal sealed class PdfDocumentStructure
             if (isAnnotated)
             {
                 ruby = AddElement(parent, "Ruby", _nextPosition);
-                SetLanguage(ruby, language, inheritedLanguage);
+                SetLanguage(ruby, language);
                 isAnnotated = false;
             }
 
@@ -668,11 +730,13 @@ internal sealed class PdfDocumentStructure
         return true;
     }
 
-    private static void SetLanguage(PdfStructureElement structureElement, string? language, string? inheritedLanguage)
+    /// <summary>Sets the language of a structure element, unless it inherits it: the elements between it and its parent in the structure can have their own.</summary>
+    private void SetLanguage(PdfStructureElement structureElement, string? language)
     {
-        if (language is not null && !string.Equals(language, inheritedLanguage, StringComparison.OrdinalIgnoreCase))
+        if (language is not null && !string.Equals(language, _languages.GetValueOrDefault(structureElement), StringComparison.OrdinalIgnoreCase))
         {
             structureElement.Language = language;
+            _languages[structureElement] = language;
         }
     }
 
@@ -683,7 +747,7 @@ internal sealed class PdfDocumentStructure
             case "Figure" or "Formula":
             {
                 var ariaName = element.HasAttribute("aria-label") || element.HasAttribute("aria-labelledby") ? Accessibility.GetName(element) : null;
-                var alternate = (string.IsNullOrWhiteSpace(ariaName) ? null : ariaName) ?? element.GetAttribute("alt") ?? GetSvgTitle(element) ?? element.GetAttribute("title") ?? (GetNestedRoot(element) is { } nestedRoot ? GetSvgTitle(nestedRoot) : null);
+                var alternate = (string.IsNullOrWhiteSpace(ariaName) ? null : ariaName) ?? element.GetAttribute(role == "Formula" ? "alttext" : "alt") ?? GetSvgTitle(element) ?? element.GetAttribute("title") ?? (GetNestedRoot(element) is { } nestedRoot ? GetSvgTitle(nestedRoot) : null);
                 if (!string.IsNullOrWhiteSpace(alternate))
                 {
                     structureElement.AlternateDescription = alternate.Trim();
@@ -977,8 +1041,33 @@ internal sealed class PdfDocumentStructure
             "Caption" when element.LocalName is "caption" && parentRole is not "Table" => "Div",
             "RB" or "RT" or "RP" when parentRole is not "Ruby" || parent != GetParent(element) => Transparent,
             "Div" when parentRole is "Table" or "THead" or "TBody" or "TFoot" or "TR" or "L" => Transparent,
+            Transparent when parentRole is not ("Table" or "THead" or "TBody" or "TFoot" or "TR" or "L" or "Ruby" or "Figure" or "Formula") && HasTextInOtherLanguage(element) => "Span",
             var role => role,
         };
+    }
+
+    /// <summary>Whether an element has a text of its own in another language than the one of its parent: the text needs a structure element that has the language (14.9.2).</summary>
+    private bool HasTextInOtherLanguage(Element element)
+    {
+        if (element.GetAttribute("lang") is not { Length: > 0 } language)
+            return false;
+
+        var hasText = false;
+        foreach (var child in GetChildren(element))
+        {
+            hasText |= child is Text && !string.IsNullOrWhiteSpace(child.TextContent);
+        }
+
+        if (!hasText)
+            return false;
+
+        for (var parent = GetParent(element); parent is not null; parent = GetParent(parent))
+        {
+            if (parent.GetAttribute("lang") is { Length: > 0 } parentLanguage)
+                return !string.Equals(language, parentLanguage, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return true;
     }
 
     /// <summary>Returns the nearest ancestor that has a role, and its role.</summary>
@@ -1054,6 +1143,10 @@ internal sealed class PdfDocumentStructure
             "caption" or "figcaption" => "Caption",
             "img" when element.GetAttribute("alt") is "" && !element.HasAttribute("aria-label") && !element.HasAttribute("aria-labelledby") => Hidden,
             "object" or "embed" when GetNestedRoot(element) is { } root && !string.Equals(root.NamespaceUri, SvgNamespace, StringComparison.Ordinal) => "Div",
+
+            // https://html.spec.whatwg.org/multipage/canvas.html#the-canvas-element: without scripts, it is its fallback content
+            "canvas" when !element.NodeDocument.ScriptingEnabled => Transparent,
+            "object" when element is HtmlObjectElement { IsShowingFallbackContent: true } => Transparent,
             "img" or "canvas" or "video" or "object" or "embed" => "Figure",
             "blockquote" => "BlockQuote",
             "q" => "Quote",

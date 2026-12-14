@@ -433,6 +433,19 @@ internal static partial class Accessibility
     /// <summary>Returns the accessible name of the element, with its white space collapsed and trimmed.</summary>
     public static string GetName(Element element) => GetName(element, new ComputationCache(element));
 
+    /// <summary>
+    /// Returns the alternative text of the <c>content</c> property of a pseudo-element (<c>content: "!" / "Warning"</c>,
+    /// https://drafts.csswg.org/css-content-3/#alt), or null when it has none. It is empty for a decorative content.
+    /// </summary>
+    internal static string? GetGeneratedContentAlternateText(Element element, string pseudoElement)
+    {
+        var content = element.NodeDocument.GetStyleEngine().GetStyle(element, pseudoElement).GetComputedValue("content");
+        if (!content.Contains('/', StringComparison.Ordinal) || !Css.Syntax.CssParser.ParseListOfComponentValues(content).Exists(value => value is Css.Syntax.CssPreservedToken token && token.IsDelim('/')))
+            return null;
+
+        return Flatten(new NameComputation(element, new ComputationCache(element)).GetPseudoContent(element, pseudoElement));
+    }
+
     private static string GetName(Element element, ComputationCache cache)
     {
         var computation = new NameComputation(element, cache);

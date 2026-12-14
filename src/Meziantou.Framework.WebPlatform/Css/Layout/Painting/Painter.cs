@@ -1275,6 +1275,7 @@ internal sealed partial class Painter
     {
         var wasRepeated = _builder.IsRepeated;
         _builder.IsRepeated = fragment.IsRepeated;
+        _builder.GeneratedContent = fragment is BoxFragment { Box: { GeneratedImage: not null, PseudoElement: { } pseudoElement } } ? pseudoElement : null;
         switch (fragment)
         {
             case TextFragment text:
@@ -1298,6 +1299,7 @@ internal sealed partial class Painter
         }
 
         _builder.IsRepeated = wasRepeated;
+        _builder.GeneratedContent = null;
     }
 
     /// <summary>

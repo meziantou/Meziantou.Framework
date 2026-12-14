@@ -25,6 +25,10 @@ internal sealed class EmbeddedFontUsage
     // A bit per glyph of _glyphs
     private readonly ulong[] _recorded = new ulong[MaxRecordedGlyph / 64];
     private readonly Dictionary<int, string> _texts = [];
+
+    /// <summary>The glyphs of the texts that have a replacement text: the glyphs do not show the characters of the text (a text in small capitals).</summary>
+    private readonly HashSet<int> _replacedGlyphs = [];
+
     private PdfReference? _cidFont;
     private PdfReference? _descriptor;
     private PdfReference? _fontFile;
@@ -83,6 +87,17 @@ internal sealed class EmbeddedFontUsage
             if (_glyphs.Add(id))
             {
                 _version++;
+            }
+        }
+
+        if (text.NeedsActualText)
+        {
+            foreach (var glyph in text.Glyphs)
+            {
+                if (_replacedGlyphs.Add(glyph.Glyph))
+                {
+                    _version++;
+                }
             }
         }
 
@@ -306,13 +321,14 @@ internal sealed class EmbeddedFontUsage
         return result;
     }
 
-    /// <summary>Creates the <c>ToUnicode</c> CMap of the glyphs whose text is known (9.10.3): the text they were shown for, or the character the character map of a font embedded whole gives them.</summary>
+    /// <summary>Creates the <c>ToUnicode</c> CMap of the glyphs whose text is known (9.10.3): the text they were shown for, or the character the character map of the font gives them (a font embedded whole, a text that does not match its glyphs and has a replacement text).</summary>
     private byte[] CreateToUnicode(SortedSet<int> glyphs)
     {
         var texts = _texts;
-        if (_embedAllGlyphs)
+        if (_embedAllGlyphs || _replacedGlyphs.Any(glyph => !_texts.ContainsKey(glyph)))
         {
-            texts = new Dictionary<int, string>(_font.GetCharacterTexts());
+            // (PDF/UA needs the text of every glyph, even in a replaced text: ISO 14289-1, 7.21.7)
+            texts = _embedAllGlyphs ? new Dictionary<int, string>(_font.GetCharacterTexts()) : _font.GetCharacterTexts().Where(entry => _replacedGlyphs.Contains(entry.Key)).ToDictionary();
             foreach (var (glyph, text) in _texts)
             {
                 texts[glyph] = text;

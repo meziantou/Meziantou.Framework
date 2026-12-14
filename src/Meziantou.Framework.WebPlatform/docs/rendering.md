@@ -224,13 +224,17 @@ the Imaging backend only.
   parts of a table or a list are only valid in it: elsewhere (a presentational table, an orphan `role=cell`), they are
   blocks. The empty cells are structure elements, so that the rows keep their columns. The glyphs and images are the content of the structure element of their node, and every drawing
   of a figure; the backgrounds, borders and decorations are artifacts, as the drawings without node (the paper, the
-  page-margin boxes), the decorative images (`alt=""`) the content of `aria-hidden` elements, the emphasis marks, and the copies of the content repeated in the pages (the
+  page-margin boxes), the decorative images (`alt=""`), the content of `aria-hidden` elements, the emphasis marks, and the copies of the content repeated in the pages (the
   header and the footer of a table, the fixed boxes: `Fragment.IsRepeated`). The content of
   a transparency group is marked in its form XObject. The image of a rasterized scope is the content of its first figure,
   else an artifact, and the texts of the scope are invisible texts with their own structure elements.
 - The glyphs that only decorate a text (its shadows, its stroke when it is also filled, its emphasis marks:
   `DrawGlyphsItem.IsDecoration`) are artifacts. The stretched symbols of the math layout have no text in the layout: their
   items have the character (`AlternateText`), and those made of several glyphs are filled as paths with an invisible text.
+- The generated content whose `content` property has an alternative text (`DisplayItem.GeneratedContent` is its
+  pseudo-element) is a `Span`, or a `Figure` for an image, with this alternate text, or an artifact when it is empty.
+- The language of a structure element is set when it is not the one of its parent in the tree; an element that has no
+  other meaning is a `Span` when it has a text in another language.
 - The items of an SVG image (the scope of a `SaveItem` with a source) belong to the element that shows the image: they are
   its content when it is a figure, else a background.
 - The spans of the cells are clamped to the group of rows and to the columns in which a cell starts, and the short rows

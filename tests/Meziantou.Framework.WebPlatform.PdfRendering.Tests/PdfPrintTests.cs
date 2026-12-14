@@ -609,6 +609,8 @@ public sealed class PdfPrintTests : IDisposable
     [InlineData("<object aria-label=A data='data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"9\" height=\"9\"/></svg>'></object>", "Figure")]
     [InlineData("<svg width=90 height=20><text y=9>A <a href='https://example.org/'>B</a> C</text><a href='https://example.org/'><rect width=9 height=9 /></a></svg>", "Figure(Link Link)")]
     [InlineData("<table><tr><td>A</td><td>B</td><td>C</td></tr><tr><td>D</td></tr><tr><td colspan=9>E</td></tr></table>", "Table(TBody(TR(TD TD TD) TR(TD TD) TR(TD)))")]
+    [InlineData("<style>@page { margin: 20px; @top-center { content: 'Header' } @bottom-center { content: counter(page) } }</style><p>A</p>", "P")]
+    [InlineData("<canvas width=20 height=20>A <b>B</b></canvas><object data='/none'><p>C</p></object>", "P")]
     public void PrintToPdf_StructureTypes(string html, string expected)
     {
         var context = _pages.Load(PageStyle + html);
@@ -638,6 +640,92 @@ public sealed class PdfPrintTests : IDisposable
         Assert.Equal(expected, string.Join(' ', Descendants(pdf.StructureTree.Elements).Where(element => element.Type is "TD").Select(cell => GetSpan(cell, "RowSpan") + "x" + GetSpan(cell, "ColSpan"))));
 
         static string GetSpan(PdfStructureElement cell, string name) => cell.GetAttribute("Table", name) is PdfInteger value ? value.Value.ToString(CultureInfo.InvariantCulture) : "1";
+    }
+
+    [Theory]
+    [InlineData("p::before { content: 'X' / 'Warning' }", "Span:Warning")]
+    [InlineData("p::after { content: 'X' / 'Warning'; text-shadow: 1px 1px red; text-decoration: underline }", "Span:Warning")]
+    [InlineData("p::before { content: 'X Y Z X Y Z X Y Z X Y Z X Y Z X Y Z' / 'Warning' }", "Span:Warning")]
+    [InlineData("p::before { content: url(/a.png) / 'Warning' }", "Figure:Warning")]
+    [InlineData("p::before { content: url(/a.svg) / 'Warning' }", "Figure:Warning")]
+    [InlineData("p { counter-increment: c } p::before { content: 'X' / 'Step ' counter(c) }", "Span:Step 1")]
+    [InlineData("p { filter: grayscale(1) } p::before { content: 'X' / 'Warning' }", "Span:Warning")]
+    [InlineData("p::before { content: 'X' / '' }", "")]
+    [InlineData("p::before { content: url(/a.png) / '' }", "")]
+    [InlineData("p::before { content: 'X' }", "")]
+    public void PrintToPdf_AlternateTextOfTheGeneratedContent(string style, string expected)
+    {
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(1, 1, new Rgba32(255, 0, 0, 255)), "image/png");
+        _pages.Resources["/a.svg"] = ("<svg xmlns='http://www.w3.org/2000/svg' width='9' height='9'><rect width='9' height='9'/></svg>"u8.ToArray(), "image/svg+xml");
+        var context = _pages.Load(PageStyle + "<style>" + style + "</style><p>Text</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        var paragraph = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children);
+        Assert.Equal("P", paragraph.Type);
+        Assert.Equal(expected, string.Join(' ', paragraph.Children.Select(element => element.Type + ":" + element.AlternateDescription)));
+        Assert.DoesNotContain(PdfAccessibilityIssueKind.UntaggedContent, PdfAccessibilityInspector.Inspect(pdf).Issues.Select(issue => issue.Kind));
+    }
+
+    [Theory]
+    [InlineData("<p>A <span lang=fr>B</span> <i lang=en>C</i></p>", "P(Span:fr)")]
+    [InlineData("<p>A <a lang=fr href='https://example.org/'>B</a></p>", "P(Link:fr)")]
+    [InlineData("<center lang=fr><p>A <span lang=fr>B</span> <span lang=en>C</span></p></center>", "P:fr(Span:en)")]
+    [InlineData("<table><tbody><tr lang=fr><td>A</td><td lang=en>B</td></tr></tbody></table>", "Table(TBody(TR:fr(TD TD:en)))")]
+    [InlineData("<iframe srcdoc='<html lang=fr><p>A</p><p lang=en>B</p></html>'></iframe>", "Div(P:fr P)")]
+    [InlineData("<ul><li><span lang=fr>A</span></li></ul>", "L(LI(LBody(Span:fr)))")]
+    public void PrintToPdf_LanguageOfTheStructureElements(string html, string expected)
+    {
+        var context = _pages.Load("<html lang=en>" + PageStyle + html);
+        context.Document!.DocumentElement!.SetAttribute("lang", "en");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(expected, Format(Assert.Single(pdf.StructureTree.Elements).Children));
+
+        static string Format(IEnumerable<PdfStructureElement> elements)
+            => string.Join(' ', elements.Select(element => element.Type + (element.Language is { } language ? ":" + language : "") + (element.Children.Count > 0 ? "(" + Format(element.Children) + ")" : "")));
+    }
+
+    [Theory]
+    [InlineData("<a href='https://example.org/' aria-label=Home style='display: block; width: 20px; height: 20px; background: url(/a.png)'></a>", "Home")]
+    [InlineData("<a href='https://example.org/' aria-label=Home style='display: block; width: 20px; height: 20px; background: linear-gradient(red, blue)'></a>", "Home")]
+    [InlineData("<a href='https://example.org/'><img src='/a.png' alt=Logo width=20 height=20></a>", "Logo")]
+    [InlineData("<a href='https://example.org/' aria-label=Spoken>Text</a>", "Spoken")]
+    [InlineData("<a href='https://example.org/'>Some <b>text</b></a>", "Some text")]
+    [InlineData("<a href='https://example.org/'><img src='/a.png' width=20 height=20></a>", "https://example.org/")]
+    public void PrintToPdf_DescriptionOfTheLinks(string html, string expected)
+    {
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(1, 1, new Rgba32(255, 0, 0, 255)), "image/png");
+        var context = _pages.Load(PageStyle + html);
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(expected, Assert.Single(pdf.Pages[0].Annotations.OfType<PdfLinkAnnotation>()).Contents);
+        Assert.Equal("Link", Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children).Type);
+    }
+
+    [Theory]
+    [InlineData("extra&shy;ordinary - word")]
+    [InlineData("<span style='hyphens: auto'>extraordinary</span>")]
+    public void PrintToPdf_HyphensOfTheLinesAreSoftHyphens(string html)
+    {
+        var context = _pages.Load(PageStyle + "<p lang=en style='width: 60px; font-family: sans-serif'>" + html + "</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        // The two parts of the word are on two lines: the word is joined when the text is extracted
+        Assert.Contains("extraordinary", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PrintToPdf_AlternateTextOfAFormula()
+    {
+        var context = _pages.Load(PageStyle + "<math alttext='x squared'><msup><mi>x</mi><mn>2</mn></msup></math>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal("x squared", Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children).AlternateDescription);
     }
 
     [Theory]

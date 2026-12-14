@@ -46,9 +46,12 @@ internal abstract record DisplayItem
 
     /// <summary>
     /// Whether a drawing is a copy of content that is painted once elsewhere: the header or the footer of a table repeated in
-    /// the fragments of the table, a fixed box repeated in the pages.
+    /// the fragments of the table, a fixed box repeated in the pages; or is in the margin of a page (its header, its footer).
     /// </summary>
     public bool IsRepeated { get; init; }
+
+    /// <summary>The pseudo-element of <see cref="Source"/> whose <c>content</c> property is drawn (<c>before</c>, <c>after</c>, <c>marker</c>), or null.</summary>
+    public string? GeneratedContent { get; init; }
 }
 
 /// <summary>Saves the current transform and clip: the matching <see cref="RestoreItem"/> restores them.</summary>

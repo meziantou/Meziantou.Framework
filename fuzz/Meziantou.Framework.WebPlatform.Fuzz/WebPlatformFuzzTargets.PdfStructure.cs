@@ -33,9 +33,10 @@ public static partial class WebPlatformFuzzTargets
         ("td", "rowspan", "3"), ("td", "colspan", "3"), ("th", "rowspan", "0"), ("td", "colspan", "1001"), ("a", "href", "https://example.org/"),
         ("div", "style", "filter: grayscale(1)"), ("div", "style", "transform: rotateY(20deg)"), ("p", "style", "-webkit-text-stroke: 1px red; text-shadow: 1px 1px red"),
         ("p", "style", "color: transparent; background: linear-gradient(red, blue); background-clip: text"), ("iframe", "srcdoc", "<h1>Title</h1><a href=#b>x</a><p id=b>y</p>"),
+        ("span", "lang", "fr"), ("p", "class", "alternate"), ("ul", "class", "alternate"), ("tr", "class", "decorative"), ("canvas", null, null),
     ];
 
-    private static string[] PdfStructureTokens => [.. Enumerable.Range(0, 26).Select(static i => ((char)('a' + i)).ToString()), .. Enumerable.Range(0, 10).Select(static i => ((char)('A' + i)).ToString()), ")", "."];
+    private static string[] PdfStructureTokens => [.. Enumerable.Range(0, 26).Select(static i => ((char)('a' + i)).ToString()), .. Enumerable.Range(0, 15).Select(static i => ((char)('A' + i)).ToString()), ")", "."];
 
     [FuzzTarget("webplatform-pdf-structure")]
     [FuzzSeedSource(nameof(GetPdfStructureSeeds))]
@@ -48,7 +49,7 @@ public static partial class WebPlatformFuzzTargets
         }
 
         using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance });
-        var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><style>@page { size: 300px 200px }</style><body>");
+        var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><style>@page { size: 300px 200px; @top-left { content: 'header' } } .alternate::before, .alternate::after { content: '!' / 'Warning' } .decorative::before { content: '!' / '' }</style><body>");
         var body = document.Body!;
         Element parent = body;
         foreach (var c in input)
@@ -57,7 +58,7 @@ public static partial class WebPlatformFuzzTargets
             {
                 parent = ReferenceEquals(parent, body) ? parent : parent.ParentElement!;
             }
-            else if (c is (>= 'a' and <= 'z') or (>= 'A' and <= 'J'))
+            else if (c is (>= 'a' and <= 'z') or (>= 'A' and <= 'O'))
             {
                 var (name, attribute, value) = c >= 'a' ? PdfStructureElements[c - 'a'] : PdfStructureOtherElements[c - 'A'];
                 var element = document.CreateElement(name);
@@ -136,6 +137,8 @@ public static partial class WebPlatformFuzzTargets
                 CheckTable(element);
             }
 
+            // The decorative content and the headers of the pages are not read, and the other alternative texts are not empty
+            FuzzAssert.True(element.AlternateDescription is not "", $"An alternate text is empty: {body.InnerHtml}");
             foreach (var child in element.Children)
             {
                 var isValid = child.Type switch
@@ -175,6 +178,11 @@ public static partial class WebPlatformFuzzTargets
             "ade.)e.)e.))df.))dB.)A.))dD.)))",
             "adC.)f.))df.)f.)))",
             "FkE.).)yx.))GI.)H.))J)J",
+
+            // Languages, alternative texts of generated content in a paragraph, a list and a row, the fallback content of a canvas
+            "LK.K.))",
+            "Mh.))M.)adNf.))df.)))Ok.)",
+            "FL.K.)E.)))",
         ];
         for (var i = 0; i < values.Length; i++)
         {

@@ -33,7 +33,8 @@ public sealed class DefaultHttpRequestMatcher : IHttpRequestMatcher
     {
         ArgumentNullException.ThrowIfNull(entry);
 
-        // The fingerprint is the URI plus the method, the hash of the body (64 characters) and the separators
+        // The fingerprint is the URI plus the method, the hash of the body (64 characters) and the separators. RequestUri
+        // can be null despite its annotation: the JSON store loads "requestUri": null, and such an entry has a fingerprint.
         var sb = new StringBuilder((entry.RequestUri?.Length ?? 0) + 96);
         sb.Append(entry.Method.ToUpperInvariant());
         sb.Append(' ');

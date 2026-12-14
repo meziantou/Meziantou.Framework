@@ -110,6 +110,24 @@ public sealed class DnsResponseCacheTests
     }
 
     [Fact]
+    public void TryGet_ReturnsTheHistoryAnswersOfTheStoredResponse()
+    {
+        var cache = CreateCache(new ManualTimeProvider());
+        var question = CreateQuestion();
+        var response = CreateResponse(DnsResponseCode.NoError);
+        response.Answers.Add(CreateARecord(300));
+        IReadOnlyList<string> historyAnswers = ["example.com A 192.0.2.1"];
+
+        Assert.False(cache.TryGet(question, ednsOptions: null, CreateResponse(), out var missingHistoryAnswers));
+        Assert.Null(missingHistoryAnswers);
+
+        cache.Store(question, ednsOptions: null, response, historyAnswers);
+
+        Assert.True(cache.TryGet(question, ednsOptions: null, CreateResponse(), out var cachedHistoryAnswers));
+        Assert.Same(historyAnswers, cachedHistoryAnswers);
+    }
+
+    [Fact]
     public void Store_NameErrorResponse_UsesSoaTtl()
     {
         var timeProvider = new ManualTimeProvider();
@@ -213,12 +231,12 @@ public sealed class DnsResponseCacheTests
 
     private static void Store(DnsResponseCache cache, DnsQuestion question, DnsMessage response, DnsEdnsOptions? ednsOptions = null)
     {
-        cache.Store(question, ednsOptions, response);
+        cache.Store(question, ednsOptions, response, historyAnswers: []);
     }
 
     private static bool TryGet(DnsResponseCache cache, DnsQuestion question, DnsMessage response, DnsEdnsOptions? ednsOptions = null)
     {
-        return cache.TryGet(question, ednsOptions, response);
+        return cache.TryGet(question, ednsOptions, response, out _);
     }
 
     private static DnsQuestion CreateQuestion()

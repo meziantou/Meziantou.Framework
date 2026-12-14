@@ -23,7 +23,7 @@ internal sealed class RequestHistoryEntryBuilder
 
     public string ResponseCode { get; set; } = "";
 
-    public RequestHistoryEntry Build(DnsMessage response)
+    public RequestHistoryEntry Build(IReadOnlyList<string> answers)
     {
         return new RequestHistoryEntry(
             TimestampUtc,
@@ -35,7 +35,25 @@ internal sealed class RequestHistoryEntryBuilder
             Upstream,
             LatencyMs,
             ResponseCode,
-            response.Answers.Select(ToDisplayString).ToArray());
+            answers);
+    }
+
+    /// <summary>
+    /// Formats the answers of a response. The history keeps the strings rather than the records: it holds thousands of
+    /// entries, and the garbage collector would have to process the many small objects of their records.
+    /// </summary>
+    public static IReadOnlyList<string> FormatAnswers(IList<DnsResourceRecord> records)
+    {
+        if (records.Count is 0)
+            return [];
+
+        var result = new string[records.Count];
+        for (var i = 0; i < result.Length; i++)
+        {
+            result[i] = ToDisplayString(records[i]);
+        }
+
+        return result;
     }
 
     private static string ToDisplayString(DnsResourceRecord record)

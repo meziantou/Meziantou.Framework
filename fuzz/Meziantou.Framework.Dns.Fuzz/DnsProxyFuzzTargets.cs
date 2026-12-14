@@ -1,3 +1,4 @@
+using Meziantou.DnsProxy.History;
 using Meziantou.DnsProxy.Proxy;
 using Meziantou.Framework.Fuzzing;
 using ClientProtocol = Meziantou.Framework.DnsClient.Protocol;
@@ -18,7 +19,8 @@ internal static class DnsProxyFuzzTargets
     /// The input is the answer of an upstream server. The proxy converts each record but the OPT record: the conversion fails
     /// only when a name has a label that holds a dot or a byte above 0x7F, which the server cannot represent. Otherwise, the
     /// server writes each name of the converted record with the bytes of the upstream name, and the conversion the proxy
-    /// applies to the names of the questions gives the upstream name back.
+    /// applies to the names of the questions gives the upstream name back. The request history lists
+    /// each converted record.
     /// </summary>
     public static void Records(ReadOnlySpan<byte> data)
     {
@@ -32,6 +34,7 @@ internal static class DnsProxyFuzzTargets
             return;
         }
 
+        var serverRecords = new List<DnsServer.Protocol.DnsResourceRecord>();
         foreach (var record in response.Answers.Concat(response.Authorities).Concat(response.AdditionalRecords))
         {
             if (record is ClientRecords.DnsOptRecord)
@@ -44,12 +47,20 @@ internal static class DnsProxyFuzzTargets
             if (serverRecord is null)
                 continue;
 
+            serverRecords.Add(serverRecord);
             var serverNames = GetNames(serverRecord.Name, serverRecord.Data);
             FuzzAssert.Equal(string.Join('\n', clientNames.Select(FuzzText.Escape)), string.Join('\n', serverNames.Select(name => FuzzText.Escape(DnsNameConverter.ConvertToClientName(name)))), "The names of the converted record must convert back to the names of the upstream record");
             for (var i = 0; i < clientNames.Count; i++)
             {
                 FuzzAssert.Equal(Convert.ToHexString(WriteClientName(clientNames[i])), Convert.ToHexString(WriteServerName(serverNames[i])), "The server must write the bytes of the upstream name");
             }
+        }
+
+        var historyAnswers = RequestHistoryEntryBuilder.FormatAnswers(serverRecords);
+        FuzzAssert.Equal(serverRecords.Count, historyAnswers.Count, "The history must list the answers of the response");
+        for (var i = 0; i < serverRecords.Count; i++)
+        {
+            FuzzAssert.True(historyAnswers[i].StartsWith($"{serverRecords[i].Name} {serverRecords[i].Type}", StringComparison.Ordinal), "The history must list the name and the type of the record");
         }
     }
 

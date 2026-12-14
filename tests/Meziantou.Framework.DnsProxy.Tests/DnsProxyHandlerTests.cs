@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Sockets;
+using Meziantou.DnsProxy.History;
+using Meziantou.DnsProxy.Proxy;
 using Meziantou.Framework.DnsServer.Handler;
 using Meziantou.Framework.DnsServer.Hosting;
 using Meziantou.Framework.DnsServer.Protocol;
@@ -9,6 +11,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using DnsProxyProgram = global::Program;
 using DnsResponseCode = Meziantou.Framework.DnsServer.Protocol.DnsResponseCode;
 
@@ -333,6 +336,75 @@ public sealed class DnsProxyHandlerTests
         Assert.Equal(2, upstreamCallCount);
     }
 
+    [Fact(DisableParallelization = true)]
+    public async Task HistoryKeepsTheAnswersOfATruncatedUdpResponse()
+    {
+        // The answers fit in the 1232 bytes the proxy accepts from the upstream server, but not in the 512 bytes of the client
+        var addresses = Enumerable.Range(1, 40).Select(i => "203.0.113." + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        await using var upstream = FakeUpstream.Start(context =>
+        {
+            var response = context.CreateResponse();
+            foreach (var address in addresses)
+            {
+                response.Answers.Add(CreateARecord(context, address));
+            }
+
+            return response;
+        });
+
+        await using var factory = DnsProxyApplicationFactory.ForUpstreams(upstream.Url);
+        var handler = factory.Services.GetRequiredService<DnsProxyHandler>();
+        await using var server = FakeUpstream.Start(handler.HandleAsync);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var client = new UdpClient();
+        client.Connect(IPAddress.Loopback, new Uri(server.Url).Port);
+
+        // The first query is forwarded and the second one is answered from the cache
+        for (var i = 0; i < 2; i++)
+        {
+            await client.SendAsync(BuildQuery(["large.example"], dnssecOk: false, udpPayloadSize: 512, ednsVersion: 0), timeout.Token);
+            var response = (await client.ReceiveAsync(timeout.Token)).Buffer;
+            Assert.Equal(0x02, response[2] & 0x02);
+            Assert.Equal(0, CountRecords(response, recordType: 1));
+        }
+
+        var entries = factory.Services.GetRequiredService<RequestHistoryStore>().GetSnapshot();
+        Assert.Equal(["CacheHit", "Forwarded"], entries.Select(entry => entry.Result));
+        var expectedAnswers = addresses.Select(address => "large.example A " + address).ToArray();
+        foreach (var entry in entries)
+        {
+            Assert.Equal(expectedAnswers, entry.Answers);
+        }
+    }
+
+    [Fact]
+    public void HistoryFormatsEveryRecordType()
+    {
+        (DnsQueryType Type, DnsResourceRecordData? Data, string Expected)[] records =
+        [
+            (DnsQueryType.A, new DnsARecordData { Address = IPAddress.Parse("192.0.2.1") }, "example.com A 192.0.2.1"),
+            (DnsQueryType.AAAA, new DnsAaaaRecordData { Address = IPAddress.Parse("2001:db8::1") }, "example.com AAAA 2001:db8::1"),
+            (DnsQueryType.CNAME, new DnsCnameRecordData { CanonicalName = "web.example.com" }, "example.com CNAME web.example.com"),
+            (DnsQueryType.PTR, new DnsPtrRecordData { DomainName = "host.example.com" }, "example.com PTR host.example.com"),
+            (DnsQueryType.NS, new DnsNsRecordData { NameServer = "ns1.example.com" }, "example.com NS ns1.example.com"),
+            (DnsQueryType.TXT, new DnsTxtRecordData { Text = ["v=spf1", "-all"] }, "example.com TXT v=spf1 -all"),
+            (DnsQueryType.MX, new DnsMxRecordData { Preference = 10, Exchange = "mail.example.com" }, "example.com MX 10 mail.example.com"),
+            (DnsQueryType.SRV, new DnsSrvRecordData { Priority = 10, Weight = 60, Port = 5060, Target = "sip.example.com" }, "example.com SRV 10 60 5060 sip.example.com"),
+            (DnsQueryType.CAA, new DnsCaaRecordData { Flags = 0, Tag = "issue", Value = "letsencrypt.org" }, "example.com CAA 0 issue letsencrypt.org"),
+            (DnsQueryType.RRSIG, new DnsRrsigRecordData { Signature = [1, 2, 3, 4] }, "example.com RRSIG"),
+            (DnsQueryType.A, null, "example.com A <empty>"),
+        ];
+
+        var response = new DnsMessage();
+        foreach (var (type, data, _) in records)
+        {
+            response.Answers.Add(new DnsResourceRecord { Name = "example.com", Type = type, Data = data });
+        }
+
+        Assert.Equal(records.Select(record => record.Expected).ToArray(), RequestHistoryEntryBuilder.FormatAnswers(response.Answers));
+    }
+
     private static async Task WaitForFilterRulesAsync(WebApplicationFactory<DnsProxyProgram> factory)
     {
         var webClient = factory.CreateClient();
@@ -543,7 +615,9 @@ public sealed class DnsProxyHandlerTests
 
         public string Url { get; }
 
-        public static FakeUpstream Start(Func<DnsRequestContext, DnsMessage> handler)
+        public static FakeUpstream Start(Func<DnsRequestContext, DnsMessage> handler) => Start((context, cancellationToken) => ValueTask.FromResult(handler(context)));
+
+        public static FakeUpstream Start(DnsRequestDelegate handler)
         {
             var port = GetAvailableUdpPort();
             var builder = WebApplication.CreateBuilder();
@@ -551,7 +625,7 @@ public sealed class DnsProxyHandlerTests
             builder.AddDnsServer(options => options.AddUdpListener(port, IPAddress.Loopback));
 
             var app = builder.Build();
-            app.MapDnsHandler((context, cancellationToken) => ValueTask.FromResult(handler(context)));
+            app.MapDnsHandler(handler);
             app.StartAsync().GetAwaiter().GetResult();
 
             return new FakeUpstream(app, port);

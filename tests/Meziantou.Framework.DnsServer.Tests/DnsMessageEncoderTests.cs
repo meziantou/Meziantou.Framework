@@ -635,6 +635,110 @@ public sealed class DnsMessageEncoderTests
     }
 
     [Fact]
+    public void Decode_WithoutOptRecord_HasNoEdnsOptions()
+    {
+        var decoded = DnsMessageEncoder.DecodeQuery(CreateMessageWithAdditionalRecords(responseCode: 3, CreateARecord(1), CreateARecord(2)));
+
+        Assert.Null(decoded.EdnsOptions);
+        Assert.Equal(DnsResponseCode.NameError, decoded.ResponseCode);
+        Assert.Equal(["A 192.0.2.1", "A 192.0.2.2"], decoded.AdditionalRecords.Select(FormatRecord));
+    }
+
+    [Theory]
+    [InlineData("O1", "", 1)]
+    [InlineData("O1 O2", "O1", 2)]
+    [InlineData("O1 O2 O3", "O1 O2", 3)]
+    [InlineData("O1 A1 A2", "A1 A2", 1)]
+    [InlineData("A1 O1 A2", "A1 A2", 1)]
+    [InlineData("A1 A2 O1", "A1 A2", 1)]
+    [InlineData("O1 A1 O2 A2", "O1 A1 A2", 2)]
+    [InlineData("A1 O1 A2 A3 O2 O3 A4", "A1 O1 A2 A3 O2 A4", 3)]
+    public void Decode_OptRecords_OnlyTheLastOneIsExtracted(string records, string expectedRecords, int expectedOpt)
+    {
+        var decoded = DnsMessageEncoder.DecodeQuery(CreateMessageWithAdditionalRecords(responseCode: 5, [.. records.Split(' ').Select(CreateRecord)]));
+
+        Assert.NotNull(decoded.EdnsOptions);
+        Assert.Equal(1000 + expectedOpt, decoded.EdnsOptions.UdpPayloadSize);
+        Assert.Equal(expectedOpt, decoded.EdnsOptions.ExtendedRCode);
+        Assert.Equal((DnsResponseCode)((expectedOpt << 4) | 5), decoded.ResponseCode);
+
+        var expected = expectedRecords.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(record => record[0] is 'A'
+            ? $"A 192.0.2.{record[1]}"
+            : $"OPT {1000 + (record[1] - '0')} {(record[1] - '0') << 24} 10:0{record[1]}FF,{record[1]}:");
+        Assert.Equal(expected, decoded.AdditionalRecords.Select(FormatRecord));
+
+        static byte[] CreateRecord(string record)
+        {
+            var id = (byte)(record[1] - '0');
+            return record[0] is 'A' ? CreateARecord(id) : CreateOptRecord((ushort)(1000 + id), (uint)id << 24, [0, 10, 0, 2, id, 0xFF, 0, id, 0, 0]);
+        }
+    }
+
+    [Fact]
+    public void Decode_OptRecord_ReadsTheFieldsOfTheTimeToLive()
+    {
+        var decoded = DnsMessageEncoder.DecodeQuery(CreateMessageWithAdditionalRecords(responseCode: 7, CreateOptRecord(1232, 0xAB_02_80_00, [])));
+
+        Assert.NotNull(decoded.EdnsOptions);
+        Assert.Equal(1232, decoded.EdnsOptions.UdpPayloadSize);
+        Assert.Equal(0xAB, decoded.EdnsOptions.ExtendedRCode);
+        Assert.Equal(2, decoded.EdnsOptions.Version);
+        Assert.True(decoded.EdnsOptions.DnssecOk);
+        Assert.Equal((DnsResponseCode)0xAB7, decoded.ResponseCode);
+        Assert.Empty(decoded.AdditionalRecords);
+    }
+
+    [Fact]
+    public void Decode_OptRecordInOtherSections_IsNotExtracted()
+    {
+        var bytes = CreateMessageWithAdditionalRecords(responseCode: 5, CreateOptRecord(1001, 1u << 24, []), CreateOptRecord(1002, 2u << 24, []));
+        bytes[7] = 1; // ANCOUNT
+        bytes[9] = 1; // NSCOUNT
+        bytes[11] = 0; // ARCOUNT
+
+        var decoded = DnsMessageEncoder.DecodeQuery(bytes);
+
+        Assert.Null(decoded.EdnsOptions);
+        Assert.Equal((DnsResponseCode)5, decoded.ResponseCode);
+        Assert.Equal(["OPT 1001 16777216 "], decoded.Answers.Select(FormatRecord));
+        Assert.Equal(["OPT 1002 33554432 "], decoded.Authorities.Select(FormatRecord));
+        Assert.Empty(decoded.AdditionalRecords);
+    }
+
+    [Theory]
+    [InlineData("00", "Unexpected end of DNS message while reading UInt16.")]
+    [InlineData("000A", "Unexpected end of DNS message while reading UInt16.")]
+    [InlineData("000A00", "Unexpected end of DNS message while reading UInt16.")]
+    [InlineData("000A000401", "Unexpected end of DNS message while reading 4 bytes.")]
+    [InlineData("000A000101000B0002FF", "Unexpected end of DNS message while reading 2 bytes.")]
+    public void Decode_OptRecordWithTruncatedOption_Throws(string optionData, string expectedMessage)
+    {
+        var opt = CreateOptRecord(1232, 0, Convert.FromHexString(optionData));
+
+        // The record that follows must not be read as the end of the option
+        byte[][] messages =
+        [
+            CreateMessageWithAdditionalRecords(responseCode: 0, opt),
+            CreateMessageWithAdditionalRecords(responseCode: 0, opt, CreateARecord(1)),
+            CreateMessageWithAdditionalRecords(responseCode: 0, CreateOptRecord(1232, 0, []), opt),
+        ];
+        foreach (var message in messages)
+        {
+            var exception = Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.DecodeQuery(message));
+            Assert.Equal(expectedMessage, exception.Message);
+        }
+    }
+
+    [Fact]
+    public void Decode_OptRecordLongerThanTheMessage_Throws()
+    {
+        var bytes = CreateMessageWithAdditionalRecords(responseCode: 0, CreateOptRecord(1232, 0, [0, 10, 0, 0]));
+
+        var exception = Assert.Throws<DnsProtocolException>(() => DnsMessageEncoder.DecodeQuery(bytes.AsSpan(..^1)));
+        Assert.Equal("Record data length of 4 bytes extends beyond the DNS message boundary.", exception.Message);
+    }
+
+    [Fact]
     public void RoundTrip_MultipleRecords()
     {
         var response = CreateSimpleQuery("example.com", DnsQueryType.A);
@@ -1369,6 +1473,31 @@ public sealed class DnsMessageEncoderTests
             writer.Dispose();
         }
     }
+
+    private static byte[] CreateMessageWithAdditionalRecords(byte responseCode, params byte[][] records)
+    {
+        return [0x12, 0x34, 0x80, responseCode, 0, 0, 0, 0, 0, 0, 0, (byte)records.Length, .. records.SelectMany(record => record)];
+    }
+
+    private static byte[] CreateARecord(byte lastAddressByte) => [0, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 0, 2, lastAddressByte];
+
+    private static byte[] CreateOptRecord(ushort recordClass, uint timeToLive, byte[] data)
+    {
+        var record = new byte[11 + data.Length];
+        BinaryPrimitives.WriteUInt16BigEndian(record.AsSpan(1), (ushort)DnsQueryType.OPT);
+        BinaryPrimitives.WriteUInt16BigEndian(record.AsSpan(3), recordClass);
+        BinaryPrimitives.WriteUInt32BigEndian(record.AsSpan(5), timeToLive);
+        BinaryPrimitives.WriteUInt16BigEndian(record.AsSpan(9), (ushort)data.Length);
+        data.CopyTo(record, 11);
+        return record;
+    }
+
+    private static string FormatRecord(DnsResourceRecord record) => record.Data switch
+    {
+        DnsARecordData a => $"{record.Type} {a.Address}",
+        DnsOptRecordData opt => $"{record.Type} {(ushort)record.Class} {record.TimeToLive} {string.Join(',', opt.Options.Select(option => $"{option.Code}:{Convert.ToHexString(option.Data)}"))}",
+        _ => throw new InvalidOperationException($"Unexpected record type {record.Type}"),
+    };
 
     private static DnsMessage CreateSimpleQuery(string name, DnsQueryType type)
     {

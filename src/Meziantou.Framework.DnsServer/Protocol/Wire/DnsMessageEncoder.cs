@@ -49,28 +49,19 @@ internal static class DnsMessageEncoder
 
         ReadRecordsInto(message.Answers, ref reader, answerCount);
         ReadRecordsInto(message.Authorities, ref reader, authorityCount);
-        ReadRecordsInto(message.AdditionalRecords, ref reader, additionalCount);
-
-        // Extract EDNS from additional records
-        for (var i = message.AdditionalRecords.Count - 1; i >= 0; i--)
+        if (ReadAdditionalRecordsInto(message.AdditionalRecords, ref reader, additionalCount, out var optClass, out var optTimeToLive))
         {
-            if (message.AdditionalRecords[i].Type is DnsQueryType.OPT)
+            var extendedRCode = (byte)(optTimeToLive >> 24);
+            message.EdnsOptions = new DnsEdnsOptions
             {
-                var optRecord = message.AdditionalRecords[i];
-                var extendedRCode = (byte)(optRecord.TimeToLive >> 24);
-                message.EdnsOptions = new DnsEdnsOptions
-                {
-                    UdpPayloadSize = (ushort)optRecord.Class,
-                    ExtendedRCode = extendedRCode,
-                    Version = (byte)((optRecord.TimeToLive >> 16) & 0xFF),
-                    DnssecOk = (optRecord.TimeToLive & 0x8000) != 0,
-                };
+                UdpPayloadSize = (ushort)optClass,
+                ExtendedRCode = extendedRCode,
+                Version = (byte)((optTimeToLive >> 16) & 0xFF),
+                DnssecOk = (optTimeToLive & 0x8000) != 0,
+            };
 
-                // RFC 6891 6.1.3: the OPT record carries the upper 8 bits of a 12-bit RCODE.
-                message.ResponseCode = (DnsResponseCode)((extendedRCode << 4) | ((ushort)message.ResponseCode & 0x0F));
-                message.AdditionalRecords.RemoveAt(i);
-                break;
-            }
+            // RFC 6891 6.1.3: the OPT record carries the upper 8 bits of a 12-bit RCODE.
+            message.ResponseCode = (DnsResponseCode)((extendedRCode << 4) | ((ushort)message.ResponseCode & 0x0F));
         }
 
         return message;
@@ -412,27 +403,86 @@ internal static class DnsMessageEncoder
     {
         for (var i = 0; i < count; i++)
         {
+            records.Add(ReadRecord(ref reader));
+        }
+    }
+
+    /// <summary>
+    /// Reads the additional section, without its last OPT record: only the class and the TTL of that record are used, so
+    /// its data is validated but not materialized.
+    /// </summary>
+    /// <returns><see langword="true"/> when the section has an OPT record.</returns>
+    private static bool ReadAdditionalRecordsInto(IList<DnsResourceRecord> records, ref DnsWireReader reader, ushort count, out DnsQueryClass optClass, out uint optTimeToLive)
+    {
+        optClass = default;
+        optTimeToLive = 0;
+
+        // The last OPT record read so far: where it starts in the message, and its index in the section
+        var hasOpt = false;
+        var optReader = reader;
+        var optIndex = 0;
+
+        for (var i = 0; i < count; i++)
+        {
+            var recordReader = reader;
             var name = reader.ReadDomainName();
             var type = (DnsQueryType)reader.ReadUInt16();
-            var recordClass = (DnsQueryClass)reader.ReadUInt16();
-            var ttl = reader.ReadUInt32();
-            var rdLength = reader.ReadUInt16();
+            if (type is not DnsQueryType.OPT)
+            {
+                records.Add(ReadRecordAfterType(ref reader, name, type));
+                continue;
+            }
 
-            // Scope the reads to this record so a bad length cannot walk into the next one.
+            var recordClass = (DnsQueryClass)reader.ReadUInt16();
+            var timeToLive = reader.ReadUInt32();
+            var rdLength = reader.ReadUInt16();
             var previousLimit = reader.PushLimit(rdLength);
-            var data = ParseRecordData(ref reader, type);
-            reader.Skip(reader.Remaining);
+            ValidateOptRecord(ref reader);
             reader.PopLimit(previousLimit);
 
-            records.Add(new DnsResourceRecord
+            // Only the last OPT record is extracted: the previous one stays in the section
+            if (hasOpt)
             {
-                Name = name,
-                Type = type,
-                Class = recordClass,
-                TimeToLive = ttl,
-                Data = data,
-            });
+                records.Insert(optIndex, ReadRecord(ref optReader));
+            }
+
+            hasOpt = true;
+            optReader = recordReader;
+            optIndex = records.Count;
+            optClass = recordClass;
+            optTimeToLive = timeToLive;
         }
+
+        return hasOpt;
+    }
+
+    private static DnsResourceRecord ReadRecord(ref DnsWireReader reader)
+    {
+        var name = reader.ReadDomainName();
+        var type = (DnsQueryType)reader.ReadUInt16();
+        return ReadRecordAfterType(ref reader, name, type);
+    }
+
+    private static DnsResourceRecord ReadRecordAfterType(ref DnsWireReader reader, string name, DnsQueryType type)
+    {
+        var recordClass = (DnsQueryClass)reader.ReadUInt16();
+        var ttl = reader.ReadUInt32();
+        var rdLength = reader.ReadUInt16();
+
+        // Scope the reads to this record so a bad length cannot walk into the next one.
+        var previousLimit = reader.PushLimit(rdLength);
+        var data = ParseRecordData(ref reader, type);
+        reader.Skip(reader.Remaining);
+        reader.PopLimit(previousLimit);
+
+        return new DnsResourceRecord
+        {
+            Name = name,
+            Type = type,
+            Class = recordClass,
+            TimeToLive = ttl,
+            Data = data,
+        };
     }
 
     private static DnsResourceRecordData ParseRecordData(ref DnsWireReader reader, DnsQueryType type)
@@ -760,6 +810,17 @@ internal static class DnsMessageEncoder
         }
 
         return new DnsOptRecordData { Options = options };
+    }
+
+    /// <summary>Reads the data of an OPT record as <see cref="ParseOptRecord"/> does, with the same exceptions, without creating the options.</summary>
+    private static void ValidateOptRecord(ref DnsWireReader reader)
+    {
+        while (reader.Remaining > 0)
+        {
+            _ = reader.ReadUInt16();
+            var length = reader.ReadUInt16();
+            _ = reader.ReadBytes(length);
+        }
     }
 
     private static DnsUriRecordData ParseUriRecord(ref DnsWireReader reader)

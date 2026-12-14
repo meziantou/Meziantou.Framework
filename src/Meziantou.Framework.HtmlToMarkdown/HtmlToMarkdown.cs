@@ -70,7 +70,7 @@ public static partial class HtmlToMarkdown
 
         static void PushChildren(Stack<(Node Node, bool ChildrenConverted)> stack, Node parent)
         {
-            foreach (var child in parent.ChildNodes)
+            for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
                 stack.Push((child, ChildrenConverted: false));
         }
     }
@@ -431,11 +431,16 @@ public static partial class HtmlToMarkdown
     /// </summary>
     private static string ConvertChildNodes(Node parent, ConversionState state)
     {
-        var blocks = new List<string>();
-        var inlineBuf = new StringBuilder();
-        var inlineNodes = new List<Node>();
+        // The buffers are shared by all the calls: the children are already converted, so nothing called here calls this
+        // method again
+        var blocks = state.Blocks;
+        var inlineBuf = state.InlineBuffer;
+        var inlineNodes = state.InlineNodes;
+        blocks.Clear();
+        inlineBuf.Clear();
+        inlineNodes.Clear();
 
-        foreach (var child in parent.ChildNodes)
+        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
         {
             if (IsStrippedElement(child))
                 continue;
@@ -520,8 +525,15 @@ public static partial class HtmlToMarkdown
     /// </summary>
     private static string ConvertInlineContent(Node parent, ConversionState state)
     {
+        var firstChild = parent.FirstChild;
+        if (firstChild is null)
+            return "";
+
+        if (firstChild.NextSibling is null)
+            return state.GetConverted(firstChild);
+
         var sb = new StringBuilder();
-        foreach (var child in parent.ChildNodes)
+        for (var child = firstChild; child is not null; child = child.NextSibling)
         {
             AppendInline(sb, state.GetConverted(child));
         }
@@ -597,7 +609,7 @@ public static partial class HtmlToMarkdown
     private static string ConvertParagraph(Element element, ConversionState state)
     {
         var content = TrimInline(ConvertInlineContent(element, state));
-        return PostProcessLineStart(content, IsSingleRawHtmlElement(element.ChildNodes, state));
+        return PostProcessLineStart(content, HasSingleRawHtmlElement(element, state));
     }
 
     private static string ConvertBlockquote(Element element, ConversionState state)
@@ -692,7 +704,7 @@ public static partial class HtmlToMarkdown
         var isLoose = IsLooseList(element);
         var items = new List<string>();
 
-        foreach (var li in element.Children)
+        for (var li = element.FirstElementChild; li is not null; li = li.NextElementSibling)
         {
             if (li.LocalName != "li")
                 continue;
@@ -710,7 +722,7 @@ public static partial class HtmlToMarkdown
         var items = new List<string>();
         var index = start;
 
-        foreach (var li in element.Children)
+        for (var li = element.FirstElementChild; li is not null; li = li.NextElementSibling)
         {
             if (li.LocalName != "li")
                 continue;
@@ -751,7 +763,7 @@ public static partial class HtmlToMarkdown
         var inlineBuf = new StringBuilder();
         var inlineNodes = new List<Node>();
 
-        foreach (var child in li.ChildNodes)
+        for (var child = li.FirstChild; child is not null; child = child.NextSibling)
         {
             if (IsStrippedElement(child))
                 continue;
@@ -809,7 +821,7 @@ public static partial class HtmlToMarkdown
         var footerGroups = new List<List<Element>>();
         List<Element>? directRows = null;
 
-        foreach (var child in table.Children)
+        for (var child = table.FirstElementChild; child is not null; child = child.NextElementSibling)
         {
             switch (child.LocalName)
             {
@@ -882,7 +894,17 @@ public static partial class HtmlToMarkdown
 
         return sb.ToString();
 
-        static List<Element> GetRows(Element group) => [.. group.Children.Where(c => c.LocalName == "tr")];
+        static List<Element> GetRows(Element group)
+        {
+            var rows = new List<Element>();
+            for (var child = group.FirstElementChild; child is not null; child = child.NextElementSibling)
+            {
+                if (child.LocalName is "tr")
+                    rows.Add(child);
+            }
+
+            return rows;
+        }
     }
 
     private static string ConvertDefinitionList(Element element, ConversionState state)
@@ -891,7 +913,7 @@ public static partial class HtmlToMarkdown
         var isFirst = true;
         var lastWasDt = false;
 
-        foreach (var child in element.Children)
+        for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
         {
             if (child.LocalName == "dt")
             {
@@ -1114,7 +1136,7 @@ public static partial class HtmlToMarkdown
             var src = element.GetAttribute("src");
             if (string.IsNullOrWhiteSpace(src) && element.LocalName is "video" or "audio")
             {
-                foreach (var child in element.Children)
+                for (var child = element.FirstElementChild; child is not null; child = child.NextElementSibling)
                 {
                     if (child.LocalName is "source" && child.GetAttribute("src") is { } sourceSrc && !string.IsNullOrWhiteSpace(sourceSrc))
                     {
@@ -1518,7 +1540,7 @@ public static partial class HtmlToMarkdown
                 var rowIndex = groupStart + i;
                 var row = rows[rowIndex];
                 var column = 0;
-                foreach (var cell in group[i].Children)
+                for (var cell = group[i].FirstElementChild; cell is not null; cell = cell.NextElementSibling)
                 {
                     if (cell.LocalName is not ("th" or "td"))
                         continue;
@@ -2409,11 +2431,11 @@ public static partial class HtmlToMarkdown
     /// </summary>
     private static bool IsLooseList(Element listElement)
     {
-        foreach (var li in listElement.Children)
+        for (var li = listElement.FirstElementChild; li is not null; li = li.NextElementSibling)
         {
             if (li.LocalName != "li")
                 continue;
-            foreach (var child in li.Children)
+            for (var child = li.FirstElementChild; child is not null; child = child.NextElementSibling)
             {
                 if (child.LocalName is not "ul" and not "ol" && IsBlockElement(child))
                     return true;
@@ -2448,7 +2470,7 @@ public static partial class HtmlToMarkdown
     private static Node? GetSingleSignificantChild(Element element)
     {
         Node? result = null;
-        foreach (var child in element.ChildNodes)
+        for (var child = element.FirstChild; child is not null; child = child.NextSibling)
         {
             if (child is Text text && string.IsNullOrWhiteSpace(text.Data))
                 continue;
@@ -2473,10 +2495,30 @@ public static partial class HtmlToMarkdown
     /// Gets a value indicating whether the inline content of a block is a single element written as raw HTML. Such a
     /// block can be an HTML block: it holds nothing else than the HTML of the element.
     /// </summary>
-    private static bool IsSingleRawHtmlElement(IEnumerable<Node> nodes, ConversionState state)
+    private static bool IsSingleRawHtmlElement(List<Node> nodes, ConversionState state)
     {
         var found = false;
         foreach (var node in nodes)
+        {
+            if (IsStrippedElement(node) || string.IsNullOrWhiteSpace(state.GetConverted(node)))
+                continue;
+
+            if (found || !state.IsRawHtml(node))
+                return false;
+
+            found = true;
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// Same as <see cref="IsSingleRawHtmlElement"/>, for a block whose inline content is all the children of a node.
+    /// </summary>
+    private static bool HasSingleRawHtmlElement(Node parent, ConversionState state)
+    {
+        var found = false;
+        for (var node = parent.FirstChild; node is not null; node = node.NextSibling)
         {
             if (IsStrippedElement(node) || string.IsNullOrWhiteSpace(state.GetConverted(node)))
                 continue;
@@ -2597,6 +2639,15 @@ public static partial class HtmlToMarkdown
         private Dictionary<Text, int>? _startColumns;
 
         public HtmlToMarkdownOptions Options { get; }
+
+        /// <summary>Gets the blocks of the node that <see cref="ConvertChildNodes"/> converts.</summary>
+        public List<string> Blocks { get; } = [];
+
+        /// <summary>Gets the pending inline content of the node that <see cref="ConvertChildNodes"/> converts.</summary>
+        public StringBuilder InlineBuffer { get; } = new();
+
+        /// <summary>Gets the nodes whose Markdown is in <see cref="InlineBuffer"/>.</summary>
+        public List<Node> InlineNodes { get; } = [];
 
         /// <summary>Gets or sets the number of characters that the spans of the tables can still duplicate in the document.</summary>
         public long RemainingDuplicatedTableContentLength { get; set; } = MaximumDuplicatedTableContentLength;

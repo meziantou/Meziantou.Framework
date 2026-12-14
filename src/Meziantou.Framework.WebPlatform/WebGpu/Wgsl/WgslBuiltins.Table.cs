@@ -742,15 +742,13 @@ internal static partial class WgslBuiltins
         var source = types[0];
         if (source.IsAbstract)
         {
-            // An abstract argument is concretized (abstract-int to i32 or u32, abstract-float to f32)
+            // An abstract argument is concretized (abstract-int to i32, abstract-float to f32), except from abstract-int to u32:
+            // it is the identity, and a shader-creation error when the value cannot be represented as u32
+            var isAbstractInt = source.ScalarType is { Kind: WgslScalarKind.AbstractInt };
             source = WgslConversions.Concretize(source);
-            if (templateType.ScalarType is { Kind: WgslScalarKind.U32 } && source.ScalarType is { Kind: WgslScalarKind.I32 } && GetBitWidth(templateType) == GetBitWidth(source))
+            if (isAbstractInt && templateType.ScalarType is { Kind: WgslScalarKind.U32 } && GetBitWidth(templateType) == GetBitWidth(source))
             {
-                // A value in [2^31, 2^32) fits u32 but not i32: the identity overload is a better match
-                if (arguments[0].Constant is { } constant && AllNonNegativeFitU32(constant))
-                {
-                    source = WgslConversions.WithElement(source, WgslScalarType.U32);
-                }
+                source = WgslConversions.WithElement(source, WgslScalarType.U32);
             }
         }
 
@@ -759,10 +757,6 @@ internal static partial class WgslBuiltins
 
         return Ok([source], templateType, templateType);
     }
-
-    private static bool AllNonNegativeFitU32(WgslConst value) => value is WgslScalarConst scalar
-        ? scalar.Int is >= 0 and <= uint.MaxValue && scalar.Int > int.MaxValue
-        : Array.Exists(((WgslCompositeConst)value).Elements, element => AllNonNegativeFitU32(element)) && Array.TrueForAll(((WgslCompositeConst)value).Elements, element => ((WgslScalarConst)element).Int is >= 0 and <= uint.MaxValue);
 
     private static int? GetBitWidth(WgslType type) => type switch
     {

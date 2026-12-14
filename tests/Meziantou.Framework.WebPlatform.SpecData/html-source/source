@@ -1797,6 +1797,10 @@ a.setAttribute('href', 'https://example.com/'); // change the content attribute 
   for the HTML Standard, given <var>insertedNode</var>, are:</p>
 
   <ol>
+   <li><p>If <var>insertedNode</var> is an element that <span data-x="include">includes</span>
+   <code>HTMLOrSVGOrMathMLElement</code> and is <span>browsing-context connected</span>, then
+   <span>hide an element's nonce</span> given <var>insertedNode</var>.</p></li>
+
    <li><p>If <var>insertedNode</var> is an element whose <span
    data-x="concept-element-namespace">namespace</span> is the <span>HTML namespace</span>, and this
    standard defines <span data-x="html element insertion steps">HTML element insertion steps</span>
@@ -1821,6 +1825,10 @@ a.setAttribute('href', 'https://example.com/'); // change the content attribute 
    <span>stack of open elements</span> of an <span>HTML parser</span>, then
    <span>process internal resource links</span> given <var>insertedNode</var>'s
    <span>node document</span>.</p></li>
+
+   <li><p>If <var>insertedNode</var> is an element with an <code
+   data-x="attr-fe-autofocus">autofocus</code> attribute and is <span>in a document tree</span>,
+   then <span>register an autofocus candidate</span> given <var>insertedNode</var>.</p></li>
   </ol>
   </div>
 
@@ -1896,29 +1904,26 @@ a.setAttribute('href', 'https://example.com/'); // change the content attribute 
 
   <div algorithm>
   <p id="html-moving-steps">The <span data-x="concept-node-move-ext">moving steps</span> for the
-  HTML Standard, given <var>movedNode</var>, <var>isSubtreeRoot</var>, and <var>oldAncestor</var>,
-  are:</p>
+  HTML Standard, given <var>movedNode</var>, <var>isSubtreeRoot</var>, <var>oldAncestor</var>, and
+  <var>subtreeRoot</var>, are:</p>
 
   <ol>
    <li><p>If <var>movedNode</var> is an element whose <span
    data-x="concept-element-namespace">namespace</span> is the <span>HTML namespace</span>, and this
    standard defines <span>HTML element moving steps</span> for <var>movedNode</var>'s <span
    data-x="concept-element-local-name">local name</span>, then run the corresponding <span>HTML
-   element moving steps</span> given <var>movedNode</var>, <var>isSubtreeRoot</var>, and
-   <var>oldAncestor</var>.</p></li>
+   element moving steps</span> given <var>movedNode</var>, <var>isSubtreeRoot</var>,
+   <var>oldAncestor</var>, and <var>subtreeRoot</var>.</p></li>
 
    <li>
-    <p>If either of the following is true:</p>
+    <p>If <var>movedNode</var> is a <span>form-associated element</span> and either of the following
+    is true:</p>
 
     <ul>
-     <li><p><var>movedNode</var> is a <span>form-associated element</span> with a non-null
-     <span>form owner</span> and <var>movedNode</var> and its <span>form owner</span> are no longer
-     in the same <span>tree</span>; or</p></li>
+     <li><p><var>movedNode</var>'s <span>parser inserted flag</span> is not set; or</p></li>
 
-     <li><p><var>movedNode</var> is a <span data-x="category-listed">listed</span>
-     <span>form-associated element</span> with a <code data-x="attr-fae-form">form</code>
-     attribute and <var>oldAncestor</var>'s <span>root</span> is not <var>movedNode</var>'s
-     <span>root</span>,</p></li>
+     <li><p><var>movedNode</var>'s <span>form owner</span> is not a <span>shadow-including inclusive
+     descendant</span> of <var>subtreeRoot</var>,</p></li>
     </ul>
 
     <p>then <span>reset the form owner</span> of <var>movedNode</var>.</p>
@@ -8379,17 +8384,16 @@ a.setAttribute('href', 'https://example.com/'); // change the content attribute 
 
   <p class="note" id="nonce-does-not-update-dom">Note how the setter for the <code
   data-x="dom-HTMLOrSVGOrMathMLElement-nonce">nonce</code> IDL attribute does not update the
-  corresponding content attribute. This, as well as the below setting of the <code
-  data-x="attr-nonce">nonce</code> content attribute to the empty string when an element
-  <span>becomes browsing-context connected</span>, is meant to prevent exfiltration of the nonce
-  value through mechanisms that can easily read content attributes, such as selectors. Learn more in
-  <a href="https://github.com/whatwg/html/issues/2369">issue #2369</a>, where this behavior was
+  corresponding content attribute. This, as well as <span data-x="hide an element's nonce">hiding an
+  element's nonce</span> when it <span>becomes browsing-context connected</span>, is meant to
+  prevent exfiltration of the nonce value through mechanisms that can easily read content
+  attributes, such as selectors. Learn more in <a
+  href="https://github.com/whatwg/html/issues/2369">issue #2369</a>, where this behavior was
   introduced.</p>
 
   <div algorithm>
-  <p>Whenever an element <span data-x="include">including</span>
-  <code>HTMLOrSVGOrMathMLElement</code> <span>becomes browsing-context connected</span>, the user
-  agent must execute the following steps on the <var>element</var>:</p>
+  <p>To <dfn>hide an element's nonce</dfn>, given an element <var>element</var> that <span
+  data-x="include">includes</span> <code>HTMLOrSVGOrMathMLElement</code>:</p>
 
   <ol>
    <li><p>Let <var>CSP list</var> be <var>element</var>'s <span data-x="shadow-including
@@ -33901,20 +33905,20 @@ was an English &lt;a href="/wiki/Music_hall">music hall&lt;/a> singer, ...</code
   </div>
 
   <div algorithm>
-  <p>To <dfn>abort the image request</dfn> for an <span>image request</span> or null <var>image
-  request</var> means to run the following steps:</p>
+  <p>To <dfn>abort the image request</dfn> for <var>imageRequest</var> (an <span>image
+  request</span> or null):</p>
 
   <ol>
-   <li><p>If <var>image request</var> is null, then return.</p></li>
+   <li><p>If <var>imageRequest</var> is null, then return.</p></li>
 
-   <li><p>Forget <var>image request</var>'s <span data-x="img-req-data">image data</span>, if
+   <li><p>Forget <var>imageRequest</var>'s <span data-x="img-req-data">image data</span>, if
    any.</p></li>
 
-   <li><p>Set <var>image request</var>'s <span>preferred density-corrected dimensions</span> to
+   <li><p>Set <var>imageRequest</var>'s <span>preferred density-corrected dimensions</span> to
    null.</p></li>
 
    <li><p>Abort any instance of the <span data-x="concept-fetch">fetching</span> algorithm for
-   <var>image request</var>, discarding any pending tasks generated by that algorithm.</p></li>
+   <var>imageRequest</var>, discarding any pending tasks generated by that algorithm.</p></li>
   </ol>
   </div>
 
@@ -49796,6 +49800,23 @@ interface <dfn interface>HTMLFormElement</dfn> : <span>HTMLElement</span> {
   </ol>
   </div>
 
+  <div algorithm>
+  <p>The <code>form</code> <span>HTML element moving steps</span>, given <var>movedNode</var>, <var
+  ignore>isSubtreeRoot</var>, <var ignore>oldAncestor</var>, and <var>subtreeRoot</var>, are:</p>
+
+  <ol>
+   <li>
+    <p>For each <span>form-associated element</span> <var>element</var> whose <span>form
+    owner</span> is <var>movedNode</var>, in <span>shadow-including tree order</span>:</p>
+
+    <ol>
+     <li><p>If <var>element</var> is not a <span>shadow-including inclusive descendant</span> of
+     <var>subtreeRoot</var>, then <span>reset the form owner</span> of <var>element</var>.</p></li>
+    </ol>
+   </li>
+  </ol>
+  </div>
+
   <hr>
 
   <div algorithm>
@@ -59618,8 +59639,8 @@ interface <dfn interface>HTMLOptionElement</dfn> : <span>HTMLElement</span> {
    <li><p>If <var>option</var> is not null, then set <var>text</var> to <var>option</var>'s <span
    data-x="dom-option-label">label</span>.</p></li>
 
-   <li><p>Set <var>select</var>'s <span>select fallback button text</span> to
-   <var>text</var>.</p></li>
+   <li><p><span>String replace all</span> with <var>text</var> within <var>select</var>'s
+   <span>select fallback button text</span>.</p></li>
   </ol>
   </div>
 
@@ -65502,50 +65523,56 @@ fur
   </div>
 
   <div algorithm>
+  <p>A <code>form</code> element is an <dfn>implicit submission form</dfn> if exactly one
+  <code>input</code> element whose <span>form owner</span> is that <code>form</code> element has its
+  <code data-x="attr-input-type">type</code> attribute in one of the following states:
+  <span data-x="attr-input-type-text">Text</span>,
+  <span data-x="attr-input-type-search">Search</span>,
+  <span data-x="attr-input-type-tel">Telephone</span>,
+  <span data-x="attr-input-type-url">URL</span>,
+  <span data-x="attr-input-type-email">Email</span>,
+  <span data-x="attr-input-type-password">Password</span>, or
+  <span data-x="attr-input-type-number">Number</span>. That <code>input</code> element is the
+  <code>form</code> element's <dfn>implicit submission field</dfn>.</p>
+  </div>
+
+  <div algorithm>
   <p>If the user agent supports letting the user submit a form implicitly (for example, on some
   platforms hitting the "enter" key while a text control is <span>focused</span> implicitly submits
-  the form), then doing so for a form, whose <span>default button</span> has <span>activation
-  behavior</span> and is not <span data-x="concept-fe-disabled">disabled</span>, must cause the user
-  agent to <span>fire a <code data-x="event-click">click</code> event</span> at that <span>default
-  button</span>.</p>
+  the form), then doing so from an element <var>control</var> whose <span>form owner</span> is not
+  null must <span>implicitly submit</span> <var>control</var>'s <span>form owner</span> from
+  <var>control</var>.</p>
   </div>
 
   <p class="note">There are pages on the web that are only usable if there is a way to implicitly
   submit forms, so user agents are strongly encouraged to support this.</p>
 
   <div algorithm>
-  <p><!-- For web compatibility reasons caused by obscure historical accidents, -->If the form has
-  no <span data-x="concept-submit-button">submit button</span>, then the implicit submission
-  mechanism must perform the following steps:
+  <p>To <dfn>implicitly submit</dfn> a <code>form</code> element <var>form</var> from an element
+  <var>control</var>:</p>
 
   <ol>
-   <li><p>If the form has more than one <span>field that blocks implicit submission</span>, then
-   return.</p></li>
+   <li>
+    <p>If <var>form</var> has a <span>default button</span>, then:</p>
 
-   <li><p><span data-x="concept-form-submit">Submit</span> the <code>form</code> element from the
-   <code>form</code> element itself with <i data-x="submit-user-involvement">userInvolvement</i> set
-   to "<code data-x="uni-activation">activation</code>".</p></li>
+    <ol>
+     <li><p>Let <var>defaultButton</var> be <var>form</var>'s <span>default button</span>.</p></li>
+
+     <li><p>If <var>defaultButton</var> has <span>activation behavior</span> and is not <span
+     data-x="concept-fe-disabled">disabled</span>, then <span>fire a <code
+     data-x="event-click">click</code> event</span> at <var>defaultButton</var>.</p></li>
+
+     <li><p>Return.</p></li>
+    </ol>
+   </li>
+
+   <li><p>If <var>form</var> is not an <span>implicit submission form</span>, or <var>control</var>
+   is not <var>form</var>'s <span>implicit submission field</span>, then return.</p></li>
+
+   <li><p><span data-x="concept-form-submit">Submit</span> <var>form</var> from <var>form</var> with
+   <i data-x="submit-user-involvement">userInvolvement</i> set to "<code
+   data-x="uni-activation">activation</code>".</p></li>
   </ol>
-  </div>
-
-  <div algorithm>
-  <p>For the purpose of the previous paragraph, an element is a <dfn>field that blocks implicit
-  submission</dfn> of a <code>form</code> element if it is an <code>input</code> element whose
-  <span>form owner</span> is that <code>form</code> element and whose <code
-  data-x="attr-input-type">type</code> attribute is in one of the following states:
-  <span data-x="attr-input-type-text">Text</span>,
-  <span data-x="attr-input-type-search">Search</span>,
-  <span data-x="attr-input-type-tel">Telephone</span>,
-  <span data-x="attr-input-type-url">URL</span>,
-  <span data-x="attr-input-type-email">Email</span>,
-  <span data-x="attr-input-type-password">Password</span>,
-  <span data-x="attr-input-type-date">Date</span>,
-  <span data-x="attr-input-type-month">Month</span>,
-  <span data-x="attr-input-type-week">Week</span>,
-  <span data-x="attr-input-type-time">Time</span>,
-  <span data-x="attr-input-type-datetime-local">Local Date and Time</span>,
-  <span data-x="attr-input-type-number">Number</span>
-  </p>
   </div>
 
   </div>
@@ -66721,13 +66748,13 @@ interface <dfn interface>HTMLDetailsElement</dfn> : <span>HTMLElement</span> {
     <var>element</var> to run the following steps:</p>
 
     <ol>
+     <li><p>Set <var>element</var>'s <span>details toggle task tracker</span> to null.</p></li>
+
      <li><p><span data-x="concept-event-fire">Fire an event</span> named <code
      data-x="event-toggle">toggle</code> at <var>element</var>, using <code>ToggleEvent</code>, with
      the <code data-x="dom-ToggleEvent-oldState">oldState</code> attribute initialized to
      <var>oldState</var> and the <code data-x="dom-ToggleEvent-newState">newState</code> attribute
      initialized to <var>newState</var>.</p></li>
-
-     <li><p>Set <var>element</var>'s <span>details toggle task tracker</span> to null.</p></li>
     </ol>
    </li>
 
@@ -68121,6 +68148,8 @@ interface <dfn interface>HTMLDialogElement</dfn> : <span>HTMLElement</span> {
     <var>element</var> to run the following steps:</p>
 
     <ol>
+     <li><p>Set <var>element</var>'s <span>dialog toggle task tracker</span> to null.</p></li>
+
      <li><p><span data-x="concept-event-fire">Fire an event</span> named <code
      data-x="event-toggle">toggle</code> at <var>element</var>, using <code>ToggleEvent</code>, with
      the <code data-x="dom-ToggleEvent-oldState">oldState</code> attribute initialized to
@@ -68128,8 +68157,6 @@ interface <dfn interface>HTMLDialogElement</dfn> : <span>HTMLElement</span> {
      initialized to <var>newState</var>, and the <code
      data-x="dom-ToggleEvent-source">source</code> attribute initialized to
      <var>source</var>.</p></li>
-
-     <li><p>Set <var>element</var>'s <span>dialog toggle task tracker</span> to null.</p></li>
     </ol>
    </li>
 
@@ -70744,6 +70771,9 @@ interface <dfn interface>HTMLTemplateElement</dfn> : <span>HTMLElement</span> {
   <dfn>insertion start marker</dfn> and <dfn>insertion end marker</dfn>, which are initially
   null.</p>
 
+  <p>Each <code>template</code> element has a <dfn>template content namespace</dfn>, which is a
+  <span>content namespace</span>, initially the <span>HTML namespace</span>.</p>
+
   <div algorithm>
   <p id="template-adopting-steps">The <span data-x="concept-node-adopt-ext">adopting steps</span>
   (with <var>node</var> and <var>oldDocument</var> as parameters) for <code>template</code> elements
@@ -70818,11 +70848,18 @@ interface <dfn interface>HTMLTemplateElement</dfn> : <span>HTMLElement</span> {
   <div algorithm>
   <p>To <dfn>prepare content patching</dfn> given an <code>Element</code> or
   <code>DocumentFragment</code> <var>scope</var>, a <code>template</code> element
-  <var>template</var>, and a <code>Document</code> <var>parserDocument</var>:</p>
+  <var>template</var>, and an <span>HTML parser</span> <var>parser</var>:</p>
 
   <ol>
    <li><p><span>Assert</span>: <var>template</var>'s <code data-x="attr-template-for">for</code>
    attribute is specified.</p></li>
+
+   <li><p>If the result of <span data-x="look up a custom element definition">looking up a custom
+   element definition</span> given <var>template</var>'s <span
+   data-x="element-custom-element-registry">custom element registry</span>, the <span>HTML
+   namespace</span>, "<code data-x="">template</code>", and <var>template</var>'s <span
+   data-x="concept-element-is-value"><code data-x="">is</code> value</span> is non-null, then return
+   false.</p></li>
 
    <li><p>Let <var>markerName</var> be <var>template</var>'s <code
    data-x="attr-template-for">for</code> attribute's value.</p></li>
@@ -70834,6 +70871,18 @@ interface <dfn interface>HTMLTemplateElement</dfn> : <span>HTMLElement</span> {
 
    <li><p>If <var>start</var> is null, then return false.</p></li>
 
+   <li><p>Let <var>patchTarget</var> be <var>start</var>'s <span>parent</span>.</p></li>
+
+   <li><p>If <var>patchTarget</var> is a <code>DocumentFragment</code> node whose <span
+   data-x="concept-DocumentFragment-host">host</span> is null, then set <var>patchTarget</var> to
+   <var>parser</var>'s <span>fragment context element</span>.</p></li>
+
+   <li><p>If <var>patchTarget</var> is a <span>MathML <code>annotation-xml</code></span> element or
+   a <span>MathML text integration point</span>, then return false.</p></li>
+
+   <li><p>Let <var>targetNamespace</var> be the result of <span data-x="resolve a parser context
+   namespace">resolving a parser context namespace</span> given <var>patchTarget</var>.</p></li>
+
    <li><p>Set <var>template</var>'s <span>insertion target</span> to
    <var>start</var>'s <span>parent</span>.</p></li>
 
@@ -70841,6 +70890,9 @@ interface <dfn interface>HTMLTemplateElement</dfn> : <span>HTMLElement</span> {
    <var>start</var>.</p></li>
 
    <li><p>Set <var>template</var>'s <span>insertion end marker</span> to <var>end</var>.</p></li>
+
+   <li><p>Set <var>template</var>'s <span>template content namespace</span> to
+   <var>targetNamespace</var>.</p></li>
 
    <li><p>If <var>start</var> is <var>end</var>, then return true.</p></li>
 
@@ -70862,6 +70914,8 @@ interface <dfn interface>HTMLTemplateElement</dfn> : <span>HTMLElement</span> {
    </li>
 
    <li><p>Let <var>scopeDocument</var> be <var>scope</var>'s <span>node document</span>.</p></li>
+
+   <li><p>Let <var>parserDocument</var> be <var>parser</var>'s <code>Document</code>.</p></li>
 
    <li><p>Increment <var>scopeDocument</var>'s <span>throw-on-dynamic-markup-insertion
    counter</span>.</p></li>
@@ -88169,11 +88223,11 @@ dictionary <dfn dictionary>CommandEventInit</dfn> : <span>EventInit</span> {
 
    <dd>
     <ol>
-     <li><p>Let <var>focusedElement</var> be the <span>currently focused area of a top-level
-     traversable</span>'s <span>DOM anchor</span>.</p></li>
+     <li><p>Let <var>focusedArea</var> be the <span>currently focused area of a top-level
+     traversable</span>.</p></li>
 
      <li><p>If <var>focus target</var> is a <span>shadow-including inclusive ancestor</span> of
-     <var>focusedElement</var>, then return <var>focusedElement</var>.</p></li>
+     <var>focusedArea</var>'s <span>DOM anchor</span>, then return <var>focusedArea</var>.</p></li>
 
      <li><p>Return the <span>focus delegate</span> for <var>focus target</var> given <var>focus
      trigger</var>.</p></li>
@@ -88291,7 +88345,8 @@ dictionary <dfn dictionary>CommandEventInit</dfn> : <span>EventInit</span> {
   <p>The <dfn export>focusing steps</dfn> for an object <var>new focus target</var> that is either a
   <span>focusable area</span>, or an element that is not a <span>focusable area</span>, or a
   <span>navigable</span>, are as follows. They can optionally be run with a <var>fallback
-  target</var> and a string <var>focus trigger</var>.</p>
+  target</var> and a string <var>focus trigger</var>. They return a boolean indicating whether they
+  ran the <span>focus update steps</span>.</p>
 
   <ol>
    <!-- https://software.hixie.ch/utilities/js/live-dom-viewer/?saved=2816 div.focus() when it's got a scroll region -->
@@ -88306,7 +88361,7 @@ dictionary <dfn dictionary>CommandEventInit</dfn> : <span>EventInit</span> {
     <p>If <var>new focus target</var> is null:</p>
 
     <ol>
-     <li><p>If no <var>fallback target</var> was specified, then return.</p></li>
+     <li><p>If no <var>fallback target</var> was specified, then return false.</p></li>
 
      <li><p>Otherwise, set <var>new focus target</var> to the <var>fallback
      target</var>.</p></li>
@@ -88319,10 +88374,10 @@ dictionary <dfn dictionary>CommandEventInit</dfn> : <span>EventInit</span> {
    <!-- https://software.hixie.ch/utilities/js/live-dom-viewer/?saved=2818 -->
 
    <li><p>If <var>new focus target</var> is a <span>focusable area</span> and its <span>DOM
-   anchor</span> is <span>inert</span>, then return.</p></li>
+   anchor</span> is <span>inert</span>, then return false.</p></li>
 
    <li><p>If <var>new focus target</var> is the <span>currently focused area of a top-level
-   traversable</span>, then return.</p></li>
+   traversable</span>, then return false.</p></li>
 
    <li><p>Let <var>old chain</var> be the <span data-x="current focus chain of a top-level
    traversable">current focus chain of the top-level traversable</span> in which <var>new focus
@@ -88333,6 +88388,8 @@ dictionary <dfn dictionary>CommandEventInit</dfn> : <span>EventInit</span> {
 
    <li><p>Run the <span>focus update steps</span> with <var>old chain</var>, <var>new chain</var>,
    and <var>new focus target</var> respectively.</p></li>
+
+   <li><p>Return true.</p></li>
   </ol>
   </div>
 
@@ -88865,14 +88922,14 @@ dictionary <dfn dictionary>CommandEventInit</dfn> : <span>EventInit</span> {
     <p>If <var>element</var> is a <span>navigable container</span>, moves the focus to its
     <span>content navigable</span> instead.</p>
 
-    <p>By default, this method also scrolls <var>element</var> into view. Providing the <code
-    data-x="dom-focusoptions-preventscroll">preventScroll</code> option and setting it to true
-    prevents this behavior.</p>
+    <p>By default, if the focus moves, this method also scrolls <var>element</var> into view.
+    Providing the <code data-x="dom-focusoptions-preventscroll">preventScroll</code> option and
+    setting it to true prevents this behavior.</p>
 
-    <p>By default, user agents use <span>implementation-defined</span> heuristics to determine
-    whether to <span>indicate focus</span> via a focus ring. Providing the <code
-    data-x="dom-focusoptions-focusvisible">focusVisible</code> option and setting it to true will
-    ensure the focus ring is always visible.</p>
+    <p>By default, if the focus moves, user agents use <span>implementation-defined</span>
+    heuristics to determine whether to <span>indicate focus</span> via a focus ring. Providing the
+    <code data-x="dom-focusoptions-focusvisible">focusVisible</code> option and setting it to true
+    will ensure the focus ring is visible when the focus moves.</p>
    </dd>
 
    <dt><code data-x=""><var>element</var>.<span subdfn data-x="dom-blur">blur</span>()</code></dt>
@@ -88983,17 +89040,20 @@ dictionary <dfn dictionary>CommandEventInit</dfn> : <span>EventInit</span> {
    <li><p>If the <span>allow focus steps</span> given <span>this</span>'s <span>node document</span>
    return false, then return.</p></li>
 
-   <li><p>Run the <span>focusing steps</span> for <span>this</span>.</p></li>
+   <li><p>Let <var>focusUpdated</var> be the result of running the <span>focusing steps</span> for
+   <span>this</span>.</p></li>
 
-   <li><p>If <var>options</var>["<dfn dict-member for="FocusOptions"><code
-   data-x="dom-focusoptions-focusvisible">focusVisible</code></dfn>"] is true, or does not <span
-   data-x="map exists">exist</span> but in an <span>implementation-defined</span> way the user agent
-   determines it would be best to do so, then <span>indicate focus</span>.</p></li>
+   <li><p>If <var>focusUpdated</var> is true, and <var>options</var>["<dfn dict-member
+   for="FocusOptions"><code data-x="dom-focusoptions-focusvisible">focusVisible</code></dfn>"] is
+   true or does not <span data-x="map exists">exist</span> but in an
+   <span>implementation-defined</span> way the user agent determines it would be best to do so,
+   then <span>indicate focus</span>.</p></li>
 
-   <li><p>If <var>options</var>["<dfn dict-member for="FocusOptions"><code
-   data-x="dom-focusoptions-preventscroll">preventScroll</code></dfn>"] is false, then <span>scroll
-   a target into view</span> given <span>this</span>, "<code data-x="">auto</code>", "<code
-   data-x="">center</code>", and "<code data-x="">center</code>".</p></li>
+   <li><p>If <var>focusUpdated</var> is true and <var>options</var>["<dfn dict-member
+   for="FocusOptions"><code data-x="dom-focusoptions-preventscroll">preventScroll</code></dfn>"] is
+   false, then <span>scroll a target into view</span> given <span>this</span>, "<code
+   data-x="">auto</code>", "<code data-x="">center</code>", and "<code
+   data-x="">center</code>".</p></li>
   </ol>
   </div>
 
@@ -89098,15 +89158,13 @@ dictionary <dfn dictionary>CommandEventInit</dfn> : <span>EventInit</span> {
   false.</p>
 
   <div algorithm>
-  <p>When an element with the <code data-x="attr-fe-autofocus">autofocus</code> attribute specified
-  is <span data-x="node is inserted into a document">inserted into a document</span>, run the
-  following steps:</p>
+  <p>To <dfn>register an autofocus candidate</dfn>, given an element <var>element</var>:</p>
 
   <ol>
    <li><p>If the user has indicated (for example, by starting to type in a form control) that they
    do not wish focus to be changed, then optionally return.</p></li>
 
-   <li><p>Let <var>target</var> be the element's <span>node document</span>.</p></li>
+   <li><p>Let <var>target</var> be <var>element</var>'s <span>node document</span>.</p></li>
 
    <li><p>If <var>target</var> is not <span>fully active</span>, then return.</p></li>
 
@@ -89120,10 +89178,10 @@ dictionary <dfn dictionary>CommandEventInit</dfn> : <span>EventInit</span> {
    data-x="nav-top">top-level traversable</span>'s <span data-x="nav-document">active
    document</span>.</p></li>
 
-   <li><p>If <var>topDocument</var>'s <span>autofocus processed flag</span> is false, then
-   <span data-x="list remove">remove</span> the element from <var>topDocument</var>'s
-   <span>autofocus candidates</span>, and <span data-x="list append">append</span> the element to
-   <var>topDocument</var>'s <span>autofocus candidates</span>.</p></li>
+   <li><p>If <var>topDocument</var>'s <span>autofocus processed flag</span> is false, then <span
+   data-x="list remove">remove</span> <var>element</var> from <var>topDocument</var>'s
+   <span>autofocus candidates</span>, and <span data-x="list append">append</span>
+   <var>element</var> to <var>topDocument</var>'s <span>autofocus candidates</span>.</p></li>
   </ol>
   </div>
 
@@ -94044,6 +94102,8 @@ dictionary <dfn dictionary>DragEventInit</dfn> : <span>MouseEventInit</span> {
     <var>element</var> to run the following steps:</p>
 
     <ol>
+     <li><p>Set <var>element</var>'s <span>popover toggle task tracker</span> to null.</p></li>
+
      <li><p><span data-x="concept-event-fire">Fire an event</span> named <code
      data-x="event-toggle">toggle</code> at <var>element</var>, using <code>ToggleEvent</code>, with
      the <code data-x="dom-ToggleEvent-oldState">oldState</code> attribute initialized to
@@ -94051,8 +94111,6 @@ dictionary <dfn dictionary>DragEventInit</dfn> : <span>MouseEventInit</span> {
      initialized to <var>newState</var>, and the <code
      data-x="dom-ToggleEvent-source">source</code> attribute initialized to
      <var>source</var>.</p></li>
-
-     <li><p>Set <var>element</var>'s <span>popover toggle task tracker</span> to null.</p></li>
     </ol>
    </li>
 
@@ -99721,16 +99779,22 @@ interface <dfn interface>BarProp</dfn> {
      <dt>The <span data-x="concept-settings-object-cross-origin-isolated-capability">cross-origin
      isolated capability</span></dt>
      <dd>
-      <p>Return true if both of the following hold, and false otherwise:</p>
-      <ul>
-       <li><p><var>realm</var>'s <span>agent cluster</span>'s <span
-       data-x="agent-cluster-cross-origin-isolation">cross-origin-isolation mode</span> is "<code
-       data-x="cross-origin-isolation-concrete">concrete</code>", and</p></li>
+      <ol>
+       <li><p>If <var>realm</var>'s <span>agent cluster</span>'s <span
+       data-x="agent-cluster-cross-origin-isolation">cross-origin-isolation mode</span> is not
+       "<code data-x="cross-origin-isolation-concrete">concrete</code>", then return false.</p></li>
 
-       <li><p><var>window</var>'s <span data-x="concept-document-window">associated
-       <code>Document</code></span> is <span>allowed to use</span> the "<code
-       data-x="cross-origin-isolated-feature">cross-origin-isolated</code>" feature.</p></li>
-      </ul>
+       <li><p>Let <var>document</var> be <var>window</var>'s <span
+       data-x="concept-document-window">associated <code>Document</code></span>.</p></li>
+
+       <li><p>If the result of running <span data-x="is-feature-enabled">is feature enabled in
+       document for origin</span> on "<code
+       data-x="cross-origin-isolated-feature">cross-origin-isolated</code>", <var>document</var>,
+       <var>document</var>'s <span data-x="concept-document-origin">origin</span>, and false is
+       "<code data-x="">Enabled</code>", then return true. <ref>PERMISSIONSPOLICY</ref></p></li>
+
+       <li><p>Return false.</p></li>
+      </ol>
      </dd>
 
      <dt>The <span data-x="concept-settings-object-time-origin">time origin</span></dt>
@@ -107946,11 +108010,7 @@ interface <dfn interface>NotRestoredReasons</dfn> {
    <var>realm execution context</var>, null, <var>topLevelCreationURL</var>, and
    <var>topLevelOrigin</var>.</p></li>
 
-   <li><p>Let <var>loadTimingInfo</var> be a new <span>document load timing info</span> with
-   its <span>navigation start time</span> set to the result of calling <span>coarsen time</span>
-   with <var>unsafeContextCreationTime</var> and the new <span>environment settings object</span>'s
-   <span data-x="concept-settings-object-cross-origin-isolated-capability">cross-origin isolated
-   capability</span>.</p></li>
+   <li><p>Let <var>loadTimingInfo</var> be a new <span>document load timing info</span>.</p></li>
 
    <li>
     <p>Let <var>document</var> be a new <code>Document</code>, with:</p>
@@ -107994,6 +108054,18 @@ interface <dfn interface>NotRestoredReasons</dfn> {
      <dd>a new <code>CustomElementRegistry</code> object</dd>
     </dl>
    </li>
+
+   <li><p>Let <var>window</var> be the <span data-x="concept-realm-global">global object</span> of
+   <var>realm execution context</var>'s Realm component.</p></li>
+
+   <li><p>Set <var>window</var>'s <span data-x="concept-document-window">associated
+   <code>Document</code></span> to <var>document</var>.</p></li>
+
+   <li><p>Set <var>loadTimingInfo</var>'s <span>navigation start time</span> to the result of
+   calling <span>coarsen time</span> with <var>unsafeContextCreationTime</var> and
+   <var>window</var>'s <span>relevant settings object</span>'s <span
+   data-x="concept-settings-object-cross-origin-isolated-capability">cross-origin isolated
+   capability</span>.</p></li>
 
    <li><p>Let <var>iframeReferrerPolicy</var> be the result of <span>determining the
    <code>iframe</code> element referrer policy</span> given <var>embedder</var>.</p></li>
@@ -111018,12 +111090,10 @@ location.href = '#foo';</code></pre>
    <li><p>If <var>source</var> is an ancestor of <var>target</var>, then return true.</p></li>
 
    <li>
-    <p>If <var>target</var> is an ancestor of <var>source</var>:</p>
+    <p>If <var>target</var> is a <span>top-level traversable</span> and is an ancestor of
+    <var>source</var>:</p>
 
     <ol>
-     <li><p>If <var>target</var> is not a <span>top-level traversable</span>, then return
-     true.</p></li>
-
      <li><p>If <var>sourceSnapshotParams</var>'s <span
      data-x="source-snapshot-params-activation">has transient activation</span> is true, and
      <var>sourceSnapshotParams</var>'s <span data-x="source-snapshot-params-sandbox">sandboxing
@@ -111040,20 +111110,9 @@ location.href = '#foo';</code></pre>
     </ol>
    </li>
 
-   <li>
-    <p>If <var>target</var> is a <span>top-level traversable</span>:</p>
-
-    <ol>
-     <li><p>If <var>source</var> is the <span>one permitted sandboxed navigator</span> of
-     <var>target</var>, then return true.</p></li>
-
-     <li><p>If <var>sourceSnapshotParams</var>'s <span
-     data-x="source-snapshot-params-sandbox">sandboxing flags</span>'s <span>sandboxed navigation
-     browsing context flag</span> is set, then return false.</p></li>
-
-     <li><p>Return true.</p></li>
-    </ol>
-   </li>
+   <li><p>If <var>target</var> is a <span>top-level traversable</span> and <var>source</var> is
+   the <span>one permitted sandboxed navigator</span> of <var>target</var>, then return
+   true.</p></li>
 
    <li><p>If <var>sourceSnapshotParams</var>'s <span
    data-x="source-snapshot-params-sandbox">sandboxing flags</span>'s <span>sandboxed navigation
@@ -113249,9 +113308,9 @@ location.href = '#foo';</code></pre>
 
        <li><p><span>In parallel</span>, <span>attempt to populate the history entry's
        document</span> for <var>targetEntry</var>, given <var>navigable</var>,
-       <var>potentiallyTargetSpecificSourceSnapshotParams</var>, <var>targetSnapshotParams</var>,
-       <var>userInvolvement</var>, with <i data-x="attempt-to-populate-allow-post">allowPOST</i> set
-       to <var>allowPOST</var> and <span
+       <var>navTimingType</var>, <var>potentiallyTargetSpecificSourceSnapshotParams</var>,
+       <var>targetSnapshotParams</var>, <var>userInvolvement</var>, with
+       <i data-x="attempt-to-populate-allow-post">allowPOST</i> set to <var>allowPOST</var> and <span
        data-x="attempt-to-populate-completion-steps"><i>completionSteps</i></span> set to
        <span>queue a global task</span> on the <span>navigation and traversal task source</span>
        given <var>navigable</var>'s <span data-x="nav-window">active window</span> to run
@@ -120137,8 +120196,8 @@ document.querySelector("button").addEventListener("click", bound);
 
   <div algorithm>
   <p>To <dfn>set up the classic script request</dfn>,
-  given a <span data-x="concept-request">request</span> <var>request</var> and
-  a <span>script fetch options</span> <var>options</var>,
+  given <var>request</var> (a <span data-x="concept-request">request</span>) and
+  <var>options</var> (a <span>script fetch options</span>),
   set <var>request</var>'s <span data-x="concept-request-nonce-metadata">cryptographic nonce
   metadata</span> to <var>options</var>'s <span
   data-x="concept-script-fetch-options-nonce">cryptographic nonce</span>, its <span
@@ -120156,8 +120215,8 @@ document.querySelector("button").addEventListener("click", bound);
 
   <div algorithm>
   <p>To <dfn>set up the module script request</dfn>,
-  given a <span data-x="concept-request">request</span> <var>request</var> and
-  a <span>script fetch options</span> <var>options</var>,
+  given <var>request</var> (a <span data-x="concept-request">request</span>) and
+  <var>options</var> (a <span>script fetch options</span>),
   set <var>request</var>'s <span data-x="concept-request-nonce-metadata">cryptographic nonce
   metadata</span> to <var>options</var>'s <span
   data-x="concept-script-fetch-options-nonce">cryptographic nonce</span>, its <span
@@ -120176,9 +120235,9 @@ document.querySelector("button").addEventListener("click", bound);
   </div>
 
   <div algorithm>
-  <p>To <dfn>get the descendant script fetch options</dfn> given a <span>script fetch options</span>
-  <var>originalOptions</var>, a <span>URL</span> <var>url</var>, and an <span>environment settings
-  object</span> <var>settingsObject</var>:</p>
+  <p>To <dfn>get the descendant script fetch options</dfn> given <var>originalOptions</var> (a
+  <span>script fetch options</span>), <var>url</var> (a <span>URL</span>), and
+  <var>settingsObject</var> (an <span>environment settings object</span>):</p>
 
   <ol>
    <li><p>Let <var>newOptions</var> be a copy of <var>originalOptions</var>.</p></li>
@@ -120200,8 +120259,8 @@ document.querySelector("button").addEventListener("click", bound);
 
   <div algorithm>
   <p>To <dfn data-x="resolving a module integrity metadata">resolve a module integrity
-  metadata</dfn>, given a <span>URL</span> <var>url</var> and an <span>environment settings
-  object</span> <var>settingsObject</var>:</p>
+  metadata</dfn>, given <var>url</var> (a <span>URL</span>) and <var>settingsObject</var> (an
+  <span>environment settings object</span>):</p>
 
   <ol>
    <li><p>Let <var>map</var> be <var>settingsObject</var>'s <span
@@ -120263,12 +120322,13 @@ document.querySelector("button").addEventListener("click", bound);
   <p>Now for the algorithms themselves.</p>
 
   <div algorithm>
-  <p>To <dfn export>fetch a classic script</dfn> given a <span>URL</span> <var>url</var>, an
-  <span>environment settings object</span> <var>settingsObject</var>, a <span>script fetch
-  options</span> <var>options</var>, a <span data-x="CORS settings attribute">CORS settings
-  attribute state</span> <var>corsSetting</var>, an <span>encoding</span> <var>encoding</var>, and
-  an algorithm <var>onComplete</var>, run these steps. <var>onComplete</var> must be an algorithm
-  accepting null (on failure) or a <span>classic script</span> (on success).</p>
+  <p>To <dfn export>fetch a classic script</dfn> given <var>url</var> (a <span>URL</span>),
+  <var>settingsObject</var> (an <span>environment settings object</span>), <var>options</var> (a
+  <span>script fetch options</span>), <var>corsSetting</var> (a <span
+  data-x="CORS settings attribute">CORS settings attribute state</span>), <var>encoding</var> (an
+  <span>encoding</span>), and <var>onComplete</var> (an algorithm), run these steps.
+  <var>onComplete</var> must be an algorithm accepting null (on failure) or a <span>classic
+  script</span> (on success).</p>
 
   <ol>
    <li><p>Let <var>request</var> be the result of <span data-x="create a potential-CORS
@@ -120288,8 +120348,8 @@ document.querySelector("button").addEventListener("click", bound);
    <li>
     <p><span data-x="concept-fetch">Fetch</span> <var>request</var> with
     the following <i data-x="processResponseConsumeBody">processResponseConsumeBody</i> steps given
-    <span data-x="concept-response">response</span> <var>response</var> and null, failure, or a
-    <span>byte sequence</span> <var>bodyBytes</var>:</p>
+    <var>response</var> (a <span data-x="concept-response">response</span>) and <var>bodyBytes</var>
+    (null, failure, or a <span>byte sequence</span>):</p>
 
     <p class="note"><var>response</var> can be either <span>CORS-same-origin</span> or
     <span>CORS-cross-origin</span>. This only affects how error reporting happens.</p>
@@ -120348,13 +120408,13 @@ document.querySelector("button").addEventListener("click", bound);
   </div>
 
   <div algorithm>
-  <p>To <dfn export>fetch a classic worker script</dfn> given a <span>URL</span> <var>url</var>, an
-  <span>environment settings object</span> <var>fetchClient</var>, a <span
-  data-x="concept-request-destination">destination</span> <var>destination</var>, an
-  <span>environment settings object</span> <var>settingsObject</var>, an algorithm
-  <var>onComplete</var>, and an optional <span data-x="fetching-scripts-perform-fetch">perform the
-  fetch hook</span> <var>performFetch</var>, run these steps. <var>onComplete</var> must be an
-  algorithm accepting null (on failure) or a <span>classic script</span> (on success).</p>
+  <p>To <dfn export>fetch a classic worker script</dfn> given <var>url</var> (a <span>URL</span>),
+  <var>fetchClient</var> (an <span>environment settings object</span>), <var>destination</var> (a
+  <span data-x="concept-request-destination">destination</span>), <var>settingsObject</var> (an
+  <span>environment settings object</span>), <var>onComplete</var> (an algorithm), and an optional
+  <var>performFetch</var> (a <span data-x="fetching-scripts-perform-fetch">perform the fetch
+  hook</span>), run these steps. <var>onComplete</var> must be an algorithm accepting null (on
+  failure) or a <span>classic script</span> (on success).</p>
 
   <ol>
    <li><p>Let <var>request</var> be a new <span data-x="concept-request">request</span> whose <span
@@ -120377,9 +120437,9 @@ document.querySelector("button").addEventListener("click", bound);
     data-x="processResponseConsumeBody">processResponseConsumeBody</i> set to
     <var>processResponseConsumeBody</var> as defined below.</p>
 
-    <p>In both cases, let <var>processResponseConsumeBody</var> given <span
-    data-x="concept-response">response</span> <var>response</var> and null, failure, or a <span>byte
-    sequence</span> <var>bodyBytes</var> be the following algorithm:</p>
+    <p>In both cases, let <var>processResponseConsumeBody</var> given <var>response</var> (a <span
+    data-x="concept-response">response</span>) and <var>bodyBytes</var> (null, failure, or a
+    <span>byte sequence</span>) be the following algorithm:</p>
 
     <ol>
      <li><p>Set <var>response</var> to <var>response</var>'s <span>unsafe response</span>.</p></li>
@@ -120431,11 +120491,11 @@ document.querySelector("button").addEventListener("click", bound);
   </div>
 
   <div algorithm>
-  <p>To <dfn export>fetch a classic worker-imported script</dfn> given a <span>URL</span>
-  <var>url</var>, an <span>environment settings object</span> <var>settingsObject</var>, and an
-  optional <span data-x="fetching-scripts-perform-fetch">perform the fetch hook</span>
-  <var>performFetch</var>, run these steps. The algorithm will return a <span>classic script</span>
-  on success, or throw an exception on failure.</p>
+  <p>To <dfn export>fetch a classic worker-imported script</dfn> given <var>url</var> (a
+  <span>URL</span>), <var>settingsObject</var> (an <span>environment settings object</span>), and an
+  optional <var>performFetch</var> (a <span data-x="fetching-scripts-perform-fetch">perform the
+  fetch hook</span>), run these steps. The algorithm will return a <span>classic script</span> on
+  success, or throw an exception on failure.</p>
 
   <ol>
    <li><p>Let <var>response</var> be null.</p></li>
@@ -120459,9 +120519,9 @@ document.querySelector("button").addEventListener("click", bound);
     data-x="processResponseConsumeBody">processResponseConsumeBody</i> set to
     <var>processResponseConsumeBody</var> as defined below.</p>
 
-    <p>In both cases, let <var>processResponseConsumeBody</var> given <span
-    data-x="concept-response">response</span> <var>res</var> and null, failure, or a
-    <span>byte sequence</span> <var>bb</var> be the following algorithm:</p>
+    <p>In both cases, let <var>processResponseConsumeBody</var> given <var>res</var> (a <span
+    data-x="concept-response">response</span>) and <var>bb</var> (null, failure, or a <span>byte
+    sequence</span>) be the following algorithm:</p>
 
     <ol>
      <li><p>Set <var>bodyBytes</var> to <var>bb</var>.</p></li>
@@ -120513,9 +120573,9 @@ document.querySelector("button").addEventListener("click", bound);
 
   <div algorithm>
   <p>To <dfn export id="fetch-a-module-script-tree">fetch an external module script graph</dfn>
-  given a <span>URL</span> <var>url</var>, an <span>environment settings object</span>
-  <var>settingsObject</var>, a <span>script fetch options</span> <var>options</var>, and an
-  algorithm <var>onComplete</var>, run these steps. <var>onComplete</var> must be an algorithm
+  given <var>url</var> (a <span>URL</span>), <var>settingsObject</var> (an <span>environment
+  settings object</span>), <var>options</var> (a <span>script fetch options</span>), and
+  <var>onComplete</var> (an algorithm), run these steps. <var>onComplete</var> must be an algorithm
   accepting null (on failure) or a <span>module script</span> (on success).</p>
 
   <ol>
@@ -120537,12 +120597,12 @@ document.querySelector("button").addEventListener("click", bound);
   </div>
 
   <div algorithm>
-  <p>To <dfn>fetch a modulepreload module script graph</dfn> given a <span>URL</span> <var>url</var>,
-  a <span data-x="concept-request-destination">destination</span> <var>destination</var>, an
-  <span>environment settings object</span> <var>settingsObject</var>, a <span>script fetch
-  options</span> <var>options</var>, and an algorithm <var>onComplete</var>, run these steps.
-  <var>onComplete</var> must be an algorithm accepting null (on failure) or a <span>module
-  script</span> (on success).</p>
+  <p>To <dfn>fetch a modulepreload module script graph</dfn> given <var>url</var> (a
+  <span>URL</span>), <var>destination</var> (a <span
+  data-x="concept-request-destination">destination</span>), <var>settingsObject</var> (an
+  <span>environment settings object</span>), <var>options</var> (a <span>script fetch
+  options</span>), and <var>onComplete</var> (an algorithm), run these steps. <var>onComplete</var>
+  must be an algorithm accepting null (on failure) or a <span>module script</span> (on success).</p>
 
   <ol>
    <li>
@@ -120574,11 +120634,11 @@ document.querySelector("button").addEventListener("click", bound);
   </div>
 
   <div algorithm>
-  <p>To <dfn>fetch an inline module script graph</dfn> given a <span>string</span>
-  <var>sourceText</var>, a <span>URL</span> <var>baseURL</var>, an <span>environment settings
-  object</span> <var>settingsObject</var>, a <span>script fetch options</span> <var>options</var>,
-  and an algorithm <var>onComplete</var>, run these steps. <var>onComplete</var> must be an
-  algorithm accepting null (on failure) or a <span>module script</span> (on success).</p>
+  <p>To <dfn>fetch an inline module script graph</dfn> given <var>sourceText</var> (a
+  <span>string</span>), <var>baseURL</var> (a <span>URL</span>), <var>settingsObject</var> (an
+  <span>environment settings object</span>), <var>options</var> (a <span>script fetch
+  options</span>), and <var>onComplete</var> (an algorithm), run these steps. <var>onComplete</var>
+  must be an algorithm accepting null (on failure) or a <span>module script</span> (on success).</p>
 
   <ol>
    <li><p>Let <var>script</var> be the result of <span>creating a JavaScript module script</span>
@@ -120593,27 +120653,28 @@ document.querySelector("button").addEventListener("click", bound);
 
   <div algorithm>
   <p>To <dfn export id="fetch-a-module-worker-script-tree">fetch a module worker script graph</dfn>
-  given a <span>URL</span> <var>url</var>, an <span>environment settings object</span>
-  <var>fetchClient</var>, a <span data-x="concept-request-destination">destination</span>
-  <var>destination</var>, a <span data-x="concept-script-fetch-options-credentials">credentials
-  mode</span> <var>credentialsMode</var>, an <span>environment settings object</span>
-  <var>settingsObject</var>, and an algorithm <var>onComplete</var>, <span>fetch a worklet/module
-  worker script graph</span> given <var>url</var>, <var>fetchClient</var>, <var>destination</var>,
-  <var>credentialsMode</var>, <var>settingsObject</var>, and <var>onComplete</var>.</p>
+  given <var>url</var> (a <span>URL</span>), <var>fetchClient</var> (an <span>environment settings
+  object</span>), <var>destination</var> (a <span
+  data-x="concept-request-destination">destination</span>), <var>credentialsMode</var> (a <span
+  data-x="concept-script-fetch-options-credentials">credentials mode</span>),
+  <var>settingsObject</var> (an <span>environment settings object</span>), and <var>onComplete</var>
+  (an algorithm), <span>fetch a worklet/module worker script graph</span> given <var>url</var>,
+  <var>fetchClient</var>, <var>destination</var>, <var>credentialsMode</var>,
+  <var>settingsObject</var>, and <var>onComplete</var>.</p>
   </div>
 
   <div algorithm>
-  <p>To <dfn>fetch a worklet script graph</dfn> given a <span>URL</span> <var>url</var>, an
-  <span>environment settings object</span> <var>fetchClient</var>, a <span
-  data-x="concept-request-destination">destination</span> <var>destination</var>, a
-  <span data-x="concept-script-fetch-options-credentials">credentials mode</span>
-  <var>credentialsMode</var>, an <span>environment settings object</span>
-  <var>settingsObject</var>, a <span data-x="concept-Worklet-module-responses-map">module responses
-  map</span> <var>moduleResponsesMap</var>, and an algorithm <var>onComplete</var>, <span>fetch a
-  worklet/module worker script graph</span> given <var>url</var>, <var>fetchClient</var>,
-  <var>destination</var>, <var>credentialsMode</var>, <var>settingsObject</var>,
-  <var>onComplete</var>, and the following <span data-x="fetching-scripts-perform-fetch">perform the
-  fetch hook</span> given <var>request</var> and <var
+  <p>To <dfn>fetch a worklet script graph</dfn> given <var>url</var> (a <span>URL</span>),
+  <var>fetchClient</var> (an <span>environment settings object</span>), <var>destination</var> (a
+  <span data-x="concept-request-destination">destination</span>), <var>credentialsMode</var> (a
+  <span data-x="concept-script-fetch-options-credentials">credentials mode</span>),
+  <var>settingsObject</var> (an <span>environment settings object</span>),
+  <var>moduleResponsesMap</var> (a <span data-x="concept-Worklet-module-responses-map">module
+  responses map</span>), and <var>onComplete</var> (an algorithm), <span>fetch a worklet/module
+  worker script graph</span> given <var>url</var>, <var>fetchClient</var>, <var>destination</var>,
+  <var>credentialsMode</var>, <var>settingsObject</var>, <var>onComplete</var>, and the following
+  <span data-x="fetching-scripts-perform-fetch">perform the fetch hook</span> given
+  <var>request</var> and <var
   data-x="fetching-scripts-processCustomFetchResponse">processCustomFetchResponse</var>:</p>
 
   <ol>
@@ -120645,8 +120706,8 @@ document.querySelector("button").addEventListener("click", bound);
    <li>
     <p><span data-x="concept-fetch">Fetch</span> <var>request</var>, with <i
     data-x="processResponseConsumeBody">processResponseConsumeBody</i> set to the following steps
-    given <span data-x="concept-response">response</span> <var>response</var> and null, failure, or a
-    <span>byte sequence</span> <var>bodyBytes</var>:</p>
+    given <var>response</var> (a <span data-x="concept-response">response</span>) and
+    <var>bodyBytes</var> (null, failure, or a <span>byte sequence</span>):</p>
 
     <ol>
      <li><p>Set <var>moduleResponsesMap</var>[<var>requestURL</var>] to (<var>response</var>,
@@ -120732,15 +120793,15 @@ document.querySelector("button").addEventListener("click", bound);
   </svg>
 
   <div algorithm>
-  <p>To <dfn>fetch a worklet/module worker script graph</dfn> given a <span>URL</span>
-  <var>url</var>, an <span>environment settings object</span> <var>fetchClient</var>, a <span
-  data-x="concept-request-destination">destination</span> <var>destination</var>, a <span
-  data-x="concept-script-fetch-options-credentials">credentials mode</span>
-  <var>credentialsMode</var>, an <span>environment settings object</span> <var>settingsObject</var>,
-  an algorithm <var>onComplete</var>, and an optional <span
-  data-x="fetching-scripts-perform-fetch">perform the fetch hook</span> <var>performFetch</var>, run
-  these steps. <var>onComplete</var> must be an algorithm accepting null (on failure) or a
-  <span>module script</span> (on success).</p>
+  <p>To <dfn>fetch a worklet/module worker script graph</dfn> given <var>url</var> (a
+  <span>URL</span>), <var>fetchClient</var> (an <span>environment settings object</span>),
+  <var>destination</var> (a <span data-x="concept-request-destination">destination</span>),
+  <var>credentialsMode</var> (a <span data-x="concept-script-fetch-options-credentials">credentials
+  mode</span>), <var>settingsObject</var> (an <span>environment settings object</span>),
+  <var>onComplete</var> (an algorithm), and an optional <var>performFetch</var> (a <span
+  data-x="fetching-scripts-perform-fetch">perform the fetch hook</span>), run these steps.
+  <var>onComplete</var> must be an algorithm accepting null (on failure) or a <span>module
+  script</span> (on success).</p>
 
   <ol>
    <li><p>Let <var>options</var> be a <span>script fetch options</span> whose <span
@@ -120777,12 +120838,12 @@ document.querySelector("button").addEventListener("click", bound);
 
   <div algorithm>
   <p>To <dfn data-x="fetch the descendants of and link a module script">fetch the descendants of and
-  link</dfn> a <span>module script</span> <var>moduleScript</var>, given an <span>environment
-  settings object</span> <var>fetchClient</var>, a <span
-  data-x="concept-request-destination">destination</span> <var>destination</var>, an algorithm
-  <var>onComplete</var>, and an optional <span data-x="fetching-scripts-perform-fetch">perform the
-  fetch hook</span> <var>performFetch</var>, run these steps. <var>onComplete</var> must be an
-  algorithm accepting null (on failure) or a <span>module script</span> (on success).</p>
+  link</dfn> <var>moduleScript</var> (a <span>module script</span>), given <var>fetchClient</var>
+  (an <span>environment settings object</span>), <var>destination</var> (a <span
+  data-x="concept-request-destination">destination</span>), <var>onComplete</var> (an algorithm),
+  and an optional <var>performFetch</var> (a <span data-x="fetching-scripts-perform-fetch">perform
+  the fetch hook</span>), run these steps. <var>onComplete</var> must be an algorithm accepting null
+  (on failure) or a <span>module script</span> (on success).</p>
 
   <ol>
    <li><p>Let <var>record</var> be <var>moduleScript</var>'s <span
@@ -120855,16 +120916,17 @@ document.querySelector("button").addEventListener("click", bound);
   </div>
 
   <div algorithm>
-  <p>To <dfn>fetch a single module script</dfn>, given a <span>URL</span> <var>url</var>, an
-  <span>environment settings object</span> <var>fetchClient</var>, a <span
-  data-x="concept-request-destination">destination</span> <var>destination</var>, a <span>script
-  fetch options</span> <var>options</var>, an <span>environment settings object</span>
-  <var>settingsObject</var>, a <span data-x="concept-request-referrer">referrer</span>
-  <var>referrer</var>, an optional <span>ModuleRequest Record</span> <var>moduleRequest</var>, a
-  boolean <var data-x="fetching-scripts-is-top-level">isTopLevel</var>, an algorithm
-  <var>onComplete</var>, and an optional <span data-x="fetching-scripts-perform-fetch">perform the
-  fetch hook</span> <var>performFetch</var>, run these steps. <var>onComplete</var> must be an
-  algorithm accepting null (on failure) or a <span>module script</span> (on success).</p>
+  <p>To <dfn>fetch a single module script</dfn>, given <var>url</var> (a <span>URL</span>),
+  <var>fetchClient</var> (an <span>environment settings object</span>), <var>destination</var> (a
+  <span data-x="concept-request-destination">destination</span>), <var>options</var> (a <span>script
+  fetch options</span>), <var>settingsObject</var> (an <span>environment settings object</span>),
+  <var>referrer</var> (a <span data-x="concept-request-referrer">referrer</span>), an optional
+  <var>moduleRequest</var> (a <span>ModuleRequest Record</span>), <var
+  data-x="fetching-scripts-is-top-level">isTopLevel</var> (a boolean), <var>onComplete</var> (an
+  algorithm), and an optional <var>performFetch</var> (a <span
+  data-x="fetching-scripts-perform-fetch">perform the fetch hook</span>), run these steps.
+  <var>onComplete</var> must be an algorithm accepting null (on failure) or a <span>module
+  script</span> (on success).</p>
 
   <ol>
    <li><p>Let <var>moduleType</var> be "<code data-x="">javascript-or-wasm</code>".</p></li>
@@ -120929,9 +120991,9 @@ document.querySelector("button").addEventListener("click", bound);
     data-x="processResponseConsumeBody">processResponseConsumeBody</i> set to
     <var>processResponseConsumeBody</var> as defined below.</p>
 
-    <p>In both cases, let <var>processResponseConsumeBody</var> given <span
-    data-x="concept-response">response</span> <var>response</var> and null, failure, or a
-    <span>byte sequence</span> <var>bodyBytes</var> be the following algorithm:</p>
+    <p>In both cases, let <var>processResponseConsumeBody</var> given <var>response</var> (a <span
+    data-x="concept-response">response</span>) and <var>bodyBytes</var> (null, failure, or a
+    <span>byte sequence</span>) be the following algorithm:</p>
 
     <p class="note"><var>response</var> is always <span>CORS-same-origin</span>.</p>
 
@@ -121035,16 +121097,16 @@ document.querySelector("button").addEventListener("click", bound);
   </div>
 
   <div algorithm>
-  <p>To <dfn>fetch a single imported module script</dfn>, given a <span>URL</span> <var>url</var>,
-  an <span>environment settings object</span> <var>fetchClient</var>, a <span
-  data-x="concept-request-destination">destination</span> <var>destination</var>, a <span>script
-  fetch options</span> <var>options</var>, <span>environment settings object</span>
-  <var>settingsObject</var>, a <span data-x="concept-request-referrer">referrer</span>
-  <var>referrer</var>, a <span>ModuleRequest Record</span> <var>moduleRequest</var>, an
-  algorithm <var>onComplete</var>, and an optional <span
-  data-x="fetching-scripts-perform-fetch">perform the fetch hook</span> <var>performFetch</var>, run
-  these steps. <var>onComplete</var> must be an algorithm accepting null (on failure) or a
-  <span>module script</span> (on success).</p>
+  <p>To <dfn>fetch a single imported module script</dfn>, given <var>url</var> (a <span>URL</span>),
+  <var>fetchClient</var> (an <span>environment settings object</span>), <var>destination</var> (a
+  <span data-x="concept-request-destination">destination</span>), <var>options</var> (a <span>script
+  fetch options</span>), <var>settingsObject</var> (an <span>environment settings object</span>),
+  <var>referrer</var> (a <span data-x="concept-request-referrer">referrer</span>),
+  <var>moduleRequest</var> (a <span>ModuleRequest Record</span>), <var>onComplete</var> (an
+  algorithm), and an optional <var>performFetch</var> (a <span
+  data-x="fetching-scripts-perform-fetch">perform the fetch hook</span>), run these steps.
+  <var>onComplete</var> must be an algorithm accepting null (on failure) or a <span>module
+  script</span> (on success).</p>
 
   <ol>
    <li><p><span>Assert</span>: <var>moduleRequest</var>.[[Attributes]] does not contain any
@@ -123391,7 +123453,8 @@ dictionary <dfn dictionary>PromiseRejectionEventInit</dfn> : <span>EventInit</sp
 
   <div algorithm>
   <p>To <dfn data-x="normalizing a module integrity map">normalize a module integrity map</dfn>,
-  given an <span>ordered map</span> <var>originalMap</var>:</p>
+  given an <span>ordered map</span> <var>originalMap</var> and a <span>URL</span>
+  <var>baseURL</var>:</p>
 
   <ol>
    <li><p>Let <var>normalized</var> be an empty <span>ordered map</span>.</p></li>
@@ -134926,9 +134989,19 @@ interface <dfn interface>ImageData</dfn> {
   constructor steps are:</p>
 
   <ol>
+   <li><p>If <var>settings</var>["<code data-x="dom-ImageDataSettings-pixelFormat">pixelFormat</code>"]
+   is "<code data-x="dom-ImageDataPixelFormat-rgba-unorm8">rgba-unorm8</code>" and
+   <var>data</var> is not a <code data-x="idl-Uint8ClampedArray">Uint8ClampedArray</code>,
+   then throw an <span>"<code>InvalidStateError</code>"</span> <code>DOMException</code>.</p></li>
+
+   <li><p>If <var>settings</var>["<code data-x="dom-ImageDataSettings-pixelFormat">pixelFormat</code>"]
+   is "<code data-x="dom-ImageDataPixelFormat-rgba-float16">rgba-float16</code>" and
+   <var>data</var> is not a <code data-x="idl-Float16Array">Float16Array</code>,
+   then throw an <span>"<code>InvalidStateError</code>"</span> <code>DOMException</code>.</p></li>
+
    <li><p>Let <var>bytesPerPixel</var> be 4 if
    <var>settings</var>["<code data-x="dom-ImageDataSettings-pixelFormat">pixelFormat</code>"] is
-   "<span data-x="dom-ImageDataPixelFormat-rgba-unorm8">rgba-unorm8</span>"; otherwise 8.</p></li>
+   "<code data-x="dom-ImageDataPixelFormat-rgba-unorm8">rgba-unorm8</code>"; otherwise 8.</p></li>
 
    <li><p>Let <var>length</var> be the <span>buffer source byte length</span> of <var>data</var>.</p></li>
 
@@ -134941,9 +135014,9 @@ interface <dfn interface>ImageData</dfn> {
     <p>If <var>length</var> is not an integral multiple of <var>sw</var>, then throw an
     <span>"<code>IndexSizeError</code>"</span> <code>DOMException</code>.</p>
 
-    <p class="note">At this step, the length is guaranteed to be greater than zero (otherwise the
-    second step above would have aborted the steps), so if <var>sw</var> is zero, this
-    step will throw the exception and return.</p>
+    <p class="note">At this step, the length is guaranteed to be greater than zero (otherwise an
+    earlier step would have aborted the steps), so if <var>sw</var> is zero, this step will throw
+    the exception and return.</p>
    </li>
 
    <li><p>Let <var>height</var> be <var>length</var> divided by <var>sw</var>.</p></li>
@@ -134972,33 +135045,17 @@ interface <dfn interface>ImageData</dfn> {
   data-x="initialize-imagedata-defaultcolorspace"><var>defaultColorSpace</var></dfn>:</p>
 
   <ol>
-   <li>
-    <p>If <var>source</var> was given:</p>
-
-    <ol>
-     <li><p>If <var>settings</var>["<code data-x="dom-ImageDataSettings-pixelFormat">pixelFormat</code>"]
-     equals "<span data-x="dom-ImageDataPixelFormat-rgba-unorm8">rgba-unorm8</span>" and
-     <var>source</var> is not a <code data-x="idl-Uint8ClampedArray">Uint8ClampedArray</code>,
-     then throw an <span>"<code>InvalidStateError</code>"</span> <code>DOMException</code>.</p></li>
-
-     <li><p>If <var>settings</var>["<code data-x="dom-ImageDataSettings-pixelFormat">pixelFormat</code>"]
-     is "<span data-x="dom-ImageDataPixelFormat-rgba-float16">rgba-float16</span>" and
-     <var>source</var> is not a <code data-x="idl-Float16Array">Float16Array</code>,
-     then throw an <span>"<code>InvalidStateError</code>"</span> <code>DOMException</code>.</p></li>
-
-     <li><p>Initialize the <dfn attribute for="ImageData"><code
-     data-x="dom-imagedata-data">data</code></dfn> attribute of <var>imageData</var> to
-     <var>source</var>.</p></li>
-    </ol>
-   </li>
+   <li><p>If <var>source</var> was given, then initialize the <dfn attribute
+   for="ImageData"><code data-x="dom-imagedata-data">data</code></dfn> attribute of
+   <var>imageData</var> to <var>source</var>.</p></li>
 
    <li>
     <p>Otherwise (<var>source</var> was not given):</p>
 
     <ol>
      <li><p>If <var>settings</var>["<code
-     data-x="dom-ImageDataSettings-pixelFormat">pixelFormat</code>"] is "<span
-     data-x="dom-ImageDataPixelFormat-rgba-unorm8">rgba-unorm8</span>", then initialize the <code
+     data-x="dom-ImageDataSettings-pixelFormat">pixelFormat</code>"] is "<code
+     data-x="dom-ImageDataPixelFormat-rgba-unorm8">rgba-unorm8</code>", then initialize the <code
      data-x="dom-imagedata-data">data</code> attribute of <var>imageData</var> to a new <code
      data-x="idl-Uint8ClampedArray">Uint8ClampedArray</code> object. The <code
      data-x="idl-Uint8ClampedArray">Uint8ClampedArray</code> object must use a new
@@ -135008,8 +135065,8 @@ interface <dfn interface>ImageData</dfn> {
      of 4 × <var>rows</var> × <var>pixelsPerRow</var> bytes.</p></li>
 
      <li><p>Otherwise, if <var>settings</var>["<code
-     data-x="dom-ImageDataSettings-pixelFormat">pixelFormat</code>"] is "<span
-     data-x="dom-ImageDataPixelFormat-rgba-float16">rgba-float16</span>", then initialize the <code
+     data-x="dom-ImageDataSettings-pixelFormat">pixelFormat</code>"] is "<code
+     data-x="dom-ImageDataPixelFormat-rgba-float16">rgba-float16</code>", then initialize the <code
      data-x="dom-imagedata-data">data</code> attribute of <var>imageData</var> to a new <code
      data-x="idl-Float16Array">Float16Array</code> object. The <code
      data-x="idl-Float16Array">Float16Array</code> object must use a new
@@ -135049,8 +135106,8 @@ interface <dfn interface>ImageData</dfn> {
    <var>defaultColorSpace</var>.</p></li>
 
    <li><p>Otherwise, initialize the <code data-x="dom-imagedata-colorSpace">colorSpace</code>
-   attribute of <var>imageData</var> to "<span
-   data-x="dom-PredefinedColorSpace-srgb">srgb</span>".</p></li>
+   attribute of <var>imageData</var> to "<code
+   data-x="dom-PredefinedColorSpace-srgb">srgb</code>".</p></li>
   </ol>
   </div>
 
@@ -142071,9 +142128,12 @@ dictionary <dfn dictionary>StorageEventInit</dfn> : <span>EventInit</span> {
   associated with a different <code>Document</code> — without a <span>browsing context</span> — so
   as to avoid the <code>template</code> contents interfering with the main <code>Document</code>.
   The markup for the <span>template contents</span> of a <code>template</code> element is placed
-  just after the <code>template</code> element's start tag and just before <code>template</code>
+  just after the <code>template</code> element's start tag and just before the <code>template</code>
   element's end tag (as with other elements), and may consist of any <span
   data-x="syntax-text">text</span>, <span data-x="syntax-charref">character references</span>, <span
+  data-x="syntax-cdata">CDATA sections</span> (if the <code>template</code> element patches MathML
+  or SVG content other than an <span>SVG <code>foreignObject</code></span>, <span>SVG
+  <code>desc</code></span>, or <span>SVG <code>title</code></span> element), <span
   data-x="syntax-elements">elements</span>, and <span data-x="syntax-comments">comments</span>, but
   the text must not contain the character U+003C LESS-THAN SIGN (&lt;) or an <span
   data-x="syntax-ambiguous-ampersand">ambiguous ampersand</span>.</p>
@@ -142896,7 +142956,8 @@ dictionary <dfn dictionary>StorageEventInit</dfn> : <span>EventInit</span> {
 
   <div class="example">
 
-   <p>CDATA sections can only be used in foreign content (MathML or SVG). In this example, a CDATA
+   <p>CDATA sections can only be used in foreign content (MathML or SVG), including the contents of
+   a <code>template</code> element that patches MathML or SVG content. In this example, a CDATA
    section is used to escape the contents of a <span>MathML <code>ms</code></span> element:</p>
 
    <pre><code class="html">&lt;p>You can add a string to a number, but this stringifies the number:&lt;/p>
@@ -143148,8 +143209,10 @@ dictionary <dfn dictionary>StorageEventInit</dfn> : <span>EventInit</span> {
     <tr>
      <td><dfn data-x="parse-error-cdata-in-html-content">cdata-in-html-content</dfn>
      <td><p>This error occurs if the parser encounters a <span data-x="syntax-cdata">CDATA
-     section</span> outside of foreign content (SVG or MathML). The parser treats such CDATA
-     sections (including leading "<code data-x="">[CDATA[</code>" and trailing "<code
+     section</span> outside of foreign content (SVG or MathML, including the contents of
+     <code>template</code> elements whose <span>template content namespace</span> is the <span>SVG
+     namespace</span> or the <span>MathML namespace</span>). The parser treats such CDATA sections
+     (including leading "<code data-x="">[CDATA[</code>" and trailing "<code
      data-x="">]]</code>") as comments.</p>
 
     <tr>
@@ -144861,6 +144924,22 @@ dictionary <dfn dictionary>StorageEventInit</dfn> : <span>EventInit</span> {
   </ol>
   </div>
 
+  <div algorithm>
+  <p>To <dfn>push a template insertion mode</dfn> given an <span>HTML parser</span> <var>parser</var>
+  and a <span>content namespace</span> <var>namespace</var>:</p>
+
+  <ol>
+   <li><p>Let <var>mode</var> be "<span data-x="insertion mode: in template">in template</span>" if
+   <var>namespace</var> is the <span>HTML namespace</span>; otherwise "<span data-x="insertion mode:
+   in body">in body</span>".</p></li>
+
+   <li><p>Push <var>mode</var> onto <var>parser</var>'s <span>stack of template insertion
+   modes</span> so that it is the new <span>current template insertion mode</span>.</p></li>
+
+   <li><p>Switch <var>parser</var>'s <span>insertion mode</span> to <var>mode</var>.</p></li>
+  </ol>
+  </div>
+
 
   <h5>The stack of open elements</h5>
 
@@ -144893,6 +144972,47 @@ dictionary <dfn dictionary>StorageEventInit</dfn> : <span>EventInit</span> {
   that element is non-null and the <span>stack of open elements</span> has only one element in it
   (<span>fragment case</span>); otherwise, the <span>adjusted current node</span> is the
   <span>current node</span>.</p>
+  </div>
+
+  <p>A <dfn>content namespace</dfn> is the <span>HTML namespace</span>, the <span>SVG
+  namespace</span>, or the <span>MathML namespace</span>.</p>
+
+  <div algorithm>
+  <p>An <code>Element</code> <var>element</var>'s <dfn>parser namespace</dfn> is the string or null
+  returned by the following steps:</p>
+
+  <ol>
+   <li><p>If <var>element</var> is a <code>template</code> element, then return
+   <var>element</var>'s <span>template content namespace</span>.</p></li>
+
+   <li><p>Return <var>element</var>'s <span
+   data-x="concept-element-namespace">namespace</span>.</p></li>
+  </ol>
+  </div>
+
+  <div algorithm>
+  <p>To <dfn>resolve a parser context namespace</dfn> given a <code>Node</code>-or-null
+  <var>node</var>:</p>
+
+  <ol>
+   <li><p>If <var>node</var> is a <code>DocumentFragment</code> node, then set <var>node</var> to
+   <var>node</var>'s <span data-x="concept-DocumentFragment-host">host</span>.</p></li>
+
+   <li><p>If <var>node</var> is not an <code>Element</code> node, then return the <span>HTML
+   namespace</span>.</p></li>
+
+   <li><p>If <var>node</var> is a <code>template</code> element, then return <var>node</var>'s
+   <span>template content namespace</span>.</p></li>
+
+   <li><p>If <var>node</var> is an <span>HTML integration point</span>, then return the <span>HTML
+   namespace</span>.</p></li>
+
+   <li><p>If <var>node</var>'s <span data-x="concept-element-namespace">namespace</span> is the
+   <span>SVG namespace</span> or the <span>MathML namespace</span>, then return <var>node</var>'s
+   <span data-x="concept-element-namespace">namespace</span>.</p></li>
+
+   <li><p>Return the <span>HTML namespace</span>.</p></li>
+  </ol>
   </div>
 
   <div algorithm>
@@ -146631,9 +146751,9 @@ dictionary <dfn dictionary>StorageEventInit</dfn> : <span>EventInit</span> {
    <dd>Consume those characters and switch to the <span>DOCTYPE state</span>.</dd>
 
    <dt>"<code data-x="">[CDATA[</code>"</dt>
-   <dd>Consume those characters. If there is an <span>adjusted current node</span> and it is not
-   an element in the <span>HTML namespace</span>, then switch to the <span>CDATA section
-   state</span>. Otherwise, this is a <span
+   <dd>Consume those characters. If there is an <span>adjusted current node</span> and its
+   <span>parser namespace</span> is not the <span>HTML namespace</span>, then switch to the
+   <span>CDATA section state</span>. Otherwise, this is a <span
    data-x="parse-error-cdata-in-html-content">cdata-in-html-content</span> <span>parse
    error</span>. Create a comment token whose data is "<code data-x="">[CDATA[</code>". Switch to
    the <span>bogus comment state</span>.</dd>
@@ -148007,7 +148127,7 @@ dictionary <dfn dictionary>StorageEventInit</dfn> : <span>EventInit</span> {
   <dl class="switch">
 
    <dt>If the <span>stack of open elements</span> is empty</dt>
-   <dt>If the <span>adjusted current node</span> is an element in the <span>HTML namespace</span></dt>
+   <dt>If the <span>adjusted current node</span>'s <span>parser namespace</span> is the <span>HTML namespace</span></dt>
    <dt>If the <span>adjusted current node</span> is a <span>MathML text integration point</span> and the token is a start tag whose tag name is neither "mglyph" nor "malignmark"</dt>
    <dt>If the <span>adjusted current node</span> is a <span>MathML text integration point</span> and the token is a character token</dt>
    <dt>If the <span>adjusted current node</span> is a <span>MathML <code>annotation-xml</code></span> element and the token is a start tag whose tag name is "svg"</dt>
@@ -149644,11 +149764,23 @@ document.body.appendChild(text);
 
            <li><p>Let <var>success</var> be the result of <span data-x="prepare content
            patching">preparing content patching</span> given <var>scope</var>, <var>template</var>,
-           and the parser's <code>Document</code>.</p></li>
+           and the parser.</p></li>
 
            <li><p>If <var>success</var> is false, then <span>insert an element at the
            adjusted insertion location</span> with <var>template</var>,
            <var>insertionLocation</var>, and true.</p></li>
+
+           <li>
+            <p>Otherwise, if the <span>current node</span> is <var>template</var>:</p>
+
+            <ol>
+             <li><p>Pop the <span>current template insertion mode</span> off the <span>stack of
+             template insertion modes</span>.</p></li>
+
+             <li><p><span>Push a template insertion mode</span> given the parser and
+             <var>template</var>'s <span>template content namespace</span>.</p></li>
+            </ol>
+           </li>
           </ol>
          </li>
 
@@ -152782,9 +152914,15 @@ document.body.appendChild(text);
    <dd>
     <p><span>Parse error</span>.</p>
 
-    <p>While the <span>current node</span> is not a <span>MathML text integration point</span>, an
-    <span>HTML integration point</span>, or an element in the <span>HTML namespace</span>, <span>pop
-    the current node</span> off the <span>stack of open elements</span>.</p>
+    <p>Let <var>target</var> be the last element in the <span>stack of open elements</span> that is
+    a <span>MathML text integration point</span>, an <span>HTML integration point</span>, or an
+    element in the <span>HTML namespace</span>.</p>
+
+    <p>If <var>target</var> is a <code>template</code> element whose <span>template content
+    namespace</span> is not the <span>HTML namespace</span>, then ignore the token and return.</p>
+
+    <p>While the <span>current node</span> is not <var>target</var>, <span>pop the current
+    node</span> off the <span>stack of open elements</span>.</p>
 
     <p>Reprocess the token according to the rules given in the section corresponding to the current
     <span>insertion mode</span> in HTML content.</p>
@@ -152792,14 +152930,17 @@ document.body.appendChild(text);
 
    <dt>Any other start tag</dt>
    <dd>
-    <p>If the <span>adjusted current node</span> is an element in the <span>MathML namespace</span>,
-    <span>adjust MathML attributes</span> for the token. (This fixes the case of MathML attributes
-    that are not all lowercase.)</p>
+    <p>Let <var>namespace</var> be the <span>adjusted current node</span>'s <span>parser
+    namespace</span>.</p>
 
-    <p>If the <span>adjusted current node</span> is an element in the <span>SVG namespace</span>, and the
-    token's tag name is one of the ones in the first column of the following table, change the tag
-    name to the name given in the corresponding cell in the second column. (This fixes the case of
-    SVG elements that are not all lowercase.)</p>
+    <p>If <var>namespace</var> is the <span>MathML namespace</span>, then <span>adjust MathML
+    attributes</span> for the token. (This fixes the case of MathML attributes that are not all
+    lowercase.)</p>
+
+    <p>If <var>namespace</var> is the <span>SVG namespace</span> and the token's tag name is one of
+    the ones in the first column of the following table, then change the tag name to the name
+    given in the corresponding cell in the second column. (This fixes the case of SVG elements that
+    are not all lowercase.)</p>
 
     <table>
      <thead>
@@ -152845,15 +152986,14 @@ document.body.appendChild(text);
       <tr> <td> <code data-x="">textpath</code> <td> <code data-x="">textPath</code>
     </table>
 
-    <p>If the <span>adjusted current node</span> is an element in the <span>SVG namespace</span>,
-    <span>adjust SVG attributes</span> for the token. (This fixes the case of SVG attributes that
-    are not all lowercase.)</p>
+    <p>If <var>namespace</var> is the <span>SVG namespace</span>, then <span>adjust SVG
+    attributes</span> for the token. (This fixes the case of SVG attributes that are not all
+    lowercase.)</p>
 
     <p><span>Adjust foreign attributes</span> for the token. (This fixes the use of namespaced
     attributes, in particular XLink in SVG.)</p>
 
-    <p><span>Insert a foreign element</span> for the token, with the <span>adjusted current
-    node</span>'s namespace.</p>
+    <p><span>Insert a foreign element</span> for the token, with <var>namespace</var>.</p>
 
     <p>If the token has its <i data-x="self-closing flag">self-closing flag</i> set, then run the appropriate steps from the
     following list:</p>
@@ -152938,6 +153078,18 @@ document.body.appendChild(text);
      <li><p>If <var>node</var>'s tag name, <span>converted to ASCII lowercase</span>, is
      not the same as the tag name of the token, then this is a <span>parse error</span>.</p></li>
 
+     <li>
+      <p>If <var>node</var> is a <code>template</code> element:</p>
+
+      <ol>
+       <li><p>If the token's tag name is "<code data-x="">template</code>", then process the token
+       <span>using the rules for</span> the "<span data-x="insertion mode: in head">in head</span>"
+       <span>insertion mode</span>.</p></li>
+
+       <li><p>Return.</p></li>
+      </ol>
+     </li>
+
      <li><p><i>Loop</i>: If <var>node</var> is the topmost element in the <span>stack of
      open elements</span>, then return. (<span>fragment case</span>)</p></li>
 
@@ -152951,8 +153103,20 @@ document.body.appendChild(text);
      <li><p>If <var>node</var> is not an element in the <span>HTML namespace</span>, return
      to the step labeled <i>loop</i>.</p></li>
 
-     <li><p>Otherwise, process the token according to the rules given in the section corresponding
-     to the current <span>insertion mode</span> in HTML content.</li>
+     <li>
+      <p>If <var>node</var> is a <code>template</code> element:</p>
+
+      <ol>
+       <li><p>If the token's tag name is "<code data-x="">template</code>", then process the token
+       <span>using the rules for</span> the "<span data-x="insertion mode: in head">in head</span>"
+       <span>insertion mode</span>.</p></li>
+
+       <li><p>Return.</p></li>
+      </ol>
+     </li>
+
+     <li><p>Process the token according to the rules given in the section corresponding to the
+     current <span>insertion mode</span> in HTML content.</p></li>
     </ol>
    </dd>
   </dl>
@@ -157418,12 +157582,10 @@ details[open] > summary:first-of-type {
   </div>
 
   <p>When this control has a <span>horizontal writing mode</span>, the control is
-  <span>expected</span> to be a horizontal slider. Its lowest value is on the right if the
-  <span>'direction'</span> property has a <span>computed value</span> of 'rtl', and on the left
-  otherwise. When this control has a <span>vertical writing mode</span>, it is
-  <span>expected</span> to be a vertical slider. Its lowest value is on the bottom if the
-  <span>'direction'</span> property has a <span>computed value</span> of 'rtl', and on the top
-  otherwise.</p>
+  <span>expected</span> to be a horizontal slider. When this control has a <span>vertical writing
+  mode</span>, it is <span>expected</span> to be a vertical slider. In both cases, its lowest value
+  is on the <span>inline-start</span> side and its highest value is on the <span>inline-end</span>
+  side.</p>
 
   <p>Predefined suggested values (provided by the <code data-x="attr-input-list">list</code>
   attribute) are <span>expected</span> to be shown as tick marks on the slider, which the slider
@@ -157728,12 +157890,10 @@ meter { appearance: auto; }</code></pre>
   </div>
 
   <p>When this element has a <span>horizontal writing mode</span>, the depiction is
-  <span>expected</span> to be of a horizontal gauge. Its minimum value is on the right if the
-  <span>'direction'</span> property has a <span>computed value</span> of 'rtl', and on the left
-  otherwise. When this element has a <span>vertical writing mode</span>, it is
-  <span>expected</span> to depict a vertical gauge. Its minimum value is on the bottom if the
-  <span>'direction'</span> property has a <span>computed value</span> of 'rtl', and on the top
-  otherwise.</p>
+  <span>expected</span> to be of a horizontal gauge. When this element has a <span>vertical writing
+  mode</span>, it is <span>expected</span> to depict a vertical gauge. In both cases, its minimum
+  value is on the <span>inline-start</span> side and its maximum value is on the
+  <span>inline-end</span> side.</p>
 
   <p>User agents are <span>expected</span> to use a presentation consistent with platform
   conventions for gauges, if any.</p>
@@ -157761,18 +157921,14 @@ progress { appearance: auto; }</code></pre>
   <span>'inline-size'</span> of '10em', and a <span>'vertical-align'</span> of '-0.2em'.</p>
   </div>
 
-  <!-- https://software.hixie.ch/utilities/js/canvas/?c.clearRect(0%2C%200%2C%20640%2C%20480)%3B%0Ac.save()%3B%0Atry%20%7B%0A%20%20c.fillStyle%20%3D%20%27black%27%3B%0A%20%20c.font%20%3D%20%278px%20sans-serif%27%3B%0A%20%20c.fillText(%27Horizontal%20ltr%27%2C%2030%2C105)%3B%0A%20%20c.fillText(%27Horizontal%20rtl%27%2C125%2C105)%3B%0A%20%20c.fillText(%27Vertical%20ltr%27%2C%20192%2C105)%3B%0A%20%20c.fillText(%27Vertical%20rtl%27%2C%20233%2C105)%3B%0A%20%20c.font%20%3D%20%27700%2010px%20sans-serif%27%3B%0A%20%20c.fillText(%27Progress%20Bars%27%2C%2013%2C30)%3B%0A%20%20c.font%20%3D%20%27100%2010px%20sans-serif%27%3B%0A%20%20c.fillText(%27(80%25)%27%2C%2037%2C45)%3B%0A%0A%20%20c.beginPath()%3B%0A%20%20var%20g%20%3D%20c.createLinearGradient(10%2C0%2C80%2C0)%3B%0A%20%20g.addColorStop(0%2C%20%27%2300FF00%27)%3B%0A%20%20g.addColorStop(0.8%2C%20%27%2300FF00%27)%3B%0A%20%20g.addColorStop(0.9%2C%20%27%23FFFF00%27)%3B%0A%20%20c.fillStyle%20%3D%20g%3B%0A%20%20c.rect(10%2C80%2C80%2C15)%3B%0A%20%20c.fill()%3B%0A%20%20c.strokeStyle%20%3D%20%27black%27%3B%0A%20%20c.stroke()%3B%0A%0A%20%20c.beginPath()%3B%0A%20%20var%20g%20%3D%20c.createLinearGradient(105%2C0%2C175%2C0)%3B%0A%20%20g.addColorStop(0%2C%20%27%23FFFF00%27)%3B%0A%20%20g.addColorStop(0.2%2C%20%27%23FFFF00%27)%3B%0A%20%20g.addColorStop(0.4%2C%20%27%2300FF00%27)%3B%0A%20%20c.fillStyle%20%3D%20g%3B%0A%20%20c.rect(105%2C80%2C80%2C15)%3B%0A%20%20c.fill()%3B%0A%20%20c.strokeStyle%20%3D%20%27black%27%3B%0A%20%20c.stroke()%3B%0A%0A%20%20c.beginPath()%3B%0A%20%20var%20g%20%3D%20c.createLinearGradient(0%2C80%2C0%2C20)%3B%0A%20%20g.addColorStop(0%2C%20%27%2300FF00%27)%3B%0A%20%20g.addColorStop(0.75%2C%20%27%2300FF00%27)%3B%0A%20%20g.addColorStop(0.85%2C%20%27%23FFFF00%27)%3B%0A%20%20c.fillStyle%20%3D%20g%3B%0A%20%20c.rect(203%2C15%2C15%2C80)%3B%0A%20%20c.fill()%3B%0A%20%20c.strokeStyle%20%3D%20%27black%27%3B%0A%20%20c.stroke()%3B%0A%0A%20%20c.beginPath()%3B%0A%20%20var%20g%20%3D%20c.createLinearGradient(0%2C80%2C0%2C20)%3B%0A%20%20g.addColorStop(0%2C%20%27%23FFFF00%27)%3B%0A%20%20g.addColorStop(0.15%2C%20%27%2300FF00%27)%3B%0A%20%20c.fillStyle%20%3D%20g%3B%0A%20%20c.rect(242%2C15%2C15%2C80)%3B%0A%20%20c.fill()%3B%0A%20%20c.strokeStyle%20%3D%20%27black%27%3B%0A%20%20c.stroke()%3B%0A%7D%20finally%20%7B%0A%20%20c.restore()%3B%0A%7D%0A -->
+  <!-- https://software.hixie.ch/utilities/js/canvas/?c.clearRect(0%2C%200%2C%20640%2C%20480)%3B%0Ac.save()%3B%0Atry%20%7B%0A%20%20c.fillStyle%20%3D%20%27black%27%3B%0A%20%20c.font%20%3D%20%278px%20sans-serif%27%3B%0A%20%20c.fillText(%27Horizontal%20ltr%27%2C%2030%2C105)%3B%0A%20%20c.fillText(%27Horizontal%20rtl%27%2C125%2C105)%3B%0A%20%20c.fillText(%27Vertical%20ltr%27%2C%20192%2C105)%3B%0A%20%20c.fillText(%27Vertical%20rtl%27%2C%20233%2C105)%3B%0A%20%20c.font%20%3D%20%27700%2010px%20sans-serif%27%3B%0A%20%20c.fillText(%27Progress%20Bars%27%2C%2013%2C30)%3B%0A%20%20c.font%20%3D%20%27100%2010px%20sans-serif%27%3B%0A%20%20c.fillText(%27(80%25)%27%2C%2037%2C45)%3B%0A%0A%20%20c.beginPath()%3B%0A%20%20var%20g%20%3D%20c.createLinearGradient(10%2C0%2C80%2C0)%3B%0A%20%20g.addColorStop(0%2C%20%27%2300FF00%27)%3B%0A%20%20g.addColorStop(0.8%2C%20%27%2300FF00%27)%3B%0A%20%20g.addColorStop(0.9%2C%20%27%23FFFF00%27)%3B%0A%20%20c.fillStyle%20%3D%20g%3B%0A%20%20c.rect(10%2C80%2C80%2C15)%3B%0A%20%20c.fill()%3B%0A%20%20c.strokeStyle%20%3D%20%27black%27%3B%0A%20%20c.stroke()%3B%0A%0A%20%20c.beginPath()%3B%0A%20%20var%20g%20%3D%20c.createLinearGradient(105%2C0%2C175%2C0)%3B%0A%20%20g.addColorStop(0%2C%20%27%23FFFF00%27)%3B%0A%20%20g.addColorStop(0.2%2C%20%27%23FFFF00%27)%3B%0A%20%20g.addColorStop(0.4%2C%20%27%2300FF00%27)%3B%0A%20%20c.fillStyle%20%3D%20g%3B%0A%20%20c.rect(105%2C80%2C80%2C15)%3B%0A%20%20c.fill()%3B%0A%20%20c.strokeStyle%20%3D%20%27black%27%3B%0A%20%20c.stroke()%3B%0A%0A%20%20c.beginPath()%3B%0A%20%20var%20g%20%3D%20c.createLinearGradient(0%2C30%2C0%2C90)%3B%0A%20%20g.addColorStop(0%2C%20%27%2300FF00%27)%3B%0A%20%20g.addColorStop(0.75%2C%20%27%2300FF00%27)%3B%0A%20%20g.addColorStop(0.85%2C%20%27%23FFFF00%27)%3B%0A%20%20c.fillStyle%20%3D%20g%3B%0A%20%20c.rect(203%2C15%2C15%2C80)%3B%0A%20%20c.fill()%3B%0A%20%20c.strokeStyle%20%3D%20%27black%27%3B%0A%20%20c.stroke()%3B%0A%0A%20%20c.beginPath()%3B%0A%20%20var%20g%20%3D%20c.createLinearGradient(0%2C30%2C0%2C90)%3B%0A%20%20g.addColorStop(0%2C%20%27%23FFFF00%27)%3B%0A%20%20g.addColorStop(0.15%2C%20%27%2300FF00%27)%3B%0A%20%20c.fillStyle%20%3D%20g%3B%0A%20%20c.rect(242%2C15%2C15%2C80)%3B%0A%20%20c.fill()%3B%0A%20%20c.strokeStyle%20%3D%20%27black%27%3B%0A%20%20c.stroke()%3B%0A%7D%20finally%20%7B%0A%20%20c.restore()%3B%0A%7D%0A -->
 
   <p><img loading="lazy" src="/images/sample-progress.png" alt="" width=276 height=115 class="extra">
   When this element has a <span>horizontal writing mode</span>, the element is
-  <span>expected</span> to be depicted as a horizontal progress bar. The start is on the right and
-  the end is on the left if the <span>'direction'</span> property on this element has a
-  <span>computed value</span> of 'rtl', and with the start on the left and the end on the right
-  otherwise. When this element has a <span>vertical writing mode</span>, it is
-  <span>expected</span> to be depicted as a vertical progress bar. The start is on the bottom and
-  the end is on the top if the <span>'direction'</span> property on this element has a
-  <span>computed value</span> of 'rtl', and with the start on the top and the end on the bottom
-  otherwise.</p>
+  <span>expected</span> to be depicted as a horizontal progress bar. When this element has a
+  <span>vertical writing mode</span>, it is <span>expected</span> to be depicted as a vertical
+  progress bar. In both cases, the start is on the <span>inline-start</span> side and the end is on
+  the <span>inline-end</span> side.</p>
 
   <p>User agents are <span>expected</span> to use a presentation consistent with platform
   conventions for progress bars. In particular, user agents are <span>expected</span> to use
@@ -166640,6 +166796,7 @@ INSERT INTERFACES HERE
   Ignacio Javier,
   Igor Oliveira,
   安次嶺 一功 (Ikko Ashimine), <!-- eltociear on GitHub -->
+  Ilias Dewachter,
   Ilya Grigorik,
   Ingvar Stepanyan,
   isonmad,

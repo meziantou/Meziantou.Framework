@@ -98,13 +98,16 @@ public sealed class SpeculationRulesTests : IDisposable
         _loader.Resources["https://example.com/next.html"] = new DocumentResource("next");
         _loader.Resources["https://example.com/clear.html"] = new DocumentResource("clear") { Headers = [new("Clear-Site-Data", "\"prefetchCache\"")] };
         _loader.Resources["https://other.example/"] = new DocumentResource("<iframe src='https://example.com/clear.html'></iframe>");
+
+        // The clock does not advance: the iframe changes the document, so a rendering update during the navigation would consider
+        // the speculative loads again, and prefetch the URL once more
         var context = Load($$"""
             <body>
             <script type="speculationrules">{ "prefetch": [{ "urls": ["next.html"] }] }</script>
             <button id="run" onclick="{{script}}">run</button>
             <a id="next" href="next.html">next</a>
             <script>const frame = src => Object.assign(document.createElement('iframe'), { src });</script>
-            """);
+            """, timeProvider: new Microsoft.Extensions.Time.Testing.FakeTimeProvider());
         await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
 
         ((HtmlElement)context.Document.GetElementById("run")!).Click();

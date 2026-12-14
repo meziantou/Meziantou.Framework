@@ -302,6 +302,9 @@ internal sealed partial class FetchRequest
 
     public FetchResponseTainting ResponseTainting { get; set; }
 
+    /// <summary>The target IP address space (https://wicg.github.io/local-network-access/#request-target-ip-address-space) given by the script, or null.</summary>
+    public IPAddressSpace? TargetAddressSpace { get; set; }
+
     public int RedirectCount { get; set; }
 
     /// <summary>https://fetch.spec.whatwg.org/#concept-request-tainted-origin</summary>
@@ -550,6 +553,9 @@ internal sealed class FetchResponse
     /// </summary>
     public Stream? Connection { get; set; }
 
+    /// <summary>The address space of the IP address of the response (https://wicg.github.io/local-network-access/#response-ip-address), or null when it is not known (a property of the internal response).</summary>
+    public IPAddressSpace? AddressSpace { get; set; }
+
     /// <summary>
     /// https://fetch.spec.whatwg.org/#concept-response-cache-state: <c>local</c> for a stored response of the HTTP cache,
     /// <c>validated</c> for a stored response validated by a <c>304</c> response, else the empty string.
@@ -641,7 +647,7 @@ internal sealed class FetchResponse
     /// <summary>Creates a response whose body is the content of a resource of the loader (see <see cref="Resource"/>).</summary>
     public static FetchResponse Create(int status, string statusMessage, List<KeyValuePair<string, string>> headers, DocumentResource resource)
     {
-        var response = new FetchResponse { Status = status, StatusMessage = statusMessage, HeaderList = headers, _bodyResource = resource };
+        var response = new FetchResponse { Status = status, StatusMessage = statusMessage, HeaderList = headers, _bodyResource = resource, AddressSpace = resource.AddressSpace };
         response.Internal = response;
         return response;
     }
@@ -665,11 +671,11 @@ internal sealed class FetchResponse
         if (internalResponse._bodyResource is { } resource)
         {
             return resource.Content is { } content
-                ? new DocumentResource(content) { StatusCode = internalResponse.Status, StatusText = statusText, Headers = headers, Url = url, RedirectUrls = redirectUrls, ResponseType = Type, HasRewrittenUrl = internalResponse.HasRewrittenUrl }
-                : new DocumentResource(resource.ContentBytes!.Value) { StatusCode = internalResponse.Status, StatusText = statusText, Headers = headers, Url = url, RedirectUrls = redirectUrls, RemainingContentBytes = resource.RemainingContentBytes, ResponseType = Type, HasRewrittenUrl = internalResponse.HasRewrittenUrl };
+                ? new DocumentResource(content) { AddressSpace = internalResponse.AddressSpace, StatusCode = internalResponse.Status, StatusText = statusText, Headers = headers, Url = url, RedirectUrls = redirectUrls, ResponseType = Type, HasRewrittenUrl = internalResponse.HasRewrittenUrl }
+                : new DocumentResource(resource.ContentBytes!.Value) { AddressSpace = internalResponse.AddressSpace, StatusCode = internalResponse.Status, StatusText = statusText, Headers = headers, Url = url, RedirectUrls = redirectUrls, RemainingContentBytes = resource.RemainingContentBytes, ResponseType = Type, HasRewrittenUrl = internalResponse.HasRewrittenUrl };
         }
 
-        return new DocumentResource(internalResponse._body ?? []) { StatusCode = internalResponse.Status, StatusText = statusText, Headers = headers, Url = url, RedirectUrls = redirectUrls, ResponseType = Type, HasRewrittenUrl = internalResponse.HasRewrittenUrl };
+        return new DocumentResource(internalResponse._body ?? []) { AddressSpace = internalResponse.AddressSpace, StatusCode = internalResponse.Status, StatusText = statusText, Headers = headers, Url = url, RedirectUrls = redirectUrls, ResponseType = Type, HasRewrittenUrl = internalResponse.HasRewrittenUrl };
     }
 
     /// <summary>https://fetch.spec.whatwg.org/#concept-response-clone: a copy of the response and of its internal response (the body is not copied: it is not modified).</summary>

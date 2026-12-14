@@ -43,10 +43,7 @@
     "total": 4
   },
   "speculation-rules/prefetch/clear-prefetch-cache-after-clear-site-data-cross-site.tentative.https.html": {
-    "total": 1,
-    "failures": {
-      "clear-site-data prefetchCache header in a cross-site iframe should not clear top-level prefetches": "FAIL"
-    }
+    "total": 1
   },
   "speculation-rules/prefetch/client-hints/basic.https.sub.html": {
     "total": 9

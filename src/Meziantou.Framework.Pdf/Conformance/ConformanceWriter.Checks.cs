@@ -939,9 +939,9 @@ internal static partial class ConformanceWriter
 
             var resources = scope.Resources;
             var reader = new ContentStreamReader(data);
-            var operands = new List<PdfObject>();
-            while (reader.TryRead(operands, out var name))
+            while (reader.TryRead(out var name))
             {
+                var operands = reader.Operands;
                 switch (name)
                 {
                     case "rg" or "RG":
@@ -950,26 +950,26 @@ internal static partial class ConformanceWriter
                     case "k" or "K":
                         Use("DeviceCMYK", scope);
                         break;
-                    case "cs" or "CS" when operands is [PdfName colorSpace]:
+                    case "cs" or "CS" when operands.Length == 1 && reader.TryGetName(operands[0], out var colorSpace):
                         UseColorSpace(colorSpace, scope, depth: 0);
                         break;
-                    case "sh" when operands is [PdfName shading]:
+                    case "sh" when operands.Length == 1 && reader.TryGetName(operands[0], out var shading):
                         UseShading(resources?.Get<PdfDictionary>(PdfNames.Shading)?[shading], scope);
                         break;
-                    case "scn" or "SCN" when operands is [.., PdfName pattern]:
+                    case "scn" or "SCN" when operands.Length > 0 && reader.TryGetName(operands[^1], out var pattern):
                         UsePattern(resources?.Get<PdfDictionary>(PdfNames.Pattern)?[pattern], scope, depth);
                         break;
-                    case "Do" when operands is [PdfName xobject]:
+                    case "Do" when operands.Length == 1 && reader.TryGetName(operands[0], out var xobject):
                         UseXObject(resources?.Get<PdfDictionary>(PdfNames.XObject)?[xobject], scope, depth);
                         break;
-                    case "BI" when operands is [PdfDictionary image, ..]:
+                    case "BI" when operands.Length > 0 && operands[0].Object is PdfDictionary image:
                         if (image.GetResolved(PdfNames.ImageMask) is not PdfBoolean { Value: true } && image.GetResolved(InlineImageMaskName) is not PdfBoolean { Value: true })
                         {
                             UseColorSpace(image[PdfNames.ColorSpace] ?? image[PdfNames.CS], scope, depth: 0);
                         }
 
                         break;
-                    case "Tf" when operands is [PdfName fontName, ..]:
+                    case "Tf" when operands.Length > 0 && reader.TryGetName(operands[0], out var fontName):
                         if (resources?.Get<PdfDictionary>(PdfNames.Font)?.GetResolved(fontName) is PdfDictionary font && font.GetName(PdfNames.Subtype) == PdfNames.Type3 && font.Get<PdfDictionary>(PdfNames.CharProcs) is { } glyphs)
                         {
                             var glyphScope = scope.Enter(font.GetResolved(PdfNames.Resources) as PdfDictionary, where: null);

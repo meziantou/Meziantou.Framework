@@ -2859,6 +2859,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.Dom.HidUnitSystem enumDom_HidUnitSystem:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_HidUnitSystem(enumDom_HidUnitSystem));
                 return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.IPAddressSpace enumDom_IPAddressSpace:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_IPAddressSpace(enumDom_IPAddressSpace));
+                return true;
             case global::Meziantou.Framework.WebPlatform.Dom.IdbCursorDirection enumDom_IdbCursorDirection:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_IdbCursorDirection(enumDom_IdbCursorDirection));
                 return true;

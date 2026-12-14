@@ -67,6 +67,12 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
         var destination = FetchMetadata.GetDestinationName(request.Destination);
         SetMember(serialized, "destination", Adapter.FromString(destination == "empty" ? "" : destination));
         SetMember(serialized, "keepalive", Adapter.FromBoolean(request.Keepalive));
+        SetMember(serialized, "targetAddressSpace", Adapter.FromString(request.TargetAddressSpace switch
+        {
+            IPAddressSpace.Local => "local",
+            IPAddressSpace.Loopback => "loopback",
+            _ => "public",
+        }));
         SetMember(serialized, "reloadNavigation", Adapter.FromBoolean(request.IsReloadNavigation));
         SetMember(serialized, "historyNavigation", Adapter.FromBoolean(request.IsHistoryNavigation));
         SetMember(serialized, "body", request.Body is { } body ? FromBuffer(JsBufferKind.Uint8Array, body) : Adapter.Null);

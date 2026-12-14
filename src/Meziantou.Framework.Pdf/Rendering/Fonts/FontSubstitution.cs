@@ -5,7 +5,7 @@ namespace Meziantou.Framework.Pdf.Rendering.Fonts;
 
 /// <summary>
 /// Finds the font that replaces a font the document does not embed (ISO 32000-2, 9.6.2.2 and 9.8): the font the
-/// resolver of the options gives; for a standard font, the bundled font of its kind, which has its widths; else a font
+/// resolver of the options gives; for a standard font, the bundled font of its kind; else a font
 /// of the system of the same family, else a font of the system of the same kind (sans serif, serif, monospaced); else
 /// the bundled font of its kind.
 /// </summary>
@@ -15,7 +15,6 @@ internal static class FontSubstitution
     private static readonly string[] SansSerif = ["Arial", "Helvetica", "Liberation Sans", "Nimbus Sans", "Arimo", "DejaVu Sans", "FreeSans", "Noto Sans", "Segoe UI"];
     private static readonly string[] Serif = ["Times New Roman", "Times", "Liberation Serif", "Nimbus Roman", "Tinos", "DejaVu Serif", "FreeSerif", "Noto Serif"];
     private static readonly string[] Monospaced = ["Courier New", "Courier", "Liberation Mono", "Nimbus Mono PS", "Cousine", "DejaVu Sans Mono", "FreeMono", "Noto Sans Mono", "Consolas"];
-    private static readonly string[] Dingbats = ["Dingbats", "DejaVu Sans", "Segoe UI Symbol", "Noto Sans Symbols 2"];
 
     private static readonly ConcurrentDictionary<(string Path, int Index), FontFace?> SystemFaces = new();
 
@@ -69,7 +68,7 @@ internal static class FontSubstitution
                 yield return family;
         }
 
-        var kind = request.StandardName == "ZapfDingbats" ? Dingbats : request.IsFixedPitch ? Monospaced : request.IsSerif ? Serif : SansSerif;
+        var kind = request.IsFixedPitch ? Monospaced : request.IsSerif ? Serif : SansSerif;
         foreach (var family in kind)
         {
             yield return family;

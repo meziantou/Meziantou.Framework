@@ -3,8 +3,10 @@ using System.Text;
 using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Imaging.Metadata;
+using Meziantou.Framework.Pdf.Fonts;
 using Meziantou.Framework.Pdf.Objects;
 using Meziantou.Framework.Pdf.Rendering;
+using Meziantou.Framework.Pdf.Rendering.Fonts;
 using Meziantou.Framework.Pdf.Rendering.Graphics;
 using Meziantou.Framework.Pdf.TestHarness;
 
@@ -30,7 +32,7 @@ public sealed class PdfRendererTests
     {
         // SubstitutionFontData.g.cs is generated from these files: run 'dotnet run ./eng/update-all.cs' after updating them
         var files = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "SubstitutionFonts"), "*.woff2");
-        Assert.HasCount(12, files);
+        Assert.HasCount(13, files);
         foreach (var file in files)
         {
             // LiberationSans-BoldItalic is the family LiberationSans in the style BoldItalic
@@ -392,6 +394,38 @@ public sealed class PdfRendererTests
         Assert.True(Pixel(image, 22, 50).R < 64);
         Assert.True(Pixel(image, 50, 70).R > 192);
         Assert.True(Pixel(image, 72, 50).R < 64);
+    }
+
+    [Theory]
+    [InlineData(PdfStandardFont.Symbol, "\u2022")] // bullet
+    [InlineData(PdfStandardFont.ZapfDingbats, "\u25A0")] // black square
+    public void SymbolicStandardFontsAreReplacedByBundledFonts(PdfStandardFont font, string text)
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(Size).CreateContentBuilder().DrawText(text, PdfFont.GetStandardFont(font), 100, 10, 20);
+
+        using var image = Render(document);
+
+        Assert.True(CountPixels(image, pixel => pixel.R < 64) > 300);
+    }
+
+    [Theory]
+    [InlineData("Symbol", new[] { "space", "radicalex", "arrowvertex", "arrowhorizex" })]
+    [InlineData("ZapfDingbats", new[] { "space" })]
+    public void BundledSymbolicFontsHaveTheGlyphsOfTheEncoding(string name, string[] withoutOutline)
+    {
+        using var cache = new RenderCache(new PdfRenderOptions { UseSystemFonts = false });
+        var font = RenderFontFactory.Create(new PdfDictionary
+        {
+            [PdfNames.Type] = PdfNames.Font,
+            [PdfNames.Subtype] = PdfName.Create("Type1"),
+            [PdfNames.BaseFont] = PdfName.Create(name),
+        }, cache);
+        var names = name == "Symbol" ? FontEncodings.Symbol : FontEncodings.ZapfDingbats;
+
+        Assert.NotNull(font);
+        var missing = Enumerable.Range(0, names.Length).Where(code => names[code] is not null && font.GetGlyphPath((uint)code) is null).Select(code => names[code]!);
+        Assert.Equal(withoutOutline, missing);
     }
 
     [Fact]

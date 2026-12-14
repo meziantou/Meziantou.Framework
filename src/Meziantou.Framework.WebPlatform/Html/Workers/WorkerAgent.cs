@@ -555,6 +555,9 @@ internal sealed record FetchedWorkerScript(UrlRecord Url, string SourceText, IRe
 
     /// <summary>The bytes of the WebAssembly module of a module worker whose response has the <c>application/wasm</c> MIME type, or null.</summary>
     public byte[]? WasmBytes { get; init; }
+
+    /// <summary>The address space of the response of the script, or null when it is not known.</summary>
+    public IPAddressSpace? AddressSpace { get; init; }
 }
 
 /// <summary>
@@ -712,13 +715,14 @@ internal static class WorkerScriptFetching
         var url = UrlParser.Parse(script.ResponseUrl ?? script.Url, baseUrl: null)!;
         var body = script.Body.Span;
         var bytes = body.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? body[3..] : body;
-        return new FetchedWorkerScript(url, Utf8WithoutByteOrderMark.GetString(bytes), script.Headers, IncludeCredentials: true);
+        return new FetchedWorkerScript(url, Utf8WithoutByteOrderMark.GetString(bytes), script.Headers, IncludeCredentials: true) { AddressSpace = script.AddressSpace };
     }
 
     /// <summary>The response of a stored response of the script resource map of a service worker (the response of a static import of a module service worker).</summary>
     public static FetchResponse ToResponse(StoredServiceWorkerScript script)
     {
         var response = FetchResponse.Create(script.Status, script.StatusText, [.. script.Headers], script.Body.ToArray());
+        response.AddressSpace = script.AddressSpace;
         response.UrlList.Add(UrlParser.Parse(script.ResponseUrl ?? script.Url, baseUrl: null)!);
         return response;
     }
@@ -738,6 +742,7 @@ internal static class WorkerScriptFetching
             StatusText = internalResponse.StatusMessage,
             Headers = [.. internalResponse.HeaderList],
             Body = internalResponse.Body ?? [],
+            AddressSpace = response.Internal.AddressSpace,
         };
     }
 
@@ -758,7 +763,7 @@ internal static class WorkerScriptFetching
 
         // The script of a module worker can be a WebAssembly module (https://webassembly.github.io/esm-integration/js-api/index.html)
         if (isModuleScript && essence == "application/wasm")
-            return new FetchedWorkerScript(responseUrl, "", internalResponse.HeaderList, includeCredentials) { WasmBytes = internalResponse.Body ?? [] };
+            return new FetchedWorkerScript(responseUrl, "", internalResponse.HeaderList, includeCredentials) { WasmBytes = internalResponse.Body ?? [], AddressSpace = response.Internal.AddressSpace };
 
         if ((!isWorkerScript || responseUrl.Scheme is "http" or "https") && !HtmlScriptElement.IsJavaScriptMimeTypeEssenceMatch(essence))
             return null;
@@ -768,7 +773,7 @@ internal static class WorkerScriptFetching
         var body = internalResponse.Body ?? [];
         var bytes = body.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]) ? body.AsSpan(3) : body.AsSpan();
         var sourceText = Utf8WithoutByteOrderMark.GetString(bytes);
-        return new FetchedWorkerScript(responseUrl, sourceText, internalResponse.HeaderList, includeCredentials);
+        return new FetchedWorkerScript(responseUrl, sourceText, internalResponse.HeaderList, includeCredentials) { AddressSpace = response.Internal.AddressSpace };
     }
 
     internal static FetchCredentialsMode ToCredentialsMode(RequestCredentials credentials) => credentials switch

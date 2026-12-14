@@ -77,6 +77,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             Adapter.Set(hooks, Key("internals"), Agent.FetchInternals ??= CreateInternalSlotMap());
             Adapter.Set(hooks, Key("members"), GetBuiltInScriptMembers("Headers.append", "AbortSignal.any", "AbortSignal.aborted", "AbortSignal.reason", "Blob.type", "URLSearchParams.toString", "TextDecoder.decode"));
             Adapter.Set(hooks, Key("SharedArrayBuffer"), SharedArrayBufferConstructor ?? Adapter.Undefined);
+            Adapter.Set(hooks, Key("localNetworkAccess"), Adapter.FromBoolean(Features.LocalNetworkAccessEnabled));
 
             // The .NET exceptions (e.g. the TypeError of FetchBodyParsing) are thrown as JavaScript exceptions
             void Define(string name, int length, JsHostFunction<TValue> function) => Adapter.Set(hooks, Key(name), adapter.CreateFunction(name, length, (thisValue, arguments) =>
@@ -304,6 +305,12 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             },
             CacheMode = Adapter.ToString(Adapter.Get(serialized, Key("cache"))),
             Keepalive = Adapter.ToBoolean(Adapter.Get(serialized, Key("keepalive"))),
+            TargetAddressSpace = Adapter.ToString(Adapter.Get(serialized, Key("targetAddressSpace"))) switch
+            {
+                "local" => IPAddressSpace.Local,
+                "loopback" => IPAddressSpace.Loopback,
+                _ => null,
+            },
             Destination = fetchEvent is null ? RequestDestination.Empty : ParseDestination(Adapter.Get(serialized, Key("destination"))),
 
             // https://fetch.spec.whatwg.org/#fetch-method: the requests of a service worker are not handled by service workers

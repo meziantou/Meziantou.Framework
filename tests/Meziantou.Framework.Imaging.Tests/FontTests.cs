@@ -3704,6 +3704,28 @@ public sealed class FontTests
         Assert.Equal(expectedHash, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(subset)));
     }
 
+    [Theory]
+    [InlineData(700, "all", "04E440D622A069E5D0ACEE4165FC0EA5DC3174F7D305A6B9FC77A0ED0F1B468F")]
+    [InlineData(700, "few", "69275C0C7D44D034E1B41A8178736325576DDB1905C1F283EC4CC25BE7647ADB")]
+    [InlineData(700, "none", "8061253E7AC6180F779898600E2EEE604E0CCB0FDC0436D512FFA9345BA3D7BD")]
+    [InlineData(400, "few", "A9039D07D59250B7E46C46331275F4AE6B3403889095F6E089A503AE65D890C8")]
+    public void ASubsetOfAnInstanceOfACff2FontIsTheSameAsBefore(int weight, string selection, string expectedHash)
+    {
+        // The hashes of the subsets written when each charstring had its own array
+        var face = Font.Load(FixtureRoot.GetDirectory() / "fonts/noto-sans-cjk-variable/NotoSansCJKjp-Variable.subset.otf").Face.WithCoordinates([weight << 16]);
+        Assert.Equal(FontOutlineKind.Cff2, face.Outlines);
+        int[] glyphs = selection switch
+        {
+            "all" => [.. Enumerable.Range(0, face.GlyphCount)],
+            "few" => [.. Enumerable.Range(0, face.GlyphCount).Where(glyph => glyph % 50 == 5)],
+            _ => [],
+        };
+
+        var subset = FontSubsetter.SubsetCff(face, glyphs, "ABCDEF+Subset");
+        Assert.Equal(face.GlyphCount, CffFont.Load(subset).GlyphCount);
+        Assert.Equal(expectedHash, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(subset)));
+    }
+
     /// <summary>Gets a table of a font file from its directory.</summary>
     private static byte[] GetSfntTable(byte[] font, uint tag)
     {

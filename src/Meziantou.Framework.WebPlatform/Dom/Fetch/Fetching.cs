@@ -230,7 +230,7 @@ internal static class Fetching
 
         // Step 6: an http: image of a client that prohibits mixed security contexts is fetched over https:, for each URL of a
         // redirect chain (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)
-        if (request.Client is { } upgradeClient && request.CurrentUrl.Scheme == "http")
+        if (request.Client is { } upgradeClient && request.CurrentUrl.Scheme == "http" && !LocalNetworkAccess.IsExemptFromMixedContent(request))
         {
             request.UrlList[^1] = MixedContent.UpgradeRequestUrl(upgradeClient, request.CurrentUrl, request.Destination, request.ImageSetInitiator);
         }
@@ -489,7 +489,7 @@ internal static class Fetching
             if (url.PotentiallyDanglingMarkup)
                 return true;
 
-            if (request.Client is { } mixedContentClient && !(request.Mode == RequestMode.Navigate && request.Destination == RequestDestination.Document) && MixedContent.ShouldBlockFetch(mixedContentClient, url))
+            if (request.Client is { } mixedContentClient && !(request.Mode == RequestMode.Navigate && request.Destination == RequestDestination.Document) && MixedContent.ShouldBlockFetch(mixedContentClient, url) && !LocalNetworkAccess.IsExemptFromMixedContent(request))
                 return true;
         }
         else if (url.Scheme == "blob" && request.Client is { } blobClient && !(request.Mode == RequestMode.Navigate && request.Destination == RequestDestination.Document)
@@ -879,6 +879,10 @@ internal static class Fetching
         {
             response.Internal.RangeRequested = true;
         }
+
+        // https://wicg.github.io/local-network-access/#integration-with-fetch: the stored responses are checked too
+        if (!response.IsNetworkError && response.CacheState.Length > 0 && !LocalNetworkAccess.IsAllowed(request, response.AddressSpace))
+            return FetchResponse.NetworkError();
 
         return response;
     }
@@ -1372,6 +1376,7 @@ internal static class Fetching
     /// representation, with the headers of the new response, or null when the new response does not start where the stored
     /// one ends, does not end at the end of the representation, or the two responses do not have the same strong validator
     /// (a strong entity tag, else a last modification date): without one, they may be parts of different representations.
+    /// The responses of different address spaces are not combined: the local network access check needs a single one.
     /// </summary>
     private static FetchResponse? CompletePartialResponse(HttpCacheEntry partialResponse, FetchResponse response)
     {
@@ -1379,6 +1384,9 @@ internal static class Fetching
             return null;
 
         var body = response.Body ?? [];
+        if (partialResponse.AddressSpace != response.AddressSpace)
+            return null;
+
         if (first != storedLast + 1 || completeLength != storedLength || last != completeLength - 1 || body.Length != last - first + 1)
             return null;
 
@@ -1408,6 +1416,7 @@ internal static class Fetching
 
         headers.Add(new("Content-Length", completeBody.Length.ToString(CultureInfo.InvariantCulture)));
         var completed = FetchResponse.Create(200, "OK", headers, completeBody);
+        completed.AddressSpace = response.AddressSpace;
         completed.UrlList = response.UrlList;
         return completed;
     }
@@ -1416,6 +1425,7 @@ internal static class Fetching
     private static FetchResponse CreateCachedResponse(FetchRequest request, HttpCacheEntry entry, bool includeCredentials, string cacheState = "local")
     {
         var response = FetchResponse.Create(entry.Status, entry.StatusMessage, [.. entry.Headers], entry.Body);
+        response.AddressSpace = entry.AddressSpace;
         response.CacheState = cacheState;
         response.UrlList = [.. request.UrlList];
         response.RequestIncludesCredentials = includeCredentials;
@@ -1464,7 +1474,7 @@ internal static class Fetching
             return response;
         }
 
-        HttpCacheEntry CreateEntry(byte[] body) => new(includeCredentials, requestHeaders, response.Status, response.StatusMessage, response.HeaderList, body, requestTime, responseTime);
+        HttpCacheEntry CreateEntry(byte[] body) => new(includeCredentials, requestHeaders, response.Status, response.StatusMessage, response.HeaderList, body, requestTime, responseTime, response.AddressSpace);
         if (response.Resource is { RemainingContentBytes: { } remaining } resource)
         {
             // The body that arrives over time is stored once it is fully received
@@ -1476,9 +1486,11 @@ internal static class Fetching
                 Headers = resource.Headers,
                 Url = resource.Url,
                 RedirectUrls = resource.RedirectUrls,
+                AddressSpace = resource.AddressSpace,
                 RemainingContentBytes = new HttpCacheBody(first, remaining, body => cache.Store(key, CreateEntry(body))),
             };
             var streamedResponse = FetchResponse.Create(response.Status, response.StatusMessage, response.HeaderList, cachedResource);
+            streamedResponse.AddressSpace = response.AddressSpace;
             streamedResponse.UrlList = response.UrlList;
             return streamedResponse;
         }
@@ -1521,6 +1533,11 @@ internal static class Fetching
 
             headers = combinedHeaders;
         }
+
+        // https://wicg.github.io/local-network-access/#local-network-access-check: a request to a host whose address space is known
+        // is not sent when it is not allowed; the other requests are checked when their response tells the address
+        if (LocalNetworkAccess.GetAddressSpace(request.CurrentUrl) is { } hostAddressSpace && !LocalNetworkAccess.IsAllowed(request, hostAddressSpace))
+            return FetchResponse.NetworkError();
 
         request.SentHeaderList = headers;
         var origin = GetLoaderOrigin(request);
@@ -1654,6 +1671,14 @@ internal static class Fetching
         if (resource is null)
             return HttpsUpgrading.Fallback(request, FetchResponse.NetworkError());
 
+        // https://wicg.github.io/local-network-access/#integration-with-fetch
+        var addressSpace = resource.AddressSpace ?? LocalNetworkAccess.GetAddressSpace(request.CurrentUrl);
+        if (!LocalNetworkAccess.IsAllowed(request, addressSpace))
+        {
+            DisposeConnection(resource);
+            return FetchResponse.NetworkError();
+        }
+
         // Only the response of the opening handshake of a WebSocket that switches the protocol has a connection
         if (resource.Connection is not null && (!isWebSocket || resource.StatusCode != 101))
         {
@@ -1675,6 +1700,7 @@ internal static class Fetching
         }
 
         var response = FetchResponse.Create(resource.StatusCode, resource.StatusText ?? GetReasonPhrase(resource.StatusCode), responseHeaders, resource);
+        response.AddressSpace = addressSpace;
         if (isWebSocket && resource.StatusCode == 101)
         {
             response.Connection = resource.Connection;
@@ -1814,9 +1840,11 @@ internal static class Fetching
                 Headers = resource.Headers,
                 Url = resource.Url,
                 RedirectUrls = resource.RedirectUrls,
+                AddressSpace = resource.AddressSpace,
                 RemainingContentBytes = new HttpCacheBody(first, remaining, Register),
             };
             var streamedResponse = FetchResponse.Create(response.Status, response.StatusMessage, response.HeaderList, registeredResource);
+            streamedResponse.AddressSpace = response.AddressSpace;
             streamedResponse.UrlList = response.UrlList;
             return streamedResponse;
         }
@@ -1848,6 +1876,7 @@ internal static class Fetching
             Headers = resource.Headers,
             Url = resource.Url,
             RedirectUrls = resource.RedirectUrls,
+            AddressSpace = resource.AddressSpace,
             RemainingContentBytes = DecodeAsync(resource, coding, dictionary),
         };
 
@@ -2077,6 +2106,7 @@ internal static class Fetching
             Headers = resource.Headers,
             Url = resource.Url,
             RedirectUrls = resource.RedirectUrls,
+            AddressSpace = resource.AddressSpace,
         };
     }
 
@@ -2089,6 +2119,7 @@ internal static class Fetching
             UrlList = [.. request.UrlList],
             Client = request.Client,
             Destination = request.Destination,
+            TargetAddressSpace = request.TargetAddressSpace,
             Origin = request.Origin,
             Referrer = request.Referrer,
             ReferrerPolicy = request.ReferrerPolicy,

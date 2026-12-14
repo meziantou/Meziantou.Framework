@@ -335,10 +335,10 @@ internal static class NavigationalPrefetch
     /// The <c>Clear-Site-Data</c> header of a response of a navigation (https://w3c.github.io/webappsec-clear-site-data/), for
     /// the speculative loads: the <c>"prefetchCache"</c> and <c>"prerenderCache"</c> types (and <c>"cache"</c> and <c>"*"</c>,
     /// which include them) discard the prefetch records and the prerender records of the documents of the origin of the
-    /// response (https://wicg.github.io/nav-speculation/prefetch.html#clear-site-data-patches). The other types are
-    /// processed by <see cref="Dom.ClearSiteData"/>.
+    /// response (https://wicg.github.io/nav-speculation/prefetch.html#clear-site-data-patches) in its network partition: the
+    /// ones whose top-level site is the one of the response. The other types are processed by <see cref="Dom.ClearSiteData"/>.
     /// </summary>
-    public static void ProcessClearSiteData(BrowsingContext navigable, UrlRecord url, IReadOnlyList<KeyValuePair<string, string>> headers)
+    public static void ProcessClearSiteData(BrowsingContext navigable, UrlRecord url, IReadOnlyList<KeyValuePair<string, string>> headers, bool isNavigation)
     {
         if (HeaderList.Get(headers, "Clear-Site-Data") is not { } value || !ReferrerPolicies.IsPotentiallyTrustworthy(url))
             return;
@@ -364,10 +364,12 @@ internal static class NavigationalPrefetch
         if (!prefetch && !prerender)
             return;
 
+        // The response of the navigation of a top-level navigable is in the partition of its own site
         var origin = OriginRecord.FromUrl(url);
+        var topLevelOrigin = isNavigation && navigable.Parent is null ? origin : navigable.Top.Document.Origin;
         foreach (var topLevel in navigable.GetGroupTopLevelBrowsingContexts().ToArray())
         {
-            if (topLevel.IsDestroyed)
+            if (topLevel.IsDestroyed || !OriginRecord.IsSameSite(topLevel.Document.Origin, topLevelOrigin))
                 continue;
 
             foreach (var descendant in topLevel.GetInclusiveDescendantNavigables().ToArray())

@@ -91,6 +91,12 @@ internal sealed partial class PolicyControlledFeature
     /// <summary>https://wicg.github.io/keyboard-map/#permissions-policy: its default allowlist is 'self'.</summary>
     public static PolicyControlledFeature KeyboardMap { get; } = new("keyboard-map", isAllowedForAllByDefault: false);
 
+    /// <summary>https://wicg.github.io/local-network-access/#permissions-policy-integration: its default allowlist is 'self'.</summary>
+    public static PolicyControlledFeature LocalNetwork { get; } = new("local-network", isAllowedForAllByDefault: false);
+
+    /// <summary>https://wicg.github.io/local-network-access/#permissions-policy-integration: its default allowlist is 'self'.</summary>
+    public static PolicyControlledFeature LoopbackNetwork { get; } = new("loopback-network", isAllowedForAllByDefault: false);
+
     /// <summary>https://w3c-fedid.github.io/digital-credentials/#permissions-policy-integration: its default allowlist is 'self'.</summary>
     public static PolicyControlledFeature DigitalCredentialsCreate { get; } = new("digital-credentials-create", isAllowedForAllByDefault: false);
 
@@ -190,6 +196,8 @@ internal sealed partial class PolicyControlledFeature
         IdleDetection,
         KeyboardMap,
         new("local-fonts", isAllowedForAllByDefault: false),
+        LocalNetwork,
+        LoopbackNetwork,
         Magnetometer,
         MediaPlaybackWhileNotVisible,
         Microphone,

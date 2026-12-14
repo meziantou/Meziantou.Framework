@@ -22,6 +22,8 @@ internal sealed class HttpWebTransportConnection(WebTransportSession session) : 
 
     public override int MaxDatagramSize => session.MaxDatagramSize;
 
+    public override IPAddressSpace? AddressSpace { get; } = session.RemoteEndPoint is { } endPoint ? LocalNetworkAccess.GetAddressSpace(endPoint.Address) : null;
+
     public override Task<WebTransportConnectionCloseInfo> Closed => _closed.Value;
 
     public override Task Draining => session.Draining;

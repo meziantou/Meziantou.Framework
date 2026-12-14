@@ -207,8 +207,11 @@
       init.signal = member;
     }
 
-    member = dictionary.targetAddressSpace;
-    if (member !== undefined && hooks.localNetworkAccess) init.targetAddressSpace = convertEnum(member, ipAddressSpaceValues, 'IPAddressSpace');
+    if (hooks.localNetworkAccess) {
+      member = dictionary.targetAddressSpace;
+      if (member !== undefined) init.targetAddressSpace = convertEnum(member, ipAddressSpaceValues, 'IPAddressSpace');
+    }
+
     member = dictionary.window;
     if (member !== undefined) init.window = member;
     return init;

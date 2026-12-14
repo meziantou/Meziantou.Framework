@@ -13,6 +13,8 @@ public sealed class LocalNetworkAccessTests : IDisposable
     private readonly ScriptEngine _engine = TestScriptEngines.Create();
     private readonly List<string> _requests = [];
     private readonly List<string> _prompts = [];
+    private PermissionStore _permissions = new();
+    private Func<DocumentRequest, DocumentResource?>? _handler;
 
     public void Dispose()
     {
@@ -29,11 +31,13 @@ public sealed class LocalNetworkAccessTests : IDisposable
             {{script}}
             </script>
             """;
+        _permissions = new PermissionStore();
         var context = _contexts.Create(new BrowsingContextOptions
         {
             ScriptEngine = _engine,
             DocumentLoader = new Loader(this, html, pageAddressSpace, headers),
             Features = features ?? new WebPlatformFeatures(),
+            Permissions = _permissions,
             RequestPermission = (_, name) =>
             {
                 _prompts.Add(name);
@@ -62,6 +66,9 @@ public sealed class LocalNetworkAccessTests : IDisposable
             }
 
             test._requests.Add(request.Url);
+            if (test._handler?.Invoke(request) is { } resource)
+                return ValueTask.FromResult<DocumentResource?>(resource);
+
             var host = new Uri(request.Url).Host;
             return ValueTask.FromResult<DocumentResource?>(new DocumentResource("ok")
             {
@@ -187,6 +194,67 @@ public sealed class LocalNetworkAccessTests : IDisposable
     {
         Assert.Equal("error;", Load("request('http://192.168.1.1/', { targetAddressSpace: 'local' })", PermissionState.Granted, pageAddressSpace: null).Title);
         Assert.Empty(_requests);
+    }
+
+    [Theory]
+    [InlineData(IPAddressSpace.Local, "01234;0123456789;ok;error;", 2)]
+    [InlineData(IPAddressSpace.Public, "01234;abcdefghij;ok;abcdefghij;", 3)] // The parts of different address spaces are not combined
+    public void Fetch_CompletedCachedRange_IsCheckedOnceThePermissionIsRevoked(IPAddressSpace secondAddressSpace, string expected, int expectedRequests)
+    {
+        _handler = request =>
+        {
+            if (request.Url == "https://example.com/revoke")
+            {
+                _permissions.SetState("local-network", PermissionState.Denied);
+            }
+
+            if (request.Url != "https://partial.test/")
+                return null;
+
+            return HeaderList.Get(request.Headers, "Range") switch
+            {
+                "bytes=0-4" => CreateResource("01234", "bytes 0-4/10", IPAddressSpace.Local),
+                "bytes=5-" => CreateResource("56789", "bytes 5-9/10", secondAddressSpace),
+                _ => CreateResource("abcdefghij", contentRange: null, secondAddressSpace),
+            };
+        };
+
+        var document = Load("""
+            (async () => {
+              await request('https://partial.test/', { headers: { Range: 'bytes=0-4' } });
+              await request('https://partial.test/');
+              await request('/revoke');
+              await request('https://partial.test/');
+            })();
+            """, PermissionState.Granted);
+
+        Assert.Equal(expected, document.Title);
+        Assert.Equal(expectedRequests, _requests.Count(url => url == "https://partial.test/"));
+
+        static DocumentResource CreateResource(string content, string? contentRange, IPAddressSpace addressSpace)
+        {
+            List<KeyValuePair<string, string>> headers = [new("Access-Control-Allow-Origin", "*"), new("Cache-Control", "max-age=3600"), new("ETag", "\"v1\"")];
+            if (contentRange is not null)
+            {
+                headers.Add(new("Content-Range", contentRange));
+            }
+
+            return new DocumentResource(content) { StatusCode = contentRange is null ? 200 : 206, Headers = headers, AddressSpace = addressSpace };
+        }
+    }
+
+    [Theory]
+    [InlineData(true, "true,true")]
+    [InlineData(false, "false,false")]
+    public void RequestInit_TargetAddressSpace_IsReadOnlyWhenTheFeatureIsEnabled(bool enabled, string expected)
+    {
+        var document = Load("""
+            let read = false;
+            let thrown = false;
+            try { new Request('/', { get targetAddressSpace() { read = true; throw new Error(); } }); } catch { thrown = true; }
+            document.title = [read, thrown];
+            """, features: new WebPlatformFeatures { LocalNetworkAccessEnabled = enabled });
+        Assert.Equal(expected, document.Title);
     }
 
     [Fact]

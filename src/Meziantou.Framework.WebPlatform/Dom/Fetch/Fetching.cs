@@ -1376,6 +1376,7 @@ internal static class Fetching
     /// representation, with the headers of the new response, or null when the new response does not start where the stored
     /// one ends, does not end at the end of the representation, or the two responses do not have the same strong validator
     /// (a strong entity tag, else a last modification date): without one, they may be parts of different representations.
+    /// The responses of different address spaces are not combined: the local network access check needs a single one.
     /// </summary>
     private static FetchResponse? CompletePartialResponse(HttpCacheEntry partialResponse, FetchResponse response)
     {
@@ -1383,6 +1384,9 @@ internal static class Fetching
             return null;
 
         var body = response.Body ?? [];
+        if (partialResponse.AddressSpace != response.AddressSpace)
+            return null;
+
         if (first != storedLast + 1 || completeLength != storedLength || last != completeLength - 1 || body.Length != last - first + 1)
             return null;
 
@@ -1412,6 +1416,7 @@ internal static class Fetching
 
         headers.Add(new("Content-Length", completeBody.Length.ToString(CultureInfo.InvariantCulture)));
         var completed = FetchResponse.Create(200, "OK", headers, completeBody);
+        completed.AddressSpace = response.AddressSpace;
         completed.UrlList = response.UrlList;
         return completed;
     }

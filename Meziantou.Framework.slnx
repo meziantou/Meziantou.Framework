@@ -30,6 +30,7 @@
     <Project Path="benchmarks/Meziantou.Framework.Http.Caching.Benchmarks/Meziantou.Framework.Http.Caching.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Http.Hsts.Benchmarks/Meziantou.Framework.Http.Hsts.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Http.Htpasswd.Benchmarks/Meziantou.Framework.Http.Htpasswd.Benchmarks.csproj" />
+    <Project Path="benchmarks/Meziantou.Framework.Http.Recording.Benchmarks/Meziantou.Framework.Http.Recording.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Http.ServerSideRequestForgery.Benchmarks/Meziantou.Framework.Http.ServerSideRequestForgery.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.HumanReadableSerializer.Benchmarks/Meziantou.Framework.HumanReadableSerializer.Benchmarks.csproj" />
     <Project Path="benchmarks/Meziantou.Framework.Imaging.Benchmarks/Meziantou.Framework.Imaging.Benchmarks.csproj" />
@@ -863,6 +864,7 @@
     <Project Path="fuzz/Meziantou.Framework.Http.Caching.Fuzz/Meziantou.Framework.Http.Caching.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Http.Fuzz/Meziantou.Framework.Http.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Http.Htpasswd.Fuzz/Meziantou.Framework.Http.Htpasswd.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.Http.Recording.Fuzz/Meziantou.Framework.Http.Recording.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz/Meziantou.Framework.HumanReadableSerializer.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Imaging.Fuzz/Meziantou.Framework.Imaging.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Imaging.FuzzTests/Meziantou.Framework.Imaging.FuzzTests.csproj" />

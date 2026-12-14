@@ -380,6 +380,10 @@ internal sealed class DisplayListBuilder
         {
             switch (item)
             {
+                case SaveItem { Source: { } source }:
+                    Save(source);
+                    break;
+
                 case SaveItem:
                     Save();
                     break;

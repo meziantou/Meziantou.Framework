@@ -15,11 +15,40 @@ internal static class PdfGeometry
 
     public static PdfMatrix ToPdf(DisplayMatrix matrix) => new(matrix.A, matrix.B, matrix.C, matrix.D, matrix.E, matrix.F);
 
+    /// <summary>Whether a blend mode only removes what is below: the drawings of the layer are a mask, they are not shown.</summary>
+    public static bool IsMask(BlendMode mode) => mode is BlendMode.DestinationIn or BlendMode.DestinationOut or BlendMode.Clear;
+
     /// <summary>Whether a 2D transform can be inverted (and its components are finite).</summary>
     public static bool IsInvertible(DisplayMatrix matrix)
     {
         var determinant = (matrix.A * matrix.D) - (matrix.B * matrix.C);
         return double.IsFinite(determinant) && determinant != 0 && double.IsFinite(matrix.E) && double.IsFinite(matrix.F);
+    }
+
+    /// <summary>
+    /// Returns the 2D transform that puts an area where a 3D transform does (its edges from its top left corner are exact, the
+    /// perspective inside the area is lost), or null when the area is not visible. A 2D transform is returned as it is.
+    /// </summary>
+    public static DisplayMatrix? Flatten(DisplayMatrix matrix, PhysicalRect? area)
+    {
+        if (matrix.Matrix3d is { } matrix3d)
+        {
+            if (area is not { Width: > 0, Height: > 0 } rect
+                || !LayoutTransforms.TryTransformPoint(matrix3d, new PhysicalOffset(rect.X, rect.Y), out var origin)
+                || !LayoutTransforms.TryTransformPoint(matrix3d, new PhysicalOffset(rect.X + rect.Width, rect.Y), out var right)
+                || !LayoutTransforms.TryTransformPoint(matrix3d, new PhysicalOffset(rect.X, rect.Y + rect.Height), out var bottom))
+            {
+                return null;
+            }
+
+            var a = (right.X - origin.X) / rect.Width;
+            var b = (right.Y - origin.Y) / rect.Width;
+            var c = (bottom.X - origin.X) / rect.Height;
+            var d = (bottom.Y - origin.Y) / rect.Height;
+            matrix = new DisplayMatrix(a, b, c, d, origin.X - (a * rect.X) - (c * rect.Y), origin.Y - (b * rect.X) - (d * rect.Y));
+        }
+
+        return IsInvertible(matrix) ? matrix : null;
     }
 
     /// <summary>Returns the inverse of a 2D transform, or null when it cannot be inverted.</summary>
@@ -38,14 +67,13 @@ internal static class PdfGeometry
         return new DisplayMatrix(a, b, c, d, e, f);
     }
 
-    /// <summary>Returns the bounds of a rectangle transformed by a 2D transform (the 2D part of a 3D transform).</summary>
+    /// <summary>Returns the bounds of a rectangle transformed by a transform.</summary>
     public static PhysicalRect Transform(DisplayMatrix matrix, PhysicalRect rect)
     {
-        var affine = matrix with { Matrix3d = null };
-        var p1 = affine.Apply(new PhysicalOffset(rect.Left, rect.Top));
-        var p2 = affine.Apply(new PhysicalOffset(rect.Right, rect.Top));
-        var p3 = affine.Apply(new PhysicalOffset(rect.Right, rect.Bottom));
-        var p4 = affine.Apply(new PhysicalOffset(rect.Left, rect.Bottom));
+        var p1 = matrix.Apply(new PhysicalOffset(rect.Left, rect.Top));
+        var p2 = matrix.Apply(new PhysicalOffset(rect.Right, rect.Top));
+        var p3 = matrix.Apply(new PhysicalOffset(rect.Right, rect.Bottom));
+        var p4 = matrix.Apply(new PhysicalOffset(rect.Left, rect.Bottom));
         var left = Math.Min(Math.Min(p1.X, p2.X), Math.Min(p3.X, p4.X));
         var top = Math.Min(Math.Min(p1.Y, p2.Y), Math.Min(p3.Y, p4.Y));
         var right = Math.Max(Math.Max(p1.X, p2.X), Math.Max(p3.X, p4.X));

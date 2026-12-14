@@ -698,6 +698,20 @@ public sealed class PdfFontTests
         Assert.Equal("(א) ⧑", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText());
     }
 
+    [Theory]
+    [InlineData("a(b)", false)]
+    [InlineData("(1)", true)]
+    [InlineData("a(א)", true)]
+    public void InvisibleTextHasAReplacementTextForTheBracketsThatCanBeMirrored(string text, bool expected)
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder()
+            .DrawInvisibleText([.. text.Select((c, index) => new PdfTextCluster(c.ToString(), index * 10, 0, 10))], 10, PdfMatrix.CreateTranslation(50, 700));
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal(expected, System.Text.Encoding.Latin1.GetString(page.GetContentData()).Contains("ActualText", StringComparison.Ordinal));
+    }
+
     private sealed class OutlineRecorder : OutlineSink
     {
         public System.Text.StringBuilder Operators { get; } = new();

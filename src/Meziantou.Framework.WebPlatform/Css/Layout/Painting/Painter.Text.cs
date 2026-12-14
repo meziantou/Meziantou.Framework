@@ -65,7 +65,7 @@ internal sealed partial class Painter
                 _builder.Transform(DisplayMatrix.Translation(shadow.X, shadow.Y));
                 var shadowPaint = new DisplayPaint(shadow.Color) { BlurSigma = shadow.Blur / 2 };
                 PaintDecorations(fragment, line, decorations, TextDecorationLines.Underline | TextDecorationLines.Overline, shadowPaint, source);
-                DrawGlyphRuns(runs, shadowPaint, glyphSource);
+                DrawGlyphRuns(runs, shadowPaint, glyphSource with { IsDecoration = true });
                 PaintDecorations(fragment, line, decorations, TextDecorationLines.LineThrough, shadowPaint, source);
                 _builder.Restore();
             }
@@ -390,9 +390,11 @@ internal sealed partial class Painter
 
         void PaintGlyphs(List<PositionedGlyphRun> glyphRuns, DisplayColor color, DisplayPaint? stroke)
         {
+            // The text is read once: the stroke of a text that is also filled decorates it
+            var strokeSource = color.IsTransparent ? glyphSource : glyphSource with { IsDecoration = true };
             if (stroke is not null && strokeFirst)
             {
-                DrawGlyphRuns(glyphRuns, stroke, glyphSource);
+                DrawGlyphRuns(glyphRuns, stroke, strokeSource);
             }
 
             if (!color.IsTransparent)
@@ -408,7 +410,7 @@ internal sealed partial class Painter
 
             if (stroke is not null && !strokeFirst)
             {
-                DrawGlyphRuns(glyphRuns, stroke, glyphSource);
+                DrawGlyphRuns(glyphRuns, stroke, strokeSource);
             }
         }
     }

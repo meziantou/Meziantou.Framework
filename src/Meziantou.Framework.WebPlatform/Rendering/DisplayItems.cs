@@ -178,8 +178,14 @@ internal sealed record DrawGlyphsItem(GlyphRun Run, DisplayPaint Paint) : Displa
     /// <summary>Whether the glyphs are the ellipsis of a line: its place is after the text of the line, which is painted before it.</summary>
     public bool IsEllipsis { get; init; }
 
-    /// <summary>The characters of the glyphs when they are not a text of the document (the emphasis marks, whose run has no text), or null.</summary>
-    public string? DecorationText { get; init; }
+    /// <summary>The text node of the glyphs when the source is another node (the text of an SVG <c>text</c> element), or null.</summary>
+    public Node? TextNode { get; init; }
+
+    /// <summary>The characters of the glyphs of a run that has no text (the emphasis marks, the stretched symbols of the math layout), or null.</summary>
+    public string? AlternateText { get; init; }
+
+    /// <summary>Whether the glyphs only decorate a text that is painted by other glyphs: its emphasis marks, its shadows, its stroke when it is also filled.</summary>
+    public bool IsDecoration { get; init; }
 
     /// <inheritdoc/>
     public override DisplayItemKind Kind => DisplayItemKind.DrawGlyphs;

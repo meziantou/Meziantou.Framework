@@ -694,7 +694,7 @@ public sealed class PdfContentBuilder
     /// The text is shown in the invisible text rendering mode, with a font of blank glyphs. The control characters and
     /// the characters a <c>ToUnicode</c> CMap cannot have (U+FEFF, U+FFFE, U+FFFF, the unpaired surrogates) are left out.
     /// A cluster of a single mirrored character, such as a bracket, has a replacement text (<c>ActualText</c>), so that it
-    /// is not read as its mirror in a right-to-left text.
+    /// is not read as its mirror in a right-to-left text, unless the text is only left-to-right.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fontSize"/> is not a positive number.</exception>
     /// <exception cref="ArgumentException">A position or a width is not a finite number, or a width is negative.</exception>
@@ -723,6 +723,9 @@ public sealed class PdfContentBuilder
         SetTextRenderingMode(PdfTextRenderingMode.Invisible).SetCharacterSpacing(0).SetWordSpacing(0).SetHorizontalScaling(100).SetTextRise(0);
         var font = _document.InvisibleTextFont ??= new GlyphlessFont();
         PdfReference? current = null;
+
+        // The brackets of a left-to-right text are not read as their mirror
+        var isLeftToRight = parts.Exists(part => HasDirection(part.Text, rightToLeft: false)) && !parts.Exists(part => HasDirection(part.Text, rightToLeft: true));
         foreach (var part in parts)
         {
             var (reference, cid) = font.GetCid(_document, part.Text);
@@ -741,7 +744,7 @@ public sealed class PdfContentBuilder
             // text for them (ISO 19005-2, 6.2.11.7.3). A glyph of a mirrored character, such as a bracket, is read as
             // its mirror in a right-to-left text (UAX #9, rule L4), but the text of a cluster is in logical order: the
             // replacement text keeps it.
-            var needsActualText = (part.Text is [var single] && UnicodeProperties.IsBidiMirrored(single)) || part.Text.EnumerateRunes().Any(rune => System.Text.Rune.GetUnicodeCategory(rune) is UnicodeCategory.PrivateUse);
+            var needsActualText = (!isLeftToRight && part.Text is [var single] && UnicodeProperties.IsBidiMirrored(single)) || part.Text.EnumerateRunes().Any(rune => System.Text.Rune.GetUnicodeCategory(rune) is UnicodeCategory.PrivateUse);
             if (needsActualText)
             {
                 WriteName("Span");
@@ -759,6 +762,19 @@ public sealed class PdfContentBuilder
         }
 
         return EndText().RestoreGraphicsState();
+    }
+
+    /// <summary>Whether a text has a letter of a direction.</summary>
+    private static bool HasDirection(string text, bool rightToLeft)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var category = UnicodeProperties.GetBidiClass(rune.Value);
+            if (rightToLeft ? category is UnicodeBidirectionalCategory.RightToLeft or UnicodeBidirectionalCategory.RightToLeftArabic : category is UnicodeBidirectionalCategory.LeftToRight)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Adds the parts of a cluster that have a CID each: its text without the characters that cannot be shown, cut when it is too long for a <c>ToUnicode</c> CMap.</summary>

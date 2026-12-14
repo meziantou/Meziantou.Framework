@@ -15,7 +15,7 @@ internal sealed partial class Painter
 {
     /// <summary>A run of glyphs of an SVG text drawn in one coordinate system (the glyphs of the characters with the same axes and the same font).</summary>
     /// <param name="Highlight">The index of the state of the highlights of the characters of the run (see <see cref="SvgTextHighlights"/>), or -1.</param>
-    private sealed record SvgGlyphRun(GlyphRun Run, MatchedFont Font, SvgAffine Frame, Element Element, ComputedStyle Style, int Highlight);
+    private sealed record SvgGlyphRun(GlyphRun Run, MatchedFont Font, SvgAffine Frame, Element Element, ComputedStyle Style, int Highlight, CharacterData? TextNode, int TextOffset);
 
     /// <summary>
     /// How the characters of a text content element that are in the same highlights are painted
@@ -115,6 +115,10 @@ internal sealed partial class Painter
             return (fill, stroke);
         }
 
+        // The text of an instance of a use element is at the place of the use element, not of its text nodes
+        GlyphSource GetGlyphSource(SvgGlyphRun run, bool isDecoration)
+            => ReferenceEquals(source, layout.Root) ? new GlyphSource(source, run.TextOffset, IsDecoration: isDecoration, TextNode: run.TextNode) : new GlyphSource(source, IsDecoration: isDecoration);
+
         SvgStrokeStyle GetRunStrokeStyle(SvgGlyphRun run)
         {
             var strokeStyle = SvgStrokeStyle.FromElement(run.Element, context.Viewport, run.Style);
@@ -179,12 +183,12 @@ internal sealed partial class Painter
                 _builder.Transform(DisplayMatrix.Translation(shadow.X, shadow.Y).PreConcat(DisplayMatrix.FromSvg(run.Frame)));
                 if (fill is not null && !fill.Color.IsTransparent)
                 {
-                    AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), shadowPaint with { Color = shadow.Color.MultiplyAlpha(fill.Color.A) }, colorize: false, source);
+                    AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), shadowPaint with { Color = shadow.Color.MultiplyAlpha(fill.Color.A) }, colorize: false, new GlyphSource(source, IsDecoration: true));
                 }
 
                 if (stroke is not null && !stroke.Color.IsTransparent && strokeStyle is { Width: > 0 })
                 {
-                    AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), shadowPaint with { Color = shadow.Color.MultiplyAlpha(stroke.Color.A), Style = PaintStyle.Stroke, Stroke = ToStrokeStyle(strokeStyle) }, colorize: false, source);
+                    AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), shadowPaint with { Color = shadow.Color.MultiplyAlpha(stroke.Color.A), Style = PaintStyle.Stroke, Stroke = ToStrokeStyle(strokeStyle) }, colorize: false, new GlyphSource(source, IsDecoration: true));
                 }
 
                 _builder.Restore();
@@ -214,14 +218,14 @@ internal sealed partial class Painter
                 {
                     SaveSvgTextGroup(groupOpacity, run.Element);
                     _builder.Transform(DisplayMatrix.FromSvg(run.Frame));
-                    AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), TransformSvgPaint(fill, inverseFrame), colorize: true, source);
+                    AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), TransformSvgPaint(fill, inverseFrame), colorize: true, GetGlyphSource(run, isDecoration: false));
                     _builder.Restore();
                 }
                 else if (layer == SvgPaintLayer.Stroke && stroke is not null && !stroke.Color.IsTransparent && GetRunStrokeStyle(run) is { Width: > 0 } strokeStyle)
                 {
                     SaveSvgTextGroup(groupOpacity, run.Element);
                     _builder.Transform(DisplayMatrix.FromSvg(run.Frame));
-                    AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), TransformSvgPaint(stroke, inverseFrame) with { Style = PaintStyle.Stroke, Stroke = ToStrokeStyle(strokeStyle) }, colorize: false, source);
+                    AddGlyphRun(run.Run, GetFontPalette(run.Style, run.Font), TransformSvgPaint(stroke, inverseFrame) with { Style = PaintStyle.Stroke, Stroke = ToStrokeStyle(strokeStyle) }, colorize: false, GetGlyphSource(run, isDecoration: fill is not null && !fill.Color.IsTransparent));
                     _builder.Restore();
                 }
             }
@@ -332,6 +336,8 @@ internal sealed partial class Painter
         DisplayFont? runFont = null;
         MatchedFont? runMatchedFont = null;
         Element? runElement = null;
+        CharacterData? runTextNode = null;
+        var runTextOffset = 0;
         SvgPoint runX = default, runY = default;
         var runScale = 1d;
         var runUpright = false;
@@ -401,6 +407,8 @@ internal sealed partial class Painter
                     Flush();
                     runHighlight = highlight;
                     runElement = character.Element;
+                    runTextNode = character.TextNode;
+                    runTextOffset = character.TextOffset;
                     runFont = font;
                     runMatchedFont = fontRun.Font;
                     runX = axisX;
@@ -409,6 +417,8 @@ internal sealed partial class Painter
                     runUpright = character.IsUpright;
                 }
 
+                // (the characters of a right-to-left text are not in the order of the document)
+                runTextOffset = Math.Min(runTextOffset, character.TextOffset);
                 ids.Add(glyph.GlyphId);
 
                 // The coordinates of the origin in the frame of the run (an orthogonal basis, whose axis of the progression is scaled)
@@ -432,7 +442,7 @@ internal sealed partial class Painter
                 var scaleX = runUpright ? 1 : runScale;
                 var scaleY = runUpright ? runScale : 1;
                 var frame = new SvgAffine(runX.X * scaleX, runX.Y * scaleX, runY.X * scaleY, runY.Y * scaleY, 0, 0);
-                result.Add(new SvgGlyphRun(new GlyphRun(runFont, [.. ids], [.. positions], text.ToString()), runMatchedFont, frame, runElement, styles.TryGetValue(runElement, out var style) ? style : runElement.NodeDocument.GetStyleEngine().GetStyle(runElement), runHighlight));
+                result.Add(new SvgGlyphRun(new GlyphRun(runFont, [.. ids], [.. positions], text.ToString()), runMatchedFont, frame, runElement, styles.TryGetValue(runElement, out var style) ? style : runElement.NodeDocument.GetStyleEngine().GetStyle(runElement), runHighlight, runTextNode, runTextOffset));
             }
 
             ids.Clear();

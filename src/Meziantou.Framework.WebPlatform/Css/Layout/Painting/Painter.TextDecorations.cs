@@ -1768,7 +1768,7 @@ internal sealed partial class Painter
         if (ids.Count > 0)
         {
             var run = new GlyphRun(DisplayFont.From(markRun.Font, markRun.EmSize), [.. ids], [.. positions], Text: "");
-            DrawGlyphRuns([new PositionedGlyphRun(run, transform, GetFontPalette(style, markRun.Font))], paintOverride ?? new DisplayPaint(color), new GlyphSource(source, DecorationText: string.Concat(Enumerable.Repeat(mark, markCount))), colorize: paintOverride is null);
+            DrawGlyphRuns([new PositionedGlyphRun(run, transform, GetFontPalette(style, markRun.Font))], paintOverride ?? new DisplayPaint(color), new GlyphSource(source, AlternateText: string.Concat(Enumerable.Repeat(mark, markCount)), IsDecoration: true), colorize: paintOverride is null);
         }
     }
 

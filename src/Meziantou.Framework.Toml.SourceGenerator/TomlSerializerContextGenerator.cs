@@ -4507,8 +4507,11 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
 
         public string? Source { get; private set; }
 
-        // The shape of a type is computed while expanding the type graph and again while emitting it, so the same diagnostic
-        // can be reported twice
+        // The shapes are used while expanding the type graph and again while emitting the types. The value is null when the
+        // type has no shape. The nullable annotations are compared, as the shape contains the types of the members.
+        public Dictionary<ITypeSymbol, PocoShape?> PocoShapes { get; } = new(SymbolEqualityComparer.IncludeNullability);
+
+        // The same diagnostic can be reported twice, such as for an inherited member, which is in the shape of each derived type
         public void ReportDiagnostic(DiagnosticInfo diagnostic)
         {
             if (!Diagnostics.Contains(diagnostic))
@@ -4854,7 +4857,20 @@ public sealed class TomlSerializerContextGenerator : IIncrementalGenerator
         public WriteIgnoreKind WriteIgnore { get; }
     }
 
+    // Computing a shape reports the diagnostics of the type, so the shapes are not shared between contexts
     private static bool TryGetPocoShape(GeneratorOutput context, ContextModel model, ITypeSymbol type, out PocoShape shape)
+    {
+        if (!context.PocoShapes.TryGetValue(type, out var cached))
+        {
+            cached = TryGetPocoShapeCore(context, model, type, out var computed) ? computed : null;
+            context.PocoShapes.Add(type, cached);
+        }
+
+        shape = cached!;
+        return cached is not null;
+    }
+
+    private static bool TryGetPocoShapeCore(GeneratorOutput context, ContextModel model, ITypeSymbol type, out PocoShape shape)
     {
         shape = null!;
 

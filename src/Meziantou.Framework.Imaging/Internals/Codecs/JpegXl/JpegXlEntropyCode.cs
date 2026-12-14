@@ -169,7 +169,7 @@ internal sealed class JpegXlEntropyCode : IDisposable
             else
             {
                 var tableSize = 1 << logAlphabetSize;
-                // At most 256 clusters of 256 entries of 10 bytes: the size cannot overflow
+                // At most 256 clusters of 256 entries of 8 bytes: the size cannot overflow
                 aliasTableLength = clusterCount * tableSize;
                 aliasTables = scope.Rent(aliasTableLength * Unsafe.SizeOf<JpegXlAnsDistribution.AliasEntry>(), AllocationKind.DecoderState, clear: false);
                 var entries = unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, JpegXlAnsDistribution.AliasEntry>(aliasTables.RawBuffer.AsSpan()))[..aliasTableLength];

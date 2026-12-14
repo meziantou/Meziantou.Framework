@@ -813,7 +813,88 @@ internal static class Vp8LTransforms
     /// <param name="height">The number of rows.</param>
     /// <param name="widthBits">The bundling: <c>2^widthBits</c> indexes per packed pixel.</param>
     /// <param name="palette256">The color table padded to 256 entries with transparent black.</param>
+    /// <remarks>
+    /// The 2, 4 or 8 colors of each packed byte are computed once for the 256 byte values, so that a packed pixel takes one
+    /// load and one store; images that have fewer packed pixels than <see cref="ColorIndexingTableThreshold"/> take the loop of
+    /// <see cref="InverseColorIndexingScalar"/>, which looks every pixel up.
+    /// </remarks>
     public static void InverseColorIndexing(Span<uint> pixels, int packedWidth, int outputWidth, int height, int widthBits, ReadOnlySpan<uint> palette256)
+    {
+        if ((long)packedWidth * height < ColorIndexingTableThreshold)
+        {
+            InverseColorIndexingScalar(pixels, packedWidth, outputWidth, height, widthBits, palette256);
+            return;
+        }
+
+        palette256 = palette256[..256];
+        ref var palette = ref unsafe(MemoryMarshal.GetReference(palette256));
+        if (widthBits == 0)
+        {
+            // One index per pixel: the rows are not packed, and a byte is always an index of the 256 entries
+            foreach (ref var pixel in pixels[..(outputWidth * height)])
+            {
+                pixel = unsafe(Unsafe.Add(ref palette, (pixel >> 8) & 0xFF));
+            }
+
+            return;
+        }
+
+        var pixelsPerPacked = 1 << widthBits;
+        var bitsPerIndex = 8 >> widthBits;
+        var indexMask = (1 << bitsPerIndex) - 1;
+        Span<uint> groups = stackalloc uint[256 << widthBits];
+        for (var i = 0; i < groups.Length; i++)
+        {
+            groups[i] = palette256[((i >> widthBits) >> ((i & (pixelsPerPacked - 1)) * bitsPerIndex)) & indexMask];
+        }
+
+        // Rows are expanded from the last one, and each row from its last group: the pixels of the packed pixel x of row y start at
+        // y * outputWidth + x * pixelsPerPacked, at or after that packed pixel, so that the ones left to read are not overwritten
+        ref var groupStart = ref unsafe(MemoryMarshal.GetReference(groups));
+        var wholeGroups = outputWidth >> widthBits;
+        for (var y = height - 1; y >= 0; y--)
+        {
+            // The packed pixels of the whole groups are in source, their pixels in destination
+            var source = pixels.Slice(y * packedWidth, packedWidth);
+            var destination = pixels.Slice(y * outputWidth, outputWidth);
+            if (wholeGroups < packedWidth)
+            {
+                var packed = (source[wholeGroups] >> 8) & 0xFF;
+                groups.Slice((int)(packed << widthBits), outputWidth - (wholeGroups << widthBits)).CopyTo(destination[(wholeGroups << widthBits)..]);
+            }
+
+            ref var sourceStart = ref unsafe(MemoryMarshal.GetReference(source[..wholeGroups]));
+            ref var destinationStart = ref unsafe(MemoryMarshal.GetReference(destination[..(wholeGroups << widthBits)]));
+            for (var x = (nint)wholeGroups - 1; x >= 0; x--)
+            {
+                // A byte value selects one of the 256 groups of the table
+                var packed = (nint)((unsafe(Unsafe.Add(ref sourceStart, x)) >> 8) & 0xFF);
+                ref var group = ref unsafe(Unsafe.Add(ref groupStart, packed << widthBits));
+                ref var output = ref unsafe(Unsafe.Add(ref destinationStart, x << widthBits));
+                unsafe
+                {
+                    if (widthBits == 1)
+                    {
+                        Unsafe.As<uint, ulong>(ref output) = Unsafe.As<uint, ulong>(ref group);
+                    }
+                    else
+                    {
+                        Vector128.LoadUnsafe(ref group).StoreUnsafe(ref output);
+                        if (widthBits == 3)
+                        {
+                            Vector128.LoadUnsafe(ref group, 4).StoreUnsafe(ref output, 4);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The packed pixels from which computing the table of groups (256 to 2,048 colors) costs less than it saves
+    internal const int ColorIndexingTableThreshold = 1024;
+
+    /// <summary>The scalar reference of <see cref="InverseColorIndexing"/>.</summary>
+    internal static void InverseColorIndexingScalar(Span<uint> pixels, int packedWidth, int outputWidth, int height, int widthBits, ReadOnlySpan<uint> palette256)
     {
         // Rows are expanded from the last one, and each row from its last pixel, so that no packed pixel is overwritten before it is read
         var pixelsPerPacked = 1 << widthBits;

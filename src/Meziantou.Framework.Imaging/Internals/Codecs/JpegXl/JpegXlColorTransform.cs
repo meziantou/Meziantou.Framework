@@ -197,22 +197,38 @@ internal static class JpegXlColorTransform
         var table = ExponentFactors.AsSpan();
         var factors = (Vector128.Create(table[..4]).AsByte(), Vector128.Create(table.Slice(4, 4)).AsByte(), Vector128.Create(table.Slice(8, 4)).AsByte(), Vector128.Create(table.Slice(12, 4)).AsByte());
         var lastTableBits = Vector128.Create(LastTableBits);
-        var firstExponent = Vector128.Create(FirstTableExponent);
-        var byteSpread = Vector128.Create(0x04040404);
-        var byteOffsets = Vector128.Create(0x03020100);
-        var mantissaMask = Vector128.Create(MantissaMask);
-        var one = Vector128.Create(OneBits);
-        var m1 = Vector128.Create(M1);
-        var m2 = Vector128.Create(M2);
-        var m3 = Vector128.Create(M3);
-        var m4 = Vector128.Create(M4);
-        var m5 = Vector128.Create(M5);
-        var m6 = Vector128.Create(M6);
-        var m7 = Vector128.Create(M7);
-        var linearLimit = Vector128.Create(SrgbLinearLimit);
-        var linearSlope = Vector128.Create(SrgbLinearSlope);
-        var scale = Vector128.Create(SrgbScale);
-        var offset = Vector128.Create(SrgbOffset);
+        var constants = new SrgbConstantsArm64(
+            FirstExponent: Vector128.Create((uint)FirstTableExponent),
+            ByteSpread: Vector128.Create(0x04040404u),
+            ByteOffsets: Vector128.Create(0x03020100u),
+            MantissaMask: Vector128.Create(MantissaMask).AsSingle(),
+            M1: Vector128.Create(M1),
+            M2: Vector128.Create(M2),
+            M3: Vector128.Create(M3),
+            M4: Vector128.Create(M4),
+            M5: Vector128.Create(M5),
+            M6: Vector128.Create(M6),
+            M7: Vector128.Create(M7),
+            LinearLimit: Vector128.Create(SrgbLinearLimit),
+            LinearSlope: Vector128.Create(SrgbLinearSlope),
+            Scale: Vector128.Create(SrgbScale),
+            Offset: Vector128.Create(SrgbOffset));
+        for (; i <= length - 8; i += 8)
+        {
+            unsafe
+            {
+                var value0 = Vector128.LoadUnsafe(ref start, (nuint)i);
+                var value1 = Vector128.LoadUnsafe(ref start, (nuint)i + 4);
+                var magnitude0 = Vector128.Abs(value0);
+                var magnitude1 = Vector128.Abs(value1);
+                if (AdvSimd.Arm64.MaxAcross(Vector128.Max(magnitude0.AsInt32(), magnitude1.AsInt32())).ToScalar() > LastTableBits)
+                    break;
+
+                EncodeSrgbArm64(value0, magnitude0, factors, constants).StoreUnsafe(ref start, (nuint)i);
+                EncodeSrgbArm64(value1, magnitude1, factors, constants).StoreUnsafe(ref start, (nuint)i + 4);
+            }
+        }
+
         for (; i <= length - 4; i += 4)
         {
             unsafe
@@ -222,28 +238,54 @@ internal static class JpegXlColorTransform
                 if (Vector128.GreaterThanAny(magnitude.AsInt32(), lastTableBits))
                     return i;
 
-                // Below the table, the sample is in the linear segment and the power is not used; the bytes of the factor
-                // of a lane are at 4 i to 4 i + 3
-                var index = Vector128.Max((magnitude.AsInt32() >>> 23) - firstExponent, Vector128<int>.Zero);
-                var factor = AdvSimd.Arm64.VectorTableLookup(factors, ((index * byteSpread) + byteOffsets).AsByte()).AsSingle();
-
-                // PowerFiveTwelfthsOfMantissa and Encode, with the constants in registers
-                var t = ((magnitude.AsInt32() & mantissaMask) | one).AsSingle() - Vector128<float>.One;
-                var root = (m7 * t) + m6;
-                root = (root * t) + m5;
-                root = (root * t) + m4;
-                root = (root * t) + m3;
-                root = (root * t) + m2;
-                root = (root * t) + m1;
-                root = (root * t) + Vector128<float>.One;
-                var power = factor * root;
-                var encoded = Vector128.ConditionalSelect(Vector128.LessThanOrEqual(magnitude, linearLimit), linearSlope * magnitude, (scale * power) - offset);
-                Vector128.CopySign(encoded, value).StoreUnsafe(ref start, (nuint)i);
+                EncodeSrgbArm64(value, magnitude, factors, constants).StoreUnsafe(ref start, (nuint)i);
             }
         }
 
         return i;
     }
+
+    /// <summary>The operations of <see cref="Encode(Vector128{float}, Vector128{float}, Vector128{float})"/> and of the power, for magnitudes inside the table.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<float> EncodeSrgbArm64(Vector128<float> value, Vector128<float> magnitude, (Vector128<byte>, Vector128<byte>, Vector128<byte>, Vector128<byte>) factors, in SrgbConstantsArm64 constants)
+    {
+        // Below the table, the sample is in the linear segment and the power is not used (the subtraction saturates at
+        // zero); the bytes of the factor of a lane are at 4 i to 4 i + 3
+        var index = AdvSimd.SubtractSaturate(magnitude.AsUInt32() >>> 23, constants.FirstExponent);
+        var factor = AdvSimd.Arm64.VectorTableLookup(factors, AdvSimd.MultiplyAdd(constants.ByteOffsets, index, constants.ByteSpread).AsByte()).AsSingle();
+
+        // The mantissa of the sample, with the sign and the exponent of one
+        var t = Vector128.ConditionalSelect(constants.MantissaMask, value, Vector128<float>.One) - Vector128<float>.One;
+        var root = (constants.M7 * t) + constants.M6;
+        root = (root * t) + constants.M5;
+        root = (root * t) + constants.M4;
+        root = (root * t) + constants.M3;
+        root = (root * t) + constants.M2;
+        root = (root * t) + constants.M1;
+        root = (root * t) + Vector128<float>.One;
+        var power = factor * root;
+        var encoded = Vector128.ConditionalSelect(Vector128.LessThanOrEqual(magnitude, constants.LinearLimit), constants.LinearSlope * magnitude, (constants.Scale * power) - constants.Offset);
+        return Vector128.CopySign(encoded, value);
+    }
+
+    /// <summary>The constants of <see cref="EncodeSrgbArm64"/>, which the loops keep in registers.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct SrgbConstantsArm64(
+        Vector128<uint> FirstExponent,
+        Vector128<uint> ByteSpread,
+        Vector128<uint> ByteOffsets,
+        Vector128<float> MantissaMask,
+        Vector128<float> M1,
+        Vector128<float> M2,
+        Vector128<float> M3,
+        Vector128<float> M4,
+        Vector128<float> M5,
+        Vector128<float> M6,
+        Vector128<float> M7,
+        Vector128<float> LinearLimit,
+        Vector128<float> LinearSlope,
+        Vector128<float> Scale,
+        Vector128<float> Offset);
 
     /// <summary>The scalar reference of <see cref="LinearToSrgb"/>.</summary>
     internal static void LinearToSrgbScalar(Span<float> samples)

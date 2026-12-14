@@ -780,12 +780,15 @@ public sealed class JpegXlDecoderTests
 
     private static readonly int[] LearnedProperties = [2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15];
 
+    // The properties of the trees that are evaluated in groups of leaves, whatever their number of leaves
+    private static readonly int[] GroupedProperties = [2, 3, 9, 10, 11, 12, 13, 14, 15];
+
     public static TheoryData<int> ModularTreeSeeds
     {
         get
         {
             var data = new TheoryData<int>();
-            for (var seed = 0; seed < 120; seed++)
+            for (var seed = 0; seed < 170; seed++)
             {
                 data.Add(seed);
             }
@@ -798,9 +801,11 @@ public sealed class JpegXlDecoderTests
     /// A Modular sub-bitstream whose tree is drawn at random (the first 14 seeds: one leaf with each predictor; the next 14:
     /// decisions on one property, 2 to 15; from 60: decisions on the property of the weighted predictor and leaves that all
     /// use it, the tree of most lossless files; from 84: decisions on the properties of the neighbors and of the weighted
-    /// predictor, as in learned trees, with leaves that use the gradient or the weighted predictor from 102; ANS for the
-    /// even seeds) is decoded like a transcription of the section H.3 of the standard does: every sample computes the
-    /// properties, walks the tree and predicts from its neighbors, at the edges of channels of 1 to 40 samples, with the
+    /// predictor, as in learned trees, with leaves that use the gradient or the weighted predictor from 102; from 120:
+    /// trees of hundreds of leaves on the properties 9 to 15, and 2 and 3 for half of them, on large channels; from 140:
+    /// large channels with flat areas, where most of the tokens are zero and the leaves have no offset; ANS for the even
+    /// seeds) is decoded like a transcription of the section H.3 of the standard does: every sample computes the
+    /// properties, walks the tree and predicts from its neighbors, at the edges of channels of 1 to 139 samples, with the
     /// previous channels of the same size as the source of the properties from 16 on.
     /// </summary>
     [Theory]
@@ -814,9 +819,17 @@ public sealed class JpegXlDecoderTests
         var sizes = new (int Width, int Height, int Shift)[random.Next(1, 5)];
         var width = seed % 3 == 0 ? random.Next(1, 4) : random.Next(1, 41);
         var height = seed % 5 == 0 ? random.Next(1, 4) : random.Next(1, 41);
+        var isFlat = seed >= 140;
+        if (seed >= 120)
+        {
+            width = random.Next(80, 140);
+            height = random.Next(80, 140);
+        }
+
         for (var i = 0; i < sizes.Length; i++)
         {
-            sizes[i] = random.Next(4) == 0 ? (random.Next(1, 9), random.Next(1, 9), random.Next(2)) : (width, height, 0);
+            // The number of nodes of a tree is limited by the number of samples: a large tree needs a large channel
+            sizes[i] = random.Next(4) == 0 && (seed < 120 || i > 0) ? (random.Next(1, 9), random.Next(1, 9), random.Next(2)) : (width, height, 0);
         }
 
         // The tree, in breadth-first order: (property, value, left, right) for a decision, (-1, offset, context, predictor, multiplier) for a leaf
@@ -832,7 +845,21 @@ public sealed class JpegXlDecoderTests
             var isLearnedTree = seed >= 84;
             var onlyProperty = isWeightedTable ? JpegXlMaTree.WeightedProperty : isLearnedTree ? LearnedTreeProperties : seed < JpegXlMaTree.PredictorCount + 14 ? seed - JpegXlMaTree.PredictorCount + 2 : -1;
             var onlyPredictor = isWeightedTable ? 6 : seed >= 102 ? GradientOrWeighted : -1;
-            BuildTree(random, nodes, sizes.Length, onlyProperty, onlyPredictor);
+            if (seed >= 120)
+            {
+                // Half of the trees do not test the position of the sample
+                var properties = GroupedProperties.AsSpan(seed % 4 < 2 ? 0 : 2).ToArray();
+                if (seed % 10 == 0)
+                {
+                    properties = [JpegXlMaTree.WeightedProperty];
+                }
+
+                BuildTree(random, nodes, sizes.Length, LearnedTreeProperties, seed < 130 ? 6 : GradientOrWeighted, properties, maxDepth: seed is 140 or 141 ? 0 : isFlat && seed < 155 ? random.Next(1, 4) : 10, leafOdds: 12);
+            }
+            else
+            {
+                BuildTree(random, nodes, sizes.Length, onlyProperty, onlyPredictor, LearnedProperties, maxDepth: 6, leafOdds: 4);
+            }
         }
 
         var leafCount = 0;
@@ -842,6 +869,15 @@ public sealed class JpegXlDecoderTests
             {
                 var node = nodes[i];
                 node.LeftOrContext = leafCount++;
+                if (isFlat)
+                {
+                    node.ValueOrOffset = 0;
+                    if (seed % 10 < 5)
+                    {
+                        node.RightOrPredictor = 6;
+                    }
+                }
+
                 nodes[i] = node;
             }
         }
@@ -974,6 +1010,11 @@ public sealed class JpegXlDecoderTests
 
                     var leaf = nodes[index];
                     var token = random.Next(8) == 0 ? (uint)random.Next(1 << 12) : (uint)random.Next(24);
+                    if (isFlat && (y + (x / 40)) % 16 != 0)
+                    {
+                        token = random.Next(200) == 0 ? (uint)random.Next(1, 3) : 0;
+                    }
+
                     tokens.Add((leaf.LeftOrContext, token));
                     var guess = leaf.ValueOrOffset + JpegXlModularTransform.Predict(leaf.RightOrPredictor, left, top, topTop, topLeft, topRight, leftLeft, topRightRight, weightedPrediction);
                     var sample = (int)(((long)JpegXlBitReader.UnpackSigned(token) * leaf.Multiplier) + guess);
@@ -985,7 +1026,7 @@ public sealed class JpegXlDecoderTests
             return samples;
         }
 
-        static void BuildTree(Random random, List<JpegXlMaTreeNode> nodes, int channelCount, int onlyProperty, int onlyPredictor)
+        static void BuildTree(Random random, List<JpegXlMaTreeNode> nodes, int channelCount, int onlyProperty, int onlyPredictor, int[] learnedProperties, int maxDepth, int leafOdds)
         {
             // Breadth first: each queued node keeps the range of values its ancestors leave to each property
             var queue = new Queue<(int Index, int Depth, Dictionary<int, (int Low, int High)> Ranges)>();
@@ -993,14 +1034,14 @@ public sealed class JpegXlDecoderTests
             queue.Enqueue((0, 0, []));
             while (queue.TryDequeue(out var item))
             {
-                var property = onlyProperty >= 0 ? onlyProperty : onlyProperty == LearnedTreeProperties ? LearnedProperties[random.Next(LearnedProperties.Length)] : random.Next(4) switch
+                var property = onlyProperty >= 0 ? onlyProperty : onlyProperty == LearnedTreeProperties ? learnedProperties[random.Next(learnedProperties.Length)] : random.Next(4) switch
                 {
                     0 => random.Next(16),
                     1 => 16 + random.Next(4 * channelCount),
                     _ => random.Next(2, 16),
                 };
                 var (low, high) = item.Ranges.GetValueOrDefault(property, (-20, 20));
-                if (item.Depth >= 6 || random.Next(4) == 0 || low >= high)
+                if (item.Depth >= maxDepth || random.Next(leafOdds) == 0 || low >= high)
                 {
                     var multiplierLog = random.Next(3) == 0 ? random.Next(3) : 0;
                     var multiplier = random.Next(3) == 0 ? (random.Next(3) + 1) << multiplierLog : 1;
@@ -1119,7 +1160,7 @@ public sealed class JpegXlDecoderTests
         var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(RestorationFiltersMatchTheFiltersAppliedToTheWholeFrame));
         for (var round = 0; round < 600; round++)
         {
-            var width = round < 120 ? 1 + (round % 12) : random.Next(1, 80);
+            var width = round < 120 ? 1 + (round % 12) : random.Next(1, 180);
             var height = round < 120 ? 1 + (round / 12) : random.Next(1, 45);
             var isGaborEnabled = round % 5 != 4;
             var iterations = round % 4;
@@ -1129,7 +1170,9 @@ public sealed class JpegXlDecoderTests
             var inverseSigma = new float[blocksWide * ((height + 7) / 8)];
             for (var i = 0; i < inverseSigma.Length; i++)
             {
-                inverseSigma[i] = random.Next(6) == 0 ? -4f : (float)(-0.01 - (random.NextDouble() * 3.8));
+                // Most blocks are filtered, or most are left: the runs of filtered blocks are then short and far apart
+                var isLeft = round % 7 < 3 ? random.Next(6) != 0 : random.Next(6) == 0;
+                inverseSigma[i] = isLeft ? -4f : (float)(-0.01 - (random.NextDouble() * 3.8));
             }
 
             var input = new float[3][];

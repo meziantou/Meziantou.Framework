@@ -196,7 +196,7 @@ public sealed class HevcCabacDecoderTests
             foreach (var (value, riceParam, bin) in values)
             {
                 Assert.Equal(bin, decoder.DecodeDecision(0));
-                Assert.Equal(value, decoder.Engine.DecodeCoeffAbsLevelRemaining(riceParam, decoder));
+                Assert.Equal(value, decoder.DecodeCoeffAbsLevelRemaining(riceParam));
             }
 
             Assert.Equal(1, decoder.DecodeTerminate());
@@ -214,6 +214,116 @@ public sealed class HevcCabacDecoderTests
             {
                 encoder.EncodeBypass(0);
             }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void BinsReadAheadAreTheOnesOfTheDecoderUpToTheEndOfTheData()
+    {
+        // The loops that decode on a local copy of the registers (BeginReadAhead) read bytes after the end of the data: they
+        // give the same bins, contexts and position as the decoding of one bin at a time, and fail in the same group of bins.
+        // Other bytes follow the data in some of the arrays
+        for (var seed = 1; seed <= 400; seed++)
+        {
+            var random = new Random(seed);
+            var start = random.Next(3) * 5;
+            var end = start + random.Next(2, random.Next(2) is 0 ? 12 : 700);
+            var data = new byte[end + (random.Next(2) * random.Next(1000))];
+            random.NextBytes(data);
+            data[start] &= 0x7F;
+
+            var expected = new HevcCabacDecoder();
+            var actual = new HevcCabacDecoder();
+            expected.InitializeContexts(0, 26);
+            actual.InitializeContexts(0, 26);
+            expected.Initialize(data, start, end);
+            actual.Initialize(data, start, end);
+            while (true)
+            {
+                // A group of runs of bins that have the same context
+                var contexts = new int[random.Next(1, 60)];
+                for (var i = 0; i < contexts.Length; i++)
+                {
+                    contexts[i] = i > 0 && random.Next(3) > 0 ? contexts[i - 1] : random.Next(HevcContextLayout.Count);
+                }
+
+                var expectedBins = new int[contexts.Length];
+                var truncated = false;
+                try
+                {
+                    for (var i = 0; i < contexts.Length; i++)
+                    {
+                        expectedBins[i] = expected.DecodeDecision(contexts[i]);
+                    }
+                }
+                catch (InvalidImageContentException)
+                {
+                    truncated = true;
+                }
+
+                var runs = random.Next(2) is 0;
+                if (truncated)
+                {
+                    Assert.Throws<InvalidImageContentException>(() => DecodeGroup(actual, contexts, runs));
+                    break;
+                }
+
+                Assert.Equal(expectedBins, DecodeGroup(actual, contexts, runs));
+                Assert.Equal(expected.BitPosition, actual.BitPosition);
+                Assert.Equal(expected.Contexts.ToArray(), actual.Contexts.ToArray());
+
+                // Bypass bins one at a time, or as one number
+                var count = random.Next(8);
+                var bits = 0;
+                try
+                {
+                    for (var i = 0; i < count; i++)
+                    {
+                        bits = (bits << 1) | expected.DecodeBypass();
+                    }
+                }
+                catch (InvalidImageContentException)
+                {
+                    Assert.Throws<InvalidImageContentException>(() => actual.DecodeBypassBits(count));
+                    break;
+                }
+
+                Assert.Equal(bits, actual.DecodeBypassBits(count));
+                Assert.Equal(expected.BitPosition, actual.BitPosition);
+            }
+        }
+
+        static int[] DecodeGroup(HevcCabacDecoder decoder, int[] contexts, bool runs)
+        {
+            var bins = new int[contexts.Length];
+            ref var data = ref decoder.BeginReadAhead();
+            ref var transitions = ref HevcCabacTables.TransitionsReference;
+            var engine = decoder.Engine;
+            var index = 0;
+            while (index < contexts.Length)
+            {
+                ref var context = ref decoder.Contexts[contexts[index]];
+                if (!runs)
+                {
+                    bins[index++] = engine.DecodeDecision(ref context, ref transitions);
+                    engine.RefillUnchecked(ref data);
+                    continue;
+                }
+
+                var first = contexts[index];
+                var transition = HevcCabacTables.Transitions[context];
+                for (; index < contexts.Length && contexts[index] == first; index++)
+                {
+                    bins[index] = engine.DecodeDecision(ref transition, ref transitions);
+                    engine.RefillUnchecked(ref data);
+                }
+
+                context = HevcCabacEngine.GetContext(transition);
+            }
+
+            decoder.EndReadAhead(engine);
+            return bins;
         }
     }
 

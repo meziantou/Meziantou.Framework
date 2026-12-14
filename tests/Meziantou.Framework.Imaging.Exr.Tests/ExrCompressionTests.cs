@@ -404,6 +404,70 @@ public sealed class ExrCompressionTests
         Assert.Throws<InvalidImageContentException>(() => ExrB44.Decode([0xBC, 0x00, 0x02], new byte[32], layout));
     }
 
+    [Theory]
+    [InlineData(4, 4)]
+    [InlineData(8, 8)]
+    [InlineData(13, 7)]
+    [InlineData(6, 9)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void B44BlocksAreDecodedAsTheDescriptionTells(int width, int height)
+    {
+        var random = new Random(width);
+        var layout = new ExrChunkLayout([HalfChannel], width, 0, height);
+        for (var round = 0; round < 500; round++)
+        {
+            var stored = new List<byte>();
+            var expected = new ushort[width * height];
+            for (var by = 0; by < height; by += 4)
+            {
+                for (var bx = 0; bx < width; bx += 4)
+                {
+                    var block = new byte[14];
+                    random.NextBytes(block);
+                    var keys = new int[16];
+                    keys[0] = (block[0] << 8) | block[1];
+                    if (random.Next(4) == 0)
+                    {
+                        // A block of one value
+                        block = [block[0], block[1], (byte)random.Next(52, 256)];
+                        Array.Fill(keys, keys[0]);
+                    }
+                    else
+                    {
+                        // The shift, from 0 to 12, then 15 differences: those of the first column, then of the three others
+                        block[2] = (byte)((random.Next(13) << 2) | (block[2] & 3));
+                        UInt128 bits = 0;
+                        foreach (var value in block.AsSpan(2))
+                        {
+                            bits = (bits << 8) | value;
+                        }
+
+                        for (var i = 1; i < 16; i++)
+                        {
+                            var difference = ((int)((bits >> (90 - (6 * i))) & 0x3F) - 32) << (block[2] >> 2);
+                            var (row, column) = i < 4 ? (i, 0) : (i % 4, i / 4);
+                            var previous = column == 0 ? keys[(row - 1) * 4] : keys[(row * 4) + column - 1];
+                            keys[(row * 4) + column] = (previous + difference) & 0xFFFF;
+                        }
+                    }
+
+                    stored.AddRange(block);
+                    for (var i = 0; i < 16; i++)
+                    {
+                        if (bx + (i % 4) < width && by + (i / 4) < height)
+                        {
+                            expected[((by + (i / 4)) * width) + bx + (i % 4)] = (ushort)(keys[i] >= 0x8000 ? keys[i] & 0x7FFF : ~keys[i]);
+                        }
+                    }
+                }
+            }
+
+            var planes = new byte[width * height * 2];
+            ExrB44.Decode(stored.ToArray(), planes, layout);
+            Assert.Equal(expected, ToUInt16(planes));
+        }
+    }
+
     [Fact]
     public void B44DifferencesAreScaledByTheShift()
     {

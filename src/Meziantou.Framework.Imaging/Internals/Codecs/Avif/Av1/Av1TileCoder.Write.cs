@@ -691,7 +691,7 @@ internal ref partial struct Av1TileCoder
 
         var culLevel = 0;
         var dcCategory = 0;
-        WriteSymbol(Av1CdfLayout.TxbSkip + (((txSzCtx * Av1Constants.TxbSkipContexts) + GetAllZeroContext(plane, txSz, x4, y4, w4, h4, maxX4, maxY4)) * Av1CdfLayout.TxbSkipSize), Av1CdfLayout.TxbSkipSize, eob is 0 ? 1 : 0);
+        WriteSymbol(Av1CdfLayout.TxbSkip + (((txSzCtx * Av1Constants.TxbSkipContexts) + GetAllZeroContext(plane, x4, y4, w4, h4, maxX4, maxY4)) * Av1CdfLayout.TxbSkipSize), Av1CdfLayout.TxbSkipSize, eob is 0 ? 1 : 0);
         if (eob is 0)
         {
             if (plane is 0)
@@ -864,13 +864,10 @@ internal ref partial struct Av1TileCoder
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void SetCoefficientContexts(Span<byte> aboveLevel, Span<byte> aboveDc, Span<byte> leftLevel, Span<byte> leftDc, int x4, int y4, int w4, int h4, int culLevel, int dcCategory)
     {
-        aboveLevel.Slice(x4, w4).Fill((byte)culLevel);
-        aboveDc.Slice(x4, w4).Fill((byte)dcCategory);
-        for (var i = 0; i < h4; i++)
-        {
-            leftLevel[(y4 + i) & 31] = (byte)culLevel;
-            leftDc[(y4 + i) & 31] = (byte)dcCategory;
-        }
+        FillContexts(aboveLevel, aboveDc, x4, w4, (byte)culLevel, (byte)dcCategory);
+
+        // The position of a transform block in its superblock is a multiple of its size
+        FillContexts(leftLevel, leftDc, y4 & 31, h4, (byte)culLevel, (byte)dcCategory);
     }
 
     // The cost of the coeff_base_eob, coeff_base and coeff_br symbols of a transform block of the 2D class, whose last level is

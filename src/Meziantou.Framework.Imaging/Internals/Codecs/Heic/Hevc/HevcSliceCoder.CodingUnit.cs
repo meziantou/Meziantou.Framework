@@ -161,12 +161,12 @@ internal ref partial struct HevcSliceCoder
     private readonly int GetSplitCuFlagCtxInc(int x0, int y0, int cqtDepth)
     {
         var ctxInc = 0;
-        if (IsAvailable(x0, y0, x0 - 1, y0) && GetCtDepth(x0 - 1, y0) > cqtDepth)
+        if (IsLeftAvailable(x0) && GetCtDepth(x0 - 1, y0) > cqtDepth)
         {
             ctxInc++;
         }
 
-        if (IsAvailable(x0, y0, x0, y0 - 1) && GetCtDepth(x0, y0 - 1) > cqtDepth)
+        if (IsAboveAvailable(y0) && GetCtDepth(x0, y0 - 1) > cqtDepth)
         {
             ctxInc++;
         }
@@ -455,10 +455,10 @@ internal ref partial struct HevcSliceCoder
     // Clause 8.4.2, steps 1 to 3
     private readonly void DeriveCandModeList(int xPb, int yPb, Span<int> candModeList)
     {
-        var candIntraPredModeA = GetCandIntraPredMode(xPb, yPb, xPb - 1, yPb);
+        var candIntraPredModeA = IsLeftAvailable(xPb) ? GetCandIntraPredMode(xPb - 1, yPb) : HevcConstants.IntraDc;
 
         // The mode of a block of the coding tree block above is not kept
-        var candIntraPredModeB = yPb - 1 < ((yPb >> _ctbLog2SizeY) << _ctbLog2SizeY) ? HevcConstants.IntraDc : GetCandIntraPredMode(xPb, yPb, xPb, yPb - 1);
+        var candIntraPredModeB = (yPb & ((1 << _ctbLog2SizeY) - 1)) is 0 ? HevcConstants.IntraDc : GetCandIntraPredMode(xPb, yPb - 1);
         if (candIntraPredModeB == candIntraPredModeA)
         {
             if (candIntraPredModeA < 2)
@@ -496,11 +496,8 @@ internal ref partial struct HevcSliceCoder
         }
     }
 
-    private readonly int GetCandIntraPredMode(int xPb, int yPb, int xNb, int yNb)
+    private readonly int GetCandIntraPredMode(int xNb, int yNb)
     {
-        if (!IsAvailable(xPb, yPb, xNb, yNb))
-            return HevcConstants.IntraDc;
-
         var flags = GetCuFlags(xNb, yNb);
         if ((flags & HevcPictureState.CuIntra) is 0 || (flags & HevcPictureState.CuPcm) is not 0)
             return HevcConstants.IntraDc;

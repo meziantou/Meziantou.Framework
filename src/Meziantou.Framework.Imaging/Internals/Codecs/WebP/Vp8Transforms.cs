@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -132,6 +133,27 @@ internal static class Vp8Transforms
         block = block[..16];
         var low = Vector128.Create(block[..8]);
         var high = Vector128.Create(block.Slice(8, 8));
+        if (AdvSimd.Arm64.IsSupported && FitsInt16(low, high))
+        {
+            _ = destination.Slice(3 * stride, 4);
+            ref var origin = ref unsafe(MemoryMarshal.GetReference(destination));
+            var rows = Vector128.Create(
+                unsafe(Unsafe.ReadUnaligned<uint>(ref origin)),
+                unsafe(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref origin, stride))),
+                unsafe(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref origin, 2 * stride))),
+                unsafe(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref origin, 3 * stride))));
+            rows = InverseDctAddInt16(low, high, rows.AsByte()).AsUInt32();
+            unsafe
+            {
+                Unsafe.WriteUnaligned(ref origin, rows.ToScalar());
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref origin, stride), rows.GetElement(1));
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref origin, 2 * stride), rows.GetElement(2));
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref origin, 3 * stride), rows.GetElement(3));
+            }
+
+            return;
+        }
+
         var r0 = Vector128.WidenLower(low);
         var r1 = Vector128.WidenUpper(low);
         var r2 = Vector128.WidenLower(high);
@@ -180,11 +202,20 @@ internal static class Vp8Transforms
     /// <c>4 r + 3</c>), clamping to 0-255: the operations of the vector path of <see cref="InverseDctAddFull"/> (little-endian
     /// machines with hardware vectors).
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static Vector128<byte> InverseDctAdd(ReadOnlySpan<short> block, Vector128<byte> prediction)
     {
         block = block[..16];
         var low = Vector128.Create(block[..8]);
         var high = Vector128.Create(block.Slice(8, 8));
+        if (AdvSimd.Arm64.IsSupported && FitsInt16(low, high))
+            return InverseDctAddInt16(low, high, prediction);
+
+        return InverseDctAddInt32(low, high, prediction);
+    }
+
+    private static Vector128<byte> InverseDctAddInt32(Vector128<short> low, Vector128<short> high, Vector128<byte> prediction)
+    {
         var r0 = Vector128.WidenLower(low);
         var r1 = Vector128.WidenUpper(low);
         var r2 = Vector128.WidenLower(high);
@@ -208,6 +239,71 @@ internal static class Vp8Transforms
         return Vector128.Narrow(sum01.AsUInt16(), sum23.AsUInt16());
 
         static Vector128<int> ClampToByte(Vector128<int> value) => Vector128.Min(Vector128.Max(value, Vector128<int>.Zero), Vector128.Create(255));
+    }
+
+    /// <summary>The limit of the absolute values of the coefficients of the 16-bit inverse DCT (see <see cref="InverseDctInt16"/>).</summary>
+    internal const int Int16CoefficientLimit = 2048;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool FitsInt16(Vector128<short> low, Vector128<short> high)
+        => AdvSimd.Arm64.MaxAcross(AdvSimd.Max(AdvSimd.Abs(low), AdvSimd.Abs(high))).ToScalar() < Int16CoefficientLimit;
+
+    /// <summary>The operations of <see cref="InverseDctAddFull"/> for coefficients that pass <see cref="FitsInt16"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> InverseDctAddInt16(Vector128<short> low, Vector128<short> high, Vector128<byte> prediction)
+    {
+        var (residual01, residual23) = InverseDctInt16(low, high);
+        var rows01 = AdvSimd.AddWideningLower(residual01.AsUInt16(), prediction.GetLower());
+        var rows23 = AdvSimd.AddWideningUpper(residual23.AsUInt16(), prediction);
+        return AdvSimd.ExtractNarrowingSaturateUnsignedUpper(AdvSimd.ExtractNarrowingSaturateUnsignedLower(rows01.AsInt16()), rows23.AsInt16());
+    }
+
+    /// <summary>
+    /// The residual of a 4x4 block (rows of 4 pixels) split into its positive and negative parts: the pixels are the
+    /// prediction plus <c>Add</c> minus <c>Subtract</c>, with unsigned saturation. The absolute values of the coefficients are
+    /// below <see cref="Int16CoefficientLimit"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static (Vector128<byte> Add, Vector128<byte> Subtract) InverseDctResidual(Vector128<short> low, Vector128<short> high)
+    {
+        var (rows01, rows23) = InverseDctInt16(low, high);
+        var add = AdvSimd.ExtractNarrowingSaturateUnsignedUpper(AdvSimd.ExtractNarrowingSaturateUnsignedLower(rows01), rows23);
+        var subtract = AdvSimd.ExtractNarrowingSaturateUnsignedUpper(AdvSimd.ExtractNarrowingSaturateUnsignedLower(-rows01), -rows23);
+        return (add, subtract);
+    }
+
+    /// <summary>The inverse DCT in 16-bit lanes: the rounded residuals of the rows 0 and 1, and 2 and 3.</summary>
+    /// <remarks>
+    /// An output of a pass is at most 1 + 1 + 1.31 + 0.55 = 3.86 times its largest input: coefficients below 2048 give at most
+    /// 2048 * 3.86^2 = 30,500 (a few units more with the rounding), so that no sum leaves the 16-bit lanes and every result is
+    /// the one of the 32-bit arithmetic. The multiplications keep the high half of the doubled product (SQDMULH):
+    /// <c>(x * 35468) &gt;&gt; 16</c> is the one with 17734, and <c>(x * 20091) &gt;&gt; 16</c> is the one with 20091 shifted by 1.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static (Vector128<short> Rows01, Vector128<short> Rows23) InverseDctInt16(Vector128<short> low, Vector128<short> high)
+    {
+        // The outputs 1, 0 and 2, 3 of a pass in the halves of the two vectors: their transposition gives the inputs 0, 1 and 2, 3
+        var order01 = Vector128.Create((byte)8, 9, 0, 1, 16, 17, 24, 25, 10, 11, 2, 3, 18, 19, 26, 27);
+        var order23 = Vector128.Create((byte)12, 13, 4, 5, 20, 21, 28, 29, 14, 15, 6, 7, 22, 23, 30, 31);
+        var (p, q) = Pass(low, high);
+        (p, q) = Pass(
+            AdvSimd.Arm64.VectorTableLookup((p.AsByte(), q.AsByte()), order01).AsInt16(),
+            AdvSimd.Arm64.VectorTableLookup((p.AsByte(), q.AsByte()), order23).AsInt16());
+        p = AdvSimd.ShiftRightArithmeticRounded(p, 3);
+        q = AdvSimd.ShiftRightArithmeticRounded(q, 3);
+        return (AdvSimd.Arm64.VectorTableLookup((p.AsByte(), q.AsByte()), order01).AsInt16(), AdvSimd.Arm64.VectorTableLookup((p.AsByte(), q.AsByte()), order23).AsInt16());
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static (Vector128<short> Outputs10, Vector128<short> Outputs23) Pass(Vector128<short> inputs01, Vector128<short> inputs23)
+        {
+            var odd = AdvSimd.Arm64.ZipHigh(inputs01.AsInt64(), inputs23.AsInt64()).AsInt16();
+            var sin = AdvSimd.MultiplyDoublingSaturateHigh(odd, Vector128.Create((short)(SinPi8Sqrt2 / 2)));
+            var cos = AdvSimd.ShiftRightArithmeticAdd(odd, AdvSimd.MultiplyDoublingSaturateHigh(odd, Vector128.Create((short)CosPi8Sqrt2Minus1)), 1);
+            cos = AdvSimd.ExtractVector128(cos, cos, 4);
+            var cd = AdvSimd.Arm64.InsertSelectedScalar((sin + cos).AsInt64(), 0, (sin - cos).AsInt64(), 0).AsInt16();
+            var ba = AdvSimd.Arm64.ZipLow((inputs01 - inputs23).AsInt64(), (inputs01 + inputs23).AsInt64()).AsInt16();
+            return (ba + cd, ba - cd);
+        }
     }
 
     /// <summary>One pass of the vector inverse DCT on 4 vectors (the inputs 0 to 3 of the 4 lanes): a1, b1, c1, d1 and the outputs in place.</summary>

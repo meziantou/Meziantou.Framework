@@ -511,6 +511,20 @@ internal sealed class JpegXlWeightedPredictor : IDisposable
         return (int)Select(LessThan(Magnitude(errorW), Magnitude(largest)), largest, errorW);
     }
 
+    /// <summary>Gets the error of a sample and those of its four sub-predictors, as <see cref="Record"/> stores them.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal static long GetErrors(long prediction, long prediction0, long prediction1, long prediction2, long prediction3, int sample, out uint subError0, out uint subError1, out uint subError2, out uint subError3)
+    {
+        var scaled = (long)sample << ExtraBits;
+        subError0 = GetSubError(prediction0, scaled);
+        subError1 = GetSubError(prediction1, scaled);
+        subError2 = GetSubError(prediction2, scaled);
+        subError3 = GetSubError(prediction3, scaled);
+
+        // The error is recorded as a 32-bit value, which is what the next samples read
+        return (int)(prediction - scaled);
+    }
+
     /// <summary>Records the errors of a sample once it is known, and returns its error, which the next sample reads.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static long Record(long prediction, long prediction0, long prediction1, long prediction2, long prediction3, int sample, int x, Span<int> currentErrors, Span<uint> currentSubErrors, out uint subError0, out uint subError1, out uint subError2, out uint subError3)

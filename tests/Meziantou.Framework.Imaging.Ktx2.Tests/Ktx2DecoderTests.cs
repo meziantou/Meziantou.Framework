@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.Imaging.Formats;
 using Meziantou.Framework.Imaging.Internals;
 using Meziantou.Framework.Imaging.Metadata;
@@ -615,6 +616,71 @@ public sealed class Ktx2DecoderTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void Etc2BlocksMatchTheScalarReference(bool punchthrough)
+    {
+        var random = new Random(2);
+        const int Stride = 23;
+        var expected = new byte[(3 * Stride) + 16];
+        var actual = new byte[expected.Length];
+        for (var round = 0; round < 100_000; round++)
+        {
+            var block = (ulong)random.NextInt64(long.MinValue, long.MaxValue);
+            Etc2Reference.DecodeColor(block, punchthrough, expected, Stride);
+            Etc2BlockDecoder.DecodeColor(block, punchthrough, actual, Stride);
+            Assert.True(expected.AsSpan().SequenceEqual(actual), string.Create(CultureInfo.InvariantCulture, $"Color block {block:X16}"));
+
+            block = (ulong)random.NextInt64(long.MinValue, long.MaxValue);
+            Etc2Reference.DecodeAlpha(block, expected.AsSpan(3), Stride);
+            Etc2BlockDecoder.DecodeAlpha(block, actual, Stride);
+            Assert.True(expected.AsSpan().SequenceEqual(actual), string.Create(CultureInfo.InvariantCulture, $"Alpha block {block:X16}"));
+        }
+    }
+
+    [Theory]
+    [InlineData(4, 4)]
+    [InlineData(5, 4)]
+    [InlineData(6, 5)]
+    [InlineData(6, 6)]
+    [InlineData(8, 8)]
+    [InlineData(10, 5)]
+    [InlineData(12, 10)]
+    [InlineData(12, 12)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void AstcBlocksMatchTheScalarReference(int blockWidth, int blockHeight)
+    {
+        var random = new Random(blockWidth + blockHeight);
+        var block = new byte[16];
+        foreach (var profile in new[] { AstcProfile.Srgb, AstcProfile.Linear, AstcProfile.LinearUnorm8 })
+        {
+            var stride = (blockWidth * 8) + 5;
+            var length = ((blockHeight - 1) * stride) + (blockWidth * 8);
+            var decoded = 0;
+            var planes = 0;
+            for (var round = 0; round < 40_000; round++)
+            {
+                random.NextBytes(block);
+                var expected = new byte[length];
+                var actual = new byte[length];
+                var expectedError = Record.Exception(() => AstcBlockDecoder.DecodeScalar(block, blockWidth, blockHeight, profile, expected, stride));
+                var actualError = Record.Exception(() => AstcBlockDecoder.Decode(block, blockWidth, blockHeight, profile, actual, stride));
+                Assert.Equal(expectedError?.Message, actualError?.Message);
+                Assert.True(expected.AsSpan().SequenceEqual(actual), $"{profile} block {Convert.ToHexString(block)}");
+                if (expectedError is null)
+                {
+                    decoded++;
+                    planes += AstcBlockDecoder.TryDecodeBlockMode(BinaryPrimitives.ReadUInt16LittleEndian(block) & 0x7FF, out _, out _, out var dualPlane, out _) && dualPlane ? 1 : 0;
+                }
+            }
+
+            // Enough blocks are valid, some of them with two planes of weights
+            Assert.True(decoded > 500 && planes > 10, string.Create(CultureInfo.InvariantCulture, $"{decoded} blocks, {planes} with two planes"));
+        }
+    }
+
     [Fact]
     public void DecodingAnAstcSequenceDoesNotAllocate()
     {
@@ -885,5 +951,189 @@ public sealed class Ktx2DecoderTests
     public void Ktx2DefaultFileExtension()
     {
         Assert.Equal(".ktx2", ImageFormatInfo.Get(ImageFormat.Ktx2).DefaultFileExtension);
+    }
+
+    /// <summary>The decoder of ETC2 blocks written texel by texel, as the specification describes it.</summary>
+    private static class Etc2Reference
+    {
+        public static void DecodeColor(ulong block, bool punchthrough, Span<byte> destination, int stride)
+        {
+            var high = (uint)(block >> 32);
+            var low = (uint)block;
+            var differential = (high & 2) != 0;
+            var opaque = !punchthrough || differential;
+            Span<byte> paint = stackalloc byte[16];
+            if (!punchthrough && !differential)
+            {
+                // Individual mode: two 4-bit base colors
+                var color1 = (Extend4((high >> 28) & 0xF), Extend4((high >> 20) & 0xF), Extend4((high >> 12) & 0xF));
+                var color2 = (Extend4((high >> 24) & 0xF), Extend4((high >> 16) & 0xF), Extend4((high >> 8) & 0xF));
+                DecodeSubblocks(high, low, color1, color2, opaque: true, destination, stride);
+                return;
+            }
+
+            // Differential mode, unless a sum overflows: T, H or planar mode
+            var r = (int)((high >> 27) & 0x1F);
+            var g = (int)((high >> 19) & 0x1F);
+            var b = (int)((high >> 11) & 0x1F);
+            var rd = SignExtend3((high >> 24) & 7);
+            var gd = SignExtend3((high >> 16) & 7);
+            var bd = SignExtend3((high >> 8) & 7);
+            if (r + rd is < 0 or > 31)
+            {
+                // T mode
+                var red1 = (((high >> 27) & 3) << 2) | ((high >> 24) & 3);
+                var color1 = (Extend4(red1), Extend4((high >> 20) & 0xF), Extend4((high >> 16) & 0xF));
+                var color2 = (Extend4((high >> 12) & 0xF), Extend4((high >> 8) & 0xF), Extend4((high >> 4) & 0xF));
+                var distance = Etc2BlockDecoder.Distances[(int)((((high >> 2) & 3) << 1) | (high & 1))];
+                SetPaint(paint, 0, color1, 0);
+                SetPaint(paint, 1, color2, distance);
+                SetPaint(paint, 2, color2, 0);
+                SetPaint(paint, 3, color2, -distance);
+                WritePaint(paint, low, opaque, destination, stride);
+            }
+            else if (g + gd is < 0 or > 31)
+            {
+                // H mode
+                var green1 = (((high >> 24) & 7) << 1) | ((high >> 20) & 1);
+                var blue1 = (((high >> 19) & 1) << 3) | ((high >> 15) & 7);
+                var color1 = (Extend4((high >> 27) & 0xF), Extend4(green1), Extend4(blue1));
+                var color2 = (Extend4((high >> 11) & 0xF), Extend4((high >> 7) & 0xF), Extend4((high >> 3) & 0xF));
+                var value1 = (color1.Item1 << 16) | (color1.Item2 << 8) | color1.Item3;
+                var value2 = (color2.Item1 << 16) | (color2.Item2 << 8) | color2.Item3;
+                var index = (int)((((high >> 2) & 1) << 2) | ((high & 1) << 1)) | (value1 >= value2 ? 1 : 0);
+                var distance = Etc2BlockDecoder.Distances[index];
+                SetPaint(paint, 0, color1, distance);
+                SetPaint(paint, 1, color1, -distance);
+                SetPaint(paint, 2, color2, distance);
+                SetPaint(paint, 3, color2, -distance);
+                WritePaint(paint, low, opaque, destination, stride);
+            }
+            else if (b + bd is < 0 or > 31)
+            {
+                // Planar mode: always opaque (section 22.9)
+                DecodePlanar(block, destination, stride);
+            }
+            else
+            {
+                var color1 = (Extend5((uint)r), Extend5((uint)g), Extend5((uint)b));
+                var color2 = (Extend5((uint)(r + rd)), Extend5((uint)(g + gd)), Extend5((uint)(b + bd)));
+                DecodeSubblocks(high, low, color1, color2, opaque, destination, stride);
+            }
+        }
+
+        private static void DecodeSubblocks(uint high, uint low, (int R, int G, int B) color1, (int R, int G, int B) color2, bool opaque, Span<byte> destination, int stride)
+        {
+            var flip = (high & 1) != 0;
+            var table1 = (int)((high >> 5) & 7);
+            var table2 = (int)((high >> 2) & 7);
+            for (var i = 0; i < 16; i++)
+            {
+                var (x, y) = (i >> 2, i & 3);
+                var second = flip ? y >= 2 : x >= 2;
+                var (color, table) = second ? (color2, table2) : (color1, table1);
+                var index = (int)((((low >> (16 + i)) & 1) << 1) | ((low >> i) & 1));
+                var texel = destination.Slice((y * stride) + (x * 4), 4);
+                if (!opaque && index == 2)
+                {
+                    texel.Clear();
+                    continue;
+                }
+
+                // Table 143: 00 is +a, 01 +b, 10 -a, 11 -b; without the opaque bit, the small modifiers are 0 (tables 149 and 151)
+                var modifier = index switch
+                {
+                    0 => Etc2BlockDecoder.IntensityModifiers[(table * 4) + 2],
+                    1 => Etc2BlockDecoder.IntensityModifiers[(table * 4) + 3],
+                    2 => Etc2BlockDecoder.IntensityModifiers[(table * 4) + 1],
+                    _ => Etc2BlockDecoder.IntensityModifiers[table * 4],
+                };
+                if (!opaque && index == 0)
+                {
+                    modifier = 0;
+                }
+
+                texel[0] = Clamp255(color.R + modifier);
+                texel[1] = Clamp255(color.G + modifier);
+                texel[2] = Clamp255(color.B + modifier);
+                texel[3] = 255;
+            }
+        }
+
+        private static void SetPaint(Span<byte> paint, int index, (int R, int G, int B) color, int distance)
+        {
+            paint[index * 4] = Clamp255(color.R + distance);
+            paint[(index * 4) + 1] = Clamp255(color.G + distance);
+            paint[(index * 4) + 2] = Clamp255(color.B + distance);
+            paint[(index * 4) + 3] = 255;
+        }
+
+        private static void WritePaint(ReadOnlySpan<byte> paint, uint low, bool opaque, Span<byte> destination, int stride)
+        {
+            for (var i = 0; i < 16; i++)
+            {
+                var (x, y) = (i >> 2, i & 3);
+                var index = (int)((((low >> (16 + i)) & 1) << 1) | ((low >> i) & 1));
+                var texel = destination.Slice((y * stride) + (x * 4), 4);
+                if (!opaque && index == 2)
+                {
+                    texel.Clear();
+                }
+                else
+                {
+                    paint.Slice(index * 4, 4).CopyTo(texel);
+                }
+            }
+        }
+
+        private static void DecodePlanar(ulong block, Span<byte> destination, int stride)
+        {
+            // Table 141 part g: three colors of 6, 7 and 6 bits, some split in pieces
+            var r = Extend6((uint)(block >> 57) & 0x3F);
+            var g = Extend7((uint)((((block >> 56) & 1) << 6) | ((block >> 49) & 0x3F)));
+            var b = Extend6((uint)((((block >> 48) & 1) << 5) | (((block >> 43) & 3) << 3) | ((block >> 39) & 7)));
+            var rh = Extend6((uint)((((block >> 34) & 0x1F) << 1) | ((block >> 32) & 1)));
+            var gh = Extend7((uint)(block >> 25) & 0x7F);
+            var bh = Extend6((uint)(block >> 19) & 0x3F);
+            var rv = Extend6((uint)(block >> 13) & 0x3F);
+            var gv = Extend7((uint)(block >> 6) & 0x7F);
+            var bv = Extend6((uint)block & 0x3F);
+            for (var y = 0; y < 4; y++)
+            {
+                for (var x = 0; x < 4; x++)
+                {
+                    var texel = destination.Slice((y * stride) + (x * 4), 4);
+                    texel[0] = Clamp255(((x * (rh - r)) + (y * (rv - r)) + (4 * r) + 2) >> 2);
+                    texel[1] = Clamp255(((x * (gh - g)) + (y * (gv - g)) + (4 * g) + 2) >> 2);
+                    texel[2] = Clamp255(((x * (bh - b)) + (y * (bv - b)) + (4 * b) + 2) >> 2);
+                    texel[3] = 255;
+                }
+            }
+        }
+
+        public static void DecodeAlpha(ulong block, Span<byte> destination, int stride)
+        {
+            var baseCodeword = (int)(block >> 56);
+            var multiplier = (int)((block >> 52) & 0xF);
+            var table = (int)((block >> 48) & 0xF);
+            for (var i = 0; i < 16; i++)
+            {
+                var (x, y) = (i >> 2, i & 3);
+                var index = (int)((block >> (45 - (3 * i))) & 7);
+                destination[(y * stride) + (x * 4)] = Clamp255(baseCodeword + (Etc2BlockDecoder.AlphaModifiers[(table * 8) + index] * multiplier));
+            }
+        }
+
+        private static int Extend4(uint value) => (int)((value << 4) | value);
+
+        private static int Extend5(uint value) => (int)((value << 3) | (value >> 2));
+
+        private static int Extend6(uint value) => (int)((value << 2) | (value >> 4));
+
+        private static int Extend7(uint value) => (int)((value << 1) | (value >> 6));
+
+        private static int SignExtend3(uint value) => ((int)value << 29) >> 29;
+
+        private static byte Clamp255(int value) => (byte)Math.Clamp(value, 0, 255);
     }
 }

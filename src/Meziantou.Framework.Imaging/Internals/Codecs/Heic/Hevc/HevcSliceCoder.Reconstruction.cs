@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -30,11 +32,31 @@ internal ref partial struct HevcSliceCoder
             PredictIntra(plane, cIdx, xTb, yTb, xTbY, yTbY, nTbS, predModeIntra);
         }
 
-        var residual = _scratch.Coefficients[..(nTbS * nTbS)];
+        var residual = _scratch.Residual[..(nTbS * nTbS)];
         var hasResidual = false;
         if (coded)
         {
-            var transformSkipFlag = ResidualCoding(log2TrafoSize, cIdx, predModeIntra, residual, out var rows, out var columns);
+            var coefficients = _scratch.Coefficients[..(nTbS * nTbS)];
+            var transformSkipFlag = ResidualCoding(log2TrafoSize, cIdx, predModeIntra, coefficients, out var rows, out var columns, out var onlyDc);
+            if (cIdx is 0 && (_edgeFlags[((yTb >> 2) * _widthIn4x4) + (xTb >> 2)] & HevcPictureState.CodedLuma) is 0)
+            {
+                MarkCodedLuma(xTb, yTb, log2TrafoSize);
+            }
+
+            if (!transformSkipFlag && !_cuTransquantBypassFlag && !_pps.CrossComponentPredictionEnabledFlag && HevcSimd.IsSupported && _bitDepth <= HevcInverseTransform.MaxAddBitDepth)
+            {
+                // Nothing reads the residual but its addition to the prediction
+                if (!_layout.ScalingFactors.IsEmpty)
+                {
+                    _tools |= HevcTools.ScalingList;
+                }
+
+                var type = GetTransformType(log2TrafoSize, cIdx);
+                HevcInverseTransform.TransformAndAdd(coefficients, log2TrafoSize, type, rows, columns, onlyDc, _scratch.Transform, residual, plane.Samples[((yTb * plane.Stride) + xTb)..], plane.Stride, _bitDepth);
+                return;
+            }
+
+            CopyCoefficients(coefficients, residual, nTbS, rows, columns);
             ScaleAndTransform(residual, log2TrafoSize, cIdx, transformSkipFlag, scaled: true, rows, columns);
 
             // Step 7: the residual of a block that has no transform is a difference with the residual before it, in the
@@ -51,10 +73,6 @@ internal ref partial struct HevcSliceCoder
             }
 
             hasResidual = true;
-            if (cIdx is 0 && (_edgeFlags[((yTb >> 2) * _widthIn4x4) + (xTb >> 2)] & HevcPictureState.CodedLuma) is 0)
-            {
-                MarkCodedLuma(xTb, yTb, log2TrafoSize);
-            }
         }
 
         if (cIdx is 0)
@@ -95,6 +113,21 @@ internal ref partial struct HevcSliceCoder
             return;
 
         AddResidual(plane, xTb, yTb, nTbS, residual);
+    }
+
+    // The coefficients of a block in 32-bit values, with the zeros outside the rows and the columns that ResidualCoding gives
+    private static void CopyCoefficients(ReadOnlySpan<short> coefficients, Span<int> block, int nTbS, int rows, int columns)
+    {
+        block.Clear();
+        for (var y = 0; y < rows; y++)
+        {
+            var source = coefficients.Slice(y * nTbS, columns);
+            var destination = block.Slice(y * nTbS, columns);
+            for (var x = 0; x < source.Length; x++)
+            {
+                destination[x] = source[x];
+            }
+        }
     }
 
     // Clause 8.6.7 "Picture construction process prior to in-loop filter process"
@@ -262,9 +295,14 @@ internal ref partial struct HevcSliceCoder
             return;
         }
 
-        // Clause 8.6.4.1: the transform type of the 4x4 luma blocks of an intra coding unit is the discrete sine transform
-        var trType = nTbS is 4 && cIdx is 0 && _isIntra ? 1 : 0;
-        HevcInverseTransform.Transform(block, log2TrafoSize, trType, _scratch.Transform, rows, columns, residualShift);
+        HevcInverseTransform.Transform(block, log2TrafoSize, GetTransformType(log2TrafoSize, cIdx), _scratch.Transform, rows, columns, residualShift);
+    }
+
+    // trType (clause 8.6.4.1): the transform type of the 4x4 luma blocks of an intra coding unit is the discrete sine
+    // transform, 1
+    private int GetTransformType(int log2TrafoSize, int cIdx)
+    {
+        var trType = log2TrafoSize is 2 && cIdx is 0 && _isIntra ? 1 : 0;
         _tools |= trType is 1
             ? HevcTools.Dst4x4
             : log2TrafoSize switch
@@ -274,6 +312,7 @@ internal ref partial struct HevcSliceCoder
                 4 => HevcTools.Transform16x16,
                 _ => HevcTools.Transform32x32,
             };
+        return trType;
     }
 
     // Clause 8.6.3 "Scaling process for transform coefficients": the transform coefficient levels of a block are replaced by
@@ -354,6 +393,12 @@ internal ref partial struct HevcSliceCoder
         var corner = nTbS * 2;
         if (!_pps.ConstrainedIntraPredFlag)
         {
+            if (subWidth == subHeight)
+            {
+                GetIntraReferencesOfSquareBlock(samples, (yTb * stride) + xTb, stride, xTbY, yTbY, nTbS, subWidth, p);
+                return;
+            }
+
             GetIntraReferencesByPart(samples, stride, xTb, yTb, xTbY, yTbY, nTbS, subWidth, subHeight, p);
             return;
         }
@@ -398,6 +443,166 @@ internal ref partial struct HevcSliceCoder
         if (HevcIntraPredictor.Substitute(p, available, _bitDepth))
         {
             _tools |= HevcTools.IntraReferenceSubstitution | (constrainedIntraPred ? HevcTools.ConstrainedIntraPred : HevcTools.None);
+        }
+    }
+
+    // GetIntraReferences without constrained intra prediction, for a block that covers as many luma samples vertically as
+    // horizontally: the chroma formats other than 4:2:2. The block is aligned on its size, and so are the blocks of its size
+    // around it: each of the five parts is in one of them, which precedes the block in z-scan order or follows it as a
+    // whole. A part is only cut by the edge of the picture, at a multiple of 8 luma samples
+    private void GetIntraReferencesOfSquareBlock(ReadOnlySpan<ushort> samples, int origin, int stride, int xTbY, int yTbY, int nTbS, int subSampling, scoped Span<ushort> p)
+    {
+        // The position in the coding tree block and the size in luma samples
+        var ctbMask = (1 << _ctbLog2SizeY) - 1;
+        var x = xTbY & ctbMask;
+        var y = yTbY & ctbMask;
+        var size = nTbS * subSampling;
+        var leftAvailable = x is not 0 || _leftCtbAvailable;
+        var aboveAvailable = y is not 0 || _aboveCtbAvailable;
+        var cornerAvailable = x is not 0 ? aboveAvailable : y is not 0 ? leftAvailable : _aboveLeftCtbAvailable;
+
+        // Inside the coding tree block, the order of two blocks is given by the highest bit that differs in their coordinates,
+        // y before x. Between x - size and x, this is the lowest bit set of x, and between y and y + size, the lowest bit
+        // set of y + size. The block of the left coding tree block precedes the current one; the ones below the coding tree
+        // block or on its right do not
+        var belowLeft = 0;
+        var yBelow = y + size;
+        if (yBelow <= ctbMask && (x is 0 ? leftAvailable : (x & -x) > (yBelow & -yBelow)))
+        {
+            belowLeft = Math.Clamp(_sps.PicHeightInLumaSamples - yTbY - size, 0, size) / subSampling;
+        }
+
+        var aboveRight = 0;
+        var xRight = x + size;
+        if (y is 0 ? (xRight <= ctbMask ? aboveAvailable : _aboveRightCtbAvailable) : (y & -y) >= (xRight & -xRight))
+        {
+            aboveRight = Math.Clamp(_sps.PicWidthInLumaSamples - xTbY - size, 0, size) / subSampling;
+        }
+
+        // The left column, p[ -1 ][ y ], from the bottom to the top in p
+        var corner = nTbS * 2;
+        var leftCount = leftAvailable ? nTbS + belowLeft : 0;
+        if (leftCount > 0)
+        {
+            CopyColumnReversed(samples.Slice(origin - 1, ((leftCount - 1) * stride) + 1), stride, p.Slice(corner - leftCount, leftCount));
+        }
+
+        // The corner, p[ -1 ][ -1 ], and the row above, p[ x ][ -1 ]
+        if (cornerAvailable)
+        {
+            p[corner] = samples[origin - stride - 1];
+        }
+
+        if (aboveAvailable)
+        {
+            CopyUnits(samples.Slice(origin - stride, nTbS + aboveRight), p.Slice(corner + 1, nTbS + aboveRight));
+        }
+        else if (aboveRight > 0)
+        {
+            CopyUnits(samples.Slice(origin - stride + nTbS, aboveRight), p.Slice(corner + 1 + nTbS, aboveRight));
+        }
+
+        if (belowLeft == nTbS && aboveRight == nTbS && leftAvailable && cornerAvailable && aboveAvailable)
+            return;
+
+        // Clause 8.4.4.2.2 "Reference sample substitution process", in the order of p, from p[ -1 ][ nTbS * 2 - 1 ] to
+        // p[ nTbS * 2 - 1 ][ -1 ]: the samples before the first available one take its value, and the other ones the value
+        // of the sample before them
+        _tools |= HevcTools.IntraReferenceSubstitution;
+        int first;
+        if (leftAvailable)
+        {
+            first = corner - leftCount;
+        }
+        else if (cornerAvailable)
+        {
+            first = corner;
+        }
+        else if (aboveAvailable)
+        {
+            first = corner + 1;
+        }
+        else if (aboveRight > 0)
+        {
+            first = corner + 1 + nTbS;
+        }
+        else
+        {
+            p.Fill((ushort)(1 << (_bitDepth - 1)));
+            return;
+        }
+
+        var value = p[first];
+        FillUnits(p[..Math.Min(first & ~3, corner)], value);
+        if (!cornerAvailable)
+        {
+            p[corner] = leftAvailable ? p[corner - 1] : value;
+        }
+
+        if (!aboveAvailable)
+        {
+            FillUnits(p.Slice(corner + 1, nTbS), p[corner]);
+        }
+
+        FillUnits(p[(corner + 1 + nTbS + aboveRight)..], p[corner + nTbS + aboveRight]);
+    }
+
+    // Copies a column of samples, a multiple of 4, in the reverse order
+    private static void CopyColumnReversed(ReadOnlySpan<ushort> column, int stride, Span<ushort> destination)
+    {
+        // The last sample read is the last one of column
+        Debug.Assert((destination.Length & 3) is 0 && column.Length == ((destination.Length - 1) * stride) + 1);
+        ref var source = ref unsafe(MemoryMarshal.GetReference(column));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(destination));
+        var row = 0;
+        for (var i = destination.Length - 4; i >= 0; i -= 4)
+        {
+            unsafe
+            {
+                // 4 samples in one value: it is loaded next by vectors, which do not wait for one store instead of 4
+                ref var first = ref Unsafe.Add(ref source, row);
+                ulong s0 = first;
+                ulong s1 = Unsafe.Add(ref first, stride);
+                ulong s2 = Unsafe.Add(ref first, stride * 2);
+                ulong s3 = Unsafe.Add(ref first, stride * 3);
+                row += stride * 4;
+                var samples = BitConverter.IsLittleEndian ? s3 | (s2 << 16) | (s1 << 32) | (s0 << 48) : s0 | (s1 << 16) | (s2 << 32) | (s3 << 48);
+                Unsafe.WriteUnaligned(ref Unsafe.As<ushort, byte>(ref Unsafe.Add(ref target, i)), samples);
+            }
+        }
+    }
+
+    // Copies a multiple of 4 samples, 64 at most: a call to Span.CopyTo costs more than the copy of most blocks
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void CopyUnits(ReadOnlySpan<ushort> source, Span<ushort> destination)
+    {
+        while (source.Length >= 8)
+        {
+            Vector128.Create(source).CopyTo(destination);
+            source = source[8..];
+            destination = destination[8..];
+        }
+
+        if (source.Length >= 4)
+        {
+            Vector64.Create(source).CopyTo(destination);
+        }
+    }
+
+    // Sets a multiple of 4 samples, as CopyUnits
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void FillUnits(Span<ushort> destination, ushort value)
+    {
+        var values = Vector128.Create(value);
+        while (destination.Length >= 8)
+        {
+            values.CopyTo(destination);
+            destination = destination[8..];
+        }
+
+        if (destination.Length >= 4)
+        {
+            values.GetLower().CopyTo(destination);
         }
     }
 

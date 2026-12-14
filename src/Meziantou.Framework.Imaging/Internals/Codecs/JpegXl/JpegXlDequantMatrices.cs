@@ -9,7 +9,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// The coefficients of a transform are laid out with the smaller side of the transform as rows; a table has that layout.
 /// The matrices are computed when a transform that uses them is met: a frame seldom uses more than a few tables, and the
-/// largest one holds 3 x 65536 values.
+/// largest one holds 3 x 65536 values. The default matrices of the transforms of up to 32x32 samples (less than 64 KB in
+/// all) are kept for the next images: computing them is a notable part of the decoding of a small image.
 /// </para>
 /// <para>
 /// The default parameters were taken from libjxl 0.12.0 (<c>quant_weights.cc</c>): the standard is not publicly available.
@@ -29,7 +30,11 @@ internal sealed class JpegXlDequantMatrices : IDisposable
     private const int MaxBandCount = 17;
     private const float AlmostZero = 1e-8f;
 
+    // The largest number of coefficients of the default matrices that are kept
+    private const int MaxSharedSize = 32 * 32;
+
     private static readonly Encoding[] Library = CreateLibrary();
+    private static readonly float[]?[] SharedMatrices = new float[]?[JpegXlVarDctTables.QuantTableCount];
 
     private readonly Encoding[] _encodings = new Encoding[JpegXlVarDctTables.QuantTableCount];
     private readonly Av1PooledArray<float>?[] _matrices = new Av1PooledArray<float>?[JpegXlVarDctTables.QuantTableCount];
@@ -99,6 +104,9 @@ internal sealed class JpegXlDequantMatrices : IDisposable
         {
             var rows = JpegXlVarDctTables.QuantTableRows[quantTable] * 8;
             var columns = JpegXlVarDctTables.QuantTableColumns[quantTable] * 8;
+            if (rows * columns <= MaxSharedSize && ReferenceEquals(_encodings[quantTable], Library[quantTable]))
+                return SharedMatrices[quantTable] ?? CreateSharedMatrix(quantTable, rows, columns);
+
             Av1PooledArray<float>? owned = null;
             try
             {
@@ -114,6 +122,15 @@ internal sealed class JpegXlDequantMatrices : IDisposable
         }
 
         return matrix.Span;
+    }
+
+    private static float[] CreateSharedMatrix(int quantTable, int rows, int columns)
+    {
+        // Two threads that compute the same matrix store the same values: either array can be kept
+        var matrix = new float[3 * rows * columns];
+        Compute(Library[quantTable], rows, columns, matrix);
+        Volatile.Write(ref SharedMatrices[quantTable], matrix);
+        return matrix;
     }
 
     public void Dispose()

@@ -507,6 +507,43 @@ public sealed class DpxDecoderTests
         }
     }
 
+    [Theory]
+    [InlineData(DpxPacking.FilledMethodA, true)]
+    [InlineData(DpxPacking.FilledMethodA, false)]
+    [InlineData(DpxPacking.FilledMethodB, true)]
+    [InlineData(DpxPacking.FilledMethodB, false)]
+    public void EveryTenBitComponentOfAFilledRgbRowIsScaledWithTheFormula(DpxPacking packing, bool bigEndian)
+    {
+        const int Width = 1025;
+        var reader = new DpxRowReader(bigEndian, DpxDescriptor.Rgb, 10, packing, Width, yCbCr: null);
+        var stored = new byte[reader.StoredLineLength];
+        var expected = new Rgba64[Width];
+        for (var x = 0; x < Width; x++)
+        {
+            var (red, green, blue) = ((uint)x & 1023, (uint)(1023 - x) & 1023, (uint)(x * 7) & 1023);
+            var word = (red << 20) | (green << 10) | blue;
+            if (packing == DpxPacking.FilledMethodA)
+            {
+                word <<= 2;
+            }
+
+            if (bigEndian)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(stored.AsSpan(x * 4), word);
+            }
+            else
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(stored.AsSpan(x * 4), word);
+            }
+
+            expected[x] = new Rgba64(Scale(red, 10), Scale(green, 10), Scale(blue, 10), ushort.MaxValue);
+        }
+
+        var row = new byte[Width * 8];
+        reader.ReadRow(stored, row, new uint[reader.ComponentsPerLine]);
+        Assert.Equal(expected, unsafe(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Rgba64>(row)).ToArray());
+    }
+
     private static ushort Scale(uint value, int bits)
     {
         var max = (1UL << bits) - 1;

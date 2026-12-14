@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -26,17 +28,17 @@ internal sealed class HevcSliceScratch : IDisposable
         _values = Av1PooledArray<int>.Rent(scope, 4 * BlockLength);
     }
 
-    /// <summary>Gets <c>TransCoeffLevel</c> of the transform block being read: the rows of the block, <c>nTbS</c> values each.</summary>
-    public Span<int> Coefficients => _values.Span[..BlockLength];
+    /// <summary>Gets the residual samples of the transform block being decoded: the rows of the block, <c>nTbS</c> values each.</summary>
+    public Span<int> Residual => _values.Span[..BlockLength];
+
+    /// <summary>Gets the coefficients of the transform block being read: the rows of the block, <c>nTbS</c> values each.</summary>
+    public Span<short> Coefficients => unsafe(MemoryMarshal.Cast<int, short>(_values.Span.Slice(3 * BlockLength, BlockLength)))[..BlockLength];
 
     /// <summary>Gets the scratch of <see cref="HevcInverseTransform.Transform(Span{int}, int, int, Span{int}, int, int, int)"/>.</summary>
     public Span<int> Transform => _values.Span.Slice(BlockLength, BlockLength);
 
     /// <summary>Gets the residual samples of the luma transform block of the transform unit being decoded.</summary>
     public Span<int> LumaResidual => _values.Span.Slice(2 * BlockLength, BlockLength);
-
-    /// <summary>Gets the residual samples of the chroma transform block being decoded with cross-component prediction.</summary>
-    public Span<int> ChromaResidual => _values.Span.Slice(3 * BlockLength, BlockLength);
 
     /// <summary>Gets the prediction samples of a list (<c>predSamplesL0</c>, <c>predSamplesL1</c>) of the prediction block being decoded.</summary>
     public Span<short> GetPrediction(int list) => RentPrediction().Span.Slice(list * PredictionLength, PredictionLength);

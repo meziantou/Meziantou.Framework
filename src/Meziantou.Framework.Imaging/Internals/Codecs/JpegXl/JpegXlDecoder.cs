@@ -1041,6 +1041,16 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
     /// </summary>
     internal static void WriteCanvasRow(ReadOnlySpan<float> first, ReadOnlySpan<float> second, ReadOnlySpan<float> third, ReadOnlySpan<float> alpha, bool hasAlphaFormat, bool hasAlpha, Span<byte> row)
     {
+        // The loads and the stores below are not checked again: the rows have the same length, and the conditions of the loops
+        // keep the stores in the output
+        if (second.Length < first.Length || third.Length < first.Length || (hasAlphaFormat && hasAlpha && alpha.Length < first.Length))
+            throw new ArgumentOutOfRangeException(nameof(first));
+
+        ref var firstStart = ref unsafe(MemoryMarshal.GetReference(first));
+        ref var secondStart = ref unsafe(MemoryMarshal.GetReference(second));
+        ref var thirdStart = ref unsafe(MemoryMarshal.GetReference(third));
+        ref var alphaStart = ref unsafe(MemoryMarshal.GetReference(alpha));
+        ref var target = ref unsafe(MemoryMarshal.GetReference(row));
         var x = 0;
         if (Vector256.IsHardwareAccelerated)
         {
@@ -1051,16 +1061,22 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             var pixelSize = hasAlphaFormat ? 4 : 3;
             for (; x <= first.Length - 8 && (x * pixelSize) + 32 <= row.Length; x += 8)
             {
-                var high = hasAlphaFormat && hasAlpha ? ToByte256(Vector256.Create(alpha.Slice(x, 8))) << 24 : opaque;
-                var pixels = ToByte256(Vector256.Create(first.Slice(x, 8))) | (ToByte256(Vector256.Create(second.Slice(x, 8))) << 8) | (ToByte256(Vector256.Create(third.Slice(x, 8))) << 16) | high;
+                var high = hasAlphaFormat && hasAlpha ? ToByte256(unsafe(Vector256.LoadUnsafe(ref alphaStart, (nuint)x))) << 24 : opaque;
+                var pixels = ToByte256(unsafe(Vector256.LoadUnsafe(ref firstStart, (nuint)x))) | (ToByte256(unsafe(Vector256.LoadUnsafe(ref secondStart, (nuint)x))) << 8) | (ToByte256(unsafe(Vector256.LoadUnsafe(ref thirdStart, (nuint)x))) << 16) | high;
                 if (hasAlphaFormat)
                 {
-                    pixels.AsByte().CopyTo(row.Slice(x * 4, 32));
+                    unsafe
+                    {
+                        pixels.AsByte().StoreUnsafe(ref target, (nuint)(x * 4));
+                    }
                 }
                 else
                 {
-                    Vector128.Shuffle(pixels.GetLower().AsByte(), indices).CopyTo(row.Slice(x * 3, 16));
-                    Vector128.Shuffle(pixels.GetUpper().AsByte(), indices).CopyTo(row.Slice((x * 3) + 12, 16));
+                    unsafe
+                    {
+                        Vector128.Shuffle(pixels.GetLower().AsByte(), indices).StoreUnsafe(ref target, (nuint)(x * 3));
+                        Vector128.Shuffle(pixels.GetUpper().AsByte(), indices).StoreUnsafe(ref target, (nuint)((x * 3) + 12));
+                    }
                 }
             }
         }
@@ -1072,10 +1088,13 @@ internal sealed class JpegXlDecoder : JpegXlDecodeObserver, IPartialFrameRendere
             var pixelSize = hasAlphaFormat ? 4 : 3;
             for (; x <= first.Length - 4 && (x * pixelSize) + 16 <= row.Length; x += 4)
             {
-                var high = hasAlphaFormat && hasAlpha ? ToByte(Vector128.Create(alpha.Slice(x, 4))) << 24 : opaque;
-                var pixels = ToByte(Vector128.Create(first.Slice(x, 4))) | (ToByte(Vector128.Create(second.Slice(x, 4))) << 8) | (ToByte(Vector128.Create(third.Slice(x, 4))) << 16) | high;
+                var high = hasAlphaFormat && hasAlpha ? ToByte(unsafe(Vector128.LoadUnsafe(ref alphaStart, (nuint)x))) << 24 : opaque;
+                var pixels = ToByte(unsafe(Vector128.LoadUnsafe(ref firstStart, (nuint)x))) | (ToByte(unsafe(Vector128.LoadUnsafe(ref secondStart, (nuint)x))) << 8) | (ToByte(unsafe(Vector128.LoadUnsafe(ref thirdStart, (nuint)x))) << 16) | high;
                 var bytes = hasAlphaFormat ? pixels.AsByte() : Vector128.Shuffle(pixels.AsByte(), indices);
-                bytes.CopyTo(row.Slice(x * pixelSize, 16));
+                unsafe
+                {
+                    bytes.StoreUnsafe(ref target, (nuint)(x * pixelSize));
+                }
             }
         }
 

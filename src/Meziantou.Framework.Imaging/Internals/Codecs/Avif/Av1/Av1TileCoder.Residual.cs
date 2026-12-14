@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -23,7 +24,13 @@ internal ref partial struct Av1TileCoder
     // reconstructs them; the encoder searches their coefficients, or writes the ones it recorded
     private void Residual(ResidualOperation operation, int planeMask)
     {
-        _qIndex = _header.GetQIndex(_segmentId, _currentQIndex);
+        var qIndex = _header.GetQIndex(_segmentId, _currentQIndex);
+        if (qIndex != _qIndex)
+        {
+            _qIndex = qIndex;
+            ComputeQuantizers();
+        }
+
         var widthChunks = Math.Max(1, BlockWidth(_miSize) >> 6);
         var heightChunks = Math.Max(1, BlockHeight(_miSize) >> 6);
         var miSizeChunk = widthChunks > 1 || heightChunks > 1 ? Av1Constants.Block64x64 : _miSize;
@@ -114,12 +121,12 @@ internal ref partial struct Av1TileCoder
         PredictTransformBlock(plane, txSz, startX, startY, x, y);
         if (!_skip)
         {
-            var eob = Coeffs(plane, startX, startY, txSz, out var coefficientCount, out var rows, out var columns);
+            var eob = Coeffs(plane, startX, startY, txSz, out var coefficientCount, out var rows, out var columns, out var magnitudes);
             if (eob > 0)
             {
-                var planeBuffer = _frame.GetPlane(plane);
+                ref readonly var arrays = ref GetPlaneArrays(plane);
                 var dequant = _scratch.Dequant;
-                Av1Reconstruction.ReconstructDequantized(planeBuffer.Samples, planeBuffer.Stride, startX, startY, dequant, eob, _scratch.Transform, txSz, _planeTxType, _lossless, _bitDepth, rows, columns);
+                Av1Reconstruction.ReconstructDequantized(arrays.Samples, arrays.Stride, startX, startY, dequant, eob, _scratch.Transform, txSz, _planeTxType, _lossless, _bitDepth, rows, columns, magnitudes);
 
                 // Dequant is zero between the blocks
                 foreach (var entry in _scratch.CoefficientList[..coefficientCount])
@@ -135,29 +142,26 @@ internal ref partial struct Av1TileCoder
     // The transform blocks that start outside the frame are not coded
     private readonly bool IsTransformBlockInFrame(int plane, int startX, int startY)
     {
-        var maxX = (_miCols * Av1Constants.MiSize) >> (plane > 0 ? _subX : 0);
-        var maxY = (_miRows * Av1Constants.MiSize) >> (plane > 0 ? _subY : 0);
-        return startX < maxX && startY < maxY;
+        ref readonly var arrays = ref GetPlaneArrays(plane);
+        return startX < arrays.MaxX && startY < arrays.MaxY;
     }
 
     // The prediction of a transform block of a block that is not inter (section 5.11.35): the palette, or the intra
     // prediction and the chroma from luma prediction
     private void PredictTransformBlock(int plane, int txSz, int startX, int startY, int x, int y)
     {
-        var subX = plane > 0 ? _subX : 0;
-        var subY = plane > 0 ? _subY : 0;
+        ref readonly var arrays = ref GetPlaneArrays(plane);
+        var subX = arrays.SubsamplingX;
+        var subY = arrays.SubsamplingY;
         var row = (startY << subY) >> Av1Constants.MiSizeLog2;
         var col = (startX << subX) >> Av1Constants.MiSizeLog2;
         var subBlockMiRow = row & _sbMask;
         var subBlockMiCol = col & _sbMask;
         var stepX = Av1Tables.TxWidth[txSz] >> Av1Constants.MiSizeLog2;
         var stepY = Av1Tables.TxHeight[txSz] >> Av1Constants.MiSizeLog2;
-        var maxX = (_miCols * Av1Constants.MiSize) >> subX;
-        var maxY = (_miRows * Av1Constants.MiSize) >> subY;
-        var planeBuffer = _frame.GetPlane(plane);
-        var samples = planeBuffer.Samples;
-        var stride = planeBuffer.Stride;
-        var blockDecoded = _scratch.GetBlockDecoded(plane);
+        var samples = arrays.Samples;
+        var stride = arrays.Stride;
+        var blockDecoded = arrays.BlockDecoded;
         if (!_isInter)
         {
             if ((plane is 0 && _paletteSizeY is not 0) || (plane is not 0 && _paletteSizeUv is not 0))
@@ -190,11 +194,10 @@ internal ref partial struct Av1TileCoder
                     plane is 0 && _useFilterIntra ? _filterIntraMode : -1,
                     _sequence.EnableIntraEdgeFilter,
                     _sequence.EnableIntraEdgeFilter && IsDirectionalMode(mode) && GetFilterType(plane));
-                Av1IntraPredictor.Predict(samples, stride, startX, startY, haveLeft, haveAbove, haveAboveRight, haveBelowLeft, log2W, log2H, maxX - 1, maxY - 1, parameters);
+                Av1IntraPredictor.Predict(samples, stride, startX, startY, haveLeft, haveAbove, haveAboveRight, haveBelowLeft, log2W, log2H, arrays.MaxX - 1, arrays.MaxY - 1, parameters);
                 if (isCfl)
                 {
-                    var luma = _frame.GetPlane(0);
-                    Av1Reconstruction.PredictChromaFromLuma(luma.Samples, luma.Stride, samples, stride, startX, startY, txSz, plane is 1 ? _cflAlphaU : _cflAlphaV, _subX, _subY, _maxLumaW, _maxLumaH, _bitDepth, _scratch.Cfl);
+                    Av1Reconstruction.PredictChromaFromLuma(_plane0.Samples, _plane0.Stride, samples, stride, startX, startY, txSz, plane is 1 ? _cflAlphaU : _cflAlphaV, _subX, _subY, _maxLumaW, _maxLumaH, _bitDepth, _scratch.Cfl);
                 }
             }
 
@@ -210,28 +213,23 @@ internal ref partial struct Av1TileCoder
     // prediction of the following blocks may read
     private readonly void FinishTransformBlock(int plane, int txSz, int startX, int startY)
     {
-        var subX = plane > 0 ? _subX : 0;
-        var subY = plane > 0 ? _subY : 0;
+        ref readonly var arrays = ref GetPlaneArrays(plane);
+        var subX = arrays.SubsamplingX;
+        var subY = arrays.SubsamplingY;
         var row = (startY << subY) >> Av1Constants.MiSizeLog2;
         var col = (startX << subX) >> Av1Constants.MiSizeLog2;
         var subBlockMiRow = row & _sbMask;
         var subBlockMiCol = col & _sbMask;
         var stepX = Av1Tables.TxWidth[txSz] >> Av1Constants.MiSizeLog2;
         var stepY = Av1Tables.TxHeight[txSz] >> Av1Constants.MiSizeLog2;
-        var blockDecoded = _scratch.GetBlockDecoded(plane);
-        var loopFilterTxSizes = _state.GetLoopFilterTxSizes(plane);
+        var blockDecoded = arrays.BlockDecoded;
+        var loopFilterTxSizes = arrays.LoopFilterTxSizes;
         var planeMiCols = _miCols >> subX;
         var planeMiRows = _miRows >> subY;
         var planeCol = col >> subX;
-        var columns = Math.Clamp(planeMiCols - planeCol, 0, stepX);
-        for (var i = 0; i < stepY; i++)
-        {
-            var planeRow = (row >> subY) + i;
-            if (planeRow < planeMiRows && columns > 0)
-                loopFilterTxSizes.Slice((planeRow * _miCols) + planeCol, columns).Fill((byte)txSz);
-
-            blockDecoded.Slice(BlockDecodedIndex((subBlockMiRow >> subY) + i, subBlockMiCol >> subX), stepX).Fill(1);
-        }
+        var planeRow = row >> subY;
+        FillBlock(loopFilterTxSizes, (planeRow * _miCols) + planeCol, _miCols, Math.Min(planeMiCols - planeCol, stepX), Math.Min(planeMiRows - planeRow, stepY), (byte)txSz);
+        FillBlock(blockDecoded, BlockDecodedIndex(subBlockMiRow >> subY, subBlockMiCol >> subX), Av1TileScratch.BlockDecodedStride, stepX, stepY, 1);
     }
 
     // Section 7.11.2.8 "Intra filter type process"
@@ -300,15 +298,19 @@ internal ref partial struct Av1TileCoder
     // get_dc_quant( plane ) and get_ac_quant( plane ) for the block (section 7.12.2)
     private readonly void GetQuantizers(int plane, out int dcQuantizer, out int acQuantizer)
     {
-        var delta = plane switch
-        {
-            0 => (_header.DeltaQYDc, 0),
-            1 => (_header.DeltaQUDc, _header.DeltaQUAc),
-            _ => (_header.DeltaQVDc, _header.DeltaQVAc),
-        };
+        dcQuantizer = _quantizers[2 * plane];
+        acQuantizer = _quantizers[(2 * plane) + 1];
+    }
 
-        dcQuantizer = Av1Reconstruction.GetDcQuantizer(_qIndex + delta.Item1, _bitDepth);
-        acQuantizer = Av1Reconstruction.GetAcQuantizer(_qIndex + delta.Item2, _bitDepth);
+    // The quantizers of the planes for _qIndex, which most of the blocks of a frame share
+    private void ComputeQuantizers()
+    {
+        _quantizers[0] = Av1Reconstruction.GetDcQuantizer(_qIndex + _header.DeltaQYDc, _bitDepth);
+        _quantizers[1] = Av1Reconstruction.GetAcQuantizer(_qIndex, _bitDepth);
+        _quantizers[2] = Av1Reconstruction.GetDcQuantizer(_qIndex + _header.DeltaQUDc, _bitDepth);
+        _quantizers[3] = Av1Reconstruction.GetAcQuantizer(_qIndex + _header.DeltaQUAc, _bitDepth);
+        _quantizers[4] = Av1Reconstruction.GetDcQuantizer(_qIndex + _header.DeltaQVDc, _bitDepth);
+        _quantizers[5] = Av1Reconstruction.GetAcQuantizer(_qIndex + _header.DeltaQVAc, _bitDepth);
     }
 
     // The quantizer matrix of the transform size for the plane, or an empty span when no matrix applies
@@ -339,8 +341,8 @@ internal ref partial struct Av1TileCoder
     // Section 5.11.39 "Coefficients syntax". The levels are read with the contexts of a level map that packs each level
     // with its value clamped to 3 (PackedLevels), the coefficients whose level is not zero are listed in CoefficientList, and
     // the signs and the Golomb parts are read with their dequantization (section 7.12.3) into Dequant: rows and columns are
-    // bounds of the rows and columns of the coefficients that are not zero
-    private int Coeffs(int plane, int startX, int startY, int txSz, out int coefficientCount, out int rows, out int columns)
+    // bounds of the rows and columns of the coefficients that are not zero, and magnitudes one of the sum of their magnitudes
+    private int Coeffs(int plane, int startX, int startY, int txSz, out int coefficientCount, out int rows, out int columns, out int magnitudes)
     {
         var x4 = startX >> 2;
         var y4 = startY >> 2;
@@ -349,12 +351,9 @@ internal ref partial struct Av1TileCoder
         var txSzCtx = (Av1Tables.TxSizeSqr[txSz] + Av1Tables.TxSizeSqrUp[txSz] + 1) >> 1;
         var ptype = plane > 0 ? 1 : 0;
 
-        var aboveLevel = _scratch.GetAboveLevelContext(plane);
-        var aboveDc = _scratch.GetAboveDcContext(plane);
-        var leftLevel = _scratch.GetLeftLevelContext(plane);
-        var leftDc = _scratch.GetLeftDcContext(plane);
-        var maxX4 = plane > 0 ? _miCols >> _subX : _miCols;
-        var maxY4 = plane > 0 ? _miRows >> _subY : _miRows;
+        ref readonly var arrays = ref GetPlaneArrays(plane);
+        var maxX4 = arrays.MaxX >> 2;
+        var maxY4 = arrays.MaxY >> 2;
 
         var eob = 0;
         var culLevel = 0;
@@ -362,7 +361,8 @@ internal ref partial struct Av1TileCoder
         coefficientCount = 0;
         rows = 0;
         columns = 0;
-        var allZero = ReadSymbol(Av1CdfLayout.TxbSkip + (((txSzCtx * Av1Constants.TxbSkipContexts) + GetAllZeroContext(plane, txSz, x4, y4, w4, h4, maxX4, maxY4)) * Av1CdfLayout.TxbSkipSize), Av1CdfLayout.TxbSkipSize) is not 0;
+        magnitudes = 0;
+        var allZero = ReadSymbol(Av1CdfLayout.TxbSkip + (((txSzCtx * Av1Constants.TxbSkipContexts) + GetAllZeroContext(plane, x4, y4, w4, h4, maxX4, maxY4)) * Av1CdfLayout.TxbSkipSize), Av1CdfLayout.TxbSkipSize) is not 0;
         if (allZero)
         {
             if (plane is 0)
@@ -384,16 +384,18 @@ internal ref partial struct Av1TileCoder
             var txClass = GetTxClass(_planeTxType);
             var eobMultisize = Math.Min((int)Av1Tables.TxWidthLog2[txSz], 5) + Math.Min((int)Av1Tables.TxHeightLog2[txSz], 5) - 4;
             var eobCtx = txClass is TxClass2D ? 0 : 1;
-            var eobPt = 1 + eobMultisize switch
+            var (eobPtOffset, eobPtSize) = eobMultisize switch
             {
-                0 => ReadSymbol(Av1CdfLayout.EobPt16 + (((ptype * 2) + eobCtx) * Av1CdfLayout.EobPt16Size), Av1CdfLayout.EobPt16Size),
-                1 => ReadSymbol(Av1CdfLayout.EobPt32 + (((ptype * 2) + eobCtx) * Av1CdfLayout.EobPt32Size), Av1CdfLayout.EobPt32Size),
-                2 => ReadSymbol(Av1CdfLayout.EobPt64 + (((ptype * 2) + eobCtx) * Av1CdfLayout.EobPt64Size), Av1CdfLayout.EobPt64Size),
-                3 => ReadSymbol(Av1CdfLayout.EobPt128 + (((ptype * 2) + eobCtx) * Av1CdfLayout.EobPt128Size), Av1CdfLayout.EobPt128Size),
-                4 => ReadSymbol(Av1CdfLayout.EobPt256 + (((ptype * 2) + eobCtx) * Av1CdfLayout.EobPt256Size), Av1CdfLayout.EobPt256Size),
-                5 => ReadSymbol(Av1CdfLayout.EobPt512 + (ptype * Av1CdfLayout.EobPt512Size), Av1CdfLayout.EobPt512Size),
-                _ => ReadSymbol(Av1CdfLayout.EobPt1024 + (ptype * Av1CdfLayout.EobPt1024Size), Av1CdfLayout.EobPt1024Size),
+                0 => (Av1CdfLayout.EobPt16 + (((ptype * 2) + eobCtx) * Av1CdfLayout.EobPt16Size), Av1CdfLayout.EobPt16Size),
+                1 => (Av1CdfLayout.EobPt32 + (((ptype * 2) + eobCtx) * Av1CdfLayout.EobPt32Size), Av1CdfLayout.EobPt32Size),
+                2 => (Av1CdfLayout.EobPt64 + (((ptype * 2) + eobCtx) * Av1CdfLayout.EobPt64Size), Av1CdfLayout.EobPt64Size),
+                3 => (Av1CdfLayout.EobPt128 + (((ptype * 2) + eobCtx) * Av1CdfLayout.EobPt128Size), Av1CdfLayout.EobPt128Size),
+                4 => (Av1CdfLayout.EobPt256 + (((ptype * 2) + eobCtx) * Av1CdfLayout.EobPt256Size), Av1CdfLayout.EobPt256Size),
+                5 => (Av1CdfLayout.EobPt512 + (ptype * Av1CdfLayout.EobPt512Size), Av1CdfLayout.EobPt512Size),
+                _ => (Av1CdfLayout.EobPt1024 + (ptype * Av1CdfLayout.EobPt1024Size), Av1CdfLayout.EobPt1024Size),
             };
+
+            var eobPt = 1 + ReadSymbol(eobPtOffset, eobPtSize);
 
             eob = eobPt < 2 ? eobPt : (1 << (eobPt - 2)) + 1;
             var eobShift = Math.Max(-1, eobPt - 3);
@@ -403,12 +405,9 @@ internal ref partial struct Av1TileCoder
                 if (eobExtra is not 0)
                     eob += 1 << eobShift;
 
-                for (var i = 1; i < Math.Max(0, eobPt - 2); i++)
-                {
-                    eobShift = Math.Max(0, eobPt - 2) - 1 - i;
-                    if (ReadLiteral(1) is not 0)
-                        eob += 1 << eobShift;
-                }
+                // The eobShift bits below it, the most significant first
+                if (eobShift > 0)
+                    eob += ReadLiteral(eobShift);
             }
 
             var adjTxSz = Av1Tables.AdjustedTxSize[txSz];
@@ -439,7 +438,7 @@ internal ref partial struct Av1TileCoder
                 }
             }
 
-            levels[(lastRow * levelStride) + lastCol] = PackedLevels[lastLevel];
+            levels[(lastRow * levelStride) + lastCol] = txClass is TxClass2D ? (byte)(lastLevel | (Math.Min(lastLevel, 3) << 6)) : PackedLevels[lastLevel];
             var list = _scratch.CoefficientList;
             list[0] = lastPos | (lastLevel << 16);
             coefficientCount = 1;
@@ -449,36 +448,26 @@ internal ref partial struct Av1TileCoder
                 {
                     coefficientCount = ReadLevels(_symbols, _cdf, scan, eob - 1, levels, list, txSz, txClass, bwl, coeffBaseOffset, coeffBrOffset);
                 }
-                else if (scan.IsWide)
-                {
-                    coefficientCount = ReadLevels2D(_symbols, _cdf, scan.Wide, eob - 1, levels, list, Av1CoefficientContexts.GetPositions(txSz), txSz, bwl, coeffBaseOffset, coeffBrOffset);
-                }
                 else
                 {
-                    coefficientCount = ReadLevels2D(_symbols, _cdf, scan.Narrow, eob - 1, levels, list, Av1CoefficientContexts.GetPositions(txSz), txSz, bwl, coeffBaseOffset, coeffBrOffset);
+                    coefficientCount = ReadLevels2D(_symbols, _cdf, Av1CoefficientContexts.GetScanEntries(txSz), eob - 1, _scratch.LevelMap, list, coeffBaseOffset, coeffBrOffset);
                 }
             }
 
-            culLevel = Math.Min(63, ReadSignsAndDequantize(plane, txSz, list[..coefficientCount], aboveDc, leftDc, x4, y4, w4, h4, maxX4, maxY4, out dcCategory, out var positions));
+            culLevel = Math.Min(63, ReadSignsAndDequantize(plane, txSz, list[..coefficientCount], arrays.AboveDc, arrays.LeftDc, x4, y4, w4, h4, maxX4, maxY4, out dcCategory, out var positions, out magnitudes));
             rows = (positions >> bwl) + 1;
             columns = (positions & (width - 1)) + 1;
         }
 
-        aboveLevel.Slice(x4, w4).Fill((byte)culLevel);
-        aboveDc.Slice(x4, w4).Fill((byte)dcCategory);
-        for (var i = 0; i < h4; i++)
-        {
-            leftLevel[(y4 + i) & 31] = (byte)culLevel;
-            leftDc[(y4 + i) & 31] = (byte)dcCategory;
-        }
-
+        SetCoefficientContexts(arrays.AboveLevels, arrays.AboveDc, arrays.LeftLevels, arrays.LeftDc, x4, y4, w4, h4, culLevel, dcCategory);
         return eob;
     }
 
     // The signs and the Golomb parts of the coefficients of the list, from the first to the last in the scan order, and their
     // dequantization into Dequant. Returns the sum of the levels (culLevel before its clamp), the DC category, and the OR of
-    // the positions: its row and column bits bound those of every coefficient
-    private readonly int ReadSignsAndDequantize(int plane, int txSz, ReadOnlySpan<int> list, ReadOnlySpan<byte> aboveDc, ReadOnlySpan<byte> leftDc, int x4, int y4, int w4, int h4, int maxX4, int maxY4, out int dcCategory, out int positions)
+    // the positions: its row and column bits bound those of every coefficient, and a bound of the sum of the magnitudes of the
+    // dequantized coefficients
+    private readonly int ReadSignsAndDequantize(int plane, int txSz, ReadOnlySpan<int> list, ReadOnlySpan<byte> aboveDc, ReadOnlySpan<byte> leftDc, int x4, int y4, int w4, int h4, int maxX4, int maxY4, out int dcCategory, out int positions, out int magnitudes)
     {
         GetQuantizers(plane, out var dcQuantizer, out var acQuantizer);
         var quantizerMatrix = GetQuantizerMatrix(plane, txSz);
@@ -488,8 +477,8 @@ internal ref partial struct Av1TileCoder
         var max = (1 << (7 + _bitDepth)) - 1;
         var dequant = _scratch.Dequant;
         var culLevel = 0;
-        var or = 0;
         dcCategory = 0;
+        magnitudes = 0;
         var k = list.Length - 1;
         if ((list[k] & 0xFFFF) is 0)
         {
@@ -498,7 +487,7 @@ internal ref partial struct Av1TileCoder
             var sign = ReadSymbol(Av1CdfLayout.DcSign + (((plane > 0 ? Av1Constants.DcSignContexts : 0) + ctx) * Av1CdfLayout.DcSignSize), Av1CdfLayout.DcSignSize);
             var value = list[k] >> 16;
             if (value > Av1Constants.NumBaseLevels + Av1Constants.CoeffBaseRange)
-                value = ReadGolomb();
+                value = ReadGolomb(_symbols);
 
             if (value > 0)
                 dcCategory = sign is not 0 ? 1 : 2;
@@ -511,44 +500,64 @@ internal ref partial struct Av1TileCoder
 
             var magnitude = (int)(((value * q) & 0xFFFFFF) >> dqShift);
             dequant[0] = Math.Clamp(sign is not 0 ? -magnitude : magnitude, min, max);
+            magnitudes = magnitude;
             k--;
         }
 
-        var state = _symbols.Save();
-        for (; k >= 0; k--)
+        positions = 0;
+        if (k >= 0)
+        {
+            var sum = ReadSigns(_symbols, list[..(k + 1)], dequant, useMatrix ? quantizerMatrix : [], acQuantizer, dqShift, max, out positions);
+            culLevel += sum;
+
+            // A magnitude is at most level * quantizer >> dqShift, and a quantizer matrix multiplies the quantizer by less than 8.
+            // A sum of levels is below 2^30, and a quantizer below 2^15
+            magnitudes = (int)Math.Min(magnitudes + (((long)sum * acQuantizer * (useMatrix ? 8 : 1)) >> dqShift), int.MaxValue);
+        }
+
+        return culLevel;
+    }
+
+    // ReadSignsAndDequantize for the AC coefficients. A method of its own, so that the few values of its loop stay in registers
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadSigns(Av1SymbolDecoder symbols, ReadOnlySpan<int> list, Span<int> dequant, ReadOnlySpan<byte> quantizerMatrix, long quantizer, int dqShift, int max, out int positions)
+    {
+        var culLevel = 0;
+        var or = 0;
+        var state = symbols.Save();
+        for (var k = list.Length - 1; k >= 0; k--)
         {
             var entry = list[k];
             var pos = entry & 0xFFFF;
             var value = entry >> 16;
-            var sign = _symbols.ReadBoolBranchless(ref state);
+            var sign = symbols.ReadBoolBranchless(ref state);
             if (value > Av1Constants.NumBaseLevels + Av1Constants.CoeffBaseRange)
             {
-                _symbols.Restore(state);
-                value = ReadGolomb();
-                state = _symbols.Save();
+                symbols.Restore(state);
+                value = ReadGolomb(symbols) & 0xFFFFF;
+                state = symbols.Save();
             }
 
-            value &= 0xFFFFF;
             culLevel += value;
-            long q = acQuantizer;
-            if (useMatrix)
+            var q = quantizer;
+            if (!quantizerMatrix.IsEmpty)
                 q = ((q * quantizerMatrix[pos]) + 16) >> 5;
 
-            var magnitude = (int)(((value * q) & 0xFFFFFF) >> dqShift);
-            dequant[pos] = Math.Clamp((magnitude ^ -sign) + sign, min, max);
+            // The bounds of a coefficient are -max - 1 and max
+            var magnitude = Math.Min((int)(((value * q) & 0xFFFFFF) >> dqShift), max + sign);
+            dequant[pos] = (magnitude ^ -sign) + sign;
             or |= pos;
         }
 
-        _symbols.Restore(state);
+        symbols.Restore(state);
         positions = or;
         return culLevel;
     }
 
     // The Golomb part of a coefficient whose level is above NUM_BASE_LEVELS + COEFF_BASE_RANGE: the coefficient
-    private readonly int ReadGolomb()
+    private static int ReadGolomb(Av1SymbolDecoder symbols)
     {
         // The bits are read on a copy of the state of the symbol decoder, which stays in registers
-        var symbols = _symbols;
         var state = symbols.Save();
         var length = 0;
         int golombLengthBit;
@@ -575,40 +584,77 @@ internal ref partial struct Av1TileCoder
     // The levels of the coefficients before the last one of a transform block of the 2D class, from the last to the first in
     // the scan order (the coeff_base and coeff_br symbols of the coefficients syntax), read on a copy of the state of the symbol
     // decoder: a method of its own, whose few live values let the state stay in registers. The context offsets of the
-    // positions come from a table with their index in the map, and the symbols are read without branches on their values.
-    // Not inlined: in Coeffs, the dynamic PGO of the JIT would inline it and spill its values. Returns the length of the list
+    // positions come from a table in the scan order with their index in the map, and the symbols are read without branches on
+    // their values. Not inlined: in Coeffs, the dynamic PGO of the JIT would inline it and spill its values. Returns the
+    // length of the list.
+    // A level of the map is level | ( Min( level, 3 ) << 6 ) (GetLevelSums): the sum of 5 neighbors gives the context of
+    // coeff_base, and the low bits of the sum of 3 neighbors the one of coeff_br
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int ReadLevels2D<TPosition>(Av1SymbolDecoder symbols, Span<ushort> cdf, ReadOnlySpan<TPosition> scan, int count, Span<byte> levels, Span<int> list, ReadOnlySpan<ushort> positions, int txSz, int bwl, int coeffBaseOffset, int coeffBrOffset)
-        where TPosition : unmanaged, IBinaryInteger<TPosition>
+    private static int ReadLevels2D(Av1SymbolDecoder symbols, Span<ushort> cdf, ReadOnlySpan<uint> scanEntries, int count, Span<byte> levels, Span<int> list, int coeffBaseOffset, int coeffBrOffset)
     {
         const int Stride = Av1CoefficientContexts.LevelStride;
-        var state = symbols.Save();
-        var listCount = 1;
-        var baseCdf = cdf.Slice(coeffBaseOffset, Av1Constants.SigCoefContexts * Av1CdfLayout.CoeffBaseSize);
-        for (var c = count - 1; c > 0; c--)
-        {
-            var pos = int.CreateTruncating(scan[c]);
-            var entry = positions[pos];
-            var index = entry >> Av1CoefficientContexts.IndexShift;
-            var neighbors = levels.Slice(index, (2 * Stride) + 1);
-            var mag = (neighbors[1] & 3) + (neighbors[2] & 3) + (neighbors[Stride] & 3) + (neighbors[Stride + 1] & 3) + (neighbors[2 * Stride] & 3);
-            var ctx = BaseMagnitudeContexts[mag] + (entry & Av1CoefficientContexts.OffsetMask);
-            var level = symbols.ReadSymbol4Branchless(ref state, baseCdf.Slice(ctx * Av1CdfLayout.CoeffBaseSize, Av1CdfLayout.CoeffBaseSize));
-            if (level > Av1Constants.NumBaseLevels)
-            {
-                var brMag = (neighbors[1] >> 2) + (neighbors[Stride] >> 2) + (neighbors[Stride + 1] >> 2);
-                var brCtx = BrMagnitudeContexts[brMag] + (((pos >> bwl) | (pos & ((1 << bwl) - 1))) < 2 ? 7 : 14);
-                level += ReadBaseRange(symbols, ref state, cdf.Slice(coeffBrOffset + (brCtx * Av1CdfLayout.CoeffBrSize), Av1CdfLayout.CoeffBrSize));
-            }
 
-            neighbors[0] = PackedLevels[level];
-            list[listCount] = pos | (level << 16);
-            listCount += level is not 0 ? 1 : 0;
+        // The checks of the references below. An entry holds the index of a position of a block of at most 32x32 coefficients
+        // in the map, whose rows and columns of padding hold the 5 neighbors; the offset of a distribution of coeff_base is at
+        // most 255 * 5 / 5 from the entry and 4 * 5 from the neighbors, of the 42 * 5 values of the slice (the offsets of the
+        // specification are at most 21); the one of coeff_br is at most 20 * 5, of 21 * 5 values; an iteration adds at most one
+        // coefficient to the list, which holds one before the loop
+        ArgumentOutOfRangeException.ThrowIfLessThan(levels.Length, Av1TileScratch.LevelMapLength);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(list.Length, count);
+        ref var entry0 = ref unsafe(MemoryMarshal.GetReference(scanEntries[..count]));
+        ref var map = ref unsafe(MemoryMarshal.GetReference(levels));
+        ref var coefficients = ref unsafe(MemoryMarshal.GetReference(list));
+        ref var baseCdf = ref unsafe(MemoryMarshal.GetReference(cdf.Slice(coeffBaseOffset, Av1Constants.SigCoefContexts * Av1CdfLayout.CoeffBaseSize)));
+        ref var rangeCdf = ref unsafe(MemoryMarshal.GetReference(cdf.Slice(coeffBrOffset, Av1Constants.LevelContexts * Av1CdfLayout.CoeffBrSize)));
+
+        ref var sumOffsets = ref unsafe(MemoryMarshal.GetReference(BaseSumOffsets));
+
+        var adapts = symbols.AdaptsDistributions;
+        var state = symbols.Save();
+        nint listCount = 1;
+        unsafe
+        {
+            for (nint c = count - 1; c >= 0; c--)
+            {
+                var entry = Unsafe.Add(ref entry0, c);
+                ref var neighbors = ref Unsafe.Add(ref map, (nint)(entry >> Av1CoefficientContexts.EntryIndexShift));
+                var rangeSum = (uint)Unsafe.Add(ref neighbors, 1) + Unsafe.Add(ref neighbors, Stride) + Unsafe.Add(ref neighbors, Stride + 1);
+                var baseSum = rangeSum + Unsafe.Add(ref neighbors, 2) + Unsafe.Add(ref neighbors, 2 * Stride);
+
+                // Min( ( mag + 1 ) >> 1, 4 ), where mag is the number of 64 in the sum: the low bits carry into it only when
+                // the 5 levels are above 3, whose context is 4 in either case. The context of the DC coefficient is 0
+                var context = Unsafe.Add(ref sumOffsets, (nint)((baseSum + 64) >> 7)) + ((entry >> Av1CoefficientContexts.EntryBaseShift) & Av1CoefficientContexts.EntryBaseMask);
+                if (c == 0)
+                    context = 0;
+
+                var level = (uint)symbols.ReadSymbol4(ref state, ref Unsafe.Add(ref baseCdf, context), adapts);
+                var packed = level | (level << 6);
+                if (level > Av1Constants.NumBaseLevels)
+                {
+                    var rangeContext = Math.Min(((rangeSum & 63) + 1) >> 1, 6);
+                    if (c != 0)
+                        rangeContext += 7 + (((entry >> Av1CoefficientContexts.EntryIsOuterShift) & 1) * 7);
+
+                    ref var range = ref Unsafe.Add(ref rangeCdf, rangeContext * Av1CdfLayout.CoeffBrSize);
+                    for (var i = 0; i < Av1Constants.CoeffBaseRange / (Av1Constants.BrCdfSize - 1); i++)
+                    {
+                        var coeffBr = (uint)symbols.ReadSymbol4(ref state, ref range, adapts);
+                        level += coeffBr;
+                        if (coeffBr < Av1Constants.BrCdfSize - 1)
+                            break;
+                    }
+
+                    packed = level | (3 << 6);
+                }
+
+                neighbors = (byte)packed;
+                Unsafe.Add(ref coefficients, listCount) = (int)((entry & ((1 << Av1CoefficientContexts.EntryPositionBits) - 1)) | (level << 16));
+                listCount += level is not 0 ? 1 : 0;
+            }
         }
 
-        listCount = ReadLevel(symbols, ref state, cdf, int.CreateTruncating(scan[0]), levels, list, listCount, txSz, TxClass2D, bwl, coeffBaseOffset, coeffBrOffset);
         symbols.Restore(state);
-        return listCount;
+        return (int)listCount;
     }
 
     // The levels of ReadLevels2D for the horizontal and vertical classes
@@ -709,6 +755,9 @@ internal ref partial struct Av1TileCoder
     // The level of a coefficient (0 to 15) and the level clamped to 3, in one byte: Min( level, 3 ) | ( level << 2 )
     private static ReadOnlySpan<byte> PackedLevels => [0, 5, 10, 15, 19, 23, 27, 31, 35, 39, 43, 47, 51, 55, 59, 63];
 
+    // Min( ( mag + 1 ) >> 1, 4 ) * CoeffBaseSize for ( mag + 1 ) >> 1, at most 8
+    private static ReadOnlySpan<byte> BaseSumOffsets => [0, 5, 10, 15, 20, 20, 20, 20, 20];
+
     // Min( ( mag + 1 ) >> 1, 4 ) for the sum of 5 levels clamped to 3
     private static ReadOnlySpan<byte> BaseMagnitudeContexts => [0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4];
 
@@ -721,35 +770,31 @@ internal ref partial struct Av1TileCoder
     ];
 
     // The CDF selection of all_zero (section 8.3.2)
-    private readonly int GetAllZeroContext(int plane, int txSz, int x4, int y4, int w4, int h4, int maxX4, int maxY4)
+    private readonly int GetAllZeroContext(int plane, int x4, int y4, int w4, int h4, int maxX4, int maxY4)
     {
-        var aboveLevel = _scratch.GetAboveLevelContext(plane);
-        var leftLevel = _scratch.GetLeftLevelContext(plane);
-        var w = Av1Tables.TxWidth[txSz];
-        var h = Av1Tables.TxHeight[txSz];
         var bsize = GetPlaneResidualSize(_miSize, plane);
-        var bw = BlockWidth(bsize);
-        var bh = BlockHeight(bsize);
+        var bw4 = Av1Tables.Num4x4BlocksWide[bsize];
+        var bh4 = Av1Tables.Num4x4BlocksHigh[bsize];
+        if (plane is 0 && bw4 == w4 && bh4 == h4)
+            return 0;
+
+        // The contexts of the blocks inside the frame. The position of a transform block in its superblock is a multiple of its size
+        ref readonly var arrays = ref GetPlaneArrays(plane);
+        var aboveLevel = arrays.AboveLevels.Slice(x4, Math.Clamp(maxX4 - x4, 0, w4));
+        var leftLevel = arrays.LeftLevels.Slice(y4 & 31, Math.Clamp(maxY4 - y4, 0, h4));
         if (plane is 0)
         {
-            var top = 0;
-            var left = 0;
-            for (var k = 0; k < w4; k++)
+            int top = 0;
+            int left = 0;
+            foreach (var level in aboveLevel)
             {
-                if (x4 + k < maxX4)
-                    top = Math.Max(top, aboveLevel[x4 + k]);
+                top = Math.Max(top, level);
             }
 
-            for (var k = 0; k < h4; k++)
+            foreach (var level in leftLevel)
             {
-                if (y4 + k < maxY4)
-                    left = Math.Max(left, leftLevel[(y4 + k) & 31]);
+                left = Math.Max(left, level);
             }
-
-            top = Math.Min(top, 255);
-            left = Math.Min(left, 255);
-            if (bw == w && bh == h)
-                return 0;
 
             if (top is 0 && left is 0)
                 return 1;
@@ -763,24 +808,22 @@ internal ref partial struct Av1TileCoder
             return Math.Min(top, left) <= 3 ? 5 : 6;
         }
 
-        var aboveDc = _scratch.GetAboveDcContext(plane);
-        var leftDc = _scratch.GetLeftDcContext(plane);
+        var aboveDc = arrays.AboveDc.Slice(x4, aboveLevel.Length);
+        var leftDc = arrays.LeftDc.Slice(y4 & 31, leftLevel.Length);
         var above = 0;
         var leftAny = 0;
-        for (var i = 0; i < w4; i++)
+        for (var i = 0; i < aboveLevel.Length; i++)
         {
-            if (x4 + i < maxX4)
-                above |= aboveLevel[x4 + i] | aboveDc[x4 + i];
+            above |= aboveLevel[i] | aboveDc[i];
         }
 
-        for (var i = 0; i < h4; i++)
+        for (var i = 0; i < leftLevel.Length; i++)
         {
-            if (y4 + i < maxY4)
-                leftAny |= leftLevel[(y4 + i) & 31] | leftDc[(y4 + i) & 31];
+            leftAny |= leftLevel[i] | leftDc[i];
         }
 
         var ctx = (above is not 0 ? 1 : 0) + (leftAny is not 0 ? 1 : 0) + 7;
-        if (bw * bh > w * h)
+        if (bw4 * bh4 > w4 * h4)
             ctx += 3;
 
         return ctx;
@@ -875,37 +918,16 @@ internal ref partial struct Av1TileCoder
     // The CDF selection of dc_sign
     private static int GetDcSignContext(ReadOnlySpan<byte> aboveDc, ReadOnlySpan<byte> leftDc, int x4, int y4, int w4, int h4, int maxX4, int maxY4)
     {
+        // The categories 1 and 2 are the ones of a negative and of a positive coefficient
         var dcSign = 0;
-        for (var k = 0; k < w4; k++)
+        foreach (var category in aboveDc.Slice(x4, Math.Clamp(maxX4 - x4, 0, w4)))
         {
-            if (x4 + k < maxX4)
-            {
-                var sign = aboveDc[x4 + k];
-                if (sign is 1)
-                {
-                    dcSign--;
-                }
-                else if (sign is 2)
-                {
-                    dcSign++;
-                }
-            }
+            dcSign += (category >> 1) - (category & 1);
         }
 
-        for (var k = 0; k < h4; k++)
+        foreach (var category in leftDc.Slice(y4 & 31, Math.Clamp(maxY4 - y4, 0, h4)))
         {
-            if (y4 + k < maxY4)
-            {
-                var sign = leftDc[(y4 + k) & 31];
-                if (sign is 1)
-                {
-                    dcSign--;
-                }
-                else if (sign is 2)
-                {
-                    dcSign++;
-                }
-            }
+            dcSign += (category >> 1) - (category & 1);
         }
 
         if (dcSign < 0)
@@ -923,14 +945,8 @@ internal ref partial struct Av1TileCoder
 
     private readonly void SetTxTypes(int x4, int y4, int w4, int h4, int txType)
     {
-        var txTypes = _scratch.TxTypes;
-        for (var j = 0; j < h4; j++)
-        {
-            for (var i = 0; i < w4; i++)
-            {
-                txTypes[(((y4 + j) & 31) * Av1TileScratch.SuperblockSize4) + ((x4 + i) & 31)] = (byte)txType;
-            }
-        }
+        // The position of a transform block in its superblock is a multiple of its size
+        FillBlock(_scratch.TxTypes, ((y4 & 31) * Av1TileScratch.SuperblockSize4) + (x4 & 31), Av1TileScratch.SuperblockSize4, w4, h4, (byte)txType);
     }
 
     // Section 5.11.47 "Transform type syntax"
@@ -1030,7 +1046,7 @@ internal ref partial struct Av1TileCoder
     }
 
     // Section 5.11.41 "Get scan function"
-    private static Av1Scan GetScan(int txSz, int planeTxType)
+    internal static Av1Scan GetScan(int txSz, int planeTxType)
     {
         if (txSz is Av1Constants.Tx16x64)
             return new Av1Scan(Av1Tables.DefaultScan16x32);

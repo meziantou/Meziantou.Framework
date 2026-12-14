@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using Meziantou.Framework.Imaging.Metadata;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -134,6 +135,12 @@ internal sealed class DpxRowReader
             return;
         }
 
+        if (_bitDepth == 10 && _packing != DpxPacking.Packed && _descriptor == DpxDescriptor.Rgb && _yCbCr is null)
+        {
+            ReadFilledTenBitPixels(stored, unsafe(MemoryMarshal.Cast<byte, ulong>(destination)));
+            return;
+        }
+
         ReadComponents(stored, components);
         if (_yCbCr is { } converter)
         {
@@ -248,6 +255,42 @@ internal sealed class DpxRowReader
             {
                 components[i + 1] = (word >> shift1) & 0x3FF;
             }
+        }
+    }
+
+    /// <summary>Reads RGB pixels of three 10-bit components filled to a 32-bit word (method A or B) as opaque RGBA pixels of 16 bits.</summary>
+    private void ReadFilledTenBitPixels(ReadOnlySpan<byte> stored, Span<ulong> destination)
+    {
+        // A component is scaled to the nearest 16-bit sample (Scale) by (v × 1049585 + 8192) >> 14, which is the same for
+        // the 1024 values. Red is in the most significant bits; a word of method B is moved over its two padding bits.
+        stored = stored[..(_width * 4)];
+        destination = destination[.._width];
+        var paddingShift = _packing == DpxPacking.FilledMethodB ? 2 : 0;
+        var bigEndian = _bigEndian == BitConverter.IsLittleEndian;
+        var order = bigEndian
+            ? Vector128.Create((byte)3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12)
+            : Vector128.Create((byte)0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
+        var scale = Vector128.Create(1049585u);
+        var round = Vector128.Create(8192u);
+        var mask = Vector128.Create(0x3FFu);
+        var x = 0;
+        for (; x <= _width - 4; x += 4)
+        {
+            var words = Vector128.Shuffle(Vector128.Create(stored.Slice(x * 4, 16)), order).AsUInt32() << paddingShift;
+            var red = (((words >>> 22) * scale) + round) >>> 14;
+            var green = ((((words >>> 12) & mask) * scale) + round) >>> 14;
+            var blue = ((((words >>> 2) & mask) * scale) + round) >>> 14;
+            var redGreen = red | (green << 16);
+            var blueAlpha = blue | Vector128.Create(0xFFFF0000u);
+            var pixels = destination.Slice(x, 4);
+            (Vector128.WidenLower(redGreen) | (Vector128.WidenLower(blueAlpha) << 32)).CopyTo(pixels);
+            (Vector128.WidenUpper(redGreen) | (Vector128.WidenUpper(blueAlpha) << 32)).CopyTo(pixels[2..]);
+        }
+
+        for (; x < _width; x++)
+        {
+            var word = ReadWord(stored, x) << paddingShift;
+            destination[x] = Scale(word >> 22, 1023) | ((ulong)Scale((word >> 12) & 0x3FF, 1023) << 16) | ((ulong)Scale((word >> 2) & 0x3FF, 1023) << 32) | (0xFFFFUL << 48);
         }
     }
 

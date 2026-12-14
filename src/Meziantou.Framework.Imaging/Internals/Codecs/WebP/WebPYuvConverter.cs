@@ -74,7 +74,7 @@ internal static class WebPYuvConverter
     // The chroma samples upsampled and converted at a time by the one-pass row conversion (32 pixels)
     private const int FusedGroup = 16;
 
-    private static bool UseFusedVectors => Vector256.IsHardwareAccelerated && Avx2.IsSupported;
+    private static bool UseFusedVectors => (Vector256.IsHardwareAccelerated && Avx2.IsSupported) || AdvSimd.Arm64.IsSupported;
 
     private static bool UseFusedVectors512 => Vector512.IsHardwareAccelerated && Avx512BW.IsSupported;
 
@@ -149,6 +149,104 @@ internal static class WebPYuvConverter
         }
     }
 
+    /// <summary>The one-pass groups of <see cref="ConvertRowSamples"/> on Arm64: 16 chroma samples, 32 pixels at a time.</summary>
+    /// <remarks>
+    /// The upsampled chroma samples are centered as they are shifted, <c>(9 a + 3 b + 3 c + d + 8 - 2048) &gt;&gt; 4</c>, so that
+    /// the three channels share the constant and the luma term <c>l = 10773 Y + 32768 - 16 * 76309</c>. With the multiples of
+    /// 65536 of the coefficients added as whole values in 16-bit lanes, and <c>Cb</c> and <c>Cr</c> centered:
+    /// <c>R = Y + 2 Cr + ((l - 26475 Cr) &gt;&gt; 16)</c>, <c>G = Y - Cr + ((l - 25675 Cb + 12257 Cr) &gt;&gt; 16)</c> and
+    /// <c>B = Y + 2 Cb + ((l + 1129 Cb) &gt;&gt; 16)</c>, the exact results of <see cref="ConvertSamplesScalar"/>. The sums fit
+    /// 24 bits: their high halves (UZP2) are the shifted sums and the 16-bit sums are exact before the narrowing with unsigned
+    /// saturation, which is the clamp.
+    /// </remarks>
+    private static void ConvertGroupsAdvSimd(ReadOnlySpan<byte> luma, ReadOnlySpan<byte> blueNear, ReadOnlySpan<byte> blueFar, ReadOnlySpan<byte> redNear, ReadOnlySpan<byte> redFar, ReadOnlySpan<byte> alpha, Span<byte> destination, int bytesPerPixel)
+    {
+        // The groups of samples i to i + 15 read the samples i - 1 to i + 16 and give the pixels 2 i to 2 i + 31: the last
+        // group overlaps the previous one (the caller checked the lengths)
+        ref var lumaStart = ref unsafe(MemoryMarshal.GetReference(luma));
+        ref var blueNearStart = ref unsafe(MemoryMarshal.GetReference(blueNear));
+        ref var blueFarStart = ref unsafe(MemoryMarshal.GetReference(blueFar));
+        ref var redNearStart = ref unsafe(MemoryMarshal.GetReference(redNear));
+        ref var redFarStart = ref unsafe(MemoryMarshal.GetReference(redFar));
+        ref var alphaStart = ref unsafe(MemoryMarshal.GetReference(alpha));
+        ref var output = ref unsafe(MemoryMarshal.GetReference(destination));
+        var hasAlpha = !alpha.IsEmpty;
+        var coefficients = Vector128.Create(LumaRest, RedFromCrSignedRest, -GreenFromCb, GreenFromCrSignedRest, BlueFromCbRest, 3, 0, 0);
+        var lumaOffset = Vector128.Create(32768 - (16 * LumaScale));
+        var rounding = Vector128.Create((short)(8 - (128 << 4)));
+        var last = blueNear.Length - 1 - FusedGroup;
+        for (var i = 1; ; i += FusedGroup)
+        {
+            i = Math.Min(i, last);
+            var (blueBeforeLow, blueBeforeHigh) = Blend(ref blueNearStart, ref blueFarStart, i - 1);
+            var (blueAfterLow, blueAfterHigh) = Blend(ref blueNearStart, ref blueFarStart, i + 1);
+            var (redBeforeLow, redBeforeHigh) = Blend(ref redNearStart, ref redFarStart, i - 1);
+            var (redAfterLow, redAfterHigh) = Blend(ref redNearStart, ref redFarStart, i + 1);
+            Convert(ref lumaStart, ref alphaStart, ref output, 2 * i, blueBeforeLow, AdvSimd.ExtractVector128(blueBeforeLow, blueBeforeHigh, 1), blueAfterLow, redBeforeLow, AdvSimd.ExtractVector128(redBeforeLow, redBeforeHigh, 1), redAfterLow, coefficients, lumaOffset, rounding, hasAlpha, bytesPerPixel);
+            Convert(ref lumaStart, ref alphaStart, ref output, (2 * i) + 16, blueBeforeHigh, AdvSimd.ExtractVector128(blueAfterLow, blueAfterHigh, 7), blueAfterHigh, redBeforeHigh, AdvSimd.ExtractVector128(redAfterLow, redAfterHigh, 7), redAfterHigh, coefficients, lumaOffset, rounding, hasAlpha, bytesPerPixel);
+            if (i == last)
+                break;
+        }
+
+        // 3 near + far for 16 samples, in two vectors of 16-bit lanes
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static (Vector128<short> Low, Vector128<short> High) Blend(ref byte near, ref byte far, int index)
+        {
+            var nearSamples = unsafe(Vector128.LoadUnsafe(ref near, (nuint)index));
+            var farSamples = unsafe(Vector128.LoadUnsafe(ref far, (nuint)index));
+            var three = Vector128.Create((byte)3);
+            return (
+                AdvSimd.MultiplyWideningLowerAndAdd(Vector128.WidenLower(farSamples), nearSamples.GetLower(), three.GetLower()).AsInt16(),
+                AdvSimd.MultiplyWideningUpperAndAdd(Vector128.WidenUpper(farSamples), nearSamples, three).AsInt16());
+        }
+
+        // The 16 pixels at x, of 8 chroma samples: the pixel 2 k takes before[k] and the pixel 2 k + 1 takes after[k]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static void Convert(ref byte luma, ref byte alpha, ref byte output, int x, Vector128<short> blueBefore, Vector128<short> blueCenter, Vector128<short> blueAfter, Vector128<short> redBefore, Vector128<short> redCenter, Vector128<short> redAfter, Vector128<short> coefficients, Vector128<int> lumaOffset, Vector128<short> rounding, bool hasAlpha, int bytesPerPixel)
+        {
+            var blueWeighted = AdvSimd.MultiplyAddBySelectedScalar(rounding, blueCenter, coefficients, 5);
+            var redWeighted = AdvSimd.MultiplyAddBySelectedScalar(rounding, redCenter, coefficients, 5);
+            var lumaValues = unsafe(Vector128.LoadUnsafe(ref luma, (nuint)x)).AsUInt16();
+            var (redOfEven, greenOfEven, blueOfEven) = Convert8((lumaValues & Vector128.Create((ushort)0xFF)).AsInt16(), (blueWeighted + blueBefore) >> 4, (redWeighted + redBefore) >> 4, coefficients, lumaOffset);
+            var (redOfOdd, greenOfOdd, blueOfOdd) = Convert8((lumaValues >> 8).AsInt16(), (blueWeighted + blueAfter) >> 4, (redWeighted + redAfter) >> 4, coefficients, lumaOffset);
+            var r = Pack(redOfEven, redOfOdd);
+            var g = Pack(greenOfEven, greenOfOdd);
+            var b = Pack(blueOfEven, blueOfOdd);
+            if (bytesPerPixel == 3)
+            {
+                StoreRgb(r, g, b, ref unsafe(Unsafe.Add(ref output, 3 * x)));
+            }
+            else
+            {
+                var a = hasAlpha ? unsafe(Vector128.LoadUnsafe(ref alpha, (nuint)x)) : Vector128<byte>.AllBitsSet;
+                StoreRgba(r, g, b, a, ref unsafe(Unsafe.Add(ref output, 4 * x)));
+            }
+        }
+
+        // The coefficients: lane 0 LumaRest, 1 RedFromCrSignedRest, 2 -GreenFromCb, 3 GreenFromCrSignedRest, 4 BlueFromCbRest
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static (Vector128<short> Red, Vector128<short> Green, Vector128<short> Blue) Convert8(Vector128<short> y, Vector128<short> cb, Vector128<short> cr, Vector128<short> k, Vector128<int> lumaOffset)
+        {
+            var lumaLow = AdvSimd.MultiplyBySelectedScalarWideningLowerAndAdd(lumaOffset, y.GetLower(), k, 0);
+            var lumaHigh = AdvSimd.MultiplyBySelectedScalarWideningUpperAndAdd(lumaOffset, y, k, 0);
+            var redLow = AdvSimd.MultiplyBySelectedScalarWideningLowerAndAdd(lumaLow, cr.GetLower(), k, 1);
+            var redHigh = AdvSimd.MultiplyBySelectedScalarWideningUpperAndAdd(lumaHigh, cr, k, 1);
+            var greenLow = AdvSimd.MultiplyBySelectedScalarWideningLowerAndAdd(AdvSimd.MultiplyBySelectedScalarWideningLowerAndAdd(lumaLow, cb.GetLower(), k, 2), cr.GetLower(), k, 3);
+            var greenHigh = AdvSimd.MultiplyBySelectedScalarWideningUpperAndAdd(AdvSimd.MultiplyBySelectedScalarWideningUpperAndAdd(lumaHigh, cb, k, 2), cr, k, 3);
+            var blueLow = AdvSimd.MultiplyBySelectedScalarWideningLowerAndAdd(lumaLow, cb.GetLower(), k, 4);
+            var blueHigh = AdvSimd.MultiplyBySelectedScalarWideningUpperAndAdd(lumaHigh, cb, k, 4);
+            var r = y + cr + cr + AdvSimd.Arm64.UnzipOdd(redLow.AsInt16(), redHigh.AsInt16());
+            var g = y - cr + AdvSimd.Arm64.UnzipOdd(greenLow.AsInt16(), greenHigh.AsInt16());
+            var b = y + cb + cb + AdvSimd.Arm64.UnzipOdd(blueLow.AsInt16(), blueHigh.AsInt16());
+            return (r, g, b);
+        }
+
+        // The values clamped to bytes, the even and the odd ones interleaved
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Vector128<byte> Pack(Vector128<short> even, Vector128<short> odd)
+            => AdvSimd.Arm64.ZipLow(AdvSimd.ExtractNarrowingSaturateUnsignedLower(even).ToVector128(), AdvSimd.ExtractNarrowingSaturateUnsignedLower(odd).ToVector128());
+    }
+
     /// <summary>
     /// Upsamples the chroma rows of a luma row (<see cref="UpsampleSamples"/>) and converts the pixels
     /// (<see cref="ConvertSamples"/> or <see cref="ConvertSamplesRgb"/>).
@@ -164,7 +262,7 @@ internal static class WebPYuvConverter
     /// <param name="bytesPerPixel">4 for RGBA pixels, 3 for RGB pixels.</param>
     /// <remarks>
     /// The two steps run one after the other, the upsampled rows in <paramref name="scratch"/>, except with 256-bit vectors
-    /// (AVX2) and at least 18 chroma samples, where they run in one pass with the same results. There, the chroma samples
+    /// (AVX2) or on Arm64, and at least 18 chroma samples, where they run in one pass with the same results. There, the chroma samples
     /// that have both neighbors give 32 pixels at a time (64 with 512-bit vectors and at least 34 chroma samples): the
     /// upsampled even and odd samples stay in 16-bit lanes, the luma samples are split into the even and the odd ones, the
     /// two halves are converted with the arithmetic of <see cref="ConvertSamplesScalar"/>, then interleaved back while they
@@ -197,6 +295,12 @@ internal static class WebPYuvConverter
 
         // The pixels of the first and of the last chroma sample
         ConvertEdges(luma, blueNear, blueFar, redNear, redFar, alpha, destination, scratch, bytesPerPixel);
+        if (AdvSimd.Arm64.IsSupported)
+        {
+            ConvertGroupsAdvSimd(luma, blueNear, blueFar, redNear, redFar, alpha, destination, bytesPerPixel);
+            return;
+        }
+
         if (UseFusedVectors512 && chromaWidth >= (2 * FusedGroup) + 2)
         {
             ConvertGroups512(luma, blueNear, blueFar, redNear, redFar, alpha, destination, bytesPerPixel);

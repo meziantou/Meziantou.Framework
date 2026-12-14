@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -602,13 +603,10 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
         if (width <= 2 || height <= 2)
             return;
 
-        const float SideWeight = 0.20345139757231578f;
-        const float CornerWeight = 0.0334829185968739f;
-        const float CenterWeight = 1f - (4f * (SideWeight + CornerWeight));
-
         // The filter reads the samples before they are smoothed: two rows of each channel are kept
         using var saved = Av1PooledArray<float>.Rent(_scope, 2L * channelCount * width, clear: false);
-        Span<float> smoothed = stackalloc float[3];
+        using var gaps = Av1PooledArray<float>.Rent(_scope, width, clear: false);
+        var gap = gaps.Span[..(width - 2)];
         for (var i = 0; i < channelCount; i++)
         {
             _lf[firstChannel + i]!.Span[..width].CopyTo(saved.Span.Slice(((i * 2) + 1) * width, width));
@@ -623,32 +621,91 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
 
             // The saved rows alternate: the one of the row above, then the one of this row
             var above = (y & 1) != 0 ? 1 : 0;
+            gap.Fill(0.5f);
             for (var i = 0; i < channelCount; i++)
             {
-                _lf[firstChannel + i]!.Span.Slice(y * width, width).CopyTo(saved.Span.Slice(((i * 2) + (above ^ 1)) * width, width));
+                var plane = _lf[firstChannel + i]!.Span;
+                var row = plane.Slice(y * width, width);
+                var middle = saved.Span.Slice(((i * 2) + (above ^ 1)) * width, width);
+                row.CopyTo(middle);
+                SmoothLfRow(saved.Span.Slice(((i * 2) + above) * width, width), middle, plane.Slice((y + 1) * width, width), _lfFactor[firstChannel + i], gap, row);
             }
 
-            for (var x = 1; x < width - 1; x++)
+            for (var i = 0; i < channelCount; i++)
             {
-                var gap = 0.5f;
-                for (var i = 0; i < channelCount; i++)
-                {
-                    var top = saved.Span.Slice(((i * 2) + above) * width, width);
-                    var middle = saved.Span.Slice(((i * 2) + (above ^ 1)) * width, width);
-                    var bottom = _lf[firstChannel + i]!.Span.Slice((y + 1) * width, width);
-                    var corners = top[x - 1] + top[x + 1] + bottom[x - 1] + bottom[x + 1];
-                    var sides = middle[x - 1] + middle[x + 1] + top[x] + bottom[x];
-                    smoothed[i] = (corners * CornerWeight) + ((sides * SideWeight) + (middle[x] * CenterWeight));
-                    gap = MathF.Max(gap, MathF.Abs((middle[x] - smoothed[i]) / _lfFactor[firstChannel + i]));
-                }
-
-                var factor = MathF.Max(0, 3f - (4f * gap));
-                for (var i = 0; i < channelCount; i++)
-                {
-                    var sample = saved.Span[(((i * 2) + (above ^ 1)) * width) + x];
-                    _lf[firstChannel + i]!.Span[(y * width) + x] = ((smoothed[i] - sample) * factor) + sample;
-                }
+                BlendSmoothedLfRow(saved.Span.Slice(((i * 2) + (above ^ 1)) * width, width), gap, _lf[firstChannel + i]!.Span.Slice(y * width, width));
             }
+        }
+    }
+
+    /// <summary>Smooths the samples of a row of an LF channel but the first and the last ones.</summary>
+    /// <param name="top">The row above.</param>
+    /// <param name="middle">The row.</param>
+    /// <param name="bottom">The row below.</param>
+    /// <param name="factor">The quantization step of the channel.</param>
+    /// <param name="gaps">Keeps, for each smoothed sample, the largest change in steps of the channels.</param>
+    /// <param name="output">Receives the smoothed samples, from the second one.</param>
+    internal static void SmoothLfRow(ReadOnlySpan<float> top, ReadOnlySpan<float> middle, ReadOnlySpan<float> bottom, float factor, Span<float> gaps, Span<float> output)
+    {
+        const float SideWeight = 0.20345139757231578f;
+        const float CornerWeight = 0.0334829185968739f;
+        const float CenterWeight = 1f - (4f * (SideWeight + CornerWeight));
+
+        var count = gaps.Length;
+        if (top.Length < count + 2 || middle.Length < count + 2 || bottom.Length < count + 2 || output.Length < count + 2)
+            throw new ArgumentOutOfRangeException(nameof(gaps));
+
+        var x = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            for (; x <= count - 4; x += 4)
+            {
+                var corners = Load(top, x) + Load(top, x + 2) + Load(bottom, x) + Load(bottom, x + 2);
+                var center = Load(middle, x + 1);
+                var sides = Load(middle, x) + Load(middle, x + 2) + Load(top, x + 1) + Load(bottom, x + 1);
+                var smoothed = (corners * Vector128.Create(CornerWeight)) + ((sides * Vector128.Create(SideWeight)) + (center * Vector128.Create(CenterWeight)));
+                var gap = Vector128.Max(Load(gaps, x), Vector128.Abs((center - smoothed) / Vector128.Create(factor)));
+                gap.CopyTo(gaps.Slice(x, 4));
+                smoothed.CopyTo(output.Slice(x + 1, 4));
+            }
+        }
+
+        for (; x < count; x++)
+        {
+            var corners = top[x] + top[x + 2] + bottom[x] + bottom[x + 2];
+            var sides = middle[x] + middle[x + 2] + top[x + 1] + bottom[x + 1];
+            var smoothed = (corners * CornerWeight) + ((sides * SideWeight) + (middle[x + 1] * CenterWeight));
+            gaps[x] = MathF.Max(gaps[x], MathF.Abs((middle[x + 1] - smoothed) / factor));
+            output[x + 1] = smoothed;
+        }
+
+        static Vector128<float> Load(ReadOnlySpan<float> values, int index) => Vector128.Create(values.Slice(index, 4));
+    }
+
+    /// <summary>Moves the smoothed samples of a row back to their value, the more the larger the change of the channels is.</summary>
+    /// <param name="middle">The row before it was smoothed.</param>
+    /// <param name="gaps">The gaps computed by <see cref="SmoothLfRow"/> on all the channels.</param>
+    /// <param name="output">The smoothed samples, from the second one.</param>
+    internal static void BlendSmoothedLfRow(ReadOnlySpan<float> middle, ReadOnlySpan<float> gaps, Span<float> output)
+    {
+        middle = middle.Slice(1, gaps.Length);
+        output = output.Slice(1, gaps.Length);
+        var x = 0;
+        if (Vector128.IsHardwareAccelerated)
+        {
+            for (; x <= gaps.Length - 4; x += 4)
+            {
+                var factor = Vector128.Max(Vector128<float>.Zero, Vector128.Create(3f) - (Vector128.Create(4f) * Vector128.Create(gaps.Slice(x, 4))));
+                var sample = Vector128.Create(middle.Slice(x, 4));
+                var target = output.Slice(x, 4);
+                (((Vector128.Create<float>(target) - sample) * factor) + sample).CopyTo(target);
+            }
+        }
+
+        for (; x < gaps.Length; x++)
+        {
+            var factor = MathF.Max(0, 3f - (4f * gaps[x]));
+            output[x] = ((output[x] - middle[x]) * factor) + middle[x];
         }
     }
 
@@ -1057,7 +1114,15 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
                     var matrixY = matrix.Slice(size, size);
                     var matrixB = matrix.Slice(2 * size, size);
                     var steps = new DequantizationSteps(scale, scale * scaleX, scale * scaleB, kx, kb, biasX, biasY, biasB, biasNumerator);
-                    Dequantize(quantizedX, quantizedY, quantizedB, matrixX, matrixY, matrixB, steps, dequantizedX, dequantizedY, dequantizedB);
+                    var codedLines = JpegXlInverseTransform.MaxSize;
+                    if (size == 64)
+                    {
+                        Dequantize(quantizedX, quantizedY, quantizedB, matrixX, matrixY, matrixB, steps, dequantizedX, dequantizedY, dequantizedB);
+                    }
+                    else
+                    {
+                        codedLines = DequantizeCodedArea(codedChannels[(y * GroupBlocks) + x], Math.Min(blocksWide, blocksHigh), Math.Max(blocksWide, blocksHigh), quantizedX, quantizedY, quantizedB, matrixX, matrixY, matrixB, steps, dequantizedX, dequantizedY, dequantizedB);
+                    }
 
                     for (var c = 0; c < 3; c++)
                     {
@@ -1071,7 +1136,7 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
 
                         var block = work.Slice(c * _largestTransformSize, size);
                         JpegXlInverseTransform.SetLowestFrequencies(_lf[c]!.Span[position..], _blocksWide, blocksHigh, blocksWide, block, scratch);
-                        JpegXlInverseTransform.Apply(transform, block, output, planeWidth, scratch);
+                        JpegXlInverseTransform.Apply(transform, block, output, planeWidth, scratch, codedLines);
                     }
                 }
                 else
@@ -1376,6 +1441,91 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
     internal readonly record struct DequantizationSteps(float StepY, float StepX, float StepB, float CorrelationX, float CorrelationB, float BiasX, float BiasY, float BiasB, float BiasNumerator);
 
     /// <summary>
+    /// Dequantizes the three channels of a block of several blocks of 8x8 samples, most of whose coefficients are zeros: only
+    /// the first lines and columns, up to the last ones that hold a coefficient in any channel, go through
+    /// <see cref="Dequantize(ReadOnlySpan{int}, ReadOnlySpan{int}, ReadOnlySpan{int}, ReadOnlySpan{float}, ReadOnlySpan{float}, ReadOnlySpan{float}, in DequantizationSteps, Span{float}, Span{float}, Span{float})"/>.
+    /// The others are positive zeros, as it computes them, like every coefficient of the channels that are not coded: the
+    /// factors of the matrix and the steps are positive and finite, and the prediction from a zero of Y, of either sign, plus
+    /// a positive zero is a positive zero. The numbers of lines and of columns are in blocks of 8 coefficients.
+    /// </summary>
+    /// <returns>The first line from which every coefficient is zero, at least the number of lines of the lowest frequencies, which are not coded.</returns>
+    internal static int DequantizeCodedArea(
+        byte codedChannels,
+        int blockLines,
+        int blockColumns,
+        ReadOnlySpan<int> quantizedX,
+        ReadOnlySpan<int> quantizedY,
+        ReadOnlySpan<int> quantizedB,
+        ReadOnlySpan<float> matrixX,
+        ReadOnlySpan<float> matrixY,
+        ReadOnlySpan<float> matrixB,
+        in DequantizationSteps steps,
+        Span<float> dequantizedX,
+        Span<float> dequantizedY,
+        Span<float> dequantizedB)
+    {
+        var lineLength = blockColumns * 8;
+        var lines = blockLines;
+        var columns = blockColumns;
+        if ((codedChannels & 0b001) != 0)
+        {
+            ExtendCodedArea(quantizedX, lineLength, ref lines, ref columns);
+        }
+
+        if ((codedChannels & 0b010) != 0)
+        {
+            ExtendCodedArea(quantizedY, lineLength, ref lines, ref columns);
+        }
+
+        if ((codedChannels & 0b100) != 0)
+        {
+            ExtendCodedArea(quantizedB, lineLength, ref lines, ref columns);
+        }
+
+        // Whole vectors of eight columns: a line has a multiple of eight
+        columns = (columns + 7) & ~7;
+        for (var line = 0; line < lines; line++)
+        {
+            var start = line * lineLength;
+            Dequantize(
+                quantizedX.Slice(start, columns),
+                quantizedY.Slice(start, columns),
+                quantizedB.Slice(start, columns),
+                matrixX.Slice(start, columns),
+                matrixY.Slice(start, columns),
+                matrixB.Slice(start, columns),
+                steps,
+                dequantizedX.Slice(start, columns),
+                dequantizedY.Slice(start, columns),
+                dequantizedB.Slice(start, columns));
+            dequantizedX[(start + columns)..(start + lineLength)].Clear();
+            dequantizedY[(start + columns)..(start + lineLength)].Clear();
+            dequantizedB[(start + columns)..(start + lineLength)].Clear();
+        }
+
+        dequantizedX[(lines * lineLength)..].Clear();
+        dequantizedY[(lines * lineLength)..].Clear();
+        dequantizedB[(lines * lineLength)..].Clear();
+        return lines;
+    }
+
+    /// <summary>Extends a number of lines and a number of columns to those that hold the coefficients of a channel that are not zero.</summary>
+    private static void ExtendCodedArea(ReadOnlySpan<int> quantized, int lineLength, ref int lines, ref int columns)
+    {
+        // The last line that is not zero, then, in each line up to it, only the columns that are not known to be needed
+        var last = quantized.LastIndexOfAnyExcept(0);
+        if (last < 0)
+            return;
+
+        var lastLine = last / lineLength;
+        lines = Math.Max(lines, lastLine + 1);
+        for (var line = 0; line <= lastLine; line++)
+        {
+            columns += quantized.Slice((line * lineLength) + columns, lineLength - columns).LastIndexOfAnyExcept(0) + 1;
+        }
+    }
+
+    /// <summary>
     /// Dequantizes the three channels of a block of a frame whose channels are not subsampled: the Y coefficients, then the
     /// X and B coefficients, each plus its prediction from Y (chroma from luma).
     /// </summary>
@@ -1391,7 +1541,20 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
         Span<float> dequantizedY,
         Span<float> dequantizedB)
     {
+        // The loads and the stores below are not checked again: every span has the length of the output
         var size = dequantizedY.Length;
+        if (quantizedX.Length < size || quantizedY.Length < size || quantizedB.Length < size || matrixX.Length < size || matrixY.Length < size || matrixB.Length < size || dequantizedX.Length < size || dequantizedB.Length < size)
+            throw new ArgumentOutOfRangeException(nameof(dequantizedY));
+
+        ref var sourceX = ref unsafe(MemoryMarshal.GetReference(quantizedX));
+        ref var sourceY = ref unsafe(MemoryMarshal.GetReference(quantizedY));
+        ref var sourceB = ref unsafe(MemoryMarshal.GetReference(quantizedB));
+        ref var factorX = ref unsafe(MemoryMarshal.GetReference(matrixX));
+        ref var factorY = ref unsafe(MemoryMarshal.GetReference(matrixY));
+        ref var factorB = ref unsafe(MemoryMarshal.GetReference(matrixB));
+        ref var targetX = ref unsafe(MemoryMarshal.GetReference(dequantizedX));
+        ref var targetY = ref unsafe(MemoryMarshal.GetReference(dequantizedY));
+        ref var targetB = ref unsafe(MemoryMarshal.GetReference(dequantizedB));
         var k = 0;
         if (Vector256.IsHardwareAccelerated)
         {
@@ -1409,12 +1572,16 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
             var negativeBiasB = Vector256.Create(-steps.BiasB);
             for (; k <= size - Vector256<float>.Count; k += Vector256<float>.Count)
             {
-                var valueY = AdjustBias(Vector256.Create(quantizedY.Slice(k, 8)), biasY, negativeBiasY, numerator) * (Vector256.Create(matrixY.Slice(k, 8)) * stepY);
-                valueY.CopyTo(dequantizedY.Slice(k, 8));
-                var valueX = (correlationX * valueY) + (AdjustBias(Vector256.Create(quantizedX.Slice(k, 8)), biasX, negativeBiasX, numerator) * (Vector256.Create(matrixX.Slice(k, 8)) * stepX));
-                valueX.CopyTo(dequantizedX.Slice(k, 8));
-                var valueB = (correlationB * valueY) + (AdjustBias(Vector256.Create(quantizedB.Slice(k, 8)), biasB, negativeBiasB, numerator) * (Vector256.Create(matrixB.Slice(k, 8)) * stepB));
-                valueB.CopyTo(dequantizedB.Slice(k, 8));
+                unsafe
+                {
+                    var i = (nuint)k;
+                    var valueY = AdjustBias(Vector256.LoadUnsafe(ref sourceY, i), biasY, negativeBiasY, numerator) * (Vector256.LoadUnsafe(ref factorY, i) * stepY);
+                    valueY.StoreUnsafe(ref targetY, i);
+                    var valueX = (correlationX * valueY) + (AdjustBias(Vector256.LoadUnsafe(ref sourceX, i), biasX, negativeBiasX, numerator) * (Vector256.LoadUnsafe(ref factorX, i) * stepX));
+                    valueX.StoreUnsafe(ref targetX, i);
+                    var valueB = (correlationB * valueY) + (AdjustBias(Vector256.LoadUnsafe(ref sourceB, i), biasB, negativeBiasB, numerator) * (Vector256.LoadUnsafe(ref factorB, i) * stepB));
+                    valueB.StoreUnsafe(ref targetB, i);
+                }
             }
         }
 
@@ -1435,12 +1602,16 @@ internal sealed class JpegXlVarDctDecoder : IDisposable
             var negativeBiasB = Vector128.Create(-steps.BiasB);
             for (; k <= size - Vector128<float>.Count; k += Vector128<float>.Count)
             {
-                var valueY = AdjustBias(Vector128.Create(quantizedY.Slice(k, 4)), biasY, negativeBiasY, numerator) * (Vector128.Create(matrixY.Slice(k, 4)) * stepY);
-                valueY.CopyTo(dequantizedY.Slice(k, 4));
-                var valueX = (correlationX * valueY) + (AdjustBias(Vector128.Create(quantizedX.Slice(k, 4)), biasX, negativeBiasX, numerator) * (Vector128.Create(matrixX.Slice(k, 4)) * stepX));
-                valueX.CopyTo(dequantizedX.Slice(k, 4));
-                var valueB = (correlationB * valueY) + (AdjustBias(Vector128.Create(quantizedB.Slice(k, 4)), biasB, negativeBiasB, numerator) * (Vector128.Create(matrixB.Slice(k, 4)) * stepB));
-                valueB.CopyTo(dequantizedB.Slice(k, 4));
+                unsafe
+                {
+                    var i = (nuint)k;
+                    var valueY = AdjustBias(Vector128.LoadUnsafe(ref sourceY, i), biasY, negativeBiasY, numerator) * (Vector128.LoadUnsafe(ref factorY, i) * stepY);
+                    valueY.StoreUnsafe(ref targetY, i);
+                    var valueX = (correlationX * valueY) + (AdjustBias(Vector128.LoadUnsafe(ref sourceX, i), biasX, negativeBiasX, numerator) * (Vector128.LoadUnsafe(ref factorX, i) * stepX));
+                    valueX.StoreUnsafe(ref targetX, i);
+                    var valueB = (correlationB * valueY) + (AdjustBias(Vector128.LoadUnsafe(ref sourceB, i), biasB, negativeBiasB, numerator) * (Vector128.LoadUnsafe(ref factorB, i) * stepB));
+                    valueB.StoreUnsafe(ref targetB, i);
+                }
             }
         }
 

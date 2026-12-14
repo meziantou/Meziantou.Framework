@@ -1,3 +1,7 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -128,41 +132,60 @@ internal static partial class Etc2BlockDecoder
 
     private static void DecodeSubblocks(uint high, uint low, (int R, int G, int B) color1, (int R, int G, int B) color2, bool opaque, Span<byte> destination, int stride)
     {
-        var flip = (high & 1) != 0;
-        var table1 = (int)((high >> 5) & 7);
-        var table2 = (int)((high >> 2) & 7);
-        for (var i = 0; i < 16; i++)
+        var paint1 = GetSubblockPaint(color1, (int)((high >> 5) & 7), opaque);
+        var paint2 = GetSubblockPaint(color2, (int)((high >> 2) & 7), opaque);
+        if ((high & 1) != 0)
         {
-            var (x, y) = (i >> 2, i & 3);
-            var second = flip ? y >= 2 : x >= 2;
-            var (color, table) = second ? (color2, table2) : (color1, table1);
-            var index = (int)((((low >> (16 + i)) & 1) << 1) | ((low >> i) & 1));
-            var texel = destination.Slice((y * stride) + (x * 4), 4);
-            if (!opaque && index == 2)
-            {
-                texel.Clear();
-                continue;
-            }
+            // The subblocks are the two first rows and the two last ones
+            WriteRow(paint1, low, 0, destination, stride);
+            WriteRow(paint1, low, 1, destination, stride);
+            WriteRow(paint2, low, 2, destination, stride);
+            WriteRow(paint2, low, 3, destination, stride);
+            return;
+        }
 
-            // Table 143: 00 is +a, 01 +b, 10 -a, 11 -b; without the opaque bit, the small modifiers are 0 (tables 149 and 151)
-            var modifier = index switch
-            {
-                0 => IntensityModifiers[(table * 4) + 2],
-                1 => IntensityModifiers[(table * 4) + 3],
-                2 => IntensityModifiers[(table * 4) + 1],
-                _ => IntensityModifiers[table * 4],
-            };
-            if (!opaque && index == 0)
-            {
-                modifier = 0;
-            }
-
-            texel[0] = Clamp255(color.R + modifier);
-            texel[1] = Clamp255(color.G + modifier);
-            texel[2] = Clamp255(color.B + modifier);
-            texel[3] = 255;
+        // The subblocks are the two first columns and the two last ones
+        for (var y = 0; y < 4; y++)
+        {
+            var order = GetPaintOrder(low, y);
+            Vector128.ConditionalSelect(Vector128.Create(ulong.MaxValue, 0).AsByte(), Vector128.Shuffle(paint1, order), Vector128.Shuffle(paint2, order)).CopyTo(destination.Slice(y * stride, 16));
         }
     }
+
+    /// <summary>Gets the four colors of a subblock of the individual and differential modes, in the order of the pixel indices.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> GetSubblockPaint((int R, int G, int B) color, int table, bool opaque)
+    {
+        // Table 143: 00 is +a, 01 +b, 10 -a, 11 -b; without the opaque bit, the small modifiers are 0 (tables 149 and 151)
+        // and the index 2 is transparent black
+        var modifiers = IntensityModifiers.Slice(table * 4, 4);
+        var small = opaque ? modifiers[2] : (short)0;
+        var large = modifiers[3];
+        var colors = Vector128.Create((short)color.R, (short)color.G, (short)color.B, 255, (short)color.R, (short)color.G, (short)color.B, 255);
+        var channels = Vector128.Create(-1, -1, -1, 0, -1, -1, -1, 0).AsInt16();
+        var offsets = Vector128.Create(Vector64.Create(small), Vector64.Create(large)) & channels;
+        var paint = Vector128.Narrow(Clamp255(colors + offsets), Clamp255(colors - offsets));
+        return opaque ? paint : paint & Vector128.Create(uint.MaxValue, uint.MaxValue, 0, uint.MaxValue).AsByte();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<ushort> Clamp255(Vector128<short> values) => Vector128.Min(Vector128.Max(values, Vector128<short>.Zero), Vector128.Create((short)255)).AsUInt16();
+
+    /// <summary>Gets the bytes of the paint colors that a row of texels selects.</summary>
+    /// <param name="low">The pixel indices: the low bits of the texels, column by column, then their high bits.</param>
+    /// <param name="y">The row.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> GetPaintOrder(uint low, int y)
+    {
+        // The index of the column x in the bits 4x and 4x + 1; each lane moves its index to the bits 12 and 13
+        var indexes = ((low >> y) & 0x1111) | ((low >> (15 + y)) & 0x2222);
+        var lanes = ((Vector128.Create(indexes) * Vector128.Create(1u << 12, 1 << 8, 1 << 4, 1)) >>> 12) & Vector128.Create(3u);
+        return ((lanes * Vector128.Create(0x04040404u)) + Vector128.Create(0x03020100u)).AsByte();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WriteRow(Vector128<byte> paint, uint low, int y, Span<byte> destination, int stride)
+        => Vector128.Shuffle(paint, GetPaintOrder(low, y)).CopyTo(destination.Slice(y * stride, 16));
 
     private static void SetPaint(Span<byte> paint, int index, (int R, int G, int B) color, int distance)
     {
@@ -174,19 +197,16 @@ internal static partial class Etc2BlockDecoder
 
     private static void WritePaint(ReadOnlySpan<byte> paint, uint low, bool opaque, Span<byte> destination, int stride)
     {
-        for (var i = 0; i < 16; i++)
+        var colors = Vector128.Create(paint);
+        if (!opaque)
         {
-            var (x, y) = (i >> 2, i & 3);
-            var index = (int)((((low >> (16 + i)) & 1) << 1) | ((low >> i) & 1));
-            var texel = destination.Slice((y * stride) + (x * 4), 4);
-            if (!opaque && index == 2)
-            {
-                texel.Clear();
-            }
-            else
-            {
-                paint.Slice(index * 4, 4).CopyTo(texel);
-            }
+            // The index 2 is transparent black
+            colors &= Vector128.Create(uint.MaxValue, uint.MaxValue, 0, uint.MaxValue).AsByte();
+        }
+
+        for (var y = 0; y < 4; y++)
+        {
+            WriteRow(colors, low, y, destination, stride);
         }
     }
 
@@ -202,30 +222,42 @@ internal static partial class Etc2BlockDecoder
         var rv = Extend6((uint)(block >> 13) & 0x3F);
         var gv = Extend7((uint)(block >> 6) & 0x7F);
         var bv = Extend6((uint)block & 0x3F);
+
+        // (x × (H - O) + y × (V - O) + 4 × O + 2) / 4, for two texels of a row in each vector: at most 2552
+        var horizontal = Vector128.Create((short)(rh - r), (short)(gh - g), (short)(bh - b), 0, (short)(rh - r), (short)(gh - g), (short)(bh - b), 0);
+        var vertical = Vector128.Create((short)(rv - r), (short)(gv - g), (short)(bv - b), 0, (short)(rv - r), (short)(gv - g), (short)(bv - b), 0);
+        var origin = Vector128.Create((short)((4 * r) + 2), (short)((4 * g) + 2), (short)((4 * b) + 2), 4 * 255, (short)((4 * r) + 2), (short)((4 * g) + 2), (short)((4 * b) + 2), 4 * 255);
+        var left = origin + (horizontal * Vector128.Create(0, 0, 0, 0, 1, 1, 1, 1));
+        var right = origin + (horizontal * Vector128.Create(2, 2, 2, 2, 3, 3, 3, 3));
         for (var y = 0; y < 4; y++)
         {
-            for (var x = 0; x < 4; x++)
-            {
-                var texel = destination.Slice((y * stride) + (x * 4), 4);
-                texel[0] = Clamp255(((x * (rh - r)) + (y * (rv - r)) + (4 * r) + 2) >> 2);
-                texel[1] = Clamp255(((x * (gh - g)) + (y * (gv - g)) + (4 * g) + 2) >> 2);
-                texel[2] = Clamp255(((x * (bh - b)) + (y * (bv - b)) + (4 * b) + 2) >> 2);
-                texel[3] = 255;
-            }
+            Vector128.Narrow(Clamp255(left >> 2), Clamp255(right >> 2)).CopyTo(destination.Slice(y * stride, 16));
+            left += vertical;
+            right += vertical;
         }
     }
 
-    /// <summary>Decodes the 8-bit alpha block of RGBA ETC2 (section 22.3) into the alpha of the texels.</summary>
+    /// <summary>Decodes the 8-bit alpha block of RGBA ETC2 (section 22.3) into the alpha of the texels, whose colors are kept.</summary>
+    /// <param name="block">The block, read big-endian.</param>
+    /// <param name="destination">The top-left texel of the block in a strip of RGBA texels.</param>
+    /// <param name="stride">The length of a row of the strip, in bytes.</param>
     public static void DecodeAlpha(ulong block, Span<byte> destination, int stride)
     {
         var baseCodeword = (int)(block >> 56);
         var multiplier = (int)((block >> 52) & 0xF);
         var table = (int)((block >> 48) & 0xF);
-        for (var i = 0; i < 16; i++)
+        var modifiers = Vector128.WidenLower(Vector128.CreateScalar(unsafe(MemoryMarshal.Read<ulong>(MemoryMarshal.AsBytes(AlphaModifiers.Slice(table * 8, 8))))).AsSByte());
+        var palette = Vector128.Narrow(Clamp255(Vector128.Create((short)baseCodeword) + (modifiers * (short)multiplier)), Vector128<ushort>.Zero);
+
+        // The 12 bits of each column, the first texel in the most significant ones
+        var columns = Vector128.Create((uint)(block >> 36) & 0xFFF, (uint)(block >> 24) & 0xFFF, (uint)(block >> 12) & 0xFFF, (uint)block & 0xFFF);
+        for (var y = 0; y < 4; y++)
         {
-            var (x, y) = (i >> 2, i & 3);
-            var index = (int)((block >> (45 - (3 * i))) & 7);
-            destination[(y * stride) + (x * 4)] = Clamp255(baseCodeword + (AlphaModifiers[(table * 8) + index] * multiplier));
+            // The index goes to the alpha byte; the other bytes select an entry after the palette, which is 0
+            var indexes = (columns >>> (9 - (3 * y))) & Vector128.Create(7u);
+            var alphas = Vector128.Shuffle(palette, ((indexes << 24) | Vector128.Create(0x00080808u)).AsByte());
+            var row = destination.Slice(y * stride, 16);
+            ((Vector128.Create(row) & Vector128.Create(0x00FFFFFFu).AsByte()) | alphas).CopyTo(row);
         }
     }
 

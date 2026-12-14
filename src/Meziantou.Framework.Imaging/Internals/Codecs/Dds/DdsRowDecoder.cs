@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -144,6 +145,22 @@ internal sealed class DdsRowDecoder
 
     private void DecodeBlocks(ReadOnlySpan<byte> stored, Span<byte> rows)
     {
+        switch (_layout.Encoding)
+        {
+            case DdsEncoding.Bc1:
+                DecodeRgbaBlocks(default(Bc1Block), stored, rows);
+                return;
+            case DdsEncoding.Bc2:
+                DecodeRgbaBlocks(default(Bc2Block), stored, rows);
+                return;
+            case DdsEncoding.Bc3:
+                DecodeRgbaBlocks(default(Bc3Block), stored, rows);
+                return;
+            case DdsEncoding.Bc7:
+                DecodeRgbaBlocks(default(Bc7Block), stored, rows);
+                return;
+        }
+
         var blockLength = _layout.BlockLength;
         var rowLength = SourceRowLength;
         Span<byte> texels = stackalloc byte[64];
@@ -155,22 +172,6 @@ internal sealed class DdsRowDecoder
             var columns = Math.Min(4, Width - (blockX * 4));
             switch (_layout.Encoding)
             {
-                case DdsEncoding.Bc1:
-                    BlockDecoder.DecodeBc1(block, texels);
-                    CopyTexels(texels, 4, rows, rowLength, blockX, columns);
-                    break;
-                case DdsEncoding.Bc2:
-                    BlockDecoder.DecodeBc2(block, texels);
-                    CopyTexels(texels, 4, rows, rowLength, blockX, columns);
-                    break;
-                case DdsEncoding.Bc3:
-                    BlockDecoder.DecodeBc3(block, texels);
-                    CopyTexels(texels, 4, rows, rowLength, blockX, columns);
-                    break;
-                case DdsEncoding.Bc7:
-                    BlockDecoder.DecodeBc7(block, texels);
-                    CopyTexels(texels, 4, rows, rowLength, blockX, columns);
-                    break;
                 case DdsEncoding.Bc4:
                     BlockDecoder.DecodeUnsignedChannel(block, texels, stride: 1);
                     CopyTexels(texels, 1, rows, rowLength, blockX, columns);
@@ -210,6 +211,27 @@ internal sealed class DdsRowDecoder
                 default:
                     throw new InvalidOperationException($"The DDS encoding {_layout.Encoding} is not block-compressed.");
             }
+        }
+    }
+
+    /// <summary>Decodes the blocks of the formats of four 8-bit channels directly to the rows, but for a last partial block.</summary>
+    private void DecodeRgbaBlocks<TBlock>(TBlock decoder, ReadOnlySpan<byte> stored, Span<byte> rows)
+        where TBlock : struct, IRgbaBlock
+    {
+        var rowLength = SourceRowLength;
+        var blockLength = TBlock.Length;
+        var fullBlocks = Width / 4;
+        for (var blockX = 0; blockX < fullBlocks; blockX++)
+        {
+            decoder.Decode(stored.Slice(blockX * blockLength, blockLength), rows[(blockX * 16)..], rowLength);
+        }
+
+        var columns = Width % 4;
+        if (columns != 0)
+        {
+            Span<byte> texels = stackalloc byte[64];
+            decoder.Decode(stored.Slice(fullBlocks * blockLength, blockLength), texels, stride: 16);
+            CopyTexels(texels, 4, rows, rowLength, fullBlocks, columns);
         }
     }
 
@@ -404,5 +426,47 @@ internal sealed class DdsRowDecoder
             var value = (ulong)((pixel & _mask) >> _shift);
             return (uint)(((value * _target) + (_max / 2)) / _max);
         }
+    }
+
+    /// <summary>The decoder of the blocks of a format of four 8-bit channels.</summary>
+    private interface IRgbaBlock
+    {
+        /// <summary>The number of bytes of a block.</summary>
+        static abstract int Length { get; }
+
+        /// <summary>Decodes a block to its four rows of four RGBA texels, <paramref name="stride"/> bytes apart.</summary>
+        void Decode(ReadOnlySpan<byte> block, Span<byte> rgba, int stride);
+    }
+
+    private readonly struct Bc1Block : IRgbaBlock
+    {
+        public static int Length => BlockDecoder.SmallBlockLength;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Decode(ReadOnlySpan<byte> block, Span<byte> rgba, int stride) => BlockDecoder.DecodeBc1(block, rgba, stride);
+    }
+
+    private readonly struct Bc2Block : IRgbaBlock
+    {
+        public static int Length => BlockDecoder.LargeBlockLength;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Decode(ReadOnlySpan<byte> block, Span<byte> rgba, int stride) => BlockDecoder.DecodeBc2(block, rgba, stride);
+    }
+
+    private readonly struct Bc3Block : IRgbaBlock
+    {
+        public static int Length => BlockDecoder.LargeBlockLength;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Decode(ReadOnlySpan<byte> block, Span<byte> rgba, int stride) => BlockDecoder.DecodeBc3(block, rgba, stride);
+    }
+
+    private readonly struct Bc7Block : IRgbaBlock
+    {
+        public static int Length => BlockDecoder.LargeBlockLength;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Decode(ReadOnlySpan<byte> block, Span<byte> rgba, int stride) => BlockDecoder.DecodeBc7(block, rgba, stride);
     }
 }

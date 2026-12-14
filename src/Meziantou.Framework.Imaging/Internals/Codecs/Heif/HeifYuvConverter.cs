@@ -493,11 +493,16 @@ internal sealed class HeifYuvConverter
         var round2 = Vector128.Create((ushort)2);
         var round4 = Vector128.Create((ushort)4);
         var round8 = Vector128.Create((ushort)8);
+
+        // The slices hold the samples of the loop: i + 8 is at most chromaWidth - 1 and 2 * i + 15 at most width - 1
+        ref var nearRow = ref unsafe(MemoryMarshal.GetReference(near[..chromaWidth]));
+        ref var otherRow = ref unsafe(MemoryMarshal.GetReference(other[..chromaWidth]));
+        ref var output = ref unsafe(MemoryMarshal.GetReference(destination));
         var i = 1;
         for (; i + 9 <= chromaWidth && 2 * (i + 8) <= width; i += 8)
         {
-            var current = (Vector128.Create(near[i..]) * 3) + Vector128.Create(other[i..]);
-            var next = (Vector128.Create(near[(i + 1)..]) * 3) + Vector128.Create(other[(i + 1)..]);
+            var current = Blend(ref nearRow, ref otherRow, i);
+            var next = Blend(ref nearRow, ref otherRow, i + 1);
             Vector128<ushort> even;
             Vector128<ushort> odd;
             if (cosited)
@@ -507,21 +512,42 @@ internal sealed class HeifYuvConverter
             }
             else
             {
-                var previous = (Vector128.Create(near[(i - 1)..]) * 3) + Vector128.Create(other[(i - 1)..]);
+                var previous = Blend(ref nearRow, ref otherRow, i - 1);
                 var center = current * 3;
                 even = (center + previous + round8) >>> 4;
                 odd = (center + next + round8) >>> 4;
             }
 
-            // Interleaved: the even sample in the low half of each 32-bit lane
-            var (evenLow, evenHigh) = Vector128.Widen(even);
-            var (oddLow, oddHigh) = Vector128.Widen(odd);
-            (evenLow | (oddLow << 16)).AsUInt16().CopyTo(destination[(2 * i)..]);
-            (evenHigh | (oddHigh << 16)).AsUInt16().CopyTo(destination[((2 * i) + 8)..]);
+            Vector128<ushort> first;
+            Vector128<ushort> second;
+            if (AdvSimd.Arm64.IsSupported)
+            {
+                first = AdvSimd.Arm64.ZipLow(even, odd);
+                second = AdvSimd.Arm64.ZipHigh(even, odd);
+            }
+            else
+            {
+                // Interleaved: the even sample in the low half of each 32-bit lane
+                var (evenLow, evenHigh) = Vector128.Widen(even);
+                var (oddLow, oddHigh) = Vector128.Widen(odd);
+                first = (evenLow | (oddLow << 16)).AsUInt16();
+                second = (evenHigh | (oddHigh << 16)).AsUInt16();
+            }
+
+            unsafe
+            {
+                first.StoreUnsafe(ref Unsafe.Add(ref output, 2 * i));
+                second.StoreUnsafe(ref Unsafe.Add(ref output, (2 * i) + 8));
+            }
         }
 
         UpsampleRowScalar(near, other, parity, destination, 0, Math.Min(2, width));
         UpsampleRowScalar(near, other, parity, destination, Math.Max(2 * i, 2), width);
+
+        // 3 * near + other for 8 chroma samples
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static Vector128<ushort> Blend(ref ushort near, ref ushort other, int index)
+            => (unsafe(Vector128.LoadUnsafe(ref Unsafe.Add(ref near, index))) * 3) + unsafe(Vector128.LoadUnsafe(ref Unsafe.Add(ref other, index)));
     }
 
     /// <summary>The upsampling of <see cref="UpsampleRow"/>, one sample at a time: the reference of the vector path.</summary>
@@ -796,6 +822,14 @@ internal sealed class HeifYuvConverter
     // pixels. Returns the number of pixels converted: the scalar path converts the others
     private int ConvertRowRgba32AdvSimd(ReadOnlySpan<ushort> y, ReadOnlySpan<ushort> u, ReadOnlySpan<ushort> v, ReadOnlySpan<ushort> alpha, Span<byte> destination)
     {
+        // R does not depend on cb nor B on cr, except for YCgCo
+        return (_cbR | _crB) is 0
+            ? ConvertRowRgba32AdvSimd<YCbCrMatrix>(y, u, v, alpha, destination)
+            : ConvertRowRgba32AdvSimd<GeneralMatrix>(y, u, v, alpha, destination);
+    }
+
+    private int ConvertRowRgba32AdvSimd<TMatrix>(ReadOnlySpan<ushort> y, ReadOnlySpan<ushort> u, ReadOnlySpan<ushort> v, ReadOnlySpan<ushort> alpha, Span<byte> destination)
+    {
         var width = y.Length;
         var hasAlpha = !alpha.IsEmpty;
         var low = Vector128.Create((short)_cY, (short)_cbR, (short)_crR, (short)_cbG, (short)_crG, (short)_cbB, (short)_crB, 0);
@@ -804,23 +838,44 @@ internal sealed class HeifYuvConverter
         var yOffset = Vector128.Create((short)_yOffset);
         var cOffset = Vector128.Create((short)_cOffset);
         var opaque = Vector128.Create((byte)255);
+
+        // The slices hold the samples and the pixels of the loop, whose pixels x to x + 7 are below width
+        ref var yRow = ref unsafe(MemoryMarshal.GetReference(y));
+        ref var uRow = ref unsafe(MemoryMarshal.GetReference(u[..width]));
+        ref var vRow = ref unsafe(MemoryMarshal.GetReference(v[..width]));
+        ref var alphaRow = ref unsafe(MemoryMarshal.GetReference(hasAlpha ? alpha[..width] : alpha));
+        ref var output = ref unsafe(MemoryMarshal.GetReference(destination[..(4 * width)]));
         var x = 0;
         for (; x <= width - 8; x += 8)
         {
-            var luma = Vector128.Create(y[x..]).AsInt16() - yOffset;
-            var cb = Vector128.Create(u[x..]).AsInt16() - cOffset;
-            var cr = Vector128.Create(v[x..]).AsInt16() - cOffset;
+            var luma = unsafe(Vector128.LoadUnsafe(ref yRow, (nuint)x)).AsInt16() - yOffset;
+            var cb = unsafe(Vector128.LoadUnsafe(ref uRow, (nuint)x)).AsInt16() - cOffset;
+            var cr = unsafe(Vector128.LoadUnsafe(ref vRow, (nuint)x)).AsInt16() - cOffset;
             var lumaLow = AdvSimd.MultiplyBySelectedScalarWideningLowerAndAdd(half, luma.GetLower(), low, 0);
             var lumaHigh = AdvSimd.MultiplyBySelectedScalarWideningUpperAndAdd(half, luma, low, 0);
             var lumaParts = AdvSimd.MultiplyBySelectedScalar(luma, high, 0);
-            var r = ChannelAdvSimd(lumaLow, lumaHigh, lumaParts, cb, cr, low, high, 1, 2);
+            Vector128<byte> r;
+            Vector128<byte> b;
+            if (typeof(TMatrix) == typeof(YCbCrMatrix))
+            {
+                r = ChannelAdvSimd(lumaLow, lumaHigh, lumaParts, cr, low, high, 2);
+                b = ChannelAdvSimd(lumaLow, lumaHigh, lumaParts, cb, low, high, 5);
+            }
+            else
+            {
+                r = ChannelAdvSimd(lumaLow, lumaHigh, lumaParts, cb, cr, low, high, 1, 2);
+                b = ChannelAdvSimd(lumaLow, lumaHigh, lumaParts, cb, cr, low, high, 5, 6);
+            }
+
             var g = ChannelAdvSimd(lumaLow, lumaHigh, lumaParts, cb, cr, low, high, 3, 4);
-            var b = ChannelAdvSimd(lumaLow, lumaHigh, lumaParts, cb, cr, low, high, 5, 6);
-            var a = hasAlpha ? AdvSimd.ExtractNarrowingLower(Vector128.Create(alpha[x..])).ToVector128() : opaque;
+            var a = hasAlpha ? AdvSimd.ExtractNarrowingLower(unsafe(Vector128.LoadUnsafe(ref alphaRow, (nuint)x))).ToVector128() : opaque;
             var rg = AdvSimd.Arm64.ZipLow(r, g).AsUInt16();
             var ba = AdvSimd.Arm64.ZipLow(b, a).AsUInt16();
-            AdvSimd.Arm64.ZipLow(rg, ba).AsByte().CopyTo(destination[(4 * x)..]);
-            AdvSimd.Arm64.ZipHigh(rg, ba).AsByte().CopyTo(destination[((4 * x) + 16)..]);
+            unsafe
+            {
+                AdvSimd.Arm64.ZipLow(rg, ba).AsByte().StoreUnsafe(ref output, 4 * (nuint)x);
+                AdvSimd.Arm64.ZipHigh(rg, ba).AsByte().StoreUnsafe(ref output, (4 * (nuint)x) + 16);
+            }
         }
 
         return x;
@@ -869,6 +924,17 @@ internal sealed class HeifYuvConverter
         var sumLow = AdvSimd.MultiplyBySelectedScalarWideningLowerAndAdd(AdvSimd.MultiplyBySelectedScalarWideningLowerAndAdd(lumaLow, cb.GetLower(), low, cbIndex), cr.GetLower(), low, crIndex);
         var sumHigh = AdvSimd.MultiplyBySelectedScalarWideningUpperAndAdd(AdvSimd.MultiplyBySelectedScalarWideningUpperAndAdd(lumaHigh, cb, low, cbIndex), cr, low, crIndex);
         var parts = AdvSimd.MultiplyAddBySelectedScalar(AdvSimd.MultiplyAddBySelectedScalar(lumaParts, cb, high, cbIndex), cr, high, crIndex);
+        var shifted = AdvSimd.ShiftRightLogicalNarrowingUpper(AdvSimd.ShiftRightLogicalNarrowingLower(sumLow, 16), sumHigh, 16);
+        return AdvSimd.ExtractNarrowingSaturateUnsignedLower(shifted + parts).ToVector128();
+    }
+
+    // ChannelAdvSimd for a channel that depends on one of the chroma samples
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> ChannelAdvSimd(Vector128<int> lumaLow, Vector128<int> lumaHigh, Vector128<short> lumaParts, Vector128<short> chroma, Vector128<short> low, Vector128<short> high, [ConstantExpected(Max = (byte)7)] byte index)
+    {
+        var sumLow = AdvSimd.MultiplyBySelectedScalarWideningLowerAndAdd(lumaLow, chroma.GetLower(), low, index);
+        var sumHigh = AdvSimd.MultiplyBySelectedScalarWideningUpperAndAdd(lumaHigh, chroma, low, index);
+        var parts = AdvSimd.MultiplyAddBySelectedScalar(lumaParts, chroma, high, index);
         var shifted = AdvSimd.ShiftRightLogicalNarrowingUpper(AdvSimd.ShiftRightLogicalNarrowingLower(sumLow, 16), sumHigh, 16);
         return AdvSimd.ExtractNarrowingSaturateUnsignedLower(shifted + parts).ToVector128();
     }
@@ -1275,4 +1341,9 @@ internal sealed class HeifYuvConverter
     // The coefficients of ConvertWideAlpha, in locals of the loop
     [StructLayout(LayoutKind.Auto)]
     private readonly record struct AlphaCoefficients(AlphaKind Kind, int Quotient, int Remainder, int Rounding, int BitDepth, int Offset, int Coefficient);
+
+    // The matrices of ConvertRowRgba32AdvSimd: a type argument, so that the JIT drops the products that are 0
+    private readonly struct YCbCrMatrix;
+
+    private readonly struct GeneralMatrix;
 }

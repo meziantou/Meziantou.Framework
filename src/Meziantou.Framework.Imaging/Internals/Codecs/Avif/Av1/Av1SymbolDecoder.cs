@@ -1,7 +1,7 @@
+using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -17,13 +17,20 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </para>
 /// <para>
 /// The specification keeps a 15-bit <c>SymbolValue</c> and reads the stream one bit at a time. This implementation keeps the same
-/// value in the upper bits of a wider window refilled one byte at a time, which is an exact equivalent: the bits of the window
+/// value in the upper bits of a wider window refilled several bytes at a time, which is an exact equivalent: the bits of the window
 /// are the inverted bits of the stream, and the bytes after the end of the tile data are zero bits.
 /// </para>
 /// </remarks>
 internal sealed class Av1SymbolDecoder
 {
-    // The window holds SymbolValue in bits [_count + 14 .. _count] and the next _count bits of the stream below it
+    // The window holds SymbolValue in its 16 upper bits and the next _count bits of the stream below it. The bits under them
+    // are either zero or the bits of the stream that follow, which the next refill sets again to the same values
+    private const int WindowValueShift = 48;
+
+    // Log2( EC_MIN_PROB )
+    private const int MinProbShift = 2;
+
+    // A renormalization shifts by at most 15 bits
     private const int WindowRefillThreshold = 16;
 
     private byte[] _data = [];
@@ -81,7 +88,7 @@ internal sealed class Av1SymbolDecoder
     public int ReadSymbol(Span<ushort> cdf)
     {
         var n = cdf.Length - 1;
-        var value = (uint)(_window >> _count);
+        var value = (uint)(_window >> WindowValueShift);
         var range = _range;
         var cur = range;
         uint prev;
@@ -107,14 +114,14 @@ internal sealed class Av1SymbolDecoder
     /// Copies the state of the range decoder, for a loop that decodes many symbols with <see cref="ReadSymbol4Branchless"/> and keeps
     /// the state in locals; <see cref="Restore"/> gives it back to the decoder before its other methods are called.
     /// </summary>
-    public State Save() => new() { Window = _window, Count = _count, Range = _range };
+    public State Save() => new() { Window = _window, Count = _count, Range = (ulong)_range << WindowValueShift };
 
     /// <summary>Sets the state of the range decoder that <see cref="Save"/> copied and <see cref="ReadSymbol4Branchless"/> advanced.</summary>
     public void Restore(State state)
     {
         _window = state.Window;
         _count = state.Count;
-        _range = state.Range;
+        _range = (uint)(state.Range >> WindowValueShift);
     }
 
     /// <summary>
@@ -126,63 +133,136 @@ internal sealed class Av1SymbolDecoder
     // and symbol i is coded when value < cur( j ) for every j < i. prev and cur are read at the index of the symbol in the
     // sequence range, cur( 0 ) to cur( 3 ), and value i of the distribution decreases when i < symbol
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public int ReadSymbol4Branchless(ref State state, Span<ushort> cdf)
+    public int ReadSymbol4Branchless(ref State state, Span<ushort> cdf) => ReadSymbol4(ref state, ref cdf[..5][0], !_disableCdfUpdate);
+
+    /// <summary>
+    /// <see cref="ReadSymbol4Branchless"/> for a loop that keeps its values in registers.
+    /// <paramref name="cdf"/> is the first of the 5 values of the distribution, which the caller proves to be in its array, and
+    /// <paramref name="adapts"/> is <see cref="AdaptsDistributions"/>.
+    /// </summary>
+    // The 4 values are handled as the 16-bit lanes of a 64-bit integer. Each one is at most 32768, so no operation below
+    // carries or borrows from a lane to the next one
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int ReadSymbol4(ref State state, ref ushort cdf, bool adapts)
     {
-        cdf = cdf[..5];
-        var value = (uint)(state.Window >> state.Count);
-        var range = state.Range;
-        var scale = range >> 8;
-        uint c0 = cdf[0];
-        uint c1 = cdf[1];
-        uint c2 = cdf[2];
-        var cur0 = ((scale * (((1u << 15) - c0) >> Av1Constants.EcProbShift)) >> (7 - Av1Constants.EcProbShift)) + (3 * Av1Constants.EcMinProb);
-        var cur1 = ((scale * (((1u << 15) - c1) >> Av1Constants.EcProbShift)) >> (7 - Av1Constants.EcProbShift)) + (2 * Av1Constants.EcMinProb);
-        var cur2 = ((scale * (((1u << 15) - c2) >> Av1Constants.EcProbShift)) >> (7 - Av1Constants.EcProbShift)) + Av1Constants.EcMinProb;
-        var symbol = (value < cur0 ? 1 : 0) + (value < cur1 ? 1 : 0) + (value < cur2 ? 1 : 0);
-        var bounds = default(SymbolBounds);
-        bounds[0] = range;
-        bounds[1] = cur0;
-        bounds[2] = cur1;
-        bounds[3] = cur2;
-        bounds[4] = 0;
-        var subtracted = bounds[symbol + 1];
-        var newRange = bounds[symbol] - subtracted;
+        const ulong One = 0x0001_0001_0001_0001;
+        const ulong UpperLane = (ulong)ushort.MaxValue << WindowValueShift;
+        var values = ReadLanes(ref cdf);
+        var inverse = (One << 15) - values;
+        var value = (long)(state.Window >> WindowValueShift);
+        var scale = state.Range >> (WindowValueShift + 8);
 
-        // The adaptation of Av1Cdf.Update with the rate of 4 symbols, before the renormalization: the values of the
-        // distribution are not live across the refill
-        if (!_disableCdfUpdate)
+        // cur( i ) without EC_MIN_PROB * (3 - i). (32768 - value i) >> EC_PROB_SHIFT is at most 512
+        var cur0 = (scale * ((inverse >> Av1Constants.EcProbShift) & 0x3FF)) >> (7 - Av1Constants.EcProbShift);
+        var cur1 = (scale * ((inverse >> (16 + Av1Constants.EcProbShift)) & 0x3FF)) >> (7 - Av1Constants.EcProbShift);
+        var cur2 = (scale * ((inverse >> (32 + Av1Constants.EcProbShift)) & 0x3FF)) >> (7 - Av1Constants.EcProbShift);
+
+        // The number of symbols after the decoded one, and the shift that moves the lane of the symbol to the upper bits
+        var remaining = (value - (3 * Av1Constants.EcMinProb) >= (long)cur0 ? 1 : 0) + (value - (2 * Av1Constants.EcMinProb) >= (long)cur1 ? 1 : 0) + (value - Av1Constants.EcMinProb >= (long)cur2 ? 1 : 0);
+        var shift = remaining << 4;
+
+        // The width of each symbol: the range, cur( 0 ), cur( 1 ) and cur( 2 ) minus cur( 0 ) to cur( 3 ), which is the same
+        // difference of the products plus EC_MIN_PROB, or minus 3 * EC_MIN_PROB for the first one. The widths are 1 to 65535, so
+        // every lane of the result is the width of its symbol, whatever the borrows between the lanes of the intermediate
+        // values. The range decoder is a chain of dependent operations that bounds the speed of the loops: the terms are
+        // grouped so that the products go through as few of them as possible
+        var products = cur0 | (cur1 << 16) | (cur2 << 32);
+        var widths = (((state.Range >> WindowValueShift) + (One * Av1Constants.EcMinProb) - (4 * Av1Constants.EcMinProb)) - products) + (products << 16);
+
+        // The adaptation of Av1Cdf.Update with the rate of 4 symbols: the lanes below the symbol lose value >> rate, the
+        // others gain (32768 - value) >> rate, which is 0 for the last one
+        if (adapts)
         {
-            int counter = cdf[4];
-            var rate = 5 + (counter > 15 ? 1 : 0) + (counter > 31 ? 1 : 0);
-            if (Vector128.IsHardwareAccelerated)
-            {
-                // The 4 values in the lanes of a vector (the last one is 32768, which neither formula changes), lane i
-                // decreased when i < symbol
-                ref var values = ref unsafe(Unsafe.As<ushort, byte>(ref cdf[0]));
-                var current = Vector128.CreateScalar(unsafe(Unsafe.ReadUnaligned<ulong>(ref values))).AsUInt16();
-                var decreased = Vector128.LessThan(Vector128.Create((short)0, 1, 2, 3, 4, 5, 6, 7), Vector128.Create((short)symbol)).AsUInt16();
-                var up = current + Vector128.ShiftRightLogical(Vector128.Create((ushort)(1 << 15)) - current, rate);
-                var down = current - Vector128.ShiftRightLogical(current, rate);
-                var updated = Vector128.ConditionalSelect(decreased, down, up).AsUInt64().ToScalar();
-                unsafe
-                {
-                    Unsafe.WriteUnaligned(ref values, updated);
-                }
-            }
-            else
-            {
-                var mask0 = (uint)-(symbol > 0 ? 1 : 0);
-                var mask1 = (uint)-(symbol > 1 ? 1 : 0);
-                var mask2 = (uint)-(symbol > 2 ? 1 : 0);
-                cdf[0] = (ushort)(c0 + (((((1u << 15) - c0) >> rate) & ~mask0) - ((c0 >> rate) & mask0)));
-                cdf[1] = (ushort)(c1 + (((((1u << 15) - c1) >> rate) & ~mask1) - ((c1 >> rate) & mask1)));
-                cdf[2] = (ushort)(c2 + (((((1u << 15) - c2) >> rate) & ~mask2) - ((c2 >> rate) & mask2)));
-            }
+            uint counter = unsafe(Unsafe.Add(ref cdf, 4));
 
-            cdf[4] = (ushort)(counter + (counter < 32 ? 1 : 0));
+            // The counter is at most 32: the rate is 5, 6 from 16 and 7 at 32. The mask has the bits of the lanes that a shift
+            // by the rate leaves, which the next lane does not write: 11, 10 or 9 bits. A context is often the one of the
+            // previous symbol, so this is also a chain: both results are computed before the symbol is known
+            const ulong ShiftedBits = One * 0x07FF;
+            var step = (int)(counter >> 4);
+            var mask = (ShiftedBits >> step) & ShiftedBits;
+            var increased = values + ((inverse >> (5 + step)) & mask);
+            var decreased = values - ((values >> (5 + step)) & mask);
+            WriteLanes(ref cdf, increased ^ ((increased ^ decreased) & ((ulong.MaxValue >> 16) >> shift)));
+            unsafe
+            {
+                Unsafe.Add(ref cdf, 4) = (ushort)(counter + 1 - (counter >> 5));
+            }
         }
 
-        Renormalize(ref state, newRange, subtracted);
+        // Renormalize: cur of the symbol, its product plus EC_MIN_PROB for each symbol after it, is subtracted. The C#
+        // compiler masks the shift counts: 64 + count, the same shift, keeps the JIT from computing the mask of a count once
+        // for its two uses, one more operation on the chain, where the instruction needs none
+        var width = widths << shift;
+        var bits = BitOperations.LeadingZeroCount(width);
+        state.Range = (width & UpperLane) << bits;
+        state.Window = (state.Window - ((products << (64 + shift)) & UpperLane) - ((ulong)(uint)shift << (WindowValueShift - 4 + MinProbShift))) << (64 + bits);
+        state.Count -= bits;
+        if (state.Count < WindowRefillThreshold)
+            Refill(ref state);
+
+        return 3 - remaining;
+    }
+
+    /// <summary>Gets a value indicating whether the symbols adapt their distributions.</summary>
+    public bool AdaptsDistributions => !_disableCdfUpdate;
+
+    // 4 values, the first one in the low 16 bits
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong ReadLanes(ref ushort values)
+    {
+        var lanes = unsafe(Unsafe.ReadUnaligned<ulong>(ref Unsafe.As<ushort, byte>(ref values)));
+        return BitConverter.IsLittleEndian ? lanes : ReverseLanes(lanes);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WriteLanes(ref ushort values, ulong lanes)
+    {
+        unsafe
+        {
+            Unsafe.WriteUnaligned(ref Unsafe.As<ushort, byte>(ref values), BitConverter.IsLittleEndian ? lanes : ReverseLanes(lanes));
+        }
+    }
+
+    private static ulong ReverseLanes(ulong lanes) => (lanes << 48) | ((lanes & 0xFFFF_0000) << 16) | ((lanes >> 16) & 0xFFFF_0000) | (lanes >> 48);
+
+    /// <summary>
+    /// <see cref="ReadSymbol"/> for a distribution of 2 to 8 symbols, on a state copied by <see cref="Save"/>, with a branch on
+    /// whether the symbol is the first one: for the syntax elements whose first symbol is by far the most frequent one.
+    /// <paramref name="cdf"/> is the first of the <paramref name="symbolCount"/> + 1 values of the distribution, which the caller
+    /// proves to be in its array, and <paramref name="adapts"/> is <see cref="AdaptsDistributions"/>.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public int ReadFrequentFirstSymbol(ref State state, ref ushort cdf, int symbolCount, bool adapts)
+    {
+        var value = (uint)(state.Window >> WindowValueShift);
+        var range = (uint)(state.Range >> WindowValueShift);
+        var scale = range >> 8;
+        var minimum = Av1Constants.EcMinProb * (uint)(symbolCount - 1);
+        var cur = ((scale * (((1u << 15) - cdf) >> Av1Constants.EcProbShift)) >> (7 - Av1Constants.EcProbShift)) + minimum;
+        var prev = range;
+        var symbol = 0;
+
+        // The value of the last symbol is 32768, whose cur is 0: the loop ends at it at the latest
+        while (value < cur)
+        {
+            symbol++;
+            minimum -= Av1Constants.EcMinProb;
+            prev = cur;
+            cur = symbol == symbolCount - 1 ? 0 : ((scale * (((1u << 15) - unsafe(Unsafe.Add(ref cdf, symbol))) >> Av1Constants.EcProbShift)) >> (7 - Av1Constants.EcProbShift)) + minimum;
+        }
+
+        if (adapts)
+            Av1Cdf.UpdateSmall(ref cdf, symbolCount, symbol);
+
+        // prev - cur is 1 to 65535: 15 - Log2( prev - cur )
+        var bits = BitOperations.LeadingZeroCount(prev - cur) - 16;
+        state.Range = (ulong)(prev - cur) << (WindowValueShift + bits);
+        state.Window = (state.Window - ((ulong)cur << WindowValueShift)) << bits;
+        state.Count -= bits;
+        if (state.Count < WindowRefillThreshold)
+            Refill(ref state);
+
         return symbol;
     }
 
@@ -190,15 +270,23 @@ internal sealed class Av1SymbolDecoder
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int ReadBoolBranchless(ref State state)
     {
-        var value = (uint)(state.Window >> state.Count);
-        var range = state.Range;
+        var value = (uint)(state.Window >> WindowValueShift);
+        var range = (uint)(state.Range >> WindowValueShift);
         var cur = (((range >> 8) * ((1 << 14) >> Av1Constants.EcProbShift)) >> (7 - Av1Constants.EcProbShift)) + Av1Constants.EcMinProb;
         var bit = value < cur ? 1 : 0;
         var mask = (uint)-bit;
 
         // 1: the range becomes cur and nothing is subtracted; 0: range - cur, and cur is subtracted
         var newRange = (range - cur) + (mask & ((2 * cur) - range));
-        Renormalize(ref state, newRange, cur & ~mask);
+
+        // newRange is 1 to 65535: 15 - Log2( newRange )
+        var bits = BitOperations.LeadingZeroCount(newRange) - 16;
+        state.Range = (ulong)newRange << (WindowValueShift + bits);
+        state.Window = (state.Window - ((ulong)(cur & ~mask) << WindowValueShift)) << bits;
+        state.Count -= bits;
+        if (state.Count < WindowRefillThreshold)
+            Refill(ref state);
+
         return bit;
     }
 
@@ -206,7 +294,7 @@ internal sealed class Av1SymbolDecoder
     public int ReadBool()
     {
         // read_symbol with the distribution { 1 << 14, 1 << 15, 0 }, which is not adapted
-        var value = (uint)(_window >> _count);
+        var value = (uint)(_window >> WindowValueShift);
         var range = _range;
         var cur = (((range >> 8) * ((1 << 14) >> Av1Constants.EcProbShift)) >> (7 - Av1Constants.EcProbShift)) + Av1Constants.EcMinProb;
         if (value < cur)
@@ -223,11 +311,13 @@ internal sealed class Av1SymbolDecoder
     public int ReadLiteral(int count)
     {
         var x = 0;
+        var state = Save();
         for (var i = 0; i < count; i++)
         {
-            x = (2 * x) + ReadBool();
+            x = (2 * x) + ReadBoolBranchless(ref state);
         }
 
+        Restore(state);
         return x;
     }
 
@@ -247,73 +337,58 @@ internal sealed class Av1SymbolDecoder
     // SymbolRange = newRange and SymbolValue -= subtracted, then both are scaled until the range has 16 bits again
     private void Renormalize(uint newRange, uint subtracted)
     {
-        _window -= (ulong)subtracted << _count;
         var bits = 15 - BitOperations.Log2(newRange);
+        _window = (_window - ((ulong)subtracted << WindowValueShift)) << bits;
         _range = newRange << bits;
         _count -= bits;
         if (_count < WindowRefillThreshold)
             Refill();
     }
 
-    // Renormalize on a state copied by Save
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Renormalize(ref State state, uint newRange, uint subtracted)
+    private void Refill()
     {
-        state.Window -= (ulong)subtracted << state.Count;
-
-        // newRange is 1 to 65535: 15 - Log2( newRange )
-        var bits = BitOperations.LeadingZeroCount(newRange) - 16;
-        state.Range = newRange << bits;
-        state.Count -= bits;
-        if (state.Count < WindowRefillThreshold)
-        {
-            // The bytes of Refill: until the count is above 40
-            state.Window = RefillWindow(state.Window, state.Count);
-            state.Count += (((40 - state.Count) >> 3) + 1) << 3;
-        }
+        _window = RefillWindow(_window, _count);
+        _count += (WindowValueShift - _count) & ~7;
     }
 
-    // The window of Refill for a state copied by Save, whose count is not changed: the window and the count of a state stay in
-    // registers when they are not given by reference
+    // The window and the count of a state stay in registers when they are not given by reference to a method that is not inlined
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void Refill(ref State state)
+    {
+        state.Window = RefillWindow(state.Window, state.Count);
+        state.Count += (WindowValueShift - state.Count) & ~7;
+    }
+
+    // The window with the whole bytes that fit under its count bits. A byte after the end of the data is a byte of zero bits,
+    // which are one bits in the inverted window. Inlined: a call would spill the values of the loops that keep a state in
+    // registers
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ulong RefillWindow(ulong window, int count)
     {
-        while (count <= 40)
+        var position = _position;
+        _position = position + ((WindowValueShift - count) >> 3);
+        if (position <= _end - sizeof(ulong))
         {
-            var next = _position < _end ? _data[_position] : 0;
-            _position++;
-            window = (window << 8) | (byte)~next;
-            count += 8;
+            // The bits under the last whole byte are set again by the next refill
+            return window | (~BinaryPrimitives.ReadUInt64BigEndian(_data.AsSpan(position)) >> (64 - WindowValueShift + count));
+        }
+
+        for (; count <= WindowValueShift - 8; count += 8)
+        {
+            var next = position < _end ? _data[position] : 0;
+            position++;
+            window |= (ulong)(byte)~next << (WindowValueShift - 8 - count);
         }
 
         return window;
     }
 
-    private void Refill()
-    {
-        // A byte after the end of the data is a byte of zero bits, which are one bits in the inverted window
-        while (_count <= 40)
-        {
-            var next = _position < _end ? _data[_position] : 0;
-            _position++;
-            _window = (_window << 8) | (byte)~next;
-            _count += 8;
-        }
-    }
-
-    // The range and the values cur( 0 ) to cur( 3 ) of a symbol of 4
-    [InlineArray(5)]
-    private struct SymbolBounds
-    {
-        private uint _element;
-    }
-
-    /// <summary>The state of the range decoder: the window of bits, its count and the range.</summary>
+    /// <summary>The state of the range decoder: the window of bits, its count, and the range in the 16 upper bits (the others are zero).</summary>
     [StructLayout(LayoutKind.Auto)]
     internal struct State
     {
         public ulong Window;
         public int Count;
-        public uint Range;
+        public ulong Range;
     }
 }

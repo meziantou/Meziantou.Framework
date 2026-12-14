@@ -96,6 +96,7 @@
     <Compile Include="../Meziantou.Framework.Imaging/Internals/Codecs/BlockCompression/BptcTables.cs" Link="WebGpu/Software/Shared/BptcTables.cs" />
     <Compile Include="../Meziantou.Framework.Imaging/Internals/Codecs/Ktx2/Etc2BlockDecoder.cs" Link="WebGpu/Software/Shared/Etc2BlockDecoder.cs" />
     <Compile Include="../Meziantou.Framework.Imaging/Internals/Codecs/Ktx2/AstcBlockDecoder.cs" Link="WebGpu/Software/Shared/AstcBlockDecoder.cs" />
+    <Compile Include="../Meziantou.Framework.Imaging/Internals/Codecs/Ktx2/AstcBlockDecoder.Ldr.cs" Link="WebGpu/Software/Shared/AstcBlockDecoder.Ldr.cs" />
     <Compile Include="../Meziantou.Framework.Imaging/Internals/Codecs/Ktx2/AstcProfile.cs" Link="WebGpu/Software/Shared/AstcProfile.cs" />
   </ItemGroup>
   <ItemGroup>

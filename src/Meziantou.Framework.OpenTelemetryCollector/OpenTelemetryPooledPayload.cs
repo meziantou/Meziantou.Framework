@@ -39,26 +39,29 @@ internal sealed class OpenTelemetryPooledPayload : IDisposable
         try
         {
             var length = 0;
+            byte[]? probe = null;
             while (true)
             {
                 if (length == buffer.Length)
                 {
-                    // At the maximum length of an array, the buffer cannot grow: the content must end here
-                    var newSize = (int)Math.Min(buffer.Length * 2L, Array.MaxLength);
-                    if (newSize == buffer.Length)
-                    {
-                        if (await stream.ReadAsync(new byte[1], cancellationToken) is 0)
-                            break;
+                    // The length of the body is often the length of the buffer: look for the end before growing
+                    probe ??= new byte[1];
+                    if (await stream.ReadAsync(probe, cancellationToken) is 0)
+                        break;
 
+                    if (length >= Math.Min(maxLength, Array.MaxLength))
                         throw CreateTooLongException();
-                    }
 
+                    var newSize = (int)Math.Min(buffer.Length * 2L, Array.MaxLength);
                     var newBuffer = ArrayPool<byte>.Shared.Rent(newSize);
                     buffer.AsSpan(0, length).CopyTo(newBuffer);
+                    newBuffer[length] = probe[0];
+                    length++;
 
                     var oldBuffer = buffer;
                     buffer = newBuffer;
                     ArrayPool<byte>.Shared.Return(oldBuffer);
+                    continue;
                 }
 
                 var read = await stream.ReadAsync(buffer.AsMemory(length), cancellationToken);

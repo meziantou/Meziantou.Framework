@@ -689,6 +689,18 @@ public sealed class OpenTelemetryReceiverTests
     }
 
     [Fact]
+    public async Task ReadPayload_BodyThatFillsTheBuffer_DoesNotGrowTheBuffer()
+    {
+        var data = new byte[1024 * 1024];
+        await using var stream = new ChunkedReadStream(data, chunkSize: 16 * 1024);
+        using var payload = await OpenTelemetryPooledPayload.ReadAsync(stream, capacity: data.Length, maxLength: int.MaxValue, XunitCancellationToken);
+
+        Assert.HasCount(data.Length, payload.Span);
+        Assert.Equal(data.Length, stream.FirstRequestedLength);
+        Assert.Equal(1, stream.LastRequestedLength);
+    }
+
+    [Fact]
     public async Task ReadPayload_BodyException_IsPropagated()
     {
         var exception = new BadHttpRequestException("Request body too large.", StatusCodes.Status413PayloadTooLarge);
@@ -2009,6 +2021,12 @@ public sealed class OpenTelemetryReceiverTests
     {
         private int _position;
 
+        /// <summary>The length of the buffer of the first read.</summary>
+        public int? FirstRequestedLength { get; private set; }
+
+        /// <summary>The length of the buffer of the last read.</summary>
+        public int LastRequestedLength { get; private set; }
+
         public override bool CanRead => true;
 
         public override bool CanSeek => false;
@@ -2027,6 +2045,8 @@ public sealed class OpenTelemetryReceiverTests
 
         public override int Read(Span<byte> buffer)
         {
+            FirstRequestedLength ??= buffer.Length;
+            LastRequestedLength = buffer.Length;
             var count = Math.Min(Math.Min(chunkSize, buffer.Length), data.Length - _position);
             if (count is 0 && exceptionAtEnd is not null)
                 throw exceptionAtEnd;

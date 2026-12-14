@@ -15,7 +15,7 @@ internal ref partial struct HevcSliceCoder
 
     // sigCtx of every scan position of the blocks that use the context of transform_skip_context_enabled_flag, which is
     // in the ctxIdx of the decoding
-    private static ReadOnlySpan<byte> SingleSigCtx => new byte[SigCtxsPerBlock];
+    private static readonly byte[] SingleSigCtx = new byte[SigCtxsPerBlock];
 
     // The number of values of sigCtx of a block: 16 for the first sub-block or another one and each prevCsbf
     private const int SigCtxsPerBlock = 2 * 4 * 16;

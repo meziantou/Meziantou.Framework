@@ -12,6 +12,9 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
     // but a client that keeps sending oversized traces would otherwise grow the map without any ceiling.
     private const int MaxDroppedTraceCount = 10_000;
 
+    // The trace ids up to this length, in bytes, are formatted on the stack
+    private const int MaxStackTraceIdLength = 32;
+
     private readonly TimeProvider _timeProvider = timeProvider;
     private readonly ILogger<OpenTelemetryTraceTailSamplerHandler> _logger = logger;
     private readonly System.Threading.Lock _gate = new();
@@ -472,20 +475,72 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
         ArgumentNullException.ThrowIfNull(entries);
 
         var request = new ExportTraceServiceRequest();
-        var resourceSpansByKey = new Dictionary<(Resource Resource, string SchemaUrl), ResourceSpans>();
-        var scopeSpansByKey = new Dictionary<(Resource Resource, string ResourceSchemaUrl, InstrumentationScope Scope, string ScopeSchemaUrl), ScopeSpans>();
+
+        // Most traces have a single group, or their consecutive spans share the same resource and scope. Comparing with
+        // the previous entry avoids hashing the resource and the scope, with all their attributes, for every span. The
+        // dictionaries are only needed from the second group: they find the groups of equal resources and scopes.
+        Dictionary<(Resource Resource, string SchemaUrl), ResourceSpans>? resourceSpansByKey = null;
+        Dictionary<(Resource Resource, string ResourceSchemaUrl, InstrumentationScope Scope, string ScopeSchemaUrl), ScopeSpans>? scopeSpansByKey = null;
+        BufferedSpanEntry? previousEntry = null;
+        ScopeSpans? previousScopeSpans = null;
 
         foreach (var entry in entries)
+        {
+            if (previousEntry is null)
+            {
+                previousScopeSpans = CreateScopeSpans(entry);
+                var firstResourceSpans = CreateResourceSpans(entry);
+                firstResourceSpans.ScopeSpans.Add(previousScopeSpans);
+                request.ResourceSpans.Add(firstResourceSpans);
+            }
+            else if (!HasSameGroup(previousEntry, entry))
+            {
+                if (resourceSpansByKey is null || scopeSpansByKey is null)
+                {
+                    // The previous entries are all in the first group
+                    resourceSpansByKey = new() { [(previousEntry.Resource, previousEntry.ResourceSchemaUrl)] = request.ResourceSpans[0] };
+                    scopeSpansByKey = new() { [(previousEntry.Resource, previousEntry.ResourceSchemaUrl, previousEntry.Scope, previousEntry.ScopeSchemaUrl)] = previousScopeSpans! };
+                }
+
+                previousScopeSpans = GetOrAddScopeSpans(request, resourceSpansByKey, scopeSpansByKey, entry);
+            }
+
+            previousScopeSpans!.Spans.Add(entry.Span);
+            previousEntry = entry;
+        }
+
+        return request;
+
+        static bool HasSameGroup(BufferedSpanEntry left, BufferedSpanEntry right)
+        {
+            return ReferenceEquals(left.Resource, right.Resource)
+                && ReferenceEquals(left.Scope, right.Scope)
+                && string.Equals(left.ResourceSchemaUrl, right.ResourceSchemaUrl, StringComparison.Ordinal)
+                && string.Equals(left.ScopeSchemaUrl, right.ScopeSchemaUrl, StringComparison.Ordinal);
+        }
+
+        static ResourceSpans CreateResourceSpans(BufferedSpanEntry entry) => new()
+        {
+            Resource = entry.Resource.Clone(),
+            SchemaUrl = entry.ResourceSchemaUrl,
+        };
+
+        static ScopeSpans CreateScopeSpans(BufferedSpanEntry entry) => new()
+        {
+            Scope = entry.Scope.Clone(),
+            SchemaUrl = entry.ScopeSchemaUrl,
+        };
+
+        static ScopeSpans GetOrAddScopeSpans(
+            ExportTraceServiceRequest request,
+            Dictionary<(Resource Resource, string SchemaUrl), ResourceSpans> resourceSpansByKey,
+            Dictionary<(Resource Resource, string ResourceSchemaUrl, InstrumentationScope Scope, string ScopeSchemaUrl), ScopeSpans> scopeSpansByKey,
+            BufferedSpanEntry entry)
         {
             var resourceKey = (entry.Resource, entry.ResourceSchemaUrl);
             if (!resourceSpansByKey.TryGetValue(resourceKey, out var resourceSpans))
             {
-                resourceSpans = new ResourceSpans
-                {
-                    Resource = entry.Resource.Clone(),
-                    SchemaUrl = entry.ResourceSchemaUrl,
-                };
-
+                resourceSpans = CreateResourceSpans(entry);
                 request.ResourceSpans.Add(resourceSpans);
                 resourceSpansByKey.Add(resourceKey, resourceSpans);
             }
@@ -493,20 +548,13 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
             var scopeKey = (entry.Resource, entry.ResourceSchemaUrl, entry.Scope, entry.ScopeSchemaUrl);
             if (!scopeSpansByKey.TryGetValue(scopeKey, out var scopeSpans))
             {
-                scopeSpans = new ScopeSpans
-                {
-                    Scope = entry.Scope.Clone(),
-                    SchemaUrl = entry.ScopeSchemaUrl,
-                };
-
+                scopeSpans = CreateScopeSpans(entry);
                 resourceSpans.ScopeSpans.Add(scopeSpans);
                 scopeSpansByKey.Add(scopeKey, scopeSpans);
             }
 
-            scopeSpans.Spans.Add(entry.Span);
+            return scopeSpans;
         }
-
-        return request;
     }
 
     private static Dictionary<string, List<BufferedSpanEntry>> SplitByTraceId(ExportTraceServiceRequest request)
@@ -514,6 +562,8 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
         ArgumentNullException.ThrowIfNull(request);
 
         var traces = new Dictionary<string, List<BufferedSpanEntry>>(StringComparer.Ordinal);
+        var tracesBySpan = traces.GetAlternateLookup<ReadOnlySpan<char>>();
+        Span<char> traceIdBuffer = stackalloc char[MaxStackTraceIdLength * 2];
         foreach (var resourceSpans in request.ResourceSpans)
         {
             var resource = resourceSpans.Resource?.Clone() ?? new Resource();
@@ -529,11 +579,15 @@ internal sealed class OpenTelemetryTraceTailSamplerHandler(TimeProvider timeProv
                         continue;
                     }
 
-                    var traceId = Convert.ToHexString(span.TraceId.Span);
-                    if (!traces.TryGetValue(traceId, out var traceEntries))
+                    // The spans of a trace share one string: it is only allocated for the first one. The trace ids have
+                    // 16 bytes, but the clients can send any length.
+                    ReadOnlySpan<char> traceIdChars = Convert.TryToHexString(span.TraceId.Span, traceIdBuffer, out var charsWritten)
+                        ? traceIdBuffer[..charsWritten]
+                        : Convert.ToHexString(span.TraceId.Span);
+                    if (!tracesBySpan.TryGetValue(traceIdChars, out var traceEntries))
                     {
                         traceEntries = [];
-                        traces.Add(traceId, traceEntries);
+                        traces.Add(traceIdChars.ToString(), traceEntries);
                     }
 
                     traceEntries.Add(new BufferedSpanEntry(resource, resourceSpans.SchemaUrl, scope, scopeSpans.SchemaUrl, span.Clone()));

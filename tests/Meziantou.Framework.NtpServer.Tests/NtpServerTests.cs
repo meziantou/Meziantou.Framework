@@ -598,6 +598,102 @@ public sealed class NtpServerTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("::1")]
+    public async Task Server_RateLimitAppliesAcrossThePortsOfAnAddress(string loopbackAddress)
+    {
+        var address = IPAddress.Parse(loopbackAddress);
+        using var server = new NtpServer(new NtpServerOptions
+        {
+            Port = 0,
+            BindAddress = address,
+            MaxRequestsPerSecond = 1,
+        });
+        await server.StartAsync(XunitCancellationToken);
+
+        using var firstPeer = new UdpClient(new IPEndPoint(address, 0));
+        using var secondPeer = new UdpClient(new IPEndPoint(address, 0));
+        firstPeer.Connect(new IPEndPoint(address, server.Port));
+        secondPeer.Connect(new IPEndPoint(address, server.Port));
+
+        // Several attempts, as the window of the limit can end between the two requests
+        var secondPeerIsLimited = false;
+        for (var i = 0; i < 20 && !secondPeerIsLimited; i++)
+        {
+            var firstReply = await QueryAsync(firstPeer);
+            var secondReply = await QueryAsync(secondPeer);
+            secondPeerIsLimited = firstReply[1] is not 0 && secondReply[1] is 0;
+
+            // Start the next attempt in a new window
+            if (!secondPeerIsLimited)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1.1), XunitCancellationToken);
+            }
+        }
+
+        Assert.True(secondPeerIsLimited);
+
+        static async Task<byte[]> QueryAsync(UdpClient peer)
+        {
+            await peer.SendAsync(BuildRequest(), XunitCancellationToken);
+            var result = await peer.ReceiveAsync(XunitCancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), XunitCancellationToken);
+            return result.Buffer;
+        }
+    }
+
+    [Fact]
+    public async Task Server_AnswersRequestsOfDifferentSizesInSequence()
+    {
+        var key = new NtpAuthenticationKey(1, NtpAuthenticationAlgorithm.Sha1, new byte[20]);
+        using var server = await StartAuthenticatedServerAsync(requireAuthentication: false, key);
+
+        var invalidRequest = BuildAuthenticatedRequest(key);
+        invalidRequest[^1] ^= 0xFF;
+
+        for (var i = 0; i < 2; i++)
+        {
+            var authenticatedReply = await SendRawAsync(server, BuildAuthenticatedRequest(key), XunitCancellationToken);
+            Assert.NotNull(authenticatedReply);
+            Assert.HasCount(PacketSize + NtpMac.GetMacSize(key), authenticatedReply);
+            Assert.True(NtpMac.Verify(key, authenticatedReply, PacketSize));
+
+            // The crypto-NAK carries neither the time nor the MAC of the previous reply
+            var cryptoNak = await SendRawAsync(server, invalidRequest, XunitCancellationToken);
+            Assert.NotNull(cryptoNak);
+            Assert.HasCount(PacketSize + NtpMac.CryptoNakSize, cryptoNak);
+            Assert.True(cryptoNak.AsSpan(TransmitTimestampOffset).IndexOfAnyExcept((byte)0) < 0);
+
+            var reply = await SendRawAsync(server, BuildRequest(), XunitCancellationToken);
+            Assert.NotNull(reply);
+            Assert.HasCount(PacketSize, reply);
+            Assert.Equal(2, reply[1]);
+        }
+    }
+
+    [Fact]
+    public void WriteResponse_KissOfDeathOverwritesThePreviousReply()
+    {
+        using var server = new NtpServer(new NtpServerOptions { MaxRequestsPerSecond = 1 });
+        var buffer = new byte[NtpServer.MaxResponseSize];
+
+        // Several attempts, as the window of the limit can end between the two requests
+        for (var i = 0; i < 100; i++)
+        {
+            Assert.Equal(PacketSize, server.WriteResponse(BuildRequest(), addressHash: i, activity: null, buffer));
+            buffer.AsSpan().Fill(0xFF);
+            Assert.Equal(PacketSize, server.WriteResponse(BuildRequest(), addressHash: i, activity: null, buffer));
+            if (buffer[1] is 0)
+                break;
+        }
+
+        var expected = new byte[PacketSize];
+        expected[0] = (4 << 3) | 4;
+        "RATE"u8.CopyTo(expected.AsSpan(12));
+        BuildRequest().AsSpan(TransmitTimestampOffset, 8).CopyTo(expected.AsSpan(OriginateTimestampOffset));
+        Assert.Equal(expected, buffer.AsSpan(0, PacketSize).ToArray());
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Server_TheClientReportsTheRateLimit(bool validateResponse)

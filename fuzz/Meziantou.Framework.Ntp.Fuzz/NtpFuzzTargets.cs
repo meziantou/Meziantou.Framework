@@ -148,6 +148,13 @@ public static class NtpFuzzTargets
         var server = requireAuthentication ? AuthenticatedServer : OpenServer;
 
         var reply = server.CreateResponse(data, IPAddress.Loopback, activity: null);
+
+        // The server reuses its buffer: the reply must not depend on what the previous one left there
+        Span<byte> buffer = stackalloc byte[NtpServer.MaxResponseSize];
+        buffer.Fill(0xFF);
+        var length = server.WriteResponse(data, addressHash: 0, activity: null, buffer);
+        FuzzAssert.True(buffer[..length].SequenceEqual(reply), "The reply depends on the previous content of the buffer");
+        FuzzAssert.True(buffer[length..].IndexOfAnyExcept((byte)0xFF) < 0, "The server wrote after the end of the reply");
         if (reply is null)
             return;
 

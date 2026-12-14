@@ -16,6 +16,10 @@
     <value>Value: {0}</value>
     <mfrg:parameter name="values" typename="object?[]" />
   </data>
+  <data name="DynamicArgument" xml:space="preserve">
+    <value>Value: {0}</value>
+    <mfrg:parameter name="value" typename="dynamic?" />
+  </data>
   <data name="FourArguments" xml:space="preserve">
     <value>{0} {1} {2} {3}</value>
   </data>

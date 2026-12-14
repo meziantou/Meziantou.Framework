@@ -321,6 +321,53 @@ public sealed class ResxGeneratorTest
         Assert.Contains("_" + name + "1", result.GeneratedFileRoot.GetMemberNames());
     }
 
+    [Theory]
+    [InlineData("Value {0}", "_Format", "test")]
+    [InlineData("Value {0}", "_Format", null)]
+    [InlineData("Value {0}", "Resources", "test")]
+    [InlineData("Value {0} {1} {2} {3}", "_FormatArray", "test")]
+    public async Task FormatParameterNamesCannotHideTheCompositeFormatHelpers(string value, string parameterName, string? ns)
+    {
+        XNamespace generatorNamespace = "https://meziantou.net/meziantou.framework/resxgenerator";
+        var element = new XElement("root",
+            new XElement("data",
+                new XAttribute("name", "Sample"),
+                new XElement("value", value),
+                new XElement(generatorNamespace + "parameter", new XAttribute("name", parameterName), new XAttribute("typename", "string"))));
+
+        // GenerateFiles asserts the generated code compiles
+        var result = await GenerateFiles([("test.resx", element.ToString())], new OptionProvider
+        {
+            Namespace = ns,
+            ResourceName = "test",
+            ClassName = "Resources",
+        });
+
+        var expectedName = parameterName[0] is '_' ? "_" + parameterName : parameterName;
+        Assert.Contains("FormatSample(string " + expectedName, result.GeneratedFileRoot.ToFullString());
+    }
+
+    [Theory]
+    [InlineData("__Format")]
+    [InlineData("__FormatArray")]
+    [InlineData("__GetCompositeFormat")]
+    [InlineData("__compositeFormats")]
+    public async Task ClassNameCanBeTheNameOfACompositeFormatHelper(string className)
+    {
+        var element = new XElement("root",
+            new XElement("data", new XAttribute("name", "One"), new XElement("value", "{0}")),
+            new XElement("data", new XAttribute("name", "Four"), new XElement("value", "{0} {1} {2} {3}")));
+
+        var result = await GenerateFiles([("test.resx", element.ToString())], new OptionProvider
+        {
+            Namespace = "test",
+            ResourceName = "test",
+            ClassName = className,
+        });
+
+        Assert.Contains(className + "1", result.GeneratedFileRoot.GetMemberNames());
+    }
+
     [Fact]
     public async Task GeneratedCodeQualifiesEveryFrameworkTypeReference()
     {

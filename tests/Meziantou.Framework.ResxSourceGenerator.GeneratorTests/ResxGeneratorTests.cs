@@ -110,6 +110,13 @@ public class ResxGeneratorTests
     }
 
     [Fact]
+    public void FormatString_DynamicArgument()
+    {
+        Assert.Equal("Value: ", FormatMethods.FormatDynamicArgument(CultureInfo.InvariantCulture, null));
+        Assert.Equal("Value: 1", FormatMethods.FormatDynamicArgument(CultureInfo.InvariantCulture, 1));
+    }
+
+    [Fact]
     public void FormatString_InvalidFormat()
     {
         Assert.Throws<FormatException>(() => FormatMethods.FormatInvalidFormat(CultureInfo.InvariantCulture, "a"));

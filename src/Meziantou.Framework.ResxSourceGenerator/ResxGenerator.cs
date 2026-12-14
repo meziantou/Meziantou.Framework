@@ -16,13 +16,6 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
 {
     private const string ResxGeneratorNamespace = "https://meziantou.net/meziantou.framework/resxgenerator";
 
-    private const string CompositeFormatsFieldName = "__compositeFormats";
-    private const string GetCompositeFormatMethodName = "__GetCompositeFormat";
-    private const string FormatMethodName = "__Format";
-
-    // Not an overload of the generic helpers: a single argument typed object[] would bind to it
-    private const string FormatArrayMethodName = "__FormatArray";
-
     // string.Format has generic overloads for up to 3 arguments
     private const int MaxGenericFormatArguments = 3;
 
@@ -361,13 +354,14 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
                 "GetStringWithDefault",
             };
 
-            if (useCompositeFormat)
-            {
-                memberNames.Add(CompositeFormatsFieldName);
-                memberNames.Add(GetCompositeFormatMethodName);
-                memberNames.Add(FormatMethodName);
-                memberNames.Add(FormatArrayMethodName);
-            }
+            // The names are reserved before the resources get theirs, and cannot be the name of the class
+            var helperNames = useCompositeFormat
+                ? new FormatHelperNames(
+                    CompositeFormats: GetUniqueMemberName(memberNames, "__compositeFormats"),
+                    GetCompositeFormat: GetUniqueMemberName(memberNames, "__GetCompositeFormat"),
+                    Format: GetUniqueMemberName(memberNames, "__Format"),
+                    FormatArray: GetUniqueMemberName(memberNames, "__FormatArray"))
+                : null;
 
             // The helpers are only generated for the numbers of arguments that the Format methods use
             var formatHelperArities = new SortedSet<int>();
@@ -422,7 +416,7 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
                             var callParams = string.Join(", ", parameters.Select(parameter => EscapeCSharpIdentifier(parameter.Name)));
                             var formatComment = CreateFormatComment(comment, parameters);
                             var useGenericHelper = parameters.Count <= MaxGenericFormatArguments;
-                            if (useCompositeFormat)
+                            if (helperNames is not null)
                             {
                                 // 0 is the helper that takes an array
                                 formatHelperArities.Add(useGenericHelper ? parameters.Count : 0);
@@ -431,8 +425,17 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
                             string CreateFormatCall(string culture)
                             {
                                 var arrayArgument = "new object?[] { " + callParams + " }";
-                                if (useCompositeFormat)
-                                    return (useGenericHelper ? FormatMethodName : FormatArrayMethodName) + "(" + culture + ", " + ToLiteral(entry.Name) + ", " + (useGenericHelper ? callParams : arrayArgument) + ")";
+                                if (helperNames is not null)
+                                {
+                                    // Fully qualified, as a parameter can have the name of the helper or of the class
+                                    var qualifier = "global::" + (ns is null ? "" : ns + ".") + className + ".";
+                                    if (!useGenericHelper)
+                                        return qualifier + helperNames.FormatArray + "(" + culture + ", " + ToLiteral(entry.Name) + ", " + arrayArgument + ")";
+
+                                    // A dynamic argument would bind the call at run time, which cannot infer the type of a null value
+                                    var genericArguments = string.Join(", ", parameters.Select(parameter => (parameter.TypeName is "dynamic" or "dynamic?" ? "(object?)" : "") + EscapeCSharpIdentifier(parameter.Name)));
+                                    return qualifier + helperNames.Format + "(" + culture + ", " + ToLiteral(entry.Name) + ", " + genericArguments + ")";
+                                }
 
                                 return "GetString(culture: " + culture + ", name: " + ToLiteral(entry.Name) + ", args: " + arrayArgument + ")";
                             }
@@ -474,9 +477,9 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
                 }
             }
 
-            if (formatHelperArities.Count > 0)
+            if (helperNames is not null && formatHelperArities.Count > 0)
             {
-                AppendCompositeFormatHelpers(sb, formatHelperArities);
+                AppendCompositeFormatHelpers(sb, helperNames, formatHelperArities);
             }
 
             sb.AppendLine("    }");
@@ -521,16 +524,16 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
     /// <summary>
     /// Writes the private members that parse each localized text once and format it without boxing the arguments.
     /// </summary>
-    private static void AppendCompositeFormatHelpers(StringBuilder sb, SortedSet<int> arities)
+    private static void AppendCompositeFormatHelpers(StringBuilder sb, FormatHelperNames names, SortedSet<int> arities)
     {
         const string CompositeFormatType = "global::System.Text.CompositeFormat";
         const string CacheType = "global::System.Runtime.CompilerServices.ConditionalWeakTable<string, " + CompositeFormatType + ">";
 
         sb.AppendLine(@"
         // Keyed by reference: the ResourceManager returns the same string instance for a given resource and culture
-        private static readonly " + CacheType + " " + CompositeFormatsFieldName + " = new " + CacheType + @"();
+        private static readonly " + CacheType + " " + names.CompositeFormats + " = new " + CacheType + @"();
 
-        private static " + CompositeFormatType + "? " + GetCompositeFormatMethodName + @"(global::System.Globalization.CultureInfo? culture, string name)
+        private static " + CompositeFormatType + "? " + names.GetCompositeFormat + @"(global::System.Globalization.CultureInfo? culture, string name)
         {
             string? str = ResourceManager.GetString(name, culture);
             if (str == null)
@@ -538,10 +541,10 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
                 return null;
             }
 
-            if (!" + CompositeFormatsFieldName + ".TryGetValue(str, out " + CompositeFormatType + @"? format))
+            if (!" + names.CompositeFormats + ".TryGetValue(str, out " + CompositeFormatType + @"? format))
             {
                 format = " + CompositeFormatType + @".Parse(str);
-                " + CompositeFormatsFieldName + @".TryAdd(str, format);
+                " + names.CompositeFormats + @".TryAdd(str, format);
             }
 
             return format;
@@ -558,10 +561,10 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
             var arguments = arity is 0 ? "args" : string.Join(", ", indexes.Select(index => "arg" + index));
 
             sb.AppendLine(@"
-        private static string? " + (arity is 0 ? FormatArrayMethodName : FormatMethodName) + typeParameters + "(global::System.Globalization.CultureInfo? culture, string name, " + parameters + @")
+        private static string? " + (arity is 0 ? names.FormatArray : names.Format) + typeParameters + "(global::System.Globalization.CultureInfo? culture, string name, " + parameters + @")
         {
             culture ??= Culture;
-            " + CompositeFormatType + "? format = " + GetCompositeFormatMethodName + @"(culture, name);
+            " + CompositeFormatType + "? format = " + names.GetCompositeFormat + @"(culture, name);
             return format == null ? null : string.Format" + typeParameters + "(culture, format, " + arguments + @");
         }
 ");
@@ -899,6 +902,12 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
         public string? TypeName { get; set; }
         public string? Comment { get; set; }
     }
+
+    /// <param name="CompositeFormats">Name of the field that contains the cache.</param>
+    /// <param name="GetCompositeFormat">Name of the method that reads the cache.</param>
+    /// <param name="Format">Name of the generic methods.</param>
+    /// <param name="FormatArray">Name of the method that takes an array. It is not an overload of the generic ones, as a single argument typed object[] would bind to it.</param>
+    private sealed record FormatHelperNames(string CompositeFormats, string GetCompositeFormat, string Format, string FormatArray);
 
     private sealed record FormatParameter(string Name, string TypeName, string? Comment);
 }

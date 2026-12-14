@@ -817,7 +817,7 @@ internal static partial class CssPropertyRegistry
         new("width", "auto | <box-size> | <anchor-size()>", "auto", false, [], null, "size", CssAnimationTypeKind.ByComputedValue),
         new("will-change", "auto | <animateable-feature>#", "auto", false, [], null, null, CssAnimationTypeKind.NotAnimatable),
         new("window-drag", "none | move", "none", true, [], null, null, CssAnimationTypeKind.Discrete),
-        new("word-break", "normal | break-all | keep-all | manual | auto-phrase | break-word", "normal", true, [], null, null, CssAnimationTypeKind.Discrete),
+        new("word-break", "normal | break-all | keep-all | keep-hangul | manual | auto-phrase | break-word", "normal", true, [], null, null, CssAnimationTypeKind.Discrete),
         new("word-space-transform", "none | [ space | ideographic-space ] && auto-phrase?", "none", true, [], null, null, CssAnimationTypeKind.Discrete),
         new("word-spacing", "normal | <length-percentage>", "normal", true, [], null, null, CssAnimationTypeKind.ByComputedValue),
         new("word-wrap", "normal | break-word | anywhere", null, false, [], "overflow-wrap", null, CssAnimationTypeKind.Unspecified),

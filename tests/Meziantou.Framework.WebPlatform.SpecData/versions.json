@@ -3,7 +3,7 @@
     "kind": "github-files",
     "repo": "whatwg/encoding",
     "ref": "main",
-    "commit": "7d2e3e08e11f57ba1b080390b490d53648c6f69c",
+    "commit": "45c90d7e46727d282aaf7794fbae60973831749b",
     "files": {
       "encodings.json": "078212b3697f60b81225b6671bd9da2604497abff0aa8e96e4d46605c02ac9e7",
       "indexes.json": "b7c8961095f0b4cae8f4a16a5011e7c84047a60c1277e28ee8df9e56074ee509"
@@ -14,7 +14,7 @@
     "urls": {
       "entities.json": "https://html.spec.whatwg.org/entities.json"
     },
-    "downloaded": "2026-12-07",
+    "downloaded": "2026-12-14",
     "files": {
       "entities.json": "d741d877ac77c4194c4ad526b5b4a19aef8dfe411ab840a466891cdbb9f362e6"
     }
@@ -23,10 +23,10 @@
     "kind": "github-files",
     "repo": "w3c/webref",
     "ref": "curated",
-    "commit": "d2f654952be1b4e530ff7c2a45ddcba951a5941f",
+    "commit": "63d743a5b172c489c89ac78b0fb0e923d8349d83",
     "files": {
       "ed/css/CSS.json": "67e01f90f2d14596733db891416233204f3adf454d4ddc99aba27ac37b1bb70c",
-      "ed/css/SVG.json": "6a46fbaec6a2f8d145dc683359a3bf632558dda09de816e407461bcea640f0f1",
+      "ed/css/SVG.json": "60488535f49da2815e29ca7c4c072ed0e8a064c867cc0035c013095414f39ee9",
       "ed/css/animation-triggers.json": "0b9a047dd806434d5a721dfbeb4d265481aca94573d27cf5af7109fba75d9097",
       "ed/css/compat.json": "7f454bedc7c75723a3f8855e4390115bd638f81f41cf713501911b68e36b83c9",
       "ed/css/compositing.json": "5200a635fbe2c0c5d464c0a8e174d580ec398103b7dde1e0c676698e0ec922a1",
@@ -113,7 +113,7 @@
       "ed/css/css-speech.json": "158aab8dfb7371dc8c53bbf2c93d37ec374dfb81522a9315a5e14f59bd824da0",
       "ed/css/css-syntax.json": "3d20ec368486b938ef114e3eba783c8896ba8cc42cf319439c9f3b08419bf146",
       "ed/css/css-tables.json": "15e12feb1f8dc0a065de6f219e8e9f870ea19a6b907a1788e351e5faa15a992b",
-      "ed/css/css-text-4.json": "aad535d02405f9a3a219218fdd98ef6c56924cfbf69eb3dcd4c47400e6f426a3",
+      "ed/css/css-text-4.json": "656eb26cfafabcd011781e22d5d32844bf5e93c9a543814a072388cbf162aee8",
       "ed/css/css-text-5.json": "15dd1083066278699d4b7efee9d09c58a73a0f4742b7c34883e38cfe5ff41037",
       "ed/css/css-text-decor-4.json": "6982785ee2bd98609d3d3b7d35d1d461d14e704ad56111f327ddbb37c7670952",
       "ed/css/css-text-decor.json": "4c8ea99f9a8ee79a1e0c7507ecbe952a18ff21df7dc0370911fb470874be4ce0",
@@ -496,7 +496,7 @@
       "ed/idl/webrtc-ice.idl": "c614b415f18b580b2dc7ca312029034fba1b34c19d332887eabe915b1ca80914",
       "ed/idl/webrtc-identity.idl": "85f5286a6475ec8545a2a29f575198ec355127b9b206de3b5bee6e3a5eca88cc",
       "ed/idl/webrtc-priority.idl": "9c73492011a8004fa5d8bfb8753bcae0c29be0f5793dffe92f16bcf8623770c4",
-      "ed/idl/webrtc-stats.idl": "37def5f5a941891354826f8bff03dbfdcd31276bf46c26c12dd437e454391992",
+      "ed/idl/webrtc-stats.idl": "3eecf7da44b70e73b41d4959fc849b43d7c564915a7c3fb8d8bc5f0296ee35de",
       "ed/idl/webrtc-svc.idl": "3ab2d779f2c3e7f27fed930d366dfcadbba39e0adbe801f944ce80e0f96e0b48",
       "ed/idl/webrtc.idl": "f835c7b8c1a9b77b74b0a8d6aafc3b033c924f138bdfea01411f2be60c9dad8a",
       "ed/idl/websockets.idl": "23f43b950572d24ef3fc246a3d8c4edc07fdbc5490cab71b227fe62ce6938911",
@@ -849,7 +849,7 @@
       "ed/idlparsed/webrtc-ice.json": "3110f1f1dace6970e2f24373fb37e7bfb49cffd4b7c1b50b9730e982aeabc748",
       "ed/idlparsed/webrtc-identity.json": "98ec5bbfbecf1d9ac7150dcce3e4c02bafefca0cc4c0b68615a92e35d34fe618",
       "ed/idlparsed/webrtc-priority.json": "787e376f5f27e09cc6648729062643156df68e160e5731e0b43d8f7ac4be276b",
-      "ed/idlparsed/webrtc-stats.json": "387f9e17f9aee15f5fc3be61670d228aac1111096526d9eb0ebb233fd49a61f6",
+      "ed/idlparsed/webrtc-stats.json": "d09f6a315a8678304a8fee0ecbc8e2f59b46b9e3169538001064a7d1a72550c6",
       "ed/idlparsed/webrtc-svc.json": "93e4887b303f5b235be057415eda7202eee17d4df930821b75608fe54bc6b11e",
       "ed/idlparsed/webrtc.json": "6ae0fe2e9c0437ab1a64263321971c6d80787fa9492d85a9839257aed2b113c3",
       "ed/idlparsed/websockets.json": "f802955dd2b37bd0e47c8684bb29539dc3b983d6c7d9f6b398179bbec3aed484",
@@ -878,7 +878,7 @@
     "urls": {
       "UnicodeData.txt": "https://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt"
     },
-    "downloaded": "2026-12-07",
+    "downloaded": "2026-12-14",
     "files": {
       "UnicodeData.txt": "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950"
     }
@@ -900,9 +900,9 @@
     "kind": "github-files",
     "repo": "whatwg/html",
     "ref": "main",
-    "commit": "725b6445ba0f148b9213c97db1d31bcd6dcdfef7",
+    "commit": "c83bae6561ee39f0b79b00e23a32addda87de4c3",
     "files": {
-      "source": "0c542923d4daf6f001a9fdc4919b31f1dc9d8b8a20404e40ca0beb4a63097cba"
+      "source": "ed2199e38fbaa48c13c204a73f3b4f4391f13cd3996bd9e1123e261276079f3a"
     }
   },
   "css-parsing-tests": {
@@ -915,7 +915,7 @@
     "kind": "github-test-suite",
     "repo": "gpuweb/cts",
     "ref": "gh-pages",
-    "commit": "e20f713c2afeb239e3e961dcaf3e6736d1ffafe1"
+    "commit": "87acf0a518bab3d558a358852c9e6d7f42720a95"
   },
   "mathml-core": {
     "kind": "github-files",
@@ -1747,7 +1747,7 @@
     "kind": "github-test-suite",
     "repo": "google/fonts",
     "ref": "main",
-    "commit": "4662aa00aa3cbe69de11428b65ead922c2ab9683"
+    "commit": "97b86ff6f36da243cc5de16185f9e82eebec2970"
   },
   "icu": {
     "kind": "github-files",

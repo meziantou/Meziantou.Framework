@@ -1,3 +1,7 @@
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
+
 namespace Meziantou.Framework.Tests;
 
 public class DefaultConverterTests_ImplicitConverter
@@ -38,5 +42,58 @@ public class DefaultConverterTests_ImplicitConverter
             Assert.False(converter.TryChangeType(text, CultureInfo.InvariantCulture, out ImplicitConverter? _));
             Assert.False(converter.TryChangeType(42, CultureInfo.InvariantCulture, out FromText? _));
         }
+    }
+
+    // Only looks up the implicit operators: TypeDescriptor has its own caches
+    private sealed class ImplicitOperatorConverter : DefaultConverter
+    {
+        public bool TryConvert(object input, Type conversionType) => TryConvertUsingImplicitConverter(input, conversionType, CultureInfo.InvariantCulture, out _);
+    }
+
+    public enum CollectibleTypeUsage
+    {
+        Source,
+        Target,
+        SourceTypeArgument,
+        TargetTypeArgument,
+    }
+
+    // The cache of the operators must not keep the types of a collectible assembly alive
+    [Theory]
+    [InlineData(CollectibleTypeUsage.Source)]
+    [InlineData(CollectibleTypeUsage.Target)]
+    [InlineData(CollectibleTypeUsage.SourceTypeArgument)]
+    [InlineData(CollectibleTypeUsage.TargetTypeArgument)]
+    public void TryConvert_ImplicitConverter_DoesNotPreventAssemblyUnloading(CollectibleTypeUsage usage)
+    {
+        var reference = ConvertCollectibleType(usage);
+        for (var i = 0; i < 20 && reference.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(reference.IsAlive);
+    }
+
+    // Not inlined, so that no local of the caller keeps the type alive
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ConvertCollectibleType(CollectibleTypeUsage usage)
+    {
+        var assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("CollectibleAssembly"), AssemblyBuilderAccess.RunAndCollect);
+        var type = assembly.DefineDynamicModule("CollectibleAssembly").DefineType("CollectibleType", TypeAttributes.Public).CreateType();
+        Assert.True(type.IsCollectible);
+
+        var (input, conversionType) = usage switch
+        {
+            CollectibleTypeUsage.Source => (Activator.CreateInstance(type)!, typeof(ImplicitConverter)),
+            CollectibleTypeUsage.Target => (new ImplicitConverter(), type),
+            CollectibleTypeUsage.SourceTypeArgument => (Activator.CreateInstance(typeof(List<>).MakeGenericType(type))!, typeof(ImplicitConverter)),
+            CollectibleTypeUsage.TargetTypeArgument => (new ImplicitConverter(), typeof(List<>).MakeGenericType(type)),
+            _ => throw new ArgumentOutOfRangeException(nameof(usage)),
+        };
+
+        Assert.False(new ImplicitOperatorConverter().TryConvert(input, conversionType));
+        return new WeakReference(type);
     }
 }

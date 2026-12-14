@@ -37,7 +37,11 @@ public static class PublicSuffixList
 
     /// <inheritdoc cref="IsPublicSuffix(string?, PublicSuffixRuleSources)"/>
     public static bool IsPublicSuffix(ReadOnlySpan<char> domain, PublicSuffixRuleSources sources = PublicSuffixRuleSources.All)
-        => TryGetDomainInfo(domain, out var domainInfo, sources) && domainInfo.IsKnownPublicSuffix && domainInfo.RegistrableDomain is null;
+    {
+        Span<char> buffer = stackalloc char[MaxDomainLength];
+        Span<ushort> labelStarts = stackalloc ushort[MaxLabelCount];
+        return TryDecompose(domain, sources, buffer, labelStarts, out _, out var suffixIndex, out _, out var isKnownPublicSuffix) && isKnownPublicSuffix && suffixIndex is 0;
+    }
 
     /// <summary>
     /// Gets the public suffix (eTLD) of the domain, or <see langword="null"/> when the domain is not a valid domain name.
@@ -47,7 +51,14 @@ public static class PublicSuffixList
 
     /// <inheritdoc cref="GetPublicSuffix(string?, PublicSuffixRuleSources)"/>
     public static string? GetPublicSuffix(ReadOnlySpan<char> domain, PublicSuffixRuleSources sources = PublicSuffixRuleSources.All)
-        => TryGetDomainInfo(domain, out var domainInfo, sources) ? domainInfo.PublicSuffix : null;
+    {
+        Span<char> buffer = stackalloc char[MaxDomainLength];
+        Span<ushort> labelStarts = stackalloc ushort[MaxLabelCount];
+        if (!TryDecompose(domain, sources, buffer, labelStarts, out var normalized, out var suffixIndex, out _, out _))
+            return null;
+
+        return normalized[labelStarts[suffixIndex]..].ToString();
+    }
 
     /// <summary>
     /// Gets the registrable domain (eTLD+1) of the domain, or <see langword="null"/> when the domain is not a valid domain name or is itself a public suffix.
@@ -56,7 +67,14 @@ public static class PublicSuffixList
 
     /// <inheritdoc cref="GetRegistrableDomain(string?, PublicSuffixRuleSources)"/>
     public static string? GetRegistrableDomain(ReadOnlySpan<char> domain, PublicSuffixRuleSources sources = PublicSuffixRuleSources.All)
-        => TryGetDomainInfo(domain, out var domainInfo, sources) ? domainInfo.RegistrableDomain : null;
+    {
+        Span<char> buffer = stackalloc char[MaxDomainLength];
+        Span<ushort> labelStarts = stackalloc ushort[MaxLabelCount];
+        if (!TryDecompose(domain, sources, buffer, labelStarts, out var normalized, out var suffixIndex, out _, out _) || suffixIndex is 0)
+            return null;
+
+        return normalized[labelStarts[suffixIndex - 1]..].ToString();
+    }
 
     /// <summary>
     /// Decomposes the domain into its public suffix, registrable domain, and subdomain.
@@ -85,39 +103,15 @@ public static class PublicSuffixList
     /// <inheritdoc cref="TryGetDomainInfo(string?, out DomainInfo, PublicSuffixRuleSources)"/>
     public static bool TryGetDomainInfo(ReadOnlySpan<char> domain, out DomainInfo domainInfo, PublicSuffixRuleSources sources = PublicSuffixRuleSources.All)
     {
-        domainInfo = default;
-        if (sources is PublicSuffixRuleSources.None)
-            return false;
-
-        // Accept fully-qualified domain names such as "www.example.com."
-        if (domain.Length > 0 && domain[^1] is '.')
-            domain = domain[..^1];
-
-        if (domain.IsEmpty || domain.Length > MaxDomainLength)
-            return false;
-
-        var normalized = domain.ToString().ToLowerInvariant();
-
-        Span<int> labelStarts = stackalloc int[MaxLabelCount];
-        var labelCount = GetLabelStarts(normalized, labelStarts);
-        if (labelCount < 0)
-            return false;
-
-        Span<int> asciiLabelStarts = stackalloc int[MaxLabelCount];
-        if (!TryGetAsciiForm(normalized, labelStarts[..labelCount], asciiLabelStarts, out var ascii))
-            return false;
-
-        if (!AreLabelLengthsValid(ascii, asciiLabelStarts[..labelCount]))
-            return false;
-
-        var suffixIndex = FindPublicSuffixIndex(ascii, asciiLabelStarts[..labelCount], sources, out var source);
-        var isKnownPublicSuffix = suffixIndex >= 0;
-        if (!isKnownPublicSuffix)
+        Span<char> buffer = stackalloc char[MaxDomainLength];
+        Span<ushort> labelStarts = stackalloc ushort[MaxLabelCount];
+        if (!TryDecompose(domain, sources, buffer, labelStarts, out var normalizedSpan, out var suffixIndex, out var source, out var isKnownPublicSuffix))
         {
-            // No rule matched, so the prevailing rule is "*"
-            suffixIndex = labelCount - 1;
+            domainInfo = default;
+            return false;
         }
 
+        var normalized = normalizedSpan.ToString();
         var publicSuffix = normalized[labelStarts[suffixIndex]..];
         string? registrableDomain = null;
         string? subdomain = null;
@@ -135,8 +129,60 @@ public static class PublicSuffixList
         return true;
     }
 
+    /// <summary>Validates and normalizes the domain, and finds its public suffix, without allocating for an ASCII domain.</summary>
+    /// <param name="domain">The domain to decompose.</param>
+    /// <param name="sources">The sections of the list to use.</param>
+    /// <param name="buffer">The buffer that receives the normalized domain. It must contain at least <see cref="MaxDomainLength"/> characters.</param>
+    /// <param name="labelStarts">The start index of each label in <paramref name="normalized"/>. It must contain at least <see cref="MaxLabelCount"/> items.</param>
+    /// <param name="normalized">The lower-cased domain, without the trailing dot. It is a slice of <paramref name="buffer"/>.</param>
+    /// <param name="suffixIndex">The index of the first label of the public suffix.</param>
+    /// <param name="source">The section of the list that contains the matching rule.</param>
+    /// <param name="isKnownPublicSuffix"><see langword="false"/> when the public suffix comes from the implicit <c>*</c> rule.</param>
+    /// <returns><see langword="false"/> when the domain is not a valid domain name.</returns>
+    private static bool TryDecompose(ReadOnlySpan<char> domain, PublicSuffixRuleSources sources, Span<char> buffer, scoped Span<ushort> labelStarts, out ReadOnlySpan<char> normalized, out int suffixIndex, out PublicSuffixRuleSources source, out bool isKnownPublicSuffix)
+    {
+        normalized = default;
+        suffixIndex = -1;
+        source = PublicSuffixRuleSources.None;
+        isKnownPublicSuffix = false;
+
+        if (sources is PublicSuffixRuleSources.None)
+            return false;
+
+        // Accept fully-qualified domain names such as "www.example.com."
+        if (domain.Length > 0 && domain[^1] is '.')
+            domain = domain[..^1];
+
+        if (domain.IsEmpty || domain.Length > MaxDomainLength)
+            return false;
+
+        // The invariant lower-casing does not change the number of UTF-16 code units
+        normalized = buffer[..domain.ToLowerInvariant(buffer)];
+
+        var labelCount = GetLabelStarts(normalized, labelStarts);
+        if (labelCount < 0)
+            return false;
+
+        Span<ushort> asciiLabelStarts = stackalloc ushort[MaxLabelCount];
+        if (!TryGetAsciiForm(normalized, labelStarts[..labelCount], asciiLabelStarts, out var ascii))
+            return false;
+
+        if (!AreLabelLengthsValid(ascii, asciiLabelStarts[..labelCount]))
+            return false;
+
+        suffixIndex = FindPublicSuffixIndex(ascii, asciiLabelStarts[..labelCount], sources, out source);
+        isKnownPublicSuffix = suffixIndex >= 0;
+        if (!isKnownPublicSuffix)
+        {
+            // No rule matched, so the prevailing rule is "*"
+            suffixIndex = labelCount - 1;
+        }
+
+        return true;
+    }
+
     /// <summary>Returns the index of the first label of the public suffix, or -1 when no rule matches.</summary>
-    private static int FindPublicSuffixIndex(string ascii, ReadOnlySpan<int> asciiLabelStarts, PublicSuffixRuleSources sources, out PublicSuffixRuleSources source)
+    private static int FindPublicSuffixIndex(ReadOnlySpan<char> ascii, ReadOnlySpan<ushort> asciiLabelStarts, PublicSuffixRuleSources sources, out PublicSuffixRuleSources source)
     {
         var allowIcann = (sources & PublicSuffixRuleSources.Icann) is not PublicSuffixRuleSources.None;
         var allowPrivate = (sources & PublicSuffixRuleSources.Private) is not PublicSuffixRuleSources.None;
@@ -174,7 +220,7 @@ public static class PublicSuffixList
 
         for (var i = 0; i < labelCount; i++)
         {
-            if (!RulesLookup.TryGetValue(ascii.AsSpan(asciiLabelStarts[i]), out var entry))
+            if (!RulesLookup.TryGetValue(ascii[asciiLabelStarts[i]..], out var entry))
                 continue;
 
             var flags = entry.Flags;
@@ -218,7 +264,7 @@ public static class PublicSuffixList
         return PublicSuffixRuleSources.None;
     }
 
-    private static bool TryGetAsciiForm(string normalized, ReadOnlySpan<int> labelStarts, Span<int> asciiLabelStarts, out string ascii)
+    private static bool TryGetAsciiForm(ReadOnlySpan<char> normalized, scoped ReadOnlySpan<ushort> labelStarts, scoped Span<ushort> asciiLabelStarts, out ReadOnlySpan<char> ascii)
     {
         if (Ascii.IsValid(normalized))
         {
@@ -229,11 +275,11 @@ public static class PublicSuffixList
 
         try
         {
-            ascii = IdnMapping.GetAscii(normalized);
+            ascii = IdnMapping.GetAscii(normalized.ToString());
         }
         catch (ArgumentException)
         {
-            ascii = "";
+            ascii = default;
             return false;
         }
 
@@ -242,7 +288,9 @@ public static class PublicSuffixList
     }
 
     /// <summary>Returns the number of labels and their start index, or -1 when the value is not a valid domain name.</summary>
-    private static int GetLabelStarts(ReadOnlySpan<char> value, Span<int> labelStarts)
+    // The ASCII form of a domain of at most 253 characters is far shorter than 65,535 characters, so a start index fits in a ushort.
+    // It makes the stack buffers of the callers, which are zeroed on each call, smaller.
+    private static int GetLabelStarts(ReadOnlySpan<char> value, Span<ushort> labelStarts)
     {
         var count = 0;
         var start = 0;
@@ -259,7 +307,7 @@ public static class PublicSuffixList
             if (i == start || count == labelStarts.Length)
                 return -1;
 
-            labelStarts[count] = start;
+            labelStarts[count] = (ushort)start;
             count++;
             start = i + 1;
         }
@@ -267,7 +315,7 @@ public static class PublicSuffixList
         return count;
     }
 
-    private static bool AreLabelLengthsValid(string ascii, ReadOnlySpan<int> labelStarts)
+    private static bool AreLabelLengthsValid(ReadOnlySpan<char> ascii, ReadOnlySpan<ushort> labelStarts)
     {
         for (var i = 0; i < labelStarts.Length; i++)
         {

@@ -122,7 +122,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`constructor/021.html`](https://wpt.fyi/results/websockets/constructor/021.html) | Pass | 3 / 3 | CFS |  |  |
 | [`constructor/022.html`](https://wpt.fyi/results/websockets/constructor/022.html) | Pass | 3 / 3 | CFS |  |  |
 | [`constructor/option-bag.any.js`](https://wpt.fyi/results/websockets/constructor/option-bag.any.js) | Fail | 0 / 8 | C | NOT IMPLEMENTED | the options dictionary of the constructor (`new WebSocket(url, { protocols })`), a proposal that is not in the WebSockets Standard |
-| [`constructor/target-address-space.any.js`](https://wpt.fyi/results/websockets/constructor/target-address-space.any.js) | Fail | 0 / 24 | C | NOT IMPLEMENTED | the options dictionary of the constructor and its `targetAddressSpace` member (Local Network Access) |
+| [`constructor/target-address-space.any.js`](https://wpt.fyi/results/websockets/constructor/target-address-space.any.js) | Fail | 0 / 24 | C | NOT IMPLEMENTED | the options dictionary of the constructor and its `targetAddressSpace` member (Local Network Access): the specification does not define it, only Chrome implements it |
 | [`constructor/third-param-ignored.any.js`](https://wpt.fyi/results/websockets/constructor/third-param-ignored.any.js) | Pass | 18 / 18 | CFS |  |  |
 | [`cookies/001.html`](https://wpt.fyi/results/websockets/cookies/001.html) | Pass | 3 / 3 | CFS |  |  |
 | [`cookies/002.html`](https://wpt.fyi/results/websockets/cookies/002.html) | Pass | 3 / 3 | CFS |  |  |

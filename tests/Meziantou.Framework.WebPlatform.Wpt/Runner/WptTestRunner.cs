@@ -616,7 +616,23 @@ internal sealed partial class WptTestRunner
     /// </summary>
     private sealed class WptDocumentLoader(WptTestRunner runner) : DocumentLoader
     {
-        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken) => SetAddressSpace(request, LoadCoreAsync(request, cancellationToken));
+
+        /// <summary>Sets the address space of a response, for the tests of Local Network Access (see <see cref="WptServer.GetAddressSpace"/>).</summary>
+        private static ValueTask<DocumentResource?> SetAddressSpace(DocumentRequest request, ValueTask<DocumentResource?> response)
+        {
+            return response.IsCompletedSuccessfully ? ValueTask.FromResult(Set(response.Result)) : AwaitAsync();
+
+            async ValueTask<DocumentResource?> AwaitAsync() => Set(await response.ConfigureAwait(false));
+
+            DocumentResource? Set(DocumentResource? resource)
+            {
+                resource?.AddressSpace = WptServer.GetAddressSpace(new Url(request.Url));
+                return resource;
+            }
+        }
+
+        private ValueTask<DocumentResource?> LoadCoreAsync(DocumentRequest request, CancellationToken cancellationToken)
         {
             if (cancellationToken.IsCancellationRequested)
                 return ValueTask.FromCanceled<DocumentResource?>(cancellationToken);
@@ -641,9 +657,9 @@ internal sealed partial class WptTestRunner
         {
             var url = new Url(request.Url);
             if (!WptServer.IsWebSocketHost(url) && WptServer.IsHost(url))
-                return runner.LoadFetchResource(request, cancellationToken);
+                return SetAddressSpace(request, runner.LoadFetchResource(request, cancellationToken));
 
-            return runner._webSocketServer.ConnectAsync(request, cancellationToken);
+            return SetAddressSpace(request, runner._webSocketServer.ConnectAsync(request, cancellationToken));
         }
 
         /// <summary>The WebTransport sessions are established by the emulated WebTransport server of wptserve (see <see cref="WptWebTransportServer"/>).</summary>

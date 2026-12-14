@@ -3,6 +3,7 @@ using Meziantou.Framework.WebPlatform.JavaScript;
 using Meziantou.Framework.WebPlatform.Media;
 using Meziantou.Framework.WebPlatform.Scripting;
 using Meziantou.Framework.WebPlatform.Tests.Scripting;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Meziantou.Framework.WebPlatform.Tests.JavaScript;
 
@@ -355,6 +356,64 @@ public sealed class WebRtcTests : IDisposable
             """, peer => peer.SetMediaSource("0", new SolidColorVideo()));
 
         Assert.Equal("track video true, unmute 4x2", title);
+    }
+
+    [Fact]
+    public void RequestVideoFrameCallback_HasTheTimesOfTheReceivedFrames()
+    {
+        var clock = new FakeTimeProvider();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            MediaBackend = new HostDeviceApisTests.NoMediaBackend(),
+            TimeProvider = clock,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+        var document = context.Navigate("https://example.com/", _ => """
+            <script>
+            (async () => {
+              const play = (track, callback) => {
+                const video = document.createElement('video');
+                video.srcObject = new MediaStream([track]);
+                video.requestVideoFrameCallback((now, metadata) => callback(now, metadata, video));
+                video.play();
+              };
+
+              const generator = new VideoTrackGenerator();
+              const pc1 = new RTCPeerConnection();
+              const pc2 = new RTCPeerConnection();
+              pc1.onicecandidate = e => e.candidate && pc2.addIceCandidate(e.candidate);
+              pc2.onicecandidate = e => e.candidate && pc1.addIceCandidate(e.candidate);
+              pc1.addTrack(generator.track);
+              pc2.ontrack = e => play(e.track, (now, received, video) => {
+                const source = e.receiver.getSynchronizationSources()[0];
+                const first = received.rtpTimestamp;
+                const results = [received.receiveTime === now, 'captureTime' in received, first <= source.rtpTimestamp];
+                video.requestVideoFrameCallback((later, next) => {
+                  results.push(Math.abs((next.rtpTimestamp - first) - (later - now) * 90) <= 1);
+                  play(generator.track, (now, local) => {
+                    document.title = [...results, 'receiveTime' in local, 'rtpTimestamp' in local].join();
+                    generator.track.stop();
+                  });
+                });
+              });
+              await pc1.setLocalDescription();
+              await pc2.setRemoteDescription(pc1.localDescription);
+              await pc2.setLocalDescription();
+              await pc1.setRemoteDescription(pc2.localDescription);
+              generator.writable.getWriter().write(new VideoFrame(new OffscreenCanvas(8, 6), { timestamp: 0 }));
+            })();
+            </script>
+            """);
+
+        for (var i = 0; i < 100 && document.Title.Length == 0; i++)
+        {
+            clock.Advance(TimeSpan.FromMilliseconds(10));
+            _contexts.EventLoop.RunUntilIdle();
+        }
+
+        Assert.Empty(_errors.Select(error => error.Message));
+        Assert.Equal("true,false,true,true,false,false", document.Title);
     }
 
     [Fact]

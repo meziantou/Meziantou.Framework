@@ -571,6 +571,10 @@ internal static class ServiceWorkerFetchHandling
         }
 
         SettleHandled(networkError: false);
+
+        // A response that the service worker gives (e.g. the document of a navigation) is in the address space of its script:
+        // a document of a public site stays public (https://wicg.github.io/local-network-access/#policy-container-ip-address-space)
+        outcome.Response.Internal.AddressSpace = outcome.Global?.EnvironmentDocument.AddressSpace;
         return outcome.Response;
     }
 

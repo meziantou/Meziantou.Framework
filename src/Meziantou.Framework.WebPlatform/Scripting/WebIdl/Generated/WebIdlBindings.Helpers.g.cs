@@ -7558,6 +7558,14 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => value.ToString(),
     };
 
+    internal static string FromEnum_Dom_IPAddressSpace(global::Meziantou.Framework.WebPlatform.Dom.IPAddressSpace value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.IPAddressSpace.Public => "public",
+        global::Meziantou.Framework.WebPlatform.Dom.IPAddressSpace.Local => "local",
+        global::Meziantou.Framework.WebPlatform.Dom.IPAddressSpace.Loopback => "loopback",
+        _ => value.ToString(),
+    };
+
     internal static string FromEnum_Dom_IdbCursorDirection(global::Meziantou.Framework.WebPlatform.Dom.IdbCursorDirection value) => value switch
     {
         global::Meziantou.Framework.WebPlatform.Dom.IdbCursorDirection.Next => "next",

@@ -28,6 +28,12 @@ public abstract class WebTransportConnection : IAsyncDisposable
     /// <summary>Gets the number of streams the server can open at the same time, of each type, as the session negotiated it.</summary>
     public virtual (int Bidirectional, int Unidirectional) IncomingStreamLimits => (100, 100);
 
+    /// <summary>
+    /// Gets the address space of the server (see <see cref="DocumentResource.AddressSpace"/>), or null when it is not known: a
+    /// session that Local Network Access does not allow is closed, and the <c>WebTransport</c> object fails.
+    /// </summary>
+    public virtual IPAddressSpace? AddressSpace => null;
+
     /// <summary>Opens a stream.</summary>
     /// <param name="bidirectional"><see langword="true"/> for a bidirectional stream.</param>
     /// <param name="waitUntilAvailable"><see langword="true"/> to wait until the server allows one more stream; <see langword="false"/> to throw an <see cref="InvalidOperationException"/> when it does not allow one now.</param>

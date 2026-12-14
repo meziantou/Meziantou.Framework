@@ -98,6 +98,9 @@ public abstract partial class WorkerGlobalScope : GlobalScope
 
         // https://w3c.github.io/connection-allowlists/#parse-a-responses-connection-allowlists
         EnvironmentDocumentCore.ConnectionAllowlists = ConnectionAllowlist.FromHeaders(script.Headers, Url);
+
+        // https://wicg.github.io/local-network-access/#policy-container-ip-address-space
+        EnvironmentDocumentCore.AddressSpace = script.AddressSpace;
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/workers.html#dom-workerglobalscope-self</summary>

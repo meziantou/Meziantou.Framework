@@ -74,6 +74,14 @@ internal static partial class WptServer
         ["webtransport-h3"] = [11000],
     };
 
+    /// <summary>The address space of the server of a URL: the one of its port (see <see cref="Ports"/>), the other servers listen on the loopback address.</summary>
+    public static IPAddressSpace GetAddressSpace(Url url)
+    {
+        return HasPort("http-public") || HasPort("https-public") ? IPAddressSpace.Public : HasPort("http-local") || HasPort("https-local") ? IPAddressSpace.Local : IPAddressSpace.Loopback;
+
+        bool HasPort(string server) => Ports[server].Any(port => port.ToString(CultureInfo.InvariantCulture) == url.Port);
+    }
+
     /// <summary>
     /// Whether a URL is served by the WPT server: the domains of the configuration and their subdomains (they serve the same
     /// files), except the subdomain that does not resolve, and the loopback address the servers listen on (127.0.0.1). The

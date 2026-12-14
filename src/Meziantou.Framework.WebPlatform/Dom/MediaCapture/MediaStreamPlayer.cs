@@ -63,6 +63,9 @@ internal sealed class MediaStreamPlayer : MediaPlayer
         // A media stream is not seekable
     }
 
+    /// <summary>The times of the frame that the element presents at a time of the event loop.</summary>
+    public VideoFrameTiming GetVideoFrameTiming(Window window, long timestamp) => GetVideoTrack()?.Source.GetVideoFrameTiming(window, timestamp) ?? default;
+
     public override MediaVideoFrame? GetVideoFrame() => _isVideoElement ? GetVideoTrack()?.GetVideoFrame() : null;
 
     /// <summary>Whether the stream has data for the element: a video element whose stream has a live video track needs its first frame.</summary>

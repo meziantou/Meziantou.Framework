@@ -550,9 +550,6 @@ public sealed class RtcRtpReceiver
     /// <summary>Whether the remote peer sends media to the receiver (RTP packets are received).</summary>
     internal bool IsReceiving => !_source.IsMuted;
 
-    /// <summary>The time at which the receiver started to receive media.</summary>
-    internal double ReceivingSince { get; set; }
-
     /// <summary>Gets the track that plays the media of the remote peer.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcrtpreceiver-track"/>
     [IdlMember("track", "https://w3c.github.io/webrtc-pc/#dom-rtcrtpreceiver-track")]
@@ -615,8 +612,6 @@ public sealed class RtcRtpReceiver
 
         var now = global.EventLoop.GetTimestamp();
         var timestamp = global.TimeOrigin + global.ToRelativeHighResolutionTime(now);
-        var elapsed = Math.Max(0, global.ToRelativeHighResolutionTime(now) - ReceivingSince);
-        var clockRate = _transceiver.Kind == "audio" ? 48 : 90;
         return
         [
             new RtcRtpSynchronizationSource
@@ -624,7 +619,7 @@ public sealed class RtcRtpReceiver
                 Timestamp = Math.Floor(timestamp),
                 Source = sender.Ssrc,
                 AudioLevel = _transceiver.Kind == "audio" ? 0.5 : null,
-                RtpTimestamp = unchecked((uint)(elapsed * clockRate)),
+                RtpTimestamp = _source.GetRtpTimestamp(now) ?? 0,
             },
         ];
     }
@@ -655,6 +650,8 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
     private bool _hasReceivedMedia;
     private TimeProvider? _clock;
     private long _remoteMediaStart;
+    private GlobalScope? _global;
+    private double _receivingSince;
 
     /// <summary>The sender of the remote peer whose media the source plays, or null.</summary>
     public RtcRtpSender? RemoteSender { get; private set; }
@@ -687,6 +684,33 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
     }
 
     private TimeSpan RemoteMediaElapsed => _clock is null ? TimeSpan.Zero : _clock.GetElapsedTime(_remoteMediaStart);
+
+    /// <summary>The source starts to receive media from a remote peer: its RTP clock starts.</summary>
+    public void StartReceiving(GlobalScope global)
+    {
+        _global = global;
+        _receivingSince = global.ToRelativeHighResolutionTime(global.EventLoop.GetTimestamp());
+    }
+
+    /// <summary>
+    /// The RTP timestamp of the media received at a time of the event loop, with the usual clock rates (90 kHz for the video,
+    /// and 48 kHz for the audio), or null when no media was received.
+    /// </summary>
+    public uint? GetRtpTimestamp(long timestamp)
+    {
+        if (_global is null)
+            return null;
+
+        var elapsed = Math.Max(0, _global.ToRelativeHighResolutionTime(timestamp) - _receivingSince);
+        return unchecked((uint)(long)(elapsed * (Kind == MediaTrackKinds.Audio ? 48 : 90)));
+    }
+
+    // The frames are not delayed by the emulated network: they are received when they are presented
+    public override VideoFrameTiming GetVideoFrameTiming(Window window, long timestamp)
+    {
+        var now = window.ToRelativeHighResolutionTime(timestamp);
+        return new VideoFrameTiming(RemoteSource?.GetVideoFrameTiming(window, timestamp).CaptureTime, GetRtpTimestamp(timestamp) is null ? null : now, GetRtpTimestamp(timestamp));
+    }
 
     public void End() => EndAllTracks();
 

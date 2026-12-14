@@ -225,8 +225,8 @@
   `statusText` is empty), the other ones from
   `http://web-platform.test:8000/`. The servers that wptserve runs for the tests of Local Network Access
   (`{{ports[http-local]}}`, `{{ports[http-public]}}`, `{{ports[https-local]}}`, `{{ports[https-public]}}`, whose port
-  wptserve chooses) are the ports 8002, 8003, 8445 and 8446: they serve the same files, and all the hosts are in the same
-  address space. A host spelled with a trailing dot (`web-platform.test.`) is the same host. As wptserve, the runner generates
+  wptserve chooses) are the ports 8002, 8003, 8445 and 8446: they serve the same files, and the loader of the runner gives
+  their address space to the responses (the other servers are in the loopback address space). A host spelled with a trailing dot (`web-platform.test.`) is the same host. As wptserve, the runner generates
   the page of the `.window.html` and `.any.html` URLs of every `.window.js` and `.any.js` file (a resource of a test too). The `.mjs` files are JavaScript, and a navigation to a missing file gets
   the 404 response of wptserve (a document with the origin of its URL), not a network error. The `nonexistent` subdomain (`{{domains[nonexistent]}}`) does not resolve: its requests are network errors. The responses have the headers of the `.headers` files (with the substitutions for the `.sub.headers` files) and of `pipe=header()`: the library checks the
   `Access-Control-Allow-Origin` header of the cross-origin requests in the CORS mode (a script with a `crossorigin`

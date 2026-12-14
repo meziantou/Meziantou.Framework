@@ -682,7 +682,8 @@ internal sealed record HttpCacheEntry(
     IReadOnlyList<KeyValuePair<string, string>> Headers,
     byte[] Body,
     DateTimeOffset RequestTime,
-    DateTimeOffset ResponseTime);
+    DateTimeOffset ResponseTime,
+    IPAddressSpace? AddressSpace = null);
 
 /// <summary>
 /// The rest of a body that arrives over time (<see cref="DocumentResource.RemainingContentBytes"/>) of a response that the

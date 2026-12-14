@@ -199,4 +199,7 @@ public sealed class StoredServiceWorkerScript
 
     /// <summary>Gets the body.</summary>
     public ReadOnlyMemory<byte> Body { get; init; }
+
+    /// <summary>Gets the address space of the server of the script (see <see cref="DocumentResource.AddressSpace"/>), or null when it is not known.</summary>
+    public IPAddressSpace? AddressSpace { get; init; }
 }

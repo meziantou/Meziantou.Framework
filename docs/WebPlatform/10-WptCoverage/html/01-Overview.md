@@ -12,10 +12,10 @@ description: "The pass rate of the web-platform-tests of html, per section."
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 153,463 | 153,934 | 34 | 99.6% |
-| [Tentative](#tentative-tests) | 2,974 | 5,461 | 172 | 54% |
+| [Tentative](#tentative-tests) | 2,975 | 5,461 | 172 | 54% |
 | [Reftests](#reftests) | 1,448 | 1,504 | 69 | 96% |
 | [Crash tests](#crash-tests) | 218 | 218 | 2 | 100% |
-| **All** | **158,103** | **161,117** | **277** | **98%** |
+| **All** | **158,104** | **161,117** | **277** | **98%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 2 (1 passed by two browsers or more)
 - **TEST BUG**: 148 (29 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 615 (84 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 614 (83 passed by two browsers or more)
 - **REQUIRES**: 153 (36 passed by two browsers or more)
   - `media`: 9
   - `user-input`: 144
@@ -58,7 +58,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Directory | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [`anonymous-iframe`](anonymous-iframe.md#tentative-tests) | 56 | 57 | 0 | 98% |
-| [`browsers`](browsers.md#tentative-tests) | 39 | 65 | 0 | 60% |
+| [`browsers`](browsers.md#tentative-tests) | 40 | 65 | 0 | 62% |
 | [`canvas`](canvas.md#tentative-tests) | 622 | 792 | 0 | 79% |
 | [`capability-delegation`](capability-delegation.md#tentative-tests) | 9 | 17 | 0 | 53% |
 | [`cross-origin-embedder-policy`](cross-origin-embedder-policy.md#tentative-tests) | 0 | 12 | 0 | 0% |
@@ -72,7 +72,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`syntax`](syntax.md#tentative-tests) | 125 | 130 | 0 | 96% |
 | [`user-activation`](user-activation.md#tentative-tests) | 2 | 5 | 0 | 40% |
 | [`webappapis`](webappapis.md#tentative-tests) | 3 | 30 | 0 | 10% |
-| **Total (15 directories)** | **2,974** | **5,461** | **172** | **54%** |
+| **Total (15 directories)** | **2,975** | **5,461** | **172** | **54%** |
 
 ## Reftests
 

@@ -636,4 +636,13 @@ public sealed record WebPlatformFeatures
     /// <see cref="BrowsingContextOptions.WebGpuBackend"/>. The default is true.
     /// </summary>
     public bool WebGpuEnabled { get; init; } = true;
+
+    /// <summary>
+    /// Gets or sets whether Local Network Access is enforced (https://wicg.github.io/local-network-access/): the documents and
+    /// the workers loaded from a public IP address need the <c>local-network</c> or the <c>loopback-network</c> permission to
+    /// send requests to the local network or to the device (see <see cref="DocumentResource.AddressSpace"/>). When it is false,
+    /// the requests are not checked, and the <c>http:</c> requests to the local network are blocked as mixed content in the
+    /// secure contexts, and <c>Request.targetAddressSpace</c> is not exposed. The default is true.
+    /// </summary>
+    public bool LocalNetworkAccessEnabled { get; init; } = true;
 }

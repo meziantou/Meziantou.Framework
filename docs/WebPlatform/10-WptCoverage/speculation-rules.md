@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of speculation-rules, and wh
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 590 | 630 | 1 | 94% |
-| [Tentative](#tentative-tests) | 55 | 99 | 0 | 56% |
+| [Tentative](#tentative-tests) | 56 | 99 | 0 | 57% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **645** | **729** | **1** | **88%** |
+| **All** | **646** | **729** | **1** | **89%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 10 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 28 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 27 (0 passed by two browsers or more)
 - **TEST RUNNER**: 7 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
@@ -221,7 +221,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`activation-header/prefetch-activation-beacon.tentative.https.html`](https://wpt.fyi/results/speculation-rules/activation-header/prefetch-activation-beacon.tentative.https.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | the `on-prefetch-activation` response header of the tentative tests (a beacon sent when the prefetched or prerendered document is activated): a Chromium experiment that no specification defines |
 | [`activation-header/prerender-activation-beacon.tentative.https.html`](https://wpt.fyi/results/speculation-rules/activation-header/prerender-activation-beacon.tentative.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the `on-prefetch-activation` response header of the tentative tests (a beacon sent when the prefetched or prerendered document is activated): a Chromium experiment that no specification defines |
 | [`inline-speculation-rules-base-url-errors.tentative.html`](https://wpt.fyi/results/speculation-rules/inline-speculation-rules-base-url-errors.tentative.html) | Pass | 1 / 1 | F |  |  |
-| [`prefetch/clear-prefetch-cache-after-clear-site-data-cross-site.tentative.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/clear-prefetch-cache-after-clear-site-data-cross-site.tentative.https.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the network partitioning of the `"prefetchCache"` type of `Clear-Site-Data` (tentative): `NavigationalPrefetch.ProcessClearSiteData` discards the prefetch records of every document of the origin of the response in the browsing context group, so the response of a cross-site iframe also discards the prefetch of the top-level document, and its navigation is not prefetched (`Sec-Purpose` is undefined) |
+| [`prefetch/clear-prefetch-cache-after-clear-site-data-cross-site.tentative.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/clear-prefetch-cache-after-clear-site-data-cross-site.tentative.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`prefetch/document-rules-dangling-markup.tentative.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/document-rules-dangling-markup.tentative.https.html) | Pass | 2 / 2 | C |  |  |
 | [`prefetch/document-rules-scope.tentative.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/document-rules-scope.tentative.https.html) | Pass | 2 / 2 | CF |  |  |
 | [`prefetch/list-rule-eagerness-conservative-pointerdown-preventdefault.tentative.https.html`](https://wpt.fyi/results/speculation-rules/prefetch/list-rule-eagerness-conservative-pointerdown-preventdefault.tentative.https.html) | Pass | 2 / 2 | CF |  |  |

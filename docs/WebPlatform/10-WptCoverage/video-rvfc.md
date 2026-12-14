@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of video-rvfc, and why the t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 30 | 37 | 0 | 81% |
+| [Stable](#stable-tests) | 31 | 37 | 0 | 84% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **30** | **37** | **0** | **81%** |
+| **All** | **31** | **37** | **0** | **84%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 3 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -31,5 +31,5 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`request-video-frame-callback-during-xr-session.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-during-xr-session.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | WebXR Device API and `XRWebGLLayer` (`xr_session_promise_test` of `/webxr/resources/webxr_util.js`) |
 | [`request-video-frame-callback-parallel.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-parallel.html) | Pass | 2 / 2 | CFS |  |  |
 | [`request-video-frame-callback-repeating.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-repeating.html) | Pass | 2 / 2 | CFS |  |  |
-| [`request-video-frame-callback-webrtc.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-webrtc.https.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the RTP metadata (`rtpTimestamp`, `receiveTime`) of the video frames of a WebRTC track in `requestVideoFrameCallback()` |
+| [`request-video-frame-callback-webrtc.https.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback-webrtc.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`request-video-frame-callback.html`](https://wpt.fyi/results/video-rvfc/request-video-frame-callback.html) | Pass | 5 / 5 | CFS |  |  |

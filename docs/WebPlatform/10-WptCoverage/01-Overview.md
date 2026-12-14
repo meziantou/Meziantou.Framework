@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,280,617 | 2,295,595 | 78 | 99% |
-| [Tentative](#tentative-tests) | 33,759 | 40,252 | 173 | 84% |
+| [Stable](#stable-tests) | 2,280,619 | 2,295,595 | 78 | 99% |
+| [Tentative](#tentative-tests) | 33,777 | 40,252 | 173 | 84% |
 | [Reftests](#reftests) | 29,595 | 30,291 | 70 | 98% |
 | [Crash tests](#crash-tests) | 2,190 | 2,199 | 2 | 99.5% |
-| **All** | **2,346,161** | **2,368,337** | **323** | **99%** |
+| **All** | **2,346,181** | **2,368,337** | **323** | **99%** |
 
 ## Failure reasons
 
@@ -62,7 +62,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 36 (16 passed by two browsers or more)
 - **TEST BUG**: 1,171 (239 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 2,405 (241 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2,394 (231 passed by two browsers or more)
 - **REQUIRES**: 158 (39 passed by two browsers or more)
   - `media`: 14
   - `user-input`: 144
@@ -163,7 +163,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`import-maps`](import-maps.md) | 396 | 396 | 0 | 100% |
 | [`IndexedDB`](IndexedDB.md) | 4,533 | 4,533 | 0 | 100% |
 | [`inert`](inert.md) | 113 | 113 | 0 | 100% |
-| [`infrastructure`](infrastructure.md) | 243 | 269 | 0 | 90% |
+| [`infrastructure`](infrastructure.md) | 244 | 269 | 0 | 91% |
 | [`input-device-capabilities`](input-device-capabilities.md) | 9 | 22 | 0 | 41% |
 | [`input-events`](input-events.md) | 347 | 359 | 0 | 97% |
 | [`installedapp`](installedapp.md) | 14 | 18 | 0 | 78% |
@@ -274,7 +274,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`urlpattern`](urlpattern.md) | 2,235 | 2,235 | 0 | 100% |
 | [`user-timing`](user-timing.md) | 826 | 826 | 0 | 100% |
 | [`vibration`](vibration.md) | 26 | 26 | 0 | 100% |
-| [`video-rvfc`](video-rvfc.md) | 30 | 37 | 0 | 81% |
+| [`video-rvfc`](video-rvfc.md) | 31 | 37 | 0 | 84% |
 | [`viewport`](viewport.md) | 1 | 1 | 0 | 100% |
 | [`viewport-segments`](viewport-segments.md) | 3 | 3 | 0 | 100% |
 | [`virtual-keyboard`](virtual-keyboard.md) | 43 | 43 | 0 | 100% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,363 | 2,366 | 0 | 99.8% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,280,617** | **2,295,595** | **78** | **99%** |
+| **Total (246 directories)** | **2,280,619** | **2,295,595** | **78** | **99%** |
 
 ## Tentative tests
 
@@ -354,12 +354,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`event-timing`](event-timing.md#tentative-tests) | 4 | 6 | 0 | 67% |
 | [`eyedropper`](eyedropper.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`fedcm`](fedcm.md#tentative-tests) | 13 | 41 | 0 | 32% |
-| [`fetch`](fetch.md#tentative-tests) | 866 | 1,026 | 0 | 84% |
+| [`fetch`](fetch.md#tentative-tests) | 882 | 1,026 | 0 | 86% |
 | [`font-access`](font-access.md#tentative-tests) | 0 | 24 | 0 | 0% |
 | [`fs`](fs.md#tentative-tests) | 114 | 200 | 0 | 57% |
 | [`fullscreen`](fullscreen.md#tentative-tests) | 6 | 7 | 0 | 86% |
 | [`hsts`](hsts.md#tentative-tests) | 1 | 1 | 0 | 100% |
-| [`html`](html/01-Overview.md#tentative-tests) | 2,974 | 5,461 | 172 | 54% |
+| [`html`](html/01-Overview.md#tentative-tests) | 2,975 | 5,461 | 172 | 54% |
 | [`html-aam`](html-aam.md#tentative-tests) | 108 | 120 | 0 | 90% |
 | [`https-upgrades`](https-upgrades.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`idle-detection`](idle-detection.md#tentative-tests) | 14 | 15 | 0 | 93% |
@@ -401,7 +401,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`shadow-dom`](shadow-dom.md#tentative-tests) | 6,221 | 6,404 | 0 | 97% |
 | [`signed-exchange`](signed-exchange.md#tentative-tests) | 5 | 94 | 0 | 5% |
 | [`soft-navigation-heuristics`](soft-navigation-heuristics.md#tentative-tests) | 121 | 126 | 0 | 96% |
-| [`speculation-rules`](speculation-rules.md#tentative-tests) | 55 | 99 | 0 | 56% |
+| [`speculation-rules`](speculation-rules.md#tentative-tests) | 56 | 99 | 0 | 57% |
 | [`speech-api`](speech-api.md#tentative-tests) | 0 | 2 | 0 | 0% |
 | [`storage`](storage.md#tentative-tests) | 120 | 143 | 0 | 84% |
 | [`storage-access-api`](storage-access-api.md#tentative-tests) | 6 | 12 | 0 | 50% |
@@ -435,7 +435,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`workers`](workers.md#tentative-tests) | 5 | 10 | 0 | 50% |
 | [`xhr`](xhr.md#tentative-tests) | 6 | 6 | 0 | 100% |
 | [`xml`](xml.md#tentative-tests) | 179 | 179 | 0 | 100% |
-| **Total (109 directories)** | **33,759** | **40,252** | **173** | **84%** |
+| **Total (109 directories)** | **33,777** | **40,252** | **173** | **84%** |
 
 ## Reftests
 

@@ -390,6 +390,8 @@ before the animation frame callbacks and with the same time. A frame is new when
 media resource, or the frame at another position of the media timeline; the metadata gives the size of the frame, its
 position (`mediaTime`) and the number of frames presented by the element. The frames are the ones the
 [MediaBackend](cref:Meziantou.Framework.WebPlatform.Media.MediaBackend) gives, or the frames of the `srcObject` stream.
+The frames of a camera or a screen have a `captureTime`, and the ones of a track received from a peer connection a
+`receiveTime` and an `rtpTimestamp` (90 kHz, with the same origin as `receiver.getSynchronizationSources()`).
 
 ## Notifications
 

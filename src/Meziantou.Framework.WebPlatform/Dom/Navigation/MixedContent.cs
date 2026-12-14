@@ -48,7 +48,8 @@ internal static class MixedContent
 
     /// <summary>
     /// https://w3c.github.io/webappsec-mixed-content/#should-block-fetch: whether the request of a subresource is a network
-    /// error because its URL is not potentially trustworthy in a document that prohibits mixed security contexts.
+    /// error because its URL is not potentially trustworthy in a document that prohibits mixed security contexts. The callers
+    /// also apply the exemption of the local network (<see cref="LocalNetworkAccess.IsExemptFromMixedContent"/>).
     /// </summary>
     public static bool ShouldBlockFetch(Document document, UrlRecord url) => !ReferrerPolicies.IsPotentiallyTrustworthy(url) && ProhibitsMixedSecurityContexts(document);
 }

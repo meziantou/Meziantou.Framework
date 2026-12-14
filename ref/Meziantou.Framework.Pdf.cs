@@ -1022,6 +1022,7 @@ namespace Meziantou.Framework.Pdf
         public Meziantou.Framework.Pdf.Objects.PdfReference Reference { get => throw null; }
         public Meziantou.Framework.Pdf.Objects.PdfDictionary Resources { get => throw null; }
         public Meziantou.Framework.Pdf.PdfContentBuilder CreateContentBuilder() => throw null;
+        public Meziantou.Framework.Pdf.PdfContentBuilder CreateContentBuilder(Meziantou.Framework.Pdf.PdfPage page) => throw null;
     }
 
     public sealed class PdfFormData

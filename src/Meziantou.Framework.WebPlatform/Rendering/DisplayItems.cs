@@ -166,6 +166,12 @@ internal sealed record DrawLineItem(PhysicalOffset Start, PhysicalOffset End, Di
 /// <summary>Fills (or strokes, e.g. <c>-webkit-text-stroke</c>) the outlines of glyphs.</summary>
 internal sealed record DrawGlyphsItem(GlyphRun Run, DisplayPaint Paint) : DisplayItem
 {
+    /// <summary>The offset of the text in the text node that is its source, in UTF-16 code units: the order of the parts of a text with several directions.</summary>
+    public int SourceOffset { get; init; }
+
+    /// <summary>Whether the glyphs are the ellipsis of a line: its place is after the text of the line, which is painted before it.</summary>
+    public bool IsEllipsis { get; init; }
+
     /// <inheritdoc/>
     public override DisplayItemKind Kind => DisplayItemKind.DrawGlyphs;
 }

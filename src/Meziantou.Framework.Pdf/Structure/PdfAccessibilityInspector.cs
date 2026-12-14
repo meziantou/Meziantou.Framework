@@ -29,6 +29,7 @@ public static class PdfAccessibilityInspector
     private static readonly PdfName KName = PdfName.Create("K");
     private static readonly PdfName PgName = PdfName.Create("Pg");
     private static readonly PdfName McidName = PdfName.Create("MCID");
+    private static readonly PdfName StmName = PdfName.Create("Stm");
     private static readonly PdfName AltName = PdfName.Create("Alt");
     private static readonly PdfName ActualTextName = PdfName.Create("ActualText");
     private static readonly PdfName ObjName = PdfName.Create("Obj");
@@ -105,7 +106,7 @@ public static class PdfAccessibilityInspector
         return new PdfAccessibilityReport(root is not null, issues);
     }
 
-    private static void InspectPage(PdfPage page, int index, bool isTagged, List<int> structureOrder, List<PdfAccessibilityIssue> issues)
+    private static void InspectPage(PdfPage page, int index, bool isTagged, List<MarkedContent> structureOrder, List<PdfAccessibilityIssue> issues)
     {
         if (isTagged)
         {
@@ -116,18 +117,18 @@ public static class PdfAccessibilityInspector
             }
 
             // The structure reads the marked content in the order the content draws it
-            var contentPositions = new Dictionary<int, int>();
+            var contentPositions = new Dictionary<MarkedContent, int>();
             for (var i = 0; i < contentOrder.Count; i++)
             {
                 contentPositions.TryAdd(contentOrder[i], i);
             }
 
-            var positions = structureOrder.Select(mcid => contentPositions.GetValueOrDefault(mcid, -1)).Where(position => position >= 0).ToList();
+            var positions = structureOrder.Select(content => contentPositions.GetValueOrDefault(content, -1)).Where(position => position >= 0).ToList();
             for (var i = 1; i < positions.Count; i++)
             {
                 if (positions[i] < positions[i - 1])
                 {
-                    issues.Add(new PdfAccessibilityIssue(PdfAccessibilityIssueKind.ReadingOrder, string.Create(CultureInfo.InvariantCulture, $"The structure reads the marked content {contentOrder[positions[i - 1]]} before {contentOrder[positions[i]]}, which the content draws first"), index));
+                    issues.Add(new PdfAccessibilityIssue(PdfAccessibilityIssueKind.ReadingOrder, string.Create(CultureInfo.InvariantCulture, $"The structure reads the marked content {contentOrder[positions[i - 1]].Mcid} before {contentOrder[positions[i]].Mcid}, which the content draws first"), index));
                     break;
                 }
             }
@@ -161,72 +162,82 @@ public static class PdfAccessibilityInspector
 
     /// <summary>
     /// Reads the content of a page: the painting operators that are neither in a marked-content sequence with a marked
-    /// content identifier nor in an artifact, and the marked content identifiers in the order of the content (14.7.5).
+    /// content identifier nor in an artifact, and the marked content identifiers in the order of the content (14.7.5). The
+    /// content of the forms that have marked content (<c>/StructParents</c>, 14.7.5.2.2) is read where they are painted.
     /// </summary>
-    private static (int Untagged, List<int> Order) ReadContent(PdfPage page)
+    private static (int Untagged, List<MarkedContent> Order) ReadContent(PdfPage page)
     {
-        var order = new List<int>();
+        var order = new List<MarkedContent>();
         var untagged = 0;
-        ReadOnlyMemory<byte> content;
-        try
-        {
-            content = page.GetContentData();
-        }
-        catch (PdfException)
-        {
-            return (0, order);
-        }
-
-        var resources = page.Resources;
-        var reader = new ContentStreamReader(content);
-        var operands = new List<PdfObject>();
-        var stack = new Stack<bool>();
         var operations = 0;
-        while (reader.TryRead(operands, out var name) && operations++ < MaxOperations)
+        var forms = new HashSet<PdfStream>(ReferenceEqualityComparer.Instance);
+        if (Try(() => (ReadOnlyMemory<byte>?)page.GetContentData()) is { } pageContent)
         {
-            switch (name)
-            {
-                case "BMC":
-                    stack.Push((stack.Count > 0 && stack.Peek()) || operands is [PdfName { Value: "Artifact" }, ..]);
-                    break;
-                case "BDC":
-                    var covered = stack.Count > 0 && stack.Peek();
-                    if (operands is [PdfName tag, var value, ..])
-                    {
-                        var properties = value switch
-                        {
-                            PdfDictionary dictionary => dictionary,
-                            PdfName propertyName => Try(() => (resources?.GetResolved(PdfNames.Properties) as PdfDictionary)?.GetResolved(propertyName) as PdfDictionary),
-                            _ => null,
-                        };
-                        if (tag.Value == "Artifact")
-                        {
-                            covered = true;
-                        }
-                        else if (properties?.GetResolved(McidName) is PdfNumber mcid)
-                        {
-                            covered = true;
-                            order.Add((int)mcid.DoubleValue);
-                        }
-                    }
-
-                    stack.Push(covered);
-                    break;
-                case "EMC":
-                    stack.TryPop(out _);
-                    break;
-                case "Tj" or "TJ" or "'" or "\"" or "f" or "F" or "f*" or "S" or "s" or "B" or "B*" or "b" or "b*" or "Do" or "sh" or "BI":
-                    if (stack.Count == 0 || !stack.Peek())
-                    {
-                        untagged++;
-                    }
-
-                    break;
-            }
+            Read(pageContent, page.Resources, form: null, depth: 0);
         }
 
         return (untagged, order);
+
+        void Read(ReadOnlyMemory<byte> content, PdfDictionary? resources, PdfStream? form, int depth)
+        {
+            var reader = new ContentStreamReader(content);
+            var operands = new List<PdfObject>();
+            var stack = new Stack<bool>();
+            while (reader.TryRead(operands, out var name) && operations++ < MaxOperations)
+            {
+                switch (name)
+                {
+                    case "BMC":
+                        stack.Push((stack.Count > 0 && stack.Peek()) || operands is [PdfName { Value: "Artifact" }, ..]);
+                        break;
+                    case "BDC":
+                        var covered = stack.Count > 0 && stack.Peek();
+                        if (operands is [PdfName tag, var value, ..])
+                        {
+                            var properties = value switch
+                            {
+                                PdfDictionary dictionary => dictionary,
+                                PdfName propertyName => Try(() => (resources?.GetResolved(PdfNames.Properties) as PdfDictionary)?.GetResolved(propertyName) as PdfDictionary),
+                                _ => null,
+                            };
+                            if (tag.Value == "Artifact")
+                            {
+                                covered = true;
+                            }
+                            else if (properties?.GetResolved(McidName) is PdfNumber mcid)
+                            {
+                                covered = true;
+                                order.Add(new MarkedContent(form, (int)mcid.DoubleValue));
+                            }
+                        }
+
+                        stack.Push(covered);
+                        break;
+                    case "EMC":
+                        stack.TryPop(out _);
+                        break;
+                    case "Do" when (stack.Count == 0 || !stack.Peek()) && depth < MaxDepth && operands is [PdfName formName, ..] && GetTaggedForm(resources, formName) is { } taggedForm:
+                        if (forms.Add(taggedForm) && Try(() => (ReadOnlyMemory<byte>?)taggedForm.GetDecodedData()) is { } formContent)
+                        {
+                            Read(formContent, Try(() => taggedForm.Dictionary.GetResolved(PdfNames.Resources) as PdfDictionary) ?? resources, taggedForm, depth + 1);
+                        }
+
+                        break;
+                    case "Tj" or "TJ" or "'" or "\"" or "f" or "F" or "f*" or "S" or "s" or "B" or "B*" or "b" or "b*" or "Do" or "sh" or "BI":
+                        if (stack.Count == 0 || !stack.Peek())
+                        {
+                            untagged++;
+                        }
+
+                        break;
+                }
+            }
+        }
     }
+
+    /// <summary>Gets the form of a name of the resources when its content is tagged.</summary>
+    private static PdfStream? GetTaggedForm(PdfDictionary? resources, PdfName name)
+        => Try(() => (resources?.GetResolved(PdfNames.XObject) as PdfDictionary)?.GetResolved(name) is PdfStream stream && stream.Dictionary.GetName(PdfNames.Subtype) == PdfNames.Form && stream.Dictionary.ContainsKey(PdfNames.StructParents) ? stream : null);
 
     private static bool HasXmpTitle(PdfDocument document)
     {
@@ -279,17 +290,20 @@ public static class PdfAccessibilityInspector
         }
     }
 
+    /// <summary>A marked-content identifier of a page, or of a form painted on it.</summary>
+    private readonly record struct MarkedContent(PdfStream? Form, int Mcid);
+
     /// <summary>Walks the structure tree: the types of the elements, their alternate texts, the headings, and the marked content of each page in the order of the structure.</summary>
     private sealed class StructureWalker(Dictionary<PdfDictionary, int> pages, List<PdfAccessibilityIssue> issues)
     {
-        private readonly Dictionary<int, List<int>> _markedContent = [];
+        private readonly Dictionary<int, List<MarkedContent>> _markedContent = [];
         private readonly HashSet<PdfObject> _visited = new(ReferenceEqualityComparer.Instance);
         private readonly HashSet<string> _unknownTypes = new(StringComparer.Ordinal);
         private readonly Dictionary<string, string> _roleMap = new(StringComparer.Ordinal);
         private int _lastHeading;
         private int _elements;
 
-        public List<int> GetMarkedContent(int pageIndex) => _markedContent.TryGetValue(pageIndex, out var list) ? list : [];
+        public List<MarkedContent> GetMarkedContent(int pageIndex) => _markedContent.TryGetValue(pageIndex, out var list) ? list : [];
 
         public void Walk(PdfDictionary root)
         {
@@ -329,13 +343,13 @@ public static class PdfAccessibilityInspector
             switch (kid)
             {
                 case PdfNumber mcid when page is { } pageIndex:
-                    AddMarkedContent(pageIndex, (int)mcid.DoubleValue);
+                    AddMarkedContent(pageIndex, new MarkedContent(Form: null, (int)mcid.DoubleValue));
                     break;
 
                 case PdfDictionary dictionary when dictionary.IsType(PdfName.Create("MCR")):
                     if (dictionary.GetResolved(McidName) is PdfNumber reference && (GetPage(dictionary) ?? page) is { } referencePage)
                     {
-                        AddMarkedContent(referencePage, (int)reference.DoubleValue);
+                        AddMarkedContent(referencePage, new MarkedContent(dictionary.GetResolved(StmName) as PdfStream, (int)reference.DoubleValue));
                     }
 
                     break;
@@ -403,7 +417,7 @@ public static class PdfAccessibilityInspector
 
         private int? GetPage(PdfDictionary dictionary) => dictionary.GetResolved(PgName) is PdfDictionary page && pages.TryGetValue(page, out var index) ? index : null;
 
-        private void AddMarkedContent(int page, int mcid)
+        private void AddMarkedContent(int page, MarkedContent content)
         {
             if (!_markedContent.TryGetValue(page, out var list))
             {
@@ -413,7 +427,7 @@ public static class PdfAccessibilityInspector
 
             if (list.Count < MaxElements)
             {
-                list.Add(mcid);
+                list.Add(content);
             }
         }
     }

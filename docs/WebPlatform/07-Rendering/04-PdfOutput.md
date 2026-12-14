@@ -71,7 +71,7 @@ context.PrintToPdf(stream, new PrintOptions
 - **Structure**: the PDF is tagged. Its structure tree is made from the elements (headings, paragraphs, lists, tables,
   figures with their alternate text, links), and the decorations are artifacts. Screen readers read it in the order of
   the HTML document, even when CSS shows the content in another order (`order`, `position`, `float`): write the elements
-  in the order they should be read.
+  in the order they should be read. The content of a shadow tree is read in its place, with the content of its slots.
 
 ## PDF options
 

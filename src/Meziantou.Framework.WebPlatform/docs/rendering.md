@@ -222,11 +222,13 @@ the Imaging backend only.
   alternate text), `math` (`Formula`), quotations, code, links and sections are structure elements; the other elements
   belong to their parent. The glyphs and images are the content of the structure element of their node, and every drawing
   of a figure; the backgrounds, borders and decorations are artifacts, as the drawings without node (the paper, the
-  page-margin boxes), the decorative images (`alt=""`) and the content of `aria-hidden` elements. A transparency group is
-  marked as the structure element of its first text or image.
+  page-margin boxes), the decorative images (`alt=""`) and the content of `aria-hidden` elements. The content of
+  a transparency group is marked in its form XObject; a rasterized scope is marked as the structure element of its first
+  text or image.
 - The content of the pages is in painting order, and the structure tree in document order: once the pages are written,
-  the content and the children of each structure element are sorted by the position of their node in the document (the
-  text and images of `::after` at the end of its element). The texts of an element painted one after the other are separate
+  the content and the children of each structure element are sorted by the position of their node in the flat tree and
+  the offset of the text (the text and images of `::after` at the end of its element, an ellipsis after the text it
+  truncates). The texts of an element painted one after the other are separate
   marked-content sequences when a content painted later, such as a positioned element, is between them.
 - The links are one link annotation per line of each `a` element with an `href` (a URI, or a destination in the PDF
   document for a fragment of the document), in the `Link` structure element; the headings are the outline, nested by

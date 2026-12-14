@@ -546,6 +546,32 @@ public sealed class PdfPrintTests : IDisposable
     }
 
     [Fact]
+    public void PrintToPdf_PartsOfABidirectionalTextAreReadInTheirOrder()
+    {
+        // The three parts of the text are painted from left to right: the last one first
+        var context = _pages.Load(PageStyle + "<p dir=rtl style='font-family: sans-serif'>\u05D0\u05D1\u05D2 abc \u05D3\u05D4\u05D5</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        var paragraph = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children);
+        var kids = Assert.IsType<PdfArray>(paragraph.Dictionary[PdfName.Create("K")]);
+        Assert.Equal([2, 1, 0], kids.Select(kid => (int)Assert.IsType<PdfInteger>(Assert.IsType<PdfDictionary>(kid)[PdfName.Create("MCID")]).Value));
+    }
+
+    [Fact]
+    public void PrintToPdf_ElementsOfATranslucentGroup()
+    {
+        var context = _pages.Load(PageStyle + "<div style='opacity: 0.5; background: yellow'><h1>Title</h1><p>Text</p></div>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        var group = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children);
+        Assert.Equal(["H1", "P"], group.Children.Select(element => element.Type));
+        Assert.All(group.Children, element => Assert.NotEmpty(Assert.IsType<PdfArray>(element.Dictionary[PdfName.Create("K")])));
+        Assert.DoesNotContain(PdfAccessibilityIssueKind.UntaggedContent, PdfAccessibilityInspector.Inspect(pdf).Issues.Select(issue => issue.Kind));
+    }
+
+    [Fact]
     public void PrintToPdf_ScopeOfTheHeaderCells()
     {
         var context = _pages.Load(PageStyle + "<table><tr><th>Name</th><th>Value</th></tr><tr><th>A</th><td>1</td></tr><tr><th scope=col>B</th><td>2</td></tr></table>");

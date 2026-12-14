@@ -76,6 +76,13 @@ public sealed class PdfPrintInteropTests : IDisposable
     [InlineData("positioned-link", "<p>Before <a href='https://example.org/' style='position: relative'>link</a> after</p>", "Before|link|after")]
     [InlineData("float", "<p>Before <span style='float: right'>floated</span> after</p>", "Before|floated|after")]
     [InlineData("generated", "<style>p::before { content: '[' } p::after { content: ']' }</style><p>Before <span style='position: relative'>positioned</span> <code>code</code></p>", "[Before|positioned|code|]")]
+    [InlineData("opacity", "<div style='opacity: 0.5'><h1>Title</h1><p>Before <a href='https://example.org/'>link</a> after</p></div><p>End</p>", "Title|Before|link|after|End")]
+    [InlineData("opacity-nested", "<div style='opacity: 0.5'>Intro<p style='opacity: 0.5'>Deep <code>code</code> text</p>Outro</div><p>End</p>", "Intro|Deep|code|text|Outro|End")]
+    [InlineData("opacity-inline", "<p>Before <span style='opacity: 0.5'>faded <code>code</code> more</span> after</p>", "Before|faded|code|more|after")]
+    [InlineData("shadow", "<div><template shadowrootmode=open><p>Start</p><slot></slot><p>End</p></template><p>Light <b>bold</b></p></div><p>After</p>", "Start|Light bold|End|After")]
+    [InlineData("slots", "<div><template shadowrootmode=open><slot name=b></slot><slot name=a></slot><slot name=c><p>Fallback</p></slot></template><p slot=a>A</p><p slot=b>B</p></div>", "B|A|Fallback")]
+    [InlineData("ellipsis", "<p style='width: 60px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis'>Some <code>truncated text</code></p><p>End</p>", "Some|truncated text|\u2026|End")]
+    [InlineData("ellipsis-lines", "<pre style='font: 12px Noto; width: 60px; overflow: hidden; text-overflow: ellipsis'>One long line here\nTwo long line here</pre>", "One long line here|\u2026|Two long line here|\u2026")]
     [InlineData("pages", "<p>Before <a href='https://example.org/'>link</a> after<br style='break-after: page'></p><div style='break-before: page'>Second <code>code</code> page</div>", "Before|link|after|Second|code|page")]
     public async Task StructureIsReadInTheOrderOfTheDocument(string name, string html, string expected)
     {

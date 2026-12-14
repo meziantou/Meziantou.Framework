@@ -16,6 +16,16 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
 {
     private const string ResxGeneratorNamespace = "https://meziantou.net/meziantou.framework/resxgenerator";
 
+    private const string CompositeFormatsFieldName = "__compositeFormats";
+    private const string GetCompositeFormatMethodName = "__GetCompositeFormat";
+    private const string FormatMethodName = "__Format";
+
+    // Not an overload of the generic helpers: a single argument typed object[] would bind to it
+    private const string FormatArrayMethodName = "__FormatArray";
+
+    // string.Format has generic overloads for up to 3 arguments
+    private const int MaxGenericFormatArguments = 3;
+
     // The newline XElement.ToString() and StringBuilder.AppendLine() write, so the generated comments split on it.
     // It is not a setting, which is what RS1035 guards against.
 #pragma warning disable RS1035
@@ -25,16 +35,31 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var compilationProvider = context.CompilationProvider.Select(static (compilation, cancellationToken) =>
-                    (compilation.AssemblyName, SupportNullableReferenceTypes: compilation.GetTypeByMetadataName("System.Diagnostics.CodeAnalysis.NotNullIfNotNullAttribute") is not null));
+                    (compilation.AssemblyName, SupportNullableReferenceTypes: compilation.GetTypeByMetadataName("System.Diagnostics.CodeAnalysis.NotNullIfNotNullAttribute") is not null, SupportCompositeFormat: SupportCompositeFormat(compilation)));
 
         var resxProvider = context.AdditionalTextsProvider.Where(text => text.Path.EndsWith(".resx", StringComparison.OrdinalIgnoreCase)).Collect();
 
         context.RegisterSourceOutput(
             source: context.AnalyzerConfigOptionsProvider.Combine(compilationProvider.Combine(resxProvider)),
-            action: (ctx, source) => Execute(ctx, source.Left, source.Right.Left.AssemblyName, source.Right.Left.SupportNullableReferenceTypes, source.Right.Right));
+            action: (ctx, source) => Execute(ctx, source.Left, source.Right.Left.AssemblyName, source.Right.Left.SupportNullableReferenceTypes, source.Right.Left.SupportCompositeFormat, source.Right.Right));
     }
 
-    private static void Execute(SourceProductionContext context, AnalyzerConfigOptionsProvider options, string? assemblyName, bool supportNullableReferenceTypes, ImmutableArray<AdditionalText> files)
+    /// <summary>
+    /// Looks for the <c>string.Format</c> overload instead of the <c>CompositeFormat</c> type alone, as a project
+    /// targeting an older framework can declare a polyfill of the type.
+    /// </summary>
+    private static bool SupportCompositeFormat(Compilation compilation)
+    {
+        foreach (var member in compilation.GetSpecialType(SpecialType.System_String).GetMembers(nameof(string.Format)))
+        {
+            if (member is IMethodSymbol { Parameters: [_, { Type: { Name: "CompositeFormat", ContainingNamespace: { Name: "Text", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } } }, ..] })
+                return true;
+        }
+
+        return false;
+    }
+
+    private static void Execute(SourceProductionContext context, AnalyzerConfigOptionsProvider options, string? assemblyName, bool supportNullableReferenceTypes, bool supportCompositeFormat, ImmutableArray<AdditionalText> files)
     {
         // Group additional file by resource kind ((a.resx, a.en.resx, a.en-us.resx), (b.resx, b.en-us.resx))
         var resxGroups = ResxGeneratorCommon.GetResxGroups(files);
@@ -112,7 +137,7 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
 // generateKeyNames: {generateKeyNamesType}
 // generateResources: {generateResourcesType}
 ";
-            content += GenerateCode(ns, className, resourceName, visibility, generateResourcesType, generateKeyNamesType, entries!, supportNullableReferenceTypes);
+            content += GenerateCode(ns, className, resourceName, visibility, generateResourcesType, generateKeyNamesType, entries!, supportNullableReferenceTypes, supportCompositeFormat);
 
             context.AddSource(GetHintName(hintNames, projectDir, resxGroup.Key), SourceText.From(content, Encoding.UTF8));
         }
@@ -151,7 +176,7 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
         }
     }
 
-    private static string GenerateCode(string? ns, string className, string? resourceName, string visibility, bool generateResourcesType, bool generateKeyNamesType, List<ResxEntry> entries, bool enableNullableAttributes)
+    private static string GenerateCode(string? ns, string className, string? resourceName, string visibility, bool generateResourcesType, bool generateKeyNamesType, List<ResxEntry> entries, bool enableNullableAttributes, bool useCompositeFormat)
     {
         var sb = new StringBuilder();
         sb.AppendLine();
@@ -336,6 +361,17 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
                 "GetStringWithDefault",
             };
 
+            if (useCompositeFormat)
+            {
+                memberNames.Add(CompositeFormatsFieldName);
+                memberNames.Add(GetCompositeFormatMethodName);
+                memberNames.Add(FormatMethodName);
+                memberNames.Add(FormatArrayMethodName);
+            }
+
+            // The helpers are only generated for the numbers of arguments that the Format methods use
+            var formatHelperArities = new SortedSet<int>();
+
             foreach (var entry in entries.OrderBy(e => e.Name, StringComparer.Ordinal))
             {
                 if (string.IsNullOrEmpty(entry.Name))
@@ -385,12 +421,27 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
                             var inParams = string.Join(", ", parameters.Select(parameter => parameter.TypeName + " " + EscapeCSharpIdentifier(parameter.Name)));
                             var callParams = string.Join(", ", parameters.Select(parameter => EscapeCSharpIdentifier(parameter.Name)));
                             var formatComment = CreateFormatComment(comment, parameters);
+                            var useGenericHelper = parameters.Count <= MaxGenericFormatArguments;
+                            if (useCompositeFormat)
+                            {
+                                // 0 is the helper that takes an array
+                                formatHelperArities.Add(useGenericHelper ? parameters.Count : 0);
+                            }
+
+                            string CreateFormatCall(string culture)
+                            {
+                                var arrayArgument = "new object?[] { " + callParams + " }";
+                                if (useCompositeFormat)
+                                    return (useGenericHelper ? FormatMethodName : FormatArrayMethodName) + "(" + culture + ", " + ToLiteral(entry.Name) + ", " + (useGenericHelper ? callParams : arrayArgument) + ")";
+
+                                return "GetString(culture: " + culture + ", name: " + ToLiteral(entry.Name) + ", args: " + arrayArgument + ")";
+                            }
 
                             sb.AppendLine(@"
         /// " + formatComment + @"
         public static string? " + formatName + "(global::System.Globalization.CultureInfo? provider, " + inParams + @")
         {
-            return GetString(culture: provider, name: " + ToLiteral(entry.Name) + @", args: new object?[] { " + callParams + @" });
+            return " + CreateFormatCall("provider") + @";
         }
 ");
 
@@ -398,7 +449,7 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
         /// " + formatComment + @"
         public static string? " + formatName + "(" + inParams + @")
         {
-            return GetString(name: " + ToLiteral(entry.Name) + @", args: new object?[] { " + callParams + @" });
+            return " + CreateFormatCall("null") + @";
         }
 ");
                         }
@@ -421,6 +472,11 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
                     // Emitting the member would produce "global::?" and break the whole compilation
                     sb.AppendLine("        // Could not determine the type of the resource " + memberName);
                 }
+            }
+
+            if (formatHelperArities.Count > 0)
+            {
+                AppendCompositeFormatHelpers(sb, formatHelperArities);
             }
 
             sb.AppendLine("    }");
@@ -459,6 +515,56 @@ public sealed partial class ResxGenerator : IIncrementalGenerator
                 return null;
 
             return "[return: global::System.Diagnostics.CodeAnalysis.NotNullIfNotNullAttribute(\"" + paramName + "\")]\n";
+        }
+    }
+
+    /// <summary>
+    /// Writes the private members that parse each localized text once and format it without boxing the arguments.
+    /// </summary>
+    private static void AppendCompositeFormatHelpers(StringBuilder sb, SortedSet<int> arities)
+    {
+        const string CompositeFormatType = "global::System.Text.CompositeFormat";
+        const string CacheType = "global::System.Runtime.CompilerServices.ConditionalWeakTable<string, " + CompositeFormatType + ">";
+
+        sb.AppendLine(@"
+        // Keyed by reference: the ResourceManager returns the same string instance for a given resource and culture
+        private static readonly " + CacheType + " " + CompositeFormatsFieldName + " = new " + CacheType + @"();
+
+        private static " + CompositeFormatType + "? " + GetCompositeFormatMethodName + @"(global::System.Globalization.CultureInfo? culture, string name)
+        {
+            string? str = ResourceManager.GetString(name, culture);
+            if (str == null)
+            {
+                return null;
+            }
+
+            if (!" + CompositeFormatsFieldName + ".TryGetValue(str, out " + CompositeFormatType + @"? format))
+            {
+                format = " + CompositeFormatType + @".Parse(str);
+                " + CompositeFormatsFieldName + @".TryAdd(str, format);
+            }
+
+            return format;
+        }
+");
+
+        foreach (var arity in arities)
+        {
+            var indexes = Enumerable.Range(0, arity).Select(index => index.ToString(CultureInfo.InvariantCulture)).ToArray();
+
+            // The type arguments are explicit: string.Format(culture, format, arg0) would use an object[] argument as the list of arguments
+            var typeParameters = arity is 0 ? "" : "<" + string.Join(", ", indexes.Select(index => "T" + index)) + ">";
+            var parameters = arity is 0 ? "object?[] args" : string.Join(", ", indexes.Select(index => "T" + index + " arg" + index));
+            var arguments = arity is 0 ? "args" : string.Join(", ", indexes.Select(index => "arg" + index));
+
+            sb.AppendLine(@"
+        private static string? " + (arity is 0 ? FormatArrayMethodName : FormatMethodName) + typeParameters + "(global::System.Globalization.CultureInfo? culture, string name, " + parameters + @")
+        {
+            culture ??= Culture;
+            " + CompositeFormatType + "? format = " + GetCompositeFormatMethodName + @"(culture, name);
+            return format == null ? null : string.Format" + typeParameters + "(culture, format, " + arguments + @");
+        }
+");
         }
     }
 

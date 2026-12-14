@@ -251,6 +251,151 @@ public sealed class PooledMemoryStreamTests
         Assert.Equal(data[100], stream.ReadByte());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(20)]
+    public void SmallReads_AcrossSegments(int readSize)
+    {
+        var data = CreateData(400);
+        using var stream = new PooledMemoryStream(SmallTiers());
+        stream.Write(data);
+        stream.Position = 0;
+
+        var buffer = new byte[readSize];
+        var position = 0;
+        while (position < data.Length)
+        {
+            // Alternate, so that each method starts from the cursor the other one leaves
+            Assert.Equal(data[position], stream.ReadByte());
+            position++;
+
+            var read = stream.Read(buffer);
+            Assert.Equal(Math.Min(readSize, data.Length - position), read);
+            Assert.Equal(data.AsSpan(position, read).ToArray(), buffer.AsSpan(0, read).ToArray());
+            position += read;
+            Assert.Equal(position, stream.Position);
+        }
+
+        Assert.Equal(-1, stream.ReadByte());
+        Assert.Equal(0, stream.Read(buffer));
+    }
+
+    [Fact]
+    public void SmallReads_AfterSeekBackwards()
+    {
+        var data = CreateData(400);
+        using var stream = new PooledMemoryStream(SmallTiers());
+        stream.Write(data);
+
+        var buffer = new byte[4];
+        foreach (var position in new[] { 390, 100, 79, 78, 17, 15, 0 })
+        {
+            stream.Seek(position, SeekOrigin.Begin);
+            Assert.Equal(data[position], stream.ReadByte());
+
+            stream.Seek(position, SeekOrigin.Begin);
+            Assert.Equal(4, stream.Read(buffer));
+            Assert.Equal(data.AsSpan(position, 4).ToArray(), buffer);
+        }
+    }
+
+    [Theory]
+    [InlineData(300)]
+    [InlineData(80)]
+    [InlineData(50)]
+    [InlineData(16)]
+    [InlineData(1)]
+    public void SmallReads_AfterTruncation(int length)
+    {
+        var data = CreateData(400);
+        using var stream = new PooledMemoryStream(SmallTiers());
+        stream.Write(data);
+
+        // Move the cursor to the last segment
+        stream.Position = 399;
+        Assert.Equal(data[399], stream.ReadByte());
+
+        stream.SetLength(length);
+        Assert.Equal(-1, stream.ReadByte());
+
+        stream.Position = length - 1;
+        Assert.Equal(data[length - 1], stream.ReadByte());
+        Assert.Equal(-1, stream.ReadByte());
+
+        var newData = CreateData(100, seed: 1);
+        stream.Write(newData);
+        stream.Position = length - 1;
+        Assert.Equal(data[length - 1], stream.ReadByte());
+
+        var buffer = new byte[4];
+        Assert.Equal(4, stream.Read(buffer));
+        Assert.Equal(newData.AsSpan(0, 4).ToArray(), buffer);
+        Assert.Equal([.. data.AsSpan(0, length), .. newData], stream.ToArray());
+    }
+
+    [Fact]
+    public void SmallReads_AfterCapacityShrink()
+    {
+        var data = CreateData(100);
+        using var stream = new PooledMemoryStream(SmallTiers(), initialCapacity: 600);
+        stream.Write(data);
+        stream.Position = 99;
+        Assert.Equal(data[99], stream.ReadByte());
+
+        stream.Capacity = 100;
+        Assert.Equal(-1, stream.ReadByte());
+
+        stream.Position = 98;
+        var buffer = new byte[4];
+        Assert.Equal(2, stream.Read(buffer));
+        Assert.Equal(data.AsSpan(98, 2).ToArray(), buffer.AsSpan(0, 2).ToArray());
+
+        stream.Position = 0;
+        Assert.Equal(data[0], stream.ReadByte());
+
+        stream.Position = 100;
+        stream.Write(data);
+        Assert.Equal([.. data, .. data], stream.ToArray());
+    }
+
+    [Fact]
+    public void Write_ExactlyTheRemainingRoomOfABlock()
+    {
+        var data = CreateData(17);
+        using var stream = new PooledMemoryStream(SmallTiers());
+        stream.Write(data.AsSpan(0, 10));
+        var capacity = stream.Capacity;
+
+        stream.Write(data.AsSpan(10, capacity - 10));
+        Assert.Equal(capacity, stream.Length);
+        Assert.Equal(capacity, stream.Position);
+        Assert.Equal(capacity, stream.Capacity);
+
+        stream.Write(data.AsSpan(0, 1));
+        Assert.Equal(capacity + 1, stream.Length);
+        Assert.True(stream.Capacity > capacity);
+        Assert.Equal([.. data.AsSpan(0, 10), .. data.AsSpan(10, capacity - 10), data[0]], stream.ToArray());
+    }
+
+    [Fact]
+    public void Write_FromExposedBuffer_AtTheEnd_OverlappingTheDestination()
+    {
+        var data = CreateData(6);
+        using var stream = new PooledMemoryStream(SmallTiers());
+        stream.Write(data);
+
+        // The source starts in the contents and ends in the free space the write fills
+        var buffer = stream.GetBuffer();
+        Assert.Equal(6, stream.Position);
+        stream.Write(buffer.AsSpan(2, 8));
+
+        Assert.Equal([.. data, .. data.AsSpan(2), 0, 0, 0, 0], stream.ToArray());
+        Assert.Equal(14, stream.Position);
+        Assert.Same(buffer, stream.GetBuffer());
+    }
+
     [Fact]
     public void Seek_FromAllOrigins()
     {

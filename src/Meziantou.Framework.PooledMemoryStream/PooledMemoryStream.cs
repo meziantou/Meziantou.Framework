@@ -243,9 +243,30 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
     public override int ReadByte()
     {
         EnsureOpen();
-        if (_position >= _length)
+        var position = _position;
+        if (position >= _length)
             return -1;
 
+        // Fast path: the byte is in the segment of the cursor, so Locate would not move it. A position before the segment
+        // wraps to a large value, so a single comparison checks both bounds.
+        var segments = CollectionsMarshal.AsSpan(_segments);
+        if ((uint)_cursorIndex < (uint)segments.Length)
+        {
+            ref readonly var segment = ref segments[_cursorIndex];
+            var relative = position - _cursorStart;
+            if ((ulong)relative < (ulong)segment.Used)
+            {
+                _position = position + 1;
+                return segment.Array[(int)relative];
+            }
+        }
+
+        return ReadByteSlow();
+    }
+
+    // Not in ReadByte: the out variables of Locate would make the stack frame of the fast path larger
+    private int ReadByteSlow()
+    {
         Locate(_position, out var segmentIndex, out var offset);
         var value = _segments[segmentIndex].Array[offset];
         _position++;
@@ -608,9 +629,23 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
 
         var available = _length - _position;
         var toRead = (int)Math.Min(available, destination.Length);
+        var segments = CollectionsMarshal.AsSpan(_segments);
+
+        // Fast path: all the bytes are in the segment of the cursor, so Locate would not move it (see ReadByte)
+        if ((uint)_cursorIndex < (uint)segments.Length)
+        {
+            ref readonly var segment = ref segments[_cursorIndex];
+            var relative = _position - _cursorStart;
+            if ((ulong)relative < (ulong)segment.Used && segment.Used - (int)relative >= toRead)
+            {
+                segment.Array.AsSpan((int)relative, toRead).CopyTo(destination);
+                _position += toRead;
+                return toRead;
+            }
+        }
+
         Locate(_position, out var segmentIndex, out var offset);
 
-        var segments = CollectionsMarshal.AsSpan(_segments);
         var read = 0;
         while (read < toRead)
         {
@@ -636,6 +671,30 @@ public sealed class PooledMemoryStream : MemoryStream, IBufferWriter<byte>
         if (_position > long.MaxValue - source.Length)
             throw new IOException("Stream was too long.");
 
+        // Fast path: append to the current block when everything fits. This is a single copy, so the source can overlap
+        // the destination.
+        if (_position == _length && !source.IsEmpty)
+        {
+            var segments = CollectionsMarshal.AsSpan(_segments);
+            if ((uint)_appendIndex < (uint)segments.Length)
+            {
+                ref var segment = ref segments[_appendIndex];
+                if (segment.Array.Length - segment.Used >= source.Length)
+                {
+                    source.CopyTo(segment.Array.AsSpan(segment.Used));
+                    segment.Used += source.Length;
+                    _length += source.Length;
+                    _position = _length;
+                    return;
+                }
+            }
+        }
+
+        WriteCoreSlow(source);
+    }
+
+    private void WriteCoreSlow(ReadOnlySpan<byte> source)
+    {
         // The source can be a part of this stream (GetBuffer). A single copy supports overlapping regions, but writing one
         // region must not change the part of the source the next copies read, so that part is copied aside first.
         byte[]? sourceCopy = null;

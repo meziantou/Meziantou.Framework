@@ -53,18 +53,13 @@ public static partial class CodeOwnersFuzzTargets
         "foo*bar @team\nfoo\\*bar @team\nfoo*bar @team\n!docs.md @team\n\\!docs.md @team\n!docs.md @team # comment\n",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("codeowners-parse", Parse) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("codeowners-round-trip", RoundTrip) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("codeowners-match", Match) { Seeds = GetMatchSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>The input is a dialect byte, then a CODEOWNERS file.</summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("codeowners-parse")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(byte dialectIndex, string content)
     {
-        var dialect = FuzzInput.Pick(Dialects, FuzzInput.ReadByte(ref data));
-        var content = FuzzText.Decode(data);
+        var dialect = FuzzReader.Pick(Dialects, dialectIndex);
 
         var (file, error) = ParseEveryWay(content, dialect);
         if (file is not null)
@@ -97,10 +92,12 @@ public static partial class CodeOwnersFuzzTargets
     }
 
     /// <summary>The input is a dialect byte, then a CODEOWNERS file. A valid file is written back and parsed again.</summary>
-    private static void RoundTrip(ReadOnlySpan<byte> data)
+    [FuzzTarget("codeowners-round-trip")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void RoundTrip(byte dialectIndex, string content)
     {
-        var dialect = FuzzInput.Pick(Dialects, FuzzInput.ReadByte(ref data));
-        var content = FuzzText.Decode(data);
+        var dialect = FuzzReader.Pick(Dialects, dialectIndex);
         if (!CodeOwnersFile.TryParse(content, dialect, out var file))
             return;
 
@@ -120,17 +117,20 @@ public static partial class CodeOwnersFuzzTargets
     /// The input is a dialect byte, a CODEOWNERS file, then paths, each after a NUL character. Without paths, the paths
     /// are made of the patterns of the file.
     /// </summary>
-    private static void Match(ReadOnlySpan<byte> data)
+    [FuzzTarget("codeowners-match")]
+    [FuzzSeedSource(nameof(GetMatchSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Match(ReadOnlySpan<byte> data)
     {
-        var dialect = FuzzInput.Pick(Dialects, FuzzInput.ReadByte(ref data));
-        var content = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+        var dialect = FuzzReader.Pick(Dialects, FuzzReader.ReadByte(ref data));
+        var content = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         if (!CodeOwnersFile.TryParse(content, dialect, out var file))
             return;
 
         var paths = new List<string>();
         while (!data.IsEmpty && paths.Count < MaxMatchPaths)
         {
-            paths.Add(FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0)));
+            paths.Add(FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0)));
         }
 
         if (paths.Count is 0)
@@ -235,7 +235,7 @@ public static partial class CodeOwnersFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMatchSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMatchSeeds()
     {
         foreach (var seed in GetSeeds())
         {
@@ -569,7 +569,7 @@ public static partial class CodeOwnersFuzzTargets
 
     private static string Describe(IEnumerable<CodeOwner> owners) => "[" + string.Join(", ", owners.Select(owner => $"{owner.Type}:{FuzzAssert.Format(owner.Name)}")) + "]";
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         var index = 0;
         foreach (var content in GetFiles().Distinct(StringComparer.Ordinal))

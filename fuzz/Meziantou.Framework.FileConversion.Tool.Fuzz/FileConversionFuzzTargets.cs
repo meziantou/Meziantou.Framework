@@ -42,72 +42,67 @@ public static class FileConversionFuzzTargets
         "<img", " src=", "<svg", "<image", "xlink:href=", "<body>", "</body>", "<!DOCTYPE", "../", "%2e%2e/", "#", "image/png",
     ];
 
-    private static readonly string[] MobiHtmlTokens =
-    [
+    private static readonly byte[][] MobiHtmlTokens =
+    FuzzDictionary.Binary([
         "<mbp:pagebreak/>", "</mbp:pagebreak>", "<MBP:PAGEBREAK />", "<img", " recindex=", " hirecindex=", " lorecindex=", "\"00001\"", "'2'",
         " filepos=", "0000000000", "\"0000000123\"", "<a", "</a>", "<head>", "<guide>", "<reference", "<body>", "<body ", "</body>", ">", "<",
         "é", "Ã©", "â\u0082¬", "\u0080", "¿", "\u0000",
+    ]);
+
+    private static readonly byte[][] MobiTokens =
+    [
+        .. MobiHtmlTokens,
+        .. FuzzDictionary.Binary(
+            "BOOKMOBI", "MOBI", "EXTH", "HUFF\u0000\u0000\u0000\u0018", "CDIC\u0000\u0000\u0000\u0010", "\u0000\u0001", "\u0000\u0002", "DH",
+            "\u0000\u0000\u0000è", "\u0000\u0000ýé", "\u0000\u0000\u0004ä", "\u0000\u0000\u0000\u0006", "\u0000\u0000\u0000\u0008", "\u0000\u0000\u0000d",
+            "\u0000\u0000\u0000É", "\u0000\u0000\u0001÷", "\u0000\u0000\u0000P", "ÿÿÿÿ", "\u0000\u0003", "\u0080", "\u0083"),
     ];
 
-    private static readonly string[] MobiTokens =
+    private static readonly byte[][] Kf8Tokens =
     [
-        "BOOKMOBI", "MOBI", "EXTH", "HUFF\u0000\u0000\u0000\u0018", "CDIC\u0000\u0000\u0000\u0010", "\u0000\u0001", "\u0000\u0002", "DH",
-        "\u0000\u0000\u0000è", "\u0000\u0000ýé", "\u0000\u0000\u0004ä", "\u0000\u0000\u0000\u0006", "\u0000\u0000\u0000\u0008",
-        "\u0000\u0000\u0000d", "\u0000\u0000\u0000É", "\u0000\u0000\u0001÷", "\u0000\u0000\u0000P", "ÿÿÿÿ",
-        "\u0000\u0003", "\u0080", "\u0083", .. MobiHtmlTokens,
-    ];
-
-    private static readonly string[] Kf8Tokens =
-    [
-        "kindle:embed:", "kindle:flow:", "kindle:pos:fid:", ":off:", "?mime=text/css", "?mime=image/png", "?mime=image/svg+xml", "0001", "0002", "0000000000",
-        "FDST", "INDX", "TAGX", "IDXT", "SKEL0000000000", "BOUNDARY", "FONT", "\u0000\u0000\u0000\u0008", "\u0000\u0000\u0000y", "\u0000\u0000\u0000À",
-        "\u0001\u0001\u0003\u0000", "\u0006\u0002\u000c\u0000", "\u0000\u0000\u0000\u0001", "\u0081", "\u0085", "\u008f", " id=\"", "<body", "<img src=\"", "<svg", "<?xml",
         .. MobiTokens,
+        .. FuzzDictionary.Binary(
+            "kindle:embed:", "kindle:flow:", "kindle:pos:fid:", ":off:", "?mime=text/css", "?mime=image/png", "?mime=image/svg+xml", "0001", "0002",
+            "0000000000", "FDST", "INDX", "TAGX", "IDXT", "SKEL0000000000", "BOUNDARY", "FONT", "\u0000\u0000\u0000\u0008", "\u0000\u0000\u0000y",
+            "\u0000\u0000\u0000À", "\u0001\u0001\u0003\u0000", "\u0006\u0002\u000c\u0000", "\u0000\u0000\u0000\u0001", "\u0081", "\u0085", "\u008f", " id=\"",
+            "<body", "<img src=\"", "<svg", "<?xml"),
     ];
 
-    private static readonly string[] EmailTokens =
-    [
+    private static readonly byte[][] EmailTokens =
+    FuzzDictionary.Binary([
         "From: ", "To: ", "Subject: ", "Date: ", "MIME-Version: 1.0", "Content-Type: multipart/mixed; boundary=b", "Content-Type: text/plain",
         "Content-Transfer-Encoding: base64", "--b", "--b--", "\r\n", "\n", "\r\n\r\n", "From alice@example.com Thu Jan 15 09:00:00 2026\n", "!BDN", "SM", "SO",
         "\x78\x9F\x3E\x22", "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", "__substg1.0_0037001F", "__properties_version1.0", "123       \n", "<?xml", "<plist",
         "<key>flags</key>",
-    ];
+    ]);
 
-    private static readonly string[] ArchiveTokens = ["PK\u0003\u0004", "PK\u0001\u0002", "PK\u0005\u0006", "7z\u00bc\u00af\u0027\u001c", "Rar!\u001a\u0007\u0001\u0000", "Rar!\u001a\u0007\u0000", "ustar", "ustar\u000000", "\u001f\u008b", "BZh9", "\u00fd7zXZ\u0000", "LZIP", ".png", ".jpg", "/", "__MACOSX/", "ComicInfo.xml"];
-    private static readonly string[] SvgTokens =
-    [
+    private static readonly byte[][] ArchiveTokens = FuzzDictionary.Binary("PK\u0003\u0004", "PK\u0001\u0002", "PK\u0005\u0006", "7z\u00bc\u00af\u0027\u001c", "Rar!\u001a\u0007\u0001\u0000", "Rar!\u001a\u0007\u0000", "ustar", "ustar\u000000", "\u001f\u008b", "BZh9", "\u00fd7zXZ\u0000", "LZIP", ".png", ".jpg", "/", "__MACOSX/", "ComicInfo.xml");
+    private static readonly byte[][] SvgTokens =
+    FuzzDictionary.Binary([
         "<?xml version=\"1.0\"?>", "<!DOCTYPE svg>", "<svg", "</svg>", " xmlns=\"http://www.w3.org/2000/svg\"", " xmlns:xlink=\"http://www.w3.org/1999/xlink\"", " width=\"", " height=\"", " viewBox=\"", "\"",
         "0 0 10 5", "100%", "auto", "px", "em", "in", "mm", "-1", "1e9", "<rect", "<circle", "<text", "<image", " href=\"", "data:image/svg+xml,", " fill=\"red\"", " style=\"", "transform: scale(100)",
         "<style>", "</style>", "<g>", "</g>", "<use", "<filter", "/>", ">", "\u001f\u008b",
-    ];
+    ]);
 
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("file-conversion-output-template", OutputTemplate) { Seeds = GetTemplateSeeds, Dictionary = TemplateTokens },
-        new("file-conversion-page-range", PageRanges) { Seeds = GetPageRangeSeeds, Dictionary = PageRangeTokens },
-        new("file-conversion-pdf-permissions", PdfPermissionsTarget) { Seeds = GetPdfPermissionsSeeds, Dictionary = PdfPermissionTokens },
-        new("file-conversion-markdown-to-html", MarkdownToHtml) { Seeds = GetMarkdownSeeds, Dictionary = MarkdownTokens },
-        new("file-conversion-html-to-markdown", HtmlToMarkdown) { Seeds = GetHtmlSeeds, Dictionary = HtmlTokens },
-        new("file-conversion-local-file-url", LocalFileUrl) { Seeds = GetLocalFileUrlSeeds, Dictionary = ["https://local.invalid/", "/", "..", ".", "%2e", "%2F", "%5C", "\\", ":", "C:", "?", "#", "%00", "%"] },
-        new("file-conversion-natural-order", NaturalOrder) { Seeds = GetNaturalOrderSeeds },
-        new("file-conversion-epub-path", EpubPath) { Seeds = GetEpubPathSeeds, Dictionary = ["/", "..", ".", "%2F", "%2e", "#", "?", ":", "\\"] },
-        new("file-conversion-epub-package", EpubPackageTarget) { Seeds = GetArchiveSeeds, Dictionary = EpubTokens },
-        new("file-conversion-comic", Comic) { Seeds = GetArchiveSeeds, Dictionary = ArchiveTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("file-conversion-archive-copy", ArchiveCopy) { Seeds = GetArchiveSeeds, Dictionary = ArchiveTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("file-conversion-mobi", MobiBookTarget) { Seeds = GetMobiSeeds, Dictionary = MobiTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("file-conversion-kf8", MobiBookTarget) { Seeds = GetKf8Seeds, Dictionary = Kf8Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("file-conversion-mobi-font", MobiFontTarget) { Seeds = GetMobiFontSeeds, Dictionary = ["FONT", "OTTO", "wOFF", "wOF2", "\u0000\u0001\u0000\u0000", "x\u009c"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("file-conversion-mobi-html", MobiHtmlTarget) { Seeds = GetMobiHtmlSeeds, Dictionary = MobiHtmlTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("file-conversion-palmdoc", PalmDoc) { Seeds = GetMobiHtmlSeeds, Dictionary = MobiHtmlTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("file-conversion-detect-format", DetectFormat) { Seeds = GetDetectFormatSeeds, Dictionary = [.. ArchiveTokens, .. EmailTokens, "<svg", "<?xml", "<!DOCTYPE svg", "%PDF-", "mimetypeapplication/epub+zip", "\u0089PNG", "GIF89a", "RIFF", "WEBP", "BOOKMOBI"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("file-conversion-email-message", EmailMessage) { Seeds = GetEmailSeeds, Dictionary = EmailTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("file-conversion-svg", SvgTarget) { Seeds = GetSvgSeeds, Dictionary = SvgTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
+    private static readonly string[] LocalFileUrlTokens = ["https://local.invalid/", "/", "..", ".", "%2e", "%2F", "%5C", "\\", ":", "C:", "?", "#", "%00", "%"];
 
-    private static void OutputTemplate(ReadOnlySpan<byte> data)
+    private static readonly string[] EpubPathTokens = ["/", "..", ".", "%2F", "%2e", "#", "?", ":", "\\"];
+
+    [FuzzTarget("file-conversion-kf8", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetKf8Seeds))]
+    [FuzzDictionary(nameof(Kf8Tokens))]
+    internal static void FileConversionKf8(ReadOnlySpan<byte> data) => MobiBookTarget(data);
+
+    private static readonly byte[][] MobiFontTokens = FuzzDictionary.Binary("FONT", "OTTO", "wOFF", "wOF2", "\u0000\u0001\u0000\u0000", "x\u009c");
+
+    private static readonly byte[][] DetectFormatTokens = [.. ArchiveTokens, .. EmailTokens, .. FuzzDictionary.Binary("<svg", "<?xml", "<!DOCTYPE svg", "%PDF-", "mimetypeapplication/epub+zip", "\u0089PNG", "GIF89a", "RIFF", "WEBP", "BOOKMOBI")];
+
+    [FuzzTarget("file-conversion-output-template")]
+    [FuzzSeedSource(nameof(GetTemplateSeeds))]
+    [FuzzDictionary(nameof(TemplateTokens))]
+    internal static void OutputTemplate(string text)
     {
-        var text = FuzzInput.ReadText(data);
         OutputNameTemplate template;
         try
         {
@@ -132,9 +127,11 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static void PageRanges(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-page-range")]
+    [FuzzSeedSource(nameof(GetPageRangeSeeds))]
+    [FuzzDictionary(nameof(PageRangeTokens))]
+    internal static void PageRanges(string text)
     {
-        var text = FuzzInput.ReadText(data);
         PageRange range;
         try
         {
@@ -155,9 +152,11 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static void PdfPermissionsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-pdf-permissions")]
+    [FuzzSeedSource(nameof(GetPdfPermissionsSeeds))]
+    [FuzzDictionary(nameof(PdfPermissionTokens))]
+    internal static void PdfPermissionsTarget(string text)
     {
-        var text = FuzzInput.ReadText(data);
         Pdf.PdfPermissions permissions;
         try
         {
@@ -172,10 +171,11 @@ public static class FileConversionFuzzTargets
         FuzzAssert.Equal(permissions, Program.ParsePermissions(permissions.ToString()), "The names of the parsed permissions do not parse to the same permissions");
     }
 
-    private static void MarkdownToHtml(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-markdown-to-html")]
+    [FuzzSeedSource(nameof(GetMarkdownSeeds))]
+    [FuzzDictionary(nameof(MarkdownTokens))]
+    internal static void MarkdownToHtml(string markdown)
     {
-        var markdown = FuzzInput.ReadText(data);
-
         // The constructs nested too deeply are text: the conversion does not fail
         var html = TextDocumentConverter.MarkdownToHtml(markdown, "default <title>", new ConversionSettings(), fragment: false).Html;
 
@@ -194,9 +194,11 @@ public static class FileConversionFuzzTargets
         FuzzAssert.True(html.Contains("<body>\n" + fragment, StringComparison.Ordinal), "The body of the HTML document is not the HTML fragment");
     }
 
-    private static void LocalFileUrl(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-local-file-url")]
+    [FuzzSeedSource(nameof(GetLocalFileUrlSeeds))]
+    [FuzzDictionary(nameof(LocalFileUrlTokens))]
+    internal static void LocalFileUrl(string url)
     {
-        var url = FuzzInput.ReadText(data);
         var root = FullPath.FromPath(OperatingSystem.IsWindows() ? @"C:\root\site" : "/root/site");
         if (!Layout.LocalFileDocumentLoader.TryResolvePath(root, url, out var path))
             return;
@@ -205,9 +207,11 @@ public static class FileConversionFuzzTargets
         FuzzAssert.True(Layout.LocalFileDocumentLoader.TryResolvePath(root, url, out var again) && again == path, "The resolution of a URL is not deterministic");
     }
 
-    private static void HtmlToMarkdown(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-html-to-markdown")]
+    [FuzzSeedSource(nameof(GetHtmlSeeds))]
+    [FuzzDictionary(nameof(HtmlTokens))]
+    internal static void HtmlToMarkdown(string html)
     {
-        var html = FuzzInput.ReadText(data);
         string markdown;
         try
         {
@@ -222,9 +226,11 @@ public static class FileConversionFuzzTargets
         FuzzAssert.True(markdown.Length is 0 || markdown[^1] is '\n', "The Markdown document does not end with a new line");
     }
 
-    private static void NaturalOrder(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-natural-order")]
+    [FuzzSeedSource(nameof(GetNaturalOrderSeeds))]
+    internal static void NaturalOrder(string text)
     {
-        var parts = FuzzInput.ReadText(data).Split('\n');
+        var parts = text.Split('\n');
         if (parts.Length < 3)
             return;
 
@@ -242,14 +248,14 @@ public static class FileConversionFuzzTargets
     // The paths of the documents of a book: the paths of its archive, which are normalized
     private static readonly string[] EpubBasePaths = ["", "content.opf", "OEBPS/content.opf", "OEBPS/Text/chapter.xhtml", "a/b/c/d.xhtml"];
 
-    private static void EpubPath(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-epub-path")]
+    [FuzzSeedSource(nameof(GetEpubPathSeeds))]
+    [FuzzDictionary(nameof(EpubPathTokens))]
+    internal static void EpubPath(byte basePathIndex, string reference)
     {
         // The first byte selects the path of the document; the rest is the reference, which is arbitrary
-        if (data.IsEmpty)
-            return;
-
-        var basePath = EpubBasePaths[data[0] % EpubBasePaths.Length];
-        var resolved = EpubPackage.ResolvePath(basePath, FuzzInput.ReadText(data[1..]));
+        var basePath = EpubBasePaths[basePathIndex % EpubBasePaths.Length];
+        var resolved = EpubPackage.ResolvePath(basePath, reference);
         if (resolved is null)
             return;
 
@@ -272,7 +278,10 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static void EpubPackageTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-epub-package", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetArchiveSeeds))]
+    [FuzzDictionary(nameof(EpubTokens))]
+    internal static void EpubPackageTarget(ReadOnlySpan<byte> data)
     {
         using var archive = OpenArchive(data);
         if (archive is null)
@@ -318,7 +327,10 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static void Comic(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-comic", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetArchiveSeeds))]
+    [FuzzDictionary(nameof(ArchiveTokens))]
+    internal static void Comic(ReadOnlySpan<byte> data)
     {
         using var archive = OpenAnyArchive(data);
         if (archive is null)
@@ -348,7 +360,10 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static void ArchiveCopy(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-archive-copy", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetArchiveSeeds))]
+    [FuzzDictionary(nameof(ArchiveTokens))]
+    internal static void ArchiveCopy(ReadOnlySpan<byte> data)
     {
         using var archive = OpenAnyArchive(data);
         if (archive is null || archive.Entries.Count > 1000)
@@ -413,7 +428,10 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static void DetectFormat(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-detect-format", MaxLength = 512 * 1024)]
+    [FuzzSeedSource(nameof(GetDetectFormatSeeds))]
+    [FuzzDictionary(nameof(DetectFormatTokens))]
+    internal static void DetectFormat(ReadOnlySpan<byte> data)
     {
         using var stream = new MemoryStream(data.ToArray(), writable: false);
         var format = Converter.DetectFormat(stream, "input.bin");
@@ -451,7 +469,10 @@ public static class FileConversionFuzzTargets
     /// Renders an SVG document (or a gzip-compressed one) to an image that fits in 32x32 pixels: the image has the size of the
     /// document scaled to fit, whatever the document paints out of its box.
     /// </summary>
-    private static void SvgTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-svg")]
+    [FuzzSeedSource(nameof(GetSvgSeeds))]
+    [FuzzDictionary(nameof(SvgTokens))]
+    internal static void SvgTarget(ReadOnlySpan<byte> data)
     {
         const int Size = 32;
         byte[] content;
@@ -485,7 +506,10 @@ public static class FileConversionFuzzTargets
     /// Converts a message to EML, MSG, EMLX and twice to one mbox file: an EML output has only CRLF line breaks, and the lines of an EML input are kept;
     /// the MSG, EMLX and mbox outputs are read back.
     /// </summary>
-    private static void EmailMessage(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-email-message", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetEmailSeeds))]
+    [FuzzDictionary(nameof(EmailTokens))]
+    internal static void EmailMessage(ReadOnlySpan<byte> data)
     {
         FileFormat? format;
         using (var stream = new MemoryStream(data.ToArray(), writable: false))
@@ -546,7 +570,10 @@ public static class FileConversionFuzzTargets
         static string ToLines(ReadOnlySpan<byte> value) => Encoding.Latin1.GetString(value).ReplaceLineEndings("\n").TrimEnd('\n');
     }
 
-    private static void MobiBookTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-mobi", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetMobiSeeds))]
+    [FuzzDictionary(nameof(MobiTokens))]
+    internal static void MobiBookTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         MobiBook book;
@@ -662,10 +689,12 @@ public static class FileConversionFuzzTargets
     private static WebPlatform.Dom.DocumentResource? Load(MobiDocumentLoader loader, string url)
         => loader.LoadAsync(new WebPlatform.Dom.DocumentRequest(url), CancellationToken.None).AsTask().GetAwaiter().GetResult();
 
-    private static void MobiFontTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-mobi-font")]
+    [FuzzSeedSource(nameof(GetMobiFontSeeds))]
+    [FuzzDictionary(nameof(MobiFontTokens))]
+    internal static void MobiFontTarget(byte flags, ReadOnlySpan<byte> data)
     {
         // The first byte gives the flags of the record: the rest is the font file
-        var flags = FuzzInput.ReadByte(ref data);
         var font = data.ToArray();
         var record = TestFiles.CreateFontRecord(font, compress: (flags & 1) is not 0, obfuscate: (flags & 2) is not 0);
         FuzzAssert.True(MobiFont.Decode(record).AsSpan().SequenceEqual(font), "A font does not round-trip through a FONT record");
@@ -680,10 +709,13 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static void MobiHtmlTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-mobi-html")]
+    [FuzzSeedSource(nameof(GetMobiHtmlSeeds))]
+    [FuzzDictionary(nameof(MobiHtmlTokens))]
+    internal static void MobiHtmlTarget(byte isUtf8Byte, ReadOnlySpan<byte> data)
     {
         // The first byte tells whether the text is UTF-8
-        var isUtf8 = (FuzzInput.ReadByte(ref data) & 1) is 0;
+        var isUtf8 = (isUtf8Byte & 1) is 0;
         CheckMobiHtml(data, isUtf8, out _);
     }
 
@@ -708,7 +740,10 @@ public static class FileConversionFuzzTargets
         return html;
     }
 
-    private static void PalmDoc(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-conversion-palmdoc")]
+    [FuzzSeedSource(nameof(GetMobiHtmlSeeds))]
+    [FuzzDictionary(nameof(MobiHtmlTokens))]
+    internal static void PalmDoc(ReadOnlySpan<byte> data)
     {
         // A text record holds 4096 bytes of text
         var text = data[..Math.Min(data.Length, 4096)];
@@ -753,7 +788,7 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTemplateSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTemplateSeeds()
     {
         string[] templates = ["{name}-{page}.{ext}", "{name}-{page:0000}.{ext}", "{index:0}_{count}", "{{literal}}-{name}", "{dir}/x", "out/page-{page:000}-of-{count}.png", "{dir}/converted/{name}.{ext}"];
         for (var i = 0; i < templates.Length; i++)
@@ -762,7 +797,7 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPdfPermissionsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPdfPermissionsSeeds()
     {
         string[] values = ["All", "none", "print,PrintHighQuality", "Print, CopyContent", "Print,4", ""];
         for (var i = 0; i < values.Length; i++)
@@ -771,7 +806,7 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMarkdownSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMarkdownSeeds()
     {
         string[] documents =
         [
@@ -789,7 +824,7 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetLocalFileUrlSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLocalFileUrlSeeds()
     {
         string[] urls =
         [
@@ -804,7 +839,7 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetHtmlSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHtmlSeeds()
     {
         string[] documents =
         [
@@ -819,7 +854,7 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPageRangeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPageRangeSeeds()
     {
         string[] ranges = ["1-3,7,10-", "5", "2-3,5", "1-2", "3-1", "1,,2"];
         for (var i = 0; i < ranges.Length; i++)
@@ -828,13 +863,13 @@ public static class FileConversionFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetNaturalOrderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNaturalOrderSeeds()
     {
         yield return FuzzSeed.FromText("pages", "page10.jpg\nPage2.jpg\npage01.jpg");
         yield return FuzzSeed.FromText("numbers", "001\n1\n01");
     }
 
-    private static IEnumerable<FuzzSeed> GetEpubPathSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetEpubPathSeeds()
     {
         yield return FuzzSeed.FromText("relative", "\u0002text/ch1.xhtml");
         yield return FuzzSeed.FromText("parent", "\u0003../images/a%20b.png#frag");
@@ -842,49 +877,49 @@ public static class FileConversionFuzzTargets
         yield return FuzzSeed.FromText("absolute", "\u0002https://example.com/a.png");
     }
 
-    private static IEnumerable<FuzzSeed> GetEmailSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetEmailSeeds()
     {
-        yield return new FuzzSeed("eml", TestFiles.CreateEml("Hello"));
-        yield return new FuzzSeed("eml-lf", "From: alice@example.com\nSubject: Hello\n\nHello\n"u8.ToArray());
-        yield return new FuzzSeed("eml-multipart", "From: alice@example.com\r\nSubject: Parts\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\npreamble\r\n--b\r\nContent-Type: text/plain\r\n\r\nHello\r\n--b\r\nContent-Type: application/octet-stream\r\nContent-Transfer-Encoding: base64\r\n\r\nAAEC\r\n--b--\r\n"u8.ToArray());
-        yield return new FuzzSeed("msg", TestFiles.CreateMsg("Hello"));
-        yield return new FuzzSeed("tnef", TestFiles.CreateTnef("Hello"));
+        yield return ("eml", TestFiles.CreateEml("Hello"));
+        yield return ("eml-lf", "From: alice@example.com\nSubject: Hello\n\nHello\n"u8.ToArray());
+        yield return ("eml-multipart", "From: alice@example.com\r\nSubject: Parts\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\npreamble\r\n--b\r\nContent-Type: text/plain\r\n\r\nHello\r\n--b\r\nContent-Type: application/octet-stream\r\nContent-Transfer-Encoding: base64\r\n\r\nAAEC\r\n--b--\r\n"u8.ToArray());
+        yield return ("msg", TestFiles.CreateMsg("Hello"));
+        yield return ("tnef", TestFiles.CreateTnef("Hello"));
         using var emlx = new MemoryStream();
         EmlxFile.Save(MimeMessage.Load(TestFiles.CreateEml("Hello")), emlx, EmlxFlags.Read);
-        yield return new FuzzSeed("emlx", emlx.ToArray());
+        yield return ("emlx", emlx.ToArray());
     }
 
-    private static IEnumerable<FuzzSeed> GetMobiSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMobiSeeds()
     {
-        yield return new FuzzSeed("mobi-palmdoc", TestFiles.CreateTextMobi());
-        yield return new FuzzSeed("mobi-huffcdic", TestFiles.CreateTextMobi(TestFiles.MobiCompression.HuffCdic, utf8: false, trailingEntries: true));
-        yield return new FuzzSeed("mobi-uncompressed", TestFiles.CreateTextMobi(TestFiles.MobiCompression.None, trailingEntries: true));
-        yield return new FuzzSeed("mobi-drm", TestFiles.CreateMobi("<p>Text</p>", encryption: 2));
-        yield return new FuzzSeed("mobi-kf8", TestFiles.CreateMobi("<p>Text</p>", fileVersion: 8));
+        yield return ("mobi-palmdoc", TestFiles.CreateTextMobi());
+        yield return ("mobi-huffcdic", TestFiles.CreateTextMobi(TestFiles.MobiCompression.HuffCdic, utf8: false, trailingEntries: true));
+        yield return ("mobi-uncompressed", TestFiles.CreateTextMobi(TestFiles.MobiCompression.None, trailingEntries: true));
+        yield return ("mobi-drm", TestFiles.CreateMobi("<p>Text</p>", encryption: 2));
+        yield return ("mobi-kf8", TestFiles.CreateMobi("<p>Text</p>", fileVersion: 8));
     }
 
-    private static IEnumerable<FuzzSeed> GetKf8Seeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetKf8Seeds()
     {
-        yield return new FuzzSeed("kf8-text", TestFiles.CreateTextKf8());
-        yield return new FuzzSeed("kf8-huffcdic", TestFiles.CreateTextKf8(compression: TestFiles.MobiCompression.HuffCdic, trailingEntries: true));
-        yield return new FuzzSeed("kf8-joint", TestFiles.CreateTextKf8(mobi6Html: "<html><body><p>The MOBI 6 version</p></body></html>"));
-        yield return new FuzzSeed("kf8-joint-corrupt", TestFiles.CreateTextKf8(mobi6Html: "<p>MOBI 6</p>", corruptFdst: true));
-        yield return new FuzzSeed("kf8-comic", TestFiles.CreateComicKf8());
-        yield return new FuzzSeed("kf8-svg-cover", TestFiles.CreateKf8([TestFiles.CreateKf8Xhtml("""<div><img src="kindle:flow:0002?mime=image/svg+xml" alt=""/></div>""")], ["p { margin: 0 }", """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 30 40"><image width="30" height="40" xlink:href="kindle:embed:0001?mime=image/jpeg"/></svg>"""], [TestFiles.CreateImage(30, 40, ImageFormat.Jpeg)], coverIndex: 1));
-        yield return new FuzzSeed("kf8-font", TestFiles.CreateKf8([TestFiles.CreateKf8Xhtml("<p>Text</p>")], ["@font-face { src: url(kindle:embed:0001?mime=application/x-font-ttf) }"], [TestFiles.CreateFontRecord([0, 1, 0, 0, 1, 2, 3], compress: true, obfuscate: true)]));
+        yield return ("kf8-text", TestFiles.CreateTextKf8());
+        yield return ("kf8-huffcdic", TestFiles.CreateTextKf8(compression: TestFiles.MobiCompression.HuffCdic, trailingEntries: true));
+        yield return ("kf8-joint", TestFiles.CreateTextKf8(mobi6Html: "<html><body><p>The MOBI 6 version</p></body></html>"));
+        yield return ("kf8-joint-corrupt", TestFiles.CreateTextKf8(mobi6Html: "<p>MOBI 6</p>", corruptFdst: true));
+        yield return ("kf8-comic", TestFiles.CreateComicKf8());
+        yield return ("kf8-svg-cover", TestFiles.CreateKf8([TestFiles.CreateKf8Xhtml("""<div><img src="kindle:flow:0002?mime=image/svg+xml" alt=""/></div>""")], ["p { margin: 0 }", """<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 30 40"><image width="30" height="40" xlink:href="kindle:embed:0001?mime=image/jpeg"/></svg>"""], [TestFiles.CreateImage(30, 40, ImageFormat.Jpeg)], coverIndex: 1));
+        yield return ("kf8-font", TestFiles.CreateKf8([TestFiles.CreateKf8Xhtml("<p>Text</p>")], ["@font-face { src: url(kindle:embed:0001?mime=application/x-font-ttf) }"], [TestFiles.CreateFontRecord([0, 1, 0, 0, 1, 2, 3], compress: true, obfuscate: true)]));
     }
 
-    private static IEnumerable<FuzzSeed> GetMobiFontSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMobiFontSeeds()
     {
         byte[] font = [0, 1, 0, 0, .. Enumerable.Range(0, 1200).Select(i => (byte)(i % 251))];
         for (var flags = 0; flags < 4; flags++)
         {
-            yield return new FuzzSeed($"font-{flags.ToString(CultureInfo.InvariantCulture)}", (byte[])[(byte)flags, .. font]);
-            yield return new FuzzSeed($"font-record-{flags.ToString(CultureInfo.InvariantCulture)}", (byte[])[(byte)flags, .. TestFiles.CreateFontRecord(font, compress: (flags & 1) is not 0, obfuscate: (flags & 2) is not 0)]);
+            yield return ($"font-{flags.ToString(CultureInfo.InvariantCulture)}", [(byte)flags, .. font]);
+            yield return ($"font-record-{flags.ToString(CultureInfo.InvariantCulture)}", [(byte)flags, .. TestFiles.CreateFontRecord(font, compress: (flags & 1) is not 0, obfuscate: (flags & 2) is not 0)]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMobiHtmlSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMobiHtmlSeeds()
     {
         // The first byte is 0 for a UTF-8 text, 1 for a Windows-1252 text
         string[] documents =
@@ -896,12 +931,12 @@ public static class FileConversionFuzzTargets
         ];
         for (var i = 0; i < documents.Length; i++)
         {
-            yield return new FuzzSeed($"mobi-html-utf8-{i}", (byte[])[0, .. Encoding.UTF8.GetBytes(documents[i])]);
-            yield return new FuzzSeed($"mobi-html-1252-{i}", (byte[])[1, .. Encoding.Latin1.GetBytes(documents[i])]);
+            yield return ($"mobi-html-utf8-{i}", [0, .. Encoding.UTF8.GetBytes(documents[i])]);
+            yield return ($"mobi-html-1252-{i}", [1, .. Encoding.Latin1.GetBytes(documents[i])]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSvgSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgSeeds()
     {
         // The documents of the unit tests
         string[] documents =
@@ -920,7 +955,7 @@ public static class FileConversionFuzzTargets
         ];
         for (var i = 0; i < documents.Length; i++)
         {
-            yield return new FuzzSeed($"svg-{i}", Encoding.UTF8.GetBytes(documents[i]));
+            yield return ($"svg-{i}", Encoding.UTF8.GetBytes(documents[i]));
         }
 
         using var compressed = new MemoryStream();
@@ -929,22 +964,22 @@ public static class FileConversionFuzzTargets
             gzip.Write(Encoding.UTF8.GetBytes(documents[0]));
         }
 
-        yield return new FuzzSeed("svgz", compressed.ToArray());
+        yield return ("svgz", compressed.ToArray());
     }
 
-    private static IEnumerable<FuzzSeed> GetDetectFormatSeeds() => GetArchiveSeeds().Concat(GetSvgSeeds()).Concat(GetMobiSeeds()).Concat(GetKf8Seeds()).Concat(GetEmailSeeds()).Append(new FuzzSeed("pst", TestFiles.CreatePst())).Append(new FuzzSeed("mbox", TestFiles.CreateMbox("First", "Second")));
+    private static IEnumerable<(string Name, byte[] Data)> GetDetectFormatSeeds() => GetArchiveSeeds().Concat(GetSvgSeeds()).Concat(GetMobiSeeds()).Concat(GetKf8Seeds()).Concat(GetEmailSeeds()).Append(("pst", TestFiles.CreatePst())).Append(("mbox", TestFiles.CreateMbox("First", "Second")));
 
-    private static IEnumerable<FuzzSeed> GetArchiveSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetArchiveSeeds()
     {
-        yield return new FuzzSeed("image-epub", TestFiles.CreateImageEpub());
-        yield return new FuzzSeed("text-epub", TestFiles.CreateTextEpub());
-        yield return new FuzzSeed("cbz", TestFiles.CreateZip(("2.png", TestFiles.CreateImage(2, 2, ImageFormat.Png)), ("10.jpg", TestFiles.CreateImage(2, 2, ImageFormat.Jpeg)), ("__MACOSX/1.png", [1]), ("notes.txt", [1])));
-        yield return new FuzzSeed("cb7", TestFiles.CreateSevenZip(("dir/", []), ("dir/1.png", TestFiles.CreateImage(2, 2, ImageFormat.Png)), ("a.txt", "A"u8.ToArray())));
-        yield return new FuzzSeed("cbr", TestFiles.CreateRar(("10.png", TestFiles.CreateImage(2, 2, ImageFormat.Png)), ("2.jpg", TestFiles.CreateImage(2, 2, ImageFormat.Jpeg)), ("ComicInfo.xml", "<ComicInfo/>"u8.ToArray())));
-        yield return new FuzzSeed("tar", TestFiles.CreateTar(gzip: false, ("dir/", []), ("dir/1.png", TestFiles.CreateImage(2, 2, ImageFormat.Png)), ("link -> dir/1.png", [])));
-        yield return new FuzzSeed("tar-gz", TestFiles.CreateTar(gzip: true, ("a.txt", "A"u8.ToArray()), ("b/c.txt", "C"u8.ToArray())));
-        yield return new FuzzSeed("png", TestFiles.CreateImage(1, 1, ImageFormat.Png));
-        yield return new FuzzSeed("pdf", TestFiles.CreatePdf(1));
+        yield return ("image-epub", TestFiles.CreateImageEpub());
+        yield return ("text-epub", TestFiles.CreateTextEpub());
+        yield return ("cbz", TestFiles.CreateZip(("2.png", TestFiles.CreateImage(2, 2, ImageFormat.Png)), ("10.jpg", TestFiles.CreateImage(2, 2, ImageFormat.Jpeg)), ("__MACOSX/1.png", [1]), ("notes.txt", [1])));
+        yield return ("cb7", TestFiles.CreateSevenZip(("dir/", []), ("dir/1.png", TestFiles.CreateImage(2, 2, ImageFormat.Png)), ("a.txt", "A"u8.ToArray())));
+        yield return ("cbr", TestFiles.CreateRar(("10.png", TestFiles.CreateImage(2, 2, ImageFormat.Png)), ("2.jpg", TestFiles.CreateImage(2, 2, ImageFormat.Jpeg)), ("ComicInfo.xml", "<ComicInfo/>"u8.ToArray())));
+        yield return ("tar", TestFiles.CreateTar(gzip: false, ("dir/", []), ("dir/1.png", TestFiles.CreateImage(2, 2, ImageFormat.Png)), ("link -> dir/1.png", [])));
+        yield return ("tar-gz", TestFiles.CreateTar(gzip: true, ("a.txt", "A"u8.ToArray()), ("b/c.txt", "C"u8.ToArray())));
+        yield return ("png", TestFiles.CreateImage(1, 1, ImageFormat.Png));
+        yield return ("pdf", TestFiles.CreatePdf(1));
     }
 
     /// <summary>Serves an SVG document, and nothing else: the resources it references are network errors.</summary>

@@ -20,25 +20,22 @@ public static class GeoPackageFuzzTargets
 
     private static readonly string FilePath = Path.Combine(Path.GetTempPath(), $"meziantou-geopackage-fuzz-{Environment.ProcessId}.gpkg");
 
-    private static readonly string[] Tokens =
-    [
+    private static readonly byte[][] Tokens =
+    FuzzDictionary.Binary([
         "SQLite format 3\u0000", "gpkg_contents", "gpkg_geometry_columns", "features", "rtree_", "table_name", "column_name", "data_type", "GP\u0000\u0001", "GP\u0000\u0003", "GP\u0000\u0005", "GP\u0000\u0011", "GP\u0000!",
         "æ\u0010\u0000\u0000", "\u0001\u0001\u0000\u0000\u0000", "\u0001é\u0003\u0000\u0000", "\u0001¹\u000B\u0000\u0000", "\u0000\u0000\u0000\u0000\u0000\u0000ø\u007F",
         "BOOLEAN", "TINYINT", "SMALLINT", "MEDIUMINT", "INTEGER", "FLOAT", "DOUBLE", "REAL", "TEXT", "BLOB", "DATE", "DATETIME", "2024-02-29", "2024-02-29T13:45:00Z",
-    ];
-
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("geo-geopackage", FileTarget) { Seeds = GetFileSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("geo-geopackage-geometry", GeometryTarget) { Seeds = GetGeometrySeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
+    ]);
 
     /// <summary>
     /// <c>data</c>: a GeoPackage file. <see cref="GeoPackage.GetTables(string)"/> and <see cref="GeoPackage.Read(string, string?, GeoPackageReaderOptions?)"/>
     /// reject an invalid file with a <see cref="FormatException"/>, and <see cref="GeoPackage.ReadFeaturesAsync(string, string?, GeoPackageReaderOptions?, CancellationToken)"/>
     /// returns the features of <c>Read</c>, or fails when it fails.
     /// </summary>
-    private static void FileTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("geo-geopackage", MaxLength = 256 * 1024)]
+    [FuzzSeedSource(nameof(GetFileSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void FileTarget(ReadOnlySpan<byte> data)
     {
         File.WriteAllBytes(FilePath, data);
         IReadOnlyList<string> tables;
@@ -79,8 +76,11 @@ public static class GeoPackageFuzzTargets
     /// in memory. A geometry that is not valid throws a <see cref="FormatException"/>; a read with the box returns the
     /// feature exactly when the bounds of its geometry intersect the box (the table has no spatial index).
     /// </summary>
+    [FuzzTarget("geo-geopackage-geometry")]
+    [FuzzSeedSource(nameof(GetGeometrySeeds))]
+    [FuzzDictionary(nameof(Tokens))]
     [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "Constant SQL, the geometry is a parameter")]
-    private static void GeometryTarget(ReadOnlySpan<byte> data)
+    internal static void GeometryTarget(ReadOnlySpan<byte> data)
     {
         var box = ReadBox(ref data);
 
@@ -129,22 +129,22 @@ public static class GeoPackageFuzzTargets
         FuzzAssert.Equal(Describe(features), Describe(streamed), "GeoPackage.ReadFeaturesAsync returns another feature than GeoPackage.Read");
     }
 
-    private static IEnumerable<FuzzSeed> GetFileSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFileSeeds()
     {
         foreach (var (name, data) in GetTestFiles())
         {
-            yield return new FuzzSeed(name, data);
+            yield return (name, data);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetGeometrySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGeometrySeeds()
     {
         byte[] box = [0x80, 0x80, 0x7F, 0x7F];
-        yield return new FuzzSeed("point", (byte[])[.. box, .. Header(envelope: 0), .. WellKnownBinary.Write(new GeoPoint(new GeoPosition(2.35, 48.86)))]);
-        yield return new FuzzSeed("point-z", (byte[])[.. box, .. Header(envelope: 0), .. WellKnownBinary.Write(new GeoPoint(new GeoPosition(2.35, 48.86, 35)))]);
-        yield return new FuzzSeed("empty", (byte[])[.. box, (byte)'G', (byte)'P', 0, 0x11, 0xE6, 0x10, 0, 0]);
-        yield return new FuzzSeed("polygon-envelope", (byte[])[1, 1, 3, 3, .. Header(envelope: 1), .. new byte[32], .. WellKnownBinary.Write(new GeoPolygon([[new(0, 0), new(4, 0), new(4, 4), new(0, 0)]]))]);
-        yield return new FuzzSeed("line-envelope-zm", (byte[])[.. box, .. Header(envelope: 4), .. new byte[64], .. WellKnownBinary.Write(new GeoLineString([new(0, 0) { Measure = 1 }, new(1, 1) { Measure = 2 }]))]);
+        yield return ("point", [.. box, .. Header(envelope: 0), .. WellKnownBinary.Write(new GeoPoint(new GeoPosition(2.35, 48.86)))]);
+        yield return ("point-z", [.. box, .. Header(envelope: 0), .. WellKnownBinary.Write(new GeoPoint(new GeoPosition(2.35, 48.86, 35)))]);
+        yield return ("empty", [.. box, (byte)'G', (byte)'P', 0, 0x11, 0xE6, 0x10, 0, 0]);
+        yield return ("polygon-envelope", [1, 1, 3, 3, .. Header(envelope: 1), .. new byte[32], .. WellKnownBinary.Write(new GeoPolygon([[new(0, 0), new(4, 0), new(4, 4), new(0, 0)]]))]);
+        yield return ("line-envelope-zm", [.. box, .. Header(envelope: 4), .. new byte[64], .. WellKnownBinary.Write(new GeoLineString([new(0, 0) { Measure = 1 }, new(1, 1) { Measure = 2 }]))]);
 
         // "GP", version 0, the flags (little-endian, the envelope contents indicator), the SRS id 4326
         static byte[] Header(int envelope)

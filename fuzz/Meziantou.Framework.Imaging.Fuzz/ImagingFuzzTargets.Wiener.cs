@@ -13,14 +13,15 @@ public static partial class ImagingFuzzTargets
     /// and the largest sample its windows read (0 included with <see cref="ConvolutionEdgeMode.Zero"/>), within a unit of
     /// rounding, and a noise variance of 0 changes nothing.
     /// </summary>
-    private static void WienerFilterTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-wiener-filter")]
+    [FuzzSeedSource(nameof(GetWienerFilterSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void WienerFilterTarget(byte flags, byte radiusByte, byte noiseByte, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var edgeMode = (ConvolutionEdgeMode)(flags & 3);
         var estimated = (flags & 4) != 0;
         var firstFrameOnly = (flags & 8) != 0;
-        var radius = FuzzInput.ReadByte(ref data) % 7;
-        var noiseByte = FuzzInput.ReadByte(ref data);
+        var radius = radiusByte % 7;
         double? noise = estimated ? null : noiseByte / 255d * (noiseByte / 255d);
         using var image = CreateImage(ref data, maxSide: 12);
         using var original = image.Clone();
@@ -97,17 +98,17 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWienerFilterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWienerFilterSeeds()
     {
         // The cases of the unit tests: halves with a little noise and a given variance, an estimated noise with each edge
         // mode, no noise, translucent pixels, a sample that is not a number, and a radius of 0
-        yield return new FuzzSeed("halves-given", (byte[])[0, 2, 3, 2, 31, 15, 0, 40, 42, 44, 46, 48, 200, 202, 204, 206, 208]);
-        yield return new FuzzSeed("estimated-mirror-rgb48", (byte[])[5, 2, 0, 11, 9, 7, 0x81, 0x10, 0x27, 0x50, 0xC3, 0xFF, 0xFF, 0, 0, 0x34, 0x12]);
-        yield return new FuzzSeed("estimated-zero-gray16", (byte[])[7, 1, 0, 3, 7, 5, 1, 0, 0x80, 0xFF, 0xFF, 0x12, 0x34, 0, 0]);
-        yield return new FuzzSeed("no-noise-rgb24", (byte[])[2, 3, 0, 1, 6, 6, 2, 1, 2, 3, 250, 128, 7]);
-        yield return new FuzzSeed("translucent-frame", (byte[])[12, 1, 40, 0, 5, 5, 2, 255, 0, 0, 128, 0, 255, 0, 0]);
-        yield return new FuzzSeed("float-nan", (byte[])[4, 1, 0, 6, 3, 3, 0, 0, 0, 0xC0, 0x7F, 0, 0, 0x80, 0x3F]);
-        yield return new FuzzSeed("radius-zero", (byte[])[0, 0, 100, 2, 4, 4, 0, 1, 2, 3, 4]);
+        yield return ("halves-given", [0, 2, 3, 2, 31, 15, 0, 40, 42, 44, 46, 48, 200, 202, 204, 206, 208]);
+        yield return ("estimated-mirror-rgb48", [5, 2, 0, 11, 9, 7, 0x81, 0x10, 0x27, 0x50, 0xC3, 0xFF, 0xFF, 0, 0, 0x34, 0x12]);
+        yield return ("estimated-zero-gray16", [7, 1, 0, 3, 7, 5, 1, 0, 0x80, 0xFF, 0xFF, 0x12, 0x34, 0, 0]);
+        yield return ("no-noise-rgb24", [2, 3, 0, 1, 6, 6, 2, 1, 2, 3, 250, 128, 7]);
+        yield return ("translucent-frame", [12, 1, 40, 0, 5, 5, 2, 255, 0, 0, 128, 0, 255, 0, 0]);
+        yield return ("float-nan", [4, 1, 0, 6, 3, 3, 0, 0, 0, 0xC0, 0x7F, 0, 0, 0x80, 0x3F]);
+        yield return ("radius-zero", [0, 0, 100, 2, 4, 4, 0, 1, 2, 3, 4]);
     }
 
     /// <summary>
@@ -120,19 +121,21 @@ public static partial class ImagingFuzzTargets
     /// middle one exceeds the others by at least 1/4: a convolution with wrapped edges then a deconvolution with wrapped
     /// edges gives the samples of an image without alpha back within 3 units.
     /// </summary>
-    private static void WienerDeconvolutionTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-wiener-deconvolution")]
+    [FuzzSeedSource(nameof(GetWienerDeconvolutionSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void WienerDeconvolutionTarget(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var edgeMode = (ConvolutionEdgeMode)(flags & 3);
         var roundTrip = (flags & 4) != 0;
         var firstFrameOnly = (flags & 8) != 0;
-        var kernelWidth = 1 + (FuzzInput.ReadByte(ref data) % 5);
-        var kernelHeight = 1 + (FuzzInput.ReadByte(ref data) % 5);
-        var noise = Math.Pow(10, -(FuzzInput.ReadByte(ref data) % 13));
+        var kernelWidth = 1 + (FuzzReader.ReadByte(ref data) % 5);
+        var kernelHeight = 1 + (FuzzReader.ReadByte(ref data) % 5);
+        var noise = Math.Pow(10, -(FuzzReader.ReadByte(ref data) % 13));
         var weights = new double[kernelWidth * kernelHeight];
         for (var i = 0; i < weights.Length; i++)
         {
-            weights[i] = FuzzInput.ReadByte(ref data);
+            weights[i] = FuzzReader.ReadByte(ref data);
         }
 
         using var image = CreateImage(ref data, maxSide: 12);
@@ -233,15 +236,15 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWienerDeconvolutionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWienerDeconvolutionSeeds()
     {
         // The cases of the unit tests: a horizontal motion blur, a wrapped round trip of a cross kernel over every frame of
         // a gray image and of 16-bit colors, a frame of an animation, and an even kernel over translucent pixels
-        yield return new FuzzSeed("motion-clamp", (byte[])[0, 4, 0, 4, 32, 32, 32, 32, 32, 2, 11, 7, 1, 50, 200, 50, 200]);
-        yield return new FuzzSeed("round-trip-gray", (byte[])[6, 2, 2, 12, 10, 200, 30, 90, 0, 120, 40, 250, 5, 2, 7, 5, 0x81, 0, 255, 17, 200, 3, 99, 180, 44, 250, 1, 128, 77]);
-        yield return new FuzzSeed("round-trip-rgb48", (byte[])[6, 2, 2, 12, 200, 30, 70, 64, 0, 90, 5, 1, 16, 11, 4, 3, 0, 0x10, 0x27, 0x50, 0xC3, 0xFF, 0xFF, 0, 0, 0x34, 0x12, 0x99, 0x88]);
-        yield return new FuzzSeed("frame-mirror", (byte[])[9, 0, 4, 2, 8, 8, 64, 8, 8, 2, 5, 5, 2, 100, 100, 200, 100]);
-        yield return new FuzzSeed("even-zero-rgba", (byte[])[3, 1, 1, 6, 32, 16, 16, 8, 0, 6, 4, 0, 255, 0, 0, 128, 0, 255, 0, 64]);
-        yield return new FuzzSeed("float-nan", (byte[])[1, 1, 1, 1, 32, 16, 16, 8, 6, 2, 2, 0, 0, 0, 0xC0, 0x7F, 0, 0, 0x80, 0x3F]);
+        yield return ("motion-clamp", [0, 4, 0, 4, 32, 32, 32, 32, 32, 2, 11, 7, 1, 50, 200, 50, 200]);
+        yield return ("round-trip-gray", [6, 2, 2, 12, 10, 200, 30, 90, 0, 120, 40, 250, 5, 2, 7, 5, 0x81, 0, 255, 17, 200, 3, 99, 180, 44, 250, 1, 128, 77]);
+        yield return ("round-trip-rgb48", [6, 2, 2, 12, 200, 30, 70, 64, 0, 90, 5, 1, 16, 11, 4, 3, 0, 0x10, 0x27, 0x50, 0xC3, 0xFF, 0xFF, 0, 0, 0x34, 0x12, 0x99, 0x88]);
+        yield return ("frame-mirror", [9, 0, 4, 2, 8, 8, 64, 8, 8, 2, 5, 5, 2, 100, 100, 200, 100]);
+        yield return ("even-zero-rgba", [3, 1, 1, 6, 32, 16, 16, 8, 0, 6, 4, 0, 255, 0, 0, 128, 0, 255, 0, 64]);
+        yield return ("float-nan", [1, 1, 1, 1, 32, 16, 16, 8, 6, 2, 2, 0, 0, 0, 0xC0, 0x7F, 0, 0, 0x80, 0x3F]);
     }
 }

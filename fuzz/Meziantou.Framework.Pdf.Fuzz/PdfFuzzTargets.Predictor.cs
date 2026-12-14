@@ -8,12 +8,7 @@ namespace Meziantou.Framework.Pdf.Fuzz;
 public static partial class PdfFuzzTargets
 {
     // The PNG filter types (the unknown ones are copied), and runs of the bytes that make the Paeth predictor tie
-    private static string[] PngPredictorTokens => ["\u0000", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "ÿ", "\u0080", "\u0000\u0000\u0000\u0000", "ÿÿÿÿ"];
-
-    private static FuzzTarget[] PredictorTargets =>
-    [
-        new("pdf-png-predictor", PngPredictor) { Seeds = GetPngPredictorSeeds, Dictionary = PngPredictorTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
+    private static byte[][] PngPredictorTokens => FuzzDictionary.Binary("\u0000", "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "ÿ", "\u0080", "\u0000\u0000\u0000\u0000", "ÿÿÿÿ");
 
     /// <summary>
     /// The PNG predictors (<c>/Predictor 15</c>): the rows the vectorized filters reverse are those of the scalar reference,
@@ -21,10 +16,13 @@ public static partial class PdfFuzzTargets
     /// (1 to 256), then the filtered rows, each after its filter type (any byte), the last one possibly truncated; the same
     /// bytes are then the samples the encoder filters.
     /// </summary>
-    private static void PngPredictor(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-png-predictor", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetPngPredictorSeeds))]
+    [FuzzDictionary(nameof(PngPredictorTokens))]
+    internal static void PngPredictor(byte bytesPerPixelByte, byte columnsByte, ReadOnlySpan<byte> data)
     {
-        var bytesPerPixel = 1 + (FuzzInput.ReadByte(ref data) % 16);
-        var columns = 1 + FuzzInput.ReadByte(ref data);
+        var bytesPerPixel = 1 + (bytesPerPixelByte % 16);
+        var columns = 1 + columnsByte;
         var rowLength = columns * bytesPerPixel;
         var parameters = new PdfDictionary
         {
@@ -65,11 +63,11 @@ public static partial class PdfFuzzTargets
     }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Generating seeds, and the fixed seed keeps them reproducible.")]
-    private static IEnumerable<FuzzSeed> GetPngPredictorSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPngPredictorSeeds()
     {
         // The rows of the unit tests: one byte per pixel, three columns; then three bytes per pixel, two columns
-        yield return new FuzzSeed("unit-one-byte", (byte[])[1, 2, 1, 10, 5, 5, 2, 1, 1, 1, 3, 2, 2, 2, 4, 1, 1, 1]);
-        yield return new FuzzSeed("unit-three-bytes", (byte[])[3, 1, 1, 10, 20, 30, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 3, 4, 4, 4, 10, 10, 10]);
+        yield return ("unit-one-byte", [1, 2, 1, 10, 5, 5, 2, 1, 1, 1, 3, 2, 2, 2, 4, 1, 1, 1]);
+        yield return ("unit-three-bytes", [3, 1, 1, 10, 20, 30, 1, 1, 1, 4, 1, 1, 1, 1, 1, 1, 3, 4, 4, 4, 10, 10, 10]);
 
         // Rows longer than several vectors for each pixel size, every filter type in turn, the last row truncated: random
         // bytes, then a smooth gradient (small differences, many ties of the Paeth predictor)
@@ -91,8 +89,8 @@ public static partial class PdfFuzzTargets
                 }
             }
 
-            yield return new FuzzSeed($"noise-{bytesPerPixel}", (byte[])[(byte)(bytesPerPixel - 1), (byte)(columns - 1), .. noise.AsSpan(0, noise.Length - (rowLength / 3))]);
-            yield return new FuzzSeed($"gradient-{bytesPerPixel}", (byte[])[(byte)(bytesPerPixel - 1), (byte)(columns - 1), .. gradient.AsSpan(0, gradient.Length - 1)]);
+            yield return ($"noise-{bytesPerPixel}", [(byte)(bytesPerPixel - 1), (byte)(columns - 1), .. noise.AsSpan(0, noise.Length - (rowLength / 3))]);
+            yield return ($"gradient-{bytesPerPixel}", [(byte)(bytesPerPixel - 1), (byte)(columns - 1), .. gradient.AsSpan(0, gradient.Length - 1)]);
         }
     }
 }

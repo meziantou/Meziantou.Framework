@@ -35,29 +35,16 @@ public static partial class VectorGraphicsFuzzTargets
 
     private static readonly double[] Widths = [0, 1, 5, 10, 20, 40, 60, 100, 200, 1000, double.PositiveInfinity, double.NaN, -1, 0.5, 3, 15];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("vectorgraphics-color", ColorTarget) { Seeds = GetColorSeeds, Dictionary = ColorTokens },
-        new("vectorgraphics-wrap", WrapTarget) { Seeds = GetWrapSeeds, Dictionary = TextTokens },
-        new("vectorgraphics-svg", SvgTarget) { Seeds = GetSvgSeeds, Dictionary = SvgTokens },
-        new("vectorgraphics-fontface", FontFaceTarget) { Seeds = GetFontFaceSeeds, Dictionary = FontFileTokens },
-        new("vectorgraphics-fonts", FontsTarget) { Seeds = GetFontsSeeds, Dictionary = FontFamilyTokens },
-        new("vectorgraphics-path", PathTarget) { Seeds = GetPathSeeds },
-        new("vectorgraphics-curves", CurvesTarget) { Seeds = GetCurvesSeeds },
-        new("vectorgraphics-svg-features", SvgFeaturesTarget) { Seeds = GetSvgFeaturesSeeds, Dictionary = FeatureTokens },
-        new("vectorgraphics-path-measure", PathMeasureTarget) { Seeds = GetPathMeasureSeeds },
-        new("vectorgraphics-filter-graph", FilterGraphTarget) { Seeds = GetFilterGraphSeeds, Dictionary = FilterTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("vectorgraphics-number", NumberTarget) { Seeds = GetNumberSeeds },
-    ];
-
     /// <summary>
     /// <see cref="SceneColor.Parse"/> and <see cref="SceneColor.TryParse"/> agree; a hexadecimal notation is accepted
     /// exactly when it has 3, 4, 6 or 8 ASCII hexadecimal digits, and gives their channels; the notation of a color
     /// (<see cref="SceneColor.ToString"/>) parses back to it.
     /// </summary>
-    private static void ColorTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("vectorgraphics-color")]
+    [FuzzSeedSource(nameof(GetColorSeeds))]
+    [FuzzDictionary(nameof(ColorTokens))]
+    internal static void ColorTarget(string text)
     {
-        var text = FuzzText.Decode(data);
         var succeeded = SceneColor.TryParse(text, out var color);
 
         SceneColor? parsed;
@@ -111,12 +98,13 @@ public static partial class VectorGraphicsFuzzTargets
     /// every line fits the width, or is a single grapheme cluster; and with no width, the lines are the lines of the text.
     /// <see cref="TextFitting.Truncate"/> returns the text, a prefix of it followed by an ellipsis that fits, or nothing.
     /// </summary>
-    private static void WrapTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("vectorgraphics-wrap")]
+    [FuzzSeedSource(nameof(GetWrapSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    internal static void WrapTarget(byte widthIndex, byte flags, string text)
     {
-        var width = FuzzInput.Pick(Widths, FuzzInput.ReadByte(ref data));
-        var flags = FuzzInput.ReadByte(ref data);
+        var width = FuzzReader.Pick(Widths, widthIndex);
         var font = new SceneFont(1 + (flags & 0x1F), Weight: (flags & 0x20) != 0 ? SceneFont.BoldWeight : SceneFont.NormalWeight, Italic: (flags & 0x40) != 0);
-        var text = FuzzText.Decode(data);
         var measurer = AfmTextMeasurer.Default;
 
         // An ASCII text is measured without enumerating its grapheme clusters. A leading U+0085, a control without width
@@ -231,16 +219,19 @@ public static partial class VectorGraphicsFuzzTargets
     /// data attribute. The SVG is a well-formed XML document whose root is <c>svg</c>, rendering twice gives the same text, and
     /// the title is the text of the scene without the characters XML forbids.
     /// </summary>
-    private static void SvgTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("vectorgraphics-svg")]
+    [FuzzSeedSource(nameof(GetSvgSeeds))]
+    [FuzzDictionary(nameof(SvgTokens))]
+    internal static void SvgTarget(ReadOnlySpan<byte> data)
     {
-        var scene = new Scene(100, 100, FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0)));
+        var scene = new Scene(100, 100, FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0)));
         var groups = new Stack<SceneGroup>();
         groups.Push(scene.Root);
         var count = 0;
         while (!data.IsEmpty && count++ < 200)
         {
-            var kind = FuzzInput.ReadByte(ref data);
-            var text = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+            var kind = FuzzReader.ReadByte(ref data);
+            var text = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
             var value = (kind >> 3) - 8.5;
             var parent = groups.Peek();
             SceneElement element;
@@ -365,7 +356,9 @@ public static partial class VectorGraphicsFuzzTargets
     /// with a capacity (from the length of the input) gives the same commands, and the paths it builds after each shape
     /// do not change when it adds the next ones.
     /// </summary>
-    private static void PathTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("vectorgraphics-path")]
+    [FuzzSeedSource(nameof(GetPathSeeds))]
+    internal static void PathTarget(ReadOnlySpan<byte> data)
     {
         var builder = new PathBuilder();
         var sized = new PathBuilder(data.Length % 64);
@@ -373,7 +366,7 @@ public static partial class VectorGraphicsFuzzTargets
         var count = 0;
         while (data.Length > 8 && count++ < 50)
         {
-            var kind = FuzzInput.ReadByte(ref data);
+            var kind = FuzzReader.ReadByte(ref data);
             var before = builder.Build().Commands.Count;
             switch (kind % 3)
             {
@@ -495,11 +488,13 @@ public static partial class VectorGraphicsFuzzTargets
     /// curves, at most four curves for the arc, which ends at its end point; the cubic curve of the quadratic curve has its
     /// shape.
     /// </summary>
-    private static void CurvesTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("vectorgraphics-curves")]
+    [FuzzSeedSource(nameof(GetCurvesSeeds))]
+    internal static void CurvesTarget(ReadOnlySpan<byte> data)
     {
         var (startX, startY) = (ReadPathValue(ref data), ReadPathValue(ref data));
         var (arcX, arcY, controlX, controlY) = (ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data));
-        var arcFlags = FuzzInput.ReadByte(ref data);
+        var arcFlags = FuzzReader.ReadByte(ref data);
         var curves = new PathBuilder().MoveTo(startX, startY)
             .ArcTo(ReadPathValue(ref data), ReadPathValue(ref data), ReadPathValue(ref data), largeArc: (arcFlags & 1) != 0, sweep: (arcFlags & 2) != 0, arcX, arcY)
             .QuadraticTo(controlX, controlY, startX, startY)
@@ -523,7 +518,7 @@ public static partial class VectorGraphicsFuzzTargets
 
     }
 
-    private static double ReadPathValue(ref ReadOnlySpan<byte> data) => FuzzInput.Pick(PathValues, FuzzInput.ReadByte(ref data));
+    private static double ReadPathValue(ref ReadOnlySpan<byte> data) => FuzzReader.Pick(PathValues, FuzzReader.ReadByte(ref data));
 
     private static void AssertInBounds(PathCommand[] commands, double left, double top, double right, double bottom, string shape)
     {
@@ -544,7 +539,7 @@ public static partial class VectorGraphicsFuzzTargets
 
     private static bool AreClose(double a, double b) => Math.Abs(a - b) <= 1e-6 * (1 + Math.Max(Math.Abs(a), Math.Abs(b)));
 
-    private static IEnumerable<FuzzSeed> GetColorSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetColorSeeds()
     {
         string[] colors = ["#fff", "#FFFA", "#336699", "#33669980", " #abc ", "#ggg", "#12345", "#", "", " ", "steelblue", "SteelBlue", "transparent", "notacolor", "#+12345", "#\uFF10\uFF10\uFF10", "\u00A0red\u00A0", "#0x1234"];
         for (var i = 0; i < colors.Length; i++)
@@ -553,7 +548,7 @@ public static partial class VectorGraphicsFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWrapSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWrapSeeds()
     {
         string[] texts =
         [
@@ -575,7 +570,7 @@ public static partial class VectorGraphicsFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSvgSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgSeeds()
     {
         byte[][] seeds =
         [
@@ -586,7 +581,7 @@ public static partial class VectorGraphicsFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("svg-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("svg-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 
@@ -594,7 +589,9 @@ public static partial class VectorGraphicsFuzzTargets
     /// A number of the SVG (a double, then the number of decimals) is written as the custom format of .NET writes it,
     /// without allocating when it has 15 significant digits at most.
     /// </summary>
-    private static void NumberTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("vectorgraphics-number")]
+    [FuzzSeedSource(nameof(GetNumberSeeds))]
+    internal static void NumberTarget(ReadOnlySpan<byte> data)
     {
         if (data.Length < 9)
             return;
@@ -615,7 +612,7 @@ public static partial class VectorGraphicsFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetNumberSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNumberSeeds()
     {
         // The values of the unit tests: midpoints, binary approximations, 15 and 16 significant digits, the limits, and
         // integers (the coordinates of a barcode)
@@ -623,11 +620,11 @@ public static partial class VectorGraphicsFuzzTargets
         byte[] precisions = [0, 2, 3, 6, 15];
         for (var i = 0; i < values.Length; i++)
         {
-            yield return new FuzzSeed("number-" + i.ToString(CultureInfo.InvariantCulture), (byte[])[.. BitConverter.GetBytes(values[i]), precisions[i % precisions.Length]]);
+            yield return ("number-" + i.ToString(CultureInfo.InvariantCulture), [.. BitConverter.GetBytes(values[i]), precisions[i % precisions.Length]]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPathSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPathSeeds()
     {
         // The shapes of the unit tests: a triangle, an ellipse and a rounded rectangle, moved by (0, 20)
         byte[][] seeds =
@@ -639,11 +636,11 @@ public static partial class VectorGraphicsFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("path-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("path-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetCurvesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCurvesSeeds()
     {
         // A half circle (start, end, control, flags, radii, rotation), a large arc with small radii, a rotated ellipse, an arc of no radius, and an arc that ends at its start
         byte[][] seeds =
@@ -657,7 +654,7 @@ public static partial class VectorGraphicsFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("curves-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("curves-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 

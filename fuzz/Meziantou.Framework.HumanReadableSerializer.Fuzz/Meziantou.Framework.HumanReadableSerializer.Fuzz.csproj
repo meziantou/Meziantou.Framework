@@ -1,7 +1,6 @@
-<Project Sdk="Meziantou.NET.Sdk">
-  <!-- SharpFuzz targets of Meziantou.Framework.HumanReadableSerializer. See fuzz/README.md. -->
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.HumanReadableSerializer. See fuzz/README.md. -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
     <!-- Not Meziantou.Framework.HumanReadableSerializer.Fuzz: the namespace would hide the HumanReadableSerializer type -->

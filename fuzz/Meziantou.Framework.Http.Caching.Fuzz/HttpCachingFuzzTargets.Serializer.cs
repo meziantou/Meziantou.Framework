@@ -27,9 +27,11 @@ public static partial class HttpCachingFuzzTargets
     /// the same response, and serializing it again gives the same payload (after a first round for a corrupted entry,
     /// whose JSON escapes can hold unpaired surrogates).
     /// </summary>
-    private static void ResponseSerializerRoundTrip(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-caching-response-serializer")]
+    [FuzzSeedSource(nameof(GetResponseSerializerSeeds))]
+    [FuzzDictionary(nameof(SerializerTokens))]
+    internal static void ResponseSerializerRoundTrip(byte mode, ReadOnlySpan<byte> data)
     {
-        var mode = FuzzInput.ReadByte(ref data);
         if ((mode & 1) is 0)
         {
             CacheEntry entry;
@@ -75,7 +77,7 @@ public static partial class HttpCachingFuzzTargets
         for (var i = 0; i < headerCount; i++)
         {
             var collection = reader.ReadByte();
-            var name = collection >= 0xF0 ? ReadNetworkText(reader) : FuzzInput.Pick(SerializerHeaderNames, collection);
+            var name = collection >= 0xF0 ? ReadNetworkText(reader) : FuzzReader.Pick(SerializerHeaderNames, collection);
             var value = ReadNetworkText(reader);
             _ = (collection % 3) switch
             {
@@ -161,7 +163,7 @@ public static partial class HttpCachingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetResponseSerializerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetResponseSerializerSeeds()
     {
         using (var response = new HttpResponseMessage(HttpStatusCode.OK) { ReasonPhrase = "OK", Content = new ByteArrayContent("hello"u8.ToArray()) })
         {
@@ -170,7 +172,7 @@ public static partial class HttpCachingFuzzTargets
             response.Headers.TryAddWithoutValidation("Vary", "Accept-Language");
             response.Content.Headers.TryAddWithoutValidation("Content-Type", "text/plain; charset=utf-8");
             response.TrailingHeaders.TryAddWithoutValidation("X-Checksum", "abc");
-            yield return new FuzzSeed("payload", (byte[])[0, .. Serialize(response)]);
+            yield return ("payload", [0, .. Serialize(response)]);
         }
 
         yield return FuzzSeed.FromText("payload-minimal", [0], "{\"HttpStatusCode\":404}");
@@ -178,8 +180,8 @@ public static partial class HttpCachingFuzzTargets
         yield return FuzzSeed.FromText("payload-empty", [0], "");
         // Status (2 bytes), options, reason phrase, header count, then a collection byte (which also picks the name), a name
         // when the byte is 0xF0 or more, and a value per header; the body comes last.
-        yield return new FuzzSeed("response", (byte[])[1, .. InputReader.Create(0, 200, 3, "OK", 5, 0, "max-age=60", 3, "\"v1\"", 7, "text/plain; charset=utf-8", 2, "abc", 0xF0, "X-Custom", "value"), .. "body"u8]);
-        yield return new FuzzSeed("response-no-content", (byte[])[1, .. InputReader.Create(1, 48, 0, 2, 4, "Accept, Accept-Language", 6, "\"etag\"")]);
-        yield return new FuzzSeed("response-reason", (byte[])[1, .. InputReader.Create(1, 244, 1, "Not Found", 1, 7, "text/html")]);
+        yield return ("response", [1, .. InputReader.Create(0, 200, 3, "OK", 5, 0, "max-age=60", 3, "\"v1\"", 7, "text/plain; charset=utf-8", 2, "abc", 0xF0, "X-Custom", "value"), .. "body"u8]);
+        yield return ("response-no-content", [1, .. InputReader.Create(1, 48, 0, 2, 4, "Accept, Accept-Language", 6, "\"etag\"")]);
+        yield return ("response-reason", [1, .. InputReader.Create(1, 244, 1, "Not Found", 1, 7, "text/html")]);
     }
 }

@@ -80,19 +80,14 @@ public static class HtmlSanitizerFuzzTargets
         ":", "/", "//", "?", "#", "&", "&#", "&#x", ";", "&colon;", "&Tab;", "&#58;", "&#106;", ",", " ", "\t", "\n", "\r", "\f", "\0", "\u0001", "\u00A0", "\u3000", " 1x", " 2x", " 100w", "(", ")", "=", "+", "iVBORw0KGgo=",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("html-sanitizer", Sanitize) { Seeds = GetHtmlSeeds, Dictionary = HtmlTokens },
-        new("html-sanitizer-config", SanitizeWithConfiguration) { Seeds = GetConfiguredHtmlSeeds, Dictionary = [.. HtmlTokens, .. ConfiguredTokens] },
-        new("url-sanitizer", SanitizeUrl) { Seeds = GetUrlSeeds, Dictionary = UrlTokens },
-        new("html-sanitizer-limits", SanitizeWithLimits) { Seeds = GetLimitSeeds, Dictionary = [.. HtmlTokens, "<b class=1>", "<i>", "<a href=x>", "<p>x"] },
-    ];
+    private static readonly string[] SanitizeWithLimitsTokens = ["<b class=1>", "<i>", "<a href=x>", "<p>x"];
 
     /// <summary>The input is a byte of options (<c>AllowComments</c>), then the HTML fragment.</summary>
-    private static void Sanitize(ReadOnlySpan<byte> data)
+    [FuzzTarget("html-sanitizer")]
+    [FuzzSeedSource(nameof(GetHtmlSeeds))]
+    [FuzzDictionary(nameof(HtmlTokens))]
+    internal static void Sanitize(byte flags, string html)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var html = FuzzText.Decode(data);
         var sanitizer = new HtmlSanitizer { AllowComments = (flags & 1) != 0 };
         SanitizeAndCheck(sanitizer, html);
     }
@@ -102,7 +97,11 @@ public static class HtmlSanitizerFuzzTargets
     /// then the HTML fragment. The checks are the ones of the default configuration, against the sets of the
     /// configuration: an element, an attribute or a URL attribute that the configuration allows is allowed.
     /// </summary>
-    private static void SanitizeWithConfiguration(ReadOnlySpan<byte> data)
+    [FuzzTarget("html-sanitizer-config")]
+    [FuzzSeedSource(nameof(GetConfiguredHtmlSeeds))]
+    [FuzzDictionary(nameof(HtmlTokens))]
+    [FuzzDictionary(nameof(ConfiguredTokens))]
+    internal static void SanitizeWithConfiguration(ReadOnlySpan<byte> data)
     {
         var sanitizer = new HtmlSanitizer();
         Configure(sanitizer, ref data);
@@ -120,7 +119,7 @@ public static class HtmlSanitizerFuzzTargets
     /// </summary>
     private static void Configure(HtmlSanitizer sanitizer, ref ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
+        var options = FuzzReader.ReadByte(ref data);
         sanitizer.AllowComments = (options & 1) != 0;
         if ((options & 2) != 0)
         {
@@ -160,13 +159,13 @@ public static class HtmlSanitizerFuzzTargets
 
         for (var i = 0; i < ConfigurableElements.Length; i += 8)
         {
-            AddMasked(sanitizer.ValidElements, ConfigurableElements, i, FuzzInput.ReadByte(ref data));
+            AddMasked(sanitizer.ValidElements, ConfigurableElements, i, FuzzReader.ReadByte(ref data));
         }
 
         foreach (var set in (ISet<string>[])[sanitizer.ValidAttributes, sanitizer.UriAttributes, sanitizer.SrcsetAttributes])
         {
-            AddMasked(set, ConfigurableAttributes, 0, FuzzInput.ReadByte(ref data));
-            AddMasked(set, ConfigurableAttributes, 8, FuzzInput.ReadByte(ref data));
+            AddMasked(set, ConfigurableAttributes, 0, FuzzReader.ReadByte(ref data));
+            AddMasked(set, ConfigurableAttributes, 8, FuzzReader.ReadByte(ref data));
         }
 
         static void AddMasked(ISet<string> set, string[] names, int start, byte mask)
@@ -214,11 +213,14 @@ public static class HtmlSanitizerFuzzTargets
     /// of the default limits, with no more elements than <c>MaxElementCount</c>, or is rejected because the parser
     /// creates more elements, which the parser reports with the same limit, and with any lower one.
     /// </summary>
-    private static void SanitizeWithLimits(ReadOnlySpan<byte> data)
+    [FuzzTarget("html-sanitizer-limits")]
+    [FuzzSeedSource(nameof(GetLimitSeeds))]
+    [FuzzDictionary(nameof(HtmlTokens))]
+    [FuzzDictionary(nameof(SanitizeWithLimitsTokens))]
+    internal static void SanitizeWithLimits(byte maxElementCountByte, byte maxInputLengthByte, string html)
     {
-        var maxElementCount = (int)FuzzInput.ReadByte(ref data);
-        var maxInputLength = FuzzInput.ReadByte(ref data) * 16;
-        var html = FuzzText.Decode(data);
+        var maxElementCount = (int)maxElementCountByte;
+        var maxInputLength = maxInputLengthByte * 16;
         var sanitizer = new HtmlSanitizer { MaxElementCount = maxElementCount, MaxInputLength = maxInputLength };
 
         string sanitized;
@@ -298,9 +300,11 @@ public static class HtmlSanitizerFuzzTargets
     /// the raw text of the attribute, which the browser decodes). Every candidate of a srcset value is checked the same
     /// way, and a srcset value that is a single URL (no white space, no comma) is safe exactly when the URL is.
     /// </summary>
-    private static void SanitizeUrl(ReadOnlySpan<byte> data)
+    [FuzzTarget("url-sanitizer")]
+    [FuzzSeedSource(nameof(GetUrlSeeds))]
+    [FuzzDictionary(nameof(UrlTokens))]
+    internal static void SanitizeUrl(string url)
     {
-        var url = FuzzText.Decode(data);
         var isSafe = UrlSanitizer.IsSafeUrl(url);
         if (isSafe)
         {
@@ -756,7 +760,7 @@ public static class HtmlSanitizerFuzzTargets
         return html[start..Math.Min(html.Length, index + 60)];
     }
 
-    private static IEnumerable<FuzzSeed> GetHtmlSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHtmlSeeds()
     {
         var fragments = GetHtmlFragments();
         for (var i = 0; i < fragments.Length; i++)
@@ -767,7 +771,7 @@ public static class HtmlSanitizerFuzzTargets
     }
 
     /// <summary>The fragments of html-sanitizer and fragments that need a configuration, each with every configuration of <see cref="GetConfigurations"/>.</summary>
-    private static IEnumerable<FuzzSeed> GetConfiguredHtmlSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetConfiguredHtmlSeeds()
     {
         string[] configuredFragments =
         [
@@ -891,7 +895,7 @@ public static class HtmlSanitizerFuzzTargets
     }
 
     /// <summary>The fragments of html-sanitizer with limits that keep them, that reject them, and fragments whose formatting elements are recreated in each paragraph.</summary>
-    private static IEnumerable<FuzzSeed> GetLimitSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLimitSeeds()
     {
         string[] fragments =
         [
@@ -907,7 +911,7 @@ public static class HtmlSanitizerFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetUrlSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetUrlSeeds()
     {
         string[] urls =
         [

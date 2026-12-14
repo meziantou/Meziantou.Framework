@@ -13,6 +13,8 @@ public static partial class WebPlatformFuzzTargets
 {
     private static readonly uint[] ConvolverResponseChannels = [1, 2, 4];
 
+    [FuzzTarget("webplatform-convolver")]
+    [FuzzSeedSource(nameof(GetConvolverSeeds))]
     public static void Convolver(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -105,7 +107,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetConvolverSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetConvolverSeeds()
     {
         // The scenarios of the unit tests (WebAudioTests.ConvolverNode_*): render quantum size - 1, response channels, input
         // channels, normalization, response length / 3, input length / 2, then the samples
@@ -125,7 +127,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("convolver-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("convolver-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 }

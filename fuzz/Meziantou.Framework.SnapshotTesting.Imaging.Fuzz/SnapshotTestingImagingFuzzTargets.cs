@@ -18,32 +18,29 @@ public static class SnapshotTestingImagingFuzzTargets
 
     private static readonly PixelConversionOptions ConversionOptions = new() { DiscardIncompatibleColorProfile = true };
 
-    private static readonly string[] Tokens =
-    [
+    private static readonly byte[][] Tokens =
+    FuzzDictionary.Binary([
         "\u0089PNG\r\n\u001A\n", "IHDR", "IDAT", "IEND", "PLTE", "tRNS", "acTL", "fcTL", "fdAT", "iCCP",
         "GIF87a", "GIF89a", "NETSCAPE2.0", "!ù", ",", ";",
         "ÿØÿà", "ÿØÿÛ", "ÿÄ", "ÿÚ", "ÿÙ",
         "BM", "II*\0", "MM\0*", "qoif", "RIFF", "WEBPVP8L", "WEBPVP8 ", "WEBPVP8X",
-        FuzzTarget.BinaryToken(0, 0, 1, 0), FuzzTarget.BinaryToken(0, 0, 2, 0),
-        FuzzTarget.BinaryToken(0), FuzzTarget.BinaryToken(0xFF), FuzzTarget.BinaryToken(0x80),
-    ];
-
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("snapshot-image-comparer", Compare) { Seeds = GetSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
+        FuzzDictionary.Bytes(0, 0, 1, 0), FuzzDictionary.Bytes(0, 0, 2, 0),
+        FuzzDictionary.Bytes(0), FuzzDictionary.Bytes(0xFF), FuzzDictionary.Bytes(0x80),
+    ]);
 
     /// <summary>
     /// The input is a byte to XOR into the pixels (0 changes nothing), the position of the changed byte (4 bytes, big-endian:
     /// the frame is the position modulo the frame count), then the image file.
     /// </summary>
-    private static void Compare(ReadOnlySpan<byte> data)
+    [FuzzTarget("snapshot-image-comparer")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Compare(byte mask, ReadOnlySpan<byte> data)
     {
-        var mask = FuzzInput.ReadByte(ref data);
         var position = 0u;
         for (var i = 0; i < 4; i++)
         {
-            position = position << 8 | FuzzInput.ReadByte(ref data);
+            position = position << 8 | FuzzReader.ReadByte(ref data);
         }
 
         var bytes = data.ToArray();
@@ -210,7 +207,7 @@ public static class SnapshotTestingImagingFuzzTargets
         });
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         var assembly = typeof(SnapshotTestingImagingFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith("Seeds/", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -255,7 +252,7 @@ public static class SnapshotTestingImagingFuzzTargets
         }
     }
 
-    private static FuzzSeed CreateSeed(string name, byte mask, uint position, byte[] file)
+    private static (string Name, byte[] Data) CreateSeed(string name, byte mask, uint position, byte[] file)
         => new(name, (byte[])[mask, (byte)(position >> 24), (byte)(position >> 16), (byte)(position >> 8), (byte)position, .. file]);
 
     private static byte[] Encode(Image image, ImageEncoder encoder)

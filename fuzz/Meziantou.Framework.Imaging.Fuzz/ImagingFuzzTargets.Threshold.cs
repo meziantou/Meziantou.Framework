@@ -15,15 +15,17 @@ public static partial class ImagingFuzzTargets
     /// evaluation of the documented formula of the method, with the same floating-point operations (the library slides
     /// its windows); RGBA pixels give the mask of their grayscale copy.
     /// </summary>
-    private static void ThresholdTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-threshold")]
+    [FuzzSeedSource(nameof(GetThresholdSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ThresholdTarget(byte methodByte, byte windowSizeByte, byte edgeModeIndex, byte parameter, byte formatByte, byte widthByte, byte heightByte, ReadOnlySpan<byte> data)
     {
-        var method = (ThresholdMethod)(FuzzInput.ReadByte(ref data) % 5);
-        var windowSize = 3 + (2 * (FuzzInput.ReadByte(ref data) % 8));
-        var edgeMode = FuzzInput.Pick(ThresholdEdgeModes, FuzzInput.ReadByte(ref data));
-        var parameter = FuzzInput.ReadByte(ref data);
-        var format = FuzzInput.ReadByte(ref data) % 4;
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 24);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 12);
+        var method = (ThresholdMethod)(methodByte % 5);
+        var windowSize = 3 + (2 * (windowSizeByte % 8));
+        var edgeMode = FuzzReader.Pick(ThresholdEdgeModes, edgeModeIndex);
+        var format = formatByte % 4;
+        var width = 1 + (widthByte % 24);
+        var height = 1 + (heightByte % 12);
         var options = new ThresholdOptions
         {
             Method = method,
@@ -176,7 +178,10 @@ public static partial class ImagingFuzzTargets
     /// format of <see cref="Formats"/> (<see cref="CreateImage"/>, with frames and a poster): the result is whether every
     /// alpha read from the bytes of the frames is the largest value of the format (exactly 1 for floating-point alpha).
     /// </summary>
-    private static void OpacityTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-opacity")]
+    [FuzzSeedSource(nameof(GetOpacitySeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void OpacityTarget(ReadOnlySpan<byte> data)
     {
         using var image = CreateImage(ref data, maxSide: 24);
         var frames = image.PosterFrame is null ? [.. image.Frames] : (ImageFrame[])[.. image.Frames, image.PosterFrame];
@@ -217,40 +222,40 @@ public static partial class ImagingFuzzTargets
         return true;
     }
 
-    private static IEnumerable<FuzzSeed> GetThresholdSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetThresholdSeeds()
     {
         // The rows of the unit tests: Bradley on 100, 100, 70, 100, 100 (window 3, t = 0.15 is about 38/255), a pixel 14%
         // darker than its window with t = 0.25, Mean and Sauvola on uniform rows, and fixed levels at the edges of the range
-        yield return new FuzzSeed("bradley-dip", (byte[])[4, 0, 0, 38, 0, 4, 0, 100, 100, 70, 100, 100]);
-        yield return new FuzzSeed("bradley-tolerant", (byte[])[4, 0, 0, 64, 0, 2, 0, 100, 80, 100]);
-        yield return new FuzzSeed("bradley-full", (byte[])[4, 0, 0, 255, 0, 2, 0, 0, 1, 255]);
-        yield return new FuzzSeed("mean-uniform", (byte[])[2, 0, 0, 128, 0, 3, 0, 50, 50, 50, 50]);
-        yield return new FuzzSeed("mean-offset", (byte[])[2, 0, 0, 129, 0, 3, 0, 50, 50, 50, 50]);
-        yield return new FuzzSeed("sauvola-uniform", (byte[])[3, 0, 0, 51, 0, 2, 0, 100, 100, 100]);
-        yield return new FuzzSeed("fixed-range", (byte[])[1, 0, 0, 128, 0, 3, 0, 0, 127, 128, 255]);
-        yield return new FuzzSeed("otsu-bimodal", (byte[])[0, 0, 0, 0, 0, 13, 0, 10, 10, 10, 10, 10, 11, 11, 11, 200, 200, 200, 200, 201, 201]);
+        yield return ("bradley-dip", [4, 0, 0, 38, 0, 4, 0, 100, 100, 70, 100, 100]);
+        yield return ("bradley-tolerant", [4, 0, 0, 64, 0, 2, 0, 100, 80, 100]);
+        yield return ("bradley-full", [4, 0, 0, 255, 0, 2, 0, 0, 1, 255]);
+        yield return ("mean-uniform", [2, 0, 0, 128, 0, 3, 0, 50, 50, 50, 50]);
+        yield return ("mean-offset", [2, 0, 0, 129, 0, 3, 0, 50, 50, 50, 50]);
+        yield return ("sauvola-uniform", [3, 0, 0, 51, 0, 2, 0, 100, 100, 100]);
+        yield return ("fixed-range", [1, 0, 0, 128, 0, 3, 0, 0, 127, 128, 255]);
+        yield return ("otsu-bimodal", [0, 0, 0, 0, 0, 13, 0, 10, 10, 10, 10, 10, 11, 11, 11, 200, 200, 200, 200, 201, 201]);
 
         // Textured frames in every format, edge mode and window, larger than the windows and smaller than them
-        yield return new FuzzSeed("bradley-gray16-zero", (byte[])[4, 7, 3, 38, 1, 23, 11, 0x10, 0x9C, 0x40, 0x20, 0xFF, 0xFF, 0x00, 0x00, 0x34, 0x12]);
-        yield return new FuzzSeed("sauvola-la16-wrap", (byte[])[3, 2, 2, 51, 2, 15, 7, 60, 255, 200, 255, 90, 128, 140, 255, 30, 0]);
-        yield return new FuzzSeed("mean-rgba-clamp", (byte[])[2, 1, 1, 136, 3, 11, 5, 10, 200, 30, 255, 250, 90, 0, 128, 70, 70, 70, 255]);
-        yield return new FuzzSeed("bradley-rgba-mirror", (byte[])[4, 5, 0, 38, 3, 9, 9, 120, 140, 160, 255, 40, 60, 80, 0, 230, 210, 190, 255]);
+        yield return ("bradley-gray16-zero", [4, 7, 3, 38, 1, 23, 11, 0x10, 0x9C, 0x40, 0x20, 0xFF, 0xFF, 0x00, 0x00, 0x34, 0x12]);
+        yield return ("sauvola-la16-wrap", [3, 2, 2, 51, 2, 15, 7, 60, 255, 200, 255, 90, 128, 140, 255, 30, 0]);
+        yield return ("mean-rgba-clamp", [2, 1, 1, 136, 3, 11, 5, 10, 200, 30, 255, 250, 90, 0, 128, 70, 70, 70, 255]);
+        yield return ("bradley-rgba-mirror", [4, 5, 0, 38, 3, 9, 9, 120, 140, 160, 255, 40, 60, 80, 0, 230, 210, 190, 255]);
     }
 
-    private static IEnumerable<FuzzSeed> GetOpacitySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetOpacitySeeds()
     {
         // The cases of the unit tests: opaque and translucent 8-bit, 16-bit, gray and mask pixels, floating-point alphas of
         // 1, 0.999, 1.5 and NaN, formats without alpha, and frames with a poster whose last pixel is translucent
-        yield return new FuzzSeed("rgba32-opaque", (byte[])[0, 39, 1, 0, 1, 2, 3, 255]);
-        yield return new FuzzSeed("rgba32-translucent", (byte[])[0, 4, 1, 0, 1, 2, 3, 255, 1, 2, 3, 255, 1, 2, 3, 255, 1, 2, 3, 254]);
-        yield return new FuzzSeed("rgba64-translucent", (byte[])[4, 2, 1, 0, 1, 0, 2, 0, 3, 0, 0xFF, 0xFF, 1, 0, 2, 0, 3, 0, 0xFE, 0xFF]);
-        yield return new FuzzSeed("la16-frames-poster", (byte[])[5, 3, 2, 0x82, 10, 255, 20, 255, 30, 255, 40, 255, 50, 255, 60, 254]);
-        yield return new FuzzSeed("a8-mask", (byte[])[9, 17, 1, 0, 255]);
-        yield return new FuzzSeed("float-one", (byte[])[6, 5, 1, 0, 0, 0, 0x80, 0x40, 0, 0, 0x80, 0xBF, 0, 0, 0, 0x3F, 0, 0, 0x80, 0x3F]);
-        yield return new FuzzSeed("float-nan", (byte[])[6, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC0, 0x7F]);
-        yield return new FuzzSeed("float-above-one", (byte[])[6, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC0, 0x3F]);
-        yield return new FuzzSeed("half-one", (byte[])[7, 9, 1, 1, 0, 0x38, 0, 0x38, 0, 0x38, 0, 0x3C]);
-        yield return new FuzzSeed("rgb24-no-alpha", (byte[])[1, 3, 2, 0, 10, 20, 30]);
-        yield return new FuzzSeed("bgra32-poster", (byte[])[10, 2, 2, 0x81, 1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 0]);
+        yield return ("rgba32-opaque", [0, 39, 1, 0, 1, 2, 3, 255]);
+        yield return ("rgba32-translucent", [0, 4, 1, 0, 1, 2, 3, 255, 1, 2, 3, 255, 1, 2, 3, 255, 1, 2, 3, 254]);
+        yield return ("rgba64-translucent", [4, 2, 1, 0, 1, 0, 2, 0, 3, 0, 0xFF, 0xFF, 1, 0, 2, 0, 3, 0, 0xFE, 0xFF]);
+        yield return ("la16-frames-poster", [5, 3, 2, 0x82, 10, 255, 20, 255, 30, 255, 40, 255, 50, 255, 60, 254]);
+        yield return ("a8-mask", [9, 17, 1, 0, 255]);
+        yield return ("float-one", [6, 5, 1, 0, 0, 0, 0x80, 0x40, 0, 0, 0x80, 0xBF, 0, 0, 0, 0x3F, 0, 0, 0x80, 0x3F]);
+        yield return ("float-nan", [6, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC0, 0x7F]);
+        yield return ("float-above-one", [6, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xC0, 0x3F]);
+        yield return ("half-one", [7, 9, 1, 1, 0, 0x38, 0, 0x38, 0, 0x38, 0, 0x3C]);
+        yield return ("rgb24-no-alpha", [1, 3, 2, 0, 10, 20, 30]);
+        yield return ("bgra32-poster", [10, 2, 2, 0x81, 1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 0]);
     }
 }

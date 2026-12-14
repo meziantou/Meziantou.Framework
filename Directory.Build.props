@@ -35,7 +35,7 @@
 
   <!--
     A checked build (CheckedBuild=true) is an optimized build that keeps the assertions: DEBUG is defined, so Debug.Assert and
-    the [Conditional("DEBUG")] methods are compiled in. The SharpFuzz projects build the libraries they fuzz this way
+    the [Conditional("DEBUG")] methods are compiled in. The fuzz projects build the libraries they fuzz this way
     (fuzz/Directory.Build.props), so that a broken invariant fails the fuzz run. The output goes to its own directory
     (release-checked_net10.0), apart from the build of the same project without the property.
   -->
@@ -55,7 +55,7 @@
     <RunAnalyzers Condition="!$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)fuzz', StringComparison.OrdinalIgnoreCase))">false</RunAnalyzers>
   </PropertyGroup>
 
-  <!-- Meziantou.Framework.Fuzzing.Tests checks that the fuzzed libraries are checked builds -->
+  <!-- The tests of the fuzz projects (fuzz/Shared/FuzzReplayTests.cs) check that the fuzzed libraries are checked builds -->
   <ItemGroup Condition="'$(CheckedBuild)' == 'true'">
     <AssemblyMetadata Include="CheckedBuild" Value="true" />
   </ItemGroup>

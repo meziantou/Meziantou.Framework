@@ -12,16 +12,11 @@ public static class AspNetCoreTestingFuzzTargets
 {
     private static readonly Lazy<(string Root, DocumentLoader Loader, DocumentLoader FallbackLoader)> Folder = new(CreateFolder);
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("aspnetcore-testing-static-files", StaticFiles) { Seeds = GetSeeds, Dictionary = ["/", "..", "%2e", "%2f", "%5c", "\\", "?", "#", "//", "%00", "secret.txt", "public.txt", "index.html", "sub/", "static-secret/", "https://localhost", "https://example.com", ":", "@"] },
-        new("aspnetcore-testing-long-lived-requests", LongLivedRequests) { Seeds = GetSeeds, Dictionary = ["?", "&", "id=", "_=", "=", "#", "https://localhost/_blazor"] },
-        .. LocatorFuzzTargets.All,
-        .. DialogFuzzTargets.All,
-        .. Components.ComponentFuzzTargets.All,
-    ];
+    private static readonly string[] StaticFilesTokens = ["/", "..", "%2e", "%2f", "%5c", "\\", "?", "#", "//", "%00", "secret.txt", "public.txt", "index.html", "sub/", "static-secret/", "https://localhost", "https://example.com", ":", "@"];
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static readonly string[] LongLivedRequestsTokens = ["?", "&", "id=", "_=", "=", "#", "https://localhost/_blazor"];
+
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         yield return FuzzSeed.FromText("public", "/static/public.txt");
         yield return FuzzSeed.FromText("subfolder", "/static/sub/public.txt");
@@ -52,9 +47,11 @@ public static class AspNetCoreTestingFuzzTargets
         return (root, loader, fallbackLoader);
     }
 
-    private static void StaticFiles(ReadOnlySpan<byte> data)
+    [FuzzTarget("aspnetcore-testing-static-files")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(StaticFilesTokens))]
+    internal static void StaticFiles(string path)
     {
-        var path = FuzzText.Decode(data);
         var url = path.StartsWith("http", StringComparison.Ordinal) ? path : "https://localhost" + (path.StartsWith('/', StringComparison.Ordinal) ? path : "/" + path);
         var (_, loader, fallbackLoader) = Folder.Value;
         CheckStaticFile(loader, url);
@@ -72,9 +69,11 @@ public static class AspNetCoreTestingFuzzTargets
         FuzzAssert.Equal("public", content, $"The loader served a file outside of the folder for '{url}'");
     }
 
-    private static void LongLivedRequests(ReadOnlySpan<byte> data)
+    [FuzzTarget("aspnetcore-testing-long-lived-requests")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(LongLivedRequestsTokens))]
+    internal static void LongLivedRequests(string url)
     {
-        var url = FuzzText.Decode(data);
         DocumentRequest request;
         try
         {

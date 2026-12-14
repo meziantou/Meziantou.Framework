@@ -40,15 +40,13 @@ public static partial class HtmlToMarkdownFuzzTargets
         "https://", "http://", "HTTP://", "ftp://", "www.", "mailto:", "tel:", "example.com/", ":", "//", "(", ")", "<object>",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("html-to-markdown", Convert) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
-
-    private static void Convert(ReadOnlySpan<byte> data)
+    [FuzzTarget("html-to-markdown")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Convert(ReadOnlySpan<byte> data)
     {
         var options = ReadOptions(ref data);
-        var html = FuzzInput.ReadText(data);
+        var html = FuzzText.Decode(data);
 
         var markdown = HtmlToMarkdown.Convert(html, options);
         FuzzAssert.False(markdown.Length > 0 && (markdown[0] is '\n' or '\r' || markdown[^1] is '\n' or '\r'), "The Markdown starts or ends with a line break");
@@ -191,9 +189,9 @@ public static partial class HtmlToMarkdownFuzzTargets
 
     private static HtmlToMarkdownOptions ReadOptions(ref ReadOnlySpan<byte> data)
     {
-        var b0 = FuzzInput.ReadByte(ref data);
-        var b1 = FuzzInput.ReadByte(ref data);
-        var b2 = FuzzInput.ReadByte(ref data);
+        var b0 = FuzzReader.ReadByte(ref data);
+        var b1 = FuzzReader.ReadByte(ref data);
+        var b2 = FuzzReader.ReadByte(ref data);
         return new HtmlToMarkdownOptions
         {
             SubscriptStyle = (SubscriptStyle)(b0 & 3),
@@ -241,7 +239,7 @@ public static partial class HtmlToMarkdownFuzzTargets
         return copy;
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         // Each input gets one of these option sets in turn: the defaults, and the options of the new features
         byte[][] prefixes =
@@ -270,7 +268,7 @@ public static partial class HtmlToMarkdownFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetHtmlBlockSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHtmlBlockSeeds()
     {
         // The defaults, which pass the unknown elements through, and Strip and StripKeepContent with the Html style of sub,
         // sup, u and kbd, embedded content as links and trailing spaces line breaks, so that the property of untrusted
@@ -344,7 +342,7 @@ public static partial class HtmlToMarkdownFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetUntrustedSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetUntrustedSeeds()
     {
         // Strip, with code blocks indented; StripKeepContent, with backslash line breaks. Both write keyboard input as code
         // spans and embedded content as links, so that the property of untrusted HTML applies.

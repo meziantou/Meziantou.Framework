@@ -24,17 +24,13 @@ public static partial class TaggedValuesFuzzTargets
         "OrderId", "ProjectId", "ValueTa", "alueTag", "ValueTagged", "*", "/",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("taggedvalues-find-keyword", FindKeyword) { Seeds = GetTextSeeds, Dictionary = Tokens },
-        new("taggedvalues-comment", ParseComment) { Seeds = GetCommentSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>The input is a repeat count byte, then a text.</summary>
-    private static void FindKeyword(ReadOnlySpan<byte> data)
+    [FuzzTarget("taggedvalues-find-keyword", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetTextSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void FindKeyword(byte repeatByte, string fragment)
     {
-        var repeat = 1 + FuzzInput.ReadByte(ref data);
-        var fragment = FuzzText.Decode(data);
+        var repeat = 1 + repeatByte;
         if (fragment.Length > 0)
         {
             repeat = Math.Min(repeat, Math.Max(1, MaxRepeatedLength / fragment.Length));
@@ -52,9 +48,11 @@ public static partial class TaggedValuesFuzzTargets
     }
 
     /// <summary>The input is the text of a comment.</summary>
-    private static void ParseComment(ReadOnlySpan<byte> data)
+    [FuzzTarget("taggedvalues-comment")]
+    [FuzzSeedSource(nameof(GetCommentSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ParseComment(string comment)
     {
-        var comment = FuzzText.Decode(data);
         var kind = ValueTagComment.Parse(comment, out var tags);
         if (kind is ValueTagCommentKind.NotValueTag)
         {
@@ -85,7 +83,7 @@ public static partial class TaggedValuesFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTextSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()
     {
         var index = 0;
         foreach (var source in GetSources())
@@ -102,7 +100,7 @@ public static partial class TaggedValuesFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetCommentSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCommentSeeds()
     {
         var index = 0;
         foreach (var comment in GetComments())

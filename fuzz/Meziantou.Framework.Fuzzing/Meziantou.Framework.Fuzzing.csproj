@@ -1,7 +1,8 @@
 <Project Sdk="Meziantou.NET.Sdk">
   <!--
-    The host shared by the SharpFuzz fuzz projects (fuzz/*.Fuzz): the target registry, the libFuzzer entry point, the
-    replay of inputs, the export of the seeds and dictionaries, and the text decoding of the inputs. See fuzz/README.md.
+    The host shared by the fuzz projects (fuzz/*.Fuzz): the declaration of the targets and their conversion to the targets
+    of Meziantou.FuzzTesting, the assertions, and the text decoding of the inputs. Every fuzz project references it, so it
+    must not reference a library. See fuzz/README.md.
   -->
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
@@ -9,6 +10,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="SharpFuzz" Version="2.3.0" />
+    <PackageReference Include="Meziantou.FuzzTesting.Abstractions" Version="1.0.4" />
   </ItemGroup>
 </Project>

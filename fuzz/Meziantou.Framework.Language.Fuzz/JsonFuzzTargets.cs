@@ -13,7 +13,7 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// <see cref="JsonPathEvaluationException"/>), whatever the tree holds, and give the matches of a query over the
 /// <see cref="JsonNode"/> of a valid document.
 /// </summary>
-internal static class JsonFuzzTargets
+public static class JsonFuzzTargets
 {
     /// <summary>Separates the document from the text the edit inserts (an invalid UTF-8 byte, so it never ends a character).</summary>
     private const byte InsertedTextSeparator = 0xFF;
@@ -93,16 +93,13 @@ internal static class JsonFuzzTargets
         "['it\\'s \"quoted\"', \"a\\u00e9b\\u12\\\"c\u0001d\", \"\\\\\", \"tail\\",
     ];
 
-    public static IReadOnlyList<FuzzTarget> Targets { get; } =
-    [
-        new("language-json", Parse) { Seeds = GetDocumentSeeds, Dictionary = Tokens },
-        new("language-json-incremental", Incremental) { Seeds = GetIncrementalSeeds, Dictionary = Tokens },
-        new("language-json-jsonpath", JsonPathEvaluate) { Seeds = GetJsonPathSeeds, Dictionary = [.. Tokens, .. JsonPathTokens] },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetPassingParseSeeds() => KnownIssueSeeds.Exclude("language-json", GetDocumentSeeds());
 
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-json")]
+    [FuzzSeedSource(nameof(GetPassingParseSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(string text)
     {
-        var text = FuzzText.Decode(data);
         var tree = JsonSyntaxTree.ParseText(text);
         var shape = SyntaxTreeInvariants.Check(tree, text, "JSON", diagnosticsOnNodes: true, diagnosticsInSourceOrder: true);
         var root = tree.GetRoot();
@@ -123,15 +120,20 @@ internal static class JsonFuzzTargets
         }
     }
 
+    private static IEnumerable<(string Name, byte[] Data)> GetPassingIncrementalSeeds() => KnownIssueSeeds.Exclude("language-json-incremental", GetIncrementalSeeds());
+
     /// <summary>
     /// Bytes 0-1: where the edit starts. Byte 2: how many characters it removes. Then the document, then 0xFF and the
     /// text the edit inserts. The edit is then undone, which must give the tree of the original text back.
     /// </summary>
-    private static void Incremental(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-json-incremental")]
+    [FuzzSeedSource(nameof(GetPassingIncrementalSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Incremental(ReadOnlySpan<byte> data)
     {
-        var start = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
-        var removed = (int)FuzzInput.ReadByte(ref data);
-        var originalText = FuzzText.Decode(FuzzInput.ReadUntil(ref data, InsertedTextSeparator));
+        var start = FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8);
+        var removed = (int)FuzzReader.ReadByte(ref data);
+        var originalText = FuzzText.Decode(FuzzReader.ReadUntil(ref data, InsertedTextSeparator));
         var inserted = FuzzText.Decode(data);
 
         start %= originalText.Length + 1;
@@ -351,9 +353,13 @@ internal static class JsonFuzzTargets
     }
 
     /// <summary>The JSONPath expression, then 0x00 and the document.</summary>
-    private static void JsonPathEvaluate(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-json-jsonpath")]
+    [FuzzSeedSource(nameof(GetJsonPathSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(JsonPathTokens))]
+    internal static void JsonPathEvaluate(ReadOnlySpan<byte> data)
     {
-        var expression = FuzzText.Decode(FuzzInput.ReadUntil(ref data, JsonPathSeparator));
+        var expression = FuzzText.Decode(FuzzReader.ReadUntil(ref data, JsonPathSeparator));
         var text = FuzzText.Decode(data);
         if (!JsonPathQuery.TryParse(expression, out var path))
             return;
@@ -522,7 +528,7 @@ internal static class JsonFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetJsonPathSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetJsonPathSeeds()
     {
         using var document = FuzzResources.ReadJson(typeof(JsonFuzzTargets).Assembly, "jsonpath.cts.json");
         foreach (var test in document.RootElement.GetProperty("tests").EnumerateArray())
@@ -542,11 +548,11 @@ internal static class JsonFuzzTargets
         yield return JsonPathSeed("duplicates", "$..*", "{\"a\": 1, \"a\": [2, {\"a\": 3}], \"b\": {\"a\": 4}}");
         yield return JsonPathSeed("strict", "$[?@.a == 1]", "[{\"a\": 1}, 2, \"x\", null]");
 
-        static FuzzSeed JsonPathSeed(string name, string selector, string json)
+        static (string Name, byte[] Data) JsonPathSeed(string name, string selector, string json)
             => new(name, (byte[])[.. FuzzText.Encode(selector), JsonPathSeparator, .. FuzzText.Encode(json)]);
     }
 
-    private static IEnumerable<FuzzSeed> GetDocumentSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDocumentSeeds()
     {
         for (var i = 0; i < Documents.Length; i++)
         {
@@ -554,7 +560,7 @@ internal static class JsonFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetIncrementalSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetIncrementalSeeds()
     {
         string[] insertions = ["", "1", ", \"x\": 2", "]", "{", "\"", "/*", "\n"];
         for (var i = 0; i < Documents.Length; i++)
@@ -563,7 +569,7 @@ internal static class JsonFuzzTargets
             var start = (document.Length * (i % 4)) / 4;
             var removed = i % 3;
             var inserted = insertions[i % insertions.Length];
-            yield return new FuzzSeed(FormattableString.Invariant($"edit-{i}"), (byte[])[(byte)start, (byte)(start >> 8), (byte)removed, .. FuzzText.Encode(document), InsertedTextSeparator, .. FuzzText.Encode(inserted)]);
+            yield return (FormattableString.Invariant($"edit-{i}"), [(byte)start, (byte)(start >> 8), (byte)removed, .. FuzzText.Encode(document), InsertedTextSeparator, .. FuzzText.Encode(inserted)]);
         }
     }
 

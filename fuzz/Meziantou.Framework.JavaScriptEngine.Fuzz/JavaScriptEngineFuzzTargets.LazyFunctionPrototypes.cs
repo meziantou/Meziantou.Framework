@@ -89,9 +89,11 @@ public static partial class JavaScriptEngineFuzzTargets
         })()
         """;
 
-    private static void LazyFunctionPrototypes(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-lazy-function-prototypes", MaxLength = LazyFunctionPrototypesOperationCount * 2)]
+    [FuzzSeedSource(nameof(GetLazyFunctionPrototypesSeeds))]
+    internal static void LazyFunctionPrototypes(ReadOnlySpan<byte> data)
     {
-        var count = Math.Min(data.Length, LazyFunctionPrototypesOperationCount * 2) & ~1;
+        var count = data.Length & ~1;
         var script = $"const operationBytes = [{string.Join(',', data[..count].ToArray())}];\n{LazyFunctionPrototypesScript}";
         foreach (var options in (JsEngineOptions[])[new() { EnableCompilation = false }, new() { CompilationThreshold = 1 }])
         {
@@ -104,18 +106,18 @@ public static partial class JavaScriptEngineFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetLazyFunctionPrototypesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLazyFunctionPrototypesSeeds()
     {
         // Each operation on each kind of function, then a read; and all the operations, on functions in both states
         const int OperationCount = 30;
         for (byte operation = 0; operation < OperationCount; operation++)
         {
-            yield return new FuzzSeed($"operation-{operation}", (byte[])[operation, 0, operation, 1, operation, 2, operation, 3, operation, 4, operation, 5, operation, 0, operation, 1, 0, 0, 0, 1, 0, 2]);
+            yield return ($"operation-{operation}", [operation, 0, operation, 1, operation, 2, operation, 3, operation, 4, operation, 5, operation, 0, operation, 1, 0, 0, 0, 1, 0, 2]);
         }
 
         for (var start = 0; start < 4; start++)
         {
-            yield return new FuzzSeed($"mixed-{start}", (byte[])[.. Enumerable.Range(0, LazyFunctionPrototypesOperationCount).SelectMany(i => (byte[])[(byte)(((i * 7) + start) % OperationCount), (byte)((i * 37) + start)])]);
+            yield return ($"mixed-{start}", [.. Enumerable.Range(0, LazyFunctionPrototypesOperationCount).SelectMany(i => (byte[])[(byte)(((i * 7) + start) % OperationCount), (byte)((i * 37) + start)])]);
         }
     }
 }

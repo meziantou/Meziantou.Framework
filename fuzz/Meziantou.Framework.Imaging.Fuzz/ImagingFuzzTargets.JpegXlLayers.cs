@@ -15,12 +15,11 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
-    // The bytes of the settings and of the layers, and the tokens of the codestream and of its frame headers. A property: All,
-    // in another file of the class, reads it, and the initializers of the files of a partial class run in no defined order
-    private static string[] JpegXlLayerTokens =>
-    [
+    // The bytes of the settings and of the layers, and the tokens of the codestream and of its frame headers.
+    private static byte[][] JpegXlLayerTokens =>
+    FuzzDictionary.Binary([
         .. Tokens, "ÿ\u000A", "\0\0\0\u000CJXL \r\n\u0087\n", "ftypjxl ", "jxlp", "jxll", "jxlc", "\u0080", "ÿ", "þ", "\u0081",
-    ];
+    ]);
 
     // Small images: a file that declares a large one fails at the limits instead of allocating
     private static readonly ImageConfiguration JpegXlLayerConfiguration = new()
@@ -35,10 +34,13 @@ public static partial class ImagingFuzzTargets
     /// and the height of the canvas, a layer count), then for each layer its width, height, signed offsets, blend mode and
     /// name length, then the bytes of the pixels; writes the layers, reads them back and checks them.
     /// </summary>
-    private static void JpegXlLayersTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-jxl-layers")]
+    [FuzzSeedSource(nameof(GetJpegXlLayersSeeds))]
+    [FuzzDictionary(nameof(JpegXlLayerTokens))]
+    internal static void JpegXlLayersTarget(ReadOnlySpan<byte> data)
     {
-        var format = JpegXlLayerFormats[FuzzInput.ReadByte(ref data) % JpegXlLayerFormats.Length];
-        var settings = FuzzInput.ReadByte(ref data);
+        var format = JpegXlLayerFormats[FuzzReader.ReadByte(ref data) % JpegXlLayerFormats.Length];
+        var settings = FuzzReader.ReadByte(ref data);
         var lossy = (settings & 0x20) != 0;
         var encoder = new JpegXlEncoder
         {
@@ -47,18 +49,18 @@ public static partial class ImagingFuzzTargets
             Compression = lossy ? JpegXlCompression.Lossy : JpegXlCompression.Lossless,
             Quality = (settings & 0x40) != 0 ? 95 : 40,
         };
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 40);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 40);
-        var count = 1 + (FuzzInput.ReadByte(ref data) % 3);
+        var width = 1 + (FuzzReader.ReadByte(ref data) % 40);
+        var height = 1 + (FuzzReader.ReadByte(ref data) % 40);
+        var count = 1 + (FuzzReader.ReadByte(ref data) % 3);
         using var document = new JpegXlLayeredImage(width, height, JpegXlLayerConfiguration);
         var layers = new (int Width, int Height, Point Offset, JpegXlBlendMode Mode, string? Name)[count];
         for (var i = 0; i < count; i++)
         {
-            var layerWidth = 1 + (FuzzInput.ReadByte(ref data) % 48);
-            var layerHeight = 1 + (FuzzInput.ReadByte(ref data) % 48);
-            var offset = new Point((sbyte)FuzzInput.ReadByte(ref data) % 50, (sbyte)FuzzInput.ReadByte(ref data) % 50);
-            var mode = (JpegXlBlendMode)(FuzzInput.ReadByte(ref data) % 5);
-            var nameLength = FuzzInput.ReadByte(ref data) % 4;
+            var layerWidth = 1 + (FuzzReader.ReadByte(ref data) % 48);
+            var layerHeight = 1 + (FuzzReader.ReadByte(ref data) % 48);
+            var offset = new Point((sbyte)FuzzReader.ReadByte(ref data) % 50, (sbyte)FuzzReader.ReadByte(ref data) % 50);
+            var mode = (JpegXlBlendMode)(FuzzReader.ReadByte(ref data) % 5);
+            var nameLength = FuzzReader.ReadByte(ref data) % 4;
             layers[i] = (layerWidth, layerHeight, offset, mode, nameLength == 0 ? null : new string((char)('a' + i), nameLength));
         }
 
@@ -90,7 +92,10 @@ public static partial class ImagingFuzzTargets
     }
 
     /// <summary>Reads the layers of any input; the layers that are read are written again losslessly and read back the same.</summary>
-    private static void JpegXlLayersLoadTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-jxl-layers-load", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetJpegXlLayersLoadSeeds))]
+    [FuzzDictionary(nameof(JpegXlLayerTokens))]
+    internal static void JpegXlLayersLoadTarget(ReadOnlySpan<byte> data)
     {
         var input = data.ToArray();
         JpegXlLayeredImage? document = null;
@@ -130,9 +135,12 @@ public static partial class ImagingFuzzTargets
     /// Reads the length that is kept (two bytes, a fraction of the file), then a file: the renderings of its first frame are
     /// read up to the frame or to an error.
     /// </summary>
-    private static void JpegXlTruncatedTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-jxl-truncated", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetJpegXlTruncatedSeeds))]
+    [FuzzDictionary(nameof(JpegXlLayerTokens))]
+    internal static void JpegXlTruncatedTarget(byte fractionByte1, byte fractionByte2, ReadOnlySpan<byte> data)
     {
-        var fraction = (FuzzInput.ReadByte(ref data) << 8) | FuzzInput.ReadByte(ref data);
+        var fraction = (fractionByte1 << 8) | fractionByte2;
         var input = data[..(int)((long)data.Length * fraction / ushort.MaxValue)].ToArray();
         if (Image.DetectFormat(input) != ImageFormat.JpegXl)
             return;
@@ -175,9 +183,11 @@ public static partial class ImagingFuzzTargets
     }
 
     /// <summary>Writes the frames of an image (<see cref="CreateImage"/>, integer pixel formats) as the regions that change, and decodes them exactly.</summary>
-    private static void JpegXlOptimizedAnimationTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-jxl-optimized-animation")]
+    [FuzzSeedSource(nameof(GetJpegXlOptimizedAnimationSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void JpegXlOptimizedAnimationTarget(byte effort, ReadOnlySpan<byte> data)
     {
-        var effort = FuzzInput.ReadByte(ref data);
         using var image = CreateImage(ref data, maxSide: 24);
         if (PixelFormats.IsFloatingPoint(image.PixelFormat) || image.PixelFormat == PixelFormat.Bgr565)
             return;
@@ -225,18 +235,18 @@ public static partial class ImagingFuzzTargets
         return bytes;
     }
 
-    private static IEnumerable<FuzzSeed> GetJpegXlLayersSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetJpegXlLayersSeeds()
     {
         // The cases of the unit tests: layers at negative offsets and beyond the canvas with every mode and names, progressive
         // and lossy layers, gray and 16-bit layers
-        yield return new FuzzSeed("every-mode", (byte[])[0, 0x05, 30, 20, 4, 30, 20, 0, 0, 0, 3, 40, 30, 0xF6, 0xFB, 2, 1, 29, 27, 6, 2, 1, 0, 7, 3, 29, 19, 4, 2, 10, 200, 30, 0, 255, 128]);
-        yield return new FuzzSeed("progressive", (byte[])[1, 0x10, 14, 9, 2, 14, 9, 0, 0, 0, 0, 30, 2, 0xB0, 3, 2, 3, 1, 2, 3, 4, 5, 6, 7]);
-        yield return new FuzzSeed("lossy", (byte[])[0, 0x65, 12, 8, 2, 12, 8, 0, 0, 0, 2, 9, 7, 0xF9, 5, 2, 1, 90, 180, 45, 255, 0, 17]);
-        yield return new FuzzSeed("gray16-add", (byte[])[3, 0x03, 4, 4, 2, 4, 4, 0, 0, 0, 0, 2, 2, 1, 1, 1, 0, 100, 0, 200, 3]);
-        yield return new FuzzSeed("bgra-multiply", (byte[])[5, 0x07, 6, 6, 2, 6, 6, 0, 0, 0, 0, 3, 3, 2, 2, 4, 1, 10, 20, 30, 255, 128, 64]);
+        yield return ("every-mode", [0, 0x05, 30, 20, 4, 30, 20, 0, 0, 0, 3, 40, 30, 0xF6, 0xFB, 2, 1, 29, 27, 6, 2, 1, 0, 7, 3, 29, 19, 4, 2, 10, 200, 30, 0, 255, 128]);
+        yield return ("progressive", [1, 0x10, 14, 9, 2, 14, 9, 0, 0, 0, 0, 30, 2, 0xB0, 3, 2, 3, 1, 2, 3, 4, 5, 6, 7]);
+        yield return ("lossy", [0, 0x65, 12, 8, 2, 12, 8, 0, 0, 0, 2, 9, 7, 0xF9, 5, 2, 1, 90, 180, 45, 255, 0, 17]);
+        yield return ("gray16-add", [3, 0x03, 4, 4, 2, 4, 4, 0, 0, 0, 0, 2, 2, 1, 1, 1, 0, 100, 0, 200, 3]);
+        yield return ("bgra-multiply", [5, 0x07, 6, 6, 2, 6, 6, 0, 0, 0, 0, 3, 3, 2, 2, 4, 1, 10, 20, 30, 255, 128, 64]);
     }
 
-    private static IEnumerable<FuzzSeed> GetJpegXlLayersLoadSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetJpegXlLayersLoadSeeds()
     {
         // The layered files of the cases of the unit tests, then the JPEG XL files of the golden corpus
         foreach (var seed in GetJpegXlLayersSeeds())
@@ -244,14 +254,14 @@ public static partial class ImagingFuzzTargets
             byte[] file;
             try
             {
-                file = EncodeLayersSeed(seed.Data.Span);
+                file = EncodeLayersSeed(seed.Data);
             }
             catch (Exception exception) when (IsDocumented(exception))
             {
                 continue;
             }
 
-            yield return new FuzzSeed("layers-" + seed.Name, file);
+            yield return ("layers-" + seed.Name, file);
         }
 
         var assembly = typeof(ImagingFuzzTargets).Assembly;
@@ -260,24 +270,24 @@ public static partial class ImagingFuzzTargets
             using var stream = assembly.GetManifestResourceStream(name)!;
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name["Seeds/jxl/".Length..], memory.ToArray());
+            yield return (name["Seeds/jxl/".Length..], memory.ToArray());
         }
     }
 
     /// <summary>Writes the layers that an input of <see cref="JpegXlLayersTarget"/> describes, without checking them.</summary>
     private static byte[] EncodeLayersSeed(ReadOnlySpan<byte> data)
     {
-        var format = JpegXlLayerFormats[FuzzInput.ReadByte(ref data) % JpegXlLayerFormats.Length];
-        var settings = FuzzInput.ReadByte(ref data);
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 40);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 40);
-        var count = 1 + (FuzzInput.ReadByte(ref data) % 3);
+        var format = JpegXlLayerFormats[FuzzReader.ReadByte(ref data) % JpegXlLayerFormats.Length];
+        var settings = FuzzReader.ReadByte(ref data);
+        var width = 1 + (FuzzReader.ReadByte(ref data) % 40);
+        var height = 1 + (FuzzReader.ReadByte(ref data) % 40);
+        var count = 1 + (FuzzReader.ReadByte(ref data) % 3);
         using var document = new JpegXlLayeredImage(width, height);
         var layers = new (int Width, int Height, Point Offset, JpegXlBlendMode Mode)[count];
         for (var i = 0; i < count; i++)
         {
-            layers[i] = (1 + (FuzzInput.ReadByte(ref data) % 48), 1 + (FuzzInput.ReadByte(ref data) % 48), new Point((sbyte)FuzzInput.ReadByte(ref data) % 50, (sbyte)FuzzInput.ReadByte(ref data) % 50), (JpegXlBlendMode)(FuzzInput.ReadByte(ref data) % 5));
-            _ = FuzzInput.ReadByte(ref data);
+            layers[i] = (1 + (FuzzReader.ReadByte(ref data) % 48), 1 + (FuzzReader.ReadByte(ref data) % 48), new Point((sbyte)FuzzReader.ReadByte(ref data) % 50, (sbyte)FuzzReader.ReadByte(ref data) % 50), (JpegXlBlendMode)(FuzzReader.ReadByte(ref data) % 5));
+            _ = FuzzReader.ReadByte(ref data);
         }
 
         foreach (var layer in layers)
@@ -291,26 +301,26 @@ public static partial class ImagingFuzzTargets
         return stream.ToArray();
     }
 
-    private static IEnumerable<FuzzSeed> GetJpegXlTruncatedSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetJpegXlTruncatedSeeds()
     {
         // The JPEG XL files of the golden corpus, whole and cut in three places
         foreach (var seed in GetJpegXlLayersLoadSeeds())
         {
-            yield return new FuzzSeed(seed.Name, (byte[])[0xFF, 0xFF, .. seed.Data.Span]);
-            yield return new FuzzSeed(seed.Name + "-start", (byte[])[0x20, 0, .. seed.Data.Span]);
-            yield return new FuzzSeed(seed.Name + "-middle", (byte[])[0x80, 0, .. seed.Data.Span]);
-            yield return new FuzzSeed(seed.Name + "-end", (byte[])[0xF0, 0, .. seed.Data.Span]);
+            yield return (seed.Name, [0xFF, 0xFF, .. seed.Data]);
+            yield return (seed.Name + "-start", [0x20, 0, .. seed.Data]);
+            yield return (seed.Name + "-middle", [0x80, 0, .. seed.Data]);
+            yield return (seed.Name + "-end", [0xF0, 0, .. seed.Data]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetJpegXlOptimizedAnimationSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetJpegXlOptimizedAnimationSeeds()
     {
         // The cases of the unit tests: animations of three frames that differ, in the pixel formats the encoder stores and in
         // the ones it widens, progressive or not
-        yield return new FuzzSeed("rgba", (byte[])[5, 0, 20, 16, 2, 10, 20, 30, 255, 40, 50, 60, 0]);
-        yield return new FuzzSeed("rgb-progressive", (byte[])[0x13, 1, 12, 9, 2, 1, 2, 3, 200, 100, 50]);
-        yield return new FuzzSeed("gray16", (byte[])[7, 3, 23, 5, 2, 0, 1, 255, 255, 128, 0]);
-        yield return new FuzzSeed("la16", (byte[])[2, 5, 6, 6, 2, 10, 255, 20, 0]);
-        yield return new FuzzSeed("rgba64-single-frame", (byte[])[9, 4, 3, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
+        yield return ("rgba", [5, 0, 20, 16, 2, 10, 20, 30, 255, 40, 50, 60, 0]);
+        yield return ("rgb-progressive", [0x13, 1, 12, 9, 2, 1, 2, 3, 200, 100, 50]);
+        yield return ("gray16", [7, 3, 23, 5, 2, 0, 1, 255, 255, 128, 0]);
+        yield return ("la16", [2, 5, 6, 6, 2, 10, 255, 20, 0]);
+        yield return ("rgba64-single-frame", [9, 4, 3, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8]);
     }
 }

@@ -32,11 +32,14 @@ public static partial class UriFuzzTargets
     /// match-everything pattern matches the URL and reports its components; and for a special scheme, the pattern made of the
     /// escaped components of the URL matches it (the pattern side and the URL side are canonicalized the same way).
     /// </summary>
-    private static void UrlParserTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("uri-url-parser")]
+    [FuzzSeedSource(nameof(GetUrlParserSeeds))]
+    [FuzzDictionary(nameof(UrlTokens))]
+    internal static void UrlParserTarget(ReadOnlySpan<byte> data)
     {
-        var hasBaseUrl = (FuzzInput.ReadByte(ref data) & 1) != 0;
-        var baseUrl = hasBaseUrl ? FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator)) : null;
-        var input = FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator));
+        var hasBaseUrl = (FuzzReader.ReadByte(ref data) & 1) != 0;
+        var baseUrl = hasBaseUrl ? FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator)) : null;
+        var input = FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator));
 
         UrlRecord? baseRecord = null;
         var isValid = (baseUrl is null || UrlRecord.TryParse(baseUrl, baseUrl: null, out baseRecord)) & UrlRecord.TryParse(input, baseRecord, out var url);
@@ -110,11 +113,11 @@ public static partial class UriFuzzTargets
     /// code point of the set, encodes with a superset of a set the same way as with the superset alone, and percent-decoding
     /// the result gives the percent-decoding of the value. A parsed host parses into itself.
     /// </summary>
-    private static void CanonicalizerTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("uri-canonicalizer")]
+    [FuzzSeedSource(nameof(GetCanonicalizerSeeds))]
+    [FuzzDictionary(nameof(UrlTokens))]
+    internal static void CanonicalizerTarget(byte function, byte option, string value)
     {
-        var function = FuzzInput.ReadByte(ref data);
-        var option = FuzzInput.ReadByte(ref data);
-        var value = FuzzText.Decode(data);
         switch (function % 13)
         {
             case 0:
@@ -133,7 +136,7 @@ public static partial class UriFuzzTargets
                 CheckIdempotent(UrlCanonicalizer.CanonicalizeIPv6Hostname, value, "IPv6 hostname");
                 break;
             case 5:
-                var protocol = FuzzInput.Pick(PortProtocols, option);
+                var protocol = FuzzReader.Pick(PortProtocols, option);
                 CheckIdempotent(port => UrlCanonicalizer.CanonicalizePort(port, protocol), value, "port");
                 break;
             case 6:
@@ -149,10 +152,10 @@ public static partial class UriFuzzTargets
                 CheckIdempotent(UrlCanonicalizer.CanonicalizeHash, value, "hash");
                 break;
             case 10:
-                CheckPercentEncoding(value, FuzzInput.Pick(PercentEncodeSets, option));
+                CheckPercentEncoding(value, FuzzReader.Pick(PercentEncodeSets, option));
                 break;
             case 11:
-                CheckPercentEncodingInclusion(value, FuzzInput.Pick(PercentEncodeSetInclusions, option));
+                CheckPercentEncodingInclusion(value, FuzzReader.Pick(PercentEncodeSetInclusions, option));
                 break;
             default:
                 CheckHost(value, isOpaque: (option & 1) != 0);
@@ -272,20 +275,20 @@ public static partial class UriFuzzTargets
         return builder.ToString();
     }
 
-    private static IEnumerable<FuzzSeed> GetUrlParserSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetUrlParserSeeds()
     {
-        yield return new FuzzSeed("empty", Array.Empty<byte>());
-        yield return new FuzzSeed("absolute", Encode([0], "https://user:pass@EXAMPLE.com:8080/a/./b/../c?d=e#f"));
-        yield return new FuzzSeed("relative", Encode([1], "https://example.com/a/b", "../c d?e#f"));
-        yield return new FuzzSeed("ipv4", Encode([0], "http://0x7f.1/"));
-        yield return new FuzzSeed("ipv6", Encode([0], "http://[::ffff:1.2.3.4]:80/"));
-        yield return new FuzzSeed("idn", Encode([0], "https://caf\u00E9.example/\u00E9?\u00E9#\u00E9"));
-        yield return new FuzzSeed("opaque", Encode([0], "mailto:user@example.com?subject=a b"));
-        yield return new FuzzSeed("file", Encode([0], "file:///C:/a/b"));
+        yield return ("empty", Array.Empty<byte>());
+        yield return ("absolute", Encode([0], "https://user:pass@EXAMPLE.com:8080/a/./b/../c?d=e#f"));
+        yield return ("relative", Encode([1], "https://example.com/a/b", "../c d?e#f"));
+        yield return ("ipv4", Encode([0], "http://0x7f.1/"));
+        yield return ("ipv6", Encode([0], "http://[::ffff:1.2.3.4]:80/"));
+        yield return ("idn", Encode([0], "https://caf\u00E9.example/\u00E9?\u00E9#\u00E9"));
+        yield return ("opaque", Encode([0], "mailto:user@example.com?subject=a b"));
+        yield return ("file", Encode([0], "file:///C:/a/b"));
 
         foreach (var literal in GetStringLiterals("UrlPatternTests.cs"))
         {
-            yield return new FuzzSeed("literal", Encode([0], literal));
+            yield return ("literal", Encode([0], literal));
         }
 
         using var document = FuzzResources.ReadJson(typeof(UriFuzzTargets).Assembly, "urltestdata.json");
@@ -313,11 +316,11 @@ public static partial class UriFuzzTargets
                 continue;
 
             var name = "wpt-" + index.ToString(CultureInfo.InvariantCulture);
-            yield return baseUrl is null ? new FuzzSeed(name, Encode([0], input)) : new FuzzSeed(name, Encode([1], baseUrl, input));
+            yield return baseUrl is null ? (name, Encode([0], input)) : (name, Encode([1], baseUrl, input));
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetCanonicalizerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCanonicalizerSeeds()
     {
         string[] values =
         [

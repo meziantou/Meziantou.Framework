@@ -26,7 +26,7 @@ public static partial class JavaScriptEngineFuzzTargets
         value.then(result => results.push(async, result));
         """;
 
-    private static IEnumerable<FuzzSeed> GetAtomicsWaitersSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAtomicsWaitersSeeds()
     {
         yield return FuzzSeed.FromText("atomics-waiters", AtomicsWaitersSeed);
         yield return FuzzSeed.FromText("atomics-waiters-grow", "sab.grow(32); const v = new Int32Array(sab); Atomics.store(v, 7, -2); [Atomics.notify(v, 7, Infinity), Atomics.wait(v, 7, -2), Atomics.waitAsync(v, 7, -2, Infinity).async]");
@@ -36,9 +36,12 @@ public static partial class JavaScriptEngineFuzzTargets
     }
 
     // The input is a script that uses the views of 'sab', a growable SharedArrayBuffer whose waiters check their calls
-    private static void AtomicsWaiters(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-atomics-waiters")]
+    [FuzzSeedSource(nameof(GetAtomicsWaitersSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(AtomicsWaitersTokens))]
+    internal static void AtomicsWaiters(string code)
     {
-        var code = FuzzText.Decode(data);
         var block = JsSharedDataBlock.TryCreate(16, maxByteLength: 64)!;
         block.Waiters = new CheckingWaiters(block);
         using var engine = CreateEngine(loader: null);

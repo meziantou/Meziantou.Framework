@@ -20,22 +20,7 @@ public static partial class PdfFuzzTargets
 
     private static string[] FlowTextTokens => ["\u00AD", "\u2028", "\u2029", "\u0085", "\f", "\v", "\r\n", "\n", " ", "\t", "\u200B", "\u3000", "hyph\u00ADen", "-"];
 
-    private static FuzzTarget[] DocumentTargets =>
-    [
-        new("pdf-linearization", Linearization) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-form-flattening", FormFlattening) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-modifications", Modifications) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-pdfa-validation", PdfAValidation) { Seeds = () => GetSeeds(".pdf"), Dictionary = PdfTokens },
-        new("pdf-outline-limits", OutlineLimits) { Seeds = GetOutlineLimitSeeds },
-        new("pdf-functions", Functions) { Seeds = GetFunctionSeeds },
-        new("pdf-flow-text", FlowTextBreaks) { Seeds = GetFlowTextSeeds, Dictionary = FlowTextTokens },
-        new("pdf-table-drawing", TableDrawing) { Seeds = GetFlowTextSeeds, Dictionary = FlowTextTokens },
-        new("pdf-colorants", Colorants) { Seeds = GetColorantSeeds, Dictionary = ColorantTokens },
-        new("pdf-values", Values) { Seeds = GetValueSeeds },
-        new("pdf-dashes", Dashes) { Seeds = GetValueSeeds },
-        new("pdf-optional-content-import", OptionalContentImport) { Seeds = GetValueSeeds },
-        new("pdf-electronic-invoice", ElectronicInvoice) { Seeds = GetElectronicInvoiceSeeds, Dictionary = [.. PdfTokens, .. ElectronicInvoiceTokens] },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetPdfSeeds() => GetSeeds(".pdf");
 
     private static string[] ElectronicInvoiceTokens =>
     [
@@ -46,7 +31,10 @@ public static partial class PdfFuzzTargets
     ];
 
     /// <summary>The input is a PDF file: the linearized file does not depend on the memory it is made with.</summary>
-    private static void Linearization(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-linearization", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void Linearization(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -73,7 +61,10 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>The input is a PDF file: the fields of its form that are left when it is flattened are signed signature fields.</summary>
-    private static void FormFlattening(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-form-flattening", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void FormFlattening(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -101,7 +92,10 @@ public static partial class PdfFuzzTargets
     /// page, by another content or by the null object, is a modification that no certification allows; so is an annotation
     /// that a new document security store references.
     /// </summary>
-    private static void Modifications(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-modifications", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void Modifications(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -250,7 +244,10 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>The input is a PDF file: the checks of every conformance level throw no exception, and a document converted to PDF/A is saved.</summary>
-    private static void PdfAValidation(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-pdfa-validation", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPdfSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    internal static void PdfAValidation(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -281,17 +278,19 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>The input is the number of levels of an outline, then the number of items of each level: reading the outline and saving the document loses no item.</summary>
-    private static void OutlineLimits(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-outline-limits")]
+    [FuzzSeedSource(nameof(GetOutlineLimitSeeds))]
+    internal static void OutlineLimits(ReadOnlySpan<byte> data)
     {
         var document = new PdfDocument();
         document.Pages.Add(PdfSize.A5);
         var root = new PdfDictionary { [PdfNames.Type] = PdfNames.Outlines };
         var parent = (Dictionary: root, Reference: document.Objects.Add(root));
         document.Catalog[PdfNames.Outlines] = parent.Reference;
-        var levels = FuzzInput.ReadByte(ref data);
+        var levels = FuzzReader.ReadByte(ref data);
         for (var level = 0; level < levels; level++)
         {
-            var value = FuzzInput.ReadByte(ref data);
+            var value = FuzzReader.ReadByte(ref data);
             var count = 1 + (value % 4);
             var items = new List<(PdfDictionary Dictionary, PdfReference Reference)>();
             for (var i = 0; i < count; i++)
@@ -340,31 +339,33 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetOutlineLimitSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetOutlineLimitSeeds()
     {
-        yield return new FuzzSeed("flat", (byte[])[1, 3]);
-        yield return new FuzzSeed("deep", (byte[])[100, .. Enumerable.Repeat((byte)5, 100)]);
-        yield return new FuzzSeed("limit", (byte[])[65]);
-        yield return new FuzzSeed("over-limit", (byte[])[66, .. Enumerable.Repeat((byte)7, 66)]);
-        yield return new FuzzSeed("empty", (byte[])[0]);
+        yield return ("flat", [1, 3]);
+        yield return ("deep", [100, .. Enumerable.Repeat((byte)5, 100)]);
+        yield return ("limit", [65]);
+        yield return ("over-limit", [66, .. Enumerable.Repeat((byte)7, 66)]);
+        yield return ("empty", [0]);
     }
 
     /// <summary>
     /// The input is functions, each made of the previous ones: the last one is read with a work in proportion to the
     /// number of functions, and its outputs are numbers.
     /// </summary>
-    private static void Functions(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-functions")]
+    [FuzzSeedSource(nameof(GetFunctionSeeds))]
+    internal static void Functions(ReadOnlySpan<byte> data)
     {
         var document = new PdfDocument();
         var functions = new List<PdfReference> { document.Objects.Add(new PdfDictionary { [PdfName.Create("FunctionType")] = PdfInteger.Get(2), [PdfName.Create("Domain")] = PdfArray.FromNumbers(0, 1), [PdfNames.N] = PdfInteger.Get(1) }) };
         while (data.Length > 0 && functions.Count < 200)
         {
-            var kind = FuzzInput.ReadByte(ref data);
-            var count = 1 + (FuzzInput.ReadByte(ref data) % 8);
+            var kind = FuzzReader.ReadByte(ref data);
+            var count = 1 + (FuzzReader.ReadByte(ref data) % 8);
             var items = new PdfArray();
             for (var i = 0; i < count; i++)
             {
-                items.Add(functions[^(1 + (FuzzInput.ReadByte(ref data) % functions.Count))]);
+                items.Add(functions[^(1 + (FuzzReader.ReadByte(ref data) % functions.Count))]);
             }
 
             functions.Add(document.Objects.Add(kind % 8 == 0 ? items : new PdfDictionary
@@ -396,20 +397,23 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetFunctionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFunctionSeeds()
     {
         // Each function refers several times to the previous one
-        yield return new FuzzSeed("shared", (byte[])[.. Enumerable.Range(0, 14).SelectMany(_ => new byte[] { 1, 7, 0, 0, 0, 0, 0, 0, 0, 0 })]);
-        yield return new FuzzSeed("chain", (byte[])[.. Enumerable.Range(0, 150).SelectMany(_ => new byte[] { 1, 0, 0 })]);
-        yield return new FuzzSeed("arrays", (byte[])[.. Enumerable.Range(0, 14).SelectMany(_ => new byte[] { 0, 1, 0, 0 })]);
-        yield return new FuzzSeed("array-of-stitching", (byte[])[1, 1, 0, 0, 0, 2, 0, 0, 1]);
+        yield return ("shared", [.. Enumerable.Range(0, 14).SelectMany(_ => new byte[] { 1, 7, 0, 0, 0, 0, 0, 0, 0, 0 })]);
+        yield return ("chain", [.. Enumerable.Range(0, 150).SelectMany(_ => new byte[] { 1, 0, 0 })]);
+        yield return ("arrays", [.. Enumerable.Range(0, 14).SelectMany(_ => new byte[] { 0, 1, 0, 0 })]);
+        yield return ("array-of-stitching", [1, 1, 0, 0, 0, 2, 0, 0, 1]);
     }
 
     /// <summary>The input is a width, the size of a run, then a text: its lines have its characters, without those of the breaks, and a soft hyphen is shown at the end of a line only.</summary>
-    private static void FlowTextBreaks(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-flow-text")]
+    [FuzzSeedSource(nameof(GetFlowTextSeeds))]
+    [FuzzDictionary(nameof(FlowTextTokens))]
+    internal static void FlowTextBreaks(byte widthByte, byte runLengthByte, ReadOnlySpan<byte> data)
     {
-        var width = 1 + FuzzInput.ReadByte(ref data);
-        var runLength = 1 + (FuzzInput.ReadByte(ref data) % 16);
+        var width = 1 + widthByte;
+        var runLength = 1 + (runLengthByte % 16);
         var text = GetEncodableText(data);
         FlowRun[] runs = [.. text.Chunk(runLength).Select(chunk => new FlowRun(new string(chunk), Style: null, Link: null))];
         var font = PdfFont.GetStandardFont(PdfStandardFont.Helvetica);
@@ -431,10 +435,13 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>The input is a width, a height, then the texts of the cells of a table: the table is drawn on a bounded number of pages.</summary>
-    private static void TableDrawing(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-table-drawing")]
+    [FuzzSeedSource(nameof(GetFlowTextSeeds))]
+    [FuzzDictionary(nameof(FlowTextTokens))]
+    internal static void TableDrawing(byte widthByte, byte heightByte, ReadOnlySpan<byte> data)
     {
-        var width = 20 + FuzzInput.ReadByte(ref data);
-        var height = 12 + (FuzzInput.ReadByte(ref data) % 64);
+        var width = 20 + widthByte;
+        var height = 12 + (heightByte % 64);
         var text = GetEncodableText(data);
         if (text.Length > 256)
             return;
@@ -465,17 +472,20 @@ public static partial class PdfFuzzTargets
         return new string([.. FuzzText.Decode(data).Take(1000).Where(c => c is PdfTextWrapper.SoftHyphen || PdfTextWrapper.IsMandatoryBreak(c) || (c >= ' ' && font.CanEncode(c.ToString())))]);
     }
 
-    private static IEnumerable<FuzzSeed> GetFlowTextSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFlowTextSeeds()
     {
-        yield return new FuzzSeed("soft-hyphens", (byte[])[30, 20, .. "hyph\u00ADen\u00ADation"u8]);
-        yield return new FuzzSeed("separators", (byte[])[100, 3, .. "a\u2028b\fc\vd\u0085e\u2029"u8]);
-        yield return new FuzzSeed("blank-lines", (byte[])[80, 0, .. "\n\nHello\n\nworld\n"u8]);
-        yield return new FuzzSeed("lines", (byte[])[200, 5, .. "a\r\nb\rc\nd e f"u8]);
-        yield return new FuzzSeed("narrow", (byte[])[0, 0, .. "narrow\u00ADwords- and\u00AD "u8]);
+        yield return ("soft-hyphens", [30, 20, .. "hyph\u00ADen\u00ADation"u8]);
+        yield return ("separators", [100, 3, .. "a\u2028b\fc\vd\u0085e\u2029"u8]);
+        yield return ("blank-lines", [80, 0, .. "\n\nHello\n\nworld\n"u8]);
+        yield return ("lines", [200, 5, .. "a\r\nb\rc\nd e f"u8]);
+        yield return ("narrow", [0, 0, .. "narrow\u00ADwords- and\u00AD "u8]);
     }
 
     /// <summary>The input is a content stream: the colors it does not paint with do not change its colorants.</summary>
-    private static void Colorants(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-colorants")]
+    [FuzzSeedSource(nameof(GetColorantSeeds))]
+    [FuzzDictionary(nameof(ColorantTokens))]
+    internal static void Colorants(ReadOnlySpan<byte> data)
     {
         if (data.Length > 4096)
             return;
@@ -513,22 +523,24 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetColorantSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetColorantSeeds()
     {
-        yield return new FuzzSeed("default", "0 0 10 10 re f"u8.ToArray());
-        yield return new FuzzSeed("unused", "1 0 0 0 k 0 0 0 0 k 0 0 10 10 re f"u8.ToArray());
-        yield return new FuzzSeed("selected", "0 0 0 0 k 0 1 0 0 sc 0 0 10 10 re f"u8.ToArray());
-        yield return new FuzzSeed("restored", "/DeviceCMYK cs q /DeviceGray cs Q 0 1 0 0 sc 0 0 10 10 re f"u8.ToArray());
-        yield return new FuzzSeed("objects", "/Im Do 1 0 0 rg /Fm Do BT 1 Tr (a) Tj ET /Spot cs 1 scn 0 0 m 1 1 l B"u8.ToArray());
+        yield return ("default", "0 0 10 10 re f"u8.ToArray());
+        yield return ("unused", "1 0 0 0 k 0 0 0 0 k 0 0 10 10 re f"u8.ToArray());
+        yield return ("selected", "0 0 0 0 k 0 1 0 0 sc 0 0 10 10 re f"u8.ToArray());
+        yield return ("restored", "/DeviceCMYK cs q /DeviceGray cs Q 0 1 0 0 sc 0 0 10 10 re f"u8.ToArray());
+        yield return ("objects", "/Im Do 1 0 0 rg /Fm Do BT 1 Tr (a) Tj ET /Spot cs 1 scn 0 0 m 1 1 l B"u8.ToArray());
     }
 
     /// <summary>The input is integers: the properties of a document keep the values they accept.</summary>
-    private static void Values(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-values")]
+    [FuzzSeedSource(nameof(GetValueSeeds))]
+    internal static void Values(ReadOnlySpan<byte> data)
     {
         var numbers = new List<int>();
         while (data.Length > 0 && numbers.Count < 64)
         {
-            var kind = FuzzInput.ReadByte(ref data);
+            var kind = FuzzReader.ReadByte(ref data);
             numbers.Add(kind switch
             {
                 255 => int.MaxValue,
@@ -586,7 +598,9 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>The input is numbers: a line whose dashes have these lengths, at several scales, is rendered.</summary>
-    private static void Dashes(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-dashes")]
+    [FuzzSeedSource(nameof(GetValueSeeds))]
+    internal static void Dashes(ReadOnlySpan<byte> data)
     {
         var document = new PdfDocument();
         var page = document.Pages.Add(new PdfSize(10, 10));
@@ -610,7 +624,9 @@ public static partial class PdfFuzzTargets
     /// The input is a byte per optional content group of two documents: its state, and the base state of their
     /// configuration. The groups of the pages that are imported into another document keep their state.
     /// </summary>
-    private static void OptionalContentImport(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-optional-content-import")]
+    [FuzzSeedSource(nameof(GetValueSeeds))]
+    internal static void OptionalContentImport(ReadOnlySpan<byte> data)
     {
         if (data.Length is 0 or > 16)
             return;
@@ -646,21 +662,25 @@ public static partial class PdfFuzzTargets
         FuzzAssert.Equal(expected.Count, order?.Count ?? 0, "The order does not have the optional content groups");
     }
 
-    private static IEnumerable<FuzzSeed> GetValueSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetValueSeeds()
     {
-        yield return new FuzzSeed("ordered", (byte[])[0, 64, 128, 255]);
-        yield return new FuzzSeed("largest", (byte[])[255, 255, 0, 253]);
-        yield return new FuzzSeed("reversed", (byte[])[200, 50]);
-        yield return new FuzzSeed("smallest", (byte[])[254, 1]);
-        yield return new FuzzSeed("small-dashes", (byte[])[30, 30]);
-        yield return new FuzzSeed("odd", (byte[])[1, 30, 48]);
+        yield return ("ordered", [0, 64, 128, 255]);
+        yield return ("largest", [255, 255, 0, 253]);
+        yield return ("reversed", [200, 50]);
+        yield return ("smallest", [254, 1]);
+        yield return ("small-dashes", [30, 30]);
+        yield return ("odd", [1, 30, 48]);
     }
 
     /// <summary>
     /// The input is a PDF file: reading its electronic invoice throws no exception, and the XML of the invoice found,
     /// attached to a new document, is read back with the same content, profile, version and relationship.
     /// </summary>
-    private static void ElectronicInvoice(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-electronic-invoice", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetElectronicInvoiceSeeds))]
+    [FuzzDictionary(nameof(PdfTokens))]
+    [FuzzDictionary(nameof(ElectronicInvoiceTokens))]
+    internal static void ElectronicInvoice(ReadOnlySpan<byte> data)
     {
         PdfElectronicInvoice invoice;
         byte[] xml;
@@ -701,7 +721,7 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>The documents of every profile, without XMP metadata, and with the metadata of ZUGFeRD 1.0 and 2.0, then the PDF seeds.</summary>
-    private static IEnumerable<FuzzSeed> GetElectronicInvoiceSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetElectronicInvoiceSeeds()
     {
         static byte[] CreateXml(string guideline) => Encoding.UTF8.GetBytes(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rsm:CrossIndustryInvoice xmlns:rsm=\"urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100\" xmlns:ram=\"urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100\">"
@@ -718,12 +738,12 @@ public static partial class PdfFuzzTargets
         {
             var document = CreateDocument();
             document.AttachElectronicInvoice(CreateXml("urn:cen.eu:en16931:2017"), profile, new PdfElectronicInvoiceOptions { Relationship = profile == PdfElectronicInvoiceProfile.Minimum ? PdfAssociatedFileRelationship.Data : PdfAssociatedFileRelationship.Alternative });
-            yield return new FuzzSeed("electronic-invoice-" + profile.ToString().ToLowerInvariant(), document.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
+            yield return ("electronic-invoice-" + profile.ToString().ToLowerInvariant(), document.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
         }
 
         var withoutMetadata = CreateDocument();
         withoutMetadata.EmbeddedFiles.Add("factur-x.xml", CreateXml("urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic"), new PdfEmbeddedFileOptions { MimeType = "text/xml" });
-        yield return new FuzzSeed("electronic-invoice-without-metadata", withoutMetadata.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
+        yield return ("electronic-invoice-without-metadata", withoutMetadata.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
 
         foreach (var (name, ns, fileName, level) in new[]
         {
@@ -735,7 +755,7 @@ public static partial class PdfFuzzTargets
             document.EmbeddedFiles.Add(fileName, CreateXml("urn:ferd:CrossIndustryDocument:invoice:1p0:comfort"));
             document.SetXmpMetadata(Encoding.UTF8.GetBytes(
                 "<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' xmlns:zf='" + ns + "' zf:DocumentType='INVOICE' zf:DocumentFileName='" + fileName + "' zf:Version='1.0'><zf:ConformanceLevel>" + level + "</zf:ConformanceLevel></rdf:Description></rdf:RDF></x:xmpmeta>"));
-            yield return new FuzzSeed("electronic-invoice-" + name, document.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
+            yield return ("electronic-invoice-" + name, document.ToByteArray(new PdfSaveOptions { CompressStreams = false }));
         }
 
         foreach (var seed in GetSeeds(".pdf"))

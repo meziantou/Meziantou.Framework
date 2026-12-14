@@ -34,6 +34,9 @@ public static partial class WebPlatformFuzzTargets
 
     private static string[] IncrementalPageLayoutTokens => [.. Enumerable.Range(0, 13).Select(static i => ((char)('a' + i)).ToString())];
 
+    [FuzzTarget("webplatform-incremental-page-layout")]
+    [FuzzSeedSource(nameof(GetIncrementalPageLayoutSeeds))]
+    [FuzzDictionary(nameof(IncrementalPageLayoutTokens))]
     public static void IncrementalPageLayout(string input)
     {
         if (input.Length > IncrementalPageLayoutMaxLength)
@@ -71,7 +74,7 @@ public static partial class WebPlatformFuzzTargets
         static int Index(char value, int count) => (int)((uint)(value - 'a') % (uint)count);
     }
 
-    private static IEnumerable<FuzzSeed> GetIncrementalPageLayoutSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetIncrementalPageLayoutSeeds()
     {
         // (element, class) as indexes: e0 is the body (a grid), e2 the main column, e3 its section, e8 the sidebar
         (int Element, int Class)[][] values =
@@ -96,7 +99,7 @@ public static partial class WebPlatformFuzzTargets
                 text.Append((char)('a' + element)).Append((char)('a' + @class));
             }
 
-            yield return new FuzzSeed("incremental-page-layout-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(text.ToString()));
+            yield return ("incremental-page-layout-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(text.ToString()));
         }
     }
 }

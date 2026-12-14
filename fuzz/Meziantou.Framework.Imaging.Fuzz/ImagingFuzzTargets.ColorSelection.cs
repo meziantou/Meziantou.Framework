@@ -14,13 +14,12 @@ public static partial class ImagingFuzzTargets
     /// in that set, and the component with sides only is inside the one with diagonals. The combinations with the second
     /// mask agree with the pixel by pixel operations, and the alpha image of the selection is read back as the same mask.
     /// </summary>
-    private static void ColorSelectionTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-color-selection")]
+    [FuzzSeedSource(nameof(GetColorSelectionSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ColorSelectionTarget(byte flags, byte toleranceByte, byte seedX, byte seedY, byte offset, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var tolerance = FuzzInput.ReadByte(ref data) / 255.0;
-        var seedX = FuzzInput.ReadByte(ref data);
-        var seedY = FuzzInput.ReadByte(ref data);
-        var offset = FuzzInput.ReadByte(ref data);
+        var tolerance = toleranceByte / 255.0;
         using var image = CreateImage(ref data, maxSide: 16);
         var frame = image.Frames[0];
         var seed = new Point(seedX % image.Width, seedY % image.Height);
@@ -157,17 +156,17 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetColorSelectionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetColorSelectionSeeds()
     {
         // The cases of the unit tests: a gray grid with sides, diagonals, a tolerance and the whole frame, transparent
         // colors, 16-bit samples, floats outside [0, 1], and an animation with a poster
         byte[] grid = [2, 4, 2, 0, 10, 10, 90, 10, 10, 10, 90, 10, 90, 10, 10, 10, 90, 10, 12];
-        yield return new FuzzSeed("gray-sides", (byte[])[0, 0, 0, 0, 0, .. grid]);
-        yield return new FuzzSeed("gray-diagonals", (byte[])[2, 2, 0, 0, 3, .. grid]);
-        yield return new FuzzSeed("gray-whole-frame", (byte[])[1, 0, 1, 1, 7, .. grid]);
-        yield return new FuzzSeed("transparent", (byte[])[0, 10, 1, 0, 0, 0, 3, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0]);
-        yield return new FuzzSeed("gray16", (byte[])[0, 1, 0, 0, 0, 3, 2, 0, 0, 0xE8, 0x03, 0x4C, 0x04, 0xE8, 0x03]);
-        yield return new FuzzSeed("floats", (byte[])[2, 0, 1, 0, 0, 6, 1, 0, 0, 0, 0, 0, 0x40, 0, 0, 0, 0x3F]);
-        yield return new FuzzSeed("animation-poster", (byte[])[2, 40, 3, 2, 5, 0, 7, 5, 0x82, 10, 20, 30, 255, 10, 20, 31, 255, 200, 100, 50, 255]);
+        yield return ("gray-sides", [0, 0, 0, 0, 0, .. grid]);
+        yield return ("gray-diagonals", [2, 2, 0, 0, 3, .. grid]);
+        yield return ("gray-whole-frame", [1, 0, 1, 1, 7, .. grid]);
+        yield return ("transparent", [0, 10, 1, 0, 0, 0, 3, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0]);
+        yield return ("gray16", [0, 1, 0, 0, 0, 3, 2, 0, 0, 0xE8, 0x03, 0x4C, 0x04, 0xE8, 0x03]);
+        yield return ("floats", [2, 0, 1, 0, 0, 6, 1, 0, 0, 0, 0, 0, 0x40, 0, 0, 0, 0x3F]);
+        yield return ("animation-poster", [2, 40, 3, 2, 5, 0, 7, 5, 0x82, 10, 20, 30, 255, 10, 20, 31, 255, 200, 100, 50, 255]);
     }
 }

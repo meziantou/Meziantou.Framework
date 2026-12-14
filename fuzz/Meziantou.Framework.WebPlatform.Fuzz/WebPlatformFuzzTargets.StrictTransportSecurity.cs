@@ -20,6 +20,9 @@ public static partial class WebPlatformFuzzTargets
     /// the store of the learned hosts holds the host until the policy expires (a <c>max-age</c> of 0 removes it).
     /// An invalid header is ignored (null), never an exception.
     /// </summary>
+    [FuzzTarget("webplatform-hsts-header")]
+    [FuzzSeedSource(nameof(GetStrictTransportSecuritySeeds))]
+    [FuzzDictionary(nameof(StrictTransportSecurityTokens))]
     public static void StrictTransportSecurityHeaderTarget(string input)
     {
         if (StrictTransportSecurityHeader.Parse(input) is not { } header)
@@ -51,6 +54,9 @@ public static partial class WebPlatformFuzzTargets
     /// the list: the host is preloaded when it is an entry, or when one of its superdomains is an entry that includes
     /// the subdomains. The input is lowercased, as the hosts of the URLs are.
     /// </summary>
+    [FuzzTarget("webplatform-hsts-preload")]
+    [FuzzSeedSource(nameof(GetHstsPreloadSeeds))]
+    [FuzzDictionary(nameof(HstsPreloadTokens))]
     public static void HstsPreloadTarget(string input)
     {
         var host = input.ToLowerInvariant();
@@ -66,7 +72,7 @@ public static partial class WebPlatformFuzzTargets
         FuzzAssert.Equal(expected, actual, $"The host {FuzzAssert.Format(host)} is in the preload list");
     }
 
-    private static IEnumerable<FuzzSeed> GetHstsPreloadSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHstsPreloadSeeds()
     {
         string[] inputs =
         [
@@ -87,10 +93,10 @@ public static partial class WebPlatformFuzzTargets
             ".",
             "xn--bcher-kva.example",
         ];
-        return inputs.Select((input, index) => new FuzzSeed($"hsts-preload-{index}", Encoding.UTF8.GetBytes(input)));
+        return inputs.Select((input, index) => ($"hsts-preload-{index}", Encoding.UTF8.GetBytes(input)));
     }
 
-    private static IEnumerable<FuzzSeed> GetStrictTransportSecuritySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetStrictTransportSecuritySeeds()
     {
         string[] inputs =
         [
@@ -124,6 +130,6 @@ public static partial class WebPlatformFuzzTargets
             "max-age=3488923 includesubdomains",
             "max-age=999999999999999999999999$.&#!",
         ];
-        return inputs.Select((input, index) => new FuzzSeed($"hsts-{index}", Encoding.UTF8.GetBytes(input)));
+        return inputs.Select((input, index) => ($"hsts-{index}", Encoding.UTF8.GetBytes(input)));
     }
 }

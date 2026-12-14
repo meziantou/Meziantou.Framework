@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Archives the corpus of the targets a SharpFuzz campaign fuzzed (.github/workflows/fuzz-sharpfuzz.yml).
+Archives the corpus of the targets a coverage-guided campaign fuzzed (.github/workflows/fuzz-coverage-guided.yml).
 
 .DESCRIPTION
 Writes the corpus of each target to OutputDirectory/<project>/<architecture>/<target>.tar.gz. A corpus has thousands of

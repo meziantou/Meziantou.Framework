@@ -19,12 +19,15 @@ public static partial class ImagingFuzzTargets
     /// in 1/16, its offsets as a signed byte and a byte of 1/256, then the elements of the path as
     /// <see cref="PathTransformTarget"/> reads them.
     /// </summary>
-    private static void GlyphOutlineTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-glyph-outline")]
+    [FuzzSeedSource(nameof(GetGlyphOutlineSeeds))]
+    [FuzzDictionary(nameof(PathTransformTokens))]
+    internal static void GlyphOutlineTarget(ReadOnlySpan<byte> data)
     {
-        var isAliased = (FuzzInput.ReadByte(ref data) & 1) != 0;
-        var scale = Math.ScaleB(1, (FuzzInput.ReadByte(ref data) % 40) - 8);
-        double ReadCoefficient(ref ReadOnlySpan<byte> data) => (sbyte)FuzzInput.ReadByte(ref data) / 16.0 * scale;
-        double ReadOffset(ref ReadOnlySpan<byte> data) => (sbyte)FuzzInput.ReadByte(ref data) + (FuzzInput.ReadByte(ref data) / 256.0);
+        var isAliased = (FuzzReader.ReadByte(ref data) & 1) != 0;
+        var scale = Math.ScaleB(1, (FuzzReader.ReadByte(ref data) % 40) - 8);
+        double ReadCoefficient(ref ReadOnlySpan<byte> data) => (sbyte)FuzzReader.ReadByte(ref data) / 16.0 * scale;
+        double ReadOffset(ref ReadOnlySpan<byte> data) => (sbyte)FuzzReader.ReadByte(ref data) + (FuzzReader.ReadByte(ref data) / 256.0);
         var m11 = ReadCoefficient(ref data);
         var m12 = ReadCoefficient(ref data);
         var m21 = ReadCoefficient(ref data);
@@ -105,20 +108,20 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetGlyphOutlineSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGlyphOutlineSeeds()
     {
         // The cases of the unit tests: an outline of a line and a curve scaled at a fraction of a pixel, turned a quarter,
         // skewed and mirrored, without antialiasing, an outline too large for a mask, an ellipse, an empty outline, and a
         // transformation beyond the limit of the canvas
         // (the options, the scale byte, 8 for 1, m11, m12, m21, m22 in 1/16, each offset as units and 1/256; then the elements)
         byte[] diamond = [/* move */ 0, 0, 0xFE, /* cubic */ 3, 1, 0xFE, 2, 0xFF, 2, 0, /* lines */ 1, 0, 2, 1, 0xFE, 0, /* close */ 4];
-        yield return new FuzzSeed("scaled", (byte[])[0, 11, 0x10, 0, 0, 0x10, 10, 0x4D, 20, 0x9A, .. diamond]);
-        yield return new FuzzSeed("turned", (byte[])[0, 11, 0, 0x10, 0xF0, 0, 25, 0x21, 12, 0xE1, .. diamond]);
-        yield return new FuzzSeed("skewed-mirrored", (byte[])[0, 11, 0x0D, 0, 0x04, 0xF2, 20, 0x99, 24, 0x5E, .. diamond]);
-        yield return new FuzzSeed("aliased", (byte[])[1, 11, 0x10, 0, 0, 0x10, 10, 0x4D, 20, 0x9A, .. diamond]);
-        yield return new FuzzSeed("too-large", (byte[])[0, 16, 0x10, 0, 0, 0x10, 2, 0x4D, 2, 0x9A, /* move */ 0, 0, 0, /* lines */ 1, 1, 0, 1, 1, 1, 1, 0, 1, /* close */ 4]);
-        yield return new FuzzSeed("ellipse", (byte[])[0, 11, 0x10, 0x04, 0xFE, 0x10, 24, 0x4D, 24, 0x9A, /* ellipse */ 5, 0, 0, 4, 2]);
-        yield return new FuzzSeed("empty", (byte[])[0, 11, 0x10, 0, 0, 0x10, 10, 0x4D, 20, 0x9A]);
-        yield return new FuzzSeed("beyond-limit", (byte[])[0, 39, 0x10, 0, 0, 0x10, 0, 0, 0, 0, /* move, line */ 0, 0x7F, 0x7F, 1, 0x80, 0x80]);
+        yield return ("scaled", [0, 11, 0x10, 0, 0, 0x10, 10, 0x4D, 20, 0x9A, .. diamond]);
+        yield return ("turned", [0, 11, 0, 0x10, 0xF0, 0, 25, 0x21, 12, 0xE1, .. diamond]);
+        yield return ("skewed-mirrored", [0, 11, 0x0D, 0, 0x04, 0xF2, 20, 0x99, 24, 0x5E, .. diamond]);
+        yield return ("aliased", [1, 11, 0x10, 0, 0, 0x10, 10, 0x4D, 20, 0x9A, .. diamond]);
+        yield return ("too-large", [0, 16, 0x10, 0, 0, 0x10, 2, 0x4D, 2, 0x9A, /* move */ 0, 0, 0, /* lines */ 1, 1, 0, 1, 1, 1, 1, 0, 1, /* close */ 4]);
+        yield return ("ellipse", [0, 11, 0x10, 0x04, 0xFE, 0x10, 24, 0x4D, 24, 0x9A, /* ellipse */ 5, 0, 0, 4, 2]);
+        yield return ("empty", [0, 11, 0x10, 0, 0, 0x10, 10, 0x4D, 20, 0x9A]);
+        yield return ("beyond-limit", [0, 39, 0x10, 0, 0, 0x10, 0, 0, 0, 0, /* move, line */ 0, 0x7F, 0x7F, 1, 0x80, 0x80]);
     }
 }

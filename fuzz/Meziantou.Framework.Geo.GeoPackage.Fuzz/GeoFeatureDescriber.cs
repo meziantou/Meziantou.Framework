@@ -51,10 +51,10 @@ internal static class GeoFeatureDescriber
 
     public static GeoBounds ReadBox(ref ReadOnlySpan<byte> data)
     {
-        var a = (sbyte)FuzzInput.ReadByte(ref data);
-        var b = (sbyte)FuzzInput.ReadByte(ref data);
-        var c = (sbyte)FuzzInput.ReadByte(ref data);
-        var d = (sbyte)FuzzInput.ReadByte(ref data);
+        var a = (sbyte)FuzzReader.ReadByte(ref data);
+        var b = (sbyte)FuzzReader.ReadByte(ref data);
+        var c = (sbyte)FuzzReader.ReadByte(ref data);
+        var d = (sbyte)FuzzReader.ReadByte(ref data);
         return new GeoBounds(Math.Min(a, c), Math.Min(b, d), Math.Max(a, c), Math.Max(b, d));
     }
 

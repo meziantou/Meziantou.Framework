@@ -10,37 +10,34 @@ namespace Meziantou.Framework.Pdf.Fuzz;
 public static partial class PdfFuzzTargets
 {
     // The DER tags and values of the revocation lists (RFC 5280) and of the OCSP responses (RFC 6960)
-    private static string[] RevocationTokens =>
-    [
-        FuzzTarget.BinaryToken(0x30, 0x82), FuzzTarget.BinaryToken(0x30, 0x81), FuzzTarget.BinaryToken(0x02, 0x01, 0x01), FuzzTarget.BinaryToken(0x05, 0x00),
-        FuzzTarget.BinaryToken(0x17, 0x0D), FuzzTarget.BinaryToken(0x18, 0x0F), FuzzTarget.BinaryToken(0x03, 0x82), FuzzTarget.BinaryToken(0x04, 0x14), FuzzTarget.BinaryToken(0x04, 0x20),
-        FuzzTarget.BinaryToken(0x0A, 0x01, 0x00), FuzzTarget.BinaryToken(0x0A, 0x01, 0x01), FuzzTarget.BinaryToken(0x80, 0x00), FuzzTarget.BinaryToken(0x82, 0x00),
-        FuzzTarget.BinaryToken(0xA0, 0x03, 0x02, 0x01, 0x01), FuzzTarget.BinaryToken(0xA0), FuzzTarget.BinaryToken(0xA1), FuzzTarget.BinaryToken(0xA2),
-        FuzzTarget.BinaryToken(0x06, 0x09, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01), // id-pkix-ocsp-basic
-        FuzzTarget.BinaryToken(0x06, 0x05, 0x2B, 0x0E, 0x03, 0x02, 0x1A), // SHA-1
-        FuzzTarget.BinaryToken(0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B), // sha256WithRSAEncryption
-        FuzzTarget.BinaryToken(0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x02), // ecdsa-with-SHA256
-    ];
+    private static byte[][] RevocationTokens =>
+    FuzzDictionary.Binary([
+        FuzzDictionary.Bytes(0x30, 0x82), FuzzDictionary.Bytes(0x30, 0x81), FuzzDictionary.Bytes(0x02, 0x01, 0x01), FuzzDictionary.Bytes(0x05, 0x00),
+        FuzzDictionary.Bytes(0x17, 0x0D), FuzzDictionary.Bytes(0x18, 0x0F), FuzzDictionary.Bytes(0x03, 0x82), FuzzDictionary.Bytes(0x04, 0x14), FuzzDictionary.Bytes(0x04, 0x20),
+        FuzzDictionary.Bytes(0x0A, 0x01, 0x00), FuzzDictionary.Bytes(0x0A, 0x01, 0x01), FuzzDictionary.Bytes(0x80, 0x00), FuzzDictionary.Bytes(0x82, 0x00),
+        FuzzDictionary.Bytes(0xA0, 0x03, 0x02, 0x01, 0x01), FuzzDictionary.Bytes(0xA0), FuzzDictionary.Bytes(0xA1), FuzzDictionary.Bytes(0xA2),
+        FuzzDictionary.Bytes(0x06, 0x09, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x01), // id-pkix-ocsp-basic
+        FuzzDictionary.Bytes(0x06, 0x05, 0x2B, 0x0E, 0x03, 0x02, 0x1A), // SHA-1
+        FuzzDictionary.Bytes(0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B), // sha256WithRSAEncryption
+        FuzzDictionary.Bytes(0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x02), // ecdsa-with-SHA256
+    ]);
 
-    private static string[] PreparedSignatureTokens =>
-    [
-        FuzzTarget.BinaryToken(0x30, 0x82), FuzzTarget.BinaryToken(0x30, 0x00), FuzzTarget.BinaryToken(0x02, 0x01, 0x01), FuzzTarget.BinaryToken(0x04, 0x82),
-        FuzzTarget.BinaryToken(0x0A, 0x01, 0x00), FuzzTarget.BinaryToken(0x0A, 0x01, 0x02), FuzzTarget.BinaryToken(0x01, 0x01, 0xFF), FuzzTarget.BinaryToken(0x01, 0x01, 0x00),
-        FuzzTarget.BinaryToken(0x0C, 0x14), FuzzTarget.BinaryToken("http://tsa.example/"u8), FuzzTarget.BinaryToken("<0000"u8), FuzzTarget.BinaryToken("00>"u8),
-        FuzzTarget.BinaryToken(0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01), // SHA-256
-    ];
-
-    private static FuzzTarget[] SigningTargets =>
-    [
-        new("pdf-revocation-data", RevocationData) { Seeds = GetRevocationDataSeeds, Dictionary = RevocationTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("pdf-prepared-signature", PreparedSignature) { Seeds = GetPreparedSignatureSeeds, Dictionary = PreparedSignatureTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
+    private static byte[][] PreparedSignatureTokens =>
+    FuzzDictionary.Binary([
+        FuzzDictionary.Bytes(0x30, 0x82), FuzzDictionary.Bytes(0x30, 0x00), FuzzDictionary.Bytes(0x02, 0x01, 0x01), FuzzDictionary.Bytes(0x04, 0x82),
+        FuzzDictionary.Bytes(0x0A, 0x01, 0x00), FuzzDictionary.Bytes(0x0A, 0x01, 0x02), FuzzDictionary.Bytes(0x01, 0x01, 0xFF), FuzzDictionary.Bytes(0x01, 0x01, 0x00),
+        FuzzDictionary.Bytes(0x0C, 0x14), FuzzDictionary.Bytes("http://tsa.example/"u8), FuzzDictionary.Bytes("<0000"u8), FuzzDictionary.Bytes("00>"u8),
+        FuzzDictionary.Bytes(0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01), // SHA-256
+    ]);
 
     /// <summary>
     /// The input is a revocation list or an OCSP response, as the verifier reads them from a document: the readers do not
     /// throw, and what they read is inside the input.
     /// </summary>
-    private static void RevocationData(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-revocation-data")]
+    [FuzzSeedSource(nameof(GetRevocationDataSeeds))]
+    [FuzzDictionary(nameof(RevocationTokens))]
+    internal static void RevocationData(ReadOnlySpan<byte> data)
     {
         var input = data.ToArray();
         if (CertificateRevocationListData.TryRead(input) is { } crl)
@@ -59,7 +56,7 @@ public static partial class PdfFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetRevocationDataSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRevocationDataSeeds()
     {
         var now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
         using var key = RSA.Create(2048);
@@ -69,14 +66,14 @@ public static partial class PdfFuzzTargets
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
         using var issuer = request.CreateSelfSigned(now.AddDays(-1), now.AddYears(1));
 
-        yield return new FuzzSeed("crl-empty", new CertificateRevocationListBuilder().Build(issuer, BigInteger.One, now.AddDays(7), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now));
+        yield return ("crl-empty", new CertificateRevocationListBuilder().Build(issuer, BigInteger.One, now.AddDays(7), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now));
         var builder = new CertificateRevocationListBuilder();
         builder.AddEntry([0x01, 0x02], now.AddHours(-1), X509RevocationReason.KeyCompromise);
         builder.AddEntry([0x7F], now.AddDays(-2));
-        yield return new FuzzSeed("crl-revoked", builder.Build(issuer, new BigInteger(2), now.AddDays(7), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now));
-        yield return new FuzzSeed("ocsp-good", CreateOcspResponse(issuer, key, now, revoked: false));
-        yield return new FuzzSeed("ocsp-revoked", CreateOcspResponse(issuer, key, now, revoked: true));
-        yield return new FuzzSeed("ocsp-unauthorized", (byte[])[0x30, 0x03, 0x0A, 0x01, 0x06]);
+        yield return ("crl-revoked", builder.Build(issuer, new BigInteger(2), now.AddDays(7), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1, now));
+        yield return ("ocsp-good", CreateOcspResponse(issuer, key, now, revoked: false));
+        yield return ("ocsp-revoked", CreateOcspResponse(issuer, key, now, revoked: true));
+        yield return ("ocsp-unauthorized", [0x30, 0x03, 0x0A, 0x01, 0x06]);
     }
 
     /// <summary>A successful basic OCSP response (RFC 6960, 4.2.1) of one certificate, signed by its issuer.</summary>
@@ -164,7 +161,10 @@ public static partial class PdfFuzzTargets
     /// The input is the state of a prepared signature: <see cref="PdfPreparedSignature.Import"/> only throws
     /// <see cref="ArgumentException"/>, and the state it exports is read back to the same state.
     /// </summary>
-    private static void PreparedSignature(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-prepared-signature", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetPreparedSignatureSeeds))]
+    [FuzzDictionary(nameof(PreparedSignatureTokens))]
+    internal static void PreparedSignature(ReadOnlySpan<byte> data)
     {
         PdfPreparedSignature prepared;
         try
@@ -182,7 +182,7 @@ public static partial class PdfFuzzTargets
         FuzzAssert.True(again.Request.Data.Span.SequenceEqual(prepared.Request.Data.Span), "The data to sign changes when the state is read back");
     }
 
-    private static IEnumerable<FuzzSeed> GetPreparedSignatureSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPreparedSignatureSeeds()
     {
         var now = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
         var document = new PdfDocument();
@@ -192,10 +192,10 @@ public static partial class PdfFuzzTargets
         using var rsa = RSA.Create(2048);
         using var rsaCertificate = new CertificateRequest("CN=Fuzz signer", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).CreateSelfSigned(now.AddDays(-1), now.AddYears(1));
         var options = new PdfSignatureOptions(rsaCertificate) { SigningTime = now, TimestampAuthority = new Uri("http://tsa.example/"), ContinueWithoutTimestamp = true };
-        yield return new FuzzSeed("rsa", PdfSigner.PrepareSignature(PdfDocument.Open(file), options).Export());
+        yield return ("rsa", PdfSigner.PrepareSignature(PdfDocument.Open(file), options).Export());
 
         using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         using var ecdsaCertificate = new CertificateRequest("CN=Fuzz signer", ecdsa, HashAlgorithmName.SHA256).CreateSelfSigned(now.AddDays(-1), now.AddYears(1));
-        yield return new FuzzSeed("ecdsa", PdfSigner.PrepareSignature(PdfDocument.Open(file), new PdfSignatureOptions(ecdsaCertificate) { SigningTime = now, ReservedSize = 512 }).Export());
+        yield return ("ecdsa", PdfSigner.PrepareSignature(PdfDocument.Open(file), new PdfSignatureOptions(ecdsaCertificate) { SigningTime = now, ReservedSize = 512 }).Export());
     }
 }

@@ -31,7 +31,7 @@ public static partial class WebPlatformFuzzTargets
         <input id="files" type="file" webkitdirectory><textarea id="text"></textarea>
         """;
 
-    private static string[] DragTokens => ["\u0000  ", "\u0000\u00A0\u00A0", "\u0001", "\u0002", "\u0003", "\u0004\u0000", "\u0004\u0003", "\u0005\u00A0 \u0001"];
+    private static byte[][] DragTokens => FuzzDictionary.Binary("\u0000  ", "\u0000\u00A0\u00A0", "\u0001", "\u0002", "\u0003", "\u0004\u0000", "\u0004\u0003", "\u0005\u00A0 \u0001");
 
     private static string[] EntriesPathTokens => ["/", "//", ".", "..", "../", "./", "a", "sub", "\0", "\n", "\\"];
 
@@ -40,6 +40,9 @@ public static partial class WebPlatformFuzzTargets
     /// first line), and checks the result: it has no empty, <c>.</c> or <c>..</c> name, resolving its full path gives it back,
     /// and a relative path resolves as the absolute path made of the directory and the path.
     /// </summary>
+    [FuzzTarget("webplatform-entries-path")]
+    [FuzzSeedSource(nameof(GetEntriesPathSeeds))]
+    [FuzzDictionary(nameof(EntriesPathTokens))]
     public static void EntriesPathResolution(string text)
     {
         var separator = text.IndexOf('\n', StringComparison.Ordinal);
@@ -76,6 +79,9 @@ public static partial class WebPlatformFuzzTargets
     /// is followed by a dragleave or a drop, nothing remains of the drag once the button is released, and the files that the
     /// page reads with the Entries API are the dropped files.
     /// </summary>
+    [FuzzTarget("webplatform-drag-and-drop")]
+    [FuzzSeedSource(nameof(GetDragAndDropSeeds))]
+    [FuzzDictionary(nameof(DragTokens))]
     public static void DragAndDrop(ReadOnlySpan<byte> data)
     {
         using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance });
@@ -111,7 +117,7 @@ public static partial class WebPlatformFuzzTargets
         var mouse = input.Mouse;
         for (var operation = 0; operation < DragMaxOperations && !data.IsEmpty; operation++)
         {
-            switch (FuzzInput.ReadByte(ref data) % DragOperationCount)
+            switch (FuzzReader.ReadByte(ref data) % DragOperationCount)
             {
                 case DragMove:
                     mouse.Move(ReadDragCoordinate(ref data), ReadDragCoordinate(ref data));
@@ -130,7 +136,7 @@ public static partial class WebPlatformFuzzTargets
                     break;
 
                 case DragBegin:
-                    var dragData = CreateDragData(FuzzInput.ReadByte(ref data));
+                    var dragData = CreateDragData(FuzzReader.ReadByte(ref data));
                     try
                     {
                         mouse.BeginDrag(dragData);
@@ -146,7 +152,7 @@ public static partial class WebPlatformFuzzTargets
 
                 case DragDrop:
                     var (x, y) = (ReadDragCoordinate(ref data), ReadDragCoordinate(ref data));
-                    var droppedData = CreateDragData(FuzzInput.ReadByte(ref data));
+                    var droppedData = CreateDragData(FuzzReader.ReadByte(ref data));
                     try
                     {
                         input.Drop(x, y, droppedData);
@@ -224,7 +230,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static double ReadDragCoordinate(ref ReadOnlySpan<byte> data) => FuzzInput.ReadByte(ref data) * 220d / 255d;
+    private static double ReadDragCoordinate(ref ReadOnlySpan<byte> data) => FuzzReader.ReadByte(ref data) * 220d / 255d;
 
     /// <summary>The data of a drag from outside the page: files, a directory with a subdirectory, and text, depending on the bits of <paramref name="content"/>.</summary>
     private static DragData CreateDragData(byte content)
@@ -255,16 +261,16 @@ public static partial class WebPlatformFuzzTargets
         return data;
     }
 
-    private static IEnumerable<FuzzSeed> GetEntriesPathSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetEntriesPathSeeds()
     {
         string[] seeds = ["/folder\nsub/../sub/b.txt", "/folder\nmissing.txt", "/folder\n/", "/folder\n", "/\n..", "/a/b\n../../c/./d", "/a\n//b", "/a\nb/", "/\n/a/../../b", "/folder\nsub\\b"];
         foreach (var seed in seeds)
         {
-            yield return new FuzzSeed(seed.Replace('\n', '_').Replace('/', '-').Replace('\\', '~'), Encoding.UTF8.GetBytes(seed));
+            yield return (seed.Replace('\n', '_').Replace('/', '-').Replace('\\', '~'), Encoding.UTF8.GetBytes(seed));
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetDragAndDropSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDragAndDropSeeds()
     {
         byte[][] scenarios =
         [
@@ -286,7 +292,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed($"scenario-{i}", scenarios[i]);
+            yield return ($"scenario-{i}", scenarios[i]);
         }
     }
 }

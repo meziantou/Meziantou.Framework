@@ -15,10 +15,12 @@ public static partial class ImagingFuzzTargets
     private static readonly DitheringMode[] GifDitheringModes = [DitheringMode.None, DitheringMode.FloydSteinberg, DitheringMode.Atkinson, DitheringMode.Bayer4x4];
     private static readonly int[] GifColorCounts = [256, 16, 4, 2];
 
-    private static void GifLossyTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-gif-lossy")]
+    [FuzzSeedSource(nameof(GetGifLossySeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void GifLossyTarget(byte toleranceByte1, byte toleranceByte2, byte options, ReadOnlySpan<byte> data)
     {
-        var tolerance = Math.Min(GifEncoder.MaxLossyTolerance, 1 + ((FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8)) * 3));
-        var options = FuzzInput.ReadByte(ref data);
+        var tolerance = Math.Min(GifEncoder.MaxLossyTolerance, 1 + ((toleranceByte1 | (toleranceByte2 << 8)) * 3));
         var quantization = new QuantizeOptions { Dithering = GifDitheringModes[(options >> 2) & 3], MaxColors = GifColorCounts[(options >> 4) & 3] };
         var lossless = new GifEncoder { Interlaced = (options & 1) != 0, OptimizeFrames = (options & 2) != 0, Quantization = quantization, MetadataHandling = MetadataHandling.Strip };
         var lossy = new GifEncoder { Interlaced = lossless.Interlaced, OptimizeFrames = lossless.OptimizeFrames, Quantization = quantization, MetadataHandling = MetadataHandling.Strip, LossyTolerance = tolerance };
@@ -73,16 +75,16 @@ public static partial class ImagingFuzzTargets
         return total;
     }
 
-    private static IEnumerable<FuzzSeed> GetGifLossySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGifLossySeeds()
     {
         // The cases of the unit tests: a photo-like gradient (no dithering, interlaced Floyd–Steinberg, ordered dithering),
         // an image with transparent pixels, animated frames with regions, few colors, and the largest tolerance
-        yield return new FuzzSeed("gradient", (byte[])[10, 0, 0x00, 1, 23, 15, 0, 10, 40, 90, 20, 60, 130, 30, 80, 170, 45, 100, 210, 60, 120, 250]);
-        yield return new FuzzSeed("interlaced-floyd-steinberg", (byte[])[100, 0, 0x05, 1, 20, 20, 0, 255, 0, 0, 200, 50, 0, 150, 100, 0, 100, 150, 0, 50, 200]);
-        yield return new FuzzSeed("bayer", (byte[])[50, 0, 0x0C, 0, 18, 12, 0, 1, 2, 3, 90, 80, 70, 200, 10, 30, 7, 9, 250, 128, 64, 32]);
-        yield return new FuzzSeed("transparent", (byte[])[30, 0, 0x00, 0, 16, 16, 0, 10, 20, 30, 255, 40, 50, 60, 0, 70, 80, 90, 255, 100, 110, 120, 10]);
-        yield return new FuzzSeed("animation-regions", (byte[])[60, 0, 0x02, 0, 12, 10, 2, 5, 15, 25, 255, 35, 45, 55, 255, 65, 75, 85, 0]);
-        yield return new FuzzSeed("four-colors", (byte[])[200, 0, 0x20, 1, 16, 16, 0, 0, 64, 128, 192, 255, 32, 96, 160, 224]);
-        yield return new FuzzSeed("largest-tolerance", (byte[])[0xFF, 0xFF, 0x00, 1, 23, 23, 0, 13, 57, 101, 145, 189, 233, 21, 65, 109, 153, 197, 241]);
+        yield return ("gradient", [10, 0, 0x00, 1, 23, 15, 0, 10, 40, 90, 20, 60, 130, 30, 80, 170, 45, 100, 210, 60, 120, 250]);
+        yield return ("interlaced-floyd-steinberg", [100, 0, 0x05, 1, 20, 20, 0, 255, 0, 0, 200, 50, 0, 150, 100, 0, 100, 150, 0, 50, 200]);
+        yield return ("bayer", [50, 0, 0x0C, 0, 18, 12, 0, 1, 2, 3, 90, 80, 70, 200, 10, 30, 7, 9, 250, 128, 64, 32]);
+        yield return ("transparent", [30, 0, 0x00, 0, 16, 16, 0, 10, 20, 30, 255, 40, 50, 60, 0, 70, 80, 90, 255, 100, 110, 120, 10]);
+        yield return ("animation-regions", [60, 0, 0x02, 0, 12, 10, 2, 5, 15, 25, 255, 35, 45, 55, 255, 65, 75, 85, 0]);
+        yield return ("four-colors", [200, 0, 0x20, 1, 16, 16, 0, 0, 64, 128, 192, 255, 32, 96, 160, 224]);
+        yield return ("largest-tolerance", [0xFF, 0xFF, 0x00, 1, 23, 23, 0, 13, 57, 101, 145, 189, 233, 21, 65, 109, 153, 197, 241]);
     }
 }

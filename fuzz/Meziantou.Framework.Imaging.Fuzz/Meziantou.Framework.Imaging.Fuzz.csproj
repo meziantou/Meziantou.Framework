@@ -1,10 +1,9 @@
-<Project Sdk="Meziantou.NET.Sdk">
+<Project Sdk="Meziantou.NET.Sdk.Test">
   <!--
-    SharpFuzz targets of Meziantou.Framework.Imaging: the Radiance HDR, PSD, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs, the DNG decoder, the BC1 to BC7 block decoders, the image data of PNG files, the lossy GIF compression, the separate planes of the TIFF encoder, the JPEG 2000 encoder, the AV1 encoder, the processing operations, the strokes, the optimal line breaking, the texts drawn from glyph masks, the text watermarks, the ICC profiles of color conversion, the CSS colors, the edits of EXIF blocks, and the layers and optimized animations of JPEG XL; and the decoders of the PNG, GIF, JPEG, WebP, QOI, BMP, TGA, TIFF, ICO, ANI, AVIF, HEIC, JPEG XL,
+    Fuzz targets of Meziantou.Framework.Imaging: the Radiance HDR, PSD, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs, the DNG decoder, the BC1 to BC7 block decoders, the image data of PNG files, the lossy GIF compression, the separate planes of the TIFF encoder, the JPEG 2000 encoder, the AV1 encoder, the processing operations, the strokes, the optimal line breaking, the texts drawn from glyph masks, the text watermarks, the ICC profiles of color conversion, the CSS colors, the edits of EXIF blocks, and the layers and optimized animations of JPEG XL; and the decoders of the PNG, GIF, JPEG, WebP, QOI, BMP, TGA, TIFF, ICO, ANI, AVIF, HEIC, JPEG XL,
     JPEG 2000 and OpenEXR files, their decoding options, the auxiliary images of a file and the .cube color lookup tables. Meziantou.Framework.Imaging.FuzzTests also fuzzes the codecs, with mutations of the golden corpus. See fuzz/README.md.
   -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
     <DecoderFixtures>..\..\tests\Meziantou.Framework.Imaging.Fixtures\</DecoderFixtures>

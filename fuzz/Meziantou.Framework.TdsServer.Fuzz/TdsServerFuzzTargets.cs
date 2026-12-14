@@ -53,7 +53,7 @@ public static partial class TdsServerFuzzTargets
         "=", "<>", "!=", "<", "<=", ">", ">=", "+", "-", "/", "%", "&", "|", "^", "~", "0", "1", "-1", "2147483647", "-2147483648", "9223372036854775807", "1.5", "1e308", "0x1F", "NULL", "'2024-01-31'", "'12:34:56'", "'/root/item'", "'(/root/item/@id)[1]'",
     ];
 
-    // libFuzzer dictionaries hold bytes below 0x80 only (the tokens are written as UTF-8): packet headers, the ALL_HEADERS
+    // Characters below 0x80 only (the tokens of a text dictionary are written as UTF-8): packet headers, the ALL_HEADERS
     // block, UTF-16 text, and the TYPE_INFO of the parameter types whose token is ASCII
     private static readonly string[] MessageTokens =
     [
@@ -112,25 +112,12 @@ public static partial class TdsServerFuzzTargets
 
     private static readonly string[] LikePatternTokens = ["%", "_", "[", "]", "[^", "-", "!", "\n", "[a-z]", "[^a-z]", "[]", "[^]", "%_%", "\u00E9", "\U0001F600"];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("tds-session", Session) { Seeds = GetSessionSeeds, Dictionary = [.. MessageTokens, .. LoginTokens] },
-        new("tds-messages", Messages) { Seeds = GetMessagesSeeds, Dictionary = MessageTokens },
-        new("tds-request-parser", RequestParser) { Seeds = GetRequestParserSeeds, Dictionary = MessageTokens },
-        new("tds-long-parameter", LongParameter) { Seeds = GetLongParameterSeeds, Dictionary = MessageTokens },
-        new("tds-login", Login) { Seeds = GetLoginSeeds, Dictionary = LoginTokens },
-        new("tds-prelogin", PreLogin) { Seeds = GetPreLoginSeeds, Dictionary = LoginTokens },
-        new("tds-query-engine", QueryEngine) { Seeds = GetQueryEngineSeeds, Dictionary = SqlTokens },
-        new("tds-like-pattern", LikePattern) { Seeds = GetLikePatternSeeds, Dictionary = LikePatternTokens },
-        new("tds-query-engine-rpc", QueryEngineRpc) { Seeds = GetQueryEngineRpcSeeds, Dictionary = [.. MessageTokens, .. QueryEngineRpcTokens] },
-        new("tds-response-serializer", ResponseSerializer) { Seeds = GetResponseSerializerSeeds },
-        new("tds-streamed-response", StreamedResponse) { Seeds = GetStreamedResponseSeeds },
-        new("tds-bulk-load", BulkLoad) { Seeds = GetBulkLoadSeeds, Dictionary = BulkLoadTokens },
-        new("tds-bulk-copy-command", BulkCopyCommand) { Seeds = GetBulkCopyCommandSeeds, Dictionary = BulkCopyCommandTokens },
-    ];
-
     /// <summary>The input is everything the client sends on the connection.</summary>
-    private static void Session(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-session", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetSessionSeeds))]
+    [FuzzDictionary(nameof(MessageTokens))]
+    [FuzzDictionary(nameof(LoginTokens))]
+    internal static void Session(ReadOnlySpan<byte> data)
     {
         var options = new TdsServerOptions();
         var logger = new RecordingLogger();
@@ -221,20 +208,22 @@ public static partial class TdsServerFuzzTargets
     /// its high bit set is a message the client cancels while sending it: its last packet carries IGNORE, and the server
     /// must discard it without answering.
     /// </summary>
-    private static void Messages(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-messages", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetMessagesSeeds))]
+    [FuzzDictionary(nameof(MessageTokens))]
+    internal static void Messages(byte optionsByte, ReadOnlySpan<byte> data)
     {
-        var optionsByte = FuzzInput.ReadByte(ref data);
         var options = new TdsServerOptions
         {
-            PacketSize = FuzzInput.Pick(PacketSizes, optionsByte),
+            PacketSize = FuzzReader.Pick(PacketSizes, optionsByte),
             ServerVersion = new Version(optionsByte, optionsByte ^ 0x5A, optionsByte * 257),
             ProgramName = new string('p', (optionsByte % 255) + 1),
         };
         var input = new List<byte>();
         TdsWire.WriteMessage(input, TdsWire.PreLogin, TdsWire.PreLoginPayload(TdsWire.EncryptionNotSupported));
-        var clientPacketSize = FuzzInput.Pick(ClientPacketSizes, (byte)(optionsByte / PacketSizes.Length));
+        var clientPacketSize = FuzzReader.Pick(ClientPacketSizes, (byte)(optionsByte / PacketSizes.Length));
         var asksForJson = optionsByte / (PacketSizes.Length * ClientPacketSizes.Length) % 2 == 1;
-        var tdsVersion = FuzzInput.Pick(ClientTdsVersions, (byte)(optionsByte / (PacketSizes.Length * ClientPacketSizes.Length * 2)));
+        var tdsVersion = FuzzReader.Pick(ClientTdsVersions, (byte)(optionsByte / (PacketSizes.Length * ClientPacketSizes.Length * 2)));
         TdsWire.WriteMessage(input, TdsWire.Login7, TdsWire.Login7Payload("sa", "password", "fuzz", "master", packetSize: clientPacketSize, featureExtension: asksForJson ? JsonSupportFeatureExtension : null, tdsVersion: tdsVersion));
 
         // FEATUREEXT came with TDS 7.4: an older client does not get JSONSUPPORT
@@ -243,13 +232,13 @@ public static partial class TdsServerFuzzTargets
         var expectedResponses = new List<(byte Type, byte[] Payload)>();
         while (!data.IsEmpty)
         {
-            var header = FuzzInput.ReadByte(ref data);
+            var header = FuzzReader.ReadByte(ref data);
             var packetType = (header & 0x03) switch
             {
                 0 => TdsWire.SqlBatch,
                 1 => TdsWire.Rpc,
                 2 => TdsWire.Attention,
-                _ => FuzzInput.ReadByte(ref data),
+                _ => FuzzReader.ReadByte(ref data),
             };
 
             var ignored = (header & 0x03) == 3 && packetType >= 0x80;
@@ -259,7 +248,7 @@ public static partial class TdsServerFuzzTargets
             }
 
             var chunkSize = ((header >> 2) & 0x0F) is var split and not 0 ? split * 7 : int.MaxValue;
-            var length = FuzzInput.ReadByte(ref data) | (FuzzInput.ReadByte(ref data) << 8);
+            var length = FuzzReader.ReadByte(ref data) | (FuzzReader.ReadByte(ref data) << 8);
             var payload = data[..Math.Min(length, data.Length)];
             data = data[payload.Length..];
             TdsWire.WriteMessage(input, packetType, payload, chunkSize, extraStatus: (header & 0x40) != 0 ? (byte)0x08 : (byte)0x00, ignore: ignored);
@@ -346,11 +335,13 @@ public static partial class TdsServerFuzzTargets
     /// The first byte selects SQLBatch or RPC, whether the client negotiated JSONSUPPORT, and the TDS version of the client.
     /// The rest is the payload of the message.
     /// </summary>
-    private static void RequestParser(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-request-parser")]
+    [FuzzSeedSource(nameof(GetRequestParserSeeds))]
+    [FuzzDictionary(nameof(MessageTokens))]
+    internal static void RequestParser(byte header, ReadOnlySpan<byte> data)
     {
-        var header = FuzzInput.ReadByte(ref data);
         var isRpc = (header & 1) != 0;
-        var tdsVersion = FuzzInput.Pick(ClientTdsVersions, (byte)(header >> 2));
+        var tdsVersion = FuzzReader.Pick(ClientTdsVersions, (byte)(header >> 2));
         var protocol = new TdsClientProtocol(tdsVersion, IsJsonSupported: (header & 2) == 0 && tdsVersion >= TdsClientProtocol.Tds74);
         var packet = new TdsPacket { Type = isRpc ? TdsPacketType.Rpc : TdsPacketType.SqlBatch, Payload = data.ToArray() };
 
@@ -383,19 +374,22 @@ public static partial class TdsServerFuzzTargets
     /// for image) and the value. A text, ntext or image parameter decodes to the same value as the same bytes sent as its
     /// (max) counterpart, and a truncated one is rejected.
     /// </summary>
-    private static void LongParameter(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-long-parameter", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetLongParameterSeeds))]
+    [FuzzDictionary(nameof(MessageTokens))]
+    internal static void LongParameter(ReadOnlySpan<byte> data)
     {
-        var (longToken, maxToken, hasCollation) = (FuzzInput.ReadByte(ref data) % 3) switch
+        var (longToken, maxToken, hasCollation) = (FuzzReader.ReadByte(ref data) % 3) switch
         {
             0 => ((byte)0x63, (byte)0xE7, true),
             1 => ((byte)0x23, (byte)0xA7, true),
             _ => ((byte)0x22, (byte)0xA5, false),
         };
-        var chunkSize = FuzzInput.ReadByte(ref data) + 1;
+        var chunkSize = FuzzReader.ReadByte(ref data) + 1;
         var collation = new byte[hasCollation ? 5 : 0];
         for (var i = 0; i < collation.Length; i++)
         {
-            collation[i] = FuzzInput.ReadByte(ref data);
+            collation[i] = FuzzReader.ReadByte(ref data);
         }
 
         var longBytes = TdsWire.Parameter("@p", TdsWire.LongValue(longToken, collation, data));
@@ -429,7 +423,10 @@ public static partial class TdsServerFuzzTargets
         FuzzAssert.True(truncatedPosition <= truncated.Length, "The position must stay in the payload");
     }
 
-    private static void Login(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-login")]
+    [FuzzSeedSource(nameof(GetLoginSeeds))]
+    [FuzzDictionary(nameof(LoginTokens))]
+    internal static void Login(ReadOnlySpan<byte> data)
     {
         TdsLoginRequest login;
         try
@@ -520,7 +517,10 @@ public static partial class TdsServerFuzzTargets
         FuzzAssert.Equal(expected, packetSize, "The packet size must be the smaller of those of the server and of the client");
     }
 
-    private static void PreLogin(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-prelogin", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetPreLoginSeeds))]
+    [FuzzDictionary(nameof(LoginTokens))]
+    internal static void PreLogin(ReadOnlySpan<byte> data)
     {
         TdsPreLoginEncryptionMode mode;
         try
@@ -618,13 +618,16 @@ public static partial class TdsServerFuzzTargets
     }
 
     /// <summary>The input is the SQL text of a SQLBatch request, run against in-memory query roots.</summary>
-    private static void QueryEngine(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-query-engine")]
+    [FuzzSeedSource(nameof(GetQueryEngineSeeds))]
+    [FuzzDictionary(nameof(SqlTokens))]
+    internal static void QueryEngine(string text)
     {
         var context = new TdsQueryContext
         {
             RemoteEndPoint = RemoteEndPoint,
             RequestType = TdsQueryRequestType.SqlBatch,
-            CommandText = FuzzText.Decode(data),
+            CommandText = text,
         };
 
         // Unsupported SQL is reported as an error result (50004): an exception escaping the engine is a failure
@@ -643,10 +646,13 @@ public static partial class TdsServerFuzzTargets
     /// <summary>
     /// The first byte selects the escape character, then the pattern and the value of a <c>LIKE</c> are separated by a NUL byte.
     /// </summary>
-    private static void LikePattern(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-like-pattern")]
+    [FuzzSeedSource(nameof(GetLikePatternSeeds))]
+    [FuzzDictionary(nameof(LikePatternTokens))]
+    internal static void LikePattern(ReadOnlySpan<byte> data)
     {
-        var escape = FuzzInput.Pick(LikeEscapeCharacters, FuzzInput.ReadByte(ref data));
-        var pattern = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+        var escape = FuzzReader.Pick(LikeEscapeCharacters, FuzzReader.ReadByte(ref data));
+        var pattern = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         var value = FuzzText.Decode(data);
         var isMatch = SqlLikePattern.IsMatch(value, pattern, escape);
 
@@ -682,9 +688,13 @@ public static partial class TdsServerFuzzTargets
     /// The first byte selects what <see cref="TdsQueryEngineOptions.IsAuthorized"/> denies, the rest is an RPC payload:
     /// sp_executesql runs its statement with its parameters, any other procedure calls one of the stored procedures.
     /// </summary>
-    private static void QueryEngineRpc(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-query-engine-rpc")]
+    [FuzzSeedSource(nameof(GetQueryEngineRpcSeeds))]
+    [FuzzDictionary(nameof(MessageTokens))]
+    [FuzzDictionary(nameof(QueryEngineRpcTokens))]
+    internal static void QueryEngineRpc(byte authorizationByte, ReadOnlySpan<byte> data)
     {
-        var authorization = (QueryEngineAuthorization)(FuzzInput.ReadByte(ref data) & 0x03);
+        var authorization = (QueryEngineAuthorization)(authorizationByte & 0x03);
         var packet = new TdsPacket { Type = TdsPacketType.Rpc, Payload = data.ToArray() };
         var context = TdsQueryRequestParser.Parse(packet, ConnectionId, RemoteEndPoint, userContext: null);
 
@@ -728,7 +738,9 @@ public static partial class TdsServerFuzzTargets
     /// types, then the rows. A value of each type is either the CLR type the column maps to or another one it converts
     /// from without loss. The serializer must accept them, and a client must read back the same values.
     /// </summary>
-    private static void ResponseSerializer(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-response-serializer")]
+    [FuzzSeedSource(nameof(GetResponseSerializerSeeds))]
+    internal static void ResponseSerializer(ReadOnlySpan<byte> data)
     {
         var (payloadSizePerPacket, protocol, result) = ReadResult(ref data);
         byte[] response;
@@ -749,23 +761,23 @@ public static partial class TdsServerFuzzTargets
 
     private static (int PayloadSizePerPacket, TdsClientProtocol Protocol, TdsQueryResult Result) ReadResult(ref ReadOnlySpan<byte> data)
     {
-        var packetSizeByte = FuzzInput.ReadByte(ref data);
-        var payloadSizePerPacket = FuzzInput.Pick(PacketSizes, packetSizeByte) - 8;
-        var tdsVersion = FuzzInput.Pick(ClientTdsVersions, (byte)(packetSizeByte / (PacketSizes.Length * 2)));
+        var packetSizeByte = FuzzReader.ReadByte(ref data);
+        var payloadSizePerPacket = FuzzReader.Pick(PacketSizes, packetSizeByte) - 8;
+        var tdsVersion = FuzzReader.Pick(ClientTdsVersions, (byte)(packetSizeByte / (PacketSizes.Length * 2)));
         var protocol = new TdsClientProtocol(tdsVersion, IsJsonSupported: packetSizeByte / PacketSizes.Length % 2 == 0 && tdsVersion >= TdsClientProtocol.Tds74);
         var result = new TdsQueryResult();
-        var resultSetCount = (FuzzInput.ReadByte(ref data) % 3) + 1;
+        var resultSetCount = (FuzzReader.ReadByte(ref data) % 3) + 1;
         for (var resultSetIndex = 0; resultSetIndex < resultSetCount && !data.IsEmpty; resultSetIndex++)
         {
             var resultSet = new TdsResultSet();
-            var columnCount = (FuzzInput.ReadByte(ref data) % 8) + 1;
+            var columnCount = (FuzzReader.ReadByte(ref data) % 8) + 1;
             for (var i = 0; i < columnCount; i++)
             {
-                var header = FuzzInput.ReadByte(ref data);
-                resultSet.Columns.Add(new TdsColumn(string.Create(CultureInfo.InvariantCulture, $"c{i}"), FuzzInput.Pick(ColumnTypes, (byte)(header & 0x3F)), isNullable: (header & 0x80) != 0));
+                var header = FuzzReader.ReadByte(ref data);
+                resultSet.Columns.Add(new TdsColumn(string.Create(CultureInfo.InvariantCulture, $"c{i}"), FuzzReader.Pick(ColumnTypes, (byte)(header & 0x3F)), isNullable: (header & 0x80) != 0));
             }
 
-            var rowCount = FuzzInput.ReadByte(ref data) % 16;
+            var rowCount = FuzzReader.ReadByte(ref data) % 16;
             for (var row = 0; row < rowCount; row++)
             {
                 var values = new object?[resultSet.Columns.Count];
@@ -789,13 +801,12 @@ public static partial class TdsServerFuzzTargets
     /// sent before the interruption, then the acknowledgment of its attention or the error. When a bit is set, the result
     /// sets after the first one are streamed too, and must be requested only once the rows of the previous one are sent.
     /// </summary>
-    private static void StreamedResponse(ReadOnlySpan<byte> data)
+    [FuzzTarget("tds-streamed-response")]
+    [FuzzSeedSource(nameof(GetStreamedResponseSeeds))]
+    internal static void StreamedResponse(byte interruptionByte, byte interruptedRowByte, byte sendMask, byte maxLengthMask, ReadOnlySpan<byte> data)
     {
-        var interruptionByte = FuzzInput.ReadByte(ref data);
         var interruption = (StreamInterruption)(interruptionByte % 4);
-        var interruptedRow = FuzzInput.ReadByte(ref data) % 16;
-        var sendMask = FuzzInput.ReadByte(ref data);
-        var maxLengthMask = FuzzInput.ReadByte(ref data);
+        var interruptedRow = interruptedRowByte % 16;
         var (payloadSizePerPacket, protocol, source) = ReadResult(ref data);
         if (source.ResultSets.Count == 0)
             return;
@@ -1000,7 +1011,7 @@ public static partial class TdsServerFuzzTargets
 
     private static object? CreateValue(TdsColumn column, ref ReadOnlySpan<byte> data)
     {
-        var selector = FuzzInput.ReadByte(ref data);
+        var selector = FuzzReader.ReadByte(ref data);
         if (column.IsNullable && selector % 8 == 0)
             return null;
 
@@ -1035,7 +1046,7 @@ public static partial class TdsServerFuzzTargets
                 _ => CreateText(bytes[0], ref data),
             },
             TdsColumnType.Binary => other ? (object)CreateText(bytes[0], ref data) : CreateBinary(bytes[0], ref data),
-            TdsColumnType.Guid => other ? (object)new Guid([.. bytes, .. bytes]).ToString(FuzzInput.Pick(GuidFormats, bytes[1]), CultureInfo.InvariantCulture) : new Guid([.. bytes, .. ReadBytes(ref data, 8)]),
+            TdsColumnType.Guid => other ? (object)new Guid([.. bytes, .. bytes]).ToString(FuzzReader.Pick(GuidFormats, bytes[1]), CultureInfo.InvariantCulture) : new Guid([.. bytes, .. ReadBytes(ref data, 8)]),
             TdsColumnType.Date => other ? (object)CreateDateTime(int64) : DateOnly.FromDateTime(CreateDateTime(int64)),
             TdsColumnType.Time => other ? (object)TimeSpan.FromTicks((long)((ulong)int64 % TimeSpan.TicksPerDay)) : new TimeOnly((long)((ulong)int64 % TimeSpan.TicksPerDay)),
             TdsColumnType.DateTime or TdsColumnType.DateTime2 => other ? (object)DateOnly.FromDateTime(CreateDateTime(int64)) : CreateDateTime(int64),
@@ -1598,7 +1609,7 @@ public static partial class TdsServerFuzzTargets
         return ValueTask.CompletedTask;
     }
 
-    private static IEnumerable<FuzzSeed> GetSessionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSessionSeeds()
     {
         var preLogin = TdsWire.Message(TdsWire.PreLogin, TdsWire.PreLoginPayload(TdsWire.EncryptionNotSupported));
         var login = TdsWire.Message(TdsWire.Login7, TdsWire.Login7Payload("sa", "Password123!", "fuzz", "master"));
@@ -1629,7 +1640,7 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("bulk-copy", [.. preLogin, .. login, .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload(SqlClientMetadataQuery)), .. TdsWire.Message(TdsWire.SqlBatch, TdsWire.SqlBatchPayload(SqlClientInsertBulk)), .. TdsWire.Message(TdsWire.BulkLoad, Convert.FromHexString(SqlClientBulkLoad), chunkSize: 100)]);
     }
 
-    private static IEnumerable<FuzzSeed> GetMessagesSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMessagesSeeds()
     {
         yield return Seed("nothing", [3]);
         yield return Seed("sql-batch", CreateMessagesInput(3, (0x00, TdsWire.SqlBatchPayload("SELECT 1"))));
@@ -1672,7 +1683,7 @@ public static partial class TdsServerFuzzTargets
         }
     }
 
-    private static FuzzSeed Seed(string name, byte[] data) => new(name, data);
+    private static (string Name, byte[] Data) Seed(string name, byte[] data) => (name, data);
 
     private static byte[] CreateMessagesInput(byte packetSize, params (byte Header, byte[] Payload)[] messages)
     {
@@ -1699,7 +1710,7 @@ public static partial class TdsServerFuzzTargets
         return [.. result];
     }
 
-    private static IEnumerable<FuzzSeed> GetRequestParserSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRequestParserSeeds()
     {
         yield return Seed("sql-batch", [0, .. TdsWire.SqlBatchPayload("SELECT 1")]);
         yield return Seed("sql-batch-without-headers", [0, .. TdsWire.SqlBatchPayload("SELECT @@VERSION", withAllHeaders: false)]);
@@ -1735,7 +1746,7 @@ public static partial class TdsServerFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetLongParameterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLongParameterSeeds()
     {
         yield return Seed("ntext", [0, 6, .. TdsWire.DefaultCollation, .. Encoding.Unicode.GetBytes("SELECT @p0")]);
         yield return Seed("ntext-empty", [0, 6, .. TdsWire.DefaultCollation]);
@@ -1747,7 +1758,7 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("image-empty", [2, 6]);
     }
 
-    private static IEnumerable<FuzzSeed> GetLoginSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLoginSeeds()
     {
         yield return Seed("empty-fields", new byte[94]);
         yield return Seed("short", new byte[93]);
@@ -1775,7 +1786,7 @@ public static partial class TdsServerFuzzTargets
         yield return Seed("feature-ext-offset-out-of-range", [.. truncated[..^(4 + JsonSupportFeatureExtension.Length)], 0xFF, 0xFF, 0xFF, 0xFF]);
     }
 
-    private static IEnumerable<FuzzSeed> GetPreLoginSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPreLoginSeeds()
     {
         yield return Seed("empty", []);
         yield return Seed("not-supported", TdsWire.PreLoginPayload(TdsWire.EncryptionNotSupported));
@@ -1815,7 +1826,7 @@ public static partial class TdsServerFuzzTargets
     }
 
     /// <summary>The SQL texts of the query engine tests.</summary>
-    private static IEnumerable<FuzzSeed> GetLikePatternSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLikePatternSeeds()
     {
         // The patterns of the LIKE tests of the query engine, against the names of the customers
         (string Pattern, char? Escape)[] patterns =
@@ -1830,12 +1841,12 @@ public static partial class TdsServerFuzzTargets
             foreach (var value in (string[])["Alice", "Bob", "David", ""])
             {
                 var selector = (byte)Array.IndexOf(LikeEscapeCharacters, escape);
-                yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"like-{index++}"), (byte[])[selector, .. FuzzText.Encode(pattern), 0, .. FuzzText.Encode(value)]);
+                yield return (string.Create(CultureInfo.InvariantCulture, $"like-{index++}"), [selector, .. FuzzText.Encode(pattern), 0, .. FuzzText.Encode(value)]);
             }
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetQueryEngineSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetQueryEngineSeeds()
     {
         var index = 0;
         foreach (var commandText in GetQueryEngineTestCommandTexts())
@@ -1872,7 +1883,7 @@ public static partial class TdsServerFuzzTargets
     }
 
     /// <summary>The parameterized SQL texts of the query engine tests through sp_executesql, and calls to each stored procedure in each authorization mode.</summary>
-    private static IEnumerable<FuzzSeed> GetQueryEngineRpcSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetQueryEngineRpcSeeds()
     {
         var index = 0;
         foreach (var commandText in GetQueryEngineTestCommandTexts().Where(text => text.Contains('@', StringComparison.Ordinal)))
@@ -1928,7 +1939,7 @@ public static partial class TdsServerFuzzTargets
     }
 
     /// <summary>Each column type, nullable or not, with the values of its CLR type and of the other types it converts from.</summary>
-    private static IEnumerable<FuzzSeed> GetResponseSerializerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetResponseSerializerSeeds()
     {
         var filler = Enumerable.Range(0, 512).Select(i => (byte)((i * 37) + 11)).ToArray();
         for (var type = 0; type < ColumnTypes.Length; type++)
@@ -1991,7 +2002,7 @@ public static partial class TdsServerFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetStreamedResponseSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetStreamedResponseSeeds()
     {
         var index = 0;
         foreach (var seed in GetResponseSerializerSeeds())
@@ -2000,9 +2011,9 @@ public static partial class TdsServerFuzzTargets
             {
                 index++;
                 var name = interruption.ToString().ToLowerInvariant();
-                yield return Seed($"{seed.Name}-{name}", [(byte)interruption, (byte)(index % 4), 0, 0, .. seed.Data.Span]);
-                yield return Seed($"{seed.Name}-{name}-partial-packets", [(byte)((int)interruption | 0x80), (byte)(index % 3), (byte)(index * 37), 0xFF, .. seed.Data.Span]);
-                yield return Seed($"{seed.Name}-{name}-streamed-result-sets", [(byte)((int)interruption | 0x40 | ((index % 4) << 2)), (byte)(index % 3), 0, 0, .. seed.Data.Span]);
+                yield return Seed($"{seed.Name}-{name}", [(byte)interruption, (byte)(index % 4), 0, 0, .. seed.Data]);
+                yield return Seed($"{seed.Name}-{name}-partial-packets", [(byte)((int)interruption | 0x80), (byte)(index % 3), (byte)(index * 37), 0xFF, .. seed.Data]);
+                yield return Seed($"{seed.Name}-{name}-streamed-result-sets", [(byte)((int)interruption | 0x40 | ((index % 4) << 2)), (byte)(index % 3), 0, 0, .. seed.Data]);
             }
         }
     }

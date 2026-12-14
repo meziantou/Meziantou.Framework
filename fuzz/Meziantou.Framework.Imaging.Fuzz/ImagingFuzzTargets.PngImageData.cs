@@ -23,15 +23,17 @@ public static partial class ImagingFuzzTargets
 {
     private static readonly (byte ColorType, byte BitDepth, int BytesPerPixel)[] PngImageDataFormats = [(6, 8, 4), (2, 8, 3), (6, 16, 8), (2, 16, 6)];
 
-    // zlib headers, the end of a stored block, the filter types; a property: All, in another file of the class, reads it
-    private static string[] PngImageDataTokens => ["x\u009C", "x\u0001", "xÚ", "\u0001\0\0ÿÿ", "\0", "\u0001", "\u0002", "\u0003", "\u0004", "ÿÿÿÿ"];
+    // zlib headers, the end of a stored block, the filter types
+    private static byte[][] PngImageDataTokens => FuzzDictionary.Binary("x\u009C", "x\u0001", "xÚ", "\u0001\0\0ÿÿ", "\0", "\u0001", "\u0002", "\u0003", "\u0004", "ÿÿÿÿ");
 
-    private static void PngImageDataTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-png-image-data")]
+    [FuzzSeedSource(nameof(GetPngImageDataSeeds))]
+    [FuzzDictionary(nameof(PngImageDataTokens))]
+    internal static void PngImageDataTarget(byte formatByte, byte widthByte, byte heightByte, byte mode, ReadOnlySpan<byte> data)
     {
-        var format = PngImageDataFormats[FuzzInput.ReadByte(ref data) % PngImageDataFormats.Length];
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 128);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 8);
-        var mode = FuzzInput.ReadByte(ref data);
+        var format = PngImageDataFormats[formatByte % PngImageDataFormats.Length];
+        var width = 1 + (widthByte % 128);
+        var height = 1 + (heightByte % 8);
         var stride = (width * format.BytesPerPixel) + 1;
         var length = stride * height;
 
@@ -276,7 +278,7 @@ public static partial class ImagingFuzzTargets
         return crc;
     }
 
-    private static IEnumerable<FuzzSeed> GetPngImageDataSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPngImageDataSeeds()
     {
         // Every format, Paeth and the other filters, rows within one piece and across pieces of the Paeth reconstruction,
         // stored and compressed datastreams, whole and split IDAT chunks, and datastreams given as they are
@@ -297,7 +299,7 @@ public static partial class ImagingFuzzTargets
                     }
 
                     input[4] = 4;
-                    yield return new FuzzSeed(FormattableString.Invariant($"scanlines-{format}-{width}-{mode}"), input);
+                    yield return (FormattableString.Invariant($"scanlines-{format}-{width}-{mode}"), input);
                 }
             }
         }
@@ -313,9 +315,9 @@ public static partial class ImagingFuzzTargets
 
         var zlib = compressed.ToArray();
         byte[] prefix = [0, 1, 1, 0];
-        yield return new FuzzSeed("zlib", (byte[])[.. prefix, .. zlib]);
-        yield return new FuzzSeed("zlib-byte-before-checksum", (byte[])[.. prefix, .. zlib[..^4], 0, .. zlib[^4..]]);
-        yield return new FuzzSeed("zlib-checksum-repeated", (byte[])[.. prefix, .. zlib, .. zlib[^4..]]);
-        yield return new FuzzSeed("zlib-one-byte-chunks", (byte[])[.. prefix[..3], 1 << 2, .. zlib]);
+        yield return ("zlib", [.. prefix, .. zlib]);
+        yield return ("zlib-byte-before-checksum", [.. prefix, .. zlib[..^4], 0, .. zlib[^4..]]);
+        yield return ("zlib-checksum-repeated", [.. prefix, .. zlib, .. zlib[^4..]]);
+        yield return ("zlib-one-byte-chunks", [.. prefix[..3], 1 << 2, .. zlib]);
     }
 }

@@ -14,23 +14,16 @@ public static partial class AssertionsFuzzTargets
     // A null item of a collection of strings (assertions-sequences)
     private const string NullStringMarker = "\u0001";
 
-    // assertions-sequences: zero, all bits set, -0.0 and NaN (double, float, Half), the text separator and the null
-    // marker, letters of both cases. Declared before All, which reads it: the static fields of the other files of the class
-    // may be initialized after All.
-    private static readonly string[] SequenceTokens =
-    [
+    // assertions-sequences: zero, all bits set, -0.0 and NaN (double, float, Half), the text separator and the null marker,
+    // letters of both cases.
+    private static readonly byte[][] SequenceTokens =
+    FuzzDictionary.Binary([
         Token(0, 0, 0, 0), Token(0, 0, 0, 0, 0, 0, 0, 0), Token(0xFF, 0xFF, 0xFF, 0xFF), Token(0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF),
         Token(0, 0, 0, 0, 0, 0, 0, 0x80), Token(0, 0, 0, 0, 0, 0, 0xF8, 0x7F), Token(0, 0, 0, 0x80), Token(0, 0, 0xC0, 0x7F), Token(0, 0x80), Token(0, 0x7E),
         "\0", NullStringMarker, "a", "A", Token("\u00E9"u8), Token("\u00C9"u8),
-    ];
+    ]);
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("assertions-sequences", Sequences) { Seeds = GetSequenceSeeds, Dictionary = SequenceTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("assertions-object-graph", ObjectGraph) { Seeds = GetObjectGraphSeeds },
-    ];
-
-    private static string Token(params ReadOnlySpan<byte> bytes) => FuzzTarget.BinaryToken(bytes);
+    private static string Token(params ReadOnlySpan<byte> bytes) => FuzzDictionary.Bytes(bytes);
 
     /// <summary>Runs an assertion: <see langword="true"/> when it succeeds, <see langword="false"/> when it fails.</summary>
     private static bool Passes(Action assertion)

@@ -35,13 +35,14 @@ public static partial class ImagingFuzzTargets
         Astc,
     }
 
-    private static void TextureBlockTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-texture-blocks")]
+    [FuzzSeedSource(nameof(GetTextureBlockSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void TextureBlockTarget(byte selector, byte astc, ReadOnlySpan<byte> data)
     {
         // A byte of kind and quality, a byte of ASTC footprint and profile, then the texels
-        var selector = FuzzInput.ReadByte(ref data);
         var kind = (BlockKind)((selector & 0x7F) % 15);
         var thorough = (selector & 0x80) != 0;
-        var astc = FuzzInput.ReadByte(ref data);
         var (blockWidth, blockHeight) = kind == BlockKind.Astc ? AstcFootprints[(astc & 0x7F) % AstcFootprints.Length] : (4, 4);
         var srgb = (astc & 0x80) != 0;
         var texels = new byte[blockWidth * blockHeight * 4];
@@ -246,11 +247,12 @@ public static partial class ImagingFuzzTargets
         return values;
     }
 
-    private static void TextureEncoderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-texture-encoders")]
+    [FuzzSeedSource(nameof(GetTextureEncoderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void TextureEncoderTarget(byte settings, byte formatByte, ReadOnlySpan<byte> data)
     {
         // A byte of settings, a byte of texture format, then an image
-        var settings = FuzzInput.ReadByte(ref data);
-        var formatByte = FuzzInput.ReadByte(ref data);
         var dds = (settings & 1) != 0;
         var mipmaps = (settings & 2) != 0;
         var quality = (settings & 4) != 0 ? TextureCompressionQuality.Thorough : TextureCompressionQuality.Fast;
@@ -310,7 +312,7 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTextureBlockSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTextureBlockSeeds()
     {
         // Every kind at both levels, on the patterns of the unit tests: a gradient, noise with alpha, a solid color
         byte[] gradient = [.. Enumerable.Range(0, 64).Select(i => (byte)(i % 4 == 3 ? 255 : i * 4))];
@@ -318,23 +320,23 @@ public static partial class ImagingFuzzTargets
         byte[] solid = [.. Enumerable.Range(0, 64).Select(i => (byte)(i % 4 == 0 ? 200 : i % 4 == 3 ? 255 : 40))];
         for (var kind = 0; kind < 15; kind++)
         {
-            yield return new FuzzSeed($"block-{kind}-gradient", (byte[])[(byte)kind, (byte)kind, .. gradient]);
-            yield return new FuzzSeed($"block-{kind}-noise-thorough", (byte[])[(byte)(kind | 0x80), (byte)(kind | 0x80), .. noise]);
-            yield return new FuzzSeed($"block-{kind}-solid", (byte[])[(byte)kind, (byte)(kind + 7), .. solid]);
+            yield return ($"block-{kind}-gradient", [(byte)kind, (byte)kind, .. gradient]);
+            yield return ($"block-{kind}-noise-thorough", [(byte)(kind | 0x80), (byte)(kind | 0x80), .. noise]);
+            yield return ($"block-{kind}-solid", [(byte)kind, (byte)(kind + 7), .. solid]);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTextureEncoderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTextureEncoderSeeds()
     {
         // Each container, with and without mipmaps, in the lossless default format and in compressed formats, from images of
         // several pixel formats
-        yield return new FuzzSeed("dds-default-rgba32", (byte[])[1, 0x80, 0, 5, 3, 0, 10, 200, 30, 255, 99]);
-        yield return new FuzzSeed("dds-bc7-mipmaps", (byte[])[3 | 4, 22, 0, 9, 6, 0, 1, 2, 3, 250, 128, 64]);
-        yield return new FuzzSeed("dds-bc6h-float", (byte[])[1, 20, 6, 4, 4, 0, 0, 0, 128, 63, 0, 0, 0, 64]);
-        yield return new FuzzSeed("dds-bc1-gray", (byte[])[3, 10, 2, 7, 7, 0, 17, 230]);
-        yield return new FuzzSeed("ktx2-default-gray16", (byte[])[2, 0x80, 3, 3, 3, 0, 255, 0, 17, 0]);
-        yield return new FuzzSeed("ktx2-astc-zlib", (byte[])[2 | 8, 29, 0, 11, 7, 0, 200, 10, 90, 255]);
-        yield return new FuzzSeed("ktx2-etc2-rgba", (byte[])[4, 20, 0, 8, 8, 0, 5, 6, 7, 8]);
-        yield return new FuzzSeed("ktx2-eac-signed-half", (byte[])[0, 24, 7, 5, 2, 0, 0, 60, 0, 188]);
+        yield return ("dds-default-rgba32", [1, 0x80, 0, 5, 3, 0, 10, 200, 30, 255, 99]);
+        yield return ("dds-bc7-mipmaps", [3 | 4, 22, 0, 9, 6, 0, 1, 2, 3, 250, 128, 64]);
+        yield return ("dds-bc6h-float", [1, 20, 6, 4, 4, 0, 0, 0, 128, 63, 0, 0, 0, 64]);
+        yield return ("dds-bc1-gray", [3, 10, 2, 7, 7, 0, 17, 230]);
+        yield return ("ktx2-default-gray16", [2, 0x80, 3, 3, 3, 0, 255, 0, 17, 0]);
+        yield return ("ktx2-astc-zlib", [2 | 8, 29, 0, 11, 7, 0, 200, 10, 90, 255]);
+        yield return ("ktx2-etc2-rgba", [4, 20, 0, 8, 8, 0, 5, 6, 7, 8]);
+        yield return ("ktx2-eac-signed-half", [0, 24, 7, 5, 2, 0, 0, 60, 0, 188]);
     }
 }

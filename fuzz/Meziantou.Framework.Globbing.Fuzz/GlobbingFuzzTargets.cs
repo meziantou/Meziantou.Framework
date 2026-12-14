@@ -37,20 +37,14 @@ public static class GlobbingFuzzTargets
         "{", "}", "{a,b}", ",", "!", "\\", "\\*", "/", "//", ".", "..", "./", "../", ".hidden", "%2A", "%2F", "%25", "*.*", "*.cs", "[Dd]", "*.[Cc]ache", "_ReSharper*/", "#", " ", "\t", "\r", "\n", "\uFEFF", "a", "A", "\u00E9", "\u00C9", "\u03A3", "\u03C3", "\u03C2", "\u017F", "\u212A",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("glob-parse-match", ParseAndMatch) { Seeds = GetParseAndMatchSeeds, Dictionary = Tokens },
-        new("glob-gitignore", GitIgnore) { Seeds = GetGitIgnoreSeeds, Dictionary = Tokens },
-        new("glob-gitignore-directory", GitIgnoreDirectories) { Seeds = GetGitIgnoreDirectorySeeds, Dictionary = Tokens },
-        new("glob-collection", Collection) { Seeds = GetCollectionSeeds, Dictionary = Tokens },
-    ];
-
-    private static void ParseAndMatch(ReadOnlySpan<byte> data)
+    [FuzzTarget("glob-parse-match")]
+    [FuzzSeedSource(nameof(GetParseAndMatchSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ParseAndMatch(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var dialect = Dialects[flags % Dialects.Length];
         var options = (GlobOptions)((flags / Dialects.Length) % 4);
-        var pattern = FuzzText.Decode(FuzzInput.ReadUntil(ref data, (byte)'\n'));
+        var pattern = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
         var paths = ReadPaths(data);
 
         var glob = Parse(pattern, dialect, options);
@@ -119,13 +113,14 @@ public static class GlobbingFuzzTargets
 
     // flags (dialect and options, as glob-parse-match), structure (bits 0-5: the globs moved into a nested collection, bit 6:
     // each glob uses the next dialect), the patterns, one per line, a 0 byte, then the paths
-    private static void Collection(ReadOnlySpan<byte> data)
+    [FuzzTarget("glob-collection")]
+    [FuzzSeedSource(nameof(GetCollectionSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Collection(byte flags, byte structure, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var structure = FuzzInput.ReadByte(ref data);
         var dialectIndex = flags % Dialects.Length;
         var options = (GlobOptions)((flags / Dialects.Length) % 4);
-        var patterns = FuzzText.Decode(FuzzInput.ReadUntil(ref data, CollectionSeparator)).Split('\n');
+        var patterns = FuzzText.Decode(FuzzReader.ReadUntil(ref data, CollectionSeparator)).Split('\n');
         var paths = ReadPaths(data);
 
         var globs = new List<Glob>();
@@ -273,9 +268,12 @@ public static class GlobbingFuzzTargets
         _ => item.Mode,
     };
 
-    private static void GitIgnore(ReadOnlySpan<byte> data)
+    [FuzzTarget("glob-gitignore")]
+    [FuzzSeedSource(nameof(GetGitIgnoreSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void GitIgnore(ReadOnlySpan<byte> data)
     {
-        var contentBytes = FuzzInput.ReadUntil(ref data, GitIgnoreSeparator);
+        var contentBytes = FuzzReader.ReadUntil(ref data, GitIgnoreSeparator);
         var content = FuzzText.Decode(contentBytes);
         var paths = ReadPaths(data);
 
@@ -326,10 +324,13 @@ public static class GlobbingFuzzTargets
 
     // Walking the directories of a path and evaluating the whole path must agree. The input is the .gitignore file of the
     // root, a 0 byte, the .gitignore file of the "src" directory, a 0 byte, then the paths.
-    private static void GitIgnoreDirectories(ReadOnlySpan<byte> data)
+    [FuzzTarget("glob-gitignore-directory")]
+    [FuzzSeedSource(nameof(GetGitIgnoreDirectorySeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void GitIgnoreDirectories(ReadOnlySpan<byte> data)
     {
-        var rootContent = FuzzInput.ReadUntil(ref data, GitIgnoreSeparator).ToArray();
-        var nestedContent = FuzzInput.ReadUntil(ref data, GitIgnoreSeparator).ToArray();
+        var rootContent = FuzzReader.ReadUntil(ref data, GitIgnoreSeparator).ToArray();
+        var nestedContent = FuzzReader.ReadUntil(ref data, GitIgnoreSeparator).ToArray();
         var paths = ReadPaths(data);
         if (FuzzText.Decode(rootContent).Split('\n').Concat(FuzzText.Decode(nestedContent).Split('\n')).Any(line => CountWildcards(line) > MaxWildcards))
             return;
@@ -436,7 +437,7 @@ public static class GlobbingFuzzTargets
         var paths = new List<string>();
         while (!data.IsEmpty && paths.Count < MaxPaths)
         {
-            var path = FuzzText.Decode(FuzzInput.ReadUntil(ref data, (byte)'\n'));
+            var path = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
             if (path.Length <= MaxPathLength)
             {
                 paths.Add(path);
@@ -463,7 +464,7 @@ public static class GlobbingFuzzTargets
         return true;
     }
 
-    private static IEnumerable<FuzzSeed> GetParseAndMatchSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetParseAndMatchSeeds()
     {
         string[] standardPatterns = ["src/**/*.txt", "**/*.cs", "*.{cs,vb}", "{a,b}/**/c?", "!**/bin/", "a/**/", "[a-c]*.md", "[!a]*", "a\\*b", "\\{a,b\\}", ".*", "**/.git/**", "a/b/c", "**", "*"];
         string[] standardPaths = ["src/a/b.txt", "a.cs", "a/b/c.cs", "a.vb", "b/x/c1", "bin/", "x/bin/", "a/b/", "b.md", ".hidden", "a*b", "{a,b}", ".git/config", "a/b/c"];
@@ -541,13 +542,13 @@ public static class GlobbingFuzzTargets
         }
     }
 
-    private static FuzzSeed CreateSeed(string name, GlobDialect dialect, GlobOptions options, string pattern, IEnumerable<string> paths)
+    private static (string Name, byte[] Data) CreateSeed(string name, GlobDialect dialect, GlobOptions options, string pattern, IEnumerable<string> paths)
     {
         var flags = (byte)((int)dialect + (Dialects.Length * (int)options));
         return FuzzSeed.FromText(name, [flags], pattern + "\n" + string.Join('\n', paths.Take(MaxPaths)));
     }
 
-    private static IEnumerable<FuzzSeed> GetCollectionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCollectionSeeds()
     {
         string[] patterns = ["**/*.txt", "!temp/**/*", "src/**/*.cs", "!**/bin/", "*.{cs,vb}", "!*.g.cs", "a/**/", "[a-c]*.md", "!b*", "**/.git/**", ".*", "a/b/c", "**", "!**/obj/**"];
         string[] paths = ["a.txt", "temp/a.txt", "src/a/b.cs", "src/a.g.cs", "bin/", "x/bin/a.cs", "a/b/c", "b.md"];
@@ -586,7 +587,7 @@ public static class GlobbingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetGitIgnoreDirectorySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGitIgnoreDirectorySeeds()
     {
         foreach (var (root, nested) in ((string, string)[])[("", ""), ("*.log\nlogs/\n/bin\n", "!important.log\n/local.txt\n*.tmp\n"), ("src/*\n!src/App/\n", "App/bin/\n"), ("/src/\n", "!*\n"), ("**/generated\n!/docs/**\n", "!generated/\n[Dd]ebug/\n")])
         {
@@ -595,7 +596,7 @@ public static class GlobbingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetGitIgnoreSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetGitIgnoreSeeds()
     {
         using var document = FuzzResources.ReadJson(typeof(GlobbingFuzzTargets).Assembly, "gitignore-conformance.json");
         var entries = document.RootElement.GetProperty("entries").EnumerateArray()

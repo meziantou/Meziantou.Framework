@@ -23,10 +23,11 @@ public static partial class ImagingFuzzTargets
     /// Whether a language tag is well-formed: the answer is the one of the ABNF of RFC 5646, and a tag that is a valid one of a
     /// PNG text entry round-trips.
     /// </summary>
-    private static void LanguageTagTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-language-tag")]
+    [FuzzSeedSource(nameof(GetLanguageTagSeeds))]
+    [FuzzDictionary(nameof(LanguageTagTokens))]
+    internal static void LanguageTagTarget(string tag)
     {
-        var tag = FuzzInput.ReadText(data);
-
         // The case of ASCII letters only: the Kelvin sign is not a K
         var lower = string.Create(tag.Length, tag, (span, value) =>
         {
@@ -59,9 +60,12 @@ public static partial class ImagingFuzzTargets
     /// the packed field of the Graphic Control Extension and the sub-blocks of a comment of a GIF file; the <c>pHYs</c> chunk and
     /// a text chunk of a PNG file. What is read from the file is written back, and read again the same.
     /// </summary>
-    private static void MetadataTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-metadata")]
+    [FuzzSeedSource(nameof(GetMetadataSeeds))]
+    [FuzzDictionary(nameof(MetadataTokens))]
+    internal static void MetadataTarget(byte isGifByte, ReadOnlySpan<byte> data)
     {
-        var isGif = (FuzzInput.ReadByte(ref data) & 1) == 0;
+        var isGif = (isGifByte & 1) == 0;
         var file = isGif ? CreateGif(ref data, out var aspect, out var packed, out var comment) : CreateMetadataPng(ref data, out aspect, out packed, out comment);
         Image? loaded = null;
         var result = Catch(() => loaded = Image.Load(file));
@@ -115,10 +119,10 @@ public static partial class ImagingFuzzTargets
 
     private static byte[] CreateGif(ref ReadOnlySpan<byte> data, out byte aspect, out byte packed, out string comment)
     {
-        aspect = FuzzInput.ReadByte(ref data);
-        packed = FuzzInput.ReadByte(ref data);
-        var delay = FuzzInput.ReadByte(ref data);
-        var blockSize = Math.Max(1, (int)FuzzInput.ReadByte(ref data));
+        aspect = FuzzReader.ReadByte(ref data);
+        packed = FuzzReader.ReadByte(ref data);
+        var delay = FuzzReader.ReadByte(ref data);
+        var blockSize = Math.Max(1, (int)FuzzReader.ReadByte(ref data));
         comment = System.Text.Encoding.Latin1.GetString(data);
         using var file = new MemoryStream();
         file.Write([.. "GIF89a"u8, 1, 0, 1, 0, 0x80, 0, aspect, 0, 0, 0, 255, 255, 255, 0x21, 0xFE]);
@@ -140,10 +144,10 @@ public static partial class ImagingFuzzTargets
         var phys = new byte[9];
         for (var i = 0; i < phys.Length; i++)
         {
-            phys[i] = FuzzInput.ReadByte(ref data);
+            phys[i] = FuzzReader.ReadByte(ref data);
         }
 
-        var type = (FuzzInput.ReadByte(ref data) & 1) == 0 ? "iTXt"u8 : "tEXt"u8;
+        var type = (FuzzReader.ReadByte(ref data) & 1) == 0 ? "iTXt"u8 : "tEXt"u8;
         using var file = new MemoryStream();
         file.Write([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
         WriteChunk(file, "IHDR"u8, [0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0]);
@@ -161,15 +165,18 @@ public static partial class ImagingFuzzTargets
     /// points of a CICP description. A strict save that accepts them writes the same color space: the primaries and the transfer
     /// function of the description, those the label completes when they are unspecified, and those of the label without description.
     /// </summary>
-    private static void ColorLabelTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-color-label")]
+    [FuzzSeedSource(nameof(GetColorLabelSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ColorLabelTarget(ReadOnlySpan<byte> data)
     {
-        var format = FuzzInput.Pick(Enum.GetValues<ImageFormat>(), FuzzInput.ReadByte(ref data));
-        var pixelFormat = FuzzInput.Pick(Formats, FuzzInput.ReadByte(ref data));
-        var options = FuzzInput.ReadByte(ref data);
+        var format = FuzzReader.Pick(Enum.GetValues<ImageFormat>(), FuzzReader.ReadByte(ref data));
+        var pixelFormat = FuzzReader.Pick(Formats, FuzzReader.ReadByte(ref data));
+        var options = FuzzReader.ReadByte(ref data);
         var metadata = new ImageMetadata { TransferFunction = (options & 1) == 0 ? ColorTransferFunction.Srgb : ColorTransferFunction.Linear };
         if ((options & 2) == 0)
         {
-            metadata.Cicp = new CicpColorDescription(FuzzInput.ReadByte(ref data), FuzzInput.ReadByte(ref data), FuzzInput.ReadByte(ref data), (options & 4) == 0);
+            metadata.Cicp = new CicpColorDescription(FuzzReader.ReadByte(ref data), FuzzReader.ReadByte(ref data), FuzzReader.ReadByte(ref data), (options & 4) == 0);
         }
 
         MetadataWritePlan? plan = null;
@@ -191,21 +198,21 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMetadataSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMetadataSeeds()
     {
-        yield return new FuzzSeed("gif-aspect", (byte[])[0, 113, 0, 0, 255, .. "comment"u8]);
-        yield return new FuzzSeed("gif-square", (byte[])[0, 49, 0, 10, 1, .. "comment"u8]);
-        yield return new FuzzSeed("gif-user-input", (byte[])[0, 0, 0b0000_0110, 0, 2, .. "café"u8]);
-        yield return new FuzzSeed("gif-user-input-delay", (byte[])[0, 255, 0b0000_0010, 10, 255, .. new byte[600]]);
-        yield return new FuzzSeed("gif-no-comment", (byte[])[0, 1, 0, 0, 1]);
-        yield return new FuzzSeed("png-aspect", (byte[])[1, 0, 0, 3, 0xE8, 0, 0, 7, 0xD0, 0, 0, .. "Title\0\0\0en\0Titre\0text"u8]);
-        yield return new FuzzSeed("png-resolution", (byte[])[1, 0, 0, 0x0E, 0xC4, 0, 0, 0x0B, 0x13, 1, 1, .. "Title\0text"u8]);
-        yield return new FuzzSeed("png-no-density", (byte[])[1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, .. "Title\0\0\0en--US\0\0text"u8]);
-        yield return new FuzzSeed("png-large-density", (byte[])[1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 1, 0, 0, .. "Title\0\0\0\0\0text"u8]);
-        yield return new FuzzSeed("png-xmp", (byte[])[1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, .. "XML:com.adobe.xmp\0\0\0en\0label\0<x/>"u8]);
+        yield return ("gif-aspect", [0, 113, 0, 0, 255, .. "comment"u8]);
+        yield return ("gif-square", [0, 49, 0, 10, 1, .. "comment"u8]);
+        yield return ("gif-user-input", [0, 0, 0b0000_0110, 0, 2, .. "café"u8]);
+        yield return ("gif-user-input-delay", [0, 255, 0b0000_0010, 10, 255, .. new byte[600]]);
+        yield return ("gif-no-comment", [0, 1, 0, 0, 1]);
+        yield return ("png-aspect", [1, 0, 0, 3, 0xE8, 0, 0, 7, 0xD0, 0, 0, .. "Title\0\0\0en\0Titre\0text"u8]);
+        yield return ("png-resolution", [1, 0, 0, 0x0E, 0xC4, 0, 0, 0x0B, 0x13, 1, 1, .. "Title\0text"u8]);
+        yield return ("png-no-density", [1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, .. "Title\0\0\0en--US\0\0text"u8]);
+        yield return ("png-large-density", [1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 1, 0, 0, .. "Title\0\0\0\0\0text"u8]);
+        yield return ("png-xmp", [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, .. "XML:com.adobe.xmp\0\0\0en\0label\0<x/>"u8]);
     }
 
-    private static IEnumerable<FuzzSeed> GetLanguageTagSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLanguageTagSeeds()
     {
         foreach (var tag in new[] { "en", "en-GB", "es-419", "zh-Hans-CN", "ar-AE-u-nu-latn", "x-private", "i-klingon", "EN-gb-oed", "zh-min-nan", "de-CH-1901", "qaa-Qaaa-QM-x-southern", "en-a-myext-b-another", "abcdefgh", "en--US", "-en", "en-", "en_US", "abcdefghi", "en-a", "x", "K-en", "" })
         {
@@ -213,7 +220,7 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetColorLabelSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetColorLabelSeeds()
     {
         // Every format, integer and floating-point samples, with the linear and the sRGB labels and descriptions
         for (byte format = 0; format < Enum.GetValues<ImageFormat>().Length; format++)
@@ -222,10 +229,10 @@ public static partial class ImagingFuzzTargets
             {
                 foreach (var label in new byte[] { 0, 1 })
                 {
-                    yield return new FuzzSeed($"label-{format}-{pixelFormat}-{label}", (byte[])[format, pixelFormat, (byte)(label | 2)]);
+                    yield return ($"label-{format}-{pixelFormat}-{label}", [format, pixelFormat, (byte)(label | 2)]);
                     foreach (var (primaries, transfer) in new (byte, byte)[] { (1, 8), (2, 8), (9, 8), (12, 8), (1, 13), (2, 2), (9, 2), (9, 16), (1, 1) })
                     {
-                        yield return new FuzzSeed($"cicp-{format}-{pixelFormat}-{label}-{primaries}-{transfer}", (byte[])[format, pixelFormat, label, primaries, transfer, 0]);
+                        yield return ($"cicp-{format}-{pixelFormat}-{label}-{primaries}-{transfer}", [format, pixelFormat, label, primaries, transfer, 0]);
                     }
                 }
             }

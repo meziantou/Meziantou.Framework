@@ -22,9 +22,12 @@ public static partial class WebPlatformFuzzTargets
     private static readonly string[] ExclusionsWrapFlows = ["auto", "both", "start", "end", "minimum", "maximum", "clear"];
 
     /// <summary>The tokens of the target: an exclusion box (its <c>wrap-flow</c>, left, top, width and height), a word, a line break.</summary>
-    private static string[] ExclusionsTokens => ["\u0001Z\u0014P(", "\u0006P(P2", "\u0005", "\u0010"];
+    private static byte[][] ExclusionsTokens => FuzzDictionary.Binary("\u0001Z\u0014P(", "\u0006P(P2", "\u0005", "\u0010");
 
     /// <summary>Decodes the input to a paragraph next to exclusion boxes, and checks its layout.</summary>
+    [FuzzTarget("webplatform-exclusions")]
+    [FuzzSeedSource(nameof(GetExclusionsSeeds))]
+    [FuzzDictionary(nameof(ExclusionsTokens))]
     public static void Exclusions(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -105,7 +108,7 @@ public static partial class WebPlatformFuzzTargets
     /// initial containing block, out of the wrapping context) and of the WPT tests (an area with a word too wide for its sides),
     /// and several overlapping areas.
     /// </summary>
-    private static IEnumerable<FuzzSeed> GetExclusionsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetExclusionsSeeds()
     {
         byte[][] scenarios =
         [
@@ -135,7 +138,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("exclusions-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("exclusions-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 }

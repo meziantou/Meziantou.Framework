@@ -16,7 +16,10 @@ public static partial class UriFuzzTargets
     /// pattern. A <see cref="System.Uri"/> created from the URL gives the same pattern when its text is parsed with the same
     /// scheme, and so does an init made of the components of a URL with a special scheme.
     /// </summary>
-    private static void UrlPatternCollectionTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("uri-urlpattern-collection")]
+    [FuzzSeedSource(nameof(GetUrlPatternCollectionSeeds))]
+    [FuzzDictionary(nameof(UrlPatternTokens))]
+    internal static void UrlPatternCollectionTarget(ReadOnlySpan<byte> data)
     {
         var testCase = CollectionCase.Read(data);
         if (testCase.Patterns.Sum(pattern => pattern.CountRepetitionCodePoints()) > MaxRepetitionCodePoints)
@@ -129,15 +132,15 @@ public static partial class UriFuzzTargets
         return string.Join(" ", Enumerable.Range(0, ComponentNames.Length).Select(i => ComponentNames[i] + "=" + FuzzAssert.Format(GetComponent(result, i).Input) + " [" + FormatGroups(GetComponent(result, i).Groups) + "]"));
     }
 
-    private static IEnumerable<FuzzSeed> GetUrlPatternCollectionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetUrlPatternCollectionSeeds()
     {
-        yield return new FuzzSeed("empty", Array.Empty<byte>());
-        yield return new FuzzSeed("doc", new CollectionCase
+        yield return ("empty", Array.Empty<byte>());
+        yield return ("doc", new CollectionCase
         {
             Patterns = [new() { PatternString = "https://example.com/api/users/:id" }, new() { PatternString = "https://example.com/api/products/:id" }, new() { PatternString = "https://example.com/static/*" }],
             Inputs = [new("https://example.com/api/users/123", null), new("https://example.com/api/products/456", null), new("https://example.com/static/a/b", null), new("https://example.com/other", null)],
         }.Encode());
-        yield return new FuzzSeed("overlapping", new CollectionCase
+        yield return ("overlapping", new CollectionCase
         {
             Patterns = [new() { PatternString = "/books/:id", PatternBaseUrl = "https://example.com" }, new() { PatternInit = Init(pathname: "/books/*") }, new() { PatternString = "https://EXAMPLE.com/BOOKS/*", IgnoreCase = true }],
             InputBaseUrl = "https://example.com/",
@@ -146,7 +149,7 @@ public static partial class UriFuzzTargets
 
         // Each test case of the URL pattern target, between the patterns of the previous and the next test cases, so that
         // another pattern may match its inputs first
-        var cases = GetUrlPatternSeeds().Select(seed => seed.Data.Span.IsEmpty ? null : PatternCase.Read(seed.Data.Span)).OfType<PatternCase>().ToList();
+        var cases = GetUrlPatternSeeds().Select(seed => seed.Data.Length is 0 ? null : PatternCase.Read(seed.Data)).OfType<PatternCase>().ToList();
         for (var i = 0; i < cases.Count; i++)
         {
             var patterns = new List<PatternCase>();
@@ -161,7 +164,7 @@ public static partial class UriFuzzTargets
                 patterns.Add(cases[i + 1]);
             }
 
-            yield return new FuzzSeed("case-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), new CollectionCase { Patterns = patterns, InputBaseUrl = cases[i].InputBaseUrl, Inputs = cases[i].Inputs }.Encode());
+            yield return ("case-" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), new CollectionCase { Patterns = patterns, InputBaseUrl = cases[i].InputBaseUrl, Inputs = cases[i].Inputs }.Encode());
         }
     }
 
@@ -197,13 +200,13 @@ public static partial class UriFuzzTargets
 
         public static CollectionCase Read(ReadOnlySpan<byte> data)
         {
-            var header = FuzzInput.ReadByte(ref data);
+            var header = FuzzReader.ReadByte(ref data);
             var flags = (CollectionFlags)(header & 0x0F);
             var patternCount = ((header >> 4) & 0x03) + 1;
             var patterns = new List<PatternCase>();
             for (var i = 0; i < patternCount && !data.IsEmpty; i++)
             {
-                var kind = (CollectionPatternKind)FuzzInput.ReadByte(ref data);
+                var kind = (CollectionPatternKind)FuzzReader.ReadByte(ref data);
                 string? patternString = null;
                 string?[]? patternInit = null;
                 if (kind.HasFlag(CollectionPatternKind.Init))

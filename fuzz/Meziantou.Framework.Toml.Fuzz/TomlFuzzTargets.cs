@@ -20,7 +20,7 @@ namespace Meziantou.Framework.Toml.Fuzz;
 /// </summary>
 public static partial class TomlFuzzTargets
 {
-    private static readonly string[] Tokens =
+    internal static readonly string[] Tokens =
     [
         "=", " = ", "[", "]", "[[", "]]", "{", "}", "{ ", " }", ",", ", ", ".", "\"", "'", "\"\"\"", "'''", "#", " # ", "\\", "\\u00E9", "\\U0001F600", "\\x41", "\\e", "\\n", "\\t", "\\\"", "\\\n",
         "\\b", "\\f", "\\r", "\\\\", "\\u", "\\U", "\\uD800", "\"\"\"\n", "'''\n", "\"\"\"\"", "''''",
@@ -57,18 +57,15 @@ public static partial class TomlFuzzTargets
         new() { UnmappedMemberHandling = TomlUnmappedMemberHandling.Disallow },
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("toml-utf8-reader", Utf8Reader) { Seeds = () => GetSeeds(index => [(byte)(index * 37)]), Dictionary = Tokens },
-        new("toml-document", Document) { Seeds = () => GetSeeds(index => [(byte)index]), Dictionary = Tokens },
-        new("toml-utf8-writer", Utf8Writer) { Seeds = () => GetSeeds(index => [(byte)index]), Dictionary = Tokens },
-        new("toml-nodes", Nodes) { Seeds = () => GetSeeds(index => [(byte)index]), Dictionary = Tokens },
-        new("toml-deserialize", Deserialize) { Seeds = () => GetSeeds(index => [(byte)(index * 73), (byte)(index * 29)]), Dictionary = Tokens },
-        new("toml-reader", Reader) { Seeds = () => GetSeeds(index => [(byte)index]), Dictionary = Tokens },
-        new("toml-differential", Differential) { Seeds = () => GetSeeds(prefix: []), Dictionary = Tokens },
-        new("toml-numerics", Numerics) { Seeds = GetNumericsSeeds, Dictionary = [.. Tokens, .. NumericsTokens] },
-        new("toml-deserialize-typed", TomlTypedFuzzTarget.Run) { Seeds = () => [.. TomlTypedFuzzTarget.GetSeeds(), .. GetSeeds(index => [(byte)index])], Dictionary = [.. Tokens, .. TomlTypedFuzzTarget.Tokens] },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetUtf8ReaderSeeds() => GetSeeds(index => [(byte)(index * 37)]);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetDocumentSeeds() => GetSeeds(index => [(byte)index]);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetDeserializeSeeds() => GetSeeds(index => [(byte)(index * 73), (byte)(index * 29)]);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetDifferentialSeeds() => GetSeeds(prefix: []);
+
+    internal static IEnumerable<(string Name, byte[] Data)> GetTypedSeeds() => [.. TomlTypedFuzzTarget.GetSeeds(), .. GetSeeds(index => [(byte)index])];
 
     /// <summary>
     /// Byte 0: the options of the reader and the size of the blocks. Then the UTF-8 bytes of a document. Reading the document
@@ -76,9 +73,11 @@ public static partial class TomlFuzzTargets
     /// of the tokens are within the input and do not overlap, the getters of a token agree with each other, and
     /// <see cref="Utf8TomlReader.Skip"/> lands on a token of the first pass.
     /// </summary>
-    private static void Utf8Reader(ReadOnlySpan<byte> data)
+    [FuzzTarget("toml-utf8-reader")]
+    [FuzzSeedSource(nameof(GetUtf8ReaderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Utf8Reader(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var options = new Utf8TomlReaderOptions
         {
             CommentHandling = (flags & 1) != 0 ? TomlCommentHandling.Allow : TomlCommentHandling.Skip,
@@ -374,9 +373,11 @@ public static partial class TomlFuzzTargets
     /// and the serializer; the elements agree with their nodes, and their source spans are within the text and point to
     /// their raw text.
     /// </summary>
-    private static void Document(ReadOnlySpan<byte> data)
+    [FuzzTarget("toml-document")]
+    [FuzzSeedSource(nameof(GetDocumentSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Document(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var options = new TomlDocumentOptions
         {
             DuplicateKeyHandling = (flags & 1) != 0 ? TomlDuplicateKeyHandling.LastWins : TomlDuplicateKeyHandling.Error,
@@ -687,9 +688,11 @@ public static partial class TomlFuzzTargets
     /// written as a string with every <see cref="TomlStringStyle"/>, as a key, a dotted key and a header, and its first bytes
     /// written as numbers, read back to the same values.
     /// </summary>
-    private static void Utf8Writer(ReadOnlySpan<byte> data)
+    [FuzzTarget("toml-utf8-writer")]
+    [FuzzSeedSource(nameof(GetDocumentSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Utf8Writer(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var options = new Utf8TomlWriterOptions
         {
             NewLine = (flags & 1) != 0 ? TomlNewLineKind.CrLf : TomlNewLineKind.Lf,
@@ -992,9 +995,11 @@ public static partial class TomlFuzzTargets
     /// back to the same table, with <see cref="TomlNode.ToTomlString"/> and with the serializer, and the nodes are linked to
     /// their parents. The bytes of the document are also the bits of values of the scalar types.
     /// </summary>
-    private static void Nodes(ReadOnlySpan<byte> data)
+    [FuzzTarget("toml-nodes")]
+    [FuzzSeedSource(nameof(GetDocumentSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Nodes(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
         var options = new Utf8TomlWriterOptions
         {
             NewLine = (flags & 1) != 0 ? TomlNewLineKind.CrLf : TomlNewLineKind.Lf,
@@ -1177,10 +1182,13 @@ public static partial class TomlFuzzTargets
     /// Byte 0: the options. Then a document read into members of every floating-point and complex type. A document that
     /// is read must be written, and the written TOML must read back to values that write the same TOML.
     /// </summary>
-    private static void Numerics(ReadOnlySpan<byte> data)
+    [FuzzTarget("toml-numerics")]
+    [FuzzSeedSource(nameof(GetNumericsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    [FuzzDictionary(nameof(NumericsTokens))]
+    internal static void Numerics(byte optionsIndex, string toml)
     {
-        var options = FuzzInput.Pick(NumericsOptions, FuzzInput.ReadByte(ref data));
-        var toml = FuzzText.Decode(data);
+        var options = FuzzReader.Pick(NumericsOptions, optionsIndex);
 
         NumericsPayload? payload;
         try
@@ -1208,7 +1216,7 @@ public static partial class TomlFuzzTargets
         FuzzAssert.Equal(written, TomlSerializer.Serialize(roundtrip, options), "The written values do not read back to the same values");
     }
 
-    private static IEnumerable<FuzzSeed> GetNumericsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNumericsSeeds()
     {
         string[] documents =
         [
@@ -1277,7 +1285,10 @@ public static partial class TomlFuzzTargets
     /// stream, UTF-8, <see cref="TomlDocument"/>, TextReader, Try*) accept the same documents and give the same model, which
     /// serializes to TOML that deserializes to the same model, with or without a <see cref="TomlMetadataStore"/>.
     /// </summary>
-    private static void Deserialize(ReadOnlySpan<byte> data)
+    [FuzzTarget("toml-deserialize")]
+    [FuzzSeedSource(nameof(GetDeserializeSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Deserialize(ReadOnlySpan<byte> data)
     {
         var options = ReadSerializerOptions(ref data);
         var bytes = data.ToArray();
@@ -1486,8 +1497,8 @@ public static partial class TomlFuzzTargets
 
     private static TomlSerializerOptions ReadSerializerOptions(ref ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var styles = FuzzInput.ReadByte(ref data);
+        var flags = FuzzReader.ReadByte(ref data);
+        var styles = FuzzReader.ReadByte(ref data);
         return new TomlSerializerOptions
         {
             DuplicateKeyHandling = (flags & 1) != 0 ? TomlDuplicateKeyHandling.LastWins : TomlDuplicateKeyHandling.Error,
@@ -1537,10 +1548,11 @@ public static partial class TomlFuzzTargets
     /// getters only throw <see cref="TomlException"/>, and <see cref="TomlReader.Skip"/> moves to the token after the end of
     /// the current value.
     /// </summary>
-    private static void Reader(ReadOnlySpan<byte> data)
+    [FuzzTarget("toml-reader")]
+    [FuzzSeedSource(nameof(GetDocumentSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Reader(byte flags, string toml)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var toml = FuzzText.Decode(data);
         var options = new TomlSerializerOptions { DuplicateKeyHandling = (flags & 1) != 0 ? TomlDuplicateKeyHandling.LastWins : TomlDuplicateKeyHandling.Error };
 
         var tokens = ReadTokens(() => TomlReader.Create(toml, options), toml.Length);
@@ -1715,9 +1727,11 @@ public static partial class TomlFuzzTargets
     /// <see cref="TomlDocument"/>, the serializer and <see cref="Utf8TomlReader"/> accept exactly the documents that the
     /// independent implementation accepts with TOML 1.1, and <see cref="TomlDocument"/> gives the same values.
     /// </summary>
-    private static void Differential(ReadOnlySpan<byte> data)
+    [FuzzTarget("toml-differential")]
+    [FuzzSeedSource(nameof(GetDifferentialSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Differential(string toml)
     {
-        var toml = FuzzText.Decode(data);
         var tree = LanguageToml.TomlSyntaxTree.ParseText(toml, LanguageTomlOptions);
         var oracleDiagnostics = tree.GetDiagnostics();
 
@@ -1946,10 +1960,10 @@ public static partial class TomlFuzzTargets
         builder.Append('}');
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds(byte[] prefix) => GetSeeds(_ => prefix);
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds(byte[] prefix) => GetSeeds(_ => prefix);
 
     // The option bytes vary from a seed to the next, so that the seeds cover every option
-    private static IEnumerable<FuzzSeed> GetSeeds(Func<int, byte[]> getPrefix)
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds(Func<int, byte[]> getPrefix)
     {
         using var document = FuzzResources.ReadJson(typeof(TomlFuzzTargets).Assembly, "toml-test.cases.json");
         var index = 0;
@@ -1964,7 +1978,7 @@ public static partial class TomlFuzzTargets
             else
             {
                 // Not valid UTF-8: the raw bytes reach the stream overload as they are
-                yield return new FuzzSeed(name, (byte[])[.. prefix, .. Convert.FromBase64String(item.GetProperty("tomlBase64").GetString()!)]);
+                yield return (name, [.. prefix, .. Convert.FromBase64String(item.GetProperty("tomlBase64").GetString()!)]);
             }
         }
     }

@@ -25,19 +25,16 @@ public static partial class TemporaryContainersFuzzTargets
         "0", "80", "443", "2375", "2376", "65535", "65536",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("temporary-containers-docker-host-tcp", DockerHostTcp) { Seeds = GetDockerHostTcpSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// The input is an option byte (bit 0: TLS), then the value of <c>DOCKER_HOST</c>, read as <c>DOCKER_HOST</c> and as the host of a
     /// context. The target only checks the <c>tcp://</c> addresses, with the white spaces around them.
     /// </summary>
-    private static void DockerHostTcp(ReadOnlySpan<byte> data)
+    [FuzzTarget("temporary-containers-docker-host-tcp")]
+    [FuzzSeedSource(nameof(GetDockerHostTcpSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void DockerHostTcp(byte tlsByte, string dockerHost)
     {
-        var tls = (FuzzInput.ReadByte(ref data) & 1) is 0 ? null : Tls;
-        var dockerHost = FuzzInput.ReadText(data);
+        var tls = (tlsByte & 1) is 0 ? null : Tls;
         if (!IsTcpAddress(dockerHost))
             return;
 
@@ -96,7 +93,7 @@ public static partial class TemporaryContainersFuzzTargets
     private static bool IsTcpAddress(string value) => value.AsSpan().Trim().StartsWith(TcpScheme, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Gets the <c>tcp://</c> addresses of the unit tests, decoded from their string literals, with the white spaces around them.</summary>
-    private static IEnumerable<FuzzSeed> GetDockerHostTcpSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDockerHostTcpSeeds()
     {
         var source = FuzzResources.ReadText(typeof(TemporaryContainersFuzzTargets).Assembly, "DockerRuntimeAdapterTests.cs");
         var index = 0;

@@ -55,20 +55,15 @@ public static partial class RobotsTxtFuzzTargets
         "User-agent *\nDisallow /private\nUser-agent: *\nDisallow: /private # comment\nCrawl-delay: 1,000\nCrawl-delay: NaN\nCrawl-delay: -1\nSitemap:\n:\n:value\nAllow:\n",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("robots-parse", Parse) { Seeds = GetParseSeeds, Dictionary = Tokens },
-        new("robots-match", Match) { Seeds = GetMatchSeeds, Dictionary = Tokens },
-        new("robots-rule-match", RuleMatch) { Seeds = GetRuleMatchSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// The input is a robots.txt file. Every parse method reads the same file, it matches the reference parser, and the
     /// values and errors it holds come from the lines of the input.
     /// </summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("robots-parse")]
+    [FuzzSeedSource(nameof(GetParseSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(string content)
     {
-        var content = FuzzText.Decode(data);
         var robots = RobotsFile.Parse(content);
         var description = Describe(Snapshot(robots));
 
@@ -108,9 +103,12 @@ public static partial class RobotsTxtFuzzTargets
     /// checked for the first user agents of the file and an agent the file does not name. The selected group, the access
     /// and the crawl delay agree with the reference implementation.
     /// </summary>
-    private static void Match(ReadOnlySpan<byte> data)
+    [FuzzTarget("robots-match")]
+    [FuzzSeedSource(nameof(GetMatchSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Match(ReadOnlySpan<byte> data)
     {
-        var content = FuzzText.Decode(FuzzInput.ReadUntil(ref data, ContentSeparator));
+        var content = FuzzText.Decode(FuzzReader.ReadUntil(ref data, ContentSeparator));
         var queries = ReadQueries(FuzzText.Decode(data));
         var robots = RobotsFile.Parse(content);
 
@@ -128,9 +126,12 @@ public static partial class RobotsTxtFuzzTargets
     /// The input is a pattern, then paths, one per line. <see cref="RobotsRule.Matches(string)"/> agrees with a reference
     /// matcher, and a pattern always matches the path it gives once its wildcards are replaced by text.
     /// </summary>
-    private static void RuleMatch(ReadOnlySpan<byte> data)
+    [FuzzTarget("robots-rule-match")]
+    [FuzzSeedSource(nameof(GetRuleMatchSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void RuleMatch(string text)
     {
-        var lines = FuzzText.Decode(data).Split('\n');
+        var lines = text.Split('\n');
         var pattern = Truncate(lines[0], MaxPatternLength);
         var rule = new RobotsRule(RobotsRuleKind.Disallow, pattern);
         _ = rule.ToString();
@@ -670,7 +671,7 @@ public static partial class RobotsTxtFuzzTargets
 
     private static string Describe(IEnumerable<string> values) => "[" + string.Join(", ", values.Select(FuzzAssert.Format)) + "]";
 
-    private static IEnumerable<FuzzSeed> GetParseSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetParseSeeds()
     {
         var index = 0;
         foreach (var content in GetFiles())
@@ -679,7 +680,7 @@ public static partial class RobotsTxtFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMatchSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMatchSeeds()
     {
         var index = 0;
         foreach (var content in GetFiles())
@@ -699,7 +700,7 @@ public static partial class RobotsTxtFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetRuleMatchSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRuleMatchSeeds()
     {
         var index = 0;
         foreach (var group in RuleRegex().Matches(ReadTests()).GroupBy(match => match.Groups["pattern"].Value, StringComparer.Ordinal))

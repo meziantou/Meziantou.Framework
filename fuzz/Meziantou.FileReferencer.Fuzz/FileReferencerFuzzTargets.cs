@@ -27,20 +27,17 @@ public static class FileReferencerFuzzTargets
         "ref:dedent=\"true\"", "ref:eol=\"lf\"", "ref:trim-final-lines=\"false\"", "ref:format=\"xmldoc-code\"", "ref:source-link=\"https://example.com/\"", "<code>", "</code>", "/>",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("file-referencer-markers", Markers) { Seeds = GetMarkerSeeds, Dictionary = Tokens },
-        new("file-referencer-split-lines", SplitLines) { Seeds = GetLineSeeds, Dictionary = ["\r", "\n", "\r\n", "\u0085", "\u2028"] },
-        new("file-referencer-line-range", LineRanges) { Seeds = GetLineRangeSeeds, Dictionary = ["-", "0", "1", "2147483647", "2147483648"] },
-        new("file-referencer-render", Render) { Seeds = GetRenderSeeds, Dictionary = Tokens },
-        new("file-referencer-xml-doc", XmlDoc) { Seeds = GetXmlDocSeeds, Dictionary = Tokens },
-    ];
+    private static readonly string[] SplitLinesTokens = ["\r", "\n", "\r\n", "\u0085", "\u2028"];
+
+    private static readonly string[] LineRangesTokens = ["-", "0", "1", "2147483647", "2147483648"];
 
     /// <summary>A byte for the file name, then the lines of the file.</summary>
-    private static void Markers(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-referencer-markers")]
+    [FuzzSeedSource(nameof(GetMarkerSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Markers(byte fileNameIndex, string text)
     {
-        var fileName = FuzzInput.Pick(FileNames, FuzzInput.ReadByte(ref data));
-        var text = FuzzText.Decode(data);
+        var fileName = FuzzReader.Pick(FileNames, fileNameIndex);
         FuzzAssert.True(Parser.TryGet(fileName, out var parser), "There is no parser for the file");
 
         var isInReference = false;
@@ -64,9 +61,11 @@ public static class FileReferencerFuzzTargets
         }
     }
 
-    private static void SplitLines(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-referencer-split-lines")]
+    [FuzzSeedSource(nameof(GetLineSeeds))]
+    [FuzzDictionary(nameof(SplitLinesTokens))]
+    internal static void SplitLines(string text)
     {
-        var text = FuzzText.Decode(data);
         var result = new StringBuilder(text.Length);
         foreach (var (line, eol) in text.SplitLines())
         {
@@ -78,9 +77,12 @@ public static class FileReferencerFuzzTargets
         FuzzAssert.Equal(text, result.ToString(), "The lines are not the text");
     }
 
-    private static void LineRanges(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-referencer-line-range")]
+    [FuzzSeedSource(nameof(GetLineRangeSeeds))]
+    [FuzzDictionary(nameof(LineRangesTokens))]
+    internal static void LineRanges(string text)
     {
-        if (!LineRange.TryParse(FuzzText.Decode(data), out var range))
+        if (!LineRange.TryParse(text, out var range))
             return;
 
         FuzzAssert.True(range.Start >= 1 && range.End >= range.Start, $"The range {range} is not valid");
@@ -89,10 +91,13 @@ public static class FileReferencerFuzzTargets
     }
 
     /// <summary>A byte for the default end of line, the start marker in a Markdown file, a line feed, then the referenced file.</summary>
-    private static void Render(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-referencer-render")]
+    [FuzzSeedSource(nameof(GetRenderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Render(ReadOnlySpan<byte> data)
     {
-        var defaultEol = FuzzInput.Pick(EndOfLineOptions, FuzzInput.ReadByte(ref data));
-        var marker = FuzzText.Decode(FuzzInput.ReadUntil(ref data, (byte)'\n'));
+        var defaultEol = FuzzReader.Pick(EndOfLineOptions, FuzzReader.ReadByte(ref data));
+        var marker = FuzzText.Decode(FuzzReader.ReadUntil(ref data, (byte)'\n'));
         var source = FuzzText.Decode(data);
 
         FuzzAssert.True(Parser.TryGet("a.md", out var parser), "There is no parser for Markdown files");
@@ -166,10 +171,13 @@ public static class FileReferencerFuzzTargets
     }
 
     /// <summary>A byte for the default end of line, the referenced file, a null character, then the C# file.</summary>
-    private static void XmlDoc(ReadOnlySpan<byte> data)
+    [FuzzTarget("file-referencer-xml-doc")]
+    [FuzzSeedSource(nameof(GetXmlDocSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void XmlDoc(ReadOnlySpan<byte> data)
     {
-        var defaultEol = FuzzInput.Pick(EndOfLineOptions, FuzzInput.ReadByte(ref data));
-        var source = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+        var defaultEol = FuzzReader.Pick(EndOfLineOptions, FuzzReader.ReadByte(ref data));
+        var source = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         var content = FuzzText.Decode(data);
 
         // Resolving a link starts git. A character reference can hide the value of the attribute.
@@ -211,7 +219,7 @@ public static class FileReferencerFuzzTargets
         return result.ToString();
     }
 
-    private static IEnumerable<FuzzSeed> GetMarkerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMarkerSeeds()
     {
         (string FileName, string Text)[] files =
         [
@@ -233,13 +241,13 @@ public static class FileReferencerFuzzTargets
         return files.Select((file, index) => FuzzSeed.FromText(index.ToString(CultureInfo.InvariantCulture), [(byte)Array.IndexOf(FileNames, file.FileName)], file.Text));
     }
 
-    private static IEnumerable<FuzzSeed> GetLineSeeds() => ToSeeds(["", "a", "a\nb", "a\r\nb\r\n", "a\rb\n\r\n\n", "\r", "\r\r\n"]);
+    private static IEnumerable<(string Name, byte[] Data)> GetLineSeeds() => ToSeeds(["", "a", "a\nb", "a\r\nb\r\n", "a\rb\n\r\n\n", "\r", "\r\r\n"]);
 
-    private static IEnumerable<FuzzSeed> GetLineRangeSeeds() => ToSeeds(["1", "12-14", "3-3", "0", "2-1", "1-", "-1", "1-2-3", " 1", "2147483647", "2147483648"]);
+    private static IEnumerable<(string Name, byte[] Data)> GetLineRangeSeeds() => ToSeeds(["1", "12-14", "3-3", "0", "2-1", "1-", "-1", "1-2-3", " 1", "2147483647", "2147483648"]);
 
-    private static IEnumerable<FuzzSeed> ToSeeds(string[] texts) => texts.Select((text, index) => FuzzSeed.FromText(index.ToString(CultureInfo.InvariantCulture), text));
+    private static IEnumerable<(string Name, byte[] Data)> ToSeeds(string[] texts) => texts.Select((text, index) => FuzzSeed.FromText(index.ToString(CultureInfo.InvariantCulture), text));
 
-    private static IEnumerable<FuzzSeed> GetRenderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRenderSeeds()
     {
         const string Source = "class Sample\n{\n    #region A\n    void M()\n    {\n\n        #region B\n        Call(\"```\");\n        #endregion\n    }\n    #endregion\n}\n\n";
         string[] options =
@@ -263,7 +271,7 @@ public static class FileReferencerFuzzTargets
         yield return FuzzSeed.FromText("not-closed", [0], "<!-- ref:a.cs;region=A -->\n#region A\n");
     }
 
-    private static IEnumerable<FuzzSeed> GetXmlDocSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetXmlDocSeeds()
     {
         const string Source = "#region A\n    var items = new List<int> { 1, 2 };\n\n    if (items.Count > 0 && items[0] == 1)\n        Call();\n#endregion\n";
         const string Namespace = "xmlns:ref=\"urn:meziantou:file-referencer\"";

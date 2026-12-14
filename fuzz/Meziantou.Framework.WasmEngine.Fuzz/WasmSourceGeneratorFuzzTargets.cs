@@ -14,12 +14,16 @@ namespace Meziantou.Framework.WasmEngine.Fuzz;
 /// <item>The names of the members and of the parameters of the generated class are C# identifiers.</item>
 /// </list>
 /// </summary>
-internal static class WasmSourceGeneratorFuzzTargets
+public static class WasmSourceGeneratorFuzzTargets
 {
     private const string ResourcePrefix = "TestModules.";
 
     private static readonly WasmRuntime Runtime = new(new WasmRuntimeOptions { MaxMemorySize = 16 * 1024 * 1024 });
 
+    [FuzzTarget("wasm-generator-binary")]
+    [FuzzSeedSource(nameof(WasmEngineFuzzTargets.GetSeeds), MemberType = typeof(WasmEngineFuzzTargets))]
+    [FuzzSeedSource(nameof(GetBinarySeeds))]
+    [FuzzDictionary(nameof(WasmEngineFuzzTargets.BinaryTokens), MemberType = typeof(WasmEngineFuzzTargets))]
     public static void BinaryTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
@@ -52,9 +56,12 @@ internal static class WasmSourceGeneratorFuzzTargets
         CheckExports(description, module);
     }
 
-    public static void TextTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("wasm-generator-text")]
+    [FuzzSeedSource(nameof(WasmEngineFuzzTargets.GetTextSeeds), MemberType = typeof(WasmEngineFuzzTargets))]
+    [FuzzSeedSource(nameof(GetTextSeeds))]
+    [FuzzDictionary(nameof(WasmEngineFuzzTargets.TextTokens), MemberType = typeof(WasmEngineFuzzTargets))]
+    public static void TextTarget(string text)
     {
-        var text = FuzzText.Decode(data);
         WasmModuleDescription? description = null;
         try
         {
@@ -85,15 +92,15 @@ internal static class WasmSourceGeneratorFuzzTargets
         CheckExports(description, module);
     }
 
-    public static IEnumerable<FuzzSeed> GetBinarySeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetBinarySeeds()
     {
         foreach (var (name, content) in GetTestModules())
         {
-            yield return new FuzzSeed(name, name.EndsWith(".wat", StringComparison.Ordinal) ? WasmRuntime.WatToWasm(System.Text.Encoding.UTF8.GetString(content)) : content);
+            yield return (name, name.EndsWith(".wat", StringComparison.Ordinal) ? WasmRuntime.WatToWasm(System.Text.Encoding.UTF8.GetString(content)) : content);
         }
     }
 
-    public static IEnumerable<FuzzSeed> GetTextSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()
     {
         foreach (var (name, content) in GetTestModules())
         {

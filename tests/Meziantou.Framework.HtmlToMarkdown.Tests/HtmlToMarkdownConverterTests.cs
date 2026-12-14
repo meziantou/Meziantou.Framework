@@ -2155,6 +2155,40 @@ public sealed class HtmlToMarkdownConverterTests
             "before after");
     }
 
+    [Theory]
+    [InlineData("<script>1</script><p>a</p><style>b{}</style>b<noscript>c</noscript><i>d</i><script>2</script>", "a\n\nb*d*")]
+    [InlineData("<p><script>1</script><b>a</b><style>b{}</style></p>", "**a**")]
+    [InlineData("<ul><script>1</script><li><style>b{}</style>a<noscript>c</noscript></li><script>2</script><li>b</li></ul>", "- a\n- b")]
+    [InlineData("<b></b><p></p><i><!-- comment --></i><p>a</p>", "a")]
+    public void StrippedElements_AmongSiblings(string html, string expectedMarkdown)
+    {
+        AssertHtmlToMarkdown(html, expectedMarkdown);
+    }
+
+    [Theory]
+    [InlineData(UnknownElementHandling.PassThrough, "a<template><b>b</b></template>c\n\nd")]
+    [InlineData(UnknownElementHandling.Strip, "ac\n\nd")]
+    [InlineData(UnknownElementHandling.StripKeepContent, "ac\n\nd")]
+    public void Template(UnknownElementHandling handling, string expectedMarkdown)
+    {
+        AssertHtmlToMarkdown(
+            "a<template><b>b</b></template>c<p>d</p>",
+            expectedMarkdown,
+            new() { UnknownElementHandling = handling });
+    }
+
+    // The content is left as an HTML block, without escapes, only when it is a single element written as raw HTML
+    [Theory]
+    [InlineData("<p><x-a>https://example.com/</x-a></p><p>b</p>", "<x-a>https://example.com/</x-a>\n\nb")]
+    [InlineData("<p> <script>1</script><x-a>https://example.com/</x-a> <!-- comment --></p><p>b</p>", "<x-a>https://example.com/</x-a>\n\nb")]
+    [InlineData("<p><x-a>https://example.com/</x-a><x-a>b</x-a></p><p>c</p>", "<x-a>https\\://example.com/</x-a><x-a>b</x-a>\n\nc")]
+    [InlineData("<p><x-a>https://example.com/</x-a> b</p><p>c</p>", "<x-a>https\\://example.com/</x-a> b\n\nc")]
+    [InlineData("<p><b>https://example.com/</b></p><p>b</p>", "**https\\://example.com/**\n\nb")]
+    public void Paragraph_SingleRawHtmlElement(string html, string expectedMarkdown)
+    {
+        AssertHtmlToMarkdown(html, expectedMarkdown);
+    }
+
     // --- Unknown element handling ---
 
     [Fact]

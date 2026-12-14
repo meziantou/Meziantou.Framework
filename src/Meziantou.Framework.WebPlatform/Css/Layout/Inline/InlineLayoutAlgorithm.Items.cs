@@ -1549,6 +1549,7 @@ internal sealed partial class InlineLayoutAlgorithm
             {
                 WordBreak.BreakAll => WordBreakMode.BreakAll,
                 WordBreak.KeepAll => WordBreakMode.KeepAll,
+                WordBreak.KeepHangul => WordBreakMode.KeepHangul,
                 WordBreak.Manual => WordBreakMode.Manual,
                 WordBreak.AutoPhrase => WordBreakMode.AutoPhrase,
                 _ => WordBreakMode.Normal,

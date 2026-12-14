@@ -271,6 +271,7 @@ internal enum WordBreak : byte
     Normal,
     BreakAll,
     KeepAll,
+    KeepHangul,
     Manual,
     AutoPhrase,
     BreakWord,
@@ -1048,6 +1049,7 @@ internal static class LayoutKeywords
     {
         "break-all" => WordBreak.BreakAll,
         "keep-all" => WordBreak.KeepAll,
+        "keep-hangul" => WordBreak.KeepHangul,
         "manual" => WordBreak.Manual,
         "auto-phrase" => WordBreak.AutoPhrase,
         "break-word" => WordBreak.BreakWord,

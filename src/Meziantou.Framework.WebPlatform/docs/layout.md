@@ -6359,7 +6359,10 @@ gives the untailored algorithm, which passes `LineBreakTest.txt`. The CSS tailor
   characters, except the explicit ones (U+200B) and the word boundaries of the lexical word breaking; with
   `overflow-wrap: normal`, the opportunities that `keep-all` removes are emergency opportunities, used when no other one fits
   ("the restrictions introduced by word-break: keep-all may be relaxed to match word-break: normal if there are no
-  otherwise-acceptable break points in the line"; no browser does it); `manual`: SA is AL;
+  otherwise-acceptable break points in the line"; no browser does it);
+  [`keep-hangul`](https://drafts.csswg.org/css-text-4/#valdef-word-break-keep-hangul): the characters whose script is Hangul
+  (the syllables, the jamo, the enclosed and compatibility characters) are AL, so Korean only breaks where Latin does, and the
+  ideographs and the kana keep the opportunities of `normal`, also next to a Hangul character; `manual`: SA is AL;
   `auto-phrase`: see below.
 - The [lexical word breaking](https://drafts.csswg.org/css-text-4/#lexical-breaking) of the Southeast Asian scripts (SA,
   `LineBreaker.GetWordBreakEngine`): the runs of the SA characters of Thai, Lao, Myanmar and Khmer are segmented into words with the

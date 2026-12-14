@@ -34,6 +34,10 @@ Assert.Equal("Bonjour le monde!", Resource1.FormatHello(french, "le monde"));
 ```
 <!-- endref -->
 
+On .NET 8 and later, the `Format` methods parse the text of each culture once, into a cached `CompositeFormat`, so
+calling them is faster and allocates less than passing the arguments to `GetString`. With up to three arguments, a
+parameter whose [type](04-FormatParameters.md) is a value type, such as `int`, is not boxed either.
+
 Files referenced by the `.resx` file get a property of their type, read from the embedded resource:
 
 <!-- ref:../../tests/Meziantou.Framework.ResxSourceGenerator.GeneratorTests/ResxGeneratorTests.cs;region=ResxSourceGenerator_FileResources;format=md-fenced-code-block;dedent=true -->

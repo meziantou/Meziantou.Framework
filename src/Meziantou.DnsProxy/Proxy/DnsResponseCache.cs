@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.DnsServer.Protocol;
 using Microsoft.Extensions.Options;
 
@@ -21,8 +22,10 @@ internal sealed class DnsResponseCache
         _timeProvider = timeProvider;
     }
 
-    public bool TryGet(DnsQuestion question, DnsEdnsOptions? ednsOptions, DnsMessage response)
+    /// <param name="historyAnswers">The value given to <see cref="Store"/> with the response.</param>
+    public bool TryGet(DnsQuestion question, DnsEdnsOptions? ednsOptions, DnsMessage response, [NotNullWhen(true)] out IReadOnlyList<string>? historyAnswers)
     {
+        historyAnswers = null;
         var key = CacheKey.Create(question, ednsOptions);
         if (!_entries.TryGetValue(key, out var entry))
         {
@@ -47,10 +50,15 @@ internal sealed class DnsResponseCache
         AddRecords(response.Answers, entry.Answers, remainingTtl);
         AddRecords(response.Authorities, entry.Authorities, remainingTtl);
         AddRecords(response.AdditionalRecords, entry.AdditionalRecords, remainingTtl);
+        historyAnswers = entry.HistoryAnswers;
         return true;
     }
 
-    public void Store(DnsQuestion question, DnsEdnsOptions? ednsOptions, DnsMessage response)
+    /// <param name="historyAnswers">
+    /// The answers as the request history displays them. They do not depend on the time to live of the records, so every
+    /// request answered from the cache shares them instead of formatting the records again.
+    /// </param>
+    public void Store(DnsQuestion question, DnsEdnsOptions? ednsOptions, DnsMessage response, IReadOnlyList<string> historyAnswers)
     {
         var options = _options.Value;
         if (options.MaxCacheEntries <= 0)
@@ -77,7 +85,8 @@ internal sealed class DnsResponseCache
             response.ResponseCode,
             CloneRecords(response.Answers),
             CloneRecords(response.Authorities),
-            CloneRecords(response.AdditionalRecords));
+            CloneRecords(response.AdditionalRecords),
+            historyAnswers);
 
         if (_entries.TryAdd(key, entry))
         {
@@ -222,32 +231,31 @@ internal sealed class DnsResponseCache
         return (uint)remainingSeconds;
     }
 
-    private static DnsResourceRecord[] CloneRecords(IEnumerable<DnsResourceRecord> records)
+    private static DnsResourceRecord[] CloneRecords(IList<DnsResourceRecord> records)
     {
-        if (records is ICollection<DnsResourceRecord> collection)
-        {
-            var result = new DnsResourceRecord[collection.Count];
-            var index = 0;
-            foreach (var record in collection)
-            {
-                result[index] = CloneRecord(record, record.TimeToLive);
-                index++;
-            }
+        if (records.Count is 0)
+            return [];
 
-            return result;
+        var result = new DnsResourceRecord[records.Count];
+        for (var i = 0; i < result.Length; i++)
+        {
+            var record = records[i];
+            result[i] = CloneRecord(record, record.TimeToLive);
         }
 
-        var list = new List<DnsResourceRecord>();
-        foreach (var record in records)
-        {
-            list.Add(CloneRecord(record, record.TimeToLive));
-        }
-
-        return [.. list];
+        return result;
     }
 
-    private static void AddRecords(ICollection<DnsResourceRecord> target, IEnumerable<DnsResourceRecord> records, uint remainingTtl)
+    private static void AddRecords(IList<DnsResourceRecord> target, DnsResourceRecord[] records, uint remainingTtl)
     {
+        if (records.Length is 0)
+            return;
+
+        if (target is List<DnsResourceRecord> list)
+        {
+            list.EnsureCapacity(list.Count + records.Length);
+        }
+
         foreach (var record in records)
         {
             var ttl = record.Type is DnsQueryType.OPT ? record.TimeToLive : remainingTtl;
@@ -296,5 +304,6 @@ internal sealed class DnsResponseCache
         DnsResponseCode ResponseCode,
         DnsResourceRecord[] Answers,
         DnsResourceRecord[] Authorities,
-        DnsResourceRecord[] AdditionalRecords);
+        DnsResourceRecord[] AdditionalRecords,
+        IReadOnlyList<string> HistoryAnswers);
 }

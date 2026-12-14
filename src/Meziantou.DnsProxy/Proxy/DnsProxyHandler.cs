@@ -126,10 +126,10 @@ internal sealed class DnsProxyHandler
             }
         }
 
-        if (_dnsResponseCache.TryGet(question, queryEdnsOptions, response))
+        if (_dnsResponseCache.TryGet(question, queryEdnsOptions, response, out var cachedAnswers))
         {
             historyEntryBuilder.Upstream = "Cache";
-            return Complete(response, historyEntryBuilder, response.ResponseCode, "CacheHit");
+            return Complete(response, historyEntryBuilder, response.ResponseCode, "CacheHit", cachedAnswers);
         }
 
         var forwardResult = await ForwardToUpstreamAsync(question, queryEdnsOptions, cancellationToken).ConfigureAwait(false);
@@ -148,18 +148,19 @@ internal sealed class DnsProxyHandler
             return Complete(response, historyEntryBuilder, DnsResponseCode.ServerFailure, "UpstreamFailure");
         }
 
-        _dnsResponseCache.Store(question, queryEdnsOptions, response);
+        var answers = RequestHistoryEntryBuilder.FormatAnswers(response.Answers);
+        _dnsResponseCache.Store(question, queryEdnsOptions, response, answers);
 
         var result = response.ResponseCode is DnsResponseCode.ServerFailure or DnsResponseCode.Refused ? "UpstreamFailure" : "Forwarded";
-        return Complete(response, historyEntryBuilder, response.ResponseCode, result);
+        return Complete(response, historyEntryBuilder, response.ResponseCode, result, answers);
     }
 
-    private DnsMessage Complete(DnsMessage response, RequestHistoryEntryBuilder historyEntryBuilder, DnsResponseCode responseCode, string result)
+    private DnsMessage Complete(DnsMessage response, RequestHistoryEntryBuilder historyEntryBuilder, DnsResponseCode responseCode, string result, IReadOnlyList<string>? historyAnswers = null)
     {
         response.ResponseCode = responseCode;
         historyEntryBuilder.Result = result;
         historyEntryBuilder.ResponseCode = responseCode.ToString();
-        _requestHistoryStore.Add(historyEntryBuilder.Build(response));
+        _requestHistoryStore.Add(historyEntryBuilder.Build(historyAnswers ?? RequestHistoryEntryBuilder.FormatAnswers(response.Answers)));
 
         return response;
     }

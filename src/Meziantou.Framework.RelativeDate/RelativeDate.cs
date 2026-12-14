@@ -27,7 +27,7 @@ namespace Meziantou.Framework;
 /// </code>
 /// </example>
 /// <remarks>
-/// This type provides localized relative date/time strings for multiple languages: Dutch, English, French, German, Italian, Japanese, Korean, Portuguese, Simplified Chinese, Spanish and Turkish.
+/// This type provides localized relative date/time strings for multiple languages: Czech, Dutch, English, French, German, Italian, Japanese, Korean, Polish, Portuguese, Russian, Simplified Chinese, Spanish, Traditional Chinese and Turkish.
 /// The default localization can be customized by setting <see cref="LocalizationProvider.Current"/>.
 /// <para>
 /// Equality and ordering are defined over the instant alone. The time provider is display state: two instances that compare equal, and hash the same, can still render differently.
@@ -264,7 +264,13 @@ public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IE
     private static string GetString(string name, CultureInfo culture, int value)
     {
         var provider = LocalizationProvider.Current;
-        var format = provider.GetString(name, culture);
+        var format = PluralRules.GetSuffix(culture.TwoLetterISOLanguageName, value) is { } suffix ? provider.GetString(name + suffix, culture) : null;
+
+        // The text without a suffix is for the category "other", and for the categories that have no text of their own
+        if (string.IsNullOrEmpty(format))
+        {
+            format = provider.GetString(name, culture);
+        }
 
         // A custom provider can create a new string on each call, so parsing and caching its texts could cost more than boxing the value
         if (!ReferenceEquals(provider, ResxLocalizationProvider.Instance))

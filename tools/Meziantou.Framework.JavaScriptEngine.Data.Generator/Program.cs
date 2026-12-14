@@ -13,7 +13,8 @@ using Meziantou.Framework.JavaScriptEngine.TimeZones;
 
 // Generates the data embedded in Meziantou.Framework.JavaScriptEngine, at the versions pinned in data-versions.json:
 // - tzdb: TimeZones/tzdb.bin from the IANA time zone database and the CLDR mapping of the Windows time zone identifiers
-// - cldr: Intl/Data/*.bin from cldr-json (locale and supplemental data) and the CLDR XML release (collation)
+// - cldr: Intl/Data/*.bin from cldr-json (locale and supplemental data) and the CLDR XML release (collation),
+//   and the plural rules of Meziantou.Framework.RelativeDate (PluralRules.g.cs)
 // Exit code: 0 when the files are up to date, 1 when they were updated, any other value on failure.
 var update = false;
 var verify = false;

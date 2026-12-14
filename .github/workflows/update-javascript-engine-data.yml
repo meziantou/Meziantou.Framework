@@ -52,6 +52,10 @@ jobs:
             dotnet test --project "$PWD/tests/Meziantou.Framework.JavaScriptEngine.Tests/Meziantou.Framework.JavaScriptEngine.Tests.csproj" -mt --configuration Release
             $testsPassed = $LASTEXITCODE -eq 0
 
+            # The plural rules of RelativeDate are generated from the same CLDR release
+            dotnet test --project "$PWD/tests/Meziantou.Framework.RelativeDate.Tests/Meziantou.Framework.RelativeDate.Tests.csproj" -mt --configuration Release
+            $testsPassed = $testsPassed -and $LASTEXITCODE -eq 0
+
             git config --global user.email "git@meziantou.net"
             git config --global user.name "meziantou"
             git checkout -b $branch
@@ -66,9 +70,9 @@ jobs:
             git push origin $branch --force
             $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
             if ($testsPassed) {
-              $body = "$title`n`nThe Meziantou.Framework.JavaScriptEngine tests pass with the new data.`n`nCreated by: $runUrl"
+              $body = "$title`n`nThe Meziantou.Framework.JavaScriptEngine and Meziantou.Framework.RelativeDate tests pass with the new data.`n`nCreated by: $runUrl"
             } else {
-              $body = "$title`n`n**The Meziantou.Framework.JavaScriptEngine tests fail with the new data**. See the test output of the run.`n`nCreated by: $runUrl"
+              $body = "$title`n`n**The Meziantou.Framework.JavaScriptEngine or Meziantou.Framework.RelativeDate tests fail with the new data**. See the test output of the run.`n`nCreated by: $runUrl"
             }
 
             # The branch is reused every week, so update the pull request when one is already open

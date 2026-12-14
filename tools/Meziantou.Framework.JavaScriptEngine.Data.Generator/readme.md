@@ -11,6 +11,13 @@ every operating system and in invariant-globalization mode (no `TimeZoneInfo`, n
   (ECMA-402), read by `CldrData`.
 - `src/Meziantou.Framework.JavaScriptEngine/Intl/Data/CldrData.g.cs`: the versions of the CLDR data.
 
+The `cldr` step also generates the plural rules of `Meziantou.Framework.RelativeDate`, from the same CLDR release:
+
+- `src/Meziantou.Framework.RelativeDate/PluralRules.g.cs`: the cardinal rules as C# code, reduced to the integers from 2
+  to 10,005 (the counts of `RelativeDate`). The languages that use a single category for these counts are not listed.
+- `tests/Meziantou.Framework.RelativeDate.Tests/PluralRulesSamples.g.cs`: the CLDR samples of the rules, which the tests
+  compare with the generated code.
+
 The versions are pinned, with the SHA-256 of the downloaded files, in `data-versions.json`:
 
 | Pin | Source | Used for |

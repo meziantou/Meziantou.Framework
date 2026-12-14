@@ -928,7 +928,7 @@ internal sealed partial class LayoutEngine
                 {
                     foreach (var (box, logical) in fixedPlacements)
                     {
-                        builder.AddChild(pages.Count == 0 ? box : box.CloneSubtree(), logical);
+                        builder.AddChild(pages.Count == 0 ? box : box.CloneSubtree(isRepeated: true), logical);
                     }
                 }
 

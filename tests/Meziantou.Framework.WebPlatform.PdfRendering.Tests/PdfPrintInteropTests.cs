@@ -83,6 +83,9 @@ public sealed class PdfPrintInteropTests : IDisposable
     [InlineData("slots", "<div><template shadowrootmode=open><slot name=b></slot><slot name=a></slot><slot name=c><p>Fallback</p></slot></template><p slot=a>A</p><p slot=b>B</p></div>", "B|A|Fallback")]
     [InlineData("ellipsis", "<p style='width: 60px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis'>Some <code>truncated text</code></p><p>End</p>", "Some|truncated text|\u2026|End")]
     [InlineData("ellipsis-lines", "<pre style='font: 12px Noto; width: 60px; overflow: hidden; text-overflow: ellipsis'>One long line here\nTwo long line here</pre>", "One long line here|\u2026|Two long line here|\u2026")]
+    [InlineData("repeated", "<table><thead><tr><th>Head</th></tr></thead><tfoot><tr><td>Foot</td></tr></tfoot><tbody><tr><td style='height: 600px'>A</td></tr><tr><td style='height: 600px'>B</td></tr></tbody></table>", "Head|Foot|A|B")]
+    [InlineData("fixed", "<div style='position: fixed; top: 0'>Fixed</div><p>A</p><p style='break-before: page'>B</p>", "Fixed|A|B")]
+    [InlineData("ruby", "<p>A <ruby>b<rt>1</rt>c<rt>2</rt></ruby> d</p>", "A|b|1|c|2|d")]
     [InlineData("pages", "<p>Before <a href='https://example.org/'>link</a> after<br style='break-after: page'></p><div style='break-before: page'>Second <code>code</code> page</div>", "Before|link|after|Second|code|page")]
     public async Task StructureIsReadInTheOrderOfTheDocument(string name, string html, string expected)
     {

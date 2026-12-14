@@ -21,6 +21,8 @@
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform\Meziantou.Framework.WebPlatform.csproj" />
     <!-- The high dynamic range images of the canvases -->
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.Imaging\Meziantou.Framework.WebPlatform.Imaging.csproj" />
+    <!-- The structure of the printed documents -->
+    <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.PdfRendering\Meziantou.Framework.WebPlatform.PdfRendering.csproj" />
     <!-- The module cache of the WebAssembly runtime -->
     <ProjectReference Include="..\..\src\Meziantou.Framework.WebPlatform.Wasm\Meziantou.Framework.WebPlatform.Wasm.csproj" />
   </ItemGroup>

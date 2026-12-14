@@ -583,6 +583,88 @@ public sealed class PdfPrintTests : IDisposable
         Assert.Equal(["Column", "Column", "Row", "Column"], headers.Select(cell => Assert.IsType<PdfName>(cell.GetAttribute("Table", "Scope")).Value));
     }
 
+    [Theory]
+    [InlineData("<table><tr><th></th><th>A</th></tr><tr><th>B</th><td></td></tr><tr><td></td><td></td></tr></table>", "Table(TBody(TR(TH TH) TR(TH TD) TR(TD TD)))")]
+    [InlineData("<table><tr><td>A</td><td aria-hidden=true>B</td><td style='display: none'></td></tr><tr style='display: none'><td></td></tr></table>", "Table(TBody(TR(TD TD)))")]
+    [InlineData("<table role=presentation><caption>C</caption><tr><td><h1>A</h1></td><td>B</td></tr></table>", "Div Div(H1) Div")]
+    [InlineData("<table role=none><tr><td><table><tr><td>A</td></tr></table></td></tr></table>", "Div(Table(TBody(TR(TD))))")]
+    [InlineData("<div role=table><div><div role=rowgroup><div role=row><span role=columnheader>A</span></div></div></div><div role=row><span role=cell>B</span></div></div>", "Table(TBody(TR(TH)) TR(TD))")]
+    [InlineData("<div role=list><div><div role=listitem>A</div></div></div>", "L(LI(LBody))")]
+    [InlineData("<div role=listitem>A</div><div role=cell>B</div><div role=row>C</div><ul role=none><li>D</li></ul>", "Div Div Div")]
+    [InlineData("<div role=heading aria-level=3>A</div><div role=heading>B</div><div role=heading aria-level=8>C</div><h1 role=presentation>D</h1><h4 role=unknown>E</h4>", "H3 H2 H6 H4")]
+    [InlineData("<div role=navigation>A</div><div role=article>B</div><div role=img aria-label=C>x<h2>y</h2></div><span role=math aria-label=D>a</span>", "Sect Art Figure Formula")]
+    [InlineData("<p>A <ruby>b<rt>1</rt>c<b>d</b><rp>(</rp><rt>2</rt><rp>)</rp></ruby></p>", "P(Ruby(RB RT) Ruby(RB RT))")]
+    [InlineData("<p><ruby><rb>a</rb><rt>1</rt></ruby> <ruby><a href='https://example.org/'>b</a><rt>2</rt></ruby></p>", "P(Ruby(RB RT) Ruby(RB(Link) RT))")]
+    [InlineData("<ruby>a<span>b<rt>1</rt></span></ruby>", "Ruby(RB)")]
+    [InlineData("<ruby>a<rtc><rt>1</rt></rtc></ruby>", "Ruby(RB RT)")]
+    public void PrintToPdf_StructureTypes(string html, string expected)
+    {
+        var context = _pages.Load(PageStyle + html);
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(expected, Format(Assert.Single(pdf.StructureTree.Elements).Children));
+
+        static string Format(IEnumerable<PdfStructureElement> elements)
+            => string.Join(' ', elements.Select(element => element.Type + (element.Children.Count > 0 ? "(" + Format(element.Children) + ")" : "")));
+    }
+
+    [Theory]
+    [InlineData("<table><tr><th>A</th><th>B</th><td>1</td></tr></table>", "Row Row")]
+    [InlineData("<table><tr><td></td><th>A</th><th>B</th></tr></table>", "Column Column")]
+    [InlineData("<table><tr><td>1</td><th>A</th></tr></table>", "Row")]
+    [InlineData("<div role=table><div role=row><div role=columnheader>A</div><div role=rowheader>B</div></div></div>", "Column Row")]
+    public void PrintToPdf_ScopeOfSeveralHeaderCells(string html, string expected)
+    {
+        var context = _pages.Load(PageStyle + html);
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(expected, string.Join(' ', Descendants(pdf.StructureTree.Elements).Where(element => element.Type == "TH").Select(cell => Assert.IsType<PdfName>(cell.GetAttribute("Table", "Scope")).Value)));
+
+        static IEnumerable<PdfStructureElement> Descendants(IEnumerable<PdfStructureElement> elements) => elements.SelectMany(element => Descendants(element.Children).Prepend(element));
+    }
+
+    [Theory]
+    [InlineData("<table><thead><tr><th>Head</th></tr></thead><tfoot><tr><td>Foot</td></tr></tfoot><tbody><tr><td style='height: 80px'>A</td></tr><tr><td style='height: 80px'>B</td></tr></tbody></table>", "Head")]
+    [InlineData("<table><thead><tr><th>Head</th></tr></thead><tfoot><tr><td>Foot</td></tr></tfoot><tbody><tr><td style='height: 80px'>A</td></tr><tr><td style='height: 80px'>B</td></tr></tbody></table>", "Foot")]
+    [InlineData("<div style='position: fixed; bottom: 0'>Fixed</div><p>A</p><p style='break-before: page'>B</p>", "Fixed")]
+    public void PrintToPdf_RepeatedContentIsReadOnce(string html, string repeated)
+    {
+        var context = _pages.Load(PageStyle + html);
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(2, pdf.Pages.Count);
+        Assert.All(pdf.Pages, page => Assert.Contains(repeated, page.ExtractText(), StringComparison.Ordinal));
+        Assert.DoesNotContain(PdfAccessibilityIssueKind.UntaggedContent, PdfAccessibilityInspector.Inspect(pdf).Issues.Select(issue => issue.Kind));
+    }
+
+    [Fact]
+    public void PrintToPdf_EmphasisMarksAreArtifactsWithText()
+    {
+        var context = _pages.Load(PageStyle + "<p>A <span style='text-emphasis: dot'>bc</span> d</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(2, pdf.Pages[0].ExtractText().Count(c => c == '\u2022'));
+        var paragraph = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children);
+        Assert.Equal("P", paragraph.Type);
+        Assert.DoesNotContain(PdfAccessibilityIssueKind.UntaggedContent, PdfAccessibilityInspector.Inspect(pdf).Issues.Select(issue => issue.Kind));
+    }
+
+    [Fact]
+    public void PrintToPdf_HeadingRolesAreInTheOutline()
+    {
+        var context = _pages.Load(PageStyle + "<div role=heading aria-level=1>A</div><h2>B</h2><h2 role=none>C</h2><h2 aria-hidden=true>D</h2>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        var heading = Assert.Single(pdf.Outlines);
+        Assert.Equal("A", heading.Title);
+        Assert.Equal(["B", "D"], heading.Children.Select(item => item.Title));
+    }
+
     [Fact]
     public void PrintToPdf_TranslucentGroupIsContent()
     {

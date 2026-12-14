@@ -219,10 +219,13 @@ the Imaging backend only.
 - The pages are measured before they are written: each item gives the area of its node on its page. The structure tree
   (when `PdfPrintOptions.Tagged`) is built from the elements in the order of the document: the headings, paragraphs,
   lists (`LI` with an `LBody`), tables (the scope and the spans of the cells), figures (`img`, `svg`, `canvas`, with their
-  alternate text), `math` (`Formula`), quotations, code, links and sections are structure elements; the other elements
-  belong to their parent. The glyphs and images are the content of the structure element of their node, and every drawing
+  alternate text), `math` (`Formula`), `ruby` (`RB` and `RT`), quotations, code, links and sections are structure elements;
+  the other elements belong to their parent. The `role` attribute is mapped as the elements (`Accessibility.GetRole`). The
+  parts of a table or a list are only valid in it: elsewhere (a presentational table, an orphan `role=cell`), they are
+  blocks. The empty cells are structure elements, so that the rows keep their columns. The glyphs and images are the content of the structure element of their node, and every drawing
   of a figure; the backgrounds, borders and decorations are artifacts, as the drawings without node (the paper, the
-  page-margin boxes), the decorative images (`alt=""`) and the content of `aria-hidden` elements. The content of
+  page-margin boxes), the decorative images (`alt=""`) the content of `aria-hidden` elements, the emphasis marks, and the copies of the content repeated in the pages (the
+  header and the footer of a table, the fixed boxes: `Fragment.IsRepeated`). The content of
   a transparency group is marked in its form XObject; a rasterized scope is marked as the structure element of its first
   text or image.
 - The content of the pages is in painting order, and the structure tree in document order: once the pages are written,

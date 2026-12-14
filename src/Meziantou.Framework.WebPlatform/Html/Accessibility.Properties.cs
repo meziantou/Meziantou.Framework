@@ -193,6 +193,9 @@ internal static partial class Accessibility
         return false;
     }
 
+    /// <summary>The level of a heading: its <c>aria-level</c>, its computed heading level, or 2.</summary>
+    public static int GetHeadingLevel(Element element) => GetLevel(element, "heading")!.Value;
+
     private static int? GetLevel(Element element, string role)
     {
         if (!LevelRoles.Contains(role))

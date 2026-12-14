@@ -201,13 +201,18 @@ internal abstract class Fragment
         Offset = offset;
     }
 
+    /// <summary>Whether the fragment is a copy of a fragment that is painted elsewhere (see <see cref="CloneSubtree"/>).</summary>
+    internal bool IsRepeated { get; private set; }
+
     /// <summary>
     /// Returns a copy of the fragment and of its descendants, without parent: a table header or footer that is repeated in each
     /// fragment of its table (https://drafts.csswg.org/css-tables-3/#repeated-headers).
     /// </summary>
-    internal Fragment CloneSubtree()
+    /// <param name="isRepeated">Whether the copy is painted in addition to the fragment, and not instead of it.</param>
+    internal Fragment CloneSubtree(bool isRepeated = false)
     {
         var clone = (Fragment)MemberwiseClone();
+        clone.IsRepeated |= isRepeated;
         clone.Parent = null;
         clone.IndexVersion = 0;
         if (clone is BoxFragment box)
@@ -220,7 +225,7 @@ internal abstract class Fragment
             var children = new Fragment[_children.Length];
             for (var i = 0; i < children.Length; i++)
             {
-                children[i] = _children[i].CloneSubtree();
+                children[i] = _children[i].CloneSubtree(isRepeated);
                 children[i].Parent = clone;
             }
 

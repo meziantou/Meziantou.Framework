@@ -231,6 +231,7 @@ public static partial class WebPlatformFuzzTargets
         new("webplatform-hyphenation-dictionary", HyphenationDictionaryData) { Seeds = GetHyphenationDictionarySeeds, Dictionary = HyphenationDictionaryTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
         new("webplatform-paged-inline-size", PagedInlineSize) { Seeds = GetPagedInlineSizeSeeds, Dictionary = PagedInlineSizeTokens },
         new("webplatform-paged-inline-size-rows", PagedInlineSizeRows) { Seeds = GetPagedInlineSizeRowSeeds, Dictionary = PagedInlineSizeTokens },
+        new("webplatform-pdf-structure", data => PdfStructure(FuzzText.Decode(data))) { Seeds = GetPdfStructureSeeds, Dictionary = PdfStructureTokens },
         new("webplatform-paged-margins", PagedMargins) { Seeds = GetPagedMarginsSeeds },
         new("webplatform-paged-inline-size-sliced", PagedInlineSizeSliced) { Seeds = GetPagedInlineSizeSlicedSeeds, Dictionary = PagedInlineSizeTokens },
         new("webplatform-paged-inline-size-reflowed-rows", PagedInlineSizeReflowedRows) { Seeds = GetPagedInlineSizeReflowedRowSeeds, Dictionary = PagedInlineSizeTokens },

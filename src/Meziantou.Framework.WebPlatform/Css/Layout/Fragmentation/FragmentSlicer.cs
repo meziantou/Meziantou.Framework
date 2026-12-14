@@ -669,7 +669,7 @@ internal sealed class FragmentSlicer
                 if (repeated is { Header: { } header, IsHeaderDisabled: false } && index > first && index <= lastBodyIndex)
                 {
                     var inline = FragmentationFlow.GetBlockRange(header, box.Size, writingDirection, 0).Inline;
-                    sections.Insert(0, (header.CloneSubtree(), inline, openOffsets[index] + (clone ? startEdges : 0), true));
+                    sections.Insert(0, (header.CloneSubtree(isRepeated: true), inline, openOffsets[index] + (clone ? startEdges : 0), true));
                 }
 
                 if (repeated is { Footer: { } footer, IsFooterDisabled: false } && index < footerIndex)
@@ -686,7 +686,7 @@ internal sealed class FragmentSlicer
                         footerOffset = Math.Min(footerOffset, rowEndPlacement.Offset + repeated.FooterSize - repeated.FooterBlockSize);
                     }
 
-                    sections.Add((footer.CloneSubtree(), inline, footerOffset, true));
+                    sections.Add((footer.CloneSubtree(isRepeated: true), inline, footerOffset, true));
                 }
             }
 

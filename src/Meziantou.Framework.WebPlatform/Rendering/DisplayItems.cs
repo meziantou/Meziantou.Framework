@@ -37,6 +37,18 @@ internal abstract record DisplayItem
     /// contentful paints of the paint timing (#380).
     /// </summary>
     public Node? Source { get; init; }
+
+    /// <summary>
+    /// Whether a text or an image belongs to the <c>::after</c> pseudo-element of the element that is its <see cref="Source"/>,
+    /// after the content of the element: the other generated content (<c>::before</c>, <c>::marker</c>) is before it.
+    /// </summary>
+    public bool IsAfterContent { get; init; }
+
+    /// <summary>
+    /// Whether a drawing is a copy of content that is painted once elsewhere: the header or the footer of a table repeated in
+    /// the fragments of the table, a fixed box repeated in the pages.
+    /// </summary>
+    public bool IsRepeated { get; init; }
 }
 
 /// <summary>Saves the current transform and clip: the matching <see cref="RestoreItem"/> restores them.</summary>
@@ -160,6 +172,15 @@ internal sealed record DrawLineItem(PhysicalOffset Start, PhysicalOffset End, Di
 /// <summary>Fills (or strokes, e.g. <c>-webkit-text-stroke</c>) the outlines of glyphs.</summary>
 internal sealed record DrawGlyphsItem(GlyphRun Run, DisplayPaint Paint) : DisplayItem
 {
+    /// <summary>The offset of the text in the text node that is its source, in UTF-16 code units: the order of the parts of a text with several directions.</summary>
+    public int SourceOffset { get; init; }
+
+    /// <summary>Whether the glyphs are the ellipsis of a line: its place is after the text of the line, which is painted before it.</summary>
+    public bool IsEllipsis { get; init; }
+
+    /// <summary>The characters of the glyphs when they are not a text of the document (the emphasis marks, whose run has no text), or null.</summary>
+    public string? DecorationText { get; init; }
+
     /// <inheritdoc/>
     public override DisplayItemKind Kind => DisplayItemKind.DrawGlyphs;
 }

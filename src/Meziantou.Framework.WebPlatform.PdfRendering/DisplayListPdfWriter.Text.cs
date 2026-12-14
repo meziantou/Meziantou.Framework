@@ -89,7 +89,7 @@ internal sealed partial class DisplayListPdfWriter
         }
         else
         {
-            ShowGlyphs(pdfFont, run, count, glyphCount, scaleX, shear, fills, strokes);
+            ShowGlyphs(pdfFont, run, draw.DecorationText ?? run.Text, count, glyphCount, scaleX, shear, fills, strokes);
         }
 
         _builder.RestoreGraphicsState();
@@ -128,7 +128,7 @@ internal sealed partial class DisplayListPdfWriter
         return false;
     }
 
-    private void ShowGlyphs(PdfFont pdfFont, GlyphRun run, int count, int glyphCount, double scaleX, double shear, bool fills, bool strokes)
+    private void ShowGlyphs(PdfFont pdfFont, GlyphRun run, string text, int count, int glyphCount, double scaleX, double shear, bool fills, bool strokes)
     {
         // The text space has its y axis up: the text matrix flips the coordinates of the items, from the origin of the first glyph
         var origin = run.Positions[0];
@@ -154,7 +154,7 @@ internal sealed partial class DisplayListPdfWriter
         }
 
         _builder.SetTextMatrix(new PdfMatrix(scaleX, 0, shear, -1, origin.X, origin.Y))
-            .ShowGlyphs(glyphs.ToArray(), run.Text.Length > 0 ? run.Text : null)
+            .ShowGlyphs(glyphs.ToArray(), text.Length > 0 ? text : null)
             .EndText();
     }
 

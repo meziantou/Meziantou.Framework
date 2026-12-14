@@ -10,6 +10,12 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 // runs of the display list: a rendering backend does not know the color glyphs.
 internal sealed partial class Painter
 {
+    /// <summary>What a glyph run is the text of (see <see cref="DisplayItem.Source"/> and <see cref="DrawGlyphsItem"/>).</summary>
+    private readonly record struct GlyphSource(Dom.Node? Node, int Offset = 0, bool IsAfterContent = false, bool IsEllipsis = false, string? DecorationText = null)
+    {
+        public static implicit operator GlyphSource(Dom.Node? node) => new(node);
+    }
+
     /// <summary>The palettes of the fonts that have color glyphs, by style (the text fragments of an element share its style).</summary>
     private Dictionary<(ComputedStyle Style, MatchedFont Font), FontPalette>? _fontPalettes;
 
@@ -35,17 +41,17 @@ internal sealed partial class Painter
     /// with the colors of the palette when <paramref name="colorize"/> (the fill of the text), else with the paint (a shadow,
     /// a mask); a stroke does not draw them.
     /// </summary>
-    private void AddGlyphRun(GlyphRun run, FontPalette? palette, DisplayPaint paint, bool colorize, Dom.Node? source)
+    private void AddGlyphRun(GlyphRun run, FontPalette? palette, DisplayPaint paint, bool colorize, GlyphSource source)
     {
         if (palette is null || !palette.HasColorGlyph(run))
         {
-            _builder.Add(new DrawGlyphsItem(run, paint) { Source = source });
+            _builder.Add(new DrawGlyphsItem(run, paint) { Source = source.Node, SourceOffset = source.Offset, IsAfterContent = source.IsAfterContent, IsEllipsis = source.IsEllipsis, DecorationText = source.DecorationText });
             return;
         }
 
         foreach (var (layerRun, layerPaint) in palette.SplitColorGlyphs(run, paint, colorize))
         {
-            _builder.Add(new DrawGlyphsItem(layerRun, layerPaint) { Source = source });
+            _builder.Add(new DrawGlyphsItem(layerRun, layerPaint) { Source = source.Node, SourceOffset = source.Offset, IsAfterContent = source.IsAfterContent, IsEllipsis = source.IsEllipsis, DecorationText = source.DecorationText });
         }
     }
 }

@@ -32,6 +32,7 @@ public sealed class PdfContentBuilder
     private readonly PdfDictionary _resources;
     private readonly PdfStream _stream;
     private readonly PdfPage? _page;
+    private readonly PdfForm? _form;
     private readonly PdfByteWriter _buffer = new(256);
     private int _graphicsStateDepth;
     private int _markedContentDepth;
@@ -43,12 +44,13 @@ public sealed class PdfContentBuilder
     private bool _completed;
     private Dictionary<PdfName, ResourceIndex>? _resourceIndexes;
 
-    internal PdfContentBuilder(PdfDocument document, PdfDictionary resources, PdfStream stream, PdfPage? page = null)
+    internal PdfContentBuilder(PdfDocument document, PdfDictionary resources, PdfStream stream, PdfPage? page = null, PdfForm? form = null)
     {
         _document = document;
         _resources = resources;
         _stream = stream;
         _page = page;
+        _form = form;
     }
 
     /// <summary>Gets the number of <see cref="SaveGraphicsState"/> calls that are not matched by a <see cref="RestoreGraphicsState"/> call.</summary>
@@ -1110,18 +1112,18 @@ public sealed class PdfContentBuilder
     /// </summary>
     /// <param name="element">The element.</param>
     /// <returns>The builder.</returns>
-    /// <exception cref="InvalidOperationException">The builder writes the content of a form or a pattern, not of a page.</exception>
+    /// <exception cref="InvalidOperationException">The builder writes the content of a pattern, or of a form whose page is not known (see <see cref="PdfForm.CreateContentBuilder(PdfPage)"/>).</exception>
     /// <exception cref="ArgumentException">The element belongs to another document.</exception>
     public PdfContentBuilder BeginStructureElement(PdfStructureElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
         if (_page is null)
-            throw new InvalidOperationException("Only the content of a page can be tagged");
+            throw new InvalidOperationException("Only the content of a page, or of a form painted on a known page, can be tagged");
 
         if (element.Tree != _document.StructureTree)
             throw new ArgumentException("The element is in the structure tree of another document", nameof(element));
 
-        var mcid = element.Tree.AddMarkedContent(element, _page);
+        var mcid = element.Tree.AddMarkedContent(element, _page, _form);
         return BeginMarkedContent(element.Type, new PdfDictionary { [PdfName.Create("MCID")] = PdfInteger.Get(mcid) });
     }
 

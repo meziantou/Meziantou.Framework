@@ -1273,6 +1273,8 @@ internal sealed partial class Painter
 
     private void PaintFragment(Fragment fragment, LineTruncation? truncation, PaintItemPart part = PaintItemPart.All)
     {
+        var wasRepeated = _builder.IsRepeated;
+        _builder.IsRepeated = fragment.IsRepeated;
         switch (fragment)
         {
             case TextFragment text:
@@ -1294,6 +1296,8 @@ internal sealed partial class Painter
                 PaintFirstLineBackground(line);
                 break;
         }
+
+        _builder.IsRepeated = wasRepeated;
     }
 
     /// <summary>

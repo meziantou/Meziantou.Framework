@@ -69,7 +69,14 @@ context.PrintToPdf(stream, new PrintOptions
 - **Bookmarks**: the headings are the outline of the document.
 - **Metadata**: the title, the language, the author, the description and the keywords of the document.
 - **Structure**: the PDF is tagged. Its structure tree is made from the elements (headings, paragraphs, lists, tables,
-  figures with their alternate text, links), and the decorations are artifacts.
+  figures with their alternate text, links), and the decorations are artifacts. Screen readers read it in the order of
+  the HTML document, even when CSS shows the content in another order (`order`, `position`, `float`): write the elements
+  in the order they should be read. The content of a shadow tree is read in its place, with the content of its slots.
+- **Roles**: the `role` attribute is used like the HTML elements: `heading` (with `aria-level`), `list`, `table`, `img`,
+  `navigation`, and so on. The cells of a `<table role="presentation">` are blocks, not cells. A part that is not in the
+  element it needs, such as a `listitem` without a `list`, is a block too.
+- **Repeated content**: the header and the footer of a table, and the `position: fixed` elements, are painted on each page
+  and read once.
 
 ## PDF options
 

@@ -585,6 +585,172 @@ public sealed class OpenTelemetryReceiverTests
         _ = Assert.Single(item.Request.ResourceLogs);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Http_ChunkedPayloadLargerThanTheInitialBuffer_IsSupported(bool compressed)
+    {
+        await using var app = await TestApplication.CreateAsync(
+            configureServices: static services => services.AddRequestDecompression(),
+            configureApp: static app => app.UseRequestDecompression());
+
+        var payload = CreateLargeTraceRequest();
+        var data = payload.ToByteArray();
+        Assert.HasCountGreaterThan(10 * OpenTelemetryPooledPayload.MinBufferSize, data);
+        if (compressed)
+        {
+            using var buffer = new MemoryStream();
+            await using (var gzipStream = new GZipStream(buffer, CompressionMode.Compress, leaveOpen: true))
+            {
+                await gzipStream.WriteAsync(data, XunitCancellationToken);
+            }
+
+            data = buffer.ToArray();
+        }
+
+        // The length of the stream is unknown, so the request has no Content-Length
+        using var content = new StreamContent(new ChunkedReadStream(data, chunkSize: 1000));
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/x-protobuf");
+        if (compressed)
+        {
+            content.Headers.ContentEncoding.Add("gzip");
+        }
+
+        using var response = await app.HttpClient.PostAsync("/v1/traces", content, XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var item = Assert.Single(app.Receiver.Traces.Cast<OpenTelemetryTracesItem>());
+        Assert.Equal(payload, item.Request);
+    }
+
+    [Fact]
+    public async Task Http_CompressedPayloadLargerThanItsContentLength_IsSupported()
+    {
+        await using var app = await TestApplication.CreateAsync(
+            configureServices: static services => services.AddRequestDecompression(),
+            configureApp: static app => app.UseRequestDecompression());
+
+        var payload = CreateLargeTraceRequest();
+        using var buffer = new MemoryStream();
+        await using (var gzipStream = new GZipStream(buffer, CompressionMode.Compress, leaveOpen: true))
+        {
+            await gzipStream.WriteAsync(payload.ToByteArray(), XunitCancellationToken);
+        }
+
+        using var content = new ByteArrayContent(buffer.ToArray());
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/x-protobuf");
+        content.Headers.ContentEncoding.Add("gzip");
+
+        using var response = await app.HttpClient.PostAsync("/v1/traces", content, XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var item = Assert.Single(app.Receiver.Traces.Cast<OpenTelemetryTracesItem>());
+        Assert.Equal(payload, item.Request);
+    }
+
+    [Fact]
+    public async Task Http_EmptyBody_StoresAnEmptyRequest()
+    {
+        await using var app = await TestApplication.CreateAsync();
+
+        using var content = new ByteArrayContent([]);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/x-protobuf");
+        using var response = await app.HttpClient.PostAsync("/v1/traces", content, XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var item = Assert.Single(app.Receiver.Traces.Cast<OpenTelemetryTracesItem>());
+        Assert.Empty(item.Request.ResourceSpans);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(4095)]
+    [InlineData(4096)]
+    [InlineData(4097)]
+    [InlineData(16_384)]
+    [InlineData(100_000)]
+    public async Task ReadPayload_ReadsTheWholeBody(int length)
+    {
+        var data = Enumerable.Range(0, length).Select(static i => (byte)(i % 251)).ToArray();
+        long?[] contentLengths = [null, 0, length, length / 2, length + 1, long.MaxValue];
+        foreach (var contentLength in contentLengths)
+        {
+            foreach (var chunkSize in new[] { 1, 1000, int.MaxValue })
+            {
+                var request = new DefaultHttpContext().Request;
+                request.ContentLength = contentLength;
+                request.Body = new ChunkedReadStream(data, chunkSize);
+
+                using var payload = await OpenTelemetryHttpPayload.ReadPayloadAsync(request, XunitCancellationToken);
+                Assert.True(payload.Span.SequenceEqual(data), $"Content-Length: {contentLength}, chunk size: {chunkSize}");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ReadPayload_BodyThatFillsTheBuffer_DoesNotGrowTheBuffer()
+    {
+        var data = new byte[1024 * 1024];
+        await using var stream = new ChunkedReadStream(data, chunkSize: 16 * 1024);
+        using var payload = await OpenTelemetryPooledPayload.ReadAsync(stream, capacity: data.Length, maxLength: int.MaxValue, XunitCancellationToken);
+
+        Assert.HasCount(data.Length, payload.Span);
+        Assert.Equal(data.Length, stream.FirstRequestedLength);
+        Assert.Equal(1, stream.LastRequestedLength);
+    }
+
+    [Fact]
+    public async Task ReadPayload_BodyException_IsPropagated()
+    {
+        var exception = new BadHttpRequestException("Request body too large.", StatusCodes.Status413PayloadTooLarge);
+        var request = new DefaultHttpContext().Request;
+        request.Body = new ChunkedReadStream(new byte[10_000], chunkSize: 1000, exception);
+
+        var actual = await Assert.ThrowsAsync<BadHttpRequestException>(() => OpenTelemetryHttpPayload.ReadPayloadAsync(request, XunitCancellationToken));
+        Assert.Same(exception, actual);
+    }
+
+    [Fact]
+    public async Task ReadPayload_MaxLength()
+    {
+        var data = new byte[10_000];
+        await using var validStream = new ChunkedReadStream(data, chunkSize: 1000);
+        using var payload = await OpenTelemetryPooledPayload.ReadAsync(validStream, capacity: 0, maxLength: data.Length, XunitCancellationToken);
+        Assert.HasCount(data.Length, payload.Span);
+
+        await using var tooLongStream = new ChunkedReadStream(data, chunkSize: 1000);
+        await Assert.ThrowsAsync<IOException>(() => OpenTelemetryPooledPayload.ReadAsync(tooLongStream, capacity: 0, maxLength: data.Length - 1, XunitCancellationToken));
+    }
+
+    [Fact]
+    public async Task ReadPayload_Dispose()
+    {
+        await using var stream = new ChunkedReadStream([1, 2, 3], chunkSize: 1);
+        var payload = await OpenTelemetryPooledPayload.ReadAsync(stream, capacity: 0, maxLength: int.MaxValue, XunitCancellationToken);
+        payload.Dispose();
+        payload.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => payload.Span.Length);
+    }
+
+    [Fact]
+    public void Parse_RequestDoesNotReferenceThePayload()
+    {
+        var expected = CreateLargeTraceRequest();
+        expected.ResourceSpans[0].Resource = new() { Attributes = { new KeyValue { Key = "bytes", Value = new AnyValue { BytesValue = ByteString.CopyFrom(new byte[5000]) } } } };
+
+        var protobuf = expected.ToByteArray();
+        var fromProtobuf = OpenTelemetryHttpPayload.Parse(ExportTraceServiceRequest.Parser, OpenTelemetryPayloadFormat.Protobuf, protobuf.AsSpan());
+        Array.Fill(protobuf, (byte)0xFF);
+        Assert.Equal(expected, fromProtobuf);
+
+        var json = Encoding.UTF8.GetBytes(JsonFormatter.Default.Format(expected));
+        var fromJson = OpenTelemetryHttpPayload.Parse(ExportTraceServiceRequest.Parser, OpenTelemetryPayloadFormat.Json, json.AsSpan());
+        Array.Fill(json, (byte)0xFF);
+        Assert.Equal(expected, fromJson);
+    }
+
     [Fact]
     public async Task Http_InvalidCompressedPayload_Returns400()
     {
@@ -868,6 +1034,80 @@ public sealed class OpenTelemetryReceiverTests
         var resourceSpans = Assert.Single(item.Request.ResourceSpans);
         var scopeSpans = Assert.Single(resourceSpans.ScopeSpans);
         Assert.HasCount(3, scopeSpans.Spans);
+    }
+
+    [Fact]
+    public async Task Http_TailFilter_MergesEqualResourcesOfSeveralRequests()
+    {
+        await using var app = await CreateTailSamplingApplicationAsync();
+
+        await SendTracesAsync(app.HttpClient, CreateGroupedTraceRequest(("A", "", "S", "", "child-1", false), ("A", "", "S", "", "child-2", false)));
+        await SendTracesAsync(app.HttpClient, CreateGroupedTraceRequest(("A", "", "S", "", "root", true)));
+
+        Assert.Equal(["A||S||child-1,child-2,root"], GetDispatchedGroups(app.Receiver));
+    }
+
+    [Fact]
+    public async Task Http_TailFilter_MergesInterleavedResources()
+    {
+        await using var app = await CreateTailSamplingApplicationAsync();
+
+        await SendTracesAsync(app.HttpClient, CreateGroupedTraceRequest(
+            ("A", "", "S", "", "root", true),
+            ("B", "", "S", "", "child-1", false),
+            ("A", "", "S", "", "child-2", false),
+            ("A", "", "T", "", "child-3", false),
+            ("B", "", "S", "", "child-4", false)));
+
+        Assert.Equal(["A||S||root,child-2", "A||T||child-3", "B||S||child-1,child-4"], GetDispatchedGroups(app.Receiver));
+        Assert.HasCount(2, Assert.Single(app.Receiver.Traces.Cast<OpenTelemetryTracesItem>()).Request.ResourceSpans);
+    }
+
+    [Fact]
+    public async Task Http_TailFilter_DoesNotMergeDifferentSchemaUrls()
+    {
+        await using var app = await CreateTailSamplingApplicationAsync();
+
+        await SendTracesAsync(app.HttpClient, CreateGroupedTraceRequest(
+            ("A", "r1", "S", "s1", "root", true),
+            ("A", "r2", "S", "s1", "child-1", false),
+            ("A", "r1", "S", "s2", "child-2", false),
+            ("A", "r1", "S", "s1", "child-3", false)));
+
+        Assert.Equal(["A|r1|S|s1|root,child-3", "A|r1|S|s2|child-2", "A|r2|S|s1|child-1"], GetDispatchedGroups(app.Receiver));
+        Assert.HasCount(2, Assert.Single(app.Receiver.Traces.Cast<OpenTelemetryTracesItem>()).Request.ResourceSpans);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(16)]
+    [InlineData(17)]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(100)]
+    public async Task Http_TailFilter_SplitsTracesWithAnyTraceIdLength(int length)
+    {
+        var sampledTraces = new ConcurrentQueue<string>();
+        await using var app = await CreateTailSamplingApplicationAsync(sampledTraces);
+
+        // The ids only differ in their last byte
+        var firstTraceId = Enumerable.Repeat((byte)0xAB, length).ToArray();
+        var secondTraceId = firstTraceId.ToArray();
+        secondTraceId[^1] = 0xCD;
+
+        var request = CreateTraceRequest(
+            Convert.ToHexString(firstTraceId),
+            ("0000000000000001", null, "first-root"),
+            ("0000000000000002", null, "second-root"),
+            ("0000000000000003", "0000000000000001", "first-child"),
+            ("0000000000000004", "0000000000000002", "second-child"));
+        var spans = request.ResourceSpans[0].ScopeSpans[0].Spans;
+        spans[1].TraceId = spans[3].TraceId = ByteString.CopyFrom(secondTraceId);
+
+        await SendTracesAsync(app.HttpClient, request);
+
+        Assert.Equal([Convert.ToHexString(firstTraceId), Convert.ToHexString(secondTraceId)], sampledTraces.ToArray());
+        Assert.Equal(["||||first-root,first-child", "||||second-root,second-child"], GetDispatchedGroups(app.Receiver));
     }
 
     [Fact]
@@ -1695,6 +1935,77 @@ public sealed class OpenTelemetryReceiverTests
         return payload;
     }
 
+    private static Task<TestApplication> CreateTailSamplingApplicationAsync(ConcurrentQueue<string>? sampledTraces = null)
+    {
+        return TestApplication.CreateAsync(configureServices: services => services.Configure<OpenTelemetryReceiverOptions>(options =>
+        {
+            options.Samplers.Add(new OpenTelemetryTailSampler
+            {
+                MaxTraceDuration = TimeSpan.FromMinutes(10),
+                ShouldSample = (context, _) =>
+                {
+                    sampledTraces?.Enqueue(context.TraceId);
+                    return ValueTask.FromResult(true);
+                },
+            });
+        }));
+    }
+
+    /// <summary>Creates a request whose spans are in the same trace, each one with its own resource and scope messages.</summary>
+    private static ExportTraceServiceRequest CreateGroupedTraceRequest(params (string Resource, string ResourceSchemaUrl, string Scope, string ScopeSchemaUrl, string Name, bool IsRoot)[] spans)
+    {
+        var payload = new ExportTraceServiceRequest();
+        foreach (var span in spans)
+        {
+            payload.ResourceSpans.Add(new ResourceSpans
+            {
+                Resource = new() { Attributes = { new KeyValue { Key = "service.name", Value = new AnyValue { StringValue = span.Resource } } } },
+                SchemaUrl = span.ResourceSchemaUrl,
+                ScopeSpans =
+                {
+                    new ScopeSpans
+                    {
+                        Scope = new() { Name = span.Scope },
+                        SchemaUrl = span.ScopeSchemaUrl,
+                        Spans =
+                        {
+                            new global::OpenTelemetry.Proto.Trace.V1.Span
+                            {
+                                TraceId = ByteString.CopyFrom(Convert.FromHexString("00000000000000000000000000000222")),
+                                ParentSpanId = span.IsRoot ? ByteString.Empty : ByteString.CopyFrom(Convert.FromHexString("0000000000000222")),
+                                Name = span.Name,
+                            },
+                        },
+                    },
+                },
+            });
+        }
+
+        return payload;
+    }
+
+    /// <summary>Returns a line for each scope of the dispatched requests: <c>resource|schema|scope|schema|spans</c>.</summary>
+    private static string[] GetDispatchedGroups(InMemoryOpenTelemetryHandler receiver)
+    {
+        return receiver.Traces
+            .Cast<OpenTelemetryTracesItem>()
+            .SelectMany(static item => item.Request.ResourceSpans)
+            .SelectMany(static resourceSpans => resourceSpans.ScopeSpans.Select(scopeSpans => string.Join('|',
+                resourceSpans.Resource.Attributes.SingleOrDefault()?.Value.StringValue,
+                resourceSpans.SchemaUrl,
+                scopeSpans.Scope.Name,
+                scopeSpans.SchemaUrl,
+                string.Join(',', scopeSpans.Spans.Select(static span => span.Name)))))
+            .ToArray();
+    }
+
+    private static ExportTraceServiceRequest CreateLargeTraceRequest()
+    {
+        return CreateTraceRequest(
+            "00000000000000000000000000000333",
+            [.. Enumerable.Range(1, 2000).Select(static i => (i.ToString("X16", CultureInfo.InvariantCulture), (string?)null, $"span-{i}"))]);
+    }
+
     private static List<global::OpenTelemetry.Proto.Trace.V1.Span> GetTraceSpans(InMemoryOpenTelemetryHandler receiver)
     {
         return receiver.Traces
@@ -1703,6 +2014,66 @@ public sealed class OpenTelemetryReceiverTests
             .SelectMany(static resourceSpans => resourceSpans.ScopeSpans)
             .SelectMany(static scopeSpans => scopeSpans.Spans)
             .ToList();
+    }
+
+    /// <summary>A stream that cannot seek and returns at most <paramref name="chunkSize"/> bytes per read, like the body of a request.</summary>
+    private sealed class ChunkedReadStream(byte[] data, int chunkSize, Exception? exceptionAtEnd = null) : Stream
+    {
+        private int _position;
+
+        /// <summary>The length of the buffer of the first read.</summary>
+        public int? FirstRequestedLength { get; private set; }
+
+        /// <summary>The length of the buffer of the last read.</summary>
+        public int LastRequestedLength { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            FirstRequestedLength ??= buffer.Length;
+            LastRequestedLength = buffer.Length;
+            var count = Math.Min(Math.Min(chunkSize, buffer.Length), data.Length - _position);
+            if (count is 0 && exceptionAtEnd is not null)
+                throw exceptionAtEnd;
+
+            data.AsSpan(_position, count).CopyTo(buffer);
+            _position += count;
+            return count;
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.CompletedTask;
+            cancellationToken.ThrowIfCancellationRequested();
+            return Read(buffer.Span);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private sealed class DenyLogsSampler : OpenTelemetrySampler

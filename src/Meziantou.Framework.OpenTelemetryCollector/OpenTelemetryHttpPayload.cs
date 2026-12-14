@@ -57,50 +57,50 @@ internal static class OpenTelemetryHttpPayload
         return false;
     }
 
-    /// <summary>Reads the request body into a buffer the caller owns.</summary>
+    /// <summary>Reads the request body into a pooled buffer the caller must dispose.</summary>
     /// <remarks>
     /// Decompression and request size limits are handled by ASP.NET Core, through the request decompression
     /// middleware and the server limits. Reading a body that could not be decompressed throws <see cref="InvalidDataException"/>.
     /// <para>
-    /// The buffer is returned instead of a <see cref="byte"/> array so the payload is parsed in place: copying it out
-    /// would double the peak memory of every export request.
+    /// The payload is parsed in place: copying it out of the buffer would double the peak memory of every export request.
     /// </para>
     /// </remarks>
-    public static async Task<MemoryStream> ReadPayloadAsync(HttpRequest request, CancellationToken cancellationToken)
+    public static Task<OpenTelemetryPooledPayload> ReadPayloadAsync(HttpRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         // Content-Length is only a hint: it describes the compressed body when the request decompression middleware is
         // used, and it is absent for chunked requests. It is capped because it is attacker controlled.
         var capacity = request.ContentLength is > 0 and <= MaxInitialBufferSize ? (int)request.ContentLength.GetValueOrDefault() : 0;
-
-        var buffer = new MemoryStream(capacity);
-        try
-        {
-            await request.Body.CopyToAsync(buffer, cancellationToken);
-            return buffer;
-        }
-        catch
-        {
-            buffer.Dispose();
-            throw;
-        }
+        return OpenTelemetryPooledPayload.ReadAsync(request.Body, capacity, Array.MaxLength, cancellationToken);
     }
 
     public static TRequest Parse<TRequest>(MessageParser<TRequest> parser, OpenTelemetryPayloadFormat format, MemoryStream payload)
         where TRequest : class, IMessage<TRequest>, new()
     {
-        ArgumentNullException.ThrowIfNull(parser);
         ArgumentNullException.ThrowIfNull(payload);
 
         // MemoryStream instances created with a capacity expose their buffer, so the payload is parsed without copying it.
-        var data = payload.GetBuffer().AsSpan(0, (int)payload.Length);
+        return Parse(parser, format, payload.GetBuffer().AsSpan(0, (int)payload.Length));
+    }
+
+    /// <summary>Parses a payload.</summary>
+    /// <remarks>
+    /// The request does not reference <paramref name="payload"/>, so its buffer can be reused as soon as the method
+    /// returns: the Protobuf parser copies the strings and the bytes it reads from a span, and the JSON parser reads a
+    /// <see cref="string"/>.
+    /// </remarks>
+    public static TRequest Parse<TRequest>(MessageParser<TRequest> parser, OpenTelemetryPayloadFormat format, ReadOnlySpan<byte> payload)
+        where TRequest : class, IMessage<TRequest>, new()
+    {
+        ArgumentNullException.ThrowIfNull(parser);
+
         if (format is OpenTelemetryPayloadFormat.Json)
         {
-            return OtlpJsonParser.Parse<TRequest>(NormalizeJson(data));
+            return OtlpJsonParser.Parse<TRequest>(NormalizeJson(payload));
         }
 
-        return parser.ParseFrom(data);
+        return parser.ParseFrom(payload);
     }
 
     /// <summary>Returns the OTLP/JSON payload with its identifiers converted to base64, as the Protobuf JSON mapping expects them.</summary>

@@ -87,7 +87,7 @@ public static class OpenTelemetryEndpointRouteBuilderExtensions
         try
         {
             using var payload = await OpenTelemetryHttpPayload.ReadPayloadAsync(request, cancellationToken);
-            message = OpenTelemetryHttpPayload.Parse(parser, format, payload);
+            message = OpenTelemetryHttpPayload.Parse(parser, format, payload.Span);
         }
         catch (Exception exception) when (exception is InvalidProtocolBufferException or InvalidJsonException or JsonException or InvalidDataException)
         {

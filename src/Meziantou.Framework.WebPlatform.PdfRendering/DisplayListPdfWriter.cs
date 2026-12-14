@@ -34,6 +34,7 @@ internal sealed partial class DisplayListPdfWriter
     private bool _markedContentOpen;
     private PdfStructureElement? _markedElement;
     private PdfArtifactType _markedArtifact;
+    private int _markedPosition;
 
     /// <param name="owner">The document being written: its caches and its structure.</param>
     /// <param name="builder">The builder of the content stream.</param>
@@ -469,7 +470,8 @@ internal sealed partial class DisplayListPdfWriter
 
     /// <summary>
     /// Starts the marked-content sequence of the structure element or of the artifact an item belongs to (on a tagged page):
-    /// the consecutive items of a structure element are one sequence.
+    /// the consecutive items of a structure element are one sequence, unless other content of the element is between them in
+    /// the document (a positioned element is painted after the text around it).
     /// </summary>
     private void Mark(DisplayItem item)
     {
@@ -477,26 +479,30 @@ internal sealed partial class DisplayListPdfWriter
             return;
 
         var element = _owner.Structure.GetContentElement(item, out var artifact);
-        Mark(element, artifact);
+        Mark(element, artifact, element is null ? 0 : _owner.Structure.GetPosition(item));
     }
 
     private void MarkArtifact(PdfArtifactType artifact)
     {
         if (_tagged)
         {
-            Mark(element: null, artifact);
+            Mark(element: null, artifact, position: 0);
         }
     }
 
-    private void Mark(PdfStructureElement? element, PdfArtifactType artifact)
+    private void Mark(PdfStructureElement? element, PdfArtifactType artifact, int position)
     {
-        if (_markedContentOpen && element == _markedElement && (element is not null || artifact == _markedArtifact))
+        if (_markedContentOpen && element == _markedElement && (element is null ? artifact == _markedArtifact : _owner.Structure.IsContinuous(element, _markedPosition, position)))
+        {
+            _markedPosition = position;
             return;
+        }
 
         CloseMarkedContent();
         if (element is not null)
         {
             _builder.BeginStructureElement(element);
+            _owner.Structure.AddContent(element, position);
         }
         else
         {
@@ -506,6 +512,7 @@ internal sealed partial class DisplayListPdfWriter
         _markedContentOpen = true;
         _markedElement = element;
         _markedArtifact = artifact;
+        _markedPosition = position;
     }
 
     private void CloseMarkedContent()

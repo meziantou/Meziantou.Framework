@@ -224,6 +224,10 @@ the Imaging backend only.
   of a figure; the backgrounds, borders and decorations are artifacts, as the drawings without node (the paper, the
   page-margin boxes), the decorative images (`alt=""`) and the content of `aria-hidden` elements. A transparency group is
   marked as the structure element of its first text or image.
+- The content of the pages is in painting order, and the structure tree in document order: once the pages are written,
+  the content and the children of each structure element are sorted by the position of their node in the document (the
+  text of `::after` at the end of its element). The texts of an element painted one after the other are separate
+  marked-content sequences when a content painted later, such as a positioned element, is between them.
 - The links are one link annotation per line of each `a` element with an `href` (a URI, or a destination in the PDF
   document for a fragment of the document), in the `Link` structure element; the headings are the outline, nested by
   level, whose destinations are where they are first painted.

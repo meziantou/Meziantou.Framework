@@ -69,7 +69,9 @@ context.PrintToPdf(stream, new PrintOptions
 - **Bookmarks**: the headings are the outline of the document.
 - **Metadata**: the title, the language, the author, the description and the keywords of the document.
 - **Structure**: the PDF is tagged. Its structure tree is made from the elements (headings, paragraphs, lists, tables,
-  figures with their alternate text, links), and the decorations are artifacts.
+  figures with their alternate text, links), and the decorations are artifacts. Screen readers read it in the order of
+  the HTML document, even when CSS shows the content in another order (`order`, `position`, `float`): write the elements
+  in the order they should be read.
 
 ## PDF options
 

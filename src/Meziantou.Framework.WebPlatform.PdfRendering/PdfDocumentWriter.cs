@@ -67,6 +67,8 @@ internal sealed class PdfDocumentWriter
             Structure.AddLinks(pdfPages);
         }
 
+        Structure.SortTree();
+
         if (Options.IncludeOutlines)
         {
             Structure.AddOutlines(Pdf, pdfPages);

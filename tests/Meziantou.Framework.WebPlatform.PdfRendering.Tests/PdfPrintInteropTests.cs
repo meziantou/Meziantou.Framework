@@ -2,6 +2,7 @@ using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.Pdf.TestHarness;
 using Meziantou.Framework.Pdf.TestHarness.ExternalTools;
+using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Imaging.Tests;
 
 namespace Meziantou.Framework.WebPlatform.PdfRendering.Tests;
@@ -65,6 +66,62 @@ public sealed class PdfPrintInteropTests : IDisposable
         Assert.Equal(2, text.Split("日").Length);
     }
 
+    [Theory]
+    [InlineData("link", "<p>Before <a href='https://example.org/'>link</a> after</p>", "Before|link|after")]
+    [InlineData("inline", "<p>Before <code>code</code> middle <q>quote</q> after</p>", "Before|code|middle|\u201Cquote\u201D|after")]
+    [InlineData("list", "<ol><li>Parent<ul><li>Child</li></ul>Tail</li><li>Next</li></ol>", "1. Parent|Child|Tail|2. Next")]
+    [InlineData("blocks", "Start<div>Intro<p>Paragraph</p>Outro</div>End", "Start|Intro|Paragraph|Outro|End")]
+    [InlineData("cell", "<table><tr><td>One <a href='https://example.org/'>two</a> three</td><td>Four</td></tr></table>", "One|two|three|Four")]
+    [InlineData("positioned", "<p>Before <span style='position: relative'>positioned</span> after</p>", "Before|positioned|after")]
+    [InlineData("positioned-link", "<p>Before <a href='https://example.org/' style='position: relative'>link</a> after</p>", "Before|link|after")]
+    [InlineData("float", "<p>Before <span style='float: right'>floated</span> after</p>", "Before|floated|after")]
+    [InlineData("generated", "<style>p::before { content: '[' } p::after { content: ']' }</style><p>Before <span style='position: relative'>positioned</span> <code>code</code></p>", "[Before|positioned|code|]")]
+    [InlineData("pages", "<p>Before <a href='https://example.org/'>link</a> after<br style='break-after: page'></p><div style='break-before: page'>Second <code>code</code> page</div>", "Before|link|after|Second|code|page")]
+    public async Task StructureIsReadInTheOrderOfTheDocument(string name, string html, string expected)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var poppler = await PopplerTool.LocateAsync(cancellationToken);
+        var path = await WriteAsync("order-" + name, LoadWithFont(html), PdfPrintOptions.Default, cancellationToken);
+
+        var texts = await poppler.ExtractStructureTextAsync(path, cancellationToken);
+
+        Assert.Equal(expected.Split('|'), texts);
+    }
+
+    [Fact]
+    public async Task StructureOfColumnsAndOfATableIsReadInTheVisualOrder()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var poppler = await PopplerTool.LocateAsync(cancellationToken);
+        var path = await WriteAsync("order-columns", LoadWithFont("""
+            <h1>Title</h1>
+            <div style='columns: 2; column-fill: auto; height: 150px'>
+              <p>Left one with a <a href='https://example.org/'>left link</a> inside</p>
+              <p>Left two</p>
+              <table style='break-before: column'><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>A <code>code</code> cell</td><td>1</td></tr></tbody></table>
+              <p>Right two</p>
+            </div>
+            <p>After</p>
+            """), PdfPrintOptions.Default, cancellationToken);
+
+        var texts = await poppler.ExtractStructureTextAsync(path, cancellationToken);
+
+        Assert.Equal(["Title", "Left one with a", "left link", "inside", "Left two", "Name", "Value", "A", "code", "cell", "1", "Right two", "After"], texts);
+
+        // The table is at the top of the second column: the structure reads the first column down to its end before it
+        var lines = PdfDocument.Open(await File.ReadAllBytesAsync(path, cancellationToken)).Pages[0].ExtractTextLayout().Lines;
+        var leftTwo = lines.Single(line => line.Text == "Left two").Bounds;
+        var header = lines.Single(line => line.Text.StartsWith("Name", StringComparison.Ordinal)).Bounds;
+        Assert.True(header.Left > leftTwo.Right && header.Bottom > leftTwo.Top, $"{leftTwo} {header}");
+    }
+
+    /// <summary>Loads a document that uses an embedded font.</summary>
+    private BrowsingContext LoadWithFont(string html)
+    {
+        _pages.Resources["/noto.ttf"] = (File.ReadAllBytes(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf"), "font/ttf");
+        return _pages.Load("<style>@font-face { font-family: Noto; src: url(/noto.ttf) } @page { size: 400px 300px; margin: 10px } body { font: 12px Noto }</style>" + html);
+    }
+
     /// <summary>Prints a document with headings, a paragraph with a link, a list, a table and an image, and writes the PDF file.</summary>
     private async Task<string> WriteAsync(string name, PdfPrintOptions options, CancellationToken cancellationToken)
     {
@@ -94,6 +151,11 @@ public sealed class PdfPrintInteropTests : IDisposable
             </html>
             """);
 
+        return await WriteAsync(name, context, options, cancellationToken);
+    }
+
+    private static async Task<string> WriteAsync(string name, BrowsingContext context, PdfPrintOptions options, CancellationToken cancellationToken)
+    {
         var path = Path.Combine(AppContext.BaseDirectory, "InteropOutput", "print-" + name + ".pdf");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllBytesAsync(path, context.PrintToPdf(options: options).ToByteArray(), cancellationToken);

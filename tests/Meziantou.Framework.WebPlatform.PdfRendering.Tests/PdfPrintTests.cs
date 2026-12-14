@@ -498,6 +498,47 @@ public sealed class PdfPrintTests : IDisposable
         Assert.Contains("/Artifact", content, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("<p>Before <a href='https://example.org/'>link</a> after</p>")]
+    [InlineData("<p>Before <code>code</code> middle <q>quote</q> after</p>")]
+    [InlineData("<ul><li>Parent<ul><li>Child</li></ul>Tail</li><li>Next</li></ul>")]
+    [InlineData("Start<div>Intro<p>Paragraph</p>Outro</div>End")]
+    [InlineData("<div style='columns: 2; column-fill: auto; height: 60px'><p>Left <a href='https://example.org/'>link</a> text</p><table style='break-before: column'><tr><th>H</th></tr><tr><td>One <code>code</code> two</td></tr></table></div>")]
+    public void PrintToPdf_StructureIsInTheOrderOfTheContent(string html)
+    {
+        // Nothing is positioned: the content is painted in the order it is read
+        var context = _pages.Load(PageStyle + html);
+
+        var report = PdfAccessibilityInspector.Inspect(Reopen(context.PrintToPdf()));
+
+        Assert.DoesNotContain(PdfAccessibilityIssueKind.ReadingOrder, report.Issues.Select(issue => issue.Kind));
+    }
+
+    [Fact]
+    public void PrintToPdf_PositionedTextIsReadAtItsPlaceInTheDocument()
+    {
+        var context = _pages.Load(PageStyle + "<p>Before <span style='position: relative'>positioned</span> after</p>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        // The positioned text is painted last, and read between the two other texts, which are not one sequence
+        var paragraph = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children);
+        var kids = Assert.IsType<PdfArray>(paragraph.Dictionary[PdfName.Create("K")]);
+        Assert.Equal([0, 2, 1], kids.Select(kid => (int)Assert.IsType<PdfInteger>(Assert.IsType<PdfDictionary>(kid)[PdfName.Create("MCID")]).Value));
+    }
+
+    [Fact]
+    public void PrintToPdf_ScopeOfTheHeaderCells()
+    {
+        var context = _pages.Load(PageStyle + "<table><tr><th>Name</th><th>Value</th></tr><tr><th>A</th><td>1</td></tr><tr><th scope=col>B</th><td>2</td></tr></table>");
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        var table = Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children);
+        var headers = table.Children.SelectMany(body => body.Children).SelectMany(row => row.Children).Where(cell => cell.Type == "TH");
+        Assert.Equal(["Column", "Column", "Row", "Column"], headers.Select(cell => Assert.IsType<PdfName>(cell.GetAttribute("Table", "Scope")).Value));
+    }
+
     [Fact]
     public void PrintToPdf_TranslucentGroupIsContent()
     {

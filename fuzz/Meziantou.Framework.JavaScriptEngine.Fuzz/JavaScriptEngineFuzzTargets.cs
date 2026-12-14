@@ -89,6 +89,7 @@ public static partial class JavaScriptEngineFuzzTargets
         new("javascript-builtin-shortcuts", BuiltinShortcuts) { Seeds = GetBuiltinShortcutsSeeds, Dictionary = BuiltinShortcutsTokens },
         new("javascript-atomics-waiters", AtomicsWaiters) { Seeds = GetAtomicsWaitersSeeds, Dictionary = [.. Tokens, .. AtomicsWaitersTokens] },
         new("javascript-lazy-intrinsics", LazyIntrinsics) { Seeds = GetLazyIntrinsicsSeeds, Dictionary = [.. Tokens, .. LazyIntrinsicsTokens] },
+        new("javascript-lazy-function-prototypes", LazyFunctionPrototypes) { Seeds = GetLazyFunctionPrototypesSeeds },
         new("javascript-cldr-strings", CldrStrings) { Seeds = GetCldrStringSeeds, Dictionary = CldrStringTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
     ];
 

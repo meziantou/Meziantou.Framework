@@ -22,7 +22,8 @@ public partial class JsObject
 
     /// <summary>
     /// Gets the storage of the object for an inline cache whose key is <paramref name="key"/>: its shape (the static empty
-    /// shape when it has no properties yet), or its property table; null when the property is exotic for the object.
+    /// shape when it has no properties yet), or its property table; null when the property is exotic for the object. The
+    /// value of a lazy property of a shape is created first: the shape is the one in which the property can be cached.
     /// </summary>
     internal PropertyMap? GetMapForCache(in PropertyKey key)
     {
@@ -50,7 +51,32 @@ public partial class JsObject
             _map = GetEmptyShape();
         }
 
+        EvaluateLazySlotForCache(key);
         return _map;
+    }
+
+    /// <summary>Creates the value of the lazy property of the shape when its key is <paramref name="key"/> (the object gets another shape). Returns false when there is nothing to create.</summary>
+    internal bool EvaluateLazySlotForCache(in PropertyKey key)
+    {
+        if (_map is not Shape { LazySlot: >= 0 } shape || !shape.GetKey(shape.LazySlot).Equals(key))
+            return false;
+
+        EvaluateLazySlot(shape);
+        return true;
+    }
+
+    /// <summary>
+    /// Moves the object to the shape without lazy property when the key of the lazy property is <paramref name="key"/>,
+    /// without creating its value: the caller sets the property (it is writable) before any other code runs.
+    /// </summary>
+    internal bool SkipLazySlotForSet(in PropertyKey key)
+    {
+        if (_map is not Shape { LazySlot: >= 0 } shape || !shape.GetKey(shape.LazySlot).Equals(key))
+            return false;
+
+        Debug.Assert((shape.GetFlags(shape.LazySlot) & PropertyFlags.Writable) != 0, "The lazy property is read-only");
+        _map = shape.Resolved;
+        return true;
     }
 
     private static readonly PropertyKey LengthKeyForCache = new("length");
@@ -60,6 +86,11 @@ public partial class JsObject
     {
         if (_map is Shape shape)
         {
+            if (shape.LazySlot >= 0 && EvaluateLazySlotForCache(key))
+            {
+                shape = (Shape)_map;
+            }
+
             position = shape.Find(key);
             flags = position >= 0 ? shape.GetFlags(position) : default;
             return position >= 0;

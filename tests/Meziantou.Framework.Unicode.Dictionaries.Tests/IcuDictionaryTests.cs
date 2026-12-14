@@ -197,6 +197,50 @@ public sealed class IcuDictionaryTests
     }
 
     [Fact]
+    public void FindBreaks_Thai_ConsecutiveCallsAreIndependent()
+    {
+        var engine = IcuDictionaryBreakEngine.Thai;
+        const string FirstText = "ภาษาไทยง่ายนิดเดียว";
+        const string SecondText = "ไทยภาษาไทยง่าย";
+        var breaks = new int[FirstText.Length];
+        for (var i = 0; i < 3; i++)
+        {
+            var count = engine.FindBreaks(FirstText, breaks);
+            Assert.Equal([4, 7, 11, 14], breaks[..count]);
+
+            count = engine.FindBreaks(SecondText, breaks);
+            Assert.Equal([3, 7, 10], breaks[..count]);
+        }
+    }
+
+    [Theory]
+    [InlineData(127)]
+    [InlineData(128)]
+    [InlineData(129)]
+    [InlineData(1000)]
+    public void FindBreaks_ChineseJapanese_LongRun(int length)
+    {
+        // Each text is segmented twice: the buffers of the second call can have the content of the first one
+        var engine = IcuDictionaryBreakEngine.ChineseJapanese;
+        var text = string.Concat(Enumerable.Repeat("東京都に住んでいます", (length / 10) + 1))[..length];
+        var shortText = text[..20];
+        var breaks = new int[length];
+        var shortBreaks = breaks[..engine.FindBreaks(shortText, breaks)];
+        Assert.Contains(10, shortBreaks);
+
+        // The breaks of the first sentence are repeated in the others, except in the last one, which can be truncated
+        var lastSentence = (length - 1) / 10 * 10;
+        int[] sentenceBreaks = [.. shortBreaks.Where(position => position <= 10)];
+        var expected = Enumerable.Range(0, lastSentence / 10).SelectMany(i => sentenceBreaks.Select(position => (i * 10) + position)).ToArray();
+        for (var i = 0; i < 2; i++)
+        {
+            var count = engine.FindBreaks(text, breaks);
+            Assert.Equal(expected, breaks[..count].Where(position => position <= lastSentence));
+            Assert.Throws<ArgumentException>(() => engine.FindBreaks(text, new int[count - 1]));
+        }
+    }
+
+    [Fact]
     public void GetEngine_InvalidCodePoint()
     {
         Assert.Null(IcuDictionaryBreakEngine.GetEngine(-1));

@@ -69,6 +69,38 @@ public sealed class ComprehensiveRFC7234Tests
     }
 
     [Fact]
+    public async Task WhenHeadResponseAnnouncesMoreThan2GBThenItIsCachedAndRevalidated()
+    {
+        // The body of a HEAD response is empty whatever its Content-Length, which can exceed the size of an array
+        await using var context = new HttpTestContext(new HttpCachingOptions { MaximumResponseSize = null });
+        context.AddResponse(HttpStatusCode.OK, ("Cache-Control", "max-age=0"), ("ETag", "\"v1\""), ("Content-Length", "3000000000"));
+        context.AddNotModifiedResponse([("If-None-Match", "\"v1\"")], ("Cache-Control", "max-age=3600"), ("ETag", "\"v1\""));
+
+        using (var request = new HttpRequestMessage(HttpMethod.Head, "http://example.com/resource"))
+        using (var response = await context.HttpClient.SendAsync(request))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(3000000000L, response.Content.Headers.ContentLength);
+        }
+
+        using (var request = new HttpRequestMessage(HttpMethod.Head, "http://example.com/resource"))
+        using (var response = await context.HttpClient.SendAsync(request))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(3000000000L, response.Content.Headers.ContentLength);
+            Assert.Equal("max-age=3600", response.Headers.CacheControl?.ToString());
+        }
+
+        using (var request = new HttpRequestMessage(HttpMethod.Head, "http://example.com/resource"))
+        using (var response = await context.HttpClient.SendAsync(request))
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(3000000000L, response.Content.Headers.ContentLength);
+            Assert.NotNull(response.Headers.Age);
+        }
+    }
+
+    [Fact]
     public async Task WhenHeadResponseIsCachedThenGetRequestIsNotServedFromIt()
     {
         await using var context = new HttpTestContext();

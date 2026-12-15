@@ -389,8 +389,9 @@ public static partial class HttpCachingFuzzTargets
 
     private static string SanitizeHeaderValue(string value)
     {
-        // A field value received from the network cannot contain CR, LF or NUL
-        return value.Replace("\r", "", StringComparison.Ordinal).Replace("\0", "", StringComparison.Ordinal);
+        // A field value received from the network cannot contain CR, LF, NUL or unpaired surrogates (which the stored payload
+        // would hold as U+FFFD)
+        return ToNetworkText(value).Replace("\r", "", StringComparison.Ordinal).Replace("\0", "", StringComparison.Ordinal);
     }
 
     private static ResponseSpec ReadResponseSpec(InputReader reader)

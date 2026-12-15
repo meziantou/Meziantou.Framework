@@ -15,7 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Meziantou.Prebuilt" Version="3.18.0" />
+    <PackageReference Include="Meziantou.Prebuilt" Version="3.18.2" />
   </ItemGroup>
 
   <ItemGroup>

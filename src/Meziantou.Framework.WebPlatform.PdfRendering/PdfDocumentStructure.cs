@@ -519,7 +519,7 @@ internal sealed class PdfDocumentStructure
                 SetAttributes(element, cellRole, parent, isHidden: true);
             }
 
-            BuildHiddenLinks(element, parent, needed);
+            BuildHiddenLinks(element, parent, needed, language);
             return;
         }
 
@@ -577,22 +577,30 @@ internal sealed class PdfDocumentStructure
     /// Adds the structure elements of the links of hidden content. They can be followed in the pages, so PDF/UA requires a
     /// structure element for their annotations (ISO 14289-1, 7.18.5), but their content is an artifact.
     /// </summary>
-    private void BuildHiddenLinks(Element element, PdfStructureElement parent, HashSet<Element> needed)
+    private void BuildHiddenLinks(Element element, PdfStructureElement parent, HashSet<Element> needed, string? language)
     {
         if (!needed.Contains(element))
             return;
 
+        // (the name of the link is read in the language of its element)
+        if (element.GetAttribute("lang") is { Length: > 0 } lang)
+        {
+            language = lang;
+        }
+
         if (_records.TryGetValue(element, out var record) && record.LinkAreas is not null)
         {
             var position = _nextPosition++;
-            _structureElements[element] = AddElement(GetValidParent(parent, "Link", position), "Link", position);
+            var link = AddElement(GetValidParent(parent, "Link", position), "Link", position);
+            _structureElements[element] = link;
+            SetLanguage(link, language);
         }
 
         foreach (var child in GetChildren(element))
         {
             if (child is Element childElement)
             {
-                BuildHiddenLinks(childElement, parent, needed);
+                BuildHiddenLinks(childElement, parent, needed, language);
             }
         }
     }

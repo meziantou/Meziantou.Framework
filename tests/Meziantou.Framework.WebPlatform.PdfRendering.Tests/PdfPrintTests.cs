@@ -674,6 +674,7 @@ public sealed class PdfPrintTests : IDisposable
     [InlineData("<table><tbody><tr lang=fr><td>A</td><td lang=en>B</td></tr></tbody></table>", "Table(TBody(TR:fr(TD TD:en)))")]
     [InlineData("<iframe srcdoc='<html lang=fr><p>A</p><p lang=en>B</p></html>'></iframe>", "Div(P:fr P)")]
     [InlineData("<ul><li><span lang=fr>A</span></li></ul>", "L(LI(LBody(Span:fr)))")]
+    [InlineData("<p>A <span aria-hidden=true lang=fr><a href='https://example.org/'>B</a></span> <a aria-hidden=true href='https://example.org/'>C</a></p>", "P(Link:fr Link)")]
     public void PrintToPdf_LanguageOfTheStructureElements(string html, string expected)
     {
         var context = _pages.Load("<html lang=en>" + PageStyle + html);

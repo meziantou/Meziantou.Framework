@@ -87,10 +87,13 @@ internal static class KanbanDiagramWriter
         {
             // An item without identifier takes its text as identifier: the label goes to the metadata
             builder.Append('[').Append(FormatText(id)).Append(']');
-            if (text is not null)
+
+            // YAML cannot hold the lone surrogates: once replaced, the label can be the identifier, which reads as no label
+            text = text is null ? null : GitGraphLangium.ReplaceLoneSurrogates(text);
+            if (text is not null && !string.Equals(text, id, StringComparison.Ordinal))
             {
                 metadata ??= [];
-                metadata.Insert(0, "label: " + QuoteYaml(GitGraphLangium.ReplaceLoneSurrogates(MermaidText.EncodePlain(text))));
+                metadata.Insert(0, "label: " + QuoteYaml(MermaidText.EncodePlain(text)));
             }
         }
 

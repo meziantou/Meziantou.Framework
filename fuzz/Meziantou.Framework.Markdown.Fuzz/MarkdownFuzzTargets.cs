@@ -586,8 +586,13 @@ public static class MarkdownFuzzTargets
         {
             // The options of the renderer that read the whole tree: the pragma lines, and the URLs
             var html = MarkdownHtmlRenderer.ToHtml(tree, RendererOptions);
-            var ids = System.Text.RegularExpressions.Regex.Matches(html, "id=\"(?<id>pragma-line-[0-9]+)\"", System.Text.RegularExpressions.RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10)).Select(match => match.Groups["id"].Value).ToList();
-            FuzzAssert.True(ids.Count == ids.Distinct(StringComparer.Ordinal).Count(), $"A pragma line is the id of two elements: {FuzzAssert.Format(text)}");
+            // The ids of the tags: the HTML of the text is written as is, so it can have the id of a pragma line itself (fuzz regression)
+            if (options.DisableHtml || !text.Contains("pragma-line-", StringComparison.Ordinal))
+            {
+                var ids = System.Text.RegularExpressions.Regex.Matches(html, "(?<=<[^<>]*) id=\"(?<id>pragma-line-[0-9]+)\"", System.Text.RegularExpressions.RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10)).Select(match => match.Groups["id"].Value).ToList();
+                FuzzAssert.True(ids.Count == ids.Distinct(StringComparer.Ordinal).Count(), $"A pragma line is the id of two elements: {FuzzAssert.Format(text)}");
+            }
+
             if (options.DisableHtml)
             {
                 // The HTML of the text is text, so every id is one the renderer writes: the ids of the document have the prefix, and
@@ -942,8 +947,10 @@ public static class MarkdownFuzzTargets
     private static void CheckHeading(MarkdownSyntaxTree tree, MarkdownBlockSyntax block, MarkdownSyntaxTree updated, string edit, string text)
     {
         CheckReparse(updated, text);
+        // The block that is replaced can be such a heading itself (fuzz regression)
         var chain = GetContainerChain(block);
-        FuzzAssert.True(updated.GetRoot().DescendantNodes().OfType<MarkdownHeadingSyntax>().Count(heading => heading.GetPlainText() == EditHeading && GetContainerChain(heading) == chain) > tree.GetRoot().DescendantNodes().OfType<MarkdownHeadingSyntax>().Count(heading => heading.GetPlainText() == EditHeading && GetContainerChain(heading) == chain), $"After {edit} the block at {block.Span}, the heading is not in the containers of the block: {FuzzAssert.Format(text)} gives {FuzzAssert.Format(updated.GetRoot().ToFullString())}");
+        var replaces = edit == "replacing";
+        FuzzAssert.True(updated.GetRoot().DescendantNodes().OfType<MarkdownHeadingSyntax>().Count(heading => heading.GetPlainText() == EditHeading && GetContainerChain(heading) == chain) > tree.GetRoot().DescendantNodes().OfType<MarkdownHeadingSyntax>().Count(heading => heading.GetPlainText() == EditHeading && GetContainerChain(heading) == chain && !(replaces && heading == block)), $"After {edit} the block at {block.Span}, the heading is not in the containers of the block: {FuzzAssert.Format(text)} gives {FuzzAssert.Format(updated.GetRoot().ToFullString())}");
     }
 
     // The tree of an edit is the one of its text

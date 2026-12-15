@@ -272,7 +272,8 @@ internal sealed class JpegXlEntropyDecoder : IDisposable
             // A copy: its length, then its distance with the cluster of the last context
             _copyCount = _code.Lz77LengthConfig.ReadValue(reader, token - _code.Lz77MinSymbol) + _code.Lz77MinLength;
             var distanceCluster = map[^1];
-            var distance = _configs[distanceCluster].ReadValue(reader, ReadToken(reader, distanceCluster));
+            // The distance is computed on 64 bits, as libjxl does on size_t: the largest value plus one does not wrap to 0.
+            ulong distance = _configs[distanceCluster].ReadValue(reader, ReadToken(reader, distanceCluster));
             if (distanceMultiplier == 0)
             {
                 distance++;
@@ -285,17 +286,18 @@ internal sealed class JpegXlEntropyDecoder : IDisposable
             {
                 var special = SpecialDistances[(int)distance];
                 var offset = (long)((special >> 4) - 7) + ((long)distanceMultiplier * (special & 7));
-                distance = (uint)Math.Max(1, offset);
+                distance = (ulong)Math.Max(1, offset);
             }
 
-            distance = Math.Min(Math.Min(distance, _decodedCount), WindowSize);
-            _copyPosition = _decodedCount - distance;
-            if (distance == 0)
+            // The distance is at least 1, so it is 0 only when nothing was decoded: the copy then never reads a value of
+            // the window that was not written.
+            var clamped = (uint)Math.Min(distance, Math.Min(_decodedCount, (uint)WindowSize));
+            _copyPosition = _decodedCount - clamped;
+            if (clamped == 0)
             {
-                // Nothing was decoded yet (or the distance overflowed): the copy reads zeros, from the start of a window long
-                // enough for them. After an overflow, the copy reads the values of the full window
+                // Nothing was decoded yet: the copy reads zeros, from the start of a window long enough for them
                 var zeros = (int)Math.Min(_copyCount, WindowSize);
-                GrowWindow(_decodedCount == 0 ? (uint)zeros : WindowSize);
+                GrowWindow((uint)zeros);
                 window = _window!.Span;
                 mask = _windowMask;
                 window[..zeros].Clear();

@@ -919,8 +919,53 @@ public sealed class JpegXlEncoderTests
             AddCopy(context, distanceCode, random.Next(3, 3000));
         }
 
-        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(Lz77CopiesAreReadBackAcrossTheGrowthOfTheWindow));
-        using var code = new JpegXlModularEntropyCode(ContextCount, 256, searchConfigs: true, useLz77: true, scope);
+        AssertLz77ValuesAreReadBack(ContextCount, operations, expected);
+
+        // The distance of the decoder is the code plus one, at most the number of values decoded so far and the window size:
+        // a copy reads zeros before the first value
+        void AddCopy(int context, uint distanceCode, int length)
+        {
+            operations.Add((context, distanceCode, length));
+            var distance = (int)Math.Min(Math.Min(distanceCode + 1UL, (uint)expected.Count), WindowSize);
+            for (var i = 0; i < length; i++)
+            {
+                expected.Add(distance == 0 ? 0 : expected[^distance]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The largest distance code of a stream without rows, 2^32 - 1, is a distance of 2^32 that does not wrap to 0: once
+    /// values were decoded, the copy reads them from the farthest distance, and never the values of the window that were
+    /// not written (the window is rented from a pool without being cleared).
+    /// </summary>
+    [Fact]
+    public void Lz77CopyFromTheLargestDistanceCodeReadsTheDecodedValues()
+    {
+        const int ContextCount = 1;
+        var operations = new List<(int Context, uint Value, int Length)>();
+        var expected = new List<uint>();
+        for (var value = 1u; value <= 100; value++)
+        {
+            operations.Add((0, value, 0));
+            expected.Add(value);
+        }
+
+        operations.Add((0, uint.MaxValue, 300));
+        for (var i = 0; i < 300; i++)
+        {
+            expected.Add(expected[i]);
+        }
+
+        operations.Add((0, 7, 0));
+        expected.Add(7);
+        AssertLz77ValuesAreReadBack(ContextCount, operations, expected);
+    }
+
+    private static void AssertLz77ValuesAreReadBack(int contextCount, List<(int Context, uint Value, int Length)> operations, List<uint> expected)
+    {
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(AssertLz77ValuesAreReadBack));
+        using var code = new JpegXlModularEntropyCode(contextCount, 256, searchConfigs: true, useLz77: true, scope);
         using (var counter = code.CreateCounter())
         {
             foreach (var (context, value, length) in operations)
@@ -961,7 +1006,7 @@ public sealed class JpegXlEncoderTests
         writer.Finish();
         var data = writer.WrittenSpan.ToArray();
         var reader = new JpegXlBitReader(data, 0, data.Length);
-        using var read = JpegXlEntropyCode.Read(reader, ContextCount, scope);
+        using var read = JpegXlEntropyCode.Read(reader, contextCount, scope);
         Assert.True(read.IsLz77Enabled);
         using var decoder = new JpegXlEntropyDecoder(read, scope);
         decoder.Begin(reader);
@@ -981,18 +1026,6 @@ public sealed class JpegXlEncoderTests
         Assert.Equal(expected.Count, index);
         decoder.EnsureFinalState();
         reader.EnsureNotOverrun();
-
-        // The distance of the decoder is the code plus one, at most the number of values decoded so far and the window size:
-        // a copy reads zeros before the first value
-        void AddCopy(int context, uint distanceCode, int length)
-        {
-            operations.Add((context, distanceCode, length));
-            var distance = (int)Math.Min(Math.Min(distanceCode + 1, (uint)expected.Count), WindowSize);
-            for (var i = 0; i < length; i++)
-            {
-                expected.Add(distance == 0 ? 0 : expected[^distance]);
-            }
-        }
     }
 
     /// <summary>

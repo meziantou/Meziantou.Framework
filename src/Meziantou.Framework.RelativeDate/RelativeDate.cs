@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using Meziantou.Framework.Globalization;
 
 namespace Meziantou.Framework;
 
@@ -264,7 +265,7 @@ public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IE
     private static string GetString(string name, CultureInfo culture, int value)
     {
         var provider = LocalizationProvider.Current;
-        var format = PluralRules.GetSuffix(culture.TwoLetterISOLanguageName, value) is { } suffix ? provider.GetString(name + suffix, culture) : null;
+        var format = GetPluralSuffix(culture, value) is { } suffix ? provider.GetString(name + suffix, culture) : null;
 
         // The text without a suffix is for the category "other", and for the categories that have no text of their own
         if (string.IsNullOrEmpty(format))
@@ -284,6 +285,17 @@ public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IE
 
         return string.Format(culture, compositeFormat, value);
     }
+
+    /// <summary>Gets the suffix of the resource for the plural category of a count in the Unicode CLDR, or <see langword="null"/> for the category "other".</summary>
+    private static string? GetPluralSuffix(CultureInfo culture, int value) => PluralRules.Get(culture).Select(value) switch
+    {
+        PluralCategory.Zero => "_Zero",
+        PluralCategory.One => "_One",
+        PluralCategory.Two => "_Two",
+        PluralCategory.Few => "_Few",
+        PluralCategory.Many => "_Many",
+        _ => null,
+    };
 
     int IComparable.CompareTo(object? obj) => obj switch
     {

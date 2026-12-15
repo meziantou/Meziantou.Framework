@@ -1,5 +1,3 @@
-using Meziantou.Framework.JavaScriptEngine.TimeZones;
-
 namespace Meziantou.Framework.JavaScriptEngine.Intl;
 
 /// <summary>The Intl object (https://tc39.es/ecma402/#intl-object).</summary>

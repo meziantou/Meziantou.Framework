@@ -176,6 +176,18 @@ dotnet_diagnostic.CA1502.severity = none
 # CA1508: The flow analysis reports false positives on the states of the validator and of the parser.
 dotnet_diagnostic.CA1508.severity = none
 
+[common/Cldr/**.cs]
+# The reader of the CLDR data and the formatting algorithms shared by Meziantou.Framework.JavaScriptEngine and the
+# Meziantou.Framework.Globalization.* packages (compiled into each of them).
+# MA0048: File name must match type name. The files group the types of a data structure (a data tree and its nodes).
+dotnet_diagnostic.MA0048.severity = none
+# CA1502, MA0051: The formatting algorithms follow the steps of ECMA-402 and UTS 35.
+dotnet_diagnostic.CA1502.severity = none
+dotnet_diagnostic.MA0051.severity = none
+# IDE0370: The flow analysis of the nullable annotations differs between the target frameworks: a null-forgiving
+# operator that one requires is reported as unnecessary on the other.
+dotnet_diagnostic.IDE0370.severity = none
+
 [{src,tests,tools,benchmarks}/Meziantou.Framework.JavaScriptEngine*/**.cs]
 # Meziantou.Framework.JavaScriptEngine implements ECMAScript: its code mirrors the algorithms of the specification.
 # CA1502: Avoid excessive complexity. The spec algorithms and the interpreter loop are long methods and switch statements.
@@ -202,6 +214,11 @@ dotnet_diagnostic.IDE0370.severity = none
 # CA1054, CA1056: The URL of a script is any string given by the host (a URL, a file name...), as in the stack traces of the browsers.
 dotnet_diagnostic.CA1054.severity = none
 dotnet_diagnostic.CA1056.severity = none
+
+[tools/Meziantou.Framework.Globalization.Data.Generator/**.cs]
+# MA0048: File name must match type name. The files group the types of one output (a compiled zone and its rules, a
+# data tree and its chunk writer).
+dotnet_diagnostic.MA0048.severity = none
 
 [tools/Meziantou.Framework.WebPlatform*/**.cs]
 # MA0009: The tools only process the pinned specification data.

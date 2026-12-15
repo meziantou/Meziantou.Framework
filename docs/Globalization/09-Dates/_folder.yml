@@ -1,0 +1,4 @@
+title: Dates and times
+description: Format dates, times, date ranges and time zone names from the fields to display.
+packageIds:
+- Meziantou.Framework.Globalization.Dates

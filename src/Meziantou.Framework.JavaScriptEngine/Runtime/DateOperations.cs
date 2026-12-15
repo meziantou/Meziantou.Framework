@@ -1,5 +1,3 @@
-using Meziantou.Framework.JavaScriptEngine.TimeZones;
-
 namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>The time model of the Date objects (https://tc39.es/ecma262/#sec-time-values-and-time-range), on time values in milliseconds.</summary>

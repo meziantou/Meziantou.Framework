@@ -1,0 +1,4 @@
+title: Relative time
+description: Format relative times such as "in 3 days", "yesterday" or "il y a 2 heures".
+packageIds:
+- Meziantou.Framework.Globalization.RelativeTime

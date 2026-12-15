@@ -1,0 +1,4 @@
+title: Locales
+description: Get the conventions of a locale, such as the first day of the week and the hour cycle, and normalize its language tag.
+packageIds:
+- Meziantou.Framework.Globalization.Locales

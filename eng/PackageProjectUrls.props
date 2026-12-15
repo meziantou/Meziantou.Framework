@@ -54,6 +54,13 @@
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Geo.GeoParquet'">https://framework.meziantou.net/geo/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Geo.Maps'">https://framework.meziantou.net/geo-maps/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Geo.Maps.GeoPackage'">https://framework.meziantou.net/geo-maps/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Globalization.Dates'">https://framework.meziantou.net/globalization/dates-and-times/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Globalization.DisplayNames'">https://framework.meziantou.net/globalization/display-names/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Globalization.Lists'">https://framework.meziantou.net/globalization/lists/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Globalization.Locales'">https://framework.meziantou.net/globalization/locales/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Globalization.PluralRules'">https://framework.meziantou.net/globalization/plural-rules/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Globalization.RelativeTime'">https://framework.meziantou.net/globalization/relative-time/</PackageProjectUrl>
+    <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Globalization.Units'">https://framework.meziantou.net/globalization/units/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Globbing'">https://framework.meziantou.net/globbing/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Graphviz'">https://framework.meziantou.net/graphviz/</PackageProjectUrl>
     <PackageProjectUrl Condition="'$(MSBuildProjectName)' == 'Meziantou.Framework.Hashing'">https://framework.meziantou.net/hashing/</PackageProjectUrl>

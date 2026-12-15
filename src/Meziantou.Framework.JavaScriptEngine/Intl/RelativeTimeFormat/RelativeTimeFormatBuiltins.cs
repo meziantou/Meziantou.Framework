@@ -19,10 +19,10 @@ internal sealed class JsRelativeTimeFormatObject(JsObject prototype) : JsObject(
 
     /// <summary>[[NumberFormat]]</summary>
     public JsNumberFormatObject NumberFormat { get; set; } = null!;
-}
 
-/// <summary>A part of a formatted relative time: the parts of the number have the unit.</summary>
-internal readonly record struct RelativeTimePart(string Type, string Value, string? Unit);
+    /// <summary>Gets or sets the slots that the formatting reads (shared with Meziantou.Framework.Globalization.RelativeTime), created on first use.</summary>
+    public RelativeTimeFormatRecord? Record { get; set; }
+}
 
 /// <summary>Intl.RelativeTimeFormat (https://tc39.es/ecma402/#relativetimeformat-objects).</summary>
 internal static class RelativeTimeFormatBuiltins
@@ -148,21 +148,7 @@ internal static class RelativeTimeFormatBuiltins
     }
 
     /// <summary>SingularRelativeTimeUnit(unit): the singular unit, or null when the unit is not valid.</summary>
-    internal static string? SingularRelativeTimeUnit(string unit)
-    {
-        return unit switch
-        {
-            "second" or "seconds" => "second",
-            "minute" or "minutes" => "minute",
-            "hour" or "hours" => "hour",
-            "day" or "days" => "day",
-            "week" or "weeks" => "week",
-            "month" or "months" => "month",
-            "quarter" or "quarters" => "quarter",
-            "year" or "years" => "year",
-            _ => null,
-        };
-    }
+    internal static string? SingularRelativeTimeUnit(string unit) => RelativeTimeFormatting.SingularRelativeTimeUnit(unit);
 
     /// <summary>PartitionRelativeTimePattern(relativeTimeFormat, value, unit)</summary>
     internal static List<RelativeTimePart> PartitionRelativeTimePattern(JsRelativeTimeFormatObject relativeTimeFormat, double value, string unit)
@@ -171,61 +157,14 @@ internal static class RelativeTimeFormatBuiltins
             ThrowHelper.ThrowRangeError("Invalid value: " + NumberFormatting.ToString(value));
 
         var singular = SingularRelativeTimeUnit(unit) ?? ThrowHelper.ThrowRangeError<string>("Invalid unit argument: " + unit);
-        var locale = relativeTimeFormat.DataLocale;
-        var field = relativeTimeFormat.Style is "long" ? singular : singular + "-" + relativeTimeFormat.Style;
-        if (relativeTimeFormat.Numeric is "auto")
+        var record = relativeTimeFormat.Record ??= new RelativeTimeFormatRecord
         {
-            var valueString = NumberFormatting.ToString(value);
-            if (locale.GetString(CldrCategory.Fields, field + "/relative-type-" + valueString) is { } relative)
-                return [new RelativeTimePart("literal", relative, Unit: null)];
-        }
+            DataLocale = relativeTimeFormat.DataLocale,
+            Style = relativeTimeFormat.Style,
+            Numeric = relativeTimeFormat.Numeric,
+            NumberFormat = relativeTimeFormat.NumberFormat.Record,
+        };
 
-        string tense;
-        if (value < 0 || (value == 0 && double.IsNegative(value)))
-        {
-            tense = "past";
-            value = -value;
-        }
-        else
-        {
-            tense = "future";
-        }
-
-        var numberFormat = relativeTimeFormat.NumberFormat;
-        var x = IntlDecimal.FromDouble(value);
-        var formatted = NumberFormatter.PartitionNumberPattern(numberFormat, x).ToList();
-        var category = PluralRulesBuiltins.SelectCategory(numberFormat.PluralRules, numberFormat.Digits.FormatNumericToString(x).FormattedString, 0);
-        var prefix = field + "/relativeTime-type-" + tense + "/relativeTimePattern-count-";
-        var pattern = locale.GetString(CldrCategory.Fields, prefix + category) ?? locale.GetString(CldrCategory.Fields, prefix + "other") ?? "{0}";
-        return MakePartsList(pattern, singular, formatted);
-    }
-
-    /// <summary>MakePartsList(pattern, unit, parts)</summary>
-    private static List<RelativeTimePart> MakePartsList(string pattern, string unit, List<NumberPart> parts)
-    {
-        var result = new List<RelativeTimePart>();
-        var index = pattern.IndexOf("{0}", StringComparison.Ordinal);
-        if (index < 0)
-        {
-            result.Add(new RelativeTimePart("literal", pattern, Unit: null));
-            return result;
-        }
-
-        if (index > 0)
-        {
-            result.Add(new RelativeTimePart("literal", pattern[..index], Unit: null));
-        }
-
-        foreach (var part in parts)
-        {
-            result.Add(new RelativeTimePart(part.Type, part.Value, unit));
-        }
-
-        if (index + 3 < pattern.Length)
-        {
-            result.Add(new RelativeTimePart("literal", pattern[(index + 3)..], Unit: null));
-        }
-
-        return result;
+        return RelativeTimeFormatting.PartitionRelativeTimePattern(record, value, singular);
     }
 }

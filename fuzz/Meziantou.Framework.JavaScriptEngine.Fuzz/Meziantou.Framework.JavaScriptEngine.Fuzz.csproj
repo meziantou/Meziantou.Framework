@@ -21,4 +21,9 @@
     <!-- The oracle of the RegExp parser target: an independent parser of the JavaScript patterns -->
     <ProjectReference Include="..\..\src\Meziantou.Framework.Language.Regex\Meziantou.Framework.Language.Regex.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Meziantou.Framework.Globalization.Cldr" />
+  </ItemGroup>
+
 </Project>

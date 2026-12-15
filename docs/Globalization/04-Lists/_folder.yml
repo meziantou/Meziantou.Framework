@@ -1,0 +1,4 @@
+title: Lists
+description: Join items into a list with the conjunctions and the punctuation of a language.
+packageIds:
+- Meziantou.Framework.Globalization.Lists

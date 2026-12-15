@@ -17,7 +17,7 @@ documentation describes this data:
 | IANA time zone database | 2026f | `Date`, `Intl.DateTimeFormat`, `Temporal` |
 
 - A test checks this table against the data of the library, so it changes when the data is updated. The data of a
-  given version of the package is listed in `tools/Meziantou.Framework.JavaScriptEngine.Data.Generator/data-versions.json`
+  given version of the package is listed in `tools/Meziantou.Framework.Globalization.Data.Generator/data-versions.json`
   of the repository, at the commit of that version.
 - At run time, [UnicodeProperties.UnicodeVersion](cref:Meziantou.Framework.UnicodeProperties.UnicodeVersion) of `Meziantou.Framework.Unicode` gives the Unicode version.
 - Node.js, the browsers and the operating systems each ship their own versions of the same data, updated at their own

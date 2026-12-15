@@ -46,6 +46,13 @@ on:
           - geo-geopackage
           - geo-geoparquet
           - geo-maps
+          - globalization-dates
+          - globalization-display-names
+          - globalization-lists
+          - globalization-locales
+          - globalization-plural-rules
+          - globalization-relative-time
+          - globalization-units
           - globbing
           - graphviz
           - hashing
@@ -160,6 +167,13 @@ env:
       { "project": "Meziantou.Framework.Geo.GeoPackage.Fuzz",      "component": "geo-geopackage",        "day": 5 },
       { "project": "Meziantou.Framework.Geo.GeoParquet.Fuzz",      "component": "geo-geoparquet",        "day": 6 },
       { "project": "Meziantou.Framework.Geo.Maps.Fuzz",            "component": "geo-maps",              "day": 5 },
+      { "project": "Meziantou.Framework.Globalization.Dates.Fuzz", "component": "globalization-dates", "day": 5 },
+      { "project": "Meziantou.Framework.Globalization.DisplayNames.Fuzz", "component": "globalization-display-names", "day": 1 },
+      { "project": "Meziantou.Framework.Globalization.Lists.Fuzz",  "component": "globalization-lists",   "day": 0 },
+      { "project": "Meziantou.Framework.Globalization.Locales.Fuzz", "component": "globalization-locales", "day": 6 },
+      { "project": "Meziantou.Framework.Globalization.PluralRules.Fuzz", "component": "globalization-plural-rules", "day": 4 },
+      { "project": "Meziantou.Framework.Globalization.RelativeTime.Fuzz", "component": "globalization-relative-time", "day": 3 },
+      { "project": "Meziantou.Framework.Globalization.Units.Fuzz",  "component": "globalization-units",   "day": 2 },
       { "project": "Meziantou.Framework.Globbing.Fuzz",            "component": "globbing",              "day": 0 },
       { "project": "Meziantou.Framework.Graphviz.Fuzz",            "component": "graphviz",              "day": 3 },
       { "project": "Meziantou.Framework.Hashing.Fuzz",             "component": "hashing",               "day": 0 },

@@ -9,6 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The plural rules of the Unicode CLDR, which select the form of the texts -->
+    <ProjectReference Include="../Meziantou.Framework.Globalization.PluralRules/Meziantou.Framework.Globalization.PluralRules.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Update="RelativeDates.resx">
       <Generator></Generator>
     </EmbeddedResource>

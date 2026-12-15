@@ -8,6 +8,11 @@
     <Project Path="../src/Meziantou.Framework.FullPath.Analyzer/Meziantou.Framework.FullPath.Analyzer.csproj" />
     <Project Path="../src/Meziantou.Framework.FullPath.CodeFix/Meziantou.Framework.FullPath.CodeFix.csproj" />
     <Project Path="../src/Meziantou.Framework.FullPath/Meziantou.Framework.FullPath.csproj" />
+    <Project Path="../src/Meziantou.Framework.Globalization.Dates/Meziantou.Framework.Globalization.Dates.csproj" />
+    <Project Path="../src/Meziantou.Framework.Globalization.Locales/Meziantou.Framework.Globalization.Locales.csproj" />
+    <Project Path="../src/Meziantou.Framework.Globalization.PluralRules/Meziantou.Framework.Globalization.PluralRules.csproj" />
+    <Project Path="../src/Meziantou.Framework.Globalization.RelativeTime/Meziantou.Framework.Globalization.RelativeTime.csproj" />
+    <Project Path="../src/Meziantou.Framework.Globalization.Units/Meziantou.Framework.Globalization.Units.csproj" />
     <Project Path="../src/Meziantou.Framework.Hashing/Meziantou.Framework.Hashing.csproj" />
     <Project Path="../src/Meziantou.Framework.JavaScriptEngine.SourceGenerator/Meziantou.Framework.JavaScriptEngine.SourceGenerator.csproj" />
     <Project Path="../src/Meziantou.Framework.JavaScriptEngine/Meziantou.Framework.JavaScriptEngine.csproj" />
@@ -27,6 +32,10 @@
     <Project Path="../src/Meziantou.Framework/Meziantou.Framework.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="../tests/Meziantou.Framework.Globalization.Dates.Tests/Meziantou.Framework.Globalization.Dates.Tests.csproj" />
+    <Project Path="../tests/Meziantou.Framework.Globalization.Locales.Tests/Meziantou.Framework.Globalization.Locales.Tests.csproj" />
+    <Project Path="../tests/Meziantou.Framework.Globalization.RelativeTime.Tests/Meziantou.Framework.Globalization.RelativeTime.Tests.csproj" />
+    <Project Path="../tests/Meziantou.Framework.Globalization.Units.Tests/Meziantou.Framework.Globalization.Units.Tests.csproj" />
     <Project Path="../tests/Meziantou.Framework.JavaScriptEngine.AotTests/Meziantou.Framework.JavaScriptEngine.AotTests.csproj" />
     <Project Path="../tests/Meziantou.Framework.JavaScriptEngine.NpmPackages/Meziantou.Framework.JavaScriptEngine.NpmPackages.csproj" />
     <Project Path="../tests/Meziantou.Framework.JavaScriptEngine.Test262/Meziantou.Framework.JavaScriptEngine.Test262.csproj" />
@@ -34,7 +43,7 @@
     <Project Path="../tests/Meziantou.Framework.JavaScriptEngine.WebToolingBenchmark/Meziantou.Framework.JavaScriptEngine.WebToolingBenchmark.csproj" />
   </Folder>
   <Folder Name="/tools/">
-    <Project Path="../tools/Meziantou.Framework.JavaScriptEngine.Data.Generator/Meziantou.Framework.JavaScriptEngine.Data.Generator.csproj" />
+    <Project Path="../tools/Meziantou.Framework.Globalization.Data.Generator/Meziantou.Framework.Globalization.Data.Generator.csproj" />
     <Project Path="../tools/Meziantou.Framework.WebPlatform.Analyzers/Meziantou.Framework.WebPlatform.Analyzers.csproj" />
   </Folder>
 </Solution>

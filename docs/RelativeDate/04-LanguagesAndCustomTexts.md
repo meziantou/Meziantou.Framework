@@ -92,7 +92,9 @@ provider's texts otherwise.
 In some languages, the form of a unit depends on the count: Russian writes `2 дня назад`, `5 дней назад` and
 `21 день назад`. For these languages, [RelativeDate](cref:Meziantou.Framework.RelativeDate) first asks the provider for a name followed by the
 [plural category](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html) of the count in the
-Unicode CLDR: `_Zero`, `_One`, `_Two`, `_Few` or `_Many`. For instance:
+Unicode CLDR: `_Zero`, `_One`, `_Two`, `_Few` or `_Many`. The category comes from the
+[PluralRules](cref:Meziantou.Framework.Globalization.PluralRules) of the culture, from the `Meziantou.Framework.Globalization.PluralRules`
+package (see [Plural forms](../Globalization/03-PluralRules/02-SelectingAForm.md)). For instance:
 
 | Language | `_One` | `_Two` | `_Few` | `_Many` | No suffix |
 | --- | --- | --- | --- | --- | --- |

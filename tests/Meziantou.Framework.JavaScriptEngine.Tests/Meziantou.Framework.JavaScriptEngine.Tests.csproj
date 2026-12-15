@@ -31,4 +31,9 @@
     <ProjectReference Include="../../src/Meziantou.Framework.JavaScriptEngine.SourceGenerator/Meziantou.Framework.JavaScriptEngine.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" SetTargetFramework="TargetFramework=netstandard2.0" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Meziantou.Framework.Globalization.Cldr" />
+  </ItemGroup>
+
 </Project>

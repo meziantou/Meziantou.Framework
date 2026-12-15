@@ -383,14 +383,7 @@ internal sealed partial class Painter
                 first--;
             }
 
-            PaintBackgroundClippedToText(fragment, style, BlendMode.Normal, bottomClip == BackgroundBox.BorderAreaText ? () => PaintBorderAreaMask(style, borderShape, border) : null, () =>
-            {
-                FillRoundedRect(borderShape, new DisplayPaint(color), style.Element);
-                for (var i = layers.Length - 1; i > first; i--)
-                {
-                    PaintBackgroundLayer(fragment, style, layers[i], borderBox, border, padding, borderShape, blends);
-                }
-            });
+            PaintColorAndLayersClippedToText(fragment, style, bottomClip, color, layers, first, borderBox, border, padding, borderShape, blends);
         }
         else if (!color.IsTransparent)
         {
@@ -469,8 +462,7 @@ internal sealed partial class Painter
             {
                 // The layer is blended once it is clipped (it is a group: painted with its blend mode in the group, it would
                 // blend with nothing)
-                PaintBackgroundClippedToText(fragment, style, blends ? layer.BlendMode : BlendMode.Normal, layer.Clip == BackgroundBox.BorderAreaText ? () => PaintBorderAreaMask(style, borderShape, border) : null,
-                    () => PaintBackgroundLayer(fragment, style, layer, borderBox, border, padding, borderShape, blends: false));
+                PaintLayerClippedToText(fragment, style, layer, blends, borderBox, border, padding, borderShape);
                 continue;
             }
 
@@ -529,6 +521,26 @@ internal sealed partial class Painter
                 _builder.Add(new ClipRectItem(rect));
             }
         }
+    }
+
+    // (a lambda that captures the parameters or the locals of a method is allocated by each call of the method: the lambdas of
+    // the backgrounds clipped to the text are in their own methods)
+    private void PaintColorAndLayersClippedToText(BoxFragment fragment, ComputedStyle style, BackgroundBox bottomClip, DisplayColor color, BackgroundLayer[] layers, int first, PhysicalRect borderBox, Sides<double> border, Sides<double> padding, RoundedRect borderShape, bool blends)
+    {
+        PaintBackgroundClippedToText(fragment, style, BlendMode.Normal, bottomClip == BackgroundBox.BorderAreaText ? () => PaintBorderAreaMask(style, borderShape, border) : null, () =>
+        {
+            FillRoundedRect(borderShape, new DisplayPaint(color), style.Element);
+            for (var i = layers.Length - 1; i > first; i--)
+            {
+                PaintBackgroundLayer(fragment, style, layers[i], borderBox, border, padding, borderShape, blends);
+            }
+        });
+    }
+
+    private void PaintLayerClippedToText(BoxFragment fragment, ComputedStyle style, BackgroundLayer layer, bool blends, PhysicalRect borderBox, Sides<double> border, Sides<double> padding, RoundedRect borderShape)
+    {
+        PaintBackgroundClippedToText(fragment, style, blends ? layer.BlendMode : BlendMode.Normal, layer.Clip == BackgroundBox.BorderAreaText ? () => PaintBorderAreaMask(style, borderShape, border) : null,
+            () => PaintBackgroundLayer(fragment, style, layer, borderBox, border, padding, borderShape, blends: false));
     }
 
     /// <summary>Whether a painting area is the text of the box (<c>text</c>, or the union of the text and of the borders: <c>border-area text</c>).</summary>

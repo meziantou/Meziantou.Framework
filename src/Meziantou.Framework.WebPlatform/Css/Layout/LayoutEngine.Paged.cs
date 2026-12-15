@@ -2950,7 +2950,7 @@ internal sealed partial class LayoutEngine
             var pageBox = new ContainerBox(ContainerBoxKind.Normal, borderStyle, Display.Block, style.Element, StyleEngine.PageContextPseudoElement);
             var pageBoxFragment = new BoxFragment(pageBox, borderBox.Size, geometry.Border, geometry.Padding, geometry.Margin, children: null) { Offset = borderBox.Offset };
             var sheet = new BoxFragment(viewport, geometry.PageSize, default, default, default, [backgroundFragment, pageBoxFragment]);
-            builder.AddList(Painter.Paint(this, _document, sheet, PhysicalOffset.Zero, DisplayColor.Transparent));
+            builder.AddList(PaintPageDecoration(sheet));
 
             if (page.MarginBoxes is { Count: > 0 } boxes)
             {
@@ -2997,11 +2997,30 @@ internal sealed partial class LayoutEngine
                 if (zIndex < 0 == negative)
                 {
                     var sheet = new BoxFragment(viewport, geometry.PageSize, default, default, default, [fragment]);
-                    builder.AddList(Painter.Paint(this, _document, sheet, PhysicalOffset.Zero, DisplayColor.Transparent));
+                    builder.AddList(PaintPageDecoration(sheet));
                 }
             }
 
             builder.IsRepeated = false;
+        }
+    }
+
+    /// <summary>
+    /// Paints a decoration of a page (the background and the borders of the page box, a margin box). Its painting order is much
+    /// smaller than the one of the content of the page, so it neither uses nor replaces the size of the painting order of the last
+    /// painting (<see cref="LastPaintOrderCount"/>), which stays the one of the content.
+    /// </summary>
+    private DisplayList PaintPageDecoration(BoxFragment sheet)
+    {
+        var lastPaintOrderCount = LastPaintOrderCount;
+        LastPaintOrderCount = 0;
+        try
+        {
+            return Painter.Paint(this, _document, sheet, PhysicalOffset.Zero, DisplayColor.Transparent);
+        }
+        finally
+        {
+            LastPaintOrderCount = lastPaintOrderCount;
         }
     }
 }

@@ -46,6 +46,17 @@ public sealed class HardeningTests
     }
 
     [Theory]
+    [InlineData("(width > calc(1px", " * 1", "))")]
+    [InlineData("(width < calc(1px", " + 1px", "))")]
+    [InlineData("(width > calc(1px", " - 1px", " + 1px * 1 * 1))")]
+    public void MediaQuery_LongCalcExpression_DoesNotOverflowTheStack(string start, string operation, string end)
+    {
+        // Each operator is a level of the tree of the expression
+        var query = start + string.Concat(Enumerable.Repeat(operation, Depth)) + end;
+        Assert.True(MediaQueryEvaluator.Matches(query, MediaEnvironment.Default));
+    }
+
+    [Theory]
     [InlineData(":is(")]
     [InlineData(":not(")]
     [InlineData(":has(")]

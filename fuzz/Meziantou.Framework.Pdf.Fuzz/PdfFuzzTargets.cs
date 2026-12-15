@@ -1557,8 +1557,9 @@ public static partial class PdfFuzzTargets
                 // The glyphs of a line can go a little beyond its box (accents, the footer in the margin). A word of one character
                 // cannot be broken: its glyph can be wider than the cell of a narrow column (8 columns in a column of the page). The
                 // extraction can join the words of the cells of a row in one line, so the words are checked, not the line. It can
-                // also join the glyphs of two such cells in one word when the first glyph overlaps the next cell: the glyphs of a
-                // word of the layout follow each other, so the word is split where a glyph starts before the end of the previous one.
+                // also join the glyphs of two such cells in one word when the first glyph overlaps the next cell, or ends just before
+                // the glyph of the next cell: the layout does not kern, so the glyphs of one of its words touch each other, and the
+                // word is split where a glyph does not start at the end of the previous one.
                 foreach (var word in line.Words)
                 {
                     foreach (var part in SplitOverlappingGlyphs(word.Glyphs))
@@ -1580,7 +1581,7 @@ public static partial class PdfFuzzTargets
         var parts = new List<List<PdfTextGlyph>>();
         foreach (var glyph in glyphs)
         {
-            if (parts.Count == 0 || glyph.Bounds.Left < parts[^1][^1].Bounds.Right - 0.01)
+            if (parts.Count == 0 || Math.Abs(glyph.Bounds.Left - parts[^1][^1].Bounds.Right) > 0.01)
             {
                 parts.Add([]);
             }

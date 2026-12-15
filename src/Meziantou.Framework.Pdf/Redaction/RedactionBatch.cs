@@ -12,6 +12,7 @@ internal sealed class RedactionBatch(PdfDocument document, bool hasSeveralPages)
     private const int MaxTreeDepth = 256;
 
     private Dictionary<PdfDictionary, HashSet<PdfDictionary>>? _inheritingPages;
+    private HashSet<PdfDictionary>? _pages;
 
     public RenderCache RenderCache { get; } = new(new PdfRenderOptions { UseSystemFonts = false });
 
@@ -27,8 +28,9 @@ internal sealed class RedactionBatch(PdfDocument document, bool hasSeveralPages)
         var node = page.Dictionary.GetResolved(PdfNames.Parent) as PdfDictionary;
         for (var depth = 0; node is not null && depth < MaxTreeDepth; depth++)
         {
-            // The other pages are inspected only when a node has resources
-            if (node.GetResolved(PdfNames.Resources) is PdfDictionary resources && !IsInheritedByAnotherPage(resources, page))
+            // The other pages are inspected only when a node has resources. In a malformed page tree, the parent of the page
+            // can be another page: its resources are its own, even when no page inherits them.
+            if (node.GetResolved(PdfNames.Resources) is PdfDictionary resources && !IsPage(node) && !IsInheritedByAnotherPage(resources, page))
             {
                 result.Add(node);
             }
@@ -37,6 +39,15 @@ internal sealed class RedactionBatch(PdfDocument document, bool hasSeveralPages)
         }
 
         return result;
+    }
+
+    private bool IsPage(PdfDictionary node)
+    {
+        if (!hasSeveralPages)
+            return document.Pages.Any(item => ReferenceEquals(item.Dictionary, node));
+
+        _pages ??= new(document.Pages.Select(item => item.Dictionary), ReferenceEqualityComparer.Instance);
+        return _pages.Contains(node);
     }
 
     private bool IsInheritedByAnotherPage(PdfDictionary resources, PdfPage page)

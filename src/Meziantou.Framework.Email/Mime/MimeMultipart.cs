@@ -60,7 +60,8 @@ public sealed class MimeMultipart : MimeEntity
             stream.Write("\r\n"u8);
         }
 
-        var delimiter = System.Text.Encoding.ASCII.GetBytes("--" + boundary);
+        // Encoded as the parser decodes it: a boundary read from raw UTF-8 bytes is written back with the same bytes
+        var delimiter = System.Text.Encoding.UTF8.GetBytes("--" + boundary);
         for (var i = 0; i < Parts.Count; i++)
         {
             stream.Write(delimiter);

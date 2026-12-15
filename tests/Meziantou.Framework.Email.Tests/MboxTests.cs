@@ -315,6 +315,9 @@ public sealed class MboxTests
         // A property list that declares an entity is not expanded
         var xml = "14\nSubject: x\n\n\n<?xml version=\"1.0\"?><!DOCTYPE plist [<!ENTITY e \"expanded\">]><plist><dict><key>a</key><string>&e;</string></dict></plist>"u8.ToArray();
         Assert.Throws<InvalidEmailDataException>(() => EmlxFile.Load(xml));
+
+        // An XML declaration with invalid bytes
+        Assert.Throws<InvalidEmailDataException>(() => EmlxFile.Load(Convert.FromBase64String("Mwr1RVY8P3htbCB2ZXJzaW9uPSIxLjCcnJycnJycnJycnCI/Pjpg")));
     }
 
     [Fact]

@@ -770,6 +770,14 @@ public sealed class CalendarTests
     }
 
     [Fact]
+    public void ToMapiAppointmentBuilder_DurationAfterMaxValue_EndsAtMaxValue()
+    {
+        var ev = VCalendar.Parse("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:long@example.com\r\nDTSTART:20260130T170000Z\r\nDURATION:PT4801996135M\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")[0].Events.Single();
+
+        Assert.Equal(DateTime.MaxValue, ev.ToMapiAppointmentBuilder().End);
+    }
+
+    [Fact]
     public void Meeting_OutlookAppointment()
     {
         // The appointment of Outlook of the test files: its UID is the identifier Outlook created

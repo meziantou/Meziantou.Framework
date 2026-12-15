@@ -89,6 +89,38 @@ public sealed class EmailMessageTests
         Assert.Null(direct.Sender);
     }
 
+    [Fact]
+    public void ToMime_InlineCalendar_IsNotReadAsCalendarBody()
+    {
+        var email = new EmailMessage { Subject = "Inline", HtmlBody = "<p>Hello</p>", CalendarBody = "Invitation" };
+        email.Attachments.Add(new EmailAttachment { ContentType = "text/calendar", ContentId = "resource", IsInline = true, Content = "Resource"u8.ToArray() });
+        email.Attachments.Add(new EmailAttachment { ContentType = "image/png", ContentId = "image", IsInline = true, Content = "png"u8.ToArray() });
+
+        var copy = EmailMessage.FromMime(MimeMessage.Load(email.ToMime().ToByteArray()));
+
+        Assert.Equal("<p>Hello</p>", copy.HtmlBody);
+        Assert.Equal("Invitation", copy.CalendarBody);
+        Assert.Equal(["image", "resource"], copy.Attachments.Select(attachment => attachment.ContentId).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void FromMapi_SenderWithAddressOfAuthor_KeepsNameOfAuthor()
+    {
+        // The sender is the author: it is dropped, and the author keeps its name
+        var email = new EmailMessage { Subject = "Same", From = new MailboxAddress("Alice", "alice@example.com"), Sender = new MailboxAddress("Other name", "alice@example.com") };
+
+        var copy = EmailMessage.FromMapi(MsgFile.Load(MsgFile.ToByteArray(email.ToMapiBuilder())));
+
+        Assert.Equal(email.From, copy.From);
+        Assert.Null(copy.Sender);
+
+        // The addresses are compared without case: the author keeps its address
+        email.From = new MailboxAddress("Alice", "alice@EXAMPLE.com");
+        copy = EmailMessage.FromMapi(MsgFile.Load(MsgFile.ToByteArray(email.ToMapiBuilder())));
+        Assert.Equal("Alice <alice@EXAMPLE.com>", copy.From?.ToString());
+        Assert.Null(copy.Sender);
+    }
+
     internal static List<string> Describe(EmailMessage email, bool rtf = true)
     {
         var result = new List<string>

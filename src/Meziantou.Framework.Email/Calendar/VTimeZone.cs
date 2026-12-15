@@ -5,6 +5,10 @@ namespace Meziantou.Framework.Email.Calendar;
 /// <summary>The definition of a time zone of an iCalendar object (<c>VTIMEZONE</c>): its observances (<c>STANDARD</c> and <c>DAYLIGHT</c>), with their offsets and the rules of their onsets.</summary>
 public sealed class VTimeZone : CalendarComponent
 {
+    // A time zone changes its offset a few times a year: the onsets of an observance are searched from its start for each
+    // time, so a rule with more onsets than that (such as a daily rule over centuries) is searched only up to this count.
+    private const int MaxOnsets = 10_000;
+
     /// <summary>Creates a time zone.</summary>
     public VTimeZone()
         : base("VTIMEZONE")
@@ -101,9 +105,10 @@ public sealed class VTimeZone : CalendarComponent
                 rule.Until = new CalendarDateTime(limit);
             }
 
+            var count = 0;
             foreach (var onset in rule.GetOccurrences(DateTime.SpecifyKind(start, DateTimeKind.Unspecified)))
             {
-                if (onset > limit)
+                if (onset > limit || ++count > MaxOnsets)
                 {
                     break;
                 }

@@ -298,6 +298,29 @@ public sealed class MsgFileTests
         return result;
     }
 
+    [Theory]
+    [InlineData(2958465.9999999995)]
+    [InlineData(2958466)]
+    [InlineData(-657435)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void Decode_FloatingTimeOutOfRange_ReturnsMinValue(double value)
+    {
+        var data = new byte[8];
+        System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(data, value);
+
+        Assert.Equal(DateTime.MinValue, Internals.Ltp.PropertyValueCodec.Decode(MapiPropertyType.FloatingTime, data, Encoding.Latin1));
+    }
+
+    [Fact]
+    public void Decode_FloatingTimeLastMillisecond()
+    {
+        var data = new byte[8];
+        System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(data, 2958465.99999);
+
+        Assert.Equal(DateTime.FromOADate(2958465.99999), Internals.Ltp.PropertyValueCodec.Decode(MapiPropertyType.FloatingTime, data, Encoding.Latin1));
+    }
+
     private static string? Normalize(string? text) => string.IsNullOrEmpty(text) ? null : text.Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\0', '\n', ' ');
 
     private static string Hash(byte[] data) => Convert.ToHexString(SHA256.HashData(data))[..16];

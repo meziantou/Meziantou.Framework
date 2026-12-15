@@ -164,7 +164,7 @@ public static partial class EmailFuzzTargets
         var issues = file.Validate();
         FuzzAssert.True(issues.Count == 0, "The file is not valid: " + string.Join("; ", issues));
         var actual = new List<string>();
-        DescribeWritten(file.Store.IpmSubtree!, "", actual);
+        DescribeWritten(file.Store.IpmSubtree!, "", file.Store.DeletedItems!.NodeId, actual);
         FuzzAssert.Equal(string.Join('\n', expected.Order(StringComparer.Ordinal)), string.Join('\n', actual.Order(StringComparer.Ordinal)), "The file does not contain the items written to it");
     }
 
@@ -283,7 +283,8 @@ public static partial class EmailFuzzTargets
         }
     }
 
-    private static void DescribeWritten(PstFolder folder, string path, List<string> result)
+    /// <summary>Describes the items of a folder and its subfolders, except the Deleted Items folder the writer creates: a folder the input creates may have the same name.</summary>
+    private static void DescribeWritten(PstFolder folder, string path, uint deletedItemsNodeId, List<string> result)
     {
         foreach (var item in folder.EnumerateItems())
         {
@@ -304,9 +305,9 @@ public static partial class EmailFuzzTargets
 
         foreach (var child in folder.Folders)
         {
-            if (child.DisplayName != "Deleted Items")
+            if (child.NodeId != deletedItemsNodeId)
             {
-                DescribeWritten(child, path + "/" + child.DisplayName, result);
+                DescribeWritten(child, path + "/" + child.DisplayName, deletedItemsNodeId, result);
             }
         }
     }

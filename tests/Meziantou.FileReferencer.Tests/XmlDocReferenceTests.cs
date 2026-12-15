@@ -342,6 +342,46 @@ public sealed class XmlDocReferenceTests : IAsyncLifetime
         Assert.Equal(lastWriteTime, File.GetLastWriteTimeUtc(path));
     }
 
+    [Fact]
+    public async Task TargetAfterEndOfTargetOnSameLine_IsIdempotent()
+    {
+        CreateFile("sample.txt", "a");
+        var path = CreateFile("Class.cs", """
+            /// <example xmlns:ref="urn:meziantou:file-referencer">
+            /// <code ref:source="sample.txt"
+            ///   /><code ref:source="sample.txt"
+            ///   /><code ref:source="sample.txt"></code>
+            /// <code ref:source="sample.txt">
+            ///   b</code><code ref:source="sample.txt" />
+            /// </example>
+            class Class { }
+            """);
+
+        Assert.Equal(0, Run(path));
+        var first = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+        Assert.Equal(Normalize("""
+            /// <example xmlns:ref="urn:meziantou:file-referencer">
+            /// <code ref:source="sample.txt"
+            ///>
+            /// a
+            ///   </code><code ref:source="sample.txt"
+            ///>
+            ///   a
+            ///   </code><code ref:source="sample.txt">
+            ///   a
+            ///   </code>
+            /// <code ref:source="sample.txt">
+            /// a
+            ///   </code><code ref:source="sample.txt">
+            ///   a
+            ///   </code>
+            /// </example>
+            class Class { }
+            """), first);
+        Assert.Equal(0, Run(path));
+        Assert.Equal(first, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
     [Theory]
     [InlineData("\r\n", "", "\r\n")]
     [InlineData("\n", "", "\n")]

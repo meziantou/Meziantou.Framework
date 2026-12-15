@@ -381,7 +381,8 @@ internal static partial class XmlDocReferenceUpdater
 
         if (target.EndTagStart is null)
         {
-            text.Append(startLine.Prefix).Append(document.Margin).Append(indentation).Append("</").Append(target.Name).Append('>');
+            AppendClosingLineStart(text, document, startLine, indentation, end, end);
+            text.Append("</").Append(target.Name).Append('>');
         }
         else
         {
@@ -395,11 +396,32 @@ internal static partial class XmlDocReferenceUpdater
             }
             else
             {
-                text.Append(startLine.Prefix).Append(document.Margin).Append(indentation);
+                AppendClosingLineStart(text, document, startLine, indentation, end, document.Xml.IndexOf('>', end, StringComparison.Ordinal) + 1);
             }
         }
 
         return new Replacement(start, end, text.ToString());
+    }
+
+    /// <summary>
+    /// Appends the start of the line that contains the end tag of the target, located at <paramref name="endTagLineOffset"/>.
+    /// The end tag is aligned with the start tag, unless the line continues after the end tag (<paramref name="endTagEnd"/>):
+    /// the whitespace that starts this line is then preserved, as it is the indentation of the content that follows,
+    /// such as another target.
+    /// </summary>
+    private static void AppendClosingLineStart(StringBuilder text, DocComment document, DocLine startLine, string indentation, int endTagLineOffset, int endTagEnd)
+    {
+        var lineIndex = document.GetLineIndex(endTagLineOffset);
+        var line = document.Lines[lineIndex];
+        var lineEnd = document.GetOffset(lineIndex, line.Content.Length);
+        if (endTagEnd < lineEnd && !string.IsNullOrWhiteSpace(document.Xml[endTagEnd..lineEnd]))
+        {
+            text.Append(line.Prefix).Append(line.Content.AsSpan(0, line.Content.Length - line.Content.AsSpan().TrimStart().Length));
+        }
+        else
+        {
+            text.Append(startLine.Prefix).Append(document.Margin).Append(indentation);
+        }
     }
 
     private static string EscapeText(string value)

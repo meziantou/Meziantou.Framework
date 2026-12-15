@@ -157,6 +157,10 @@ public static partial class PdfFuzzTargets
         catch (PdfException)
         {
         }
+        catch (InvalidOperationException ex) when (ex.Message.StartsWith("No object number", StringComparison.Ordinal))
+        {
+            // The document uses the last object number: the redacted content needs a new object
+        }
         catch (ArgumentException ex) when (ex.ParamName == "value" && ex.Message.Contains("finite", StringComparison.Ordinal))
         {
             // A displacement of a removed glyph beyond the numbers of a file

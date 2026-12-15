@@ -282,6 +282,14 @@ internal static class PaintOrder
         }
     }
 
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private static void CollectHiddenLayersOnNewStack(Fragment fragment, List<(BoxFragment Fragment, int ZIndex)> layers, TreeOrder treeOrder)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            CollectHiddenLayers(fragment, layers, treeOrder);
+            return true;
+        });
+
     /// <summary>
     /// Collects the outermost stacking contexts of the content of a fragment hidden after the clamp point of a line-clamp container
     /// that adopt a visible layer (<see cref="TreeOrder.HiddenContexts"/>): only their adopted layers are painted.
@@ -290,11 +298,7 @@ internal static class PaintOrder
     {
         if (!StackGuard.HasSufficientStack)
         {
-            StackGuard.RunOnNewStack(() =>
-            {
-                CollectHiddenLayers(fragment, layers, treeOrder);
-                return true;
-            });
+            CollectHiddenLayersOnNewStack(fragment, layers, treeOrder);
             return;
         }
 
@@ -578,17 +582,21 @@ internal static class PaintOrder
     private static bool PaintsChildrenAtomically(Fragment fragment)
         => fragment is BoxFragment { Box: { } box } && (FormattingContext.For(box).Kind is FormattingContextKind.Flex or FormattingContextKind.Grid || BlockFormattingContext.IsFieldset(box));
 
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private static void PaintStackingContextOnNewStack(BoxFragment context, List<PaintItem> output, List<BoxFragment>? excluded, bool markers, TreeOrder treeOrder, List<BoxFragment>? adopted, List<(BoxFragment Fragment, int ZIndex)>? continuations)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            PaintStackingContext(context, output, excluded, markers, treeOrder, adopted, continuations);
+            return true;
+        });
+
     /// <summary>https://drafts.csswg.org/css2/#elaborate-stacking-contexts: paints a stacking context.</summary>
     /// <param name="continuations">The other fragments of the inline box of <paramref name="context"/>, whose stacking contexts are painted in its group (see <see cref="PaintLayerStackingContext"/>).</param>
     private static void PaintStackingContext(BoxFragment context, List<PaintItem> output, List<BoxFragment>? excluded, bool markers, TreeOrder treeOrder, List<BoxFragment>? adopted = null, List<(BoxFragment Fragment, int ZIndex)>? continuations = null)
     {
         if (!StackGuard.HasSufficientStack)
         {
-            StackGuard.RunOnNewStack(() =>
-            {
-                PaintStackingContext(context, output, excluded, markers, treeOrder, adopted, continuations);
-                return true;
-            });
+            PaintStackingContextOnNewStack(context, output, excluded, markers, treeOrder, adopted, continuations);
             return;
         }
 
@@ -1032,6 +1040,14 @@ internal static class PaintOrder
         }
     }
 
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private static void CollectLayersOnNewStack(Fragment fragment, List<(BoxFragment Fragment, int ZIndex)> layers, List<BoxFragment>? excluded, TreeOrder treeOrder)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            CollectLayers(fragment, layers, excluded, treeOrder);
+            return true;
+        });
+
     /// <summary>
     /// Collects the descendants of a stacking context that are painted by its layers: the descendant stacking contexts (their
     /// descendants belong to them) and the positioned boxes with <c>z-index: auto</c> (their descendants belong to the
@@ -1041,11 +1057,7 @@ internal static class PaintOrder
     {
         if (!StackGuard.HasSufficientStack)
         {
-            StackGuard.RunOnNewStack(() =>
-            {
-                CollectLayers(fragment, layers, excluded, treeOrder);
-                return true;
-            });
+            CollectLayersOnNewStack(fragment, layers, excluded, treeOrder);
             return;
         }
 
@@ -1152,6 +1164,14 @@ internal static class PaintOrder
         PaintInlines(fragment, output, markers);
     }
 
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private static void PaintBackplatesOnNewStack(BoxFragment fragment, List<PaintItem> output)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            PaintBackplates(fragment, output);
+            return true;
+        });
+
     /// <summary>
     /// The backplates of the text of a box and of its in-flow, non-positioned, block-level descendants in forced colors mode (see
     /// <see cref="PaintItemPart.Backplate"/>): as in Chromium, they are above the backgrounds of the blocks and below the floats.
@@ -1160,11 +1180,7 @@ internal static class PaintOrder
     {
         if (!StackGuard.HasSufficientStack)
         {
-            StackGuard.RunOnNewStack(() =>
-            {
-                PaintBackplates(fragment, output);
-                return true;
-            });
+            PaintBackplatesOnNewStack(fragment, output);
             return;
         }
 
@@ -1187,16 +1203,20 @@ internal static class PaintOrder
         }
     }
 
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private static void PaintBlocksOnNewStack(Fragment fragment, List<PaintItem> output)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            PaintBlocks(fragment, output);
+            return true;
+        });
+
     /// <summary>The backgrounds of the in-flow, non-positioned, block-level descendants, in tree order.</summary>
     private static void PaintBlocks(Fragment fragment, List<PaintItem> output)
     {
         if (!StackGuard.HasSufficientStack)
         {
-            StackGuard.RunOnNewStack(() =>
-            {
-                PaintBlocks(fragment, output);
-                return true;
-            });
+            PaintBlocksOnNewStack(fragment, output);
             return;
         }
 
@@ -1252,6 +1272,9 @@ internal static class PaintOrder
         }
     }
 
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private static BoxFragment? GetLastPaintedBlockOnNewStack(Fragment fragment) => StackGuard.RunOnNewStack(() => GetLastPaintedBlock(fragment));
+
     /// <summary>
     /// Returns the last fragment of the block-level descendants of a fragment that are painted with it (the last item that
     /// <see cref="PaintBlocks"/> appends for the fragment), or null when it has none.
@@ -1259,7 +1282,7 @@ internal static class PaintOrder
     internal static BoxFragment? GetLastPaintedBlock(Fragment fragment)
     {
         if (!StackGuard.HasSufficientStack)
-            return StackGuard.RunOnNewStack(() => GetLastPaintedBlock(fragment));
+            return GetLastPaintedBlockOnNewStack(fragment);
 
         if (PaintsChildrenAtomically(fragment))
             return null;
@@ -1277,16 +1300,20 @@ internal static class PaintOrder
         return null;
     }
 
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private static void PaintFloatsOnNewStack(Fragment fragment, List<PaintItem> output, bool markers)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            PaintFloats(fragment, output, markers);
+            return true;
+        });
+
     /// <summary>The non-positioned floats, in tree order, painted as pseudo stacking contexts.</summary>
     private static void PaintFloats(Fragment fragment, List<PaintItem> output, bool markers)
     {
         if (!StackGuard.HasSufficientStack)
         {
-            StackGuard.RunOnNewStack(() =>
-            {
-                PaintFloats(fragment, output, markers);
-                return true;
-            });
+            PaintFloatsOnNewStack(fragment, output, markers);
             return;
         }
 
@@ -1324,16 +1351,20 @@ internal static class PaintOrder
         }
     }
 
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private static void PaintInlinesOnNewStack(Fragment fragment, List<PaintItem> output, bool markers)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            PaintInlines(fragment, output, markers);
+            return true;
+        });
+
     /// <summary>The inline content of the line boxes of the block containers, in tree order, and the flex items.</summary>
     private static void PaintInlines(Fragment fragment, List<PaintItem> output, bool markers)
     {
         if (!StackGuard.HasSufficientStack)
         {
-            StackGuard.RunOnNewStack(() =>
-            {
-                PaintInlines(fragment, output, markers);
-                return true;
-            });
+            PaintInlinesOnNewStack(fragment, output, markers);
             return;
         }
 
@@ -1526,6 +1557,14 @@ internal static class PaintOrder
         }
     }
 
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private static void PaintInlineContentOnNewStack(Fragment fragment, List<PaintItem> output, bool markers, LineTruncation? truncation)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            PaintInlineContent(fragment, output, markers, truncation);
+            return true;
+        });
+
     /// <summary>
     /// The contents of a line box or of an inline box: the inline boxes and the texts in tree order, the atomic inlines as pseudo
     /// stacking contexts, without the fragments hidden by the truncation of the line.
@@ -1534,11 +1573,7 @@ internal static class PaintOrder
     {
         if (!StackGuard.HasSufficientStack)
         {
-            StackGuard.RunOnNewStack(() =>
-            {
-                PaintInlineContent(fragment, output, markers, truncation);
-                return true;
-            });
+            PaintInlineContentOnNewStack(fragment, output, markers, truncation);
             return;
         }
 

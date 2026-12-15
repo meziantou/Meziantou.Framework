@@ -22,6 +22,13 @@ internal sealed partial class LayoutEngine
     public int PaintCount { get; private set; }
 
     /// <summary>
+    /// The number of items of the painting order of the last painting of the document, the initial capacity of the list of the next
+    /// one: a repaint usually has about as many items, so the list does not grow by copies. The list is not kept between paintings,
+    /// so a document that shrinks only allocates a list larger than needed for one painting.
+    /// </summary>
+    internal int LastPaintOrderCount { get; set; }
+
+    /// <summary>
     /// Returns the display list of the viewport of the document (https://drafts.csswg.org/css2/#painting): the layout is computed
     /// when it is out of date, and the document is painted again only when the layout or the scroll positions changed since the
     /// last painting. Returns null when the document is not rendered.

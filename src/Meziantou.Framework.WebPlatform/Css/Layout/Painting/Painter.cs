@@ -543,8 +543,9 @@ internal sealed partial class Painter
         builder.Transform(DisplayMatrix.Translation(-painter.SnapToDevicePixels(viewportScrollOffset.X), -painter.SnapToDevicePixels(viewportScrollOffset.Y)));
         painter._group = new Group(fragment: null, origin, parent: null, baseSaveCount: builder.SaveCount, saveCount: builder.SaveCount);
         painter._viewportRect = new PhysicalRect(root.GetOffsetInRoot().X + viewportScrollOffset.X, root.GetOffsetInRoot().Y + viewportScrollOffset.Y, root.Size.Width, root.Size.Height);
-        var items = new List<PaintItem>();
+        var items = new List<PaintItem>(engine.LastPaintOrderCount);
         PaintOrder.Collect(root, items, markers: true);
+        engine.LastPaintOrderCount = items.Count;
         painter._paintOrder = items;
         painter.PrepareCaret(items, hidesAnimatedCaret);
 

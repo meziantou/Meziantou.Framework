@@ -49,7 +49,8 @@ public static partial class HttpCachingFuzzTargets
             using var stored = entry.CreateResponse(out var storedContent);
             using var storedAgain = entry.CreateResponse(out var storedAgainContent);
             FuzzAssert.Equal(DescribeResponse(storedAgain), DescribeResponse(stored), "The response built from the decoded payload differs from the one built from the bytes");
-            FuzzAssert.True(storedContent is null ? storedAgainContent is null : storedAgainContent is not null && !ReferenceEquals(storedContent, storedAgainContent), "Two responses built from an entry share their body");
+            // An empty body is the shared Array.Empty<byte>() instance, which nobody can modify
+            FuzzAssert.True(storedContent is null ? storedAgainContent is null : storedAgainContent is not null && (storedContent.Length is 0 || !ReferenceEquals(storedContent, storedAgainContent)), "Two responses built from an entry share their body");
 
             // A JSON string escape can decode to an unpaired surrogate, which the serializer writes as U+FFFD: the
             // payload is a fixed point after one round
@@ -102,9 +103,11 @@ public static partial class HttpCachingFuzzTargets
     }
 
     /// <summary>Reads a line, with its unpaired surrogates replaced by U+FFFD: a text decoded from the network has none.</summary>
-    private static string ReadNetworkText(InputReader reader)
+    private static string ReadNetworkText(InputReader reader) => ToNetworkText(reader.ReadLine());
+
+    /// <summary>Replaces the unpaired surrogates of <paramref name="text"/> by U+FFFD: a text decoded from the network has none.</summary>
+    private static string ToNetworkText(string text)
     {
-        var text = reader.ReadLine();
         var builder = new StringBuilder(text.Length);
         for (var i = 0; i < text.Length; i++)
         {
@@ -139,7 +142,11 @@ public static partial class HttpCachingFuzzTargets
 
     private static string DescribeResponse(HttpResponseMessage response)
     {
-        var body = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+        // ReadAsByteArrayAsync rejects a Content-Length over int.MaxValue, as a stored response to a HEAD request can have,
+        // while copying the content does not check it
+        using var bodyStream = new MemoryStream();
+        response.Content.CopyToAsync(bodyStream).GetAwaiter().GetResult();
+        var body = bodyStream.ToArray();
 
         // HttpContent computes Content-Length from the body once the body is read, so only a different value tells something
         var computedContentLength = body.Length.ToString(CultureInfo.InvariantCulture);

@@ -175,6 +175,17 @@ public sealed class JsonHttpRecordingStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task LoadAsync_EntryWithNullRequestUri_HasAFingerprint()
+    {
+        var filePath = Path.Combine(_tempDir, "null-uri.json");
+        await File.WriteAllTextAsync(filePath, "[{\"method\": \"get\", \"requestUri\": null, \"statusCode\": 200}]");
+        var store = new JsonHttpRecordingStore(filePath);
+
+        var entry = Assert.Single(await store.LoadAsync(CancellationToken.None));
+        Assert.Equal("GET ", DefaultHttpRequestMatcher.Instance.ComputeFingerprint(entry));
+    }
+
+    [Fact]
     public async Task RoundTrip_PreservesReasonPhraseAndHttpVersion()
     {
         var filePath = Path.Combine(_tempDir, "recordings.json");

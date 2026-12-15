@@ -5,6 +5,10 @@ namespace Meziantou.Framework.Email.Calendar;
 /// <summary>The definition of a time zone of an iCalendar object (<c>VTIMEZONE</c>): its observances (<c>STANDARD</c> and <c>DAYLIGHT</c>), with their offsets and the rules of their onsets.</summary>
 public sealed class VTimeZone : CalendarComponent
 {
+    // A time zone changes its offset a few times a year: the onsets of an observance are searched from its start for each
+    // time, so a rule with more onsets than that before the time (such as a daily rule over centuries) is not supported.
+    private const int MaxOnsets = 10_000;
+
     /// <summary>Creates a time zone.</summary>
     public VTimeZone()
         : base("VTIMEZONE")
@@ -21,7 +25,7 @@ public sealed class VTimeZone : CalendarComponent
     /// <summary>Returns the offset from UTC of a local time: the offset of the observance whose last onset is before the time. A local time that an onset skips (a forward transition) has the offset before the onset, and a local time that an onset repeats is the first one, also with the offset before the onset ([RFC 5545] 3.3.5).</summary>
     /// <param name="localTime">The local time.</param>
     /// <returns>The offset, or <see langword="null"/> when the time zone has no observance with an offset.</returns>
-    /// <exception cref="NotSupportedException">The recurrence rule of an observance has parts <see cref="RecurrenceRule.GetOccurrences(DateTime)"/> does not support. <c>BYHOUR</c>, <c>BYMINUTE</c> and <c>BYSECOND</c> are supported when their value is the one of the <c>DTSTART</c> of the observance.</exception>
+    /// <exception cref="NotSupportedException">The recurrence rule of an observance has parts <see cref="RecurrenceRule.GetOccurrences(DateTime)"/> does not support. <c>BYHOUR</c>, <c>BYMINUTE</c> and <c>BYSECOND</c> are supported when their value is the one of the <c>DTSTART</c> of the observance. Or the rule has more than 10,000 onsets before the time.</exception>
     public TimeSpan? GetUtcOffset(DateTime localTime) => GetOffsets(localTime.Ticks, isUtc: false)?.Offset;
 
     /// <summary>Returns the offset from UTC at a time in UTC, and the offset before the last transition.</summary>
@@ -101,11 +105,17 @@ public sealed class VTimeZone : CalendarComponent
                 rule.Until = new CalendarDateTime(limit);
             }
 
+            var count = 0;
             foreach (var onset in rule.GetOccurrences(DateTime.SpecifyKind(start, DateTimeKind.Unspecified)))
             {
                 if (onset > limit)
                 {
                     break;
+                }
+
+                if (++count > MaxOnsets)
+                {
+                    throw new NotSupportedException($"The rule of an observance of the time zone has more than {MaxOnsets} onsets before the time.");
                 }
 
                 last = onset;

@@ -240,7 +240,7 @@ public sealed class EmailMessage
         if (HtmlBody is not null)
         {
             MimeEntity html = CreateTextPart(HtmlBody, "html");
-            var inline = Attachments.Where(attachment => attachment.IsInline && attachment.ContentId is not null && attachment.EmbeddedMessage is null).ToList();
+            var inline = Attachments.Where(IsRelatedResource).ToList();
             if (inline.Count > 0)
             {
                 var related = new MimeMultipart("related");
@@ -295,7 +295,7 @@ public sealed class EmailMessage
             }
         }
 
-        var others = Attachments.Where(attachment => !(HtmlBody is not null && attachment.IsInline && attachment.ContentId is not null && attachment.EmbeddedMessage is null)).ToList();
+        var others = Attachments.Where(attachment => HtmlBody is null || !IsRelatedResource(attachment)).ToList();
         if (others.Count > 0)
         {
             var mixed = new MimeMultipart("mixed");
@@ -327,12 +327,16 @@ public sealed class EmailMessage
         var senderAddress = message.SenderSmtpAddress ?? message.SenderEmailAddress;
         var sender = senderAddress is null && message.SenderName is null ? null : new MailboxAddress(message.SenderName, senderAddress ?? "");
         var authorAddress = message.SentRepresentingSmtpAddress ?? message.SentRepresentingEmailAddress;
-        var author = authorAddress is null || IsSameUser(message.SentRepresentingName, authorAddress, sender) ? sender : new MailboxAddress(message.SentRepresentingName, authorAddress);
+        var isSameUser = authorAddress is null || IsSameUser(message.SentRepresentingName, authorAddress, sender);
+        var author = authorAddress is null ? sender
+            : !isSameUser ? new MailboxAddress(message.SentRepresentingName, authorAddress)
+            // The same user: the sender, which has an SMTP address rather than an Exchange one, unless the author has another name
+            : string.Equals(message.SentRepresentingName, sender!.Name, StringComparison.Ordinal) ? sender : new MailboxAddress(message.SentRepresentingName, authorAddress);
         var result = new EmailMessage
         {
             Subject = message.Subject,
             From = author,
-            Sender = ReferenceEquals(author, sender) ? null : sender,
+            Sender = isSameUser ? null : sender,
             Date = (message.ClientSubmitTime ?? message.MessageDeliveryTime) is { } date ? new DateTimeOffset(DateTime.SpecifyKind(date, DateTimeKind.Utc)) : null,
             MessageId = TrimId(message.InternetMessageId),
             InReplyTo = TrimId(message.InReplyToId),
@@ -564,6 +568,11 @@ public sealed class EmailMessage
     }
 
     private static string? TrimId(string? id) => id?.Trim().TrimStart('<').TrimEnd('>');
+
+    // A part that is not an attachment is the calendar body when it is the first text/calendar part: an inline calendar is
+    // written after the alternative of the bodies, rather than with the HTML body, so that it is not read as the calendar body.
+    private static bool IsRelatedResource(EmailAttachment attachment) =>
+        attachment.IsInline && attachment.ContentId is not null && attachment.EmbeddedMessage is null && !MimeContentType.Parse(attachment.ContentType).IsMimeType("text", "calendar");
 
     /// <summary>Returns whether the author of an item is its sender: the same address, or the same name with an address that is not an SMTP address, such as the Exchange address of the sender.</summary>
     private static bool IsSameUser(string? authorName, string authorAddress, MailboxAddress? sender) =>

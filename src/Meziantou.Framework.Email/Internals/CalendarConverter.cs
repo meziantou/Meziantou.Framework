@@ -226,6 +226,22 @@ internal static class CalendarConverter
 
     public static MapiAppointmentBuilder ToAppointment(VEvent ev) => ToAppointment(ev, new MapiAppointmentBuilder());
 
+    /// <summary>Adds a duration to a time, clamped to the range of <see cref="DateTime"/>: a duration can be as long as the text says.</summary>
+    private static DateTime AddClamped(DateTime value, TimeSpan duration)
+    {
+        if (duration.Ticks > DateTime.MaxValue.Ticks - value.Ticks)
+        {
+            return DateTime.MaxValue;
+        }
+
+        if (duration.Ticks < -value.Ticks)
+        {
+            return DateTime.MinValue;
+        }
+
+        return value + duration;
+    }
+
     private static T ToAppointment<T>(VEvent ev, T builder)
         where T : MapiAppointmentBuilder
     {
@@ -243,7 +259,7 @@ internal static class CalendarConverter
 
         var start = ev.Start;
         var startUtc = start?.ToUtc(ev.Calendar) ?? start?.Value;
-        var endUtc = ev.End is { } end ? end.ToUtc(ev.Calendar) ?? end.Value : ev.Duration is { } duration && startUtc is { } s ? s + duration : startUtc is { } single && ev.IsAllDay ? single.AddDays(1) : startUtc;
+        var endUtc = ev.End is { } end ? end.ToUtc(ev.Calendar) ?? end.Value : ev.Duration is { } duration && startUtc is { } s ? AddClamped(s, duration) : startUtc is { } single && ev.IsAllDay ? single.AddDays(1) : startUtc;
         builder.Start = startUtc is { } a ? DateTime.SpecifyKind(a, DateTimeKind.Utc) : null;
         builder.End = endUtc is { } b ? DateTime.SpecifyKind(b, DateTimeKind.Utc) : null;
         if (ev.Categories.Count > 0)

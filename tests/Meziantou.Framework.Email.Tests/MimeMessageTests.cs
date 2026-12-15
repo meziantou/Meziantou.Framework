@@ -161,6 +161,17 @@ public sealed class MimeMessageTests
     }
 
     [Fact]
+    public void WriteTo_NonAsciiBoundary_WritesDelimitersAsRead()
+    {
+        var bytes = Encoding.UTF8.GetBytes("Content-Type: multipart/mixed; boundary=\"b\u00e9\"\r\n\r\n--b\u00e9\r\nContent-Type: text/plain\r\n\r\nHello\r\n--b\u00e9--\r\n");
+        var message = MimeMessage.Load(bytes);
+
+        var copy = MimeMessage.Load(message.ToByteArray());
+
+        Assert.Equal("Hello", copy.TextBody);
+    }
+
+    [Fact]
     public void WriteTo_NewMultipartWithEpilogue_WritesLineBreakAfterCloseDelimiter()
     {
         var multipart = new MimeMultipart { Epilogue = "epilogue"u8.ToArray() };

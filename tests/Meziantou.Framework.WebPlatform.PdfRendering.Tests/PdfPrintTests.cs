@@ -674,6 +674,7 @@ public sealed class PdfPrintTests : IDisposable
     [InlineData("<table><tbody><tr lang=fr><td>A</td><td lang=en>B</td></tr></tbody></table>", "Table(TBody(TR:fr(TD TD:en)))")]
     [InlineData("<iframe srcdoc='<html lang=fr><p>A</p><p lang=en>B</p></html>'></iframe>", "Div(P:fr P)")]
     [InlineData("<ul><li><span lang=fr>A</span></li></ul>", "L(LI(LBody(Span:fr)))")]
+    [InlineData("<p>A <span aria-hidden=true lang=fr><a href='https://example.org/'>B</a></span> <a aria-hidden=true href='https://example.org/'>C</a></p>", "P(Link:fr Link)")]
     public void PrintToPdf_LanguageOfTheStructureElements(string html, string expected)
     {
         var context = _pages.Load("<html lang=en>" + PageStyle + html);
@@ -703,6 +704,27 @@ public sealed class PdfPrintTests : IDisposable
 
         Assert.Equal(expected, Assert.Single(pdf.Pages[0].Annotations.OfType<PdfLinkAnnotation>()).Contents);
         Assert.Equal("Link", Assert.Single(Assert.Single(pdf.StructureTree.Elements).Children).Type);
+    }
+
+    [Theory]
+    [InlineData("<p><a href='https://example.com/' aria-label=Home><span aria-hidden=true>X</span></a></p>", "P(Link)", "Home")]
+    [InlineData("<p><a href='https://example.com/' aria-label=Home><svg aria-hidden=true width=20 height=20><rect width=20 height=20 /></svg></a></p>", "P(Link)", "Home")]
+    [InlineData("<p><a href='https://example.com/' aria-hidden=true>X</a>A</p>", "P(Link)", "X")]
+    [InlineData("<div aria-hidden=true><p>X <a href='https://example.com/'>Y</a></p></div><p>A</p>", "Link P", "Y")]
+    [InlineData("<table><tr><td aria-hidden=true><a href='https://example.com/'>X</a></td><td>A</td></tr></table>", "Table(TBody(TR(TD(Link) TD)))", "X")]
+    [InlineData("<ul><li aria-hidden=true><a href='https://example.com/'>X</a></li><li>A</li></ul>", "L(LI(LBody(Link)) LI(LBody))", "X")]
+    public void PrintToPdf_LinksOfHiddenContent(string html, string expected, string contents)
+    {
+        var context = _pages.Load(PageStyle + html);
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(contents, Assert.Single(pdf.Pages[0].Annotations.OfType<PdfLinkAnnotation>()).Contents);
+        Assert.Equal(expected, Format(Assert.Single(pdf.StructureTree.Elements).Children));
+        Assert.DoesNotContain(PdfAccessibilityInspector.Inspect(pdf).Issues, issue => issue.Kind is PdfAccessibilityIssueKind.UntaggedAnnotation or PdfAccessibilityIssueKind.UntaggedContent);
+
+        static string Format(IEnumerable<PdfStructureElement> elements)
+            => string.Join(' ', elements.Select(element => element.Type + (element.Children.Count > 0 ? "(" + Format(element.Children) + ")" : "")));
     }
 
     [Theory]

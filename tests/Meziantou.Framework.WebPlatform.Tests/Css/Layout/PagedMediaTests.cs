@@ -1003,6 +1003,61 @@ public sealed class PagedMediaTests : IDisposable
         Assert.Equal(7, CountWords(pages[1].Content));
     }
 
+    [Theory]
+    [InlineData("top")]
+    [InlineData("middle")]
+    [InlineData("bottom")]
+    public void Pages_CellTallerThanAPageDoesNotCutTheRowsBesideIt(string alignment)
+    {
+        // The first cell spans all the rows, which take several pages: the pages break between the rows, wherever its line is
+        // (the gap before the line is a possible break)
+        for (var height = 90; height < 190; height += 7)
+        {
+            var rows = string.Concat(Enumerable.Range(0, 30).Select(i => $"<tr>{(i == 0 ? $"<td rowspan=30 style='vertical-align: {alignment}'>S</td>" : "")}<td id=r{i}>R</td></tr>"));
+            var document = Parse($"<style>@page {{ size: 300px {height}px; margin: 0 }}</style><table>{rows}</table>");
+            using var session = document.BeginPrint(Options);
+            var pages = session.GetPages();
+            Assert.True(pages.Count > 2);
+            Assert.Equal(31, pages.Sum(page => CountWords(page.Content)));
+            for (var i = 0; i < 30; i++)
+            {
+                Assert.Single(GetPageRects(pages, document.GetElementById($"r{i}")!));
+            }
+        }
+    }
+
+    [Fact]
+    public void Pages_ShortCellDoesNotCutTheLinesOfTheCellBesideIt()
+    {
+        // The line of the second cell is aligned in the middle of a row that takes several pages
+        var document = Parse($"<style>@page {{ size: 300px 150px; margin: 0 }} td {{ width: 50% }}</style><table style='width: 100%'><tr><td>{string.Concat(Enumerable.Repeat("<div>XXXX</div>", 30))}</td><td>S</td></tr></table>");
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.True(pages.Count > 2);
+        Assert.Equal(31, pages.Sum(page => CountWords(page.Content)));
+    }
+
+    [Fact]
+    public void Pages_RowWithOnlyCellsThatSpanTheNextRowsIsNotCut()
+    {
+        // The row has no block size: the break after it is at the same position as the break before it, but it is after the start
+        // of its cell, whose line does not fit in the page
+        for (var height = 100; height < 160; height += 5)
+        {
+            var document = Parse($$"""
+                <style>@page { size: 300px {{height}}px; margin: 0 } td { padding: 12px 2px }</style>
+                <table style='border-collapse: collapse'>
+                  <tr><td>A</td></tr><tr><td>B</td></tr>
+                  <tr><td rowspan=3>C</td></tr><tr></tr><tr></tr>
+                  <tr><td rowspan=3 style='padding: 0'>D</td><td rowspan=3>E</td></tr><tr></tr><tr></tr>
+                  <tr><td>F</td></tr>
+                </table>
+                """);
+            using var session = document.BeginPrint(Options);
+            Assert.Equal(6, session.GetPages().Sum(page => CountWords(page.Content)));
+        }
+    }
+
     /// <summary>Returns the number of words of the text fragments of a fragment and of its descendants.</summary>
     private static int CountWords(Fragment fragment)
     {

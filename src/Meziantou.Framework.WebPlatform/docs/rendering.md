@@ -233,6 +233,8 @@ the Imaging backend only.
   items have the character (`AlternateText`), and those made of several glyphs are filled as paths with an invisible text.
 - The generated content whose `content` property has an alternative text (`DisplayItem.GeneratedContent` is its
   pseudo-element) is a `Span`, or a `Figure` for an image, with this alternate text, or an artifact when it is empty.
+- The links of hidden content (`aria-hidden`) keep their annotations, as in the browsers. PDF/UA requires each link
+  annotation to be in a `Link`: they have one, at their place, without content.
 - The language of a structure element is set when it is not the one of its parent in the tree; an element that has no
   other meaning is a `Span` when it has a text in another language.
 - The items of an SVG image (the scope of a `SaveItem` with a source) belong to the element that shows the image: they are

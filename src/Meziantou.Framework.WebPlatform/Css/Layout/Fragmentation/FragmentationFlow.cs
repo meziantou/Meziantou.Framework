@@ -2156,7 +2156,7 @@ internal sealed class FragmentationFlow
         // in the browsers: https://drafts.csswg.org/css-break-3/#possible-breaks, class C break points)
         if (GetFirstInFlowChild(box) is { } first)
         {
-            var (firstTop, _, _) = GetBlockRange(first, box.Size, box.WritingDirection, top);
+            var (firstTop, firstBottom, _) = GetBlockRange(first, box.Size, box.WritingDirection, top);
             // (not before the rendered legend of a fieldset, which is a part of its block-start border)
             var isLegend = first is BoxFragment { Box: { Element: { } firstElement } legendBox } && firstElement.IsHtml(TagId.Legend) && BlockFormattingContext.IsRenderedLegend(legendBox);
             if (edges.BlockStart > Epsilon && firstTop < context.ClipEnd && !isLegend)
@@ -2168,12 +2168,16 @@ internal sealed class FragmentationFlow
 
             // "Between the content edge of a block container box and the outer edges of its child content [...], if there is a
             // (non-zero) gap between them" (class C): the content that is not at the start of its container (aligned, or placed
-            // in a track) may be pushed to the next fragmentainer
+            // in a track, or by the vertical-align of a table cell) may be pushed to the next fragmentainer
             var firstMarginTop = firstTop - (first is BoxFragment firstBox ? Math.Max(0, _writingDirection.ToLogical(firstBox.Margin).BlockStart) : 0);
-            if (group is null && !isLegend && box.Box.Display.Internal == DisplayInternal.None && box.Box.Kind != ContainerBoxKind.TableGrid
+            if (group is null && !isLegend && box.Box.Display.Internal is (DisplayInternal.None or DisplayInternal.TableCell) && box.Box.Kind != ContainerBoxKind.TableGrid
                 && firstMarginTop > contentStart + Epsilon && contentStart < context.ClipEnd)
             {
-                AddCandidate(new BreakCandidate(contentStart, contentStart, childContext.Avoid ? BreakAppeal.Avoid : BreakAppeal.Perfect) { RangeEnd = Math.Min(firstMarginTop, context.ClipEnd) }, childContext);
+                AddCandidate(new BreakCandidate(contentStart, contentStart, childContext.Avoid ? BreakAppeal.Avoid : BreakAppeal.Perfect)
+                {
+                    RangeEnd = Math.Min(firstMarginTop, context.ClipEnd),
+                    FollowingMonolithicBlockSize = box.Box.Display.Internal == DisplayInternal.TableCell && first is BoxFragment monolithic && IsMonolithic(monolithic) ? firstBottom - firstTop : 0,
+                }, childContext);
             }
         }
 

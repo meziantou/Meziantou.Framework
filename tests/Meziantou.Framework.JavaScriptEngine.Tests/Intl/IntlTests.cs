@@ -96,7 +96,7 @@ public sealed class IntlTests
     [InlineData(1e21, "1000000000000000000000")]
     public void IntlDecimal_FromDouble(double value, string exact)
     {
-        var x = Meziantou.Framework.JavaScriptEngine.Intl.IntlDecimal.FromDouble(value);
+        var x = IntlDecimal.FromDouble(value);
         Assert.Equal(value, x.ToDouble());
         Assert.Equal(exact, (x.IsNegative ? "-" : "") + FormatExact(x));
     }
@@ -115,13 +115,13 @@ public sealed class IntlTests
     [InlineData(2.9802322387695312e-8, "29802322387695312e-24")]
     public void IntlDecimal_FromNumber(double value, string expected)
     {
-        var x = Meziantou.Framework.JavaScriptEngine.Intl.IntlDecimal.FromNumber(value);
+        var x = IntlDecimal.FromNumber(value);
         Assert.Equal(expected, x.ToString());
         Assert.Equal(value, x.ToDouble());
-        Assert.Equal(0, x.CompareValue(Meziantou.Framework.JavaScriptEngine.Intl.IntlDecimal.Parse(NumberFormatting.ToString(value))));
+        Assert.Equal(0, x.CompareValue(IntlDecimal.Parse(NumberFormatting.ToString(value))));
     }
 
-    private static string FormatExact(Meziantou.Framework.JavaScriptEngine.Intl.IntlDecimal x)
+    private static string FormatExact(IntlDecimal x)
     {
         var digits = x.Coefficient.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (x.Exponent >= 0)
@@ -141,14 +141,14 @@ public sealed class IntlTests
     [InlineData("123456789012345678901234567890.5", 2, 2, "trunc", "123456789012345678901234567890.50")]
     public void FormatNumericToString(string value, int minimumFractionDigits, int maximumFractionDigits, string roundingMode, string expected)
     {
-        var digits = new Meziantou.Framework.JavaScriptEngine.Intl.DigitOptions
+        var digits = new DigitOptions
         {
             MinimumFractionDigits = minimumFractionDigits,
             MaximumFractionDigits = maximumFractionDigits,
             RoundingMode = roundingMode,
         };
 
-        var result = digits.FormatNumericToString(Meziantou.Framework.JavaScriptEngine.Intl.IntlDecimal.Parse(value));
+        var result = digits.FormatNumericToString(IntlDecimal.Parse(value));
         Assert.Equal(expected, result.FormattedString);
     }
 

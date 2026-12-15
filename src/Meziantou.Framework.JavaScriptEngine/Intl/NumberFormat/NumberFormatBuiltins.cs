@@ -197,19 +197,7 @@ internal static class NumberFormatBuiltins
     internal static bool IsWellFormedCurrencyCode(string currency) => currency.Length == 3 && char.IsAsciiLetter(currency[0]) && char.IsAsciiLetter(currency[1]) && char.IsAsciiLetter(currency[2]);
 
     /// <summary>IsWellFormedUnitIdentifier(unitIdentifier)</summary>
-    internal static bool IsWellFormedUnitIdentifier(string unit)
-    {
-        if (IsSanctionedSingleUnitIdentifier(unit))
-            return true;
-
-        var per = unit.IndexOf("-per-", StringComparison.Ordinal);
-        if (per < 0 || unit.IndexOf("-per-", per + 1, StringComparison.Ordinal) >= 0)
-            return false;
-
-        return IsSanctionedSingleUnitIdentifier(unit[..per]) && IsSanctionedSingleUnitIdentifier(unit[(per + 5)..]);
-    }
-
-    private static bool IsSanctionedSingleUnitIdentifier(string unit) => Array.BinarySearch(LocaleInfo.SanctionedUnits, unit, StringComparer.Ordinal) >= 0;
+    internal static bool IsWellFormedUnitIdentifier(string unit) => UnitIdentifiers.IsWellFormedUnitIdentifier(unit);
 
     /// <summary>UnwrapNumberFormat(nf) then RequireInternalSlot([[InitializedNumberFormat]])</summary>
     private static JsNumberFormatObject UnwrapNumberFormat(JsBuiltinFunction function, JsValue value, string method)
@@ -259,7 +247,7 @@ internal static class NumberFormatBuiltins
             {
                 var nf = (JsNumberFormatObject)f.State!;
                 var x = ToIntlMathematicalValue(a.Length > 0 ? a[0] : default);
-                return NumberFormatter.Format(nf, x);
+                return NumberFormatter.Format(nf.Record, x);
             });
             bound.State = numberFormat;
             numberFormat.BoundFormat = bound;
@@ -273,7 +261,7 @@ internal static class NumberFormatBuiltins
     {
         var numberFormat = ThisNumberFormat(thisValue, "formatToParts");
         var x = ToIntlMathematicalValue(arguments.Length > 0 ? arguments[0] : default);
-        var parts = NumberFormatter.PartitionNumberPattern(numberFormat, x).ToList();
+        var parts = NumberFormatter.PartitionNumberPattern(numberFormat.Record, x).ToList();
         return CreatePartsArray(function.Realm, parts);
     }
 
@@ -300,6 +288,9 @@ internal static class NumberFormatBuiltins
 
         var x = ToIntlMathematicalValue(start);
         var y = ToIntlMathematicalValue(end);
+        if (x.IsNaN || y.IsNaN)
+            ThrowHelper.ThrowRangeError("Invalid number range");
+
         return (x, y);
     }
 
@@ -309,7 +300,7 @@ internal static class NumberFormatBuiltins
         var numberFormat = ThisNumberFormat(thisValue, "formatRange");
         var (x, y) = GetRangeArguments(arguments);
         var builder = new StringBuilder();
-        foreach (var (part, _) in NumberFormatter.PartitionNumberRangePattern(numberFormat, x, y))
+        foreach (var (part, _) in NumberFormatter.PartitionNumberRangePattern(numberFormat.Record, x, y))
         {
             builder.Append(part.Value);
         }
@@ -322,7 +313,7 @@ internal static class NumberFormatBuiltins
     {
         var numberFormat = ThisNumberFormat(thisValue, "formatRangeToParts");
         var (x, y) = GetRangeArguments(arguments);
-        var parts = NumberFormatter.PartitionNumberRangePattern(numberFormat, x, y);
+        var parts = NumberFormatter.PartitionNumberRangePattern(numberFormat.Record, x, y);
         var realm = function.Realm;
         var items = new JsValue[parts.Count];
         for (var i = 0; i < parts.Count; i++)

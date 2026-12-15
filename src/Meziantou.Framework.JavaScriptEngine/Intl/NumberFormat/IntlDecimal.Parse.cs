@@ -1,0 +1,94 @@
+using System.Globalization;
+using System.Numerics;
+using Meziantou.Framework.JavaScriptEngine;
+
+namespace Meziantou.Framework.Globalization.Cldr;
+
+// The parsing of the strings of ECMAScript, which only the engine needs (IntlDecimal is shared with the
+// Meziantou.Framework.Globalization.* packages)
+internal readonly partial struct IntlDecimal
+{
+    /// <summary>
+    /// The mathematical value of a string (ToIntlMathematicalValue): the StringNumericLiteral grammar with its exact
+    /// value; NaN when the string does not match it. A value that rounds to an infinity or to zero as a Number becomes
+    /// that infinity or (negative) zero.
+    /// </summary>
+    public static IntlDecimal Parse(string text)
+    {
+        var number = NumberParsing.StringToNumber(text);
+        if (double.IsNaN(number))
+            return NaN;
+
+        if (double.IsInfinity(number))
+            return number > 0 ? PositiveInfinity : NegativeInfinity;
+
+        if (number == 0)
+            return new IntlDecimal(double.IsNegative(number), BigInteger.Zero, 0);
+
+        var span = NumberParsing.TrimWhiteSpace(text.AsSpan());
+        if (span.Length > 2 && span[0] == '0' && span[1] is 'x' or 'X' or 'o' or 'O' or 'b' or 'B')
+        {
+            var radix = span[1] switch
+            {
+                'x' or 'X' => 16,
+                'o' or 'O' => 8,
+                _ => 2,
+            };
+
+            var value = BigInteger.Zero;
+            foreach (var c in span[2..])
+            {
+                value = (value * radix) + NumberParsing.GetDigitValue(c);
+            }
+
+            return new IntlDecimal(isNegative: false, value, 0);
+        }
+
+        var negative = false;
+        if (span[0] is '+' or '-')
+        {
+            negative = span[0] == '-';
+            span = span[1..];
+        }
+
+        var digits = new StringBuilder(span.Length);
+        var exponent = 0;
+        var index = 0;
+        while (index < span.Length && char.IsAsciiDigit(span[index]))
+        {
+            digits.Append(span[index++]);
+        }
+
+        if (index < span.Length && span[index] == '.')
+        {
+            index++;
+            while (index < span.Length && char.IsAsciiDigit(span[index]))
+            {
+                digits.Append(span[index++]);
+                exponent--;
+            }
+        }
+
+        if (index < span.Length && span[index] is 'e' or 'E')
+        {
+            index++;
+            var exponentNegative = false;
+            if (index < span.Length && span[index] is '+' or '-')
+            {
+                exponentNegative = span[index] == '-';
+                index++;
+            }
+
+            long value = 0;
+            while (index < span.Length && char.IsAsciiDigit(span[index]))
+            {
+                value = Math.Min((value * 10) + (span[index++] - '0'), 100_000_000);
+            }
+
+            exponent += (int)(exponentNegative ? -value : value);
+        }
+
+        var coefficient = BigInteger.Parse(digits.Length == 0 ? "0" : digits.ToString(), NumberStyles.None, CultureInfo.InvariantCulture);
+        return new IntlDecimal(negative, coefficient, exponent);
+    }
+}

@@ -76,7 +76,7 @@ internal static class LocaleSensitiveBuiltins
     {
         var x = NumberBuiltins.ThisNumberValue(thisValue, "toLocaleString");
         var numberFormat = CreateNumberFormat(function, arguments);
-        return NumberFormatter.Format(numberFormat, IntlDecimal.FromNumber(x));
+        return NumberFormatter.Format(numberFormat.Record, IntlDecimal.FromNumber(x));
     }
 
     /// <summary>BigInt.prototype.toLocaleString([locales [, options]])</summary>
@@ -84,7 +84,7 @@ internal static class LocaleSensitiveBuiltins
     {
         var x = BigIntBuiltins.ThisBigIntValue(thisValue, "toLocaleString");
         var numberFormat = CreateNumberFormat(function, arguments);
-        return NumberFormatter.Format(numberFormat, IntlDecimal.FromBigInteger(x));
+        return NumberFormatter.Format(numberFormat.Record, IntlDecimal.FromBigInteger(x));
     }
 
     /// <summary>Array.prototype.toLocaleString([locales [, options]])</summary>

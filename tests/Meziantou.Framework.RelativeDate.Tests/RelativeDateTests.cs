@@ -528,42 +528,33 @@ public class RelativeDateTests
         Assert.Equal(expectedFuture, RelativeDate.Get(timeProvider.GetUtcNow().AddMinutes(3), timeProvider).ToString(format: null, culture));
     }
 
-    [Fact]
-    public void PluralRules_MatchTheCldrSamples()
-    {
-        var count = 0;
-        foreach (var (languages, suffix, counts) in PluralRulesSamples.All)
-        {
-            foreach (var sample in counts.Split(", "))
-            {
-                var bounds = sample.Split('~');
-                var last = int.Parse(bounds[^1], CultureInfo.InvariantCulture);
-                for (var value = int.Parse(bounds[0], CultureInfo.InvariantCulture); value <= last; value++)
-                {
-                    foreach (var language in languages.Split(' '))
-                    {
-                        Assert.Equal((language, value, suffix), (language, value, PluralRules.GetSuffix(language, value)));
-                        count++;
-                    }
-                }
-            }
-        }
-
-        Assert.True(count > 1000);
-    }
-
-    [Theory]
-    [InlineData("ro", 19, "_Few")]
+    // Swaps LocalizationProvider.Current, so it must not run beside any other test
+    [Theory(DisableParallelization = true)]
+    [InlineData("ro", 19, "ManyYearsAgo_Few")]
     [InlineData("ro", 20, null)]
-    [InlineData("lv", 20, "_Zero")]
-    [InlineData("sl", 102, "_Two")]
-    [InlineData("ru", 10005, "_Many")]
-    [InlineData("en", 2, null)]
+    [InlineData("lv", 20, "ManyYearsAgo_Zero")]
+    [InlineData("sl", 102, "ManyYearsAgo_Two")]
+    [InlineData("ru", 21, "ManyYearsAgo_One")]
+    [InlineData("ru", 125, "ManyYearsAgo_Many")]
+    [InlineData("pt-PT", 2, null)]
     [InlineData("", 2, null)]
-    [InlineData("iv", 2, null)]
-    public void PluralRules_GetSuffix(string language, int count, string? expected)
+    public void CustomProvider_IsAskedForThePluralCategoryOfTheCount(string cultureName, int years, string? expectedName)
     {
-        Assert.Equal(expected, PluralRules.GetSuffix(language, count));
+        var previousProvider = LocalizationProvider.Current;
+        try
+        {
+            var provider = new RecordingLocalizationProvider();
+            LocalizationProvider.Current = provider;
+
+            var timeProvider = new FakeTimeProvider(new DateTimeOffset(9000, 1, 1, 0, 0, 0, TimeSpan.Zero));
+            var date = RelativeDate.Get(timeProvider.GetUtcNow().AddDays(-365 * years), timeProvider);
+            Assert.Equal(years.ToString(CultureInfo.InvariantCulture) + " h", date.ToString(format: null, CultureInfo.GetCultureInfo(cultureName)));
+            Assert.Equal(expectedName is null ? "ManyYearsAgo" : expectedName + ",ManyYearsAgo", string.Join(',', provider.Names));
+        }
+        finally
+        {
+            LocalizationProvider.Current = previousProvider;
+        }
     }
 
     private static void AssertPluralForms(string cultureName, int[] counts, Func<int, TimeSpan> getOffset, string expectedPast, string expectedFuture)
@@ -890,7 +881,8 @@ public class RelativeDateTests
         public string GetString(string name, CultureInfo? culture)
         {
             Names.Add(name);
-            return name is "ManyHoursAgo" ? "{0} h" : "";
+            // The texts of the plural forms are missing, so the text without a suffix is used
+            return name.Contains('_', StringComparison.Ordinal) ? "" : "{0} h";
         }
     }
 

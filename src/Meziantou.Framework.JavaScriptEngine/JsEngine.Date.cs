@@ -1,5 +1,3 @@
-using Meziantou.Framework.JavaScriptEngine.TimeZones;
-
 namespace Meziantou.Framework.JavaScriptEngine;
 
 public sealed partial class JsEngine

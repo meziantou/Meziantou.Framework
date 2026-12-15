@@ -4123,7 +4123,7 @@ public sealed class JsEngineTests
         Assert.Contains("| Unicode | " + UnicodeProperties.UnicodeVersion.ToString(3) + " |", page, StringComparison.Ordinal);
         Assert.Contains("| CLDR | " + Meziantou.Framework.JavaScriptEngine.Intl.Data.CldrData.EmbeddedCldrJsonVersion + " |", page, StringComparison.Ordinal);
         Assert.Contains("| Unicode Collation Algorithm | " + Meziantou.Framework.JavaScriptEngine.Intl.Data.CldrData.EmbeddedUcaVersion + " |", page, StringComparison.Ordinal);
-        Assert.Contains("| IANA time zone database | " + Meziantou.Framework.JavaScriptEngine.TimeZones.TimeZoneDatabase.EmbeddedTzdataVersion + " |", page, StringComparison.Ordinal);
+        Assert.Contains("| IANA time zone database | " + Meziantou.Framework.Globalization.Cldr.TimeZoneDatabase.EmbeddedTzdataVersion + " |", page, StringComparison.Ordinal);
     }
 
     [Fact]

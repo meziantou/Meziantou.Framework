@@ -1,3 +1,4 @@
+using Meziantou.Framework.Globalization;
 using Meziantou.Framework.JavaScriptEngine.Intl.Data;
 
 namespace Meziantou.Framework.JavaScriptEngine.Intl;
@@ -20,7 +21,7 @@ internal sealed class JsPluralRulesObject(JsObject prototype) : JsObject(prototy
 
     public CldrLocale DataLocale { get; set; } = null!;
 
-    public Data.PluralRules Rules { get; set; } = null!;
+    public PluralRules Rules { get; set; } = null!;
 }
 
 /// <summary>Intl.PluralRules (https://tc39.es/ecma402/#pluralrules-objects).</summary>
@@ -52,7 +53,8 @@ internal static class PluralRulesBuiltins
         if (IntlOperations.IsAvailableLocale(locale))
             return true;
 
-        return locale is not ("und" or "root") && IntlOperations.Data.Supplemental.GetSection("plurals") is { } plurals && plurals.TryGetValue(locale, out _);
+        // The rules of a locale without its own ones have the name of another locale
+        return locale is not ("und" or "root") && PluralRules.Get(locale).Locale == locale;
     }
 
     private static JsValue SupportedLocalesOf(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
@@ -80,7 +82,7 @@ internal static class PluralRulesBuiltins
         var r = IntlOperations.ResolveLocale(requestedLocales, [], static _ => null, static (_, _) => [], IsAvailable);
         pluralRules.Locale = r.Locale;
         pluralRules.DataLocale = IntlOperations.Data.FindLocale(r.DataLocale);
-        pluralRules.Rules = IntlOperations.Data.Supplemental.GetPluralRules(r.DataLocale, pluralRules.Type is "ordinal" ? PluralRuleType.Ordinal : PluralRuleType.Cardinal);
+        pluralRules.Rules = PluralRules.Get(r.DataLocale, pluralRules.Type is "ordinal" ? PluralRuleType.Ordinal : PluralRuleType.Cardinal);
         return pluralRules;
     }
 
@@ -120,7 +122,7 @@ internal static class PluralRulesBuiltins
             options.CreateDataPropertyOrThrow("maximumSignificantDigits", digits.MaximumSignificantDigits);
         }
 
-        options.CreateDataPropertyOrThrow("pluralCategories", IntlOperations.CreateArray(realm, pluralRules.Rules.Categories));
+        options.CreateDataPropertyOrThrow("pluralCategories", IntlOperations.CreateArray(realm, [.. pluralRules.Rules.Categories.Select(PluralSelection.GetName)]));
         options.CreateDataPropertyOrThrow("roundingIncrement", digits.RoundingIncrement);
         options.CreateDataPropertyOrThrow("roundingMode", digits.RoundingMode);
         options.CreateDataPropertyOrThrow("roundingPriority", digits.ComputedRoundingPriority);
@@ -159,24 +161,7 @@ internal static class PluralRulesBuiltins
     }
 
     /// <summary>PluralRuleSelectRange: the category of a range from the pluralRanges data of CLDR, else "other" (as ICU).</summary>
-    internal static string SelectRange(Data.PluralRules rules, string start, string end)
-    {
-        var supplemental = IntlOperations.Data.Supplemental;
-        var key = rules.Locale;
-        while (true)
-        {
-            if (supplemental.GetPluralRange(key, start, end) is { } result)
-                return result;
-
-            var separator = key.LastIndexOf('-', StringComparison.Ordinal);
-            if (separator < 0)
-                break;
-
-            key = key[..separator];
-        }
-
-        return "other";
-    }
+    internal static string SelectRange(PluralRules rules, string start, string end) => PluralSelection.SelectRange(rules, start, end);
 
     /// <summary>ResolvePlural(pluralRules, n)</summary>
     internal static (string Category, string FormattedString) ResolvePlural(JsPluralRulesObject pluralRules, IntlDecimal x)
@@ -191,29 +176,6 @@ internal static class PluralRulesBuiltins
         return (category, formatted.FormattedString);
     }
 
-    /// <summary>
-    /// PluralRuleSelect: the category of a formatted number (digits and '.', without the sign) with the exponent of its
-    /// notation as the c operand (the other operands are the ones of the number: 1200 with c = 3 is "1.200c3").
-    /// </summary>
-    internal static string SelectCategory(Data.PluralRules rules, string formatted, int exponent)
-    {
-        var text = formatted;
-        if (exponent > 0)
-        {
-            var dot = formatted.IndexOf('.', StringComparison.Ordinal);
-            var integer = dot < 0 ? formatted : formatted[..dot];
-            var fraction = dot < 0 ? "" : formatted[(dot + 1)..];
-            if (integer.Length <= exponent)
-            {
-                integer = new string('0', exponent - integer.Length + 1) + integer;
-            }
-
-            text = integer[..^exponent] + "." + integer[^exponent..] + fraction + "c" + exponent.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        }
-
-        if (!PluralOperands.TryParse(text, out var operands))
-            return "other";
-
-        return rules.Select(operands);
-    }
+    /// <summary>PluralRuleSelect: the category of a formatted number with the exponent of its notation as the c operand.</summary>
+    internal static string SelectCategory(PluralRules rules, string formatted, int exponent) => PluralSelection.SelectCategory(rules, formatted, exponent);
 }

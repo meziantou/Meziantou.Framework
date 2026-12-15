@@ -119,7 +119,7 @@ internal static class DisplayNamesBuiltins
         var names = new DisplayNamesData(displayNames.DataLocale, displayNames.Style is not "long");
         var result = displayNames.Type switch
         {
-            "language" => names.GetLocaleDisplayName(code, displayNames.LanguageDisplay is "dialect", substitute),
+            "language" => GetLocaleDisplayName(names, code, displayNames.LanguageDisplay is "dialect", substitute),
             "region" => names.GetRegionName(code),
             "script" => names.GetScriptName(code),
             "currency" => names.GetCurrencyName(code),
@@ -134,6 +134,12 @@ internal static class DisplayNamesBuiltins
             return code;
 
         return JsValue.Undefined;
+    }
+
+    private static string? GetLocaleDisplayName(DisplayNamesData names, string code, bool dialect, bool substitute)
+    {
+        var tag = LanguageTag.Parse(code)!;
+        return names.GetLocaleDisplayName(tag.Language, tag.Script, tag.Region, tag.Variants, dialect, substitute);
     }
 
     /// <summary>CanonicalCodeForDisplayNames(type, code)</summary>

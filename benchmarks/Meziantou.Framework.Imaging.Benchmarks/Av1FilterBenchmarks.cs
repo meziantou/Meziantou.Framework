@@ -145,7 +145,7 @@ public sealed class Av1FilterBenchmarks : IDisposable
             var secStr = 1 + ((block >> 2) & 1);
             var priShift = Math.Max(0, 4 - System.Numerics.BitOperations.Log2((uint)priStr));
             var secShift = Math.Max(0, 4 - System.Numerics.BitOperations.Log2((uint)secStr));
-            Av1Cdef.FilterInteriorRows(_cdefOutput.AsSpan(block * 4 * CdefStride, 4 * CdefStride), _cdefWindows.AsSpan(block * WindowLength, WindowLength), CdefStride, 4, 4, _cdefOffsets[block & 7], priStr, secStr, priShift, secShift, (priStr & 1) is 0 ? 4 : 3, (priStr & 1) is 0 ? 2 : 3, 2, 1);
+            Av1Cdef.FilterInteriorRows(_cdefOutput.AsSpan(block * 4 * CdefStride, 4 * CdefStride), _cdefWindows.AsSpan(block * WindowLength, WindowLength), CdefStride, 4, 4, isByte: true, _cdefOffsets[block & 7], priStr, secStr, priShift, secShift, (priStr & 1) is 0 ? 4 : 3, (priStr & 1) is 0 ? 2 : 3, 2, 1);
         }
     }
 

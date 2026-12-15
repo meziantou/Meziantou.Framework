@@ -78,6 +78,7 @@ public sealed class XyChartDiagramParserTests
 
         // The lines of a description block are trimmed, and its comments removed
         Assert.Equal("a\nb", Parse("xychart\naccDescr {%% comment\n  a\n  b }\nbar [1]").Description);
+        Assert.Equal("a\n\nb", Parse("xychart\naccDescr {\n  %% comment\n\n  a\n\n  b\n  %% comment\n}\nbar [1]").Description);
     }
 
     [Fact]
@@ -201,6 +202,20 @@ public sealed class XyChartDiagramParserTests
         var reparsed = MermaidDocument.Parse(text);
         Assert.Equal(text, MermaidWriter.Write(reparsed.Content));
         Assert.Equal(["", "a"], ((XyChart)reparsed.Content).XAxis.Categories);
+    }
+
+    [Fact]
+    public void WriteEmptyAccessibleDescription()
+    {
+        // Mermaid reads the spaces after "accDescr:", line ends included: an empty description would take the next statement
+        var parsed = MermaidDocument.Parse("xychart\naccDescr: %%\nx-axis x\nbar [1]");
+        Assert.Equal("", ((XyChart)parsed.Content).Description);
+
+        var text = MermaidWriter.Write(parsed.Content);
+        var reparsed = (XyChart)MermaidDocument.Parse(text).Content;
+        Assert.Equal(text, MermaidWriter.Write(reparsed));
+        Assert.Null(reparsed.Description);
+        Assert.Equal("x", reparsed.XAxis.Title);
     }
 
     [Fact]

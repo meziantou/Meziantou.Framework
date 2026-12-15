@@ -124,6 +124,20 @@ public sealed class KanbanDiagramParserTests
     }
 
     [Fact]
+    public void WriteLabelEqualToIdentifierOnceTheLoneSurrogatesAreReplaced()
+    {
+        var diagram = new KanbanDiagram();
+        diagram.AddColumn("todo").AddCard(" card\uFFFD ", " card\uD800 ");
+
+        var text = MermaidWriter.Write(diagram);
+        var parsed = MermaidDocument.Parse(text);
+        Assert.Equal(text, MermaidWriter.Write(parsed.Content));
+        var card = ((KanbanDiagram)parsed.Content).Columns[0].Cards[0];
+        Assert.Equal(" card\uFFFD ", card.Id);
+        Assert.Null(card.Label);
+    }
+
+    [Fact]
     public void WriteRejectsAccessibility()
     {
         var diagram = new KanbanDiagram { AccessibleTitle = "Title" };

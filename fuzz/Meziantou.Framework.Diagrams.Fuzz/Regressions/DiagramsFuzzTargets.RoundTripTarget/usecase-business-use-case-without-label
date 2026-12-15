@@ -1,0 +1,10 @@
+usecase-beta
+actor user
+actor Support
+Start
+Finish@{ business: true }
+User --> Start
+Start <-- Support
+Start -- Note overer --oh
+Finish
+B x-- Support

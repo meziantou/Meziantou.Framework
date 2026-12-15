@@ -53,12 +53,14 @@ internal static class MermaidWriterHelpers
     public static void WriteAccessibility(StringBuilder builder, ISceneSource diagram, int indent)
     {
         var content = new MermaidContent(diagram);
-        if (content.AccessibleTitle is { } title)
+        // An empty value is not written: some lexers read the separator and the spaces after it, line ends included,
+        // so the next statement would become the value.
+        if (content.AccessibleTitle is { } title && !string.IsNullOrWhiteSpace(title))
         {
             builder.AppendIndent(indent).Append("accTitle: ").Append(SingleLine(title, nameof(content.AccessibleTitle))).Append('\n');
         }
 
-        if (content.Description is { } description)
+        if (content.Description is { } description && !string.IsNullOrWhiteSpace(description))
         {
             if (description.Contains('\n', StringComparison.Ordinal))
             {

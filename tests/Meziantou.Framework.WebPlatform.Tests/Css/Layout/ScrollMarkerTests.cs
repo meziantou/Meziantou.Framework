@@ -398,4 +398,25 @@ public sealed class ScrollMarkerTests : IDisposable
         Click(document, 10, 110);
         Assert.Equal(0, scroller.ScrollLeft);
     }
+
+    [Fact]
+    public void MarkerThatDependsOnItsOwnState_DoesNotLayOutWithoutEnd()
+    {
+        // The marker of b is removed while it is after the active marker, which it is not anymore without a marker: the
+        // markers of the group alternate between [a, b] and [a] at each snapshot. The end of a layout pass only takes the
+        // snapshot of the new groups: the changes of the others are left to the rendering steps, which limit them.
+        var document = Parse("""
+            <style>
+              #scroller { width: 200px; height: 100px; overflow: hidden; scroll-marker-group: before; }
+              #scroller::scroll-marker-group { display: flex; height: 20px; width: 200px; }
+              #scroller > div { height: 100px; }
+              #scroller > div::scroll-marker { content: ""; width: 20px; height: 20px; }
+              #b::scroll-marker:target-after { content: none; }
+            </style>
+            <div id=scroller><div id=a></div><div id=b></div></div>
+            """);
+        RunFrames();
+        Assert.Equal(new PhysicalRect(0, 0, 200, 20), GetRect(document, "scroller", "scroll-marker-group"));
+        Assert.Equal(new PhysicalRect(0, 0, 20, 20), GetRect(document, "a", "scroll-marker"));
+    }
 }

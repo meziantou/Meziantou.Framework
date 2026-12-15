@@ -130,6 +130,20 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_ScrollMarkerGroup_DoesNotOverflowTheStack()
+    {
+        // The scroll markers are collected in the tree order of their element, from the viewport
+        RunOnDeepTree(10_000, "body > div { width: 200px; height: 100px; overflow: hidden; scroll-marker-group: after } body > div::scroll-marker-group { display: flex; height: 20px } #leaf::scroll-marker { content: ''; width: 20px; height: 20px }", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            Assert.NotNull(engine.EnsureLayout());
+            Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+            Assert.NotEmpty(engine.GetFragments(document.Body!.FirstElementChild!, "scroll-marker-group"));
+            Assert.NotEmpty(engine.GetFragments(document.GetElementById("leaf")!, "scroll-marker"));
+        });
+    }
+
+    [Fact]
     public void EnsureLayout_IsCachedUntilAChange()
     {
         var document = Parse("<div id=target style='height: 10px'></div>");

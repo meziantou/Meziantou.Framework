@@ -327,16 +327,18 @@ internal sealed partial class BoxTreeBuilder
         }
     }
 
-    private void CollectScrollMarkers(ContainerBox parent, ScrollControlBoxes controls)
+    private void CollectScrollMarkers(ContainerBox root, ScrollControlBoxes controls)
     {
-        for (var child = parent.FirstChild; child is not null; child = child.NextSibling)
+        // (a walk without recursion: the tree may be deeper than the stack allows)
+        var box = ContainerBox.GetNextContainerInTreeOrder(root, root);
+        while (box is not null)
         {
-            if (child is not ContainerBox box)
-                continue;
-
             // The pseudo-elements have no scroll marker (::before::scroll-marker is not supported), and no element is in their boxes
             if (box.PseudoElement is not null)
+            {
+                box = ContainerBox.GetNextContainerInTreeOrder(box, root, skipDescendants: true);
                 continue;
+            }
 
             if (box.Element is { } element && ReferenceEquals(_boxes.GetValueOrDefault((element, null)), box))
             {
@@ -344,7 +346,7 @@ internal sealed partial class BoxTreeBuilder
                 BuildColumnScrollMarkers(element, box, controls);
             }
 
-            CollectScrollMarkers(box, controls);
+            box = ContainerBox.GetNextContainerInTreeOrder(box, root);
         }
     }
 

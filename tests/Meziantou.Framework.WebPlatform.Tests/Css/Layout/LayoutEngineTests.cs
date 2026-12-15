@@ -144,6 +144,21 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_LayoutShiftTracking_DoesNotOverflowTheStack()
+    {
+        // The tracking of the layout shifts starts with the visual overflow of the outermost box that paints something, which
+        // contains the visual overflow of its descendants
+        RunOnDeepTree(10_000, "body > div { background: blue }", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var entries = new List<PerformanceEntry>();
+            var observer = new PerformanceObserver(document.DefaultView!, (list, _, _) => entries.AddRange(list.GetEntries()));
+            observer.Observe(new PerformanceObserverInit { Type = "layout-shift" });
+            Assert.True(document.GetLayoutEngine().LayoutCount > 0);
+            Assert.Empty(entries);
+        });
+    }
+
+    [Fact]
     public void EnsureLayout_IsCachedUntilAChange()
     {
         var document = Parse("<div id=target style='height: 10px'></div>");

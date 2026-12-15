@@ -189,6 +189,19 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_ScrollAnchoring_DoesNotOverflowTheStack()
+    {
+        // The anchor is searched in the partially visible boxes, from the viewport: the deepest one is selected
+        RunOnDeepTree(10_000, "", "div", "<div id=top style='height: 100px'></div><div style='height: 4000px'></div>", (document, _) =>
+        {
+            var scroller = document.ScrollingElement!;
+            scroller.ScrollTop = 150;
+            ((HtmlElement)document.GetElementById("top")!).Style.SetProperty("height", "200px");
+            Assert.Equal(250, scroller.ScrollTop);
+        });
+    }
+
+    [Fact]
     public void EnsureLayout_IsCachedUntilAChange()
     {
         var document = Parse("<div id=target style='height: 10px'></div>");

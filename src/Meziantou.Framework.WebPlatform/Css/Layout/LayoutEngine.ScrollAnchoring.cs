@@ -1,6 +1,7 @@
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -401,6 +402,10 @@ internal sealed partial class LayoutEngine
         /// </summary>
         private AnchorWalkStatus FindAnchorRecursive(LayoutBox candidate)
         {
+            // (the recursion over the nested boxes continues on a new stack when they are deeply nested)
+            if (!StackGuard.HasSufficientStack)
+                return FindAnchorRecursiveOnNewStack(candidate);
+
             var status = Examine(candidate);
             if (IsViable(status))
             {
@@ -433,6 +438,8 @@ internal sealed partial class LayoutEngine
             var outOfFlowStatus = FindAnchorInOutOfFlowDescendants(container);
             return IsViable(outOfFlowStatus) ? outOfFlowStatus : status;
         }
+
+        private AnchorWalkStatus FindAnchorRecursiveOnNewStack(LayoutBox candidate) => StackGuard.RunOnNewStack(() => FindAnchorRecursive(candidate));
 
         private AnchorWalkStatus FindAnchorInOutOfFlowDescendants(ContainerBox candidate)
         {

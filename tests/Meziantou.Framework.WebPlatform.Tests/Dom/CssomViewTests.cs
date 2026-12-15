@@ -324,6 +324,15 @@ public sealed class CssomViewTests : IDisposable
     }
 
     [Fact]
+    public void Range_RectanglesOfTheChildrenOfTheElementsWithoutBox()
+    {
+        var document = Parse("<div id=d style='display: contents'><div style='height: 30px'></div><div style='display: contents'><div style='height: 20px'></div></div></div>");
+        var range = document.CreateRange();
+        range.SelectNode(document.GetElementById("d")!);
+        Assert.Equal((0d, 0d, 800d, 50d), ToTuple(range.GetBoundingClientRect()));
+    }
+
+    [Fact]
     public void CaretPositionFromPoint_ReturnsThePositionInTheText()
     {
         var document = Parse("<div id=d>abcd</div><img id=i style='display: block; width: 20px; height: 20px'>");

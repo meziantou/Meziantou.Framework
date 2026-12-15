@@ -3,22 +3,13 @@
     "total": 3
   },
   "wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html": {
-    "total": 1,
-    "failures": {
-      "aria-actions: target excluded from host accname": "FAIL"
-    }
+    "total": 1
   },
   "wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html": {
-    "total": 1,
-    "failures": {
-      "aria-actions: every listed direct target is excluded from host name": "FAIL"
-    }
+    "total": 1
   },
   "wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html": {
-    "total": 2,
-    "failures": {
-      "aria-actions: host accname excludes labelled target": "FAIL"
-    }
+    "total": 2
   },
   "wai-aria/aria-actions/idl-reflection.tentative.html": {
     "total": 20,

@@ -3,10 +3,7 @@
     "reftest": "PASS"
   },
   "html/interaction/focus/chrome-object-tab-focus-bug.html": {
-    "total": 1,
-    "failures": {
-      "focus advances with tab key thorough object element": "FAIL"
-    }
+    "total": 1
   },
   "html/interaction/focus/composed.window.js": {
     "total": 1
@@ -49,6 +46,945 @@
   },
   "html/interaction/focus/focused-element-move-documents-crash.html": {
     "crashtest": "PASS"
+  },
+  "html/interaction/focus/focusgroup/tentative/ax-role-inference-children.html": {
+    "total": 20,
+    "failures": {
+      "Button child gets implied menuitem role in menu": "FAIL",
+      "Button child gets implied menuitem role in menubar": "FAIL",
+      "Button child gets implied radio role in radiogroup": "FAIL",
+      "Button child gets implied tab role in tablist": "FAIL",
+      "Listbox child gets implied option role": "FAIL",
+      "Menu child gets implied menuitem role": "FAIL",
+      "Menubar child gets implied menuitem role": "FAIL",
+      "Popup button child gets implied menuitem role in menu": "FAIL",
+      "Popup button child gets implied menuitem role in menubar": "FAIL",
+      "Popup button child gets implied radio role in radiogroup": "FAIL",
+      "Popup button child gets implied tab role in tablist": "FAIL",
+      "Popup button with aria-haspopup=dialog gets implied menuitem role in menubar": "FAIL",
+      "Popup button with aria-haspopup=listbox gets implied menuitem role in menubar": "FAIL",
+      "Radiogroup child gets implied radio role": "FAIL",
+      "Tablist child gets implied tab role": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/ax-role-inference-item-elementinternals-nested.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/ax-role-inference-item-elementinternals-owner-implied.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/ax-role-inference-item-elementinternals.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/ax-role-inference-owner-elementinternals.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/ax-role-inference-owner.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/ax-role-inference-top-layer.html": {
+    "total": 2,
+    "failures": {
+      "Sibling outside the popover still infers the implied tab role": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/does-not-move-when-on-focusgroup-root.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/does-not-move-when-on-non-focusgroup-item.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/does-not-move-when-only-one-item-and-wraps.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/does-not-move-when-only-one-item.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/does-not-move-when-outside-focusgroup.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/does-not-wrap-when-not-supported.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/horizontal/does-not-ascend-out-of-focusgroup.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/horizontal/does-not-move-when-axis-not-supported.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/horizontal/does-not-wrap-in-orthogonal-axis.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/horizontal/moves-when-only-current-axis-supported.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on an item of a focusgroup that only supports the axis of the directional input the focus should move.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/horizontal/wraps-in-axis.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on the first item of a focusgroup that wraps and supports only the axis of the directional input, backward directional input should move the focus to the last item within the focusgroup.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/moves-to-previous-item-and-skips-focusable-item.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on a focusgroup item, directional input should move the focus to the previous item and skip non-focusable items.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/moves-to-previous-item.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on a focusgroup item, directional input should move the focus to the previous item.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/skips-non-focusgroup-subtree.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on the last item of a focusgroup and the previous item is located past a non-focusgroup subtree, backward directional input should move the focus to that previous item without getting stuck in the subtree.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/skips-root-focusgroup-complex-case.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on the last item of a focusgroup and the previous item is located past an other (non-extending) focusgroup subtree, backward directional input should move the focus to that previous item without getting stuck in the other focusgroup. The same should still be true when inside a focusgroup that extends a root focusgroup within the original focusgroup.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/skips-root-focusgroup.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on the last item of a focusgroup and the previous item is located past an other focusgroup subtree, backward directional input should move the focus to that previous item without getting stuck in the other focusgroup.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/vertical/does-not-ascend-out-of-focusgroup.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/vertical/does-not-move-when-axis-not-supported.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/vertical/does-not-wrap-in-orthogonal-axis.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/vertical/moves-when-only-current-axis-supported.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on an item of a focusgroup that only supports the axis of the directional input the focus should move.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/vertical/wraps-in-axis.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on the first item of a focusgroup that wraps and supports only the axis of the directional input, backward directional input should move the focus to the last item within the focusgroup.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/wraps-successfully-complex-case.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on the first item of an extending focusgroup while there are other non-item elements before, we should still be able to wrap to the last item. Also, if the last item has other non-item elements after itself, skipping these non-item elements shouldn't be an issue.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/backward-navigation/wraps-successfully.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on the first item of a focusgroup that wraps, backward directional input should move the focus to the last item within the focusgroup.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/behavior-first-requirement.html": {
+    "total": 6,
+    "failures": {
+      "Valid behavior-first token 'radiogroup' with modifier enables focusgroup navigation": "FAIL",
+      "Valid behavior-first token 'tablist' with modifier enables focusgroup navigation": "FAIL",
+      "Valid behavior-first token 'toolbar' enables focusgroup navigation": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/behavior-token-anywhere.html": {
+    "total": 4,
+    "failures": {
+      "Behavior token after a modifier enables focusgroup navigation": "FAIL",
+      "Modifier before behavior token applies correctly (wrap works)": "FAIL",
+      "Unrecognized token before behavior token does not prevent focusgroup": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/behavior-tokens/grid.html": {
+    "total": 8,
+    "failures": {
+      "grid: Down moves to same column next row": "FAIL",
+      "grid: Left moves to previous column": "FAIL",
+      "grid: Right moves to next column": "FAIL",
+      "grid: Up moves to same column previous row": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/behavior-tokens/listbox.html": {
+    "total": 10,
+    "failures": {
+      "listbox wrap: Down navigates to the next item": "FAIL",
+      "listbox wrap: Down wraps at end": "FAIL",
+      "listbox wrap: Up wraps at start": "FAIL",
+      "listbox: Down navigates to the next item": "FAIL",
+      "listbox: Up navigates to the previous item": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/behavior-tokens/menu.html": {
+    "total": 15,
+    "failures": {
+      "menu inline: Left navigates to the previous item": "FAIL",
+      "menu inline: Left wraps at start": "FAIL",
+      "menu inline: Right navigates to the next item": "FAIL",
+      "menu inline: Right wraps at end": "FAIL",
+      "menu nowrap: Down navigates to the next item": "FAIL",
+      "menu: Down navigates to the next item": "FAIL",
+      "menu: Down wraps at end": "FAIL",
+      "menu: Up navigates to the previous item": "FAIL",
+      "menu: Up wraps at start": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/behavior-tokens/menubar.html": {
+    "total": 6,
+    "failures": {
+      "menubar: Left navigates to the previous item": "FAIL",
+      "menubar: Left wraps at start": "FAIL",
+      "menubar: Right navigates to the next item": "FAIL",
+      "menubar: Right wraps at end": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/behavior-tokens/none.html": {
+    "total": 4
+  },
+  "html/interaction/focus/focusgroup/tentative/behavior-tokens/radiogroup.html": {
+    "total": 14,
+    "failures": {
+      "radiogroup inline: Right navigates to the next item": "FAIL",
+      "radiogroup inline: Right wraps at end": "FAIL",
+      "radiogroup nowrap: Right navigates to the next item": "FAIL",
+      "radiogroup: Down navigates to the next item": "FAIL",
+      "radiogroup: Down wraps at end": "FAIL",
+      "radiogroup: Left navigates to the previous item": "FAIL",
+      "radiogroup: Left wraps at start": "FAIL",
+      "radiogroup: Right navigates to the next item": "FAIL",
+      "radiogroup: Right wraps at end": "FAIL",
+      "radiogroup: Up navigates to the previous item": "FAIL",
+      "radiogroup: Up wraps at start": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/behavior-tokens/tablist.html": {
+    "total": 16,
+    "failures": {
+      "tablist block: Down navigates to the next item": "FAIL",
+      "tablist block: Down wraps at end": "FAIL",
+      "tablist block: Up navigates to the previous item": "FAIL",
+      "tablist block: Up wraps at start": "FAIL",
+      "tablist nowrap: Left navigates to the previous item": "FAIL",
+      "tablist nowrap: Right navigates to the next item": "FAIL",
+      "tablist: Left navigates to the previous item": "FAIL",
+      "tablist: Left wraps at start": "FAIL",
+      "tablist: Right navigates to the next item": "FAIL",
+      "tablist: Right wraps at end": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/behavior-tokens/toolbar.html": {
+    "total": 10,
+    "failures": {
+      "toolbar wrap: Left wraps at start": "FAIL",
+      "toolbar wrap: Right navigates to the next item": "FAIL",
+      "toolbar wrap: Right wraps at end": "FAIL",
+      "toolbar: Left navigates to the previous item": "FAIL",
+      "toolbar: Right navigates to the next item": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/descendant-navigation/deeply-nested-items.html": {
+    "total": 3,
+    "failures": {
+      "Backward navigation should work with deeply nested focusgroup descendants": "FAIL",
+      "Forward navigation should work with deeply nested focusgroup descendants": "FAIL",
+      "Vertical navigation should work with nested descendants": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/descendant-navigation/mixed-content-navigation.html": {
+    "total": 3,
+    "failures": {
+      "Backward navigation should skip non-focusable descendants": "FAIL",
+      "Navigation should skip non-focusable descendants and only move between focusable items": "FAIL",
+      "Vertical navigation should work correctly with mixed focusable/non-focusable content": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/descendant-navigation/simple-descendant-test.html": {
+    "total": 1,
+    "failures": {
+      "Simple descendant navigation should work": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/descendant-navigation/various-element-types.html": {
+    "total": 4,
+    "failures": {
+      "Backward navigation should work with various container types": "FAIL",
+      "Navigation should work with items in various container types": "FAIL",
+      "Vertical navigation should work with various container types": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/descendant-navigation/wrapping-with-descendants.html": {
+    "total": 4,
+    "failures": {
+      "Backward wrapping should work from first item to nested descendants": "FAIL",
+      "Forward wrapping should work from nested descendants to first item": "FAIL",
+      "Normal navigation should still work correctly with nested items": "FAIL",
+      "Vertical wrapping should work correctly with nested descendants": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/feed-navigation.html": {
+    "total": 6,
+    "failures": {
+      "Feed recomputes directional items after mutation": "FAIL",
+      "Feed recomputes reading-flow order after dynamic insertion": "FAIL",
+      "Feed respects reading-flow ordering for arrow navigation": "FAIL",
+      "Feed uses block-axis navigation with hard edges": "FAIL",
+      "Feed with noitemcontrols retains directional navigation": "FAIL",
+      "Nested feeds retain independent navigation scopes": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/feed-role-inference-item.html": {
+    "total": 5,
+    "failures": {
+      "Generic feed item gets an implied article role": "FAIL",
+      "Item role inference uses the nearest nested feed owner": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/feed-role-inference-owner.html": {
+    "total": 3,
+    "failures": {
+      "Generic feed focusgroup owner gets an implied feed role": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/focusgroupstart-basic.html": {
+    "total": 7,
+    "failures": {
+      "Empty shadow-host item is skipped; Tab enters at focusgroupstart": "FAIL",
+      "Shift+Tab enters at focusgroupstart and exits the focusgroup": "FAIL",
+      "Tab enters at focusgroupstart and exits the focusgroup": "FAIL",
+      "focusgroupstart on shadow host: Shift+Tab enters at start element": "FAIL",
+      "focusgroupstart on shadow host: Tab enters at start element": "FAIL",
+      "focusgroupstart on shadow host: backward arrow navigation works": "FAIL",
+      "focusgroupstart on shadow host: forward arrow navigation works": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/focusgroupstart-scope-owners.html": {
+    "total": 2,
+    "failures": {
+      "Popover invoker: Shift+Tab from manual popover skips non-entry invoker": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/focusgroupstart-tree-pattern.html": {
+    "total": 5,
+    "failures": {
+      "Slotted focusgroupstart in tree: Shift+Tab enters at start element": "FAIL",
+      "Slotted focusgroupstart in tree: Shift+Tab exits without stopping on host": "FAIL",
+      "Slotted focusgroupstart in tree: Tab enters at start element": "FAIL",
+      "Slotted focusgroupstart in tree: Tab exits to next element": "FAIL",
+      "Slotted focusgroupstart in tree: arrow navigation works": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/does-not-move-when-on-focusgroup-root.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/does-not-move-when-on-non-item.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/does-not-move-when-only-one-item-and-wraps.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/does-not-move-when-only-one-item.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/does-not-move-when-outside-focusgroup.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/does-not-wrap-when-not-supported.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/horizontal/does-not-move-when-axis-not-supported.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/horizontal/moves-when-only-current-axis-supported.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on an item of a focusgroup that only supports the axis of the directional input the focus should move.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/horizontal/rtl-inline-only.html": {
+    "total": 3,
+    "failures": {
+      "Left moves forward in RTL inline-only focusgroup.": "FAIL",
+      "Right moves backward in RTL inline-only focusgroup.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/mixed-ltr-rtl-visual-order.html": {
+    "total": 11,
+    "failures": {
+      "LTR container: Left (forward in RTL) from item1 moves to item2.": "FAIL",
+      "LTR container: Left (forward in RTL) from item2 crosses to LTR item3.": "FAIL",
+      "LTR container: Left from LTR item3 crosses back to RTL item2.": "FAIL",
+      "LTR container: Left from LTR item5 moves to item4.": "FAIL",
+      "LTR container: Right (backward in RTL) from item2 moves to item1.": "FAIL",
+      "LTR container: Right from LTR item3 moves to item4.": "FAIL",
+      "LTR container: Right from LTR item4 moves to item5.": "FAIL",
+      "RTL container: Left (backward in LTR) from r2 moves to r1.": "FAIL",
+      "RTL container: Left (backward in LTR) from r3 moves to r2.": "FAIL",
+      "RTL container: Left (forward in RTL) from r1 moves to LTR r2.": "FAIL",
+      "RTL container: Right (forward in LTR) from r2 moves to r3.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/moves-to-next-item-and-skips-non-focusable.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on a focusgroup item, directional input should move the focus to the next item and skip non-focusable items.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/moves-to-next-item.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on a focusgroup item, directional input should move the focus to the next item.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/nested-focusgroup-is-item-of-parent.html": {
+    "total": 6,
+    "failures": {
+      "Full bidirectional navigation through outer focusgroup includes nested focusgroup element but skips its contents": "FAIL",
+      "Inner focusgroup navigation works independently": "FAIL",
+      "Left from nested focusgroup navigates to previous sibling in parent focusgroup": "FAIL",
+      "Left navigates TO nested focusgroup element": "FAIL",
+      "Right from nested focusgroup navigates to next sibling in parent focusgroup": "FAIL",
+      "Right navigates TO nested focusgroup element": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/rtl-direction-reverses-inline.html": {
+    "total": 4,
+    "failures": {
+      "Down moves focus forward in an RTL focusgroup (block axis unaffected).": "FAIL",
+      "Left moves focus to the next item in an RTL focusgroup.": "FAIL",
+      "Right moves focus to the previous item in an RTL focusgroup.": "FAIL",
+      "Up moves focus backward in an RTL focusgroup (block axis unaffected).": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/rtl-wraps-correctly.html": {
+    "total": 2,
+    "failures": {
+      "Left at last item wraps to first item in RTL focusgroup.": "FAIL",
+      "Right at first item wraps to last item in RTL focusgroup.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/vertical-writing-mode.html": {
+    "total": 5,
+    "failures": {
+      "Down moves forward in both-axes vertical-rl focusgroup.": "FAIL",
+      "Down moves forward inline in vertical-rl inline-only focusgroup.": "FAIL",
+      "Left moves forward (block) in both-axes vertical-rl focusgroup.": "FAIL",
+      "Up moves backward inline in vertical-rl inline-only focusgroup.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/vertical/does-not-move-when-axis-not-supported.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/vertical/moves-when-only-current-axis-supported.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on an item of a focusgroup that only supports the axis of the directional input the focus should move.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/forward-navigation/wraps-successfully.html": {
+    "total": 1,
+    "failures": {
+      "When the focus is set on the last item of a focusgroup that supports wrapping in the axis of the directional input, the focus should move back to the first item.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/col-flow-only.html": {
+    "total": 4,
+    "failures": {
+      "When on the first row, navigating up should move the focus to last row and previous column if the focusgroup flows horizontally.": "FAIL",
+      "When on the last row, navigating down should move the focus to first row and next column if the focusgroup flows horizontally.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/col-wrap-and-row-flow.html": {
+    "total": 4,
+    "failures": {
+      "When on the first column, navigating left should move the focus to last column and previous row if the focusgroup flows horizontally.": "FAIL",
+      "When on the first row, navigating up should move the focus to last row if the focusgroup wraps vertically.": "FAIL",
+      "When on the last column, navigating right should move the focus to first column and next row if the focusgroup flows horizontally.": "FAIL",
+      "When on the last row, navigating down should move the focus to first row if the focusgroup wraps vertically.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/col-wrap-only.html": {
+    "total": 4,
+    "failures": {
+      "When on the first row, navigating up should move the focus to last row if the focusgroup wraps vertically.": "FAIL",
+      "When on the last row, navigating down should move the focus to first row if the focusgroup wraps vertically.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/colspan.html": {
+    "total": 4,
+    "failures": {
+      "Navigating down should move the focus to the right cell on the next row, dealing correctly with colspans.": "FAIL",
+      "Navigating left should move to the previous column, dealing correctly with the colspans.": "FAIL",
+      "Navigating right should move the focus to the next column, dealing correctly with colspans.": "FAIL",
+      "Navigating up should move the focus to the right cell on the previous row, dealing correctly with colspans.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/css-table-not-focusgroup.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/css-table.html": {
+    "total": 1,
+    "failures": {
+      "Tests that grid focusgroups also work on CSS tables (i.e.: 'display: table'). The implementation relies on the layout objects, so the other tests that covers HTML tables don't need to be duplicated to test the same cases with CSS tables.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/does-not-wrap-or-flow.html": {
+    "total": 4
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/empty-spaces.html": {
+    "total": 4,
+    "failures": {
+      "Navigating down should move the focus to the right cell on the next row, dealing correctly with empty spaces.": "FAIL",
+      "Navigating left should move to the previous column, dealing correctly with the empty spaces.": "FAIL",
+      "Navigating right should move the focus to the next column, dealing correctly with the empty spaces.": "FAIL",
+      "Navigating up should move the focus to the right cell on the previous row, dealing correctly with empty spaces.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/flows-in-both-axes.html": {
+    "total": 4,
+    "failures": {
+      "When on the first column, navigating left should move the focus to last column and previous row if the focusgroup flows horizontally.": "FAIL",
+      "When on the first row, navigating up should move the focus to last row and previous column if the focusgroup flows horizontally.": "FAIL",
+      "When on the last column, navigating right should move the focus to first column and next row if the focusgroup flows horizontally.": "FAIL",
+      "When on the last row, navigating down should move the focus to first row and next column if the focusgroup flows horizontally.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/grid-grammar-conflicts.html": {
+    "total": 4,
+    "failures": {
+      "A row conflict preserves independent column wrapping": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/moves-across-table-sections.html": {
+    "total": 2,
+    "failures": {
+      "Navigating down should move the focus to the next row even when that row is in another section.": "FAIL",
+      "Navigating up should move the focus to the previous row even when that row is in another section.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/non-table.html": {
+    "total": 1
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/relayout-before-navigation.html": {
+    "total": 1,
+    "failures": {
+      "Since |item1| removes the middle row on directional input, the grid focusgroup should check for a relayout before navigating to the next row.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/row-flow-only.html": {
+    "total": 4,
+    "failures": {
+      "When on the first column, navigating left should move the focus to last column and previous row if the focusgroup flows horizontally.": "FAIL",
+      "When on the last column, navigating right should move the focus to first column and next row if the focusgroup flows horizontally.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/row-wrap-and-col-flow.html": {
+    "total": 4,
+    "failures": {
+      "When on the first column, navigating left should move the focus to last column if the focusgroup wraps horizontally.": "FAIL",
+      "When on the first row, navigating up should move the focus to last row and previous column if the focusgroup flows horizontally.": "FAIL",
+      "When on the last column, navigating right should move the focus to first column if the focusgroup wraps horizontally.": "FAIL",
+      "When on the last row, navigating down should move the focus to first row and next column if the focusgroup flows vertically.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/row-wrap-only.html": {
+    "total": 4,
+    "failures": {
+      "When on the first column, navigating left should move the focus to last column if the focusgroup wraps horizontally.": "FAIL",
+      "When on the last column, navigating right should move the focus to first column if the focusgroup wraps horizontally.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/rowspan.html": {
+    "total": 4,
+    "failures": {
+      "Navigating down should move the focus to the right cell on the next row, dealing correctly with rowspans.": "FAIL",
+      "Navigating left should move to the previous column, dealing correctly with the rowspans.": "FAIL",
+      "Navigating right should move the focus to the next column, dealing correctly with rowspans.": "FAIL",
+      "Navigating up should move the focus to the right cell on the previous row, dealing correctly with rowspans.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/simple-case-with-non-focusable-cell-in-the-center.html": {
+    "total": 4,
+    "failures": {
+      "Navigating down should move the focus to the next row, skipping the non-focusable cell.": "FAIL",
+      "Navigating left should move to the previous column, skipping the non-focusable cell.": "FAIL",
+      "Navigating right should move the focus to the next column, skipping the non-focusable cell.": "FAIL",
+      "Navigating up should move the focus to the previous row, skipping the non-focusable cell.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/simple-case.html": {
+    "total": 4,
+    "failures": {
+      "Navigating down should move the focus to the next row.": "FAIL",
+      "Navigating left should move to the previous column.": "FAIL",
+      "Navigating right should move the focus to the next column.": "FAIL",
+      "Navigating up should move the focus to the previous row.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/grid-navigation/wraps-in-both-axes.html": {
+    "total": 4,
+    "failures": {
+      "When on the first column, navigating left should move the focus to last column if the focusgroup wraps horizontally.": "FAIL",
+      "When on the first row, navigating up should move the focus to last row if the focusgroup wraps vertically.": "FAIL",
+      "When on the last column, navigating right should move the focus to first column if the focusgroup wraps horizontally.": "FAIL",
+      "When on the last row, navigating down should move the focus to first row if the focusgroup wraps vertically.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/home-end-keys.optional.html": {
+    "total": 22,
+    "failures": {
+      "End from button navigates past key conflict element to last item": "FAIL",
+      "End goes to last item, not focusgroupstart item": "FAIL",
+      "End in block-only menu moves to last item": "FAIL",
+      "End in nested focusgroup moves to last item of inner group": "FAIL",
+      "End in tablist moves to last item": "FAIL",
+      "End moves focus to last item in toolbar": "FAIL",
+      "End skips opted-out elements and reaches last item": "FAIL",
+      "Home from button navigates past key conflict element to first item": "FAIL",
+      "Home goes to first item, not focusgroupstart item": "FAIL",
+      "Home in block-only menu moves to first item": "FAIL",
+      "Home in nested focusgroup moves to first item of inner group": "FAIL",
+      "Home in tablist moves to first item": "FAIL",
+      "Home moves focus to first item in toolbar": "FAIL",
+      "Home skips opted-out elements and reaches first item": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/idl-reflection.html": {
+    "total": 21,
+    "failures": {
+      "Setting focusGroup to empty string clears the content attribute value": "FAIL",
+      "Setting focusGroup via PutForwards preserves the DOMTokenList object identity": "FAIL",
+      "Setting focusGroup via PutForwards writes the focusgroup content attribute": "FAIL",
+      "Setting focusGroup.value writes the focusgroup content attribute": "FAIL",
+      "Setting focusGroupStart IDL attribute to false removes the focusgroupstart content attribute": "FAIL",
+      "Setting focusGroupStart IDL attribute to true adds the focusgroupstart content attribute": "FAIL",
+      "focusGroup DOMTokenList and focusGroupStart are exposed on MathMLElement via the HTMLOrSVGOrMathMLElement mixin": "FAIL",
+      "focusGroup DOMTokenList and focusGroupStart are exposed on SVGElement via the HTMLOrSVGOrMathMLElement mixin": "FAIL",
+      "focusGroup IDL attribute is a DOMTokenList": "FAIL",
+      "focusGroup.add() appends a token and updates the content attribute": "FAIL",
+      "focusGroup.contains() reflects individual tokens": "FAIL",
+      "focusGroup.remove() removes a token and updates the content attribute": "FAIL",
+      "focusGroup.supports() returns false for unrecognized tokens": "FAIL",
+      "focusGroup.supports() returns true for all standard tokens": "FAIL",
+      "focusGroup.toggle() adds or removes a token": "FAIL",
+      "focusGroup.value on element without focusgroup content attribute is the empty string": "FAIL",
+      "focusGroup.value reflects the focusgroup content attribute value": "FAIL",
+      "focusGroupStart IDL attribute on an element without the focusgroupstart content attribute is false": "FAIL",
+      "focusGroupStart IDL attribute reflects presence of the focusgroupstart content attribute as true": "FAIL",
+      "setAttribute('focusgroup', ...) updates the existing DOMTokenList object": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/none-anywhere-opts-out.html": {
+    "total": 3
+  },
+  "html/interaction/focus/focusgroup/tentative/opt-out-barriers/complex-nested-opt-out.html": {
+    "total": 5,
+    "failures": {
+      "Backward outer navigation skips opted-out subtree": "FAIL",
+      "Nested focusgroup inside opted-out subtree still works internally": "FAIL",
+      "Outer focusgroup navigation skips opted-out subtree": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/opt-out-barriers/none-creates-barriers.html": {
+    "total": 3,
+    "failures": {
+      "Backward navigation should skip elements in opted-out focusgroup subtree": "FAIL",
+      "Navigation should skip elements in opted-out focusgroup subtree": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/opt-out-barriers/none-opt-out-direct-child.html": {
+    "total": 3,
+    "failures": {
+      "Directional navigation skips opted-out element": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/reading-flow-navigation/explicit-visual-reordering.html": {
+    "total": 1,
+    "failures": {
+      "Focusgroup navigation should follow explicit visual reordering via CSS order property.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/reading-flow-navigation/fallback-to-dom-order.html": {
+    "total": 1,
+    "failures": {
+      "Focusgroup navigation should fall back to DOM order when no reading-flow is specified.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/reading-flow-navigation/flex-visual-order-basic.html": {
+    "total": 1,
+    "failures": {
+      "Focusgroup navigation should respect reading-flow: flex-visual order instead of DOM order.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/reading-flow-navigation/nested-containers.html": {
+    "total": 1,
+    "failures": {
+      "Focusgroup navigation with nested reading flow containers should follow the visual order.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/reading-flow-navigation/partial-reordering.html": {
+    "total": 1,
+    "failures": {
+      "Focusgroup navigation with multiple reading-flow containers should follow visual order from CSS reading-flow properties.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/reading-flow-navigation/simple-mixed.html": {
+    "total": 1,
+    "failures": {
+      "Simple mixed reading flow test.": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/basic-tab-behavior.html": {
+    "total": 3,
+    "failures": {
+      "Directional input navigation continues to work normally within focusgroup": "FAIL",
+      "Shift+Tab enters focusgroup at first item in tree order and exits normally": "FAIL",
+      "Tab enters focusgroup at first item in tree order and exits normally": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-contenteditable.html": {
+    "total": 2,
+    "failures": {
+      "contenteditable: directional navigation TO element works": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-multi-tab-stop.html": {
+    "total": 4,
+    "failures": {
+      "Shift+Tab escape from video element inside focusgroup goes to adjacent item": "FAIL",
+      "Tab escape from inside video shadow DOM controls reaches adjacent focusgroup item": "FAIL",
+      "Tab escape from video element inside focusgroup goes to adjacent item": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-multiple-in-segment.html": {
+    "total": 1,
+    "failures": {
+      "Multiple native directional input handlers each block directional navigation independently": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-nested-focusgroup.html": {
+    "total": 2,
+    "failures": {
+      "Directional navigation works in both outer and inner nested focusgroups": "FAIL",
+      "Native directional input handler detection respects nested focusgroup's enabled axes": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-number.html": {
+    "total": 2,
+    "failures": {
+      "number input: directional navigation TO element works": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-only-item.html": {
+    "total": 2
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-radio.html": {
+    "total": 5,
+    "failures": {
+      "Directional input can navigate TO radio button (entry)": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-range.html": {
+    "total": 2,
+    "failures": {
+      "range input: directional navigation TO element works": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-scrollable-container.html": {
+    "total": 3,
+    "failures": {
+      "Both-axis scroll container blocks all directional navigation": "FAIL",
+      "Horizontal-only scroll container blocks inline axis but allows block axis navigation": "FAIL",
+      "Vertical-only scroll container blocks block axis but allows inline axis navigation": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-select.html": {
+    "total": 2,
+    "failures": {
+      "select: directional navigation TO element works": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-tab-escape-adjacency.html": {
+    "total": 4
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-tab-escape.html": {
+    "total": 4,
+    "failures": {
+      "Directional input can navigate TO native directional input handler (entry)": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-text.html": {
+    "total": 2,
+    "failures": {
+      "text input: directional navigation TO element works": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-textarea.html": {
+    "total": 2,
+    "failures": {
+      "textarea: directional navigation TO element works": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-with-explicit-optout.html": {
+    "total": 3,
+    "failures": {
+      "Explicit focusgroup=none excludes element from directional navigation": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/directional-input-handler-with-priority.html": {
+    "total": 1,
+    "failures": {
+      "Tab entry respects focusgroupstart on native directional input handler": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/dynamic-changes.html": {
+    "total": 2,
+    "failures": {
+      "Dynamic focusgroupstart changes affect entry element selection": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/empty-and-non-focusable.html": {
+    "total": 4
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/focusgroup-segments.html": {
+    "total": 5,
+    "failures": {
+      "Complex nested opt-out creates proper focusgroup segments": "FAIL",
+      "Directional input navigation treats opted-out elements as if they don't exist": "FAIL",
+      "Shift+Tab navigation through focusgroup segments - backward direction": "FAIL",
+      "Tab navigation through focusgroup segments - forward direction": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/focusgroupstart-shadow-tabindex.html": {
+    "total": 5,
+    "failures": {
+      "Memory item inside tabindex=-1 shadow host is honored on re-entry": "FAIL",
+      "Shift+Tab into focusgroup with focusgroupstart inside tabindex=-1 shadow host": "FAIL",
+      "Tab into focusgroup with focusgroupstart inside tabindex=-1 shadow host": "FAIL",
+      "Tab through focusgroup enters at slotted focusgroupstart and exits": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/guaranteed-tab-stop-priority.html": {
+    "total": 5,
+    "failures": {
+      "Element with focusgroupstart is selected as entry element": "FAIL",
+      "Reverse navigation uses same priority algorithm": "FAIL",
+      "focusgroupstart works with natively focusable elements": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/memory-behavior.html": {
+    "total": 5,
+    "failures": {
+      "Focusgroup with memory remembers last focused item on re-entry": "FAIL",
+      "Focusgroup with no-memory does not remember last focused item": "FAIL",
+      "Last focused item is updated by directional navigation": "FAIL",
+      "Memory behavior with focusgroup segments remembers per-segment": "FAIL",
+      "Memory works correctly for first focusgroup segment": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/nested-focusgroups.html": {
+    "total": 2,
+    "failures": {
+      "Forward Tab navigation through nested focusgroups": "FAIL",
+      "Reverse Shift+Tab navigation through nested focusgroups": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/segment-barrier-tabindex-minus1.html": {
+    "total": 6
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/tabindex-minus-one-home-end.optional.html": {
+    "total": 2,
+    "failures": {
+      "End from tabindex=-1 navigates to last item in focusgroup": "FAIL",
+      "Home from tabindex=-1 navigates to first item in focusgroup": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/sequential-navigation/tabindex-minus-one-tab-escape.html": {
+    "total": 8,
+    "failures": {
+      "Shift+Tab from tabindex=-1 exits focusgroup when focusgroupstart is present": "FAIL",
+      "Shift+Tab from tabindex=-1 exits focusgroup without focusgroupstart": "FAIL",
+      "Tab from tabindex=-1 exits focusgroup when focusgroupstart is present": "FAIL",
+      "Tab from tabindex=-1 exits focusgroup without focusgroupstart": "FAIL",
+      "Tab from tabindex=-1 exits only the inner nested focusgroup": "FAIL",
+      "Tab from tabindex=-1 skips remaining segment items and enters opted-out barrier": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/shadow/shadow-items-basic.html": {
+    "total": 1,
+    "failures": {
+      "Shadow host focusgroup scopes shadow root items for navigation": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/shadow/shadow-nested-scope.html": {
+    "total": 1,
+    "failures": {
+      "Nested shadow focusgroup is isolated from outer scope navigation": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/shadow/shadow-reattach.html": {
+    "total": 1,
+    "failures": {
+      "Moving a shadow host preserves its descendant focusgroup": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/top-layer-dialog-excluded.html": {
+    "total": 1,
+    "failures": {
+      "Modal dialog's own focusgroup navigates in both directions while in the top layer": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/top-layer-dynamic-exclusion.html": {
+    "total": 6,
+    "failures": {
+      "Arrow navigation skips multiple simultaneously shown popovers": "FAIL",
+      "Block-axis navigation skips shown popover subtree": "FAIL",
+      "Home and End keys skip shown popover subtree": "FAIL",
+      "Top-layer exclusion is dynamic: show and hide cycles": "FAIL",
+      "Wrapping navigation skips shown popover subtree": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/top-layer-inner-focusgroup.html": {
+    "total": 3,
+    "failures": {
+      "Focusable top-layer element with own focusgroup is not an outer entry": "FAIL",
+      "Inner focusgroup on a shown popover operates independently": "FAIL",
+      "Popover with own focusgroup is excluded from ancestor arrow navigation": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/top-layer-popover-excluded.html": {
+    "total": 6,
+    "failures": {
+      "Arrow navigation skips a shown popover in ancestor focusgroup": "FAIL",
+      "Open popover splits an ancestor focusgroup into two segments": "FAIL",
+      "Popover as the first focusgroup child does not break Home/arrow navigation": "FAIL",
+      "Popover sibling of focusgroup does not interfere with arrow navigation": "FAIL",
+      "focusgroup=none popover inside focusgroup: arrows skip, Tab reaches": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/top-layer-popover-invoker.html": {
+    "total": 7,
+    "failures": {
+      "Arrow keys skip a popover opened by a focusgroup-item invoker": "FAIL",
+      "Tab from a focusgroup-item invoker enters the open popover": "FAIL"
+    }
+  },
+  "html/interaction/focus/focusgroup/tentative/untraversable-tabindex-minus-one.html": {
+    "total": 3,
+    "failures": {
+      "Elements with tabindex=-1 participate in focusgroup navigation when focused, but are skipped relative to other items.": "FAIL",
+      "Navigation respects bounds when edges are tabindex=-1.": "FAIL",
+      "Wrapping logic skips items with tabindex=-1.": "FAIL"
+    }
   },
   "html/interaction/focus/focusreset/focusreset-basic.tentative.html": {
     "total": 9,

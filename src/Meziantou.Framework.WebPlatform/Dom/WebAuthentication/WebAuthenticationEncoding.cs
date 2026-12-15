@@ -149,12 +149,13 @@ internal static class WebAuthenticationEncoding
 
     /// <summary>
     /// https://w3c.github.io/webauthn/#sctn-authenticator-data: the RP ID hash, the flags, the signature counter (big-endian),
-    /// then the attested credential data (the AAGUID, the length of the credential ID, the credential ID and the public key).
+    /// then the attested credential data (the AAGUID, the length of the credential ID, the credential ID and the public key)
+    /// and the outputs of the authenticator extensions (a CBOR map, empty when the flags do not have the extension data flag).
     /// </summary>
-    public static byte[] EncodeAuthenticatorData(ReadOnlySpan<byte> rpIdHash, byte flags, uint signCount, ReadOnlySpan<byte> credentialId, ReadOnlySpan<byte> credentialPublicKey)
+    public static byte[] EncodeAuthenticatorData(ReadOnlySpan<byte> rpIdHash, byte flags, uint signCount, ReadOnlySpan<byte> credentialId, ReadOnlySpan<byte> credentialPublicKey, ReadOnlySpan<byte> extensions)
     {
         var hasAttestedCredentialData = (flags & AuthenticatorDataFlags.AttestedCredentialData) != 0;
-        var length = 37 + (hasAttestedCredentialData ? 16 + 2 + credentialId.Length + credentialPublicKey.Length : 0);
+        var length = 37 + (hasAttestedCredentialData ? 16 + 2 + credentialId.Length + credentialPublicKey.Length : 0) + extensions.Length;
         var result = new byte[length];
         rpIdHash.CopyTo(result);
         result[32] = flags;
@@ -167,7 +168,18 @@ internal static class WebAuthenticationEncoding
             credentialPublicKey.CopyTo(result.AsSpan(37 + 18 + credentialId.Length));
         }
 
+        extensions.CopyTo(result.AsSpan(length - extensions.Length));
         return result;
+    }
+
+    /// <summary>The output of the <c>minPinLength</c> extension (https://fidoalliance.org/specs/fido-v2.3-ps-20260226/fido-client-to-authenticator-protocol-v2.3-ps-20260226.html#sctn-minpinlength-extension): a CBOR map whose value is the length, in code points.</summary>
+    public static byte[] EncodeMinPinLengthOutput(int minPinLength)
+    {
+        var writer = new CborWriter();
+        writer.WriteMapHeader(1);
+        writer.WriteText("minPinLength");
+        writer.WriteInteger(minPinLength);
+        return writer.ToArray();
     }
 
     /// <summary>

@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of mathml, and why the tests
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 4,597 | 4,628 | 0 | 99% |
+| [Stable](#stable-tests) | 4,598 | 4,628 | 0 | 99% |
 | [Tentative](#tentative-tests) | 47 | 50 | 0 | 94% |
-| [Reftests](#reftests) | 274 | 285 | 0 | 96% |
+| [Reftests](#reftests) | 276 | 285 | 0 | 97% |
 | [Crash tests](#crash-tests) | 126 | 126 | 0 | 100% |
-| **All** | **5,044** | **5,089** | **0** | **99%** |
+| **All** | **5,047** | **5,089** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 15 (6 passed by two browsers or more)
+- **TEST BUG**: 12 (3 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (0 passed by two browsers or more)
 
@@ -88,7 +88,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`presentation-markup/operators/operator-dictionary-multi-char.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-multi-char.html) | Pass | 20 / 20 | CFS |  |  |
 | [`presentation-markup/operators/operator-dictionary-spacing-001.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-001.html) | Pass | 4 / 4 | CFS |  |  |
 | [`presentation-markup/operators/operator-dictionary-spacing-002.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-002.html) | Pass | 4 / 4 | CFS |  |  |
-| [`presentation-markup/operators/operator-dictionary-spacing-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-003.html) | Fail | 3 / 4 | CFS | TEST BUG | `support/operator-dictionary.json` gives the infix `/` an lspace and an rspace of 4/18em; the operator dictionary of MathML Core puts it in the category K (0) since https://github.com/w3c/mathml-core/issues/260 (https://w3c.github.io/mathml-core/#operator-dictionary); the browsers pass because they still use the former dictionary (4/18em) |
+| [`presentation-markup/operators/operator-dictionary-spacing-003.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-003.html) | Pass | 4 / 4 | CFS |  |  |
 | [`presentation-markup/operators/operator-dictionary-spacing-004.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-004.html) | Pass | 4 / 4 | CFS |  |  |
 | [`presentation-markup/operators/operator-dictionary-spacing-005.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-005.html) | Pass | 4 / 4 | CFS |  |  |
 | [`presentation-markup/operators/operator-dictionary-spacing-006.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/operator-dictionary-spacing-006.html) | Pass | 4 / 4 | CFS |  |  |
@@ -342,7 +342,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`presentation-markup/operators/mo-lspace-rspace-3.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-3.html) | Pass | 1 / 1 | CS |  |  |
 | [`presentation-markup/operators/mo-lspace-rspace-4.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-4.html) | Pass | 1 / 1 | CFS |  |  |
 | [`presentation-markup/operators/mo-lspace-rspace-dynamic.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
-| [`presentation-markup/operators/mo-lspace-rspace.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace.html) | Fail | 0 / 1 | FS | TEST BUG | the test expects the spacing of the MathML 3 operator dictionary for U+223F SINE WAVE (lspace and rspace of 3/18em); this character is not in the operator dictionary of MathML Core, so it gets the default 5/18em (the `mo` is 1.8px further and the row 3.6px wider); Chrome fails too; MathML Core: the category of an operator that is not in the dictionary is Default, whose lspace and rspace are 0.2777777777777778em (https://w3c.github.io/mathml-core/#dfn-algorithm-for-determining-the-properties-of-an-embellished-operator, https://w3c.github.io/mathml-core/#operator-dictionary); Firefox and Safari pass with the MathML 3 dictionary |
+| [`presentation-markup/operators/mo-lspace-rspace.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-lspace-rspace.html) | Pass | 1 / 1 | FS |  |  |
 | [`presentation-markup/operators/mo-movablelimits-and-embellished-operator.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits-and-embellished-operator.html) | Pass | 1 / 1 | CFS |  |  |
 | [`presentation-markup/operators/mo-movablelimits-default.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits-default.html) | Pass | 1 / 1 | CFS |  |  |
 | [`presentation-markup/operators/mo-movablelimits-dynamic.html`](https://wpt.fyi/results/mathml/presentation-markup/operators/mo-movablelimits-dynamic.html) | Pass | 1 / 1 | CFS |  |  |
@@ -487,7 +487,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`relations/css-styling/mathvariant-auto.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathvariant-auto.html) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/css-styling/mathvariant-font-style-font-weight.html`](https://wpt.fyi/results/mathml/relations/css-styling/mathvariant-font-style-font-weight.html) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/css-styling/mi-fontstyle-fontweight.html`](https://wpt.fyi/results/mathml/relations/css-styling/mi-fontstyle-fontweight.html) | Pass | 1 / 1 | CF |  |  |
-| [`relations/css-styling/mozilla-393760-1.xml`](https://wpt.fyi/results/mathml/relations/css-styling/mozilla-393760-1.xml) | Fail | 0 / 1 | CFS | TEST BUG | the italic `Y` of the `mi` (STIX Two Math) has an italic correction of 1.76px, which https://w3c.github.io/mathml-core/#layout-of-mrow adds to the inline size of the `mstyle` laid out as an mrow (11.47px) but not to the one of the `mi` (9.71px): the `mathbackground` and the CSS background of the `mi` of the test end at x=18, the `mathbackground` of the `mstyle` of the reference at x=19 (22 pixels of the column x=18, by up to 111). The test assumes that the background of an `mi` covers the same area as the one of an `mstyle` around it |
+| [`relations/css-styling/mozilla-393760-1.xml`](https://wpt.fyi/results/mathml/relations/css-styling/mozilla-393760-1.xml) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/css-styling/mozilla-393760-2.xml`](https://wpt.fyi/results/mathml/relations/css-styling/mozilla-393760-2.xml) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/css-styling/non-mathml-namespace-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/non-mathml-namespace-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`relations/css-styling/out-of-flow/absolutely-positioned-001.html`](https://wpt.fyi/results/mathml/relations/css-styling/out-of-flow/absolutely-positioned-001.html) | Pass | 1 / 1 | CS |  |  |

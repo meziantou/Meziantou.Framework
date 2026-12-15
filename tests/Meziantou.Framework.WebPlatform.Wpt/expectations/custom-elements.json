@@ -512,12 +512,7 @@
     "total": 2
   },
   "custom-elements/registries/CustomElementRegistry-upgrade.html": {
-    "total": 5,
-    "failures": {
-      "upgrade is a no-op when called on a shadow root with no association": "FAIL",
-      "upgrade should not upgrade a candidate element not associated with a registry": "FAIL",
-      "upgrade should upgrade a candidate element when called on a shadow root with an association": "FAIL"
-    }
+    "total": 5
   },
   "custom-elements/registries/Document-createElement.html": {
     "total": 10

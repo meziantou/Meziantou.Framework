@@ -131,6 +131,32 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
     }
 
     /// <inheritdoc/>
+    public override bool MoveDirectory(string origin, IReadOnlyList<string> path, IReadOnlyList<string> newPath)
+    {
+        ArgumentNullException.ThrowIfNull(origin);
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(newPath);
+        if (path.Count == 0 || newPath.Count == 0)
+            return false;
+
+        // A directory cannot be moved into itself
+        if (newPath.Count >= path.Count && newPath.Take(path.Count).SequenceEqual(path, StringComparer.Ordinal))
+            return false;
+
+        lock (_lock)
+        {
+            if (FindParent(origin, path, create: false) is not { } parent || !parent.Entries.TryGetValue(path[^1], out var node) || node is not DirectoryNode)
+                return false;
+
+            if (FindParent(origin, newPath, create: false) is not { } newParent || !newParent.Entries.TryAdd(newPath[^1], node))
+                return false;
+
+            parent.Entries.Remove(path[^1]);
+            return true;
+        }
+    }
+
+    /// <inheritdoc/>
     public override FileSystemFileInfo? GetFileInfo(string origin, IReadOnlyList<string> path)
     {
         ArgumentNullException.ThrowIfNull(origin);

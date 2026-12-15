@@ -303,7 +303,7 @@
     "reftest": "PASS"
   },
   "css/css-layout-api/fallback-intrinsic-sizes/no-promise.https.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-layout-api/fallback-intrinsic-sizes/unresolved-promise.https.html": {
     "reftest": "PASS"

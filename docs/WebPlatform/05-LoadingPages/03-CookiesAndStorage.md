@@ -110,7 +110,8 @@ its scripts or from .NET ([Document.HasStorageAccess](cref:Meziantou.Framework.W
   (`<iframe allow="storage-access 'none'">`).
 - Once granted, the frame has storage access: its scripts see the cookies, and so do its requests to its own origin. The
   requests to other origins, the requests of the workers it starts and the other frames of the site do not. A reload of the frame, or a
-  navigation that the frame starts to its own origin, keeps the access; a navigation started by another frame does not.
+  navigation that the frame starts to its own origin, keeps the access. A navigation started by another frame keeps it
+  only when that frame is of the same site and the frame stays on its origin, as in the browsers.
 - `document.hasStorageAccess()` tells whether the frame has access to its cookies: always true in a first-party context
   and for a site whose cookies are not blocked.
 - The requests from a third-party context send the `Sec-Fetch-Storage-Access` header

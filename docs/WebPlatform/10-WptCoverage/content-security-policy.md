@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of content-security-policy, 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 4,383 | 4,415 | 0 | 99% |
+| [Stable](#stable-tests) | 4,396 | 4,415 | 0 | 99.5% |
 | [Tentative](#tentative-tests) | 45 | 332 | 0 | 14% |
 | [Reftests](#reftests) | 8 | 8 | 0 | 100% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **4,436** | **4,755** | **0** | **93%** |
+| **All** | **4,449** | **4,755** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 15 (9 passed by two browsers or more)
+- **TEST BUG**: 7 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 21 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 3 (0 passed by two browsers or more)
 
@@ -166,7 +166,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`frame-src/frame-src-blocked.sub.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-blocked.sub.html) | Pass | 1 / 1 | CS |  |  |
 | [`frame-src/frame-src-cross-origin-load.sub.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-cross-origin-load.sub.html) | Pass | 3 / 3 | CS |  |  |
 | [`frame-src/frame-src-cross-origin-same-document-navigation.window.js`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-cross-origin-same-document-navigation.window.js) | Pass | 1 / 1 | CFS |  |  |
-| [`frame-src/frame-src-redirect.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-redirect.html) | Timeout | 0 / 1 | CS | TEST BUG | the test expects the violation of the redirect to have the origin of the redirect target as blocked URI, but the blocked URI of a request is the URL of the request, not its current URL (https://w3c.github.io/webappsec-csp/#create-violation-for-request, whose note says that the page must not be given access to the redirect targets); Chromium and WebKit report the redirect target stripped to its origin (the CSP2 behavior), Firefox fails |
+| [`frame-src/frame-src-redirect.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-redirect.html) | Pass | 1 / 1 | CS |  |  |
 | [`frame-src/frame-src-same-document-meta.sub.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-same-document-meta.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`frame-src/frame-src-same-document.sub.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-same-document.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`frame-src/frame-src-sandboxed-allowed.html`](https://wpt.fyi/results/content-security-policy/frame-src/frame-src-sandboxed-allowed.html) | Pass | 1 / 1 | CFS |  |  |
@@ -512,7 +512,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`inside-worker/sharedworker-report-only.sub.html`](https://wpt.fyi/results/content-security-policy/inside-worker/sharedworker-report-only.sub.html) | Pass | 7 / 7 | none |  |  |
 | [`inside-worker/sharedworker-script-src.sub.html`](https://wpt.fyi/results/content-security-policy/inside-worker/sharedworker-script-src.sub.html) | Pass | 12 / 12 | CF |  |  |
 | [`media-src/media-src-7_1.html`](https://wpt.fyi/results/content-security-policy/media-src/media-src-7_1.html) | Pass | 3 / 3 | CFS |  |  |
-| [`media-src/media-src-7_1_2.sub.html`](https://wpt.fyi/results/content-security-policy/media-src/media-src-7_1_2.sub.html) | Timeout | 2 / 3 | CFS | TEST BUG | the test sets the `src` of a `source` element from a script that follows its `video` element in the markup, and expects two violations of `media-src`. The synchronous section of the resource selection algorithm of the `video` element runs once the event loop reaches a stable state (a microtask, https://html.spec.whatwg.org/multipage/media.html#concept-media-load-algorithm), and the parser performs a microtask checkpoint before it runs the script (https://html.spec.whatwg.org/multipage/parsing.html#scriptEndTag): the `source` candidate has no `src` then (the error event of the source is fired), and setting it afterwards has no effect (https://html.spec.whatwg.org/multipage/embedded-content.html#the-source-element), so only the violation of the other `video` element is reported and the violation subtest times out. The browsers run the section after the script |
+| [`media-src/media-src-7_1_2.sub.html`](https://wpt.fyi/results/content-security-policy/media-src/media-src-7_1_2.sub.html) | Pass | 3 / 3 | CFS |  |  |
 | [`media-src/media-src-7_2.html`](https://wpt.fyi/results/content-security-policy/media-src/media-src-7_2.html) | Pass | 3 / 3 | CFS |  |  |
 | [`media-src/media-src-7_2_2.sub.html`](https://wpt.fyi/results/content-security-policy/media-src/media-src-7_2_2.sub.html) | Pass | 3 / 3 | CFS |  |  |
 | [`media-src/media-src-7_3.sub.html`](https://wpt.fyi/results/content-security-policy/media-src/media-src-7_3.sub.html) | Pass | 2 / 2 | CFS |  |  |
@@ -530,7 +530,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`navigation/javascript-url-navigation-to-popup-evaluated-to-string-inherits-csp.html`](https://wpt.fyi/results/content-security-policy/navigation/javascript-url-navigation-to-popup-evaluated-to-string-inherits-csp.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/javascript-url-navigation-to-self-evaluated-to-string-inherits-csp.html`](https://wpt.fyi/results/content-security-policy/navigation/javascript-url-navigation-to-self-evaluated-to-string-inherits-csp.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/to-javascript-parent-initiated-check-csp-order.html`](https://wpt.fyi/results/content-security-policy/navigation/to-javascript-parent-initiated-check-csp-order.html) | Pass | 7 / 7 | CFS |  |  |
-| [`navigation/to-javascript-parent-initiated-child-csp.html`](https://wpt.fyi/results/content-security-policy/navigation/to-javascript-parent-initiated-child-csp.html) | Timeout | 3 / 9 | CF | TEST BUG | the test expects the policies of the target of a `javascript:` URL navigation to block it, but the navigation is checked with the policy container of its source (https://w3c.github.io/webappsec-csp/#should-block-navigation-request, https://html.spec.whatwg.org/multipage/browsing-the-web.html#navigate); Chromium and Firefox also check the policies of the target |
+| [`navigation/to-javascript-parent-initiated-child-csp.html`](https://wpt.fyi/results/content-security-policy/navigation/to-javascript-parent-initiated-child-csp.html) | Pass | 9 / 9 | CF |  |  |
 | [`navigation/to-javascript-parent-initiated-parent-csp.html`](https://wpt.fyi/results/content-security-policy/navigation/to-javascript-parent-initiated-parent-csp.html) | Pass | 7 / 7 | CFS |  |  |
 | [`navigation/to-javascript-url-frame-src.html`](https://wpt.fyi/results/content-security-policy/navigation/to-javascript-url-frame-src.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation/to-javascript-url-script-src.html`](https://wpt.fyi/results/content-security-policy/navigation/to-javascript-url-script-src.html) | Pass | 4 / 4 | CFS |  |  |
@@ -543,10 +543,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nonce-hiding/svgscript-nonces-hidden-meta.sub.html`](https://wpt.fyi/results/content-security-policy/nonce-hiding/svgscript-nonces-hidden-meta.sub.html) | Pass | 9 / 9 | CFS |  |  |
 | [`nonce-hiding/svgscript-nonces-hidden.html`](https://wpt.fyi/results/content-security-policy/nonce-hiding/svgscript-nonces-hidden.html) | Pass | 9 / 9 | CFS |  |  |
 | [`object-src/object-src-no-url-allowed.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-allowed.html) | Pass | 1 / 1 | CFS |  |  |
-| [`object-src/object-src-no-url-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-blocked.html) | Timeout | 0 / 1 | CS | TEST BUG | the test expects an `object-src` violation for an `object` or `embed` element without URL, but such an element fetches nothing (the `object` element represents its fallback content and the `embed` element displays no plugin, https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element) and `object-src` only blocks the plugin content loaded without URL (https://w3c.github.io/webappsec-csp/#directive-object-src), which none of these elements loads (`text/html` is not a plugin type, and no plugin is supported); Chromium and WebKit check `object-src` for every `object` or `embed` element without URL, Firefox fails |
-| [`object-src/object-src-no-url-embed-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-embed-blocked.html) | Timeout | 0 / 1 | CS | TEST BUG | the test expects an `object-src` violation for an `object` or `embed` element without URL, but such an element fetches nothing (the `object` element represents its fallback content and the `embed` element displays no plugin, https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element) and `object-src` only blocks the plugin content loaded without URL (https://w3c.github.io/webappsec-csp/#directive-object-src), which none of these elements loads (`text/html` is not a plugin type, and no plugin is supported); Chromium and WebKit check `object-src` for every `object` or `embed` element without URL, Firefox fails |
-| [`object-src/object-src-no-url-empty-source-list-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-empty-source-list-blocked.html) | Timeout | 0 / 1 | CS | TEST BUG | the test expects an `object-src` violation for an `object` or `embed` element without URL, but such an element fetches nothing (the `object` element represents its fallback content and the `embed` element displays no plugin, https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element) and `object-src` only blocks the plugin content loaded without URL (https://w3c.github.io/webappsec-csp/#directive-object-src), which none of these elements loads (`text/html` is not a plugin type, and no plugin is supported); Chromium and WebKit check `object-src` for every `object` or `embed` element without URL, Firefox fails |
-| [`object-src/object-src-no-url-empty-source-list-embed-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-empty-source-list-embed-blocked.html) | Timeout | 0 / 1 | CS | TEST BUG | the test expects an `object-src` violation for an `object` or `embed` element without URL, but such an element fetches nothing (the `object` element represents its fallback content and the `embed` element displays no plugin, https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element) and `object-src` only blocks the plugin content loaded without URL (https://w3c.github.io/webappsec-csp/#directive-object-src), which none of these elements loads (`text/html` is not a plugin type, and no plugin is supported); Chromium and WebKit check `object-src` for every `object` or `embed` element without URL, Firefox fails |
+| [`object-src/object-src-no-url-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-blocked.html) | Pass | 1 / 1 | CS |  |  |
+| [`object-src/object-src-no-url-embed-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-embed-blocked.html) | Pass | 1 / 1 | CS |  |  |
+| [`object-src/object-src-no-url-empty-source-list-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-empty-source-list-blocked.html) | Pass | 1 / 1 | CS |  |  |
+| [`object-src/object-src-no-url-empty-source-list-embed-blocked.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-no-url-empty-source-list-embed-blocked.html) | Pass | 1 / 1 | CS |  |  |
 | [`object-src/object-src-pdf-byte-range-allowed.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-pdf-byte-range-allowed.html) | Pass | 1 / 1 | CFS |  |  |
 | [`object-src/object-src-url-allowed-img-src-none.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-url-allowed-img-src-none.html) | Pass | 1 / 1 | CFS |  |  |
 | [`object-src/object-src-url-allowed.html`](https://wpt.fyi/results/content-security-policy/object-src/object-src-url-allowed.html) | Pass | 1 / 1 | CFS |  |  |
@@ -731,7 +731,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`script-src/scripthash-unicode-normalization.sub.html`](https://wpt.fyi/results/content-security-policy/script-src/scripthash-unicode-normalization.sub.html) | Pass | 2 / 2 | CFS |  |  |
 | [`script-src/scriptnonce-allowed.sub.html`](https://wpt.fyi/results/content-security-policy/script-src/scriptnonce-allowed.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`script-src/scriptnonce-and-scripthash.sub.html`](https://wpt.fyi/results/content-security-policy/script-src/scriptnonce-and-scripthash.sub.html) | Pass | 1 / 1 | CFS |  |  |
-| [`script-src/scriptnonce-basic-blocked.sub.html`](https://wpt.fyi/results/content-security-policy/script-src/scriptnonce-basic-blocked.sub.html) | Fail | 0 / 1 | CS | TEST BUG | the test expects a nonce surrounded by whitespace (`nonce="   noncynonce    "`) to match `'nonce-noncynonce'`, as Chromium and WebKit strip the whitespace; the specification compares the values (https://w3c.github.io/webappsec-csp/#match-element-to-source-list), as Firefox |
+| [`script-src/scriptnonce-basic-blocked.sub.html`](https://wpt.fyi/results/content-security-policy/script-src/scriptnonce-basic-blocked.sub.html) | Pass | 1 / 1 | CS |  |  |
 | [`script-src/scriptnonce-changed-1.html`](https://wpt.fyi/results/content-security-policy/script-src/scriptnonce-changed-1.html) | Pass | 1 / 1 | CFS |  |  |
 | [`script-src/scriptnonce-changed-2.html`](https://wpt.fyi/results/content-security-policy/script-src/scriptnonce-changed-2.html) | Pass | 1 / 1 | CFS |  |  |
 | [`script-src/scriptnonce-ignore-unsafeinline.sub.html`](https://wpt.fyi/results/content-security-policy/script-src/scriptnonce-ignore-unsafeinline.sub.html) | Pass | 1 / 1 | CFS |  |  |

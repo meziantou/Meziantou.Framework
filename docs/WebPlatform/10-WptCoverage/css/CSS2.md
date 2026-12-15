@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/CSS2, and why the tes
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 2,488 | 2,488 | 0 | 100% |
 | [Tentative](#tentative-tests) | 78 | 78 | 0 | 100% |
-| [Reftests](#reftests) | 6,244 | 6,305 | 0 | 99% |
+| [Reftests](#reftests) | 6,245 | 6,305 | 0 | 99% |
 | [Crash tests](#crash-tests) | 32 | 32 | 0 | 100% |
-| **All** | **8,842** | **8,903** | **0** | **99%** |
+| **All** | **8,843** | **8,903** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 59 (15 passed by two browsers or more)
+- **TEST BUG**: 58 (14 passed by two browsers or more)
 - **TEST RUNNER**: 2 (1 passed by two browsers or more)
 
 ## Stable tests
@@ -5234,7 +5234,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`syntax/character-encoding-036.xht`](https://wpt.fyi/results/css/CSS2/syntax/character-encoding-036.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`syntax/character-encoding-037.xht`](https://wpt.fyi/results/css/CSS2/syntax/character-encoding-037.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`syntax/character-encoding-041.xht`](https://wpt.fyi/results/css/CSS2/syntax/character-encoding-041.xht) | Pass | 1 / 1 | CFS |  |  |
-| [`syntax/characters-0080-009F-001.xht`](https://wpt.fyi/results/css/CSS2/syntax/characters-0080-009F-001.xht) | Fail | 0 / 1 | CFS | TEST BUG | the test uses identifiers made of the C1 control characters U+0080 to U+009F (counter names), valid in the CSS 2 grammar; CSS Syntax 3, which supersedes the tokenizer of CSS 2, restricts the non-ASCII ident code points to the ones of the valid custom element names, which exclude U+0080 to U+00B6 (https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point, also tested by css/css-syntax/non-ascii-codepoints.html): the declarations are invalid and dropped (the browsers still accept every code point from U+0080) |
+| [`syntax/characters-0080-009F-001.xht`](https://wpt.fyi/results/css/CSS2/syntax/characters-0080-009F-001.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`syntax/charset-attr-001.xht`](https://wpt.fyi/results/css/CSS2/syntax/charset-attr-001.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`syntax/colors-001.xht`](https://wpt.fyi/results/css/CSS2/syntax/colors-001.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`syntax/colors-002.xht`](https://wpt.fyi/results/css/CSS2/syntax/colors-002.xht) | Pass | 1 / 1 | CFS |  |  |

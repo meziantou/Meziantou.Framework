@@ -95,17 +95,21 @@ internal sealed partial class WptTestRunner
     /// <param name="backend">The rendering backend.</param>
     /// <param name="longTimeout">Whether the page has the long timeout.</param>
     /// <param name="print">Whether the page is printed (a page of a print reftest): the images are its pages.</param>
-    public static WptPageRendering Render(WptTest page, RenderingBackend backend, bool longTimeout, bool print = false)
+    public static WptPageRendering Render(WptTest page, RenderingBackend backend, bool longTimeout, bool print = false, bool crashtest = false)
     {
         var runner = new WptTestRunner(page, backend, reftest: true) { _print = print };
-        runner._reftestWait!.Timeout = longTimeout ? ReftestLongTimeout : ReftestTimeout;
+        runner._reftestWait!.IsCrashtest = crashtest;
+        runner._reftestWait.Timeout = longTimeout ? ReftestLongTimeout : ReftestTimeout;
         var result = runner.Run();
         return new WptPageRendering(runner._screenshot, result.HarnessStatus, result.HarnessMessage, result.Log) { Pages = runner._pages };
     }
 
-    /// <summary>The timeout of a reftest in wptrunner (measured by the virtual clock), and the one of a test with <c>&lt;meta name=timeout content=long&gt;</c>.</summary>
-    private static readonly TimeSpan ReftestTimeout = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan ReftestLongTimeout = TimeSpan.FromSeconds(60);
+    /// <summary>
+    /// The timeout of a reftest in wptrunner (measured by the virtual clock), and the one of a test with <c>&lt;meta name=timeout content=long&gt;</c>:
+    /// the timeouts of the manifest (10 s and 60 s), and the 5 s that wptrunner adds to them.
+    /// </summary>
+    private static readonly TimeSpan ReftestTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan ReftestLongTimeout = TimeSpan.FromSeconds(65);
 
     /// <summary>The maximum depth of the calls of the scripts of the pages of the reftests.</summary>
     private const int ReftestRecursionLimit = 1000;
@@ -198,6 +202,9 @@ internal sealed partial class WptTestRunner
         private Document? _document;
 
         public TimeSpan Timeout { get; set; } = ReftestTimeout;
+
+        /// <summary>Gets or sets whether the page is a crash test, which only waits for the removal of the <c>test-wait</c> class: wptrunner ignores <c>reftest-wait</c> there.</summary>
+        public bool IsCrashtest { get; set; }
 
         /// <summary>Gets what the page is waiting for, or null when it is ready for the screenshot.</summary>
         public string? Pending => _state switch
@@ -323,6 +330,6 @@ internal sealed partial class WptTestRunner
             window.RequestAnimationFrame(_ => window.RequestAnimationFrame(_ => _paintsDone = true));
         }
 
-        private static bool HasWaitClass(Document document) => document.DocumentElement is { } root && (root.ClassList.Contains("reftest-wait") || root.ClassList.Contains("test-wait"));
+        private bool HasWaitClass(Document document) => document.DocumentElement is { } root && ((!IsCrashtest && root.ClassList.Contains("reftest-wait")) || root.ClassList.Contains("test-wait"));
     }
 }

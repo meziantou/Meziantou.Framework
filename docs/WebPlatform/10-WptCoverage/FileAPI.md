@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of FileAPI, and why the test
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,630 | 1,633 | 0 | 99.8% |
+| [Stable](#stable-tests) | 1,593 | 1,594 | 0 | 99.9% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 1 | 1 | 0 | 100% |
 | [Crash tests](#crash-tests) | 2 | 2 | 0 | 100% |
-| **All** | **1,633** | **1,636** | **0** | **99.8%** |
+| **All** | **1,596** | **1,597** | **0** | **99.9%** |
 
 ## Failure reasons
 
@@ -88,7 +88,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`unicode.any.js`](https://wpt.fyi/results/FileAPI/unicode.any.js) | Pass | 8 / 8 | CFS |  |  |
 | [`url/cross-global-revoke.sub.html`](https://wpt.fyi/results/FileAPI/url/cross-global-revoke.sub.html) | Pass | 3 / 3 | CFS |  |  |
 | [`url/multi-global-origin-serialization.sub.html`](https://wpt.fyi/results/FileAPI/url/multi-global-origin-serialization.sub.html) | Pass | 1 / 1 | CFS |  |  |
-| [`url/sandboxed-iframe.html`](https://wpt.fyi/results/FileAPI/url/sandboxed-iframe.html) | Fail | 37 / 40 | none | TEST BUG | the iframes created by the sandboxed document inherit its sandboxing flags, so the document loaded from the blob URL gets a new opaque origin (https://html.spec.whatwg.org/multipage/browsers.html#determining-the-origin, step 1) and is cross-origin with its creator; the two iframe subtests fail the same way in Chrome, Firefox and Safari; the page of the sandboxed iframe loads `url-with-fetch.any.js` without its `META: script=/common/gc.js`, so its call to `garbageCollect()` throws a `ReferenceError` (in every browser) |
+| [`url/sandboxed-iframe.html`](https://wpt.fyi/results/FileAPI/url/sandboxed-iframe.html) | Error | 0 / 1 | none | TEST BUG | the iframes created by the sandboxed document inherit its sandboxing flags, so the document loaded from the blob URL gets a new opaque origin (https://html.spec.whatwg.org/multipage/browsers.html#determining-the-origin, step 1) and is cross-origin with its creator; the two iframe subtests fail the same way in Chrome, Firefox and Safari; the page of the sandboxed iframe loads `url-with-fetch.any.js` without its `META: script=/common/gc.js`, so its call to `garbageCollect()` throws a `ReferenceError` (in every browser) |
 | [`url/unicode-origin.sub.html`](https://wpt.fyi/results/FileAPI/url/unicode-origin.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`url/url-charset.window.js`](https://wpt.fyi/results/FileAPI/url/url-charset.window.js) | Pass | 2 / 2 | CFS |  |  |
 | [`url/url-format.any.js`](https://wpt.fyi/results/FileAPI/url/url-format.any.js) | Pass | 12 / 12 | CFS |  |  |

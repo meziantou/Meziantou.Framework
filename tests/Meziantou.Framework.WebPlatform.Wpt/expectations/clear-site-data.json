@@ -27,12 +27,7 @@
     "total": 1
   },
   "clear-site-data/resource.html": {
-    "harness": "TIMEOUT",
-    "total": 4,
-    "failures": {
-      "http resource on a http page": "NOTRUN",
-      "http resource on a https page": "TIMEOUT"
-    }
+    "total": 4
   },
   "clear-site-data/set-cookie-after-clear-all.https.html": {
     "total": 1

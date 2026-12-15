@@ -1472,11 +1472,7 @@
     "total": 2
   },
   "dom/nodes/ParentNode-querySelector-escapes.html": {
-    "total": 68,
-    "failures": {
-      "\"\u00A0\" should match with \"#\u00A0\"": "FAIL",
-      "\"\u2003\" should match with \"#\u2003\"": "FAIL"
-    }
+    "total": 68
   },
   "dom/nodes/ParentNode-querySelector-external-siblings.html": {
     "total": 4
@@ -2532,13 +2528,9 @@
     "total": 7
   },
   "dom/observable/tentative/observable-event-target-incumbent.html": {
-    "harness": "TIMEOUT",
     "total": 4,
     "failures": {
-      "Cross-origin focus() -> blur preserves subscription incumbent in EventTarget.when().first()": "TIMEOUT",
-      "Detached subscribing incumbent does not fall back to dispatching or target frame": "NOTRUN",
-      "Removing a data: iframe preserves its opaque incumbent during pagehide": "NOTRUN",
-      "Same-origin multi-realm EventTarget.when() preserves subscribing incumbent": "NOTRUN"
+      "Cross-origin focus() -> blur preserves subscription incumbent in EventTarget.when().first()": "FAIL"
     }
   },
   "dom/observable/tentative/observable-event-target-window-realm.window.js": {
@@ -2684,10 +2676,7 @@
     "total": 25
   },
   "dom/ranges/Range-cloneContents-around-shadow.tentative.html": {
-    "total": 5,
-    "failures": {
-      "Range.cloneContents() when \"<p>abc[def</p><div><shadow-root><span>Inner]Text</span></shadow-root><span>UnassignedText</span></div>\"": "FAIL"
-    }
+    "total": 5
   },
   "dom/ranges/Range-cloneContents-in-ShadowRoot.html": {
     "total": 4
@@ -2726,10 +2715,7 @@
     "total": 27
   },
   "dom/ranges/Range-deleteContents-around-shadow.tentative.html": {
-    "total": 4,
-    "failures": {
-      "Range.deleteContents() when \"<p>abc[def</p><div><shadow-root><span>Inner]Text</span></shadow-root><span>UnassignedText</span></div>\"": "FAIL"
-    }
+    "total": 6
   },
   "dom/ranges/Range-deleteContents-in-ShadowRoot.html": {
     "total": 4
@@ -2762,10 +2748,7 @@
     "total": 44
   },
   "dom/ranges/Range-extractContents-around-shadow.tentative.html": {
-    "total": 10,
-    "failures": {
-      "Range.extractContents() when \"<p>abc[def</p><div><shadow-root><span>Inner]Text</span></shadow-root><span>UnassignedText</span></div>\"": "FAIL"
-    }
+    "total": 13
   },
   "dom/ranges/Range-extractContents-dynamic-end.html": {
     "total": 1

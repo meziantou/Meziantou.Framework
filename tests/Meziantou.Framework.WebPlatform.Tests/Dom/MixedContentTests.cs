@@ -221,10 +221,9 @@ public sealed class MixedContentTests : IDisposable
     }
 
     [Fact]
-    public void NestedHttpDocument_OfAnHttpsDocument_BlocksMixedContent()
+    public void NestedNavigation_IsCheckedAgainstTheAncestors()
     {
-        // The document of the iframe is not secure, but the origin of its parent is potentially trustworthy. The navigation is
-        // not initiated by a document (it has no client), so it is not checked.
+        // The navigation is blocked by the parent document, even if it is not initiated by a document (it has no client)
         var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, DocumentLoader = new Loader(this, "<link rel=stylesheet href=http://other.example/a.css onerror=\"document.title = 'error'\">") });
         var document = context.Navigate("https://example.com/", _ => "<iframe></iframe>");
         _contexts.EventLoop.RunUntilIdle();
@@ -233,9 +232,16 @@ public sealed class MixedContentTests : IDisposable
         navigable.Navigate("http://other.example/frame.html");
         _contexts.EventLoop.RunUntilIdle();
 
-        var frameDocument = navigable.Document;
-        Assert.Equal("http://other.example/frame.html", frameDocument.Url);
-        Assert.Equal("error", frameDocument.Title);
-        Assert.Equal(["Iframe http://other.example/frame.html"], Requests);
+        Assert.Null(navigable.Document.QuerySelector("link"));
+        Assert.Empty(Requests);
+
+        // The https: frame of an http: page can navigate itself to an http: URL
+        document = context.Navigate("http://example.com/", _ => "<iframe src=https://other.example/frame.html></iframe>");
+        _contexts.EventLoop.RunUntilIdle();
+        navigable = ((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentNavigable!;
+        navigable.Navigate("http://other.example/frame.html");
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("http://other.example/frame.html", navigable.Document.Url);
+        Assert.Contains("Iframe http://other.example/frame.html", Requests);
     }
 }

@@ -282,7 +282,7 @@
     "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/bidi/bidi_ruby.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/bidi/start_alignment.html": {
     "reftest": "PASS"
@@ -309,10 +309,10 @@
     "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/bidi/vertical_lr.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/bidi/vertical_rl.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/cue_too_long.html": {
     "reftest": "PASS"
@@ -354,19 +354,19 @@
     "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/embedded_style_media_queries.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/embedded_style_media_queries_resized.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/embedded_style_multiple_tracks.html": {
     "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/embedded_style_selectors.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/embedded_style_urls.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/evil/9_cues_overlapping_completely.html": {
     "reftest": "FAIL"
@@ -777,7 +777,7 @@
     "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/selectors/cue_function/not_allowed_properties.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "webvtt/rendering/cues-with-video/processing-model/selectors/cue_function/not_root_selector.html": {
     "reftest": "PASS"

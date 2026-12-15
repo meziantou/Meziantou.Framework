@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of xhr, and why the tests th
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,363 | 2,366 | 0 | 99.8% |
+| [Stable](#stable-tests) | 2,364 | 2,366 | 0 | 99.9% |
 | [Tentative](#tentative-tests) | 6 | 6 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **2,369** | **2,372** | **0** | **99.8%** |
+| **All** | **2,370** | **2,372** | **0** | **99.9%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 3 (1 passed by two browsers or more)
+- **TEST BUG**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -256,7 +256,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`send-authentication-basic.htm`](https://wpt.fyi/results/xhr/send-authentication-basic.htm) | Pass | 1 / 1 | CFS |  |  |
 | [`send-authentication-competing-names-passwords.htm`](https://wpt.fyi/results/xhr/send-authentication-competing-names-passwords.htm) | Pass | 13 / 13 | CFS |  |  |
 | [`send-authentication-cors-basic-setrequestheader.htm`](https://wpt.fyi/results/xhr/send-authentication-cors-basic-setrequestheader.htm) | Pass | 1 / 1 | CFS |  |  |
-| [`send-authentication-cors-setrequestheader-no-cred.htm`](https://wpt.fyi/results/xhr/send-authentication-cors-setrequestheader-no-cred.htm) | Fail | 1 / 2 | FS | TEST BUG | the synchronous request whose CORS preflight rejects the `Authorization` header expects `error` and `loadend` events: the request error steps of a synchronous request throw the `NetworkError` before the events are fired (https://xhr.spec.whatwg.org/#request-error-steps, step 4). Firefox and Safari pass because they fire the events of a failed synchronous request before throwing; Chrome throws without events and fails it as the library does |
+| [`send-authentication-cors-setrequestheader-no-cred.htm`](https://wpt.fyi/results/xhr/send-authentication-cors-setrequestheader-no-cred.htm) | Pass | 2 / 2 | FS |  |  |
 | [`send-blob-with-no-mime-type.html`](https://wpt.fyi/results/xhr/send-blob-with-no-mime-type.html) | Pass | 8 / 8 | CFS |  |  |
 | [`send-conditional-cors.htm`](https://wpt.fyi/results/xhr/send-conditional-cors.htm) | Pass | 2 / 2 | CFS |  |  |
 | [`send-conditional.htm`](https://wpt.fyi/results/xhr/send-conditional.htm) | Pass | 2 / 2 | CFS |  |  |

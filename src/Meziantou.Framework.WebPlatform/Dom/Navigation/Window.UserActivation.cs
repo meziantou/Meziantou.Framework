@@ -5,6 +5,29 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 // history-action activation flags, which gate the APIs that need a user gesture.
 public partial class Window
 {
+    private SpeechSynthesis? _speechSynthesis;
+
+    /// <summary>Gets the speech synthesizer of the window (see <see cref="SpeechOptions.Speak"/>).</summary>
+    /// <seealso href="https://webaudio.github.io/web-speech-api/#dom-window-speechsynthesis"/>
+    [IdlMember("speechSynthesis", "https://webaudio.github.io/web-speech-api/#dom-window-speechsynthesis")]
+    public SpeechSynthesis SpeechSynthesis => _speechSynthesis ??= new SpeechSynthesis(this);
+
+    /// <summary>The speech recognitions of the window that are started.</summary>
+    internal HashSet<SpeechRecognition> StartedSpeechRecognitions { get; } = [];
+
+    /// <summary>
+    /// Stops the speech of the window when its document is no longer fully active: the utterances are canceled and the
+    /// recognitions are aborted, without events (the tokens given to <see cref="SpeechOptions"/> are canceled).
+    /// </summary>
+    internal void StopSpeech()
+    {
+        _speechSynthesis?.CancelWithoutEvents();
+        foreach (var recognition in StartedSpeechRecognitions.ToArray())
+        {
+            recognition.AbortWithoutEvents();
+        }
+    }
+
     /// <summary>https://html.spec.whatwg.org/multipage/interaction.html#transient-activation-duration</summary>
     private static readonly TimeSpan TransientActivationDuration = TimeSpan.FromSeconds(5);
 

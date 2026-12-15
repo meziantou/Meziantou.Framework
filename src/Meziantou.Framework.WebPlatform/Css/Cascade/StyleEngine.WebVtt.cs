@@ -248,8 +248,12 @@ internal sealed partial class StyleEngine
         if (filter == WebVttPropertyFilter.Background)
             return isBackground;
 
+        // The specification lists opacity for ::cue() too, where the browsers ignore it
+        if (name == "opacity")
+            return filter == WebVttPropertyFilter.Cue;
+
         // The custom properties are kept: the values of the properties that apply may reference them
-        if (name is "color" or "opacity" or "visibility" or "text-shadow" || name.StartsWith("--", StringComparison.Ordinal)
+        if (name is "color" or "visibility" or "text-shadow" || name.StartsWith("--", StringComparison.Ordinal)
             || name.StartsWith("text-decoration-", StringComparison.Ordinal)
             || (name.StartsWith("outline-", StringComparison.Ordinal) && name != "outline-offset"))
         {

@@ -261,8 +261,8 @@ public sealed class CssParsingTests
         return expected;
     }
 
-    // The non-ASCII ident code points (https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point). WPT
-    // css/css-syntax/non-ascii-codepoints.html stops at [0x203f, 0x2040] because of a missing comma in the test.
+    // As in the browsers, every non-ASCII code point is an ident code point, including the ones between the ranges of CSS Syntax 3
+    // (https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point)
     [Theory]
     [InlineData(0xB7, 0xB7)]
     [InlineData(0xC0, 0xD6)]
@@ -290,7 +290,7 @@ public sealed class CssParsingTests
                 continue;
 
             var tokens = CssTokenizer.Tokenize(char.ConvertFromUtf32(codePoint));
-            Assert.Equal(CssTokenType.Delim, Assert.Single(tokens).Type);
+            Assert.Equal(CssTokenType.Ident, Assert.Single(tokens).Type);
         }
     }
 

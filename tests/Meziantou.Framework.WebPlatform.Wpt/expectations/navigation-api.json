@@ -846,10 +846,7 @@
     "total": 1
   },
   "navigation-api/navigation-methods/forward-to-pruned-entry.html": {
-    "total": 1,
-    "failures": {
-      "If forward pruning clobbers the target of a traverse, abort": "FAIL"
-    }
+    "total": 1
   },
   "navigation-api/navigation-methods/navigate-base-url.html": {
     "total": 1

@@ -98,10 +98,16 @@ internal static class StorageAccess
         if (request.Client is not { } client || !CookieContexts.GetSiteForCookies(client).IsOpaque)
             return StorageAccessEligibility.Unset;
 
-        if (!client.EnvironmentHasStorageAccess)
+        // As in the browsers (https://github.com/privacycg/storage-access/issues/197), the navigation of a document that has storage
+        // access, started by a same-site document, keeps the storage access
+        var navigatedDocument = request.Mode == RequestMode.Navigate ? request.Navigable?.Document : null;
+        var keepsStorageAccess = navigatedDocument is { EnvironmentHasStorageAccess: true } && OriginRecord.IsSameSite(client.Origin, navigatedDocument.Origin) && OriginRecord.IsSameOrigin(navigatedDocument.Origin, OriginRecord.FromUrl(request.Url));
+        if (!client.EnvironmentHasStorageAccess && !keepsStorageAccess)
             return StorageAccessEligibility.Ineligible;
 
-        if (request.Origin != request.Url.SerializeOrigin())
+        // https://github.com/privacycg/storage-access/pull/213: the request must be same origin with its URL, except for the
+        // navigation above, which keeps the storage access of the navigated document (same origin with the URL)
+        if (!keepsStorageAccess && request.Origin != request.Url.SerializeOrigin())
             return StorageAccessEligibility.Ineligible;
 
         if (!ShouldRequestBeAllowedToUseFeature(request))

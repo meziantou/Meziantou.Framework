@@ -17,6 +17,7 @@ public sealed class RtcDtlsTransport : EventTarget
         Connection = connection;
         Mid = mid;
         IceTransport = new RtcIceTransport(this);
+        Link = new RtcTransportLink(this);
     }
 
     internal override GlobalScope? RelevantGlobal => _global;
@@ -25,6 +26,9 @@ public sealed class RtcDtlsTransport : EventTarget
 
     /// <summary>The mid of the media description that defines the transport (the first mid of a BUNDLE group).</summary>
     internal string Mid { get; }
+
+    /// <summary>The link of the transport on the emulated network.</summary>
+    internal RtcTransportLink Link { get; }
 
     /// <summary>The certificate of the remote peer, once connected.</summary>
     internal RtcCertificate? RemoteCertificate { get; set; }
@@ -109,6 +113,9 @@ public sealed class RtcIceTransport : EventTarget
 
     /// <summary>The remote candidates (the ones of the remote description, the added ones and the peer reflexive ones).</summary>
     internal List<RtcIceCandidate> RemoteCandidates { get; } = [];
+
+    /// <summary>The remote candidates discovered by the ICE checks, before they are signaled.</summary>
+    internal List<RtcIceCandidate> PeerReflexiveCandidates { get; } = [];
 
     /// <summary>The credentials of the gathered candidates.</summary>
     internal string? LocalUsernameFragment { get; set; }
@@ -204,6 +211,7 @@ public sealed class RtcIceTransport : EventTarget
         State = state;
         if (fireEvent)
         {
+            _dtlsTransport.Connection.UpdateIceConnectionState();
             FireEvent(new Event("statechange"));
         }
     }
@@ -226,11 +234,15 @@ public sealed class RtcIceTransport : EventTarget
 [IdlInterface("RTCIceCandidatePair", "https://w3c.github.io/webrtc-pc/#dom-rtcicecandidatepair")]
 public sealed class RtcIceCandidatePair
 {
-    internal RtcIceCandidatePair(RtcIceCandidate local, RtcIceCandidate remote)
+    internal RtcIceCandidatePair(RtcIceCandidate local, RtcIceCandidate remote, double selectedAt)
     {
+        SelectedAt = selectedAt;
         Local = local;
         Remote = remote;
     }
+
+    /// <summary>The time of the selection of the pair, in the timeline of the global object.</summary>
+    internal double SelectedAt { get; }
 
     /// <summary>Gets the local candidate.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcicecandidatepair-local"/>

@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of animation-worklet, and wh
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 68 | 96 | 0 | 71% |
+| [Stable](#stable-tests) | 69 | 96 | 0 | 72% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 10 | 15 | 0 | 67% |
+| [Reftests](#reftests) | 11 | 15 | 0 | 73% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **78** | **111** | **0** | **70%** |
+| **All** | **80** | **111** | **0** | **72%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 13 (0 passed by two browsers or more)
+- **TEST BUG**: 11 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -37,7 +37,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`playback-rate.https.html`](https://wpt.fyi/results/animation-worklet/playback-rate.https.html) | Timeout | 6 / 12 | none | TEST BUG | the scroll-linked subtests use the `scrollSource` option and attribute of `ScrollTimeline`, of an old draft of Scroll-driven Animations (now `source`): `animation.timeline.scrollSource` is undefined and they throw (the last one waits for a local time in milliseconds that a progress-based timeline never gives: it times out); they fail in every browser |
 | [`scroll-timeline-writing-modes.https.html`](https://wpt.fyi/results/animation-worklet/scroll-timeline-writing-modes.https.html) | Fail | 0 / 5 | none | TEST BUG | the test creates its timeline with `new ScrollTimeline({ scrollSource, orientation })`, the options of an old draft of Scroll-driven Animations (now `source` and `axis`, with progress-based times instead of the times of a `timeRange`): the unknown members are ignored, so the timeline is the scroll timeline of the scrolling element of the document, which does not scroll (its progress stays 0%, so the transform is the one of the first keyframe); fails in every browser |
 | [`stateful-animator.https.html`](https://wpt.fyi/results/animation-worklet/stateful-animator.https.html) | Pass | 6 / 6 | none |  |  |
-| [`worklet-animation-animator-name.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-animator-name.https.html) | Fail | 0 / 1 | none | TEST BUG | the test has no encoding declaration and one of its animator names is Persian: decoded as windows-1252 (UTF-8 is not detected for a document of the network, as in the browsers: `encoding-detection/utf-8.html`), the name contains code points that are not identifier code points (U+00AF, U+00B2…), so `registerAnimator()` throws a TypeError ("If name is not a valid <ident>") and the module does not register the animators |
+| [`worklet-animation-animator-name.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-animator-name.https.html) | Pass | 1 / 1 | none |  |  |
 | [`worklet-animation-creation.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-creation.https.html) | Fail | 6 / 8 | none | TEST BUG | `new WorkletAnimation('test-animator', [])` is expected to throw a NotSupportedError: the draft creates a WorkletGroupEffect without children (https://drafts.css-houdini.org/css-animation-worklet-1/#dom-workletanimation-workletanimation); `new WorkletAnimation('unregistered-animator', effect)` is expected to throw an InvalidStateError DOMException: the draft, which is followed, throws a TypeError ("If documentAnimatorDefinitions[animatorName] does not exists, throw an TypeError"); both are behaviors of the former Chromium implementation; they fail in every browser |
 | [`worklet-animation-duration.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-duration.https.html) | Pass | 1 / 1 | none |  |  |
 | [`worklet-animation-get-computed-timing-progress-on-worklet-thread.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-get-computed-timing-progress-on-worklet-thread.https.html) | Pass | 1 / 1 | none |  |  |
@@ -63,7 +63,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`worklet-animation-set-keyframes.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-set-keyframes.https.html) | Pass | 1 / 1 | none |  |  |
 | [`worklet-animation-set-timing.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-set-timing.https.html) | Pass | 1 / 1 | none |  |  |
 | [`worklet-animation-start-delay.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-start-delay.https.html) | Pass | 1 / 1 | none |  |  |
-| [`worklet-animation-with-non-ascii-name.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-with-non-ascii-name.https.html) | Timeout | 0 / 1 | none | TEST BUG | the test has no encoding declaration and one of its animator names is Japanese: decoded as windows-1252 (UTF-8 is not detected for a document of the network, as in the browsers: `encoding-detection/utf-8.html`), the name contains code points that are not identifier code points, so `registerAnimator()` throws a TypeError ("If name is not a valid <ident>"), the module does not register the animators and the constructor of the worklet animations throws before the screenshot is taken |
+| [`worklet-animation-with-non-ascii-name.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-with-non-ascii-name.https.html) | Pass | 1 / 1 | none |  |  |
 | [`worklet-animation-with-scroll-timeline-and-display-none.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-with-scroll-timeline-and-display-none.https.html) | Fail | 0 / 1 | none | TEST BUG | the test creates its timeline with `new ScrollTimeline({ scrollSource, orientation })`, the options of an old draft of Scroll-driven Animations (now `source` and `axis`, with progress-based times instead of the times of a `timeRange`): the unknown members are ignored, so the timeline is the scroll timeline of the scrolling element of the document, which does not scroll (the animated box stays at its first keyframe, the same test with the root scroller passes); fails in every browser |
 | [`worklet-animation-with-scroll-timeline-and-overflow-hidden.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-with-scroll-timeline-and-overflow-hidden.https.html) | Fail | 0 / 1 | none | TEST BUG | the test creates its timeline with `new ScrollTimeline({ scrollSource, orientation })`, the options of an old draft of Scroll-driven Animations (now `source` and `axis`, with progress-based times instead of the times of a `timeRange`): the unknown members are ignored, so the timeline is the scroll timeline of the scrolling element of the document, which does not scroll (the animated box stays at its first keyframe, the same test with the root scroller passes); fails in every browser |
 | [`worklet-animation-with-scroll-timeline-root-scroller.https.html`](https://wpt.fyi/results/animation-worklet/worklet-animation-with-scroll-timeline-root-scroller.https.html) | Pass | 1 / 1 | none |  |  |

@@ -106,7 +106,8 @@ public sealed class MediaSourceTests : IDisposable
             done();
             """);
 
-        Assert.Equal("true|false|false|false|NotSupportedError|TypeError|1", document.Title);
+        // As in the browsers, a type without codecs may be supported
+        Assert.Equal("true|true|false|false|NotSupportedError|TypeError|1", document.Title);
     }
 
     [Fact]

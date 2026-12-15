@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of svg, and why the tests th
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 15,779 | 15,804 | 0 | 99.8% |
-| [Tentative](#tentative-tests) | 114 | 119 | 0 | 96% |
-| [Reftests](#reftests) | 685 | 725 | 0 | 94% |
+| [Stable](#stable-tests) | 15,780 | 15,804 | 0 | 99.8% |
+| [Tentative](#tentative-tests) | 116 | 119 | 0 | 97% |
+| [Reftests](#reftests) | 690 | 725 | 0 | 95% |
 | [Crash tests](#crash-tests) | 57 | 57 | 0 | 100% |
-| **All** | **16,635** | **16,705** | **0** | **99.5%** |
+| **All** | **16,643** | **16,705** | **0** | **99.6%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 4 (0 passed by two browsers or more)
-- **TEST BUG**: 22 (2 passed by two browsers or more)
+- **TEST BUG**: 15 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 20 (0 passed by two browsers or more)
 - **TEST RUNNER**: 5 (4 passed by two browsers or more)
 
@@ -716,7 +716,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`types/scripted/SVGAnimatedEnumeration-SVGClipPathElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGClipPathElement.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGAnimatedEnumeration-SVGComponentTransferFunctionElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGComponentTransferFunctionElement.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGAnimatedEnumeration-SVGFEColorMatrixElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFEColorMatrixElement.html) | Pass | 1 / 1 | CFS |  |  |
-| [`types/scripted/SVGAnimatedEnumeration-SVGFECompositeElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFECompositeElement.html) | Fail | 0 / 1 | FS | TEST BUG | `SVG_FECOMPOSITE_OPERATOR_LIGHTER` is not a constant of `SVGFECompositeElement` in Filter Effects (https://drafts.csswg.org/filter-effects-1/#InterfaceSVGFECompositeElement), which only lists `UNKNOWN` to `ARITHMETIC`, so the test sets `baseVal` to 0 and gets a TypeError; the `lighter` operator of the `operator` attribute is rendered. Firefox and Safari pass because they expose a non-standard `SVG_FECOMPOSITE_OPERATOR_LIGHTER = 7`; Chrome fails it as the library does |
+| [`types/scripted/SVGAnimatedEnumeration-SVGFECompositeElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFECompositeElement.html) | Pass | 1 / 1 | FS |  |  |
 | [`types/scripted/SVGAnimatedEnumeration-SVGFEConvolveMatrixElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFEConvolveMatrixElement.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGAnimatedEnumeration-SVGFEDisplacementMapElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFEDisplacementMapElement.html) | Pass | 1 / 1 | CFS |  |  |
 | [`types/scripted/SVGAnimatedEnumeration-SVGFEMorphologyElement.html`](https://wpt.fyi/results/svg/types/scripted/SVGAnimatedEnumeration-SVGFEMorphologyElement.html) | Pass | 1 / 1 | CFS |  |  |
@@ -842,7 +842,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animations/animate-path-to-animation-empty-base.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-to-animation-empty-base.tentative.html) | Pass | 1 / 1 | CF |  |  |
 | [`animations/animate-path-to-animation.tentative.html`](https://wpt.fyi/results/svg/animations/animate-path-to-animation.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/animate-pathLength.tentative.html`](https://wpt.fyi/results/svg/animations/animate-pathLength.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`animations/begin-end-accesskey-keypress.tentative.html`](https://wpt.fyi/results/svg/animations/begin-end-accesskey-keypress.tentative.html) | Fail | 2 / 4 | CFS | TEST BUG | 2 of 4 subtests: the tentative test expects a key press not to begin or end an animation whose `begin` or `end` is `accessKey(a)`, but SVG Animations still defines the accessKey-value (https://w3c.github.io/svgwg/specs/animations/#AccessKeyValueSyntax), which the library implements (a `keydown` of the key adds an instance time); its removal is only proposed (w3c/svgwg#1262, no browser implements it). The lowercase `accesskey(a)` subtests pass |
+| [`animations/begin-end-accesskey-keypress.tentative.html`](https://wpt.fyi/results/svg/animations/begin-end-accesskey-keypress.tentative.html) | Pass | 4 / 4 | CFS |  |  |
 | [`animations/repeatcount-numeric-limit.tentative.svg`](https://wpt.fyi/results/svg/animations/repeatcount-numeric-limit.tentative.svg) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/svgpath-animation-1.tentative.html`](https://wpt.fyi/results/svg/animations/svgpath-animation-1.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`animations/svgpath-animation-2.tentative.html`](https://wpt.fyi/results/svg/animations/svgpath-animation-2.tentative.html) | Pass | 1 / 1 | C |  |  |
@@ -1422,13 +1422,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`styling/css-linked-parameters/link-parameters-duplicate-name.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-duplicate-name.html) | Pass | 1 / 1 | C |  |  |
 | [`styling/css-linked-parameters/link-parameters-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-dynamic.html) | Pass | 1 / 1 | C |  |  |
 | [`styling/css-linked-parameters/link-parameters-fallback.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-fallback.html) | Pass | 1 / 1 | C |  |  |
-| [`styling/css-linked-parameters/link-parameters-feimage-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-feimage-dynamic.html) | Fail | 0 / 1 | S | TEST BUG | the test uses the comma of the former grammar (`param(--bg, green)`), which the specification replaced with a colon (`param(--bg: green)`, w3c/csswg-drafts#14275): the declarations of `link-parameters` are invalid, so the image keeps the fallback of its `env()` (the test passes with the colon) |
+| [`styling/css-linked-parameters/link-parameters-feimage-dynamic.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-feimage-dynamic.html) | Pass | 1 / 1 | S |  |  |
 | [`styling/css-linked-parameters/link-parameters-feimage-resolution.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-feimage-resolution.html) | Fail | 0 / 1 | S | TEST BUG | the test uses the comma of the former grammar (`param(--bg, green)`), which the specification replaced with a colon (`param(--bg: green)`, w3c/csswg-drafts#14275), and the value `50` of `--x` is a unitless number substituted in the `x` attribute of the image (`x="env(--x, 0)"`), which is invalid at computed-value time in an SVG document as with `var()` (css-var-on-length-attributes-04.svg, web-platform-tests/wpt#56390) |
 | [`styling/css-linked-parameters/link-parameters-feimage-subregion.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-feimage-subregion.html) | Fail | 0 / 1 | S | TEST BUG | the test uses the comma of the former grammar (`param(--bg, green)`), which the specification replaced with a colon (`param(--bg: green)`, w3c/csswg-drafts#14275), and the value `50` of `--x` is a unitless number substituted in the `x` attribute of the image (`x="env(--x, 0)"`), which is invalid at computed-value time in an SVG document as with `var()` (css-var-on-length-attributes-04.svg, web-platform-tests/wpt#56390) |
-| [`styling/css-linked-parameters/link-parameters-feimage.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-feimage.html) | Fail | 0 / 1 | S | TEST BUG | the test uses the comma of the former grammar (`param(--bg, green)`), which the specification replaced with a colon (`param(--bg: green)`, w3c/csswg-drafts#14275): the declaration of `link-parameters` is invalid, so the image keeps the fallback of its `env()` (the test passes with the colon) |
-| [`styling/css-linked-parameters/link-parameters-fragment-identifier-background.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-fragment-identifier-background.html) | Fail | 0 / 1 | S | TEST BUG | the test uses the comma of the former grammar (`param(--bg, green)`), which the specification replaced with a colon (`param(--bg: green)`, w3c/csswg-drafts#14275) in the link parameter directive of the URL: the directive is not a valid `param()`, so it is ignored (the element `box` is targeted, and the test passes with the colon) |
-| [`styling/css-linked-parameters/link-parameters-fragment-identifier.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-fragment-identifier.html) | Fail | 0 / 1 | S | TEST BUG | the test uses the comma of the former grammar (`param(--bg, green)`), which the specification replaced with a colon (`param(--bg: green)`, w3c/csswg-drafts#14275) in the link parameter directive of the URL: the directive is not a valid `param()`, so it is ignored (the element `box` is targeted, and the test passes with the colon) |
-| [`styling/css-linked-parameters/link-parameters-fragment-shared-resource.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-fragment-shared-resource.html) | Fail | 0 / 1 | S | TEST BUG | the test uses the comma of the former grammar (`param(--bg, green)`), which the specification replaced with a colon (`param(--bg: green)`, w3c/csswg-drafts#14275) in the link parameter directives of the URLs: the directives are not valid `param()`, so they are ignored (the test passes with the colon) |
+| [`styling/css-linked-parameters/link-parameters-feimage.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-feimage.html) | Pass | 1 / 1 | S |  |  |
+| [`styling/css-linked-parameters/link-parameters-fragment-identifier-background.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-fragment-identifier-background.html) | Pass | 1 / 1 | S |  |  |
+| [`styling/css-linked-parameters/link-parameters-fragment-identifier.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-fragment-identifier.html) | Pass | 1 / 1 | S |  |  |
+| [`styling/css-linked-parameters/link-parameters-fragment-shared-resource.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-fragment-shared-resource.html) | Pass | 1 / 1 | S |  |  |
 | [`styling/css-linked-parameters/link-parameters-geometry.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-geometry.html) | Fail | 0 / 1 | C | TEST BUG | `param(--x: 50)` passes the unitless number `50`, which is substituted in the `x` attribute of the image (`x="env(--x, 0)"`): a unitless number that results from a substitution is invalid at computed-value time in an SVG document, as with `var()` (css-var-on-length-attributes-04.svg, web-platform-tests/wpt#56390), so the rectangle stays at 0 |
 | [`styling/css-linked-parameters/link-parameters-invalid-typed-value.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-invalid-typed-value.html) | Pass | 1 / 1 | none |  |  |
 | [`styling/css-linked-parameters/link-parameters-none.html`](https://wpt.fyi/results/svg/styling/css-linked-parameters/link-parameters-none.html) | Pass | 1 / 1 | CFS |  |  |

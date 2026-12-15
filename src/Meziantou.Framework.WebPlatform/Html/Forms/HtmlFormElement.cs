@@ -508,6 +508,10 @@ public partial class HtmlFormElement
         if (entryList is null || CannotNavigate)
             return;
 
+        // As in the browsers, the listeners of the submit and formdata events may have moved the form to a sandboxed document
+        if (HasSandboxedFormsFlag(NodeDocument))
+            return;
+
         var method = GetSubmitterAttributeState(submitter, "formmethod", "method", EnumeratedAttributes.Formmethod, EnumeratedAttributes.Method);
         if (method == "dialog")
         {
@@ -645,8 +649,22 @@ public partial class HtmlFormElement
             _plannedNavigations.Add(plannedNavigation);
             var lastNavigationId = BrowsingContext.LastNavigationId;
             var stopCount = targetNavigable.StopCount;
-            NodeDocument.QueueElementTask(() =>
+            if (ReferenceEquals(targetNavigable, formDocument.BrowsingContext))
             {
+                NodeDocument.QueueElementTask(Navigate);
+            }
+            else
+            {
+                // As in the browsers, the navigation of another navigable is not canceled when the navigable of the form is
+                // removed, nor when the target navigable gets another document (its initial document is replaced)
+                targetNavigable.EventLoop.QueueTask(Navigate);
+            }
+
+            void Navigate()
+            {
+                if (targetNavigable.IsDestroyed)
+                    return;
+
                 // A new plan, or window.stop() in the target navigable (as in browsers, https://github.com/whatwg/html/issues/3730), cancels the planned navigation
                 if (plannedNavigation.Canceled || targetNavigable.StopCount != stopCount)
                     return;
@@ -660,7 +678,7 @@ public partial class HtmlFormElement
                     return;
 
                 targetNavigable.Navigate(url, formDocument, historyHandling, referrerPolicy: referrerPolicy, postResource: postResource, userInvolvement: userInvolvement, sourceElement: submitter, formData: formData);
-            });
+            }
         }
     }
 

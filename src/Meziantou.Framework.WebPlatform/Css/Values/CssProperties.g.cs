@@ -142,13 +142,13 @@ internal static partial class CssPropertyRegistry
         new("border-block-clip", "<'border-top-clip'>", "see individual properties", false, ["border-block-start-clip", "border-block-end-clip"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-block-color", "<'border-top-color'>{1,2}", "see individual properties", false, ["border-block-start-color", "border-block-end-color"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-block-end", "<line-width> || <line-style> || <color>", "See individual properties", false, ["border-block-end-width", "border-block-end-style", "border-block-end-color"], null, null, CssAnimationTypeKind.Shorthand),
-        new("border-block-end-clip", "none | [ <length-percentage [0,\u221E]> | <flex> ]+", "none", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
+        new("border-block-end-clip", "normal | [ <length-percentage [0,\u221E]> | <flex> ]+", "normal", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
         new("border-block-end-color", "<color> | <image-1D>", "currentcolor", false, [], null, "border-color", CssAnimationTypeKind.Special), // see prose
         new("border-block-end-radius", "<length-percentage [0,\u221E]>{1,2} [ / <length-percentage [0,\u221E]>{1,2} ]?", "0", false, ["border-end-start-radius", "border-end-end-radius"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-block-end-style", "<line-style>", "none", false, [], null, "border-style", CssAnimationTypeKind.Discrete),
         new("border-block-end-width", "<line-width>", "medium", false, [], null, "border-width", CssAnimationTypeKind.ByComputedValue),
         new("border-block-start", "<line-width> || <line-style> || <color>", "See individual properties", false, ["border-block-start-width", "border-block-start-style", "border-block-start-color"], null, null, CssAnimationTypeKind.Shorthand),
-        new("border-block-start-clip", "none | [ <length-percentage [0,\u221E]> | <flex> ]+", "none", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
+        new("border-block-start-clip", "normal | [ <length-percentage [0,\u221E]> | <flex> ]+", "normal", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
         new("border-block-start-color", "<color> | <image-1D>", "currentcolor", false, [], null, "border-color", CssAnimationTypeKind.Special), // see prose
         new("border-block-start-radius", "<length-percentage [0,\u221E]>{1,2} [ / <length-percentage [0,\u221E]>{1,2} ]?", "0", false, ["border-start-start-radius", "border-start-end-radius"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-block-start-style", "<line-style>", "none", false, [], null, "border-style", CssAnimationTypeKind.Discrete),
@@ -156,7 +156,7 @@ internal static partial class CssPropertyRegistry
         new("border-block-style", "<'border-top-style'>{1,2}", "see individual properties", false, ["border-block-start-style", "border-block-end-style"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-block-width", "<'border-top-width'>{1,2}", "see individual properties", false, ["border-block-start-width", "border-block-end-width"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-bottom", "<line-width> || <line-style> || <color>", "See individual properties", false, ["border-bottom-width", "border-bottom-style", "border-bottom-color"], null, null, CssAnimationTypeKind.Shorthand),
-        new("border-bottom-clip", "none | [ <length-percentage [0,\u221E]> | <flex> ]+", "none", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
+        new("border-bottom-clip", "normal | [ <length-percentage [0,\u221E]> | <flex> ]+", "normal", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
         new("border-bottom-color", "<color> | <image-1D>", "currentcolor", false, [], null, "border-color", CssAnimationTypeKind.Special), // see prose
         new("border-bottom-left-radius", "<border-radius>", "0", false, [], null, "border-radius", CssAnimationTypeKind.ByComputedValue),
         new("border-bottom-radius", "<length-percentage [0,\u221E]>{1,2} [ / <length-percentage [0,\u221E]>{1,2} ]?", "0", false, ["border-bottom-left-radius", "border-bottom-right-radius"], null, null, CssAnimationTypeKind.Shorthand),
@@ -179,13 +179,13 @@ internal static partial class CssPropertyRegistry
         new("border-inline-clip", "<'border-top-clip'>", "see individual properties", false, ["border-inline-start-clip", "border-inline-end-clip"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-inline-color", "<'border-top-color'>{1,2}", "see individual properties", false, ["border-inline-start-color", "border-inline-end-color"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-inline-end", "<line-width> || <line-style> || <color>", "See individual properties", false, ["border-inline-end-width", "border-inline-end-style", "border-inline-end-color"], null, null, CssAnimationTypeKind.Shorthand),
-        new("border-inline-end-clip", "none | [ <length-percentage [0,\u221E]> | <flex> ]+", "none", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
+        new("border-inline-end-clip", "normal | [ <length-percentage [0,\u221E]> | <flex> ]+", "normal", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
         new("border-inline-end-color", "<color> | <image-1D>", "currentcolor", false, [], null, "border-color", CssAnimationTypeKind.Special), // see prose
         new("border-inline-end-radius", "<length-percentage [0,\u221E]>{1,2} [ / <length-percentage [0,\u221E]>{1,2} ]?", "0", false, ["border-start-end-radius", "border-end-end-radius"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-inline-end-style", "<line-style>", "none", false, [], null, "border-style", CssAnimationTypeKind.Discrete),
         new("border-inline-end-width", "<line-width>", "medium", false, [], null, "border-width", CssAnimationTypeKind.ByComputedValue),
         new("border-inline-start", "<line-width> || <line-style> || <color>", "See individual properties", false, ["border-inline-start-width", "border-inline-start-style", "border-inline-start-color"], null, null, CssAnimationTypeKind.Shorthand),
-        new("border-inline-start-clip", "none | [ <length-percentage [0,\u221E]> | <flex> ]+", "none", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
+        new("border-inline-start-clip", "normal | [ <length-percentage [0,\u221E]> | <flex> ]+", "normal", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
         new("border-inline-start-color", "<color> | <image-1D>", "currentcolor", false, [], null, "border-color", CssAnimationTypeKind.Special), // see prose
         new("border-inline-start-radius", "<length-percentage [0,\u221E]>{1,2} [ / <length-percentage [0,\u221E]>{1,2} ]?", "0", false, ["border-start-start-radius", "border-end-start-radius"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-inline-start-style", "<line-style>", "none", false, [], null, "border-style", CssAnimationTypeKind.Discrete),
@@ -193,7 +193,7 @@ internal static partial class CssPropertyRegistry
         new("border-inline-style", "<'border-top-style'>{1,2}", "see individual properties", false, ["border-inline-start-style", "border-inline-end-style"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-inline-width", "<'border-top-width'>{1,2}", "see individual properties", false, ["border-inline-start-width", "border-inline-end-width"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-left", "<line-width> || <line-style> || <color>", "See individual properties", false, ["border-left-width", "border-left-style", "border-left-color"], null, null, CssAnimationTypeKind.Shorthand),
-        new("border-left-clip", "none | [ <length-percentage [0,\u221E]> | <flex> ]+", "none", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
+        new("border-left-clip", "normal | [ <length-percentage [0,\u221E]> | <flex> ]+", "normal", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
         new("border-left-color", "<color> | <image-1D>", "currentcolor", false, [], null, "border-color", CssAnimationTypeKind.Special), // see prose
         new("border-left-radius", "<length-percentage [0,\u221E]>{1,2} [ / <length-percentage [0,\u221E]>{1,2} ]?", "0", false, ["border-top-left-radius", "border-bottom-left-radius"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-left-style", "<line-style>", "none", false, [], null, "border-style", CssAnimationTypeKind.Discrete),
@@ -201,7 +201,7 @@ internal static partial class CssPropertyRegistry
         new("border-limit", "all | [ sides | corners ] <length-percentage [0,\u221E]>? | [ top | right | bottom | left ] <length-percentage [0,\u221E]>", "all", false, [], null, null, CssAnimationTypeKind.Discrete),
         new("border-radius", "<length-percentage [0,\u221E]>{1,4} [ / <length-percentage [0,\u221E]>{1,4} ]?", "see individual properties", false, ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-right", "<line-width> || <line-style> || <color>", "See individual properties", false, ["border-right-width", "border-right-style", "border-right-color"], null, null, CssAnimationTypeKind.Shorthand),
-        new("border-right-clip", "none | [ <length-percentage [0,\u221E]> | <flex> ]+", "none", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
+        new("border-right-clip", "normal | [ <length-percentage [0,\u221E]> | <flex> ]+", "normal", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
         new("border-right-color", "<color> | <image-1D>", "currentcolor", false, [], null, "border-color", CssAnimationTypeKind.Special), // see prose
         new("border-right-radius", "<length-percentage [0,\u221E]>{1,2} [ / <length-percentage [0,\u221E]>{1,2} ]?", "0", false, ["border-top-right-radius", "border-bottom-right-radius"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-right-style", "<line-style>", "none", false, [], null, "border-style", CssAnimationTypeKind.Discrete),
@@ -212,7 +212,7 @@ internal static partial class CssPropertyRegistry
         new("border-start-start-radius", "<border-radius>", "0", false, [], null, "border-radius", CssAnimationTypeKind.ByComputedValue),
         new("border-style", "<'border-top-style'>{1,4}", "see individual properties", false, ["border-top-style", "border-right-style", "border-bottom-style", "border-left-style"], null, null, CssAnimationTypeKind.Shorthand),
         new("border-top", "<line-width> || <line-style> || <color>", "See individual properties", false, ["border-top-width", "border-top-style", "border-top-color"], null, null, CssAnimationTypeKind.Shorthand),
-        new("border-top-clip", "none | [ <length-percentage [0,\u221E]> | <flex> ]+", "none", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
+        new("border-top-clip", "normal | [ <length-percentage [0,\u221E]> | <flex> ]+", "normal", false, [], null, "border-clip", CssAnimationTypeKind.ByComputedValue),
         new("border-top-color", "<color> | <image-1D>", "currentcolor", false, [], null, "border-color", CssAnimationTypeKind.Special), // see prose
         new("border-top-left-radius", "<border-radius>", "0", false, [], null, "border-radius", CssAnimationTypeKind.ByComputedValue),
         new("border-top-radius", "<length-percentage [0,\u221E]>{1,2} [ / <length-percentage [0,\u221E]>{1,2} ]?", "0", false, ["border-top-left-radius", "border-top-right-radius"], null, null, CssAnimationTypeKind.Shorthand),
@@ -266,7 +266,7 @@ internal static partial class CssPropertyRegistry
         new("column-rule-style", "<line-style-list> | <auto-line-style-list>", "none", false, [], null, null, CssAnimationTypeKind.Discrete),
         new("column-rule-visibility-items", "all | around | between | normal", "normal", false, [], null, null, CssAnimationTypeKind.Discrete),
         new("column-rule-width", "<line-width-list> | <auto-line-width-list>", "medium", false, [], null, null, CssAnimationTypeKind.RepeatableList),
-        new("column-span", "none | <integer [1,\u221E]> | all | auto", "none", false, [], null, null, CssAnimationTypeKind.Discrete),
+        new("column-span", "none | all | auto", "none", false, [], null, null, CssAnimationTypeKind.Discrete),
         new("column-width", "auto | <box-size> | auto | <box-size>", null, false, [], null, null, CssAnimationTypeKind.ByComputedValue),
         new("column-wrap", "auto | nowrap | wrap", "auto", false, [], null, null, CssAnimationTypeKind.Discrete),
         new("columns", "[ <'column-width'> || <'column-count'> ] [ / <'column-height'> ]?", "see individual properties", false, ["column-width", "column-count", "column-height"], null, null, CssAnimationTypeKind.Shorthand),

@@ -239,6 +239,14 @@ internal sealed class WebVttParser
             return;
         }
 
+        // As in Chrome and Firefox, a STYLE or REGION line of the header starts a block although no blank line precedes it
+        if (_inHeader && (line.StartsWith("STYLE", StringComparison.Ordinal) || line.StartsWith("REGION", StringComparison.Ordinal)) && line.AsSpan(line[0] == 'S' ? 5 : 6).Trim(" \t\f").IsEmpty)
+        {
+            EndBlock();
+            ProcessBlockLine(line);
+            return;
+        }
+
         if (!_inHeader && _lineCount == 2 && !_seenCue)
         {
             if (IsBlockKeyword(_buffer, "STYLE"))

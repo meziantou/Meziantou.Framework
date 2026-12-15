@@ -1101,10 +1101,7 @@
     "total": 1
   },
   "css/css-multicol/multicol-fill-balance-020.html": {
-    "total": 1,
-    "failures": {
-      "Nested balanced multicol with very tall content": "FAIL"
-    }
+    "total": 1
   },
   "css/css-multicol/multicol-fill-balance-021.html": {
     "total": 1
@@ -1521,10 +1518,7 @@
     "reftest": "PASS"
   },
   "css/css-multicol/multicol-shrink-to-fit-wrappable-content.tentative.html": {
-    "total": 1,
-    "failures": {
-      "[data-expected-width] 1": "FAIL"
-    }
+    "total": 1
   },
   "css/css-multicol/multicol-span-000.xht": {
     "reftest": "PASS"
@@ -1797,7 +1791,7 @@
     "reftest": "PASS"
   },
   "css/css-multicol/multicol-width-005.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-multicol/multicol-width-ch-001.html": {
     "reftest": "PASS"

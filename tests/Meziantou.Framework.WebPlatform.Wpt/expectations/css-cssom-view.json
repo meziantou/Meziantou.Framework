@@ -513,10 +513,7 @@
     "total": 1
   },
   "css/cssom-view/range-bounding-client-rect-with-display-contents.html": {
-    "total": 1,
-    "failures": {
-      "the space between elements using a range should be the same as using another method": "FAIL"
-    }
+    "total": 1
   },
   "css/cssom-view/range-bounding-client-rect-with-nested-text.html": {
     "total": 1

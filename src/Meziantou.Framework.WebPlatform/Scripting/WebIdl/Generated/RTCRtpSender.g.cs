@@ -20,6 +20,9 @@ internal static class Binding_RTCRtpSender<TAdapter, TValue> where TAdapter : st
 
     private static TValue Get_track(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpSender>(t, Binding); return r.WrapFor(o, t, o.Track); }
     private static TValue Get_transport(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpSender>(t, Binding); return r.WrapFor(o, t, o.Transport); }
+    private static TValue Get_transform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpSender>(t, Binding); return r.WrapFor(o, t, o.Transform); }
+    private static void Set_transform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpSender>(t, Binding); var x = WebIdlHelpers<TAdapter, TValue>.ToUnion_7ee5a976(r, v); o.Transform = (global::Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransform)x!; }
+    private static TValue Get_dtmf(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpSender>(t, Binding); return r.WrapFor(o, t, o.Dtmf); }
     private static TValue Op_getCapabilities_Static(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         if (a.Length < 1) throw r.NotEnoughArguments("getCapabilities", 1, a.Length);
@@ -52,14 +55,22 @@ internal static class Binding_RTCRtpSender<TAdapter, TValue> where TAdapter : st
         var a0 = new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>(); for (var i = 0; i < a.Length; i++) { a0.Add(r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.MediaStream>(a[i], "MediaStream")); }
         o.SetStreams(a0.ToArray()); return r.Adapter.Undefined;
     }
+    private static TValue Op_getStats(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
+    {
+        var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpSender>(t, Binding);
+        var result = o.GetStats(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+    }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "track", Get_track, null);
         r.DefineAttribute(instanceTarget, "transport", Get_transport, null);
+        r.DefineAttribute(instanceTarget, "transform", Get_transform, Set_transform);
+        r.DefineAttribute(instanceTarget, "dtmf", Get_dtmf, null);
         r.DefineOperation(interfaceObject, "getCapabilities", 1, Op_getCapabilities_Static);
         r.DefineOperation(instanceTarget, "setParameters", 1, Op_setParameters, returnsPromise: true);
         r.DefineOperation(instanceTarget, "getParameters", 0, Op_getParameters);
         r.DefineOperation(instanceTarget, "replaceTrack", 1, Op_replaceTrack, returnsPromise: true);
         r.DefineOperation(instanceTarget, "setStreams", 0, Op_setStreams);
+        r.DefineOperation(instanceTarget, "getStats", 0, Op_getStats, returnsPromise: true);
     }
 }

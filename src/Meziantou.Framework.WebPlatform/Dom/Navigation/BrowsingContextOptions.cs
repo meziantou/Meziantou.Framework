@@ -673,6 +673,14 @@ public sealed partial record BrowsingContextOptions
     public Action<CallbackContext, Notification>? CloseNotification { get; init; }
 
     /// <summary>
+    /// Gets or sets the host hooks of the Push API (https://w3c.github.io/push-api/, <c>registration.pushManager</c>):
+    /// <see cref="PushOptions.Subscribe"/> creates the subscriptions with the push service of the application, which delivers
+    /// the messages with <see cref="PushSubscriptionRequest.Deliver"/>. The default is null: the subscriptions fail with an
+    /// <c>AbortError</c>.
+    /// </summary>
+    public PushOptions? Push { get; init; }
+
+    /// <summary>
     /// Gets or sets the host hooks of the Badging API (https://w3c.github.io/badging/, <c>navigator.setAppBadge()</c> and
     /// <c>navigator.clearAppBadge()</c>): <see cref="BadgingOptions.SetBadge"/> shows the badge of the application. The
     /// default is null: the badge is not shown anywhere, and the promises are resolved.
@@ -710,6 +718,13 @@ public sealed partial record BrowsingContextOptions
     /// <see cref="RequestPermission"/>. The default is null: nothing is kept on, but the documents get their locks.
     /// </summary>
     public WakeLockOptions? WakeLock { get; init; }
+
+    /// <summary>
+    /// Gets or sets the host hooks of the Web Speech API (https://webaudio.github.io/web-speech-api/): <see cref="SpeechOptions.Speak"/>
+    /// speaks the utterances of <c>speechSynthesis</c>, and <see cref="SpeechOptions.Recognize"/> recognizes the speech of the
+    /// user. The default is null: the utterances are silent, and the recognition fails.
+    /// </summary>
+    public SpeechOptions? Speech { get; init; }
 
     /// <summary>
     /// Gets or sets the host hooks of the Keyboard Lock API (https://wicg.github.io/keyboard-lock/, <c>navigator.keyboard.lock()</c>):

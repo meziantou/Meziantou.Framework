@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of shadow-dom, and why the t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 8,990 | 8,999 | 0 | 99.8% |
+| [Stable](#stable-tests) | 8,996 | 8,999 | 0 | 99.9% |
 | [Tentative](#tentative-tests) | 6,221 | 6,404 | 0 | 97% |
 | [Reftests](#reftests) | 28 | 28 | 0 | 100% |
 | [Crash tests](#crash-tests) | 45 | 45 | 0 | 100% |
-| **All** | **15,284** | **15,476** | **0** | **99%** |
+| **All** | **15,290** | **15,476** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 7 (4 passed by two browsers or more)
+- **TEST BUG**: 2 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 52 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -36,7 +36,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`Extensions-to-Event-Interface.html`](https://wpt.fyi/results/shadow-dom/Extensions-to-Event-Interface.html) | Pass | 16 / 16 | CFS |  |  |
 | [`HTMLSlotElement-interface.html`](https://wpt.fyi/results/shadow-dom/HTMLSlotElement-interface.html) | Pass | 18 / 18 | CFS |  |  |
 | [`HighlightRegistry-highlightsFromPoint.html`](https://wpt.fyi/results/shadow-dom/HighlightRegistry-highlightsFromPoint.html) | Pass | 4 / 4 | CFS |  |  |
-| [`MouseEvent-prototype-offsetX-offsetY.html`](https://wpt.fyi/results/shadow-dom/MouseEvent-prototype-offsetX-offsetY.html) | Fail | 1 / 3 | CS | TEST BUG | the test expects `offsetX`/`offsetY` of an event targeted at an inline box (`<span id=target>`) relative to the padding edge of its containing block (21, 17: the Blink and WebKit behavior); CSSOM View defines them relative to the padding edge of the target (https://drafts.csswg.org/cssom-view/#dom-mouseevent-offsetx), which gives 6 and 7, as in Firefox (wpt.fyi: Firefox fails both subtests with the same "expected 21 but got 6") |
+| [`MouseEvent-prototype-offsetX-offsetY.html`](https://wpt.fyi/results/shadow-dom/MouseEvent-prototype-offsetX-offsetY.html) | Pass | 3 / 3 | CS |  |  |
 | [`Node-prototype-cloneNode.html`](https://wpt.fyi/results/shadow-dom/Node-prototype-cloneNode.html) | Pass | 4 / 4 | CFS |  |  |
 | [`Range-prototype-insertNode.html`](https://wpt.fyi/results/shadow-dom/Range-prototype-insertNode.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ShadowRoot-interface.html`](https://wpt.fyi/results/shadow-dom/ShadowRoot-interface.html) | Pass | 12 / 12 | CFS |  |  |
@@ -179,7 +179,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`getElementById-dynamic-002.html`](https://wpt.fyi/results/shadow-dom/getElementById-dynamic-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`historical.html`](https://wpt.fyi/results/shadow-dom/historical.html) | Pass | 5 / 5 | CFS |  |  |
 | [`host-with-namespace.xhtml`](https://wpt.fyi/results/shadow-dom/host-with-namespace.xhtml) | Pass | 2 / 2 | CFS |  |  |
-| [`imperative-slot-api-cross-shadow-root.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api-cross-shadow-root.html) | Fail | 1 / 2 | CF | TEST BUG | the test expects a `slotchange` at a slot whose assigned nodes do not change: `slotB.assign(nodeN)` with a node that is not a child of the host of `slotB` ("slotB slotchange should fire because it gained its assigned node (even if not rendered)"); the DOM Standard only signals a slot change when the assigned nodes of the slot change (https://dom.spec.whatwg.org/#assign-slotables), as Safari does (wpt.fyi: Safari fails this subtest with the same assertion, "expected 1 but got 0"; Chrome and Firefox fire the event). The `slotchange` at the previous slot of the node, in the other shadow tree, is fired |
+| [`imperative-slot-api-cross-shadow-root.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api-cross-shadow-root.html) | Pass | 2 / 2 | CF |  |  |
 | [`imperative-slot-api-disconnected.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api-disconnected.html) | Pass | 1 / 1 | CFS |  |  |
 | [`imperative-slot-api-slotchange.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api-slotchange.html) | Pass | 13 / 13 | CFS |  |  |
 | [`imperative-slot-api.html`](https://wpt.fyi/results/shadow-dom/imperative-slot-api.html) | Pass | 16 / 16 | CFS |  |  |
@@ -192,7 +192,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`inserting-fragment-under-shadow-host.html`](https://wpt.fyi/results/shadow-dom/inserting-fragment-under-shadow-host.html) | Pass | 1 / 1 | CFS |  |  |
 | [`leaktests/get-elements.html`](https://wpt.fyi/results/shadow-dom/leaktests/get-elements.html) | Pass | 5 / 5 | CFS |  |  |
 | [`leaktests/html-collection.html`](https://wpt.fyi/results/shadow-dom/leaktests/html-collection.html) | Pass | 9 / 9 | CFS |  |  |
-| [`leaktests/selection.html`](https://wpt.fyi/results/shadow-dom/leaktests/selection.html) | Fail | 0 / 1 | CS | TEST BUG | the press puts the caret in the text of the closed shadow tree (`getComposedRanges()` returns it) and `getSelection().anchorNode` is null, as the Selection API specifies for an anchor that is not in the document tree; the test expects the parent of the shadow host, the node that Chrome and Safari rescope the selection to (it fails in Firefox too) |
+| [`leaktests/selection.html`](https://wpt.fyi/results/shadow-dom/leaktests/selection.html) | Pass | 1 / 1 | CS |  |  |
 | [`leaktests/window-frames.html`](https://wpt.fyi/results/shadow-dom/leaktests/window-frames.html) | Pass | 1 / 1 | CFS |  |  |
 | [`manual-slot-assignment-with-details.html`](https://wpt.fyi/results/shadow-dom/manual-slot-assignment-with-details.html) | Pass | 1 / 1 | CFS |  |  |
 | [`offsetParent-across-shadow-boundaries.html`](https://wpt.fyi/results/shadow-dom/offsetParent-across-shadow-boundaries.html) | Pass | 22 / 22 | CFS |  |  |
@@ -223,7 +223,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-012.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-012.html) | Pass | 1 / 1 | CFS |  |  |
 | [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-013.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-attributes/test-013.html) | Pass | 1 / 1 | CFS |  |  |
 | [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-001.html) | Pass | 2 / 2 | CFS |  |  |
-| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-004.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-004.html) | Fail | 0 / 1 | C | TEST BUG | tests `ShadowRoot.getSelection()` of the first Shadow DOM draft (not in the Selection API, which defines `getSelection()` on `Document` and `Window` only; the library implements it as an alias of the selection of the document) with a selection inside a shadow tree: `addRange()` ignores a range whose root is not the document (https://w3c.github.io/selection-api/#dom-selection-addrange), so the selection stays empty. Chrome passes because Blink exposes a non-standard `getSelection()` on `ShadowRoot` whose selection accepts a range inside the shadow tree; Firefox and Safari fail with "s.getSelection is not a function" |
+| [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-004.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-004.html) | Pass | 1 / 1 | C |  |  |
 | [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-006.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-006.html) | Pass | 2 / 2 | CFS |  |  |
 | [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-007.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-007.html) | Pass | 2 / 2 | CFS |  |  |
 | [`untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-010.html`](https://wpt.fyi/results/shadow-dom/untriaged/elements-and-dom-objects/shadowroot-object/shadowroot-methods/test-010.html) | Pass | 1 / 1 | CFS |  |  |
@@ -265,7 +265,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`untriaged/user-interaction/active-element/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/active-element/test-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`untriaged/user-interaction/editing/inheritance-of-content-editable-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/editing/inheritance-of-content-editable-001.html) | Pass | 3 / 3 | CFS |  |  |
 | [`untriaged/user-interaction/ranges-and-selections/test-001.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/ranges-and-selections/test-001.html) | Pass | 2 / 2 | CFS |  |  |
-| [`untriaged/user-interaction/ranges-and-selections/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/ranges-and-selections/test-002.html) | Fail | 1 / 2 | C | TEST BUG | A_07_01_02_T01 tests `ShadowRoot.getSelection()` of the first Shadow DOM draft (not in the Selection API, which defines `getSelection()` on `Document` and `Window` only; the library implements it as an alias of the selection of the document) with a selection inside a shadow tree: `addRange()` ignores a range whose root is not the document (https://w3c.github.io/selection-api/#dom-selection-addrange), so the selection stays empty. Chrome passes because Blink exposes a non-standard `getSelection()` on `ShadowRoot` whose selection accepts a range inside the shadow tree; Firefox and Safari fail with "s.getSelection is not a function" (both subtests) |
+| [`untriaged/user-interaction/ranges-and-selections/test-002.html`](https://wpt.fyi/results/shadow-dom/untriaged/user-interaction/ranges-and-selections/test-002.html) | Pass | 2 / 2 | C |  |  |
 | [`wheel-event-related-target.html`](https://wpt.fyi/results/shadow-dom/wheel-event-related-target.html) | Fail | 0 / 1 | none | TEST BUG | the test expects `relatedTarget` of the `wheel` events to be the element under the pointer (retargeted to the shadow host); UI Events defines no related target for the wheel events, and the attribute is null in every browser (wpt.fyi: Chrome, Firefox and Safari fail with the same "relatedTarget before mouse is over shadow host expected Element node <div id=\"container\"> but got null") |
 
 ## Tentative tests

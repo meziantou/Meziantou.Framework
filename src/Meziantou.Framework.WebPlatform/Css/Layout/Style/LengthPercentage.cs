@@ -51,7 +51,14 @@ internal readonly struct LengthPercentage : IEquatable<LengthPercentage>
     /// <summary>The math function that is evaluated with the percentage basis, or null.</summary>
     public CalcLength? Calc => _calc;
 
-    public static LengthPercentage FromPixels(double pixels) => new(pixels, 0, hasPercentage: false, calc: null);
+    /// <summary>
+    /// The largest length of the layout, as in the browsers (https://drafts.csswg.org/css-values-4/#numeric-ranges:
+    /// "implementations [...] have finite capacity"): the layout units of Blink and WebKit saturate at 2^25px.
+    /// </summary>
+    private const double MaximumLength = 1 << 25;
+
+    /// <summary>Creates a length in px, saturated at <see cref="MaximumLength"/>.</summary>
+    public static LengthPercentage FromPixels(double pixels) => new(Math.Clamp(pixels, -MaximumLength, MaximumLength), 0, hasPercentage: false, calc: null);
 
     /// <summary>Creates a percentage (50 for 50%).</summary>
     public static LengthPercentage FromPercentage(double percentage) => new(0, percentage, hasPercentage: true, calc: null);

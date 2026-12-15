@@ -179,7 +179,7 @@ public abstract class RtcRemotePeer
                 return null;
 
             connection = _connection;
-            var isClient = connection.Transport?.IsClient;
+            var isClient = (connection.Sctp?.Transport ?? connection.Transport)?.IsClient;
             if (id is null)
             {
                 // The remote peer has the other DTLS role: the client uses the even identifiers

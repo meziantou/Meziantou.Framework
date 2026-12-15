@@ -126,19 +126,11 @@ internal sealed class CssTokenizer
 
     private static bool IsWhitespace(int c) => c is '\n' or '\t' or ' ';
 
-    /// <summary>https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point</summary>
-    private static bool IsNonAsciiIdentCodePoint(int c) => c is 0xB7
-        or (>= 0xC0 and <= 0xD6)
-        or (>= 0xD8 and <= 0xF6)
-        or (>= 0xF8 and <= 0x37D)
-        or (>= 0x37F and <= 0x1FFF)
-        or 0x200C or 0x200D or 0x203F or 0x2040
-        or (>= 0x2070 and <= 0x218F)
-        or (>= 0x2C00 and <= 0x2FEF)
-        or (>= 0x3001 and <= 0xD7FF)
-        or (>= 0xF900 and <= 0xFDCF)
-        or (>= 0xFDF0 and <= 0xFFFD)
-        or >= 0x10000;
+    /// <summary>
+    /// The non-ASCII code points of the identifiers: every one of them, as in CSS 2 and in the browsers. CSS Syntax 3 now excludes
+    /// some of them (https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point), which no browser implements.
+    /// </summary>
+    private static bool IsNonAsciiIdentCodePoint(int c) => c >= 0x80;
 
     internal static bool IsIdentStart(int c) => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or '_' || IsNonAsciiIdentCodePoint(c);
 

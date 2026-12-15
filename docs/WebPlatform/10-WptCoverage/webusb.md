@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of webusb, and why the tests
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 702 | 865 | 0 | 81% |
+| [Stable](#stable-tests) | 703 | 865 | 0 | 81% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **702** | **865** | **0** | **81%** |
+| **All** | **703** | **865** | **0** | **81%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2 (1 passed by two browsers or more)
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -42,7 +42,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`usb-supported-by-permissions-policy.html`](https://wpt.fyi/results/webusb/usb-supported-by-permissions-policy.html) | Pass | 1 / 1 | C |  |  |
 | [`usb.https.any.js`](https://wpt.fyi/results/webusb/usb.https.any.js) | Pass | 8 / 8 | C |  |  |
 | [`usb.https.window.js`](https://wpt.fyi/results/webusb/usb.https.window.js) | Pass | 7 / 7 | C |  |  |
-| [`usb.serviceworker.https.html`](https://wpt.fyi/results/webusb/usb.serviceworker.https.html) | Fail | 1 / 2 | CFS | TEST BUG | the test expects no `navigator.usb` in a service worker, as in Chromium: the IDL exposes `USB` and `WorkerNavigator.usb` in every worker (`[Exposed=Worker]`, https://usb.spec.whatwg.org/), and `getDevices()` uses the permission storage of the service worker client in a `ServiceWorkerGlobalScope`. Firefox and Safari pass because they do not implement WebUSB at all |
+| [`usb.serviceworker.https.html`](https://wpt.fyi/results/webusb/usb.serviceworker.https.html) | Pass | 2 / 2 | CFS |  |  |
 | [`usbAlternateInterface.https.any.js`](https://wpt.fyi/results/webusb/usbAlternateInterface.https.any.js) | Pass | 4 / 4 | C |  |  |
 | [`usbConfiguration.https.any.js`](https://wpt.fyi/results/webusb/usbConfiguration.https.any.js) | Pass | 4 / 4 | C |  |  |
 | [`usbConnectionEvent.https.any.js`](https://wpt.fyi/results/webusb/usbConnectionEvent.https.any.js) | Pass | 4 / 4 | C |  |  |

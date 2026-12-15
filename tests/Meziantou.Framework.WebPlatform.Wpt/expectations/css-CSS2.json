@@ -15666,7 +15666,7 @@
     "reftest": "PASS"
   },
   "css/CSS2/syntax/characters-0080-009F-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/CSS2/syntax/charset-attr-001.xht": {
     "reftest": "PASS"

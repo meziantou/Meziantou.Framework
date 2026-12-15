@@ -141,4 +141,35 @@ public sealed class FocusAcrossDocumentsTests : IDisposable
         ((HtmlElement)document.GetElementById("other")!).Focus();
         Assert.Same(document.GetElementById("control"), document.ActiveElement);
     }
+
+    [Fact]
+    public void ObjectElement_WithADocumentIsFocusedByTheTabKey()
+    {
+        // WPT html/interaction/focus/chrome-object-tab-focus-bug.html: the container without focusable content is focused itself
+        var context = _contexts.Create(new BrowsingContextOptions { DocumentLoader = new HtmlLoader() });
+        var document = context.Navigate("https://example.com/", _ => "<input id=before><object id=object type='text/html' data='/page.html'></object><input id=after>");
+        _contexts.EventLoop.RunUntilIdle();
+        ((HtmlElement)document.GetElementById("before")!).Focus();
+
+        PressKey(document, "Tab");
+        Assert.Same(document.GetElementById("object"), document.ActiveElement);
+        PressKey(document, "Tab");
+        Assert.Same(document.GetElementById("after"), document.ActiveElement);
+    }
+
+    /// <summary>Dispatches the trusted keyboard events of a key, as the host does for the user input.</summary>
+    private static void PressKey(Document document, string key)
+    {
+        foreach (var type in new[] { "keydown", "keyup" })
+        {
+            var @event = new KeyboardEvent(type, new KeyboardEventInit { Key = key, Bubbles = true, Cancelable = true }) { IsTrusted = true };
+            EventDispatcher.Dispatch(@event, document.ActiveElement ?? document.DocumentElement!);
+        }
+    }
+
+    private sealed class HtmlLoader : DocumentLoader
+    {
+        public override ValueTask<DocumentResource?> LoadAsync(DocumentRequest request, CancellationToken cancellationToken)
+            => ValueTask.FromResult<DocumentResource?>(new DocumentResource("<p>text</p>") { Headers = [new("Content-Type", "text/html")] });
+    }
 }

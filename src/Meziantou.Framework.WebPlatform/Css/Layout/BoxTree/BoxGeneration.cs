@@ -237,7 +237,10 @@ internal static class BoxGeneration
             // https://html.spec.whatwg.org/multipage/canvas.html#the-canvas-element: the canvas represents embedded content when
             // scripting is enabled, its fallback content otherwise
             TagId.Canvas => style.Environment.ScriptingEnabled,
-            TagId.Object => element is HtmlObjectElement { IsShowingFallbackContent: false },
+
+            // As in Chrome and Safari, an object element without resource and without fallback content is replaced: its width and
+            // its height apply (HTML renders its empty fallback content, an empty inline box)
+            TagId.Object => element is HtmlObjectElement obj && (!obj.IsShowingFallbackContent || (!obj.HasChildNodes() && !obj.HasAttributeWithLocalName("data"))),
 
             // https://html.spec.whatwg.org/multipage/form-elements.html#customizable-select: the children of a customizable select are rendered
             TagId.Select => !StyleEngine.HasBaseAppearance(style),

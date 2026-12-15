@@ -97,10 +97,10 @@ internal sealed class EditingHistory
 
     private static (Node AnchorNode, uint AnchorOffset, Node FocusNode, uint FocusOffset)? GetSelection(Document document)
     {
-        if (document.SelectionOrNull is not { RangeOrNull: not null, AnchorNode: { } anchorNode, FocusNode: { } focusNode } selection)
+        if (document.SelectionOrNull is not { RangeOrNull: not null, AnchorNodeInTree: { } anchorNode, FocusNodeInTree: { } focusNode } selection)
             return null;
 
-        return (anchorNode, selection.AnchorOffset, focusNode, selection.FocusOffset);
+        return (anchorNode, selection.AnchorOffsetInTree, focusNode, selection.FocusOffsetInTree);
     }
 
     /// <summary>Restores a recorded selection, when its boundary points are still in the document (the offsets are clamped to the lengths of the nodes).</summary>

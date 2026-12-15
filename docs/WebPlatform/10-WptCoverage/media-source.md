@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of media-source, and why the
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 761 | 770 | 0 | 99% |
+| [Stable](#stable-tests) | 757 | 770 | 0 | 98% |
 | [Tentative](#tentative-tests) | 0 | 3 | 0 | 0% |
 | [Reftests](#reftests) | 0 | 1 | 0 | 0% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **761** | **774** | **0** | **98%** |
+| **All** | **757** | **774** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 6 (4 passed by two browsers or more)
+- **TEST BUG**: 3 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 - **REQUIRES**: 3 (2 passed by two browsers or more)
   - `media`: 3
@@ -28,10 +28,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`SourceBuffer-abort-readyState.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-readyState.html) | Fail | 1 / 2 | FS | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
-| [`SourceBuffer-abort-removed.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-removed.html) | Fail | 1 / 2 | FS | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
-| [`SourceBuffer-abort-updating.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-updating.html) | Fail | 1 / 2 | FS | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
-| [`SourceBuffer-abort.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort.html) | Fail | 1 / 2 | FS | TEST BUG | the `video/mp4` subtest requires `MediaSource.isTypeSupported('video/mp4')` (a type without codecs) to be true, while `mediasource-is-type-supported.html` requires it to be false for `video/webm`; the specification leaves the support of a type to the implementation (https://w3c.github.io/media-source/#dom-mediasource-istypesupported): as in Chromium (which fails these subtests too and is the only browser that passes `mediasource-is-type-supported.html`), a type that allows the `codecs` parameter is only supported with its codecs; Firefox and Safari pass because they support a type without codecs (they fail subtests of `mediasource-is-type-supported.html`) |
+| [`SourceBuffer-abort-readyState.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-readyState.html) | Pass | 2 / 2 | FS |  |  |
+| [`SourceBuffer-abort-removed.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-removed.html) | Pass | 2 / 2 | FS |  |  |
+| [`SourceBuffer-abort-updating.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort-updating.html) | Pass | 2 / 2 | FS |  |  |
+| [`SourceBuffer-abort.html`](https://wpt.fyi/results/media-source/SourceBuffer-abort.html) | Pass | 2 / 2 | FS |  |  |
 | [`SourceBuffer-appendWindowEnd-rounding.html`](https://wpt.fyi/results/media-source/SourceBuffer-appendWindowEnd-rounding.html) | Pass | 3 / 3 | F |  |  |
 | [`SourceBuffer-mp4-elst-empty-edit.html`](https://wpt.fyi/results/media-source/SourceBuffer-mp4-elst-empty-edit.html) | Pass | 4 / 4 | CF |  |  |
 | [`SourceBuffer-short-frame-endOfStream.html`](https://wpt.fyi/results/media-source/SourceBuffer-short-frame-endOfStream.html) | Pass | 2 / 2 | CF |  |  |
@@ -100,7 +100,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediasource-h264-play-starved.html`](https://wpt.fyi/results/media-source/mediasource-h264-play-starved.html) | Pass | 1 / 1 | CFS |  |  |
 | [`mediasource-iamf-playback.html`](https://wpt.fyi/results/media-source/mediasource-iamf-playback.html) | Pass | 1 / 1 | C |  |  |
 | [`mediasource-invalid-codec.html`](https://wpt.fyi/results/media-source/mediasource-invalid-codec.html) | Pass | 2 / 2 | CFS |  |  |
-| [`mediasource-is-type-supported.html`](https://wpt.fyi/results/media-source/mediasource-is-type-supported.html) | Pass | 55 / 55 | C |  |  |
+| [`mediasource-is-type-supported.html`](https://wpt.fyi/results/media-source/mediasource-is-type-supported.html) | Fail | 47 / 55 | C | TEST BUG | 8 of 55 subtests: `isTypeSupported()` is expected to return false for a container without `codecs` parameter, e.g. `video/webm`. The Media Source specification lets the user agent return true ("may support"), as Firefox and Safari do and as other tests require; only Chrome passes |
 | [`mediasource-liveseekable.html`](https://wpt.fyi/results/media-source/mediasource-liveseekable.html) | Pass | 10 / 10 | CFS |  |  |
 | [`mediasource-mpeg-audio-metadata.html`](https://wpt.fyi/results/media-source/mediasource-mpeg-audio-metadata.html) | Pass | 6 / 6 | CF |  |  |
 | [`mediasource-multiple-attach.html`](https://wpt.fyi/results/media-source/mediasource-multiple-attach.html) | Pass | 3 / 3 | CFS |  |  |

@@ -74,6 +74,7 @@ internal static class Binding_Window<TAdapter, TValue> where TAdapter : struct, 
     private static void Set_ondeviceorientationabsolute(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "deviceorientationabsolute", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_ondevicemotion(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "devicemotion");
     private static void Set_ondevicemotion(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "devicemotion", v, isOnBeforeUnloadEventHandler: false);
+    private static TValue Get_speechSynthesis(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.Window>(t, Binding); return r.WrapFor(o, t, o.SpeechSynthesis); }
     private static TValue Get_onabort(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "abort");
     private static void Set_onabort(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "abort", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onauxclick(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "auxclick");
@@ -762,6 +763,7 @@ internal static class Binding_Window<TAdapter, TValue> where TAdapter : struct, 
         if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "ondeviceorientation", Get_ondeviceorientation, Set_ondeviceorientation);
         if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "ondeviceorientationabsolute", Get_ondeviceorientationabsolute, Set_ondeviceorientationabsolute);
         if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "ondevicemotion", Get_ondevicemotion, Set_ondevicemotion);
+        r.DefineAttribute(instanceTarget, "speechSynthesis", Get_speechSynthesis, null);
         r.DefineAttribute(instanceTarget, "onabort", Get_onabort, Set_onabort);
         r.DefineAttribute(instanceTarget, "onauxclick", Get_onauxclick, Set_onauxclick);
         r.DefineAttribute(instanceTarget, "onbeforeinput", Get_onbeforeinput, Set_onbeforeinput);

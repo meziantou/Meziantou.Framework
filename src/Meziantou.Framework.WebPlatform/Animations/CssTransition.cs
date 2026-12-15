@@ -228,10 +228,15 @@ public sealed class CssTransition : Animation
                 Queue("transitionend", intervalStart, delay);
                 break;
             case TransitionPhase.Idle when previousPhase is not TransitionPhase.Idle and not TransitionPhase.After:
-                Queue("transitioncancel", Math.Max(cancelActiveTime, 0), delay, cancel: true);
+                // As in the browsers, the elapsed time is 0 when the transition lost its timeline
+                Queue("transitioncancel", Timeline is null ? 0 : Math.Max(cancelActiveTime, 0), delay, cancel: true);
                 break;
         }
     }
+
+    /// <summary>Whether the <c>transition-property</c> of an element names <c>vertical-align</c> (or <c>all</c>), not <c>baseline-shift</c>.</summary>
+    private static bool IsStartedByVerticalAlign(Element target)
+        => !target.NodeDocument.GetStyleEngine().GetStyle(target).GetComputedValue("transition-property").Contains("baseline-shift", StringComparison.Ordinal);
 
     private void Queue(string type, double elapsedTime, double delay, bool cancel = false)
     {
@@ -243,7 +248,9 @@ public sealed class CssTransition : Animation
         {
             // https://drafts.csswg.org/css-transitions-1/#transition-events: the events bubble
             Bubbles = true,
-            PropertyName = TransitionProperty,
+
+            // As in the browsers, where vertical-align is a longhand (it is a shorthand of baseline-shift in css-inline-3)
+            PropertyName = TransitionProperty == "baseline-shift" && IsStartedByVerticalAlign(target) ? "vertical-align" : TransitionProperty,
             ElapsedTime = elapsedTime / 1000,
             PseudoElement = OwningPseudoElement is { } pseudo ? "::" + pseudo : "",
             Animation = this,

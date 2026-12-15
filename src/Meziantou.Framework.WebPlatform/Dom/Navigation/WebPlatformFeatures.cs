@@ -228,6 +228,19 @@ public sealed record WebPlatformFeatures
     public bool WakeLockEnabled { get; init; } = true;
 
     /// <summary>
+    /// Gets or sets whether the Web Speech API is exposed (https://webaudio.github.io/web-speech-api/): <c>speechSynthesis</c>
+    /// and the interfaces of the speech synthesis and recognition (see <see cref="BrowsingContextOptions.Speech"/>). The default
+    /// is true.
+    /// </summary>
+    public bool SpeechEnabled { get; init; } = true;
+
+    /// <summary>
+    /// Gets or sets whether the Remote Playback API is exposed (https://w3c.github.io/remote-playback/): <c>HTMLMediaElement.remote</c>,
+    /// <c>HTMLMediaElement.disableRemotePlayback</c> and the <c>RemotePlayback</c> interface. The default is true.
+    /// </summary>
+    public bool RemotePlaybackEnabled { get; init; } = true;
+
+    /// <summary>
     /// Gets or sets whether the Keyboard Lock API is exposed (https://wicg.github.io/keyboard-lock/): <c>navigator.keyboard</c>
     /// and the <c>Keyboard</c> interface (see <see cref="BrowsingContextOptions.KeyboardLock"/>). The default is true.
     /// </summary>
@@ -320,6 +333,19 @@ public sealed record WebPlatformFeatures
     /// media feature is evaluated whatever the value. The default is true.
     /// </summary>
     public bool DevicePostureEnabled { get; init; } = true;
+
+    /// <summary>
+    /// Gets or sets whether the Push API is exposed (https://w3c.github.io/push-api/): <c>registration.pushManager</c>, and the
+    /// <c>PushManager</c>, <c>PushSubscription</c>, <c>PushSubscriptionOptions</c>, <c>PushMessageData</c>, <c>PushEvent</c> and
+    /// <c>PushSubscriptionChangeEvent</c> interfaces (see <see cref="BrowsingContextOptions.Push"/>). The default is true.
+    /// </summary>
+    public bool PushEnabled { get; init; } = true;
+
+    /// <summary>
+    /// Gets or sets whether the Audio Session API is exposed (https://w3c.github.io/audio-session/): <c>navigator.audioSession</c>
+    /// and the <c>AudioSession</c> interface. The default is true.
+    /// </summary>
+    public bool AudioSessionEnabled { get; init; } = true;
 
     /// <summary>
     /// Gets or sets whether the Credential Management and Web Authentication APIs are exposed

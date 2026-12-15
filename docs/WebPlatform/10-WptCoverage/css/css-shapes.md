@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-shapes, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 7,527 | 7,531 | 0 | 99.9% |
+| [Stable](#stable-tests) | 7,531 | 7,531 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 244 | 245 | 0 | 99.5% |
 | [Crash tests](#crash-tests) | 6 | 6 | 0 | 100% |
-| **All** | **7,777** | **7,782** | **0** | **99.9%** |
+| **All** | **7,781** | **7,782** | **0** | **99.9%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2 (1 passed by two browsers or more)
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -53,7 +53,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`shape-functions/circle-function-invalid.html`](https://wpt.fyi/results/css/css-shapes/shape-functions/circle-function-invalid.html) | Pass | 10 / 10 | CFS |  |  |
 | [`shape-functions/circle-function-valid.html`](https://wpt.fyi/results/css/css-shapes/shape-functions/circle-function-valid.html) | Pass | 14 / 14 | CFS |  |  |
 | [`shape-functions/ellipse-function-computed.html`](https://wpt.fyi/results/css/css-shapes/shape-functions/ellipse-function-computed.html) | Pass | 14 / 14 | CFS |  |  |
-| [`shape-functions/ellipse-function-invalid.html`](https://wpt.fyi/results/css/css-shapes/shape-functions/ellipse-function-invalid.html) | Fail | 6 / 10 | CFS | TEST BUG | 4 of 10 subtests: the test expects the `ellipse()` functions with a single radius to be invalid, which contradicts the `<radial-size>` grammar that `ellipse()` uses (https://drafts.csswg.org/css-images-4/#radial-size) and `css/css-masking/parsing/clip-path-valid.html`; the browsers implement the former grammar of css-shapes (two radii). w3c/csswg-drafts#10812 is still open: its proposed `<ellipse-size>` would keep a single keyword valid but make a single length invalid again (`ellipse(10px)`, `ellipse(3% at 100% 0%)`) |
+| [`shape-functions/ellipse-function-invalid.html`](https://wpt.fyi/results/css/css-shapes/shape-functions/ellipse-function-invalid.html) | Pass | 10 / 10 | CFS |  |  |
 | [`shape-functions/ellipse-function-valid.html`](https://wpt.fyi/results/css/css-shapes/shape-functions/ellipse-function-valid.html) | Pass | 14 / 14 | CFS |  |  |
 | [`shape-functions/inset-function-computed.html`](https://wpt.fyi/results/css/css-shapes/shape-functions/inset-function-computed.html) | Pass | 11 / 11 | CFS |  |  |
 | [`shape-functions/inset-function-invalid.html`](https://wpt.fyi/results/css/css-shapes/shape-functions/inset-function-invalid.html) | Pass | 12 / 12 | CFS |  |  |

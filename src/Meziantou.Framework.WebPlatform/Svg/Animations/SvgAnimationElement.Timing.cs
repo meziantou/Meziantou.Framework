@@ -27,9 +27,6 @@ public partial class SvgAnimationElement
 
         /// <summary>An iteration of an animation element (<c>id.repeat(2)</c>).</summary>
         Repeat,
-
-        /// <summary>A key (<c>accessKey(a)</c>).</summary>
-        AccessKey,
     }
 
     private sealed class Condition
@@ -41,7 +38,7 @@ public partial class SvgAnimationElement
         /// <summary>The identifier of the element the condition refers to, or an empty string (the target element for an event, the element itself for a repeat).</summary>
         public required string BaseId { get; init; }
 
-        /// <summary>The name of the event, <c>begin</c> or <c>end</c> for a syncbase value, the character of an access key.</summary>
+        /// <summary>The name of the event, <c>begin</c> or <c>end</c> for a syncbase value.</summary>
         public required string Name { get; init; }
 
         public required SmilTime Offset { get; init; }
@@ -315,10 +312,8 @@ public partial class SvgAnimationElement
         if (name.Length == 0)
             return null;
 
-        if (name.StartsWith("accessKey(", StringComparison.Ordinal) && name.EndsWith(')', StringComparison.Ordinal) && name.Length > 11)
-            return new Condition { Kind = ConditionKind.AccessKey, IsBegin = isBegin, BaseId = "", Name = name[10..^1], Offset = offset };
-
-        // Another spelling (e.g. accesskey(a)) or a malformed access key is not the name of an event
+        // The accessKey-value (https://w3c.github.io/svgwg/specs/animations/#AccessKeyValueSyntax) is not implemented by any browser,
+        // and its removal is proposed (https://github.com/w3c/svgwg/issues/1262): it is ignored, it is not the name of an event
         if (name.StartsWith("accessKey(", StringComparison.OrdinalIgnoreCase))
             return null;
 
@@ -449,7 +444,6 @@ public partial class SvgAnimationElement
         {
             EventTarget? element = condition.Kind switch
             {
-                ConditionKind.AccessKey => NodeDocument,
                 ConditionKind.Event when condition.BaseId.Length == 0 => TargetElement,
                 ConditionKind.Repeat when condition.BaseId.Length == 0 => this,
                 ConditionKind.Event => GetElementInTree(condition.BaseId),
@@ -468,22 +462,6 @@ public partial class SvgAnimationElement
                     {
                         Type = condition.Name,
                         Callback = new Action<Event>(_ => AddInstanceTimeAndUpdate(condition.IsBegin, condition.Offset, InstanceOrigin.Event)),
-                    };
-                    element.AddEventListener(condition.Listener);
-                    break;
-
-                case ConditionKind.AccessKey when element is not null:
-                    // https://www.w3.org/TR/SMIL3/smil-timing.html#q20: the key that the user presses
-                    condition.Listener = new EventListenerEntry
-                    {
-                        Type = "keydown",
-                        Callback = new Action<Event>(e =>
-                        {
-                            if (e is KeyboardEvent keyboardEvent && string.Equals(keyboardEvent.Key, condition.Name, StringComparison.Ordinal))
-                            {
-                                AddInstanceTimeAndUpdate(condition.IsBegin, condition.Offset, InstanceOrigin.Event);
-                            }
-                        }),
                     };
                     element.AddEventListener(condition.Listener);
                     break;

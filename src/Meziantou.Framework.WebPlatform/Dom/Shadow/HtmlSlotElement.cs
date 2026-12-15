@@ -68,6 +68,8 @@ public partial class HtmlSlotElement
 
         var root = GetRoot();
         List<Node>? previousRoots = null;
+        var gainsNodeOfOtherTree = false;
+        var previouslyAssignedNodes = AssignedNodesList;
         var nodesSet = new List<Node>();
         foreach (var node in nodes)
         {
@@ -83,6 +85,8 @@ public partial class HtmlSlotElement
                 {
                     (previousRoots ??= []).Add(previousRoot);
                 }
+
+                gainsNodeOfOtherTree |= !ReferenceEquals(previousRoot, root);
             }
 
             data.ManualSlotAssignment = this;
@@ -100,6 +104,13 @@ public partial class HtmlSlotElement
             {
                 Slots.AssignSlottablesForTree(previousRoot);
             }
+        }
+
+        // As in the browsers, a slot that takes a node from a slot of another tree is signaled a slot change, also when the node
+        // is not a child of its host (its assigned nodes do not change)
+        if (gainsNodeOfOtherTree && previouslyAssignedNodes.SequenceEqual(AssignedNodesList))
+        {
+            Slots.SignalSlotChange(this);
         }
 
         // The flat tree changed without a mutation of the tree (::slotted(), :has-slotted, inheritance)

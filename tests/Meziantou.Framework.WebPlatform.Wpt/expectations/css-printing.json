@@ -24,7 +24,7 @@
     "reftest": "FAIL"
   },
   "css/printing/existing-transition-in-media-print.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/printing/filter-on-image-001-print.html": {
     "reftest": "PASS"

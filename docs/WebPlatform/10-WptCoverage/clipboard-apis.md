@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of clipboard-apis, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 205 | 209 | 0 | 98% |
-| [Tentative](#tentative-tests) | 36 | 46 | 0 | 78% |
+| [Stable](#stable-tests) | 206 | 209 | 0 | 99% |
+| [Tentative](#tentative-tests) | 38 | 46 | 0 | 83% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **241** | **255** | **0** | **95%** |
+| **All** | **244** | **255** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 7 (1 passed by two browsers or more)
+- **TEST BUG**: 4 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -60,7 +60,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`permissions-policy/clipboard-write/clipboard-write-enabled-by-permissions-policy-attribute-tentative.https.sub.html`](https://wpt.fyi/results/clipboard-apis/permissions-policy/clipboard-write/clipboard-write-enabled-by-permissions-policy-attribute-tentative.https.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`permissions-policy/clipboard-write/clipboard-write-enabled-by-permissions-policy-cross-origin-tentative.https.sub.html`](https://wpt.fyi/results/clipboard-apis/permissions-policy/clipboard-write/clipboard-write-enabled-by-permissions-policy-cross-origin-tentative.https.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`permissions/readText-denied.https.html`](https://wpt.fyi/results/clipboard-apis/permissions/readText-denied.https.html) | Pass | 1 / 1 | CF |  |  |
-| [`permissions/readText-granted.https.html`](https://wpt.fyi/results/clipboard-apis/permissions/readText-granted.https.html) | Fail | 0 / 1 | C | TEST BUG | the test expects `navigator.clipboard.readText()` to resolve, so it assumes that the system clipboard holds text when the test starts: `readText()` rejects with a `NotFoundError` when the clipboard has no text item (https://w3c.github.io/clipboard-apis/#dom-clipboard-readtext), and the clipboard of the runner is empty (the permission and the policy allow the read). Chrome passes because it resolves `readText()` with an empty string when the clipboard has no text |
+| [`permissions/readText-granted.https.html`](https://wpt.fyi/results/clipboard-apis/permissions/readText-granted.https.html) | Pass | 1 / 1 | C |  |  |
 | [`permissions/writeText-denied.https.html`](https://wpt.fyi/results/clipboard-apis/permissions/writeText-denied.https.html) | Pass | 1 / 1 | C |  |  |
 | [`permissions/writeText-granted.https.html`](https://wpt.fyi/results/clipboard-apis/permissions/writeText-granted.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-write-read/async-write-read.https.html`](https://wpt.fyi/results/clipboard-apis/text-write-read/async-write-read.https.html) | Pass | 5 / 5 | FS |  |  |
@@ -85,8 +85,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`clipboard-copy-selection-style-opacity.tentative.https.html`](https://wpt.fyi/results/clipboard-apis/clipboard-copy-selection-style-opacity.tentative.https.html) | Pass | 3 / 3 | CFS |  |  |
 | [`downloadurl-list-custom-clipboard-data.tentative.https.html`](https://wpt.fyi/results/clipboard-apis/downloadurl-list-custom-clipboard-data.tentative.https.html) | Pass | 1 / 1 | none |  |  |
 | [`permissions-policy/clipboard-read/clipboard-read-disabled-by-permissions-policy.tentative.https.sub.html`](https://wpt.fyi/results/clipboard-apis/permissions-policy/clipboard-read/clipboard-read-disabled-by-permissions-policy.tentative.https.sub.html) | Pass | 3 / 3 | CFS |  |  |
-| [`permissions-policy/clipboard-read/clipboard-read-enabled-by-permissions-policy.tentative.https.sub.html`](https://wpt.fyi/results/clipboard-apis/permissions-policy/clipboard-read/clipboard-read-enabled-by-permissions-policy.tentative.https.sub.html) | Fail | 1 / 2 | C | TEST BUG | the test expects `navigator.clipboard.readText()` to resolve, so it assumes that the system clipboard holds text when the test starts: `readText()` rejects with a `NotFoundError` when the clipboard has no text item (https://w3c.github.io/clipboard-apis/#dom-clipboard-readtext), and the clipboard of the runner is empty (the permission and the policy allow the read) |
-| [`permissions-policy/clipboard-read/clipboard-read-enabled-on-self-origin-by-permissions-policy.tentative.https.sub.html`](https://wpt.fyi/results/clipboard-apis/permissions-policy/clipboard-read/clipboard-read-enabled-on-self-origin-by-permissions-policy.tentative.https.sub.html) | Fail | 2 / 3 | CS | TEST BUG | the test expects `navigator.clipboard.readText()` to resolve, so it assumes that the system clipboard holds text when the test starts: `readText()` rejects with a `NotFoundError` when the clipboard has no text item (https://w3c.github.io/clipboard-apis/#dom-clipboard-readtext), and the clipboard of the runner is empty (the permission and the policy allow the read) |
+| [`permissions-policy/clipboard-read/clipboard-read-enabled-by-permissions-policy.tentative.https.sub.html`](https://wpt.fyi/results/clipboard-apis/permissions-policy/clipboard-read/clipboard-read-enabled-by-permissions-policy.tentative.https.sub.html) | Pass | 2 / 2 | C |  |  |
+| [`permissions-policy/clipboard-read/clipboard-read-enabled-on-self-origin-by-permissions-policy.tentative.https.sub.html`](https://wpt.fyi/results/clipboard-apis/permissions-policy/clipboard-read/clipboard-read-enabled-on-self-origin-by-permissions-policy.tentative.https.sub.html) | Pass | 3 / 3 | CS |  |  |
 | [`permissions-policy/clipboard-write/clipboard-write-disabled-by-permissions-policy.tentative.https.sub.html`](https://wpt.fyi/results/clipboard-apis/permissions-policy/clipboard-write/clipboard-write-disabled-by-permissions-policy.tentative.https.sub.html) | Pass | 3 / 3 | CFS |  |  |
 | [`permissions-policy/clipboard-write/clipboard-write-enabled-by-permissions-policy.tentative.https.sub.html`](https://wpt.fyi/results/clipboard-apis/permissions-policy/clipboard-write/clipboard-write-enabled-by-permissions-policy.tentative.https.sub.html) | Pass | 2 / 2 | CFS |  |  |
 | [`permissions-policy/clipboard-write/clipboard-write-enabled-on-self-origin-by-permissions-policy.tentative.https.sub.html`](https://wpt.fyi/results/clipboard-apis/permissions-policy/clipboard-write/clipboard-write-enabled-on-self-origin-by-permissions-policy.tentative.https.sub.html) | Pass | 3 / 3 | CFS |  |  |

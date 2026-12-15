@@ -35,7 +35,8 @@ internal sealed partial class PolicyControlledFeature
     /// <summary>https://w3c.github.io/aria/#arianotify-permissions-policy: its default allowlist is *.</summary>
     public static PolicyControlledFeature AriaNotify { get; } = new("aria-notify", isAllowedForAllByDefault: true);
 
-    public static PolicyControlledFeature Autoplay { get; } = new("autoplay", isAllowedForAllByDefault: false);
+    /// <summary>https://html.spec.whatwg.org/multipage/infrastructure.html#policy-controlled-features: its default allowlist is 'self' in HTML, but * in the browsers.</summary>
+    public static PolicyControlledFeature Autoplay { get; } = new("autoplay", isAllowedForAllByDefault: true);
 
     /// <summary>https://w3c.github.io/battery/#permissions-policy-integration: its default allowlist is 'self'.</summary>
     public static PolicyControlledFeature Battery { get; } = new("battery", isAllowedForAllByDefault: false);
@@ -64,7 +65,7 @@ internal sealed partial class PolicyControlledFeature
     /// <summary>https://wicg.github.io/page-lifecycle/#feature-policies: its default allowlist is *.</summary>
     public static PolicyControlledFeature ExecutionWhileOutOfViewport { get; } = new("execution-while-out-of-viewport", isAllowedForAllByDefault: true);
 
-    public static PolicyControlledFeature FocusWithoutUserActivation { get; } = new("focus-without-user-activation", isAllowedForAllByDefault: false);
+    public static PolicyControlledFeature FocusWithoutUserActivation { get; } = new("focus-without-user-activation", isAllowedForAllByDefault: true);
 
     public static PolicyControlledFeature Fullscreen { get; } = new("fullscreen", isAllowedForAllByDefault: false);
 

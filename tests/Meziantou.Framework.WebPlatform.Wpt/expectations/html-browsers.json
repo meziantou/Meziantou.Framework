@@ -2064,10 +2064,7 @@
     "total": 1
   },
   "html/browsers/sandboxing/sandbox-disallow-forms.html": {
-    "total": 11,
-    "failures": {
-      "A form adopted during formdata into a live sandboxed document without allow-forms cannot submit": "FAIL"
-    }
+    "total": 11
   },
   "html/browsers/sandboxing/sandbox-disallow-popups.html": {
     "total": 1
@@ -2210,6 +2207,7 @@
   "html/browsers/the-window-object/named-access-on-the-window-object/cross-origin-named-access.sub.html": {
     "total": 3,
     "failures": {
+      "Accessing a cross-origin child global by name returns undefined": "FAIL",
       "Child accessing its own global (through a changed name) on the cross-origin parent's WindowProxy throws an exception": "FAIL",
       "Child accessing its own global through a cross-origin parent's WindowProxy throws an exception": "FAIL"
     }
@@ -2463,35 +2461,7 @@
     "total": 1
   },
   "html/browsers/the-window-object/window-open-popup-behavior.html": {
-    "total": 51,
-    "failures": {
-      ",noopener,noreferrer,popup (expect tab)": "FAIL",
-      "location=yes,menubar=yes,scrollbars=yes,noopener (expect tab)": "FAIL",
-      "location=yes,menubar=yes,scrollbars=yes,noopener,noreferrer,popup (expect tab)": "FAIL",
-      "location=yes,menubar=yes,scrollbars=yes,noreferrer (expect tab)": "FAIL",
-      "location=yes,scrollbars=yes,status=yes,noopener (expect tab)": "FAIL",
-      "location=yes,scrollbars=yes,status=yes,noopener,noreferrer,popup (expect tab)": "FAIL",
-      "location=yes,scrollbars=yes,status=yes,noreferrer (expect tab)": "FAIL",
-      "location=yes,toolbar=yes,menubar=yes,noopener (expect tab)": "FAIL",
-      "location=yes,toolbar=yes,menubar=yes,noopener,noreferrer,popup (expect tab)": "FAIL",
-      "location=yes,toolbar=yes,menubar=yes,noreferrer (expect tab)": "FAIL",
-      "location=yes,toolbar=yes,menubar=yes,resizable=yes,scrollbars=yes,status=yes,noopener,noreferrer,popup (expect tab)": "FAIL",
-      "location=yes,toolbar=yes,status=yes,noopener (expect tab)": "FAIL",
-      "location=yes,toolbar=yes,status=yes,noopener,noreferrer,popup (expect tab)": "FAIL",
-      "location=yes,toolbar=yes,status=yes,noreferrer (expect tab)": "FAIL",
-      "menubar=yes,resizable=yes,scrollbars=yes,noopener (expect tab)": "FAIL",
-      "menubar=yes,resizable=yes,scrollbars=yes,noopener,noreferrer,popup (expect tab)": "FAIL",
-      "menubar=yes,resizable=yes,scrollbars=yes,noreferrer (expect tab)": "FAIL",
-      "resizable=yes,scrollbars=yes,status=yes,noopener (expect tab)": "FAIL",
-      "resizable=yes,scrollbars=yes,status=yes,noopener,noreferrer,popup (expect tab)": "FAIL",
-      "resizable=yes,scrollbars=yes,status=yes,noreferrer (expect tab)": "FAIL",
-      "toolbar=yes,menubar=yes,resizable=yes,noopener (expect tab)": "FAIL",
-      "toolbar=yes,menubar=yes,resizable=yes,noopener,noreferrer,popup (expect tab)": "FAIL",
-      "toolbar=yes,menubar=yes,resizable=yes,noreferrer (expect tab)": "FAIL",
-      "toolbar=yes,resizable=yes,status=yes,noopener (expect tab)": "FAIL",
-      "toolbar=yes,resizable=yes,status=yes,noopener,noreferrer,popup (expect tab)": "FAIL",
-      "toolbar=yes,resizable=yes,status=yes,noreferrer (expect tab)": "FAIL"
-    }
+    "total": 51
   },
   "html/browsers/the-window-object/window-open-windowfeatures-values.html": {
     "total": 93
@@ -2689,10 +2659,7 @@
     "total": 2
   },
   "html/browsers/windows/nested-browsing-contexts/frameElement.sub.html": {
-    "total": 4,
-    "failures": {
-      "The SecurityError must be thrown if the window accesses to frameElement attribute of a Window which does not have the same effective script origin": "FAIL"
-    }
+    "total": 4
   },
   "html/browsers/windows/nested-browsing-contexts/iframe-referrer.html": {
     "total": 1

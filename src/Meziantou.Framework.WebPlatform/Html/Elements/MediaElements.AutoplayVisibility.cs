@@ -14,6 +14,45 @@ public partial class HtmlMediaElement
     private bool _wasRenderedWhenAutoplayStarted;
     private bool _pausedWhileNotVisible;
 
+    /// <summary>
+    /// Whether the element is in a frame that is not visible and whose document is not allowed to use the
+    /// "media-playback-while-not-visible" policy-controlled feature (https://wicg.github.io/iframe-media-pausing/): the element
+    /// cannot play, and it is paused when its frame is hidden.
+    /// </summary>
+    private bool IsBlockedWhileNotVisible
+        => IsPausedWhenNotVisible && IsInHiddenFrame(NodeDocument);
+
+    private bool IsPausedWhenNotVisible
+        => NodeDocument is { BrowsingContext.Container: not null } document && !PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.MediaPlaybackWhileNotVisible);
+
+    /// <summary>Whether a container of the document is not rendered, is not visible (<c>visibility</c>) or has an empty content box.</summary>
+    private static bool IsInHiddenFrame(Document document)
+    {
+        for (var current = document; current.BrowsingContext?.Container is { } container; current = container.NodeDocument)
+        {
+            if (!ComputedStyleDeclarations.IsBeingRendered(container) || container.NodeDocument.GetStyleEngine().GetStyle(container).GetComputedValue("visibility") != "visible")
+                return true;
+
+            if (StyleEngine.CreateEnvironment(current) is { Width: <= 0 } or { Height: <= 0 })
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Pauses the element when its frame was hidden. Returns whether its frame must still be observed.</summary>
+    internal bool PauseWhenNotVisible()
+    {
+        if (_paused || !IsPausedWhenNotVisible)
+            return false;
+
+        if (!IsInHiddenFrame(NodeDocument))
+            return true;
+
+        InternalPauseSteps();
+        return false;
+    }
+
     /// <summary>The autoplay attribute started the playback: the visibility of a muted video is observed.</summary>
     private void ObserveAutoplayVisibility()
     {

@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of quirks, and why the tests
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 6,979 | 6,984 | 0 | 99.9% |
+| [Stable](#stable-tests) | 6,980 | 6,984 | 0 | 99.9% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 35 | 36 | 0 | 97% |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **7,017** | **7,023** | **0** | **99.9%** |
+| **All** | **7,018** | **7,023** | **0** | **99.9%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 3 (1 passed by two browsers or more)
+- **TEST BUG**: 2 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
 
 ## Stable tests
@@ -39,7 +39,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`table-cell-width-calculation.html`](https://wpt.fyi/results/quirks/table-cell-width-calculation.html) | Fail | 12 / 15 | CS | NOT IMPLEMENTED | the `data:` images of `object`, `embed` and the `poster` of `video` are not rendered with their natural size (they are rendered with the default object size) |
 | [`tables-inherit-color-from-body-quirk-first-body-removed.html`](https://wpt.fyi/results/quirks/tables-inherit-color-from-body-quirk-first-body-removed.html) | Pass | 1 / 1 | C |  |  |
 | [`unitless-length/excluded-properties-001.html`](https://wpt.fyi/results/quirks/unitless-length/excluded-properties-001.html) | Pass | 55 / 55 | CFS |  |  |
-| [`unitless-length/excluded-properties-002.html`](https://wpt.fyi/results/quirks/unitless-length/excluded-properties-002.html) | Fail | 10 / 11 | CFS | TEST BUG | `column-span: 1234` is valid: `column-span` accepts an `<integer>` in CSS Multicol 2 (https://drafts.csswg.org/css-multicol-2/#column-span), the test expects it to be invalid; the browsers pass because they only implement the values of Multicol 1 (`none \| all`) |
+| [`unitless-length/excluded-properties-002.html`](https://wpt.fyi/results/quirks/unitless-length/excluded-properties-002.html) | Pass | 11 / 11 | CFS |  |  |
 | [`unitless-length/excluded-properties-003.html`](https://wpt.fyi/results/quirks/unitless-length/excluded-properties-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`unitless-length/limited-quirks.html`](https://wpt.fyi/results/quirks/unitless-length/limited-quirks.html) | Pass | 1,581 / 1,581 | CFS |  |  |
 | [`unitless-length/no-quirks.html`](https://wpt.fyi/results/quirks/unitless-length/no-quirks.html) | Pass | 1,581 / 1,581 | CFS |  |  |

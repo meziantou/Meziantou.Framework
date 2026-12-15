@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of dom, and why the tests th
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 65,853 | 66,178 | 0 | 99.5% |
-| [Tentative](#tentative-tests) | 558 | 769 | 0 | 73% |
+| [Stable](#stable-tests) | 65,855 | 66,178 | 0 | 99.5% |
+| [Tentative](#tentative-tests) | 569 | 774 | 0 | 74% |
 | [Reftests](#reftests) | 5 | 5 | 0 | 100% |
 | [Crash tests](#crash-tests) | 48 | 49 | 0 | 98% |
-| **All** | **66,464** | **67,001** | **0** | **99%** |
+| **All** | **66,477** | **67,006** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 13 (4 passed by two browsers or more)
+- **TEST BUG**: 9 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 20 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
@@ -456,7 +456,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`nodes/ParentNode-querySelector-class-change.html`](https://wpt.fyi/results/dom/nodes/ParentNode-querySelector-class-change.html) | Pass | 6 / 6 | CFS |  |  |
 | [`nodes/ParentNode-querySelector-dupe-id.html`](https://wpt.fyi/results/dom/nodes/ParentNode-querySelector-dupe-id.html) | Pass | 2 / 2 | CFS |  |  |
 | [`nodes/ParentNode-querySelector-empty-attribute-value.html`](https://wpt.fyi/results/dom/nodes/ParentNode-querySelector-empty-attribute-value.html) | Pass | 2 / 2 | CFS |  |  |
-| [`nodes/ParentNode-querySelector-escapes.html`](https://wpt.fyi/results/dom/nodes/ParentNode-querySelector-escapes.html) | Fail | 66 / 68 | CFS | TEST BUG | the test predates the restriction of the non-ASCII ident code points of CSS Syntax (U+00A0 and U+2003 are not ident code points, so `#` followed by one of them is not a valid selector); the browsers still accept them |
+| [`nodes/ParentNode-querySelector-escapes.html`](https://wpt.fyi/results/dom/nodes/ParentNode-querySelector-escapes.html) | Pass | 68 / 68 | CFS |  |  |
 | [`nodes/ParentNode-querySelector-external-siblings.html`](https://wpt.fyi/results/dom/nodes/ParentNode-querySelector-external-siblings.html) | Pass | 4 / 4 | CFS |  |  |
 | [`nodes/ParentNode-querySelector-host-pseudo-class.html`](https://wpt.fyi/results/dom/nodes/ParentNode-querySelector-host-pseudo-class.html) | Pass | 1 / 1 | CFS |  |  |
 | [`nodes/ParentNode-querySelector-hyphen-prefix.html`](https://wpt.fyi/results/dom/nodes/ParentNode-querySelector-hyphen-prefix.html) | Pass | 4 / 4 | CFS |  |  |
@@ -737,7 +737,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`observable/tentative/observable-constructor.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-constructor.any.js) | Pass | 88 / 88 | C |  |  |
 | [`observable/tentative/observable-constructor.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-constructor.window.js) | Pass | 4 / 4 | C |  |  |
 | [`observable/tentative/observable-drop.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-drop.any.js) | Pass | 14 / 14 | C |  |  |
-| [`observable/tentative/observable-event-target-incumbent.html`](https://wpt.fyi/results/dom/observable/tentative/observable-event-target-incumbent.html) | Timeout | 0 / 4 | C | TEST BUG | the first subtest expects a `blur` when the document of the cross-origin iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move, `when('blur').first()` never settles and the test times out (the other subtests are not run) |
+| [`observable/tentative/observable-event-target-incumbent.html`](https://wpt.fyi/results/dom/observable/tentative/observable-event-target-incumbent.html) | Fail | 3 / 4 | C | TEST BUG | the first subtest expects a `blur` when the document of the cross-origin iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move, `when('blur').first()` never settles and the test times out (the other subtests are not run) |
 | [`observable/tentative/observable-event-target-window-realm.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-event-target-window-realm.window.js) | Fail | 2 / 4 | C | TEST BUG | 2 of 4 subtests expect an `Observable` from `when()` on the window of a detached iframe (detached before the call, or by the `capture` getter of the options): the method steps return without an `Observable` when the relevant global object of `this` is a `Window` whose document is not fully active (https://wicg.github.io/observable/#dom-eventtarget-when, step 1), so `Object.getPrototypeOf()` throws |
 | [`observable/tentative/observable-event-target.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-event-target.any.js) | Pass | 6 / 6 | C |  |  |
 | [`observable/tentative/observable-event-target.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-event-target.window.js) | Pass | 2 / 2 | C |  |  |
@@ -762,10 +762,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`observable/tentative/observable-takeUntil.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-takeUntil.any.js) | Pass | 24 / 24 | C |  |  |
 | [`observable/tentative/observable-takeUntil.window.js`](https://wpt.fyi/results/dom/observable/tentative/observable-takeUntil.window.js) | Pass | 2 / 2 | C |  |  |
 | [`observable/tentative/observable-toArray.any.js`](https://wpt.fyi/results/dom/observable/tentative/observable-toArray.any.js) | Pass | 12 / 12 | C |  |  |
-| [`ranges/Range-cloneContents-around-shadow.tentative.html`](https://wpt.fyi/results/dom/ranges/Range-cloneContents-around-shadow.tentative.html) | Fail | 4 / 5 | CF | TEST BUG | the tentative test contradicts the Selection API, whose `getRangeAt()` throws an `IndexSizeError` when the focus is not in the document tree (a selection whose range ends in a shadow tree), as in Safari |
-| [`ranges/Range-deleteContents-around-shadow.tentative.html`](https://wpt.fyi/results/dom/ranges/Range-deleteContents-around-shadow.tentative.html) | Fail | 3 / 4 | CF | TEST BUG | the tentative test contradicts the Selection API, whose `getRangeAt()` throws an `IndexSizeError` when the focus is not in the document tree (a selection whose range ends in a shadow tree), as in Safari |
+| [`ranges/Range-cloneContents-around-shadow.tentative.html`](https://wpt.fyi/results/dom/ranges/Range-cloneContents-around-shadow.tentative.html) | Pass | 5 / 5 | CF |  |  |
+| [`ranges/Range-deleteContents-around-shadow.tentative.html`](https://wpt.fyi/results/dom/ranges/Range-deleteContents-around-shadow.tentative.html) | Pass | 6 / 6 | CF |  |  |
 | [`ranges/Range-expand-shadow.tentative.html`](https://wpt.fyi/results/dom/ranges/Range-expand-shadow.tentative.html) | Fail | 0 / 13 | C | NOT IMPLEMENTED | `Range.expand()` (a proposal) |
-| [`ranges/Range-extractContents-around-shadow.tentative.html`](https://wpt.fyi/results/dom/ranges/Range-extractContents-around-shadow.tentative.html) | Fail | 9 / 10 | CF | TEST BUG | the tentative test contradicts the Selection API, whose `getRangeAt()` throws an `IndexSizeError` when the focus is not in the document tree (a selection whose range ends in a shadow tree), as in Safari |
+| [`ranges/Range-extractContents-around-shadow.tentative.html`](https://wpt.fyi/results/dom/ranges/Range-extractContents-around-shadow.tentative.html) | Pass | 13 / 13 | CF |  |  |
 | [`ranges/tentative/OpaqueRange-auto-disconnect.html`](https://wpt.fyi/results/dom/ranges/tentative/OpaqueRange-auto-disconnect.html) | Fail | 0 / 17 | C | NOT IMPLEMENTED | `OpaqueRange` and `createValueRange()` of the text controls |
 | [`ranges/tentative/OpaqueRange-basic.html`](https://wpt.fyi/results/dom/ranges/tentative/OpaqueRange-basic.html) | Fail | 0 / 3 | C | NOT IMPLEMENTED | `OpaqueRange` and `createValueRange()` of the text controls |
 | [`ranges/tentative/OpaqueRange-disconnect.html`](https://wpt.fyi/results/dom/ranges/tentative/OpaqueRange-disconnect.html) | Fail | 0 / 5 | C | NOT IMPLEMENTED | `OpaqueRange` and `createValueRange()` of the text controls |

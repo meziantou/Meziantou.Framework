@@ -164,16 +164,10 @@
     "total": 1
   },
   "clipboard-apis/permissions-policy/clipboard-read/clipboard-read-enabled-by-permissions-policy.tentative.https.sub.html": {
-    "total": 2,
-    "failures": {
-      "Permissions-Policy header clipboard-read=* allows the top-level document.": "FAIL"
-    }
+    "total": 2
   },
   "clipboard-apis/permissions-policy/clipboard-read/clipboard-read-enabled-on-self-origin-by-permissions-policy.tentative.https.sub.html": {
-    "total": 3,
-    "failures": {
-      "Permissions-Policy header clipboard-read=self allows the top-level document.": "FAIL"
-    }
+    "total": 3
   },
   "clipboard-apis/permissions-policy/clipboard-write/clipboard-write-disabled-by-permissions-policy.tentative.https.sub.html": {
     "total": 3
@@ -197,10 +191,7 @@
     "total": 1
   },
   "clipboard-apis/permissions/readText-granted.https.html": {
-    "total": 1,
-    "failures": {
-      "navigator.clipboard.readText() succeeds when permission granted": "FAIL"
-    }
+    "total": 1
   },
   "clipboard-apis/permissions/writeText-denied.https.html": {
     "total": 1

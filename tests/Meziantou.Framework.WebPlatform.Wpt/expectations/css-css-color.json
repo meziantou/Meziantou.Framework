@@ -132,7 +132,7 @@
     "total": 3
   },
   "css/css-color/color-mix-non-srgb-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-color/color-mix-percents-01.html": {
     "reftest": "PASS"
@@ -336,13 +336,13 @@
     "reftest": "PASS"
   },
   "css/css-color/hsl-009.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-color/hsl-010.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-color/hsl-011.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-color/hsl-clamp-negative-saturation.html": {
     "reftest": "PASS"
@@ -1186,7 +1186,7 @@
     "reftest": "PASS"
   },
   "css/css-color/xyz-d50-004.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-color/xyz-d50-005.html": {
     "reftest": "PASS"

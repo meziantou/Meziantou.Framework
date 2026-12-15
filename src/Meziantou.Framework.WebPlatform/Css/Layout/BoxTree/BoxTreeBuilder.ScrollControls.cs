@@ -85,7 +85,9 @@ internal sealed partial class BoxTreeBuilder
     {
         var style = _engine.GetStyle(element);
         RegisterScrollTargetGroup(element, style);
-        var hasButtons = _engine.MayHaveAuthorPseudoElementRules(element, ScrollControls.ButtonRuleName);
+        // The permission elements are not scroll containers and the authors cannot add boxes to them (https://wicg.github.io/PEPC/permission-elements.html)
+        var hasButtons = element is not { IsHtmlNamespace: true, LocalName: "permission" or "geolocation" or "install" or "usermedia" }
+            && _engine.MayHaveAuthorPseudoElementRules(element, ScrollControls.ButtonRuleName);
         var hasGroup = style.TryGetCascadedValue("scroll-marker-group", out _) || style.HasAnimationEffects;
         if (!hasButtons && !hasGroup)
             return;

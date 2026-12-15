@@ -186,10 +186,10 @@
     "reftest": "PASS"
   },
   "jpegxl/wide-gamut-adobe-rgb.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/wide-gamut-display-p3.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "jpegxl/wide-gamut-prophoto-rgb.html": {
     "reftest": "PASS"

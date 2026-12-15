@@ -298,7 +298,8 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
         {
             // (https://drafts.csswg.org/css-sizing-3/#multicol-intrinsic: with a column count, the max-content size of a column is
             // "the larger of its column-width and the largest min-content inline-size contribution of its contents")
-            maxContent = Math.Max(columnWidth, fragmentation.ColumnCount is null ? Math.Min(minContent, columnWidth) : minContent);
+            // Without column count, the container fits its contents in one column (https://github.com/w3c/csswg-drafts/issues/4952)
+            maxContent = Math.Max(columnWidth, fragmentation.ColumnCount is null ? maxContent : minContent);
             minContent = Math.Min(minContent, columnWidth);
         }
         else

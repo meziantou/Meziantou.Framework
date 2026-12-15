@@ -9,36 +9,36 @@ description: "The results of the web-platform-tests of push-api, and why the tes
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 57 | 174 | 2 | 33% |
-| [Tentative](#tentative-tests) | 0 | 6 | 0 | 0% |
+| [Stable](#stable-tests) | 171 | 174 | 2 | 98% |
+| [Tentative](#tentative-tests) | 6 | 6 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **57** | **180** | **2** | **32%** |
+| **All** | **177** | **180** | **2** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 10 (3 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 - **TEST RUNNER**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`idlharness.https.any.js`](https://wpt.fyi/results/push-api/idlharness.https.any.js) | Fail | 54 / 157 | S | NOT IMPLEMENTED | Push API |
-| [`permission.https.html`](https://wpt.fyi/results/push-api/permission.https.html) | Fail | 1 / 3 | none | NOT IMPLEMENTED | Push API |
-| [`push-event.https.any.js`](https://wpt.fyi/results/push-api/push-event.https.any.js) | Disabled | – | none | NOT IMPLEMENTED, TEST RUNNER | Push API; the `window-module` global of the `.any.js` tests (`.any.window-module.html`, the test is run as a module script of a window) is not supported by the runner |
-| [`subscribe-with-faulty-applicationServerKey.https.window.js`](https://wpt.fyi/results/push-api/subscribe-with-faulty-applicationServerKey.https.window.js) | Fail | 0 / 5 | CF | NOT IMPLEMENTED | Push API |
-| [`supported-encodings.https.any.js`](https://wpt.fyi/results/push-api/supported-encodings.https.any.js) | Fail | 0 / 6 | C | NOT IMPLEMENTED | Push API |
+| [`idlharness.https.any.js`](https://wpt.fyi/results/push-api/idlharness.https.any.js) | Fail | 156 / 157 | S | NOT IMPLEMENTED | the parts of the Push API that need a push service (the host provides it, `BrowsingContextOptions.Push`; the runner has none, so `subscribe()` is rejected with an `AbortError`), and `window.pushManager` (declarative web push), which only Safari implements |
+| [`permission.https.html`](https://wpt.fyi/results/push-api/permission.https.html) | Fail | 2 / 3 | none | NOT IMPLEMENTED | the parts of the Push API that need a push service (the host provides it, `BrowsingContextOptions.Push`; the runner has none, so `subscribe()` is rejected with an `AbortError`), and `window.pushManager` (declarative web push), which only Safari implements |
+| [`push-event.https.any.js`](https://wpt.fyi/results/push-api/push-event.https.any.js) | Disabled | – | none | TEST RUNNER | the `window-module` global of the `.any.js` tests (`.any.window-module.html`, the test is run as a module script of a window) is not supported by the runner |
+| [`subscribe-with-faulty-applicationServerKey.https.window.js`](https://wpt.fyi/results/push-api/subscribe-with-faulty-applicationServerKey.https.window.js) | Pass | 5 / 5 | CF |  |  |
+| [`supported-encodings.https.any.js`](https://wpt.fyi/results/push-api/supported-encodings.https.any.js) | Pass | 6 / 6 | C |  |  |
 | [`window-pushManager-non-secure-context.http.html`](https://wpt.fyi/results/push-api/window-pushManager-non-secure-context.http.html) | Pass | 2 / 2 | CFS |  |  |
-| [`window-pushManager.https.any.js`](https://wpt.fyi/results/push-api/window-pushManager.https.any.js) | Disabled | – | none | NOT IMPLEMENTED, TEST RUNNER | Push API; the `window-module` global of the `.any.js` tests (`.any.window-module.html`, the test is run as a module script of a window) is not supported by the runner |
-| [`worker-subscribe.https.window.js`](https://wpt.fyi/results/push-api/worker-subscribe.https.window.js) | Timeout | 0 / 1 | none | NOT IMPLEMENTED | Push API |
+| [`window-pushManager.https.any.js`](https://wpt.fyi/results/push-api/window-pushManager.https.any.js) | Disabled | – | none | TEST RUNNER | the `window-module` global of the `.any.js` tests (`.any.window-module.html`, the test is run as a module script of a window) is not supported by the runner |
+| [`worker-subscribe.https.window.js`](https://wpt.fyi/results/push-api/worker-subscribe.https.window.js) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the parts of the Push API that need a push service (the host provides it, `BrowsingContextOptions.Push`; the runner has none, so `subscribe()` is rejected with an `AbortError`), and `window.pushManager` (declarative web push), which only Safari implements |
 
 ## Tentative tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`cross-origin-nested.tentative.https.sub.window.js`](https://wpt.fyi/results/push-api/cross-origin-nested.tentative.https.sub.window.js) | Timeout | 0 / 4 | F | NOT IMPLEMENTED | Push API |
-| [`cross-origin-same-site-request.tentative.https.sub.window.js`](https://wpt.fyi/results/push-api/cross-origin-same-site-request.tentative.https.sub.window.js) | Timeout | 0 / 1 | CF | NOT IMPLEMENTED | Push API |
-| [`cross-origin-serviceworker.tentative.https.sub.window.js`](https://wpt.fyi/results/push-api/cross-origin-serviceworker.tentative.https.sub.window.js) | Timeout | 0 / 1 | CF | NOT IMPLEMENTED | Push API |
+| [`cross-origin-nested.tentative.https.sub.window.js`](https://wpt.fyi/results/push-api/cross-origin-nested.tentative.https.sub.window.js) | Pass | 4 / 4 | F |  |  |
+| [`cross-origin-same-site-request.tentative.https.sub.window.js`](https://wpt.fyi/results/push-api/cross-origin-same-site-request.tentative.https.sub.window.js) | Pass | 1 / 1 | CF |  |  |
+| [`cross-origin-serviceworker.tentative.https.sub.window.js`](https://wpt.fyi/results/push-api/cross-origin-serviceworker.tentative.https.sub.window.js) | Pass | 1 / 1 | CF |  |  |

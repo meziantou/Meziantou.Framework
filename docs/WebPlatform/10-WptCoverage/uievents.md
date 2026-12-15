@@ -9,17 +9,16 @@ description: "The results of the web-platform-tests of uievents, and why the tes
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 452 | 453 | 0 | 99.7% |
+| [Stable](#stable-tests) | 453 | 453 | 0 | 100% |
 | [Tentative](#tentative-tests) | 32 | 46 | 0 | 70% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **485** | **500** | **0** | **97%** |
+| **All** | **486** | **500** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -68,7 +67,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mouse/mousemove_after_mouseover_target_removed.html`](https://wpt.fyi/results/uievents/mouse/mousemove_after_mouseover_target_removed.html) | Pass | 4 / 4 | CFS |  |  |
 | [`mouse/mousemove_prevent_default_action.html`](https://wpt.fyi/results/uievents/mouse/mousemove_prevent_default_action.html) | Pass | 2 / 2 | CFS |  |  |
 | [`mouse/mouseover-at-removing-mousedown-target.html`](https://wpt.fyi/results/uievents/mouse/mouseover-at-removing-mousedown-target.html) | Pass | 60 / 60 | CFS |  |  |
-| [`order-of-events/focus-events/focus-automated-blink-webkit.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus-automated-blink-webkit.html) | Fail | 1 / 2 | CFS | TEST BUG | the test documents Blink's behavior: when the focus moves from `#c` to an `<input>` of the iframe, the focus chain of the new target ends with the iframe element (its navigable container) once the common `Document` is popped, so HTML's "focus update steps" give the `blur` and `focusout` of `#c` the iframe as related target ("If entry is the last entry in old chain, and entry is an Element, and the last entry in new chain is also an Element", https://html.spec.whatwg.org/multipage/interaction.html#focus-update-steps); the test expects null, which Chrome, Firefox and Safari all give because they never use an element of another document chain as the related target when the focus moves into a child navigable |
+| [`order-of-events/focus-events/focus-automated-blink-webkit.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus-automated-blink-webkit.html) | Pass | 2 / 2 | CFS |  |  |
 | [`order-of-events/focus-events/focus-contained.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus-contained.html) | Pass | 1 / 1 | CFS |  |  |
 | [`order-of-events/focus-events/focus-management-expectations.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus-management-expectations.html) | Pass | 1 / 1 | CFS |  |  |
 | [`order-of-events/focus-events/focus.html`](https://wpt.fyi/results/uievents/order-of-events/focus-events/focus.html) | Pass | 1 / 1 | CFS |  |  |

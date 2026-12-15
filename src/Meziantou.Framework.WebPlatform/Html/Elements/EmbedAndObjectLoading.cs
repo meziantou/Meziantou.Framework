@@ -320,6 +320,7 @@ public partial class HtmlEmbedElement
         if (GetAttributeValue("src") is not { } src)
         {
             // Display no plugin
+            ContentSecurityPolicy.ReportPluginWithoutUrl(this, RequestDestination.Embed);
             BrowsingContext.DestroyChildNavigable(this);
             SetImage(null, default);
             SetDelayingTheLoadEvent(false);
@@ -576,6 +577,11 @@ public partial class HtmlObjectElement
         if (GetAttributeValue("data") is not { Length: > 0 } data)
         {
             // There is no plugin for the type attribute
+            if (HasAttributeWithLocalName("type"))
+            {
+                ContentSecurityPolicy.ReportPluginWithoutUrl(this, RequestDestination.Object);
+            }
+
             Fallback();
             return;
         }

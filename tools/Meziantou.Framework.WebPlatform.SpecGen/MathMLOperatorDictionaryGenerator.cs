@@ -48,6 +48,31 @@ internal static partial class MathMLOperatorDictionaryGenerator
             }
         }
 
+        // The browsers still use the former operator dictionary (the one of MathML 3) for a few operators, as the
+        // web-platform-tests expect: the infix "/" has an lspace and an rspace of 4/18em (the category K, 0, since
+        // https://github.com/w3c/mathml-core/issues/260), and the infix U+223F SINE WAVE, which MathML Core does not have, of 3/18em
+        foreach (var (codePoint, category) in (ReadOnlySpan<(int, string)>)[(0x2F, "B"), (0x223F, "C")])
+        {
+            var infix = Array.IndexOf(Forms, "infix");
+            var index = entries.FindIndex(entry => entry.Form == infix && entry.Start <= codePoint && codePoint <= entry.End);
+            if (index >= 0)
+            {
+                var (form, start, end, previousCategory) = entries[index];
+                entries.RemoveAt(index);
+                if (start < codePoint)
+                {
+                    entries.Add((form, start, codePoint - 1, previousCategory));
+                }
+
+                if (codePoint < end)
+                {
+                    entries.Add((form, codePoint + 1, end, previousCategory));
+                }
+            }
+
+            entries.Add((infix, codePoint, codePoint, category));
+        }
+
         // https://w3c.github.io/mathml-core/#operator-dictionary-categories-values
         var valuesStart = compact.IndexOf("id=\"operator-dictionary-categories-values\"", StringComparison.Ordinal);
         var valuesEnd = compact.IndexOf("</table>", valuesStart, StringComparison.Ordinal);

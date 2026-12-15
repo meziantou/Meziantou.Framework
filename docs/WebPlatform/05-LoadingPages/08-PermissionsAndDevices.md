@@ -1,6 +1,6 @@
 ---
 title: Permissions and devices
-description: Answer the permission prompts, and decide what the clipboard, sharing, vibration, geolocation, camera and microphone, encrypted media, notifications, badging, battery, wake lock, keyboard lock, keyboard layout, media session, screens, screen orientation, virtual keyboard, viewport segments, compute pressure, idle detection, device posture, gamepads, USB devices, Bluetooth devices, serial ports, HID devices, MIDI ports, presentation displays, contacts, NFC, Web Authentication, network information, device memory, CPU performance, Global Privacy Control, sensor and protocol handler APIs do in your pages.
+description: Answer the permission prompts, and decide what the clipboard, sharing, vibration, geolocation, camera and microphone, encrypted media, notifications, push messages, badging, battery, wake lock, keyboard lock, keyboard layout, media session, screens, screen orientation, virtual keyboard, viewport segments, compute pressure, idle detection, device posture, gamepads, USB devices, Bluetooth devices, serial ports, HID devices, MIDI ports, presentation displays, contacts, NFC, Web Authentication, network information, device memory, CPU performance, Global Privacy Control, sensor and protocol handler APIs do in your pages.
 ---
 
 Some web APIs depend on the device or on the user: a browser asks the user for a permission, shows a share sheet, reads
@@ -20,6 +20,7 @@ the device in a test, or to connect the API to your application.
 | [ImageCapture](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.ImageCapture) | `ImageCapture.takePhoto()`, `getPhotoCapabilities()`, `getPhotoSettings()` | The photos are the frames of the tracks, at their size, without flash nor red-eye reduction |
 | [MediaKeysStorage](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaKeysStorage) | The `persistent-license` sessions of `navigator.requestMediaKeySystemAccess()` (Clear Key) | The sessions are stored in memory, for the browsing contexts of the group |
 | [ShowNotification](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.ShowNotification), [CloseNotification](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.CloseNotification) | `new Notification()`, `registration.showNotification()` | The notifications are displayed nowhere |
+| [Push](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Push) | `registration.pushManager` (Push API) | There is no push service: `subscribe()` is rejected with an `AbortError` |
 | [Badging](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Badging) | `navigator.setAppBadge()`, `navigator.clearAppBadge()` | The badge is shown nowhere |
 | [BatteryStatus](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.BatteryStatus) | `navigator.getBattery()` | A fully charged battery that is plugged in |
 | [WakeLock](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.WakeLock) | `navigator.wakeLock.request()` | Nothing is kept on, but the page gets its locks once the permission is granted |
@@ -41,6 +42,7 @@ the device in a test, or to connect the API to your application.
 | [Hid](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Hid) | `navigator.hid` (WebHID), in the pages and the workers | No HID device is connected |
 | [Midi](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Midi) | `navigator.requestMIDIAccess()` (Web MIDI) | There is no MIDI port |
 | [Presentation](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Presentation) | `navigator.presentation` and `PresentationRequest` (Presentation API) | There is no presentation display |
+| [Speech](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Speech) | `speechSynthesis` and `SpeechRecognition` (Web Speech API) | There is no voice: the utterances are silent and end at once, and the recognition fails with a `service-not-allowed` error |
 | [Contacts](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Contacts) | `navigator.contacts` (Contact Picker) | No contact property is supported |
 | [Nfc](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.Nfc) | `NDEFReader` (Web NFC) | There is no NFC adapter: `scan()`, `write()` and `makeReadOnly()` fail with a `NotSupportedError` |
 | [WebAuthentication](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.WebAuthentication) | `navigator.credentials.create()`, `navigator.credentials.get()` and `PublicKeyCredential` (passkeys and security keys) | There is no authenticator: the ceremonies fail with a `NotAllowedError` |
@@ -465,6 +467,69 @@ it: synchronize the list of the notifications that you display. As in the browse
 (`notification.close()`) fires no `notificationclose` event, and a service worker registered by a third-party frame
 cannot show notifications. The library does not fetch the icon, the image and the badge of the notifications: fetch
 them if you display them.
+
+## Push messages
+
+A page subscribes to push messages with `registration.pushManager.subscribe()`, and its service worker receives them with
+the `push` event. The library contacts no push service: your application is the service.
+[PushOptions.Subscribe](cref:Meziantou.Framework.WebPlatform.Dom.PushOptions.Subscribe) creates a subscription and returns its endpoint, the
+URL that the page gives to its server, and [Deliver](cref:Meziantou.Framework.WebPlatform.Dom.PushSubscriptionRequest.Deliver) sends a
+message to the service worker, which is started if needed:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/ServiceWorkerTests.cs;region=WebPlatform_Push;format=md-fenced-code-block;dedent=true -->
+```csharp
+var permissions = new PermissionStore();
+permissions.SetState("notifications", PermissionState.Granted);
+var subscriptions = new List<PushSubscriptionRequest>();
+var options = new BrowsingContextOptions
+{
+    Permissions = permissions,
+    Push = new PushOptions
+    {
+        // registration.pushManager.subscribe(): returns the URL where the application server sends the messages
+        Subscribe = (callbackContext, subscription) =>
+        {
+            lock (subscriptions)
+            {
+                subscriptions.Add(subscription);
+                return Task.FromResult("https://push.example.com/" + subscriptions.Count);
+            }
+        },
+
+        // subscription.unsubscribe(), or the service worker registration is unregistered
+        Unsubscribe = subscription =>
+        {
+            lock (subscriptions)
+            {
+                subscriptions.Remove(subscription);
+            }
+        },
+    },
+};
+
+// Fires a push event in the service worker
+void SendPushMessage(string json)
+{
+    lock (subscriptions)
+    {
+        foreach (var subscription in subscriptions)
+        {
+            subscription.Deliver(System.Text.Encoding.UTF8.GetBytes(json));
+        }
+    }
+}
+```
+<!-- endref -->
+
+The page needs the `notifications` permission, and a frame that is not same origin with the page cannot subscribe, as in
+the browsers. `subscribe()` fails with an `InvalidCharacterError` or an `InvalidAccessError` when the application server key
+is not a public key of the P-256 curve.
+
+`Deliver` takes the content of the message in clear. The messages that an application server encrypts for the subscription
+cannot be delivered: the page reads a public key (`getKey('p256dh')`) whose private key is not available.
+
+`Deliver` returns `false` once the subscription is no longer active, because the page called `unsubscribe()` or the service
+worker registration was unregistered. The subscriptions never expire, so the `pushsubscriptionchange` event is never fired.
 
 ## Badging
 
@@ -1437,6 +1502,49 @@ var receiverOptions = new BrowsingContextOptions
   reports the end of a presentation to its controllers. When a page is unloaded, the other side of its connections gets
   a `close` event whose reason is `wentaway`.
 
+The `remote` property of the `audio` and `video` elements (Remote Playback API) has no option: no remote device is
+available, so `watchAvailability()` reports `false` and `prompt()` fails.
+
+## Speech
+
+[SpeechOptions](cref:Meziantou.Framework.WebPlatform.Dom.SpeechOptions) connects the Web Speech API to the speech engines of
+your application:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/HostDeviceApisTests.cs;region=WebPlatform_Speech;format=md-fenced-code-block;dedent=true -->
+```csharp
+var spoken = new List<string>();
+var options = new BrowsingContextOptions
+{
+    Speech = new SpeechOptions
+    {
+        // speechSynthesis.getVoices()
+        Voices = [new SpeechSynthesisVoice("urn:my-app:voice", "My voice", "en-US")],
+
+        // speechSynthesis.speak(): the task completes when the text is spoken
+        Speak = (context, utterance, cancellationToken) =>
+        {
+            spoken.Add(utterance.Text);
+            return Task.CompletedTask;
+        },
+
+        // new SpeechRecognition().start(): the task returns what the user said
+        Recognize = (context, recognition, cancellationToken) =>
+        {
+            var alternative = new SpeechRecognitionAlternative("turn on the light", confidence: 0.9);
+            return Task.FromResult<IReadOnlyList<SpeechRecognitionResult>>([new SpeechRecognitionResult(alternative)]);
+        },
+    },
+};
+```
+<!-- endref -->
+
+- The utterances of a page are spoken one at a time. The cancellation token is canceled when the page calls `cancel()`, or
+  when the document is unloaded. When the task of `Speak` fails, the page gets an `error` event (`synthesis-failed`).
+- As in a browser, a page cannot speak before the user interacts with it: the `error` event is `not-allowed`.
+- `Recognize` gets the language, the number of alternatives and the audio track of the
+  [SpeechRecognition](cref:Meziantou.Framework.WebPlatform.Dom.SpeechRecognition). Ask the user for the permission to listen
+  in the callback: the library does not.
+
 ## Contacts
 
 `navigator.contacts.select()` (Contact Picker) asks a [ContactsProvider](cref:Meziantou.Framework.WebPlatform.Dom.ContactsProvider),
@@ -1610,8 +1718,9 @@ are the authenticator configuration of WebDriver:
   false, the ceremonies fail.
 - A `Ctap1U2f` authenticator has neither discoverable credentials, user verification nor extensions, and only creates
   ES256 keys. The others create ES256, EdDSA (Ed25519) and RS256 keys, in the order of preference of the page.
-- `Extensions` lists the authenticator extensions: `prf` (the pseudo-random function of the `prf` extension) and
-  `largeBlob` (the blobs of the `largeBlob` extension). The client also implements the `credProps` extension, and the
+- `Extensions` lists the authenticator extensions: `prf` (the pseudo-random function of the `prf` extension),
+  `largeBlob` (the blobs of the `largeBlob` extension) and `minPinLength` (the authenticator data of a new credential has the
+  minimum length of the PIN, 4). The client also implements the `credProps` extension, and the
   `payment` extension of [Secure Payment Confirmation](09-UserAgentUI.md#secure-payment-confirmation) (a credential for the
   payments, whose authentications only the `secure-payment-confirmation` payment method can request).
 
@@ -1753,6 +1862,24 @@ var options = new BrowsingContextOptions
 Call [HandleAction](cref:Meziantou.Framework.WebPlatform.Dom.MediaSession.HandleAction) when the user presses a media
 control: the handler that the page registered with `setActionHandler()` runs from a task, and the method returns false
 when the page has no handler for the action. The URLs of the artwork are absolute; the library does not fetch the images.
+
+## Audio session
+
+A page tells how its audio mixes with the one of the other applications with `navigator.audioSession.type` (`playback`,
+`ambient`, `play-and-record`...). Read the type from the
+[AudioSession](cref:Meziantou.Framework.WebPlatform.Dom.Navigator.AudioSession) of the window, and report the state of the audio session of
+the platform with [SetState](cref:Meziantou.Framework.WebPlatform.Dom.AudioSession.SetState), which fires the `statechange` event:
+
+<!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/JavaScript/HostDeviceApisTests.cs;region=WebPlatform_AudioSession;format=md-fenced-code-block;dedent=true -->
+```csharp
+// The type chosen by the page, and the state given by the platform (statechange event)
+var session = document.DefaultView!.Navigator.AudioSession;
+Assert.Equal(AudioSessionType.Playback, session.Type);
+session.SetState(AudioSessionState.Interrupted);
+```
+<!-- endref -->
+
+The state is `inactive` until you change it: playing a media element does not activate the session.
 
 ## Media capabilities
 

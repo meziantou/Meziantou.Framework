@@ -44,6 +44,7 @@ internal static class Binding_RTCDataChannel<TAdapter, TValue> where TAdapter : 
     private static void Set_onmessage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "message", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_binaryType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannel>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_BinaryType(o.BinaryType)); }
     private static void Set_binaryType(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannel>(t, Binding); var s = r.ToDomString(v); if (global::System.Array.IndexOf(WebIdlHelpers<TAdapter, TValue>.Enum_BinaryType_Values, s) < 0) return; v = r.Adapter.FromString(s); var x = r.ToEnumerationValueOrNull(v, WebIdlHelpers<TAdapter, TValue>.Enum_BinaryType_Values); if (x is null) return; o.BinaryType = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_BinaryType(x); }
+    private static TValue Get_priority(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannel>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcPriorityType(o.Priority)); }
     private static TValue Op_close(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannel>(t, Binding);
@@ -102,6 +103,7 @@ internal static class Binding_RTCDataChannel<TAdapter, TValue> where TAdapter : 
         r.DefineAttribute(instanceTarget, "onclose", Get_onclose, Set_onclose);
         r.DefineAttribute(instanceTarget, "onmessage", Get_onmessage, Set_onmessage);
         r.DefineAttribute(instanceTarget, "binaryType", Get_binaryType, Set_binaryType);
+        r.DefineAttribute(instanceTarget, "priority", Get_priority, null);
         r.DefineOperation(instanceTarget, "close", 0, Op_close);
         r.DefineOperation(instanceTarget, "send", 1, Op_send);
     }

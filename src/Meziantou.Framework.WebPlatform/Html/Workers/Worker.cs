@@ -121,6 +121,9 @@ public sealed class Worker : EventTarget
     {
     }
 
+    /// <summary>The agent of the worker.</summary>
+    internal WorkerAgent Agent => _agent;
+
     private static GlobalScope GetCurrentGlobal() => GlobalScope.Current ?? throw new InvalidOperationException("A worker can only be created by a window or a worker");
 
     /// <summary>

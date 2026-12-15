@@ -41,6 +41,9 @@ public partial class HtmlMediaElement
     /// <summary>Whether the resource selection algorithm waits for a node after the pointer (a new <c>source</c> element).</summary>
     private bool _waitingForSource;
 
+    /// <summary>The last candidate, when it had no <c>src</c> attribute (see <see cref="OnSourceAttributeAdded"/>).</summary>
+    private HtmlSourceElement? _sourceWithoutSrc;
+
     private CancellationTokenSource? _fetchCancellation;
     private int _stallGeneration;
 
@@ -391,6 +394,7 @@ public partial class HtmlMediaElement
     {
         _candidate = candidate;
         var src = candidate.GetAttributeValue("src");
+        _sourceWithoutSrc = src is null ? candidate : null;
         if (string.IsNullOrEmpty(src)
             || (candidate.GetAttributeValue("media") is { } media && !MediaQueryEvaluator.Matches(media, StyleEngine.CreateEnvironment(NodeDocument)))
             || Reflection.EncodingParseUrl(candidate.NodeDocument, src) is not { } url
@@ -449,6 +453,30 @@ public partial class HtmlMediaElement
         }
 
         ProcessCandidate(generation, candidate);
+    }
+
+    /// <summary>
+    /// Called when the <c>src</c> attribute is added to a <c>source</c> child. The specification ignores it once the element was
+    /// processed; as in the browsers, a script that runs right after the parser inserted the <c>source</c> can set it: the
+    /// element that the algorithm failed on for its missing attribute is processed again.
+    /// </summary>
+    internal void OnSourceAttributeAdded(HtmlSourceElement source)
+    {
+        if (!_waitingForSource || !ReferenceEquals(_candidate, source) || !ReferenceEquals(_sourceWithoutSrc, source))
+            return;
+
+        _sourceWithoutSrc = null;
+        _waitingForSource = false;
+        var generation = _selectionGeneration;
+        AwaitStableState(() =>
+        {
+            if (generation != _selectionGeneration || !ReferenceEquals(_candidate, source))
+                return;
+
+            SetDelayingTheLoadEvent(true);
+            SetNetworkState(NetworkLoading);
+            ProcessCandidate(generation, source);
+        });
     }
 
     /// <summary>

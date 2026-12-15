@@ -1725,6 +1725,11 @@ public sealed partial class SvgFECompositeElement : SvgElement
     [IdlMember("SVG_FECOMPOSITE_OPERATOR_ARITHMETIC", "https://drafts.csswg.org/filter-effects-1/#dom-svgfecompositeelement-svg_fecomposite_operator_arithmetic")]
     public const ushort SvgFecompositeOperatorArithmetic = 6;
 
+    /// <summary>The <c>SVG_FECOMPOSITE_OPERATOR_LIGHTER</c> constant (7).</summary>
+    /// <seealso href="https://drafts.csswg.org/filter-effects-1/#dom-svgfecompositeelement-svg_fecomposite_operator_arithmetic"/>
+    [IdlMember("SVG_FECOMPOSITE_OPERATOR_LIGHTER", "https://drafts.csswg.org/filter-effects-1/#dom-svgfecompositeelement-svg_fecomposite_operator_arithmetic")]
+    public const ushort SvgFecompositeOperatorLighter = 7;
+
     /// <summary>Gets the <c>in1</c> attribute as a <c>SVGAnimatedString</c> object.</summary>
     /// <seealso href="https://drafts.csswg.org/filter-effects-1/#dom-svgfecompositeelement-in1"/>
     [IdlMember("in1", "https://drafts.csswg.org/filter-effects-1/#dom-svgfecompositeelement-in1")]

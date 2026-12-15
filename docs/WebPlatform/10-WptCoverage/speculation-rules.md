@@ -9,19 +9,19 @@ description: "The results of the web-platform-tests of speculation-rules, and wh
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 590 | 630 | 1 | 94% |
+| [Stable](#stable-tests) | 594 | 630 | 1 | 94% |
 | [Tentative](#tentative-tests) | 56 | 99 | 0 | 57% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **646** | **729** | **1** | **89%** |
+| **All** | **650** | **729** | **1** | **89%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 10 (0 passed by two browsers or more)
+- **TEST BUG**: 9 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 27 (0 passed by two browsers or more)
-- **TEST RUNNER**: 7 (0 passed by two browsers or more)
+- **TEST RUNNER**: 6 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -160,7 +160,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`prerender/restriction-notification.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-notification.https.html) | Pass | 2 / 2 | none |  |  |
 | [`prerender/restriction-presentation-request.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-presentation-request.https.html) | Pass | 1 / 1 | none |  |  |
 | [`prerender/restriction-prompt-by-before-unload.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-prompt-by-before-unload.https.html) | Pass | 1 / 1 | none |  |  |
-| [`prerender/restriction-push.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-push.https.html) | Timeout | 0 / 1 | none | NOT IMPLEMENTED, TEST RUNNER | the API that the test expects to be restricted or delayed while prerendering: Background Fetch, Background Sync, Idle Detection, File System Access, Media Capture (`getUserMedia()`, `enumerateDevices()`, `getDisplayMedia()`), Notifications, Push, Web Speech, Web Share or WebXR; `test_driver.set_permission()` only supports the clipboard permissions |
+| [`prerender/restriction-push.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-push.https.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED, TEST RUNNER | the API that the test expects to be restricted or delayed while prerendering: Background Fetch, Background Sync, Idle Detection, File System Access, Media Capture (`getUserMedia()`, `enumerateDevices()`, `getDisplayMedia()`), Notifications, Push, Web Speech, Web Share or WebXR; `test_driver.set_permission()` only supports the clipboard permissions |
 | [`prerender/restriction-request-picture-in-picture.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-request-picture-in-picture.https.html) | Pass | 1 / 1 | none |  |  |
 | [`prerender/restriction-screen-capture.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-screen-capture.https.html) | Pass | 2 / 2 | none |  |  |
 | [`prerender/restriction-screen-orientation-lock.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-screen-orientation-lock.https.html) | Fail | 0 / 1 | none | OUT OF SCOPE | the lock request is deferred until the activation, then rejected with a `NotAllowedError`: the prerendered page is not fullscreen, which the library requires to lock the screen orientation (https://w3c.github.io/screen-orientation/#interaction-with-fullscreen-api); the test expects the lock to succeed, as in the test environment of Chromium, which does not require fullscreen |
@@ -171,7 +171,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`prerender/restriction-service-worker-postmessage.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-service-worker-postmessage.https.html) | Pass | 1 / 1 | C |  |  |
 | [`prerender/restriction-service-worker-unregister.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-service-worker-unregister.https.html) | Pass | 1 / 1 | none |  |  |
 | [`prerender/restriction-service-worker-update.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-service-worker-update.https.html) | Pass | 1 / 1 | none |  |  |
-| [`prerender/restriction-speech-synthesis.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-speech-synthesis.https.html) | Fail | 0 / 4 | none | NOT IMPLEMENTED, TEST RUNNER | the API that the test expects to be restricted or delayed while prerendering: Background Fetch, Background Sync, Idle Detection, File System Access, Media Capture (`getUserMedia()`, `enumerateDevices()`, `getDisplayMedia()`), Notifications, Push, Web Speech, Web Share or WebXR; `test_driver.set_permission()` only supports the clipboard permissions |
+| [`prerender/restriction-speech-synthesis.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-speech-synthesis.https.html) | Timeout | 0 / 4 | none | NOT IMPLEMENTED | the calls of `speechSynthesis` are not deferred until the activation of a prerendered page; no browser passes this test |
 | [`prerender/restriction-storage-persist.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-storage-persist.https.html) | Pass | 1 / 1 | none |  |  |
 | [`prerender/restriction-wake-lock.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-wake-lock.https.html) | Pass | 1 / 1 | none |  |  |
 | [`prerender/restriction-web-hid.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-web-hid.https.html) | Pass | 1 / 1 | none |  |  |
@@ -186,7 +186,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`prerender/restriction-window-resize.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restriction-window-resize.https.html) | Pass | 2 / 2 | none |  |  |
 | [`prerender/restrictions.https.html`](https://wpt.fyi/results/speculation-rules/prerender/restrictions.https.html) | Fail | 0 / 4 | none | TEST BUG | the test uses `RemoteContext` without including `/common/dispatcher/dispatcher.js` (a `ReferenceError`); it fails in every browser |
 | [`prerender/sandbox-iframe.https.html`](https://wpt.fyi/results/speculation-rules/prerender/sandbox-iframe.https.html) | Pass | 1 / 1 | none |  |  |
-| [`prerender/scroll-into-view-cross-origin-iframe.https.html`](https://wpt.fyi/results/speculation-rules/prerender/scroll-into-view-cross-origin-iframe.https.html) | Fail | 2 / 6 | none | TEST BUG | 2 subtests per variant: the cross-origin and cross-site iframes call `focus()` without transient activation, and the allow focus steps return false because the `focus-without-user-activation` feature has a default allowlist of 'self' (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps), so `document.activeElement` of the iframe is not updated; the test expects the focus to move ("Active element has been updated"); no browser passes it |
+| [`prerender/scroll-into-view-cross-origin-iframe.https.html`](https://wpt.fyi/results/speculation-rules/prerender/scroll-into-view-cross-origin-iframe.https.html) | Pass | 6 / 6 | none |  |  |
 | [`prerender/send-beacon.https.html`](https://wpt.fyi/results/speculation-rules/prerender/send-beacon.https.html) | Pass | 2 / 2 | C |  |  |
 | [`prerender/service-workers.https.html`](https://wpt.fyi/results/speculation-rules/prerender/service-workers.https.html) | Disabled | – | C | TEST BUG | the first subtest creates the prerendered page right after `service_worker_unregister_and_register()`, which does not wait for the worker to be activated: a navigation is only controlled by an active worker (https://w3c.github.io/ServiceWorker/#on-fetch-request-algorithm), so nothing makes the prerendered page controlled. It is when the activation ends before the prerendering (it passes locally); on the loaded CI agents the page is not controlled and its fetch of `ping` gets 404 Not Found instead of `pong` |
 | [`prerender/session-history-activation.https.html`](https://wpt.fyi/results/speculation-rules/prerender/session-history-activation.https.html) | Pass | 1 / 1 | none |  |  |

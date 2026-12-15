@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of mediacapture-record, and 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 756 | 759 | 0 | 99.6% |
+| [Stable](#stable-tests) | 757 | 759 | 0 | 99.7% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **756** | **759** | **0** | **99.6%** |
+| **All** | **757** | **759** | **0** | **99.7%** |
 
 ## Failure reasons
 
@@ -45,4 +45,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`MediaRecorder-video-key-frame-distance.html`](https://wpt.fyi/results/mediacapture-record/MediaRecorder-video-key-frame-distance.html) | Pass | 2 / 2 | C |  |  |
 | [`idlharness.window.js`](https://wpt.fyi/results/mediacapture-record/idlharness.window.js) | Pass | 60 / 60 | C |  |  |
 | [`legacy/MediaRecorder-canvas-media-source-legacy.https.html`](https://wpt.fyi/results/mediacapture-record/legacy/MediaRecorder-canvas-media-source-legacy.https.html) | Pass | 16 / 16 | CFS |  |  |
-| [`passthrough/MediaRecorder-passthrough.https.html`](https://wpt.fyi/results/mediacapture-record/passthrough/MediaRecorder-passthrough.https.html) | Fail | 2 / 5 | none | NOT IMPLEMENTED | the passthrough of the encoded media of a remote WebRTC track: the frames are not encoded, so the recorder encodes them with its default codec; the statistics of WebRTC (`getStats()`) |
+| [`passthrough/MediaRecorder-passthrough.https.html`](https://wpt.fyi/results/mediacapture-record/passthrough/MediaRecorder-passthrough.https.html) | Fail | 3 / 5 | none | NOT IMPLEMENTED | the passthrough of the encoded media of a remote WebRTC track: the frames are not encoded, so the recorder encodes them with its default codec; the statistics of WebRTC (`getStats()`) |

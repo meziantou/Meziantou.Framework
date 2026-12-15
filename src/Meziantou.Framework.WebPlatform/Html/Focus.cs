@@ -411,6 +411,9 @@ internal static class FocusModel
                     return element is HtmlOptionElement { CachedNearestAncestorSelect: { } optionSelect } && optionSelect.AreContentsRenderedWithBaseAppearance();
                 case TagId.Textarea or TagId.Iframe or TagId.Frame:
                     return true;
+                case TagId.Object or TagId.Embed:
+                    // "The navigable containers" are focusable areas
+                    return NavigableContainers.GetContentNavigable(element) is not null;
                 case TagId.Dialog:
                     // As in browsers, a dialog can be focused (by its focusing steps or by script), but not sequentially or by a click
                     return true;
@@ -696,7 +699,9 @@ internal static class FocusModel
         if (candidate is Element element)
             return element;
 
-        return document.Body ?? document.DocumentElement;
+        // As in the browsers, an HTML document without body element has no active element (the specification returns the
+        // document element)
+        return document.Body ?? (document.DocumentElement is { IsHtmlNamespace: true, LocalName: "html" } ? null : document.DocumentElement);
     }
 
     /// <summary>
@@ -1095,7 +1100,8 @@ internal static class FocusModel
 
             if (fireEvents)
             {
-                var relatedTarget = ReferenceEquals(entry, oldLast) && entry is Element && newLast is Element ? newLast : null;
+                // As in the browsers, the container of the navigable that gets the focus is not the related target
+                var relatedTarget = ReferenceEquals(entry, oldLast) && entry is Element && newLast is Element newLastElement && NavigableContainers.GetContentNavigable(newLastElement) is null ? newLast : null;
                 FireFocusEvents(entry, "blur", "focusout", relatedTarget);
                 if (topDocument.FocusChangeVersion != version)
                     return;
@@ -1379,20 +1385,35 @@ internal static class FocusModel
 
     /// <summary>
     /// The allow focus steps (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps): the document is
-    /// allowed to use the "focus-without-user-activation" policy-controlled feature, whose default allowlist is 'self'
-    /// (the documents of the cross-origin iframes are not allowed, unless the <c>allow</c> attribute of the iframe delegates
-    /// the feature), or its window has transient activation.
+    /// allowed to use the "focus-without-user-activation" policy-controlled feature, or its window has transient activation. The
+    /// default allowlist of the feature is <c>*</c> and not the 'self' of the specification, as the browsers let the documents of
+    /// the cross-origin iframes move the focus. As in Chromium (https://github.com/whatwg/html/pull/11519), a document can also
+    /// move the focus that is already in its navigable or in a descendant of it.
     /// </summary>
     public static bool AllowFocus(Document target)
     {
         if (PermissionsPolicyAlgorithms.IsFeatureEnabled(PolicyControlledFeature.FocusWithoutUserActivation, target, target.Origin, report: false)
-            || target.RelevantWindow is { HasTransientActivation: true })
+            || target.RelevantWindow is { HasTransientActivation: true }
+            || HasFocusedFrame(target))
         {
             return true;
         }
 
         // The violation of the policy is reported
         return PermissionsPolicyAlgorithms.IsFeatureEnabled(PolicyControlledFeature.FocusWithoutUserActivation, target, target.Origin);
+    }
+
+    /// <summary>Whether the focused frame of the top-level traversable is the navigable of the document or a descendant of it.</summary>
+    private static bool HasFocusedFrame(Document target)
+    {
+        var node = GetCurrentlyFocusedAreaOf(target);
+        for (var document = node as Document ?? node?.NodeDocument; document is not null; document = document.BrowsingContext?.Container?.NodeDocument)
+        {
+            if (ReferenceEquals(document, target))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -1414,11 +1435,27 @@ internal static class FocusModel
         return true;
     }
 
+    /// <summary>
+    /// Whether the document is same origin with the documents of its ancestor navigables, or the <c>allow</c> attribute of its
+    /// container delegates the "focus-without-user-activation" feature: the default allowlist of the feature (see
+    /// <see cref="AllowFocus"/>) does not let a cross-origin document take the focus with the autofocus attribute.
+    /// </summary>
+    private static bool IsAutofocusAllowedByAncestors(Document target)
+    {
+        for (var container = target.BrowsingContext?.Container; container is not null; container = container.NodeDocument.BrowsingContext?.Container)
+        {
+            if (!Document.IsSameOrigin(container.NodeDocument, target))
+                return target.BrowsingContext?.Container?.GetAttributeValue("allow")?.Contains(PolicyControlledFeature.FocusWithoutUserActivation.Name, StringComparison.OrdinalIgnoreCase) == true;
+        }
+
+        return true;
+    }
+
     /// <summary>The steps run when an element with an autofocus attribute is inserted into a document (https://html.spec.whatwg.org/multipage/interaction.html#the-autofocus-attribute).</summary>
     public static void OnAutofocusElementInserted(Element element)
     {
         var target = element.NodeDocument;
-        if (!target.IsFullyActive || IsSandboxedAutomaticFeatures(target) || !AllowFocus(target) || GetTopDocument(target) is not { } topDocument)
+        if (!target.IsFullyActive || IsSandboxedAutomaticFeatures(target) || !IsAutofocusAllowedByAncestors(target) || !AllowFocus(target) || GetTopDocument(target) is not { } topDocument)
             return;
 
         if (topDocument.AutofocusProcessed)
@@ -1956,11 +1993,14 @@ internal static class SequentialFocusNavigation
         return ResolveNavigableContainer(candidate, forward);
     }
 
-    /// <summary>When the candidate is a navigable container, the search continues in its content navigable.</summary>
+    /// <summary>
+    /// When the candidate is a navigable container, the search continues in its content navigable. As in the browsers, the content
+    /// navigable itself is focused when its document has no sequentially focusable area.
+    /// </summary>
     private static Element? ResolveNavigableContainer(Element? candidate, bool forward)
     {
         if (candidate is not null && NavigableContainers.GetContentNavigable(candidate) is { } navigable)
-            return Search(navigable.Document, forward) ?? Search(candidate, forward);
+            return Search(navigable.Document, forward) ?? candidate;
 
         return candidate;
     }

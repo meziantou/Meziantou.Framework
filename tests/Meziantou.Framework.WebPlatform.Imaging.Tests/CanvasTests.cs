@@ -902,7 +902,7 @@ public sealed class CanvasTests : IDisposable
         var image = document.GetElementById("a")!;
 
         // The red of Display P3 is kept on a Display P3 canvas (html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html),
-        // and drawing the image again on an sRGB canvas still CSS gamut maps it to sRGB
+        // and drawing the image again on an sRGB canvas clips it to sRGB, as the colors of the documents
         var (_, _, p3) = Create(4, 2, new CanvasRenderingContext2DSettings { ColorSpace = PredefinedColorSpace.DisplayP3 });
         p3.DrawImage(image, 0, 0);
         var srgb = (CanvasRenderingContext2D)((HtmlCanvasElement)document.GetElementById("c")!).GetContext("2d")!;
@@ -916,7 +916,7 @@ public sealed class CanvasTests : IDisposable
 
             pixel = GetPixel(srgb, x, 1);
             Assert.Equal(255, pixel[0]);
-            Assert.InRange(pixel[1], 40, 60);
+            Assert.InRange(pixel[1], 0, 1);
         }
 
         // A canvas of half floats keeps the solid color outside of sRGB (the stops of the gradients have 16-bit components in

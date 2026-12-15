@@ -50,6 +50,9 @@ internal sealed class ServiceWorkerRegistrationRecord
     /// <summary>Whether the registration was removed from the registration map (https://w3c.github.io/ServiceWorker/#dfn-service-worker-registration-unregistered).</summary>
     public bool IsUnregistered { get; set; }
 
+    /// <summary>The push subscription of the registration (https://w3c.github.io/push-api/#dfn-push-subscription), or null.</summary>
+    public PushSubscriptionRecord? PushSubscription { get; set; }
+
     /// <summary>https://cookiestore.spec.whatwg.org/#cookie-change-subscription-list: the subscriptions of <c>registration.cookies</c>, in the order they were added.</summary>
     public List<CookieChangeSubscription> CookieChangeSubscriptions { get; } = [];
 

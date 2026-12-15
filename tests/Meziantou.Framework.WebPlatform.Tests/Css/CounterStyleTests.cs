@@ -62,7 +62,8 @@ public sealed partial class CounterStyleTests : IDisposable
     [InlineData("georgian", 19999, "10F5 10F0 10E8 10DF 10D7")]
     [InlineData("hebrew", 16, "05D8 05D6")]
     [InlineData("hebrew", 1001, "05D0 05F3 05D0")]
-    [InlineData("hebrew", 11000, "(fallback)")]
+    [InlineData("hebrew", 11000, "05D9 05D0 05F3")]
+    [InlineData("hebrew", 1000000, "(fallback)")]
     [InlineData("hiragana", 49, "3042 3042")]
     [InlineData("katakana-iroha", 1, "30A4")]
     [InlineData("cjk-earthly-branch", 12, "4EA5")]
@@ -272,6 +273,20 @@ public sealed partial class CounterStyleTests : IDisposable
             <div style="display: contents; counter-set: s 9; counter-increment: s 2"><div class=c></div></div>
             """));
     }
+
+    [Fact]
+    public void Counters_ListItemsOutsideOfAListAreNumberedPerParent()
+        => Assert.Equal("1|2|1|3", Texts("""
+            <style>li { list-style: none } li::before { content: counter(list-item) }</style>
+            <li></li><li></li><div><li></li></div><li></li>
+            """));
+
+    [Fact]
+    public void Counters_TheCounterOfANestedListIsNotInheritedByTheNextSiblings()
+        => Assert.Equal("3|1|2|1", Texts("""
+            <style>li { list-style: none } li::before { content: counter(list-item) }</style>
+            <ol reversed><li></li><ol><li></li></ol><li></li><li></li></ol>
+            """));
 
     [Fact]
     public void Counters_IncrementThatOverflowsIsIgnored()

@@ -154,8 +154,9 @@ public sealed class CookieJarTests
         Assert.Equal("lax=2; none=3; default=4", GetCookieHeader(jar, "https://example.com/", origin: "https://other.com", destination: RequestDestination.Document));
         Assert.Equal("none=3", GetCookieHeader(jar, "https://example.com/", origin: "https://other.com", destination: RequestDestination.Document, method: "POST"));
 
-        // Schemeful same-site: an http: site is cross-site with an https: URL
-        Assert.Equal("none=3", GetCookieHeader(jar, "https://example.com/", siteForCookies: "http://example.com", origin: "http://example.com"));
+        // Schemeful same-site: an http: site is cross-site with an https: URL, but the cookies without SameSite attribute are
+        // sent, as in the browsers
+        Assert.Equal("none=3; default=4", GetCookieHeader(jar, "https://example.com/", siteForCookies: "http://example.com", origin: "http://example.com"));
     }
 
     [Fact]

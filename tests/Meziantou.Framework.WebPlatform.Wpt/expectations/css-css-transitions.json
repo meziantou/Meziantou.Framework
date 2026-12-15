@@ -165,10 +165,7 @@
     "total": 1
   },
   "css/css-transitions/event-dispatch.tentative.html": {
-    "total": 30,
-    "failures": {
-      "Active -> Idle, with negative delay (Animation.timeline = null)": "FAIL"
-    }
+    "total": 30
   },
   "css/css-transitions/events-001.html": {
     "total": 9
@@ -289,18 +286,7 @@
     "total": 10
   },
   "css/css-transitions/properties-value-001.html": {
-    "total": 580,
-    "failures": {
-      "vertical-align length(cm) / events": "FAIL",
-      "vertical-align length(em) / events": "FAIL",
-      "vertical-align length(ex) / events": "FAIL",
-      "vertical-align length(in) / events": "FAIL",
-      "vertical-align length(mm) / events": "FAIL",
-      "vertical-align length(pc) / events": "FAIL",
-      "vertical-align length(pt) / events": "FAIL",
-      "vertical-align length(px) / events": "FAIL",
-      "vertical-align percentage(%) / events": "FAIL"
-    }
+    "total": 580
   },
   "css/css-transitions/properties-value-002.html": {
     "total": 18,
@@ -334,38 +320,13 @@
     }
   },
   "css/css-transitions/properties-value-implicit-001.html": {
-    "total": 62,
-    "failures": {
-      "vertical-align length-em(em) / events": "FAIL"
-    }
+    "total": 62
   },
   "css/css-transitions/properties-value-inherit-001.html": {
-    "total": 580,
-    "failures": {
-      "vertical-align length(cm) / events": "FAIL",
-      "vertical-align length(em) / events": "FAIL",
-      "vertical-align length(ex) / events": "FAIL",
-      "vertical-align length(in) / events": "FAIL",
-      "vertical-align length(mm) / events": "FAIL",
-      "vertical-align length(pc) / events": "FAIL",
-      "vertical-align length(pt) / events": "FAIL",
-      "vertical-align length(px) / events": "FAIL",
-      "vertical-align percentage(%) / events": "FAIL"
-    }
+    "total": 580
   },
   "css/css-transitions/properties-value-inherit-002.html": {
-    "total": 580,
-    "failures": {
-      "vertical-align length(cm) / events": "FAIL",
-      "vertical-align length(em) / events": "FAIL",
-      "vertical-align length(ex) / events": "FAIL",
-      "vertical-align length(in) / events": "FAIL",
-      "vertical-align length(mm) / events": "FAIL",
-      "vertical-align length(pc) / events": "FAIL",
-      "vertical-align length(pt) / events": "FAIL",
-      "vertical-align length(px) / events": "FAIL",
-      "vertical-align percentage(%) / events": "FAIL"
-    }
+    "total": 580
   },
   "css/css-transitions/properties-value-inherit-003.html": {
     "total": 62
@@ -395,10 +356,7 @@
     "total": 1
   },
   "css/css-transitions/starting-style-adjustment.html": {
-    "total": 1,
-    "failures": {
-      "The display property in <legend> @starting-style should be blockified so no transition should start": "FAIL"
-    }
+    "total": 1
   },
   "css/css-transitions/starting-style-cascade.html": {
     "total": 6

@@ -441,10 +441,7 @@
     "reftest": "PASS"
   },
   "css/css-tables/height-distribution/percentage-sizing-of-table-cell-children.html": {
-    "total": 10,
-    "failures": {
-      "Unresolvable percentage heights are resolved as auto in first pass (replaced elements)": "FAIL"
-    }
+    "total": 10
   },
   "css/css-tables/height-distribution/percentage-sizing-of-table-cell-replaced-children-001.html": {
     "reftest": "PASS"

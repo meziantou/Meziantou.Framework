@@ -11,19 +11,19 @@ description: "The pass rate of the web-platform-tests of css, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 192,885 | 193,832 | 0 | 99.5% |
-| [Tentative](#tentative-tests) | 5,170 | 5,564 | 0 | 93% |
-| [Reftests](#reftests) | 26,450 | 26,932 | 1 | 98% |
+| [Stable](#stable-tests) | 192,933 | 193,824 | 0 | 99.5% |
+| [Tentative](#tentative-tests) | 5,175 | 5,564 | 0 | 93% |
+| [Reftests](#reftests) | 26,518 | 26,932 | 1 | 98% |
 | [Crash tests](#crash-tests) | 1,262 | 1,263 | 0 | 99.9% |
-| **All** | **225,767** | **227,591** | **1** | **99%** |
+| **All** | **225,888** | **227,583** | **1** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 28 (14 passed by two browsers or more)
-- **TEST BUG**: 502 (126 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 181 (8 passed by two browsers or more)
+- **BUG**: 26 (12 passed by two browsers or more)
+- **TEST BUG**: 418 (45 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 178 (5 passed by two browsers or more)
 - **REQUIRES**: 1 (1 passed by two browsers or more)
   - `media`: 1
 - **TEST RUNNER**: 25 (11 passed by two browsers or more)
@@ -36,7 +36,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|--:|--:|--:|--:|
 | [`compositing`](compositing.md) | 163 | 167 | 0 | 98% |
 | [`css-align`](css-align.md) | 5,476 | 5,476 | 0 | 100% |
-| [`css-anchor-position`](css-anchor-position.md) | 13,646 | 13,649 | 0 | 99.9% |
+| [`css-anchor-position`](css-anchor-position.md) | 13,648 | 13,649 | 0 | 99.9% |
 | [`css-animations`](css-animations.md) | 1,217 | 1,219 | 0 | 99.8% |
 | [`css-backgrounds`](css-backgrounds.md) | 3,430 | 3,434 | 0 | 99.8% |
 | [`css-borders`](css-borders.md) | 4,494 | 4,494 | 0 | 100% |
@@ -61,18 +61,18 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-forced-color-adjust`](css-forced-color-adjust.md) | 14 | 14 | 0 | 100% |
 | [`css-forms`](css-forms.md) | 66 | 93 | 0 | 71% |
 | [`css-gaps`](css-gaps.md) | 4,138 | 4,138 | 0 | 100% |
-| [`css-grid`](css-grid.md) | 15,442 | 15,458 | 0 | 99.8% |
+| [`css-grid`](css-grid.md) | 15,438 | 15,458 | 0 | 99.8% |
 | [`css-highlight-api`](css-highlight-api.md) | 178 | 178 | 0 | 100% |
 | [`css-image-animation`](css-image-animation.md) | 5 | 5 | 0 | 100% |
 | [`css-images`](css-images.md) | 3,633 | 3,635 | 0 | 99.9% |
 | [`css-inline`](css-inline.md) | 789 | 797 | 0 | 99% |
 | [`css-layout-api`](css-layout-api.md) | 14 | 14 | 0 | 100% |
-| [`css-link-params`](css-link-params.md) | 90 | 99 | 0 | 91% |
+| [`css-link-params`](css-link-params.md) | 93 | 99 | 0 | 94% |
 | [`css-lists`](css-lists.md) | 926 | 974 | 0 | 95% |
 | [`css-logical`](css-logical.md) | 1,364 | 1,364 | 0 | 100% |
-| [`css-masking`](css-masking.md) | 6,603 | 6,605 | 0 | 99.9% |
+| [`css-masking`](css-masking.md) | 6,599 | 6,605 | 0 | 99.9% |
 | [`css-mixins`](css-mixins.md) | 548 | 552 | 0 | 99% |
-| [`css-multicol`](css-multicol.md) | 1,618 | 1,619 | 0 | 99.9% |
+| [`css-multicol`](css-multicol.md) | 1,619 | 1,619 | 0 | 100% |
 | [`css-nesting`](css-nesting.md) | 126 | 126 | 0 | 100% |
 | [`css-overflow`](css-overflow.md) | 1,204 | 1,206 | 0 | 99.8% |
 | [`css-overscroll-behavior`](css-overscroll-behavior.md) | 109 | 109 | 0 | 100% |
@@ -82,24 +82,24 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-position`](css-position.md) | 1,605 | 1,606 | 0 | 99.9% |
 | [`css-properties-values-api`](css-properties-values-api.md) | 1,237 | 1,336 | 0 | 93% |
 | [`css-pseudo`](css-pseudo.md) | 759 | 808 | 0 | 94% |
-| [`css-rhythm`](css-rhythm.md) | 181 | 183 | 0 | 99% |
+| [`css-rhythm`](css-rhythm.md) | 183 | 183 | 0 | 100% |
 | [`css-ruby`](css-ruby.md) | 105 | 110 | 0 | 95% |
 | [`css-scroll-anchoring`](css-scroll-anchoring.md) | 91 | 91 | 0 | 100% |
 | [`css-scroll-snap`](css-scroll-snap.md) | 796 | 798 | 0 | 99.7% |
 | [`css-scrollbars`](css-scrollbars.md) | 83 | 83 | 0 | 100% |
 | [`css-shadow`](css-shadow.md) | 396 | 396 | 0 | 100% |
-| [`css-shapes`](css-shapes.md) | 7,527 | 7,531 | 0 | 99.9% |
+| [`css-shapes`](css-shapes.md) | 7,531 | 7,531 | 0 | 100% |
 | [`css-size-adjust`](css-size-adjust.md) | 215 | 215 | 0 | 100% |
 | [`css-sizing`](css-sizing.md) | 6,469 | 6,470 | 0 | 99.9% |
 | [`css-syntax`](css-syntax.md) | 531 | 531 | 0 | 100% |
-| [`css-tables`](css-tables.md) | 633 | 648 | 0 | 98% |
+| [`css-tables`](css-tables.md) | 634 | 648 | 0 | 98% |
 | [`css-text`](css-text.md) | 5,714 | 5,766 | 0 | 99% |
 | [`css-text-decor`](css-text-decor.md) | 1,376 | 1,376 | 0 | 100% |
-| [`css-transforms`](css-transforms.md) | 5,501 | 5,513 | 0 | 99.7% |
-| [`css-transitions`](css-transitions.md) | 3,279 | 3,331 | 0 | 98% |
-| [`css-typed-om`](css-typed-om.md) | 12,167 | 12,384 | 0 | 98% |
+| [`css-transforms`](css-transforms.md) | 5,511 | 5,513 | 0 | 99.9% |
+| [`css-transitions`](css-transitions.md) | 3,308 | 3,331 | 0 | 99% |
+| [`css-typed-om`](css-typed-om.md) | 12,175 | 12,384 | 0 | 98% |
 | [`css-ui`](css-ui.md) | 2,431 | 2,438 | 0 | 99.7% |
-| [`css-values`](css-values.md) | 9,710 | 9,750 | 0 | 99.5% |
+| [`css-values`](css-values.md) | 9,705 | 9,742 | 0 | 99.6% |
 | [`css-variables`](css-variables.md) | 575 | 594 | 0 | 97% |
 | [`css-view-transitions`](css-view-transitions.md) | 1,431 | 1,438 | 0 | 99.5% |
 | [`css-viewport`](css-viewport.md) | 884 | 884 | 0 | 100% |
@@ -107,7 +107,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-writing-modes`](css-writing-modes.md) | 413 | 421 | 0 | 98% |
 | [`CSS2`](CSS2.md) | 2,488 | 2,488 | 0 | 100% |
 | [`cssom`](cssom.md) | 4,426 | 4,432 | 0 | 99.8% |
-| [`cssom-view`](cssom-view.md) | 2,550 | 2,666 | 0 | 96% |
+| [`cssom-view`](cssom-view.md) | 2,551 | 2,666 | 0 | 96% |
 | [`fetching`](fetching.md) | 4 | 4 | 0 | 100% |
 | [`fill-stroke`](fill-stroke.md) | 377 | 395 | 0 | 95% |
 | [`filter-effects`](filter-effects.md) | 3,348 | 3,348 | 0 | 100% |
@@ -115,7 +115,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`mediaqueries`](mediaqueries.md) | 1,694 | 1,699 | 0 | 99.7% |
 | [`motion`](motion.md) | 4,974 | 4,974 | 0 | 100% |
 | [`selectors`](selectors.md) | 6,151 | 6,151 | 0 | 100% |
-| **Total (81 directories)** | **192,885** | **193,832** | **0** | **99.5%** |
+| **Total (81 directories)** | **192,933** | **193,824** | **0** | **99.5%** |
 
 ## Tentative tests
 
@@ -123,7 +123,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|--:|--:|--:|--:|
 | [`css-anchor-position`](css-anchor-position.md#tentative-tests) | 24 | 24 | 0 | 100% |
 | [`css-animations`](css-animations.md#tentative-tests) | 237 | 237 | 0 | 100% |
-| [`css-borders`](css-borders.md#tentative-tests) | 402 | 414 | 0 | 97% |
+| [`css-borders`](css-borders.md#tentative-tests) | 405 | 414 | 0 | 98% |
 | [`css-break`](css-break.md#tentative-tests) | 68 | 68 | 0 | 100% |
 | [`css-cascade`](css-cascade.md#tentative-tests) | 2 | 2 | 0 | 100% |
 | [`css-color`](css-color.md#tentative-tests) | 3 | 6 | 0 | 50% |
@@ -140,7 +140,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-inline`](css-inline.md#tentative-tests) | 70 | 72 | 0 | 97% |
 | [`css-logical`](css-logical.md#tentative-tests) | 1 | 2 | 0 | 50% |
 | [`css-mixins`](css-mixins.md#tentative-tests) | 167 | 184 | 0 | 91% |
-| [`css-multicol`](css-multicol.md#tentative-tests) | 6 | 7 | 0 | 86% |
+| [`css-multicol`](css-multicol.md#tentative-tests) | 7 | 7 | 0 | 100% |
 | [`css-navigation`](css-navigation.md#tentative-tests) | 34 | 83 | 0 | 41% |
 | [`css-overflow`](css-overflow.md#tentative-tests) | 26 | 30 | 0 | 87% |
 | [`css-page`](css-page.md#tentative-tests) | 15 | 16 | 0 | 94% |
@@ -154,7 +154,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-tables`](css-tables.md#tentative-tests) | 330 | 336 | 0 | 98% |
 | [`css-text`](css-text.md#tentative-tests) | 127 | 127 | 0 | 100% |
 | [`css-transforms`](css-transforms.md#tentative-tests) | 21 | 21 | 0 | 100% |
-| [`css-transitions`](css-transitions.md#tentative-tests) | 124 | 125 | 0 | 99% |
+| [`css-transitions`](css-transitions.md#tentative-tests) | 125 | 125 | 0 | 100% |
 | [`css-typed-om`](css-typed-om.md#tentative-tests) | 937 | 944 | 0 | 99% |
 | [`css-ui`](css-ui.md#tentative-tests) | 39 | 39 | 0 | 100% |
 | [`css-values`](css-values.md#tentative-tests) | 782 | 783 | 0 | 99.8% |
@@ -166,7 +166,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fill-stroke`](fill-stroke.md#tentative-tests) | 0 | 14 | 0 | 0% |
 | [`mediaqueries`](mediaqueries.md#tentative-tests) | 37 | 109 | 0 | 34% |
 | [`selectors`](selectors.md#tentative-tests) | 100 | 118 | 0 | 85% |
-| **Total (45 directories)** | **5,170** | **5,564** | **0** | **93%** |
+| **Total (45 directories)** | **5,175** | **5,564** | **0** | **93%** |
 
 ## Reftests
 
@@ -181,29 +181,29 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-box`](css-box.md#reftests) | 42 | 42 | 0 | 100% |
 | [`css-break`](css-break.md#reftests) | 1,209 | 1,221 | 0 | 99% |
 | [`css-cascade`](css-cascade.md#reftests) | 52 | 52 | 0 | 100% |
-| [`css-color`](css-color.md#reftests) | 315 | 321 | 0 | 98% |
+| [`css-color`](css-color.md#reftests) | 320 | 321 | 0 | 99.6% |
 | [`css-color-adjust`](css-color-adjust.md#reftests) | 25 | 25 | 0 | 100% |
 | [`css-conditional`](css-conditional.md#reftests) | 172 | 173 | 0 | 99% |
 | [`css-contain`](css-contain.md#reftests) | 437 | 442 | 0 | 99% |
 | [`css-content`](css-content.md#reftests) | 66 | 66 | 0 | 100% |
-| [`css-counter-styles`](css-counter-styles.md#reftests) | 254 | 260 | 0 | 98% |
-| [`css-display`](css-display.md#reftests) | 172 | 225 | 0 | 76% |
+| [`css-counter-styles`](css-counter-styles.md#reftests) | 255 | 260 | 0 | 98% |
+| [`css-display`](css-display.md#reftests) | 217 | 225 | 0 | 96% |
 | [`css-exclusions`](css-exclusions.md#reftests) | 1 | 4 | 0 | 25% |
 | [`css-flexbox`](css-flexbox.md#reftests) | 1,024 | 1,028 | 0 | 99.6% |
 | [`css-font-loading`](css-font-loading.md#reftests) | 7 | 7 | 0 | 100% |
-| [`css-fonts`](css-fonts.md#reftests) | 367 | 390 | 0 | 94% |
+| [`css-fonts`](css-fonts.md#reftests) | 368 | 390 | 0 | 94% |
 | [`css-forms`](css-forms.md#reftests) | 6 | 17 | 0 | 35% |
 | [`css-gaps`](css-gaps.md#reftests) | 572 | 578 | 0 | 99% |
-| [`css-grid`](css-grid.md#reftests) | 1,798 | 1,825 | 0 | 99% |
+| [`css-grid`](css-grid.md#reftests) | 1,802 | 1,825 | 0 | 99% |
 | [`css-highlight-api`](css-highlight-api.md#reftests) | 113 | 114 | 0 | 99% |
 | [`css-image-animation`](css-image-animation.md#reftests) | 22 | 22 | 0 | 100% |
 | [`css-images`](css-images.md#reftests) | 484 | 495 | 0 | 98% |
 | [`css-inline`](css-inline.md#reftests) | 379 | 387 | 0 | 98% |
-| [`css-layout-api`](css-layout-api.md#reftests) | 128 | 135 | 0 | 95% |
-| [`css-lists`](css-lists.md#reftests) | 197 | 205 | 0 | 96% |
+| [`css-layout-api`](css-layout-api.md#reftests) | 129 | 135 | 0 | 96% |
+| [`css-lists`](css-lists.md#reftests) | 202 | 205 | 0 | 99% |
 | [`css-logical`](css-logical.md#reftests) | 6 | 6 | 0 | 100% |
-| [`css-masking`](css-masking.md#reftests) | 512 | 520 | 1 | 98% |
-| [`css-multicol`](css-multicol.md#reftests) | 467 | 468 | 0 | 99.7% |
+| [`css-masking`](css-masking.md#reftests) | 513 | 520 | 1 | 99% |
+| [`css-multicol`](css-multicol.md#reftests) | 466 | 468 | 0 | 99.5% |
 | [`css-namespaces`](css-namespaces.md#reftests) | 23 | 23 | 0 | 100% |
 | [`css-navigation`](css-navigation.md#reftests) | 0 | 3 | 0 | 0% |
 | [`css-nesting`](css-nesting.md#reftests) | 17 | 17 | 0 | 100% |
@@ -225,30 +225,30 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css-style-attr`](css-style-attr.md#reftests) | 16 | 16 | 0 | 100% |
 | [`css-syntax`](css-syntax.md#reftests) | 1 | 1 | 0 | 100% |
 | [`css-tables`](css-tables.md#reftests) | 176 | 178 | 0 | 99% |
-| [`css-text`](css-text.md#reftests) | 1,602 | 1,659 | 0 | 97% |
-| [`css-text-decor`](css-text-decor.md#reftests) | 331 | 339 | 0 | 98% |
+| [`css-text`](css-text.md#reftests) | 1,604 | 1,659 | 0 | 97% |
+| [`css-text-decor`](css-text-decor.md#reftests) | 332 | 339 | 0 | 98% |
 | [`css-transforms`](css-transforms.md#reftests) | 796 | 797 | 0 | 99.8% |
 | [`css-transitions`](css-transitions.md#reftests) | 6 | 6 | 0 | 100% |
 | [`css-typed-om`](css-typed-om.md#reftests) | 5 | 5 | 0 | 100% |
 | [`css-ui`](css-ui.md#reftests) | 962 | 965 | 0 | 99.6% |
 | [`css-values`](css-values.md#reftests) | 228 | 231 | 0 | 99% |
 | [`css-variables`](css-variables.md#reftests) | 183 | 183 | 0 | 100% |
-| [`css-view-transitions`](css-view-transitions.md#reftests) | 332 | 341 | 0 | 97% |
+| [`css-view-transitions`](css-view-transitions.md#reftests) | 333 | 341 | 0 | 98% |
 | [`css-viewport`](css-viewport.md#reftests) | 112 | 113 | 0 | 99% |
 | [`css-will-change`](css-will-change.md#reftests) | 47 | 47 | 0 | 100% |
 | [`css-writing-modes`](css-writing-modes.md#reftests) | 1,165 | 1,174 | 0 | 99% |
-| [`CSS2`](CSS2.md#reftests) | 6,244 | 6,305 | 0 | 99% |
+| [`CSS2`](CSS2.md#reftests) | 6,245 | 6,305 | 0 | 99% |
 | [`cssom`](cssom.md#reftests) | 9 | 12 | 0 | 75% |
 | [`cssom-view`](cssom-view.md#reftests) | 11 | 11 | 0 | 100% |
 | [`fill-stroke`](fill-stroke.md#reftests) | 1 | 1 | 0 | 100% |
 | [`filter-effects`](filter-effects.md#reftests) | 380 | 394 | 0 | 96% |
 | [`mediaqueries`](mediaqueries.md#reftests) | 57 | 58 | 0 | 98% |
 | [`motion`](motion.md#reftests) | 107 | 107 | 0 | 100% |
-| [`printing`](printing.md#reftests) | 39 | 42 | 0 | 93% |
+| [`printing`](printing.md#reftests) | 40 | 42 | 0 | 95% |
 | [`reference`](reference.md#reftests) | 3 | 3 | 0 | 100% |
 | [`selectors`](selectors.md#reftests) | 344 | 344 | 0 | 100% |
 | [`WOFF2`](WOFF2.md#reftests) | 293 | 298 | 0 | 98% |
-| **Total (76 directories)** | **26,450** | **26,932** | **1** | **98%** |
+| **Total (76 directories)** | **26,518** | **26,932** | **1** | **98%** |
 
 ## Crash tests
 

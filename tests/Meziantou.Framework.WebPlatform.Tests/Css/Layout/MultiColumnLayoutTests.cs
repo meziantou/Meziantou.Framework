@@ -466,16 +466,19 @@ public sealed class MultiColumnLayoutTests : IDisposable
     [Fact]
     public void IntrinsicSize_SpannersAndColumnWidth()
     {
-        // The spanners are not in a column: the container is at least as wide as they are; the max-content size of a column is its column-width
+        // The spanners are not in a column: the container is at least as wide as they are; the max-content size
+        // of a container without column count is the one of its contents, when it is larger than its column-width
         var document = Parse("""
             <div id=mc style='width: fit-content; columns: 3; column-gap: 0'>
               <div style='width: 20px; height: 10px'></div>
               <div style='column-span: all'><div style='width: 100px; height: 10px'></div></div>
             </div>
             <div id=mc2 style='width: max-content; column-width: 80px; column-gap: 0'><div style='width: 100px; height: 10px'></div></div>
+            <div id=mc3 style='width: max-content; column-width: 80px; column-gap: 0'><div style='width: 20px; height: 10px'></div></div>
             """);
         Assert.Equal(100, Get(document, "mc").OffsetWidth);
-        Assert.Equal(80, Get(document, "mc2").OffsetWidth);
+        Assert.Equal(100, Get(document, "mc2").OffsetWidth);
+        Assert.Equal(80, Get(document, "mc3").OffsetWidth);
     }
 
     [Fact]

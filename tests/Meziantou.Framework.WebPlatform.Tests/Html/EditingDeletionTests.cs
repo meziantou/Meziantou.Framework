@@ -375,4 +375,12 @@ public sealed class EditingDeletionTests : IDisposable
     [Fact]
     public void ForwardDeleteBeforeInlineFlexContainerJoinsItsFirstItem()
         => Assert.Equal("012abc<div style=\"display:inline-flex\"><span>def</span></div>", Run("012[]<div style=\"display:inline-flex\"><span>abc</span><span>def</span></div>", "forwardDelete"));
+
+    [Fact]
+    public void JoiningTwoBlocksKeepsTheAttributesOfTheFirstOne()
+    {
+        // WPT editing/other/keeping-attributes-at-joining-elements.tentative.html
+        Assert.Equal("<p style=\"color:blue\">foobar</p>", Run("<p style=\"color:blue\">foo</p><p>[]bar</p>", "delete").Replace("<span style=\"color: rgb(0, 0, 0);\">bar</span>", "bar", StringComparison.Ordinal));
+        Assert.Equal("<p class=\"a\">foobar</p>", Run("<p class=\"a\">foo[]</p><p class=\"b\">bar</p>", "forwardDelete"));
+    }
 }

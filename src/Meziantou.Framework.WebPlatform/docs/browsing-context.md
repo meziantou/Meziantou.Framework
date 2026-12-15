@@ -548,7 +548,8 @@ sealed class MyPlayer(MediaResource resource) : MediaPlayer(resource.TimeProvide
   `loadeddata`, `canplay`, `canplaythrough`, `waiting` and `playing` are fired in the specified order; `play()` and
   `pause()` with their pending play promises (`AbortError`, `NotSupportedError`, `NotAllowedError`), `autoplay` (unless
   the document is sandboxed without `allow-scripts` or is not allowed to use the `autoplay` feature, see
-  [Permissions Policy](#permissions-policy); as in the browsers, a muted video that it plays is paused when it leaves the viewport
+  [Permissions Policy](#permissions-policy); the media of a hidden iframe are paused when it is not allowed to use the
+  `media-playback-while-not-visible` feature; as in the browsers, a muted video that it plays is paused when it leaves the viewport
   or is not rendered anymore, and played again when it is visible, until the page calls `play()` or `pause()`), `paused`, `ended`, `loop`, `currentTime` and `fastSeek()` (`seeking`,
   `seeked`; the position is limited to the seekable ranges at once, as in the browsers), the media fragment `#t=` of the
   URL, `duration`, `played`, `buffered`, `seekable` (`TimeRanges`), `playbackRate`, `defaultPlaybackRate` (`ratechange`),
@@ -1578,8 +1579,9 @@ of the event loop. The network is emulated in the process (`RtcNetwork`): each c
 loopback address, and two connections connect when they have exchanged their descriptions and one of them knows a
 candidate of the other (matched by the ICE username fragments). The ICE, DTLS and SCTP transports then go through their
 states, the DTLS handshake checks the fingerprint of the remote description, the data channels open and deliver their
-messages by tasks, and the remote tracks play the media of the sent tracks (unmuted while the remote sender sends). One
-transport is shared by all the media descriptions. When the remote username fragment names no connection of the process and
+messages by tasks, and the remote tracks play the media of the sent tracks (unmuted while the remote sender sends). The
+bundled media descriptions share one transport; the other ones have their own (the `balanced` and `max-compat` policies
+before the answer, a description without BUNDLE). When the remote username fragment names no connection of the process and
 the connection has a remote candidate, `BrowsingContextOptions.WebRtc.Provider` (`RtcNetworkProvider`, `RtcNetworkProvider.cs`)
 connects it to a peer of the application (`RtcRemotePeer`): the ICE transport is checking until the provider returns, then
 fails or connects; the DTLS transport connects without checking the fingerprint (the provider authenticates the peer); the
@@ -1587,8 +1589,19 @@ data channels and their messages go to the `On...` methods of the peer, and the 
 plays media (`RtcRemoteMediaSource`, pulled by the remote tracks) by queuing tasks. As in Chromium, a document with a connection that is not closed is not
 kept in the back/forward cache (`rtc`). A data channel can be transferred, e.g. to a dedicated worker, by the task that creates it
 (`RtcDataChannel.Transfer.cs`): the channel of the connection stays on the event loop of the connection, and relays its
-messages and its state to the received one by tasks. Not implemented: the statistics (`getStats()`), DTMF, the encoded transforms, the
-ICE failures, the peer-reflexive candidates, and the media sent to an `RtcRemotePeer` (it
+messages and its state to the received one by tasks. `getStats()` (`RtcStats.cs`) builds a report (`RtcStatsReport`) from the
+state of the emulated transports: the members that depend on data that the emulated network does not have (the energy efficient
+codecs, the retransmissions, the error correction, the congestion marks, the audio playout) are absent. `RtcDtmfSender` (`RtcDtmf.cs`) plays the tones with the timers of the event loop, without sending them. The
+remote descriptions are validated before they are applied (the media identifiers, the ICE credentials, the fingerprints,
+`rtcp-mux` and the payload types, then the media, the directions and the header extensions of an answer), and `RtcRtpTransceiver.Stopped` is
+set when the media description of a transceiver is rejected by the remote peer.
+`RtcConfiguration.AlwaysNegotiateDataChannels` adds the data media description to every offer. The priorities of the
+encodings and of the data channels are stored and negotiated, but do not change the order of the packets.
+When a sender or a receiver has an `RTCRtpScriptTransform` (`RtcScriptTransform.cs`), the frames of the track are encoded
+(VP8, Opus) and decoded by `BrowsingContextOptions.MediaCodecs` (`RtcEncodedMediaLink.cs`), and the encoded frames go
+through the `readable` and `writable` streams of the `RTCRtpScriptTransformer` of the worker.
+Not implemented: the SFrame transforms, `createEncodedStreams()`, the
+ICE failures, the peer-reflexive candidates (they are only reported by the statistics), and the media sent to an `RtcRemotePeer` (it
 reads only the descriptions).
 
 ## WebTransport
@@ -2147,7 +2160,7 @@ with the document:
   declared origin (its `src`, `srcdoc` and `sandbox` attributes) would inherit, before the document is loaded.
   `document.featurePolicy` is not defined.
 
-The features that the library enforces are `autoplay` (`'self'`: `play()` rejects with a `NotAllowedError` in a document
+The features that the library enforces are `autoplay` (`*`, as in the browsers: `play()` rejects with a `NotAllowedError` in a document
 that is not allowed to use it, unless the element is muted or its window has transient activation, and the `autoplay`
 attribute does not start the playback), `clipboard-read` and `clipboard-write`
 (`'self'`: the asynchronous clipboard API), `cross-origin-isolated` (`'self'`: `window.crossOriginIsolated`),
@@ -3880,6 +3893,19 @@ flag of `WebPlatformFeatures` that hides it (see [Disabling features](#disabling
   the samples while the top-level browsing context has the system focus and the focused document is same origin. The
   data collection stops when the document is unloaded. Without provider, `cpu` is supported but reports no state. The
   rate obfuscation and `ownContributionEstimate` (not in the IDL of webref) are not exposed.
+- **Audio Session** ([Audio Session API](https://w3c.github.io/audio-session/)): `navigator.audioSession` (its `type`, set by
+  the page, its `state` and the `statechange` event). The host reads `Navigator.AudioSession.Type` and calls
+  `AudioSession.SetState()` when the platform activates or interrupts the audio session; the state is `inactive` by
+  default.
+- **Push** ([Push API](https://w3c.github.io/push-api/)): `registration.pushManager` (in the windows and the workers), with
+  `subscribe()`, `getSubscription()` and `permissionState()`, `PushSubscription`, and the `push` event of the service
+  workers. `PushOptions.Subscribe` (`BrowsingContextOptions.Push`) gets a `PushSubscriptionRequest` (the scope, the
+  application server key, the generated public key and secret) and returns the endpoint of the subscription;
+  `PushSubscriptionRequest.Deliver()` then delivers a message, in clear, until the subscription is deactivated
+  (`unsubscribe()`, the registration is unregistered). The permission is the one of the notifications, with the same
+  restriction for the third-party documents. Without callback, `subscribe()` is rejected with an `AbortError`. Not done:
+  the expiration of the subscriptions (the host never fires `pushsubscriptionchange`), `window.pushManager` and the
+  declarative push messages.
 - **Idle Detection** ([Idle Detection API](https://wicg.github.io/idle-detection/)): `IdleDetector` (in the windows and
   the dedicated workers), `start()` with its `threshold` (at least 60 seconds, `TypeError` otherwise) and `signal`,
   `userState`, `screenState` and the `change` event, and `IdleDetector.requestPermission()` (with a transient activation,
@@ -3980,6 +4006,14 @@ flag of `WebPlatformFeatures` that hides it (see [Disabling features](#disabling
   split into messages (the running status, the system exclusive messages split over several calls, and the System Real
   Time messages, dispatched at once). An open port that is disconnected becomes `pending`, and is opened again when it is
   connected again.
+- **Web Speech API** ([Web Speech API](https://webaudio.github.io/web-speech-api/), `Dom/Speech/`): `speechSynthesis`,
+  `SpeechSynthesisUtterance` and `SpeechRecognition`, with the voices and the callbacks of `BrowsingContextOptions.Speech`
+  (`SpeechOptions`). The queue of the utterances and the events follow the order of Chromium; `speak()` fires a `not-allowed`
+  error before the first user activation. `SpeechRecognition.available()` is `available` when the host has a recognizer, except
+  for the recognition on the device, which cannot be installed.
+- **Remote Playback API** ([Remote Playback API](https://w3c.github.io/remote-playback/), `Dom/RemotePlayback/`):
+  `HTMLMediaElement.remote` and `disableRemotePlayback`. There is no remote device: the state is always `disconnected`, the
+  availability callbacks get `false`, and `prompt()` fails.
 - **Presentation API** ([Presentation API](https://w3c.github.io/presentation-api/)): `navigator.presentation`
   (`defaultRequest`, `receiver`), `PresentationRequest` (the URLs, `start()`, `reconnect()`, `getAvailability()`, the
   `connectionavailable` event), `PresentationAvailability`, `PresentationConnection` (`send()`, `close()`, `terminate()`,
@@ -4252,7 +4286,8 @@ using var context = new BrowsingContext(new BrowsingContextOptions { DocumentLoa
 foreach (var cookie in cookies.GetCookies("https://example.com/")) { /* name, value, domain, path, expiry, flags */ }
 ```
 
-- The SameSite rules are schemeful: the "site for cookies" of a document is the origin of its top-level document when the
+- The SameSite rules are schemeful (but, as in the browsers, the cookies without `SameSite` attribute are sent by the
+  subresource requests that are only cross-site because of their scheme): the "site for cookies" of a document is the origin of its top-level document when the
   document and its ancestors are same-site with it, else it is opaque (the requests and the scripts of a cross-site
   iframe, or of a sandboxed iframe, are cross-site). A cross-site request only sends and stores the `SameSite=None`
   cookies (which must be `Secure`), except a top-level navigation, which sends the `Lax` cookies (the cookies without
@@ -4534,7 +4569,8 @@ await foreach (var (name, handle) in root.GetEntriesAsync()) { /* name, handle.K
   (the operations then reject with a `NotFoundError`). `kind`, `name` (the empty string for the root), `isSameEntry()`,
   `FileSystemDirectoryHandle.getFileHandle()` and `getDirectoryHandle()` (with `create`; a `TypeMismatchError` when the
   entry has the other kind), `removeEntry()` (with `recursive`; an `InvalidModificationError` for a directory that is not
-  empty), `resolve()`, and the async iteration (`entries()`, `keys()`, `values()`, `for await`; in .NET,
+  empty), `resolve()`, `move()` (a file or a directory is renamed, moved to another directory, or both; a backend moves the
+  directories with `FileSystemBackend.MoveDirectory()`, which the in-memory backend implements), and the async iteration (`entries()`, `keys()`, `values()`, `for await`; in .NET,
   `GetEntriesAsync()`). The names are valid file names: not empty, not `.` nor `..`, without `/` nor `\` (a
   `TypeError` otherwise). The steps that the specification runs on its file system queue run when the method is called
   (under the mutex of the backend), and the promises are settled by tasks of the event loop of the window or the worker.
@@ -4667,6 +4703,8 @@ using var context = new BrowsingContext(new BrowsingContextOptions
 | `VibrationEnabled` | The [Vibration API](#device-apis): `navigator.vibrate()` |
 | `GeolocationEnabled` | The [Geolocation API](#device-apis): `navigator.geolocation`, `Geolocation`, `GeolocationPosition`, `GeolocationCoordinates`, `GeolocationPositionError` |
 | `NotificationsEnabled` | The [Notifications API](#device-apis): `Notification` |
+| `PushEnabled` | The [Push API](#device-apis): `registration.pushManager`, `PushManager`, `PushSubscription`, `PushEvent`... |
+| `AudioSessionEnabled` | The [Audio Session API](#device-apis): `navigator.audioSession`, `AudioSession` |
 | `BadgingEnabled` | The [Badging API](#device-apis): `navigator.setAppBadge()` and `navigator.clearAppBadge()` |
 | `BatteryStatusEnabled` | The [Battery Status API](#device-apis): `navigator.getBattery()`, `BatteryManager` |
 | `WakeLockEnabled` | The [Screen Wake Lock API](#device-apis): `navigator.wakeLock`, `WakeLock`, `WakeLockSentinel` |

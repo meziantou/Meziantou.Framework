@@ -75,12 +75,16 @@ public sealed class RtcRtpTransceiver
     {
         _connection = connection;
         Kind = kind;
+        StatsId = connection.CreateStatsId();
         _direction = direction;
         Sender = new RtcRtpSender(connection, this, track, streams, sendEncodings);
         Receiver = new RtcRtpReceiver(connection, this);
     }
 
     internal RtcPeerConnection Connection => _connection;
+
+    /// <summary>The identifier of the transceiver in the identifiers of the statistics objects.</summary>
+    internal string StatsId { get; }
 
     /// <summary>The kind of the media: <c>audio</c> or <c>video</c>.</summary>
     internal string Kind { get; }
@@ -130,7 +134,7 @@ public sealed class RtcRtpTransceiver
     /// <summary>Gets the negotiated direction, or null before the first negotiation.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcrtptransceiver-currentdirection"/>
     [IdlMember("currentDirection", "https://w3c.github.io/webrtc-pc/#dom-rtcrtptransceiver-currentdirection")]
-    public RtcRtpTransceiverDirection? CurrentDirection => Stopped ? RtcRtpTransceiverDirection.Stopped : NegotiatedDirection;
+    public RtcRtpTransceiverDirection? CurrentDirection => IsStopped ? RtcRtpTransceiverDirection.Stopped : NegotiatedDirection;
 
     /// <summary>The direction of the last answer ([[CurrentDirection]]).</summary>
     internal RtcRtpTransceiverDirection? NegotiatedDirection { get; set; }
@@ -148,7 +152,13 @@ public sealed class RtcRtpTransceiver
     internal bool Stopping { get; set; }
 
     /// <summary>[[Stopped]]: the transceiver is stopped.</summary>
-    internal bool Stopped { get; set; }
+    internal bool IsStopped { get; set; }
+
+    /// <summary>Gets whether the transceiver is stopped: <see cref="Stop"/> was negotiated, the remote peer rejected its media description, or the connection is closed.</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-pc/#rtcrtptransceiver-interface"/>
+    [Experimental(ExperimentalApis.RtpTransceiverStopped, UrlFormat = ExperimentalApis.UrlFormat)]
+    [IdlMember("stopped", "https://w3c.github.io/webrtc-pc/#rtcrtptransceiver-interface")]
+    public bool Stopped => IsStopped;
 
     /// <summary>Whether the transceiver was created by <c>addTrack()</c> (it can be associated with a media description of a remote offer).</summary>
     internal bool CreatedByAddTrack { get; set; }
@@ -208,7 +218,7 @@ public sealed class RtcRtpTransceiver
     /// <param name="disappear">The connection closes: the receiver track ends at once, without an <c>ended</c> event.</param>
     internal void StopTransceiver(bool disappear = false)
     {
-        if (Stopped)
+        if (IsStopped)
             return;
 
         if (!Stopping)
@@ -216,7 +226,7 @@ public sealed class RtcRtpTransceiver
             StopSendingAndReceiving(disappear);
         }
 
-        Stopped = true;
+        IsStopped = true;
         Receiver.ClearRemoteStreams();
         NegotiatedDirection = null;
     }
@@ -308,6 +318,7 @@ public sealed class RtcRtpSender
     private readonly RtcPeerConnection _connection;
     private readonly RtcRtpTransceiver _transceiver;
     private List<RtcRtpEncodingParameters> _encodings;
+    private readonly List<RtcFlowClock> _flowClocks = [];
     private RtcRtpSendParameters? _lastReturnedParameters;
 
     internal RtcRtpSender(RtcPeerConnection connection, RtcRtpTransceiver transceiver, MediaStreamTrack? track, IReadOnlyList<MediaStream> streams, IReadOnlyList<RtcRtpEncodingParameters> sendEncodings)
@@ -317,6 +328,8 @@ public sealed class RtcRtpSender
         Track = track;
         AssociatedStreamIds = [.. streams.Select(stream => stream.Id).Distinct(StringComparer.Ordinal)];
         _encodings = sendEncodings.Count == 0 ? [new RtcRtpEncodingParameters()] : [.. sendEncodings];
+        CreatedAt = connection.Now;
+        Dtmf = transceiver.Kind == "audio" ? new RtcDtmfSender(connection, transceiver) : null;
         Ssrc = (uint)RandomNumberGenerator.GetInt32(1, int.MaxValue);
         RtxSsrc = (uint)RandomNumberGenerator.GetInt32(1, int.MaxValue);
     }
@@ -342,6 +355,55 @@ public sealed class RtcRtpSender
     internal bool HasSent { get; set; }
 
     internal IReadOnlyList<RtcRtpEncodingParameters> Encodings => _encodings;
+
+    /// <summary>The time of the creation of the sender, in the timeline of the global object.</summary>
+    internal double CreatedAt { get; }
+
+    /// <summary>The time during which the RTP stream of an encoding was sent.</summary>
+    internal RtcFlowClock GetFlowClock(int encodingIndex)
+    {
+        while (_flowClocks.Count <= encodingIndex)
+        {
+            _flowClocks.Add(new RtcFlowClock());
+        }
+
+        return _flowClocks[encodingIndex];
+    }
+
+    /// <summary>The sender starts or stops to send RTP packets to the remote peer.</summary>
+    internal void UpdateFlow(bool flows, double now)
+    {
+        for (var index = 0; index < _encodings.Count; index++)
+        {
+            GetFlowClock(index).SetRunning(flows && _encodings[index].Active, now);
+        }
+    }
+
+    /// <summary>Whether the next encoded frame must be a key frame.</summary>
+    internal bool KeyFrameRequested { get; set; } = true;
+
+    private RtcRtpScriptTransform? _transform;
+
+    /// <summary>Gets or sets the transform of the encoded frames that the sender sends, or null.</summary>
+    /// <exception cref="DomException">An <c>InvalidStateError</c> when the transform is used by another sender or receiver.</exception>
+    /// <seealso href="https://w3c.github.io/webrtc-encoded-transform/#dom-rtcrtpsender-transform"/>
+    [IdlMember("transform", "https://w3c.github.io/webrtc-encoded-transform/#dom-rtcrtpsender-transform")]
+    public RtcRtpScriptTransform? Transform
+    {
+        get => _transform;
+        set
+        {
+            if (RtcRtpScriptTransform.Attach(ref _transform, value, this, new RtcTransformSide(IsSender: true, _transceiver.Kind == "video", [.. _encodings.Select(encoding => encoding.Rid).OfType<string>()])))
+            {
+                _connection.OnMediaFlowChanged();
+            }
+        }
+    }
+
+    /// <summary>Gets the object that sends DTMF tones, or null for a video sender.</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcrtpsender-dtmf"/>
+    [IdlMember("dtmf", "https://w3c.github.io/webrtc-pc/#dom-rtcrtpsender-dtmf")]
+    public RtcDtmfSender? Dtmf { get; }
 
     /// <summary>Gets the track the sender sends, or null.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcrtpsender-track"/>
@@ -411,9 +473,10 @@ public sealed class RtcRtpSender
         if (parameters.Encodings.Count != _encodings.Count)
             return Task.FromException(new DomException("Failed to execute 'setParameters' on 'RTCRtpSender': The number of encodings changed.", "InvalidModificationError"));
 
-        for (var i = 0; i < parameters.Encodings.Count; i++)
+        var newEncodings = _transceiver.Kind == "audio" ? [.. parameters.Encodings.Select(ToAudioEncoding)] : parameters.Encodings;
+        for (var i = 0; i < newEncodings.Count; i++)
         {
-            var encoding = parameters.Encodings[i];
+            var encoding = newEncodings[i];
             if (!string.Equals(encoding.Rid, _encodings[i].Rid, StringComparison.Ordinal))
                 return Task.FromException(new DomException("Failed to execute 'setParameters' on 'RTCRtpSender': The rid of an encoding changed.", "InvalidModificationError"));
 
@@ -431,11 +494,12 @@ public sealed class RtcRtpSender
             return Task.FromException(new DomException("Failed to execute 'setParameters' on 'RTCRtpSender': A read-only parameter changed.", "InvalidModificationError"));
 
         _lastReturnedParameters = null;
-        var encodings = parameters.Encodings.Select(CloneEncoding).ToList();
+        var encodings = newEncodings.Select(CloneEncoding).ToList();
         var completion = new TaskCompletionSource();
         _connection.QueueTask(() =>
         {
             _encodings = encodings;
+            _connection.OnMediaFlowChanged();
             completion.TrySetResult();
         });
         return completion.Task;
@@ -447,6 +511,26 @@ public sealed class RtcRtpSender
     private static bool SameCodecs(IReadOnlyList<RtcRtpCodecParameters> a, IReadOnlyList<RtcRtpCodecParameters> b)
         => a.Count == b.Count && a.Zip(b).All(pair => pair.First.PayloadType == pair.Second.PayloadType && RtcCodecs.Matches(pair.First, pair.Second));
 
+    /// <summary>An encoding without the members that only apply to the video (https://w3c.github.io/webrtc-pc/#dfn-addtransceiver-sendencodings-validation-steps).</summary>
+    internal static RtcRtpEncodingParameters ToAudioEncoding(RtcRtpEncodingParameters encoding) => new()
+    {
+        Rid = encoding.Rid,
+        Active = encoding.Active,
+        Codec = encoding.Codec,
+        MaxBitrate = encoding.MaxBitrate,
+        Priority = encoding.Priority,
+        NetworkPriority = encoding.NetworkPriority,
+    };
+
+    /// <summary>The remote peer does not accept the simulcast: only the first encoding is sent.</summary>
+    internal void RemoveSimulcastEncodings()
+    {
+        if (_encodings.Count > 1)
+        {
+            _encodings = [_encodings[0]];
+        }
+    }
+
     private static RtcRtpEncodingParameters CloneEncoding(RtcRtpEncodingParameters encoding) => new()
     {
         Rid = encoding.Rid,
@@ -455,6 +539,8 @@ public sealed class RtcRtpSender
         MaxBitrate = encoding.MaxBitrate,
         MaxFramerate = encoding.MaxFramerate,
         ScaleResolutionDownBy = encoding.ScaleResolutionDownBy,
+        Priority = encoding.Priority,
+        NetworkPriority = encoding.NetworkPriority,
     };
 
     /// <summary>Replaces the track of the sender without renegotiation (https://w3c.github.io/webrtc-pc/#dom-rtcrtpsender-replacetrack).</summary>
@@ -509,6 +595,11 @@ public sealed class RtcRtpSender
         _connection.UpdateNegotiationNeededFlag();
     }
 
+    /// <summary>Returns the statistics of the sender: its RTP streams, and the objects they reference (https://w3c.github.io/webrtc-pc/#dom-rtcrtpsender-getstats).</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcrtpsender-getstats"/>
+    [IdlMember("getStats", "https://w3c.github.io/webrtc-pc/#dom-rtcrtpsender-getstats")]
+    public Task<RtcStatsReport> GetStats() => _connection.CollectStats(sender: this, receiver: null);
+
     internal void SetStreamIds(IEnumerable<string> ids) => AssociatedStreamIds = [.. ids.Distinct(StringComparer.Ordinal)];
 
     internal void StopSending()
@@ -532,6 +623,8 @@ public sealed class RtcRtpReceiver
     private readonly RtcRtpTransceiver _transceiver;
     private readonly RtcRemoteTrackSource _source;
     private double? _jitterBufferTarget;
+    private double _jitterBufferDelay;
+    private double _jitterBufferEmittedCount;
 
     internal RtcRtpReceiver(RtcPeerConnection connection, RtcRtpTransceiver transceiver)
     {
@@ -541,6 +634,8 @@ public sealed class RtcRtpReceiver
         Track = new MediaStreamTrack(connection.Global!, _source);
     }
 
+    internal RtcRtpTransceiver Transceiver => _transceiver;
+
     /// <summary>The streams of the remote track ([[AssociatedRemoteMediaStreams]]).</summary>
     internal List<MediaStream> AssociatedRemoteStreams { get; } = [];
 
@@ -549,6 +644,24 @@ public sealed class RtcRtpReceiver
 
     /// <summary>Whether the remote peer sends media to the receiver (RTP packets are received).</summary>
     internal bool IsReceiving => !_source.IsMuted;
+
+    private RtcRtpScriptTransform? _transform;
+
+    /// <summary>Gets or sets the transform of the encoded frames that the receiver receives, or null.</summary>
+    /// <exception cref="DomException">An <c>InvalidStateError</c> when the transform is used by another sender or receiver.</exception>
+    /// <seealso href="https://w3c.github.io/webrtc-encoded-transform/#dom-rtcrtpreceiver-transform"/>
+    [IdlMember("transform", "https://w3c.github.io/webrtc-encoded-transform/#dom-rtcrtpreceiver-transform")]
+    public RtcRtpScriptTransform? Transform
+    {
+        get => _transform;
+        set
+        {
+            if (RtcRtpScriptTransform.Attach(ref _transform, value, this, new RtcTransformSide(IsSender: false, _transceiver.Kind == "video", [])))
+            {
+                _connection.OnMediaFlowChanged();
+            }
+        }
+    }
 
     /// <summary>Gets the track that plays the media of the remote peer.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcrtpreceiver-track"/>
@@ -624,6 +737,22 @@ public sealed class RtcRtpReceiver
         ];
     }
 
+    /// <summary>Returns the statistics of the receiver: its RTP streams, and the objects they reference (https://w3c.github.io/webrtc-pc/#dom-rtcrtpreceiver-getstats).</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcrtpreceiver-getstats"/>
+    [IdlMember("getStats", "https://w3c.github.io/webrtc-pc/#dom-rtcrtpreceiver-getstats")]
+    public Task<RtcStatsReport> GetStats() => _connection.CollectStats(sender: null, receiver: this);
+
+    /// <summary>
+    /// The total time spent in the jitter buffer by the samples or the frames it emitted, in seconds: each one waits for
+    /// <see cref="JitterBufferTarget"/>, and at least for the duration of a packet.
+    /// </summary>
+    internal double UpdateJitterBufferDelay(double emittedCount)
+    {
+        _jitterBufferDelay += Math.Max(0, emittedCount - _jitterBufferEmittedCount) * Math.Max(0.02, (_jitterBufferTarget ?? 0) / 1000);
+        _jitterBufferEmittedCount = Math.Max(emittedCount, _jitterBufferEmittedCount);
+        return _jitterBufferDelay;
+    }
+
     internal void StopRemoteSender() => _source.SetRemoteSender(null);
 
     internal void StopReceiving()
@@ -656,10 +785,45 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
     /// <summary>The sender of the remote peer whose media the source plays, or null.</summary>
     public RtcRtpSender? RemoteSender { get; private set; }
 
+    /// <summary>The last sender of the remote peer whose media the source played, or null.</summary>
+    public RtcRtpSender? LastRemoteSender { get; private set; }
+
+    /// <summary>The time during which the source received media.</summary>
+    public RtcFlowClock FlowClock { get; } = new();
+
     /// <summary>The media of a peer outside of the process (<see cref="RtcRemotePeer.SetMediaSource"/>) that the source plays, or null.</summary>
     public RtcRemoteMediaSource? RemoteMediaSource { get; private set; }
 
-    private MediaStreamTrackSource? RemoteSource => RemoteSender?.Track?.Source;
+    /// <summary>The encoded frames of the remote sender, when a transform is set on the sender or on the receiver, or null.</summary>
+    public RtcEncodedMediaLink? EncodedLink { get; private set; }
+
+    private long _audioOffset;
+    private MediaVideoFrame? _lastFrame;
+
+    private MediaStreamTrackSource? RemoteSource => EncodedLink is { } link ? link.Decoded : RemoteSender?.Track?.Source;
+
+    /// <summary>The remote sender, its track or the transforms changed: the frames are encoded when there is a transform.</summary>
+    public void UpdateEncodedLink(RtcRtpReceiver receiver, GlobalScope global)
+    {
+        var sender = RemoteSender;
+        var track = sender is not null && (sender.Transform is not null || receiver.Transform is not null) ? sender.Track : null;
+        if (EncodedLink is { } current)
+        {
+            if (track is not null && current.Matches(sender!, track))
+                return;
+
+            _audioOffset = 0;
+            current.Stop();
+            EncodedLink = null;
+        }
+
+        if (track is not null)
+        {
+            // The position of the decoded audio continues the one of the track of the sender
+            _audioOffset = track.Source.AudioPosition;
+            EncodedLink = new RtcEncodedMediaLink(global, sender!, receiver, track);
+        }
+    }
 
     public override bool HasMediaWhenMuted => _hasReceivedMedia;
 
@@ -668,6 +832,7 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
     public void SetRemoteSender(RtcRtpSender? sender, RtcRemoteMediaSource? remoteMediaSource, TimeProvider? clock)
     {
         RemoteSender = sender;
+        LastRemoteSender = sender ?? LastRemoteSender;
         if (!ReferenceEquals(RemoteMediaSource, remoteMediaSource) && remoteMediaSource is not null && clock is not null)
         {
             _clock = clock;
@@ -716,13 +881,14 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
 
     public override Dictionary<string, object> GetInitialSettings() => new(StringComparer.Ordinal) { ["deviceId"] = "", ["groupId"] = "" };
 
-    public override MediaVideoFrame? GetVideoFrame() => RemoteMediaSource is { } media ? media.GetVideoFrame(RemoteMediaElapsed) : RemoteSource?.GetVideoFrame();
+    /// <summary>The last frame that was received: it stays the current one until the (new) track of the sender has a frame.</summary>
+    public override MediaVideoFrame? GetVideoFrame() => _lastFrame = (RemoteMediaSource is { } media ? media.GetVideoFrame(RemoteMediaElapsed) : RemoteSource?.GetVideoFrame()) ?? _lastFrame;
 
     public override int AudioChannelCount => RemoteMediaSource?.AudioChannelCount ?? RemoteSource?.AudioChannelCount ?? 1;
 
     public override int AudioSampleRate => RemoteMediaSource?.AudioSampleRate ?? RemoteSource?.AudioSampleRate ?? 48000;
 
-    public override long AudioPosition => RemoteMediaSource is { } media ? (long)(RemoteMediaElapsed.TotalSeconds * media.AudioSampleRate) : RemoteSource?.AudioPosition ?? 0;
+    public override long AudioPosition => RemoteMediaSource is { } media ? (long)(RemoteMediaElapsed.TotalSeconds * media.AudioSampleRate) : _audioOffset + (RemoteSource?.AudioPosition ?? 0);
 
     public override void ReadAudio(long position, Span<float> destination)
     {
@@ -732,7 +898,7 @@ internal sealed class RtcRemoteTrackSource : MediaStreamTrackSource
         }
         else if (RemoteSource is { } source)
         {
-            source.ReadAudio(position, destination);
+            source.ReadAudio(position - _audioOffset, destination);
         }
         else
         {

@@ -604,11 +604,7 @@
     "total": 3
   },
   "html/semantics/document-metadata/the-style-element/style-load-after-mutate.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "The 'load' event on the style element should still fire after mutation": "TIMEOUT"
-    }
+    "total": 1
   },
   "html/semantics/document-metadata/the-style-element/style-load-mutate-while-parsing.xhtml": {
     "total": 1
@@ -798,13 +794,13 @@
     "total": 2
   },
   "html/semantics/embedded-content/media-elements/autoplay-allowed-by-permissions-policy.https.sub.html": {
-    "total": 3,
-    "failures": {
-      "Permissions-Policy header: autoplay * allows cross-origin iframes.": "FAIL"
-    }
+    "total": 3
   },
   "html/semantics/embedded-content/media-elements/autoplay-default-permissions-policy.https.sub.html": {
-    "total": 3
+    "total": 3,
+    "failures": {
+      "Default \"autoplay\" feature policy [\"self\"] disallows cross-origin iframes.": "FAIL"
+    }
   },
   "html/semantics/embedded-content/media-elements/autoplay-disabled-by-permissions-policy.https.sub.html": {
     "total": 3
@@ -1195,40 +1191,22 @@
     "total": 18
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=display&media=audio": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: audio elements in hidden iframes shouldn't be allowed to play (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=display&media=video": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: video elements in hidden iframes shouldn't be allowed to play (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=visibility&media=audio": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: audio elements in hidden iframes shouldn't be allowed to play (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=visibility&media=video": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: video elements in hidden iframes shouldn't be allowed to play (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=zero-size&media=audio": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: audio elements in hidden iframes shouldn't be allowed to play (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=zero-size&media=video": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: video elements in hidden iframes shouldn't be allowed to play (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=cross-origin&frame=nested&visibility=display&media=audio": {
     "total": 1
@@ -1249,112 +1227,58 @@
     "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=display&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: audio elements in hidden iframes shouldn't be allowed to play (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=display&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: video elements in hidden iframes shouldn't be allowed to play (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=visibility&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: audio elements in hidden iframes shouldn't be allowed to play (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=visibility&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: video elements in hidden iframes shouldn't be allowed to play (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=zero-size&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: audio elements in hidden iframes shouldn't be allowed to play (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=zero-size&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: video elements in hidden iframes shouldn't be allowed to play (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=display&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: audio elements in hidden iframes shouldn't be allowed to play (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=display&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: video elements in hidden iframes shouldn't be allowed to play (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=visibility&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: audio elements in hidden iframes shouldn't be allowed to play (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=visibility&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: video elements in hidden iframes shouldn't be allowed to play (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=zero-size&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: audio elements in hidden iframes shouldn't be allowed to play (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-if-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=zero-size&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: video elements in hidden iframes shouldn't be allowed to play (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=display&media=audio": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: audio elements in iframes created hidden shouldn't be allowed to play (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=display&media=video": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: video elements in iframes created hidden shouldn't be allowed to play (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=visibility&media=audio": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: audio elements in iframes created hidden shouldn't be allowed to play (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=visibility&media=video": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: video elements in iframes created hidden shouldn't be allowed to play (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=zero-size&media=audio": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: audio elements in iframes created hidden shouldn't be allowed to play (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=zero-size&media=video": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: video elements in iframes created hidden shouldn't be allowed to play (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=cross-origin&frame=nested&visibility=display&media=audio": {
     "total": 1
@@ -1375,220 +1299,112 @@
     "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=display&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: audio elements in iframes created hidden shouldn't be allowed to play (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=display&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: video elements in iframes created hidden shouldn't be allowed to play (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=visibility&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: audio elements in iframes created hidden shouldn't be allowed to play (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=visibility&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: video elements in iframes created hidden shouldn't be allowed to play (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=zero-size&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: audio elements in iframes created hidden shouldn't be allowed to play (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=zero-size&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: video elements in iframes created hidden shouldn't be allowed to play (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=display&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: audio elements in iframes created hidden shouldn't be allowed to play (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=display&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: video elements in iframes created hidden shouldn't be allowed to play (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=visibility&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: audio elements in iframes created hidden shouldn't be allowed to play (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=visibility&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: video elements in iframes created hidden shouldn't be allowed to play (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=zero-size&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: audio elements in iframes created hidden shouldn't be allowed to play (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/cant-play-when-created-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=zero-size&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: video elements in iframes created hidden shouldn't be allowed to play (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=display&media=audio": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: audio elements in hidden iframes should pause (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=display&media=video": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: video elements in hidden iframes should pause (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=visibility&media=audio": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: audio elements in hidden iframes should pause (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=visibility&media=video": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: video elements in hidden iframes should pause (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=zero-size&media=audio": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: audio elements in hidden iframes should pause (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=cross-origin&frame=direct&visibility=zero-size&media=video": {
-    "total": 1,
-    "failures": {
-      "cross-origin direct: video elements in hidden iframes should pause (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=cross-origin&frame=nested&visibility=display&media=audio": {
-    "total": 1,
-    "failures": {
-      "cross-origin nested: audio elements in hidden iframes should pause (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=cross-origin&frame=nested&visibility=display&media=video": {
-    "total": 1,
-    "failures": {
-      "cross-origin nested: video elements in hidden iframes should pause (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=cross-origin&frame=nested&visibility=visibility&media=audio": {
-    "total": 1,
-    "failures": {
-      "cross-origin nested: audio elements in hidden iframes should pause (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=cross-origin&frame=nested&visibility=visibility&media=video": {
-    "total": 1,
-    "failures": {
-      "cross-origin nested: video elements in hidden iframes should pause (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=cross-origin&frame=nested&visibility=zero-size&media=audio": {
-    "total": 1,
-    "failures": {
-      "cross-origin nested: audio elements in hidden iframes should pause (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=cross-origin&frame=nested&visibility=zero-size&media=video": {
-    "total": 1,
-    "failures": {
-      "cross-origin nested: video elements in hidden iframes should pause (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=display&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: audio elements in hidden iframes should pause (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=display&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: video elements in hidden iframes should pause (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=visibility&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: audio elements in hidden iframes should pause (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=visibility&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: video elements in hidden iframes should pause (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=zero-size&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: audio elements in hidden iframes should pause (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=same-origin&frame=direct&visibility=zero-size&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin direct: video elements in hidden iframes should pause (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=display&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: audio elements in hidden iframes should pause (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=display&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: video elements in hidden iframes should pause (visibility=display)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=visibility&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: audio elements in hidden iframes should pause (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=visibility&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: video elements in hidden iframes should pause (visibility=visibility)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=zero-size&media=audio": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: audio elements in hidden iframes should pause (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/pause-when-hidden.tentative.sub.html?origin=same-origin&frame=nested&visibility=zero-size&media=video": {
-    "total": 1,
-    "failures": {
-      "same-origin nested: video elements in hidden iframes should pause (visibility=zero-size)": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/media-elements/media-playback-while-not-visible-permission-policy/viewport.tentative.sub.html?origin=cross-origin&media=audio": {
     "total": 1
@@ -3012,11 +2828,7 @@
     "total": 1
   },
   "html/semantics/embedded-content/the-iframe-element/sandbox_002.htm": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "Allow autoplay for HTML5 Video inside iframe with sandbox attribute if sandbox='allow-scripts'.": "TIMEOUT"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/the-iframe-element/sandbox_004.htm": {
     "total": 1
@@ -3095,10 +2907,7 @@
     "total": 1
   },
   "html/semantics/embedded-content/the-iframe-element/srcdoc-lifecycle-crash-crbug-1472607.https.html": {
-    "total": 2,
-    "failures": {
-      "requestStorageAccess() from about:blank Document before it gets replaced with a srcdoc resource does not crash the host process": "FAIL"
-    }
+    "total": 2
   },
   "html/semantics/embedded-content/the-iframe-element/srcdoc-removed-iframe-crash.html": {
     "crashtest": "PASS"
@@ -3227,10 +3036,7 @@
     "crashtest": "PASS"
   },
   "html/semantics/embedded-content/the-img-element/empty-src-no-current-request.html": {
-    "total": 2,
-    "failures": {
-      "Without srcset": "FAIL"
-    }
+    "total": 2
   },
   "html/semantics/embedded-content/the-img-element/environment-changes/picture-resize-complete.html": {
     "total": 1
@@ -3473,28 +3279,16 @@
     "total": 1
   },
   "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-display-none.html": {
-    "total": 179,
-    "failures": {
-      "<img srcset=\"/images/green-1x1.png?e38 50w, /images/green-16x16.png?e38 51w\" sizes=\"(min-width:calc(0)) 1px\"> ref sizes=\"1px\" (display:none)": "FAIL"
-    }
+    "total": 179
   },
   "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-quirks-mode.html": {
-    "total": 179,
-    "failures": {
-      "<img srcset=\"/images/green-1x1.png?e38 50w, /images/green-16x16.png?e38 51w\" sizes=\"(min-width:calc(0)) 1px\"> ref sizes=\"1px\" (quirks mode)": "FAIL"
-    }
+    "total": 179
   },
   "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-standards-mode.html": {
-    "total": 179,
-    "failures": {
-      "<img srcset=\"/images/green-1x1.png?e38 50w, /images/green-16x16.png?e38 51w\" sizes=\"(min-width:calc(0)) 1px\"> ref sizes=\"1px\" (standards mode)": "FAIL"
-    }
+    "total": 179
   },
   "html/semantics/embedded-content/the-img-element/sizes/parse-a-sizes-attribute-width-1000px.html": {
-    "total": 179,
-    "failures": {
-      "<img srcset=\"/images/green-1x1.png?e38 50w, /images/green-16x16.png?e38 51w\" sizes=\"(min-width:calc(0)) 1px\"> ref sizes=\"1px\" (width:1000px)": "FAIL"
-    }
+    "total": 179
   },
   "html/semantics/embedded-content/the-img-element/sizes/sizes-2d.tentative.html": {
     "total": 108,
@@ -3605,10 +3399,7 @@
     "reftest": "PASS"
   },
   "html/semantics/embedded-content/the-img-element/source-media-outside-doc.html": {
-    "total": 1,
-    "failures": {
-      "Image source selection using media queries is performed for img elements outside the document": "FAIL"
-    }
+    "total": 1
   },
   "html/semantics/embedded-content/the-img-element/source-relevant-mutations.html": {
     "total": 1
@@ -4947,11 +4738,7 @@
     "reftest": "PASS"
   },
   "html/semantics/forms/the-input-element/number-invalid-scientific-key-events.html": {
-    "total": 4,
-    "failures": {
-      "Reject multiple signs after 'e' (+)": "FAIL",
-      "Reject multiple signs after 'e' (-)": "FAIL"
-    }
+    "total": 4
   },
   "html/semantics/forms/the-input-element/number-lang-change.html": {
     "total": 2
@@ -6490,7 +6277,7 @@
     "reftest": "PASS"
   },
   "html/semantics/grouping-content/the-li-element/grouping-li-reftest-list-owner-parent.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/semantics/grouping-content/the-li-element/grouping-li-reftest-list-owner-skip-no-boxes.html": {
     "reftest": "PASS"
@@ -6505,7 +6292,7 @@
     "total": 10
   },
   "html/semantics/grouping-content/the-ol-element/grouping-ol-rev-reftest-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/semantics/grouping-content/the-ol-element/grouping-ol-start-reftest-001.html": {
     "reftest": "PASS"
@@ -6881,10 +6668,7 @@
     "total": 1
   },
   "html/semantics/interactive-elements/the-dialog-element/dialog-showModal.html": {
-    "total": 10,
-    "failures": {
-      "when opening multiple dialogs, the most recently opened is rendered on top": "FAIL"
-    }
+    "total": 10
   },
   "html/semantics/interactive-elements/the-dialog-element/dialog-slotted-host-removal-crash.html": {
     "crashtest": "PASS"
@@ -7985,6 +7769,889 @@
   },
   "html/semantics/obsolete/crashtests/marquee-zero-width.html": {
     "crashtest": "PASS"
+  },
+  "html/semantics/permission-element/border-radius-different.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/border-radius-identical.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/bounded-css-properties-reftest.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/bounded-css-properties.tentative.html": {
+    "total": 2,
+    "failures": {
+      "Properties with out-of-bounds values should be corrected": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/bounded-sizes-reftest.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/bounded-sizes.tentative.html": {
+    "total": 3,
+    "failures": {
+      "'Min' properties should not be allowed to go over the maximum allowed values for 'max' properties": "FAIL",
+      "Properties with out-of-bounds values should be corrected": "FAIL",
+      "Properties with values in bounds should not be modified": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/camera/camera-element-use-cases.https.html": {
+    "total": 1,
+    "failures": {
+      "A camera element with video constraints requests camera permission and yields single video capture stream on user click": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/camera/camera-error-scenarios.https.html": {
+    "total": 2,
+    "failures": {
+      "Denying camera permission prompt triggers oncancel event and sets NotAllowedError": "FAIL",
+      "Untrusted click on camera element fails with InvalidStateError": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/camera/camera-set-constraints.https.html": {
+    "total": 2,
+    "failures": {
+      "HTMLCameraElement initializes video track and never audio track": "FAIL",
+      "HTMLCameraElement setConstraints sanitization strips complex ranges without crashing": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/camera/camera-track-attribute.https.html": {
+    "total": 1,
+    "failures": {
+      "HTMLCameraElement has track attribute and ontrack event handler": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/camera/icon-css-property-fill-rule-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/camera/icon-svg-marker-on-parent-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/camera/idlharness.window.js": {
+    "total": 28,
+    "failures": {
+      "HTMLCameraElement interface object length": "FAIL",
+      "HTMLCameraElement interface object name": "FAIL",
+      "HTMLCameraElement interface: attribute error": "FAIL",
+      "HTMLCameraElement interface: attribute oncancel": "FAIL",
+      "HTMLCameraElement interface: attribute onerror": "FAIL",
+      "HTMLCameraElement interface: attribute ontrack": "FAIL",
+      "HTMLCameraElement interface: attribute track": "FAIL",
+      "HTMLCameraElement interface: document.createElement('camera') must inherit property \"error\" with the proper type": "FAIL",
+      "HTMLCameraElement interface: document.createElement('camera') must inherit property \"ontrack\" with the proper type": "FAIL",
+      "HTMLCameraElement interface: document.createElement('camera') must inherit property \"track\" with the proper type": "FAIL",
+      "HTMLCameraElement interface: existence and properties of interface object": "FAIL",
+      "HTMLCameraElement interface: existence and properties of interface prototype object": "FAIL",
+      "HTMLCameraElement interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
+      "HTMLCameraElement interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
+      "HTMLCameraElement must be primary interface of document.createElement('camera')": "FAIL",
+      "Stringification of document.createElement('camera')": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/display-values.tentative.html": {
+    "harness": "TIMEOUT",
+    "total": 31,
+    "failures": {
+      "display: block": "TIMEOUT",
+      "display: block flex": "NOTRUN",
+      "display: block flow": "NOTRUN",
+      "display: block flow-root": "NOTRUN",
+      "display: block flow-root list-item": "NOTRUN",
+      "display: block list-item": "NOTRUN",
+      "display: block ruby": "NOTRUN",
+      "display: contents": "NOTRUN",
+      "display: flex": "NOTRUN",
+      "display: flow-root list-item": "NOTRUN",
+      "display: inline": "NOTRUN",
+      "display: inline flow": "NOTRUN",
+      "display: inline flow-root": "NOTRUN",
+      "display: inline flow-root list-item": "NOTRUN",
+      "display: inline list-item": "NOTRUN",
+      "display: inline ruby": "NOTRUN",
+      "display: inline-block": "NOTRUN",
+      "display: inline-flex": "NOTRUN",
+      "display: inline-table": "NOTRUN",
+      "display: list-item": "NOTRUN",
+      "display: ruby": "NOTRUN",
+      "display: ruby-text": "NOTRUN",
+      "display: table": "NOTRUN",
+      "display: table-caption": "NOTRUN",
+      "display: table-cell": "NOTRUN",
+      "display: table-column": "NOTRUN",
+      "display: table-column-group": "NOTRUN",
+      "display: table-footer-group": "NOTRUN",
+      "display: table-header-group": "NOTRUN",
+      "display: table-row": "NOTRUN",
+      "display: table-row-group": "NOTRUN"
+    }
+  },
+  "html/semantics/permission-element/geolocation-element/border-radius-different.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/border-radius-identical.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/bounded-css-properties-reftest.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/bounded-css-properties.tentative.html": {
+    "total": 2,
+    "failures": {
+      "Properties with out-of-bounds values should be corrected": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/geolocation-element/bounded-sizes.tentative.html": {
+    "total": 3,
+    "failures": {
+      "'Min' properties should not be allowed to go over the maximum allowed values for 'max' properties": "FAIL",
+      "Properties with out-of-bounds values should be corrected": "FAIL",
+      "Properties with values in bounds should not be modified": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/geolocation-element/display-values.tentative.html": {
+    "harness": "TIMEOUT",
+    "total": 31,
+    "failures": {
+      "Geolocation element display style validation: block": "TIMEOUT",
+      "Geolocation element display style validation: block flex": "NOTRUN",
+      "Geolocation element display style validation: block flow": "NOTRUN",
+      "Geolocation element display style validation: block flow-root": "NOTRUN",
+      "Geolocation element display style validation: block flow-root list-item": "NOTRUN",
+      "Geolocation element display style validation: block list-item": "NOTRUN",
+      "Geolocation element display style validation: block ruby": "NOTRUN",
+      "Geolocation element display style validation: contents": "NOTRUN",
+      "Geolocation element display style validation: flex": "NOTRUN",
+      "Geolocation element display style validation: flow-root list-item": "NOTRUN",
+      "Geolocation element display style validation: inline": "NOTRUN",
+      "Geolocation element display style validation: inline flow": "NOTRUN",
+      "Geolocation element display style validation: inline flow-root": "NOTRUN",
+      "Geolocation element display style validation: inline flow-root list-item": "NOTRUN",
+      "Geolocation element display style validation: inline list-item": "NOTRUN",
+      "Geolocation element display style validation: inline ruby": "NOTRUN",
+      "Geolocation element display style validation: inline-block": "NOTRUN",
+      "Geolocation element display style validation: inline-flex": "NOTRUN",
+      "Geolocation element display style validation: inline-table": "NOTRUN",
+      "Geolocation element display style validation: list-item": "NOTRUN",
+      "Geolocation element display style validation: ruby": "NOTRUN",
+      "Geolocation element display style validation: ruby-text": "NOTRUN",
+      "Geolocation element display style validation: table": "NOTRUN",
+      "Geolocation element display style validation: table-caption": "NOTRUN",
+      "Geolocation element display style validation: table-cell": "NOTRUN",
+      "Geolocation element display style validation: table-column": "NOTRUN",
+      "Geolocation element display style validation: table-column-group": "NOTRUN",
+      "Geolocation element display style validation: table-footer-group": "NOTRUN",
+      "Geolocation element display style validation: table-header-group": "NOTRUN",
+      "Geolocation element display style validation: table-row": "NOTRUN",
+      "Geolocation element display style validation: table-row-group": "NOTRUN"
+    }
+  },
+  "html/semantics/permission-element/geolocation-element/geolocation-element-with-comment.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/geolocation-element/get-current-position-error.html": {
+    "total": 1
+  },
+  "html/semantics/permission-element/geolocation-element/get-current-position-success.html": {
+    "total": 1
+  },
+  "html/semantics/permission-element/geolocation-element/granted-selector.html": {
+    "total": 1,
+    "failures": {
+      "Geolocation element should not have the granted selector when the       permission is not granted.": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/geolocation-element/icon-color-defaults-to-text-color.html": {
+    "total": 1,
+    "failures": {
+      "Permission element icon's color should be same as the text color unless explicitly changed.": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/geolocation-element/icon-css-property-fill-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/geolocation-element/icon-css-property-fill-rule-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/icon-css-property-height-bounded-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/icon-css-property-height-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/geolocation-element/icon-css-property-margin-bounded-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/icon-css-property-margin-inline-end-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/geolocation-element/icon-css-property-max-height-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/icon-css-property-min-height-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/geolocation-element/icon-css-property-stroke-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/geolocation-element/icon-css-property-stroke-width-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/geolocation-element/icon-different-for-precise-location-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/geolocation-element/icon-hidden-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/geolocation-element/icon-restricted-css-no-effect-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/idlharness.tentative.window.js": {
+    "total": 43,
+    "failures": {
+      "HTMLGeolocationElement interface object length": "FAIL",
+      "HTMLGeolocationElement interface object name": "FAIL",
+      "HTMLGeolocationElement interface: attribute autolocate": "FAIL",
+      "HTMLGeolocationElement interface: attribute error": "FAIL",
+      "HTMLGeolocationElement interface: attribute initialPermissionStatus": "FAIL",
+      "HTMLGeolocationElement interface: attribute invalidReason": "FAIL",
+      "HTMLGeolocationElement interface: attribute isValid": "FAIL",
+      "HTMLGeolocationElement interface: attribute onlocation": "FAIL",
+      "HTMLGeolocationElement interface: attribute onpromptaction": "FAIL",
+      "HTMLGeolocationElement interface: attribute onpromptdismiss": "FAIL",
+      "HTMLGeolocationElement interface: attribute onvalidationstatuschange": "FAIL",
+      "HTMLGeolocationElement interface: attribute permissionStatus": "FAIL",
+      "HTMLGeolocationElement interface: attribute position": "FAIL",
+      "HTMLGeolocationElement interface: attribute watch": "FAIL",
+      "HTMLGeolocationElement interface: document.createElement('geolocation') must inherit property \"autolocate\" with the proper type": "FAIL",
+      "HTMLGeolocationElement interface: document.createElement('geolocation') must inherit property \"error\" with the proper type": "FAIL",
+      "HTMLGeolocationElement interface: document.createElement('geolocation') must inherit property \"initialPermissionStatus\" with the proper type": "FAIL",
+      "HTMLGeolocationElement interface: document.createElement('geolocation') must inherit property \"invalidReason\" with the proper type": "FAIL",
+      "HTMLGeolocationElement interface: document.createElement('geolocation') must inherit property \"isValid\" with the proper type": "FAIL",
+      "HTMLGeolocationElement interface: document.createElement('geolocation') must inherit property \"onlocation\" with the proper type": "FAIL",
+      "HTMLGeolocationElement interface: document.createElement('geolocation') must inherit property \"onpromptaction\" with the proper type": "FAIL",
+      "HTMLGeolocationElement interface: document.createElement('geolocation') must inherit property \"onpromptdismiss\" with the proper type": "FAIL",
+      "HTMLGeolocationElement interface: document.createElement('geolocation') must inherit property \"onvalidationstatuschange\" with the proper type": "FAIL",
+      "HTMLGeolocationElement interface: document.createElement('geolocation') must inherit property \"permissionStatus\" with the proper type": "FAIL",
+      "HTMLGeolocationElement interface: document.createElement('geolocation') must inherit property \"position\" with the proper type": "FAIL",
+      "HTMLGeolocationElement interface: document.createElement('geolocation') must inherit property \"watch\" with the proper type": "FAIL",
+      "HTMLGeolocationElement interface: existence and properties of interface object": "FAIL",
+      "HTMLGeolocationElement interface: existence and properties of interface prototype object": "FAIL",
+      "HTMLGeolocationElement interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
+      "HTMLGeolocationElement interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
+      "HTMLGeolocationElement must be primary interface of document.createElement('geolocation')": "FAIL",
+      "Stringification of document.createElement('geolocation')": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/geolocation-element/iframe-use-after-free-crash.html": {
+    "crashtest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/inherited-css-tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/invalid-css-properties.tentative.html": {
+    "total": 1,
+    "failures": {
+      "None of the listed properties should be applied": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/geolocation-element/negative-offset.tentative.html": {
+    "total": 7,
+    "failures": {
+      "Expressions offset clamp(-100px, 1vw, -50px) should return at least 0px": "FAIL",
+      "Expressions offset min(-50px, 50px) should return at least 0px": "FAIL",
+      "Negative offset should be changed to 0px": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/geolocation-element/no-children-rendered.tentative.html": {
+    "total": 1,
+    "failures": {
+      "The geolocation element should have no end tag or contents": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/geolocation-element/parent-image-mask.tentative.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "Geolocation element is invalid if it has a parent with mask-image.": "TIMEOUT"
+    }
+  },
+  "html/semantics/permission-element/geolocation-element/parent-mask.tentative.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "Geolocation element is invalid if it has a parent with a mask.": "TIMEOUT"
+    }
+  },
+  "html/semantics/permission-element/geolocation-element/permission-element-with-comment.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/geolocation-element/pseudo-elements-in-div.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/geolocation-element/pseudo-elements.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/geolocation-element/quirks-mode-no-height-is-still-bounded.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/remove-iframe-during-register-crash.html": {
+    "crashtest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/text-decoration-tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/text-stroke-and-fill.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/geolocation-element/webkit-text-security-on-parent.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/granted-selector.https.html": {
+    "total": 1,
+    "failures": {
+      "Geolocation element should not have the granted selector when the       permission is not granted.": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/icon-only/bounded-sizes-and-icon-css.html": {
+    "total": 7,
+    "failures": {
+      "<camera displayhint=\"icon-only\"> clamps excessive padding and enforces symmetric padding to keep the icon centered": "FAIL",
+      "<camera displayhint=\"icon-only\"> enforces [1x, 3x] fit-content width bounds and [1em, 3em] height bounds": "FAIL",
+      "<geolocation displayhint=\"icon-only\"> clamps excessive padding and enforces symmetric padding to keep the icon centered": "FAIL",
+      "<geolocation displayhint=\"icon-only\"> enforces [1x, 3x] fit-content width bounds and [1em, 3em] height bounds": "FAIL",
+      "<microphone displayhint=\"icon-only\"> clamps excessive padding and enforces symmetric padding to keep the icon centered": "FAIL",
+      "<microphone displayhint=\"icon-only\"> enforces [1x, 3x] fit-content width bounds and [1em, 3em] height bounds": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/icon-only/displayhint-unsupported-elements.html": {
+    "total": 2,
+    "failures": {
+      "<install> ignores displayhint='icon-only'": "PRECONDITION_FAILED",
+      "<usermedia> ignores displayhint='icon-only' to prevent ambiguous single-icon spoofing": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/icon-only/icon-only-hides-text-mismatch-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/icon-only/icon-only-precise-location-icon-differs-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/icon-only/security-validation-gates.html": {
+    "harness": "TIMEOUT",
+    "total": 9,
+    "failures": {
+      "Ancestor CSS mask invalidates icon-only element (preventing partial icon masking attacks)": "NOTRUN",
+      "Icon-only element blocks script-initiated focus without user activation": "NOTRUN",
+      "Icon-only element is invalidated (style_invalid) by font-size too large (attempting to oversize the 1.3em icon)": "NOTRUN",
+      "Icon-only element is invalidated (style_invalid) by font-size too small (attempting to shrink the 1.3em icon to microscopic size)": "NOTRUN",
+      "Icon-only element is invalidated (style_invalid) by invalid display property (display: contents)": "NOTRUN",
+      "Icon-only element is invalidated (style_invalid) by invalid display property (display: inline)": "NOTRUN",
+      "Icon-only element is invalidated (style_invalid) by low contrast between icon color (currentColor) and background-color": "TIMEOUT",
+      "Icon-only element is invalidated (style_invalid) by non-opaque background-color": "NOTRUN",
+      "Icon-only element is invalidated (style_invalid) by non-opaque icon color": "NOTRUN"
+    }
+  },
+  "html/semantics/permission-element/inherited-css.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/install/border-radius-different.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/install/border-radius-identical.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/install/bounded-css-properties-reftest.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/install/bounded-css-properties.tentative.html": {
+    "total": 3,
+    "failures": {
+      "Properties with values over bounds should be clamped down": "FAIL",
+      "Properties with values under bounds should be clamped up": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/install/bounded-sizes.tentative.html": {
+    "total": 3,
+    "failures": {
+      "'Min' properties should not be allowed to go over the maximum allowed values for 'max' properties": "FAIL",
+      "Properties with out-of-bounds values should be corrected": "FAIL",
+      "Properties with values in bounds should not be modified": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/install/display-values.tentative.html": {
+    "harness": "TIMEOUT",
+    "total": 31,
+    "failures": {
+      "Install element display: block flex should be valid": "NOTRUN",
+      "Install element display: block flow should be valid": "NOTRUN",
+      "Install element display: block flow-root list-item should be invalid": "NOTRUN",
+      "Install element display: block flow-root should be valid": "NOTRUN",
+      "Install element display: block list-item should be invalid": "NOTRUN",
+      "Install element display: block ruby should be invalid": "NOTRUN",
+      "Install element display: block should be valid": "TIMEOUT",
+      "Install element display: contents should be invalid": "NOTRUN",
+      "Install element display: flex should be valid": "NOTRUN",
+      "Install element display: flow-root list-item should be invalid": "NOTRUN",
+      "Install element display: inline flow should be invalid": "NOTRUN",
+      "Install element display: inline flow-root list-item should be invalid": "NOTRUN",
+      "Install element display: inline flow-root should be valid": "NOTRUN",
+      "Install element display: inline list-item should be invalid": "NOTRUN",
+      "Install element display: inline ruby should be invalid": "NOTRUN",
+      "Install element display: inline should be invalid": "NOTRUN",
+      "Install element display: inline-block should be valid": "NOTRUN",
+      "Install element display: inline-flex should be valid": "NOTRUN",
+      "Install element display: inline-table should be invalid": "NOTRUN",
+      "Install element display: list-item should be invalid": "NOTRUN",
+      "Install element display: ruby should be invalid": "NOTRUN",
+      "Install element display: ruby-text should be invalid": "NOTRUN",
+      "Install element display: table should be invalid": "NOTRUN",
+      "Install element display: table-caption should be invalid": "NOTRUN",
+      "Install element display: table-cell should be invalid": "NOTRUN",
+      "Install element display: table-column should be invalid": "NOTRUN",
+      "Install element display: table-column-group should be invalid": "NOTRUN",
+      "Install element display: table-footer-group should be invalid": "NOTRUN",
+      "Install element display: table-header-group should be invalid": "NOTRUN",
+      "Install element display: table-row should be invalid": "NOTRUN",
+      "Install element display: table-row-group should be invalid": "NOTRUN"
+    }
+  },
+  "html/semantics/permission-element/install/icon-css-property-fill-rule-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/install/iframe-not-allowed.tentative.html": {
+    "total": 4,
+    "failures": {
+      "Install element is not allowed in a same-origin iframe": "FAIL",
+      "Install element is not allowed in an iframe even with permissions policy": "FAIL",
+      "Prefixed install element is not allowed in a same-origin iframe": "FAIL",
+      "Prefixed install element is not allowed in an iframe even with permissions policy": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/install/inherited-css.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/install/install-element-event-handlers.tentative.html": {
+    "total": 4,
+    "failures": {
+      "An ancestor handler distinguishes install elements by event.target": "FAIL",
+      "Document and Window handlers receive bubbling installresult events": "FAIL",
+      "HTMLInstallElement keeps its oninstallresult handler": "FAIL",
+      "oninstallresult is exposed through GlobalEventHandlers": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/install/install-element-feature-detect.tentative.html": {
+    "total": 3,
+    "failures": {
+      "Test HTMLInstallElement existence and instanceof": "FAIL",
+      "Test HTMLInstallElement manifest and validation properties": "FAIL",
+      "Test HTMLInstallElement permission properties": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/install/install-element-invalid-targets.tentative.https.html": {
+    "total": 9,
+    "failures": {
+      "A malformed non-empty manifest attribute returns invalid-data": "FAIL",
+      "A malformed non-empty manifestid attribute returns invalid-data": "FAIL",
+      "A manifestid attribute without a manifest returns invalid-data": "FAIL",
+      "A whitespace-only manifest attribute returns invalid-data": "FAIL",
+      "A whitespace-only manifestid attribute with a manifest returns invalid-data": "FAIL",
+      "A whitespace-only manifestid attribute without a manifest returns invalid-data": "FAIL",
+      "An empty manifest attribute returns invalid-data": "FAIL",
+      "An empty manifestid attribute with a manifest returns invalid-data": "FAIL",
+      "An empty manifestid attribute without a manifest returns invalid-data": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/install/install-element-url-attributes.tentative.html": {
+    "total": 7,
+    "failures": {
+      "The manifest IDL attribute resolves a relative URL against the document base URL": "FAIL",
+      "The manifest IDL attribute setter stringifies null": "FAIL",
+      "The manifest IDL attribute trims HTML whitespace before resolving a relative URL": "FAIL",
+      "The manifest and manifestId IDL attributes are empty strings when omitted": "FAIL",
+      "The manifestId IDL attribute resolves a relative URL against the document base URL": "FAIL",
+      "The manifestId IDL attribute setter stringifies null": "FAIL",
+      "The manifestId IDL attribute trims HTML whitespace before resolving a relative URL": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/install/install-element-with-comment.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/install/install-result-event-constructor.tentative.html": {
+    "total": 13,
+    "failures": {
+      "An omitted initializer defaults result to aborted": "FAIL",
+      "Standard event flags default to false": "FAIL",
+      "The constructor defaults result to aborted with a null initializer": "FAIL",
+      "The constructor defaults result to aborted with an empty initializer": "FAIL",
+      "The constructor defaults result to aborted with an undefined initializer": "FAIL",
+      "The constructor defaults result to aborted with an undefined result": "FAIL",
+      "The constructor preserves inherited event flags set to true": "FAIL",
+      "The constructor preserves the explicit result \"aborted\"": "FAIL",
+      "The constructor preserves the explicit result \"invalid-data\"": "FAIL",
+      "The constructor preserves the explicit result \"success\"": "FAIL",
+      "The constructor rejects the invalid result \"\"": "FAIL",
+      "The constructor rejects the invalid result \"unknown\"": "FAIL",
+      "The constructor rejects the invalid result null": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/install/invalid-css-properties.tentative.html": {
+    "total": 1,
+    "failures": {
+      "None of the listed properties should be applied": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/install/negative-offset.tentative.html": {
+    "total": 7,
+    "failures": {
+      "Expressions offset clamp(-100px, 1vw, -50px) should return at least 0px": "FAIL",
+      "Expressions offset min(-50px, 50px) should return at least 0px": "FAIL",
+      "Negative offset should be changed to 0px": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/install/no-children-rendered.tentative.html": {
+    "total": 1,
+    "failures": {
+      "The install element should have no end tag or contents": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/install/no-focus.tentative.html": {
+    "total": 1,
+    "failures": {
+      "Install element is not focusable by script without user activation": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/install/parent-image-mask.tentative.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "Install element is invalid if it has a parent with mask-image.": "TIMEOUT"
+    }
+  },
+  "html/semantics/permission-element/install/parent-mask.tentative.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "Install element is invalid if it has a parent with a mask.": "TIMEOUT"
+    }
+  },
+  "html/semantics/permission-element/install/pseudo-elements-in-div.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/install/pseudo-elements.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/install/quirks-mode-no-height-is-still-bounded.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/install/sandbox-not-allowed.tentative.html": {
+    "harness": "TIMEOUT",
+    "total": 4,
+    "failures": {
+      "Install element is not allowed in a sandboxed iframe": "TIMEOUT",
+      "Install element is not allowed in a sandboxed iframe even with permissions policy": "NOTRUN",
+      "Prefixed install element is not allowed in a sandboxed iframe": "NOTRUN",
+      "Prefixed install element is not allowed in a sandboxed iframe even with permissions policy": "NOTRUN"
+    }
+  },
+  "html/semantics/permission-element/install/text-decoration-tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/install/text-stroke-and-fill.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/large-min-size-reftest.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/microphone/icon-css-property-fill-rule-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/microphone/idlharness.window.js": {
+    "total": 28,
+    "failures": {
+      "HTMLMicrophoneElement interface object length": "FAIL",
+      "HTMLMicrophoneElement interface object name": "FAIL",
+      "HTMLMicrophoneElement interface: attribute error": "FAIL",
+      "HTMLMicrophoneElement interface: attribute oncancel": "FAIL",
+      "HTMLMicrophoneElement interface: attribute onerror": "FAIL",
+      "HTMLMicrophoneElement interface: attribute ontrack": "FAIL",
+      "HTMLMicrophoneElement interface: attribute track": "FAIL",
+      "HTMLMicrophoneElement interface: document.createElement('microphone') must inherit property \"error\" with the proper type": "FAIL",
+      "HTMLMicrophoneElement interface: document.createElement('microphone') must inherit property \"ontrack\" with the proper type": "FAIL",
+      "HTMLMicrophoneElement interface: document.createElement('microphone') must inherit property \"track\" with the proper type": "FAIL",
+      "HTMLMicrophoneElement interface: existence and properties of interface object": "FAIL",
+      "HTMLMicrophoneElement interface: existence and properties of interface prototype object": "FAIL",
+      "HTMLMicrophoneElement interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
+      "HTMLMicrophoneElement interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
+      "HTMLMicrophoneElement must be primary interface of document.createElement('microphone')": "FAIL",
+      "Stringification of document.createElement('microphone')": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/microphone/microphone-element-use-cases.https.html": {
+    "total": 1,
+    "failures": {
+      "A microphone element with audio constraints requests microphone permission and yields single audio capture track on user click": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/microphone/microphone-error-scenarios.https.html": {
+    "total": 2,
+    "failures": {
+      "Denying microphone permission prompt triggers oncancel event and sets NotAllowedError": "FAIL",
+      "Untrusted click on microphone element fails with InvalidStateError": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/microphone/microphone-set-constraints.https.html": {
+    "total": 3,
+    "failures": {
+      "HTMLMicrophoneElement applies constraints set in a capture-phase click listener": "FAIL",
+      "HTMLMicrophoneElement initializes audio track and never video track": "FAIL",
+      "HTMLMicrophoneElement setConstraints sanitization strips complex ranges without crashing": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/microphone/microphone-track-attribute.https.html": {
+    "total": 1,
+    "failures": {
+      "HTMLMicrophoneElement has track attribute and ontrack event handler": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/negative-offset.tentative.html": {
+    "total": 7,
+    "failures": {
+      "Expressions offset clamp(-100px, 1vw, -50px) should return at least 0px": "FAIL",
+      "Expressions offset min(-50px, 50px) should return at least 0px": "FAIL",
+      "Negative offset should be changed to 0px": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/parent-image-mask.tentative.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "Usermedia element is invalid if it has a parent with mask-image.": "TIMEOUT"
+    }
+  },
+  "html/semantics/permission-element/parent-mask.tentative.html": {
+    "harness": "TIMEOUT",
+    "total": 1,
+    "failures": {
+      "Usermedia element is invalid if it has a parent with a mask.": "TIMEOUT"
+    }
+  },
+  "html/semantics/permission-element/permission-icon/icon-color-defaults-to-text-color.html": {
+    "total": 1,
+    "failures": {
+      "Usermedia element icon's color should be same as the text color unless explicitly changed.": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/permission-icon/icon-css-property-fill-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/permission-icon/icon-css-property-height-bounded-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/permission-icon/icon-css-property-height-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/permission-icon/icon-css-property-margin-bounded-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/permission-icon/icon-css-property-margin-inline-end-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/permission-icon/icon-css-property-max-height-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/permission-icon/icon-css-property-min-height-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/permission-icon/icon-css-property-stroke-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/permission-icon/icon-css-property-stroke-width-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/permission-icon/icon-hidden-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/permission-icon/icon-restricted-css-no-effect-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/permission-icon/icon-slotted-pseudo-element.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/permission-icon/icon-unique-per-type-reftest.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/pseudo-elements-in-div.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/pseudo-elements.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/quirks-mode-no-height-is-still-bounded.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/roles.tentative.html": {
+    "total": 3,
+    "failures": {
+      "geolocation element has button role": "FAIL",
+      "install element has button role": "FAIL",
+      "usermedia element has button role": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/scroll-button-pseudo-element.tentative.html": {
+    "total": 1
+  },
+  "html/semantics/permission-element/text-decoration-tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/text-stroke-and-fill.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/unbounded-width-with-border-reftest.tentative.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/usermedia-element-with-comment.tentative.html": {
+    "reftest": "FAIL"
+  },
+  "html/semantics/permission-element/usermedia/icon-css-property-fill-rule-reftest.html": {
+    "reftest": "PASS"
+  },
+  "html/semantics/permission-element/usermedia/idlharness.window.js": {
+    "total": 50,
+    "failures": {
+      "HTMLGeolocationElement interface object length": "FAIL",
+      "HTMLGeolocationElement interface object name": "FAIL",
+      "HTMLGeolocationElement interface: attribute autolocate": "FAIL",
+      "HTMLGeolocationElement interface: attribute error": "FAIL",
+      "HTMLGeolocationElement interface: attribute initialPermissionStatus": "FAIL",
+      "HTMLGeolocationElement interface: attribute invalidReason": "FAIL",
+      "HTMLGeolocationElement interface: attribute isValid": "FAIL",
+      "HTMLGeolocationElement interface: attribute onlocation": "FAIL",
+      "HTMLGeolocationElement interface: attribute onpromptaction": "FAIL",
+      "HTMLGeolocationElement interface: attribute onpromptdismiss": "FAIL",
+      "HTMLGeolocationElement interface: attribute onvalidationstatuschange": "FAIL",
+      "HTMLGeolocationElement interface: attribute permissionStatus": "FAIL",
+      "HTMLGeolocationElement interface: attribute position": "FAIL",
+      "HTMLGeolocationElement interface: attribute watch": "FAIL",
+      "HTMLGeolocationElement interface: existence and properties of interface object": "FAIL",
+      "HTMLGeolocationElement interface: existence and properties of interface prototype object": "FAIL",
+      "HTMLGeolocationElement interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
+      "HTMLGeolocationElement interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
+      "HTMLUserMediaElement interface object length": "FAIL",
+      "HTMLUserMediaElement interface object name": "FAIL",
+      "HTMLUserMediaElement interface: attribute error": "FAIL",
+      "HTMLUserMediaElement interface: attribute oncancel": "FAIL",
+      "HTMLUserMediaElement interface: attribute onerror": "FAIL",
+      "HTMLUserMediaElement interface: attribute onstream": "FAIL",
+      "HTMLUserMediaElement interface: attribute stream": "FAIL",
+      "HTMLUserMediaElement interface: calling setConstraints(optional HTMLMediaStreamConstraints) on document.createElement('usermedia') with too few arguments must throw TypeError": "FAIL",
+      "HTMLUserMediaElement interface: document.createElement('usermedia') must inherit property \"error\" with the proper type": "FAIL",
+      "HTMLUserMediaElement interface: document.createElement('usermedia') must inherit property \"onstream\" with the proper type": "FAIL",
+      "HTMLUserMediaElement interface: document.createElement('usermedia') must inherit property \"setConstraints(optional HTMLMediaStreamConstraints)\" with the proper type": "FAIL",
+      "HTMLUserMediaElement interface: document.createElement('usermedia') must inherit property \"stream\" with the proper type": "FAIL",
+      "HTMLUserMediaElement interface: existence and properties of interface object": "FAIL",
+      "HTMLUserMediaElement interface: existence and properties of interface prototype object": "FAIL",
+      "HTMLUserMediaElement interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
+      "HTMLUserMediaElement interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
+      "HTMLUserMediaElement interface: operation setConstraints(optional HTMLMediaStreamConstraints)": "FAIL",
+      "HTMLUserMediaElement must be primary interface of document.createElement('usermedia')": "FAIL",
+      "Stringification of document.createElement('usermedia')": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/invalid-css-properties.html": {
+    "total": 1,
+    "failures": {
+      "None of the listed properties should be applied": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/lang-attribute-update.html": {
+    "total": 1,
+    "failures": {
+      "UserMedia element should dynamically change text when the lang attribute changes": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/legacy-mode/legacy-mode.https.html": {
+    "total": 4,
+    "failures": {
+      "Invalid type causes fallback/invalid state in legacy mode": "FAIL",
+      "Legacy attributes existence and validation": "FAIL",
+      "Standard events and stream attribute are not active in legacy mode": "FAIL",
+      "isTypeSupported existence and behavior": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/no-children-rendered.html": {
+    "total": 1,
+    "failures": {
+      "The usermedia element should have no end tag or contents": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/no-focus.html": {
+    "total": 2,
+    "failures": {
+      "UserMedia element and dialog autofocus are allowed with user activation": "FAIL",
+      "UserMedia element is not focusable by script and does not autofocus in dialog without user activation": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/oncancel-attribute.html": {
+    "total": 3,
+    "failures": {
+      "oncancel IDL attribute": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/onerror-attribute.html": {
+    "total": 3,
+    "failures": {
+      "onerror IDL attribute": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/onstream-attribute.html": {
+    "total": 3,
+    "failures": {
+      "onstream HTML attribute": "FAIL",
+      "onstream IDL attribute": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/set-constraints-combinations.https.html": {
+    "total": 4,
+    "failures": {
+      "Case 0: No constraints": "FAIL",
+      "Case 1: Video set, Audio missing": "FAIL",
+      "Case 2: Audio set, Video missing": "FAIL",
+      "Case 3: Both set": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/usermedia-cancel-prompt.https.html": {
+    "total": 1,
+    "failures": {
+      "Denying PEPC prompt triggers oncancel event and sets NotAllowedError": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/usermedia-iframe.https.html": {
+    "total": 1,
+    "failures": {
+      "A usermedia element in an iframe without permissions policy delegation should be blocked": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/usermedia-set-constraints-sanitization.https.html": {
+    "total": 1,
+    "failures": {
+      "HTMLUserMediaElement setConstraints sanitization handles video and audio constraint dictionaries correctly": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/usermedia/usermedia-untrusted-click.https.html": {
+    "total": 1,
+    "failures": {
+      "Untrusted click on usermedia element should fail with InvalidStateError": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/view-transition-pseudo-element.tentative.html": {
+    "total": 4,
+    "failures": {
+      "Document view transition with a capability documentElement is skipped": "FAIL"
+    }
+  },
+  "html/semantics/permission-element/webkit-text-security-on-parent.tentative.html": {
+    "reftest": "PASS"
   },
   "html/semantics/popovers/button-type-popovertarget.html": {
     "total": 15
@@ -9283,10 +9950,7 @@
     "total": 16
   },
   "html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports-script-error.html": {
-    "total": 11,
-    "failures": {
-      "import() must reject with the same error object for each import when there is a bad module specifier in a dependency": "FAIL"
-    }
+    "total": 11
   },
   "html/semantics/scripting-1/the-script-element/module/dynamic-import/dynamic-imports.html": {
     "total": 1

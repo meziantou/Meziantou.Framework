@@ -146,7 +146,7 @@
     "reftest": "PASS"
   },
   "css/css-lists/counter-list-item-2.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-lists/counter-list-item-3.html": {
     "reftest": "PASS"
@@ -314,10 +314,10 @@
     "reftest": "PASS"
   },
   "css/css-lists/foo-counter-reversed-007a.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-lists/foo-counter-reversed-007b.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-lists/foo-counter-reversed-008a.html": {
     "reftest": "PASS"
@@ -326,10 +326,10 @@
     "reftest": "PASS"
   },
   "css/css-lists/foo-counter-reversed-009a.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-lists/foo-counter-reversed-009b.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-lists/implicit-and-explicit-list-item-counters.html": {
     "reftest": "PASS"
@@ -410,16 +410,16 @@
     "reftest": "PASS"
   },
   "css/css-lists/li-value-reversed-006d.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-lists/li-value-reversed-006e.html": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-lists/li-value-reversed-007a.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-lists/li-value-reversed-007b.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-lists/li-value-reversed-008a.html": {
     "reftest": "PASS"
@@ -428,10 +428,10 @@
     "reftest": "PASS"
   },
   "css/css-lists/li-value-reversed-009a.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-lists/li-value-reversed-009b.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-lists/li-value-reversed-010.html": {
     "reftest": "PASS"

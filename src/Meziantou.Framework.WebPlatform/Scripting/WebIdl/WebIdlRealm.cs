@@ -1841,7 +1841,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             : FromBuffer(source.Kind, source.Bytes);
         if (Adapter.TryGetBufferSource(created, out _, out _, out var bytes))
         {
-            source.Bind(created, bytes);
+            source.Bind(created, bytes, this);
             var length = bytes.Length;
             source.DetachedProbe = () => !Adapter.TryGetBufferSource(created, out _, out _, out var current) || current.Length != length;
             if (source.HostDetachKey is not null)
@@ -1888,6 +1888,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 return CreateDate(dateTime);
             case JsonText json:
                 return ParseJson(json);
+            case Dom.RtcStats stats:
+                return ParseJson(stats.Json);
             case ReportBody { IsIdlDictionary: false } reportBody:
                 // A report body defined as an object without IDL (e.g. the coep reports): the object of its JSON serialization
                 return ParseJson(new JsonText(reportBody.ToJson()));

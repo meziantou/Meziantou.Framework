@@ -489,10 +489,10 @@ internal static class Fetching
             if (url.PotentiallyDanglingMarkup)
                 return true;
 
-            if (request.Client is { } mixedContentClient && !(request.Mode == RequestMode.Navigate && request.Destination == RequestDestination.Document) && MixedContent.ShouldBlockFetch(mixedContentClient, url) && !LocalNetworkAccess.IsExemptFromMixedContent(request))
+            if (GetMixedContentClient(request) is { } mixedContentClient && !(request.Mode == RequestMode.Navigate && request.Destination == RequestDestination.Document) && MixedContent.ShouldBlockFetch(mixedContentClient, url) && !LocalNetworkAccess.IsExemptFromMixedContent(request))
                 return true;
         }
-        else if (url.Scheme == "blob" && request.Client is { } blobClient && !(request.Mode == RequestMode.Navigate && request.Destination == RequestDestination.Document)
+        else if (url.Scheme == "blob" && GetMixedContentClient(request) is { } blobClient && !(request.Mode == RequestMode.Navigate && request.Destination == RequestDestination.Document)
             && url.OpaquePath is { } blobPath && UrlParser.Parse(blobPath, baseUrl: null) is { Scheme: "http" } blobOriginUrl && MixedContent.ShouldBlockFetch(blobClient, blobOriginUrl))
         {
             // https://w3c.github.io/webappsec-mixed-content/#should-block-fetch: a blob: URL whose origin is a non-trustworthy
@@ -503,6 +503,13 @@ internal static class Fetching
 
         return blocked;
     }
+
+    /// <summary>
+    /// The document that prohibits mixed content for a request: its client. As in the browsers, the navigation of a nested
+    /// navigable is checked against the ancestors of the navigable, not against the document that starts it (e.g. an https: frame
+    /// of an http: page can navigate itself to an http: URL).
+    /// </summary>
+    private static Document? GetMixedContentClient(FetchRequest request) => request is { Mode: RequestMode.Navigate, Navigable.Parent: { } parent } ? parent.Document : request.Client;
 
     /// <summary>
     /// https://fetch.spec.whatwg.org/#concept-scheme-fetch, "blob": whether the blob URL entry can be obtained by the environment

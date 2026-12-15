@@ -26,7 +26,8 @@ namespace Meziantou.Framework.WebPlatform.Tests.JavaScript;
 /// orientation and motion events (https://w3c.github.io/deviceorientation/), WebUSB (https://usb.spec.whatwg.org/), Web
 /// Bluetooth (https://bluetooth.spec.whatwg.org/), Window Management (https://w3c.github.io/window-management/), Web Serial
 /// (https://serial.spec.whatwg.org/), WebHID (https://hid.spec.whatwg.org/), Web MIDI (https://webaudio.github.io/web-midi-api/),
-/// Presentation (https://w3c.github.io/presentation-api/) and Contact Picker (https://w3c.github.io/contact-picker/).
+/// Presentation (https://w3c.github.io/presentation-api/), Remote Playback (https://w3c.github.io/remote-playback/), Web Speech
+/// (https://webaudio.github.io/web-speech-api/) and Contact Picker (https://w3c.github.io/contact-picker/).
 /// </summary>
 public sealed class HostDeviceApisTests : IDisposable
 {
@@ -76,6 +77,7 @@ public sealed class HostDeviceApisTests : IDisposable
             Hid = options.Hid,
             Midi = options.Midi,
             Presentation = options.Presentation,
+            Speech = options.Speech,
             Contacts = options.Contacts,
             Nfc = options.Nfc,
             WebAuthentication = options.WebAuthentication,
@@ -3085,6 +3087,178 @@ public sealed class HostDeviceApisTests : IDisposable
           pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
         }, publicKey) });
         """;
+
+    [Fact]
+    public void WebAuthentication_MinPinLength()
+    {
+        var authenticators = new VirtualAuthenticatorEnvironment();
+        authenticators.AddAuthenticator(new VirtualAuthenticatorOptions { Protocol = VirtualAuthenticatorProtocol.Ctap21, Extensions = ["minPinLength"] });
+        var document = Load("<script>" + WebAuthnScript + "</script>", new BrowsingContextOptions { WebAuthentication = new WebAuthenticationOptions { Authenticators = authenticators } });
+
+        // The flags have the extension data flag when the output is at the end of the authenticator data
+        var script = """
+            create({ extensions: EXTENSIONS }).then(c => {
+              const data = new Uint8Array(c.response.getAuthenticatorData());
+              document.title = [(data[32] & 0x80) !== 0, new TextDecoder().decode(data.slice(-13, -1)) === 'minPinLength', data.at(-1) === 4].join();
+            }, e => document.title = e.name)
+            """;
+        Assert.Equal("true,true,true", Run(document, script.Replace("EXTENSIONS", "{ minPinLength: true }", StringComparison.Ordinal)));
+        Assert.Equal("false,false,false", Run(document, script.Replace("EXTENSIONS", "{}", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Speech_Synthesis()
+    {
+        var spoken = new List<string>();
+        var document = Load("""
+            <script>
+              window.log = speechSynthesis.getVoices().map(voice => voice.name + ' ' + voice.lang);
+              function speak(text) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                for (const type of ['start', 'end', 'error']) utterance.addEventListener(type, e => { log.push(type + ' ' + text + (e.error ? ' ' + e.error : '')); document.title = log.join('|'); });
+                speechSynthesis.speak(utterance);
+              }
+              speak('0');
+            </script>
+            """, new BrowsingContextOptions
+        {
+            Speech = new SpeechOptions
+            {
+                Voices = [new SpeechSynthesisVoice("urn:voice", "Voice", "en-US")],
+                Speak = (_, utterance, _) =>
+                {
+                    spoken.Add(utterance.Text);
+                    return utterance.Text == "b" ? Task.FromException(new InvalidOperationException("No audio device")) : Task.CompletedTask;
+                },
+            },
+        });
+
+        // The page cannot speak before the user interacts with it
+        Assert.Equal("Voice en-US|error 0 not-allowed", Run(document));
+
+        Activate(document);
+        Assert.Equal("Voice en-US|error 0 not-allowed|start a|end a|start b|error b synthesis-failed", Run(document, "speak('a'); speak('b');"));
+        Assert.Equal(["a", "b"], spoken);
+    }
+
+    [Fact]
+    public void Speech_Recognition()
+    {
+        const string Script = """
+            <script>
+              const recognition = new SpeechRecognition();
+              recognition.onresult = e => document.title = e.results[0][0].transcript + ' ' + e.results[0].isFinal;
+              recognition.onerror = e => document.title = e.error;
+              recognition.start();
+            </script>
+            """;
+        var document = Load(Script, new BrowsingContextOptions
+        {
+            Speech = new SpeechOptions { Recognize = (_, _, _) => Task.FromResult<IReadOnlyList<SpeechRecognitionResult>>([new SpeechRecognitionResult(new SpeechRecognitionAlternative("hello", 0.5))]) },
+        });
+        Assert.Equal("hello true", Run(document));
+
+        // Without host hook, the recognition fails
+        Assert.Equal("service-not-allowed", Run(Load(Script)));
+    }
+
+    [Fact]
+    public void Speech_RemovedIframe_StopsSpeakingAndListening()
+    {
+        CancellationToken speakToken = default;
+        CancellationToken recognizeToken = default;
+        var document = Load("""<iframe srcdoc="<p>"></iframe>""", new BrowsingContextOptions
+        {
+            Speech = new SpeechOptions
+            {
+                // The host never completes: only the cancellation ends the speech and the recognition
+                Speak = (_, _, cancellationToken) =>
+                {
+                    speakToken = cancellationToken;
+                    return Task.Delay(Timeout.Infinite, cancellationToken);
+                },
+                Recognize = (_, _, cancellationToken) =>
+                {
+                    recognizeToken = cancellationToken;
+                    return Task.Delay(Timeout.Infinite, cancellationToken).ContinueWith<IReadOnlyList<SpeechRecognitionResult>>(_ => [], TaskScheduler.Default);
+                },
+            },
+        });
+        Activate(((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentDocument!);
+        Run(document, """
+            const frame = document.querySelector('iframe').contentWindow;
+            frame.speechSynthesis.speak(new frame.SpeechSynthesisUtterance('hello'));
+            new frame.SpeechRecognition().start();
+            """);
+        Assert.True(speakToken.CanBeCanceled);
+        Assert.True(recognizeToken.CanBeCanceled);
+        Assert.False(speakToken.IsCancellationRequested);
+        Assert.False(recognizeToken.IsCancellationRequested);
+
+        Run(document, "document.querySelector('iframe').remove()");
+        Assert.True(speakToken.IsCancellationRequested);
+        Assert.True(recognizeToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public void Speech_Options()
+    {
+        #region WebPlatform_Speech
+        var spoken = new List<string>();
+        var options = new BrowsingContextOptions
+        {
+            Speech = new SpeechOptions
+            {
+                // speechSynthesis.getVoices()
+                Voices = [new SpeechSynthesisVoice("urn:my-app:voice", "My voice", "en-US")],
+
+                // speechSynthesis.speak(): the task completes when the text is spoken
+                Speak = (context, utterance, cancellationToken) =>
+                {
+                    spoken.Add(utterance.Text);
+                    return Task.CompletedTask;
+                },
+
+                // new SpeechRecognition().start(): the task returns what the user said
+                Recognize = (context, recognition, cancellationToken) =>
+                {
+                    var alternative = new SpeechRecognitionAlternative("turn on the light", confidence: 0.9);
+                    return Task.FromResult<IReadOnlyList<SpeechRecognitionResult>>([new SpeechRecognitionResult(alternative)]);
+                },
+            },
+        };
+        #endregion
+
+        var document = Load("""
+            <script>
+              const recognition = new SpeechRecognition();
+              recognition.onresult = e => { const utterance = new SpeechSynthesisUtterance(e.results[0][0].transcript); utterance.onend = () => document.title = 'end'; speechSynthesis.speak(utterance); };
+            </script>
+            """, options);
+        Activate(document);
+
+        Assert.Equal("end", Run(document, "recognition.start()"));
+        Assert.Equal(["turn on the light"], spoken);
+    }
+
+    [Fact]
+    public void RemotePlayback_HasNoDevice()
+    {
+        var document = Load("""
+            <video id=v src="data:,"></video>
+            <script>
+              (async () => {
+                const log = [v.remote.state, v.remote === v.remote];
+                await v.remote.prompt().catch(e => log.push(e.name));
+                v.disableRemotePlayback = true;
+                await v.remote.watchAvailability(() => {}).catch(e => log.push(e.name));
+                document.title = log.join('|');
+              })();
+            </script>
+            """);
+
+        Assert.Equal("disconnected|true|InvalidAccessError|InvalidStateError", Run(document));
+    }
 
     [Fact]
     public void WebAuthentication_CreateAndGet()
@@ -6490,6 +6664,33 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     // MediaStream Recording
+
+    [Fact]
+    public void AudioSession_HasTheTypeOfThePageAndTheStateOfTheHost()
+    {
+        var document = Load("""
+            <script>
+              const session = navigator.audioSession;
+              const log = [session.type, session.state, session === navigator.audioSession];
+              session.type = 'playback';
+              session.type = 'invalid';
+              log.push(session.type);
+              session.onstatechange = () => document.title = [...log, session.state].join();
+            </script>
+            """);
+        Assert.Equal("", document.Title);
+
+        #region WebPlatform_AudioSession
+        // The type chosen by the page, and the state given by the platform (statechange event)
+        var session = document.DefaultView!.Navigator.AudioSession;
+        Assert.Equal(AudioSessionType.Playback, session.Type);
+        session.SetState(AudioSessionState.Interrupted);
+        #endregion
+
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("auto,inactive,true,playback,interrupted", document.Title);
+        Assert.Empty(_errors);
+    }
 
     private const string RecorderScript = """
         window.log = [];

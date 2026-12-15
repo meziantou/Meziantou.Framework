@@ -425,6 +425,11 @@ public partial class Document
         IsVisible = visible;
         if (RelevantWindow is { } window && ReferenceEquals(window.Document, this))
         {
+            if (!visible)
+            {
+                window.EventTimingOrNull?.DispatchPendingEntries(isHidden: true);
+            }
+
             window.Performance.QueueVisibilityStateEntry(visible, window.GetCurrentHighResolutionTime());
         }
 

@@ -221,11 +221,15 @@ internal sealed class CssCounters
             childSiblingSet = ProcessPseudoElement(element, "before", set, childSiblingSet);
         }
 
+        // As in Chromium and WebKit, the list items outside of a list are numbered per parent (their list owner is their parent,
+        // https://html.spec.whatwg.org/multipage/grouping-content.html#list-owner): the list-item counter that a list item
+        // instantiates is not inherited by the descendants of its siblings
+        var childParentSet = set.Exists(static counter => counter.IsImplicit) ? set.FindAll(static counter => !counter.IsImplicit) : set;
         foreach (var child in HtmlElement.GetFlatTreeChildren(element))
         {
-            if (child is Element childElement && Process(childElement, set, childSiblingSet) is { } childSet)
+            if (child is Element childElement && Process(childElement, childParentSet, childSiblingSet) is { } childSet)
             {
-                childSiblingSet = childSet;
+                childSiblingSet = RemoveListCounter(childElement, childSet);
             }
         }
 
@@ -238,6 +242,19 @@ internal sealed class CssCounters
         _scope = outerScope;
         return set;
     }
+
+    /// <summary>
+    /// As in the browsers, the <c>list-item</c> counter of an HTML list (<c>ol</c>, <c>ul</c>, <c>menu</c>, <c>dir</c>) is not inherited by its
+    /// following siblings: the list items that follow a list nested in the list without list item are numbered by the outer list
+    /// (https://github.com/w3c/csswg-drafts/issues/5477).
+    /// </summary>
+    private static List<Counter> RemoveListCounter(Element element, List<Counter> set)
+        => IsList(element) && set.Exists(counter => IsCounterOfList(counter, element)) ? set.FindAll(counter => !IsCounterOfList(counter, element)) : set;
+
+    private static bool IsList(Element element) => element.IsHtmlNamespace && element.LocalName is "ol" or "ul" or "menu" or "dir";
+
+    private static bool IsCounterOfList(Counter counter, Element element)
+        => counter.Name == "list-item" && counter.Originator.PseudoElement is null && ReferenceEquals(counter.Originator.Element, element);
 
     /// <summary>
     /// The <c>::scroll-button()</c> pseudo-elements of an element (https://drafts.csswg.org/css-overflow-5/#scroll-buttons): their
@@ -416,7 +433,13 @@ internal sealed class CssCounters
         // clamped; like the browsers, an increment that overflows the 32-bit integers is ignored
         foreach (var counter in increments)
         {
+            var count = set.Count;
             var index = GetOrInstantiate(set, counter.Name, originator);
+            if (isListItem && set.Count > count && counter.Name == "list-item")
+            {
+                set[index] = set[index] with { IsImplicit = true };
+            }
+
             var value = (long)set[index].Value + counter.Value;
             if (value is >= int.MinValue and <= int.MaxValue)
             {
@@ -440,7 +463,7 @@ internal sealed class CssCounters
     private int ComputeReversedInitialValue(Element element, string? pseudoElement, string name)
     {
         var state = new ReversedCounterState(name);
-        if (VisitReversedCounterScope(element, pseudoElement, isOriginator: true, state) != ScopeWalk.Stop)
+        if (VisitReversedCounterScope(element, pseudoElement, isOriginator: true, state) != ScopeWalk.Stop && !(pseudoElement is null && name == "list-item" && IsList(element)))
         {
             // The siblings of a pseudo-element box are the boxes of the children of its originating element
             var parent = pseudoElement is null ? HtmlElement.GetFlatTreeParent(element) as Element : element;
@@ -474,7 +497,10 @@ internal sealed class CssCounters
 
         // A nested counter of the same name: its scope is the box, its descendants and its following siblings
         if (!isOriginator && ParseCounters(GetCounterProperty(style, "counter-reset"), defaultValue: 0).Exists(c => c.Name == state.Name))
-            return ScopeWalk.EndSiblings;
+        {
+            // The following siblings of a nested HTML list are in the scope of the outer counter (see RemoveListCounter)
+            return state.Name == "list-item" && pseudoElement is null && IsList(element) ? ScopeWalk.Continue : ScopeWalk.EndSiblings;
+        }
 
         var increment = 0;
         var increments = ParseCounters(GetCounterProperty(style, "counter-increment"), defaultValue: 1);
@@ -635,7 +661,11 @@ internal sealed class CssCounters
     /// A counter (https://drafts.csswg.org/css-lists-3/#css-counter): its name, the box that created it, its value, whether it is
     /// reversed, and the style containment scope it was created in (only the boxes of this scope change it).
     /// </summary>
-    internal readonly record struct Counter(string Name, CounterOriginator Originator, int Value, bool Reversed = false, int Scope = 0);
+    internal readonly record struct Counter(string Name, CounterOriginator Originator, int Value, bool Reversed = false, int Scope = 0)
+    {
+        /// <summary>Whether the counter is the list-item counter instantiated by the increment of a list item outside of a list.</summary>
+        public bool IsImplicit { get; init; }
+    }
 
     /// <summary>An item of the value of counter-reset, counter-increment or counter-set: a name, whether it is reversed, and its integer (or the default integer when it has none).</summary>
     internal readonly record struct CounterValue(string Name, int Value, bool Reversed, bool HasValue);

@@ -27,11 +27,7 @@
     "total": 1
   },
   "media-capabilities/decodingInfoEncryptedMedia.https.html": {
-    "total": 21,
-    "failures": {
-      "decodingInfo() supports 'cbcs' encryptionScheme and echoes it back.": "FAIL",
-      "decodingInfo() supports 'cbcs-1-9' encryptionScheme and echoes it back.": "FAIL"
-    }
+    "total": 21
   },
   "media-capabilities/encodingInfo-webrtc.any.js": {
     "total": 31,

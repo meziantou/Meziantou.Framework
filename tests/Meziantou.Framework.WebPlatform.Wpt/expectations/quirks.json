@@ -164,10 +164,7 @@
     "total": 55
   },
   "quirks/unitless-length/excluded-properties-002.html": {
-    "total": 11,
-    "failures": {
-      "Property column-span does not support quirky length": "FAIL"
-    }
+    "total": 11
   },
   "quirks/unitless-length/excluded-properties-003.html": {
     "total": 1

@@ -1,6 +1,6 @@
 {
   "background-sync/crashtests/detached-frame.https.html": {
-    "crashtest": "TIMEOUT"
+    "crashtest": "PASS"
   },
   "background-sync/idlharness.https.any.js": {
     "total": 17,

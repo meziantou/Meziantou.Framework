@@ -226,10 +226,7 @@
     "total": 7
   },
   "webusb/usb.serviceworker.https.html": {
-    "total": 2,
-    "failures": {
-      "Service workers should not have access to the WebUSB API.": "FAIL"
-    }
+    "total": 2
   },
   "webusb/usbAlternateInterface.https.any.js": {
     "total": 2

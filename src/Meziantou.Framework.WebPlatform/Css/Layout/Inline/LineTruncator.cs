@@ -89,7 +89,7 @@ internal static class LineTruncator
         // "During user interaction (for example, editing text in an editable element [...]), user agents may treat ellipsis
         // [...] as text-overflow: clip": as in the browsers, while the caret (the focus of the selection) is in an editable block
         // container
-        if (owner.Box.Element is Dom.HtmlElement { IsContentEditable: true } element && element.NodeDocument.GetSelection()?.FocusNode is { } focus && element.IsInclusiveAncestorOf(focus))
+        if (owner.Box.Element is Dom.HtmlElement { IsContentEditable: true } element && element.NodeDocument.GetSelection()?.FocusNodeInTree is { } focus && element.IsInclusiveAncestorOf(focus))
             return null;
 
         // (and the value of the text control that has the focus)

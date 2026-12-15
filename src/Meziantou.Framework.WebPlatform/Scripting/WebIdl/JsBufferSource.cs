@@ -144,9 +144,10 @@ internal sealed class JsBufferSource(JsBufferKind kind, Memory<byte> bytes)
     /// Binds the source to the JavaScript object created for it (a copy of its bytes): from now on, the bytes are the ones of
     /// the object, so the writes of the scripts and of .NET are visible to each other.
     /// </summary>
-    public void Bind(object value, Memory<byte> bytes)
+    public void Bind(object value, Memory<byte> bytes, IJsBufferOwner? owner = null)
     {
         Value = value;
+        Owner = owner;
         Bytes = bytes;
     }
 

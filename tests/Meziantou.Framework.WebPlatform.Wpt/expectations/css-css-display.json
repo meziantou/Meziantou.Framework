@@ -336,7 +336,7 @@
     "reftest": "PASS"
   },
   "css/css-display/display-table-cell-on-button.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/display-with-float-dynamic.html": {
     "total": 1
@@ -417,7 +417,7 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/height-applies-to-011.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/letter-spacing-applies-to-004.xht": {
     "reftest": "PASS"
@@ -429,16 +429,16 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/max-height-applies-to-011.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/max-width-applies-to-011.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/min-height-applies-to-011.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/min-width-applies-to-011.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/quotes-applies-to-011.xht": {
     "reftest": "PASS"
@@ -450,7 +450,7 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-abspos-between-003.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-basic-001.xht": {
     "reftest": "PASS"
@@ -465,7 +465,7 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-basic-005.xht": {
-    "reftest": "PASS"
+    "reftest": "FAIL"
   },
   "css/css-display/run-in/run-in-basic-006.xht": {
     "reftest": "PASS"
@@ -492,16 +492,16 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-basic-014.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-basic-015.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-basic-016.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-basic-017.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-basic-018.xht": {
     "reftest": "PASS"
@@ -531,25 +531,25 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-block-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-block-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-block-003.xht": {
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-block-004.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-block-005.xht": {
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-block-inside-inline-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-block-inside-inline-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-block-inside-inline-003.xht": {
     "reftest": "PASS"
@@ -585,28 +585,28 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-relpos-block-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-relpos-block-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-relpos-block-003.xht": {
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-run-in-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-run-in-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-run-in-003.xht": {
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-table-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-table-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-table-003.xht": {
     "reftest": "PASS"
@@ -624,10 +624,10 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-table-inside-inline-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-table-inside-inline-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-contains-table-inside-inline-003.xht": {
     "reftest": "PASS"
@@ -645,7 +645,7 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-display-none-between-003.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-fixedpos-between-001.xht": {
     "reftest": "PASS"
@@ -654,7 +654,7 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-fixedpos-between-003.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-float-between-001.xht": {
     "reftest": "PASS"
@@ -663,34 +663,34 @@
     "reftest": "FAIL"
   },
   "css/css-display/run-in/run-in-float-between-003.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-inherit-001.xht": {
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-inline-between-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-inline-between-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-inline-between-003.xht": {
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-inline-block-between-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-inline-block-between-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-inline-block-between-003.xht": {
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-inline-table-between-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-inline-table-between-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-inline-table-between-003.xht": {
     "reftest": "PASS"
@@ -705,10 +705,10 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-relpos-between-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-relpos-between-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-relpos-between-003.xht": {
     "reftest": "PASS"
@@ -720,34 +720,34 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-restyle-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-restyle-003.xht": {
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-run-in-between-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-run-in-between-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-run-in-between-003.xht": {
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-run-in-between-004.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-run-in-between-005.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-run-in-between-006.xht": {
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-run-in-between-007.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-run-in-between-008.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-table-between-001.xht": {
     "reftest": "PASS"
@@ -777,13 +777,13 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-text-between-001.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-text-between-002.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-text-between-003.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/run-in/run-in-text-between-004.xht": {
     "reftest": "PASS"
@@ -798,7 +798,7 @@
     "reftest": "PASS"
   },
   "css/css-display/run-in/width-applies-to-011.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-display/select-4-option-optgroup-display-none.html": {
     "reftest": "PASS"

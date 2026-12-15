@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of scroll-animations, and wh
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 1,054 | 1,066 | 0 | 99% |
 | [Tentative](#tentative-tests) | 983 | 1,107 | 0 | 89% |
-| [Reftests](#reftests) | 32 | 37 | 0 | 86% |
+| [Reftests](#reftests) | 33 | 37 | 0 | 89% |
 | [Crash tests](#crash-tests) | 23 | 23 | 0 | 100% |
-| **All** | **2,092** | **2,233** | **0** | **94%** |
+| **All** | **2,093** | **2,233** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 2 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 44 (2 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 43 (1 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -279,7 +279,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`css/deferred-timeline-composited.html`](https://wpt.fyi/results/scroll-animations/css/deferred-timeline-composited.html) | Pass | 1 / 1 | CFS |  |  |
 | [`css/printing/animation-timeline-none-with-progress-print.tentative.html`](https://wpt.fyi/results/scroll-animations/css/printing/animation-timeline-none-with-progress-print.tentative.html) | Pass | 1 / 1 | FS? |  |  |
 | [`css/printing/scroll-timeline-default-iframe-print.html`](https://wpt.fyi/results/scroll-animations/css/printing/scroll-timeline-default-iframe-print.html) | Pass | 1 / 1 | CS? |  |  |
-| [`css/printing/scroll-timeline-default-print.tentative.html`](https://wpt.fyi/results/scroll-animations/css/printing/scroll-timeline-default-print.tentative.html) | Fail | 0 / 1 | CFS? | NOT IMPLEMENTED | the scroll-driven animations of the printing (tentative): the printed page uses the current values of the animations of the screen, where the test expects the scroll timeline to be inactive (the animation removed) in the printed page |
+| [`css/printing/scroll-timeline-default-print.tentative.html`](https://wpt.fyi/results/scroll-animations/css/printing/scroll-timeline-default-print.tentative.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`css/printing/scroll-timeline-specified-scroller-print.html`](https://wpt.fyi/results/scroll-animations/css/printing/scroll-timeline-specified-scroller-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`css/scroll-animation-initial-offset.html`](https://wpt.fyi/results/scroll-animations/css/scroll-animation-initial-offset.html) | Pass | 1 / 1 | CFS |  |  |
 | [`css/scroll-timeline-default-iframe.html`](https://wpt.fyi/results/scroll-animations/css/scroll-timeline-default-iframe.html) | Pass | 1 / 1 | CFS |  |  |

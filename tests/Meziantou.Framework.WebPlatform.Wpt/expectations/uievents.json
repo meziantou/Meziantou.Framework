@@ -178,10 +178,7 @@
     }
   },
   "uievents/order-of-events/focus-events/focus-automated-blink-webkit.html": {
-    "total": 2,
-    "failures": {
-      "Focus-related events should fire in the correct order (different DocumentOwner)": "FAIL"
-    }
+    "total": 2
   },
   "uievents/order-of-events/focus-events/focus-contained.html": {
     "total": 1

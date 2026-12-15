@@ -729,7 +729,10 @@ public sealed class Notification : EventTarget
     /// are not same origin with all their ancestors (and their workers, and the service workers that they registered) cannot
     /// show notifications.
     /// </summary>
-    private static PermissionState GetPermissionState(GlobalScope global) => IsThirdPartyContext(global) ? PermissionState.Denied : Permissions.GetPermissionState(global, PermissionName);
+    internal static PermissionState GetPermissionState(GlobalScope global) => IsThirdPartyContext(global) ? PermissionState.Denied : Permissions.GetPermissionState(global, PermissionName);
+
+    /// <summary>Requests the permission to use the notifications, which the push messages need too, when it is not granted nor denied yet.</summary>
+    internal static PermissionState RequestPermissionToUse(GlobalScope global) => IsThirdPartyContext(global) ? PermissionState.Denied : Permissions.RequestPermissionToUse(global, PermissionName);
 
     private static bool IsThirdPartyContext(GlobalScope global)
     {

@@ -889,7 +889,8 @@ internal static class MediaQueryEvaluator
                     if (numeric.Expression is CalcLeaf { Unit: null, Value: 0 })
                         return 0;
 
-                    return EvaluateAs(numeric.Expression, CalcKind.Length, environment);
+                    // As in Chrome and Safari, so is a math function that resolves to the number 0 (not in the specification)
+                    return EvaluateAs(numeric.Expression, CalcKind.Length, environment) ?? (EvaluateAs(numeric.Expression, CalcKind.Number, environment) is 0 ? 0 : null);
                 }
 
                 case MediaFeatureType.Resolution when value is IdentValue { Value: "infinite" }:

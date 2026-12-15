@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of html/editing, and why the
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 862 | 876 | 0 | 98% |
+| [Stable](#stable-tests) | 863 | 876 | 0 | 99% |
 | [Tentative](#tentative-tests) | 1 | 1 | 0 | 100% |
 | [Reftests](#reftests) | 26 | 26 | 0 | 100% |
 | [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
-| **All** | **890** | **904** | **0** | **98%** |
+| **All** | **891** | **904** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 3 (3 passed by two browsers or more)
+- **TEST BUG**: 2 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 - **TEST RUNNER**: 2 (0 passed by two browsers or more)
 
@@ -152,7 +152,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`focus/focus-management/focus-blur.html`](https://wpt.fyi/results/html/editing/focus/focus-management/focus-blur.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus/focus-management/focus-on-all-elements.html`](https://wpt.fyi/results/html/editing/focus/focus-management/focus-on-all-elements.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus/focus-management/focused-area-removal.html`](https://wpt.fyi/results/html/editing/focus/focus-management/focused-area-removal.html) | Pass | 1 / 1 | CFS |  |  |
-| [`focus/focus-management/focusing-disconnected-noop.html`](https://wpt.fyi/results/html/editing/focus/focus-management/focusing-disconnected-noop.html) | Fail | 0 / 1 | CFS | TEST BUG | the test expects `document.activeElement` to be `document.body` (null) while the script runs in `<head>`, but the getter steps return the document element when there is no body element (https://html.spec.whatwg.org/multipage/interaction.html#dom-documentorshadowroot-activeelement), as the library does; the browsers pass because they return the body element or null (they do not implement the fallback to the document element) |
+| [`focus/focus-management/focusing-disconnected-noop.html`](https://wpt.fyi/results/html/editing/focus/focus-management/focusing-disconnected-noop.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus/focus-management/focusing-focused-noop.html`](https://wpt.fyi/results/html/editing/focus/focus-management/focusing-focused-noop.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-event.html`](https://wpt.fyi/results/html/editing/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-event.html) | Pass | 2 / 2 | CFS |  |  |
 | [`the-hidden-attribute/beforematch-attribute-removal-001.html`](https://wpt.fyi/results/html/editing/the-hidden-attribute/beforematch-attribute-removal-001.html) | Pass | 1 / 1 | CFS |  |  |

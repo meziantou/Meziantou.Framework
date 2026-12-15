@@ -22,7 +22,7 @@ public sealed partial class Selection
     /// </summary>
     internal (Node Node, int Offset, bool AttachedUpstream)? GetCaretPosition()
     {
-        if (_range is not { Collapsed: true } || !HasRangeInDocumentTree)
+        if (_range is not { Collapsed: true } || !HasRangeInDocument)
             return null;
 
         var (node, offset) = Focus;
@@ -59,7 +59,7 @@ public sealed partial class Selection
             return;
 
         // "If this selection is empty, abort these steps"
-        if (_range is null || !HasRangeInDocumentTree)
+        if (_range is null || !HasRangeInDocument)
             return;
 
         var (focusNode, focusOffset) = Focus;

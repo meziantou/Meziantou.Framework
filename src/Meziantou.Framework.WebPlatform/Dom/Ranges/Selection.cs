@@ -65,32 +65,87 @@ public sealed partial class Selection
     /// <summary>Whether the node is in the document tree of the document associated with this selection.</summary>
     private bool IsInDocumentTree(Node node) => ReferenceEquals(node.GetRoot(), _document);
 
-    /// <summary>Whether the selection is not empty and both its anchor and its focus are in the document tree.</summary>
-    private bool HasRangeInDocumentTree => _range is not null && IsInDocumentTree(_range.StartContainer) && IsInDocumentTree(_range.EndContainer);
+    /// <summary>
+    /// Whether the node is in the document or in a shadow tree of it. The Selection API only exposes the boundary points in the
+    /// document tree (null from <c>anchorNode</c>, 0 from <c>rangeCount</c>, an exception from <c>getRangeAt()</c>), but Chrome and
+    /// Firefox expose the ones of the shadow trees too, as the web-platform-tests of the selections in the shadow trees expect.
+    /// </summary>
+    private bool IsInDocument(Node node)
+    {
+        // The user agent shadow trees (e.g. the default summary of a details element) are never exposed
+        if (_document.HasUserAgentShadowRoots)
+        {
+            for (var root = node.GetRoot() as ShadowRoot; root is not null; root = root.Host.GetRoot() as ShadowRoot)
+            {
+                if (!ReferenceEquals(root.Host.AttachedShadowRoot, root))
+                    return false;
+            }
+        }
+
+        return _document.IsShadowIncludingInclusiveAncestorOf(node);
+    }
 
     /// <summary>
-    /// Gets the node in which the selection starts, or null when there is no range in the document tree.
+    /// Whether the user made the selection with the pointer. As in Chrome and Safari, the anchor and the focus of such a selection
+    /// in a shadow tree are exposed as the position of the outermost shadow host in its parent, so that the nodes of the shadow
+    /// tree do not leak (WPT shadow-dom/leaktests/selection.html).
+    /// </summary>
+    internal bool IsSetByPointer { get; set; }
+
+    /// <summary>The anchor node, which may be in a shadow tree whoever made the selection (see <see cref="IsSetByPointer"/>).</summary>
+    internal Node? AnchorNodeInTree => _range is not null && IsInDocument(Anchor.Node) ? Anchor.Node : null;
+
+    /// <summary>The offset of the anchor in <see cref="AnchorNodeInTree"/>.</summary>
+    internal uint AnchorOffsetInTree => AnchorNodeInTree is null ? 0 : Anchor.Offset;
+
+    /// <summary>The focus node, which may be in a shadow tree whoever made the selection (see <see cref="IsSetByPointer"/>).</summary>
+    internal Node? FocusNodeInTree => _range is not null && IsInDocument(Focus.Node) ? Focus.Node : null;
+
+    /// <summary>The offset of the focus in <see cref="FocusNodeInTree"/>.</summary>
+    internal uint FocusOffsetInTree => FocusNodeInTree is null ? 0 : Focus.Offset;
+
+    private (Node Node, uint Offset)? GetExposedPoint(Node? node, uint offset)
+    {
+        if (node is null)
+            return null;
+
+        if (!IsSetByPointer || node.GetRoot() is not ShadowRoot root)
+            return (node, offset);
+
+        while (root.Host.GetRoot() is ShadowRoot outerRoot)
+        {
+            root = outerRoot;
+        }
+
+        return root.Host.ParentNode is { } parent ? (parent, (uint)root.Host.GetIndex()) : null;
+    }
+
+    /// <summary>Whether the selection is not empty and both its anchor and its focus are in the document or in its shadow trees (<see cref="IsInDocument"/>).</summary>
+    private bool HasRangeInDocument => _range is not null && IsInDocument(_range.StartContainer) && IsInDocument(_range.EndContainer);
+
+    /// <summary>
+    /// Gets the node in which the selection starts, or null when there is no range in the document.
     /// </summary>
     /// <seealso href="https://w3c.github.io/selection-api/#dom-selection-anchornode"/>
     [IdlMember("anchorNode", "https://w3c.github.io/selection-api/#dom-selection-anchornode")]
-    public Node? AnchorNode => _range is not null && IsInDocumentTree(Anchor.Node) ? Anchor.Node : null;
+    public Node? AnchorNode => GetExposedPoint(AnchorNodeInTree, AnchorOffsetInTree)?.Node;
 
     /// <summary>Gets the offset of the anchor of the selection within the anchor node.</summary>
     /// <seealso href="https://w3c.github.io/selection-api/#dom-selection-anchoroffset"/>
     [IdlMember("anchorOffset", "https://w3c.github.io/selection-api/#dom-selection-anchoroffset")]
-    public uint AnchorOffset => _range is not null && IsInDocumentTree(Anchor.Node) ? Anchor.Offset : 0;
+    public uint AnchorOffset => GetExposedPoint(AnchorNodeInTree, AnchorOffsetInTree)?.Offset ?? 0;
 
     /// <summary>
-    /// Gets the node in which the selection ends, or null when there is no range in the document tree.
+    /// Gets the node in which the selection ends, or null when there is no range in the document.
     /// </summary>
     /// <seealso href="https://w3c.github.io/selection-api/#dom-selection-focusnode"/>
     [IdlMember("focusNode", "https://w3c.github.io/selection-api/#dom-selection-focusnode")]
-    public Node? FocusNode => _range is not null && IsInDocumentTree(Focus.Node) ? Focus.Node : null;
+    public Node? FocusNode => GetExposedPoint(FocusNodeInTree, FocusOffsetInTree)?.Node;
 
     /// <summary>Gets the offset of the focus of the selection within the focus node.</summary>
     /// <seealso href="https://w3c.github.io/selection-api/#dom-selection-focusoffset"/>
     [IdlMember("focusOffset", "https://w3c.github.io/selection-api/#dom-selection-focusoffset")]
-    public uint FocusOffset => _range is not null && IsInDocumentTree(Focus.Node) ? Focus.Offset : 0;
+    public uint FocusOffset => GetExposedPoint(FocusNodeInTree, FocusOffsetInTree)?.Offset ?? 0;
 
     /// <summary>Whether the anchor and the focus are the same, including when the selection is empty.</summary>
     /// <seealso href="https://w3c.github.io/selection-api/#dom-selection-iscollapsed"/>
@@ -100,12 +155,12 @@ public sealed partial class Selection
     /// <summary>Gets the number of ranges in the selection (0 or 1).</summary>
     /// <seealso href="https://w3c.github.io/selection-api/#dom-selection-rangecount"/>
     [IdlMember("rangeCount", "https://w3c.github.io/selection-api/#dom-selection-rangecount")]
-    public uint RangeCount => HasRangeInDocumentTree ? 1u : 0u;
+    public uint RangeCount => HasRangeInDocument ? 1u : 0u;
 
     /// <summary>"None", "Caret" or "Range".</summary>
     /// <seealso href="https://w3c.github.io/selection-api/#dom-selection-type"/>
     [IdlMember("type", "https://w3c.github.io/selection-api/#dom-selection-type")]
-    public string Type => !HasRangeInDocumentTree ? "None" : _range!.Collapsed ? "Caret" : "Range";
+    public string Type => !HasRangeInDocument ? "None" : _range!.Collapsed ? "Caret" : "Range";
 
     /// <summary>"none", "forward" or "backward".</summary>
     /// <seealso href="https://w3c.github.io/selection-api/#dom-selection-direction"/>
@@ -122,7 +177,7 @@ public sealed partial class Selection
     [IdlMember("getRangeAt", "https://w3c.github.io/selection-api/#dom-selection-getrangeat")]
     public Range GetRangeAt(uint index)
     {
-        if (index != 0 || !HasRangeInDocumentTree)
+        if (index != 0 || !HasRangeInDocument)
             throw DomException.IndexSize("The index is not in the allowed range");
 
         return _range!;
@@ -141,7 +196,7 @@ public sealed partial class Selection
     internal void AddRangeCore(Range range)
     {
         ArgumentNullException.ThrowIfNull(range);
-        if (!IsInDocumentTree(range.StartContainer) || RangeCount != 0)
+        if (!IsInDocument(range.StartContainer) || RangeCount != 0)
             return;
 
         // The browsers make the direction forwards, so the anchor is the start of the range
@@ -413,7 +468,7 @@ public sealed partial class Selection
     [IdlMember("deleteFromDocument", "https://w3c.github.io/selection-api/#dom-selection-deletefromdocument")]
     public void DeleteFromDocument()
     {
-        if (HasRangeInDocumentTree)
+        if (HasRangeInDocument)
         {
             _range!.DeleteContents();
         }
@@ -428,7 +483,7 @@ public sealed partial class Selection
     public bool ContainsNode(Node node, bool allowPartialContainment = false)
     {
         ArgumentNullException.ThrowIfNull(node);
-        if (_range is null || !IsInDocumentTree(node) || !IsInDocumentTree(_range.StartContainer))
+        if (_range is null || !IsInDocumentTree(node) || !IsInDocumentTree(_range.StartContainer) || !IsInFlatTree(node))
             return false;
 
         var length = AbstractRange.GetNodeLength(node);
@@ -440,6 +495,24 @@ public sealed partial class Selection
 
         return AbstractRange.ComparePoints(_range.StartContainer, _range.StartOffset, node, 0) != AbstractRange.BoundaryPointPosition.After &&
             AbstractRange.ComparePoints(_range.EndContainer, _range.EndOffset, node, length) != AbstractRange.BoundaryPointPosition.Before;
+    }
+
+    /// <summary>
+    /// Whether no inclusive ancestor of the node is a child of a shadow host that is not assigned to a slot. As in Chrome and
+    /// Firefox, <see cref="ContainsNode"/> returns false for the nodes that are not in the flat tree.
+    /// </summary>
+    private static bool IsInFlatTree(Node node)
+    {
+        if (!node.NodeDocument.HasShadowRoots)
+            return true;
+
+        for (var current = node; current.ParentNode is { } parent; current = parent)
+        {
+            if (parent is Element { AttachedShadowRoot: not null } && current.Slottable?.AssignedSlot is null)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -505,6 +578,7 @@ public sealed partial class Selection
 
         _range = range;
         _direction = direction;
+        IsSetByPointer = false;
         ResetComposedPoints();
         if (range is not null)
         {

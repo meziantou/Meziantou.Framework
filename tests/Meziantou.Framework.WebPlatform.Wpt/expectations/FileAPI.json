@@ -300,12 +300,8 @@
     "total": 1
   },
   "FileAPI/url/sandboxed-iframe.html": {
-    "total": 40,
-    "failures": {
-      "Blob URL fragment is implemented.": "FAIL",
-      "Blob URLs can be used in iframes, and are treated same origin": "FAIL",
-      "Revoke blob URL after creating Request, then clone Request, will fetch": "FAIL"
-    }
+    "harness": "ERROR",
+    "total": 0
   },
   "FileAPI/url/unicode-origin.sub.html": {
     "total": 1

@@ -342,7 +342,7 @@
     "total": 2
   },
   "css/css-view-transitions/japanese-tag.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-view-transitions/list-style-position-style-change-crash.html": {
     "crashtest": "PASS"

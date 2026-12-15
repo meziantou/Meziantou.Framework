@@ -29,6 +29,8 @@ public sealed partial class RtcPeerConnection : EventTarget
     private RtcConfiguration _configuration;
     private bool _updateNegotiationNeededOnEmptyChain;
     private bool _negotiationNeeded;
+    private bool _iceConnectionStateChanged;
+    private int _lastStatsId;
 
     /// <summary>Creates a connection (https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-constructor).</summary>
     /// <param name="configuration">The configuration: the ICE servers, the policies and the certificates.</param>
@@ -55,7 +57,6 @@ public sealed partial class RtcPeerConnection : EventTarget
         Certificate = configuration.Certificates.Count > 0 ? configuration.Certificates[0] : new RtcCertificate(now + RtcCertificate.DefaultExpiration);
         SessionId = (ulong)RandomNumberGenerator.GetInt32(1, int.MaxValue) << 31 | (uint)RandomNumberGenerator.GetInt32(int.MaxValue);
         Cname = CreateRandomString(16);
-        (LocalUsernameFragment, LocalPassword) = CreateIceCredentials();
         lock (OpenConnections)
         {
             OpenConnections.GetOrCreateValue(_global).Add(this);
@@ -85,10 +86,6 @@ public sealed partial class RtcPeerConnection : EventTarget
 
     /// <summary>The session identifier of the <c>o=</c> line of the descriptions.</summary>
     internal ulong SessionId { get; }
-
-    internal string LocalUsernameFragment { get; private set; }
-
-    internal string LocalPassword { get; private set; }
 
     /// <summary>Gets the local description: the pending one, else the current one.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-peerconnection-localdescription"/>
@@ -316,7 +313,7 @@ public sealed partial class RtcPeerConnection : EventTarget
     /// <summary>Returns the configuration of the connection (https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-getconfiguration).</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-getconfiguration"/>
     [IdlMember("getConfiguration", "https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-getconfiguration")]
-    public RtcConfiguration GetConfiguration() => CloneConfiguration(_configuration, Certificate);
+    public RtcConfiguration GetConfiguration() => CloneConfiguration(_configuration);
 
     /// <summary>Updates the configuration of the connection (https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-setconfiguration).</summary>
     /// <param name="configuration">The new configuration. The certificates and the policies cannot change.</param>
@@ -344,8 +341,11 @@ public sealed partial class RtcPeerConnection : EventTarget
         if (configuration.IceCandidatePoolSize != _configuration.IceCandidatePoolSize && (_pendingLocal ?? _currentLocal) is not null)
             throw new DomException("Failed to execute 'setConfiguration' on 'RTCPeerConnection': The candidate pool size cannot change after the local description is set.", "InvalidModificationError");
 
+        if (configuration.AlwaysNegotiateDataChannels != _configuration.AlwaysNegotiateDataChannels)
+            throw new DomException("Failed to execute 'setConfiguration' on 'RTCPeerConnection': alwaysNegotiateDataChannels cannot change.", "InvalidModificationError");
+
         ValidateConfiguration(configuration);
-        _configuration = CloneConfiguration(configuration);
+        _configuration = CloneConfiguration(configuration, _configuration.Certificates);
     }
 
     private static void ValidateConfiguration(RtcConfiguration configuration)
@@ -451,7 +451,7 @@ public sealed partial class RtcPeerConnection : EventTarget
         return scheme;
     }
 
-    private static RtcConfiguration CloneConfiguration(RtcConfiguration configuration, RtcCertificate? certificate = null) => new()
+    private static RtcConfiguration CloneConfiguration(RtcConfiguration configuration, IReadOnlyList<RtcCertificate>? certificates = null) => new()
     {
         IceServers = [.. configuration.IceServers.Select(server => new RtcIceServer
         {
@@ -462,8 +462,9 @@ public sealed partial class RtcPeerConnection : EventTarget
         IceTransportPolicy = configuration.IceTransportPolicy,
         BundlePolicy = configuration.BundlePolicy,
         RtcpMuxPolicy = configuration.RtcpMuxPolicy,
-        Certificates = certificate is null ? [.. configuration.Certificates] : [certificate],
+        Certificates = [.. certificates ?? configuration.Certificates],
         IceCandidatePoolSize = configuration.IceCandidatePoolSize,
+        AlwaysNegotiateDataChannels = configuration.AlwaysNegotiateDataChannels,
     };
 
     internal static ulong NowMilliseconds(GlobalScope global)
@@ -499,6 +500,48 @@ public sealed partial class RtcPeerConnection : EventTarget
     }
 
     internal void QueueTask(Action action) => _global.QueueGlobalTask(action);
+
+    /// <summary>The current time, in the timeline of the global object.</summary>
+    internal double Now => _global.ToRelativeHighResolutionTime(_global.EventLoop.GetTimestamp());
+
+    /// <summary>The number of data channels that entered the open state.</summary>
+    internal int OpenedDataChannelCount { get; set; }
+
+    /// <summary>The number of data channels that left the open state.</summary>
+    internal int ClosedDataChannelCount { get; set; }
+
+    internal string CreateStatsId() => (++_lastStatsId).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Returns the statistics of the connection, or the ones of a track (https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-getstats).</summary>
+    /// <param name="selector">The track of a sender or of a receiver of the connection, or null for all the statistics.</param>
+    /// <returns>
+    /// The report. The task fails with an <c>InvalidAccessError</c> when no sender or receiver, or several of them, have the track.
+    /// </returns>
+    /// <remarks>
+    /// The media of the emulated network is not encoded: the counters of the RTP streams are the ones of usual streams during
+    /// the time the media flows.
+    /// </remarks>
+    /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-getstats"/>
+    [IdlMember("getStats", "https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-getstats")]
+    public Task<RtcStatsReport> GetStats(MediaStreamTrack? selector = null)
+    {
+        if (selector is null)
+            return CollectStats(sender: null, receiver: null);
+
+        var senders = _transceivers.Where(transceiver => ReferenceEquals(transceiver.Sender.Track, selector)).Select(transceiver => transceiver.Sender).ToList();
+        var receivers = _transceivers.Where(transceiver => ReferenceEquals(transceiver.Receiver.Track, selector)).Select(transceiver => transceiver.Receiver).ToList();
+        if (senders.Count + receivers.Count != 1)
+            return Task.FromException<RtcStatsReport>(new DomException("Failed to execute 'getStats' on 'RTCPeerConnection': The track must be the one of a single sender or receiver.", "InvalidAccessError"));
+
+        return CollectStats(senders.FirstOrDefault(), receivers.FirstOrDefault());
+    }
+
+    internal Task<RtcStatsReport> CollectStats(RtcRtpSender? sender, RtcRtpReceiver? receiver)
+    {
+        var completion = new TaskCompletionSource<RtcStatsReport>();
+        QueueTask(() => completion.TrySetResult(RtcStatsCollector.Collect(this, sender, receiver)));
+        return completion.Task;
+    }
 
     /// <summary>The candidates of the connection are only relay candidates: the emulated network has no TURN server, so no candidate is gathered.</summary>
     internal bool GathersRelayOnly => _configuration.IceTransportPolicy == RtcIceTransportPolicy.Relay;
@@ -741,19 +784,41 @@ public sealed partial class RtcPeerConnection : EventTarget
     public Task SetLocalDescription(RtcLocalSessionDescriptionInit? description = null)
     {
         description ??= new RtcLocalSessionDescriptionInit();
+        return ChainOperation(() => SetLocalDescriptionCore(description));
+    }
+
+    /// <summary>
+    /// Whether a local description is the last created one. As in Chromium and WebKit, the scripts can add header extensions to
+    /// it (<c>a=extmap</c> lines), as the ones that are not offered by default have no other way to be negotiated.
+    /// </summary>
+    private static bool IsCreatedDescription(string sdp, string created)
+    {
+        if (sdp == created)
+            return true;
+
+        var createdLines = created.Split("\r\n");
+        return sdp.Split("\r\n")
+            .Where(line => !line.StartsWith("a=extmap:", StringComparison.Ordinal) || createdLines.Contains(line, StringComparer.Ordinal))
+            .SequenceEqual(createdLines, StringComparer.Ordinal);
+    }
+
+    /// <summary>The steps of <see cref="SetLocalDescription(RtcLocalSessionDescriptionInit?)"/> in the operations chain: the signaling state is the one of the previous operations.</summary>
+    private Task SetLocalDescriptionCore(RtcLocalSessionDescriptionInit description)
+    {
         var type = description.Type ?? (SignalingState is RtcSignalingState.Stable or RtcSignalingState.HaveLocalOffer or RtcSignalingState.HaveRemotePranswer ? RtcSdpType.Offer : RtcSdpType.Answer);
         var sdp = description.Sdp;
-        if (type == RtcSdpType.Offer && sdp.Length > 0 && sdp != _lastCreatedOffer)
+        if (type == RtcSdpType.Offer && sdp.Length > 0 && !IsCreatedDescription(sdp, _lastCreatedOffer))
             return Task.FromException(new DomException("Failed to execute 'setLocalDescription' on 'RTCPeerConnection': The SDP does not match the previously generated SDP for this type.", "InvalidModificationError"));
 
-        if (type is RtcSdpType.Answer or RtcSdpType.Pranswer && sdp.Length > 0 && sdp != _lastCreatedAnswer)
+        // An answer in a wrong signaling state is an InvalidStateError, whatever its SDP
+        if (type is RtcSdpType.Answer or RtcSdpType.Pranswer && sdp.Length > 0 && !IsCreatedDescription(sdp, _lastCreatedAnswer) && SignalingState is RtcSignalingState.HaveRemoteOffer or RtcSignalingState.HaveLocalPranswer)
             return Task.FromException(new DomException("Failed to execute 'setLocalDescription' on 'RTCPeerConnection': The SDP does not match the previously generated SDP for this type.", "InvalidModificationError"));
 
-        return ChainOperation(() => InTask(() =>
+        return InTask(() =>
         {
             SetDescription(type, sdp, remote: false);
             return true;
-        }));
+        });
     }
 
     /// <summary>Applies a local description, with the legacy callbacks.</summary>
@@ -883,12 +948,12 @@ public sealed partial class RtcPeerConnection : EventTarget
     /// <summary>Returns the senders of the transceivers that are not stopped.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-getsenders"/>
     [IdlMember("getSenders", "https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-getsenders")]
-    public IReadOnlyList<RtcRtpSender> GetSenders() => [.. _transceivers.Where(transceiver => !transceiver.Stopped).Select(transceiver => transceiver.Sender)];
+    public IReadOnlyList<RtcRtpSender> GetSenders() => [.. _transceivers.Where(transceiver => !transceiver.IsStopped).Select(transceiver => transceiver.Sender)];
 
     /// <summary>Returns the receivers of the transceivers that are not stopped.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-getreceivers"/>
     [IdlMember("getReceivers", "https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-getreceivers")]
-    public IReadOnlyList<RtcRtpReceiver> GetReceivers() => [.. _transceivers.Where(transceiver => !transceiver.Stopped).Select(transceiver => transceiver.Receiver)];
+    public IReadOnlyList<RtcRtpReceiver> GetReceivers() => [.. _transceivers.Where(transceiver => !transceiver.IsStopped).Select(transceiver => transceiver.Receiver)];
 
     /// <summary>Returns the transceivers.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-gettransceivers"/>
@@ -913,7 +978,7 @@ public sealed partial class RtcPeerConnection : EventTarget
 
         foreach (var transceiver in _transceivers)
         {
-            if (!transceiver.Stopped && ReferenceEquals(transceiver.Sender.Track, track))
+            if (!transceiver.IsStopped && ReferenceEquals(transceiver.Sender.Track, track))
                 throw new DomException("Failed to execute 'addTrack' on 'RTCPeerConnection': A sender already exists for the track.", "InvalidAccessError");
         }
 
@@ -921,7 +986,7 @@ public sealed partial class RtcPeerConnection : EventTarget
         var streamList = streams.ToArray();
 
         // A transceiver that was never used to send, of the same kind, is reused
-        var reusable = _transceivers.Find(transceiver => !transceiver.Stopping && !transceiver.Stopped && transceiver.Kind == kind && transceiver.Sender.Track is null && !transceiver.Sender.HasSent);
+        var reusable = _transceivers.Find(transceiver => !transceiver.Stopping && !transceiver.IsStopped && transceiver.Kind == kind && transceiver.Sender.Track is null && !transceiver.Sender.HasSent);
         if (reusable is not null)
         {
             reusable.Sender.Track = track;
@@ -1004,6 +1069,12 @@ public sealed partial class RtcPeerConnection : EventTarget
     private static List<RtcRtpEncodingParameters> ValidateSendEncodings(string kind, IReadOnlyList<RtcRtpEncodingParameters> encodings)
     {
         var rids = new HashSet<string>(StringComparer.Ordinal);
+        if (kind == "audio")
+        {
+            // The members of the video encodings are removed before they are validated
+            encodings = [.. encodings.Select(RtcRtpSender.ToAudioEncoding)];
+        }
+
         foreach (var encoding in encodings)
         {
             if (encoding.Rid is { } rid)
@@ -1049,6 +1120,8 @@ public sealed partial class RtcPeerConnection : EventTarget
                     MaxBitrate = encoding.MaxBitrate,
                     MaxFramerate = encoding.MaxFramerate,
                     ScaleResolutionDownBy = Math.Pow(2, result.Count - 1 - index),
+                    Priority = encoding.Priority,
+                    NetworkPriority = encoding.NetworkPriority,
                 };
             }
         }
@@ -1094,6 +1167,7 @@ public sealed partial class RtcPeerConnection : EventTarget
                 MaxRetransmits = init.MaxRetransmits,
                 Protocol = init.Protocol,
                 Negotiated = false,
+                Priority = init.Priority,
             };
         }
 
@@ -1107,7 +1181,7 @@ public sealed partial class RtcPeerConnection : EventTarget
         }
 
         var channel = new RtcDataChannel(this, label, init, RtcDataChannelState.Connecting);
-        if (channel.Id is null && _transport?.IsClient is { } isClient)
+        if (channel.Id is null && (Sctp?.Transport ?? Transport)?.IsClient is { } isClient)
         {
             channel.Id = AllocateDataChannelId(isClient) ?? throw new DomException("Failed to execute 'createDataChannel' on 'RTCPeerConnection': No identifier is available.", "OperationError");
         }
@@ -1140,7 +1214,11 @@ public sealed partial class RtcPeerConnection : EventTarget
 
     internal IReadOnlyList<RtcDataChannel> DataChannels => _dataChannels;
 
-    internal void AddRemoteDataChannel(RtcDataChannel channel) => _dataChannels.Add(channel);
+    internal void AddRemoteDataChannel(RtcDataChannel channel)
+    {
+        _dataChannels.Add(channel);
+        OpenedDataChannelCount++;
+    }
 
     internal void RemoveDataChannel(RtcDataChannel channel) => _dataChannels.Remove(channel);
 
@@ -1174,10 +1252,10 @@ public sealed partial class RtcPeerConnection : EventTarget
 
         _dataChannels.Clear();
         Sctp?.SetState(RtcSctpTransportState.Closed, fireEvent: false);
-        if (_transport is not null)
+        foreach (var transport in _transports)
         {
-            _transport.SetState(RtcDtlsTransportState.Closed, fireEvent: false);
-            _transport.IceTransport.SetState(RtcIceTransportState.Closed, fireEvent: false);
+            transport.SetState(RtcDtlsTransportState.Closed, fireEvent: false);
+            transport.IceTransport.SetState(RtcIceTransportState.Closed, fireEvent: false);
         }
 
         IceConnectionState = RtcIceConnectionState.Closed;
@@ -1210,12 +1288,15 @@ public sealed partial class RtcPeerConnection : EventTarget
         if (IsClosed)
             return;
 
-        var state = _transport?.IceTransport.GatheringState switch
+        var state = RtcIceGatheringState.New;
+        if (_transports.Exists(transport => transport.IceTransport.GatheringState == RtcIceGathererState.Gathering))
         {
-            RtcIceGathererState.Gathering => RtcIceGatheringState.Gathering,
-            RtcIceGathererState.Complete => RtcIceGatheringState.Complete,
-            _ => RtcIceGatheringState.New,
-        };
+            state = RtcIceGatheringState.Gathering;
+        }
+        else if (_transports.Count > 0 && _transports.TrueForAll(transport => transport.IceTransport.GatheringState == RtcIceGathererState.Complete))
+        {
+            state = RtcIceGatheringState.Complete;
+        }
 
         if (state == IceGatheringState)
             return;
@@ -1234,37 +1315,80 @@ public sealed partial class RtcPeerConnection : EventTarget
         if (IsClosed)
             return;
 
-        var ice = _transport?.IceTransport.State ?? RtcIceTransportState.New;
-        var iceState = ice switch
+        UpdateIceConnectionState();
+        if (_iceConnectionStateChanged)
         {
-            RtcIceTransportState.Checking => RtcIceConnectionState.Checking,
-            RtcIceTransportState.Connected => RtcIceConnectionState.Connected,
-            RtcIceTransportState.Completed => RtcIceConnectionState.Completed,
-            RtcIceTransportState.Disconnected => RtcIceConnectionState.Disconnected,
-            RtcIceTransportState.Failed => RtcIceConnectionState.Failed,
-            _ => RtcIceConnectionState.New,
-        };
-
-        if (iceState != IceConnectionState)
-        {
-            IceConnectionState = iceState;
+            _iceConnectionStateChanged = false;
             FireEvent(new Event("iceconnectionstatechange"));
+
+            // A listener can close the connection
+            if (IsClosed)
+                return;
         }
 
-        var dtls = _transport?.State ?? RtcDtlsTransportState.New;
-        var state = (ice, dtls) switch
+        var state = RtcPeerConnectionState.Connecting;
+        if (_transports.Exists(transport => transport.State == RtcDtlsTransportState.Failed || transport.IceTransport.State == RtcIceTransportState.Failed))
         {
-            (RtcIceTransportState.Failed, _) or (_, RtcDtlsTransportState.Failed) => RtcPeerConnectionState.Failed,
-            (RtcIceTransportState.Disconnected, _) => RtcPeerConnectionState.Disconnected,
-            (RtcIceTransportState.New or RtcIceTransportState.Closed, RtcDtlsTransportState.New or RtcDtlsTransportState.Closed) => RtcPeerConnectionState.New,
-            (RtcIceTransportState.Connected or RtcIceTransportState.Completed, RtcDtlsTransportState.Connected or RtcDtlsTransportState.Closed) => RtcPeerConnectionState.Connected,
-            _ => RtcPeerConnectionState.Connecting,
-        };
+            state = RtcPeerConnectionState.Failed;
+        }
+        else if (_transports.Exists(transport => transport.IceTransport.State == RtcIceTransportState.Disconnected))
+        {
+            state = RtcPeerConnectionState.Disconnected;
+        }
+        else if (_transports.TrueForAll(transport => transport.State is RtcDtlsTransportState.New or RtcDtlsTransportState.Closed && transport.IceTransport.State is RtcIceTransportState.New or RtcIceTransportState.Closed))
+        {
+            state = RtcPeerConnectionState.New;
+        }
+        else if (_transports.TrueForAll(transport => transport.State is RtcDtlsTransportState.Connected or RtcDtlsTransportState.Closed && transport.IceTransport.State is RtcIceTransportState.Connected or RtcIceTransportState.Completed))
+        {
+            state = RtcPeerConnectionState.Connected;
+        }
 
         if (state != ConnectionState)
         {
             ConnectionState = state;
             FireEvent(new Event("connectionstatechange"));
+        }
+    }
+
+    /// <summary>
+    /// Computes the ICE connection state from the state of the transport, which is already the new one when the
+    /// <c>statechange</c> event of the transport is fired. <see cref="UpdateConnectionStates"/> fires the event of the connection.
+    /// </summary>
+    internal void UpdateIceConnectionState()
+    {
+        if (IsClosed)
+            return;
+
+        bool AnyTransport(RtcIceTransportState state) => _transports.Exists(transport => transport.IceTransport.State == state);
+        bool AllTransports(params RtcIceTransportState[] states) => _transports.TrueForAll(transport => states.Contains(transport.IceTransport.State));
+
+        var iceState = RtcIceConnectionState.Checking;
+        if (AnyTransport(RtcIceTransportState.Failed))
+        {
+            iceState = RtcIceConnectionState.Failed;
+        }
+        else if (AnyTransport(RtcIceTransportState.Disconnected))
+        {
+            iceState = RtcIceConnectionState.Disconnected;
+        }
+        else if (AllTransports(RtcIceTransportState.New, RtcIceTransportState.Closed))
+        {
+            iceState = RtcIceConnectionState.New;
+        }
+        else if (AllTransports(RtcIceTransportState.Completed, RtcIceTransportState.Closed))
+        {
+            iceState = RtcIceConnectionState.Completed;
+        }
+        else if (AllTransports(RtcIceTransportState.Connected, RtcIceTransportState.Completed, RtcIceTransportState.Closed))
+        {
+            iceState = RtcIceConnectionState.Connected;
+        }
+
+        if (iceState != IceConnectionState)
+        {
+            IceConnectionState = iceState;
+            _iceConnectionStateChanged = true;
         }
     }
 }

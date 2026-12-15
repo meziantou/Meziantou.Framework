@@ -188,26 +188,15 @@ internal sealed class AnchorQuery
     }
 
     /// <summary>
-    /// Returns the target anchor element of an &lt;anchor-name&gt; (https://drafts.csswg.org/css-anchor-position-1/#target): "If an
-    /// ancestor of query el satisfies the following conditions, return the nearest such element to query el. Otherwise, return the
-    /// last element el in tree order that satisfies the conditions": an anchor element with the name (loosely matched), and an
-    /// acceptable anchor element.
+    /// Returns the target anchor element of an &lt;anchor-name&gt; (https://drafts.csswg.org/css-anchor-position-1/#target): the last
+    /// element in tree order that is an anchor element with the name and an acceptable anchor element. As in the browsers, the
+    /// nearest ancestor that satisfies the conditions has no priority.
     /// </summary>
     public ContainerBox? FindNamedAnchor(TreeScopedName name)
     {
         var candidates = GetAnchorNameIndex().GetValueOrDefault(name.Name);
         if (candidates is null)
             return null;
-
-        // The ancestors (in the flat tree) first
-        for (var ancestor = GetParentElement(); ancestor is not null; ancestor = HtmlElement.GetFlatTreeParent(ancestor) as Element)
-        {
-            foreach (var candidate in candidates)
-            {
-                if (ReferenceEquals(candidate.Element, ancestor) && candidate.PseudoElement is null && IsTarget(candidate, name))
-                    return candidate;
-            }
-        }
 
         for (var i = candidates.Count - 1; i >= 0; i--)
         {
@@ -224,7 +213,7 @@ internal sealed class AnchorQuery
     /// <summary>Returns the parent element of the box in the flat tree, or the originating element of a pseudo-element.</summary>
     private Element? GetParentElement() => Box.Element is { } element ? Box.PseudoElement is not null ? element : HtmlElement.GetFlatTreeParent(element) as Element : null;
 
-    /// <summary>Returns whether a box has an anchor name that loosely matches a reference (https://drafts.csswg.org/css-scoping-1/#css-tree-scoped-name).</summary>
+    /// <summary>Returns whether a box has an anchor name that matches a reference: as in the browsers, both are of the same tree (https://drafts.csswg.org/css-scoping-1/#css-tree-scoped-name).</summary>
     private static bool HasName(ContainerBox box, TreeScopedName reference)
     {
         if (box.Style.Layout.Anchor.AnchorNames is not { } names)
@@ -232,19 +221,7 @@ internal sealed class AnchorQuery
 
         foreach (var name in names)
         {
-            if (string.Equals(name.Name, reference.Name, StringComparison.Ordinal) && IsInclusiveAncestorTree(name.Scope, reference.Scope))
-                return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>Returns whether a tree (a document or a shadow root) is a shadow-including inclusive ancestor of another tree.</summary>
-    private static bool IsInclusiveAncestorTree(Node ancestor, Node tree)
-    {
-        for (Node? current = tree; current is not null; current = current is ShadowRoot shadowRoot ? shadowRoot.Host.GetRoot() : null)
-        {
-            if (ReferenceEquals(current, ancestor))
+            if (string.Equals(name.Name, reference.Name, StringComparison.Ordinal) && ReferenceEquals(name.Scope, reference.Scope))
                 return true;
         }
 

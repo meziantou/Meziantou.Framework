@@ -258,6 +258,11 @@ internal sealed class EventTimingState
         }
     }
 
+    /// <summary>The state of the document at the start of the first event to be queued: no repaint is needed while it does not change.</summary>
+    private (int Dom, int StyleSheets, int ElementState)? _renderedState;
+
+    private (int Dom, int StyleSheets, int ElementState) GetRenderedState() => (_window.Document.DomVersion, _window.Document.StyleSheetsVersion, _window.Document.ElementStateVersion);
+
     /// <summary>The number of events of each considered type whose duration was set.</summary>
     public EventCounts EventCounts { get; } = new();
 
@@ -271,6 +276,7 @@ internal sealed class EventTimingState
     /// </summary>
     public PerformanceEventTiming Initialize(Event @event)
     {
+        _renderedState ??= GetRenderedState();
         var interactionId = ComputeInteractionId(@event);
         return new PerformanceEventTiming(_window, PerformanceEventTiming.EventEntryType, @event.Type, @event.TimeStamp, _window.GetCurrentHighResolutionTime(), @event.Cancelable, interactionId) { Sequence = _nextSequence++ };
     }
@@ -419,9 +425,15 @@ internal sealed class EventTimingState
     /// after the paint timing: sets the duration of the entries, counts their events, and queues the ones that last at least
     /// 16 ms and the first input.
     /// </summary>
-    public void DispatchPendingEntries()
+    /// <param name="isHidden">
+    /// Whether the document is being hidden. As in the browsers, the events end with their processing when the next paint is not
+    /// the one of their changes: the document is hidden, or the events changed nothing (no repaint is needed).
+    /// </param>
+    public void DispatchPendingEntries(bool isHidden = false)
     {
         var renderingTimestamp = _window.GetCurrentHighResolutionTime();
+        var endsWithProcessing = isHidden || _renderedState == GetRenderedState();
+        _renderedState = null;
         var performance = _window.Performance;
         if (_entriesToBeQueued.Count > 0)
         {
@@ -432,7 +444,7 @@ internal sealed class EventTimingState
             _entriesToBeQueued.Clear();
             foreach (var timingEntry in entries)
             {
-                SetDuration(timingEntry, renderingTimestamp);
+                SetDuration(timingEntry, endsWithProcessing ? timingEntry.ProcessingEnd : renderingTimestamp);
 
                 // The first input is the first entry that belongs to an interaction. The specification only considers the
                 // entries whose duration is being set, which skips a pointerdown that waited for its pointerup during a

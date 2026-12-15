@@ -416,6 +416,15 @@ public sealed class DedicatedWorkerGlobalScope : WorkerGlobalScope
         set => SetEventHandler("messageerror", value);
     }
 
+    /// <summary>Gets or sets the event handler of the <c>rtctransform</c> event: an <see cref="RtcRtpScriptTransform"/> was created for the worker.</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-encoded-transform/#dom-dedicatedworkerglobalscope-onrtctransform"/>
+    [IdlMember("onrtctransform", "https://w3c.github.io/webrtc-encoded-transform/#dom-dedicatedworkerglobalscope-onrtctransform")]
+    public Action<Event>? OnRtcTransform
+    {
+        get => GetEventHandler("rtctransform");
+        set => SetEventHandler("rtctransform", value);
+    }
+
     /// <summary>
     /// https://html.spec.whatwg.org/multipage/workers.html#runtime-script-errors-2: an error that is not handled by the
     /// worker is fired at its <see cref="Worker"/> object, on the thread of its owner, and then reported to the owner when

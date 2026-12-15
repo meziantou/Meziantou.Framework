@@ -31,10 +31,7 @@
     }
   },
   "permissions-policy/experimental-features/focus-without-user-activation-default-permissions-policy.https.sub.html": {
-    "total": 2,
-    "failures": {
-      "Default \"focus-without-user-activation\" permissions policy [*] allows cross-origin iframes.": "FAIL"
-    }
+    "total": 2
   },
   "permissions-policy/experimental-features/focus-without-user-activation-disabled-by-permissions-policy-cross-origin.https.sub.html": {
     "total": 1
@@ -49,24 +46,16 @@
     "total": 1
   },
   "permissions-policy/experimental-features/focus-without-user-activation-focused-frame-descendant-cross-origin.https.sub.html": {
-    "total": 2,
-    "failures": {
-      "Cross-origin iframe with policy denied and focus can call element.focus() on its own elements": "FAIL"
-    }
+    "total": 2
   },
   "permissions-policy/experimental-features/focus-without-user-activation-focused-frame-descendant-remote.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "Iframe with policy denied can take focus back from cross-origin child iframe (inclusive-descendant check)": "FAIL"
-    }
+    "total": 1
   },
   "permissions-policy/experimental-features/focus-without-user-activation-focused-frame-descendant.html": {
     "total": 7,
     "failures": {
       "Iframe with policy denied and focus can delegate focus to child iframe via element.focus() and contentWindow.focus()": "FAIL",
-      "Iframe with policy denied and focus can focus and move focus between its own elements": "FAIL",
-      "Iframe with policy denied and focus can focus child element via contentDocument.getElementById().focus()": "FAIL",
-      "Iframe with policy denied can take focus back from child iframe that has focus": "FAIL"
+      "Iframe with policy denied and focus can focus child element via contentDocument.getElementById().focus()": "FAIL"
     }
   },
   "permissions-policy/experimental-features/focus-without-user-activation-label-click.tentative.html": {

@@ -20,6 +20,8 @@ internal static class Binding_DedicatedWorkerGlobalScope<TAdapter, TValue> where
     };
 
     private static TValue Get_name(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.DedicatedWorkerGlobalScope>(t, Binding); return r.FromString(o.WorkerName); }
+    private static TValue Get_onrtctransform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "rtctransform");
+    private static void Set_onrtctransform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "rtctransform", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onmessage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "message");
     private static void Set_onmessage(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "message", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onmessageerror(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "messageerror");
@@ -70,6 +72,7 @@ internal static class Binding_DedicatedWorkerGlobalScope<TAdapter, TValue> where
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineReplaceableAttribute(instanceTarget, "name", Get_name);
+        r.DefineAttribute(instanceTarget, "onrtctransform", Get_onrtctransform, Set_onrtctransform);
         r.DefineAttribute(instanceTarget, "onmessage", Get_onmessage, Set_onmessage);
         r.DefineAttribute(instanceTarget, "onmessageerror", Get_onmessageerror, Set_onmessageerror);
         r.DefineOperation(instanceTarget, "postMessage", 1, Op_postMessage);

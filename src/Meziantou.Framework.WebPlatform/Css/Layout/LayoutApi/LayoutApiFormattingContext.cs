@@ -189,7 +189,8 @@ internal sealed class LayoutApiFormattingContext : FormattingContext
         var apiContext = new LayoutApiContext(LayoutApiMode.IntrinsicSizes, globalScope, context, box, definition.Options.Sizing) { ContentBlockSize = contentBlockSize };
         var children = GetChildren(globalScope, box, definition, apiContext);
         var styleMap = new PaintStylePropertyMap(box.Style, definition.InputProperties);
-        if (!TryRunCallback(apiContext, definition, definition.IntrinsicSizesFunction, instance, [children, new LayoutEdges(edges), styleMap], out var value))
+        // As in the browsers, a callback that does not return a promise makes the box fall back to the flow layout
+        if (!TryRunCallback(apiContext, definition, definition.IntrinsicSizesFunction, instance, [children, new LayoutEdges(edges), styleMap], out var value, requiresPromise: true))
             return null;
 
         IntrinsicSizesResultOptions options;
@@ -386,7 +387,7 @@ internal sealed class LayoutApiFormattingContext : FormattingContext
     /// until the promise is settled (https://drafts.css-houdini.org/css-layout-api-1/#run-a-work-queue). Returns false when the
     /// callback throws, or when its promise is rejected or still pending once the work queue is empty.
     /// </summary>
-    private static bool TryRunCallback(LayoutApiContext apiContext, LayoutDefinition definition, object function, object instance, object?[] arguments, out object? value)
+    private static bool TryRunCallback(LayoutApiContext apiContext, LayoutDefinition definition, object function, object instance, object?[] arguments, out object? value, bool requiresPromise = false)
     {
         value = null;
         var globalScope = apiContext.GlobalScope;
@@ -412,7 +413,7 @@ internal sealed class LayoutApiFormattingContext : FormattingContext
             if (promise is null)
             {
                 value = result;
-                return true;
+                return !requiresPromise;
             }
 
             var workQueue = apiContext.WorkQueue;

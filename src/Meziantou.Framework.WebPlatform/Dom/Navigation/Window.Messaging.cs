@@ -63,8 +63,20 @@ public sealed partial class Window
         // document of the window when the message is posted, a message posted to an initial about:blank document whose
         // window is reused by the next document (e.g. an iframe whose javascript: URL or srcdoc document is not loaded
         // yet) is delivered to that document, as in the browsers, which replace these documents sooner.
-        EventLoop.QueueTask(() =>
+        EventLoop.QueueTask(() => Run(remainingTurns: 5));
+
+        void Run(int remainingTurns)
         {
+            // As in the browsers, which load the documents of an opaque origin (a data: URL, a sandboxed iframe) in another process,
+            // the message that such a nested document posts to its container while it is parsed is delivered after the load event
+            // of a small document: the container often listens to the messages once the iframe is loaded. The messages of a
+            // document stay in order: each one waits for the same condition
+            if (remainingTurns > 0 && incumbentOrigin.IsOpaque && source is { Document: { CompletelyLoaded: false, IsFullyActive: true } sourceDocument } && ReferenceEquals(sourceDocument.BrowsingContext?.Container?.NodeDocument, Document))
+            {
+                EventLoop.QueueTask(() => Run(remainingTurns - 1));
+                return;
+            }
+
             // https://wicg.github.io/page-lifecycle/#html-task-queue-changes: the posted messages of a frozen document wait until it is resumed
             if (Document.IsFrozen)
             {
@@ -73,7 +85,7 @@ public sealed partial class Window
             }
 
             Deliver();
-        });
+        }
 
         void Deliver()
         {

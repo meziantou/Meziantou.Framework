@@ -34,6 +34,14 @@ public sealed class RtcConfiguration
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcconfiguration-icecandidatepoolsize"/>
     [IdlMember("iceCandidatePoolSize", "https://w3c.github.io/webrtc-pc/#dom-rtcconfiguration-icecandidatepoolsize")]
     public byte IceCandidatePoolSize { get; init; }
+
+    /// <summary>
+    /// Gets whether the offers always have a media description for the data channels, before the new media descriptions of the
+    /// transceivers: the creation of the first data channel does not need a negotiation.
+    /// </summary>
+    /// <seealso href="https://w3c.github.io/webrtc-extensions/#dom-rtcconfiguration-alwaysnegotiatedatachannels"/>
+    [IdlMember("alwaysNegotiateDataChannels", "https://w3c.github.io/webrtc-extensions/#dom-rtcconfiguration-alwaysnegotiatedatachannels")]
+    public bool AlwaysNegotiateDataChannels { get; init; }
 }
 
 /// <summary>A STUN or TURN server (https://w3c.github.io/webrtc-pc/#dom-rtciceserver).</summary>
@@ -298,6 +306,16 @@ public sealed class RtcRtpEncodingParameters : RtcRtpCodingParameters
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcrtpencodingparameters-scaleresolutiondownby"/>
     [IdlMember("scaleResolutionDownBy", "https://w3c.github.io/webrtc-pc/#dom-rtcrtpencodingparameters-scaleresolutiondownby")]
     public double? ScaleResolutionDownBy { get; init; }
+
+    /// <summary>Gets the priority of the encoding relative to the other encodings. The library does not schedule the packets: the value is only exposed.</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-priority/#dom-rtcrtpencodingparameters-priority"/>
+    [IdlMember("priority", "https://w3c.github.io/webrtc-priority/#dom-rtcrtpencodingparameters-priority")]
+    public RtcPriorityType Priority { get; init; } = RtcPriorityType.Low;
+
+    /// <summary>Gets the priority of the packets on the network (the DSCP marking), or null to follow <see cref="Priority"/>.</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-priority/#dom-rtcrtpencodingparameters-networkpriority"/>
+    [IdlMember("networkPriority", "https://w3c.github.io/webrtc-priority/#dom-rtcrtpencodingparameters-networkpriority")]
+    public RtcPriorityType? NetworkPriority { get; init; }
 }
 
 /// <summary>The RTCP parameters (https://w3c.github.io/webrtc-pc/#dom-rtcrtcpparameters).</summary>
@@ -491,4 +509,9 @@ public sealed class RtcDataChannelInit
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcdatachannelinit-id"/>
     [IdlMember("id", "https://w3c.github.io/webrtc-pc/#dom-rtcdatachannelinit-id")]
     public ushort? Id { get; init; }
+
+    /// <summary>Gets the priority of the channel.</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-priority/#dom-rtcdatachannelinit-priority"/>
+    [IdlMember("priority", "https://w3c.github.io/webrtc-priority/#dom-rtcdatachannelinit-priority")]
+    public RtcPriorityType Priority { get; init; } = RtcPriorityType.Low;
 }

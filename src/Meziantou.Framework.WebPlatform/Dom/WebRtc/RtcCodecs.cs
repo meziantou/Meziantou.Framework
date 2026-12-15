@@ -78,6 +78,9 @@ internal static class RtcCodecs
         "urn:ietf:params:rtp-hdrext:sdes:repaired-rtp-stream-id",
     ];
 
+    /// <summary>The header extensions that are accepted in the remote descriptions, but that are not offered (as in Chromium and WebKit).</summary>
+    public static readonly string[] AcceptedHeaderExtensions = ["http://www.webrtc.org/experiments/rtp-hdrext/abs-capture-time"];
+
     /// <summary>The identifiers of the header extensions in the generated offers.</summary>
     public static int GetHeaderExtensionId(string uri) => uri switch
     {

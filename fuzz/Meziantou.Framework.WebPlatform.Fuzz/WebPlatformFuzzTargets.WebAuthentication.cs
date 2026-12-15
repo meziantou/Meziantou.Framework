@@ -80,7 +80,7 @@ public static partial class WebPlatformFuzzTargets
 
         var stored = authenticator.Lookup([1], "example.com");
         FuzzAssert.True(stored is not null, "The credential added to the authenticator is not found");
-        var authenticatorData = WebAuthenticationEncoding.EncodeAuthenticatorData(SHA256.HashData("example.com"u8), AuthenticatorDataFlags.UserPresent, 1, [], []);
+        var authenticatorData = WebAuthenticationEncoding.EncodeAuthenticatorData(SHA256.HashData("example.com"u8), AuthenticatorDataFlags.UserPresent, 1, [], [], []);
         var signature = stored.Key.Sign(authenticatorData);
         var spki = stored.Key.ExportSubjectPublicKeyInfo();
         var verified = stored.Key.Algorithm switch

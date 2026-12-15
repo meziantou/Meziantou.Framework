@@ -627,16 +627,17 @@ a spacing between the tiles: the background layers and the border images), fille
 canvas and the blend modes of CSS) and an optional blur of the coverage (the shadows). Each drawing operation knows the node
 it paints (`Source`), for the dumps and the paint timing.
 
-The CSS colors are [CSS gamut mapped](https://drafts.csswg.org/css-color-4/#css-gamut-mapping) to the gamut of the surface
-they are painted on when they become display colors (`DisplayColor.FromCss`, the sampled colors of the CSS gradients): sRGB
-for the documents, sRGB or Display P3 for a canvas (its components are then extended sRGB). A document painted for a
+The CSS colors are converted to the gamut of the surface they are painted on when they become display colors: sRGB for the
+documents, whose components outside of the gamut are clipped as the browsers do (`DisplayColor.FromCssPainted`, the sampled
+colors of the CSS gradients), sRGB or Display P3 for the colors of a canvas (`DisplayColor.FromCss`, whose components are then
+extended sRGB), which are [CSS gamut mapped](https://drafts.csswg.org/css-color-4/#css-gamut-mapping). A document painted for a
 canvas (an SVG image drawn by `drawImage()`, the drawable elements of HTML-in-canvas) is painted again for the gamut of the
 canvas (`DisplayColor.PaintForGamut`, for the colors and the stops of the CSS gradients): the SVG images cache a display list
 per gamut, and the display list painted for another gamut than sRGB is not the cached display list of the document. The stops
 of the gradients have 16-bit components in the drawing API: a gradient painted on a `float16` canvas is clipped to sRGB. The library uses the Ray Trace
 algorithm (`CssColorConversion.GamutMap`): the OkLCh chroma is reduced at constant lightness and hue, and a lightness of at
-least 100% is white and of at most 0% black. The browsers clip each component instead: the tests written for clipping (e.g.
-`xyz-d50-004`, `color-mix-non-srgb-001`) differ by one level of a component. The legacy sRGB colors (`rgb()`, `hsl()` and
+least 100% is white and of at most 0% black. The documents are not gamut mapped, although the specification requires it: the
+references of the tests (e.g. `xyz-d50-004`, `color-mix-non-srgb-001`) are written for the clipping of the browsers. The legacy sRGB colors (`rgb()`, `hsl()` and
 `hwb()`) are 8-bit colors whose components are clamped (`hsl(120, 200%, 50%)` is lime), as their serialization and as in
 the browsers. The images are not gamut mapped: their colors outside of the gamut of the bitmap are clipped, as in the browsers.
 

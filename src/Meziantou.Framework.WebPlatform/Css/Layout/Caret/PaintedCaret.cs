@@ -110,10 +110,10 @@ internal sealed class PaintedCaret
     /// </summary>
     public static void RevealInEditableContent(Document document)
     {
-        if (document.BrowsingContext is null || document.GetSelection() is not { FocusNode: { } focusNode } selection)
+        if (document.BrowsingContext is null || document.GetSelection() is not { FocusNodeInTree: { } focusNode } selection)
             return;
 
-        var (node, offset, attachedUpstream) = selection.GetCaretPosition() ?? (focusNode, (int)selection.FocusOffset, false);
+        var (node, offset, attachedUpstream) = selection.GetCaretPosition() ?? (focusNode, (int)selection.FocusOffsetInTree, false);
         var engine = document.GetLayoutEngine();
         if ((node as Element ?? node.ParentElement) is not { } element || Editing.GetEditingHost(node) is null || engine.GetFragments(element).Count == 0
             || ComputeForEditableContent(engine, node, offset, attachedUpstream) is not { } caret)

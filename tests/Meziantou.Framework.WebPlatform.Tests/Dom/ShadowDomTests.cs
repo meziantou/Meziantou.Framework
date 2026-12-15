@@ -38,12 +38,12 @@ public sealed class ShadowDomTests : IDisposable
         Assert.Equal(["slot1"], events);
         Assert.Same(slot1, node.AssignedSlot);
 
-        // The node is not a child of the host of the other slot: it is not assigned to it, and the assigned nodes of the
-        // other slot do not change
+        // The node is not a child of the host of the other slot: it is not assigned to it, but the other slot is signaled too, as
+        // in the browsers
         events.Clear();
         slot2.Assign(node);
         _contexts.EventLoop.RunUntilIdle();
-        Assert.Equal(["slot1"], events);
+        Assert.Equal(["slot1", "slot2"], events);
         Assert.Empty(slot1.AssignedNodes());
         Assert.Empty(slot2.AssignedNodes());
         Assert.Null(node.AssignedSlot);

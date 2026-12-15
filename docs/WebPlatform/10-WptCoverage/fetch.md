@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of fetch, and why the tests 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 10,372 | 10,462 | 1 | 99% |
-| [Tentative](#tentative-tests) | 882 | 1,026 | 0 | 86% |
+| [Stable](#stable-tests) | 10,374 | 10,462 | 1 | 99% |
+| [Tentative](#tentative-tests) | 884 | 1,026 | 0 | 86% |
 | [Reftests](#reftests) | 11 | 11 | 0 | 100% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **11,269** | **11,503** | **1** | **98%** |
+| **All** | **11,273** | **11,503** | **1** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 31 (1 passed by two browsers or more)
+- **TEST BUG**: 29 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 12 (1 passed by two browsers or more)
 - **TEST RUNNER**: 3 (1 passed by two browsers or more)
 - **FLAKY**: 1 (1 passed by two browsers or more)
@@ -196,7 +196,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`api/response/response-clone.any.js`](https://wpt.fyi/results/fetch/api/response/response-clone.any.js) | Pass | 63 / 63 | CS |  |  |
 | [`api/response/response-consume-empty.any.js`](https://wpt.fyi/results/fetch/api/response/response-consume-empty.any.js) | Fail | 39 / 42 | none | TEST BUG | the FormData subtest ("Consume empty FormData response body as text") expects an empty `FormData` to be serialized as an empty body, which the test itself marks as unclear (FIXME, web-platform-tests/wpt#3950). The multipart/form-data encoding (RFC 7578) writes the close delimiter `--boundary--` even without entries, which `fetch/api/response/response-form-data.html` ("Empty form data") and the round trips of `fetch/api/body/formdata.any.js` require: the two expectations cannot both be met |
 | [`api/response/response-consume-stream.any.js`](https://wpt.fyi/results/fetch/api/response/response-consume-stream.any.js) | Pass | 45 / 45 | CFS |  |  |
-| [`api/response/response-consume.html`](https://wpt.fyi/results/fetch/api/response/response-consume.html) | Fail | 38 / 40 | CS | TEST BUG | `from FormData to blob` and `from URLSearchParams to blob` expect the type of the blob to be the `Content-Type` of the body as is (lowercased by the test): the type of the blob of `blob()` is the serialized MIME type of the `Content-Type` of the body (https://fetch.spec.whatwg.org/#concept-body-package-data), which is `multipart/form-data;boundary=…` (without the space) and `application/x-www-form-urlencoded;charset=UTF-8` (https://fetch.spec.whatwg.org/#concept-bodyinit-extract); the browsers pass them because they keep the header and lowercase the type, and fail the subtests of `fetch/content-type/response.window.js` and `mimesniff/mime-types/parsing.any.js` that expect the case of the parameters to be kept |
+| [`api/response/response-consume.html`](https://wpt.fyi/results/fetch/api/response/response-consume.html) | Pass | 40 / 40 | CS |  |  |
 | [`api/response/response-error-from-stream.any.js`](https://wpt.fyi/results/fetch/api/response/response-error-from-stream.any.js) | Pass | 42 / 42 | S |  |  |
 | [`api/response/response-error.any.js`](https://wpt.fyi/results/fetch/api/response/response-error.any.js) | Pass | 30 / 30 | CFS |  |  |
 | [`api/response/response-form-data.html`](https://wpt.fyi/results/fetch/api/response/response-form-data.html) | Pass | 14 / 14 | C |  |  |
@@ -490,7 +490,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`http-cache/no-vary-search.tentative.any.js`](https://wpt.fyi/results/fetch/http-cache/no-vary-search.tentative.any.js) | Pass | 39 / 39 | CF |  |  |
 | [`local-network-access/dedicated-worker.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/dedicated-worker.tentative.https.html) | Pass | 6 / 6 | CF |  |  |
 | [`local-network-access/fetch.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/fetch.tentative.https.html) | Pass | 4 / 4 | C |  |  |
-| [`local-network-access/iframe-opener.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/iframe-opener.tentative.https.html) | Timeout | 0 / 2 | F | TEST BUG | the iframe (`https:`) of an `http:` page is navigated to an `http:` URL by a window whose document is `https:` (`opener.location.href = ...`): Mixed Content checks the client of the navigation request, the settings of the initiator, which prohibit mixed security contexts (https://w3c.github.io/webappsec-mixed-content/#should-block-fetch), so the navigation is blocked; the test expects the check of the embedding document (`http:`), as in Chrome |
+| [`local-network-access/iframe-opener.tentative.https.html`](https://wpt.fyi/results/fetch/local-network-access/iframe-opener.tentative.https.html) | Pass | 2 / 2 | F |  |  |
 | [`local-network-access/iframe.tentative.https.window.js`](https://wpt.fyi/results/fetch/local-network-access/iframe.tentative.https.window.js) | Pass | 11 / 11 | CF |  |  |
 | [`local-network-access/navigate.tentative.https.window.js`](https://wpt.fyi/results/fetch/local-network-access/navigate.tentative.https.window.js) | Pass | 9 / 9 | CFS |  |  |
 | [`local-network-access/navigate.tentative.window.js`](https://wpt.fyi/results/fetch/local-network-access/navigate.tentative.window.js) | Pass | 9 / 9 | CFS |  |  |

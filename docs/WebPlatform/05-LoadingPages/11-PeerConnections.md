@@ -21,7 +21,8 @@ there is no TURN server:
 - The data channels open, in-band or negotiated (`negotiated: true` with the same `id`), and their messages (text,
   `ArrayBuffer`, `Blob`) are delivered to the remote channel by tasks of the event loop. `close()` closes the remote
   channel too (`closing`, then `close`), as does closing the connection.
-- The tracks are not encoded: the remote track plays the media of the sent track. It is muted until the remote peer
+- The tracks are not encoded, unless a script transforms their frames (see
+  [Encoded transforms](#encoded-transforms)): the remote track plays the media of the sent track. It is muted until the remote peer
   sends it, as when the RTP packets arrive, and a media element that plays it has no frame until then. The layers of a
   simulcast sender all carry the full track.
 
@@ -180,7 +181,31 @@ Assert.Equal("from-remote: welcome, echo: hello (connected)", context.Document.T
 with SHA-256). The ICE servers of the configuration are validated (the URLs of RFC 7064 and RFC 7065, the credentials of
 the TURN servers), but they are not contacted.
 
+## Statistics and DTMF
+
+`getStats()` of the connections, the senders and the receivers reports the statistics of the emulated network: the
+connection, the transport, the candidates and the certificates, the data channels (their messages and bytes), the codecs, the
+media sources and the RTP streams. No packet is lost or retransmitted, and the members that a browser computes from its
+codecs or from its audio device are missing.
+
+`RTCRtpSender.dtmf` plays the tones of `insertDTMF()` with the clock of the event loop and fires the `tonechange` events. The
+tones are not sent to the peer.
+
+## Transports and bundling
+
+Before the negotiation, a connection has one transport for each media description with the `balanced` (the default) and
+`max-compat` bundle policies, and a single one with `max-bundle`. The media that the answer bundles then share the transport
+of the first one. The media of a description without BUNDLE keep their own transports.
+
+## Encoded transforms
+
+`RTCRtpScriptTransform` gives the encoded frames of a sender or a receiver to a worker, which can change them before they
+are sent or decoded. The frames are encoded and decoded by the codecs of
+[MediaCodecs](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContextOptions.MediaCodecs): the video in VP8 and the audio in Opus. Without a
+backend that supports these codecs, the transforms receive no frame. See
+[Audio and video codecs](10-AudioAndVideoCodecs.md).
+
 ## Not implemented
 
-The statistics (`getStats()`), DTMF, the encoded transforms, the transfer of the data channels to workers, the ICE failures
-(consent freshness, unreachable candidates) and the media sent to an `RtcRemotePeer` are not implemented.
+The SFrame transforms and the `createEncodedStreams()` method of Chromium, the ICE failures (consent freshness, unreachable
+candidates) and the media sent to an `RtcRemotePeer` are not implemented.

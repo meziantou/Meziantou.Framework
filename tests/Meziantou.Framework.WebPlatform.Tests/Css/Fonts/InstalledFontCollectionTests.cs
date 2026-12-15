@@ -82,8 +82,8 @@ public sealed class InstalledFontCollectionTests : IDisposable
         Assert.NotEqual(GetWidth(document, "c"), GetWidth(document, "a"));
         Assert.Equal(GetWidth(document, "a"), GetWidth(document, "b"));
 
-        // A family name with a character that is not an ident code point (U+3000) is serialized as a string
-        Assert.Equal("\"" + LocalizedFamilyName + "\"", document.DefaultView!.GetComputedStyle(document.GetElementById("b")!).GetPropertyValue("font-family"));
+        // The characters of the family name are ident code points, including U+3000: the name is serialized as an identifier
+        Assert.Equal(LocalizedFamilyName, document.DefaultView!.GetComputedStyle(document.GetElementById("b")!).GetPropertyValue("font-family"));
     }
 
     [Fact]

@@ -11,22 +11,22 @@ description: "The pass rate of the web-platform-tests of html, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 153,463 | 153,934 | 34 | 99.6% |
-| [Tentative](#tentative-tests) | 2,975 | 5,461 | 172 | 54% |
-| [Reftests](#reftests) | 1,448 | 1,504 | 69 | 96% |
-| [Crash tests](#crash-tests) | 218 | 218 | 2 | 100% |
-| **All** | **158,104** | **161,117** | **277** | **98%** |
+| [Stable](#stable-tests) | 153,546 | 154,103 | 1 | 99.6% |
+| [Tentative](#tentative-tests) | 3,223 | 6,173 | 0 | 52% |
+| [Reftests](#reftests) | 1,493 | 1,573 | 0 | 95% |
+| [Crash tests](#crash-tests) | 220 | 220 | 0 | 100% |
+| **All** | **158,482** | **162,069** | **1** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 2 (1 passed by two browsers or more)
-- **TEST BUG**: 148 (29 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 614 (83 passed by two browsers or more)
-- **REQUIRES**: 153 (36 passed by two browsers or more)
+- **TEST BUG**: 129 (5 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 529 (3 passed by two browsers or more)
+- **REQUIRES**: 119 (2 passed by two browsers or more)
   - `media`: 9
-  - `user-input`: 144
+  - `user-input`: 110
 - **TEST RUNNER**: 9 (3 passed by two browsers or more)
 - **OUT OF SCOPE**: 14 (2 passed by two browsers or more)
 
@@ -34,24 +34,24 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Directory | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [`browsers`](browsers.md) | 3,194 | 3,275 | 0 | 98% |
-| [`canvas`](canvas.md) | 5,529 | 5,642 | 0 | 98% |
+| [`browsers`](browsers.md) | 3,221 | 3,275 | 0 | 98% |
+| [`canvas`](canvas.md) | 5,537 | 5,642 | 0 | 98% |
 | [`cross-origin-embedder-policy`](cross-origin-embedder-policy.md) | 571 | 585 | 0 | 98% |
 | [`cross-origin-opener-policy`](cross-origin-opener-policy.md) | 652 | 652 | 0 | 100% |
 | [`dom`](dom.md) | 70,634 | 70,658 | 0 | 99.9% |
-| [`editing`](editing.md) | 862 | 876 | 0 | 98% |
+| [`editing`](editing.md) | 863 | 876 | 0 | 99% |
 | [`infrastructure`](infrastructure.md) | 1,520 | 1,523 | 0 | 99.8% |
-| [`interaction`](interaction.md) | 273 | 274 | 0 | 99.6% |
+| [`interaction`](interaction.md) | 274 | 274 | 0 | 100% |
 | [`links`](links.md) | 6 | 6 | 0 | 100% |
 | [`meta`](meta.md) | 3 | 3 | 0 | 100% |
 | [`obsolete`](obsolete.md) | 55 | 55 | 0 | 100% |
-| [`rendering`](rendering.md) | 11,374 | 11,403 | 0 | 99.7% |
-| [`semantics`](semantics.md) | 20,555 | 20,721 | 33 | 99% |
+| [`rendering`](rendering.md) | 11,362 | 11,403 | 0 | 99.6% |
+| [`semantics`](semantics.md) | 20,613 | 20,890 | 0 | 99% |
 | [`syntax`](syntax.md) | 8,875 | 8,890 | 0 | 99.8% |
 | [`the-xhtml-syntax`](the-xhtml-syntax.md) | 25,607 | 25,607 | 0 | 100% |
 | [`user-activation`](user-activation.md) | 101 | 110 | 0 | 92% |
 | [`webappapis`](webappapis.md) | 3,652 | 3,654 | 1 | 99.9% |
-| **Total (17 directories)** | **153,463** | **153,934** | **34** | **99.6%** |
+| **Total (17 directories)** | **153,546** | **154,103** | **1** | **99.6%** |
 
 ## Tentative tests
 
@@ -59,20 +59,20 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|--:|--:|--:|--:|
 | [`anonymous-iframe`](anonymous-iframe.md#tentative-tests) | 56 | 57 | 0 | 98% |
 | [`browsers`](browsers.md#tentative-tests) | 40 | 65 | 0 | 62% |
-| [`canvas`](canvas.md#tentative-tests) | 622 | 792 | 0 | 79% |
+| [`canvas`](canvas.md#tentative-tests) | 621 | 792 | 0 | 78% |
 | [`capability-delegation`](capability-delegation.md#tentative-tests) | 9 | 17 | 0 | 53% |
 | [`cross-origin-embedder-policy`](cross-origin-embedder-policy.md#tentative-tests) | 0 | 12 | 0 | 0% |
 | [`cross-origin-opener-policy`](cross-origin-opener-policy.md#tentative-tests) | 5 | 6 | 0 | 83% |
 | [`document-isolation-policy`](document-isolation-policy.md#tentative-tests) | 224 | 358 | 0 | 63% |
 | [`dom`](dom.md#tentative-tests) | 637 | 1,823 | 0 | 35% |
 | [`editing`](editing.md#tentative-tests) | 1 | 1 | 0 | 100% |
-| [`interaction`](interaction.md#tentative-tests) | 39 | 92 | 138 | 42% |
+| [`interaction`](interaction.md#tentative-tests) | 198 | 568 | 0 | 35% |
 | [`rendering`](rendering.md#tentative-tests) | 294 | 327 | 0 | 90% |
-| [`semantics`](semantics.md#tentative-tests) | 918 | 1,746 | 34 | 53% |
+| [`semantics`](semantics.md#tentative-tests) | 1,008 | 1,982 | 0 | 51% |
 | [`syntax`](syntax.md#tentative-tests) | 125 | 130 | 0 | 96% |
 | [`user-activation`](user-activation.md#tentative-tests) | 2 | 5 | 0 | 40% |
 | [`webappapis`](webappapis.md#tentative-tests) | 3 | 30 | 0 | 10% |
-| **Total (15 directories)** | **2,975** | **5,461** | **172** | **54%** |
+| **Total (15 directories)** | **3,223** | **6,173** | **0** | **52%** |
 
 ## Reftests
 
@@ -85,11 +85,11 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`infrastructure`](infrastructure.md#reftests) | 1 | 1 | 0 | 100% |
 | [`interaction`](interaction.md#reftests) | 1 | 1 | 0 | 100% |
 | [`obsolete`](obsolete.md#reftests) | 2 | 2 | 0 | 100% |
-| [`rendering`](rendering.md#reftests) | 343 | 356 | 0 | 96% |
-| [`semantics`](semantics.md#reftests) | 336 | 372 | 69 | 90% |
+| [`rendering`](rendering.md#reftests) | 347 | 356 | 0 | 97% |
+| [`semantics`](semantics.md#reftests) | 377 | 441 | 0 | 85% |
 | [`syntax`](syntax.md#reftests) | 22 | 22 | 0 | 100% |
 | [`the-xhtml-syntax`](the-xhtml-syntax.md#reftests) | 2 | 2 | 0 | 100% |
-| **Total (11 directories)** | **1,448** | **1,504** | **69** | **96%** |
+| **Total (11 directories)** | **1,493** | **1,573** | **0** | **95%** |
 
 ## Crash tests
 
@@ -103,7 +103,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`links`](links.md#crash-tests) | 1 | 1 | 0 | 100% |
 | [`obsolete`](obsolete.md#crash-tests) | 3 | 3 | 0 | 100% |
 | [`rendering`](rendering.md#crash-tests) | 25 | 25 | 0 | 100% |
-| [`semantics`](semantics.md#crash-tests) | 145 | 145 | 2 | 100% |
+| [`semantics`](semantics.md#crash-tests) | 147 | 147 | 0 | 100% |
 | [`syntax`](syntax.md#crash-tests) | 10 | 10 | 0 | 100% |
 | [`webappapis`](webappapis.md#crash-tests) | 3 | 3 | 0 | 100% |
-| **Total (11 directories)** | **218** | **218** | **2** | **100%** |
+| **Total (11 directories)** | **220** | **220** | **0** | **100%** |

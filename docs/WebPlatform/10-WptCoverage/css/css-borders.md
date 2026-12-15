@@ -10,10 +10,10 @@ description: "The results of the web-platform-tests of css/css-borders, and why 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 4,494 | 4,494 | 0 | 100% |
-| [Tentative](#tentative-tests) | 402 | 414 | 0 | 97% |
+| [Tentative](#tentative-tests) | 405 | 414 | 0 | 98% |
 | [Reftests](#reftests) | 375 | 383 | 0 | 98% |
 | [Crash tests](#crash-tests) | 7 | 7 | 0 | 100% |
-| **All** | **5,278** | **5,298** | **0** | **99.6%** |
+| **All** | **5,281** | **5,298** | **0** | **99.6%** |
 
 ## Failure reasons
 
@@ -21,7 +21,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 3 (2 passed by two browsers or more)
 - **TEST BUG**: 10 (2 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 3 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -150,9 +150,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/parsing/border-bottom-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-bottom-radius-computed.html) | Pass | 6 / 6 | CS |  |  |
 | [`tentative/parsing/border-bottom-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-bottom-radius-invalid.html) | Pass | 10 / 10 | CFS |  |  |
 | [`tentative/parsing/border-bottom-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-bottom-radius-valid.html) | Pass | 8 / 8 | CS |  |  |
-| [`tentative/parsing/border-clip-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-clip-computed.html) | Fail | 5 / 7 | none | NOT IMPLEMENTED | the newer `border-clip` grammar (`normal`, unitless `0` kept); the webref grammar `none \| [<length-percentage> \| <flex>]+` is used |
-| [`tentative/parsing/border-clip-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-clip-invalid.html) | Fail | 3 / 4 | CFS | NOT IMPLEMENTED | the newer `border-clip` grammar (`normal` instead of `none`); the webref grammar is used |
-| [`tentative/parsing/border-clip-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-clip-valid.html) | Fail | 5 / 7 | none | NOT IMPLEMENTED | the newer `border-clip` grammar (`normal`, unitless `0` kept); the webref grammar is used |
+| [`tentative/parsing/border-clip-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-clip-computed.html) | Fail | 6 / 7 | none | NOT IMPLEMENTED | the newer `border-clip` grammar (`normal`, unitless `0` kept); the webref grammar `none \| [<length-percentage> \| <flex>]+` is used |
+| [`tentative/parsing/border-clip-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-clip-invalid.html) | Pass | 4 / 4 | CFS |  |  |
+| [`tentative/parsing/border-clip-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-clip-valid.html) | Fail | 6 / 7 | none | NOT IMPLEMENTED | the newer `border-clip` grammar (`normal`, unitless `0` kept); the webref grammar is used |
 | [`tentative/parsing/border-inline-end-radius-computed.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-end-radius-computed.html) | Pass | 6 / 6 | CS |  |  |
 | [`tentative/parsing/border-inline-end-radius-invalid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-end-radius-invalid.html) | Pass | 10 / 10 | CFS |  |  |
 | [`tentative/parsing/border-inline-end-radius-valid.html`](https://wpt.fyi/results/css/css-borders/tentative/parsing/border-inline-end-radius-valid.html) | Pass | 8 / 8 | CS |  |  |

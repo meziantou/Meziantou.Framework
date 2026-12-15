@@ -353,7 +353,7 @@ internal sealed partial class ComputedStyle
         List<KeyframeEffect>? result = null;
         foreach (var effect in _effects!)
         {
-            if (effect.Animation is not { ReplaceState: not AnimationReplaceState.Removed } animation || animation is CssTransition || !Animates(effect, property) || effect.GetIterationProgress() is null)
+            if (effect.Animation is not { ReplaceState: not AnimationReplaceState.Removed } animation || animation is CssTransition || IsInactiveWhilePrinting(animation) || !Animates(effect, property) || effect.GetIterationProgress() is null)
                 continue;
 
             (result ??= []).Add(effect);
@@ -366,6 +366,13 @@ internal sealed partial class ComputedStyle
 
         return result;
     }
+
+    /// <summary>
+    /// Whether the timeline of an animation is inactive in the printed pages: the scroll progress timeline of the root scroller of
+    /// the printed document, whose content is fully in view in the pages (https://github.com/w3c/csswg-drafts/issues/8226).
+    /// </summary>
+    private bool IsInactiveWhilePrinting(Animation animation)
+        => Engine.PrintViewportSize is not null && animation.Timeline is ScrollTimeline and not ViewTimeline && ((ScrollTimeline)animation.Timeline).Source is { } source && ReferenceEquals(source, Engine.Document.ScrollingElement);
 
     /// <summary>
     /// Returns whether the style has the same after-change computed values as another style of the same element (e.g. its
@@ -428,7 +435,8 @@ internal sealed partial class ComputedStyle
     /// <summary>Returns the effect of the CSS transition in effect that animates a property (the last one in the composite order), or null.</summary>
     private KeyframeEffect? GetTransitionEffect(string property)
     {
-        if (_effects is not { Count: > 0 } effects)
+        // The transitions of the screen do not run in the printed pages, which have the after-change style
+        if (_effects is not { Count: > 0 } effects || Engine.PrintViewportSize is not null)
             return null;
 
         KeyframeEffect? result = null;

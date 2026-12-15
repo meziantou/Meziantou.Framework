@@ -1520,21 +1520,16 @@
   "css/css-borders/tentative/parsing/border-clip-computed.html": {
     "total": 7,
     "failures": {
-      "Property border-clip value '0'": "FAIL",
-      "Property border-clip value 'normal'": "FAIL"
+      "Property border-clip value '0'": "FAIL"
     }
   },
   "css/css-borders/tentative/parsing/border-clip-invalid.html": {
-    "total": 4,
-    "failures": {
-      "e.style['border-clip'] = \"none\" should not set the property value": "FAIL"
-    }
+    "total": 4
   },
   "css/css-borders/tentative/parsing/border-clip-valid.html": {
     "total": 7,
     "failures": {
-      "e.style['border-clip'] = \"0\" should set the property value": "FAIL",
-      "e.style['border-clip'] = \"normal\" should set the property value": "FAIL"
+      "e.style['border-clip'] = \"0\" should set the property value": "FAIL"
     }
   },
   "css/css-borders/tentative/parsing/border-inline-end-radius-computed.html": {

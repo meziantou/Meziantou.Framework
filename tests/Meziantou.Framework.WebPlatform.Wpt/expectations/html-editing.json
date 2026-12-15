@@ -780,10 +780,7 @@
     "total": 1
   },
   "html/editing/focus/focus-management/focusing-disconnected-noop.html": {
-    "total": 1,
-    "failures": {
-      "focusing a focused element must not dispatch focus events or change activeElement": "FAIL"
-    }
+    "total": 1
   },
   "html/editing/focus/focus-management/focusing-focused-noop.html": {
     "total": 1

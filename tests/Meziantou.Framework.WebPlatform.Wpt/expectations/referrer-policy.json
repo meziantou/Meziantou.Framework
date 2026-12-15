@@ -4362,10 +4362,7 @@
     "total": 4
   },
   "referrer-policy/generic/inheritance/popup-inheritance-form-submission.html": {
-    "total": 1,
-    "failures": {
-      "A new frame's document.referrer is correct even if its initiator frame is gone": "FAIL"
-    }
+    "total": 1
   },
   "referrer-policy/generic/inheritance/workers.html": {
     "total": 2

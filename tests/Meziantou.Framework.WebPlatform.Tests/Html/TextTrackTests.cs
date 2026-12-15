@@ -696,7 +696,8 @@ public sealed class TextTrackTests : IDisposable
             video { color: rgb(1, 2, 3); letter-spacing: 3px }
             ::cue { color: rgb(0, 128, 0); background-color: rgb(9, 9, 9); position: static; font-size: 20px }
             video::cue(b) { color: rgb(0, 0, 255); font-size: 10px }
-            ::cue(#cue1) { opacity: 0.5 }
+            ::cue { opacity: 0.5 }
+            ::cue(#cue1) { opacity: 0.1 }
             ::cue(:future) { color: rgb(7, 7, 7); font-size: 30px }
             div::cue(i) { color: red }
             """, cue);
@@ -705,7 +706,7 @@ public sealed class TextTrackTests : IDisposable
         var root = video.CueDisplay!.Items[0].Element;
 
         // The properties of ::cue apply to the root of the cue, except its background (the cue background box); the other
-        // properties are ignored, and the inherited properties are inherited from the video element
+        // properties are ignored (as opacity with a selector), and the inherited properties are inherited from the video element
         var rootStyle = engine.GetStyle(root);
         Assert.Equal(("rgb(0, 128, 0)", "absolute", "20px", "3px", "0.5"), (rootStyle.GetComputedValue("color"), rootStyle.GetComputedValue("position"), rootStyle.GetComputedValue("font-size"), rootStyle.GetComputedValue("letter-spacing"), rootStyle.GetComputedValue("opacity")));
 
@@ -804,5 +805,17 @@ public sealed class TextTrackTests : IDisposable
         Assert.Equal((80, 160), (rect.X, rect.Width));
         Assert.Equal(21.6, rect.Height, 3);
         Assert.Equal(18, rect.Y, 3);
+    }
+
+    [Fact]
+    public void Rendering_FontSizeAndRuby()
+    {
+        // The font size is 5% of the height of the video (5vh of the video viewport, also for a portrait video), and 50% of it for a ruby text
+        var (video, _) = LoadVideoWithCues("video { width: 100px; height: 400px }", new VttCue(0, 5, "<ruby>base<rt>text</rt></ruby>"));
+        Assert.Single(GetCueRects(video));
+        var engine = video.OwnerDocument!.GetStyleEngine();
+        var root = video.CueDisplay!.Items[0].Element;
+        Assert.Equal("20px", engine.GetStyle(root).GetComputedValue("font-size"));
+        Assert.Equal("10px", engine.GetStyle(root.Descendants().OfType<Element>().Single(element => element.LocalName == "rt")).GetComputedValue("font-size"));
     }
 }

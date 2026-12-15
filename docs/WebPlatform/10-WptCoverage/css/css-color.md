@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of css/css-color, and why th
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 12,790 | 12,792 | 0 | 99.9% |
 | [Tentative](#tentative-tests) | 3 | 6 | 0 | 50% |
-| [Reftests](#reftests) | 315 | 321 | 0 | 98% |
+| [Reftests](#reftests) | 320 | 321 | 0 | 99.6% |
 | [Crash tests](#crash-tests) | 3 | 3 | 0 | 100% |
-| **All** | **13,111** | **13,122** | **0** | **99.9%** |
+| **All** | **13,116** | **13,122** | **0** | **99.9%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1 (0 passed by two browsers or more)
-- **TEST BUG**: 6 (3 passed by two browsers or more)
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -144,7 +144,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`color-mix-currentcolor-003.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`color-mix-currentcolor-nested-for-color-property.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-nested-for-color-property.html) | Pass | 1 / 1 | CFS |  |  |
 | [`color-mix-currentcolor-visited.html`](https://wpt.fyi/results/css/css-color/color-mix-currentcolor-visited.html) | Pass | 1 / 1 | CS |  |  |
-| [`color-mix-non-srgb-001.html`](https://wpt.fyi/results/css/css-color/color-mix-non-srgb-001.html) | Fail | 0 / 1 | CFS | TEST BUG | the references are the colors of the test clipped to sRGB per channel, as the browsers paint them, while the library CSS gamut maps the colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced at constant lightness and hue): `color-mix(in lab, red, green)` is painted (160,108,0) instead of the clipped (161,108,0) |
+| [`color-mix-non-srgb-001.html`](https://wpt.fyi/results/css/css-color/color-mix-non-srgb-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`color-mix-percents-01.html`](https://wpt.fyi/results/css/css-color/color-mix-percents-01.html) | Pass | 1 / 1 | CFS |  |  |
 | [`color-mix-percents-02.html`](https://wpt.fyi/results/css/css-color/color-mix-percents-02.html) | Pass | 1 / 1 | CFS |  |  |
 | [`color-svg-visited.html`](https://wpt.fyi/results/css/css-color/color-svg-visited.html) | Pass | 1 / 1 | C |  |  |
@@ -205,9 +205,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`hsl-006.html`](https://wpt.fyi/results/css/css-color/hsl-006.html) | Pass | 1 / 1 | CFS |  |  |
 | [`hsl-007.html`](https://wpt.fyi/results/css/css-color/hsl-007.html) | Pass | 1 / 1 | CFS |  |  |
 | [`hsl-008.html`](https://wpt.fyi/results/css/css-color/hsl-008.html) | Pass | 1 / 1 | CFS |  |  |
-| [`hsl-009.html`](https://wpt.fyi/results/css/css-color/hsl-009.html) | Fail | 0 / 1 | S | TEST BUG | the reference box only matches when its out-of-sRGB `color(srgb ...)` is clipped channel by channel, as in the browsers, while the colors outside of the gamut of the display must be CSS gamut mapped (https://drafts.csswg.org/css-color-4/#css-gamut-mapping, which `canvas-srgb-gamut-mapping.html` checks against clipping); the `hsl()` color is a legacy sRGB color whose channels are in [0, 255] (https://drafts.csswg.org/css-color-4/#css-serialization-of-srgb, its computed value is the clamped `rgb()` color in the browsers), so the two boxes differ once gamut mapped: `hsl(60 5701% 100.96%)` paints (118,118,255) and `color(srgb 0.462304 0.462304 1.556896)` (148,167,255) |
-| [`hsl-010.html`](https://wpt.fyi/results/css/css-color/hsl-010.html) | Fail | 0 / 1 | S | TEST BUG | the reference box only matches when its out-of-sRGB `color(srgb ...)` is clipped channel by channel, as in the browsers, while the colors outside of the gamut of the display must be CSS gamut mapped (https://drafts.csswg.org/css-color-4/#css-gamut-mapping, which `canvas-srgb-gamut-mapping.html` checks against clipping); the `hsl()` color is a legacy sRGB color whose channels are in [0, 255] (https://drafts.csswg.org/css-color-4/#css-serialization-of-srgb, its computed value is the clamped `rgb()` color in the browsers), so the two boxes differ once gamut mapped: `hsl(240 7176% -0.85%)` paints (153,153,0) and `color(srgb 0.60146 0.60146 -0.61846)` (136,150,0) |
-| [`hsl-011.html`](https://wpt.fyi/results/css/css-color/hsl-011.html) | Fail | 0 / 1 | CFS | TEST BUG | the reference box only matches when its out-of-sRGB `color(srgb ...)` is clipped channel by channel, as in the browsers, while the colors outside of the gamut of the display must be CSS gamut mapped (https://drafts.csswg.org/css-color-4/#css-gamut-mapping, which `canvas-srgb-gamut-mapping.html` checks against clipping); the `hsl()` color is a legacy sRGB color whose channels are in [0, 255] (https://drafts.csswg.org/css-color-4/#css-serialization-of-srgb, its computed value is the clamped `rgb()` color in the browsers), so the two boxes differ once gamut mapped: `hsl(120 140% 50%)` paints (0,255,0) and `color(srgb -0.2 1.2 -0.2)` (247,255,246) |
+| [`hsl-009.html`](https://wpt.fyi/results/css/css-color/hsl-009.html) | Pass | 1 / 1 | S |  |  |
+| [`hsl-010.html`](https://wpt.fyi/results/css/css-color/hsl-010.html) | Pass | 1 / 1 | S |  |  |
+| [`hsl-011.html`](https://wpt.fyi/results/css/css-color/hsl-011.html) | Pass | 1 / 1 | CFS |  |  |
 | [`hsl-clamp-negative-saturation.html`](https://wpt.fyi/results/css/css-color/hsl-clamp-negative-saturation.html) | Pass | 1 / 1 | CFS |  |  |
 | [`hsla-001.html`](https://wpt.fyi/results/css/css-color/hsla-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`hsla-002.html`](https://wpt.fyi/results/css/css-color/hsla-002.html) | Pass | 1 / 1 | CFS |  |  |
@@ -425,7 +425,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`xyz-d50-001.html`](https://wpt.fyi/results/css/css-color/xyz-d50-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`xyz-d50-002.html`](https://wpt.fyi/results/css/css-color/xyz-d50-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`xyz-d50-003.html`](https://wpt.fyi/results/css/css-color/xyz-d50-003.html) | Pass | 1 / 1 | CFS |  |  |
-| [`xyz-d50-004.html`](https://wpt.fyi/results/css/css-color/xyz-d50-004.html) | Fail | 0 / 1 | CFS | TEST BUG | the reference is `color(xyz-d50 0 1 0)` converted to sRGB with 6 digits (`color(srgb -1.20716 1.3163 -0.489014)`), the same color only when both are clipped per channel as in the browsers: the library CSS gamut maps them (https://drafts.csswg.org/css-color-4/#css-gamut-mapping), and the rounding of the reference moves the mapped color by one level (152,255,198 instead of 152,255,199) |
+| [`xyz-d50-004.html`](https://wpt.fyi/results/css/css-color/xyz-d50-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`xyz-d50-005.html`](https://wpt.fyi/results/css/css-color/xyz-d50-005.html) | Pass | 1 / 1 | CFS |  |  |
 | [`xyz-d65-001.html`](https://wpt.fyi/results/css/css-color/xyz-d65-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`xyz-d65-002.html`](https://wpt.fyi/results/css/css-color/xyz-d65-002.html) | Pass | 1 / 1 | CFS |  |  |

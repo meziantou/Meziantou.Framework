@@ -416,11 +416,12 @@ public sealed class PermissionsPolicyTests : IDisposable
     [Fact]
     public void Autoplay_Disabled_PlayIsNotAllowed()
     {
+        // As in the browsers, the default allowlist of the autoplay feature is *
         AddPage("https://other.example/frame.html", """
             <video></video>
             <script>document.querySelector("video").play().catch(e => document.title = e.name);</script>
             """);
-        var document = Load("""<iframe id=a src="https://other.example/frame.html"></iframe><iframe id=b allow="autoplay" src="https://other.example/frame.html"></iframe>""");
+        var document = Load("""<iframe id=a allow="autoplay 'none'" src="https://other.example/frame.html"></iframe><iframe id=b src="https://other.example/frame.html"></iframe>""");
 
         Assert.Equal("NotAllowedError", GetFrameDocument(document, "#a").Title);
         Assert.Equal("NotSupportedError", GetFrameDocument(document, "#b").Title);

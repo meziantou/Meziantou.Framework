@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-layout-api, and w
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 14 | 14 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 128 | 135 | 0 | 95% |
+| [Reftests](#reftests) | 129 | 135 | 0 | 96% |
 | [Crash tests](#crash-tests) | 11 | 11 | 0 | 100% |
-| **All** | **153** | **160** | **0** | **96%** |
+| **All** | **154** | **160** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 7 (1 passed by two browsers or more)
+- **TEST BUG**: 6 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -132,7 +132,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`fallback-intrinsic-sizes/constructor-error.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/constructor-error.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`fallback-intrinsic-sizes/error.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/error.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`fallback-intrinsic-sizes/invalid-child.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/invalid-child.https.html) | Pass | 1 / 1 | CFS |  |  |
-| [`fallback-intrinsic-sizes/no-promise.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/no-promise.https.html) | Fail | 0 / 1 | CFS | TEST BUG | the callback returns a value that is not a promise, which the draft accepts ("If value is a promise: [run a work queue]. Otherwise: Let intrinsicSizesValue be value", https://drafts.css-houdini.org/css-layout-api-1/#invoke-an-intrinsic-sizes-callback) and which is followed; the test expects Chromium, which falls back to the flow layout: the sizes of `intrinsicSizes()` and the result of `layout()` (no child fragment, an auto block size of 0) are used, so the box is 0px tall instead of the 100px of its child |
+| [`fallback-intrinsic-sizes/no-promise.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/no-promise.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`fallback-intrinsic-sizes/unresolved-promise.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-intrinsic-sizes/unresolved-promise.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`fallback-layout/bad-return.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-layout/bad-return.https.html) | Pass | 1 / 1 | C |  |  |
 | [`fallback-layout/constructor-error.https.html`](https://wpt.fyi/results/css/css-layout-api/fallback-layout/constructor-error.https.html) | Pass | 1 / 1 | C |  |  |

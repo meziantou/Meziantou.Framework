@@ -706,7 +706,16 @@ public sealed class XmlHttpRequest : XmlHttpRequestEventTarget
         _response = FetchResponse.NetworkError();
         ReleaseFetchGroupRecord();
         if (_synchronous && exception is not null)
+        {
+            // As in Firefox and Safari; the specification throws the exception without firing the events
+            if (eventType == "error")
+            {
+                FireProgressEvent(eventType, 0, 0);
+                FireProgressEvent("loadend", 0, 0);
+            }
+
             throw exception;
+        }
 
         FireEvent(new Event("readystatechange"));
         if (!_uploadComplete)

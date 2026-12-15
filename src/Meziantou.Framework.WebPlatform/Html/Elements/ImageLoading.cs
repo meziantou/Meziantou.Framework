@@ -154,6 +154,12 @@ public partial class HtmlImageElement
 
     /// <summary>https://html.spec.whatwg.org/multipage/images.html#last-auto-sizes-width: a length in CSS pixels, or null.</summary>
     internal double? LastAutoSizesWidth { get; set; }
+
+    /// <summary>
+    /// Whether the image has an empty <c>src</c> and is lazily loaded out of a document: as in the browsers, its <c>error</c> event
+    /// is fired when it is inserted in a document.
+    /// </summary>
+    private bool _firesErrorWhenInserted;
     private bool _loadEventQueued;
     private bool _delayingTheLoadEvent;
 
@@ -450,6 +456,10 @@ public partial class HtmlImageElement
         {
             UpdateImageData();
         }
+        else if (_firesErrorWhenInserted && IsConnected)
+        {
+            UpdateImageData();
+        }
     }
 
     internal override void RemovingSteps(bool isSubtreeRoot, Node oldAncestor)
@@ -505,6 +515,7 @@ public partial class HtmlImageElement
 
         // The rest of the previous update (a lazy fetch) is replaced by the new one
         LazyLoading.ClearResumptionSteps(this);
+        _firesErrorWhenInserted = false;
         var generation = ++_updateGeneration;
         _updateScriptLocation = document.RelevantWindow?.ScriptEngine?.GetCurrentScriptLocation();
         if (UpdateImageDataSynchronously(document, generation))
@@ -616,7 +627,8 @@ public partial class HtmlImageElement
     /// becomes the current request when its image is available (the current request is kept when it is not). The load event
     /// is fired in both cases.
     /// </summary>
-    internal void ReactToEnvironmentChanges()
+    /// <param name="onlyDataUrls">Whether only a new source that is a <c>data:</c> URL is selected, which becomes the current request at once.</param>
+    internal void ReactToEnvironmentChanges(bool onlyDataUrls = false)
     {
         var document = NodeDocument;
         if (!UsesSrcsetOrPicture() || !document.IsFullyActive || _pendingRequest is not null || _updatePending)
@@ -628,6 +640,18 @@ public partial class HtmlImageElement
 
         var urlString = url.Serialize();
         var current = _currentRequest;
+        if (onlyDataUrls)
+        {
+            if (url.Scheme == "data" && urlString != current.CurrentUrl)
+            {
+                AbortRequest(current);
+                _currentRequest = new ImageRequest(urlString, density) { Key = GetAvailableImageKey(document, urlString) };
+                FetchImage(document, url, _currentRequest);
+            }
+
+            return;
+        }
+
         if (urlString != current.CurrentUrl)
         {
             var request = new ImageRequest(urlString, density) { Key = GetAvailableImageKey(document, urlString), ReactsToEnvironmentChange = true };
@@ -669,7 +693,14 @@ public partial class HtmlImageElement
             _currentRequest.State = ImageRequestState.Broken;
             AbortPendingRequest();
             RejectDecodes();
+            // As in the browsers, the error event of an image that is lazily loaded out of a document waits for its insertion
             var fireError = HasAttributeWithLocalName("src");
+            if (fireError && !IsConnected && LazyLoading.IsLazy(GetAttributeValue("loading")))
+            {
+                fireError = false;
+                _firesErrorWhenInserted = true;
+            }
+
             var brokenRequest = _currentRequest;
             QueueImageTask(document, () =>
             {
@@ -1801,34 +1832,54 @@ public partial class Document
             if (!IsFullyActive)
                 return;
 
-            var images = new List<HtmlImageElement>();
-            foreach (var node in ShadowIncludingInclusiveDescendants())
-            {
-                if (node is HtmlImageElement image && image.UsesSrcsetOrPicture())
-                {
-                    images.Add(image);
-                }
-            }
-
-            // The img elements that are not in the document react too (e.g. an img element of a picture element that is not
-            // inserted): the algorithm does not depend on the connectedness of the element
-            if (_disconnectedImagesReactingToEnvironment is { } disconnectedImages)
-            {
-                disconnectedImages.RemoveAll(reference => !reference.TryGetTarget(out var image) || image.IsConnected || !ReferenceEquals(image.NodeDocument, this));
-                foreach (var reference in disconnectedImages)
-                {
-                    if (reference.TryGetTarget(out var image) && image.UsesSrcsetOrPicture())
-                    {
-                        images.Add(image);
-                    }
-                }
-            }
-
-            foreach (var image in images)
+            foreach (var image in GetImagesReactingToEnvironment())
             {
                 image.ReactToEnvironmentChanges();
             }
         });
+    }
+
+    /// <summary>
+    /// Makes the img elements whose new source is a <c>data:</c> URL react to a change of the environment at once: as in the
+    /// browsers, the listeners of the media query lists, whose events are fired next, read the new source.
+    /// </summary>
+    private void ReactToEnvironmentChangesOfDataImages()
+    {
+        if (!MayHaveImagesReactingToEnvironment || !IsFullyActive)
+            return;
+
+        foreach (var image in GetImagesReactingToEnvironment())
+        {
+            image.ReactToEnvironmentChanges(onlyDataUrls: true);
+        }
+    }
+
+    private List<HtmlImageElement> GetImagesReactingToEnvironment()
+    {
+        var images = new List<HtmlImageElement>();
+        foreach (var node in ShadowIncludingInclusiveDescendants())
+        {
+            if (node is HtmlImageElement image && image.UsesSrcsetOrPicture())
+            {
+                images.Add(image);
+            }
+        }
+
+        // The img elements that are not in the document react too (e.g. an img element of a picture element that is not
+        // inserted): the algorithm does not depend on the connectedness of the element
+        if (_disconnectedImagesReactingToEnvironment is { } disconnectedImages)
+        {
+            disconnectedImages.RemoveAll(reference => !reference.TryGetTarget(out var image) || image.IsConnected || !ReferenceEquals(image.NodeDocument, this));
+            foreach (var reference in disconnectedImages)
+            {
+                if (reference.TryGetTarget(out var image) && image.UsesSrcsetOrPicture())
+                {
+                    images.Add(image);
+                }
+            }
+        }
+
+        return images;
     }
 
     private List<WeakReference<HtmlImageElement>>? _disconnectedImagesReactingToEnvironment;
@@ -1898,6 +1949,11 @@ public partial class HtmlSourceElement
         if (@namespace is null && localName is "srcset" or "sizes" or "media" or "type" or "width" or "height" && ParentNode is HtmlPictureElement picture)
         {
             UpdateFollowingImages(picture, this);
+        }
+
+        if (@namespace is null && localName == "src" && oldValue is null && value is not null && ParentNode is HtmlMediaElement media)
+        {
+            media.OnSourceAttributeAdded(this);
         }
     }
 

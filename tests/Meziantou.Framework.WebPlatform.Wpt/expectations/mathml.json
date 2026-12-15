@@ -759,7 +759,7 @@
     "total": 1
   },
   "mathml/presentation-markup/operators/mo-lspace-rspace.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "mathml/presentation-markup/operators/mo-minsize-maxsize-001.html": {
     "total": 6
@@ -903,10 +903,7 @@
     "total": 4
   },
   "mathml/presentation-markup/operators/operator-dictionary-spacing-003.html": {
-    "total": 4,
-    "failures": {
-      "Operator dictionary chunk 1 - lspace/rspace": "FAIL"
-    }
+    "total": 4
   },
   "mathml/presentation-markup/operators/operator-dictionary-spacing-004.html": {
     "total": 4
@@ -1509,7 +1506,7 @@
     "total": 128
   },
   "mathml/relations/css-styling/mozilla-393760-1.xml": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "mathml/relations/css-styling/mozilla-393760-2.xml": {
     "reftest": "PASS"

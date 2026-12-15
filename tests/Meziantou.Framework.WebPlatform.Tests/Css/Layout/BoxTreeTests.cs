@@ -810,81 +810,79 @@ public sealed class BoxTreeTests : IDisposable
     public void RunIn_NotFollowedByBlock() => AssertBody("<div><span id=r style='display: run-in'>R</span></div>", """
         block <body> block-children
           block <div> block-children
-            block anonymous inline-children
-              inline <span#r>
-                text "R"
+            block <span#r> inline-children
+              text "R"
         """);
 
     [Fact]
-    public void RunIn_AnonymousBlockAroundTheSequenceAndTheInlineContent() => AssertBody("a<b id=r style='display: run-in'>R</b> text <i>i</i><b id=s style='display: run-in'>S</b>b<p>p</p>", """
+    public void RunIn_BecomesABlockBeforeInlineContent() => AssertBody("a<b id=r style='display: run-in'>R</b> text <i>i</i><b id=s style='display: run-in'>S</b>b<p>p</p>", """
         block <body> block-children
           block anonymous inline-children
             text "a"
+          block <b#r> inline-children
+            text "R"
           block anonymous inline-children
-            inline <b#r>
-              text "R"
             text " text "
             inline <i>
               text "i"
+          block <b#s> inline-children
+            text "S"
           block anonymous inline-children
-            inline <b#s>
-              text "S"
             text "b"
           block <p> inline-children
             text "p"
         """);
 
     [Fact]
-    public void RunIn_SequenceWithOutOfFlowBoxes() => AssertBody("<b id=r style='display: run-in'>R</b> <i id=a style='position: absolute'></i> <b id=s style='display: run-in'>S</b><u id=f style='float: left'></u> <p id=p>text</p>", """
+    public void RunIn_WithOutOfFlowBoxes() => AssertBody("<b id=r style='display: run-in'>R</b> <i id=a style='position: absolute'></i> <b id=s style='display: run-in'>S</b><u id=f style='float: left'></u> <p id=p>text</p>", """
         block <body> block-children
+          block <b#r> inline-children
+            text "R"
+          block <i#a> absolute
           block <u#f> float
           block <p#p> inline-children
-            inline <b#r>
-              text "R"
-            text " "
-            block <i#a> absolute
-            text " "
             inline <b#s>
               text "S"
             text "text"
         """);
 
     [Fact]
-    public void RunIn_InlinifiesItsContents() => AssertBody("<div id=r style='display: run-in'>R<div id=b>b</div><span id=s><div id=c>c</div></span><div id=n style='display: run-in'>n</div></div><p id=p>text</p>", """
+    public void RunIn_BecomesABlockWhenItContainsABlock() => AssertBody("<div id=r style='display: run-in'>R<div id=b>b</div><span id=s><div id=c>c</div></span><div id=n style='display: run-in'>n</div></div><p id=p>text</p>", """
         block <body> block-children
-          block <p#p> inline-children
-            inline <div#r>
+          block <div#r> block-children
+            block anonymous inline-children
               text "R"
-              inline-block <div#b> inline-children
-                text "b"
+            block <div#b> inline-children
+              text "b"
+            block anonymous inline-children
               inline <span#s>
-                inline-block <div#c> inline-children
-                  text "c"
-              inline <div#n>
-                text "n"
+            block <div#c> inline-children
+              text "c"
+            block anonymous inline-children
+              inline <span#s> continuation
+            block <div#n> inline-children
+              text "n"
+          block <p#p> inline-children
             text "text"
         """);
 
     [Fact]
     public void RunIn_NotIntoFormattingContextRoot() => AssertBody("<b id=r style='display: run-in'>R</b><p id=p style='overflow: hidden'>text</p>", """
         block <body> block-children
-          block anonymous inline-children
-            inline <b#r>
-              text "R"
+          block <b#r> inline-children
+            text "R"
           block <p#p> inline-children
             text "text"
         """);
 
     [Fact]
-    public void RunIn_IntoBlockThatStartsWithRunIn() => AssertBody("<b id=r style='display: run-in'>R</b><div id=d><b id=s style='display: run-in'>S</b></div>", """
+    public void RunIn_NotIntoBlockThatStartsWithRunIn() => AssertBody("<b id=r style='display: run-in'>R</b><div id=d><b id=s style='display: run-in'>S</b></div>", """
         block <body> block-children
+          block <b#r> inline-children
+            text "R"
           block <div#d> block-children
-            block anonymous inline-children
-              inline <b#r>
-                text "R"
-            block anonymous inline-children
-              inline <b#s>
-                text "S"
+            block <b#s> inline-children
+              text "S"
         """);
 
     [Fact]

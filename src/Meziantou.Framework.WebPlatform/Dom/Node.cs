@@ -570,6 +570,9 @@ public abstract partial class Node : EventTarget, Scripting.IScriptWrapperHolder
 
             var copyShadow = copyElement.AttachShadowCore(shadowRoot.Mode, shadowRoot.Clonable, shadowRoot.Serializable, shadowRoot.DelegatesFocus, shadowRoot.SlotAssignment, shadowRootRegistry);
             copyShadow.Declarative = shadowRoot.Declarative;
+
+            // Not in the specification, but as in the browsers: the copy of a shadow root available to the element internals is too
+            copyShadow.AvailableToElementInternals |= shadowRoot.AvailableToElementInternals;
             copyShadow.KeepCustomElementRegistryNull = shadowRoot.KeepCustomElementRegistryNull;
             for (var child = shadowRoot._firstChild; child is not null; child = child._nextSibling)
             {

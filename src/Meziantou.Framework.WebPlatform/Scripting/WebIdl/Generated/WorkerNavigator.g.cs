@@ -59,7 +59,7 @@ internal static class Binding_WorkerNavigator<TAdapter, TValue> where TAdapter :
         r.DefineAttribute(instanceTarget, "permissions", Get_permissions, null);
         if (r.IsSecureContext && r.IsExposed(global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.DedicatedWorker)) r.DefineAttribute(instanceTarget, "serial", Get_serial, null);
         if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "serviceWorker", Get_serviceWorker, null);
-        if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "usb", Get_usb, null);
+        if (r.IsSecureContext && r.IsExposed(global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.DedicatedWorker | global::Meziantou.Framework.WebPlatform.Scripting.ExposureSet.SharedWorker)) r.DefineAttribute(instanceTarget, "usb", Get_usb, null);
         r.DefineAttribute(instanceTarget, "globalPrivacyControl", Get_globalPrivacyControl, null);
         r.DefineAttribute(instanceTarget, "appCodeName", Get_appCodeName, null);
         r.DefineAttribute(instanceTarget, "appName", Get_appName, null);

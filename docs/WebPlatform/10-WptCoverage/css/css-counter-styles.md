@@ -11,15 +11,14 @@ description: "The results of the web-platform-tests of css/css-counter-styles, a
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 158 | 158 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 254 | 260 | 0 | 98% |
+| [Reftests](#reftests) | 255 | 260 | 0 | 98% |
 | [Crash tests](#crash-tests) | 2 | 2 | 0 | 100% |
-| **All** | **414** | **420** | **0** | **99%** |
+| **All** | **415** | **420** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 5 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -150,7 +149,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`gurmukhi/css3-counter-styles-125.html`](https://wpt.fyi/results/css/css-counter-styles/gurmukhi/css3-counter-styles-125.html) | Pass | 1 / 1 | CFS |  |  |
 | [`gurmukhi/css3-counter-styles-126.html`](https://wpt.fyi/results/css/css-counter-styles/gurmukhi/css3-counter-styles-126.html) | Pass | 1 / 1 | CFS |  |  |
 | [`gurmukhi/css3-counter-styles-127.html`](https://wpt.fyi/results/css/css-counter-styles/gurmukhi/css3-counter-styles-127.html) | Pass | 1 / 1 | CFS |  |  |
-| [`hebrew/counter-hebrew-nested.html`](https://wpt.fyi/results/css/css-counter-styles/hebrew/counter-hebrew-nested.html) | Fail | 0 / 1 | CF | TEST BUG | the reference (a CSS 2.1 test) expects the Hebrew numbering of Gecko for the values 11000 to 999999; the `hebrew` counter style of css-counter-styles-3 has the range 1 to 10999 and the larger values use the fallback style (decimal); fails in Chrome and Safari |
+| [`hebrew/counter-hebrew-nested.html`](https://wpt.fyi/results/css/css-counter-styles/hebrew/counter-hebrew-nested.html) | Pass | 1 / 1 | CF |  |  |
 | [`hebrew/css3-counter-styles-015.html`](https://wpt.fyi/results/css/css-counter-styles/hebrew/css3-counter-styles-015.html) | Pass | 1 / 1 | CFS |  |  |
 | [`hebrew/css3-counter-styles-016.html`](https://wpt.fyi/results/css/css-counter-styles/hebrew/css3-counter-styles-016.html) | Pass | 1 / 1 | CFS |  |  |
 | [`hebrew/css3-counter-styles-016a.html`](https://wpt.fyi/results/css/css-counter-styles/hebrew/css3-counter-styles-016a.html) | Pass | 1 / 1 | CFS |  |  |

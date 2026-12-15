@@ -54,6 +54,7 @@ public sealed partial class RtcDataChannel : IStructuredTransferable
     /// <summary>The connection was closed by <c>RTCPeerConnection.close()</c>: the channel is closed without any event.</summary>
     internal void OnConnectionClosed()
     {
+        OnLeavingOpenState();
         State = RtcDataChannelState.Closed;
         Forward(channel => channel.OnConnectionClosed());
     }

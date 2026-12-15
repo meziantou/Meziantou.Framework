@@ -206,12 +206,18 @@ internal static partial class PresentationalHints
                 }
 
                 // The align attribute set to center or middle: "a value that aligns the vertical middle of the element with the
-                // parent element's baseline", the -webkit-baseline-middle value of the browsers (the other values are in the
-                // presentational hints style sheet)
-                if (element.LocalName is "embed" or "iframe" or "img" or "input" or "object" && element.GetAttributeValue("align") is { } replacedAlign
-                    && (InfraAscii.EqualsIgnoreAsciiCase(replacedAlign, "center") || InfraAscii.EqualsIgnoreAsciiCase(replacedAlign, "middle")))
+                // parent element's baseline", the -webkit-baseline-middle value of the browsers. In the browsers, bottom is
+                // baseline (not the bottom of the specification) and absbottom is bottom (https://github.com/whatwg/html/issues/4810).
+                // The other values are in the presentational hints style sheet
+                if (element.LocalName is "embed" or "iframe" or "img" or "input" or "object" && element.GetAttributeValue("align") is { } replacedAlign)
                 {
-                    css.Append("vertical-align: -webkit-baseline-middle;");
+                    css.Append(InfraAscii.ToAsciiLowercase(replacedAlign) switch
+                    {
+                        "center" or "middle" => "vertical-align: -webkit-baseline-middle;",
+                        "bottom" => "vertical-align: baseline;",
+                        "absbottom" => "vertical-align: bottom;",
+                        _ => "",
+                    });
                 }
 
                 if (element.LocalName is "img" or "object" or "input" && element.GetAttributeValue("border") is { } imageBorder && TryParseNonNegativeInteger(imageBorder, out var borderWidth) && borderWidth > 0)

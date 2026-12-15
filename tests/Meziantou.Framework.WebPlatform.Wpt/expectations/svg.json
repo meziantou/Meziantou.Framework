@@ -342,11 +342,7 @@
     "total": 1
   },
   "svg/animations/begin-end-accesskey-keypress.tentative.html": {
-    "total": 4,
-    "failures": {
-      "begin='accessKey(a)' does not begin when the user presses 'a'": "FAIL",
-      "end='accessKey(a)' does not end when the user presses 'a'": "FAIL"
-    }
+    "total": 4
   },
   "svg/animations/begin-end-accesskey-not-event-name.html": {
     "total": 7
@@ -3802,7 +3798,7 @@
     "reftest": "PASS"
   },
   "svg/styling/css-linked-parameters/link-parameters-feimage-dynamic.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/styling/css-linked-parameters/link-parameters-feimage-resolution.html": {
     "reftest": "FAIL"
@@ -3811,16 +3807,16 @@
     "reftest": "FAIL"
   },
   "svg/styling/css-linked-parameters/link-parameters-feimage.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/styling/css-linked-parameters/link-parameters-fragment-identifier-background.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/styling/css-linked-parameters/link-parameters-fragment-identifier.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/styling/css-linked-parameters/link-parameters-fragment-shared-resource.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "svg/styling/css-linked-parameters/link-parameters-geometry.html": {
     "reftest": "FAIL"
@@ -4588,10 +4584,7 @@
     "total": 1
   },
   "svg/types/scripted/SVGAnimatedEnumeration-SVGFECompositeElement.html": {
-    "total": 1,
-    "failures": {
-      "Use of SVGAnimatedEnumeration within SVGFECompositeElement": "FAIL"
-    }
+    "total": 1
   },
   "svg/types/scripted/SVGAnimatedEnumeration-SVGFEConvolveMatrixElement.html": {
     "total": 1

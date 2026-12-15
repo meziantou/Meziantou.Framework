@@ -206,6 +206,10 @@ public sealed partial class ServiceWorkerRegistration : EventTarget
 
     private Task<bool> UnregisterCore()
     {
+        // As in the browsers, the registration of the window of a removed iframe cannot be unregistered
+        if (Global is Window { Document.IsFullyActive: false })
+            return Task.FromException<bool>(new DomException("The document is not fully active.", "InvalidStateError"));
+
         var promise = new TaskCompletionSource<bool>();
         Record.Registry.ScheduleJob(new ServiceWorkerJob
         {

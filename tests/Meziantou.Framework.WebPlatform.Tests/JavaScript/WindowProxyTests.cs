@@ -176,18 +176,18 @@ public sealed class WindowProxyTests : IDisposable
     }
 
     [Fact]
-    public void NamedProperties_ACrossOriginChildHidesTheNextChildWithTheSameName()
+    public void NamedProperties_ExposeTheCrossOriginChildren()
     {
         var document = Load(
             """
             <body><iframe name="a" src="https://other.example/"></iframe><iframe name="a"></iframe><iframe name="b"></iframe>
             <script>
-              window.onload = () => document.title = [typeof window.a, window.b === frames[2]].join();
+              window.onload = () => document.title = [window.a === frames[0], window.b === frames[2]].join();
             </script>
             """,
             _ => "");
 
-        Assert.Equal("undefined,true", document.Title);
+        Assert.Equal("true,true", document.Title);
     }
 
 

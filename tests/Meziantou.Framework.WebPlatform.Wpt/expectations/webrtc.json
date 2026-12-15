@@ -1,18 +1,11 @@
 {
   "webrtc/RTCCertificate-postMessage-to-workers.https.html": {
-    "total": 6,
-    "failures": {
-      "RTCCertificate cannot be posted to a dedicated worker": "FAIL",
-      "RTCCertificate cannot be posted to a service worker": "FAIL",
-      "RTCCertificate cannot be posted to a shared worker": "FAIL"
-    }
+    "total": 6
   },
   "webrtc/RTCCertificate-postMessage.html": {
     "total": 3,
     "failures": {
-      "Check cross-origin RTCCertificate serialization": "FAIL",
-      "Check cross-origin created RTCCertificate": "FAIL",
-      "Check same-origin RTCCertificate serialization": "FAIL"
+      "Check cross-origin created RTCCertificate": "FAIL"
     }
   },
   "webrtc/RTCCertificate.html": {
@@ -29,10 +22,7 @@
     }
   },
   "webrtc/RTCConfiguration-certificates.html": {
-    "total": 1,
-    "failures": {
-      "getConfiguration returns default empty certificates": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/RTCConfiguration-iceCandidatePoolSize.html": {
     "total": 9
@@ -57,52 +47,19 @@
     }
   },
   "webrtc/RTCConfiguration-rtcpMuxPolicy.html": {
-    "total": 10,
-    "failures": {
-      "setRemoteDescription throws InvalidAccessError when called with an answer without rtcp-mux and rtcpMuxPolicy is set to require": "FAIL",
-      "setRemoteDescription throws InvalidAccessError when called with an offer without rtcp-mux and rtcpMuxPolicy is set to require": "FAIL"
-    }
+    "total": 10
   },
   "webrtc/RTCConfiguration-validation.html": {
     "total": 1
   },
   "webrtc/RTCDTMFSender-insertDTMF.https.html": {
-    "total": 7,
-    "failures": {
-      "insertDTMF() after remove and close should reject": "FAIL",
-      "insertDTMF() should set toneBuffer to provided tones normalized, with old tones overridden": "FAIL",
-      "insertDTMF() should succeed if tones contains valid DTMF characters": "FAIL",
-      "insertDTMF() should throw InvalidCharacterError if tones contains invalid DTMF characters": "FAIL",
-      "insertDTMF() should throw InvalidStateError if transceiver is stopped": "FAIL",
-      "insertDTMF() should throw InvalidStateError if transceiver.currentDirection is inactive": "FAIL",
-      "insertDTMF() should throw InvalidStateError if transceiver.currentDirection is recvonly": "FAIL"
-    }
+    "total": 7
   },
   "webrtc/RTCDTMFSender-ontonechange-long.https.html": {
-    "total": 1,
-    "failures": {
-      "insertDTMF with duration greater than 6000 should be clamped to 6000": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/RTCDTMFSender-ontonechange.https.html": {
-    "total": 15,
-    "failures": {
-      "Calling insertDTMF('') in the middle of tonechange events should stop future tonechange events from firing": "FAIL",
-      "Calling insertDTMF() in the middle of tonechange events should cause future tonechanges to be updated to new tones": "FAIL",
-      "Calling insertDTMF() multiple times in the middle of tonechange events should cause future tonechanges to be updated the last provided tones": "FAIL",
-      "DTMF playout task steps are queued without any timer": "FAIL",
-      "Setting transceiver.currentDirection to recvonly in the middle of tonechange events should stop future tonechange events from firing": "FAIL",
-      "Tone change event constructor works": "FAIL",
-      "Tone change event init optional parameters": "FAIL",
-      "Tone change event with unexpected name should not crash": "FAIL",
-      "insertDTMF with comma should delay next tonechange event for a constant 2000ms": "FAIL",
-      "insertDTMF('') should not fire any tonechange event, including for '' tone": "FAIL",
-      "insertDTMF() with default duration and intertoneGap should fire tonechange events at the expected time": "FAIL",
-      "insertDTMF() with duration less than 40 should be clamped to 40": "FAIL",
-      "insertDTMF() with explicit duration and intertoneGap should fire tonechange events at the expected time": "FAIL",
-      "insertDTMF() with interToneGap less than 30 should be clamped to 30": "FAIL",
-      "insertDTMF() with transceiver stopped in the middle should stop future tonechange events from firing": "FAIL"
-    }
+    "total": 15
   },
   "webrtc/RTCDataChannel-GC.html": {
     "total": 2
@@ -114,13 +71,7 @@
     "total": 30
   },
   "webrtc/RTCDataChannel-close.html": {
-    "total": 12,
-    "failures": {
-      "Close peerconnection causes close event and error on many channels, datachannel": "FAIL",
-      "Close peerconnection causes close event and error on many channels, negotiated datachannel": "FAIL",
-      "Close peerconnection causes close event and error to be called on datachannel": "FAIL",
-      "Close peerconnection causes close event and error to be called on negotiated datachannel": "FAIL"
-    }
+    "total": 12
   },
   "webrtc/RTCDataChannel-iceRestart.html": {
     "total": 2
@@ -202,10 +153,7 @@
     }
   },
   "webrtc/RTCIceConnectionState-candidate-pair.https.html": {
-    "total": 1,
-    "failures": {
-      "On ICE connected, getStats() contains a connected candidate-pair": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/RTCIceTransport-peer-reflexive-remote.html": {
     "total": 2,
@@ -240,10 +188,7 @@
     "total": 2
   },
   "webrtc/RTCPeerConnection-SLD-SRD-timing.https.html": {
-    "total": 1,
-    "failures": {
-      "setLocalDescription and setRemoteDescription are not racy": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/RTCPeerConnection-add-track-no-deadlock.https.html": {
     "total": 1
@@ -252,11 +197,7 @@
     "total": 3
   },
   "webrtc/RTCPeerConnection-addIceCandidate-timing.https.html": {
-    "total": 4,
-    "failures": {
-      "addIceCandidate and setLocalDescription are resolved in the correct order, as defined by the operations chain specification": "FAIL",
-      "addIceCandidate is not resolved first if 2x setLocalDescription operations are pending": "FAIL"
-    }
+    "total": 4
   },
   "webrtc/RTCPeerConnection-addIceCandidate.html?interop-2026": {
     "total": 2
@@ -279,23 +220,13 @@
     "total": 12
   },
   "webrtc/RTCPeerConnection-addTransceiver-renegotiation.https.html": {
-    "total": 4,
-    "failures": {
-      "Audio flows to RTCPeerConnection's second transceiver added through renegotiation, with first transceiver also sending": "FAIL",
-      "Audio flows to RTCPeerConnection's second transceiver added through renegotiation, with first transceiver inactive": "FAIL",
-      "Video flows to RTCPeerConnection's second transceiver added through renegotiation, with first transceiver also sending": "FAIL",
-      "Video flows to RTCPeerConnection's second transceiver added through renegotiation, with first transceiver inactive": "FAIL"
-    }
+    "total": 4
   },
   "webrtc/RTCPeerConnection-addTransceiver.https.html?interop-2026": {
     "total": 4
   },
   "webrtc/RTCPeerConnection-addTransceiver.https.html?rest": {
-    "total": 16,
-    "failures": {
-      "addTransceiver('audio') should return an audio transceiver": "FAIL",
-      "addTransceiver('video') should return a video transceiver": "FAIL"
-    }
+    "total": 16
   },
   "webrtc/RTCPeerConnection-canTrickleIceCandidates.html": {
     "total": 3
@@ -311,17 +242,10 @@
     }
   },
   "webrtc/RTCPeerConnection-certificateStats.https.html": {
-    "total": 1,
-    "failures": {
-      "RTCCertificateStats describes the local and remote certificates": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/RTCPeerConnection-connectionState.https.html": {
-    "total": 8,
-    "failures": {
-      "Closing a PeerConnection should not fire connectionstatechange event": "FAIL",
-      "when adding a datachannel to an existing unbundled connected PC, it should go through a connecting state": "FAIL"
-    }
+    "total": 8
   },
   "webrtc/RTCPeerConnection-constructor.html": {
     "total": 22
@@ -354,48 +278,19 @@
     "total": 11
   },
   "webrtc/RTCPeerConnection-getStats-timestamp.https.html": {
-    "total": 2,
-    "failures": {
-      "RTCRemoteInboundRtpStats.timestamp is expressed as Performance time": "FAIL",
-      "RTCStats.timestamp is expressed as Performance time": "FAIL"
-    }
+    "total": 2
   },
   "webrtc/RTCPeerConnection-getStats.https.html?interop-2026": {
-    "total": 13,
-    "failures": {
-      "getStats succeeds on a closed peerconnection": "FAIL",
-      "getStats() audio contains candidate-pair stats": "FAIL",
-      "getStats() audio contains inbound-rtp stats": "FAIL",
-      "getStats() audio contains outbound-rtp stats": "FAIL",
-      "getStats() on track associated with RTCRtpReceiver should return stats report containing inbound-rtp stats": "FAIL",
-      "getStats() on track associated with RTCRtpSender should return stats report containing outbound-rtp stats": "FAIL",
-      "getStats() track with stream returns peer-connection and outbound-rtp stats": "FAIL",
-      "getStats() track without stream returns peer-connection and outbound-rtp stats": "FAIL",
-      "getStats() video contains outbound-rtp stats": "FAIL",
-      "getStats() with no argument should return stats report containing peer-connection stats on an empty PC": "FAIL",
-      "getStats() with track associated with both sender and receiver should reject with InvalidAccessError": "FAIL",
-      "getStats() with track not added to connection should reject with InvalidAccessError": "FAIL",
-      "getStats(track) should not work if multiple senders have the same track": "FAIL"
-    }
+    "total": 13
   },
   "webrtc/RTCPeerConnection-getStats.https.html?rest": {
-    "total": 5,
-    "failures": {
-      "RTCStats.timestamp increases with time passing": "FAIL",
-      "getStats() with no argument should succeed": "FAIL",
-      "getStats() with track added via addTrack should succeed": "FAIL",
-      "getStats() with track added via addTransceiver should succeed": "FAIL",
-      "getStats(null) should succeed": "FAIL"
-    }
+    "total": 5
   },
   "webrtc/RTCPeerConnection-getTransceivers.html": {
     "total": 1
   },
   "webrtc/RTCPeerConnection-helper-test.html": {
-    "total": 2,
-    "failures": {
-      "A test video track transmits at least 40 Kbits/sec of data at 480x360 size": "FAIL"
-    }
+    "total": 2
   },
   "webrtc/RTCPeerConnection-iceConnectionState-disconnected.https.html": {
     "harness": "TIMEOUT",
@@ -406,13 +301,7 @@
     }
   },
   "webrtc/RTCPeerConnection-iceConnectionState.https.html": {
-    "total": 14,
-    "failures": {
-      "iceConnectionState can go to checking without explictly calling addIceCandidate": "FAIL",
-      "iceConnectionState changes at the right time, with bundle policy balanced": "FAIL",
-      "iceConnectionState changes at the right time, with bundle policy max-bundle": "FAIL",
-      "iceConnectionState changes at the right time, with bundle policy max-compat": "FAIL"
-    }
+    "total": 14
   },
   "webrtc/RTCPeerConnection-iceGatheringState.html?interop-2026": {
     "total": 2,
@@ -429,10 +318,7 @@
     }
   },
   "webrtc/RTCPeerConnection-mandatory-getStats.https.html": {
-    "total": 1,
-    "failures": {
-      "getStats succeeds": "FAIL"
-    }
+    "total": 73
   },
   "webrtc/RTCPeerConnection-ondatachannel.html": {
     "total": 8
@@ -452,10 +338,7 @@
     "total": 3
   },
   "webrtc/RTCPeerConnection-ontrack.https.html": {
-    "total": 9,
-    "failures": {
-      "ontrack should not fire for rejected media sections": "FAIL"
-    }
+    "total": 9
   },
   "webrtc/RTCPeerConnection-operations.https.html?interop-2026": {
     "total": 18,
@@ -467,7 +350,6 @@
       "isOperationsChainEmpty detects empty in have-remote-offer": "FAIL",
       "isOperationsChainEmpty detects empty in stable": "FAIL",
       "pc.getStats does NOT use the operations chain": "FAIL",
-      "pc.getStats must detect InvalidAccessError synchronously always": "FAIL",
       "receiver.getStats does NOT use the operations chain": "FAIL",
       "replaceTrack uses operations chain": "FAIL",
       "sender.getStats does NOT use the operations chain": "FAIL",
@@ -478,7 +360,6 @@
   "webrtc/RTCPeerConnection-operations.https.html?rest": {
     "total": 10,
     "failures": {
-      "Negotiationneeded only fires once operations chain is empty": "FAIL",
       "SLD(rollback) must detect InvalidStateError synchronously when chain is empty": "FAIL",
       "setParameters does NOT use the operations chain": "FAIL"
     }
@@ -554,11 +435,7 @@
     "total": 6
   },
   "webrtc/RTCPeerConnection-setLocalDescription-answer.html": {
-    "total": 7,
-    "failures": {
-      "Calling setLocalDescription(answer) from have-local-offer state should reject with InvalidStateError": "FAIL",
-      "Calling setLocalDescription(answer) from stable state should reject with InvalidStateError": "FAIL"
-    }
+    "total": 7
   },
   "webrtc/RTCPeerConnection-setLocalDescription-offer.html?interop-2026": {
     "total": 1
@@ -570,24 +447,16 @@
     "total": 1
   },
   "webrtc/RTCPeerConnection-setLocalDescription-parameterless.https.html?rest": {
-    "total": 12,
-    "failures": {
-      "Parameterless SLD() uses [[LastCreatedAnswer]] if it is still valid": "FAIL",
-      "Parameterless SLD() uses [[LastCreatedOffer]] if it is still valid": "FAIL"
-    }
+    "total": 12
   },
   "webrtc/RTCPeerConnection-setLocalDescription-pranswer-parameterless.html": {
     "total": 5,
     "failures": {
-      "Parameterless setLocalDescription() in \"have-remote-pranswer\" rejects with InvalidStateError": "FAIL",
-      "setLocalDescription({type: \"pranswer\", sdp: \"\"}) uses [[LastCreatedAnswer]]": "FAIL"
+      "Parameterless setLocalDescription() in \"have-remote-pranswer\" rejects with InvalidStateError": "FAIL"
     }
   },
   "webrtc/RTCPeerConnection-setLocalDescription-pranswer.html": {
-    "total": 4,
-    "failures": {
-      "setLocalDescription(pranswer) from stable state should reject with InvalidStateError": "FAIL"
-    }
+    "total": 4
   },
   "webrtc/RTCPeerConnection-setLocalDescription-rollback.html": {
     "total": 6
@@ -602,18 +471,13 @@
     "total": 1
   },
   "webrtc/RTCPeerConnection-setRemoteDescription-offer.html?interop-2026": {
-    "total": 2,
-    "failures": {
-      "setRemoteDescription(offer) from have-local-offer fires signalingstatechange twice": "FAIL",
-      "setRemoteDescription(offer) in have-local-offer should update internal state with a queued task, in the right order": "FAIL"
-    }
+    "total": 2
   },
   "webrtc/RTCPeerConnection-setRemoteDescription-offer.html?rest": {
     "harness": "ERROR",
     "total": 13,
     "failures": {
       "setRemoteDescription(invalidOffer) from have-local-offer does not undo rollback": "FAIL",
-      "setRemoteDescription(offer) from have-local-offer is glare-proof": "FAIL",
       "setRemoteDescription(section with duplicate msid) rejects": "FAIL"
     }
   },
@@ -633,9 +497,7 @@
     "total": 20,
     "failures": {
       "rollback of a remote offer should keep a transceiver without tracks": "FAIL",
-      "rollback of a remote offer with stream changes": "FAIL",
-      "when using addTrack, implicit rollback of a local offer should visit stable state, but not fire negotiationneeded": "FAIL",
-      "when using addTransceiver, implicit rollback of a local offer should visit stable state, but not fire negotiationneeded until we settle in stable": "FAIL"
+      "rollback of a remote offer with stream changes": "FAIL"
     }
   },
   "webrtc/RTCPeerConnection-setRemoteDescription-simulcast.https.html": {
@@ -651,29 +513,16 @@
     }
   },
   "webrtc/RTCPeerConnection-transceivers.https.html": {
-    "total": 44,
-    "failures": {
-      "Closing the PC stops the transceivers": "FAIL",
-      "addTrack: transceiver is not stopped": "FAIL",
-      "addTransceiver('audio'): transceiver.stopped is false": "FAIL",
-      "setRemoteDescription(offer): transceiver.stopped is false": "FAIL"
-    }
+    "total": 44
   },
   "webrtc/RTCPeerConnection-transport-stats.https.html": {
-    "total": 2,
-    "failures": {
-      "DTLS statistics on transport-stats after setLocalDescription": "FAIL",
-      "ICE statistics on transport-stats after setLocalDescription": "FAIL"
-    }
+    "total": 2
   },
   "webrtc/RTCPeerConnection-video-element-loadedmetadata-event.html": {
     "total": 1
   },
   "webrtc/RTCPeerConnection-videoDetectorTest.html": {
-    "total": 1,
-    "failures": {
-      "Signal detector detects track change within reasonable time": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/RTCPeerConnectionIceErrorEvent.html": {
     "total": 1
@@ -690,7 +539,6 @@
     }
   },
   "webrtc/RTCRtpParameters-codec.html?interop-2026": {
-    "harness": "ERROR",
     "total": 19,
     "failures": {
       "Codec should be undefined after negotiating away the currently set codec on a video sender": "FAIL",
@@ -698,18 +546,11 @@
       "Setting a non-negotiated codec on a video sender with setParameters should throw InvalidModificationError": "FAIL",
       "Setting a non-negotiated codec on an audio sender with setParameters should throw InvalidModificationError": "FAIL",
       "Setting a non-preferred codec on a video sender with setParameters should throw InvalidModificationError": "FAIL",
-      "Setting a non-preferred codec on an audio sender with setParameters should throw InvalidModificationError": "FAIL",
-      "Stats output-rtp should match the selected codec in non-simulcast usecase on a video sender": "FAIL",
-      "Stats output-rtp should match the selected codec in non-simulcast usecase on an audio sender": "FAIL",
-      "Stats output-rtp should match the selected codec in simulcast usecase on a video sender": "TIMEOUT"
+      "Setting a non-preferred codec on an audio sender with setParameters should throw InvalidModificationError": "FAIL"
     }
   },
   "webrtc/RTCRtpParameters-codec.html?rest": {
-    "harness": "ERROR",
-    "total": 3,
-    "failures": {
-      "Stats output-rtp should match the selected mixed codecs in simulcast usecase on a video sender": "TIMEOUT"
-    }
+    "total": 3
   },
   "webrtc/RTCRtpParameters-codecs.html?interop-2026": {
     "total": 18
@@ -735,17 +576,13 @@
     "failures": {
       "addTransceiver(audio) with multiple encodings should result in one encoding with no properties other than active": "FAIL",
       "addTransceiver(video) should auto-set scaleResolutionDownBy to 1 when some encodings have it, but not all": "FAIL",
-      "sender.getParameters() should return sendEncodings set by addTransceiver()": "FAIL",
-      "setParameters with an invalid scaleResolutionDownBy on an audio sender should succeed, but remove the scaleResolutionDownBy": "FAIL",
-      "setParameters with scaleResolutionDownBy on an audio sender should succeed, but remove the scaleResolutionDownBy": "FAIL"
+      "sender.getParameters() should return sendEncodings set by addTransceiver()": "FAIL"
     }
   },
   "webrtc/RTCRtpParameters-encodings.html?rest": {
     "total": 31,
     "failures": {
       "addTransceiver with a ridiculous number of encodings should truncate the list": "FAIL",
-      "addTransceiver(audio) should remove invalid scaleResolutionDownBy": "FAIL",
-      "addTransceiver(audio) should remove valid scaleResolutionDownBy": "FAIL",
       "addTransceiver(video) with empty list sendEncodings should have default encoding parameter with active set to true and scaleResolutionDownBy set to 1": "FAIL",
       "addTransceiver(video) with undefined sendEncodings should have default encoding parameter with active set to true and scaleResolutionDownBy set to 1": "FAIL",
       "setParameters() with missing encoding.scaleResolutionDownBy field should succeed, and set the value back to 1": "FAIL"
@@ -755,12 +592,7 @@
     "total": 1
   },
   "webrtc/RTCRtpParameters-maxFramerate.html": {
-    "total": 15,
-    "failures": {
-      "addTransceiver('audio') with sendEncoding.maxFramerate should succeed, but remove the maxFramerate, even if it is invalid": "FAIL",
-      "setParameters with an invalid maxFramerate on an audio sender should succeed, but remove the maxFramerate": "FAIL",
-      "setParameters with maxFramerate on an audio sender should succeed, but remove the maxFramerate": "FAIL"
-    }
+    "total": 15
   },
   "webrtc/RTCRtpParameters-rtcp.html": {
     "total": 2
@@ -776,10 +608,7 @@
     }
   },
   "webrtc/RTCRtpReceiver-audio-jitterBufferTarget-stats.https.html": {
-    "total": 1,
-    "failures": {
-      "measure raising and lowering audio jitterBufferTarget": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/RTCRtpReceiver-getCapabilities.html": {
     "total": 3
@@ -794,19 +623,10 @@
     "total": 1
   },
   "webrtc/RTCRtpReceiver-getStats.https.html?interop-2026": {
-    "total": 4,
-    "failures": {
-      "receiver.getStats() should return stats report containing ICE candidate stats": "FAIL",
-      "receiver.getStats() should work with a closed PeerConnection but not have inbound-rtp objects": "FAIL",
-      "receiver.getStats() via addTrack should return stats report containing inbound-rtp stats": "FAIL",
-      "receiver.getStats() via addTransceiver should return stats report containing inbound-rtp stats": "FAIL"
-    }
+    "total": 4
   },
   "webrtc/RTCRtpReceiver-getStats.https.html?rest": {
-    "total": 1,
-    "failures": {
-      "receiver.getStats() should work on a stopped transceiver but not have inbound-rtp objects after renegotiation": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/RTCRtpReceiver-getSynchronizationSources.https.html": {
     "total": 13
@@ -821,23 +641,13 @@
     }
   },
   "webrtc/RTCRtpReceiver-video-anyCodec.html": {
-    "total": 1,
-    "failures": {
-      "An RTCRtpReceiver is prepared to receive any negotiated codec.": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/RTCRtpReceiver-video-jitterBufferTarget-stats.html": {
-    "total": 1,
-    "failures": {
-      "measure raising and lowering video jitterBufferTarget": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/RTCRtpReceiver.https.html": {
-    "total": 8,
-    "failures": {
-      "RTCRtpReceiver should have a null transport after sRD(offer)": "FAIL",
-      "RTCRtpReceivers that do not necessarily share a bundle transport should not have the same transport object": "FAIL"
-    }
+    "total": 8
   },
   "webrtc/RTCRtpSender-encode-same-track-twice.https.html": {
     "harness": "TIMEOUT",
@@ -850,21 +660,10 @@
     "total": 1
   },
   "webrtc/RTCRtpSender-getStats.https.html": {
-    "total": 5,
-    "failures": {
-      "sender.getStats() should return stats report containing ICE candidate stats": "FAIL",
-      "sender.getStats() should work on a stopped transceiver but not have outbound-rtp stats after renegotiation": "FAIL",
-      "sender.getStats() should work with a closed PeerConnection but not have outbound-rtp objects": "FAIL",
-      "sender.getStats() via addTrack should return stats report containing outbound-rtp stats": "FAIL",
-      "sender.getStats() via addTransceiver should return stats report containing outbound-rtp stats": "FAIL"
-    }
+    "total": 5
   },
   "webrtc/RTCRtpSender-maxFramerate.https.html": {
-    "total": 2,
-    "failures": {
-      "setParameters() with maxFramerate limits the encoded frame rate of a VideoTrackGenerator track generated at 60 fps": "FAIL",
-      "setParameters() with maxFramerate limits the encoded frame rate of a canvas track generated at 60 fps": "FAIL"
-    }
+    "total": 2
   },
   "webrtc/RTCRtpSender-replaceTrack.https.html": {
     "total": 11
@@ -882,23 +681,10 @@
     "total": 5
   },
   "webrtc/RTCRtpSender-transport.https.html": {
-    "total": 8,
-    "failures": {
-      "RTCRtpSender/receiver.transport at the right time, with bundle policy balanced": "FAIL",
-      "RTCRtpSender/receiver.transport at the right time, with bundle policy max-bundle": "FAIL",
-      "RTCRtpSender/receiver.transport at the right time, with bundle policy max-compat": "FAIL",
-      "RTCRtpSender/receiver/SCTP transport at the right time, with bundle policy balanced": "FAIL",
-      "RTCRtpSender/receiver/SCTP transport at the right time, with bundle policy max-bundle": "FAIL",
-      "RTCRtpSender/receiver/SCTP transport at the right time, with bundle policy max-compat": "FAIL"
-    }
+    "total": 8
   },
   "webrtc/RTCRtpSender.https.html": {
-    "total": 9,
-    "failures": {
-      "RTCRtpSender should have a null transport after sRD(offer)": "FAIL",
-      "RTCRtpSenders that do not necessarily share a bundle transport should not have the same transport object": "FAIL",
-      "Video sender @dtmf is null": "FAIL"
-    }
+    "total": 9
   },
   "webrtc/RTCRtpTransceiver-direction.html": {
     "total": 3
@@ -919,10 +705,8 @@
     "total": 10
   },
   "webrtc/RTCRtpTransceiver.https.html?interop-2026": {
-    "harness": "ERROR",
     "total": 12,
     "failures": {
-      "checkMsectionReuse": "FAIL",
       "checkRemoteRollback": "FAIL",
       "checkStopAfterCreateOffer": "FAIL",
       "checkStopAfterSetLocalOffer": "FAIL"
@@ -979,10 +763,7 @@
     "total": 1
   },
   "webrtc/getstats.html": {
-    "total": 1,
-    "failures": {
-      "Can get stats from a basic WebRTC call.": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/historical.html?interop-2026": {
     "total": 5
@@ -991,59 +772,16 @@
     "total": 16
   },
   "webrtc/idlharness.https.window.js?exclude=(RTCSessionDescription|RTCPeerConnectionIceErrorEvent|RTCRtpReceiver|RTCDtlsTransport|RTCIceTransport|RTCDTMFToneChangeEvent|RTCError|RTCErrorEvent)": {
-    "total": 379,
-    "failures": {
-      "RTCDTMFSender interface object length": "FAIL",
-      "RTCDTMFSender interface object name": "FAIL",
-      "RTCDTMFSender interface: attribute canInsertDTMF": "FAIL",
-      "RTCDTMFSender interface: attribute ontonechange": "FAIL",
-      "RTCDTMFSender interface: attribute toneBuffer": "FAIL",
-      "RTCDTMFSender interface: existence and properties of interface object": "FAIL",
-      "RTCDTMFSender interface: existence and properties of interface prototype object": "FAIL",
-      "RTCDTMFSender interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
-      "RTCDTMFSender interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
-      "RTCDTMFSender interface: operation insertDTMF(DOMString, optional unsigned long, optional unsigned long)": "FAIL",
-      "RTCPeerConnection interface: calling getStats(optional MediaStreamTrack?) on new RTCPeerConnection() with too few arguments must throw TypeError": "FAIL",
-      "RTCPeerConnection interface: new RTCPeerConnection() must inherit property \"getStats(optional MediaStreamTrack?)\" with the proper type": "FAIL",
-      "RTCPeerConnection interface: operation getStats(optional MediaStreamTrack?)": "FAIL",
-      "RTCRtpSender interface: attribute dtmf": "FAIL",
-      "RTCRtpSender interface: new RTCPeerConnection().addTransceiver('audio').sender must inherit property \"dtmf\" with the proper type": "FAIL",
-      "RTCRtpSender interface: new RTCPeerConnection().addTransceiver('audio').sender must inherit property \"getStats()\" with the proper type": "FAIL",
-      "RTCRtpSender interface: operation getStats()": "FAIL",
-      "RTCStatsReport interface object length": "FAIL",
-      "RTCStatsReport interface object name": "FAIL",
-      "RTCStatsReport interface: existence and properties of interface object": "FAIL",
-      "RTCStatsReport interface: existence and properties of interface prototype object": "FAIL",
-      "RTCStatsReport interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
-      "RTCStatsReport interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
-      "RTCStatsReport interface: maplike<DOMString, object>": "FAIL"
-    }
+    "total": 379
   },
   "webrtc/idlharness.https.window.js?include=(RTCSessionDescription|RTCPeerConnectionIceErrorEvent|RTCRtpReceiver|RTCDtlsTransport|RTCIceTransport|RTCDTMFToneChangeEvent|RTCError|RTCErrorEvent)": {
-    "total": 141,
-    "failures": {
-      "RTCDTMFToneChangeEvent interface object length": "FAIL",
-      "RTCDTMFToneChangeEvent interface object name": "FAIL",
-      "RTCDTMFToneChangeEvent interface: attribute tone": "FAIL",
-      "RTCDTMFToneChangeEvent interface: existence and properties of interface object": "FAIL",
-      "RTCDTMFToneChangeEvent interface: existence and properties of interface prototype object": "FAIL",
-      "RTCDTMFToneChangeEvent interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
-      "RTCDTMFToneChangeEvent interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
-      "RTCRtpReceiver interface: new RTCPeerConnection().addTransceiver('audio').receiver must inherit property \"getStats()\" with the proper type": "FAIL",
-      "RTCRtpReceiver interface: operation getStats()": "FAIL"
-    }
+    "total": 141
   },
   "webrtc/legacy/RTCPeerConnection-createOffer-offerToReceive.optional.html": {
     "total": 18
   },
   "webrtc/legacy/RTCRtpTransceiver-with-OfferToReceive-options.optional.https.html": {
-    "total": 4,
-    "failures": {
-      "checkAddTransceiverWithOfferToReceiveAudio": "FAIL",
-      "checkAddTransceiverWithOfferToReceiveBoth": "FAIL",
-      "checkAddTransceiverWithOfferToReceiveVideo": "FAIL",
-      "checkAddTransceiverWithStream": "FAIL"
-    }
+    "total": 4
   },
   "webrtc/legacy/munge-dont.html": {
     "total": 5
@@ -1063,8 +801,6 @@
   "webrtc/outbound-rtp-encoding-index.https.html": {
     "total": 3,
     "failures": {
-      "In simulcast, encodingIndex reflects index of sendEncodings": "FAIL",
-      "In singlecast, encodingIndex is 0": "FAIL",
       "encodingIndex is undefined for audio streams": "FAIL"
     }
   },
@@ -1075,10 +811,7 @@
     "total": 1
   },
   "webrtc/protocol/additional-codecs.html": {
-    "total": 1,
-    "failures": {
-      "Listing an additional codec in the answer causes it to be sent.": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/protocol/av1-profile-asymmetry.https.html": {
     "total": 1,
@@ -1087,16 +820,12 @@
     }
   },
   "webrtc/protocol/bundle.https.html?interop-2026": {
-    "total": 1,
-    "failures": {
-      "bundles on the first transport and closes the second": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/protocol/bundle.https.html?rest": {
     "total": 3,
     "failures": {
-      "max-bundle with an offer without bundle only negotiates the first m-line": "FAIL",
-      "not negotiating BUNDLE creates two separate ice and dtls transports": "FAIL"
+      "max-bundle with an offer without bundle only negotiates the first m-line": "FAIL"
     }
   },
   "webrtc/protocol/candidate-exchange.https.html?interop-2026": {
@@ -1120,22 +849,10 @@
     "total": 1
   },
   "webrtc/protocol/crypto-suite.https.html": {
-    "total": 6,
-    "failures": {
-      "dtlsCipher is acceptable on data-only": "FAIL",
-      "dtlsCipher is acceptable on video-only": "FAIL",
-      "srtpCipher is acceptable on data-only": "FAIL",
-      "srtpCipher is acceptable on video-only": "FAIL",
-      "tlsVersion is acceptable on data-only": "FAIL",
-      "tlsVersion is acceptable on video-only": "FAIL"
-    }
+    "total": 6
   },
   "webrtc/protocol/direction.html": {
-    "total": 2,
-    "failures": {
-      "Rejects invalid modification of receive direction": "FAIL",
-      "Rejects invalid modification of send direction": "FAIL"
-    }
+    "total": 2
   },
   "webrtc/protocol/dtls-certificates.html": {
     "total": 4
@@ -1144,24 +861,10 @@
     "total": 1
   },
   "webrtc/protocol/dtls-fingerprint-validation.html": {
-    "harness": "TIMEOUT",
-    "total": 5,
-    "failures": {
-      "Connection fails if one side provides a wrong DTLS fingerprint": "TIMEOUT",
-      "SDP negotiation with a sha-1 fingerprint succeds": "NOTRUN",
-      "SDP negotiation with a sha-256 fingerprint succeds": "NOTRUN",
-      "SDP negotiation with a sha-384 fingerprint succeds": "NOTRUN",
-      "SDP negotiation with a sha-512 fingerprint succeds": "NOTRUN"
-    }
+    "total": 5
   },
   "webrtc/protocol/dtls-setup.https.html": {
-    "total": 7,
-    "failures": {
-      "PC with setup=active should have a dtlsRole of server": "FAIL",
-      "PC with setup=actpass should have a dtlsRole of client": "FAIL",
-      "PC with setup=passive should have a dtlsRole of client": "FAIL",
-      "dtlsRole is `unknown` before negotiation of the DTLS handshake": "FAIL"
-    }
+    "total": 7
   },
   "webrtc/protocol/fingerprint-change-requires-ice-restart.html": {
     "total": 2,
@@ -1184,11 +887,7 @@
       "Level 3.1 H264 video is appropriately constrained": "FAIL",
       "Level 3.2 H264 video is appropriately constrained": "FAIL",
       "Level 4 H264 video is appropriately constrained": "FAIL",
-      "Level 4.1 H264 video is appropriately constrained": "FAIL",
-      "Level 4.2 H264 video is appropriately constrained": "FAIL",
-      "Level 5 H264 video is appropriately constrained": "FAIL",
-      "Level 5.1 H264 video is appropriately constrained": "FAIL",
-      "Level 5.2 H264 video is appropriately constrained": "FAIL"
+      "Level 4.1 H264 video is appropriately constrained": "FAIL"
     }
   },
   "webrtc/protocol/h264-profile-levels.https.html?rest": {
@@ -1201,10 +900,7 @@
       "Level 2 H264 video is appropriately constrained": "FAIL",
       "Level 2.1 H264 video is appropriately constrained": "FAIL",
       "Level 2.2 H264 video is appropriately constrained": "FAIL",
-      "Level 3 H264 video is appropriately constrained": "FAIL",
-      "Level 6 H264 video is appropriately constrained": "FAIL",
-      "Level 6.1 H264 video is appropriately constrained": "FAIL",
-      "Level 6.2 H264 video is appropriately constrained": "FAIL"
+      "Level 3 H264 video is appropriately constrained": "FAIL"
     }
   },
   "webrtc/protocol/h264-unidirectional-codec-offer.https.html": {
@@ -1230,32 +926,16 @@
     }
   },
   "webrtc/protocol/handover-datachannel.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "Handover with datachannel reinitiated from new callee completes": "TIMEOUT"
-    }
+    "total": 1
   },
   "webrtc/protocol/handover-failure.html": {
-    "total": 1,
-    "failures": {
-      "A handover whose new DTLS association fails to verify reports failed and stops using the previous association": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/protocol/handover-media.html": {
-    "total": 3,
-    "failures": {
-      "Media (audio) keeps flowing to the offerer after a DTLS handover via ICE restart": "FAIL",
-      "Media (video) keeps flowing to the offerer after a DTLS handover via ICE restart": "FAIL",
-      "Media keeps flowing to the offerer on every transport after a DTLS handover with multiple transports": "FAIL"
-    }
+    "total": 3
   },
   "webrtc/protocol/handover-torture.html": {
-    "total": 2,
-    "failures": {
-      "Rapid handovers: DTLS closure alerts from retired associations do not foul the final transport": "FAIL",
-      "Rapid interleaved fingerprint-changing and non-changing ICE restarts settle": "FAIL"
-    }
+    "total": 2
   },
   "webrtc/protocol/handover.html": {
     "total": 2
@@ -1268,11 +948,7 @@
     }
   },
   "webrtc/protocol/ice-ufragpwd.html": {
-    "total": 2,
-    "failures": {
-      "setRemoteDescription with a ice-pwd containing a non-ice-char fails": "FAIL",
-      "setRemoteDescription with a ice-ufrag containing a non-ice-char fails": "FAIL"
-    }
+    "total": 2
   },
   "webrtc/protocol/jsep-initial-offer.https.html": {
     "total": 1
@@ -1287,10 +963,7 @@
     "total": 5
   },
   "webrtc/protocol/pt-no-bundle.html": {
-    "total": 1,
-    "failures": {
-      "Description with no BUNDLE group and PT number reuse validates": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/protocol/rtp-clockrate.html": {
     "total": 1
@@ -1299,19 +972,13 @@
     "total": 2
   },
   "webrtc/protocol/rtp-extension-support.html": {
-    "total": 6,
-    "failures": {
-      "RTP header extension reassignment causes failure": "FAIL"
-    }
+    "total": 6
   },
   "webrtc/protocol/rtp-headerextensions.html": {
     "total": 6
   },
   "webrtc/protocol/rtp-payloadtypes.html?interop-2026": {
-    "total": 1,
-    "failures": {
-      "setRemoteDescription with a codec in the range 64-95 throws an InvalidAccessError": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/protocol/rtp-payloadtypes.html?rest": {
     "total": 2
@@ -1323,10 +990,7 @@
     "total": 1
   },
   "webrtc/protocol/sdes-dont-dont-dont.html": {
-    "total": 2,
-    "failures": {
-      "rejects a remote offer that only includes SDES and no DTLS fingerprint": "FAIL"
-    }
+    "total": 2
   },
   "webrtc/protocol/simulcast-answer.html": {
     "total": 3,
@@ -1337,35 +1001,20 @@
     }
   },
   "webrtc/protocol/simulcast-offer.html": {
-    "total": 1,
-    "failures": {
-      "createOffer() with multiple send encodings should create simulcast offer": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/protocol/split.https.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "Connect audio and video to two independent PeerConnections": "TIMEOUT"
-    }
+    "total": 1
   },
   "webrtc/protocol/transceiver-direction-match.html": {
-    "total": 1,
-    "failures": {
-      "sendrecv transceiver is matched to remote recvonly m-section when offer has sendonly before recvonly": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/protocol/transceiver-mline-recycling.html": {
-    "total": 2,
-    "failures": {
-      "Reuses m-lines in local negotiation": "FAIL",
-      "Reuses m-lines in remote negotiation": "FAIL"
-    }
+    "total": 2
   },
   "webrtc/protocol/unknown-media-types-negotiation.html": {
     "total": 7,
     "failures": {
-      "A recycled m= section does not reuse the mid of the m= section it replaced": "FAIL",
       "An answer may not substitute one unknown media type for another": "FAIL"
     }
   },
@@ -1388,20 +1037,7 @@
     "total": 2
   },
   "webrtc/rtp-stats-lifetime.https.html": {
-    "total": 11,
-    "failures": {
-      "RTCInboundRtpStreamStats are created by packet reception": "FAIL",
-      "RTCInboundRtpStreamStats exists for early media": "FAIL",
-      "RTCOutboundRtpStreamStats does not exist as early as have-local-offer": "FAIL",
-      "RTCOutboundRtpStreamStats exist in pc.getStats() after created with a null track through pc.addTransceiver(\"audio\")": "FAIL",
-      "RTCOutboundRtpStreamStats exist in pc.getStats() after created with a null track through pc.addTransceiver(\"video\")": "FAIL",
-      "RTCOutboundRtpStreamStats exist in sender.getStats() after created with a null track through pc.addTransceiver(\"audio\")": "FAIL",
-      "RTCOutboundRtpStreamStats exist in sender.getStats() after created with a null track through pc.addTransceiver(\"video\")": "FAIL",
-      "RTCOutboundRtpStreamStats exists after returning to stable": "FAIL",
-      "RTCOutboundRtpStreamStats exists per simulcast encoding": "FAIL",
-      "RTCOutboundRtpStreamStats remain in pc.getStats() after sender.replaceTrack(null)": "FAIL",
-      "RTCOutboundRtpStreamStats remain in sender.getStats() after sender.replaceTrack(null)": "FAIL"
-    }
+    "total": 11
   },
   "webrtc/simplecall-no-ssrcs.https.html": {
     "total": 1
@@ -1416,10 +1052,7 @@
     "total": 1
   },
   "webrtc/simulcast/getStats.https.html": {
-    "total": 1,
-    "failures": {
-      "Simulcast getStats results": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/simulcast/h264.https.html": {
     "total": 1
@@ -1427,7 +1060,6 @@
   "webrtc/simulcast/negotiation-encodings.https.html?interop-2026": {
     "total": 5,
     "failures": {
-      "Reordering of rids in sRD(reoffer) is ignored": "FAIL",
       "sRD(recv simulcast answer) can narrow the simulcast envelope from a previous negotiation": "FAIL",
       "sRD(recv simulcast answer) can narrow the simulcast envelope from a previous negotiation by removing the first encoding": "FAIL",
       "sRD(recv simulcast answer) can narrow the simulcast envelope specified by addTransceiver": "FAIL",
@@ -1439,18 +1071,11 @@
     "failures": {
       "Choices in rids in sRD(offer) are ignored": "FAIL",
       "Duplicate rids in sRD(offer) are ignored": "FAIL",
-      "Reordering of rids in sRD(answer) is ignored": "FAIL",
-      "Reordering of rids in sRD(reanswer) is ignored": "FAIL",
-      "Rollback of sRD(reoffer) with a single rid results in all previous encodings": "FAIL",
       "addTrack, then rollback of sRD(simulcast offer), brings us back to having a single encoding without a rid": "FAIL",
       "addTrack, then sRD(simulcast recv offer) results in simulcast": "FAIL",
-      "receiver renegotiation to inactive does not disable simulcast": "FAIL",
-      "receiver renegotiation to sendonly does not disable simulcast": "FAIL",
       "sRD(simulcast offer) can narrow the simulcast envelope from a previous negotiation": "FAIL",
       "sRD(simulcast offer) can narrow the simulcast envelope from a previous negotiation by removing the first encoding": "FAIL",
-      "sRD(simulcast offer), addTrack, then rollback brings us back to having a single encoding": "FAIL",
-      "sender renegotiation to inactive does not disable simulcast": "FAIL",
-      "sender renegotiation to recvonly does not disable simulcast": "FAIL"
+      "sRD(simulcast offer), addTrack, then rollback brings us back to having a single encoding": "FAIL"
     }
   },
   "webrtc/simulcast/rid-manipulation.html": {
@@ -1460,12 +1085,7 @@
     "total": 1
   },
   "webrtc/simulcast/setParameters-active.https.html": {
-    "total": 3,
-    "failures": {
-      "Simulcast setParameters active=false on first encoding stops sending frames for that encoding": "FAIL",
-      "Simulcast setParameters active=false on second encoding stops sending frames for that encoding": "FAIL",
-      "Simulcast setParameters active=false stops sending frames": "FAIL"
-    }
+    "total": 3
   },
   "webrtc/simulcast/setParameters-encodings.https.html": {
     "total": 15,
@@ -1473,12 +1093,10 @@
       "Success task for setLocalDescription(answer) clears [[LastReturnedParameters]]": "FAIL",
       "Success task for setRemoteDescription(answer) clears [[LastReturnedParameters]]": "FAIL",
       "Success task for setRemoteDescription(offer) clears [[LastReturnedParameters]]": "FAIL",
-      "a simulcast setParameters followed by a sRD(unicast answer) results in keeping the first encoding": "FAIL",
       "addTrack, then a unicast setParameters, then sRD(simulcast offer) results in simulcast without the settings from setParameters": "FAIL",
       "addTrack, then rollback of sRD(simulcast offer), brings us back to having a single encoding without any previously set parameters": "FAIL",
       "addTrack, then sRD(simulcast offer) interrupted by a unicast setParameters results in simulcast without the settings from setParameters": "FAIL",
       "getParameters, then sLD(unicast answer) interrupted by a simulcast setParameters results in unicast": "FAIL",
-      "rollback of a remote offer that disabled a previously negotiated simulcast should restore simulcast along with any previously set parameters": "FAIL",
       "rollback of sRD(simulcast offer) interrupted by setParameters(simulcast) brings us back to having a single encoding without any previously set parameters": "FAIL",
       "sRD(simulcast answer) can narrow the simulcast envelope when interrupted by a setParameters": "FAIL",
       "sRD(simulcast answer) interrupted by a setParameters does not result in losing modifications from the setParameters to the encodings that remain": "FAIL",
@@ -1488,10 +1106,7 @@
     }
   },
   "webrtc/simulcast/setParameters-maxFramerate.https.html": {
-    "total": 1,
-    "failures": {
-      "Simulcast setParameters maxFramerate reduces the framerate": "FAIL"
-    }
+    "total": 1
   },
   "webrtc/simulcast/vp8.https.html": {
     "total": 1

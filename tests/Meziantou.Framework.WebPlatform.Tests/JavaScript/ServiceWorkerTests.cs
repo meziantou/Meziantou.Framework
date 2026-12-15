@@ -1490,4 +1490,238 @@ public sealed class ServiceWorkerTests : IDisposable
             Assert.Single(_loader.Requests, request => request.Url == "https://example.com/dir/race.txt");
         }
     }
+
+    /// <summary>Creates a valid application server key: an uncompressed point of the P-256 curve, as a base64url string.</summary>
+    private static string CreateApplicationServerKey()
+    {
+        using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var point = key.ExportParameters(includePrivateParameters: false).Q;
+        return System.Buffers.Text.Base64Url.EncodeToString([0x04, .. point.X!, .. point.Y!]);
+    }
+
+    [Fact]
+    public async Task Push_SubscribesAndReceivesTheMessages()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            self.onpush = e => e.waitUntil(clients.matchAll({ includeUncontrolled: true }).then(all => {
+              for (const client of all) client.postMessage([e instanceof PushEvent, e.data ? e.data.json().text + ' ' + e.data.text().length + ' ' + e.data.bytes().length : e.data].join());
+            }));
+            """);
+
+        #region WebPlatform_Push
+        var permissions = new PermissionStore();
+        permissions.SetState("notifications", PermissionState.Granted);
+        var subscriptions = new List<PushSubscriptionRequest>();
+        var options = new BrowsingContextOptions
+        {
+            Permissions = permissions,
+            Push = new PushOptions
+            {
+                // registration.pushManager.subscribe(): returns the URL where the application server sends the messages
+                Subscribe = (callbackContext, subscription) =>
+                {
+                    lock (subscriptions)
+                    {
+                        subscriptions.Add(subscription);
+                        return Task.FromResult("https://push.example.com/" + subscriptions.Count);
+                    }
+                },
+
+                // subscription.unsubscribe(), or the service worker registration is unregistered
+                Unsubscribe = subscription =>
+                {
+                    lock (subscriptions)
+                    {
+                        subscriptions.Remove(subscription);
+                    }
+                },
+            },
+        };
+
+        // Fires a push event in the service worker
+        void SendPushMessage(string json)
+        {
+            lock (subscriptions)
+            {
+                foreach (var subscription in subscriptions)
+                {
+                    subscription.Deliver(System.Text.Encoding.UTF8.GetBytes(json));
+                }
+            }
+        }
+        #endregion
+
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            DocumentLoader = _loader,
+            Permissions = options.Permissions,
+            Push = options.Push,
+        });
+        var key = CreateApplicationServerKey();
+        var document = Load(context, $$"""
+            <script>
+              const key = '{{key}}';
+              navigator.serviceWorker.onmessage = e => document.title = e.data;
+              navigator.serviceWorker.register('sw.js')
+                .then(() => navigator.serviceWorker.ready)
+                .then(async r => {
+                  window.registration = r;
+                  const log = [await r.pushManager.getSubscription(), await r.pushManager.permissionState({ userVisibleOnly: true })];
+                  const s = window.subscription = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+                  const json = s.toJSON();
+                  log.push(s.endpoint, s.expirationTime, s.options.userVisibleOnly, s.options.applicationServerKey.byteLength, s.options.applicationServerKey === s.options.applicationServerKey);
+                  log.push(s.getKey('p256dh').byteLength, s.getKey('auth').byteLength, Object.keys(json).join('+'), json.keys.p256dh.length, json.keys.auth.length);
+                  log.push((await r.pushManager.getSubscription()).endpoint, (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })).endpoint);
+                  log.push(await r.pushManager.subscribe({ userVisibleOnly: false }).catch(e => e.name));
+                  document.title = log.join();
+                }).catch(e => document.title = e.stack);
+            </script>
+            """);
+
+        Assert.Equal(",granted,https://push.example.com/1,,true,65,true,65,16,endpoint+expirationTime+keys,87,22,https://push.example.com/1,https://push.example.com/1,InvalidStateError", await WaitForTitleAsync(document));
+        var request = Assert.Single(subscriptions);
+        Assert.Equal(("https://example.com/dir/", true, true), (request.Scope, request.UserVisibleOnly, request.IsActive));
+        Assert.Equal(key, System.Buffers.Text.Base64Url.EncodeToString(request.ApplicationServerKey!.Value.Span));
+
+        document.Title = "";
+        SendPushMessage("""{"text":"héllo"}""");
+        Assert.Equal("true,h\u00e9llo 16 17", await WaitForTitleAsync(document));
+
+        document.Title = "";
+        Assert.True(request.Deliver(data: null));
+        Assert.Equal("true,", await WaitForTitleAsync(document));
+
+        document.Title = "";
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "subscription.unsubscribe().then(async first => document.title = [first, await subscription.unsubscribe(), await registration.pushManager.getSubscription()].join())");
+        Assert.Equal("true,false,", await WaitForTitleAsync(document));
+        Assert.Empty(subscriptions);
+        Assert.False(request.IsActive);
+        Assert.False(request.Deliver(data: null));
+    }
+
+    [Theory]
+    [InlineData("'a=b'", "InvalidCharacterError")]
+    [InlineData("'\u00e9'", "InvalidCharacterError")]
+    [InlineData("''", "InvalidAccessError")]
+    [InlineData("'BAAA'", "InvalidAccessError")]
+    [InlineData("new ArrayBuffer(0)", "InvalidAccessError")]
+    [InlineData("new Uint8Array(65).fill(4)", "InvalidAccessError")]
+    [InlineData("'VALID'", "AbortError")]
+    [InlineData("null", "AbortError")]
+    public async Task Push_InvalidApplicationServerKey(string key, string expected)
+    {
+        AddScript("https://example.com/dir/sw.js", "");
+        var permissions = new PermissionStore();
+        permissions.SetState("notifications", PermissionState.Granted);
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, DocumentLoader = _loader, Permissions = permissions });
+        var document = Load(context, $$"""
+            <script>
+              navigator.serviceWorker.register('sw.js')
+                .then(() => navigator.serviceWorker.ready)
+                .then(r => r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: {{key.Replace("VALID", CreateApplicationServerKey(), StringComparison.Ordinal)}} }))
+                .then(() => document.title = 'subscribed', e => document.title = e.name);
+            </script>
+            """);
+
+        // Without push service, the subscription with a valid key is aborted
+        Assert.Equal(expected, await WaitForTitleAsync(document));
+    }
+
+    [Fact]
+    public async Task Push_OverlappingSubscriptions_ReleaseTheUnusedOnes()
+    {
+        AddScript("https://example.com/dir/sw.js", "");
+        var permissions = new PermissionStore();
+        permissions.SetState("notifications", PermissionState.Granted);
+        var requests = new List<PushSubscriptionRequest>();
+        var released = new List<PushSubscriptionRequest>();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            DocumentLoader = _loader,
+            Permissions = permissions,
+            Push = new PushOptions
+            {
+                Subscribe = (_, subscription) =>
+                {
+                    lock (requests)
+                    {
+                        requests.Add(subscription);
+                        return Task.FromResult("https://push.example.com/" + requests.Count);
+                    }
+                },
+                Unsubscribe = subscription =>
+                {
+                    lock (released)
+                    {
+                        released.Add(subscription);
+                    }
+                },
+            },
+        });
+
+        // The three calls reach the push service before any of them is saved: the first one wins, the second one gets its
+        // subscription, and the third one, with other options, is rejected
+        var document = Load(context, """
+            <script>
+              navigator.serviceWorker.register('sw.js')
+                .then(() => navigator.serviceWorker.ready)
+                .then(r => Promise.allSettled([r.pushManager.subscribe(), r.pushManager.subscribe(), r.pushManager.subscribe({ userVisibleOnly: true })]))
+                .then(results => document.title = results.map(r => r.status === 'fulfilled' ? r.value.endpoint : r.reason.name).join());
+            </script>
+            """);
+        Assert.Equal("https://push.example.com/1,https://push.example.com/1,InvalidStateError", await WaitForTitleAsync(document));
+        Assert.Equal(3, requests.Count);
+        Assert.Equal([requests[1], requests[2]], released);
+        Assert.True(requests[0].IsActive);
+        Assert.False(requests[1].IsActive);
+    }
+
+    [Fact]
+    public async Task Push_DeniedPermission_AndUnregistration()
+    {
+        AddScript("https://example.com/dir/sw.js", "");
+        var permissions = new PermissionStore();
+        permissions.SetState("notifications", PermissionState.Denied);
+        PushSubscriptionRequest? request = null;
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            DocumentLoader = _loader,
+            Permissions = permissions,
+            Push = new PushOptions
+            {
+                Subscribe = (_, subscription) =>
+                {
+                    if (Interlocked.CompareExchange(ref request, subscription, comparand: null) is null)
+                        return Task.FromException<string>(new InvalidOperationException("The service is unavailable"));
+
+                    request = subscription;
+                    return Task.FromResult("https://push.example.com/");
+                },
+            },
+        });
+        var document = Load(context, """
+            <script>
+              navigator.serviceWorker.register('sw.js')
+                .then(() => navigator.serviceWorker.ready)
+                .then(r => { window.registration = r; return r.pushManager.subscribe(); })
+                .then(() => document.title = 'subscribed', e => document.title = e.name);
+            </script>
+            """);
+        Assert.Equal("NotAllowedError", await WaitForTitleAsync(document));
+        Assert.Null(request);
+
+        permissions.SetState("notifications", PermissionState.Granted);
+        document.Title = "";
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "registration.pushManager.subscribe().catch(e => e.name).then(async name => document.title = name + ',' + (await registration.pushManager.subscribe()).endpoint)");
+        Assert.Equal("AbortError,https://push.example.com/", await WaitForTitleAsync(document));
+        Assert.True(request!.IsActive);
+
+        document.Title = "";
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "registration.unregister().then(result => document.title = result)");
+        Assert.Equal("true", await WaitForTitleAsync(document));
+        Assert.False(request.IsActive);
+    }
 }

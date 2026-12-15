@@ -130,6 +130,7 @@ internal static class WebAuthenticationClient
         Appid = extensions.Appid,
         AppidExclude = extensions.AppidExclude,
         CredProps = extensions.CredProps,
+        MinPinLength = extensions.MinPinLength,
         Prf = extensions.Prf is { } prf ? new AuthenticationExtensionsPrfInputs
         {
             Eval = prf.Eval is { } eval ? Snapshot(eval) : null,
@@ -480,12 +481,14 @@ internal static class WebAuthenticationClient
         authenticator.Store(credential);
 
         // Steps 9-13: the authenticator data with the attested credential data, and the attestation object
+        var extensions = options.Extensions?.MinPinLength is true && authenticator.SupportsExtension("minPinLength") ? WebAuthenticationEncoding.EncodeMinPinLengthOutput(VirtualAuthenticator.MinPinLength) : [];
         var flags = (byte)(AuthenticatorDataFlags.AttestedCredentialData
+            | (extensions.Length > 0 ? AuthenticatorDataFlags.ExtensionData : 0)
             | (requireUserPresence ? AuthenticatorDataFlags.UserPresent : 0)
             | (userVerification ? AuthenticatorDataFlags.UserVerified : 0)
             | (credential.BackupEligibility ? AuthenticatorDataFlags.BackupEligibility : 0)
             | (credential.BackupState ? AuthenticatorDataFlags.BackupState : 0));
-        var authenticatorData = WebAuthenticationEncoding.EncodeAuthenticatorData(SHA256.HashData(Encoding.UTF8.GetBytes(request.RpId)), flags, signCount: 0, credential.Id, credential.Key.ExportCoseKey());
+        var authenticatorData = WebAuthenticationEncoding.EncodeAuthenticatorData(SHA256.HashData(Encoding.UTF8.GetBytes(request.RpId)), flags, signCount: 0, credential.Id, credential.Key.ExportCoseKey(), extensions);
 
         // The "none" attestation when the relying party prefers it, else a packed self attestation
         // (https://w3c.github.io/webauthn/#sctn-packed-attestation): the AAGUID is zero and there is no certificate
@@ -670,7 +673,7 @@ internal static class WebAuthenticationClient
             | (userVerification ? AuthenticatorDataFlags.UserVerified : 0)
             | (credential.BackupEligibility ? AuthenticatorDataFlags.BackupEligibility : 0)
             | (credential.BackupState ? AuthenticatorDataFlags.BackupState : 0));
-        var authenticatorData = WebAuthenticationEncoding.EncodeAuthenticatorData(SHA256.HashData(Encoding.UTF8.GetBytes(request.RpId)), flags, signCount, [], []);
+        var authenticatorData = WebAuthenticationEncoding.EncodeAuthenticatorData(SHA256.HashData(Encoding.UTF8.GetBytes(request.RpId)), flags, signCount, [], [], []);
         var signature = credential.Key.Sign([.. authenticatorData, .. request.ClientDataHash]);
 
         // The user handle of a discoverable credential is always returned

@@ -166,7 +166,15 @@ internal static class CssomViewGeometry
         return ToDomRect(result);
     }
 
-    public static DomRect ToDomRect(PhysicalRect rect) => new(rect.X, rect.Y, rect.Width, rect.Height);
+    // The rounding errors of the layout (e.g. a size that contains a padding that is subtracted then added) are removed: as the
+    // sizes of the browsers are multiples of their layout unit, the scripts compare the sizes exactly
+    public static DomRect ToDomRect(PhysicalRect rect) => new(Round(rect.X), Round(rect.Y), Round(rect.Width), Round(rect.Height));
+
+    private static double Round(double value)
+    {
+        const double Unit = 1L << 26;
+        return Math.Abs(value) < Unit ? Math.Round(value * Unit, MidpointRounding.ToEven) / Unit : value;
+    }
 
     /// <summary>Returns the first box of an element (https://drafts.csswg.org/cssom-view/#first-box): its first fragment, the table box of a table, or null.</summary>
     public static BoxFragment? GetFirstBox(LayoutEngine engine, Element element)
@@ -293,6 +301,15 @@ internal static class MouseEventGeometry
         var element = target is SvgElement svg && CssomViewGeometry.GetOutermostSvgElement(svg) is { } outermost ? outermost : target;
         if (CssomViewGeometry.GetLayoutEngine(element) is not { } engine || CssomViewGeometry.GetFirstBox(engine, element) is not { } fragment)
             return null;
+
+        // As in Chromium and WebKit, the coordinates of an event targeted at an inline box are relative to its block container
+        for (var ancestor = HtmlElement.GetFlatTreeParent(element); fragment.Box.IsInlineBox && ancestor is not null; ancestor = HtmlElement.GetFlatTreeParent(ancestor))
+        {
+            if (ancestor is Element ancestorElement && CssomViewGeometry.GetFirstBox(engine, ancestorElement) is { } ancestorFragment)
+            {
+                fragment = ancestorFragment;
+            }
+        }
 
         if (!LayoutEngine.TryMapFromRoot(fragment, engine.FromViewport(new PhysicalOffset(@event.ClientX, @event.ClientY)), out var point))
             return null;
@@ -589,6 +606,11 @@ public partial class Document
             }
         }
 
+        if (changed.Count > 0)
+        {
+            ReactToEnvironmentChangesOfDataImages();
+        }
+
         foreach (var (mediaQueryList, matches) in changed)
         {
             mediaQueryList.FireEvent(new MediaQueryListEvent("change", new MediaQueryListEventInit { Media = mediaQueryList.Media, Matches = matches })
@@ -806,13 +828,25 @@ public sealed partial class Range
                     CssomViewGeometry.AddTextQuads(engine, textNode, start, end, result);
                     break;
 
-                case Element element when IsContained(element) && (element.ParentNode is not { } parent || !IsContained(parent)):
+                // As in Chromium and Gecko, the boxes of the children of a selected element without box (display: contents) are included
+                case Element element when IsContained(element) && !HasContainedBoxAncestor(element):
                     result.AddRange(CssomViewGeometry.GetClientQuads(element));
                     break;
             }
         }
 
         return result;
+
+        bool HasContainedBoxAncestor(Element element)
+        {
+            for (var parent = element.ParentNode; parent is not null && IsContained(parent); parent = parent.ParentNode)
+            {
+                if (parent is not Element parentElement || document.GetStyleEngine().GetStyle(parentElement).GetComputedValue("display") != "contents")
+                    return true;
+            }
+
+            return false;
+        }
     }
 }
 

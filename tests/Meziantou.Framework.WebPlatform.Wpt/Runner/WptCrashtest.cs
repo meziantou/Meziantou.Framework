@@ -121,7 +121,7 @@ internal static class WptCrashtestRunner
         WptPageRendering rendering;
         try
         {
-            rendering = WptTestRunner.Render(new WptTest(test.RelativePath, kind, queryIndex < 0 ? "" : test.Url[queryIndex..]), WptReftestRunner.Backend, test.LongTimeout);
+            rendering = WptTestRunner.Render(new WptTest(test.RelativePath, kind, queryIndex < 0 ? "" : test.Url[queryIndex..]), WptReftestRunner.Backend, test.LongTimeout, crashtest: true);
         }
         catch (Exception ex)
         {

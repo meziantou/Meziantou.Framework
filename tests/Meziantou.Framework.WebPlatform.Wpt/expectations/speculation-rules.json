@@ -1490,10 +1490,9 @@
     "total": 1
   },
   "speculation-rules/prerender/restriction-push.https.html": {
-    "harness": "TIMEOUT",
     "total": 1,
     "failures": {
-      "The access to the Push API should be deferred until the prerendered page is\n    activated": "TIMEOUT"
+      "The access to the Push API should be deferred until the prerendered page is\n    activated": "FAIL"
     }
   },
   "speculation-rules/prerender/restriction-request-picture-in-picture.https.html": {
@@ -1545,12 +1544,13 @@
     "total": 1
   },
   "speculation-rules/prerender/restriction-speech-synthesis.https.html": {
+    "harness": "TIMEOUT",
     "total": 4,
     "failures": {
-      "speechSynthesis.cancel() should be deferred until the prerendered page is activated": "FAIL",
-      "speechSynthesis.pause() should be deferred until the prerendered page is activated": "FAIL",
-      "speechSynthesis.resume() should be deferred until the prerendered page is activated": "FAIL",
-      "speechSynthesis.speak(utterance) should be deferred until the prerendered page is activated": "FAIL"
+      "speechSynthesis.cancel() should be deferred until the prerendered page is activated": "NOTRUN",
+      "speechSynthesis.pause() should be deferred until the prerendered page is activated": "NOTRUN",
+      "speechSynthesis.resume() should be deferred until the prerendered page is activated": "NOTRUN",
+      "speechSynthesis.speak(utterance) should be deferred until the prerendered page is activated": "TIMEOUT"
     }
   },
   "speculation-rules/prerender/restriction-storage-persist.https.html": {
@@ -1631,18 +1631,10 @@
     "total": 1
   },
   "speculation-rules/prerender/scroll-into-view-cross-origin-iframe.https.html?target_hint=_blank": {
-    "total": 3,
-    "failures": {
-      "Focusing an element in a cross-origin iframe should scroll the parent during prerendering": "FAIL",
-      "Focusing an element in a cross-site iframe should scroll the parent during prerendering": "FAIL"
-    }
+    "total": 3
   },
   "speculation-rules/prerender/scroll-into-view-cross-origin-iframe.https.html?target_hint=_self": {
-    "total": 3,
-    "failures": {
-      "Focusing an element in a cross-origin iframe should scroll the parent during prerendering": "FAIL",
-      "Focusing an element in a cross-site iframe should scroll the parent during prerendering": "FAIL"
-    }
+    "total": 3
   },
   "speculation-rules/prerender/send-beacon.https.html?target_hint=_blank": {
     "total": 1

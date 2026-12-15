@@ -462,7 +462,7 @@ internal sealed class WebVttDisplay(HtmlVideoElement video)
             WebVttNodeKind.Bold => "font-weight: bold",
             WebVttNodeKind.Underline => "text-decoration: underline",
             WebVttNodeKind.Ruby => "display: ruby",
-            WebVttNodeKind.RubyText => "display: ruby-text; background: rgba(0, 0, 0, 0.8)",
+            WebVttNodeKind.RubyText => "display: ruby-text; font-size: 50%; background: rgba(0, 0, 0, 0.8)",
             _ => "",
         };
 

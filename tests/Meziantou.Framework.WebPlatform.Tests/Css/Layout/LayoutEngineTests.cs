@@ -117,6 +117,19 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedText_DoesNotOverflowTheStack()
+    {
+        // The estimate of the size of the text, before the first layout, reads the font size of the deep text first: the
+        // inherited font sizes of its ancestors are not known yet
+        RunOnDeepTree(10_000, "", "div", "<span id=leaf>x</span>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            Assert.NotNull(engine.EnsureLayout());
+            Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+        });
+    }
+
+    [Fact]
     public void EnsureLayout_IsCachedUntilAChange()
     {
         var document = Parse("<div id=target style='height: 10px'></div>");

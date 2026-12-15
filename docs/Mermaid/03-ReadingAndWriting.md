@@ -68,6 +68,8 @@ var text = MermaidWriter.Write(flowchart);
 
 The writer throws an `ArgumentException` for what Mermaid cannot express, such as an identifier with spaces or a
 keyword (`end`, `style`...). It writes the theme when it is one of the themes of Mermaid; a modified theme is not written.
+An empty or blank accessible title or description is not written, so reading the text back gives no title or
+description.
 
 ## Supported diagrams
 

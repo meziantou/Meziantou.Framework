@@ -87,7 +87,22 @@ internal static class PathCombiner
     public static VectorPath Combine(VectorPath first, VectorPath? second, PathCombineMode mode, FillRule firstFillRule, FillRule secondFillRule, CancellationToken cancellationToken)
         => Combine(first, second, mode, firstFillRule, secondFillRule, DefaultMaxPasses, cancellationToken);
 
+    /// <summary>Computes the outline of what two paths fill, combined, each path filling what its own fill rule says, charging the work to a budget.</summary>
+    /// <param name="first">The first path.</param>
+    /// <param name="second">The second path, or <see langword="null"/> for the outline of the first one alone.</param>
+    /// <param name="mode">What is kept of the two areas.</param>
+    /// <param name="firstFillRule">The fill rule of the first path.</param>
+    /// <param name="secondFillRule">The fill rule of the second path.</param>
+    /// <param name="budget">The budget the work is charged to, or <see langword="null"/>.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <exception cref="InvalidOperationException">The segments still meet elsewhere than at their ends once they are snapped.</exception>
+    public static VectorPath Combine(VectorPath first, VectorPath? second, PathCombineMode mode, FillRule firstFillRule, FillRule secondFillRule, WorkBudget? budget, CancellationToken cancellationToken)
+        => Combine(first, second, mode, firstFillRule, secondFillRule, DefaultMaxPasses, budget, cancellationToken);
+
     private static VectorPath Combine(VectorPath first, VectorPath? second, PathCombineMode mode, FillRule firstFillRule, FillRule secondFillRule, int maxPasses, CancellationToken cancellationToken)
+        => Combine(first, second, mode, firstFillRule, secondFillRule, maxPasses, budget: null, cancellationToken);
+
+    private static VectorPath Combine(VectorPath first, VectorPath? second, PathCombineMode mode, FillRule firstFillRule, FillRule secondFillRule, int maxPasses, WorkBudget? budget, CancellationToken cancellationToken)
     {
         var segments = new List<Segment>();
         PathFlattener.Flatten(first, new Collector(segments, source: 0));
@@ -99,13 +114,48 @@ internal static class PathCombiner
         var builder = new VectorPathBuilder();
         if (segments.Count != 0)
         {
-            segments = Planarize(segments, maxPasses, cancellationToken);
+            segments = Planarize(segments, maxPasses, budget, cancellationToken);
             var edges = BuildEdges(segments);
-            ComputeWindings(edges, cancellationToken);
-            Trace(edges, mode, firstFillRule, secondFillRule, builder, cancellationToken);
+            ComputeWindings(edges, budget, cancellationToken);
+            Trace(edges, mode, firstFillRule, secondFillRule, builder, budget, cancellationToken);
+            budget?.Flush();
         }
 
         return builder.Build();
+    }
+
+    /// <summary>
+    /// Charges the work of a combination to a budget: the pairs of segments compared, and the edges visited for each row of
+    /// the sweep and each vertex of the contours, whose number can grow with the square of the number of segments.
+    /// </summary>
+    /// <param name="charge">Charges a number of operations; throws to stop the combination.</param>
+    public sealed class WorkBudget(Action<long> charge)
+    {
+        // The operations are charged by batches
+        private const long BatchSize = 4096;
+
+        private long _pending;
+
+        /// <summary>Charges operations, by batches.</summary>
+        public void Charge(long count)
+        {
+            _pending += count;
+            if (_pending >= BatchSize)
+            {
+                Flush();
+            }
+        }
+
+        /// <summary>Charges the operations that are not charged yet.</summary>
+        public void Flush()
+        {
+            if (_pending > 0)
+            {
+                var count = _pending;
+                _pending = 0;
+                charge(count);
+            }
+        }
     }
 
     /// <summary>Moves a coordinate to the grid: the nearest unit, halves upward.</summary>
@@ -113,7 +163,7 @@ internal static class PathCombiner
 
     /// <summary>Cuts the segments until two of them only meet at their ends.</summary>
     /// <exception cref="InvalidOperationException">The segments still meet elsewhere than at their ends once they are snapped.</exception>
-    private static List<Segment> Planarize(List<Segment> segments, int maxPasses, CancellationToken cancellationToken)
+    private static List<Segment> Planarize(List<Segment> segments, int maxPasses, WorkBudget? budget, CancellationToken cancellationToken)
     {
         var cuts = new List<Cut>();
 
@@ -126,7 +176,7 @@ internal static class PathCombiner
         var previous = int.MaxValue;
         for (var pass = 0; ; pass++)
         {
-            var isComplete = FindCuts(segments, cuts, previous, cancellationToken);
+            var isComplete = FindCuts(segments, cuts, previous, budget, cancellationToken);
             if (cuts.Count == 0)
                 return segments;
 
@@ -141,7 +191,7 @@ internal static class PathCombiner
             }
         }
 
-        segments = Snap(segments, cancellationToken);
+        segments = Snap(segments, budget, cancellationToken);
 
         // The edges are swept on the assumption that they only meet at their ends: a wrong outline is never returned.
         // The segments of a bundle are snapped to the same points: each one is only checked once.
@@ -155,7 +205,7 @@ internal static class PathCombiner
         var unique = new Segment[distinct.Count];
         distinct.CopyTo(unique);
         var check = new PlanarityCheck();
-        Sweep(unique, reach: 0, ref check, cancellationToken);
+        Sweep(unique, reach: 0, ref check, budget, cancellationToken);
         if (check.IsViolated)
             throw new InvalidOperationException("The outline cannot be computed: the segments of the paths could not be cut so that they only meet at their ends.");
 
@@ -164,13 +214,13 @@ internal static class PathCombiner
 
     /// <summary>Finds where the segments meet elsewhere than at their ends, sorted by segment and by position along it.</summary>
     /// <returns><see langword="false"/> when the search stopped at the largest number of cuts, which leaves them unsorted.</returns>
-    private static bool FindCuts(List<Segment> segments, List<Cut> cuts, int maxCuts, CancellationToken cancellationToken)
+    private static bool FindCuts(List<Segment> segments, List<Cut> cuts, int maxCuts, WorkBudget? budget, CancellationToken cancellationToken)
     {
         cuts.Clear();
 
         // What is within reach of a segment: two units of the grid around it
         var collector = new CutCollector(cuts, maxCuts);
-        if (!Sweep(CollectionsMarshal.AsSpan(segments), reach: 2, ref collector, cancellationToken))
+        if (!Sweep(CollectionsMarshal.AsSpan(segments), reach: 2, ref collector, budget, cancellationToken))
             return false;
 
         cuts.Sort((a, b) =>
@@ -188,7 +238,7 @@ internal static class PathCombiner
 
     /// <summary>Gives a visitor each pair of segments whose bounds, enlarged by a number of units of the grid, overlap, until it asks to stop.</summary>
     /// <returns><see langword="false"/> when the visitor asked to stop.</returns>
-    private static bool Sweep<TVisitor>(ReadOnlySpan<Segment> span, long reach, ref TVisitor visitor, CancellationToken cancellationToken)
+    private static bool Sweep<TVisitor>(ReadOnlySpan<Segment> span, long reach, ref TVisitor visitor, WorkBudget? budget, CancellationToken cancellationToken)
         where TVisitor : struct, IPairVisitor
     {
         // The segments from the left: one only meets those that start before it ends
@@ -212,7 +262,8 @@ internal static class PathCombiner
             var right = Math.Max(s.X0, s.X1) + reach;
             var top = Math.Min(s.Y0, s.Y1) - reach;
             var bottom = Math.Max(s.Y0, s.Y1) + reach;
-            for (var j = i + 1; j < order.Length && starts[order[j]] <= right; j++)
+            var j = i + 1;
+            for (; j < order.Length && starts[order[j]] <= right; j++)
             {
                 ref readonly var t = ref span[order[j]];
                 if (Math.Min(t.Y0, t.Y1) > bottom || Math.Max(t.Y0, t.Y1) < top)
@@ -221,6 +272,9 @@ internal static class PathCombiner
                 if (!visitor.Visit(order[i], s, order[j], t))
                     return false;
             }
+
+            // Each pair compared is charged: the segments stacked on each other make a number of pairs that grows with the square of theirs.
+            budget?.Charge(j - i);
         }
 
         return true;
@@ -236,7 +290,7 @@ internal static class PathCombiner
     /// squares of two hot points also goes through the square of every hot point between them: the segments that are
     /// made meet at their ends or are the same, and no end is on another one.
     /// </remarks>
-    private static List<Segment> Snap(List<Segment> segments, CancellationToken cancellationToken)
+    private static List<Segment> Snap(List<Segment> segments, WorkBudget? budget, CancellationToken cancellationToken)
     {
         var span = CollectionsMarshal.AsSpan(segments);
         var hot = new HashSet<(long X, long Y)>();
@@ -247,7 +301,7 @@ internal static class PathCombiner
         }
 
         var collector = new CrossingCollector(hot);
-        Sweep(span, reach: 0, ref collector, cancellationToken);
+        Sweep(span, reach: 0, ref collector, budget, cancellationToken);
         var points = new (long X, long Y)[hot.Count];
         hot.CopyTo(points);
         Array.Sort(points);
@@ -268,7 +322,9 @@ internal static class PathCombiner
             var top = Math.Min(s.Y0, s.Y1);
             var bottom = Math.Max(s.Y0, s.Y1);
             found.Clear();
-            for (var index = LowerBound(points, left); index < points.Length && points[index].X <= right; index++)
+            var first = LowerBound(points, left);
+            var index = first;
+            for (; index < points.Length && points[index].X <= right; index++)
             {
                 var (x, y) = points[index];
                 if (y >= top && y <= bottom && TryEnter(s, x, y, out var entry))
@@ -276,6 +332,8 @@ internal static class PathCombiner
                     found.Add((entry, x, y));
                 }
             }
+
+            budget?.Charge(1 + index - first);
 
             // The ends of the segment are hot: the first point is its start and the last one its end
             found.Sort((a, b) => a.Entry.CompareOrder(b.Entry));
@@ -572,7 +630,7 @@ internal static class PathCombiner
     /// Gives each edge the winding numbers of the points on its left (of the points under it, for a horizontal edge):
     /// those of the points on its other side are these numbers plus the counts of the edge.
     /// </summary>
-    private static void ComputeWindings(Edge[] edges, CancellationToken cancellationToken)
+    private static void ComputeWindings(Edge[] edges, WorkBudget? budget, CancellationToken cancellationToken)
     {
         var rows = new List<long>(edges.Length * 2);
         foreach (ref readonly var edge in edges.AsSpan())
@@ -592,6 +650,9 @@ internal static class PathCombiner
                 continue;
 
             cancellationToken.ThrowIfCancellationRequested();
+
+            // The loops over the active edges are charged: their number times the number of rows grows with the square of the number of edges.
+            budget?.Charge(1 + active.Count);
 
             // The edges that end on this row leave; those that start on it come in, at their place from the left
             var kept = 0;
@@ -636,6 +697,7 @@ internal static class PathCombiner
                     }
                 }
 
+                budget?.Charge(1 + active.Count - low);
                 active.Insert(low, next);
             }
 
@@ -656,6 +718,7 @@ internal static class PathCombiner
                 ref var edge = ref edges[index];
                 edge.WindingFirst = 0;
                 edge.WindingSecond = 0;
+                budget?.Charge(1 + active.Count);
                 foreach (var other in active)
                 {
                     ref readonly var candidate = ref edges[other];
@@ -688,7 +751,7 @@ internal static class PathCombiner
     }
 
     /// <summary>Follows the edges of the boundary of the area that is kept, and adds each contour to a path.</summary>
-    private static void Trace(Edge[] edges, PathCombineMode mode, FillRule firstFillRule, FillRule secondFillRule, VectorPathBuilder builder, CancellationToken cancellationToken)
+    private static void Trace(Edge[] edges, PathCombineMode mode, FillRule firstFillRule, FillRule secondFillRule, VectorPathBuilder builder, WorkBudget? budget, CancellationToken cancellationToken)
     {
         // The edges of the boundary, directed so that the area is on their right as the image shows them
         var boundary = new List<Directed>();
@@ -729,6 +792,7 @@ internal static class PathCombiner
                 if (!leaving.TryGetValue((edge.ToX, edge.ToY), out var candidates))
                     break;
 
+                budget?.Charge(candidates.Count);
                 var next = PickNext(directed, candidates, edge);
                 if (used[next])
                     break;

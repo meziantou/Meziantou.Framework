@@ -12,7 +12,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <c>width</c> and <c>height</c> of the root in font units, never clipped. Without <c>viewBox</c>, a unit of the
 /// document is a font unit. The y axis goes down from the baseline. The elements nested deeper than 64 levels (through
 /// <c>use</c> elements too) and the paints with more than 16 fallbacks are not drawn; a clipping path is made of its
-/// first 256 shapes, each union charged for the segments of the shapes before it.
+/// first 256 shapes, each union charged for the segments of the shapes before it and for the pairs of segments it compares.
 /// </para>
 /// <para>
 /// The subset is what the glyphs of the fonts use, and what the specification requires: the shapes (<c>path</c>,
@@ -27,8 +27,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// The glyph is drawn once per size, into an image of the pixels it covers, which becomes a <see cref="ColorGlyph"/>
 /// like the images of <c>sbix</c> and <c>CBDT</c>. A document that is not well-formed, or that has no element for the
 /// glyph, gives no glyph: the outline of the glyph is drawn instead. A value that is not valid is ignored, as SVG says.
-/// Every element read, every element drawn (the ones <c>use</c> repeats included) and every character of path data is
-/// charged to the <see cref="GlyphBudget"/> of the glyph.
+/// Every element read, every element drawn (the ones <c>use</c> repeats included), every character of path data and
+/// every 16 pixels of the images of <c>image</c> elements are charged to the <see cref="GlyphBudget"/> of the glyph. An
+/// <c>image</c> element is decoded once, however many <c>use</c> elements repeat it.
 /// </para>
 /// </remarks>
 internal static class SvgGlyphRenderer
@@ -36,6 +37,10 @@ internal static class SvgGlyphRenderer
     // The largest image of a glyph: a larger glyph is drawn at a lower resolution and scaled when it is drawn.
     private const int MaxImageSide = 4096;
     private const long MaxImagePixels = 16L * 1024 * 1024;
+
+    // The pixels of the images of image elements that cost an operation of the budget: the default budget decodes as
+    // many pixels as the largest image of a glyph holds.
+    private const int ImagePixelsPerOperation = 16;
 
     // How deep the elements, the use elements and the references of gradients can nest, and how many fallbacks a paint can have
     private const int MaxDepth = 64;
@@ -217,8 +222,12 @@ internal static class SvgGlyphRenderer
     private sealed class Builder(FontFace face, SvgGlyphDocument document, int palette, GlyphBudget budget)
     {
         private readonly HashSet<SvgElement> _activeUses = new(ReferenceEqualityComparer.Instance);
-        private readonly List<Image<Rgba32>> _images = [];
+
+        // The image of each image element, decoded on its first visit (null when it draws nothing): a use element that
+        // repeats the element draws the same image.
+        private readonly Dictionary<SvgElement, Image<Rgba32>?> _images = new(ReferenceEqualityComparer.Instance);
         private GlyphBudget _budget = budget;
+        private PathCombiner.WorkBudget? _combineBudget;
 
         public GlyphBudget Budget => _budget;
 
@@ -270,9 +279,9 @@ internal static class SvgGlyphRenderer
 
         public void DisposeImages()
         {
-            foreach (var image in _images)
+            foreach (var image in _images.Values)
             {
-                image.Dispose();
+                image?.Dispose();
             }
 
             _images.Clear();
@@ -645,33 +654,18 @@ internal static class SvgGlyphRenderer
         {
             var width = GetLength(element, "width");
             var height = GetLength(element, "height");
-            if (!style.IsVisible || !(width > 0 && height > 0) || element.GetAttribute("href") is not { } href)
+            if (!style.IsVisible || !(width > 0 && height > 0))
                 return;
 
-            var url = href.AsSpan().Trim();
-            var comma = url.IndexOf(',');
-            if (!url.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || comma < 0 || !url[..comma].EndsWith(";base64", StringComparison.OrdinalIgnoreCase))
-                return;
-
-            // The data is charged before it is decoded, from the span of the attribute: nothing is copied before.
-            var data = url[(comma + 1)..];
-            _budget.Charge(data.Length);
-            var bytes = new byte[(data.Length / 4 * 3) + 3];
-            if (!Convert.TryFromBase64Chars(data, bytes, out var written))
-                return;
-
-            Image<Rgba32> image;
-            try
+            if (!_images.TryGetValue(element, out var image))
             {
-                image = Image.Load<Rgba32>(bytes.AsSpan(0, written), new ImageDecodeOptions { Configuration = ImageFontEnvironment.GetConfiguration(face), FrameLimit = 1 });
-            }
-            catch (Exception exception) when (exception is InvalidImageContentException or UnknownImageFormatException or UnsupportedImageFeatureException)
-            {
-                return;
+                image = DecodeImage(element.GetAttribute("href"));
+                _images.Add(element, image);
             }
 
-            // An image beyond the limits of the configuration is an error, not an image left out (the decoder throws it).
-            _images.Add(image);
+            if (image is null)
+                return;
+
             var x = GetLength(element, "x");
             var y = GetLength(element, "y");
             var fit = FitViewBox(0, 0, image.Width, image.Height, width, height, element.GetAttribute("preserveAspectRatio"));
@@ -683,6 +677,56 @@ internal static class SvgGlyphRenderer
             var group = new GroupOp(1, viewport, FillRule.NonZero);
             group.Children.Add(new ImageOp(image, destination, transform));
             ops.Add(group);
+        }
+
+        /// <summary>
+        /// Decodes the image of a <c>data:</c> URL; <see langword="null"/> for a URL that is not one, or an image the library
+        /// does not read. Its pixels are charged to the budget before it is decoded, one operation for every
+        /// <see cref="ImagePixelsPerOperation"/> of them: a few bytes describe a large image.
+        /// </summary>
+        /// <exception cref="FontResourceLimitException">The image exceeds the budget of the glyph.</exception>
+        private Image<Rgba32>? DecodeImage(string? href)
+        {
+            if (href is null)
+                return null;
+
+            var url = href.AsSpan().Trim();
+            var comma = url.IndexOf(',');
+            if (!url.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || comma < 0 || !url[..comma].EndsWith(";base64", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            // The data is charged before it is decoded, from the span of the attribute: nothing is copied before.
+            var data = url[(comma + 1)..];
+            _budget.Charge(data.Length);
+            var bytes = new byte[(data.Length / 4 * 3) + 3];
+            if (!Convert.TryFromBase64Chars(data, bytes, out var written))
+                return null;
+
+            // An image beyond the limits of the configuration is an error, not an image left out (the decoder throws it).
+            var configuration = ImageFontEnvironment.GetConfiguration(face);
+            var encoded = bytes.AsSpan(0, written);
+            Image<Rgba32> image;
+            long pixels;
+            try
+            {
+                var info = Image.Identify(encoded, new ImageIdentifyOptions { Configuration = configuration });
+                pixels = (long)info.Width * info.Height;
+                _budget.Charge(pixels / ImagePixelsPerOperation);
+                image = Image.Load<Rgba32>(encoded, new ImageDecodeOptions { Configuration = configuration, FrameLimit = 1 });
+            }
+            catch (Exception exception) when (exception is InvalidImageContentException or UnknownImageFormatException or UnsupportedImageFeatureException)
+            {
+                return null;
+            }
+
+            // The decoded image is the one that was charged
+            if ((long)image.Width * image.Height > pixels)
+            {
+                image.Dispose();
+                return null;
+            }
+
+            return image;
         }
 
         /// <summary>Makes the brush of a paint for a shape, with an opacity; <see langword="null"/> for a paint that draws nothing.</summary>
@@ -880,7 +924,9 @@ internal static class SvgGlyphRenderer
                 }
                 else
                 {
-                    result = result.Combine(path, PathCombineMode.Union, clipRule, rule is "evenodd" ? FillRule.EvenOdd : FillRule.NonZero);
+                    // The work of the union is charged too: it grows with the square of the segments for shapes stacked on each other.
+                    _combineBudget ??= new PathCombiner.WorkBudget(Charge);
+                    result = PathCombiner.Combine(result, path, PathCombineMode.Union, clipRule, rule is "evenodd" ? FillRule.EvenOdd : FillRule.NonZero, _combineBudget, CancellationToken.None);
                     clipRule = FillRule.NonZero;
                 }
             }

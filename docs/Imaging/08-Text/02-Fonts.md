@@ -168,7 +168,8 @@ gives the palettes of the font. [FillText](cref:Meziantou.Framework.Imaging.Draw
   The documents are drawn with the subset of SVG that emoji and color fonts use: the shapes, groups and `use`
   elements, transformations, fills and strokes, the colors of the palette of the style (`var(--color0, ...)`),
   linear and radial gradients, clipping paths, opacity, and PNG and JPEG images. `currentColor` is black, whatever
-  the brush of the text. Masks, patterns, filters, markers and `style` elements are not drawn.
+  the brush of the text. Masks, patterns, filters, markers and `style` elements are not drawn. An image is decoded
+  once, however many `use` elements repeat it.
 
 ## Bitmap glyphs
 
@@ -226,7 +227,7 @@ that describe an outline far larger than the file. Loading and using a font is b
 | [MaxEncodedBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxEncodedBytes) | 256 MiB | The bytes read from the file or the stream |
 | [MaxFontBytes](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxFontBytes) | 256 MiB | The bytes a font keeps, checked before a WOFF or WOFF2 file is expanded |
 | [MaxFontCollectionFaces](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxFontCollectionFaces) | 1,024 | The fonts of a collection (`.ttc`, `.otc`), checked before they are read: every font of a collection is read when it is loaded |
-| [MaxGlyphComplexity](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxGlyphComplexity) | 1,000,000 | The points, components and charstring operators needed to produce one glyph, and the instructions run to hint it |
+| [MaxGlyphComplexity](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxGlyphComplexity) | 1,000,000 | The points, components and charstring operators needed to produce one glyph, and the instructions run to hint it; for an SVG glyph, its elements, its path data, the pixels of its images (one for every 16) and the pairs of segments the union of a clipping path compares |
 
 The limits of text layouts ([MaxTextLength](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTextLength), [MaxTextGlyphs](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTextGlyphs), [MaxTextLines](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTextLines)) come from the configuration of the
 font too. See [Resource limits](../05-LoadingAndSaving/07-ResourceLimits.md).

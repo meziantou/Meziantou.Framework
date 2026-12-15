@@ -1100,6 +1100,29 @@ public sealed class ColorFontTests
             var limit = Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create("A", FontTestSupport.Load(font, options), 16));
             Assert.Equal(ImageResourceLimitKind.GlyphComplexity, limit.Kind);
         }
+
+        // The pixels of an image are charged before it is decoded, an operation for every 16 of them: a few bytes of PNG
+        // describe a large image. An image element that use elements repeat is decoded, and charged, once.
+        var large = Convert.ToBase64String(FontSamples.CreateBitmap(1000, 1000, static (_, _) => (255, 0, 0, 255)));
+        var image = "<image id='i' width='256' height='256' href='data:image/png;base64," + large + "'/>";
+        SetGlyph(image);
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create("A", FontTestSupport.Load(font, options), 16)).Kind);
+        SetGlyph("<defs>" + image + "</defs>" + string.Concat(Enumerable.Repeat("<use href='#i'/>", 20)));
+        var repeated = FontTestSupport.Load(font, new FontLoadOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxGlyphComplexity = 100_000 } } });
+        Assert.NotEqual(Draw(20, 20, _ => { }), Draw(20, 20, canvas => canvas.FillText(Black, "A", repeated, 16, new PointD(0, 0))));
+
+        // The union of the shapes of a clipping path is charged for the pairs of segments it compares: thin rectangles
+        // across each other make a number of crossings that grows with the square of theirs.
+        var rows = string.Concat(Enumerable.Range(0, 300).Select(i => "M0 " + (i * 3).ToString(CultureInfo.InvariantCulture) + "h1000v1h-1000z"));
+        var columns = string.Concat(Enumerable.Range(0, 300).Select(i => "M" + (i * 3).ToString(CultureInfo.InvariantCulture) + " 0h1v1000h-1z"));
+        SetGlyph("<clipPath id='c'><path d='" + rows + "'/><path d='" + columns + "'/></clipPath><rect width='1024' height='1024' fill='red' clip-path='url(#c)'/>");
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create("A", FontTestSupport.Load(font), 16)).Kind);
+
+        void SetGlyph(string element)
+        {
+            font.RawTables["SVG "] = FontSamples.WriteSvgTable([(FontSamples.BoxA, FontSamples.BoxA, System.Text.Encoding.UTF8.GetBytes(
+                "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'><g id='glyph" + FontSamples.BoxA.ToString(CultureInfo.InvariantCulture) + "'>" + element + "</g></svg>"))]);
+        }
     }
 
     /// <summary>Draws A at 16 pixels per em with a font whose SVG table has one document for A.</summary>

@@ -149,19 +149,39 @@ public sealed class PushManager
         {
             var record = _registration.Record;
             var subscription = new PushSubscriptionRecord(request, endpoint, options);
+            bool isUnregistered;
+            PushSubscriptionRecord? current;
             lock (record.Registry.Lock)
             {
-                if (record.IsUnregistered)
+                isUnregistered = record.IsUnregistered;
+                current = record.PushSubscription;
+                if (!isUnregistered && current is null)
                 {
-                    promise.TrySetException(new DomException("The service worker registration is unregistered", "AbortError"));
-                    return;
+                    record.PushSubscription = subscription;
                 }
-
-                // (another call may have subscribed meanwhile)
-                subscription = record.PushSubscription ??= subscription;
             }
 
-            promise.TrySetResult(new PushSubscription(_registration, subscription));
+            if (!isUnregistered && current is null)
+            {
+                promise.TrySetResult(new PushSubscription(_registration, subscription));
+                return;
+            }
+
+            // The subscription of the push service is not used: the registration was unregistered meanwhile, or another call
+            // subscribed first
+            options.Unsubscribe?.Invoke(request);
+            if (isUnregistered)
+            {
+                promise.TrySetException(new DomException("The service worker registration is unregistered", "AbortError"));
+            }
+            else if (current!.Request.UserVisibleOnly != request.UserVisibleOnly || !HasKey(current.Request, request.ApplicationServerKey?.ToArray()))
+            {
+                promise.TrySetException(DomException.InvalidState("The registration has a push subscription with other options"));
+            }
+            else
+            {
+                promise.TrySetResult(new PushSubscription(_registration, current));
+            }
         });
     }
 

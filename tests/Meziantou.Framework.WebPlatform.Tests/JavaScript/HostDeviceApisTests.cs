@@ -3163,6 +3163,44 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void Speech_RemovedIframe_StopsSpeakingAndListening()
+    {
+        CancellationToken speakToken = default;
+        CancellationToken recognizeToken = default;
+        var document = Load("""<iframe srcdoc="<p>"></iframe>""", new BrowsingContextOptions
+        {
+            Speech = new SpeechOptions
+            {
+                // The host never completes: only the cancellation ends the speech and the recognition
+                Speak = (_, _, cancellationToken) =>
+                {
+                    speakToken = cancellationToken;
+                    return Task.Delay(Timeout.Infinite, cancellationToken);
+                },
+                Recognize = (_, _, cancellationToken) =>
+                {
+                    recognizeToken = cancellationToken;
+                    return Task.Delay(Timeout.Infinite, cancellationToken).ContinueWith<IReadOnlyList<SpeechRecognitionResult>>(_ => [], TaskScheduler.Default);
+                },
+            },
+        });
+        Activate(((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentDocument!);
+        Run(document, """
+            const frame = document.querySelector('iframe').contentWindow;
+            frame.speechSynthesis.speak(new frame.SpeechSynthesisUtterance('hello'));
+            new frame.SpeechRecognition().start();
+            """);
+        Assert.True(speakToken.CanBeCanceled);
+        Assert.True(recognizeToken.CanBeCanceled);
+        Assert.False(speakToken.IsCancellationRequested);
+        Assert.False(recognizeToken.IsCancellationRequested);
+
+        Run(document, "document.querySelector('iframe').remove()");
+        Assert.True(speakToken.IsCancellationRequested);
+        Assert.True(recognizeToken.IsCancellationRequested);
+    }
+
+    [Fact]
     public void Speech_Options()
     {
         #region WebPlatform_Speech

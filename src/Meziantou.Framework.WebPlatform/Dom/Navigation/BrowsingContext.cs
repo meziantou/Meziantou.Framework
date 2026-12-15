@@ -3946,6 +3946,7 @@ public sealed partial class BrowsingContext : IDisposable
             ReleaseDeviceLocks(document);
             ModelContext.RunUnloadingDocumentCleanupSteps(document);
             PaymentRequest.RunUnloadingDocumentCleanupSteps(document);
+            StopSpeech(document);
 
             // The prompts of the user agent that the document shows are closed, including when it enters the back/forward
             // cache: a pending request cannot be answered after the document is restored
@@ -4009,6 +4010,18 @@ public sealed partial class BrowsingContext : IDisposable
         }
     }
 
+    /// <summary>
+    /// Stops the speech of the window of a document that is no longer fully active: its utterances are canceled and its
+    /// recognitions are aborted (https://webaudio.github.io/web-speech-api/#speechsynthesis, the host stops speaking and listening).
+    /// </summary>
+    private static void StopSpeech(Document document)
+    {
+        if (document.RelevantWindow is { } window && ReferenceEquals(window.Document, document))
+        {
+            window.StopSpeech();
+        }
+    }
+
     /// <summary>https://html.spec.whatwg.org/multipage/document-lifecycle.html#destroy-a-document-and-its-descendants</summary>
     private static void DestroyDocument(Document document)
     {
@@ -4016,6 +4029,7 @@ public sealed partial class BrowsingContext : IDisposable
         ModelContext.RunUnloadingDocumentCleanupSteps(document);
         PaymentRequest.RunUnloadingDocumentCleanupSteps(document);
         PictureInPictureModel.OnDocumentUnloaded(document);
+        StopSpeech(document);
 
         // The pointer lock of an element of the document is exited (https://w3c.github.io/pointerlock/#requirements), and
         // the locks of its window are released (https://w3c.github.io/web-locks/#lock-termination)

@@ -545,6 +545,27 @@ public sealed class SpeechRecognition : EventTarget
     [IdlMember("stop", "https://webaudio.github.io/web-speech-api/#dom-speechrecognition-stop")]
     public void Stop() => _cancellation?.Cancel();
 
+    /// <summary>Aborts the recognition without events: the document is no longer fully active.</summary>
+    internal void AbortWithoutEvents()
+    {
+        var cancellation = _cancellation;
+        SetCancellation(null);
+        cancellation?.Cancel();
+    }
+
+    private void SetCancellation(CancellationTokenSource? cancellation)
+    {
+        _cancellation = cancellation;
+        if (cancellation is null)
+        {
+            _window?.StartedSpeechRecognitions.Remove(this);
+        }
+        else
+        {
+            _window?.StartedSpeechRecognitions.Add(this);
+        }
+    }
+
     /// <summary>Stops the recognition without result: an <c>error</c> event (<see cref="SpeechRecognitionErrorCode.Aborted"/>) is fired.</summary>
     /// <seealso href="https://webaudio.github.io/web-speech-api/#dom-speechrecognition-abort"/>
     [IdlMember("abort", "https://webaudio.github.io/web-speech-api/#dom-speechrecognition-abort")]
@@ -553,7 +574,7 @@ public sealed class SpeechRecognition : EventTarget
         if (_cancellation is not { } cancellation)
             return;
 
-        _cancellation = null;
+        SetCancellation(null);
         cancellation.Cancel();
         _window!.QueueGlobalTask(() => EndWithError(SpeechRecognitionErrorCode.Aborted, "The recognition was aborted"));
     }
@@ -597,7 +618,7 @@ public sealed class SpeechRecognition : EventTarget
 
         AudioTrack = audioTrack;
         var cancellation = new CancellationTokenSource();
-        _cancellation = cancellation;
+        SetCancellation(cancellation);
         window.QueueGlobalTask(() =>
         {
             if (!ReferenceEquals(_cancellation, cancellation))
@@ -605,7 +626,7 @@ public sealed class SpeechRecognition : EventTarget
 
             if (window.Options.Speech?.Recognize is not { } recognize)
             {
-                _cancellation = null;
+                SetCancellation(null);
                 EndWithError(SpeechRecognitionErrorCode.ServiceNotAllowed, "There is no speech recognition service");
                 return;
             }
@@ -636,7 +657,7 @@ public sealed class SpeechRecognition : EventTarget
         if (!ReferenceEquals(_cancellation, cancellation))
             return;
 
-        _cancellation = null;
+        SetCancellation(null);
         if (task.IsFaulted)
         {
             EndWithError(SpeechRecognitionErrorCode.Network, "The speech recognition service failed");

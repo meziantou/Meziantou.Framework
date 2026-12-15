@@ -1629,6 +1629,56 @@ public sealed class ServiceWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task Push_OverlappingSubscriptions_ReleaseTheUnusedOnes()
+    {
+        AddScript("https://example.com/dir/sw.js", "");
+        var permissions = new PermissionStore();
+        permissions.SetState("notifications", PermissionState.Granted);
+        var requests = new List<PushSubscriptionRequest>();
+        var released = new List<PushSubscriptionRequest>();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            DocumentLoader = _loader,
+            Permissions = permissions,
+            Push = new PushOptions
+            {
+                Subscribe = (_, subscription) =>
+                {
+                    lock (requests)
+                    {
+                        requests.Add(subscription);
+                        return Task.FromResult("https://push.example.com/" + requests.Count);
+                    }
+                },
+                Unsubscribe = subscription =>
+                {
+                    lock (released)
+                    {
+                        released.Add(subscription);
+                    }
+                },
+            },
+        });
+
+        // The three calls reach the push service before any of them is saved: the first one wins, the second one gets its
+        // subscription, and the third one, with other options, is rejected
+        var document = Load(context, """
+            <script>
+              navigator.serviceWorker.register('sw.js')
+                .then(() => navigator.serviceWorker.ready)
+                .then(r => Promise.allSettled([r.pushManager.subscribe(), r.pushManager.subscribe(), r.pushManager.subscribe({ userVisibleOnly: true })]))
+                .then(results => document.title = results.map(r => r.status === 'fulfilled' ? r.value.endpoint : r.reason.name).join());
+            </script>
+            """);
+        Assert.Equal("https://push.example.com/1,https://push.example.com/1,InvalidStateError", await WaitForTitleAsync(document));
+        Assert.Equal(3, requests.Count);
+        Assert.Equal([requests[1], requests[2]], released);
+        Assert.True(requests[0].IsActive);
+        Assert.False(requests[1].IsActive);
+    }
+
+    [Fact]
     public async Task Push_DeniedPermission_AndUnregistration()
     {
         AddScript("https://example.com/dir/sw.js", "");

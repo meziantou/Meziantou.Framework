@@ -21,7 +21,7 @@ public sealed class SpeechOptions
     /// <summary>
     /// Gets or sets the callback that recognizes the speech of the user (<c>SpeechRecognition.start()</c>) from the microphone, or
     /// from <see cref="SpeechRecognition.AudioTrack"/>: the task returns the final results. The token is canceled when the page
-    /// stops or aborts the recognition (the results of an aborted recognition are ignored). The callback is invoked on the
+    /// stops or aborts the recognition, or is no longer fully active (the results of an aborted recognition are ignored). The callback is invoked on the
     /// thread of the event loop, and must not block it. The host must ask the user for the permission to listen. The default
     /// is null: the recognition fails with <see cref="SpeechRecognitionErrorCode.ServiceNotAllowed"/>.
     /// The first argument is the context of the window (see <see cref="CallbackContext"/>): its <see cref="CallbackContext.Window"/> is never null.
@@ -462,6 +462,16 @@ public sealed class SpeechSynthesis : EventTarget
             var error = i == 0 && started ? SpeechSynthesisErrorCode.Interrupted : SpeechSynthesisErrorCode.Canceled;
             _window.QueueGlobalTask(() => FireError(utterance, error));
         }
+    }
+
+    /// <summary>Removes the utterances of the queue and interrupts the one that is spoken, without events: the document is no longer fully active.</summary>
+    internal void CancelWithoutEvents()
+    {
+        _queue.Clear();
+        _started = false;
+        Paused = false;
+        _cancellation?.Cancel();
+        _cancellation = null;
     }
 
     /// <summary>

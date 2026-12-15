@@ -770,6 +770,16 @@ public sealed class CalendarTests
     }
 
     [Fact]
+    public void GetUtcOffset_RuleWithTooManyOnsets_Throws()
+    {
+        // A daily rule from 1970 has more than 10,000 onsets before 2026: stopping the search would give a wrong offset
+        var timeZone = VCalendar.Parse("BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:Test\r\nBEGIN:STANDARD\r\nDTSTART:19700101T030000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=DAILY\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:19700329T020000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\nEND:VCALENDAR\r\n")[0].TimeZones.Single();
+
+        Assert.Equal(TimeSpan.FromHours(1), timeZone.GetUtcOffset(new DateTime(1970, 6, 1)));
+        Assert.Throws<NotSupportedException>(() => timeZone.GetUtcOffset(new DateTime(2026, 1, 15)));
+    }
+
+    [Fact]
     public void ToMapiAppointmentBuilder_DurationAfterMaxValue_EndsAtMaxValue()
     {
         var ev = VCalendar.Parse("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:long@example.com\r\nDTSTART:20260130T170000Z\r\nDURATION:PT4801996135M\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")[0].Events.Single();

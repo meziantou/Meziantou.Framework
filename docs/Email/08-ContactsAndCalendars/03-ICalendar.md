@@ -57,7 +57,8 @@ first one.
 
 The rules of the onsets have the support of the [recurrences](#recurrences), and also accept `BYHOUR`, `BYMINUTE` and
 `BYSECOND` with the time of the `DTSTART` of the observance. The other rules throw a `NotSupportedException`, rather than
-give a wrong offset. [EmailMessage.ToMapiBuilder](cref:Meziantou.Framework.Email.EmailMessage.ToMapiBuilder) does not throw
+give a wrong offset. So does a rule with more than 10,000 onsets before the time, such as a daily rule over centuries: the
+onsets are searched from the `DTSTART` of the observance. [EmailMessage.ToMapiBuilder](cref:Meziantou.Framework.Email.EmailMessage.ToMapiBuilder) does not throw
 in this case: it creates a message that is not a meeting message.
 
 A [Duration](cref:Meziantou.Framework.Email.Calendar.VEvent.Duration) is an integer number of seconds: setting a duration

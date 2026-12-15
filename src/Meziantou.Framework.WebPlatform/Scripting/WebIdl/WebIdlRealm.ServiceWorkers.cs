@@ -190,6 +190,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
             var result = streamedBody is not null
                 ? FetchResponse.Create(status, statusText, headers, new DocumentResource(ReadOnlyMemory<byte>.Empty) { StatusCode = status, Headers = headers, RemainingContentBytes = streamedBody })
                 : FetchResponse.Create(status, statusText, headers, Adapter.IsNull(body) || Adapter.IsUndefined(body) ? null : GetBytes(body));
+            // A response constructed by script (type "default") has an empty URL list
+            // (https://fetch.spec.whatwg.org/#dom-response): a URL list given for it would come from the service worker
+            if (type == "default")
+                return result;
+
             foreach (var url in ToList(Adapter.Get(value, Key("urlList"))))
             {
                 if (UrlParser.Parse(Adapter.ToString(url), baseUrl: null) is { } parsedUrl)

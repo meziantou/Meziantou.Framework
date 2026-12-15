@@ -56,9 +56,11 @@ public static partial class SchedulingFuzzTargets
     /// is evaluated, bounded, in the time zone of the event, and gives the same occurrences once written and parsed back. The
     /// time zones built from VTIMEZONE components answer the usual queries.
     /// </summary>
-    private static void Calendar(ReadOnlySpan<byte> data)
+    [FuzzTarget("scheduling-ics")]
+    [FuzzSeedSource(nameof(GetCalendarSeeds))]
+    [FuzzDictionary(nameof(CalendarTokens))]
+    internal static void Calendar(string text)
     {
-        var text = FuzzText.Decode(data);
         var parsed = InternetCalendar.TryParse(text, out var calendar, out var error);
         FuzzAssert.Equal(parsed, InternetCalendar.TryParse(text, out _), "TryParse(string) with and without the error disagree");
         FuzzAssert.Equal(parsed, InternetCalendar.TryParse(text.AsSpan(), out var spanCalendar, out var spanError), "TryParse(string) and TryParse(ReadOnlySpan<char>) disagree");
@@ -298,9 +300,11 @@ public static partial class SchedulingFuzzTargets
     /// A content line is split into its name, its parameters (RFC 6868 decoded) and its value. Written back as a property, it
     /// is folded into lines of at most 75 octets which, unfolded, parse back to the same name, parameters and value.
     /// </summary>
-    private static void CalendarContentLine(ReadOnlySpan<byte> data)
+    [FuzzTarget("scheduling-ics-content-line")]
+    [FuzzSeedSource(nameof(GetContentLineSeeds))]
+    [FuzzDictionary(nameof(ContentLineTokens))]
+    internal static void CalendarContentLine(string text)
     {
-        var text = FuzzText.Decode(data);
         if (!ContentLine.TryParse(text, out var line, out var error))
         {
             FuzzAssert.True(error is not null, "TryParse returned false without an error");
@@ -347,11 +351,14 @@ public static partial class SchedulingFuzzTargets
     /// The parser accepts exactly the positive dur-value of RFC 5545 section 3.3.6 (ASCII letters in either case, units of the
     /// time in order) within the range of <see cref="DateTime"/>, and the end of an event is its start plus the duration.
     /// </summary>
-    private static void CalendarDuration(ReadOnlySpan<byte> data)
+    [FuzzTarget("scheduling-ics-duration")]
+    [FuzzSeedSource(nameof(GetDurationSeeds))]
+    [FuzzDictionary(nameof(DurationTokens))]
+    internal static void CalendarDuration(ReadOnlySpan<byte> data)
     {
         var start = ReadStart(ref data, allowLocal: false);
-        var options = FuzzInput.ReadByte(ref data);
-        var timeZone = (options & 0x80) is 0 ? null : FuzzInput.Pick(TimeZones, options);
+        var options = FuzzReader.ReadByte(ref data);
+        var timeZone = (options & 0x80) is 0 ? null : FuzzReader.Pick(TimeZones, options);
         var isAllDay = (options & 0x40) is not 0;
         var text = FuzzText.Decode(data);
 
@@ -444,7 +451,7 @@ public static partial class SchedulingFuzzTargets
     [GeneratedRegex("""^\+?[Pp](?:(?<weeks>[0-9]+)[Ww]|(?:(?<days>[0-9]+)[Dd])?(?<time>[Tt](?=[0-9])(?:(?<hours>[0-9]+)[Hh])?(?:(?<minutes>[0-9]+)[Mm])?(?:(?<seconds>[0-9]+)[Ss])?)?)\z""", RegexOptions.ExplicitCapture | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
     private static partial Regex DurationRegex();
 
-    private static IEnumerable<FuzzSeed> GetCalendarSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCalendarSeeds()
     {
         var index = 0;
         foreach (var calendar in GetCalendarSeedTexts())
@@ -539,7 +546,7 @@ public static partial class SchedulingFuzzTargets
         static bool IsContentLine(string literal) => ContentLineRegex().IsMatch(literal);
     }
 
-    private static IEnumerable<FuzzSeed> GetContentLineSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetContentLineSeeds()
     {
         var lines = new HashSet<string>(StringComparer.Ordinal);
         foreach (var calendar in GetCalendarSeedTexts())
@@ -563,7 +570,7 @@ public static partial class SchedulingFuzzTargets
         yield return FuzzSeed.FromText("line-long", "DESCRIPTION:" + string.Concat(Enumerable.Repeat("é€😀a", 40)));
     }
 
-    private static IEnumerable<FuzzSeed> GetDurationSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetDurationSeeds()
     {
         var durations = new HashSet<string>(StringComparer.Ordinal) { "PT1H", "P1D", "P2W", "+P1DT2H3M4S", "PT90M", "PT1H30S", "P3652059D", "P521722W", "PT315537897600S", "P0D", "pt1h", "P1DT", "-PT1H", "P", "PT" };
         foreach (var literal in GetStringLiterals("InternetCalendarTests.cs"))

@@ -24,6 +24,12 @@ public sealed class NtpServer : IDisposable
     private const int ReceiveTimestampOffset = 32;
     private const int TransmitTimestampOffset = 40;
 
+    /// <summary>The size of the largest reply the server sends.</summary>
+    internal const int MaxResponseSize = PacketSize + NtpMac.MaxMacSize;
+
+    /// <summary>The size of a buffer that holds any UDP datagram.</summary>
+    private const int MaxDatagramSize = 64 * 1024;
+
     private const byte KissOfDeathStratum = 0;
 
     /// <summary>The <c>RATE</c> Kiss-o'-Death code, telling a client it is being rate limited.</summary>
@@ -101,7 +107,7 @@ public sealed class NtpServer : IDisposable
             _udpClient = udpClient;
             Port = ((IPEndPoint)udpClient.Client.LocalEndPoint!).Port;
 
-            _listenTask = ListenAsync(udpClient, _cts.Token);
+            _listenTask = ListenAsync(udpClient.Client, _cts.Token);
         }
 
         return Task.CompletedTask;
@@ -123,16 +129,22 @@ public sealed class NtpServer : IDisposable
         _cts?.Dispose();
     }
 
-    private async Task ListenAsync(UdpClient udpClient, CancellationToken cancellationToken)
+    private async Task ListenAsync(Socket socket, CancellationToken cancellationToken)
     {
+        // The datagrams are processed one at a time, so the loop reuses the same buffers for all of them
+        var requestBuffer = new byte[MaxDatagramSize];
+        var responseBuffer = new byte[MaxResponseSize];
+        var remoteAddress = new SocketAddress(socket.AddressFamily);
         var consecutiveErrors = 0;
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            UdpReceiveResult result;
+            int requestLength;
             try
             {
-                result = await udpClient.ReceiveAsync(cancellationToken).ConfigureAwait(false);
+                // A receive sets the size to the one of the address it got, and rejects an address that is too small
+                remoteAddress.Size = remoteAddress.Buffer.Length;
+                requestLength = await socket.ReceiveFromAsync(requestBuffer, SocketFlags.None, remoteAddress, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -168,27 +180,47 @@ public sealed class NtpServer : IDisposable
             }
 
             consecutiveErrors = 0;
-            ProcessRequest(udpClient, result.Buffer, result.RemoteEndPoint);
+            ProcessRequest(socket, requestBuffer.AsSpan(0, requestLength), remoteAddress, responseBuffer);
         }
     }
 
-    private void ProcessRequest(UdpClient udpClient, byte[] requestData, IPEndPoint remoteEndPoint)
+    private void ProcessRequest(Socket socket, ReadOnlySpan<byte> requestData, SocketAddress remoteAddress, Span<byte> responseBuffer)
     {
         using var activity = NtpServerTelemetry.ActivitySource.StartActivity("ntp.server.request");
-        activity?.SetTag("ntp.client.address", remoteEndPoint.Address.ToString());
+        activity?.SetTag("ntp.client.address", GetIPAddress(remoteAddress).ToString());
 
         try
         {
-            var response = CreateResponse(requestData, remoteEndPoint.Address, activity);
-            if (response is null)
+            var responseLength = WriteResponse(requestData, GetAddressHash(remoteAddress), activity, responseBuffer);
+            if (responseLength is 0)
                 return;
 
-            udpClient.Send(response, response.Length, remoteEndPoint);
+            socket.SendTo(responseBuffer[..responseLength], SocketFlags.None, remoteAddress);
         }
         catch (Exception ex)
         {
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
         }
+    }
+
+    private static IPAddress GetIPAddress(SocketAddress socketAddress)
+    {
+        var template = new IPEndPoint(socketAddress.Family is AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any, port: 0);
+        return ((IPEndPoint)template.Create(socketAddress)).Address;
+    }
+
+    /// <summary>Computes a hash of the IP address, without the port: the rate limit applies to an address, whichever port it sends from.</summary>
+    private static int GetAddressHash(SocketAddress socketAddress)
+    {
+        // sockaddr_in: family (2 bytes), port (2), address (4)
+        // sockaddr_in6: family (2 bytes), port (2), flow information (4), address (16), scope identifier (4)
+        var address = socketAddress.Buffer.Span;
+        address = socketAddress.Family is AddressFamily.InterNetworkV6 ? address[8..28] : address[4..8];
+
+        // HashCode is seeded per process, so a sender cannot tell which addresses share a bucket of the rate limiter
+        var hash = new HashCode();
+        hash.AddBytes(address);
+        return hash.ToHashCode();
     }
 
     /// <summary>
@@ -197,10 +229,26 @@ public sealed class NtpServer : IDisposable
     /// <exception cref="ArgumentOutOfRangeException">The clock of <see cref="NtpServerOptions.TimeProvider"/> is outside the range of NTP timestamps.</exception>
     internal byte[]? CreateResponse(ReadOnlySpan<byte> requestData, IPAddress remoteAddress, Activity? activity)
     {
+        Span<byte> response = stackalloc byte[MaxResponseSize];
+        var length = WriteResponse(requestData, remoteAddress.GetHashCode(), activity, response);
+        return length is 0 ? null : response[..length].ToArray();
+    }
+
+    /// <summary>
+    /// Writes the reply to a request at the start of <paramref name="destination"/>, whatever the buffer contains, and returns
+    /// its length, or 0 when the request gets no reply.
+    /// </summary>
+    /// <param name="requestData">The datagram of the client.</param>
+    /// <param name="addressHash">A hash of the source address of the request, which selects its rate limit.</param>
+    /// <param name="activity">The activity of the request.</param>
+    /// <param name="destination">A buffer of at least <see cref="MaxResponseSize"/> bytes.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The clock of <see cref="NtpServerOptions.TimeProvider"/> is outside the range of NTP timestamps.</exception>
+    internal int WriteResponse(ReadOnlySpan<byte> requestData, int addressHash, Activity? activity, Span<byte> destination)
+    {
         if (requestData.Length < PacketSize)
         {
             activity?.SetStatus(ActivityStatusCode.Error, "Packet too small");
-            return null;
+            return 0;
         }
 
         var requestFirstByte = requestData[0];
@@ -216,30 +264,30 @@ public sealed class NtpServer : IDisposable
         if (mode is not NtpMode.Client)
         {
             activity?.SetStatus(ActivityStatusCode.Error, $"Unexpected mode {(int)mode}");
-            return null;
+            return 0;
         }
 
         if (version is not (3 or 4))
         {
             activity?.SetStatus(ActivityStatusCode.Error, $"Unsupported version {version}");
-            return null;
+            return 0;
         }
 
-        if (_rateLimiter is not null && !_rateLimiter.TryAcquire(remoteAddress, out var isFirstRejection))
+        if (_rateLimiter is not null && !_rateLimiter.TryAcquire(addressHash, out var isFirstRejection))
         {
             activity?.SetTag("ntp.rate_limited", value: true);
             activity?.SetStatus(ActivityStatusCode.Error, "Rate limited");
 
             // Answer at most one Kiss-o'-Death per window. Replying to every throttled packet would
             // make the server amplify exactly the flood it is trying to shed.
-            return isFirstRejection ? CreateKissOfDeath(requestData, version) : null;
+            return isFirstRejection ? WriteKissOfDeath(requestData, version, destination) : 0;
         }
 
         // Extension fields (RFC 7822), such as the ones of NTS, are skipped: the reply carries none
         if (!NtpMac.TryGetMacOffset(requestData, out var macOffset))
         {
             activity?.SetStatus(ActivityStatusCode.Error, "Malformed extension fields or MAC");
-            return null;
+            return 0;
         }
 
         NtpAuthenticationKey? key = null;
@@ -249,7 +297,7 @@ public sealed class NtpServer : IDisposable
                 if (_options.RequireAuthentication)
                 {
                     activity?.SetStatus(ActivityStatusCode.Error, "Not authenticated");
-                    return null;
+                    return 0;
                 }
 
                 break;
@@ -257,7 +305,7 @@ public sealed class NtpServer : IDisposable
             case NtpMac.CryptoNakSize:
                 // A crypto-NAK is a reply, never a request
                 activity?.SetStatus(ActivityStatusCode.Error, "Unexpected crypto-NAK");
-                return null;
+                return 0;
 
             default:
                 var keyId = BinaryPrimitives.ReadUInt32BigEndian(requestData.Slice(macOffset, NtpMac.KeyIdSize));
@@ -266,7 +314,7 @@ public sealed class NtpServer : IDisposable
                 {
                     activity?.SetTag("ntp.authenticated", value: false);
                     activity?.SetStatus(ActivityStatusCode.Error, "Authentication failed");
-                    return CreateCryptoNak(requestData, version);
+                    return WriteCryptoNak(requestData, version, destination);
                 }
 
                 activity?.SetTag("ntp.authenticated", value: true);
@@ -275,60 +323,63 @@ public sealed class NtpServer : IDisposable
 
         var now = _options.TimeProvider.GetUtcNow();
 
-        var responseBuffer = new byte[PacketSize + (key is null ? 0 : NtpMac.GetMacSize(key))];
+        var response = destination[..(PacketSize + (key is null ? 0 : NtpMac.GetMacSize(key)))];
+        response.Clear();
 
         // Byte 0: LeapIndicator (0=NoWarning) | Version (mirrored) | Mode (4=Server)
-        responseBuffer[0] = (byte)((version << 3) | (int)NtpMode.Server);
-        responseBuffer[1] = _options.Stratum;
-        responseBuffer[2] = pollInterval;
-        responseBuffer[3] = unchecked((byte)ClockPrecision);
+        response[0] = (byte)((version << 3) | (int)NtpMode.Server);
+        response[1] = _options.Stratum;
+        response[2] = pollInterval;
+        response[3] = unchecked((byte)ClockPrecision);
 
         // Root delay stays zero: there is no network path to a reference clock to account for.
-        NtpTimestamp.EncodeShortFormat(_options.RootDispersion, responseBuffer.AsSpan(RootDispersionOffset, 4));
-        BinaryPrimitives.WriteUInt32BigEndian(responseBuffer.AsSpan(ReferenceIdentifierOffset, 4), _referenceIdentifier);
+        NtpTimestamp.EncodeShortFormat(_options.RootDispersion, response.Slice(RootDispersionOffset, 4));
+        BinaryPrimitives.WriteUInt32BigEndian(response.Slice(ReferenceIdentifierOffset, 4), _referenceIdentifier);
 
         // Copy the client's transmit timestamp to the originate timestamp, byte for byte. This is
         // what lets the client tie the reply to its request, so it must survive verbatim.
-        requestData.Slice(TransmitTimestampOffset, NtpTimestamp.Size).CopyTo(responseBuffer.AsSpan(OriginateTimestampOffset, NtpTimestamp.Size));
+        requestData.Slice(TransmitTimestampOffset, NtpTimestamp.Size).CopyTo(response.Slice(OriginateTimestampOffset, NtpTimestamp.Size));
 
-        NtpTimestamp.Encode(now, responseBuffer.AsSpan(ReferenceTimestampOffset));
-        NtpTimestamp.Encode(now, responseBuffer.AsSpan(ReceiveTimestampOffset));
-        NtpTimestamp.Encode(_options.TimeProvider.GetUtcNow(), responseBuffer.AsSpan(TransmitTimestampOffset));
+        NtpTimestamp.Encode(now, response[ReferenceTimestampOffset..]);
+        NtpTimestamp.Encode(now, response[ReceiveTimestampOffset..]);
+        NtpTimestamp.Encode(_options.TimeProvider.GetUtcNow(), response[TransmitTimestampOffset..]);
 
         if (key is not null)
         {
-            NtpMac.Write(key, responseBuffer, PacketSize);
+            NtpMac.Write(key, response, PacketSize);
         }
 
         activity?.SetStatus(ActivityStatusCode.Ok);
-        return responseBuffer;
+        return response.Length;
     }
 
-    private static byte[] CreateKissOfDeath(ReadOnlySpan<byte> requestData, int version)
+    private static int WriteKissOfDeath(ReadOnlySpan<byte> requestData, int version, Span<byte> destination)
     {
-        var buffer = new byte[PacketSize];
+        var response = destination[..PacketSize];
+        response.Clear();
 
-        buffer[0] = (byte)((version << 3) | (int)NtpMode.Server);
-        buffer[1] = KissOfDeathStratum;
-        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(ReferenceIdentifierOffset, 4), RateKissCode);
-        requestData.Slice(TransmitTimestampOffset, NtpTimestamp.Size).CopyTo(buffer.AsSpan(OriginateTimestampOffset, NtpTimestamp.Size));
+        response[0] = (byte)((version << 3) | (int)NtpMode.Server);
+        response[1] = KissOfDeathStratum;
+        BinaryPrimitives.WriteUInt32BigEndian(response.Slice(ReferenceIdentifierOffset, 4), RateKissCode);
+        requestData.Slice(TransmitTimestampOffset, NtpTimestamp.Size).CopyTo(response.Slice(OriginateTimestampOffset, NtpTimestamp.Size));
 
         // The timestamps stay zero: a Kiss-o'-Death packet carries no time, only a reason.
-        return buffer;
+        return response.Length;
     }
 
     /// <summary>
-    /// Creates a crypto-NAK (RFC 5905 section 7.3): a reply whose MAC is a zero key identifier, telling the client that
+    /// Writes a crypto-NAK (RFC 5905 section 7.3): a reply whose MAC is a zero key identifier, telling the client that
     /// the server could not authenticate its request. Like a Kiss-o'-Death packet, it carries no time.
     /// </summary>
-    private static byte[] CreateCryptoNak(ReadOnlySpan<byte> requestData, int version)
+    private static int WriteCryptoNak(ReadOnlySpan<byte> requestData, int version, Span<byte> destination)
     {
-        var buffer = new byte[PacketSize + NtpMac.CryptoNakSize];
+        var response = destination[..(PacketSize + NtpMac.CryptoNakSize)];
+        response.Clear();
 
-        buffer[0] = (byte)((version << 3) | (int)NtpMode.Server);
-        buffer[1] = KissOfDeathStratum;
-        requestData.Slice(TransmitTimestampOffset, NtpTimestamp.Size).CopyTo(buffer.AsSpan(OriginateTimestampOffset, NtpTimestamp.Size));
-        return buffer;
+        response[0] = (byte)((version << 3) | (int)NtpMode.Server);
+        response[1] = KissOfDeathStratum;
+        requestData.Slice(TransmitTimestampOffset, NtpTimestamp.Size).CopyTo(response.Slice(OriginateTimestampOffset, NtpTimestamp.Size));
+        return response.Length;
     }
 
     private static uint EncodeReferenceIdentifier(string referenceIdentifier)

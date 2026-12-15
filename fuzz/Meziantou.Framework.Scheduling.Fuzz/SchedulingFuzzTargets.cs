@@ -51,16 +51,6 @@ public static partial class SchedulingFuzzTargets
         TimeZoneInfo.CreateCustomTimeZone("Test/MinusTwelve", TimeSpan.FromHours(-12), "Test/MinusTwelve", "Test/MinusTwelve"),
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("scheduling-rrule-parse", RecurrenceRuleParse) { Seeds = GetRecurrenceRuleParseSeeds, Dictionary = RecurrenceRuleTokens },
-        new("scheduling-rrule-occurrences", RecurrenceRuleOccurrences) { Seeds = GetRecurrenceRuleOccurrencesSeeds, Dictionary = RecurrenceRuleTokens },
-        new("scheduling-cron", Cron) { Seeds = GetCronSeeds, Dictionary = CronTokens },
-        new("scheduling-ics", Calendar) { Seeds = GetCalendarSeeds, Dictionary = CalendarTokens },
-        new("scheduling-ics-content-line", CalendarContentLine) { Seeds = GetContentLineSeeds, Dictionary = ContentLineTokens },
-        new("scheduling-ics-duration", CalendarDuration) { Seeds = GetDurationSeeds, Dictionary = DurationTokens },
-    ];
-
     private static TimeZoneInfo CreateTimeZone(string id, TimeSpan baseUtcOffset, TimeSpan daylightDelta, (int Month, int Week, int Hour) start, (int Month, int Week, int Hour) end)
     {
         var daylightStart = TimeZoneInfo.TransitionTime.CreateFloatingDateRule(new DateTime(1, 1, 1, start.Hour, 0, 0), start.Month, start.Week, DayOfWeek.Sunday);
@@ -72,7 +62,7 @@ public static partial class SchedulingFuzzTargets
     /// <summary>Reads a start date: a byte selects a notable date or a date built from the next 8 bytes, and its kind (<see cref="DateTimeKind.Unspecified"/>, <see cref="DateTimeKind.Utc"/> or, when allowed, <see cref="DateTimeKind.Local"/>).</summary>
     private static DateTime ReadStart(ref ReadOnlySpan<byte> data, bool allowLocal)
     {
-        var mode = FuzzInput.ReadByte(ref data);
+        var mode = FuzzReader.ReadByte(ref data);
         var kind = ((mode >> 5) & 0x03) switch
         {
             1 => DateTimeKind.Utc,
@@ -87,13 +77,13 @@ public static partial class SchedulingFuzzTargets
         }
         else
         {
-            var year = 1 + (((FuzzInput.ReadByte(ref data) << 8) | FuzzInput.ReadByte(ref data)) % 9999);
-            var month = 1 + (FuzzInput.ReadByte(ref data) % 12);
-            var day = 1 + (FuzzInput.ReadByte(ref data) % DateTime.DaysInMonth(year, month));
-            var hour = FuzzInput.ReadByte(ref data) % 24;
-            var minute = FuzzInput.ReadByte(ref data) % 60;
-            var second = FuzzInput.ReadByte(ref data) % 60;
-            var fraction = FuzzInput.ReadByte(ref data) * 39_215L % TimeSpan.TicksPerSecond;
+            var year = 1 + (((FuzzReader.ReadByte(ref data) << 8) | FuzzReader.ReadByte(ref data)) % 9999);
+            var month = 1 + (FuzzReader.ReadByte(ref data) % 12);
+            var day = 1 + (FuzzReader.ReadByte(ref data) % DateTime.DaysInMonth(year, month));
+            var hour = FuzzReader.ReadByte(ref data) % 24;
+            var minute = FuzzReader.ReadByte(ref data) % 60;
+            var second = FuzzReader.ReadByte(ref data) % 60;
+            var fraction = FuzzReader.ReadByte(ref data) * 39_215L % TimeSpan.TicksPerSecond;
             value = new DateTime(year, month, day, hour, minute, second).AddTicks(fraction);
         }
 

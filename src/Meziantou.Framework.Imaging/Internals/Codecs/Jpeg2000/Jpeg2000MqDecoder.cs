@@ -20,6 +20,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// A codeword segment may be shorter than what the decoder reads: once its bytes are consumed, the decoder is fed 1 bits
 /// (D.4.1), which is what BYTEIN does when it meets a marker.
 /// </remarks>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "MA0182:Avoid unused internal types", Justification = "Used by Meziantou.Framework.Pdf, and the reference of Jpeg2000Tier1MqDecoder in the tests")]
 internal struct Jpeg2000MqDecoder
 {
     private byte[] _data;

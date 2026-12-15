@@ -6,8 +6,7 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 public static partial class WebPlatformFuzzTargets
 {
     /// <summary>
-    /// The tokens of the headers of the HTTP cache target (a property: the static fields of the other partial declarations
-    /// may be initialized after <see cref="All"/>).
+    /// The tokens of the headers of the HTTP cache target.
     /// </summary>
     private static string[] HttpCacheTokens =>
     [
@@ -25,6 +24,9 @@ public static partial class WebPlatformFuzzTargets
     /// <c>Cache-Control: no-cache</c> always validates it, and <see cref="HttpCache.IsFresh"/> agrees with
     /// <see cref="HttpCache.GetFreshness"/>.
     /// </summary>
+    [FuzzTarget("webplatform-http-cache")]
+    [FuzzSeedSource(nameof(GetHttpCacheSeeds))]
+    [FuzzDictionary(nameof(HttpCacheTokens))]
     public static void CacheFreshness(string input)
     {
         var separator = input.IndexOf("\n\n", StringComparison.Ordinal);
@@ -70,6 +72,9 @@ public static partial class WebPlatformFuzzTargets
     /// the stored range is within the body and the complete length, and a <c>206</c> response given from the stored response
     /// has a range within the stored range and the bytes of the stored body at that range.
     /// </summary>
+    [FuzzTarget("webplatform-http-cache-ranges")]
+    [FuzzSeedSource(nameof(GetHttpCacheRangesSeeds))]
+    [FuzzDictionary(nameof(HttpCacheRangeTokens))]
     public static void CacheRanges(string input)
     {
         var lines = input.Split('\n', 3);
@@ -121,6 +126,9 @@ public static partial class WebPlatformFuzzTargets
     /// first line, and selects the stored response for a URL whose query is the third line: the equivalence of the URLs is
     /// symmetric and reflexive, the response is selected when the URLs are equivalent, and it is not once it is invalidated.
     /// </summary>
+    [FuzzTarget("webplatform-http-cache-no-vary-search")]
+    [FuzzSeedSource(nameof(GetHttpCacheNoVarySearchSeeds))]
+    [FuzzDictionary(nameof(HttpCacheNoVarySearchTokens))]
     public static void CacheNoVarySearch(string input)
     {
         var lines = input.Split('\n', 3);
@@ -154,6 +162,9 @@ public static partial class WebPlatformFuzzTargets
     /// response blocked with any content is blocked with <c>nosniff</c> too, and the style sheets and the responses of
     /// <c>fetch()</c> are never blocked.
     /// </summary>
+    [FuzzTarget("webplatform-opaque-response-blocking")]
+    [FuzzSeedSource(nameof(GetOpaqueResponseBlockingSeeds))]
+    [FuzzDictionary(nameof(OpaqueResponseTokens))]
     public static void OpaqueResponses(ReadOnlySpan<byte> data)
     {
         var separator = data.IndexOf((byte)'\n');

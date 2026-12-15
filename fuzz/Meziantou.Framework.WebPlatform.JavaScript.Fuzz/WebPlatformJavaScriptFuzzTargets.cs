@@ -71,11 +71,12 @@ public static class WebPlatformJavaScriptFuzzTargets
         "let ", "const ", "var ", "null", "undefined", "'div'", "'p'", "'#main'", "'click'", "'<b>x</b>'", "[]", "{}", "0", "-1",
     ];
 
-    /// <summary>The targets.</summary>
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("webplatform-script", data => Script(FuzzText.Decode(data.Length > MaxScriptLength ? data[..MaxScriptLength] : data))) { Seeds = () => GetSeeds("webplatform-script"), Dictionary = ScriptTokens },
-    ];
+    [FuzzTarget("webplatform-script")]
+    [FuzzSeedSource(nameof(GetWebplatformScriptSeeds))]
+    [FuzzDictionary(nameof(ScriptTokens))]
+    internal static void WebplatformScript(ReadOnlySpan<byte> data) => Script(FuzzText.Decode(data.Length > MaxScriptLength ? data[..MaxScriptLength] : data));
+
+    private static IEnumerable<(string Name, byte[] Data)> GetWebplatformScriptSeeds() => GetSeeds("webplatform-script");
 
     /// <summary>Runs a script in a document, then the tasks and the timers it queued.</summary>
     public static void Script(string source)
@@ -118,7 +119,7 @@ public static class WebPlatformJavaScriptFuzzTargets
         _ = HtmlDocumentParser.ParseDocument(context.Document.ToHtml()).DocumentElement?.OuterHtml;
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds(string directory)
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds(string directory)
     {
         var assembly = typeof(WebPlatformJavaScriptFuzzTargets).Assembly;
         var prefix = "Seeds/" + directory + "/";
@@ -128,7 +129,7 @@ public static class WebPlatformJavaScriptFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name[prefix.Length..], memory.ToArray());
+            yield return (name[prefix.Length..], memory.ToArray());
         }
     }
 }

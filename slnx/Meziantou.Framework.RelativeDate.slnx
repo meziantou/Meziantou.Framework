@@ -4,6 +4,7 @@
     <Project Path="../fuzz/Meziantou.Framework.RelativeDate.Fuzz/Meziantou.Framework.RelativeDate.Fuzz.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="../src/Meziantou.Framework.Globalization.PluralRules/Meziantou.Framework.Globalization.PluralRules.csproj" />
     <Project Path="../src/Meziantou.Framework.RelativeDate/Meziantou.Framework.RelativeDate.csproj" />
   </Folder>
   <Folder Name="/tests/">

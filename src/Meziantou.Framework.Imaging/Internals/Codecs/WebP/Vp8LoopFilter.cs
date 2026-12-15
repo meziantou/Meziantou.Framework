@@ -27,10 +27,11 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// lanes, one lane per position, and every lane computes the result of the scalar filter (<see cref="ApplyScalar"/>). The
 /// same edge of the Cb and Cr planes (8 positions each) shares the vectors. The pixels of a vertical edge are transposed
 /// by interleaving the rows (bytes, pairs, groups of 4, then halves), and an edge whose positions are all left unfiltered is
-/// not written back.
+/// not written back. On Arm64, the macroblocks with inner edges are filtered as a whole (<see cref="LumaMacroblock"/> and
+/// <see cref="ChromaMacroblock"/>).
 /// </para>
 /// </remarks>
-internal static class Vp8LoopFilter
+internal static partial class Vp8LoopFilter
 {
     /// <summary>Filters the planes.</summary>
     /// <param name="planes">The reconstructed planes.</param>
@@ -78,6 +79,7 @@ internal static class Vp8LoopFilter
         var uvStride = planes.UVStride;
         var yRow = ((mbY * 16) - lumaOrigin) * yStride;
         var uvRow = ((mbY * 8) - (lumaOrigin / 2)) * uvStride;
+        Span<byte> scratch = stackalloc byte[useVectors && AdvSimd.Arm64.IsSupported ? LumaScratchLength : 0];
         for (var mbX = 0; mbX < rowInfo.Length; mbX++)
         {
             var info = rowInfo[mbX];
@@ -118,6 +120,13 @@ internal static class Vp8LoopFilter
                     SimpleEdge(y, yOffset + (12 * yStride), yStride, 1, subLimit);
                 }
 
+                continue;
+            }
+
+            if (useVectors && inner && AdvSimd.Arm64.IsSupported)
+            {
+                LumaMacroblock(y, yOffset, yStride, mbX > 0, mbY > 0, edgeLimit, subLimit, interior, hevThreshold, scratch);
+                ChromaMacroblock(u, v, uvOffset, uvStride, mbX > 0, mbY > 0, edgeLimit, subLimit, interior, hevThreshold);
                 continue;
             }
 
@@ -676,7 +685,8 @@ internal static class Vp8LoopFilter
 
         return true;
 
-        static Vector128<byte> Difference(Vector128<byte> a, Vector128<byte> b) => Vector128.SubtractSaturate(a, b) | Vector128.SubtractSaturate(b, a);
+        static Vector128<byte> Difference(Vector128<byte> a, Vector128<byte> b)
+            => AdvSimd.IsSupported ? AdvSimd.AbsoluteDifference(a, b) : Vector128.SubtractSaturate(a, b) | Vector128.SubtractSaturate(b, a);
 
         // (k w + 63) >> 7 for the 16 lanes, between -27 and 27 (0 where w is 0)
         static Vector128<sbyte> Taps(Vector128<short> low, Vector128<short> high, short k)

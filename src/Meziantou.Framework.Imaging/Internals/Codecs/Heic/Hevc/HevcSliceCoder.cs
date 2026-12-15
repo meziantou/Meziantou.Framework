@@ -59,6 +59,12 @@ internal ref partial struct HevcSliceCoder
     private long _nextSubsetSourceOffset;
     private uint _statCoeff;
 
+    // The availability of the coding tree blocks next to the one being decoded (SetCtbAvailability)
+    private bool _leftCtbAvailable;
+    private bool _aboveCtbAvailable;
+    private bool _aboveLeftCtbAvailable;
+    private bool _aboveRightCtbAvailable;
+
     // The coding unit being decoded
     private bool _cuTransquantBypassFlag;
     private bool _isIntra;
@@ -381,6 +387,7 @@ internal ref partial struct HevcSliceCoder
         var rx = _ctbAddrInRs % _picWidthInCtbsY;
         var ry = _ctbAddrInRs / _picWidthInCtbsY;
         _sliceIndex[_ctbAddrInRs] = _sliceIdx;
+        SetCtbAvailability(rx, ry);
         if (_header.SliceSaoLumaFlag || _header.SliceSaoChromaFlag)
         {
             ReadSao(rx, ry);
@@ -412,6 +419,23 @@ internal ref partial struct HevcSliceCoder
         // tree block differ by their positions in it
         return ctbAddrNbRs == _ctbAddrInRs ? GetZScanIndexInCtb(xNbY, yNbY) <= zCurr : IsAvailableCtb(ctbAddrNbRs);
     }
+
+    // The availability (clause 6.4.1) of the coding tree blocks next to the current one, which is at ( rx, ry ): it is the one
+    // of all their blocks
+    private void SetCtbAvailability(int rx, int ry)
+    {
+        _leftCtbAvailable = rx > 0 && IsAvailableCtb(_ctbAddrInRs - 1);
+        _aboveCtbAvailable = ry > 0 && IsAvailableCtb(_ctbAddrInRs - _picWidthInCtbsY);
+        _aboveLeftCtbAvailable = rx > 0 && ry > 0 && IsAvailableCtb(_ctbAddrInRs - _picWidthInCtbsY - 1);
+        _aboveRightCtbAvailable = rx < _picWidthInCtbsY - 1 && ry > 0 && IsAvailableCtb(_ctbAddrInRs - _picWidthInCtbsY + 1);
+    }
+
+    // IsAvailable of the block on the left of the top left sample of a block of the current coding tree block. Inside the
+    // coding tree block, it precedes the block in z-scan order
+    private readonly bool IsLeftAvailable(int x) => (x & ((1 << _ctbLog2SizeY) - 1)) is not 0 || _leftCtbAvailable;
+
+    // IsAvailable of the block above the top left sample of a block of the current coding tree block, as IsLeftAvailable
+    private readonly bool IsAboveAvailable(int y) => (y & ((1 << _ctbLog2SizeY) - 1)) is not 0 || _aboveCtbAvailable;
 
     // The z-scan order of the minimum transform block of a luma sample inside its coding tree block
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

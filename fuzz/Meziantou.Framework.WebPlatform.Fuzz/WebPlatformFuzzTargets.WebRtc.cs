@@ -39,6 +39,9 @@ public static partial class WebPlatformFuzzTargets
     /// to a description that parses to the same serialization, and the codecs and the header extensions of its media
     /// descriptions are read without throwing.
     /// </summary>
+    [FuzzTarget("webplatform-webrtc-sdp")]
+    [FuzzSeedSource(nameof(GetSdpSeeds))]
+    [FuzzDictionary(nameof(SdpTokens))]
     public static void WebRtcSdpTarget(string input)
     {
         var description = SdpDescription.Parse(input, out var errorLine);
@@ -74,6 +77,9 @@ public static partial class WebPlatformFuzzTargets
     /// not valid fails with a <see cref="DomException"/> and does not change the signaling state, and the answer to a valid offer
     /// parses and has the media descriptions of the offer.
     /// </summary>
+    [FuzzTarget("webplatform-webrtc-set-description")]
+    [FuzzSeedSource(nameof(GetSdpSeeds))]
+    [FuzzDictionary(nameof(SdpTokens))]
     public static void WebRtcSetDescriptionTarget(string input)
     {
         using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance });
@@ -142,6 +148,9 @@ public static partial class WebPlatformFuzzTargets
     /// Parses a candidate attribute: the components of a parsed candidate are in their ranges, and the candidate object
     /// created from the attribute has the same values.
     /// </summary>
+    [FuzzTarget("webplatform-webrtc-ice-candidate")]
+    [FuzzSeedSource(nameof(GetIceCandidateSeeds))]
+    [FuzzDictionary(nameof(IceCandidateTokens))]
     public static void WebRtcIceCandidateTarget(string input)
     {
         var attribute = IceCandidateAttribute.Parse(input);
@@ -162,6 +171,9 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>Validates the URL of an ICE server: an invalid URL throws a <c>SyntaxError</c>, a valid URL has a STUN or TURN scheme.</summary>
+    [FuzzTarget("webplatform-webrtc-ice-server-url")]
+    [FuzzSeedSource(nameof(GetIceServerUrlSeeds))]
+    [FuzzDictionary(nameof(IceServerUrlTokens))]
     public static void WebRtcIceServerUrlTarget(string input)
     {
         try
@@ -177,7 +189,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The descriptions of the unit tests and of the tests of WPT.</summary>
-    private static IEnumerable<FuzzSeed> GetSdpSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSdpSeeds()
     {
         string[] seeds =
         [
@@ -208,7 +220,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The candidates of the unit tests and of the tests of WPT.</summary>
-    private static IEnumerable<FuzzSeed> GetIceCandidateSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetIceCandidateSeeds()
     {
         string[] seeds =
         [
@@ -226,7 +238,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The URLs of the tests of WPT.</summary>
-    private static IEnumerable<FuzzSeed> GetIceServerUrlSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetIceServerUrlSeeds()
     {
         string[] seeds =
         [

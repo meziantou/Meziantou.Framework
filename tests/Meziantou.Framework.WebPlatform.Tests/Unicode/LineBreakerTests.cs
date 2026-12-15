@@ -128,6 +128,45 @@ public sealed class LineBreakerTests
         Assert.Equal("日~本" + (char)0x200B + "|語", Format("日本" + (char)0x200B + "語", options));
     }
 
+    [Theory]
+    [InlineData("한국어 텍스트", "한|국|어 |텍|스|트", "한국어 |텍스트")] // syllables (H2 and H3)
+    [InlineData("\u1112\u1161\u11AB\u1100\u116E\u11A8", "\u1112\u1161\u11AB|\u1100\u116E\u11A8", "\u1112\u1161\u11AB\u1100\u116E\u11A8")] // conjoining jamo (JL, JV and JT)
+    [InlineData("\uA960\uAC00\uD7B0\uD7CB", "\uA960\uAC00\uD7B0\uD7CB", "\uA960\uAC00\uD7B0\uD7CB")] // extended jamo
+    [InlineData("\u3131\u314F\u3134", "\u3131|\u314F|\u3134", "\u3131\u314F\u3134")] // compatibility jamo (ID)
+    [InlineData("\uFFA1\uFFC2", "\uFFA1|\uFFC2", "\uFFA1\uFFC2")] // halfwidth jamo (ID)
+    [InlineData("\u3200\u3260", "\u3200|\u3260", "\u3200\u3260")] // enclosed Hangul (ID)
+    [InlineData("한국大韓民國어", "한|국|大|韓|民|國|어", "한국|大|韓|民|國|어")] // Hangul and Han
+    [InlineData("한국かな", "한|국|か|な", "한국|か|な")] // Hangul and kana
+    [InlineData("한국abc123국", "한|국|abc123|국", "한국abc123국")] // the letters and the digits
+    [InlineData("한국/어!국(가)", "한|국/|어!|국|(가)", "한국/어!국(가)")] // the punctuation, as with Latin letters
+    [InlineData("한국。어", "한|국。|어", "한국。|어")]
+    [InlineData("한\u200B국", "한\u200B|국", "한\u200B|국")]
+    public void WordBreak_KeepHangul(string text, string normal, string keepHangul)
+    {
+        var options = new LineBreakOptions { WordBreak = WordBreakMode.KeepHangul };
+        Assert.Equal(normal, Format(text));
+        Assert.Equal(keepHangul, Format(text, options));
+    }
+
+    [Theory]
+    [InlineData("日本語。東京へ行きましょう。")]
+    [InlineData("大韓民國「中文」字")]
+    [InlineData("abc 23/Jan ภาษาไทย")]
+    public void WordBreak_KeepHangul_OtherScriptsAreUnchanged(string text)
+    {
+        Assert.Equal(Format(text), Format(text, new LineBreakOptions { WordBreak = WordBreakMode.KeepHangul }));
+    }
+
+    [Fact]
+    public void WordBreak_KeepHangul_OverflowWrap()
+    {
+        // As for the Latin words, the emergency opportunities are between the syllables, never inside a syllable block
+        var options = new LineBreakOptions { WordBreak = WordBreakMode.KeepHangul, OverflowWrap = OverflowWrapMode.Anywhere };
+        Assert.Equal("한~국~어 |텍~스~트", Format("한국어 텍스트", options));
+        Assert.Equal("\u1112\u1161\u11AB~\u1100\u116E\u11A8", Format("\u1112\u1161\u11AB\u1100\u116E\u11A8", options));
+        Assert.Equal("한|국", Format("한국", options with { Strictness = LineBreakStrictness.Anywhere }));
+    }
+
     [Fact]
     public void WordBreak_SoutheastAsian()
     {

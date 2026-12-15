@@ -13,8 +13,8 @@ public static partial class EmailFuzzTargets
 {
     private const string TestDataPrefix = "TestData/Pst/";
 
-    private static readonly string[] Tokens =
-    [
+    private static readonly byte[][] Tokens =
+    FuzzDictionary.Binary([
         // The header, the pages, the blocks and the heaps
         "!BDN", "SM", "SO", BinaryToken([0x17, 0x00]), BinaryToken([0x0E, 0x00]), BinaryToken([0x24, 0x00]),
         BinaryToken([0x80, 0x80]), BinaryToken([0x81, 0x81]), BinaryToken([0x84, 0x84]), BinaryToken([0x83, 0x83]), BinaryToken([0x86, 0x86]),
@@ -29,23 +29,15 @@ public static partial class EmailFuzzTargets
         // Compressed RTF and recurrences
         "LZFu", "MELA", "{\\rtf1\\ansi\\mac\\deff0\\deftab720", BinaryToken([0x04, 0x30, 0x04, 0x30]), BinaryToken([0x06, 0x30, 0x00, 0x00]), BinaryToken([0x09, 0x30, 0x00, 0x00]),
         BinaryToken([0x0A, 0x20]), BinaryToken([0x0B, 0x20]), BinaryToken([0x0C, 0x20]), BinaryToken([0x0D, 0x20]), BinaryToken([0x21, 0x20, 0x00, 0x00]), BinaryToken([0x23, 0x20, 0x00, 0x00]),
-    ];
+    ]);
 
     private static readonly PstReadOptions ReadOptions = new() { MaxPropertySize = 4 * 1024 * 1024, MaxTreeDepth = 16, MaxEmbeddedMessageDepth = 8, CacheSize = 32 };
 
-    public static IReadOnlyList<FuzzTarget> All => [.. PstTargets, .. MimeTargets, .. MsgTargets, .. TnefTargets, .. MailboxTargets, .. CalendarTargets, .. OabTargets, .. RtfTargets, .. DetectTargets, .. SmimeTargets, .. ConvertTargets];
-
-    private static IReadOnlyList<FuzzTarget> PstTargets { get; } =
-    [
-        new("pst-read", Read) { Seeds = GetFileSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("pst-roundtrip", RoundTrip) { Seeds = GetFileSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("pst-write", Write) { Seeds = GetWriteSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("pst-lzfu", LzfuTarget) { Seeds = GetLzfuSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("pst-recurrence", Recurrence) { Seeds = GetRecurrenceSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
-
     /// <summary>Reads everything a file contains, and checks it.</summary>
-    private static void Read(ReadOnlySpan<byte> data)
+    [FuzzTarget("pst-read", MaxLength = 1024 * 1024)]
+    [FuzzSeedSource(nameof(GetFileSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Read(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         try
@@ -71,7 +63,10 @@ public static partial class EmailFuzzTargets
     }
 
     /// <summary>Copies the items of a file that reads to a new file, which must contain the same items.</summary>
-    private static void RoundTrip(ReadOnlySpan<byte> data)
+    [FuzzTarget("pst-roundtrip", MaxLength = 1024 * 1024)]
+    [FuzzSeedSource(nameof(GetFileSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void RoundTrip(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -100,10 +95,13 @@ public static partial class EmailFuzzTargets
     }
 
     /// <summary>Writes the folders and the items the input describes, and reads them back.</summary>
-    private static void Write(ReadOnlySpan<byte> data)
+    [FuzzTarget("pst-write")]
+    [FuzzSeedSource(nameof(GetWriteSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Write(ReadOnlySpan<byte> data)
     {
-        var format = FuzzInput.Pick(Enum.GetValues<PstFormat>(), FuzzInput.ReadByte(ref data));
-        var encryption = FuzzInput.Pick(Enum.GetValues<PstEncryption>(), FuzzInput.ReadByte(ref data));
+        var format = FuzzReader.Pick(Enum.GetValues<PstFormat>(), FuzzReader.ReadByte(ref data));
+        var encryption = FuzzReader.Pick(Enum.GetValues<PstEncryption>(), FuzzReader.ReadByte(ref data));
         var ansi = format == PstFormat.Ansi;
         var expected = new List<string>();
 
@@ -114,8 +112,8 @@ public static partial class EmailFuzzTargets
             var operations = 0;
             while (!data.IsEmpty && operations++ < 64)
             {
-                var operation = FuzzInput.ReadByte(ref data);
-                var (folder, path) = FuzzInput.Pick(folders, FuzzInput.ReadByte(ref data));
+                var operation = FuzzReader.ReadByte(ref data);
+                var (folder, path) = FuzzReader.Pick(folders, FuzzReader.ReadByte(ref data));
                 var text = ReadString(ref data, ansi);
                 switch (operation % 7)
                 {
@@ -131,7 +129,7 @@ public static partial class EmailFuzzTargets
                         break;
                     case 2:
                         var attachment = new MapiMessageBuilder { Subject = text };
-                        var content = FuzzInput.ReadUntil(ref data, 0xFF).ToArray();
+                        var content = FuzzReader.ReadUntil(ref data, 0xFF).ToArray();
                         attachment.Attachments.Add(MapiAttachmentBuilder.FromContent("file.bin", content));
                         attachment.Attachments.Add(MapiAttachmentBuilder.FromMessage(new MapiMessageBuilder { Subject = text }));
                         folder.AddItem(attachment);
@@ -144,7 +142,7 @@ public static partial class EmailFuzzTargets
                         expected.Add($"{path}: IPM.Contact|{Subject(text.Length == 0 ? "S" : text + " S")}|0|0");
                         break;
                     case 4:
-                        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMinutes(FuzzInput.ReadByte(ref data) * 37);
+                        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMinutes(FuzzReader.ReadByte(ref data) * 37);
                         folder.AddItem(new MapiAppointmentBuilder { Subject = text, Start = start, End = start.AddHours(1), Location = text });
                         expected.Add($"{path}: IPM.Appointment|{Subject(text)}|0|0");
                         break;
@@ -154,7 +152,7 @@ public static partial class EmailFuzzTargets
                         expected.Add($"{path}: IPM.StickyNote|{Subject(firstLine)}|0|0");
                         break;
                     case 6:
-                        var logStart = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMinutes(FuzzInput.ReadByte(ref data));
+                        var logStart = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMinutes(FuzzReader.ReadByte(ref data));
                         folder.AddItem(new MapiJournalBuilder { Subject = text, JournalType = text, Start = logStart, End = logStart.AddMinutes(operation), Companies = [text] });
                         expected.Add($"{path}: IPM.Activity|{Subject(text)}|0|0");
                         break;
@@ -166,11 +164,14 @@ public static partial class EmailFuzzTargets
         var issues = file.Validate();
         FuzzAssert.True(issues.Count == 0, "The file is not valid: " + string.Join("; ", issues));
         var actual = new List<string>();
-        DescribeWritten(file.Store.IpmSubtree!, "", actual);
+        DescribeWritten(file.Store.IpmSubtree!, "", file.Store.DeletedItems!.NodeId, actual);
         FuzzAssert.Equal(string.Join('\n', expected.Order(StringComparer.Ordinal)), string.Join('\n', actual.Order(StringComparer.Ordinal)), "The file does not contain the items written to it");
     }
 
-    private static void LzfuTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("pst-lzfu")]
+    [FuzzSeedSource(nameof(GetLzfuSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void LzfuTarget(ReadOnlySpan<byte> data)
     {
         try
         {
@@ -185,7 +186,10 @@ public static partial class EmailFuzzTargets
         FuzzAssert.True(Lzfu.Decompress(Lzfu.Store(data), data.Length).AsSpan().SequenceEqual(data), "Reading the stored data does not give the data");
     }
 
-    private static void Recurrence(ReadOnlySpan<byte> data)
+    [FuzzTarget("pst-recurrence")]
+    [FuzzSeedSource(nameof(GetRecurrenceSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Recurrence(ReadOnlySpan<byte> data)
     {
         MapiRecurrencePattern pattern;
         try
@@ -279,7 +283,8 @@ public static partial class EmailFuzzTargets
         }
     }
 
-    private static void DescribeWritten(PstFolder folder, string path, List<string> result)
+    /// <summary>Describes the items of a folder and its subfolders, except the Deleted Items folder the writer creates: a folder the input creates may have the same name.</summary>
+    private static void DescribeWritten(PstFolder folder, string path, uint deletedItemsNodeId, List<string> result)
     {
         foreach (var item in folder.EnumerateItems())
         {
@@ -300,9 +305,9 @@ public static partial class EmailFuzzTargets
 
         foreach (var child in folder.Folders)
         {
-            if (child.DisplayName != "Deleted Items")
+            if (child.NodeId != deletedItemsNodeId)
             {
-                DescribeWritten(child, path + "/" + child.DisplayName, result);
+                DescribeWritten(child, path + "/" + child.DisplayName, deletedItemsNodeId, result);
             }
         }
     }
@@ -331,7 +336,7 @@ public static partial class EmailFuzzTargets
     /// <summary>Reads a string: any text in a Unicode file, printable ASCII characters in an ANSI file, whose strings are in a code page.</summary>
     private static string ReadString(ref ReadOnlySpan<byte> data, bool ansi)
     {
-        var bytes = FuzzInput.ReadUntil(ref data, 0);
+        var bytes = FuzzReader.ReadUntil(ref data, 0);
         if (bytes.Length > 64)
         {
             bytes = bytes[..64];
@@ -352,7 +357,7 @@ public static partial class EmailFuzzTargets
         return value.Length >= 2 && value[0] == '\u0001' ? value[2..] : value;
     }
 
-    private static IEnumerable<FuzzSeed> GetFileSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFileSeeds()
     {
         var assembly = typeof(EmailFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith(TestDataPrefix, StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -360,7 +365,7 @@ public static partial class EmailFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed(name[TestDataPrefix.Length..], memory.ToArray());
+            yield return (name[TestDataPrefix.Length..], memory.ToArray());
         }
 
         // A file of each format written by the library; the files of 4K pages grow by 16 MB, so the empty space is removed
@@ -377,26 +382,26 @@ public static partial class EmailFuzzTargets
 
             var bytes = stream.ToArray();
             var length = bytes.AsSpan().LastIndexOfAnyExcept((byte)0) + 1;
-            yield return new FuzzSeed("writer-" + format, bytes.AsSpan(0, length).ToArray());
+            yield return ("writer-" + format, bytes.AsSpan(0, length).ToArray());
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetWriteSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWriteSeeds()
     {
-        yield return new FuzzSeed("empty", new byte[] { 1, 1 });
-        yield return new FuzzSeed("folders-messages", (byte[])[1, 1, 0, 0, .. "Inbox"u8, 0, 1, 1, .. "Hello"u8, 0, .. "Body"u8, 0, 2, 1, .. "Files"u8, 0, 1, 2, 3, 0xFF, 3, 1, .. "Bob"u8, 0, 4, 1, .. "Meeting"u8, 0, 7]);
-        yield return new FuzzSeed("ansi-cyclic", (byte[])[0, 2, 0, 0, .. "Inbox"u8, 0, 1, 1, .. "Hello"u8, 0, .. "Body"u8, 0]);
-        yield return new FuzzSeed("4k", (byte[])[2, 0, 1, 0, .. "Hello"u8, 0, .. "Body"u8, 0]);
+        yield return ("empty", [1, 1]);
+        yield return ("folders-messages", [1, 1, 0, 0, .. "Inbox"u8, 0, 1, 1, .. "Hello"u8, 0, .. "Body"u8, 0, 2, 1, .. "Files"u8, 0, 1, 2, 3, 0xFF, 3, 1, .. "Bob"u8, 0, 4, 1, .. "Meeting"u8, 0, 7]);
+        yield return ("ansi-cyclic", [0, 2, 0, 0, .. "Inbox"u8, 0, 1, 1, .. "Hello"u8, 0, .. "Body"u8, 0]);
+        yield return ("4k", [2, 0, 1, 0, .. "Hello"u8, 0, .. "Body"u8, 0]);
     }
 
-    private static IEnumerable<FuzzSeed> GetLzfuSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLzfuSeeds()
     {
-        yield return new FuzzSeed("example1", Convert.FromHexString("2D0000002B0000004C5A4675F1C5C7A703000A007263706731323542320AF32068656C090020627705B06C647D0A800FA0"));
-        yield return new FuzzSeed("example2", Convert.FromHexString("1A0000001C0000004C5A4675E2D44B51410004205758595A0D6E7D010EB0"));
-        yield return new FuzzSeed("stored", Lzfu.Store(Encoding.ASCII.GetBytes("{\\rtf1 Hello}")));
+        yield return ("example1", Convert.FromHexString("2D0000002B0000004C5A4675F1C5C7A703000A007263706731323542320AF32068656C090020627705B06C647D0A800FA0"));
+        yield return ("example2", Convert.FromHexString("1A0000001C0000004C5A4675E2D44B51410004205758595A0D6E7D010EB0"));
+        yield return ("stored", Lzfu.Store(Encoding.ASCII.GetBytes("{\\rtf1 Hello}")));
     }
 
-    private static IEnumerable<FuzzSeed> GetRecurrenceSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRecurrenceSeeds()
     {
         var pattern = new MapiRecurrencePattern
         {
@@ -410,10 +415,10 @@ public static partial class EmailFuzzTargets
         pattern.DeletedInstanceDates.Add(new DateTime(2026, 1, 12));
         pattern.ModifiedInstanceDates.Add(new DateTime(2026, 1, 12));
         pattern.Exceptions.Add(new MapiRecurrenceException { OriginalStartDate = new DateTime(2026, 1, 12, 9, 0, 0), StartDateTime = new DateTime(2026, 1, 12, 11, 0, 0), EndDateTime = new DateTime(2026, 1, 12, 12, 0, 0), Subject = "Moved", Location = "Room", BusyStatus = MapiBusyStatus.Free });
-        yield return new FuzzSeed("weekly", pattern.ToByteArray());
-        yield return new FuzzSeed("monthly-nth", new MapiRecurrencePattern { Frequency = MapiRecurrenceFrequency.Monthly, PatternType = MapiRecurrencePatternType.MonthNth, DaysOfWeek = MapiDaysOfWeek.Friday, WeekOfMonth = 5 }.ToByteArray());
-        yield return new FuzzSeed("task", new MapiRecurrencePattern { Frequency = MapiRecurrenceFrequency.Daily, PatternType = MapiRecurrencePatternType.Day, Period = 1440 }.ToByteArray(appointment: false));
+        yield return ("weekly", pattern.ToByteArray());
+        yield return ("monthly-nth", new MapiRecurrencePattern { Frequency = MapiRecurrenceFrequency.Monthly, PatternType = MapiRecurrencePatternType.MonthNth, DaysOfWeek = MapiDaysOfWeek.Friday, WeekOfMonth = 5 }.ToByteArray());
+        yield return ("task", new MapiRecurrencePattern { Frequency = MapiRecurrenceFrequency.Daily, PatternType = MapiRecurrencePatternType.Day, Period = 1440 }.ToByteArray(appointment: false));
     }
 
-    private static string BinaryToken(byte[] bytes) => FuzzTarget.BinaryToken(bytes);
+    private static string BinaryToken(byte[] bytes) => FuzzDictionary.Bytes(bytes);
 }

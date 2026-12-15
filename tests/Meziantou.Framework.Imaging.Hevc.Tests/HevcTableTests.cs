@@ -99,10 +99,11 @@ public sealed class HevcTableTests
                 var scan = HevcScanOrder.Get(log2BlockSize, scanIdx);
                 Assert.HasCount(blkSize * blkSize, scan.ToArray());
                 var seen = new bool[blkSize * blkSize];
-                foreach (var position in scan)
+                for (var i = 0; i < scan.Length; i++)
                 {
-                    var x = HevcScanOrder.X(position);
-                    var y = HevcScanOrder.Y(position);
+                    var x = HevcScanOrder.X(scan[i]);
+                    var y = HevcScanOrder.Y(scan[i]);
+                    Assert.Equal(i, HevcScanOrder.GetIndex(log2BlockSize, scanIdx, x, y));
                     Assert.True(x < blkSize && y < blkSize && !seen[(y * blkSize) + x]);
                     seen[(y * blkSize) + x] = true;
                 }
@@ -137,6 +138,21 @@ public sealed class HevcTableTests
         }
 
         Assert.Equal(new byte[] { 128, 176, 208, 240 }, rangeTabLps[..4].ToArray());
+
+        // The items that gather what the decoding of a bin reads
+        var transitions = HevcCabacTables.Transitions;
+        Assert.HasCount(128, transitions.ToArray());
+        for (var context = 0; context < 128; context++)
+        {
+            Assert.Equal(HevcCabacTables.NextContextState[context], (byte)transitions[context]);
+            Assert.Equal(HevcCabacTables.NextContextState[context + 128], (byte)(transitions[context] >> 8));
+            Assert.Equal((byte)context, HevcCabacEngine.GetContext(transitions[context]));
+            for (var qRangeIdx = 0; qRangeIdx < 4; qRangeIdx++)
+            {
+                Assert.Equal(rangeTabLps[((context >> 1) * 4) + qRangeIdx], (byte)(transitions[context] >> (HevcCabacEngine.Scale - (8 * qRangeIdx))));
+            }
+        }
+
         Assert.Equal(new byte[] { 6, 7, 8, 9, 2, 2, 2, 2 }, rangeTabLps[(62 * 4)..].ToArray());
 
         // Table 9-53: a most probable symbol moves to the next state up to the state 62; a least probable one moves back

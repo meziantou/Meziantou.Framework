@@ -169,7 +169,7 @@ public static class FontSubsetter
     }
 
     /// <summary>Writes an offset in the long <c>loca</c> entries of the glyphs from <paramref name="first"/> to <paramref name="last"/>, both included.</summary>
-    private static void WriteLocations(byte[] loca, int first, int last, int offset)
+    internal static void WriteLocations(byte[] loca, int first, int last, int offset)
     {
         for (var glyph = first; glyph <= last; glyph++)
         {

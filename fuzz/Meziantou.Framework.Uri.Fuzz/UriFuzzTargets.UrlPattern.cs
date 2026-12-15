@@ -41,7 +41,10 @@ public static partial class UriFuzzTargets
     /// of its component, and ignoring the case only adds matches. A component that decides without its regular expression
     /// (a wildcard, a fixed text) decides as its regular expression does.
     /// </summary>
-    private static void UrlPatternTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("uri-urlpattern")]
+    [FuzzSeedSource(nameof(GetUrlPatternSeeds))]
+    [FuzzDictionary(nameof(UrlPatternTokens))]
+    internal static void UrlPatternTarget(ReadOnlySpan<byte> data)
     {
         var testCase = PatternCase.Read(data);
         if (testCase.CountRepetitionCodePoints() > MaxRepetitionCodePoints)
@@ -155,7 +158,10 @@ public static partial class UriFuzzTargets
     /// depends on IDNA (the two use different IDNA implementations) or on IPv4 (UrlPattern deliberately does not rewrite the
     /// IPv4 addresses of a pattern, see <see cref="UrlCanonicalizer.CanonicalizeHostname"/>).
     /// </summary>
-    private static void UrlPatternWebPlatformTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("uri-urlpattern-webplatform")]
+    [FuzzSeedSource(nameof(GetUrlPatternSeeds))]
+    [FuzzDictionary(nameof(UrlPatternTokens))]
+    internal static void UrlPatternWebPlatformTarget(ReadOnlySpan<byte> data)
     {
         var testCase = PatternCase.Read(data).ToScalarValueStrings();
         if (testCase.ContainsRegExpGroup() || testCase.InputBaseUrl is "" || testCase.CountRepetitionCodePoints() > MaxRepetitionCodePoints)
@@ -414,21 +420,21 @@ public static partial class UriFuzzTargets
     private static bool IsSensitiveUrl(string? url)
         => url is not null && (!System.Text.Ascii.IsValid(url) || url.Contains('%', StringComparison.Ordinal) || url.Contains("xn--", StringComparison.OrdinalIgnoreCase));
 
-    private static IEnumerable<FuzzSeed> GetUrlPatternSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetUrlPatternSeeds()
     {
-        yield return new FuzzSeed("empty", Array.Empty<byte>());
-        yield return new FuzzSeed("string", Encode([0], "https://example.com/books/:id", "https://example.com/books/123", "https://example.com/books/", "https://EXAMPLE.com/books/a%20b?c#d"));
-        yield return new FuzzSeed("string-ignore-case", Encode([(byte)PatternFlags.IgnoreCase], "https://example.com/Books/:id(\\d+)", "https://example.com/BOOKS/42", "https://example.com/books/x"));
-        yield return new FuzzSeed("string-base", Encode([(byte)(PatternFlags.PatternBaseUrl | PatternFlags.InputBaseUrl)], "/:id/*?", "https://example.com/a/b", "https://example.com/c/", "x/y/z", "/x?y#z"));
-        yield return new FuzzSeed("init", new PatternCase { PatternInit = Init(hostname: "{*.}?example.com", pathname: "/items{/:category}?"), Inputs = [new("https://www.example.com/items/books", null), new("http://example.com/items", null)] }.Encode());
-        yield return new FuzzSeed("init-inputs", new PatternCase { PatternInit = Init(pathname: "/foo/:bar+"), Inputs = [new(null, Init(pathname: "/foo/a/b/c")), new(null, Init(protocol: "foo", pathname: "/foo/a"))] }.Encode());
-        yield return new FuzzSeed("init-base", new PatternCase { PatternInit = Init(pathname: "c/*"), PatternBaseUrl = "https://example.com/a/b", InputBaseUrl = "https://example.com/a/", Inputs = [new(null, Init(pathname: "c/d"))] }.Encode());
-        yield return new FuzzSeed("init-ipv6", new PatternCase { PatternInit = Init(hostname: @"[\:\:ab]"), Inputs = [new(null, Init(hostname: "[0:0:0:0:0:0:0:AB]")), new(null, Init(hostname: "[::ab"))] }.Encode());
-        yield return new FuzzSeed("init-dot-segments", new PatternCase { PatternInit = Init(pathname: "a/../.."), Inputs = [new(null, Init(pathname: "b\\.."))] }.Encode());
+        yield return ("empty", Array.Empty<byte>());
+        yield return ("string", Encode([0], "https://example.com/books/:id", "https://example.com/books/123", "https://example.com/books/", "https://EXAMPLE.com/books/a%20b?c#d"));
+        yield return ("string-ignore-case", Encode([(byte)PatternFlags.IgnoreCase], "https://example.com/Books/:id(\\d+)", "https://example.com/BOOKS/42", "https://example.com/books/x"));
+        yield return ("string-base", Encode([(byte)(PatternFlags.PatternBaseUrl | PatternFlags.InputBaseUrl)], "/:id/*?", "https://example.com/a/b", "https://example.com/c/", "x/y/z", "/x?y#z"));
+        yield return ("init", new PatternCase { PatternInit = Init(hostname: "{*.}?example.com", pathname: "/items{/:category}?"), Inputs = [new("https://www.example.com/items/books", null), new("http://example.com/items", null)] }.Encode());
+        yield return ("init-inputs", new PatternCase { PatternInit = Init(pathname: "/foo/:bar+"), Inputs = [new(null, Init(pathname: "/foo/a/b/c")), new(null, Init(protocol: "foo", pathname: "/foo/a"))] }.Encode());
+        yield return ("init-base", new PatternCase { PatternInit = Init(pathname: "c/*"), PatternBaseUrl = "https://example.com/a/b", InputBaseUrl = "https://example.com/a/", Inputs = [new(null, Init(pathname: "c/d"))] }.Encode());
+        yield return ("init-ipv6", new PatternCase { PatternInit = Init(hostname: @"[\:\:ab]"), Inputs = [new(null, Init(hostname: "[0:0:0:0:0:0:0:AB]")), new(null, Init(hostname: "[::ab"))] }.Encode());
+        yield return ("init-dot-segments", new PatternCase { PatternInit = Init(pathname: "a/../.."), Inputs = [new(null, Init(pathname: "b\\.."))] }.Encode());
 
         foreach (var literal in GetStringLiterals("UrlPatternTests.cs"))
         {
-            yield return new FuzzSeed("literal", Encode([0], literal, "https://example.com/books/123", literal));
+            yield return ("literal", Encode([0], literal, "https://example.com/books/123", literal));
         }
 
         using var document = FuzzResources.ReadJson(typeof(UriFuzzTargets).Assembly, "urlpatterntestdata.json");
@@ -439,7 +445,7 @@ public static partial class UriFuzzTargets
             if (entry.ValueKind is not JsonValueKind.Object || PatternCase.FromJson(entry) is not { } testCase)
                 continue;
 
-            yield return new FuzzSeed("wpt-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), testCase.Encode());
+            yield return ("wpt-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), testCase.Encode());
         }
     }
 
@@ -475,7 +481,7 @@ public static partial class UriFuzzTargets
 
         public static PatternCase Read(ReadOnlySpan<byte> data)
         {
-            var flags = (PatternFlags)FuzzInput.ReadByte(ref data);
+            var flags = (PatternFlags)FuzzReader.ReadByte(ref data);
             string? patternString = null;
             string?[]? patternInit = null;
             if (flags.HasFlag(PatternFlags.PatternInit))
@@ -814,12 +820,12 @@ public static partial class UriFuzzTargets
         public override string ToString() => Url is not null ? FuzzAssert.Format(Url) : FormatInit(Init!);
     }
 
-    private static string ReadPatternText(ref ReadOnlySpan<byte> data) => FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator));
+    private static string ReadPatternText(ref ReadOnlySpan<byte> data) => FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator));
 
     /// <summary>Reads an init: a byte whose bits say which components it has, followed by these components.</summary>
     private static string?[] ReadPatternInit(ref ReadOnlySpan<byte> data)
     {
-        var mask = FuzzInput.ReadByte(ref data);
+        var mask = FuzzReader.ReadByte(ref data);
         var init = new string?[ComponentNames.Length];
         for (var i = 0; i < init.Length; i++)
         {

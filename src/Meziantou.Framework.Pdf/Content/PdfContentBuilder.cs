@@ -32,6 +32,7 @@ public sealed class PdfContentBuilder
     private readonly PdfDictionary _resources;
     private readonly PdfStream _stream;
     private readonly PdfPage? _page;
+    private readonly PdfForm? _form;
     private readonly PdfByteWriter _buffer = new(256);
     private int _graphicsStateDepth;
     private int _markedContentDepth;
@@ -43,12 +44,13 @@ public sealed class PdfContentBuilder
     private bool _completed;
     private Dictionary<PdfName, ResourceIndex>? _resourceIndexes;
 
-    internal PdfContentBuilder(PdfDocument document, PdfDictionary resources, PdfStream stream, PdfPage? page = null)
+    internal PdfContentBuilder(PdfDocument document, PdfDictionary resources, PdfStream stream, PdfPage? page = null, PdfForm? form = null)
     {
         _document = document;
         _resources = resources;
         _stream = stream;
         _page = page;
+        _form = form;
     }
 
     /// <summary>Gets the number of <see cref="SaveGraphicsState"/> calls that are not matched by a <see cref="RestoreGraphicsState"/> call.</summary>
@@ -692,7 +694,7 @@ public sealed class PdfContentBuilder
     /// The text is shown in the invisible text rendering mode, with a font of blank glyphs. The control characters and
     /// the characters a <c>ToUnicode</c> CMap cannot have (U+FEFF, U+FFFE, U+FFFF, the unpaired surrogates) are left out.
     /// A cluster of a single mirrored character, such as a bracket, has a replacement text (<c>ActualText</c>), so that it
-    /// is not read as its mirror in a right-to-left text.
+    /// is not read as its mirror in a right-to-left text, unless the text is only left-to-right.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fontSize"/> is not a positive number.</exception>
     /// <exception cref="ArgumentException">A position or a width is not a finite number, or a width is negative.</exception>
@@ -721,6 +723,9 @@ public sealed class PdfContentBuilder
         SetTextRenderingMode(PdfTextRenderingMode.Invisible).SetCharacterSpacing(0).SetWordSpacing(0).SetHorizontalScaling(100).SetTextRise(0);
         var font = _document.InvisibleTextFont ??= new GlyphlessFont();
         PdfReference? current = null;
+
+        // The brackets of a left-to-right text are not read as their mirror
+        var isLeftToRight = parts.Exists(part => HasDirection(part.Text, rightToLeft: false)) && !parts.Exists(part => HasDirection(part.Text, rightToLeft: true));
         foreach (var part in parts)
         {
             var (reference, cid) = font.GetCid(_document, part.Text);
@@ -739,7 +744,7 @@ public sealed class PdfContentBuilder
             // text for them (ISO 19005-2, 6.2.11.7.3). A glyph of a mirrored character, such as a bracket, is read as
             // its mirror in a right-to-left text (UAX #9, rule L4), but the text of a cluster is in logical order: the
             // replacement text keeps it.
-            var needsActualText = (part.Text is [var single] && UnicodeProperties.IsBidiMirrored(single)) || part.Text.EnumerateRunes().Any(rune => System.Text.Rune.GetUnicodeCategory(rune) is UnicodeCategory.PrivateUse);
+            var needsActualText = (!isLeftToRight && part.Text is [var single] && UnicodeProperties.IsBidiMirrored(single)) || part.Text.EnumerateRunes().Any(rune => System.Text.Rune.GetUnicodeCategory(rune) is UnicodeCategory.PrivateUse);
             if (needsActualText)
             {
                 WriteName("Span");
@@ -757,6 +762,19 @@ public sealed class PdfContentBuilder
         }
 
         return EndText().RestoreGraphicsState();
+    }
+
+    /// <summary>Whether a text has a letter of a direction.</summary>
+    private static bool HasDirection(string text, bool rightToLeft)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var category = UnicodeProperties.GetBidiClass(rune.Value);
+            if (rightToLeft ? category is UnicodeBidirectionalCategory.RightToLeft or UnicodeBidirectionalCategory.RightToLeftArabic : category is UnicodeBidirectionalCategory.LeftToRight)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Adds the parts of a cluster that have a CID each: its text without the characters that cannot be shown, cut when it is too long for a <c>ToUnicode</c> CMap.</summary>
@@ -1110,18 +1128,18 @@ public sealed class PdfContentBuilder
     /// </summary>
     /// <param name="element">The element.</param>
     /// <returns>The builder.</returns>
-    /// <exception cref="InvalidOperationException">The builder writes the content of a form or a pattern, not of a page.</exception>
+    /// <exception cref="InvalidOperationException">The builder writes the content of a pattern, or of a form whose page is not known (see <see cref="PdfForm.CreateContentBuilder(PdfPage)"/>).</exception>
     /// <exception cref="ArgumentException">The element belongs to another document.</exception>
     public PdfContentBuilder BeginStructureElement(PdfStructureElement element)
     {
         ArgumentNullException.ThrowIfNull(element);
         if (_page is null)
-            throw new InvalidOperationException("Only the content of a page can be tagged");
+            throw new InvalidOperationException("Only the content of a page, or of a form painted on a known page, can be tagged");
 
         if (element.Tree != _document.StructureTree)
             throw new ArgumentException("The element is in the structure tree of another document", nameof(element));
 
-        var mcid = element.Tree.AddMarkedContent(element, _page);
+        var mcid = element.Tree.AddMarkedContent(element, _page, _form);
         return BeginMarkedContent(element.Type, new PdfDictionary { [PdfName.Create("MCID")] = PdfInteger.Get(mcid) });
     }
 

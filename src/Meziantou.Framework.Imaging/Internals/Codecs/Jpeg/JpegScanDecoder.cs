@@ -589,6 +589,9 @@ internal abstract class JpegScanDecoder
         /// <summary>Gets the quantization values in natural order as doubles (the scales of <see cref="JpegIdct.Dequantize"/>).</summary>
         public double[] Scales => field ??= CreateScales(Quantization);
 
+        /// <summary>Gets the quantization values for <see cref="JpegSingleIdct.TryTransform"/> (<see cref="JpegSingleIdct.CreateTable(ReadOnlySpan{ushort})"/>).</summary>
+        public short[] SingleTable { get; } = JpegSingleIdct.CreateTable(quantization);
+
         /// <summary>Gets the <see cref="JpegHuffmanTable.FastLookup"/> of the DC table, or an empty array without DC table.</summary>
         public int[] DcLookup { get; } = dcTable?.FastLookup ?? [];
 

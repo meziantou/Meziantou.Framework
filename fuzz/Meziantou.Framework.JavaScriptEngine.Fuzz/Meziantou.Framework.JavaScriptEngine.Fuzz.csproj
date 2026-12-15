@@ -1,7 +1,6 @@
-<Project Sdk="Meziantou.NET.Sdk">
-  <!-- SharpFuzz targets of Meziantou.Framework.JavaScriptEngine. See fuzz/README.md. -->
+<Project Sdk="Meziantou.NET.Sdk.Test">
+  <!-- Fuzz targets of Meziantou.Framework.JavaScriptEngine. See fuzz/README.md. -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>
   </PropertyGroup>
@@ -22,4 +21,9 @@
     <!-- The oracle of the RegExp parser target: an independent parser of the JavaScript patterns -->
     <ProjectReference Include="..\..\src\Meziantou.Framework.Language.Regex\Meziantou.Framework.Language.Regex.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Meziantou.Framework.Globalization.Cldr" />
+  </ItemGroup>
+
 </Project>

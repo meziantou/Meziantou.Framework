@@ -24,6 +24,9 @@ public static partial class WebPlatformFuzzTargets
     /// key is rejected with an <see cref="ArgumentException"/>, a valid key signs authenticator data that its public key
     /// verifies.
     /// </summary>
+    [FuzzTarget("webplatform-webauthn")]
+    [FuzzSeedSource(nameof(GetWebAuthnSeeds))]
+    [FuzzDictionary(nameof(WebAuthnTokens))]
     public static void WebAuthentication(ReadOnlySpan<byte> data)
     {
         var text = FuzzText.Decode(data);
@@ -108,7 +111,7 @@ public static partial class WebPlatformFuzzTargets
         return key.VerifyData(data, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
     }
 
-    private static IEnumerable<FuzzSeed> GetWebAuthnSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetWebAuthnSeeds()
     {
         // The base64url strings of the unit tests and of the WPT tests (webauthn/getcredential-prf.https.html and
         // webauthn/public-key-credential-*-from-json.https.window.js), and the key packages of each algorithm
@@ -118,9 +121,9 @@ public static partial class WebPlatformFuzzTargets
             yield return FuzzSeed.FromText($"webauthn-text-{index}", text);
         }
 
-        yield return new FuzzSeed("webauthn-eddsa", Cryptography.OkpKeys.EncodePrivateKeyInfo("Ed25519", new byte[32]));
+        yield return ("webauthn-eddsa", Cryptography.OkpKeys.EncodePrivateKeyInfo("Ed25519", new byte[32]));
 
         // The ES256 private key of webauthn/getcredential-timeout.https.html
-        yield return new FuzzSeed("webauthn-es256",WebAuthenticationEncoding.Base64UrlDecode("MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg8_zMDQDYAxlU-Qhk1Dwkf0v18GZca1DMF3SaJ9HPdmShRANCAASNYX5lyVCOZLzFZzrIKmeZ2jwURmgsJYxGP__fWN_S-j5sN4tT15XEpN_7QZnt14YvI6uvAgO0uJEboFaZlOEB"));
+        yield return ("webauthn-es256", WebAuthenticationEncoding.Base64UrlDecode("MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg8_zMDQDYAxlU-Qhk1Dwkf0v18GZca1DMF3SaJ9HPdmShRANCAASNYX5lyVCOZLzFZzrIKmeZ2jwURmgsJYxGP__fWN_S-j5sN4tT15XEpN_7QZnt14YvI6uvAgO0uJEboFaZlOEB")!);
     }
 }

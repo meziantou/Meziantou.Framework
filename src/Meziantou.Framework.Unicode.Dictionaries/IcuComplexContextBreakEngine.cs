@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework;
 
@@ -26,6 +28,9 @@ internal sealed class IcuComplexContextBreakEngine : IcuDictionaryBreakEngine
 
     // Minimum number of characters for two words
     private const int MinWordSpan = 4;
+
+    // The maximum number of words in the dictionary that form a nested sequence (POSSIBLE_WORD_LIST_MAX)
+    private const int MaxCandidates = 20;
 
     // The Thai elision and repetition characters
     private const int ThaiPaiyannoi = 0x0E2F;
@@ -62,8 +67,8 @@ internal sealed class IcuComplexContextBreakEngine : IcuDictionaryBreakEngine
         var dictionary = IcuWordDictionary.Get(DictionaryKind);
         var breakCount = 0;
         var wordsFound = 0;
-        var words = new PossibleWord[Lookahead];
-        for (var i = 0; i < words.Length; i++)
+        var words = default(PossibleWords);
+        for (var i = 0; i < Lookahead; i++)
         {
             words[i] = new PossibleWord();
         }
@@ -87,7 +92,7 @@ internal sealed class IcuComplexContextBreakEngine : IcuDictionaryBreakEngine
             else if (candidates > 1)
             {
                 // If there was more than one, see which one can take us forward the most words
-                MarkBestCandidate(text, ref position, dictionary, words, wordsFound, rangeEnd);
+                MarkBestCandidate(text, ref position, dictionary, ref words, wordsFound, rangeEnd);
                 cuWordLength = words[wordsFound % Lookahead].AcceptMarked(ref position);
                 cpWordLength = words[wordsFound % Lookahead].MarkedCodePointLength;
                 wordsFound++;
@@ -212,7 +217,7 @@ internal sealed class IcuComplexContextBreakEngine : IcuDictionaryBreakEngine
     }
 
     // The candidates of the word at the current position that are followed by the most dictionary words (the gotos of ICU)
-    private static void MarkBestCandidate(ReadOnlySpan<char> text, ref int position, IcuWordDictionary dictionary, PossibleWord[] words, int wordsFound, int rangeEnd)
+    private static void MarkBestCandidate(ReadOnlySpan<char> text, ref int position, IcuWordDictionary dictionary, ref PossibleWords words, int wordsFound, int rangeEnd)
     {
         // If we're already at the end of the range, we're done
         if (position >= rangeEnd)
@@ -279,26 +284,44 @@ internal sealed class IcuComplexContextBreakEngine : IcuDictionaryBreakEngine
 
     private static bool IsThaiSuffix(int codePoint) => codePoint is ThaiPaiyannoi or ThaiMaiyamok;
 
-    /// <summary>The candidate words at a position of the text (<c>PossibleWord</c>).</summary>
-    private sealed class PossibleWord
+    [InlineArray(Lookahead)]
+    [StructLayout(LayoutKind.Auto)]
+    private struct PossibleWords
     {
-        // The maximum number of words in the dictionary that form a nested sequence (POSSIBLE_WORD_LIST_MAX)
-        private const int MaxCandidates = 20;
+        private PossibleWord _element;
+    }
 
+    [InlineArray(MaxCandidates)]
+    [StructLayout(LayoutKind.Auto)]
+    private struct CandidateLengths
+    {
+        private int _element;
+    }
+
+    /// <summary>The candidate words at a position of the text (<c>PossibleWord</c>). It is mutable: use it in place, not through a copy.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct PossibleWord
+    {
         // The lengths of the candidates, in increasing order
-        private readonly int[] _codeUnitLengths = new int[MaxCandidates];
-        private readonly int[] _codePointLengths = new int[MaxCandidates];
-        private readonly int[] _values = new int[MaxCandidates];
+        private CandidateLengths _codeUnitLengths;
+        private CandidateLengths _codePointLengths;
+        private CandidateLengths _values;
         private int _count;
-        private int _offset = -1;
+        private int _offset;
         private int _mark;
         private int _current;
 
+        public PossibleWord()
+        {
+            // No position of the text
+            _offset = -1;
+        }
+
         /// <summary>Gets the longest prefix this candidate location shares with a dictionary word, in code points.</summary>
-        public int LongestPrefix { get; private set; }
+        public int LongestPrefix { readonly get; private set; }
 
         /// <summary>Gets the length of the marked word, in code points.</summary>
-        public int MarkedCodePointLength => _codePointLengths[_mark];
+        public readonly int MarkedCodePointLength => _codePointLengths[_mark];
 
         /// <summary>Fills the list of candidates if needed, selects the longest, moves the position after it, and returns the number found.</summary>
         public int Candidates(ReadOnlySpan<char> text, ref int position, IcuWordDictionary dictionary, int rangeEnd)
@@ -322,7 +345,7 @@ internal sealed class IcuComplexContextBreakEngine : IcuDictionaryBreakEngine
         }
 
         /// <summary>Selects the marked candidate, moves the position after it, and returns its length in code units.</summary>
-        public int AcceptMarked(ref int position)
+        public readonly int AcceptMarked(ref int position)
         {
             position = _offset + _codeUnitLengths[_mark];
             return _codeUnitLengths[_mark];

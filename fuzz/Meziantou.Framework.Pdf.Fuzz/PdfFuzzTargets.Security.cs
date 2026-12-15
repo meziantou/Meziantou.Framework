@@ -6,19 +6,16 @@ namespace Meziantou.Framework.Pdf.Fuzz;
 
 public static partial class PdfFuzzTargets
 {
-    // A property: the targets of the partial files are created in the static initializer, in any order
     private static byte[] AesFuzzKey => [.. Enumerable.Range(1, 16).Select(value => (byte)value)];
-
-    private static FuzzTarget[] SecurityTargets =>
-    [
-        new("pdf-aes-decryption", AesDecryption) { Seeds = GetAesDecryptionSeeds, Dictionary = GetAesDecryptionTokens(), DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
 
     /// <summary>
     /// The input is the data of an encrypted string or stream: the decryption reads the data as the decryption of all its
     /// blocks at once does, without the padding of the last block when it is valid; data encrypted is decrypted back.
     /// </summary>
-    private static void AesDecryption(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-aes-decryption")]
+    [FuzzSeedSource(nameof(GetAesDecryptionSeeds))]
+    [FuzzDictionary(nameof(GetAesDecryptionTokens))]
+    internal static void AesDecryption(ReadOnlySpan<byte> data)
     {
         using var aes = Aes.Create();
         aes.Key = AesFuzzKey;
@@ -40,32 +37,32 @@ public static partial class PdfFuzzTargets
         FuzzAssert.True(SecurityHandler.DecryptAes(aes, encrypted).AsSpan().SequenceEqual(data), "The data encrypted is not decrypted back");
     }
 
-    private static IEnumerable<FuzzSeed> GetAesDecryptionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAesDecryptionSeeds()
     {
         using var aes = Aes.Create();
         aes.Key = AesFuzzKey;
         var iv = new byte[16];
-        yield return new FuzzSeed("aes-empty", Array.Empty<byte>());
-        yield return new FuzzSeed("aes-short", new byte[31]);
-        yield return new FuzzSeed("aes-one-block", (byte[])[.. iv, .. aes.EncryptCbc("Hello world"u8, iv, PaddingMode.PKCS7)]);
-        yield return new FuzzSeed("aes-padding-block", (byte[])[.. iv, .. aes.EncryptCbc("0123456789ABCDEF"u8, iv, PaddingMode.PKCS7)]);
-        yield return new FuzzSeed("aes-invalid-padding", (byte[])[.. iv, .. aes.EncryptCbc("0123456789AB\u0004\u0004\u0003\u0004"u8, iv, PaddingMode.None)]);
-        yield return new FuzzSeed("aes-trailing-bytes", (byte[])[.. iv, .. aes.EncryptCbc("A longer text of several blocks"u8, iv, PaddingMode.PKCS7), 1, 2, 3]);
+        yield return ("aes-empty", Array.Empty<byte>());
+        yield return ("aes-short", new byte[31]);
+        yield return ("aes-one-block", [.. iv, .. aes.EncryptCbc("Hello world"u8, iv, PaddingMode.PKCS7)]);
+        yield return ("aes-padding-block", [.. iv, .. aes.EncryptCbc("0123456789ABCDEF"u8, iv, PaddingMode.PKCS7)]);
+        yield return ("aes-invalid-padding", [.. iv, .. aes.EncryptCbc("0123456789AB\u0004\u0004\u0003\u0004"u8, iv, PaddingMode.None)]);
+        yield return ("aes-trailing-bytes", [.. iv, .. aes.EncryptCbc("A longer text of several blocks"u8, iv, PaddingMode.PKCS7), 1, 2, 3]);
     }
 
     /// <summary>The blocks that decrypt to each valid padding after a zero initialization vector or block.</summary>
-    private static string[] GetAesDecryptionTokens()
+    private static List<byte[]> GetAesDecryptionTokens()
     {
         using var aes = Aes.Create();
         aes.Key = AesFuzzKey;
-        var tokens = new List<string> { FuzzTarget.BinaryToken(new byte[16]) };
+        var tokens = new List<byte[]> { new byte[16] };
         for (var padding = 1; padding <= 16; padding++)
         {
             var block = new byte[16];
             block.AsSpan().Fill((byte)padding);
-            tokens.Add(FuzzTarget.BinaryToken(aes.EncryptCbc(block, new byte[16], PaddingMode.None)));
+            tokens.Add(aes.EncryptCbc(block, new byte[16], PaddingMode.None));
         }
 
-        return [.. tokens];
+        return tokens;
     }
 }

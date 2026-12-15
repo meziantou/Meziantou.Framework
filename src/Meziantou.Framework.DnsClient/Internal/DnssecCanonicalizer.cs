@@ -113,22 +113,47 @@ internal static class DnssecCanonicalizer
 
     public static byte[] GetSignedData(IReadOnlyList<DnsRecord> rrset, DnsRrsigRecord signature)
     {
-        var writer = new DnsWireWriter(1024);
-        WriteRrsigCoveredFields(ref writer, signature);
-
         // RFC 4034 6.3: RRs are sorted by their canonical RDATA alone, treated as a left-justified unsigned octet
         // sequence. Sorting by the full canonical RR would order by RDLENGTH first and produce a different sequence.
-        var records = rrset
-            .Select(record => (RData: GetCanonicalRData(record), Full: GetCanonicalRecordData(record, signature)))
-            .OrderBy(record => record.RData, ByteArrayComparer.Instance)
-            .ToArray();
-
-        foreach (var record in records)
+        var records = new (byte[] RData, int Index)[rrset.Count];
+        for (var i = 0; i < records.Length; i++)
         {
-            writer.WriteBytes(record.Full);
+            records[i] = (GetCanonicalRData(rrset[i]), i);
         }
 
-        return writer.ToArray();
+        Array.Sort(records, CanonicalRDataComparer.Instance);
+
+        var writer = new DnsWireWriter(1024);
+        try
+        {
+            WriteRrsigCoveredFields(ref writer, signature);
+
+            // The records of an RRset have the same owner name, except for the casing
+            string? name = null;
+            var signedOwnerName = "";
+            foreach (var (rdata, index) in records)
+            {
+                var record = rrset[index];
+                if (name != record.Name)
+                {
+                    name = record.Name;
+                    signedOwnerName = GetSignedOwnerName(name, signature.Labels);
+                }
+
+                writer.WriteDomainName(signedOwnerName);
+                writer.WriteUInt16((ushort)record.RecordType);
+                writer.WriteUInt16((ushort)record.RecordClass);
+                writer.WriteUInt32(signature.OriginalTtl);
+                writer.WriteUInt16((ushort)rdata.Length);
+                writer.WriteBytes(rdata);
+            }
+
+            return writer.ToArray();
+        }
+        finally
+        {
+            writer.Dispose();
+        }
     }
 
     public static ushort ComputeKeyTag(DnsDnskeyRecord key)
@@ -147,10 +172,10 @@ internal static class DnssecCanonicalizer
 
     public static byte[] ComputeDigest(string ownerName, DnsDnskeyRecord key, byte digestType)
     {
-        var writer = new DnsWireWriter(512);
-        WriteCanonicalDomainName(ref writer, ownerName);
+        using var writer = new DnsWireWriter(512);
+        writer.WriteDomainName(NormalizeName(ownerName));
         writer.WriteBytes(GetCanonicalRData(key));
-        var data = writer.ToArray();
+        var data = writer.WrittenSpan;
 
         return digestType switch
         {
@@ -188,8 +213,15 @@ internal static class DnssecCanonicalizer
             return record.RawData;
 
         var writer = new DnsWireWriter(Math.Max(record.DataLength, (ushort)32));
-        WriteCanonicalRData(ref writer, record);
-        return writer.ToArray();
+        try
+        {
+            WriteCanonicalRData(ref writer, record);
+            return writer.ToArray();
+        }
+        finally
+        {
+            writer.Dispose();
+        }
     }
 
     /// <summary>Returns the longest sequence of trailing labels the two names have in common.</summary>
@@ -333,20 +365,6 @@ internal static class DnssecCanonicalizer
         }
 
         return true;
-    }
-
-    private static byte[] GetCanonicalRecordData(DnsRecord record, DnsRrsigRecord signature)
-    {
-        var writer = new DnsWireWriter(Math.Max(record.DataLength + 32, (ushort)128));
-        WriteCanonicalDomainName(ref writer, GetSignedOwnerName(record.Name, signature.Labels));
-        writer.WriteUInt16((ushort)record.RecordType);
-        writer.WriteUInt16((ushort)record.RecordClass);
-        writer.WriteUInt32(signature.OriginalTtl);
-
-        var rdata = GetCanonicalRData(record);
-        writer.WriteUInt16((ushort)rdata.Length);
-        writer.WriteBytes(rdata);
-        return writer.ToArray();
     }
 
     private static string GetSignedOwnerName(string name, byte labels)
@@ -592,8 +610,8 @@ internal static class DnssecCanonicalizer
 
     private static byte[] GetCanonicalDomainNameBytes(string name)
     {
-        var writer = new DnsWireWriter(256);
-        WriteCanonicalDomainName(ref writer, name);
+        using var writer = new DnsWireWriter(256);
+        writer.WriteDomainName(NormalizeName(name));
         return writer.ToArray();
     }
 
@@ -612,24 +630,17 @@ internal static class DnssecCanonicalizer
         return DnsNameComparer.CompareLabels(left, right);
     }
 
-    private sealed class ByteArrayComparer : IComparer<byte[]>
+    /// <summary>Orders the records by RDATA, then by their position in the RRset as <see cref="Array.Sort{T}(T[], IComparer{T})"/> is not stable.</summary>
+    private sealed class CanonicalRDataComparer : IComparer<(byte[] RData, int Index)>
     {
-        public static ByteArrayComparer Instance { get; } = new();
+        public static CanonicalRDataComparer Instance { get; } = new();
 
-        public int Compare(byte[]? x, byte[]? y)
+        public int Compare((byte[] RData, int Index) x, (byte[] RData, int Index) y)
         {
-            if (ReferenceEquals(x, y))
-                return 0;
-
-            if (x is null)
-                return -1;
-
-            if (y is null)
-                return 1;
-
             // RFC 4034 6.3 orders canonical RRs octet-wise, shorter-first on a common prefix.
             // StructuralComparer cannot be used here: it throws when the arrays differ in length.
-            return x.AsSpan().SequenceCompareTo(y);
+            var result = x.RData.AsSpan().SequenceCompareTo(y.RData);
+            return result is 0 ? x.Index.CompareTo(y.Index) : result;
         }
     }
 }

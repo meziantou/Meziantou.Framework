@@ -32,13 +32,11 @@ internal static class ResponseSerializer
         {
             content = null;
         }
-        else if (maximumSize is null)
-        {
-            content = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        }
         else
         {
-            content = await BoundedContentReader.ReadAsync(response, maximumSize.GetValueOrDefault(), cancellationToken).ConfigureAwait(false);
+            // Not ReadAsByteArrayAsync, even without a limit: it throws when the Content-Length header is over int.MaxValue,
+            // which the response to a HEAD request for a large resource has with an empty body
+            content = await BoundedContentReader.ReadAsync(response, maximumSize ?? long.MaxValue, cancellationToken).ConfigureAwait(false);
             if (content is null)
                 return null;
         }

@@ -75,12 +75,12 @@ public static partial class WebPlatformFuzzTargets
     private static SvgLength CreateAttributeLength()
         => ((SvgRectElement)HtmlDocumentParser.ParseDocument("").CreateElementNS("http://www.w3.org/2000/svg", "rect")).Width.BaseVal;
 
-    private static IEnumerable<FuzzSeed> GetSvgLengthSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgLengthSeeds()
     {
         string[] values = ["2px", "2%", "1.5em", "-3e2cm", "10Q", "4rem", "var(--w)", " var(--w) ", "calc(var(--w) * 2)", "env(safe-area-inset-top)", "attr(width px)", "my-var(--w)", "--var(x)", "px", "", "1e40px"];
         for (var i = 0; i < values.Length; i++)
         {
-            yield return new FuzzSeed("svg-length-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
+            yield return ("svg-length-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
         }
     }
 }

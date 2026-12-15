@@ -365,7 +365,7 @@ public class RelativeDateTests
         Assert.Equal("2 hours ago", result);
     }
 
-    private static readonly string[] LocalizedCultures = ["de", "es", "fr", "it", "ja", "ko", "nl", "pt", "tr", "zh-Hans"];
+    private static readonly string[] LocalizedCultures = ["cs", "de", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "zh-Hans", "zh-Hant"];
 
     /// <summary>Offsets from "now" reaching every branch of <see cref="RelativeDate.ToString(string, IFormatProvider)"/>, in both directions.</summary>
     private static readonly TimeSpan[] AllBranchOffsets =
@@ -439,6 +439,183 @@ public class RelativeDateTests
 
             // A resource that formats a count must keep its placeholder
             Assert.Equal(neutralValue.Contains("{0}", StringComparison.Ordinal), localizedValue.Contains("{0}", StringComparison.Ordinal));
+        }
+
+        // The plural forms extend a resource that formats a count, and are never the same text
+        foreach (DictionaryEntry entry in localizedResources)
+        {
+            var name = (string)entry.Key;
+            var suffixIndex = name.IndexOf('_', StringComparison.Ordinal);
+            if (suffixIndex < 0)
+                continue;
+
+            Assert.True(name[suffixIndex..] is "_Zero" or "_One" or "_Two" or "_Few" or "_Many", name);
+            Assert.NotNull(neutralResources.GetString(name[..suffixIndex]));
+            Assert.Contains("{0}", (string)entry.Value!);
+            Assert.NotEqual(localizedResources.GetString(name[..suffixIndex]), (string)entry.Value!);
+        }
+    }
+
+    [Theory]
+    [InlineData("pl", "2 sekundy temu|5 sekund temu|12 sekund temu|21 sekund temu|22 sekundy temu", "za 2 sekundy|za 5 sekund|za 12 sekund|za 21 sekund|za 22 sekundy")]
+    [InlineData("pl-PL", "2 sekundy temu|5 sekund temu|12 sekund temu|21 sekund temu|22 sekundy temu", "za 2 sekundy|za 5 sekund|za 12 sekund|za 21 sekund|za 22 sekundy")]
+    [InlineData("ru", "2 секунды назад|5 секунд назад|12 секунд назад|21 секунду назад|22 секунды назад", "через 2 секунды|через 5 секунд|через 12 секунд|через 21 секунду|через 22 секунды")]
+    [InlineData("cs", "před 2 sekundami|před 5 sekundami|před 12 sekundami|před 21 sekundami|před 22 sekundami", "za 2 sekundy|za 5 sekund|za 12 sekund|za 21 sekund|za 22 sekund")]
+    public void ToString_Seconds_UsesThePluralForm(string cultureName, string expectedPast, string expectedFuture)
+    {
+        AssertPluralForms(cultureName, [2, 5, 12, 21, 22], count => TimeSpan.FromSeconds(count), expectedPast, expectedFuture);
+    }
+
+    [Theory]
+    [InlineData("pl", "2 minuty temu|5 minut temu|12 minut temu|21 minut temu|22 minuty temu", "za 2 minuty|za 5 minut|za 12 minut|za 21 minut|za 22 minuty")]
+    [InlineData("ru", "2 минуты назад|5 минут назад|12 минут назад|21 минуту назад|22 минуты назад", "через 2 минуты|через 5 минут|через 12 минут|через 21 минуту|через 22 минуты")]
+    [InlineData("cs", "před 2 minutami|před 5 minutami|před 12 minutami|před 21 minutami|před 22 minutami", "za 2 minuty|za 5 minut|za 12 minut|za 21 minut|za 22 minut")]
+    public void ToString_Minutes_UsesThePluralForm(string cultureName, string expectedPast, string expectedFuture)
+    {
+        AssertPluralForms(cultureName, [2, 5, 12, 21, 22], count => TimeSpan.FromMinutes(count), expectedPast, expectedFuture);
+    }
+
+    [Theory]
+    [InlineData("pl", "2 godziny temu|5 godzin temu|12 godzin temu|21 godzin temu|22 godziny temu", "za 2 godziny|za 5 godzin|za 12 godzin|za 21 godzin|za 22 godziny")]
+    [InlineData("ru", "2 часа назад|5 часов назад|12 часов назад|21 час назад|22 часа назад", "через 2 часа|через 5 часов|через 12 часов|через 21 час|через 22 часа")]
+    [InlineData("cs", "před 2 hodinami|před 5 hodinami|před 12 hodinami|před 21 hodinami|před 22 hodinami", "za 2 hodiny|za 5 hodin|za 12 hodin|za 21 hodin|za 22 hodin")]
+    public void ToString_Hours_UsesThePluralForm(string cultureName, string expectedPast, string expectedFuture)
+    {
+        AssertPluralForms(cultureName, [2, 5, 12, 21, 22], count => TimeSpan.FromHours(count), expectedPast, expectedFuture);
+    }
+
+    [Theory]
+    [InlineData("pl", "2 dni temu|5 dni temu|12 dni temu|21 dni temu|22 dni temu", "za 2 dni|za 5 dni|za 12 dni|za 21 dni|za 22 dni")]
+    [InlineData("ru", "2 дня назад|5 дней назад|12 дней назад|21 день назад|22 дня назад", "через 2 дня|через 5 дней|через 12 дней|через 21 день|через 22 дня")]
+    [InlineData("cs", "před 2 dny|před 5 dny|před 12 dny|před 21 dny|před 22 dny", "za 2 dny|za 5 dní|za 12 dní|za 21 dní|za 22 dní")]
+    public void ToString_Days_UsesThePluralForm(string cultureName, string expectedPast, string expectedFuture)
+    {
+        AssertPluralForms(cultureName, [2, 5, 12, 21, 22], count => TimeSpan.FromDays(count), expectedPast, expectedFuture);
+    }
+
+    [Theory]
+    [InlineData("pl", "2 miesiące temu|4 miesiące temu|5 miesięcy temu|11 miesięcy temu|12 miesięcy temu", "za 2 miesiące|za 4 miesiące|za 5 miesięcy|za 11 miesięcy|za 12 miesięcy")]
+    [InlineData("ru", "2 месяца назад|4 месяца назад|5 месяцев назад|11 месяцев назад|12 месяцев назад", "через 2 месяца|через 4 месяца|через 5 месяцев|через 11 месяцев|через 12 месяцев")]
+    [InlineData("cs", "před 2 měsíci|před 4 měsíci|před 5 měsíci|před 11 měsíci|před 12 měsíci", "za 2 měsíce|za 4 měsíce|za 5 měsíců|za 11 měsíců|za 12 měsíců")]
+    public void ToString_Months_UsesThePluralForm(string cultureName, string expectedPast, string expectedFuture)
+    {
+        AssertPluralForms(cultureName, [2, 4, 5, 11, 12], count => TimeSpan.FromDays(count * 30), expectedPast, expectedFuture);
+    }
+
+    [Theory]
+    [InlineData("pl", "2 lata temu|5 lat temu|21 lat temu|111 lat temu|112 lat temu|121 lat temu|122 lata temu", "za 2 lata|za 5 lat|za 21 lat|za 111 lat|za 112 lat|za 121 lat|za 122 lata")]
+    [InlineData("ru", "2 года назад|5 лет назад|21 год назад|111 лет назад|112 лет назад|121 год назад|122 года назад", "через 2 года|через 5 лет|через 21 год|через 111 лет|через 112 лет|через 121 год|через 122 года")]
+    [InlineData("cs", "před 2 lety|před 5 lety|před 21 lety|před 111 lety|před 112 lety|před 121 lety|před 122 lety", "za 2 roky|za 5 let|za 21 let|za 111 let|za 112 let|za 121 let|za 122 let")]
+    public void ToString_Years_UsesThePluralForm(string cultureName, string expectedPast, string expectedFuture)
+    {
+        AssertPluralForms(cultureName, [2, 5, 21, 111, 112, 121, 122], count => TimeSpan.FromDays(count * 365), expectedPast, expectedFuture);
+    }
+
+    [Theory]
+    [InlineData("zh-Hant", "3小時前", "3分鐘後")]
+    [InlineData("zh-TW", "3小時前", "3分鐘後")]
+    [InlineData("zh-HK", "3小時前", "3分鐘後")]
+    [InlineData("zh-MO", "3小時前", "3分鐘後")]
+    [InlineData("zh-Hans", "3小时前", "3分钟后")]
+    [InlineData("zh-CN", "3小时前", "3分钟后")]
+    [InlineData("zh-SG", "3小时前", "3分钟后")]
+    public void ToString_Chinese_UsesTheScriptOfTheCulture(string cultureName, string expectedPast, string expectedFuture)
+    {
+        var culture = CultureInfo.GetCultureInfo(cultureName);
+        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2024, 6, 15, 12, 0, 0, TimeSpan.Zero));
+
+        Assert.Equal(expectedPast, RelativeDate.Get(timeProvider.GetUtcNow().AddHours(-3), timeProvider).ToString(format: null, culture));
+        Assert.Equal(expectedFuture, RelativeDate.Get(timeProvider.GetUtcNow().AddMinutes(3), timeProvider).ToString(format: null, culture));
+    }
+
+    // Swaps LocalizationProvider.Current, so it must not run beside any other test
+    [Theory(DisableParallelization = true)]
+    [InlineData("ro", 19, "ManyYearsAgo_Few")]
+    [InlineData("ro", 20, null)]
+    [InlineData("lv", 20, "ManyYearsAgo_Zero")]
+    [InlineData("sl", 102, "ManyYearsAgo_Two")]
+    [InlineData("ru", 21, "ManyYearsAgo_One")]
+    [InlineData("ru", 125, "ManyYearsAgo_Many")]
+    [InlineData("pt-PT", 2, null)]
+    [InlineData("", 2, null)]
+    public void CustomProvider_IsAskedForThePluralCategoryOfTheCount(string cultureName, int years, string? expectedName)
+    {
+        var previousProvider = LocalizationProvider.Current;
+        try
+        {
+            var provider = new RecordingLocalizationProvider();
+            LocalizationProvider.Current = provider;
+
+            var timeProvider = new FakeTimeProvider(new DateTimeOffset(9000, 1, 1, 0, 0, 0, TimeSpan.Zero));
+            var date = RelativeDate.Get(timeProvider.GetUtcNow().AddDays(-365 * years), timeProvider);
+            Assert.Equal(years.ToString(CultureInfo.InvariantCulture) + " h", date.ToString(format: null, CultureInfo.GetCultureInfo(cultureName)));
+            Assert.Equal(expectedName is null ? "ManyYearsAgo" : expectedName + ",ManyYearsAgo", string.Join(',', provider.Names));
+        }
+        finally
+        {
+            LocalizationProvider.Current = previousProvider;
+        }
+    }
+
+    private static void AssertPluralForms(string cultureName, int[] counts, Func<int, TimeSpan> getOffset, string expectedPast, string expectedFuture)
+    {
+        var culture = CultureInfo.GetCultureInfo(cultureName);
+        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2024, 6, 15, 12, 0, 0, TimeSpan.Zero));
+        string Format(TimeSpan offset) => RelativeDate.Get(timeProvider.GetUtcNow() + offset, timeProvider).ToString(format: null, culture);
+
+        Assert.Equal(expectedPast, string.Join('|', counts.Select(count => Format(-getOffset(count)))));
+        Assert.Equal(expectedFuture, string.Join('|', counts.Select(count => Format(getOffset(count)))));
+    }
+
+    // Swaps LocalizationProvider.Current, so it must not run beside any other test
+    [Theory(DisableParallelization = true)]
+    [InlineData("ru", "ManyHoursAgo_Few,ManyHoursAgo")]
+    [InlineData("ar", "ManyHoursAgo_Two,ManyHoursAgo")]
+    [InlineData("fr", "ManyHoursAgo")]
+    [InlineData("en", "ManyHoursAgo")]
+    public void CustomProvider_IsAskedForAPluralForm_OnlyInTheLanguagesThatHaveSeveral(string cultureName, string expectedNames)
+    {
+        var previousProvider = LocalizationProvider.Current;
+        try
+        {
+            var provider = new RecordingLocalizationProvider();
+            LocalizationProvider.Current = provider;
+
+            // The provider does not know the plural form: the text without a suffix is used
+            Assert.Equal("2 h", CreateTwoHoursAgo().ToString(format: null, CultureInfo.GetCultureInfo(cultureName)));
+            Assert.Equal(expectedNames, string.Join(',', provider.Names));
+        }
+        finally
+        {
+            LocalizationProvider.Current = previousProvider;
+        }
+    }
+
+    // Swaps LocalizationProvider.Current, so it must not run beside any other test
+    [Fact(DisableParallelization = true)]
+    public void Documentation_PluralForms()
+    {
+        var previousProvider = LocalizationProvider.Current;
+        try
+        {
+            #region RelativeDate_UsePluralForms
+            LocalizationProvider.Current = new UkrainianLocalizationProvider(LocalizationProvider.Current);
+
+            var timeProvider = new FakeTimeProvider(new DateTimeOffset(2024, 6, 15, 12, 0, 0, TimeSpan.Zero));
+            string Format(int days)
+            {
+                var date = RelativeDate.Get(timeProvider.GetUtcNow().AddDays(-days), timeProvider);
+                return date.ToString(format: null, CultureInfo.GetCultureInfo("uk"));
+            }
+
+            Assert.Equal("3 дні тому", Format(3));
+            Assert.Equal("5 днів тому", Format(5));
+            Assert.Equal("21 день тому", Format(21));
+            #endregion
+        }
+        finally
+        {
+            LocalizationProvider.Current = previousProvider;
         }
     }
 
@@ -521,6 +698,48 @@ public class RelativeDateTests
         finally
         {
             LocalizationProvider.Current = previousProvider;
+        }
+    }
+
+    // Swaps LocalizationProvider.Current, so it must not run beside any other test
+    [Theory(DisableParallelization = true)]
+    [InlineData("{")]
+    [InlineData("{1}")]
+    [InlineData("{0} {1}")]
+    public void CustomProvider_InvalidFormat_ThrowsFormatException(string text)
+    {
+        var previousProvider = LocalizationProvider.Current;
+        try
+        {
+            LocalizationProvider.Current = new ConstantLocalizationProvider(text);
+            var date = CreateTwoHoursAgo();
+
+            var expected = Assert.Throws<FormatException>(() => string.Format(CultureInfo.InvariantCulture, text, 2));
+            for (var i = 0; i < 2; i++)
+            {
+                var actual = Assert.Throws<FormatException>(() => date.ToString(format: null, CultureInfo.InvariantCulture));
+                Assert.Equal(expected.Message, actual.Message);
+            }
+        }
+        finally
+        {
+            LocalizationProvider.Current = previousProvider;
+        }
+    }
+
+    [Fact]
+    public void ToString_SameTextWithAnotherCountAndCulture()
+    {
+        var timeProvider = new FakeTimeProvider(new DateTimeOffset(2024, 6, 15, 12, 0, 0, TimeSpan.Zero));
+        for (var count = 2; count < 24; count++)
+        {
+            var past = RelativeDate.Get(timeProvider.GetUtcNow().AddHours(-count), timeProvider);
+            var future = RelativeDate.Get(timeProvider.GetUtcNow().AddHours(count), timeProvider);
+
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"{count} hours ago"), past.ToString(format: null, CultureInfo.InvariantCulture));
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"il y a {count} heures"), past.ToString(format: null, CultureInfo.GetCultureInfo("fr-FR")));
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"in {count} hours"), future.ToString(format: null, CultureInfo.InvariantCulture));
+            Assert.Equal(string.Create(CultureInfo.InvariantCulture, $"dans {count} heures"), future.ToString(format: null, CultureInfo.GetCultureInfo("fr-FR")));
         }
     }
 
@@ -636,9 +855,45 @@ public class RelativeDateTests
     }
     #endregion
 
+    #region RelativeDate_PluralFormsProvider
+    private sealed class UkrainianLocalizationProvider(ILocalizationProvider inner) : ILocalizationProvider
+    {
+        public string GetString(string name, CultureInfo? culture)
+        {
+            var text = (culture?.TwoLetterISOLanguageName, name) switch
+            {
+                ("uk", "ManyDaysAgo_One") => "{0} день тому", // 21
+                ("uk", "ManyDaysAgo_Few") => "{0} дні тому", // 2 to 4, 22 to 24
+                ("uk", "ManyDaysAgo") => "{0} днів тому", // The other counts, as ManyDaysAgo_Many has no text
+                // ... the other texts
+                _ => null,
+            };
+
+            return text ?? inner.GetString(name, culture);
+        }
+    }
+    #endregion
+
+    private sealed class RecordingLocalizationProvider : ILocalizationProvider
+    {
+        public List<string> Names { get; } = [];
+
+        public string GetString(string name, CultureInfo? culture)
+        {
+            Names.Add(name);
+            // The texts of the plural forms are missing, so the text without a suffix is used
+            return name.Contains('_', StringComparison.Ordinal) ? "" : "{0} h";
+        }
+    }
+
     private sealed class CultureFormatProvider(CultureInfo culture) : IFormatProvider
     {
         public object? GetFormat(Type? formatType) => formatType == typeof(CultureInfo) ? culture : null;
+    }
+
+    private sealed class ConstantLocalizationProvider(string text) : ILocalizationProvider
+    {
+        public string GetString(string name, CultureInfo? culture) => text;
     }
 
     private sealed class CultureEchoLocalizationProvider : ILocalizationProvider

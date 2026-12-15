@@ -3,6 +3,11 @@ using Meziantou.Framework.Fuzzing;
 
 namespace Meziantou.Framework.CompressionFuzz;
 
+/// <summary>
+/// The readers and the decoders of Meziantou.Framework.Compression reject invalid data with an <see cref="InvalidDataException"/>
+/// (an <see cref="Compression.ArchivePasswordException"/> for a wrong password), or a <see cref="NotSupportedException"/> for a
+/// method they do not support, and never throw anything else. The encoders produce data the decoders read back unchanged.
+/// </summary>
 public static partial class CompressionFuzzTargets
 {
     private const string ArchiveTestDataPrefix = "TestData/Archive/";
@@ -10,8 +15,7 @@ public static partial class CompressionFuzzTargets
     // The content read from an entry is at most 1 MB
     private const int MaxArchiveEntryOutput = 1 << 20;
 
-    // The seeds of the other formats that the detection and the generic readers start from (one or two of each). A
-    // property, not a field: All, in another file of the partial class, can be initialized before the fields of this one.
+    // The seeds of the other formats that the detection and the generic readers start from (one or two of each).
     private static string[] ArchiveSeedFiles =>
     [
         "TestData/Zip/deflate.zip", "TestData/Zip/sfx.zip", "TestData/SevenZip/lzma2.7z", "TestData/Rar/libarchive-rar.rar",
@@ -19,18 +23,12 @@ public static partial class CompressionFuzzTargets
     ];
 
     // Written as FuzzText encodes bytes: a byte from 0x80 that is not part of UTF-8 is the unpaired surrogate U+DC00 + byte
-    private static string[] ArchiveTokens =>
-    [
+    private static byte[][] ArchiveTokens =>
+    FuzzDictionary.Binary([
         "PK\u0003\u0004", "PK\u0005\u0006", "7z\u00BC\u00AF'\u001C", "Rar!\u001A\u0007\u0000", "Rar!\u001A\u0007\u0001\u0000", "BZh9",
         "\u00FD7zXZ\u0000", "(\u00B5/\u00FD", "LZIP", "\u001F\u008B", "\u001F\u009D", "ustar\u0000", "ustar  \u0000", "MZ",
         "././@LongLink", "PaxHeader", "path=", "linkpath=", "size=", "mtime=",
-    ];
-
-    private static FuzzTarget[] ArchiveTargets =>
-    [
-        new("archive-detect", ArchiveDetectTarget) { Seeds = GetArchiveDetectSeeds, Dictionary = ArchiveTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("archive-reader", ArchiveReaderTarget) { Seeds = GetArchiveReaderSeeds, Dictionary = ArchiveTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
+    ]);
 
     /// <summary>
     /// <c>data</c>: any data. <see cref="ArchiveFile.DetectFormat(Stream)"/> never throws and restores the position of the
@@ -38,7 +36,10 @@ public static partial class CompressionFuzzTargets
     /// invalid data with an <see cref="InvalidDataException"/> (an <see cref="ArchivePasswordException"/> for a wrong password,
     /// a <see cref="NotSupportedException"/> for a method it does not support), and never throws anything else.
     /// </summary>
-    private static void ArchiveDetectTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("archive-detect", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetArchiveDetectSeeds))]
+    [FuzzDictionary(nameof(ArchiveTokens))]
+    internal static void ArchiveDetectTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         using var stream = new MemoryStream(bytes, writable: false);
@@ -67,9 +68,12 @@ public static partial class CompressionFuzzTargets
     /// <see cref="ArchiveFile.Open(Stream, ArchiveReaderOptions?, bool)"/> does. For an uncompressed tar archive that both
     /// read without error, the entries are the same, in the same order, with the same content.
     /// </summary>
-    private static void ArchiveReaderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("archive-reader", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetArchiveReaderSeeds))]
+    [FuzzDictionary(nameof(ArchiveTokens))]
+    internal static void ArchiveReaderTarget(byte readSizeByte, ReadOnlySpan<byte> data)
     {
-        var readSize = 1 + (FuzzInput.ReadByte(ref data) * 64);
+        var readSize = 1 + (readSizeByte * 64);
         var bytes = data.ToArray();
         List<(string Name, byte[]? Content)>? forward = [];
         try
@@ -169,20 +173,20 @@ public static partial class CompressionFuzzTargets
 
     private static bool IsArchiveFuzzException(Exception ex) => ex is InvalidDataException or ArchivePasswordException or NotSupportedException;
 
-    private static IEnumerable<FuzzSeed> GetArchiveDetectSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetArchiveDetectSeeds()
     {
         foreach (var (name, data) in GetArchiveTestFiles())
         {
-            yield return new FuzzSeed(name, data);
+            yield return (name, data);
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetArchiveReaderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetArchiveReaderSeeds()
     {
         foreach (var (name, data) in GetArchiveTestFiles())
         {
-            yield return new FuzzSeed(name, (byte[])[0, .. data]);
-            yield return new FuzzSeed(name + "-large-reads", (byte[])[255, .. data]);
+            yield return (name, [0, .. data]);
+            yield return (name + "-large-reads", [255, .. data]);
         }
     }
 

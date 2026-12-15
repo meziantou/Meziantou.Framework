@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
 
@@ -170,8 +169,7 @@ internal static class Cff2InstanceWriter
     /// A glyph without charstring is empty: its charstring is <c>endchar</c>.
     /// </summary>
     /// <remarks>
-    /// The buffer does not come from the <see cref="FontAllocator"/>: the charstrings are limited by
-    /// <see cref="FontResourceLimits.MaxFontBytes"/>.
+    /// The charstrings are limited by <see cref="FontResourceLimits.MaxFontBytes"/>, and not by the allocation limit.
     /// </remarks>
     private sealed class CharStringIndex(int glyphCount) : IDisposable
     {
@@ -179,14 +177,13 @@ internal static class Cff2InstanceWriter
 
         // The position of the charstring of each glyph, then the end of the last one
         private readonly int[] _offsets = new int[glyphCount + 1];
-        private byte[] _data = ArrayPool<byte>.Shared.Rent(4096);
-        private int _length;
+        private readonly PooledByteBuffer _data = new();
         private int _count;
 
         /// <summary>Gets the length of the INDEX, once the charstrings are complete.</summary>
-        public int IndexLength => checked(HeaderLength + ((glyphCount + 1) * OffsetSize) + _length);
+        public int IndexLength => checked(HeaderLength + ((glyphCount + 1) * OffsetSize) + _data.Length);
 
-        private int OffsetSize => _length switch
+        private int OffsetSize => _data.Length switch
         {
             < 0xFF => 1,
             < 0xFFFF => 2,
@@ -221,14 +218,10 @@ internal static class Cff2InstanceWriter
                 }
             }
 
-            _data.AsSpan(0, _length).CopyTo(destination[position..]);
+            _data.Written.CopyTo(destination[position..]);
         }
 
-        public void Dispose()
-        {
-            ArrayPool<byte>.Shared.Return(_data);
-            _data = [];
-        }
+        public void Dispose() => _data.Dispose();
 
         private void AddEmptyGlyphs(int end)
         {
@@ -240,18 +233,8 @@ internal static class Cff2InstanceWriter
 
         private void Append(ReadOnlySpan<byte> charString)
         {
-            var end = checked(_length + charString.Length);
-            if (end > _data.Length)
-            {
-                var data = ArrayPool<byte>.Shared.Rent((int)Math.Max(end, Math.Min(Array.MaxLength, _data.Length * 2L)));
-                _data.AsSpan(0, _length).CopyTo(data);
-                ArrayPool<byte>.Shared.Return(_data);
-                _data = data;
-            }
-
-            charString.CopyTo(_data.AsSpan(_length));
-            _length = end;
-            _offsets[++_count] = end;
+            _data.Append(charString);
+            _offsets[++_count] = _data.Length;
         }
     }
 

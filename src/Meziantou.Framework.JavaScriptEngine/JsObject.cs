@@ -179,6 +179,12 @@ public partial class JsObject : JsCell
             if (slot >= 0)
             {
                 var flags = shape.GetFlags(slot);
+                if ((flags & PropertyFlags.Lazy) != 0)
+                {
+                    EvaluateLazySlot(shape);
+                    flags &= ~PropertyFlags.Lazy;
+                }
+
                 var value = _slots![slot];
                 if ((flags & PropertyFlags.Accessor) != 0)
                 {
@@ -245,6 +251,22 @@ public partial class JsObject : JsCell
         return PropertyDescriptor.Data(value, flags);
     }
 
+    /// <summary>
+    /// Creates the value of the lazy property of <paramref name="shape"/>, the shape of the object, and moves the object to
+    /// the shape without lazy property. The properties keep their slots, so the inline caches that remember a position in
+    /// the object are still valid.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void EvaluateLazySlot(Shape shape)
+    {
+        Debug.Assert(ReferenceEquals(_map, shape) && shape.LazySlot >= 0, "The object has no lazy property");
+        _slots![shape.LazySlot] = CreateLazySlotValue();
+        _map = shape.Resolved;
+    }
+
+    /// <summary>Creates the value of the lazy property of the shape of the object (<see cref="Shape.LazySlot"/>). It does not run any script.</summary>
+    private protected virtual JsValue CreateLazySlotValue() => throw new InvalidOperationException("The object has no lazy property");
+
     /// <summary>Finds an own data or accessor property without running code: the fast path of [[Get]] for the ordinary objects.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool TryGetOwnSlot(in PropertyKey key, out JsValue value, out PropertyFlags flags)
@@ -262,6 +284,12 @@ public partial class JsObject : JsCell
             if (slot >= 0)
             {
                 flags = shape.GetFlags(slot);
+                if ((flags & PropertyFlags.Lazy) != 0)
+                {
+                    EvaluateLazySlot(shape);
+                    flags &= ~PropertyFlags.Lazy;
+                }
+
                 value = _slots![slot];
                 return true;
             }
@@ -475,6 +503,12 @@ public partial class JsObject : JsCell
 
         var shape = (Shape?)_map;
         var slot = shape is null ? -1 : shape.Find(key);
+        if (slot >= 0 && slot == shape!.LazySlot)
+        {
+            // The value is replaced before it was created
+            _map = shape = shape.Resolved;
+        }
+
         if (slot < 0)
         {
             AddProperty(key, value, flags);
@@ -555,6 +589,11 @@ public partial class JsObject : JsCell
     {
         if (_map is PropertyTable existing)
             return existing;
+
+        if (_map is Shape { LazySlot: >= 0 } lazyShape)
+        {
+            EvaluateLazySlot(lazyShape);
+        }
 
         // The object usually gets more properties (a table replaces the shapes of an object that has many properties)
         var shape = (Shape?)_map;

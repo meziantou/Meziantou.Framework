@@ -2,6 +2,7 @@
 #pragma warning disable
 #endif
 #nullable enable
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -25,10 +26,23 @@ internal static partial class LocalDataFlowAnalysis
 
     public static ITypeSymbol? GetActualType(this IOperation operation, bool useDataFlowAnalysis, CancellationToken cancellationToken)
     {
-        operation = operation.UnwrapImplicitConversions();
         if (!useDataFlowAnalysis)
-            return operation.Type;
+            return operation.UnwrapImplicitConversions().Type;
 
+        try
+        {
+            return GetActualTypeUsingDataFlowAnalysis(operation, cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            // Roslyn throws for some invalid code, such as the assignment of the attribute "[A($$ = 0)]"
+            return operation.UnwrapImplicitConversions().Type;
+        }
+    }
+
+    private static ITypeSymbol? GetActualTypeUsingDataFlowAnalysis(IOperation operation, CancellationToken cancellationToken)
+    {
+        operation = operation.UnwrapImplicitConversions();
         HashSet<ISymbol>? visitedSymbols = null;
         while (true)
         {
@@ -52,6 +66,22 @@ internal static partial class LocalDataFlowAnalysis
     }
 
     public static bool TryGetConstantValue(this IOperation operation, bool useDataFlowAnalysis, out object? value, CancellationToken cancellationToken)
+    {
+        if (!useDataFlowAnalysis)
+            return TryGetConstantValueCore(operation, useDataFlowAnalysis: false, out value, cancellationToken);
+
+        try
+        {
+            return TryGetConstantValueCore(operation, useDataFlowAnalysis: true, out value, cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            // Roslyn throws for some invalid code, such as the assignment of the attribute "[A($$ = 0)]"
+            return TryGetConstantValueCore(operation, useDataFlowAnalysis: false, out value, cancellationToken);
+        }
+    }
+
+    private static bool TryGetConstantValueCore(IOperation operation, bool useDataFlowAnalysis, out object? value, CancellationToken cancellationToken)
     {
         HashSet<ISymbol>? visitedSymbols = null;
         while (true)

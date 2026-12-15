@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Meziantou.Framework.VectorGraphics/Meziantou.Framework.VectorGraphics.csproj" />
     <ProjectReference Include="../../src/Meziantou.Framework.Pdf.VectorGraphics/Meziantou.Framework.Pdf.VectorGraphics.csproj" />
+    <ProjectReference Include="../../src/Meziantou.Framework.Imaging.VectorGraphics/Meziantou.Framework.Imaging.VectorGraphics.csproj" />
   </ItemGroup>
 
   <ItemGroup>

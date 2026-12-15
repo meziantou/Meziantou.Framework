@@ -1,4 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -43,6 +46,11 @@ internal ref partial struct Av1TileCoder
     private readonly Span<byte> _interInfo;
     private readonly ReadOnlySpan<byte> _prevSegmentIds;
 
+    // The arrays of each plane that every transform block reads or writes
+    private readonly PlaneArrays _plane0;
+    private readonly PlaneArrays _plane1;
+    private readonly PlaneArrays _plane2;
+
     // The tile being decoded
     private int _miRowStart;
     private int _miRowEnd;
@@ -84,6 +92,9 @@ internal ref partial struct Av1TileCoder
     private int _maxLumaH;
     private int _planeTxType;
     private int _qIndex;
+
+    // dcQuantizer then acQuantizer of each plane for _qIndex
+    private QuantizerValues _quantizers;
 
     // The block being decoded: RefFrame, Mv, PredMv and the syntax elements of an inter block. A motion vector is stored as
     // its row then its column, the vector of the second reference list after the one of the first
@@ -208,6 +219,14 @@ internal ref partial struct Av1TileCoder
 
         _prevSegmentIds = state.PrevSegmentIds;
         _motionFieldMvs = _header.UseRefFrameMvs ? state.MotionFieldMvs : default;
+        _plane0 = new PlaneArrays(this, 0);
+        if (_planeCount > 1)
+        {
+            _plane1 = new PlaneArrays(this, 1);
+            _plane2 = new PlaneArrays(this, 2);
+        }
+
+        ComputeQuantizers();
     }
 
     /// <summary>
@@ -251,6 +270,16 @@ internal ref partial struct Av1TileCoder
             // SymbolMaxBits only decreases: a tile that read past its data cannot recover
             _symbols.EnsureNotOverrun();
         }
+    }
+
+    [UnscopedRef]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private readonly ref readonly PlaneArrays GetPlaneArrays(int plane)
+    {
+        if (plane is 0)
+            return ref _plane0;
+
+        return ref plane is 1 ? ref _plane1 : ref _plane2;
     }
 
     private readonly int MiIndex(int row, int col) => (row * _miCols) + col;
@@ -329,6 +358,151 @@ internal ref partial struct Av1TileCoder
             }
 
             flags[BlockDecodedIndex(sbSize4 >> subY, -1)] = 0;
+        }
+    }
+
+    // The rows of StoreBlock for a width of the size of T, a value with the same byte in all its bytes
+    private readonly void StoreRows<T>(int height, byte flagsValue, byte paletteSizesValue)
+    {
+        // The last row of each slice ends with it: the rows are inside them
+        var start = MiIndex(_miRow, _miCol);
+        var stride = _miCols;
+        var length = ((height - 1) * stride) + Unsafe.SizeOf<T>();
+        ref var yModes = ref unsafe(MemoryMarshal.GetReference(_yModes.Slice(start, length)));
+        ref var flags = ref unsafe(MemoryMarshal.GetReference(_flags.Slice(start, length)));
+        ref var miSizes = ref unsafe(MemoryMarshal.GetReference(_miSizes.Slice(start, length)));
+        ref var segmentIds = ref unsafe(MemoryMarshal.GetReference(_segmentIds.Slice(start, length)));
+        ref var paletteSizes = ref unsafe(MemoryMarshal.GetReference(_paletteSizes.Slice(start, length)));
+        var yMode = Repeat<T>((byte)_yMode);
+        var flagsRow = Repeat<T>(flagsValue);
+        var miSize = Repeat<T>((byte)_miSize);
+        var segmentId = Repeat<T>((byte)_segmentId);
+        var paletteSizesRow = Repeat<T>(paletteSizesValue);
+        for (var y = 0; y < height; y++)
+        {
+            var offset = y * stride;
+            unsafe
+            {
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref yModes, offset), yMode);
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref flags, offset), flagsRow);
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref miSizes, offset), miSize);
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref segmentIds, offset), segmentId);
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref paletteSizes, offset), paletteSizesRow);
+            }
+        }
+
+        if (!_isInter && _hasChroma)
+            FillRows(ref unsafe(MemoryMarshal.GetReference(_uvModes.Slice(start, length))), stride, height, Repeat<T>((byte)_uvMode));
+    }
+
+    // A value with value in all its bytes
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static T Repeat<T>(byte value)
+    {
+        if (typeof(T) == typeof(byte))
+            return (T)(object)value;
+
+        if (typeof(T) == typeof(ushort))
+            return (T)(object)(ushort)(value * 0x0101);
+
+        if (typeof(T) == typeof(uint))
+            return (T)(object)(value * 0x0101_0101U);
+
+        if (typeof(T) == typeof(ulong))
+            return (T)(object)(value * 0x0101_0101_0101_0101UL);
+
+        return (T)(object)Vector128.Create(value);
+    }
+
+    // Fills the rows of a block in an array of stride entries per row: the width of most blocks is a power of two, whose rows
+    // are one store each
+    private static void FillBlock(Span<byte> entries, int start, int stride, int width, int height, byte value)
+    {
+        if (width <= 0 || height <= 0)
+            return;
+
+        // The last row ends with the slice, and the stride is not negative: every row is inside it
+        ref var first = ref unsafe(MemoryMarshal.GetReference(entries.Slice(start, ((height - 1) * stride) + width)));
+        switch (width)
+        {
+            case 1:
+                FillRows(ref first, stride, height, value);
+                break;
+            case 2:
+                FillRows(ref first, stride, height, Repeat<ushort>(value));
+                break;
+            case 4:
+                FillRows(ref first, stride, height, Repeat<uint>(value));
+                break;
+            case 8:
+                FillRows(ref first, stride, height, Repeat<ulong>(value));
+                break;
+            case 16:
+                FillRows(ref first, stride, height, Vector128.Create(value));
+                break;
+            default:
+                for (var y = 0; y < height; y++)
+                {
+                    entries.Slice(start + (y * stride), width).Fill(value);
+                }
+
+                break;
+        }
+    }
+
+    // The caller proves that the rows are in the array
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void FillRows<T>(ref byte first, int stride, int height, T value)
+    {
+        for (var y = 0; y < height; y++)
+        {
+            unsafe
+            {
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref first, y * stride), value);
+            }
+        }
+    }
+
+    // Fills count entries of the level context and of the DC context of a side of a transform block: a power of two, up to 16
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void FillContexts(Span<byte> levels, Span<byte> categories, int start, int count, byte level, byte category)
+    {
+        levels = levels.Slice(start, count);
+        categories = categories.Slice(start, count);
+        switch (count)
+        {
+            case 1:
+                levels[0] = level;
+                categories[0] = category;
+                break;
+            case 2:
+                unsafe
+                {
+                    MemoryMarshal.Write(levels, Repeat<ushort>(level));
+                    MemoryMarshal.Write(categories, Repeat<ushort>(category));
+                }
+
+                break;
+            case 4:
+                unsafe
+                {
+                    MemoryMarshal.Write(levels, Repeat<uint>(level));
+                    MemoryMarshal.Write(categories, Repeat<uint>(category));
+                }
+
+                break;
+            case 8:
+                unsafe
+                {
+                    MemoryMarshal.Write(levels, Repeat<ulong>(level));
+                    MemoryMarshal.Write(categories, Repeat<ulong>(category));
+                }
+
+                break;
+            default:
+                levels.Fill(level);
+                categories.Fill(category);
+                break;
         }
     }
 
@@ -664,17 +838,38 @@ internal ref partial struct Av1TileCoder
         var height = Math.Min(bh4, _miRows - _miRow);
         var flags = (byte)((_skip ? Av1FrameState.SkipFlag : 0) | (_isInter ? Av1FrameState.IsInterFlag : 0) | (_skipMode ? Av1FrameState.SkipModeFlag : 0));
         var paletteSizes = (byte)(_paletteSizeY | (_paletteSizeUv << 4));
-        for (var y = 0; y < height; y++)
+        switch (width)
         {
-            var start = MiIndex(_miRow + y, _miCol);
-            _yModes.Slice(start, width).Fill((byte)_yMode);
-            if (!_isInter && _hasChroma)
-                _uvModes.Slice(start, width).Fill((byte)_uvMode);
+            case 1:
+                StoreRows<byte>(height, flags, paletteSizes);
+                break;
+            case 2:
+                StoreRows<ushort>(height, flags, paletteSizes);
+                break;
+            case 4:
+                StoreRows<uint>(height, flags, paletteSizes);
+                break;
+            case 8:
+                StoreRows<ulong>(height, flags, paletteSizes);
+                break;
+            case 16:
+                StoreRows<Vector128<byte>>(height, flags, paletteSizes);
+                break;
+            default:
+                for (var y = 0; y < height; y++)
+                {
+                    var start = MiIndex(_miRow + y, _miCol);
+                    _yModes.Slice(start, width).Fill((byte)_yMode);
+                    if (!_isInter && _hasChroma)
+                        _uvModes.Slice(start, width).Fill((byte)_uvMode);
 
-            _flags.Slice(start, width).Fill(flags);
-            _miSizes.Slice(start, width).Fill((byte)_miSize);
-            _segmentIds.Slice(start, width).Fill((byte)_segmentId);
-            _paletteSizes.Slice(start, width).Fill(paletteSizes);
+                    _flags.Slice(start, width).Fill(flags);
+                    _miSizes.Slice(start, width).Fill((byte)_miSize);
+                    _segmentIds.Slice(start, width).Fill((byte)_segmentId);
+                    _paletteSizes.Slice(start, width).Fill(paletteSizes);
+                }
+
+                break;
         }
 
         if (!_refFrames.IsEmpty)
@@ -745,5 +940,45 @@ internal ref partial struct Av1TileCoder
         {
             InterFrameModeInfo();
         }
+    }
+
+    // The samples of a plane, its context arrays, its subsampling and its size (the one of the 4x4 luma blocks of the frame)
+    private readonly ref struct PlaneArrays
+    {
+        public readonly Span<ushort> Samples;
+        public readonly Span<byte> BlockDecoded;
+        public readonly Span<byte> LoopFilterTxSizes;
+        public readonly Span<byte> AboveLevels;
+        public readonly Span<byte> AboveDc;
+        public readonly Span<byte> LeftLevels;
+        public readonly Span<byte> LeftDc;
+        public readonly int Stride;
+        public readonly int SubsamplingX;
+        public readonly int SubsamplingY;
+        public readonly int MaxX;
+        public readonly int MaxY;
+
+        public PlaneArrays(scoped in Av1TileCoder coder, int plane)
+        {
+            var buffer = coder._frame.GetPlane(plane);
+            Samples = buffer.Samples;
+            Stride = buffer.Stride;
+            BlockDecoded = coder._scratch.GetBlockDecoded(plane);
+            LoopFilterTxSizes = coder._state.GetLoopFilterTxSizes(plane);
+            AboveLevels = coder._scratch.GetAboveLevelContext(plane);
+            AboveDc = coder._scratch.GetAboveDcContext(plane);
+            LeftLevels = coder._scratch.GetLeftLevelContext(plane);
+            LeftDc = coder._scratch.GetLeftDcContext(plane);
+            SubsamplingX = plane > 0 ? coder._subX : 0;
+            SubsamplingY = plane > 0 ? coder._subY : 0;
+            MaxX = (coder._miCols * Av1Constants.MiSize) >> SubsamplingX;
+            MaxY = (coder._miRows * Av1Constants.MiSize) >> SubsamplingY;
+        }
+    }
+
+    [InlineArray(6)]
+    private struct QuantizerValues
+    {
+        private int _element0;
     }
 }

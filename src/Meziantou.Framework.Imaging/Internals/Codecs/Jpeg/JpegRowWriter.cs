@@ -599,18 +599,11 @@ internal sealed class JpegRowWriter : JpegBandWriter
         if (AdvSimd.IsSupported)
         {
             // The sums of Convert8 before their clamp, which the saturating narrowing does
-            var offset = Vector128.Create((short)128);
-            var lumaLow = AdvSimd.ZeroExtendWideningLower(luma.GetLower()).AsInt16();
-            var lumaHigh = AdvSimd.ZeroExtendWideningUpper(luma).AsInt16();
-            var cbLow = AdvSimd.ZeroExtendWideningLower(blue.GetLower()).AsInt16() - offset;
-            var cbHigh = AdvSimd.ZeroExtendWideningUpper(blue).AsInt16() - offset;
-            var crLow = AdvSimd.ZeroExtendWideningLower(red.GetLower()).AsInt16() - offset;
-            var crHigh = AdvSimd.ZeroExtendWideningUpper(red).AsInt16() - offset;
-            GetTermsAdvSimd(cbLow, crLow, out var redLow, out var greenLow, out var blueLow);
-            GetTermsAdvSimd(cbHigh, crHigh, out var redHigh, out var greenHigh, out var blueHigh);
-            r = AdvSimd.ExtractNarrowingSaturateUnsignedUpper(AdvSimd.ExtractNarrowingSaturateUnsignedLower(lumaLow + crLow + redLow), lumaHigh + crHigh + redHigh);
-            g = AdvSimd.ExtractNarrowingSaturateUnsignedUpper(AdvSimd.ExtractNarrowingSaturateUnsignedLower(lumaLow - crLow + greenLow), lumaHigh - crHigh + greenHigh);
-            b = AdvSimd.ExtractNarrowingSaturateUnsignedUpper(AdvSimd.ExtractNarrowingSaturateUnsignedLower(lumaLow + cbLow + cbLow + blueLow), lumaHigh + cbHigh + cbHigh + blueHigh);
+            GetSumsAdvSimd(luma.GetLower(), blue.GetLower(), red.GetLower(), out var redLow, out var greenLow, out var blueLow);
+            GetSumsAdvSimd(luma.GetUpper(), blue.GetUpper(), red.GetUpper(), out var redHigh, out var greenHigh, out var blueHigh);
+            r = AdvSimd.ExtractNarrowingSaturateUnsignedUpper(AdvSimd.ExtractNarrowingSaturateUnsignedLower(redLow), redHigh);
+            g = AdvSimd.ExtractNarrowingSaturateUnsignedUpper(AdvSimd.ExtractNarrowingSaturateUnsignedLower(greenLow), greenHigh);
+            b = AdvSimd.ExtractNarrowingSaturateUnsignedUpper(AdvSimd.ExtractNarrowingSaturateUnsignedLower(blueLow), blueHigh);
             return;
         }
 
@@ -628,15 +621,6 @@ internal sealed class JpegRowWriter : JpegBandWriter
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void Convert8(Vector128<short> luma, Vector128<short> cb, Vector128<short> cr, out Vector128<ushort> red, out Vector128<ushort> green, out Vector128<ushort> blue)
     {
-        if (AdvSimd.IsSupported)
-        {
-            GetTermsAdvSimd(cb, cr, out var redSum, out var greenSum, out var blueSum);
-            red = Clamp(luma + cr + redSum);
-            green = Clamp(luma - cr + greenSum);
-            blue = Clamp(luma + cb + cb + blueSum);
-            return;
-        }
-
         var rounding = Vector128.Create((short)128);
         var redTerm = Vector128.ShiftRightArithmetic((Vector128.Create((short)103) * cr) + Vector128.ShiftRightArithmetic(Vector128.Create((short)-23) * cr, 8) + rounding, 8);
         var blueTerm = Vector128.ShiftRightArithmetic((Vector128.Create((short)-58) * cb) + Vector128.ShiftRightArithmetic(Vector128.Create((short)-94) * cb, 8) + rounding, 8);
@@ -652,29 +636,50 @@ internal sealed class JpegRowWriter : JpegBandWriter
     }
 
     /// <summary>
-    /// The terms ( 26345 cr + 32768 ) &gt;&gt; 16, ( -22554 cb + 18734 cr + 32768 ) &gt;&gt; 16 and ( -14942 cb + 32768 ) &gt;&gt; 16 of
-    /// <see cref="ConvertYCbCrVector"/> with AdvSimd: widening multiplications (and multiply-add) to 32 bits, then a rounding
-    /// narrowing shift by 16, which adds 32768 before it shifts. The 32-bit sums are far from overflowing, and the narrowing
-    /// keeps the low 16 bits of the shifted sum, which are those of the arithmetic shift since the terms fit in 16 bits.
+    /// Eight pixels of <see cref="ConvertYCbCrVector"/> with AdvSimd, before their clamp. The terms are computed in 32 bits and
+    /// narrowed by a rounding shift by 16, which adds 32768 before it shifts and keeps the low 16 bits: the terms fit in them.
     /// </summary>
+    /// <remarks>
+    /// With the RDM extension, the red and blue terms are one instruction that also adds them to the sum:
+    /// <c>(2 a b + 32768) &gt;&gt; 16</c>. <c>-14942 = 2 * -7471</c> is exact, and <c>2 * 13173 = 26346</c> instead of 26345 gives the same
+    /// term for every <c>cr</c> in -128..127.
+    /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void GetTermsAdvSimd(Vector128<short> cb, Vector128<short> cr, out Vector128<short> redTerm, out Vector128<short> greenTerm, out Vector128<short> blueTerm)
+    private static void GetSumsAdvSimd(Vector64<byte> luma, Vector64<byte> blue, Vector64<byte> red, out Vector128<short> redSum, out Vector128<short> greenSum, out Vector128<short> blueSum)
     {
-        var redFactor = Vector128.Create((short)26345);
-        var cbGreenFactor = Vector128.Create((short)-22554);
-        var crGreenFactor = Vector128.Create((short)18734);
-        var blueFactor = Vector128.Create((short)-14942);
-        redTerm = AdvSimd.ShiftRightLogicalRoundedNarrowingUpper(
-            AdvSimd.ShiftRightLogicalRoundedNarrowingLower(AdvSimd.MultiplyWideningLower(cr.GetLower(), redFactor.GetLower()), 16),
-            AdvSimd.MultiplyWideningUpper(cr, redFactor),
+        var offset = Vector64.Create((byte)128);
+        var cb = AdvSimd.SubtractWideningLower(blue, offset).AsInt16();
+        var cr = AdvSimd.SubtractWideningLower(red, offset).AsInt16();
+        redSum = AdvSimd.AddWideningLower(cr.AsUInt16(), luma).AsInt16();
+        blueSum = AdvSimd.AddWideningLower((cb + cb).AsUInt16(), luma).AsInt16();
+        if (Rdm.IsSupported)
+        {
+            redSum = Rdm.MultiplyRoundedDoublingAndAddSaturateHigh(redSum, cr, Vector128.Create((short)13173));
+            blueSum = Rdm.MultiplyRoundedDoublingAndAddSaturateHigh(blueSum, cb, Vector128.Create((short)-7471));
+        }
+        else
+        {
+            redSum += ScaleAdvSimd(cr, 26345);
+            blueSum += ScaleAdvSimd(cb, -14942);
+        }
+
+        var cbFactor = Vector128.Create((short)-22554);
+        var crFactor = Vector128.Create((short)18734);
+        var greenTerm = AdvSimd.ShiftRightLogicalRoundedNarrowingUpper(
+            AdvSimd.ShiftRightLogicalRoundedNarrowingLower(AdvSimd.MultiplyWideningLowerAndAdd(AdvSimd.MultiplyWideningLower(cb.GetLower(), cbFactor.GetLower()), cr.GetLower(), crFactor.GetLower()), 16),
+            AdvSimd.MultiplyWideningUpperAndAdd(AdvSimd.MultiplyWideningUpper(cb, cbFactor), cr, crFactor),
             16);
-        greenTerm = AdvSimd.ShiftRightLogicalRoundedNarrowingUpper(
-            AdvSimd.ShiftRightLogicalRoundedNarrowingLower(AdvSimd.MultiplyWideningLowerAndAdd(AdvSimd.MultiplyWideningLower(cb.GetLower(), cbGreenFactor.GetLower()), cr.GetLower(), crGreenFactor.GetLower()), 16),
-            AdvSimd.MultiplyWideningUpperAndAdd(AdvSimd.MultiplyWideningUpper(cb, cbGreenFactor), cr, crGreenFactor),
-            16);
-        blueTerm = AdvSimd.ShiftRightLogicalRoundedNarrowingUpper(
-            AdvSimd.ShiftRightLogicalRoundedNarrowingLower(AdvSimd.MultiplyWideningLower(cb.GetLower(), blueFactor.GetLower()), 16),
-            AdvSimd.MultiplyWideningUpper(cb, blueFactor),
+        greenSum = AdvSimd.AddWideningLower((greenTerm - cr).AsUInt16(), luma).AsInt16();
+    }
+
+    /// <summary>Computes <c>(factor * value + 32768) &gt;&gt; 16</c>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<short> ScaleAdvSimd(Vector128<short> value, short factor)
+    {
+        var factors = Vector128.Create(factor);
+        return AdvSimd.ShiftRightLogicalRoundedNarrowingUpper(
+            AdvSimd.ShiftRightLogicalRoundedNarrowingLower(AdvSimd.MultiplyWideningLower(value.GetLower(), factors.GetLower()), 16),
+            AdvSimd.MultiplyWideningUpper(value, factors),
             16);
     }
 
@@ -798,7 +803,7 @@ internal sealed class JpegRowWriter : JpegBandWriter
                 }
             }
 
-            if (AdvSimd.Arm64.IsSupported || Sse2.IsSupported)
+            if (Sse2.IsSupported)
             {
                 var offset = Vector128.Create((short)128);
                 for (; done + 16 <= length; done += 16)
@@ -830,24 +835,14 @@ internal sealed class JpegRowWriter : JpegBandWriter
         ConvertYCbCrToRgbaScalar(luma[done..], blue[done..], red[done..], destination[(4 * done)..]);
     }
 
-    /// <summary>Writes 8 opaque RGBA pixels (32 bytes) from 8 red, green and blue values in 0..255 (AdvSimd or SSE2).</summary>
+    /// <summary>Writes 8 opaque RGBA pixels (32 bytes) from 8 red, green and blue values in 0..255 (SSE2).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void StoreOpaqueRgba8(Vector128<ushort> r, Vector128<ushort> g, Vector128<ushort> b, ref byte output)
     {
         var redGreen = r | Vector128.ShiftLeft(g, 8);
         var blueAlpha = b | Vector128.Create((ushort)0xFF00);
-        Vector128<ushort> first, second;
-        if (AdvSimd.Arm64.IsSupported)
-        {
-            first = AdvSimd.Arm64.ZipLow(redGreen, blueAlpha);
-            second = AdvSimd.Arm64.ZipHigh(redGreen, blueAlpha);
-        }
-        else
-        {
-            first = Sse2.UnpackLow(redGreen, blueAlpha);
-            second = Sse2.UnpackHigh(redGreen, blueAlpha);
-        }
-
+        var first = Sse2.UnpackLow(redGreen, blueAlpha);
+        var second = Sse2.UnpackHigh(redGreen, blueAlpha);
         unsafe { first.AsByte().StoreUnsafe(ref output); }
         unsafe { second.AsByte().StoreUnsafe(ref output, 16); }
     }

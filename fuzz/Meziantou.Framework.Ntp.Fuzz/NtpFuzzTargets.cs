@@ -46,21 +46,13 @@ public static class NtpFuzzTargets
     private static readonly NtpServer OpenServer = CreateServer(requireAuthentication: false);
     private static readonly NtpServer AuthenticatedServer = CreateServer(requireAuthentication: true);
 
-    private static readonly string[] Tokens =
-    [
+    private static readonly byte[][] Tokens =
+    FuzzDictionary.Binary([
         Token(0x23), Token(0x24), Token(0x1B), Token(0x1C), Token(0xE4), Token(0x00, 0x00, 0x00, 0x00),
         Token(0x00, 0x00, 0x00, 0x01), Token(0x00, 0x00, 0x00, 0x02), Token(0x00, 0x00, 0x00, 0x03),
         Token(0x01, 0x04, 0x00, 0x1C), Token(0x02, 0x04, 0x00, 0x10), Token(0x00, 0x18), Token(0x00, 0x1C), Token(0xFF, 0xFC),
         "RATE", "DENY", "RSTR", "LOCL", "GPS",
-    ];
-
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("ntp-client-response", ClientResponse) { Seeds = GetClientSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("ntp-server-request", ServerRequest) { Seeds = GetServerSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("ntp-mac", Mac) { Seeds = GetMacSeeds, Dictionary = Tokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-        new("ntp-clock-selection", ClockSelection) { Seeds = GetSelectionSeeds },
-    ];
+    ]);
 
     /// <summary>
     /// <c>options, reply</c>: bit 0 of <c>options</c> disables the validation, the other bits pick the key of the client.
@@ -69,9 +61,11 @@ public static class NtpFuzzTargets
     /// With a key, it ends with a valid MAC. A refusal is reported for exactly the validated Kiss-o'-Death packets whose
     /// code is RATE, DENY or RSTR.
     /// </summary>
-    private static void ClientResponse(ReadOnlySpan<byte> data)
+    [FuzzTarget("ntp-client-response")]
+    [FuzzSeedSource(nameof(GetClientSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ClientResponse(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var clientOptions = CreateClientOptions(options);
         var request = NtpClient.CreateRequest(clientOptions, RequestTime);
 
@@ -145,13 +139,22 @@ public static class NtpFuzzTargets
     /// the request. It is a crypto-NAK only for a request whose MAC is not valid for any key, is authenticated with the
     /// key of the request otherwise, and is accepted by a client that sent the request with that key.
     /// </summary>
-    private static void ServerRequest(ReadOnlySpan<byte> data)
+    [FuzzTarget("ntp-server-request")]
+    [FuzzSeedSource(nameof(GetServerSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ServerRequest(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
         var requireAuthentication = (options & 1) is not 0;
         var server = requireAuthentication ? AuthenticatedServer : OpenServer;
 
         var reply = server.CreateResponse(data, IPAddress.Loopback, activity: null);
+
+        // The server reuses its buffer: the reply must not depend on what the previous one left there
+        Span<byte> buffer = stackalloc byte[NtpServer.MaxResponseSize];
+        buffer.Fill(0xFF);
+        var length = server.WriteResponse(data, addressHash: 0, activity: null, buffer);
+        FuzzAssert.True(buffer[..length].SequenceEqual(reply), "The reply depends on the previous content of the buffer");
+        FuzzAssert.True(buffer[length..].IndexOfAnyExcept((byte)0xFF) < 0, "The server wrote after the end of the reply");
         if (reply is null)
             return;
 
@@ -202,11 +205,12 @@ public static class NtpFuzzTargets
     /// <c>options, packet</c>: <c>options</c> picks a key. The MAC of a packet is found after its extension fields; a MAC
     /// written after a packet without one is found there and verifies, and flipping any bit breaks it.
     /// </summary>
-    private static void Mac(ReadOnlySpan<byte> data)
+    [FuzzTarget("ntp-mac")]
+    [FuzzSeedSource(nameof(GetMacSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Mac(byte options, byte flip, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var flip = FuzzInput.ReadByte(ref data);
-        var key = FuzzInput.Pick(Keys, options);
+        var key = FuzzReader.Pick(Keys, options);
 
         if (!NtpMac.TryGetMacOffset(data, out var macOffset))
             return;
@@ -234,7 +238,9 @@ public static class NtpFuzzTargets
     /// candidates, all of which intersect its bounds, does not depend on the order of the candidates, and combines them
     /// into an offset within the range of their offsets. A single candidate is always selected.
     /// </summary>
-    private static void ClockSelection(ReadOnlySpan<byte> data)
+    [FuzzTarget("ntp-clock-selection")]
+    [FuzzSeedSource(nameof(GetSelectionSeeds))]
+    internal static void ClockSelection(ReadOnlySpan<byte> data)
     {
         var count = Math.Min(data.Length / 4, MaxCandidates);
         var offsets = new long[count];
@@ -293,7 +299,7 @@ public static class NtpFuzzTargets
     private static NtpClientOptions CreateClientOptions(byte options) => new()
     {
         ValidateResponse = (options & 1) is 0,
-        AuthenticationKey = FuzzInput.Pick(ClientKeys, (byte)(options >> 1)),
+        AuthenticationKey = FuzzReader.Pick(ClientKeys, (byte)(options >> 1)),
     };
 
     private static NtpServer CreateServer(bool requireAuthentication)
@@ -314,9 +320,9 @@ public static class NtpFuzzTargets
     }
 
     /// <summary>A token made of bytes, as <see cref="FuzzText.Encode"/> writes them back.</summary>
-    private static string Token(params byte[] bytes) => FuzzTarget.BinaryToken(bytes);
+    private static string Token(params byte[] bytes) => FuzzDictionary.Bytes(bytes);
 
-    private static IEnumerable<FuzzSeed> GetClientSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetClientSeeds()
     {
         for (var options = 0; options < ClientKeys.Length * 2; options++)
         {
@@ -347,7 +353,7 @@ public static class NtpFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetServerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetServerSeeds()
     {
         foreach (var options in new[] { 0, 1 })
         {
@@ -375,7 +381,7 @@ public static class NtpFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMacSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMacSeeds()
     {
         for (var options = 0; options < Keys.Length; options++)
         {
@@ -386,20 +392,20 @@ public static class NtpFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSelectionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSelectionSeeds()
     {
-        yield return new FuzzSeed("single", Candidates((0, 10)));
-        yield return new FuzzSeed("agreeing", Candidates((100, 50), (110, 50), (95, 50)));
-        yield return new FuzzSeed("one-falseticker", Candidates((100, 50), (110, 50), (95, 50), (20000, 50)));
-        yield return new FuzzSeed("no-majority", Candidates((0, 10), (1000, 10)));
-        yield return new FuzzSeed("touching", Candidates((0, 10), (20, 10), (40, 10)));
-        yield return new FuzzSeed("nested", Candidates((0, 1000), (0, 1), (900, 100)));
-        yield return new FuzzSeed("zero-distances", Candidates((5, 0), (5, 0), (6, 0)));
+        yield return ("single", Candidates((0, 10)));
+        yield return ("agreeing", Candidates((100, 50), (110, 50), (95, 50)));
+        yield return ("one-falseticker", Candidates((100, 50), (110, 50), (95, 50), (20000, 50)));
+        yield return ("no-majority", Candidates((0, 10), (1000, 10)));
+        yield return ("touching", Candidates((0, 10), (20, 10), (40, 10)));
+        yield return ("nested", Candidates((0, 1000), (0, 1), (900, 100)));
+        yield return ("zero-distances", Candidates((5, 0), (5, 0), (6, 0)));
     }
 
-    private static FuzzSeed Seed(string name, int options, byte[] data) => new(name, (byte[])[(byte)options, .. data]);
+    private static (string Name, byte[] Data) Seed(string name, int options, byte[] data) => (name, (byte[])[(byte)options, .. data]);
 
-    private static FuzzSeed Seed(string name, byte[] prefix, byte[] data) => new(name, (byte[])[.. prefix, .. data]);
+    private static (string Name, byte[] Data) Seed(string name, byte[] prefix, byte[] data) => (name, (byte[])[.. prefix, .. data]);
 
     private static byte[] Candidates(params (short Offset, ushort RootDistance)[] candidates)
     {

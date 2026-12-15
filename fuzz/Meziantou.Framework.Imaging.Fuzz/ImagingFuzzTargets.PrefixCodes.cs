@@ -13,12 +13,15 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// </summary>
 public static partial class ImagingFuzzTargets
 {
-    private static string[] PrefixCodeTokens => ["\0\0", "\0\u0001", "\0\u0002", "\u0001\0", "ÿÿ", "\u0080\0"];
+    private static byte[][] PrefixCodeTokens => FuzzDictionary.Binary("\0\0", "\0\u0001", "\0\u0002", "\u0001\0", "ÿÿ", "\u0080\0");
 
-    private static void PrefixCodeLengthsTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-prefix-code-lengths")]
+    [FuzzSeedSource(nameof(GetPrefixCodeLengthsSeeds))]
+    [FuzzDictionary(nameof(PrefixCodeTokens))]
+    internal static void PrefixCodeLengthsTarget(byte maxLengthByte, byte shiftByte, ReadOnlySpan<byte> data)
     {
-        var maxLength = 5 + (FuzzInput.ReadByte(ref data) % 12);
-        var shift = FuzzInput.ReadByte(ref data) % 17;
+        var maxLength = 5 + (maxLengthByte % 12);
+        var shift = shiftByte % 17;
         var histogram = new uint[Math.Min(data.Length / 2, Math.Min(1 << maxLength, 4096))];
         for (var i = 0; i < histogram.Length; i++)
         {
@@ -123,21 +126,21 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPrefixCodeLengthsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPrefixCodeLengthsSeeds()
     {
         // The alphabets of the encoders: the code length code of WebP (19 symbols, 7 bits), a literal alphabet (256 symbols,
         // 15 bits), a green alphabet with a color cache (1,304 symbols, more than the stack holds) and JPEG (16 bits); counts
         // that make the Huffman tree deeper than the limit (Fibonacci), a single symbol, two symbols, none, and ties
-        yield return new FuzzSeed("code-length-code", PrefixCodeSeed(7, 0, [5, 0, 3, 9, 12, 40, 7, 1, 0, 0, 2, 0, 0, 0, 0, 0, 4, 6, 1]));
-        yield return new FuzzSeed("literals", PrefixCodeSeed(15, 0, [.. Enumerable.Range(0, 256).Select(i => (ushort)(1000 / (1 + Math.Min(i, 256 - i))))]));
-        yield return new FuzzSeed("green-with-cache", PrefixCodeSeed(15, 4, [.. Enumerable.Range(0, 1304).Select(i => (ushort)((i * 7919) % 97))]));
-        yield return new FuzzSeed("jpeg", PrefixCodeSeed(16, 16, [.. Enumerable.Range(0, 162).Select(i => (ushort)(i % 5 == 0 ? 0 : 65535 / (i + 1)))]));
-        yield return new FuzzSeed("fibonacci", PrefixCodeSeed(7, 0, [1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1597, 2584, 4181]));
-        yield return new FuzzSeed("fibonacci-scaled", PrefixCodeSeed(5, 16, [1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1597, 2584, 4181, 6765, 10946, 17711, 28657, 46368]));
-        yield return new FuzzSeed("single", PrefixCodeSeed(15, 0, [0, 0, 7, 0]));
-        yield return new FuzzSeed("two", PrefixCodeSeed(15, 0, [3, 0, 0, 1]));
-        yield return new FuzzSeed("none", PrefixCodeSeed(15, 0, [0, 0, 0]));
-        yield return new FuzzSeed("ties", PrefixCodeSeed(6, 0, [.. Enumerable.Repeat((ushort)4, 64)]));
+        yield return ("code-length-code", PrefixCodeSeed(7, 0, [5, 0, 3, 9, 12, 40, 7, 1, 0, 0, 2, 0, 0, 0, 0, 0, 4, 6, 1]));
+        yield return ("literals", PrefixCodeSeed(15, 0, [.. Enumerable.Range(0, 256).Select(i => (ushort)(1000 / (1 + Math.Min(i, 256 - i))))]));
+        yield return ("green-with-cache", PrefixCodeSeed(15, 4, [.. Enumerable.Range(0, 1304).Select(i => (ushort)((i * 7919) % 97))]));
+        yield return ("jpeg", PrefixCodeSeed(16, 16, [.. Enumerable.Range(0, 162).Select(i => (ushort)(i % 5 == 0 ? 0 : 65535 / (i + 1)))]));
+        yield return ("fibonacci", PrefixCodeSeed(7, 0, [1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1597, 2584, 4181]));
+        yield return ("fibonacci-scaled", PrefixCodeSeed(5, 16, [1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1597, 2584, 4181, 6765, 10946, 17711, 28657, 46368]));
+        yield return ("single", PrefixCodeSeed(15, 0, [0, 0, 7, 0]));
+        yield return ("two", PrefixCodeSeed(15, 0, [3, 0, 0, 1]));
+        yield return ("none", PrefixCodeSeed(15, 0, [0, 0, 0]));
+        yield return ("ties", PrefixCodeSeed(6, 0, [.. Enumerable.Repeat((ushort)4, 64)]));
     }
 
     private static byte[] PrefixCodeSeed(int maxLength, int shift, ushort[] counts)

@@ -32,6 +32,9 @@ public static partial class WebPlatformFuzzTargets
     /// checks the properties of the results: the resolution fails only with a <c>TypeError</c>, a result is a valid UUID that
     /// resolves to itself, a valid UUID resolves to itself, and an invalid name fails for the three kinds of attributes.
     /// </summary>
+    [FuzzTarget("webplatform-bluetooth-uuid")]
+    [FuzzSeedSource(nameof(GetBluetoothUuidSeeds))]
+    [FuzzDictionary(nameof(BluetoothUuidTokens))]
     public static void BluetoothUuidTarget(string name)
     {
         var isValidUuid = BluetoothUuid.IsValidUuid(name);
@@ -79,6 +82,9 @@ public static partial class WebPlatformFuzzTargets
     /// all of them when <c>acceptAllDevices</c> is true, a chosen device matches the names of a filter, and the origin is
     /// allowed to use valid UUIDs that are not blocklisted.
     /// </summary>
+    [FuzzTarget("webplatform-bluetooth-request-device")]
+    [FuzzSeedSource(nameof(GetBluetoothRequestDeviceSeeds))]
+    [FuzzDictionary(nameof(BluetoothRequestDeviceTokens))]
     public static void BluetoothRequestDeviceTarget(ReadOnlySpan<byte> data)
     {
         // A JSON node decodes its strings when they are read: invalid UTF-8 would throw then, in the description of the devices
@@ -269,7 +275,7 @@ public static partial class WebPlatformFuzzTargets
     private static byte[]? ToBytes(JsonNode? node)
         => node is JsonArray array ? [.. array.Select(item => item is JsonValue value && value.TryGetValue<double>(out var number) ? (byte)number : (byte)0)] : null;
 
-    private static IEnumerable<FuzzSeed> GetBluetoothUuidSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBluetoothUuidSeeds()
     {
         string[] seeds =
         [
@@ -284,7 +290,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetBluetoothRequestDeviceSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetBluetoothRequestDeviceSeeds()
     {
         const string Devices = """
             "devices":[

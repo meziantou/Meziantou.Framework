@@ -1,0 +1,156 @@
+using System.Globalization;
+
+namespace Meziantou.Framework.Globalization.Tests;
+
+public sealed class ListFormatterTests
+{
+    [Fact]
+    public void Usage()
+    {
+        #region ListFormatter_Usage
+        var formatter = ListFormatter.Get("en");
+        Assert.Equal("apples, pears, and plums", formatter.Format("apples", "pears", "plums"));
+
+        var french = ListFormatter.Get("fr", ListType.Disjunction);
+        Assert.Equal("pommes, poires ou prunes", french.Format("pommes", "poires", "prunes"));
+        #endregion
+    }
+
+    [Fact]
+    public void Parts()
+    {
+        #region ListFormatter_Parts
+        var formatter = ListFormatter.Get("en");
+        var parts = formatter.FormatToParts("apples", "pears");
+
+        Assert.Equal(
+            [
+                new ListPart(ListPartKind.Element, "apples"),
+                new ListPart(ListPartKind.Literal, " and "),
+                new ListPart(ListPartKind.Element, "pears"),
+            ],
+            parts);
+        #endregion
+    }
+
+    [Fact]
+    public void Styles()
+    {
+        #region ListFormatter_Styles
+        Assert.Equal("a, b, and c", ListFormatter.Get("en", ListType.Conjunction, ListStyle.Long).Format("a", "b", "c"));
+        Assert.Equal("a, b, & c", ListFormatter.Get("en", ListType.Conjunction, ListStyle.Short).Format("a", "b", "c"));
+        Assert.Equal("a, b, c", ListFormatter.Get("en", ListType.Conjunction, ListStyle.Narrow).Format("a", "b", "c"));
+        Assert.Equal("5 lb, 12 oz", ListFormatter.Get("en", ListType.Unit).Format("5 lb", "12 oz"));
+        #endregion
+    }
+
+    [Theory]
+    [InlineData("en", ListType.Conjunction, ListStyle.Long, "a and b", "a, b, and c")]
+    [InlineData("en-GB", ListType.Conjunction, ListStyle.Long, "a and b", "a, b and c")]
+    [InlineData("en", ListType.Disjunction, ListStyle.Long, "a or b", "a, b, or c")]
+    [InlineData("fr", ListType.Conjunction, ListStyle.Long, "a et b", "a, b et c")]
+    [InlineData("de", ListType.Conjunction, ListStyle.Long, "a und b", "a, b und c")]
+    [InlineData("ja", ListType.Conjunction, ListStyle.Long, "a、b", "a、b、c")]
+    [InlineData("zh", ListType.Conjunction, ListStyle.Long, "a和b", "a、b和c")]
+    [InlineData("zh-TW", ListType.Conjunction, ListStyle.Long, "a和b", "a、b和c")]
+    [InlineData("xx", ListType.Conjunction, ListStyle.Long, "a, b", "a, b, c")]
+    public void Format(string locale, ListType type, ListStyle style, string two, string three)
+    {
+        var formatter = ListFormatter.Get(locale, type, style);
+        Assert.Equal(two, formatter.Format("a", "b"));
+        Assert.Equal(three, formatter.Format("a", "b", "c"));
+    }
+
+    [Fact]
+    public void Format_EmptyAndSingle()
+    {
+        var formatter = ListFormatter.Get("en");
+        Assert.Equal("", formatter.Format());
+        Assert.Equal("a", formatter.Format("a"));
+        Assert.Equal("a, b, c, and d", formatter.Format(new List<string> { "a", "b", "c", "d" }));
+        Assert.Empty(formatter.FormatToParts());
+        Assert.Equal([new ListPart(ListPartKind.Element, "a")], formatter.FormatToParts("a"));
+    }
+
+    [Theory]
+    [InlineData("pan", "vino", "pan y vino")]
+    [InlineData("pan", "iglesia", "pan e iglesia")]
+    [InlineData("pan", "hilo", "pan e hilo")]
+    [InlineData("pan", "hierba", "pan y hierba")]
+    [InlineData("pan", "hielo", "pan y hielo")]
+    public void Format_SpanishConjunction(string first, string second, string expected)
+    {
+        Assert.Equal(expected, ListFormatter.Get("es").Format(first, second));
+    }
+
+    [Theory]
+    [InlineData("siete", "ocho", "siete u ocho")]
+    [InlineData("siete", "8", "siete u 8")]
+    [InlineData("siete", "11", "siete u 11")]
+    [InlineData("siete", "110", "siete o 110")]
+    [InlineData("siete", "nueve", "siete o nueve")]
+    public void Format_SpanishDisjunction(string first, string second, string expected)
+    {
+        Assert.Equal(expected, ListFormatter.Get("es", ListType.Disjunction).Format(first, second));
+    }
+
+    [Theory]
+    [InlineData("א", "ב", "א וב")]
+    [InlineData("א", "a", "א ו-a")]
+    [InlineData("א", "1", "א ו-1")]
+    public void Format_Hebrew(string first, string second, string expected)
+    {
+        Assert.Equal(expected, ListFormatter.Get("he").Format(first, second));
+    }
+
+    [Theory]
+    [InlineData("en", "en")]
+    [InlineData("EN_us", "en")]
+    [InlineData("en-AU", "en-AU")]
+    [InlineData("en-GB-u-nu-latn", "en-GB")]
+    [InlineData("fr-FR", "fr")]
+    [InlineData("zh-TW", "zh-Hant")]
+    [InlineData("zh-Hant-TW", "zh-Hant")]
+    [InlineData("iw", "he")]
+    [InlineData("pt-AO", "pt-AO")]
+    [InlineData("xx", "und")]
+    [InlineData("", "und")]
+    [InlineData("-", "und")]
+    [InlineData("en--US", "und")]
+    public void Get_Locale(string locale, string expected)
+    {
+        Assert.Equal(expected, ListFormatter.Get(locale).Locale);
+    }
+
+    [Fact]
+    public void Get_Culture()
+    {
+#pragma warning disable MFGS0001 // The formatter reads only the name of the culture, not its ICU data
+        var culture = CultureInfo.GetCultureInfo("fr-CA", predefinedOnly: false);
+#pragma warning restore MFGS0001
+        var formatter = ListFormatter.Get(culture, ListType.Disjunction, ListStyle.Short);
+        Assert.Equal("fr-CA", formatter.Locale);
+        Assert.Equal(ListType.Disjunction, formatter.Type);
+        Assert.Equal(ListStyle.Short, formatter.Style);
+        Assert.Equal("und", ListFormatter.Get(CultureInfo.InvariantCulture).Locale);
+        Assert.Same(ListFormatter.Get("fr-CA", ListType.Disjunction, ListStyle.Short), formatter);
+    }
+
+    [Fact]
+    public void InvalidArguments()
+    {
+        Assert.Throws<ArgumentNullException>(() => ListFormatter.Get((string)null!));
+        Assert.Throws<ArgumentNullException>(() => ListFormatter.Get((CultureInfo)null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ListFormatter.Get("en", (ListType)3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ListFormatter.Get("en", style: (ListStyle)(-1)));
+        Assert.Throws<ArgumentNullException>(() => ListFormatter.Get("en").Format((IEnumerable<string>)null!));
+        Assert.Throws<ArgumentException>(() => ListFormatter.Get("en").Format("a", null!));
+        Assert.Throws<ArgumentException>(() => ListFormatter.Get("en").FormatToParts(new List<string> { null! }));
+    }
+
+    [Fact]
+    public void CldrVersion()
+    {
+        Assert.Equal("49.0.0", ListFormatter.CldrVersion);
+    }
+}

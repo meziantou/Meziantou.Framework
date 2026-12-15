@@ -24,20 +24,16 @@ public static partial class HttpBasicFuzzTargets
         "dXNlcjpwYXNz", "YWJj", "\u00A0", "\u0131", "\u00FF",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("httpbasic-authorization-header", AuthorizationHeader) { Seeds = GetAuthorizationHeaderSeeds, Dictionary = Tokens },
-        new("httpbasic-credentials", Credentials) { Seeds = GetCredentialsSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// The first byte selects whether the text is one header value, or several values separated by NUL characters.
     /// The parsed scheme and credentials are those of the reference parser.
     /// </summary>
-    private static void AuthorizationHeader(ReadOnlySpan<byte> data)
+    [FuzzTarget("httpbasic-authorization-header")]
+    [FuzzSeedSource(nameof(GetAuthorizationHeaderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void AuthorizationHeader(byte multipleValuesByte, string text)
     {
-        var multipleValues = (FuzzInput.ReadByte(ref data) & 1) is not 0;
-        var text = FuzzText.Decode(data);
+        var multipleValues = (multipleValuesByte & 1) is not 0;
         var values = multipleValues ? new StringValues(text.Split('\0')) : new StringValues(text);
 
         var expectedResult = AuthorizationHeaderParseResult.NotBasic;
@@ -65,9 +61,12 @@ public static partial class HttpBasicFuzzTargets
     /// to encode (so that invalid UTF-8 is reachable). The decoded username and password are those of the reference
     /// decoder, and the pooled buffers are returned cleared.
     /// </summary>
-    private static void Credentials(ReadOnlySpan<byte> data)
+    [FuzzTarget("httpbasic-credentials")]
+    [FuzzSeedSource(nameof(GetCredentialsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Credentials(byte encodePlaintextByte, ReadOnlySpan<byte> data)
     {
-        var encodePlaintext = (FuzzInput.ReadByte(ref data) & 1) is not 0;
+        var encodePlaintext = (encodePlaintextByte & 1) is not 0;
         var encodedCredentials = encodePlaintext ? Convert.ToBase64String(data) : FuzzText.Decode(data);
 
         var (expectedResult, expectedUsername, expectedPassword) = ReferenceDecode(encodedCredentials);
@@ -112,7 +111,7 @@ public static partial class HttpBasicFuzzTargets
         return (CredentialsDecodeResult.Success, credentials[..separatorIndex], credentials[(separatorIndex + 1)..]);
     }
 
-    private static IEnumerable<FuzzSeed> GetAuthorizationHeaderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAuthorizationHeaderSeeds()
     {
         var index = 0;
         foreach (var value in GetTestStrings())
@@ -129,22 +128,22 @@ public static partial class HttpBasicFuzzTargets
         yield return FuzzSeed.FromText("bearer", [0], "Bearer token");
     }
 
-    private static IEnumerable<FuzzSeed> GetCredentialsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCredentialsSeeds()
     {
         var index = 0;
         foreach (var value in GetTestStrings())
         {
             yield return FuzzSeed.FromText(string.Create(CultureInfo.InvariantCulture, $"test-{index}"), [0], value);
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"test-{index}-plaintext"), (byte[])[1, .. Encoding.UTF8.GetBytes(value)]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"test-{index}-plaintext"), [1, .. Encoding.UTF8.GetBytes(value)]);
             index++;
         }
 
         yield return FuzzSeed.FromText("valid", [0], "dXNlcjpwYXNz");
         yield return FuzzSeed.FromText("invalid-base64", [0], "!!!not-base64!!!");
-        yield return new FuzzSeed("long", (byte[])[1, .. Encoding.UTF8.GetBytes(new string('u', 300) + ":" + new string('p', 300))]);
-        yield return new FuzzSeed("invalid-utf8", (byte[])[1, .. "user:pass"u8, 0xFF]);
-        yield return new FuzzSeed("control-character", (byte[])[1, .. "user:pa\tss"u8]);
-        yield return new FuzzSeed("no-separator", (byte[])[1, .. "userpass"u8]);
+        yield return ("long", [1, .. Encoding.UTF8.GetBytes(new string('u', 300) + ":" + new string('p', 300))]);
+        yield return ("invalid-utf8", [1, .. "user:pass"u8, 0xFF]);
+        yield return ("control-character", [1, .. "user:pa\tss"u8]);
+        yield return ("no-separator", [1, .. "userpass"u8]);
     }
 
     private static IEnumerable<string> GetTestStrings()

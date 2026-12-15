@@ -15,6 +15,8 @@ public static partial class WebPlatformFuzzTargets
     private const int ContainerTimingGridSize = 32;
     private const int ContainerTimingMaxRectangles = 64;
 
+    [FuzzTarget("webplatform-container-timing-region")]
+    [FuzzSeedSource(nameof(GetContainerTimingRegionSeeds))]
     public static void ContainerTimingRegions(ReadOnlySpan<byte> data)
     {
         var region = new ContainerTimingRegion();
@@ -52,7 +54,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetContainerTimingRegionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetContainerTimingRegionSeeds()
     {
         byte[][] inputs =
         [
@@ -67,7 +69,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < inputs.Length; i++)
         {
-            yield return new FuzzSeed("container-timing-region-" + i.ToString(CultureInfo.InvariantCulture), inputs[i]);
+            yield return ("container-timing-region-" + i.ToString(CultureInfo.InvariantCulture), inputs[i]);
         }
     }
 }

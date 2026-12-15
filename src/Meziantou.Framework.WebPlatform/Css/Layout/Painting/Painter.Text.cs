@@ -1,3 +1,4 @@
+using System.Buffers;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
 using Meziantou.Framework.WebPlatform.Rendering;
 
@@ -32,13 +33,15 @@ internal sealed partial class Painter
             return;
 
         var source = (Dom.Node?)fragment.Run.Node ?? fragment.Run.Element;
+        // (the hyphen at the end of a line is not in the text of the document: it is read as a soft hyphen)
+        var glyphSource = new GlyphSource(source, fragment.Run.Node is null ? 0 : fragment.Start, fragment.Run.Node is null && IsAfterPseudoElement(fragment.Run.PseudoElement), fragment.IsEllipsis, AlternateText: fragment.IsHyphen ? "\u00AD" : null, GeneratedContent: fragment.Run.Node is null ? fragment.Run.PseudoElement : null);
         var runs = fragment.ShapedText is not null && fragment.GlyphCount > 0 ? BuildGlyphRuns(fragment, offset) : [];
         if (_textPaintOverride is { } mask)
         {
             // The mask of background-clip: text is "the geometry of the text including any decorations and emphasis marks"
             var maskLine = GetTextLine(fragment, offset);
             PaintDecorations(fragment, maskLine, GetAppliedDecorations(fragment), TextDecorationLines.Underline | TextDecorationLines.Overline | TextDecorationLines.LineThrough, mask, source);
-            DrawGlyphRuns(runs, mask, source);
+            DrawGlyphRuns(runs, mask, glyphSource);
             PaintEmphasisMarks(fragment, offset, maskLine, source, mask);
             return;
         }
@@ -64,7 +67,7 @@ internal sealed partial class Painter
                 _builder.Transform(DisplayMatrix.Translation(shadow.X, shadow.Y));
                 var shadowPaint = new DisplayPaint(shadow.Color) { BlurSigma = shadow.Blur / 2 };
                 PaintDecorations(fragment, line, decorations, TextDecorationLines.Underline | TextDecorationLines.Overline, shadowPaint, source);
-                DrawGlyphRuns(runs, shadowPaint, source);
+                DrawGlyphRuns(runs, shadowPaint, glyphSource with { IsDecoration = true });
                 PaintDecorations(fragment, line, decorations, TextDecorationLines.LineThrough, shadowPaint, source);
                 _builder.Restore();
             }
@@ -350,7 +353,7 @@ internal sealed partial class Painter
             {
                 if (shadow is not null)
                 {
-                    DrawGlyphRuns(glyphRuns, shadow, source);
+                    DrawGlyphRuns(glyphRuns, shadow, glyphSource);
                 }
                 else
                 {
@@ -389,25 +392,27 @@ internal sealed partial class Painter
 
         void PaintGlyphs(List<PositionedGlyphRun> glyphRuns, DisplayColor color, DisplayPaint? stroke)
         {
+            // The text is read once: the stroke of a text that is also filled decorates it
+            var strokeSource = color.IsTransparent ? glyphSource : glyphSource with { IsDecoration = true };
             if (stroke is not null && strokeFirst)
             {
-                DrawGlyphRuns(glyphRuns, stroke, source);
+                DrawGlyphRuns(glyphRuns, stroke, strokeSource);
             }
 
             if (!color.IsTransparent)
             {
-                DrawGlyphRuns(glyphRuns, new DisplayPaint(color), source, colorize: true);
+                DrawGlyphRuns(glyphRuns, new DisplayPaint(color), glyphSource, colorize: true);
             }
             else if (stroke is null)
             {
                 // The glyphs of a transparent text draw nothing, but the text is painted: it is contentful for the paint timing
                 // (https://w3c.github.io/paint-timing/#contentful, see ContentfulPaintScanner)
-                DrawGlyphRuns(glyphRuns, new DisplayPaint(DisplayColor.Transparent), source);
+                DrawGlyphRuns(glyphRuns, new DisplayPaint(DisplayColor.Transparent), glyphSource);
             }
 
             if (stroke is not null && !strokeFirst)
             {
-                DrawGlyphRuns(glyphRuns, stroke, source);
+                DrawGlyphRuns(glyphRuns, stroke, strokeSource);
             }
         }
     }
@@ -570,7 +575,7 @@ internal sealed partial class Painter
     /// Draws glyph runs with a paint. The color glyphs are drawn with the colors of their palette when
     /// <paramref name="colorize"/> (the fill of the text), else with the paint (a shadow, a mask); they are not stroked.
     /// </summary>
-    private void DrawGlyphRuns(List<PositionedGlyphRun> runs, DisplayPaint paint, Dom.Node? source, bool colorize = false)
+    private void DrawGlyphRuns(List<PositionedGlyphRun> runs, DisplayPaint paint, GlyphSource source, bool colorize = false)
     {
         foreach (var run in runs)
         {
@@ -615,79 +620,88 @@ internal sealed partial class Painter
         var isCentral = !horizontal && style.Layout.HasCentralDominantBaseline;
         var baseline = GetPhysicalBaseline(fragment);
 
-        // The pen positions along the inline axis, in the order of the glyphs
-        var pens = new double[glyphs.Length];
-        var pen = 0d;
-        for (var i = 0; i < glyphs.Length; i++)
+        // The pen positions along the inline axis, in the order of the glyphs (the rented array can be longer than the glyphs:
+        // only the span of their count is read, and the glyph runs copy the positions)
+        var rentedPens = ArrayPool<double>.Shared.Rent(glyphs.Length);
+        try
         {
-            pens[i] = pen;
-            pen += glyphs[i].Advance;
-        }
-
-        foreach (var run in shaped.Runs)
-        {
-            var start = Math.Max(run.GlyphStart, fragment.GlyphStart + glyphStart);
-            var end = Math.Min(run.GlyphStart + run.GlyphCount, fragment.GlyphStart + Math.Min(fragment.GlyphCount, glyphEnd));
-            if (start >= end)
-                continue;
-
-            var font = DisplayFont.From(run.Font, run.EmSize);
-            var palette = GetFontPalette(style, run.Font);
-            var text = GetText(fragment, shaped, start, end);
-            if (shaped.IsCombinedUpright)
+            var pens = rentedPens.AsSpan(0, glyphs.Length);
+            var pen = 0d;
+            for (var i = 0; i < glyphs.Length; i++)
             {
-                // https://drafts.csswg.org/css-writing-modes-4/#text-combine-layout: the composition is centered in the 1em
-                // square of the line, "similar to the contents of an inline-block box with a horizontal writing mode and a
-                // line-height of 1em": its baseline is the one of a line of 1em (the half-leading of the ascent side is floored
-                // to whole pixels, see InlineLayoutAlgorithm.GetHalfLeadings)
-                var metrics = run.Font.GetMetricsForEmSize(run.BaseEmSize);
-                var x = offset.X + (isCentral ? baseline : size.Width / 2) - (shaped.Width / 2);
-                var y = SnapToDevicePixels(offset.Y + Math.Floor((size.Height - (metrics.Ascent + metrics.Descent)) / 2) + metrics.Ascent);
-                var combined = CreateRun(font, glyphs, pens, start - fragment.GlyphStart, end - fragment.GlyphStart, shaped.Width, forward: !shaped.Options.IsRightToLeft, new PhysicalOffset(x, y), text);
-                Add(combined is null ? null : combined with { ScaleX = shaped.CombinedScale }, null, palette);
+                pens[i] = pen;
+                pen += glyphs[i].Advance;
             }
-            else if (horizontal)
-            {
-                var forward = writingDirection.InlineStart == PhysicalSide.Left;
 
-                // The baseline is snapped to the device pixels (the glyphs keep their subpixel positions along the line)
-                Add(CreateRun(font, glyphs, pens, start - fragment.GlyphStart, end - fragment.GlyphStart, inlineSize, forward, new PhysicalOffset(offset.X, SnapToDevicePixels(offset.Y + baseline)), text), null, palette);
-            }
-            else if (run.IsUpright)
+            foreach (var run in shaped.Runs)
             {
-                var center = isCentral ? baseline : size.Width / 2;
+                var start = Math.Max(run.GlyphStart, fragment.GlyphStart + glyphStart);
+                var end = Math.Min(run.GlyphStart + run.GlyphCount, fragment.GlyphStart + Math.Min(fragment.GlyphCount, glyphEnd));
+                if (start >= end)
+                    continue;
 
-                // https://drafts.csswg.org/css-fonts-4/#font-synthesis-style: the synthesized oblique of the upright glyphs is a
-                // vertical skew (along the inline axis) around the center of their column, as in Firefox (WPT
-                // css/css-fonts/test-synthetic-italic-2.html): the backend slants the glyphs horizontally
-                DisplayMatrix? transform = null;
-                if (font.SyntheticObliqueAngle != 0)
+                var font = DisplayFont.From(run.Font, run.EmSize);
+                var palette = GetFontPalette(style, run.Font);
+                var text = GetText(fragment, shaped, start, end);
+                if (shaped.IsCombinedUpright)
                 {
-                    var tan = Math.Tan(font.SyntheticObliqueAngle * Math.PI / 180);
-                    transform = new DisplayMatrix(1, tan, 0, 1, 0, -tan * (offset.X + center));
-                    font = font with { SyntheticObliqueAngle = 0 };
-                }
-
-                Add(CreateUprightRun(run, font, glyphs, pens, start - fragment.GlyphStart, end - fragment.GlyphStart, size, center, forward: writingDirection.InlineStart == PhysicalSide.Top, offset, text), transform, palette);
-            }
-            else
-            {
-                // The glyphs are rotated so that their ascent is on the line-over side
-                var clockwise = writingDirection.LineOver == PhysicalSide.Right;
-                var forward = writingDirection.InlineStart == (clockwise ? PhysicalSide.Top : PhysicalSide.Bottom);
-                var alphabetic = baseline;
-                if (isCentral)
-                {
-                    // The alphabetic baseline of the font is below its central baseline, towards the line-under side (the
-                    // synthesized small capitals and subscripts and superscripts are on the baseline of the font of the text)
+                    // https://drafts.csswg.org/css-writing-modes-4/#text-combine-layout: the composition is centered in the 1em
+                    // square of the line, "similar to the contents of an inline-block box with a horizontal writing mode and a
+                    // line-height of 1em": its baseline is the one of a line of 1em (the half-leading of the ascent side is floored
+                    // to whole pixels, see InlineLayoutAlgorithm.GetHalfLeadings)
                     var metrics = run.Font.GetMetricsForEmSize(run.BaseEmSize);
-                    alphabetic += (clockwise ? -1 : 1) * InlineLayoutAlgorithm.GetCentralBaseline(run.Font, metrics);
+                    var x = offset.X + (isCentral ? baseline : size.Width / 2) - (shaped.Width / 2);
+                    var y = SnapToDevicePixels(offset.Y + Math.Floor((size.Height - (metrics.Ascent + metrics.Descent)) / 2) + metrics.Ascent);
+                    var combined = CreateRun(font, glyphs, pens, start - fragment.GlyphStart, end - fragment.GlyphStart, shaped.Width, forward: !shaped.Options.IsRightToLeft, new PhysicalOffset(x, y), text);
+                    Add(combined is null ? null : combined with { ScaleX = shaped.CombinedScale }, null, palette);
                 }
+                else if (horizontal)
+                {
+                    var forward = writingDirection.InlineStart == PhysicalSide.Left;
 
-                var origin = clockwise ? new PhysicalOffset(SnapToDevicePixels(offset.X + alphabetic), offset.Y) : new PhysicalOffset(SnapToDevicePixels(offset.X + alphabetic), offset.Y + size.Height);
-                var transform = DisplayMatrix.Translation(origin.X, origin.Y).PreConcat(DisplayMatrix.Rotation(clockwise ? 90 : -90));
-                Add(CreateRun(font, glyphs, pens, start - fragment.GlyphStart, end - fragment.GlyphStart, inlineSize, forward, PhysicalOffset.Zero, text), transform, palette);
+                    // The baseline is snapped to the device pixels (the glyphs keep their subpixel positions along the line)
+                    Add(CreateRun(font, glyphs, pens, start - fragment.GlyphStart, end - fragment.GlyphStart, inlineSize, forward, new PhysicalOffset(offset.X, SnapToDevicePixels(offset.Y + baseline)), text), null, palette);
+                }
+                else if (run.IsUpright)
+                {
+                    var center = isCentral ? baseline : size.Width / 2;
+
+                    // https://drafts.csswg.org/css-fonts-4/#font-synthesis-style: the synthesized oblique of the upright glyphs is a
+                    // vertical skew (along the inline axis) around the center of their column, as in Firefox (WPT
+                    // css/css-fonts/test-synthetic-italic-2.html): the backend slants the glyphs horizontally
+                    DisplayMatrix? transform = null;
+                    if (font.SyntheticObliqueAngle != 0)
+                    {
+                        var tan = Math.Tan(font.SyntheticObliqueAngle * Math.PI / 180);
+                        transform = new DisplayMatrix(1, tan, 0, 1, 0, -tan * (offset.X + center));
+                        font = font with { SyntheticObliqueAngle = 0 };
+                    }
+
+                    Add(CreateUprightRun(run, font, glyphs, pens, start - fragment.GlyphStart, end - fragment.GlyphStart, size, center, forward: writingDirection.InlineStart == PhysicalSide.Top, offset, text), transform, palette);
+                }
+                else
+                {
+                    // The glyphs are rotated so that their ascent is on the line-over side
+                    var clockwise = writingDirection.LineOver == PhysicalSide.Right;
+                    var forward = writingDirection.InlineStart == (clockwise ? PhysicalSide.Top : PhysicalSide.Bottom);
+                    var alphabetic = baseline;
+                    if (isCentral)
+                    {
+                        // The alphabetic baseline of the font is below its central baseline, towards the line-under side (the
+                        // synthesized small capitals and subscripts and superscripts are on the baseline of the font of the text)
+                        var metrics = run.Font.GetMetricsForEmSize(run.BaseEmSize);
+                        alphabetic += (clockwise ? -1 : 1) * InlineLayoutAlgorithm.GetCentralBaseline(run.Font, metrics);
+                    }
+
+                    var origin = clockwise ? new PhysicalOffset(SnapToDevicePixels(offset.X + alphabetic), offset.Y) : new PhysicalOffset(SnapToDevicePixels(offset.X + alphabetic), offset.Y + size.Height);
+                    var transform = DisplayMatrix.Translation(origin.X, origin.Y).PreConcat(DisplayMatrix.Rotation(clockwise ? 90 : -90));
+                    Add(CreateRun(font, glyphs, pens, start - fragment.GlyphStart, end - fragment.GlyphStart, inlineSize, forward, PhysicalOffset.Zero, text), transform, palette);
+                }
             }
+        }
+        finally
+        {
+            ArrayPool<double>.Shared.Return(rentedPens);
         }
 
         return result;
@@ -719,10 +733,15 @@ internal sealed partial class Painter
     /// fragment) to the right when <paramref name="forward"/>, else from its right end (<paramref name="inlineSize"/>) to the
     /// left. The invisible glyphs are skipped. Returns null when no glyph is visible.
     /// </summary>
-    private static GlyphRun? CreateRun(DisplayFont font, ReadOnlySpan<ShapedGlyph> glyphs, double[] pens, int start, int end, double inlineSize, bool forward, PhysicalOffset origin, string text)
+    private static GlyphRun? CreateRun(DisplayFont font, ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<double> pens, int start, int end, double inlineSize, bool forward, PhysicalOffset origin, string text)
     {
-        var ids = new List<ushort>(end - start);
-        var positions = new List<PhysicalOffset>(end - start);
+        var count = CountVisibleGlyphs(glyphs, start, end);
+        if (count == 0)
+            return null;
+
+        var ids = new ushort[count];
+        var positions = new PhysicalOffset[count];
+        var index = 0;
         for (var i = start; i < end; i++)
         {
             var glyph = glyphs[i];
@@ -730,8 +749,9 @@ internal sealed partial class Painter
                 continue;
 
             var x = forward ? pens[i] : inlineSize - pens[i] - glyph.Advance;
-            ids.Add(glyph.GlyphId);
-            positions.Add(new PhysicalOffset(QuantizeGlyphOrigin(origin.X + x + glyph.OffsetX), origin.Y + glyph.OffsetY));
+            ids[index] = glyph.GlyphId;
+            positions[index] = new PhysicalOffset(QuantizeGlyphOrigin(origin.X + x + glyph.OffsetX), origin.Y + glyph.OffsetY);
+            index++;
         }
 
         if (!forward)
@@ -739,7 +759,22 @@ internal sealed partial class Painter
             OrderFromLineLeft(ids, positions);
         }
 
-        return ids.Count == 0 ? null : new GlyphRun(font, [.. ids], [.. positions], text);
+        return new GlyphRun(font, ids, positions, text);
+    }
+
+    /// <summary>Returns the number of glyphs that are not invisible in a range of glyphs (the glyphs of a glyph run).</summary>
+    private static int CountVisibleGlyphs(ReadOnlySpan<ShapedGlyph> glyphs, int start, int end)
+    {
+        var count = 0;
+        for (var i = start; i < end; i++)
+        {
+            if (!glyphs[i].IsInvisible)
+            {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     /// <summary>
@@ -761,10 +796,10 @@ internal sealed partial class Painter
     /// the order: a text paints the same pixels whether it is one run or several ones (the same text in several inline
     /// boxes).
     /// </summary>
-    private static void OrderFromLineLeft(List<ushort> ids, List<PhysicalOffset> positions)
+    private static void OrderFromLineLeft(ushort[] ids, PhysicalOffset[] positions)
     {
-        ids.Reverse();
-        positions.Reverse();
+        Array.Reverse(ids);
+        Array.Reverse(positions);
     }
 
     /// <summary>
@@ -772,11 +807,16 @@ internal sealed partial class Painter
     /// central baseline), and its em box (centered on the central baseline of its font) is centered vertically in its vertical
     /// advance in the font, downwards when <paramref name="forward"/>.
     /// </summary>
-    private static GlyphRun? CreateUprightRun(ShapedFontRun run, DisplayFont font, ReadOnlySpan<ShapedGlyph> glyphs, double[] pens, int start, int end, PhysicalSize size, double center, bool forward, PhysicalOffset offset, string text)
+    private static GlyphRun? CreateUprightRun(ShapedFontRun run, DisplayFont font, ReadOnlySpan<ShapedGlyph> glyphs, ReadOnlySpan<double> pens, int start, int end, PhysicalSize size, double center, bool forward, PhysicalOffset offset, string text)
     {
+        var count = CountVisibleGlyphs(glyphs, start, end);
+        if (count == 0)
+            return null;
+
         var central = InlineLayoutAlgorithm.GetCentralBaseline(run.Font, run.Font.GetMetricsForEmSize(run.EmSize));
-        var ids = new List<ushort>(end - start);
-        var positions = new List<PhysicalOffset>(end - start);
+        var ids = new ushort[count];
+        var positions = new PhysicalOffset[count];
+        var index = 0;
         for (var i = start; i < end; i++)
         {
             var glyph = glyphs[i];
@@ -790,8 +830,9 @@ internal sealed partial class Painter
             var verticalAdvance = run.Font.GetAdvance(glyph.GlyphId, run.EmSize, vertical: true);
             var x = center - (horizontalAdvance / 2) + glyph.OffsetY;
             var y = top + (verticalAdvance / 2) + central + glyph.OffsetX;
-            ids.Add(glyph.GlyphId);
-            positions.Add(new PhysicalOffset(offset.X + x, offset.Y + y));
+            ids[index] = glyph.GlyphId;
+            positions[index] = new PhysicalOffset(offset.X + x, offset.Y + y);
+            index++;
         }
 
         if (!forward)
@@ -799,7 +840,7 @@ internal sealed partial class Painter
             OrderFromLineLeft(ids, positions);
         }
 
-        return ids.Count == 0 ? null : new GlyphRun(font, [.. ids], [.. positions], text);
+        return new GlyphRun(font, ids, positions, text);
     }
 
     /// <summary>Returns the characters of the text node rendered by glyphs of a fragment (for the dumps and the paint timing), or an empty string for a generated text without node.</summary>

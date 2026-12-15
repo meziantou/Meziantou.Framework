@@ -19,7 +19,6 @@ public static partial class ImagingFuzzTargets
     private static readonly Lazy<Font> LineBreakingFont = new(() => Font.Load(FontType1Writer.Sample().WritePfb()));
 
     /// <summary>The characters that break lines or change how they break, and the letters of the font.</summary>
-    /// <remarks>A property: <see cref="All"/>, in another part of the class, may be initialized first.</remarks>
     private static string[] LineBreakingTokens =>
     [
         " ", "  ", "\u00A0", "\u00AD", "\u200B", "\u2060", "\t", "\n", "\r\n", "\u2028", "\u2029", "-", "\u2014", "/",
@@ -38,11 +37,12 @@ public static partial class ImagingFuzzTargets
     /// justified, bit 1: soft hyphens break, bit 2: words are cut anywhere, bit 3: right to left, bit 4: a first line
     /// indent, bit 5: the words alternate between two sizes, bit 6: the first word is a ruby base), then the text.
     /// </summary>
-    private static void LineBreakingTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-line-breaking")]
+    [FuzzSeedSource(nameof(GetLineBreakingSeeds))]
+    [FuzzDictionary(nameof(LineBreakingTokens))]
+    internal static void LineBreakingTarget(byte widthByte, byte flags, string text)
     {
-        var width = 8 + FuzzInput.ReadByte(ref data);
-        var flags = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(data);
+        var width = 8 + widthByte;
         if (text.Length > MaxLineBreakingText)
         {
             text = text[..MaxLineBreakingText];
@@ -205,7 +205,7 @@ public static partial class ImagingFuzzTargets
         return builder.Build();
     }
 
-    private static IEnumerable<FuzzSeed> GetLineBreakingSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLineBreakingSeeds()
     {
         // The cases of the unit tests: a paragraph whose lines optimal breaking fills more evenly than greedy breaking
         // (A is 9.6 pixels at 16 pixels per em and the space 4: greedy breaking fills the first line, "AAA AA", 48
@@ -225,6 +225,6 @@ public static partial class ImagingFuzzTargets
         yield return Seed("all-options", 120, 0x7F, "\u4E00\u4E8C AO\u00AD HH \u05D0\u05D1 AOA\tx E\u2028AA");
         yield return Seed("long", 200, 0, string.Concat(Enumerable.Repeat("AAA AA AA AAAAA ", 30)));
 
-        static FuzzSeed Seed(string name, int width, byte flags, string text) => new(name, (byte[])[(byte)(width - 8), flags, .. FuzzText.Encode(text)]);
+        static (string Name, byte[] Data) Seed(string name, int width, byte flags, string text) => (name, (byte[])[(byte)(width - 8), flags, .. FuzzText.Encode(text)]);
     }
 }

@@ -2,69 +2,111 @@ using System.Numerics;
 
 namespace Meziantou.Framework.JavaScriptEngine.Intl;
 
-/// <summary>A Duration Unit Options Record.</summary>
-internal readonly record struct DurationUnitOptions(string Style, string Display);
-
-/// <summary>A part of a formatted duration.</summary>
-internal readonly record struct DurationPart(string Type, string Value, string? Unit);
-
 /// <summary>An Intl.DurationFormat instance: an ordinary object with the [[InitializedDurationFormat]] internal slot.</summary>
 internal sealed class JsDurationFormatObject(JsObject prototype) : JsObject(prototype, ObjectClass.Intl)
 {
-    private readonly Dictionary<string, JsNumberFormatObject> _numberFormats = new(StringComparer.Ordinal);
+    /// <summary>Gets the slots that the formatting reads (shared with Meziantou.Framework.Globalization.Units).</summary>
+    public DurationSlots Record { get; } = new();
 
-    public string Locale { get; set; } = "";
+    public string Locale { get => Record.Locale; set => Record.Locale = value; }
 
-    public string NumberingSystem { get; set; } = "latn";
+    public string NumberingSystem { get => Record.NumberingSystem; set => Record.NumberingSystem = value; }
 
-    /// <summary>[[Style]]: "long", "short", "narrow" or "digital".</summary>
-    public string Style { get; set; } = "short";
+    public string Style { get => Record.Style; set => Record.Style = value; }
 
-    /// <summary>[[YearsOptions]] to [[NanosecondsOptions]], in the order of <see cref="DurationFormatBuiltins.Units"/>.</summary>
-    public DurationUnitOptions[] UnitOptions { get; } = new DurationUnitOptions[10];
+    public DurationUnitOptions[] UnitOptions => Record.UnitOptions;
 
-    public string HourMinuteSeparator { get; set; } = ":";
+    public string HourMinuteSeparator { get => Record.HourMinuteSeparator; set => Record.HourMinuteSeparator = value; }
 
-    public string MinuteSecondSeparator { get; set; } = ":";
+    public string MinuteSecondSeparator { get => Record.MinuteSecondSeparator; set => Record.MinuteSecondSeparator = value; }
 
-    /// <summary>[[FractionalDigits]], or null when undefined.</summary>
-    public int? FractionalDigits { get; set; }
-
-    /// <summary>Gets or sets the list patterns of the unit lists (ListFormatParts).</summary>
-    public ListPatterns? ListPatterns { get; set; }
+    public int? FractionalDigits { get => Record.FractionalDigits; set => Record.FractionalDigits = value; }
 
     /// <summary>
-    /// Gets the NumberFormat created with the given options by the abstract operations of DurationFormat. The options
-    /// objects have a null prototype, so creating the NumberFormat is not observable and it can be cached.
+    /// The slots of the object. The NumberFormat objects that the abstract operations create have options objects with a
+    /// null prototype, so creating them is not observable and they can be cached.
     /// </summary>
-    public JsNumberFormatObject GetNumberFormat(string key, Func<JsObject> createOptions)
+    internal sealed class DurationSlots : DurationFormatRecord
     {
-        if (!_numberFormats.TryGetValue(key, out var numberFormat))
+        protected override NumberFormatRecord CreateNumberFormat(DurationNumberFormatOptions options)
         {
-            numberFormat = new JsNumberFormatObject(JsEngine.Current!.CurrentRealm!.Intrinsics.IntlNumberFormatPrototype);
-            NumberFormatBuiltins.Initialize(numberFormat, Locale, createOptions());
-            _numberFormats[key] = numberFormat;
+            var nfOptions = new JsObject(prototype: null);
+            if (options.Unit is null)
+            {
+                nfOptions.CreateDataPropertyOrThrow("numberingSystem", NumberingSystem);
+                if (options.TwoDigits)
+                {
+                    nfOptions.CreateDataPropertyOrThrow("minimumIntegerDigits", 2);
+                }
+
+                if (options.HideSign)
+                {
+                    nfOptions.CreateDataPropertyOrThrow("signDisplay", "never");
+                }
+
+                nfOptions.CreateDataPropertyOrThrow("useGrouping", JsValue.False);
+                if (options.Fractional)
+                {
+                    AddFractionDigitsOptions(nfOptions);
+                }
+            }
+            else
+            {
+                if (options.Fractional)
+                {
+                    AddFractionDigitsOptions(nfOptions);
+                }
+
+                nfOptions.CreateDataPropertyOrThrow("numberingSystem", NumberingSystem);
+                if (options.HideSign)
+                {
+                    nfOptions.CreateDataPropertyOrThrow("signDisplay", "never");
+                }
+
+                nfOptions.CreateDataPropertyOrThrow("style", "unit");
+                nfOptions.CreateDataPropertyOrThrow("unit", options.Unit);
+                nfOptions.CreateDataPropertyOrThrow("unitDisplay", options.UnitDisplay);
+            }
+
+            var numberFormat = new JsNumberFormatObject(JsEngine.Current!.CurrentRealm!.Intrinsics.IntlNumberFormatPrototype);
+            NumberFormatBuiltins.Initialize(numberFormat, Locale, nfOptions);
+            return numberFormat.Record;
         }
 
-        return numberFormat;
+        protected override ListPatterns CreateListPatterns(string style)
+        {
+            var r = IntlOperations.ResolveLocale([Locale], [], static _ => null, static (_, _) => []);
+            return new ListPatterns(IntlOperations.Data.FindLocale(r.DataLocale), "unit", style);
+        }
+
+        private void AddFractionDigitsOptions(JsObject nfOptions)
+        {
+            if (FractionalDigits is { } fractionDigits)
+            {
+                nfOptions.CreateDataPropertyOrThrow("maximumFractionDigits", fractionDigits);
+                nfOptions.CreateDataPropertyOrThrow("minimumFractionDigits", fractionDigits);
+            }
+            else
+            {
+                nfOptions.CreateDataPropertyOrThrow("maximumFractionDigits", 9);
+                nfOptions.CreateDataPropertyOrThrow("minimumFractionDigits", 0);
+            }
+
+            nfOptions.CreateDataPropertyOrThrow("roundingMode", "trunc");
+        }
     }
 }
 
 /// <summary>Intl.DurationFormat (https://tc39.es/ecma402/#durationformat-objects).</summary>
 internal static class DurationFormatBuiltins
 {
-    private const int Hours = 4;
-    private const int Minutes = 5;
-    private const int Seconds = 6;
-    private const int Milliseconds = 7;
+    private const int Hours = DurationFormatting.Hours;
+    private const int Milliseconds = DurationFormatting.Milliseconds;
 
     private static readonly string[] RelevantExtensionKeys = ["nu"];
 
     /// <summary>The Unit column of the table of the units.</summary>
-    internal static readonly string[] Units = ["years", "months", "weeks", "days", "hours", "minutes", "seconds", "milliseconds", "microseconds", "nanoseconds"];
-
-    /// <summary>The NumberFormat Unit column of the table of the units.</summary>
-    private static readonly string[] NumberFormatUnits = ["year", "month", "week", "day", "hour", "minute", "second", "millisecond", "microsecond", "nanosecond"];
+    internal static string[] Units => DurationFormatting.Units;
 
     private static readonly string[] DateStyles = ["long", "short", "narrow"];
     private static readonly string[] TimeStyles = ["long", "short", "narrow", "numeric", "2-digit"];
@@ -256,7 +298,7 @@ internal static class DurationFormatBuiltins
     {
         var durationFormat = ThisDurationFormat(thisValue, "format");
         var record = ToDurationRecord(arguments.Length > 0 ? arguments[0] : default);
-        var parts = PartitionDurationFormatPattern(durationFormat, record);
+        var parts = DurationFormatting.PartitionDurationFormatPattern(durationFormat.Record, record);
         var builder = new StringBuilder();
         foreach (var part in parts)
         {
@@ -271,7 +313,7 @@ internal static class DurationFormatBuiltins
     {
         var durationFormat = ThisDurationFormat(thisValue, "formatToParts");
         var record = ToDurationRecord(arguments.Length > 0 ? arguments[0] : default);
-        var parts = PartitionDurationFormatPattern(durationFormat, record);
+        var parts = DurationFormatting.PartitionDurationFormatPattern(durationFormat.Record, record);
         var realm = function.Realm;
         var items = new JsValue[parts.Count];
         for (var i = 0; i < parts.Count; i++)
@@ -383,280 +425,5 @@ internal static class DurationFormatBuiltins
             + new BigInteger(fields[7]) * 1_000_000 + new BigInteger(fields[8]) * 1_000 + new BigInteger(fields[9]);
         var limit = BigInteger.Pow(2, 53) * 1_000_000_000;
         return BigInteger.Abs(nanoseconds) < limit;
-    }
-
-    /// <summary>DurationSign(duration)</summary>
-    private static int DurationSign(double[] duration)
-    {
-        foreach (var v in duration)
-        {
-            if (v < 0)
-                return -1;
-
-            if (v > 0)
-                return 1;
-        }
-
-        return 0;
-    }
-
-    /// <summary>
-    /// The value of a unit plus ComputeFractionalDigits(durationFormat, duration): the values of the units with the
-    /// "fractional" style after it, as a fraction of the unit (exact).
-    /// </summary>
-    private static IntlDecimal AddFractionalDigits(JsDurationFormatObject durationFormat, double[] duration, double value)
-    {
-        var total = new BigInteger(value) * 1_000_000_000;
-        var exponent = 3;
-        for (var i = Milliseconds; i < Units.Length; i++)
-        {
-            if (durationFormat.UnitOptions[i].Style is "fractional")
-            {
-                total += new BigInteger(duration[i]) * IntlDecimal.PowerOfTen(9 - exponent);
-                exponent += 3;
-            }
-        }
-
-        return new IntlDecimal(total.Sign < 0, BigInteger.Abs(total), -9);
-    }
-
-    /// <summary>NextUnitFractional(durationFormat, unit)</summary>
-    private static bool NextUnitFractional(JsDurationFormatObject durationFormat, int unit)
-    {
-        return unit is >= Seconds and <= 8 && durationFormat.UnitOptions[unit + 1].Style is "fractional";
-    }
-
-    private static IntlDecimal ToDecimal(double value, bool negativeZero)
-    {
-        if (value == 0)
-            return negativeZero ? new IntlDecimal(isNegative: true, BigInteger.Zero, 0) : IntlDecimal.Zero;
-
-        return IntlDecimal.FromDouble(value);
-    }
-
-    /// <summary>FormatNumericHours, FormatNumericMinutes and FormatNumericSeconds (without the separator)</summary>
-    private static void FormatNumericUnit(List<DurationPart> result, JsDurationFormatObject durationFormat, int unit, IntlDecimal value, bool signDisplayed)
-    {
-        var style = durationFormat.UnitOptions[unit].Style;
-        var twoDigits = style is "2-digit";
-        var isSeconds = unit == Seconds;
-        var key = "numeric:" + (twoDigits ? "2" : "1") + (signDisplayed ? "s" : "n") + (isSeconds ? "f" : "");
-        var nf = durationFormat.GetNumberFormat(key, () =>
-        {
-            var nfOptions = new JsObject(prototype: null);
-            nfOptions.CreateDataPropertyOrThrow("numberingSystem", durationFormat.NumberingSystem);
-            if (twoDigits)
-            {
-                nfOptions.CreateDataPropertyOrThrow("minimumIntegerDigits", 2);
-            }
-
-            if (!signDisplayed)
-            {
-                nfOptions.CreateDataPropertyOrThrow("signDisplay", "never");
-            }
-
-            nfOptions.CreateDataPropertyOrThrow("useGrouping", JsValue.False);
-            if (isSeconds)
-            {
-                AddFractionDigitsOptions(durationFormat, nfOptions);
-            }
-
-            return nfOptions;
-        });
-
-        var numberFormatUnit = NumberFormatUnits[unit];
-        foreach (var part in NumberFormatter.PartitionNumberPattern(nf, value).ToList())
-        {
-            result.Add(new DurationPart(part.Type, part.Value, numberFormatUnit));
-        }
-    }
-
-    private static void AddFractionDigitsOptions(JsDurationFormatObject durationFormat, JsObject nfOptions)
-    {
-        if (durationFormat.FractionalDigits is { } fractionDigits)
-        {
-            nfOptions.CreateDataPropertyOrThrow("maximumFractionDigits", fractionDigits);
-            nfOptions.CreateDataPropertyOrThrow("minimumFractionDigits", fractionDigits);
-        }
-        else
-        {
-            nfOptions.CreateDataPropertyOrThrow("maximumFractionDigits", 9);
-            nfOptions.CreateDataPropertyOrThrow("minimumFractionDigits", 0);
-        }
-
-        nfOptions.CreateDataPropertyOrThrow("roundingMode", "trunc");
-    }
-
-    /// <summary>FormatNumericUnits(durationFormat, duration, firstNumericUnit, signDisplayed)</summary>
-    private static List<DurationPart> FormatNumericUnits(JsDurationFormatObject durationFormat, double[] duration, int firstNumericUnit, bool signDisplayed)
-    {
-        var numericPartsList = new List<DurationPart>();
-        var hoursValue = duration[Hours];
-        var hoursDisplay = durationFormat.UnitOptions[Hours].Display;
-        var minutesValue = duration[Minutes];
-        var minutesDisplay = durationFormat.UnitOptions[Minutes].Display;
-        var secondsValue = duration[Milliseconds] != 0 || duration[8] != 0 || duration[9] != 0
-            ? AddFractionalDigits(durationFormat, duration, duration[Seconds])
-            : ToDecimal(duration[Seconds], negativeZero: false);
-        var secondsDisplay = durationFormat.UnitOptions[Seconds].Display;
-
-        var hoursFormatted = firstNumericUnit == Hours && (hoursValue != 0 || hoursDisplay is "always");
-        var secondsFormatted = !secondsValue.IsZero || secondsDisplay is "always";
-        var minutesFormatted = false;
-        if (firstNumericUnit is Hours or Minutes)
-        {
-            if (hoursFormatted && secondsFormatted)
-            {
-                minutesFormatted = true;
-            }
-            else if (minutesValue != 0 || minutesDisplay is "always")
-            {
-                minutesFormatted = true;
-            }
-        }
-
-        if (hoursFormatted)
-        {
-            var value = ToDecimal(hoursValue, signDisplayed && hoursValue == 0 && DurationSign(duration) == -1);
-            FormatNumericUnit(numericPartsList, durationFormat, Hours, value, signDisplayed);
-            signDisplayed = false;
-        }
-
-        if (minutesFormatted)
-        {
-            var value = ToDecimal(minutesValue, signDisplayed && minutesValue == 0 && DurationSign(duration) == -1);
-            if (hoursFormatted)
-            {
-                numericPartsList.Add(new DurationPart("literal", durationFormat.HourMinuteSeparator, Unit: null));
-            }
-
-            FormatNumericUnit(numericPartsList, durationFormat, Minutes, value, signDisplayed);
-            signDisplayed = false;
-        }
-
-        if (secondsFormatted)
-        {
-            if (minutesFormatted)
-            {
-                numericPartsList.Add(new DurationPart("literal", durationFormat.MinuteSecondSeparator, Unit: null));
-            }
-
-            FormatNumericUnit(numericPartsList, durationFormat, Seconds, secondsValue, signDisplayed);
-        }
-
-        return numericPartsList;
-    }
-
-    /// <summary>PartitionDurationFormatPattern(durationFormat, duration)</summary>
-    internal static List<DurationPart> PartitionDurationFormatPattern(JsDurationFormatObject durationFormat, double[] duration)
-    {
-        var result = new List<List<DurationPart>>();
-        var signDisplayed = true;
-        for (var i = 0; i < Units.Length; i++)
-        {
-            var (style, display) = durationFormat.UnitOptions[i];
-            if (style is "numeric" or "2-digit")
-            {
-                var numericPartsList = FormatNumericUnits(durationFormat, duration, i, signDisplayed);
-                if (numericPartsList.Count > 0)
-                {
-                    result.Add(numericPartsList);
-                }
-
-                break;
-            }
-
-            var nextUnitFractional = NextUnitFractional(durationFormat, i);
-            var value = nextUnitFractional ? AddFractionalDigits(durationFormat, duration, duration[i]) : ToDecimal(duration[i], negativeZero: false);
-            if (display is "always" || !value.IsZero)
-            {
-                var hideSign = !signDisplayed;
-                if (signDisplayed)
-                {
-                    signDisplayed = false;
-                    if (value.IsZero && DurationSign(duration) == -1)
-                    {
-                        value = new IntlDecimal(isNegative: true, BigInteger.Zero, 0);
-                    }
-                }
-
-                var numberFormatUnit = NumberFormatUnits[i];
-                var key = "unit:" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + (hideSign ? "n" : "s") + (nextUnitFractional ? "f" : "");
-                var nf = durationFormat.GetNumberFormat(key, () =>
-                {
-                    var nfOptions = new JsObject(prototype: null);
-                    if (nextUnitFractional)
-                    {
-                        AddFractionDigitsOptions(durationFormat, nfOptions);
-                    }
-
-                    nfOptions.CreateDataPropertyOrThrow("numberingSystem", durationFormat.NumberingSystem);
-                    if (hideSign)
-                    {
-                        nfOptions.CreateDataPropertyOrThrow("signDisplay", "never");
-                    }
-
-                    nfOptions.CreateDataPropertyOrThrow("style", "unit");
-                    nfOptions.CreateDataPropertyOrThrow("unit", numberFormatUnit);
-                    nfOptions.CreateDataPropertyOrThrow("unitDisplay", style);
-                    return nfOptions;
-                });
-
-                var list = new List<DurationPart>();
-                foreach (var part in NumberFormatter.PartitionNumberPattern(nf, value).ToList())
-                {
-                    list.Add(new DurationPart(part.Type, part.Value, numberFormatUnit));
-                }
-
-                result.Add(list);
-            }
-
-            if (nextUnitFractional)
-                break;
-        }
-
-        return ListFormatParts(durationFormat, result);
-    }
-
-    /// <summary>ListFormatParts(durationFormat, partitionedPartsList)</summary>
-    private static List<DurationPart> ListFormatParts(JsDurationFormatObject durationFormat, List<List<DurationPart>> partitionedPartsList)
-    {
-        if (durationFormat.ListPatterns is null)
-        {
-            var listStyle = durationFormat.Style is "digital" ? "short" : durationFormat.Style;
-            var r = IntlOperations.ResolveLocale([durationFormat.Locale], [], static _ => null, static (_, _) => []);
-            durationFormat.ListPatterns = new ListPatterns(IntlOperations.Data.FindLocale(r.DataLocale), "unit", listStyle);
-        }
-
-        var strings = new string[partitionedPartsList.Count];
-        var builder = new StringBuilder();
-        for (var i = 0; i < strings.Length; i++)
-        {
-            builder.Clear();
-            foreach (var part in partitionedPartsList[i])
-            {
-                builder.Append(part.Value);
-            }
-
-            strings[i] = builder.ToString();
-        }
-
-        var formattedPartsList = ListFormatBuiltins.CreatePartsFromList(durationFormat.ListPatterns, strings);
-        var partitionedPartsIndex = 0;
-        var flattenedPartsList = new List<DurationPart>();
-        foreach (var listPart in formattedPartsList)
-        {
-            if (listPart.Type is "element")
-            {
-                flattenedPartsList.AddRange(partitionedPartsList[partitionedPartsIndex]);
-                partitionedPartsIndex++;
-            }
-            else
-            {
-                flattenedPartsList.Add(new DurationPart("literal", listPart.Value, Unit: null));
-            }
-        }
-
-        return flattenedPartsList;
     }
 }

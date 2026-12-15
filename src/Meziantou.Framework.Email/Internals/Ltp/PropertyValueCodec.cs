@@ -136,8 +136,9 @@ internal static class PropertyValueCodec
 
     private static DateTime DecodeOleDate(double value)
     {
-        // DateTime.FromOADate throws outside [-657435, 2958466)
-        if (double.IsNaN(value) || value <= -657435 || value >= 2958466)
+        // DateTime.FromOADate throws outside (-657435, 2958466), and it rounds to the millisecond before
+        // checking the result: a value just below 2958466 rounds to 10000-01-01 and throws too.
+        if (double.IsNaN(value) || value <= -657435 || (value * TimeSpan.MillisecondsPerDay) + 0.5 >= 2958466d * TimeSpan.MillisecondsPerDay)
         {
             return DateTime.MinValue;
         }

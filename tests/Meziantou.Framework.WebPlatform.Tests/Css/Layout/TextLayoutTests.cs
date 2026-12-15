@@ -552,6 +552,45 @@ public sealed class TextLayoutTests : IDisposable
         Assert.Equal(10, GetRect(keepsAll, "d").Height);
     }
 
+    [Theory]
+    [InlineData("한국어 한국어", "normal", 4, 25)]
+    [InlineData("한국어 한국어", "keep-hangul", 2, 25)]
+    [InlineData("한국어 한국어", "keep-hangul", 2, 35)]
+    [InlineData("한국어 한국어", "keep-hangul", 1, 70)]
+    [InlineData("한국어", "normal", 3, 15)]
+    [InlineData("한국어", "keep-hangul", 1, 15)]
+    [InlineData("한국大韓", "normal", 2, 25)]
+    [InlineData("한국大韓", "keep-hangul", 3, 15)]
+    [InlineData("大韓民國", "keep-hangul", 4, 15)]
+    public void WordBreak_KeepHangul(string text, string wordBreak, int lines, double width)
+    {
+        var document = Parse($"<div id=d style='width: {width}px; word-break: {wordBreak}'>{text}</div>");
+        Assert.Equal(lines * 10, GetRect(document, "d").Height);
+    }
+
+    [Fact]
+    public void WordBreak_KeepHangul_MinContentSize()
+    {
+        var document = Parse("<div id=n style='width: min-content'>한국어</div><div id=k style='width: min-content; word-break: keep-hangul'>한국어</div>");
+        Assert.Equal(3 * GetRect(document, "n").Width, GetRect(document, "k").Width);
+    }
+
+    [Fact]
+    public void Documentation_KeepHangul()
+    {
+        #region WebPlatform_KeepHangul
+        using var context = new BrowsingContext();
+        var document = context.Navigate("https://example.com/", _ => """
+            <div style="width: min-content"><span id="normal">한국어 텍스트</span></div>
+            <div style="width: min-content; word-break: keep-hangul"><span id="keep">한국어 텍스트</span></div>
+            """);
+
+        // A line per syllable with normal, a line per word with keep-hangul
+        Assert.Equal(6, document.GetElementById("normal")!.GetClientRects().Count);
+        Assert.Equal(2, document.GetElementById("keep")!.GetClientRects().Count);
+        #endregion
+    }
+
     [Fact]
     public void WordSpaceTransform_TheSpaceOfAWbrIsNotInTheDocument()
     {

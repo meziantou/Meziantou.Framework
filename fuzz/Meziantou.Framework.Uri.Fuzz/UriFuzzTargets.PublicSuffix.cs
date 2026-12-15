@@ -12,10 +12,12 @@ public static partial class UriFuzzTargets
     /// domain is one label followed by the public suffix, and the subdomain followed by the registrable domain is the domain.
     /// The decomposition of the normalized domain, with or without a trailing dot or in upper case, is the same.
     /// </summary>
-    private static void PublicSuffixTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("uri-public-suffix")]
+    [FuzzSeedSource(nameof(GetPublicSuffixSeeds))]
+    [FuzzDictionary(nameof(DomainTokens))]
+    internal static void PublicSuffixTarget(byte sourcesByte, string domain)
     {
-        var sources = (PublicSuffixRuleSources)(FuzzInput.ReadByte(ref data) & (byte)PublicSuffixRuleSources.All);
-        var domain = FuzzText.Decode(data);
+        var sources = (PublicSuffixRuleSources)(sourcesByte & (byte)PublicSuffixRuleSources.All);
 
         var isValid = PublicSuffixList.TryGetDomainInfo(domain, out var info, sources);
         FuzzAssert.Equal(isValid, PublicSuffixList.TryGetDomainInfo(domain.AsSpan(), out var spanInfo, sources), "The string and span overloads disagree on the validity");
@@ -118,9 +120,9 @@ public static partial class UriFuzzTargets
     private static bool IsLabelSuffix(string domain, string suffix)
         => suffix.Length > 0 && domain.EndsWith(suffix, StringComparison.Ordinal) && (domain.Length == suffix.Length || domain[^(suffix.Length + 1)] is '.');
 
-    private static IEnumerable<FuzzSeed> GetPublicSuffixSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPublicSuffixSeeds()
     {
-        yield return new FuzzSeed("empty", Array.Empty<byte>());
+        yield return ("empty", Array.Empty<byte>());
         var source = FuzzResources.ReadText(typeof(UriFuzzTargets).Assembly, "public_suffix_tests.txt");
         foreach (var line in source.Split('\n'))
         {

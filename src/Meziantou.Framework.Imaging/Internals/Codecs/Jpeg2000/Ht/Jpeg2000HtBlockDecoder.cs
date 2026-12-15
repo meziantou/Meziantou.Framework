@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -41,10 +42,16 @@ internal sealed class Jpeg2000HtBlockDecoder : IDisposable
     private const int MaxPairVlcBits = 38;
 
     // Two exponents per quad of the widest code-block, and those of a quad that does not exist on each side
-    private const int ExponentRowLength = 1024 + 4;
+    internal const int ExponentRowLength = 1024 + 4;
 
     // The quads of a row of the widest code-block
-    private const int QuadRowLength = 1024 / 2;
+    internal const int QuadRowLength = 1024 / 2;
+
+    // The largest exponent bound of a quad whose four samples are read at once: a filled window has at least 57 bits
+    private const int MaxQuadBound = 14;
+
+    // A bit for each significance pattern with more than one sample
+    private const int SeveralSamplePatterns = 0xFEE8;
 
     // The flags of the HT SigProp pass: the samples of a code-block with a margin of one column on the left, two on the
     // right, and one row above and below; this many for the code-blocks of the codestreams (sides of at most 1024
@@ -113,7 +120,7 @@ internal sealed class Jpeg2000HtBlockDecoder : IDisposable
         {
             magnitudes = Av1PooledArray<uint>.Rent(scope, Jpeg2000Tier1Tables.MaxSamples, clear: false);
             states = Av1PooledArray<byte>.Rent(scope, Jpeg2000Tier1Tables.MaxSamples, clear: false);
-            exponents = Av1PooledArray<byte>.Rent(scope, 2 * ExponentRowLength, clear: false);
+            exponents = Av1PooledArray<byte>.Rent(scope, (2 * ExponentRowLength) + QuadRowLength, clear: false);
             _quads = Av1PooledArray<uint>.Rent(scope, QuadRowLength, clear: false);
             _magnitudes = magnitudes;
             _states = states;
@@ -427,7 +434,20 @@ internal sealed class Jpeg2000HtBlockDecoder : IDisposable
         var lowestPlane = _lowestPlane;
         var maxExponent = _maxExponent;
         var maxMagnitude = _maxMagnitude;
-        var isInitialRow = quadY == 0;
+        var predictors = _exponents.Span.Slice(2 * ExponentRowLength, QuadRowLength);
+        if (quadY == 0)
+        {
+            predictors[..quads.Length].Fill(1);
+        }
+        else
+        {
+            ComputePredictors(exponents, predictors, quads.Length);
+        }
+
+        // The quads whose four samples are in the code-block
+        var completeQuads = TWritesCoefficients.IsSet && (2 * quadY) + 1 < height ? width / 2 : 0;
+        var top = completeQuads == 0 ? default : samples.Slice(2 * quadY * width, width);
+        var bottomRow = completeQuads == 0 ? default : samples.Slice(((2 * quadY) + 1) * width, width);
         var magSgnWindow = _magSgnWindow;
         var magSgnCount = _magSgnCount;
         for (var x = 0; x < quads.Length; x++)
@@ -437,18 +457,44 @@ internal sealed class Jpeg2000HtBlockDecoder : IDisposable
 
             var quad = quads[x];
             var pattern = (int)((quad >> 3) & 0x0F);
-            var predictor = 1;
-            if (!isInitialRow && (pattern & (pattern - 1)) != 0)
-            {
-                // Formula (5): the quad has more than one significant sample; the largest of the four exponents above
-                var above = BinaryPrimitives.ReadUInt32LittleEndian(exponents.Slice((2 * x) + 1, 4));
-                var largest = Math.Max(Math.Max(above & 0xFF, (above >> 8) & 0xFF), Math.Max((above >> 16) & 0xFF, above >> 24));
-                predictor = Math.Max(1, (int)largest - 1);
-            }
 
-            var bound = predictor + (int)(quad >> 16);
+            // Formula (5): the exponents above count when the quad has more than one significant sample
+            var hasSeveral = (SeveralSamplePatterns >> pattern) & 1;
+            var bound = 1 + ((predictors[x] - 1) & -hasSeveral) + (int)(quad >> 16);
             if (bound > maxExponent)
                 throw Invalid("a magnitude exceeds the bit-planes of the code-block.");
+
+            if (x < completeQuads && bound <= MaxQuadBound && pattern != 0)
+            {
+                // The bits of the four samples are in the window, unless the bit-stream ends
+                if (magSgnCount < 4 * bound)
+                {
+                    magSgnWindow = FillMagSgnWindow(magSgnWindow, magSgnCount);
+                    magSgnCount = _magSgnCount;
+                }
+
+                var window = magSgnWindow;
+                var count = magSgnCount;
+                var value0 = ReadSample(ref window, ref count, quad, bound);
+                var value1 = ReadSample(ref window, ref count, quad >> 1, bound);
+                var value2 = ReadSample(ref window, ref count, quad >> 2, bound);
+                var value3 = ReadSample(ref window, ref count, quad >> 3, bound);
+
+                // A magnitude, (value >> 1) + 1, is within the bit-planes when the union of the values is. Otherwise, or when a
+                // bit is missing, the loop below decodes the quad and finds the error
+                if (count >= 0 && (value0 | value1 | value2 | value3) >> 1 < maxMagnitude)
+                {
+                    magSgnWindow = window;
+                    magSgnCount = count;
+                    top[2 * x] = GetCoefficient(value0, quad, lowestPlane);
+                    bottomRow[2 * x] = GetCoefficient(value1, quad >> 1, lowestPlane);
+                    top[(2 * x) + 1] = GetCoefficient(value2, quad >> 2, lowestPlane);
+                    bottomRow[(2 * x) + 1] = GetCoefficient(value3, quad >> 3, lowestPlane);
+                    nextExponents[(2 * x) + 2] = GetExponent(value1, quad >> 1);
+                    nextExponents[(2 * x) + 3] = GetExponent(value3, quad >> 3);
+                    continue;
+                }
+            }
 
             // The exponents of the bottom-left and bottom-right samples, in the low two bytes
             var bottom = 0;
@@ -507,6 +553,69 @@ internal sealed class Jpeg2000HtBlockDecoder : IDisposable
 
         _magSgnWindow = magSgnWindow;
         _magSgnCount = magSgnCount;
+    }
+
+    /// <summary>
+    /// decodeMagSgnValue (7.3.8) for the first sample of <paramref name="quad"/>: its value, without a branch on its
+    /// significance. An insignificant sample has no bit in the bit-stream, and the value 0.
+    /// </summary>
+    /// <param name="window">The window of the MagSgn bit-stream.</param>
+    /// <param name="count">The number of bits in <paramref name="window"/>; negative when the bits of the sample are not there.</param>
+    /// <param name="quad">The CxtVLC table entry of the quad, shifted right by the index of the sample.</param>
+    /// <param name="bound">The exponent bound of the quad, at most <see cref="MaxQuadBound"/>.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint ReadSample(ref ulong window, ref int count, uint quad, int bound)
+    {
+        var isSignificant = -(int)((quad >> 3) & 1);
+        var bitCount = (bound - (int)((quad >> 8) & 1)) & isSignificant;
+        var value = ((uint)window & ((1u << bitCount) - 1)) | (((quad >> 12) & 1) << bitCount);
+        window >>= bitCount;
+        count -= bitCount;
+        return value & (uint)isSignificant;
+    }
+
+    /// <summary>The coefficient of a value of <see cref="ReadSample"/>: the sign, then <c>(2 * magnitude + 1) &lt;&lt; lowestPlane</c> with the magnitude <c>(value >> 1) + 1</c>; 0 for an insignificant sample.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int GetCoefficient(uint value, uint quad, int lowestPlane)
+        => (int)((((value | 1) + 2) << lowestPlane) | (value << 31)) & -(int)((quad >> 3) & 1);
+
+    /// <summary>The exponent of a value of <see cref="ReadSample"/>: the number of bits of <c>2 * magnitude - 1</c>; 0 for an insignificant sample.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static byte GetExponent(uint value, uint quad)
+        => (byte)((32 - BitOperations.LeadingZeroCount(value | 1)) & -(int)((quad >> 3) & 1));
+
+    /// <summary>Formula (5): for each quad of a row, the largest of the four exponents above it less one, at least 1.</summary>
+    /// <param name="exponents">The exponents of the bottom samples of the row of quads above (<see cref="ExponentRowLength"/>).</param>
+    /// <param name="predictors">Receives the predictors; as long as <see cref="QuadRowLength"/>.</param>
+    /// <param name="quadsWide">The number of quads of the row; the predictors up to the next multiple of 8 may be written.</param>
+    internal static void ComputePredictors(ReadOnlySpan<byte> exponents, Span<byte> predictors, int quadsWide)
+    {
+        if (!Vector128.IsHardwareAccelerated)
+        {
+            ComputePredictorsScalar(exponents, predictors, quadsWide);
+            return;
+        }
+
+        for (var x = 0; x < quadsWide; x += 8)
+        {
+            // The even bytes are the largest exponents of eight quads
+            var above = exponents.Slice((2 * x) + 1, Vector128<byte>.Count + 3);
+            var largest = Vector128.Max(
+                Vector128.Max(Vector128.Create(above), Vector128.Create(above[1..])),
+                Vector128.Max(Vector128.Create(above[2..]), Vector128.Create(above[3..])));
+            var values = (Vector128.Max(largest, Vector128.Create((byte)2)) - Vector128<byte>.One).AsUInt16() & Vector128.Create((ushort)0xFF);
+            Vector128.Narrow(values, values).GetLower().CopyTo(predictors[x..]);
+        }
+    }
+
+    /// <summary>The scalar reference of <see cref="ComputePredictors"/>.</summary>
+    internal static void ComputePredictorsScalar(ReadOnlySpan<byte> exponents, Span<byte> predictors, int quadsWide)
+    {
+        for (var x = 0; x < quadsWide; x++)
+        {
+            var largest = Math.Max(Math.Max(exponents[(2 * x) + 1], exponents[(2 * x) + 2]), Math.Max(exponents[(2 * x) + 3], exponents[(2 * x) + 4]));
+            predictors[x] = (byte)(Math.Max(largest, (byte)2) - 1);
+        }
     }
 
     /// <summary>decodeMagSgnValue (7.3.8) for more than 32 bits, from the window in <see cref="_magSgnWindow"/>: a shift of 32 bits or more wraps around, as it does bit by bit.</summary>

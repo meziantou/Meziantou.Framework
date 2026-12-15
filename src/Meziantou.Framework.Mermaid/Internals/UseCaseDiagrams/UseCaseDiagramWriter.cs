@@ -201,6 +201,7 @@ internal static class UseCaseDiagramWriter
             case UseCase useCase:
                 builder.Append(useCase.Id);
                 var isRectangle = useCase.Shape is UseCaseShape.Rectangle;
+                var hasText = true;
                 if (useCase.Label is { } label)
                 {
                     builder.Append(isRectangle ? '[' : '(').Append(FormatString(label)).Append(isRectangle ? ']' : ')');
@@ -210,11 +211,21 @@ internal static class UseCaseDiagramWriter
                     // The brackets make a rectangle, and a keyword cannot start a statement
                     builder.Append(isRectangle ? '[' : '(').Append(FormatString(new DiagramText(useCase.Id))).Append(isRectangle ? ']' : ')');
                 }
+                else
+                {
+                    hasText = false;
+                }
 
                 if (useCase.IsBusiness)
                 {
                     if (isRectangle)
                         throw new ArgumentException($"The rectangular use case '{useCase.Id}' cannot be a business use case.", nameof(element));
+
+                    // id@{ ... } alone on its line is the metadata of an element declared elsewhere: declare the use case first
+                    if (!hasText && string.IsNullOrEmpty(useCase.Stereotype) && element.CssClasses.Count is 0)
+                    {
+                        builder.Append('\n').Append(' ', 2 * indent).Append(useCase.Id);
+                    }
 
                     AppendMetadata(builder, ["business: true"]);
                 }

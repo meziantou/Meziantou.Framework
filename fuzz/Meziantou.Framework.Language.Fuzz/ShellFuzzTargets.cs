@@ -8,7 +8,7 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// Shell scripts in the POSIX (sh, bash, zsh), PowerShell (5.1, 7), and cmd dialects: the shared invariants, the
 /// statements of the root reproducing the text, and <see cref="ShellSyntaxTree.ParseCommand(string, ShellParseOptions)"/>.
 /// </summary>
-internal static class ShellFuzzTargets
+public static class ShellFuzzTargets
 {
     private static readonly ShellDialect[] Dialects = [ShellDialect.Sh, ShellDialect.Bash, ShellDialect.Zsh, ShellDialect.PowerShell, ShellDialect.PowerShellCore, ShellDialect.Cmd];
 
@@ -33,18 +33,14 @@ internal static class ShellFuzzTargets
         "@echo off", "set ", "set /a ", "set \"x=1\"", "%x%", "!x!", "%%i", "%~dp0", "goto ", ":eof", "call ", "rem ", "::", "^", "if exist ", "if errorlevel 1 ", "for /f ", "for /l ", "setlocal enabledelayedexpansion", "endlocal", "else (", " equ ", "==", "(", ")",
     ];
 
-    public static IReadOnlyList<FuzzTarget> Targets { get; } =
-    [
-        new("language-shell", Parse) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>Byte 0: the dialect. Byte 1: the nesting limit, and bit 7 also parses the text as a single command. Then the script.</summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-shell", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(byte dialectIndex, byte flags, string text)
     {
-        var dialect = FuzzInput.Pick(Dialects, FuzzInput.ReadByte(ref data));
-        var flags = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(data);
-        var options = new ShellParseOptions(dialect) { MaxRecursionDepth = FuzzInput.Pick(Depths, (byte)(flags & 0x7F)) };
+        var dialect = FuzzReader.Pick(Dialects, dialectIndex);
+        var options = new ShellParseOptions(dialect) { MaxRecursionDepth = FuzzReader.Pick(Depths, (byte)(flags & 0x7F)) };
 
         var tree = ShellSyntaxTree.ParseText(text, options);
         var shape = SyntaxTreeInvariants.Check(tree, text, "SHELL", diagnosticsOnNodes: false, diagnosticsInSourceOrder: false);
@@ -69,7 +65,7 @@ internal static class ShellFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         const string BashScript = """
             #!/usr/bin/env bash

@@ -14,14 +14,18 @@ public static partial class MediaTagsFuzzTargets
     /// A list of items: a byte that selects the type, then for a freeform item its namespace and its name (<see cref="ReadValueText"/>),
     /// the number of values (low 2 bits), and for each value its data type, its locale and its content.
     /// </summary>
-    private static void Mp4Items(ReadOnlySpan<byte> data)
+    [FuzzTarget("mediatags-mp4-items")]
+    [FuzzSeedSource(nameof(GetMp4ItemsSeeds))]
+    [FuzzDictionary(nameof(Mp4ItemTypes))]
+    [FuzzDictionary(nameof(Mp4ItemsTokens))]
+    internal static void Mp4Items(ReadOnlySpan<byte> data)
     {
         var budget = MaxLongValueBudget;
         var items = new List<byte>();
         var keptItems = new List<byte[]>();
         while (!data.IsEmpty)
         {
-            var type = Mp4ItemTypes[FuzzInput.ReadByte(ref data) % Mp4ItemTypes.Length];
+            var type = Mp4ItemTypes[FuzzReader.ReadByte(ref data) % Mp4ItemTypes.Length];
             var content = new List<byte>();
             var isKept = type is not "©nam";
             if (type is "----")
@@ -35,11 +39,11 @@ public static partial class MediaTagsFuzzTargets
                 isKept = mean is "com.apple.iTunes" && name.Length > 0 && !name.Contains('\0', StringComparison.Ordinal) && !ReservedMp4Names.Contains(name, StringComparer.OrdinalIgnoreCase);
             }
 
-            var count = FuzzInput.ReadByte(ref data) & 3;
+            var count = FuzzReader.ReadByte(ref data) & 3;
             for (var i = 0; i < count; i++)
             {
-                var dataType = FuzzInput.ReadByte(ref data);
-                var locale = FuzzInput.ReadByte(ref data);
+                var dataType = FuzzReader.ReadByte(ref data);
+                var locale = FuzzReader.ReadByte(ref data);
                 var value = ReadValueBytes(ref data, ref budget);
                 content.AddRange(Atom("data", [0, 0, 0, dataType, 0, 0, 0, locale, .. value]));
 
@@ -86,7 +90,7 @@ public static partial class MediaTagsFuzzTargets
         return [(byte)(size >> 24), (byte)(size >> 16), (byte)(size >> 8), (byte)size, .. Encoding.Latin1.GetBytes(type), .. content];
     }
 
-    private static IEnumerable<FuzzSeed> GetMp4ItemsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMp4ItemsSeeds()
     {
         byte[][] seeds =
         [
@@ -107,7 +111,7 @@ public static partial class MediaTagsFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed(i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return (i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
 
         static byte[] Item(string type, params (byte Type, byte Locale, string Value)[] values) => [(byte)Array.IndexOf(Mp4ItemTypes, type), .. Values(values)];

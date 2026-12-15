@@ -52,10 +52,10 @@ New features MUST be documented in the `docs/` folder, in the same change: add o
 
 New code MUST be covered by fuzz tests, in the same change, unless there is nothing to fuzz (code that takes no input it does not control, such as constants or thin wrappers over the BCL). This matters most for code that reads input: parsers, decoders, readers, protocol handlers, query languages, file formats. Follow [`fuzz/README.md`](/fuzz/README.md):
 
-- Add targets to the library's SharpFuzz project, `fuzz/<Library>.Fuzz`, or create it when the library has none. A target catches the exceptions the library documents for invalid input and checks properties of the results with `FuzzAssert` (round trips, agreement between two code paths, bounds of reported positions, ...): not throwing is not enough when a property can be checked.
+- Add targets to the library's fuzz project, `fuzz/<Library>.Fuzz`, or create it when the library has none. A target catches the exceptions the library documents for invalid input and checks properties of the results with `FuzzAssert` (round trips, agreement between two code paths, bounds of reported positions, ...): not throwing is not enough when a property can be checked.
 - Seed the targets with the inputs of the unit tests, and give them a dictionary of the format's tokens.
-- For a new project, reference it from `fuzz/Meziantou.Framework.Fuzzing.Tests` (which replays every target's seeds and regressions in CI) and add a row to `FUZZ_PROJECTS` and an option to the `component` input in `.github/workflows/fuzz-sharpfuzz.yml`, on a night with the fewest campaigns.
-- Run `Meziantou.Framework.Fuzzing.Tests` to check that every seed of the new targets passes. When a fuzz failure is fixed, commit its input under `fuzz/<Library>.Fuzz/Regressions/<target>/`.
+- A fuzz project references only its library and `fuzz/Meziantou.Framework.Fuzzing`, and no project references it, so that CI builds only the fuzz projects of the changed libraries. For a new project, add a row to `FUZZ_PROJECTS` and an option to the `component` input in `.github/workflows/fuzz-coverage-guided.yml`, on a night with the fewest campaigns, and run `Meziantou.Framework.Fuzzing.Tests`, which checks them.
+- Run the tests of the fuzz project (`dotnet test --project fuzz/<Library>.Fuzz`) to check that every seed of the new targets passes, and fuzz the new targets for a few minutes (`eng/run-fuzz.ps1`). When a fuzz failure is fixed, commit its input under `fuzz/<Library>.Fuzz/Regressions/<type>.<method>/`.
 
 Code examples in XML documentation (`<example>`, `<code>`) and in the `readme.md` files of the projects under `src/` MUST NOT be written by hand. They are copied from code that compiles, using [Meziantou.FileReferencer](/src/Meziantou.FileReferencer):
 

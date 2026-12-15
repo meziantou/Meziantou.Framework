@@ -1,0 +1,10 @@
+title: Globalization
+description: Format dates, lists, measures, compact numbers, durations and relative times, get the names of languages and regions and the conventions of a locale, and select plural forms, in hundreds of locales.
+packageIds:
+- Meziantou.Framework.Globalization.Dates
+- Meziantou.Framework.Globalization.DisplayNames
+- Meziantou.Framework.Globalization.Lists
+- Meziantou.Framework.Globalization.Locales
+- Meziantou.Framework.Globalization.PluralRules
+- Meziantou.Framework.Globalization.RelativeTime
+- Meziantou.Framework.Globalization.Units

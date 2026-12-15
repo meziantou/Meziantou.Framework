@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework;
 
 /// <summary>
@@ -15,6 +17,9 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
     private const int MaxKatakanaLength = 8;
     private const int MaxKatakanaGroupLength = 20;
     private const uint MaxSnlp = 255;
+
+    // The length of the buffers that are on the stack: the longer ones come from the pool
+    private const int StackBufferLength = 128;
 
     private IcuCjkBreakEngine()
         : base(IcuWordDictionaryKind.ChineseJapanese)
@@ -104,13 +109,42 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
             }
         }
 
+        var bufferLength = codePointCount + 1;
+        if (bufferLength <= StackBufferLength)
+        {
+            Span<uint> bestSnlp = stackalloc uint[StackBufferLength];
+            Span<int> prev = stackalloc int[StackBufferLength];
+            Span<int> boundaries = stackalloc int[StackBufferLength];
+            return FindBestSegmentation(text.Length, inString, inputMap, bestSnlp[..bufferLength], prev[..bufferLength], boundaries[..bufferLength], breakPositions);
+        }
+
+        var rentedBestSnlp = ArrayPool<uint>.Shared.Rent(bufferLength);
+        var rentedPrev = ArrayPool<int>.Shared.Rent(bufferLength);
+        var rentedBoundaries = ArrayPool<int>.Shared.Rent(bufferLength);
+        try
+        {
+            return FindBestSegmentation(text.Length, inString, inputMap, rentedBestSnlp.AsSpan(0, bufferLength), rentedPrev.AsSpan(0, bufferLength), rentedBoundaries.AsSpan(0, bufferLength), breakPositions);
+        }
+        finally
+        {
+            ArrayPool<uint>.Shared.Return(rentedBestSnlp);
+            ArrayPool<int>.Shared.Return(rentedPrev);
+            ArrayPool<int>.Shared.Return(rentedBoundaries);
+        }
+    }
+
+    /// <summary>Finds the breaks of the normalized text, and converts them to positions in the text of the run.</summary>
+    /// <remarks>The length of the three buffers is the number of code points of the normalized text, plus one. Their content is not read before it is written.</remarks>
+    private int FindBestSegmentation(int textLength, ReadOnlySpan<char> inString, List<int>? inputMap, Span<uint> bestSnlp, Span<int> prev, Span<int> boundaries, Span<int> breakPositions)
+    {
+        var codePointCount = bestSnlp.Length - 1;
+
         // bestSnlp[i] is the snlp of the best segmentation of the first i code points in the range to be matched
-        var bestSnlp = new uint[codePointCount + 1];
-        bestSnlp.AsSpan(1).Fill(uint.MaxValue);
+        bestSnlp[0] = 0;
+        bestSnlp[1..].Fill(uint.MaxValue);
 
         // prev[i] is the index of the last code point in the previous word in the best segmentation of the first i code points
-        var prev = new int[codePointCount + 1];
-        prev.AsSpan().Fill(-1);
+        prev.Fill(-1);
 
         var dictionary = IcuWordDictionary.Get(DictionaryKind);
         Span<int> codeUnitLengths = stackalloc int[MaxWordSize + 1];
@@ -179,35 +213,36 @@ internal sealed class IcuCjkBreakEngine : IcuDictionaryBreakEngine
             isPreviousKatakana = isKatakana;
         }
 
-        // The boundaries of the best segmentation, from the end (t_boundary), with the start of the range
-        var boundaries = new List<int>();
+        // The boundaries of the best segmentation, from the end (t_boundary), with the start of the range. They strictly
+        // decrease from codePointCount to 0, so there are at most codePointCount + 1 boundaries.
+        var boundaryCount = 0;
         if (bestSnlp[codePointCount] == uint.MaxValue)
         {
             // No segmentation found, set boundary to end of range
-            boundaries.Add(codePointCount);
+            boundaries[boundaryCount++] = codePointCount;
         }
         else
         {
             for (var i = codePointCount; i > 0; i = prev[i])
             {
-                boundaries.Add(i);
+                boundaries[boundaryCount++] = i;
             }
         }
 
-        boundaries.Add(0);
+        boundaries[boundaryCount++] = 0;
 
         // Convert the positions (indices in the normalized input) back to indices in the text, in increasing order, without
         // the start and the end of the range
         var previousTextPosition = -1;
         var breakCount = 0;
-        for (var i = boundaries.Count - 1; i >= 0; i--)
+        for (var i = boundaryCount - 1; i >= 0; i--)
         {
             var codePointPosition = boundaries[i];
             var textPosition = inputMap is not null ? inputMap[codePointPosition] : codePointPosition;
 
             // Normalization expanded the input text, the dictionary found a boundary within the expansion, giving two
             // boundaries with the same index in the original text: the second is ignored
-            if (textPosition > previousTextPosition && textPosition != 0 && textPosition != text.Length)
+            if (textPosition > previousTextPosition && textPosition != 0 && textPosition != textLength)
             {
                 AddBreak(breakPositions, ref breakCount, textPosition);
             }

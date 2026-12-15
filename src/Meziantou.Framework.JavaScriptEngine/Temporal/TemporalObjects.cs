@@ -1,45 +1,23 @@
-using Meziantou.Framework.JavaScriptEngine.TimeZones;
-
 namespace Meziantou.Framework.JavaScriptEngine;
 
 /// <summary>
 /// An available time zone identifier: an offset time zone (e.g. "+05:30") or an available named time zone of the IANA
 /// time zone database (the identifier keeps the case of the database, links are not canonicalized).
 /// </summary>
-internal sealed class TemporalTimeZone
+internal sealed class TemporalTimeZone : CldrTimeZone
 {
     private static TemporalTimeZone? s_utc;
 
     private TemporalTimeZone(string identifier, int offsetMinutes, NamedTimeZone? zone, string primaryIdentifier)
+        : base(identifier, offsetMinutes, zone, primaryIdentifier)
     {
-        Identifier = identifier;
-        OffsetMinutes = offsetMinutes;
-        Zone = zone;
-        PrimaryIdentifier = primaryIdentifier;
     }
-
-    /// <summary>Gets the identifier, in normalized format.</summary>
-    public string Identifier { get; }
-
-    /// <summary>Gets the offset of an offset time zone, in minutes.</summary>
-    public int OffsetMinutes { get; }
-
-    /// <summary>Gets the zone of a named time zone, or null for an offset time zone.</summary>
-    public NamedTimeZone? Zone { get; }
-
-    /// <summary>Gets the primary identifier of a named time zone (the identifier for an offset time zone).</summary>
-    public string PrimaryIdentifier { get; }
-
-    public bool IsOffset => Zone is null;
 
     public static TemporalTimeZone Utc => s_utc ??= FromNamed(TimeZoneDatabase.Default.TryGetTimeZone("UTC", out var record) ? record : throw new InvalidOperationException("The time zone database does not contain UTC"));
 
-    public static TemporalTimeZone FromOffset(int offsetMinutes) => new(TemporalOperations.FormatOffsetTimeZoneIdentifier(offsetMinutes), offsetMinutes, zone: null, TemporalOperations.FormatOffsetTimeZoneIdentifier(offsetMinutes));
+    public static new TemporalTimeZone FromOffset(int offsetMinutes) => new(TemporalOperations.FormatOffsetTimeZoneIdentifier(offsetMinutes), offsetMinutes, zone: null, TemporalOperations.FormatOffsetTimeZoneIdentifier(offsetMinutes));
 
-    public static TemporalTimeZone FromNamed(TimeZoneIdentifier record) => new(record.Identifier, 0, record.Zone, record.PrimaryIdentifier);
-
-    /// <inheritdoc/>
-    public override string ToString() => Identifier;
+    public static new TemporalTimeZone FromNamed(TimeZoneIdentifier record) => new(record.Identifier, 0, record.Zone, record.PrimaryIdentifier);
 }
 
 /// <summary>A Temporal.PlainDate ([[InitializedTemporalDate]]).</summary>

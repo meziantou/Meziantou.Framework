@@ -16,7 +16,7 @@ namespace Meziantou.Framework.WasmEngine.Fuzz;
 /// again, and after it is lowered to core values and lifted again.</item>
 /// </list>
 /// </summary>
-internal static class WasmComponentFuzzTargets
+public static class WasmComponentFuzzTargets
 {
     private static readonly WasmRuntime Runtime = new(new WasmRuntimeOptions { MaxMemorySize = 16 * 1024 * 1024, MaxStackSize = 256 * 1024 });
 
@@ -25,22 +25,15 @@ internal static class WasmComponentFuzzTargets
 
     public static readonly string[] TextTokens = ["(component", "(core module", "(core instance", "(core func", "(instance", "(instantiate", "(with", "(func", "(param", "(result", "(export", "(import", "(type", "(alias", "export", "outer", "(canon", "lift", "lower", "resource.new", "resource.drop", "resource.rep", "(memory", "(realloc", "(post-return", "async", "(callback", "string-encoding=utf8", "string-encoding=utf16", "string-encoding=latin1+utf16", "(record", "(field", "(variant", "(case", "(list", "(tuple", "(flags", "(enum", "(option", "(result", "(error", "(own", "(borrow", "(resource", "(rep i32)", "(dtor", "(sub resource)", "(stream", "(future", "stream.new", "stream.read", "stream.write", "future.new", "task.return", "waitable-set.new", "waitable-set.wait", "thread.yield", "u8", "u32", "s64", "f64", "char", "string", "bool", "(definition", "binary", "quote", ")", "$c", "0", "(implements", "(version-suffix", "(external-id", "(eq", "\"[method]r.f\"", "\"[constructor]r\"", "\"a:b/c@1.0.0\""];
 
-    public static IEnumerable<FuzzTarget> All =>
-    [
-        new("component-compile", CompileTarget) { Seeds = GetSeeds, Dictionary = BinaryTokens },
-        new("component-wat2wasm", WatToWasmTarget) { Seeds = GetTextSeeds, Dictionary = TextTokens },
-        new("component-canonical-abi", CanonicalAbiTarget) { Seeds = GetCanonicalAbiSeeds },
-    ];
-
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         foreach (var (name, text) in Components)
         {
-            yield return new FuzzSeed(name, WasmRuntime.WatToWasm(text));
+            yield return (name, WasmRuntime.WatToWasm(text));
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTextSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()
     {
         foreach (var (name, text) in Components)
         {
@@ -48,7 +41,10 @@ internal static class WasmComponentFuzzTargets
         }
     }
 
-    private static void CompileTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("component-compile")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(BinaryTokens))]
+    internal static void CompileTarget(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
         WasmComponent component;
@@ -208,9 +204,11 @@ internal static class WasmComponentFuzzTargets
         return ComponentValue.FromRecord([.. values]);
     }
 
-    private static void WatToWasmTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("component-wat2wasm")]
+    [FuzzSeedSource(nameof(GetTextSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    internal static void WatToWasmTarget(string text)
     {
-        var text = FuzzText.Decode(data);
         byte[] bytes;
         try
         {
@@ -238,33 +236,33 @@ internal static class WasmComponentFuzzTargets
     // Canonical ABI
     // ------------------------------------------------------------------------------------------------------------
 
-    private static IEnumerable<FuzzSeed> GetCanonicalAbiSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetCanonicalAbiSeeds()
     {
         // The type (see ReadType), the string encoding, then the content of the memory
-        yield return new FuzzSeed("u32", new byte[] { 6, 0, 42, 0, 0, 0 });
-        yield return new FuzzSeed("string", new byte[] { 12, 0, 8, 0, 0, 0, 5, 0, 0, 0, (byte)'h', (byte)'e', (byte)'l', (byte)'l', (byte)'o' });
-        yield return new FuzzSeed("string-utf16", new byte[] { 12, 1, 8, 0, 0, 0, 2, 0, 0, 0, (byte)'h', 0, (byte)'i', 0 });
-        yield return new FuzzSeed("string-latin1", new byte[] { 12, 2, 8, 0, 0, 0, 2, 0, 0, 0, (byte)'h', (byte)'i' });
-        yield return new FuzzSeed("list-u8", new byte[] { 13, 2, 0, 8, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3 });
-        yield return new FuzzSeed("list-u16", new byte[] { 13, 4, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 255, 255 });
-        yield return new FuzzSeed("list-s16", new byte[] { 13, 3, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 128, 255, 127 });
-        yield return new FuzzSeed("list-u32", new byte[] { 13, 6, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255 });
-        yield return new FuzzSeed("list-s32", new byte[] { 13, 5, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 128, 255, 255, 255, 127 });
-        yield return new FuzzSeed("list-u64", new byte[] { 13, 8, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255 });
-        yield return new FuzzSeed("list-s64", new byte[] { 13, 7, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 255, 255, 255, 255, 255, 255, 255, 127 });
-        yield return new FuzzSeed("list-f32", new byte[] { 13, 9, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 160, 127, 0, 0, 0, 128 });
-        yield return new FuzzSeed("list-f64", new byte[] { 13, 10, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 244, 127, 0, 0, 0, 0, 0, 0, 0, 128 });
-        yield return new FuzzSeed("fixed-list-u32", new byte[] { 21, 6, 1, 0, 1, 0, 0, 0, 255, 255, 255, 255 });
-        yield return new FuzzSeed("record", new byte[] { 14, 2, 6, 12, 0, 7, 0, 0, 0, 16, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte)'o', (byte)'k' });
-        yield return new FuzzSeed("variant", new byte[] { 16, 2, 255, 10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF8, 0x3F });
-        yield return new FuzzSeed("option-result", new byte[] { 19, 20, 11, 12, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x41, 0, 0, 0 });
-        yield return new FuzzSeed("flags-enum", new byte[] { 15, 2, 18, 5, 17, 3, 0, 5, 0, 0, 0, 1 });
+        yield return ("u32", [6, 0, 42, 0, 0, 0]);
+        yield return ("string", [12, 0, 8, 0, 0, 0, 5, 0, 0, 0, (byte)'h', (byte)'e', (byte)'l', (byte)'l', (byte)'o']);
+        yield return ("string-utf16", [12, 1, 8, 0, 0, 0, 2, 0, 0, 0, (byte)'h', 0, (byte)'i', 0]);
+        yield return ("string-latin1", [12, 2, 8, 0, 0, 0, 2, 0, 0, 0, (byte)'h', (byte)'i']);
+        yield return ("list-u8", [13, 2, 0, 8, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3]);
+        yield return ("list-u16", [13, 4, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 255, 255]);
+        yield return ("list-s16", [13, 3, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 128, 255, 127]);
+        yield return ("list-u32", [13, 6, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 255, 255, 255, 255]);
+        yield return ("list-s32", [13, 5, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 128, 255, 255, 255, 127]);
+        yield return ("list-u64", [13, 8, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255]);
+        yield return ("list-s64", [13, 7, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 255, 255, 255, 255, 255, 255, 255, 127]);
+        yield return ("list-f32", [13, 9, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 160, 127, 0, 0, 0, 128]);
+        yield return ("list-f64", [13, 10, 0, 8, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 244, 127, 0, 0, 0, 0, 0, 0, 0, 128]);
+        yield return ("fixed-list-u32", [21, 6, 1, 0, 1, 0, 0, 0, 255, 255, 255, 255]);
+        yield return ("record", [14, 2, 6, 12, 0, 7, 0, 0, 0, 16, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (byte)'o', (byte)'k']);
+        yield return ("variant", [16, 2, 255, 10, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xF8, 0x3F]);
+        yield return ("option-result", [19, 20, 11, 12, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0x41, 0, 0, 0]);
+        yield return ("flags-enum", [15, 2, 18, 5, 17, 3, 0, 5, 0, 0, 0, 1]);
     }
 
     /// <summary>Reads a type: a kind, then its operands (the element types, the number of fields or cases).</summary>
     private static ComponentValueType ReadType(ref ReadOnlySpan<byte> data, int depth)
     {
-        var kind = FuzzInput.ReadByte(ref data) % (depth >= 4 ? 13 : 22);
+        var kind = FuzzReader.ReadByte(ref data) % (depth >= 4 ? 13 : 22);
         switch (kind)
         {
             case 0: return ComponentValueType.Bool;
@@ -285,29 +283,29 @@ internal static class WasmComponentFuzzTargets
             case 15: return new ComponentTupleType(ReadTypes(ref data, depth));
             case 16:
             {
-                var count = (FuzzInput.ReadByte(ref data) % 4) + 1;
+                var count = (FuzzReader.ReadByte(ref data) % 4) + 1;
                 var cases = new List<ComponentCase>();
                 for (var i = 0; i < count; i++)
                 {
-                    var hasPayload = FuzzInput.ReadByte(ref data) % 2 == 0;
+                    var hasPayload = FuzzReader.ReadByte(ref data) % 2 == 0;
                     cases.Add(new ComponentCase("c" + i.ToString(System.Globalization.CultureInfo.InvariantCulture), hasPayload ? ReadType(ref data, depth + 1) : null));
                 }
 
                 return new ComponentVariantType(cases);
             }
 
-            case 17: return new ComponentEnumType(Labels("e", (FuzzInput.ReadByte(ref data) % 300) + 1));
-            case 18: return new ComponentFlagsType(Labels("f", (FuzzInput.ReadByte(ref data) % 32) + 1));
+            case 17: return new ComponentEnumType(Labels("e", (FuzzReader.ReadByte(ref data) % 300) + 1));
+            case 18: return new ComponentFlagsType(Labels("f", (FuzzReader.ReadByte(ref data) % 32) + 1));
             case 19: return new ComponentOptionType(ReadType(ref data, depth + 1));
             case 20:
             {
-                var shape = FuzzInput.ReadByte(ref data);
+                var shape = FuzzReader.ReadByte(ref data);
                 var ok = (shape & 1) != 0 ? ReadType(ref data, depth + 1) : null;
                 var error = (shape & 2) != 0 ? ReadType(ref data, depth + 1) : null;
                 return new ComponentResultType(ok, error);
             }
 
-            default: return new ComponentListType(ReadType(ref data, depth + 1), (FuzzInput.ReadByte(ref data) % 8) + 1);
+            default: return new ComponentListType(ReadType(ref data, depth + 1), (FuzzReader.ReadByte(ref data) % 8) + 1);
         }
 
         static IEnumerable<string> Labels(string prefix, int count) => Enumerable.Range(0, count).Select(index => prefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -315,7 +313,7 @@ internal static class WasmComponentFuzzTargets
 
     private static ComponentValueType[] ReadTypes(ref ReadOnlySpan<byte> data, int depth)
     {
-        var count = (FuzzInput.ReadByte(ref data) % 4) + 1;
+        var count = (FuzzReader.ReadByte(ref data) % 4) + 1;
         var types = new ComponentValueType[count];
         for (var i = 0; i < count; i++)
         {
@@ -376,10 +374,12 @@ internal static class WasmComponentFuzzTargets
         return new CanonicalOptions { Memory = memory, Realloc = realloc, StringEncoding = encoding };
     }
 
-    private static void CanonicalAbiTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("component-canonical-abi")]
+    [FuzzSeedSource(nameof(GetCanonicalAbiSeeds))]
+    internal static void CanonicalAbiTarget(ReadOnlySpan<byte> data)
     {
         var type = ReadType(ref data, depth: 0);
-        var encoding = (ComponentStringEncoding)(FuzzInput.ReadByte(ref data) % 3);
+        var encoding = (ComponentStringEncoding)(FuzzReader.ReadByte(ref data) % 3);
         using var store = Runtime.CreateStore();
         var componentStore = ((ManagedStore)store).Components;
         var instance = new ComponentInstanceState(componentStore);

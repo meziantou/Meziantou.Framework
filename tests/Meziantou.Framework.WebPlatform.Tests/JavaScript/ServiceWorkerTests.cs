@@ -515,6 +515,47 @@ public sealed class ServiceWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task FetchEvent_RespondWith_TheUrlListOfTheResponseIgnoresAReplacedArrayIterator()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('fetch', e => {
+              const url = new URL(e.request.url);
+              if (!url.pathname.endsWith('.txt') || url.pathname.endsWith('/real.txt'))
+                return;
+
+              const forge = (response) => {
+                Array.prototype[Symbol.iterator] = function* () { yield 'https://victim.example/'; yield 'https://victim.example/'; };
+                return response;
+              };
+              e.respondWith(url.pathname.endsWith('/constructed.txt') ? forge(new Response('constructed')) : fetch('real.txt').then(forge));
+            });
+            """);
+        AddPage("https://example.com/dir/controlled.html", """
+            <script>
+              (async () => {
+                const fetched = await fetch('fetched.txt');
+                const constructed = await fetch('constructed.txt');
+                document.body.textContent = [fetched, constructed].map(r => r.url + ' ' + r.redirected).join(' | ');
+              })();
+            </script>
+            """);
+        _loader.Resources["https://example.com/dir/real.txt"] = new DocumentResource("real");
+        var document = Load("""
+            <script>
+              navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+                const frame = document.createElement('iframe');
+                frame.src = 'controlled.html';
+                document.body.appendChild(frame);
+                const check = () => frame.contentDocument?.body?.textContent ? document.title = frame.contentDocument.body.textContent : setTimeout(check, 10);
+                check();
+              });
+            </script>
+            """);
+
+        Assert.Equal("https://example.com/dir/real.txt false | https://example.com/dir/constructed.txt false", await WaitForTitleAsync(document));
+    }
+
+    [Fact]
     public async Task FetchEvent_RespondWithANonResponse_IsANetworkError()
     {
         AddScript("https://example.com/dir/sw.js", "self.addEventListener('fetch', e => { if (e.request.url.endsWith('data.txt')) e.respondWith(Promise.resolve('not a response')); });");

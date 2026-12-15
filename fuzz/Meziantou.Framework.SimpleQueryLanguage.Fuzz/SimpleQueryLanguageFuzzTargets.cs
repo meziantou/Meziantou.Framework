@@ -53,14 +53,13 @@ public static partial class SimpleQueryLanguageFuzzTargets
         "Closed", "Pending", "closed", "John", "Doe", "john", "1", "-1", "0", "1.5", "1e308", "NaN", "Infinity", "2147483647", "2147483648",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("query-parse", Parse) { Seeds = () => GetSeeds(optionsMask: 0xFF), Dictionary = Tokens },
-        new("query-builder", Builder) { Seeds = () => GetSeeds(optionsMask: FreeTextOption | UnhandledPropertyOption), Dictionary = Tokens },
-        new("query-expression", ExpressionBuilder) { Seeds = () => GetSeeds(optionsMask: FreeTextOption | UnhandledPropertyOption | IgnoreCaseOption | MatchModeOptions), Dictionary = Tokens },
-        new("query-expression-operators", ExpressionOperators) { Seeds = () => GetSeeds(optionsMask: IgnoreCaseOption | MatchModeOptions), Dictionary = Tokens },
-        new("query-time-zone", TimeZoneDates) { Seeds = GetTimeZoneSeeds, Dictionary = Tokens },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetParseSeeds() => GetSeeds(optionsMask: 0xFF);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetBuilderSeeds() => GetSeeds(optionsMask: FreeTextOption | UnhandledPropertyOption);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetExpressionBuilderSeeds() => GetSeeds(optionsMask: FreeTextOption | UnhandledPropertyOption | IgnoreCaseOption | MatchModeOptions);
+
+    private static IEnumerable<(string Name, byte[] Data)> GetExpressionOperatorsSeeds() => GetSeeds(optionsMask: IgnoreCaseOption | MatchModeOptions);
 
     private const int TimeZoneHeaderLength = 14;
 
@@ -69,11 +68,11 @@ public static partial class SimpleQueryLanguageFuzzTargets
     /// the disjunctive normal form of <see cref="BoundQuery.Create"/> has the truth value of the syntax tree for a few
     /// truth assignments of the terms (the first byte varies the assignments).
     /// </summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("query-parse")]
+    [FuzzSeedSource(nameof(GetParseSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(byte salt, string text)
     {
-        var salt = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(data);
-
         var syntax = ParseQuery(text);
         if (syntax is null)
             return;
@@ -131,10 +130,11 @@ public static partial class SimpleQueryLanguageFuzzTargets
     /// text and unhandled property handlers), and evaluates it on sample items: the result is the AND/OR/NOT combination,
     /// following the syntax tree, of each term built as a query of its own.
     /// </summary>
-    private static void Builder(ReadOnlySpan<byte> data)
+    [FuzzTarget("query-builder")]
+    [FuzzSeedSource(nameof(GetBuilderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Builder(byte options, string text)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(data);
         var builder = CreateQueryBuilder(options);
 
         Query<QueryItem> query;
@@ -169,10 +169,11 @@ public static partial class SimpleQueryLanguageFuzzTargets
     /// property handlers, and selects the case sensitivity and the match mode of a string handler). The compiled expression, the interpreted expression
     /// and <see cref="ExpressionQuery{T}.Apply"/> agree, and match the AND/OR/NOT combination of the terms built alone.
     /// </summary>
-    private static void ExpressionBuilder(ReadOnlySpan<byte> data)
+    [FuzzTarget("query-expression")]
+    [FuzzSeedSource(nameof(GetExpressionBuilderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ExpressionBuilder(byte options, string text)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(data);
         var builder = CreateExpressionQueryBuilder(options);
 
         ExpressionQuery<QueryItem> query;
@@ -420,7 +421,10 @@ public static partial class SimpleQueryLanguageFuzzTargets
     /// next one, contains the current instant, and agrees with <c>yesterday</c>, <c>@today</c>, <c>@today-1d</c>,
     /// <c>@today+1d</c>, and with the <see cref="DateTime"/> and <see cref="DateOnly"/> forms of the same keywords.
     /// </summary>
-    private static void TimeZoneDates(ReadOnlySpan<byte> data)
+    [FuzzTarget("query-time-zone")]
+    [FuzzSeedSource(nameof(GetTimeZoneSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void TimeZoneDates(ReadOnlySpan<byte> data)
     {
         if (data.Length < TimeZoneHeaderLength)
             return;
@@ -623,7 +627,7 @@ public static partial class SimpleQueryLanguageFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTimeZoneSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTimeZoneSeeds()
     {
         // Zones: UTC, UTC-8, UTC+14, UTC-14, zones whose clocks skip or repeat midnight, and one that moves clocks at 6:00
         (string Name, byte[] Zone)[] zones =
@@ -669,10 +673,11 @@ public static partial class SimpleQueryLanguageFuzzTargets
     /// expression, the interpreted expression and <see cref="ExpressionQuery{T}.Apply"/> agree with the AND/OR/NOT combination
     /// of the terms evaluated by <see cref="QueryBuilder{T}"/>.
     /// </summary>
-    private static void ExpressionOperators(ReadOnlySpan<byte> data)
+    [FuzzTarget("query-expression-operators")]
+    [FuzzSeedSource(nameof(GetExpressionOperatorsSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ExpressionOperators(byte options, string text)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var text = FuzzText.Decode(data);
         var matchMode = GetMatchMode(options);
         StringComparison? comparisonType = (options & IgnoreCaseOption) != 0 ? StringComparison.OrdinalIgnoreCase : null;
 
@@ -1169,7 +1174,7 @@ public static partial class SimpleQueryLanguageFuzzTargets
         return hash;
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds(byte optionsMask)
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds(byte optionsMask)
     {
         var index = 0;
         foreach (var text in GetTestStrings())

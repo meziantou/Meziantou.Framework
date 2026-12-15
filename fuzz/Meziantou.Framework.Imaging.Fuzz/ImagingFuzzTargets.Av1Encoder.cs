@@ -13,15 +13,13 @@ public static partial class ImagingFuzzTargets
 {
     private const int MaxAv1PageSide = 32;
 
-    private static void Av1EncoderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-av1-encoder")]
+    [FuzzSeedSource(nameof(GetAv1EncoderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Av1EncoderTarget(byte options, byte qualityByte, byte widthByte, byte heightByte, byte pageByte, ReadOnlySpan<byte> data)
     {
         // The options: the effort, the chroma format and the bit depth; the quality; the width; the height; the page and
         // the samples that change
-        var options = FuzzInput.ReadByte(ref data);
-        var qualityByte = FuzzInput.ReadByte(ref data);
-        var widthByte = FuzzInput.ReadByte(ref data);
-        var heightByte = FuzzInput.ReadByte(ref data);
-        var pageByte = FuzzInput.ReadByte(ref data);
 
         // Intra block copy is for the frames of 16 superblocks of 64x64 samples: one row of them is the smallest frame
         var isWide = (widthByte & 0x80) != 0;
@@ -119,7 +117,7 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetAv1EncoderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAv1EncoderSeeds()
     {
         // The cases of the unit tests: the pages of a few colors that repeat, with and without other samples, lossy and
         // lossless, in every chroma format, and pages of many shades
@@ -138,16 +136,16 @@ public static partial class ImagingFuzzTargets
             shades[i] = (byte)(page[i] + ((state >> 20) % 12));
         }
 
-        yield return new FuzzSeed("copies-444", (byte[])[0x31, 60, 0xA8, 15, 28, .. page]);
-        yield return new FuzzSeed("similar-444", (byte[])[0x31, 40, 0xA8, 19, 28 | 0x40, .. page]);
-        yield return new FuzzSeed("similar-420-refined", (byte[])[0x11, 75, 0xBF, 0x80 | 12, 24 | 0x40, .. page]);
-        yield return new FuzzSeed("shades-422-refined", (byte[])[0x61, 60, 60, 0x80 | 33, 25, .. shades]);
-        yield return new FuzzSeed("similar-422-12-bits", (byte[])[0xA1, 90, 0x80, 9, 20 | 0x20, .. page]);
-        yield return new FuzzSeed("similar-gray-10-bits", (byte[])[0x41, 20, 0x90, 17, 28 | 0x60, .. page]);
-        yield return new FuzzSeed("copies-lossless", (byte[])[0x3A, 200, 0xA8, 15, 28, .. page]);
-        yield return new FuzzSeed("shades-444", (byte[])[0x31, 60, 69, 49, 28, .. shades]);
-        yield return new FuzzSeed("shades-420", (byte[])[0x11, 85, 39, 23, 28, .. shades]);
-        yield return new FuzzSeed("shades-effort-4", (byte[])[0x38, 50, 63, 63, 28, .. shades]);
-        yield return new FuzzSeed("flat", (byte[])[0x31, 50, 33, 46, 0, 128]);
+        yield return ("copies-444", [0x31, 60, 0xA8, 15, 28, .. page]);
+        yield return ("similar-444", [0x31, 40, 0xA8, 19, 28 | 0x40, .. page]);
+        yield return ("similar-420-refined", [0x11, 75, 0xBF, 0x80 | 12, 24 | 0x40, .. page]);
+        yield return ("shades-422-refined", [0x61, 60, 60, 0x80 | 33, 25, .. shades]);
+        yield return ("similar-422-12-bits", [0xA1, 90, 0x80, 9, 20 | 0x20, .. page]);
+        yield return ("similar-gray-10-bits", [0x41, 20, 0x90, 17, 28 | 0x60, .. page]);
+        yield return ("copies-lossless", [0x3A, 200, 0xA8, 15, 28, .. page]);
+        yield return ("shades-444", [0x31, 60, 69, 49, 28, .. shades]);
+        yield return ("shades-420", [0x11, 85, 39, 23, 28, .. shades]);
+        yield return ("shades-effort-4", [0x38, 50, 63, 63, 28, .. shades]);
+        yield return ("flat", [0x31, 50, 33, 46, 0, 128]);
     }
 }

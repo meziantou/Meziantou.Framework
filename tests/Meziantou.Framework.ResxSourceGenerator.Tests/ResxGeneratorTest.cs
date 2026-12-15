@@ -20,21 +20,27 @@ public sealed class ResxGeneratorTest
         public SyntaxNode GeneratedFileRoot => SyntaxTree.GetRoot();
     }
 
-    private static async Task<Compilation> CreateCompilation()
+    private static async Task<Compilation> CreateCompilation(string source = "", bool useNetStandard = false)
     {
+        if (useNetStandard)
+        {
+            return CreateCompilation(await NuGetHelpers.GetNuGetMetadataReferences("NETStandard.Library", "2.0.3", "build/netstandard2.0/ref/"));
+        }
+
         var netcoreRef = await NuGetHelpers.GetNuGetMetadataReferences("Microsoft.NETCore.App.Ref", "10.0.0", "ref/net10.0/");
         var desktopRef = await NuGetHelpers.GetNuGetMetadataReferences("Microsoft.WindowsDesktop.App.Ref", "10.0.0", "ref/net10.0/");
-        MetadataReference[] references = [.. netcoreRef, .. desktopRef];
+        return CreateCompilation([.. netcoreRef, .. desktopRef]);
 
-        return CSharpCompilation.Create("compilation",
-            [CSharpSyntaxTree.ParseText("")],
-            references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        Compilation CreateCompilation(MetadataReference[] references)
+            => CSharpCompilation.Create("compilation",
+                [CSharpSyntaxTree.ParseText(source)],
+                references,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
-    private static async Task<GenerationResult> GenerateFiles((string ResxPath, string ResxContent)[] files, OptionProvider optionProvider, bool mustCompile = true)
+    private static async Task<GenerationResult> GenerateFiles((string ResxPath, string ResxContent)[] files, OptionProvider optionProvider, bool mustCompile = true, string source = "", bool useNetStandard = false)
     {
-        var compilation = await CreateCompilation();
+        var compilation = await CreateCompilation(source, useNetStandard);
         var additionalTexts = files.Select(file => (AdditionalText)new TestAdditionalText(file.ResxPath, file.ResxContent)).ToArray();
 
         var generator = new ResxGenerator().AsSourceGenerator();
@@ -266,11 +272,107 @@ public sealed class ResxGeneratorTest
         Assert.Contains("Hello", memberNames);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("namespace System.Text { internal sealed class CompositeFormat { } }")] // Polyfill
+    public async Task FormatMethodsDoNotUseCompositeFormatWhenTheFrameworkDoesNotSupportIt(string source)
+    {
+        var element = new XElement("root", new XElement("data", new XAttribute("name", "Hello"), new XElement("value", "Hello {0}!")));
+        var result = await GenerateFiles([("test.resx", element.ToString())], new OptionProvider
+        {
+            Namespace = "test",
+            ResourceName = "test",
+        }, source: source, useNetStandard: true);
+
+        var fileContent = result.GeneratedFileRoot.ToFullString();
+        Assert.Contains("FormatHello(object? arg0)", fileContent);
+        Assert.DoesNotContain("CompositeFormat", fileContent);
+    }
+
+    [Fact]
+    public async Task CompositeFormatHelpersAreOnlyGeneratedWhenUsed()
+    {
+        var withoutFormat = new XElement("root", new XElement("data", new XAttribute("name", "Sample"), new XElement("value", "Value")));
+        var withFormat = new XElement("root", new XElement("data", new XAttribute("name", "Sample"), new XElement("value", "Value {0}")));
+        var options = new OptionProvider { Namespace = "test", ResourceName = "test" };
+
+        var result = await GenerateFiles([("test.resx", withoutFormat.ToString())], options);
+        Assert.DoesNotContain("CompositeFormat", result.GeneratedFileRoot.ToFullString());
+
+        result = await GenerateFiles([("test.resx", withFormat.ToString())], options);
+        Assert.Contains("CompositeFormat", result.GeneratedFileRoot.ToFullString());
+    }
+
+    [Theory]
+    [InlineData("_Format")]
+    [InlineData("_FormatArray")]
+    [InlineData("_GetCompositeFormat")]
+    [InlineData("_compositeFormats")]
+    public async Task ResourceNamesCannotShadowTheCompositeFormatHelpers(string name)
+    {
+        var element = new XElement("root", new XElement("data", new XAttribute("name", name), new XElement("value", "Value {0}")));
+        var result = await GenerateFiles([("test.resx", element.ToString())], new OptionProvider
+        {
+            Namespace = "test",
+            ResourceName = "test",
+        });
+
+        // A leading "_" is prefixed with another one, which gives the name of a helper
+        Assert.Contains("_" + name + "1", result.GeneratedFileRoot.GetMemberNames());
+    }
+
+    [Theory]
+    [InlineData("Value {0}", "_Format", "test")]
+    [InlineData("Value {0}", "_Format", null)]
+    [InlineData("Value {0}", "Resources", "test")]
+    [InlineData("Value {0} {1} {2} {3}", "_FormatArray", "test")]
+    public async Task FormatParameterNamesCannotHideTheCompositeFormatHelpers(string value, string parameterName, string? ns)
+    {
+        XNamespace generatorNamespace = "https://meziantou.net/meziantou.framework/resxgenerator";
+        var element = new XElement("root",
+            new XElement("data",
+                new XAttribute("name", "Sample"),
+                new XElement("value", value),
+                new XElement(generatorNamespace + "parameter", new XAttribute("name", parameterName), new XAttribute("typename", "string"))));
+
+        // GenerateFiles asserts the generated code compiles
+        var result = await GenerateFiles([("test.resx", element.ToString())], new OptionProvider
+        {
+            Namespace = ns,
+            ResourceName = "test",
+            ClassName = "Resources",
+        });
+
+        var expectedName = parameterName[0] is '_' ? "_" + parameterName : parameterName;
+        Assert.Contains("FormatSample(string " + expectedName, result.GeneratedFileRoot.ToFullString());
+    }
+
+    [Theory]
+    [InlineData("__Format")]
+    [InlineData("__FormatArray")]
+    [InlineData("__GetCompositeFormat")]
+    [InlineData("__compositeFormats")]
+    public async Task ClassNameCanBeTheNameOfACompositeFormatHelper(string className)
+    {
+        var element = new XElement("root",
+            new XElement("data", new XAttribute("name", "One"), new XElement("value", "{0}")),
+            new XElement("data", new XAttribute("name", "Four"), new XElement("value", "{0} {1} {2} {3}")));
+
+        var result = await GenerateFiles([("test.resx", element.ToString())], new OptionProvider
+        {
+            Namespace = "test",
+            ResourceName = "test",
+            ClassName = className,
+        });
+
+        Assert.Contains(className + "1", result.GeneratedFileRoot.GetMemberNames());
+    }
+
     [Fact]
     public async Task GeneratedCodeQualifiesEveryFrameworkTypeReference()
     {
         // A consumer can declare a type or namespace named System, so nothing in the generated code may rely on it
-        var element = new XElement("root", new XElement("data", new XAttribute("name", "Sample"), new XElement("value", "Value")));
+        var element = new XElement("root", new XElement("data", new XAttribute("name", "Sample"), new XElement("value", "Value {0}")));
         var result = await GenerateFiles([("test.resx", element.ToString())], new OptionProvider
         {
             Namespace = "test",

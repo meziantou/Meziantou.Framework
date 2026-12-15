@@ -50,17 +50,15 @@ internal static class Ktx2BcnBlocks
 
     private static void DecodeBytes(ReadOnlySpan<byte> block, Span<byte> destination, int stride, BlockDecoderMethod decode, bool opaque)
     {
-        Span<byte> texels = stackalloc byte[64];
-        decode(block, texels);
-        for (var y = 0; y < 4; y++)
+        decode(block, destination, stride);
+        if (opaque)
         {
-            var row = destination.Slice(y * stride, 16);
-            texels.Slice(y * 16, 16).CopyTo(row);
-            if (opaque)
+            for (var y = 0; y < 4; y++)
             {
-                for (var x = 0; x < 4; x++)
+                var row = destination.Slice(y * stride, 16);
+                for (var x = 3; x < 16; x += 4)
                 {
-                    row[(x * 4) + 3] = byte.MaxValue;
+                    row[x] = byte.MaxValue;
                 }
             }
         }
@@ -124,5 +122,5 @@ internal static class Ktx2BcnBlocks
         }
     }
 
-    private delegate void BlockDecoderMethod(ReadOnlySpan<byte> block, Span<byte> rgba);
+    private delegate void BlockDecoderMethod(ReadOnlySpan<byte> block, Span<byte> rgba, int stride);
 }

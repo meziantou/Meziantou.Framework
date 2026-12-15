@@ -37,11 +37,20 @@ internal sealed class NtpRateLimiter
     /// use it to answer at most one Kiss-o'-Death per window, so that replying to a throttled source
     /// cannot itself be used to reflect traffic.
     /// </param>
-    public bool TryAcquire(IPAddress address, out bool isFirstRejection)
+    public bool TryAcquire(IPAddress address, out bool isFirstRejection) => TryAcquire(address.GetHashCode(), out isFirstRejection);
+
+    /// <summary>Records a request and indicates whether it may be answered.</summary>
+    /// <param name="addressHash">
+    /// A hash of the source address of the request. It selects the bucket, so every bit of the address must contribute to it.
+    /// </param>
+    /// <param name="isFirstRejection">
+    /// <see langword="true"/> when this is the first request rejected in the current window.
+    /// </param>
+    public bool TryAcquire(int addressHash, out bool isFirstRejection)
     {
         isFirstRejection = false;
 
-        var index = (int)((uint)address.GetHashCode() % BucketCount);
+        var index = (int)((uint)addressHash % BucketCount);
         var now = _timeProvider.GetTimestamp();
 
         lock (_lock)

@@ -50,11 +50,11 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,281,995 | 2,296,072 | 45 | 99% |
+| [Stable](#stable-tests) | 2,282,041 | 2,296,118 | 45 | 99% |
 | [Tentative](#tentative-tests) | 34,098 | 40,971 | 1 | 83% |
 | [Reftests](#reftests) | 29,727 | 30,360 | 1 | 98% |
 | [Crash tests](#crash-tests) | 2,195 | 2,201 | 0 | 99.7% |
-| **All** | **2,348,015** | **2,369,604** | **47** | **99%** |
+| **All** | **2,348,061** | **2,369,650** | **47** | **99%** |
 
 ## Failure reasons
 
@@ -294,7 +294,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`WebCryptoAPI`](WebCryptoAPI.md) | 70,993 | 70,993 | 0 | 100% |
 | [`webdriver`](webdriver.md) | 14 | 14 | 0 | 100% |
 | [`webgl`](webgl.md) | 4,289 | 4,295 | 0 | 99.8% |
-| [`webgpu`](webgpu.md) | 138,237 | 138,576 | 0 | 99.7% |
+| [`webgpu`](webgpu.md) | 138,283 | 138,622 | 0 | 99.7% |
 | [`webhid`](webhid.md) | 162 | 162 | 0 | 100% |
 | [`webidl`](webidl.md) | 827 | 830 | 0 | 99.6% |
 | [`webmcp`](webmcp.md) | 177 | 202 | 26 | 88% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,364 | 2,366 | 0 | 99.9% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,281,995** | **2,296,072** | **45** | **99%** |
+| **Total (246 directories)** | **2,282,041** | **2,296,118** | **45** | **99%** |
 
 ## Tentative tests
 

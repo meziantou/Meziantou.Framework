@@ -13,9 +13,9 @@ long ago it was.
   [Getting started](02-GettingStarted.md).
 - **Know which text a date gives**: seconds, minutes, hours, days, months, years. See
   [Texts and thresholds](03-TextsAndThresholds.md).
-- **Write the text in another language**: Dutch, English, French, German, Italian, Japanese, Korean, Portuguese,
-  Simplified Chinese, Spanish and Turkish are included, and you can replace any text. See
-  [Languages and custom texts](04-LanguagesAndCustomTexts.md).
+- **Write the text in another language**: Czech, Dutch, English, French, German, Italian, Japanese, Korean,
+  Polish, Portuguese, Russian, Simplified Chinese, Spanish, Traditional Chinese and Turkish are
+  included, and you can replace any text. See [Languages and custom texts](04-LanguagesAndCustomTexts.md).
 - **Test your code** with a fixed clock, by passing a `TimeProvider`. See
   [Getting started](02-GettingStarted.md#use-a-time-provider).
 

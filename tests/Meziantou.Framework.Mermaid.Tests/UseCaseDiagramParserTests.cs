@@ -147,6 +147,27 @@ public sealed class UseCaseDiagramParserTests
     }
 
     [Fact]
+    public void WriteBusinessUseCaseWithoutLabel()
+    {
+        // id@{ ... } alone on its line is the metadata of an element declared elsewhere
+        var diagram = new UseCaseDiagram();
+        diagram.AddUseCase("finish").IsBusiness = true;
+        var boundary = diagram.AddBoundary("shop");
+        var checkout = diagram.AddUseCase("checkout");
+        checkout.IsBusiness = true;
+        boundary.Elements.Add(checkout);
+
+        var text = MermaidWriter.Write(diagram);
+        var parsed = MermaidDocument.Parse(text);
+        Assert.Equal(text, MermaidWriter.Write(parsed.Content));
+        var result = (UseCaseDiagram)parsed.Content;
+        Assert.True(((UseCase)result.Find("finish")!).IsBusiness);
+        Assert.True(((UseCase)result.Find("checkout")!).IsBusiness);
+        Assert.Null(result.Find("finish")!.Label);
+        Assert.Equal("checkout", Assert.Single(Assert.Single(result.Boundaries).Elements).Id);
+    }
+
+    [Fact]
     public void WriteRejectsWhatMermaidCannotExpress()
     {
         var diagram = new UseCaseDiagram();

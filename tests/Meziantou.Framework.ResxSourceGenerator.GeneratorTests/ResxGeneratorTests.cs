@@ -91,6 +91,57 @@ public class ResxGeneratorTests
         }
     }
 
+    [Fact]
+    public void FormatString_NumberOfArguments()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal("Price: 1,234.50", FormatMethods.FormatPrice(CultureInfo.InvariantCulture, 1234.5));
+            Assert.Equal("2 1", FormatMethods.FormatTwoArguments(CultureInfo.InvariantCulture, 1, 2));
+            Assert.Equal("1  3", FormatMethods.FormatThreeArguments(CultureInfo.InvariantCulture, 1, b: null, 3));
+            Assert.Equal("1 2 3 4", FormatMethods.FormatFourArguments(CultureInfo.InvariantCulture, 1, "2", 3L, '4'));
+        }
+    }
+
+    [Fact]
+    public void FormatString_ArrayArgumentIsASingleArgument()
+    {
+        Assert.Equal("Value: System.Object[]", FormatMethods.FormatArrayArgument(CultureInfo.InvariantCulture, ["a", "b"]));
+    }
+
+    [Fact]
+    public void FormatString_DynamicArgument()
+    {
+        Assert.Equal("Value: ", FormatMethods.FormatDynamicArgument(CultureInfo.InvariantCulture, null));
+        Assert.Equal("Value: 1", FormatMethods.FormatDynamicArgument(CultureInfo.InvariantCulture, 1));
+    }
+
+    [Fact]
+    public void FormatString_InvalidFormat()
+    {
+        Assert.Throws<FormatException>(() => FormatMethods.FormatInvalidFormat(CultureInfo.InvariantCulture, "a"));
+    }
+
+    [Fact, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public void FormatString_AlternatingCultures()
+    {
+        var english = CultureInfo.GetCultureInfo("en-US");
+        var french = CultureInfo.GetCultureInfo("fr-FR");
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal("Price: " + i.ToString("N2", english), FormatMethods.FormatPrice(english, i));
+            Assert.Equal("Prix : " + i.ToString("N2", french), FormatMethods.FormatPrice(french, i));
+        }
+    }
+
+    [Fact]
+    public void FormatString_ResourceManagerReturnsTheSameInstance()
+    {
+        // The generated cache of parsed formats is keyed by reference: it would never hit otherwise
+        var resourceManager = FormatMethods.ResourceManager;
+        Assert.Same(resourceManager.GetString("Price", CultureInfo.InvariantCulture), resourceManager.GetString("Price", CultureInfo.InvariantCulture));
+    }
+
     [Fact, RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
     public void ResxWithCustomParameterElementsCanBeReadByResourceManager()
     {

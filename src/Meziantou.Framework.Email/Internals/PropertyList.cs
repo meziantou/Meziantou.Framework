@@ -25,7 +25,10 @@ internal static class PropertyList
 
         try
         {
-            using var reader = XmlReader.Create(new MemoryStream(data.ToArray()), settings);
+            // Read through a TextReader: the XmlReader then ignores the encoding of the XML declaration, and switching
+            // to it can throw an ArgumentOutOfRangeException on invalid input (dotnet/runtime XmlTextReaderImpl.SwitchEncoding).
+            using var textReader = new StreamReader(new MemoryStream(data.ToArray()), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            using var reader = XmlReader.Create(textReader, settings);
             reader.MoveToContent();
             if (reader.LocalName == "plist")
             {

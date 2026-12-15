@@ -43,7 +43,7 @@ internal sealed class PdfDocumentWriter
         WriteMetadata();
         for (var i = 0; i < pages.Count; i++)
         {
-            Measure(i, pages[i].DisplayList);
+            Measure(i, pages[i].DisplayList, pages[i].Size);
         }
 
         Structure.BuildTree(Pdf);
@@ -51,6 +51,7 @@ internal sealed class PdfDocumentWriter
         var pdfPages = new List<(PdfPage Page, PhysicalSize Size)>(pages.Count);
         foreach (var page in pages)
         {
+            Structure.PageIndex = pdfPages.Count;
             var size = page.Size;
             var pdfPage = Pdf.Pages.Add(new PdfSize(size.Width * PdfGeometry.PointsPerPixel, size.Height * PdfGeometry.PointsPerPixel));
             pdfPages.Add((pdfPage, size));
@@ -59,13 +60,15 @@ internal sealed class PdfDocumentWriter
             var builder = pdfPage.CreateContentBuilder();
             builder.Transform(PdfGeometry.ToPdf(pageMatrix));
             var state = new WriterState(pageMatrix, DisplayMatrix.Identity, new PhysicalRect(0, 0, size.Width, size.Height));
-            new DisplayListPdfWriter(this, builder, state, Structure.IsTagged).Write(page.DisplayList);
+            new DisplayListPdfWriter(this, builder, state, Structure.IsTagged ? pdfPage : null).Write(page.DisplayList);
         }
 
         if (Options.IncludeLinks)
         {
             Structure.AddLinks(pdfPages);
         }
+
+        Structure.SortTree();
 
         if (Options.IncludeOutlines)
         {
@@ -108,35 +111,54 @@ internal sealed class PdfDocumentWriter
     }
 
     /// <summary>Records where the items of a page paint the elements of the document (the first pass, before the structure tree is built).</summary>
-    private void Measure(int pageIndex, DisplayList displayList)
+    private void Measure(int pageIndex, DisplayList displayList, PhysicalSize size)
     {
-        var matrix = DisplayMatrix.Identity;
-        var saved = new Stack<DisplayMatrix>();
+        var saved = new Stack<(DisplayMatrix Matrix, PhysicalRect Clip, Node? ImageSource, bool IsMask)>();
+        var (matrix, clip, imageSource, isMask) = (DisplayMatrix.Identity, new PhysicalRect(0, 0, size.Width, size.Height), (Node?)null, false);
         foreach (var item in displayList.Items)
         {
             switch (item)
             {
-                case SaveItem or SaveLayerItem:
-                    saved.Push(matrix);
+                case SaveItem save:
+                    saved.Push((matrix, clip, imageSource, isMask));
+                    imageSource = Structure.GetImageSource(save, imageSource);
+                    break;
+
+                case SaveLayerItem layer:
+                    saved.Push((matrix, clip, imageSource, isMask));
+                    isMask |= PdfGeometry.IsMask(layer.BlendMode);
                     break;
 
                 case RestoreItem:
                     if (saved.Count > 0)
                     {
-                        matrix = saved.Pop();
+                        (matrix, clip, imageSource, isMask) = saved.Pop();
                     }
 
                     break;
 
                 case TransformItem transform:
-                    matrix = matrix.PreConcat(transform.Matrix with { Matrix3d = null });
+                    matrix = matrix.PreConcat(transform.Matrix);
                     break;
 
-                case ClipRectItem or ClipRoundedRectItem or ClipPathItem:
+                case ClipRectItem clipRect:
+                    clip = PdfGeometry.Intersect(clip, PdfGeometry.Transform(matrix, clipRect.Rect));
+                    break;
+
+                case ClipRoundedRectItem clipRect:
+                    clip = PdfGeometry.Intersect(clip, PdfGeometry.Transform(matrix, clipRect.Rect.Rect));
+                    break;
+
+                case ClipPathItem clipPath:
+                    clip = PdfGeometry.Intersect(clip, PdfGeometry.Transform(matrix, clipPath.Path.GetBounds()));
                     break;
 
                 default:
-                    Structure.Record(pageIndex, item, PdfGeometry.GetBounds(item) is { } bounds ? PdfGeometry.Transform(matrix, bounds) : null);
+                    if (!isMask)
+                    {
+                        Structure.Record(pageIndex, item, imageSource, PdfGeometry.GetBounds(item) is { } bounds ? PdfGeometry.Transform(matrix, bounds) : null, clip);
+                    }
+
                     break;
             }
         }

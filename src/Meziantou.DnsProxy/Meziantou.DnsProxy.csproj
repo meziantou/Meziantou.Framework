@@ -22,6 +22,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Meziantou.Framework.DnsProxy.Tests" />
     <InternalsVisibleTo Include="Meziantou.Framework.Dns.Fuzz" />
+    <InternalsVisibleTo Include="Meziantou.Framework.Dns.Benchmarks" />
   </ItemGroup>
 
 </Project>

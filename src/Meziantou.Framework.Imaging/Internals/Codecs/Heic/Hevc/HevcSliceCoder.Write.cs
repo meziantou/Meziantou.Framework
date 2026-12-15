@@ -158,6 +158,7 @@ internal ref partial struct HevcSliceCoder
         _ctbAddrInRs = (ry * _picWidthInCtbsY) + rx;
         _ctbAddrInTs = _ctbAddrRsToTs[_ctbAddrInRs];
         _sliceIndex[_ctbAddrInRs] = _sliceIdx;
+        SetCtbAvailability(rx, ry);
     }
 
     private readonly void SaveContexts(int slot) => _cabac.SaveContexts(_workspace.GetContexts(slot));

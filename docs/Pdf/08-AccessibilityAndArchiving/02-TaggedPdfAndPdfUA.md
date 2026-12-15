@@ -42,7 +42,8 @@ var pdf = document.ToByteArray();
   reading order. The type is a standard structure type: `Document`, `Part`, `Sect`, `H1` to `H6`, `P`, `L` and `LI`
   (lists), `Table`, `TR`, `TH`, `TD`, `Figure`, `Link`...
 - [BeginStructureElement](cref:Meziantou.Framework.Pdf.PdfContentBuilder.BeginStructureElement) starts the content of an element on a page, until the matching [EndMarkedContent](cref:Meziantou.Framework.Pdf.PdfContentBuilder.EndMarkedContent). It is
-  available in the content of a page, not of a form or a pattern.
+  available in the content of a page, and of a form painted on a known page (see [Tagging the content of a form](#tagging-the-content-of-a-form)),
+  not of a pattern.
 - [BeginArtifact](cref:Meziantou.Framework.Pdf.PdfContentBuilder.BeginArtifact) marks content that is not part of the structure: page numbers ([Pagination](cref:Meziantou.Framework.Pdf.PdfArtifactType.Pagination)), headers and decorations
   ([Layout](cref:Meziantou.Framework.Pdf.PdfArtifactType.Layout), [Background](cref:Meziantou.Framework.Pdf.PdfArtifactType.Background)), with [EndMarkedContent](cref:Meziantou.Framework.Pdf.PdfContentBuilder.EndMarkedContent) at its end. Screen readers skip it.
 - [AlternateDescription](cref:Meziantou.Framework.Pdf.PdfStructureElement.AlternateDescription) describes a figure, [ActualText](cref:Meziantou.Framework.Pdf.PdfStructureElement.ActualText) gives the text of content drawn otherwise, [Expansion](cref:Meziantou.Framework.Pdf.PdfStructureElement.Expansion) the
@@ -84,6 +85,38 @@ var pdf = document.ToByteArray();
 
 `StructureTree.Exists` tells whether a document has a structure tree, and [Elements](cref:Meziantou.Framework.Pdf.PdfStructureTree.Elements) and [Children](cref:Meziantou.Framework.Pdf.PdfStructureElement.Children) read it, with the
 [Type](cref:Meziantou.Framework.Pdf.PdfStructureElement.Type) of each element.
+
+## Tagging the content of a form
+
+A form can hold several elements, such as the heading and the paragraph of a translucent group. Give the page that paints
+the form to [CreateContentBuilder](cref:Meziantou.Framework.Pdf.PdfForm.CreateContentBuilder(Meziantou.Framework.Pdf.PdfPage)) to tag its content:
+
+<!-- ref:../../../tests/Meziantou.Framework.Pdf.Tests/PdfDocumentTests.cs;region=Pdf_TaggedForm;format=md-fenced-code-block;dedent=true -->
+```csharp
+var font = PdfFont.Load(fontData);
+var document = new PdfDocument { PdfUAConformance = PdfUAConformance.PdfUA1, Language = "en-US" };
+document.Information.Title = "Report";
+var root = document.StructureTree.AddElement("Document");
+var heading = root.AddElement("H1");
+var paragraph = root.AddElement("P");
+var page = document.Pages.Add(PdfSize.A4);
+
+// A translucent group with a heading and a paragraph, painted once on the page
+var form = document.CreateForm(new PdfRectangle(0, 0, 300, 100), matrix: null, new PdfTransparencyGroup { Isolated = true });
+form.CreateContentBuilder(page)
+    .BeginStructureElement(heading).DrawText("Title", font, 24, 10, 60).EndMarkedContent()
+    .BeginStructureElement(paragraph).DrawText("Text", font, 12, 10, 20).EndMarkedContent();
+
+page.CreateContentBuilder()
+    .SetGraphicsState(new PdfExtGState { FillAlpha = 0.5 })
+    .DrawForm(form);
+
+var pdf = document.ToByteArray();
+```
+<!-- endref -->
+
+Paint the form once, on that page, and outside of any other marked content: its content has a single place in the
+structure. To paint a form several times, use `CreateContentBuilder()`, and mark each `DrawForm` in the content of the page.
 
 ## PDF/UA-1
 

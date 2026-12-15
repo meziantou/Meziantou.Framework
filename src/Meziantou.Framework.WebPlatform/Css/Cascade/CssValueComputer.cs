@@ -2863,19 +2863,25 @@ internal static partial class CssValueComputer
     /// <summary>Replaces the currentcolor keywords of a computed value with the color (https://drafts.csswg.org/cssom/#resolved-value).</summary>
     public static string ReplaceCurrentColor(string value, string color)
     {
-        var builder = new StringBuilder(value.Length);
-        var index = 0;
-        while (true)
-        {
-            var next = value.IndexOf("currentcolor", index, StringComparison.Ordinal);
-            if (next < 0)
-                break;
+        // currentcolor is the initial value of most color properties (border-*-color, outline-color, ...)
+        if (value == "currentcolor")
+            return color;
 
+        var next = value.IndexOf("currentcolor", StringComparison.Ordinal);
+        if (next < 0)
+            return value;
+
+        var builder = new StringBuilder(value.Length + color.Length);
+        var index = 0;
+        do
+        {
             var end = next + "currentcolor".Length;
             var isKeyword = (next == 0 || !IsNameCharacter(value[next - 1])) && (end == value.Length || !IsNameCharacter(value[end]));
             builder.Append(value, index, next - index).Append(isKeyword ? color : "currentcolor");
             index = end;
+            next = value.IndexOf("currentcolor", index, StringComparison.Ordinal);
         }
+        while (next >= 0);
 
         return builder.Append(value, index, value.Length - index).ToString();
     }

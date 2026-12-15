@@ -1727,6 +1727,7 @@ internal sealed partial class Painter
         var letterSpacing = fragment.ShapedText?.Options.LetterSpacing ?? 0;
         var ids = new List<ushort>();
         var positions = new List<PhysicalOffset>();
+        var markCount = 0;
         var pen = 0d;
         var markCentral = InlineLayoutAlgorithm.GetCentralBaseline(markRun.Font, glyphMetrics);
         for (var i = 0; i < glyphs.Length; i++)
@@ -1743,6 +1744,7 @@ internal sealed partial class Painter
                 continue;
 
             var inline = forward ? inlineStart + center : inlineEnd - center;
+            markCount++;
             var markPen = (upright ? markCenter : inline) - (markText.Width / 2);
             var baseline = upright ? inline + markCentral : markBaseline;
             foreach (var markGlyph in markText.Glyphs)
@@ -1756,7 +1758,7 @@ internal sealed partial class Painter
         if (ids.Count > 0)
         {
             var run = new GlyphRun(DisplayFont.From(markRun.Font, markRun.EmSize), [.. ids], [.. positions], Text: "");
-            DrawGlyphRuns([new PositionedGlyphRun(run, transform, GetFontPalette(style, markRun.Font))], paintOverride ?? new DisplayPaint(color), source, colorize: paintOverride is null);
+            DrawGlyphRuns([new PositionedGlyphRun(run, transform, GetFontPalette(style, markRun.Font))], paintOverride ?? new DisplayPaint(color), new GlyphSource(source, AlternateText: string.Concat(Enumerable.Repeat(mark, markCount)), IsDecoration: true), colorize: paintOverride is null);
         }
     }
 

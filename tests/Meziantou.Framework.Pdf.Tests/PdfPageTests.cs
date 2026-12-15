@@ -2335,6 +2335,35 @@ public sealed class PdfPageTests
         Assert.DoesNotContain("C0FFEE", Encoding.Latin1.GetString(document.ToByteArray(new PdfSaveOptions { CompressStreams = false })), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Redact_KeepsTheResourcesOfAPageThatIsTheParentOfTheRedactedPage(bool batch)
+    {
+        // The parent of the first page is the second page, which has resources of its own
+        var file = new HandWrittenPdf()
+            .Add(1, "<< /Type /Catalog /Pages 2 0 R >>")
+            .Add(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 200 200] >>")
+            .Add(3, "<< /Type /Page /Parent 4 0 R /Contents 5 0 R >>")
+            .Add(4, "<< /Type /Page /Parent 2 0 R /Contents 5 0 R /Resources << /XObject << /Im1 6 0 R >> >> >>")
+            .Add(5, HandWrittenPdf.Stream("q 50 0 0 50 0 0 cm /Im1 Do Q"))
+            .Add(6, HandWrittenPdf.Stream("C0FFEE", " /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode"));
+        var document = PdfDocument.Open(file.ToArray());
+        if (batch)
+        {
+            document.Pages[0].Annotations.AddRedaction([new PdfRectangle(0, 0, 100, 100)]);
+            Assert.Equal(1, document.ApplyRedactions());
+        }
+        else
+        {
+            document.Pages[0].Redact([new PdfRectangle(0, 0, 100, 100)]);
+        }
+
+        var read = PdfDocument.Open(document.ToByteArray());
+        Assert.Empty(read.Pages[0].GetImages());
+        Assert.Single(read.Pages[1].GetImages());
+    }
+
     [Fact]
     public void GetImages_ReadsTheLastOperandsAsTheRenderer()
     {

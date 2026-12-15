@@ -698,6 +698,20 @@ public sealed class PdfFontTests
         Assert.Equal("(א) ⧑", PdfDocument.Open(document.ToByteArray()).Pages[0].ExtractText());
     }
 
+    [Theory]
+    [InlineData("a(b)", false)]
+    [InlineData("(1)", true)]
+    [InlineData("a(א)", true)]
+    public void InvisibleTextHasAReplacementTextForTheBracketsThatCanBeMirrored(string text, bool expected)
+    {
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder()
+            .DrawInvisibleText([.. text.Select((c, index) => new PdfTextCluster(c.ToString(), index * 10, 0, 10))], 10, PdfMatrix.CreateTranslation(50, 700));
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+        Assert.Equal(expected, System.Text.Encoding.Latin1.GetString(page.GetContentData()).Contains("ActualText", StringComparison.Ordinal));
+    }
+
     private sealed class OutlineRecorder : OutlineSink
     {
         public System.Text.StringBuilder Operators { get; } = new();
@@ -873,6 +887,40 @@ public sealed class PdfFontTests
 
         Assert.Contains("ActualText", System.Text.Encoding.Latin1.GetString(page.GetContentData()), StringComparison.Ordinal);
         Assert.Equal(Text, page.ExtractText());
+    }
+
+    [Theory]
+    [InlineData("small", "SMALL")]
+    [InlineData("Straße", "STRASSE")]
+    public void ShowGlyphsOfOtherCharacters(string text, string shown)
+    {
+        var font = (EmbeddedPdfFont)PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var glyphs = shown.Select((c, index) => new PdfGlyph(font.Face.MapCodePoint(c), index * 10, 0)).ToArray();
+
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().BeginText().SetFont(font, 10).ShowGlyphs(glyphs, text).EndText();
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+
+        // The text is the replacement text, but each glyph has its own character in the ToUnicode CMap (PDF/UA-1, 7.21.7)
+        Assert.Equal(text, page.ExtractText());
+        var fonts = page.Resources!.Get<PdfDictionary>(PdfNames.Font)!;
+        var fontDictionary = fonts.Get<PdfDictionary>(Assert.Single(fonts).Key)!;
+        var toUnicode = System.Text.Encoding.Latin1.GetString(fontDictionary.Get<PdfStream>(PdfNames.ToUnicode)!.GetDecodedData());
+        Assert.All(shown.Distinct(), c => Assert.Contains($"<{font.Face.MapCodePoint(c):X4}> <{(int)c:X4}>", toUnicode, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ShowGlyphsOfASoftHyphen()
+    {
+        var font = (EmbeddedPdfFont)PdfFont.Load(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf");
+        var document = new PdfDocument();
+        document.Pages.Add(PdfSize.A4).CreateContentBuilder().BeginText().SetFont(font, 10).ShowGlyphs([new PdfGlyph(font.Face.MapCodePoint('-'), 0, 0)], "\u00AD").EndText();
+
+        var page = PdfDocument.Open(document.ToByteArray()).Pages[0];
+
+        Assert.DoesNotContain("ActualText", System.Text.Encoding.Latin1.GetString(page.GetContentData()), StringComparison.Ordinal);
+        Assert.Equal("\u00AD", page.ExtractText());
     }
 
     [Fact]

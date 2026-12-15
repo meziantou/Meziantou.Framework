@@ -40,12 +40,17 @@ internal static class Vp8Reconstruction
     /// <param name="blocksWithCoefficients">Bit <c>i</c> is clear when every coefficient of block <c>i</c> is zero (no residual).</param>
     /// <param name="blocksWithAc">Bit <c>i</c> is clear when every coefficient of block <c>i</c> but the DC is zero.</param>
     /// <param name="lumaOrigin">The frame row of the first luma row of the planes (a multiple of 8; <c>lumaOrigin / 2</c> for chroma).</param>
-    public static void ReconstructMacroblock(Vp8Planes planes, int mbX, int mbY, int mbWidth, int yMode, ReadOnlySpan<byte> subModes, int uvMode, ReadOnlySpan<short> coefficients, uint blocksWithCoefficients, uint blocksWithAc, int lumaOrigin)
+    /// <param name="lumaFitsInt16">Whether the absolute values of the luma coefficients are known to be below <see cref="Vp8Transforms.Int16CoefficientLimit"/> (only used for the sub-block modes).</param>
+    public static void ReconstructMacroblock(Vp8Planes planes, int mbX, int mbY, int mbWidth, int yMode, ReadOnlySpan<byte> subModes, int uvMode, ReadOnlySpan<short> coefficients, uint blocksWithCoefficients, uint blocksWithAc, int lumaOrigin, bool lumaFitsInt16)
     {
         var y = planes.Y;
         var yStride = planes.YStride;
         var yOffset = (((mbY * 16) - lumaOrigin) * yStride) + (mbX * 16);
-        if (yMode == Vp8Tables.BPred)
+        if (yMode == Vp8Tables.BPred && AdvSimd.Arm64.IsSupported && lumaFitsInt16)
+        {
+            ReconstructSubBlocks(y, yStride, yOffset, mbX, mbY, mbWidth, subModes, coefficients);
+        }
+        else if (yMode == Vp8Tables.BPred)
         {
             Span<byte> aboveRight = stackalloc byte[4];
             GetMacroblockAboveRight(y, yStride, yOffset, mbX, mbY, mbWidth, aboveRight);
@@ -102,6 +107,123 @@ internal static class Vp8Reconstruction
                 AddResidual(coefficients, index, data[offset..], uvStride, blocksWithCoefficients, blocksWithAc);
             }
         }
+    }
+
+    /// <summary>
+    /// Reconstructs the luma of a macroblock predicted per sub-block, on Arm64: the result of
+    /// <see cref="PredictSubBlock(Span{byte}, int, int, int, int, ReadOnlySpan{byte}, int)"/> and
+    /// <see cref="Vp8Transforms.InverseDctAddFull"/> for each block in raster order.
+    /// </summary>
+    /// <remarks>
+    /// Every block depends on the previous one: its pixels stay in a vector (rows of 4 pixels), from which the next blocks take
+    /// their neighbors, instead of going through the plane, where the loads of the neighbors would wait for the stores of the
+    /// rows. The rows of 4 blocks are stored at once.
+    /// </remarks>
+    private static void ReconstructSubBlocks(Span<byte> plane, int stride, int offset, int mbX, int mbY, int mbWidth, ReadOnlySpan<byte> subModes, ReadOnlySpan<short> coefficients)
+    {
+        // The pixels read and written below, but the 4 above-right ones, are in this slice; y is below 4
+        var first = offset - (mbY > 0 ? stride : 0) - (mbX > 0 ? 4 : 0);
+        _ = plane.Slice(first, offset + (15 * stride) + 16 - first);
+        ref var start = ref unsafe(Unsafe.Add(ref MemoryMarshal.GetReference(plane), offset));
+        ref var modeStart = ref unsafe(MemoryMarshal.GetReference(subModes[..16]));
+        ref var coefficientStart = ref unsafe(MemoryMarshal.GetReference(coefficients[..256]));
+
+        // The last row of the 4 blocks above, in the last 4 bytes of the vectors; the corner is the last byte of its vector, and the
+        // above-right pixels of the last block (the ones of its first row for its 4 rows) are the last 4 bytes of theirs
+        Vector128<byte> above0;
+        Vector128<byte> above1;
+        Vector128<byte> above2;
+        Vector128<byte> above3;
+        Vector128<byte> corner;
+        Vector128<byte> aboveRight;
+        if (mbY > 0)
+        {
+            var row = unsafe(Vector128.LoadUnsafe(ref Unsafe.Add(ref start, -stride))).AsUInt32();
+            above0 = AdvSimd.DuplicateSelectedScalarToVector128(row, 0).AsByte();
+            above1 = AdvSimd.DuplicateSelectedScalarToVector128(row, 1).AsByte();
+            above2 = AdvSimd.DuplicateSelectedScalarToVector128(row, 2).AsByte();
+            above3 = row.AsByte();
+            corner = Vector128.Create(mbX > 0 ? unsafe(Unsafe.Add(ref start, -stride - 1)) : (byte)129);
+            aboveRight = mbX == mbWidth - 1 ? AdvSimd.DuplicateSelectedScalarToVector128(row.AsByte(), 15) : Vector128.Create(BinaryPrimitives.ReadUInt32LittleEndian(plane.Slice(offset - stride + 16, 4))).AsByte();
+        }
+        else
+        {
+            above0 = above1 = above2 = above3 = corner = aboveRight = Vector128.Create((byte)127);
+        }
+
+        for (var y = 0; y < 4; y++)
+        {
+            ref var origin = ref unsafe(Unsafe.Add(ref start, y * 4 * stride));
+            ref var modes = ref unsafe(Unsafe.Add(ref modeStart, y * 4));
+            ref var block = ref unsafe(Unsafe.Add(ref coefficientStart, y * 64));
+
+            // The last column of the macroblock on the left, in the last byte of the rows of a block
+            var left = mbX > 0
+                ? Vector128.Create(
+                    unsafe(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref origin, -4))),
+                    unsafe(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref origin, stride - 4))),
+                    unsafe(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref origin, (2 * stride) - 4))),
+                    unsafe(Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref origin, (3 * stride) - 4)))).AsByte()
+                : Vector128.Create((byte)129);
+            var p0 = ReconstructSubBlock(left, corner, above0, above1, modes, ref block);
+            var p1 = ReconstructSubBlock(p0, above0, above1, above2, unsafe(Unsafe.Add(ref modes, 1)), ref unsafe(Unsafe.Add(ref block, 16)));
+            var p2 = ReconstructSubBlock(p1, above1, above2, above3, unsafe(Unsafe.Add(ref modes, 2)), ref unsafe(Unsafe.Add(ref block, 32)));
+            var p3 = ReconstructSubBlock(p2, above2, above3, aboveRight, unsafe(Unsafe.Add(ref modes, 3)), ref unsafe(Unsafe.Add(ref block, 48)));
+            (corner, above0, above1, above2, above3) = (left, p0, p1, p2, p3);
+
+            // The rows of the 4 blocks
+            var t0 = AdvSimd.Arm64.ZipLow(p0.AsUInt32(), p2.AsUInt32());
+            var t1 = AdvSimd.Arm64.ZipHigh(p0.AsUInt32(), p2.AsUInt32());
+            var t2 = AdvSimd.Arm64.ZipLow(p1.AsUInt32(), p3.AsUInt32());
+            var t3 = AdvSimd.Arm64.ZipHigh(p1.AsUInt32(), p3.AsUInt32());
+            unsafe
+            {
+                AdvSimd.Arm64.ZipLow(t0, t2).AsByte().StoreUnsafe(ref origin);
+                AdvSimd.Arm64.ZipHigh(t0, t2).AsByte().StoreUnsafe(ref Unsafe.Add(ref origin, stride));
+                AdvSimd.Arm64.ZipLow(t1, t3).AsByte().StoreUnsafe(ref Unsafe.Add(ref origin, 2 * stride));
+                AdvSimd.Arm64.ZipHigh(t1, t3).AsByte().StoreUnsafe(ref Unsafe.Add(ref origin, 3 * stride));
+            }
+        }
+    }
+
+    /// <summary>Predicts a sub-block from the blocks around it and adds its residual (see <see cref="ReconstructSubBlocks"/>).</summary>
+    /// <param name="left">The block on the left: its last column is used.</param>
+    /// <param name="aboveLeft">The block above on the left: its last pixel is used.</param>
+    /// <param name="above">The block above: its last row is used.</param>
+    /// <param name="aboveRight">The block above on the right: its last row is used.</param>
+    /// <param name="mode">The sub-block mode (0 to 9).</param>
+    /// <param name="coefficients">The 16 coefficients, below <see cref="Vp8Transforms.Int16CoefficientLimit"/>.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<byte> ReconstructSubBlock(Vector128<byte> left, Vector128<byte> aboveLeft, Vector128<byte> above, Vector128<byte> aboveRight, byte mode, ref short coefficients)
+    {
+        var (add, subtract) = Vp8Transforms.InverseDctResidual(unsafe(Vector128.LoadUnsafe(ref coefficients)), unsafe(Vector128.LoadUnsafe(ref coefficients, 8)));
+
+        // The 13 edge pixels, from the bottom of the left column to the end of the above-right row (the last one is repeated)
+        var edge = AdvSimd.Arm64.VectorTableLookup((left, aboveLeft, above, aboveRight), Vector128.Create((byte)15, 11, 7, 3, 31, 44, 45, 46, 47, 60, 61, 62, 63, 63, 63, 63));
+        Vector128<byte> prediction;
+        if (mode == Vp8Tables.BTmPred)
+        {
+            var aboveValues = Vector128.Shuffle(edge, Vector128.Create((byte)5, 6, 7, 8, 5, 6, 7, 8, 5, 6, 7, 8, 5, 6, 7, 8));
+            var leftValues = Vector128.Shuffle(edge, Vector128.Create((byte)3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 0, 0, 0, 0));
+            var corner = AdvSimd.DuplicateSelectedScalarToVector128(edge, 4);
+            prediction = Vector128.SubtractSaturate(Vector128.AddSaturate(aboveValues, Vector128.SubtractSaturate(leftValues, corner)), Vector128.SubtractSaturate(corner, leftValues));
+        }
+        else
+        {
+            var previous = Vector128.Shuffle(edge, Vector128.Create((byte)0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 12));
+            var next = Vector128.Shuffle(edge, Vector128.Create((byte)1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 12, 12, 12));
+            var average3 = RoundedAverage(edge, TruncatedAverage(previous, next));
+            var average2 = RoundedAverage(edge, next);
+
+            // The average of the 4 left and the 4 above pixels, in the first byte: the index 48 of the sources of B_DC_PRED
+            var sides = edge & Vector128.Create(0xFF, 0xFF, 0xFF, 0xFF, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0).AsByte();
+            var dc = AdvSimd.ShiftRightLogicalRounded(AdvSimd.Arm64.AddAcrossWidening(sides).ToVector128(), 3).AsByte();
+
+            // SubBlockSources has 16 entries for each of the 10 modes
+            prediction = AdvSimd.Arm64.VectorTableLookup((average3, average2, edge, dc), unsafe(Vector128.LoadUnsafe(ref MemoryMarshal.GetReference(SubBlockSources), (nuint)(mode * 16))));
+        }
+
+        return Vector128.SubtractSaturate(Vector128.AddSaturate(prediction, add), subtract);
     }
 
     /// <summary>
@@ -797,10 +919,10 @@ internal static class Vp8Reconstruction
 
     // Where the pixels of each sub-block mode come from, in raster order: 0-15 the 3-tap average centered on edge pixel i,
     // 16-31 the 2-tap average of edge pixels i - 16 and i - 15, 32-47 edge pixel i - 32 (the formulas of
-    // PredictSubBlockScalar); B_DC_PRED and B_TM_PRED are computed
+    // PredictSubBlockScalar). B_TM_PRED is computed, and so is B_DC_PRED: its index, 48, is the average in ReconstructSubBlock
     private static ReadOnlySpan<byte> SubBlockSources =>
     [
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48,
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         5, 6, 7, 8, 5, 6, 7, 8, 5, 6, 7, 8, 5, 6, 7, 8, // B_VE_PRED
         3, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 0, 0, 0, 0, // B_HE_PRED

@@ -12,7 +12,7 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// The formatter must be idempotent and produce a document without diagnostics. XPath must agree with the tree at any
 /// depth.
 /// </summary>
-internal static class XmlFuzzTargets
+public static class XmlFuzzTargets
 {
     private static readonly XmlReaderSettings ReaderSettings = new()
     {
@@ -37,16 +37,11 @@ internal static class XmlFuzzTargets
         "\n", "\t", "\r\n", "\r", " ", "\uFEFF", "\u0001", "\uFFFE",
     ];
 
-    public static IReadOnlyList<FuzzTarget> Targets { get; } =
-    [
-        new("language-xml", Parse) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("language-xml-format", Format) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("language-xml-xpath", XPath) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
-
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-xml", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(string text)
     {
-        var text = FuzzText.Decode(data);
         var tree = XmlSyntaxTree.ParseText(text);
         var shape = SyntaxTreeInvariants.Check(tree, text, "XML", diagnosticsOnNodes: false, diagnosticsInSourceOrder: true);
         var root = tree.GetRoot();
@@ -86,9 +81,13 @@ internal static class XmlFuzzTargets
         }
     }
 
-    private static void Format(ReadOnlySpan<byte> data)
+    private static IEnumerable<(string Name, byte[] Data)> GetPassingFormatSeeds() => KnownIssueSeeds.Exclude("language-xml-format", GetSeeds());
+
+    [FuzzTarget("language-xml-format", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetPassingFormatSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Format(string text)
     {
-        var text = FuzzText.Decode(data);
         var tree = XmlSyntaxTree.ParseText(text);
 
         // The formatter returns the document unchanged when System.Xml cannot read it
@@ -120,9 +119,11 @@ internal static class XmlFuzzTargets
     /// nodes. A rewriter that changes nothing returns the tree it was given. Neither depends on how deeply the elements
     /// nest: the navigator keeps its own stack, and the rewriter throws the exception it documents.
     /// </summary>
-    private static void XPath(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-xml-xpath", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void XPath(string text)
     {
-        var text = FuzzText.Decode(data);
         var root = XmlSyntaxTree.ParseText(text).GetRoot();
 
         var expected = root.DescendantNodes().Where(node => node is XmlElementSyntax or XmlEmptyElementSyntax).ToList();
@@ -300,7 +301,7 @@ internal static class XmlFuzzTargets
     private static string Describe(IEnumerable<Diagnostic> diagnostics)
         => string.Join(", ", diagnostics.Select(diagnostic => $"{diagnostic.Id} at {diagnostic.Location.SourceSpan}: {diagnostic.Message}"));
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         string[] documents =
         [

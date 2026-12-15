@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Imaging.Internals;
 
 /// <summary>
@@ -309,6 +311,36 @@ internal static class HevcCabacTables
         66, 67, 66, 67, 68, 69, 68, 69, 70, 71, 70, 71, 70, 71, 72, 73,
         72, 73, 72, 73, 74, 75, 74, 75, 74, 75, 76, 77, 76, 77, 126, 127,
     ];
+
+    private static readonly ulong[] TransitionTable = CreateTransitionTable();
+
+    /// <summary>
+    /// Gets, for each context variable byte (less than 128), what the arithmetic decoding of a bin reads: the context
+    /// variable after a most probable symbol in the byte 0, after a least probable symbol in the byte 1
+    /// (<see cref="NextContextState"/>), the context variable itself in the byte 2, and the value of
+    /// <see cref="RangeTabLps"/> for <c>qRangeIdx</c> from the bit
+    /// <see cref="HevcCabacEngine.Scale"/> - 8 * <c>qRangeIdx</c>.
+    /// </summary>
+    public static ReadOnlySpan<ulong> Transitions => TransitionTable;
+
+    /// <summary>Gets the first item of <see cref="Transitions"/>.</summary>
+    public static ref ulong TransitionsReference => ref unsafe(MemoryMarshal.GetArrayDataReference(TransitionTable));
+
+    private static ulong[] CreateTransitionTable()
+    {
+        var table = new ulong[128];
+        for (var state = 0; state < table.Length; state++)
+        {
+            for (var qRangeIdx = 0; qRangeIdx < 4; qRangeIdx++)
+            {
+                table[state] |= (ulong)RangeTabLps[((state >> 1) << 2) + qRangeIdx] << (HevcCabacEngine.Scale - (8 * qRangeIdx));
+            }
+
+            table[state] |= NextContextState[state] | ((ulong)NextContextState[state + 128] << 8) | ((ulong)state << 16);
+        }
+
+        return table;
+    }
 
     /// <summary><c>ctxIdxMap[ i ]</c> (Table 9-50): the context of <c>sig_coeff_flag</c> in a 4x4 transform block.</summary>
     public static ReadOnlySpan<byte> CtxIdxMap => [0, 1, 4, 5, 2, 3, 4, 5, 6, 6, 8, 8, 7, 7, 8];

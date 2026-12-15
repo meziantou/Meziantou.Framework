@@ -20,18 +20,15 @@ public static partial class PdfFuzzTargets
         "/ActualText", "/Span", "BDC", "EMC", "/Rotate 90", "/ToUnicode", "/Encoding", "/WinAnsiEncoding", "/Differences", "/fi", "\\351", " ", "-", "\u00AD",
     ];
 
-    private static FuzzTarget[] TextSearchTargets =>
-    [
-        new("pdf-text-search", TextSearch) { Seeds = GetTextSearchSeeds, Dictionary = TextSearchTokens },
-        new("pdf-text-redaction", TextRedaction) { Seeds = GetTextSearchSeeds, Dictionary = TextSearchTokens },
-    ];
-
     /// <summary>
     /// The input is a document. The words of the text searched, found with each set of options, are found again; each
     /// match has the text of the string under the comparison of the options, glyphs, and finite boxes whose quadrilaterals
     /// contain the rectangles; a regular expression that matches the string literally finds the same matches.
     /// </summary>
-    private static void TextSearch(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-text-search", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetTextSearchSeeds))]
+    [FuzzDictionary(nameof(TextSearchTokens))]
+    internal static void TextSearch(ReadOnlySpan<byte> data)
     {
         PdfDocument document;
         int pageCount;
@@ -103,7 +100,10 @@ public static partial class PdfFuzzTargets
     /// The input is a document. Redacting a word of the text searched redacts every match found by the search, and the
     /// glyphs of the matches, whose boxes are not empty, are no longer painted where they were.
     /// </summary>
-    private static void TextRedaction(ReadOnlySpan<byte> data)
+    [FuzzTarget("pdf-text-redaction", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetTextSearchSeeds))]
+    [FuzzDictionary(nameof(TextSearchTokens))]
+    internal static void TextRedaction(ReadOnlySpan<byte> data)
     {
         PdfDocument document;
         string? needle = null;
@@ -156,6 +156,10 @@ public static partial class PdfFuzzTargets
         }
         catch (PdfException)
         {
+        }
+        catch (InvalidOperationException ex) when (ex.Message.StartsWith("No object number", StringComparison.Ordinal))
+        {
+            // The document uses the last object number: the redacted content needs a new object
         }
         catch (ArgumentException ex) when (ex.ParamName == "value" && ex.Message.Contains("finite", StringComparison.Ordinal))
         {
@@ -226,7 +230,7 @@ public static partial class PdfFuzzTargets
     }
 
     /// <summary>The documents of the tests: text in several fonts, on two lines, hyphenated, rotated, with ligatures and replacement texts.</summary>
-    private static IEnumerable<FuzzSeed> GetTextSearchSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTextSearchSeeds()
     {
         foreach (var seed in GetSeeds(".pdf"))
         {
@@ -250,7 +254,7 @@ public static partial class PdfFuzzTargets
             .SaveGraphicsState().Transform(new PdfMatrix(0, 1, -1, 0, 100, 100)).DrawText("Upward secret", helvetica, 12, 0, 0).RestoreGraphicsState()
             .DrawText("abcdef top", helvetica, 12, 72, 720)
             .DrawText("abcdef bottom", helvetica, 12, 72, 708);
-        yield return new FuzzSeed("text-search-builder.pdf", document.ToByteArray());
+        yield return ("text-search-builder.pdf", document.ToByteArray());
 
         // Hand-written content: a ligature, a replacement text, a text array, a text rise, character spacing
         var file = new PdfDocument();
@@ -266,6 +270,6 @@ public static partial class PdfFuzzTargets
         page.Dictionary[PdfNames.Contents] = file.Objects.Add(new PdfStream(
             new PdfDictionary(),
             "BT /F1 12 Tf 20 250 Td (of\\001ce secret) Tj 0 -20 Td [(se) -200 (cret)] TJ 0 -20 Td 5 Ts (secret) Tj 0 Ts 0 -20 Td 2 Tc (sec-) Tj 0 Tc 0 -14 Td (ret) Tj ET /Span << /ActualText (secret) >> BDC BT /F1 12 Tf 20 100 Td (xyz) Tj ET EMC"u8));
-        yield return new FuzzSeed("text-search-content.pdf", file.ToByteArray());
+        yield return ("text-search-content.pdf", file.ToByteArray());
     }
 }

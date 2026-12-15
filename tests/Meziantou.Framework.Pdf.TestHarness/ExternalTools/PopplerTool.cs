@@ -81,6 +81,21 @@ public sealed class PopplerTool
         return fields;
     }
 
+    /// <summary>Extracts the text of the structure tree of a tagged file with <c>pdfinfo -struct-text</c>: what a screen reader reads.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
+    /// <returns>The texts of the marked content in the order of the structure tree, trimmed, without the blank ones.</returns>
+    /// <exception cref="InvalidOperationException">pdfinfo failed.</exception>
+    public async Task<IReadOnlyList<string>> ExtractStructureTextAsync(string path, CancellationToken cancellationToken)
+    {
+        var result = await ProcessRunner.RunAsync(PdfinfoPath, ["-enc", "UTF-8", "-struct-text", path], cancellationToken).ConfigureAwait(false);
+        if (result.ExitCode != 0)
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"pdfinfo failed on '{path}' (exit code {result.ExitCode}): {result.StandardError}"));
+
+        // The elements are lines with their type, and their content is quoted
+        return [.. result.StandardOutputText.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 2 && line[0] == '"' && line[^1] == '"').Select(line => line[1..^1].Trim()).Where(text => text.Length > 0)];
+    }
+
     /// <summary>Lists the fonts of a file with <c>pdffonts</c>.</summary>
     /// <param name="path">The file.</param>
     /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>

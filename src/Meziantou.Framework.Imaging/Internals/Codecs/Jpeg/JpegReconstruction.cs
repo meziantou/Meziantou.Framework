@@ -153,6 +153,8 @@ internal sealed class JpegReconstruction
             return;
         }
 
+        Span<short> tableBuffer = stackalloc short[64];
+        var singleTable = JpegSingleIdct.CreateTable(quantization, tableBuffer);
         var stride = component.Stride;
         var precision = component.Precision;
         var blocksPerLine = component.CoefficientBlocksPerLine;
@@ -194,7 +196,7 @@ internal sealed class JpegReconstruction
                     JpegIdct.Dequantize(coefficients, scales, block);
                     JpegIdct.TransformDeep(block, component.DeepSamples[offset..], stride, precision);
                 }
-                else
+                else if (!JpegSingleIdct.TryTransform(coefficients, singleTable, samples.AsSpan(offset), stride, JpegIdct.IsSparse(nonzero)))
                 {
                     JpegIdct.TransformQuantized(coefficients, scales, block, samples.AsSpan(offset), stride, JpegIdct.IsSparse(nonzero));
                 }

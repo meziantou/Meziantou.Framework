@@ -76,12 +76,12 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetTokenListSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTokenListSeeds()
     {
         string[] values = ["a b\n+c|d\n-a", "\n+a|b|c|d|e|f|g|h|i|j|a", "a b c d e f g h i j\n-a|b|c|d|e|f|g|h|i|z", "a a A\n+a|A|a\n-A|A", "a\n+\n+b|\n-a b\n-a", "\n-a\n+a\n-a\n+a"];
         for (var i = 0; i < values.Length; i++)
         {
-            yield return new FuzzSeed("token-list-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
+            yield return ("token-list-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes(values[i]));
         }
     }
 }

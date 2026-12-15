@@ -694,6 +694,25 @@ public sealed class RoslynHelperTests
     }
 
     [Fact]
+    public void TryGetConstantValue_DoesNotUseDataFlowAnalysisWhenRoslynThrows()
+    {
+        // Roslyn throws when getting the operation of the assignment in the attribute
+        var compilation = CreateCompilation("""
+            object value = 41;
+            value = 42;
+            [A($$ = 0)] object other;
+            using (value) { }
+            object boxed = value;
+            """, compilationOptions: DefaultCompilationOptions.WithOutputKind(OutputKind.ConsoleApplication), allowInvalidCode: true);
+        var semanticModel = GetSemanticModel(compilation);
+        var boxed = GetInitializerOperation(semanticModel, "boxed");
+
+        Assert.False(boxed.TryGetConstantValue(out var value, default));
+        Assert.Null(value);
+        Assert.Equal(SpecialType.System_Object, boxed.GetActualType(default)?.SpecialType);
+    }
+
+    [Fact]
     public void TryGetConstantValue_FollowsChainedMemberInitializers()
     {
         var compilation = CreateCompilation("""

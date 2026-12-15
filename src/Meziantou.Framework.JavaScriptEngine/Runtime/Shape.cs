@@ -62,6 +62,7 @@ internal sealed class Shape : PropertyMap
         Parent = parent;
         _table = table;
         Count = parent.Count + 1;
+        LazySlot = (table.Flags[parent.Count] & PropertyFlags.Lazy) != 0 ? parent.Count : parent.LazySlot;
     }
 
     /// <summary>Gets the kind of the objects that use the shape (the root of the tree).</summary>
@@ -75,6 +76,39 @@ internal sealed class Shape : PropertyMap
 
     /// <summary>Gets the number of properties (and the number of slots used by the objects).</summary>
     public int Count { get; }
+
+    /// <summary>
+    /// Gets the slot of the property whose value is not created yet (<see cref="PropertyFlags.Lazy"/>: the prototype
+    /// property of a function), or -1. At most one property of a shape is lazy.
+    /// </summary>
+    public int LazySlot { get; } = -1;
+
+    /// <summary>
+    /// Gets the shape an object moves to when the value of its lazy property is created: the same keys in the same slots,
+    /// without <see cref="PropertyFlags.Lazy"/>. It is the shape itself when it has no lazy property.
+    /// </summary>
+    /// <remarks>
+    /// The two states have different shapes, so the inline caches tell them apart without another check: a cache never
+    /// remembers the slot of a lazy property.
+    /// </remarks>
+    public Shape Resolved
+    {
+        get
+        {
+            if (LazySlot < 0)
+                return this;
+
+            if (field is null)
+            {
+                // The other shape has as many properties, so it exists too (MaxPropertyCount)
+                var last = Count - 1;
+                field = Parent!.Resolved.AddProperty(GetKey(last), GetFlags(last) & ~PropertyFlags.Lazy)
+                    ?? throw new InvalidOperationException("The shape cannot be created");
+            }
+
+            return field;
+        }
+    }
 
     /// <summary>Gets whether the shape is one of the static empty shapes (it has no transitions).</summary>
     public bool IsStaticRoot => ReferenceEquals(this, GetStaticRoot(Kind));

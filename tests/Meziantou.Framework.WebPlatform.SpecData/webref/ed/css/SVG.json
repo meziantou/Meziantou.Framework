@@ -380,13 +380,13 @@
     },
     {
       "name": "<dasharray>",
-      "prose": "<dasharray>",
+      "value": "[ [ <length-percentage> | <number> ]+ ]#",
       "href": "https://w3c.github.io/svgwg/svg2-draft/painting.html#DataTypeDasharray",
       "type": "type"
     },
     {
       "name": "<marker-ref>",
-      "prose": "<marker-ref>",
+      "value": "<url>",
       "href": "https://w3c.github.io/svgwg/svg2-draft/painting.html#DataTypeMarkerRef",
       "type": "type"
     }

@@ -11,6 +11,9 @@ public static partial class WebPlatformFuzzTargets
     /// Validates the input as the bytes of an application server key, and as its base64url string: the two forms agree, an invalid
     /// key is rejected with the documented exceptions, and a key is valid when the P-256 implementation of the platform imports it.
     /// </summary>
+    [FuzzTarget("webplatform-push-key")]
+    [FuzzSeedSource(nameof(GetPushKeySeeds))]
+    [FuzzDictionary(nameof(WebAuthnTokens))]
     public static void PushApplicationServerKey(ReadOnlySpan<byte> data)
     {
         var bytes = data.ToArray();
@@ -63,14 +66,14 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPushKeySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetPushKeySeeds()
     {
         // The base point of the curve (SEC 2), then the same point with another y, and the invalid keys of the unit tests
         var basePoint = Convert.FromHexString("046B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C2964FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5");
-        yield return new FuzzSeed("push-key-base-point", basePoint);
-        yield return new FuzzSeed("push-key-not-on-the-curve", (byte[])[.. basePoint[..^1], 0xF4]);
-        yield return new FuzzSeed("push-key-coordinate-out-of-range", (byte[])[4, .. Enumerable.Repeat((byte)0xFF, 64)]);
-        yield return new FuzzSeed("push-key-zeros", (byte[])[4, .. new byte[64]]);
+        yield return ("push-key-base-point", basePoint);
+        yield return ("push-key-not-on-the-curve", [.. basePoint[..^1], 0xF4]);
+        yield return ("push-key-coordinate-out-of-range", [4, .. Enumerable.Repeat((byte)0xFF, 64)]);
+        yield return ("push-key-zeros", [4, .. new byte[64]]);
         yield return FuzzSeed.FromText("push-key-text", WebAuthenticationEncoding.Base64UrlEncode(basePoint));
         yield return FuzzSeed.FromText("push-key-padding", "a=b");
         yield return FuzzSeed.FromText("push-key-short", "BAAA");

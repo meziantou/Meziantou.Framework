@@ -71,28 +71,10 @@ public static partial class JavaScriptEngineFuzzTargets
         ["json.json"] = "{\"a\":[1,2,3]}",
     };
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("javascript-parse", Parse) { Seeds = GetScriptSeeds, Dictionary = Tokens },
-        new("javascript-execute", Execute) { Seeds = GetScriptSeeds, Dictionary = Tokens },
-        new("javascript-module", ExecuteModule) { Seeds = GetModuleSeeds, Dictionary = Tokens },
-        new("javascript-regexp", RegExpMatch) { Seeds = GetRegExpSeeds, Dictionary = RegExpTokens },
-        new("javascript-regexp-parser", RegExpParser) { Seeds = GetRegExpParserSeeds, Dictionary = RegExpTokens },
-        new("javascript-json-module", JsonModule) { Seeds = GetJsonSeeds, Dictionary = JsonTokens },
-        new("javascript-engine-options", EngineOptions) { Seeds = GetEngineOptionsSeeds, Dictionary = EngineOptionsTokens },
-        new("javascript-string-parsers", StringParsers) { Seeds = GetStringParserSeeds, Dictionary = StringParserTokens },
-        new("javascript-debugger", Debugger) { Seeds = GetDebuggerSeeds, Dictionary = Tokens },
-        new("javascript-source-map", SourceMap) { Seeds = GetSourceMapSeeds, Dictionary = SourceMapTokens },
-        new("javascript-source-map-mappings", SourceMapMappings) { Seeds = GetSourceMapMappingsSeeds },
-        new("javascript-binding", Binding) { Seeds = GetBindingSeeds, Dictionary = BindingTokens },
-        new("javascript-compiled-code", CompiledCode) { Seeds = GetCompiledCodeSeeds, Dictionary = Tokens },
-        new("javascript-builtin-shortcuts", BuiltinShortcuts) { Seeds = GetBuiltinShortcutsSeeds, Dictionary = BuiltinShortcutsTokens },
-        new("javascript-atomics-waiters", AtomicsWaiters) { Seeds = GetAtomicsWaitersSeeds, Dictionary = [.. Tokens, .. AtomicsWaitersTokens] },
-        new("javascript-lazy-intrinsics", LazyIntrinsics) { Seeds = GetLazyIntrinsicsSeeds, Dictionary = [.. Tokens, .. LazyIntrinsicsTokens] },
-        new("javascript-cldr-strings", CldrStrings) { Seeds = GetCldrStringSeeds, Dictionary = CldrStringTokens, DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
-
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-parse")]
+    [FuzzSeedSource(nameof(GetScriptSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(ReadOnlySpan<byte> data)
     {
         var code = FuzzText.Decode(data);
 
@@ -167,9 +149,11 @@ public static partial class JavaScriptEngineFuzzTargets
     }
 
     // The script runs as a string, as a prepared script in two engines (the compiled code is shared), and as an indirect eval
-    private static void Execute(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-execute")]
+    [FuzzSeedSource(nameof(GetScriptSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Execute(string code)
     {
-        var code = FuzzText.Decode(data);
         var started = Stopwatch.GetTimestamp();
         string? stackTrace = null;
         var expected = RunScript(realm => realm.Execute(code, "script.js"), onCaught: exception => stackTrace = exception.JavaScriptStackTrace);
@@ -267,9 +251,11 @@ public static partial class JavaScriptEngineFuzzTargets
         static bool IsNondeterministicTermination(ScriptOutcome outcome) => outcome.Kind is ScriptOutcomeKind.Terminated && outcome.Text != nameof(JsTerminationReason.StatementLimit);
     }
 
-    private static void ExecuteModule(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-module")]
+    [FuzzSeedSource(nameof(GetModuleSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ExecuteModule(string code)
     {
-        var code = FuzzText.Decode(data);
         using var engine = CreateEngine(new DictionaryModuleLoader());
         var realm = engine.CreateRealm();
         Run(() =>
@@ -307,10 +293,13 @@ public static partial class JavaScriptEngineFuzzTargets
     // The input is a pattern, NUL, the flags (see RegExpFlagBits), and the subject. An invalid pattern is a SyntaxError,
     // and the results of the methods of RegExp agree with each other; the program without the shortcuts of the matchers
     // finds the same matches as the program the engine runs
-    private static void RegExpMatch(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-regexp", MaxLength = 8 * 1024)]
+    [FuzzSeedSource(nameof(GetRegExpSeeds))]
+    [FuzzDictionary(nameof(RegExpTokens))]
+    internal static void RegExpMatch(ReadOnlySpan<byte> data)
     {
-        var pattern = FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator));
-        var flags = DecodeRegExpFlags(FuzzInput.ReadByte(ref data));
+        var pattern = FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator));
+        var flags = DecodeRegExpFlags(FuzzReader.ReadByte(ref data));
         var subject = FuzzText.Decode(data);
 
         using var engine = CreateEngine(loader: null);
@@ -515,7 +504,10 @@ public static partial class JavaScriptEngineFuzzTargets
 
     // The input is a JSON text: the default export of its JSON module is the value JSON.parse returns, and its text and bytes
     // modules export the text and the bytes unchanged
-    private static void JsonModule(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-json-module")]
+    [FuzzSeedSource(nameof(GetJsonSeeds))]
+    [FuzzDictionary(nameof(JsonTokens))]
+    internal static void JsonModule(ReadOnlySpan<byte> data)
     {
         var json = FuzzText.Decode(data);
         var loader = new SyntheticModuleLoader();
@@ -631,9 +623,12 @@ public static partial class JavaScriptEngineFuzzTargets
 
     // The input is a time zone and a default locale, separated by NUL: an identifier that is not valid or not known falls
     // back to a default (UTC, en-US), so the engine works with any value
-    private static void EngineOptions(ReadOnlySpan<byte> data)
+    [FuzzTarget("javascript-engine-options")]
+    [FuzzSeedSource(nameof(GetEngineOptionsSeeds))]
+    [FuzzDictionary(nameof(EngineOptionsTokens))]
+    internal static void EngineOptions(ReadOnlySpan<byte> data)
     {
-        var timeZone = FuzzText.Decode(FuzzInput.ReadUntil(ref data, Separator));
+        var timeZone = FuzzText.Decode(FuzzReader.ReadUntil(ref data, Separator));
         var locale = FuzzText.Decode(data);
 
         using var engine = new JsEngine(new JsEngineOptions
@@ -758,7 +753,7 @@ public static partial class JavaScriptEngineFuzzTargets
         FuzzAssert.True(error.Line >= 0 && error.Column >= 0, $"The position {error.Line}:{error.Column} of the syntax error is negative");
     }
 
-    private static IEnumerable<FuzzSeed> GetScriptSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetScriptSeeds()
     {
         foreach (var (name, code) in JavaScriptSeeds.Scripts)
         {
@@ -766,7 +761,7 @@ public static partial class JavaScriptEngineFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetModuleSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetModuleSeeds()
     {
         foreach (var (name, code) in JavaScriptSeeds.Modules)
         {
@@ -776,7 +771,7 @@ public static partial class JavaScriptEngineFuzzTargets
 
     // The patterns of the regular expression corpora of the tests (tests/Meziantou.Framework.JavaScriptEngine.Tests/Corpus),
     // each with one of its subjects
-    private static IEnumerable<FuzzSeed> GetRegExpSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRegExpSeeds()
     {
         // The V8 corpus holds 6,000 random patterns and the PCRE corpus 1,189 written by hand: about a thousand are enough
         // to start from
@@ -800,7 +795,7 @@ public static partial class JavaScriptEngineFuzzTargets
                     subject = DecodeUnits(tests[index % tests.GetArrayLength()].GetProperty("s").GetString()!);
                 }
 
-                yield return new FuzzSeed($"{name}-{index}", (byte[])[.. FuzzText.Encode(pattern), Separator, EncodeRegExpFlags(flags), .. FuzzText.Encode(subject)]);
+                yield return ($"{name}-{index}", [.. FuzzText.Encode(pattern), Separator, EncodeRegExpFlags(flags), .. FuzzText.Encode(subject)]);
             }
         }
     }
@@ -826,7 +821,7 @@ public static partial class JavaScriptEngineFuzzTargets
     }
 
     // The test_parsing files of JSONTestSuite, and the JSON texts of the seeds of the other targets
-    private static IEnumerable<FuzzSeed> GetJsonSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetJsonSeeds()
     {
         var assembly = typeof(JavaScriptEngineFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Order(StringComparer.Ordinal))
@@ -837,7 +832,7 @@ public static partial class JavaScriptEngineFuzzTargets
             using var stream = FuzzResources.Open(assembly, name);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);
-            yield return new FuzzSeed("jsontestsuite-" + Path.GetFileNameWithoutExtension(name[JsonTestSuitePrefix.Length..]), memory.ToArray());
+            yield return ("jsontestsuite-" + Path.GetFileNameWithoutExtension(name[JsonTestSuitePrefix.Length..]), memory.ToArray());
         }
 
         foreach (var (name, json) in JavaScriptSeeds.Json)
@@ -846,11 +841,11 @@ public static partial class JavaScriptEngineFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetEngineOptionsSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetEngineOptionsSeeds()
     {
         foreach (var (name, timeZone, locale) in JavaScriptSeeds.EngineOptions)
         {
-            yield return new FuzzSeed(name, (byte[])[.. FuzzText.Encode(timeZone), Separator, .. FuzzText.Encode(locale)]);
+            yield return (name, [.. FuzzText.Encode(timeZone), Separator, .. FuzzText.Encode(locale)]);
         }
     }
 

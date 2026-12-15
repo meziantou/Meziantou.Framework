@@ -85,7 +85,29 @@ public sealed class PdfForm
     /// <summary>Gets the resource dictionary of the form.</summary>
     public PdfDictionary Resources { get; }
 
+    internal PdfDictionary Dictionary => _stream.Dictionary;
+
     /// <summary>Creates a builder that appends to the content of the form.</summary>
     /// <returns>The builder.</returns>
     public PdfContentBuilder CreateContentBuilder() => new(Document, Resources, _stream);
+
+    /// <summary>
+    /// Creates a builder that appends to the content of the form, and that can mark it with the elements of the structure
+    /// tree (<see cref="PdfContentBuilder.BeginStructureElement"/>, ISO 32000-2, 14.7.5.2.2): a transparency group that
+    /// contains a heading and a paragraph, for instance.
+    /// </summary>
+    /// <param name="page">
+    /// The page the form is painted on. The form must be painted once, on this page, outside of any other marked content:
+    /// its content has a single place in the structure.
+    /// </param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="ArgumentException">The page belongs to another document.</exception>
+    public PdfContentBuilder CreateContentBuilder(PdfPage page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        if (page.Document != Document)
+            throw new ArgumentException("The page belongs to another document", nameof(page));
+
+        return new PdfContentBuilder(Document, Resources, _stream, page, this);
+    }
 }

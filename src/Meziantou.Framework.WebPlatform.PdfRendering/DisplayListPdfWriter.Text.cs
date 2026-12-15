@@ -3,6 +3,7 @@ using System.Text;
 using Meziantou.Framework.Fonts;
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.WebPlatform.Css.Layout;
+using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.PdfRendering;
@@ -22,27 +23,19 @@ internal sealed partial class DisplayListPdfWriter
         var paint = draw.Paint;
         var count = Math.Min(run.Glyphs.Length, run.Positions.Length);
 
-        // The glyphs of a transparent text are in the display list for the paint timing only: they draw nothing
-        if (count == 0 || (paint is { Shader: null, BlendMode: BlendMode.Normal } && paint.Color.IsTransparent))
+        if (count == 0)
             return;
+
+        // The glyphs of a transparent text draw nothing, but it is a text of the document (the background is often clipped to it)
+        if (paint is { Shader: null, BlendMode: BlendMode.Normal } && paint.Color.IsTransparent)
+        {
+            DrawInvisibleTexts([(draw, DisplayMatrix.Identity, null, _state.ImageSource)]);
+            return;
+        }
 
         var font = run.Font;
-        if (!(font.Size > 0) || !double.IsFinite(font.Size) || font.File.Faces is not { } faces || (uint)font.FaceIndex >= (uint)faces.Count)
+        if (GetFace(font) is not { } face)
             return;
-
-        var openTypeFont = faces[font.FaceIndex];
-        var face = openTypeFont.Face;
-        if (font.Variations.Length > 0 && openTypeFont.Variations.IsVariable)
-        {
-            try
-            {
-                face = openTypeFont.Variations.CreateInstance(font.Variations).Face;
-            }
-            catch (FontException)
-            {
-                return;
-            }
-        }
 
         var glyphCount = face.GlyphCount;
         Mark(draw);
@@ -51,14 +44,16 @@ internal sealed partial class DisplayListPdfWriter
             // The bounds are estimated from the metrics of the font, but the artwork of a color glyph (an SVG document, an
             // image, a COLR glyph) can extend beyond them: the area rasterized has a margin of one em
             var bounds = PdfGeometry.GetBounds(draw) is { } estimate ? PdfGeometry.Inflate(estimate, font.Size) : (PhysicalRect?)null;
-            Rasterize([draw], bounds, firstItem: null);
-            DrawInvisibleText(face, run);
+            Rasterize([draw], bounds);
+            DrawInvisibleText(face, draw);
             return;
         }
 
         // The glyphs of the layers of a color glyph are those of no character: embedded, they would have no text. The
         // documents that conform to PDF/A or PDF/UA cannot show the glyph of the characters the font does not have (.notdef).
-        var isText = run.Source is null && !run.Glyphs.AsSpan(0, count).Contains((ushort)0);
+        // Neither would the parts of a symbol drawn by several glyphs (a tall bracket).
+        var isAssembly = draw.AlternateText is { } alternateText && alternateText.EnumerateRunes().Count() < count;
+        var isText = run.Source is null && !isAssembly && !run.Glyphs.AsSpan(0, count).Contains((ushort)0);
         var pdfFont = isText ? _owner.GetFont(font.File, font.FaceIndex, face) : null;
         var scaleX = double.IsFinite(run.ScaleX) && run.ScaleX > 0 ? run.ScaleX : 1;
 
@@ -85,14 +80,41 @@ internal sealed partial class DisplayListPdfWriter
         if (pdfFont is null)
         {
             FillOutlines(face, draw, count, scaleX, shear, fills, strokes);
-            DrawInvisibleText(face, run);
+            DrawInvisibleText(face, draw);
+            if (isAssembly)
+            {
+                // Some readers (Poppler) lose the rest of a content after the replacement text of a bracket
+                _builder.RestoreGraphicsState();
+                CloseMarkedContent();
+                return;
+            }
         }
         else
         {
-            ShowGlyphs(pdfFont, run, count, glyphCount, scaleX, shear, fills, strokes);
+            ShowGlyphs(pdfFont, run, draw.AlternateText ?? run.Text, count, glyphCount, scaleX, shear, fills, strokes);
         }
 
         _builder.RestoreGraphicsState();
+    }
+
+    /// <summary>Returns the face of a font, or null when it cannot be drawn.</summary>
+    private static FontFace? GetFace(DisplayFont font)
+    {
+        if (!(font.Size > 0) || !double.IsFinite(font.Size) || font.File.Faces is not { } faces || (uint)font.FaceIndex >= (uint)faces.Count)
+            return null;
+
+        var openTypeFont = faces[font.FaceIndex];
+        if (font.Variations.Length == 0 || !openTypeFont.Variations.IsVariable)
+            return openTypeFont.Face;
+
+        try
+        {
+            return openTypeFont.Variations.CreateInstance(font.Variations).Face;
+        }
+        catch (FontException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Returns whether a glyph of a run is drawn with the colors of the font: a COLR glyph, an SVG document or an image.</summary>
@@ -128,7 +150,7 @@ internal sealed partial class DisplayListPdfWriter
         return false;
     }
 
-    private void ShowGlyphs(PdfFont pdfFont, GlyphRun run, int count, int glyphCount, double scaleX, double shear, bool fills, bool strokes)
+    private void ShowGlyphs(PdfFont pdfFont, GlyphRun run, string text, int count, int glyphCount, double scaleX, double shear, bool fills, bool strokes)
     {
         // The text space has its y axis up: the text matrix flips the coordinates of the items, from the origin of the first glyph
         var origin = run.Positions[0];
@@ -154,7 +176,7 @@ internal sealed partial class DisplayListPdfWriter
         }
 
         _builder.SetTextMatrix(new PdfMatrix(scaleX, 0, shear, -1, origin.X, origin.Y))
-            .ShowGlyphs(glyphs.ToArray(), run.Text.Length > 0 ? run.Text : null)
+            .ShowGlyphs(glyphs.ToArray(), text.Length > 0 ? text : null)
             .EndText();
     }
 
@@ -203,13 +225,37 @@ internal sealed partial class DisplayListPdfWriter
         }
     }
 
+    /// <summary>Adds the texts of items that are drawn as an image, or that draw nothing, with their structure elements.</summary>
+    private void DrawInvisibleTexts(IEnumerable<(DisplayItem Item, DisplayMatrix Matrix, PhysicalRect? Clip, Node? ImageSource)> items)
+    {
+        foreach (var (item, matrix, clip, imageSource) in items)
+        {
+            if (item is not DrawGlyphsItem { IsDecoration: false } draw || GetFace(draw.Run.Font) is not { } face || PdfGeometry.Flatten(matrix, PdfGeometry.GetBounds(item)) is not { } transform)
+                continue;
+
+            Mark(draw, imageSource);
+            _builder.SaveGraphicsState();
+            if (clip is { } area)
+            {
+                _builder.Rectangle(area.X, area.Y, area.Width, area.Height).Clip().EndPath();
+            }
+
+            _builder.Transform(PdfGeometry.ToPdf(transform));
+            DrawInvisibleText(face, draw);
+            _builder.RestoreGraphicsState();
+            CloseMarkedContent();
+        }
+    }
+
     /// <summary>
     /// Adds the text of a run whose glyphs are drawn without a font, invisible, so that it can be selected, searched and
     /// extracted: each grapheme at its glyph when there are as many graphemes as glyphs, or spread over the run.
     /// </summary>
-    private void DrawInvisibleText(FontFace face, GlyphRun run)
+    private void DrawInvisibleText(FontFace face, DrawGlyphsItem draw)
     {
-        if (run.Text.Length == 0)
+        var run = draw.Run;
+        var text = draw.AlternateText ?? run.Text;
+        if (text.Length == 0 || draw.IsDecoration)
             return;
 
         // The layers of color glyphs are drawn by several runs: the first one has the text of the run that was split
@@ -230,12 +276,12 @@ internal sealed partial class DisplayListPdfWriter
             return;
 
         var graphemes = new List<string>();
-        for (var enumerator = StringInfo.GetTextElementEnumerator(run.Text); enumerator.MoveNext();)
+        for (var enumerator = StringInfo.GetTextElementEnumerator(text); enumerator.MoveNext();)
         {
             graphemes.Add(enumerator.GetTextElement());
         }
 
-        var isRightToLeft = IsRightToLeft(run.Text);
+        var isRightToLeft = IsRightToLeft(text);
         var clusters = new PdfTextCluster[graphemes.Count];
         var origin = glyphs[0];
         if (graphemes.Count == glyphs.Count)

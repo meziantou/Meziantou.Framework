@@ -77,20 +77,16 @@ public static partial class DiagramsFuzzTargets
         "fill:#ff6b6b", "fill-opacity: 0.5", "stroke: rgba(0,0,255,0.5)", "stroke-width: 3", "color:red", "\"%%\"", "style A fill:#f00;", "venn1: '#ff0000'", "vennSetTextColor: blue", "width: 400", "height: 300",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("mermaid-parse", ParseTarget) { Seeds = GetMermaidSeeds, Dictionary = Tokens },
-        new("mermaid-round-trip", RoundTripTarget) { Seeds = GetMermaidSeeds, Dictionary = Tokens },
-        new("mermaid-render", RenderTarget) { Seeds = GetMermaidSeeds, Dictionary = Tokens },
-        new("diagrams-layered-layout", LayoutTarget) { Seeds = GetLayoutSeeds, Dictionary = ["\0", "\u0001", "\u0010", "ÿ"], DictionaryEncoding = FuzzDictionaryEncoding.Binary },
-    ];
+    private static readonly byte[][] LayoutTokens = FuzzDictionary.Binary("\0", "\u0001", "\u0010", "ÿ");
 
     private static readonly MermaidParseOptions Options = new() { MaxEdges = 100, MaxNodes = 200, MaxTextSize = 20_000 };
 
     /// <summary><see cref="MermaidDocument.Parse(string, MermaidParseOptions?)"/> agrees with TryParse, and its errors are inside the text.</summary>
-    private static void ParseTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("mermaid-parse")]
+    [FuzzSeedSource(nameof(GetMermaidSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void ParseTarget(string text)
     {
-        var text = FuzzText.Decode(data);
         var succeeded = MermaidDocument.TryParse(text, Options, out var document, out var tryError);
         MermaidParseError? error = null;
         try
@@ -117,9 +113,11 @@ public static partial class DiagramsFuzzTargets
     }
 
     /// <summary>A diagram that reads writes back as a text that reads, and writing it again gives the same text.</summary>
-    private static void RoundTripTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("mermaid-round-trip")]
+    [FuzzSeedSource(nameof(GetMermaidSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void RoundTripTarget(string text)
     {
-        var text = FuzzText.Decode(data);
         if (!MermaidDocument.TryParse(text, Options, out var document, out _))
             return;
 
@@ -135,9 +133,11 @@ public static partial class DiagramsFuzzTargets
     }
 
     /// <summary>Drawing a diagram gives finite coordinates, and a well-formed SVG that is the same each time.</summary>
-    private static void RenderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("mermaid-render")]
+    [FuzzSeedSource(nameof(GetMermaidSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void RenderTarget(string text)
     {
-        var text = FuzzText.Decode(data);
         if (!MermaidDocument.TryParse(text, Options, out var document, out _))
             return;
 
@@ -219,17 +219,20 @@ public static partial class DiagramsFuzzTargets
     /// The input is a list of nodes and edges: a byte selects what to add (a node, a cluster, an edge), and the next bytes
     /// give its size, its cluster or its ends. The layout keeps the nodes apart and inside their clusters.
     /// </summary>
-    private static void LayoutTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("diagrams-layered-layout")]
+    [FuzzSeedSource(nameof(GetLayoutSeeds))]
+    [FuzzDictionary(nameof(LayoutTokens))]
+    internal static void LayoutTarget(ReadOnlySpan<byte> data)
     {
-        var graph = new LayoutGraph { Direction = (LayoutDirection)(FuzzInput.ReadByte(ref data) % 4) };
+        var graph = new LayoutGraph { Direction = (LayoutDirection)(FuzzReader.ReadByte(ref data) % 4) };
         var nodes = new List<LayoutNode>();
         var clusters = new List<LayoutNode>();
         var count = 0;
         while (!data.IsEmpty && count++ < 120)
         {
-            var kind = FuzzInput.ReadByte(ref data);
-            var a = FuzzInput.ReadByte(ref data);
-            var b = FuzzInput.ReadByte(ref data);
+            var kind = FuzzReader.ReadByte(ref data);
+            var a = FuzzReader.ReadByte(ref data);
+            var b = FuzzReader.ReadByte(ref data);
             switch (kind % 4)
             {
                 case 0 or 1:
@@ -309,7 +312,7 @@ public static partial class DiagramsFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMermaidSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMermaidSeeds()
     {
         var assembly = typeof(DiagramsFuzzTargets).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.EndsWith(".mmd", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -329,7 +332,7 @@ public static partial class DiagramsFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetLayoutSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLayoutSeeds()
     {
         byte[][] seeds =
         [
@@ -339,7 +342,7 @@ public static partial class DiagramsFuzzTargets
         ];
         for (var i = 0; i < seeds.Length; i++)
         {
-            yield return new FuzzSeed("layout-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
+            yield return ("layout-" + i.ToString(CultureInfo.InvariantCulture), seeds[i]);
         }
     }
 

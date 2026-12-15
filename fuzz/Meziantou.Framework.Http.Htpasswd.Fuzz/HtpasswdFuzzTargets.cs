@@ -35,22 +35,19 @@ public static partial class HtpasswdFuzzTargets
         "salt1234$", "toolongsaltstrin$", "./", "W6ph5Mm5Pz8GgiULbPgzG37mj9g=", "é", "€", "🔒",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("htpasswd-parse", Parse) { Seeds = GetParseSeeds, Dictionary = Tokens },
-        new("htpasswd-roundtrip", RoundTrip) { Seeds = GetRoundTripSeeds, Dictionary = Tokens },
-    ];
-
     /// <summary>
     /// The first byte selects <c>allowPlaintextPasswords</c>, then comes a candidate password up to a NUL byte, then the
     /// file. Every overload parses the same entries as the reference parser, and verifying the candidate password, or the
     /// stored hash itself, against each entry never throws and matches the oracle of its scheme. The password of an unknown
     /// user is verified against the hash of an entry, and rejected.
     /// </summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("htpasswd-parse")]
+    [FuzzSeedSource(nameof(GetParseSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(ReadOnlySpan<byte> data)
     {
-        var allowPlaintextPasswords = (FuzzInput.ReadByte(ref data) & 1) is not 0;
-        var candidate = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+        var allowPlaintextPasswords = (FuzzReader.ReadByte(ref data) & 1) is not 0;
+        var candidate = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         var content = FuzzText.Decode(data);
 
         var file = HtpasswdFile.Parse(content, allowPlaintextPasswords);
@@ -98,11 +95,13 @@ public static partial class HtpasswdFuzzTargets
     /// file. The written entry is found and the password verifies unless it is longer than 255 bytes, while a different
     /// password, or the same password for an unknown user, does not.
     /// </summary>
-    private static void RoundTrip(ReadOnlySpan<byte> data)
+    [FuzzTarget("htpasswd-roundtrip")]
+    [FuzzSeedSource(nameof(GetRoundTripSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void RoundTrip(byte options, ReadOnlySpan<byte> data)
     {
-        var options = FuzzInput.ReadByte(ref data);
-        var username = SanitizeUsername(FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0)));
-        var password = FuzzText.Decode(FuzzInput.ReadUntil(ref data, 0));
+        var username = SanitizeUsername(FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0)));
+        var password = FuzzText.Decode(FuzzReader.ReadUntil(ref data, 0));
         var trailer = FuzzText.Decode(data);
 
         var scheme = (options & 0x07) % 5;
@@ -313,7 +312,7 @@ public static partial class HtpasswdFuzzTargets
 #pragma warning restore CA5350
     }
 
-    private static IEnumerable<FuzzSeed> GetParseSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetParseSeeds()
     {
         var index = 0;
         foreach (var content in GetTestContents().Distinct(StringComparer.Ordinal))
@@ -343,7 +342,7 @@ public static partial class HtpasswdFuzzTargets
         yield return FuzzSeed.FromText("crlf", [0], "secret\0alice:password\r\nbob:{SHA}5en6G6MezRroT3XKqkdPOmY/BfQ=\r\n");
     }
 
-    private static IEnumerable<FuzzSeed> GetRoundTripSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRoundTripSeeds()
     {
         for (byte scheme = 0; scheme < 5; scheme++)
         {

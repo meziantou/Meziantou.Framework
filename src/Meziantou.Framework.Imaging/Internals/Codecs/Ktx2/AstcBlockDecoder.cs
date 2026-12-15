@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.Intrinsics.Arm;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -45,6 +46,25 @@ internal static partial class AstcBlockDecoder
     /// <param name="stride">The length of a row of the strip, in bytes.</param>
     /// <exception cref="Exception">The block is illegal, or uses HDR data in an LDR operation mode (the exception of <c>Illegal</c>).</exception>
     public static void Decode(ReadOnlySpan<byte> block, int blockWidth, int blockHeight, AstcProfile profile, Span<byte> destination, int stride)
+    {
+        if (profile == AstcProfile.Hdr || !TryDecodeLdr(block, blockWidth, blockHeight, profile, destination, stride))
+        {
+            DecodeScalar(block, blockWidth, blockHeight, profile, destination, stride);
+        }
+    }
+
+    /// <summary>
+    /// Decodes a block as the specification describes it, one texel after the other: the decoder of HDR formats, of void
+    /// extents and of the blocks to reject, and the reference of the vectorized decoder of the other blocks.
+    /// </summary>
+    /// <param name="block">The 16 bytes of the block.</param>
+    /// <param name="blockWidth">The width of the footprint.</param>
+    /// <param name="blockHeight">The height of the footprint.</param>
+    /// <param name="profile">The operation mode.</param>
+    /// <param name="destination">The top-left texel of the block, as for <see cref="Decode"/>.</param>
+    /// <param name="stride">The length of a row of the strip, in bytes.</param>
+    /// <exception cref="Exception">The block is illegal, or uses HDR data in an LDR operation mode (the exception of <c>Illegal</c>).</exception>
+    internal static void DecodeScalar(ReadOnlySpan<byte> block, int blockWidth, int blockHeight, AstcProfile profile, Span<byte> destination, int stride)
     {
         var bits = BinaryPrimitives.ReadUInt128LittleEndian(block);
         var blockMode = (int)Bits(bits, 0, 11);
@@ -1013,61 +1033,14 @@ internal static partial class AstcBlockDecoder
             z <<= 1;
         }
 
-        seed += (partitionCount - 1) * 1024;
-        var rnum = Hash52((uint)seed);
-        var seed1 = (int)(rnum & 0xF);
-        var seed2 = (int)((rnum >> 4) & 0xF);
-        var seed3 = (int)((rnum >> 8) & 0xF);
-        var seed4 = (int)((rnum >> 12) & 0xF);
-        var seed5 = (int)((rnum >> 16) & 0xF);
-        var seed6 = (int)((rnum >> 20) & 0xF);
-        var seed7 = (int)((rnum >> 24) & 0xF);
-        var seed8 = (int)((rnum >> 28) & 0xF);
-        var seed9 = (int)((rnum >> 18) & 0xF);
-        var seed10 = (int)((rnum >> 22) & 0xF);
-        var seed11 = (int)((rnum >> 26) & 0xF);
-        var seed12 = (int)(((rnum >> 30) | (rnum << 2)) & 0xF);
-        seed1 *= seed1;
-        seed2 *= seed2;
-        seed3 *= seed3;
-        seed4 *= seed4;
-        seed5 *= seed5;
-        seed6 *= seed6;
-        seed7 *= seed7;
-        seed8 *= seed8;
-        seed9 *= seed9;
-        seed10 *= seed10;
-        seed11 *= seed11;
-        seed12 *= seed12;
-        int sh1, sh2;
-        if ((seed & 1) != 0)
-        {
-            sh1 = (seed & 2) != 0 ? 4 : 5;
-            sh2 = partitionCount == 3 ? 6 : 5;
-        }
-        else
-        {
-            sh1 = partitionCount == 3 ? 6 : 5;
-            sh2 = (seed & 2) != 0 ? 4 : 5;
-        }
-
-        var sh3 = (seed & 0x10) != 0 ? sh1 : sh2;
-        seed1 >>= sh1;
-        seed2 >>= sh2;
-        seed3 >>= sh1;
-        seed4 >>= sh2;
-        seed5 >>= sh1;
-        seed6 >>= sh2;
-        seed7 >>= sh1;
-        seed8 >>= sh2;
-        seed9 >>= sh3;
-        seed10 >>= sh3;
-        seed11 >>= sh3;
-        seed12 >>= sh3;
-        var a = (int)(((seed1 * x) + (seed2 * y) + (seed11 * z) + (rnum >> 14)) & 0x3F);
-        var b = (int)(((seed3 * x) + (seed4 * y) + (seed12 * z) + (rnum >> 10)) & 0x3F);
-        var c = (int)(((seed5 * x) + (seed6 * y) + (seed9 * z) + (rnum >> 6)) & 0x3F);
-        var d = (int)(((seed7 * x) + (seed8 * y) + (seed10 * z) + (rnum >> 2)) & 0x3F);
+        Span<byte> xSeeds = stackalloc byte[4];
+        Span<byte> ySeeds = stackalloc byte[4];
+        Span<byte> zSeeds = stackalloc byte[4];
+        var random = GetPartitionSeeds(seed, partitionCount, xSeeds, ySeeds, zSeeds);
+        var a = (int)(((xSeeds[0] * x) + (ySeeds[0] * y) + (zSeeds[0] * z) + (random >> 14)) & 0x3F);
+        var b = (int)(((xSeeds[1] * x) + (ySeeds[1] * y) + (zSeeds[1] * z) + (random >> 10)) & 0x3F);
+        var c = (int)(((xSeeds[2] * x) + (ySeeds[2] * y) + (zSeeds[2] * z) + (random >> 6)) & 0x3F);
+        var d = (int)(((xSeeds[3] * x) + (ySeeds[3] * y) + (zSeeds[3] * z) + (random >> 2)) & 0x3F);
         if (partitionCount < 4)
         {
             d = 0;
@@ -1085,6 +1058,49 @@ internal static partial class AstcBlockDecoder
             return 1;
 
         return c >= d ? 2 : 3;
+    }
+
+    /// <summary>Gets the factors of the coordinates of the four sums that select a partition (section 23.20).</summary>
+    /// <param name="seed">The partition index of the block.</param>
+    /// <param name="partitionCount">The number of partitions.</param>
+    /// <param name="xSeeds">Receives the factors of x: seed1, seed3, seed5 and seed7.</param>
+    /// <param name="ySeeds">Receives the factors of y: seed2, seed4, seed6 and seed8.</param>
+    /// <param name="zSeeds">Receives the factors of z, seed11, seed12, seed9 and seed10, unless empty.</param>
+    /// <returns>The hash of the partition, whose bits are the constants of the sums.</returns>
+    private static uint GetPartitionSeeds(int seed, int partitionCount, Span<byte> xSeeds, Span<byte> ySeeds, Span<byte> zSeeds = default)
+    {
+        seed += (partitionCount - 1) * 1024;
+        var rnum = Hash52((uint)seed);
+        int sh1, sh2;
+        if ((seed & 1) != 0)
+        {
+            sh1 = (seed & 2) != 0 ? 4 : 5;
+            sh2 = partitionCount == 3 ? 6 : 5;
+        }
+        else
+        {
+            sh1 = partitionCount == 3 ? 6 : 5;
+            sh2 = (seed & 2) != 0 ? 4 : 5;
+        }
+
+        for (var i = 0; i < 4; i++)
+        {
+            xSeeds[i] = Square(rnum >> (8 * i), sh1);
+            ySeeds[i] = Square(rnum >> ((8 * i) + 4), sh2);
+        }
+
+        if (!zSeeds.IsEmpty)
+        {
+            var sh3 = (seed & 0x10) != 0 ? sh1 : sh2;
+            zSeeds[0] = Square(rnum >> 26, sh3);
+            zSeeds[1] = Square((rnum >> 30) | (rnum << 2), sh3);
+            zSeeds[2] = Square(rnum >> 18, sh3);
+            zSeeds[3] = Square(rnum >> 22, sh3);
+        }
+
+        return rnum;
+
+        static byte Square(uint value, int shift) => (byte)(((value & 0xF) * (value & 0xF)) >> shift);
     }
 
     private static uint Hash52(uint p)
@@ -1131,12 +1147,17 @@ internal static partial class AstcBlockDecoder
             };
         }
 
-        for (var y = 0; y < blockHeight; y++)
+        // The texels of the first row, then the same row
+        var texelLength = IsByte(profile) ? 4 : 8;
+        for (var x = 0; x < blockWidth; x++)
         {
-            for (var x = 0; x < blockWidth; x++)
-            {
-                WriteTexel(texel, profile, destination, (y * stride) + (x * (IsByte(profile) ? 4 : 8)));
-            }
+            WriteTexel(texel, profile, destination, x * texelLength);
+        }
+
+        var row = destination[..(blockWidth * texelLength)];
+        for (var y = 1; y < blockHeight; y++)
+        {
+            row.CopyTo(destination[(y * stride)..]);
         }
     }
 
@@ -1151,6 +1172,9 @@ internal static partial class AstcBlockDecoder
 
     private static ulong ReverseBits(ulong value)
     {
+        if (ArmBase.Arm64.IsSupported)
+            return ArmBase.Arm64.ReverseElementBits(value);
+
         value = ((value >> 1) & 0x5555555555555555) | ((value & 0x5555555555555555) << 1);
         value = ((value >> 2) & 0x3333333333333333) | ((value & 0x3333333333333333) << 2);
         value = ((value >> 4) & 0x0F0F0F0F0F0F0F0F) | ((value & 0x0F0F0F0F0F0F0F0F) << 4);

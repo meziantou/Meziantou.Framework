@@ -44,7 +44,7 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// vectors, every pair of the formats other than <see cref="La16"/>, <see cref="La32"/>, <see cref="Rgb48"/>,
 /// <see cref="A8"/>, <see cref="Argb32"/>, <see cref="Abgr32"/>, <see cref="Bgr565"/> and <see cref="Rgba1010102"/> (whose
 /// conversions use the scalar reference, but those of the processing bridge between <see cref="La16"/>, <see cref="A8"/>,
-/// <see cref="Argb32"/> or <see cref="Abgr32"/> and <see cref="Rgba32"/>, and <see cref="La32"/> and <see cref="Rgba64"/>)
+/// <see cref="Argb32"/> or <see cref="Abgr32"/> and <see cref="Rgba32"/>, and <see cref="La32"/> or <see cref="Rgb48"/> and <see cref="Rgba64"/>)
 /// and the search for a non-opaque pixel process 16 bytes at a time: byte moves (channel
 /// order, alpha added or dropped, gray replicated, 8-bit samples to 16 bits), the reduction of 16-bit samples to 8 bits,
 /// luma and flattening use integer forms (or a <see cref="float"/> division that is checked or corrected) that give the
@@ -863,8 +863,8 @@ internal static partial class PixelConverter
     /// <summary>
     /// Converts the leading pixels of a row between a format of the processing bridge and its kernel format with 128-bit
     /// vectors (<see cref="ProcessingBridge"/>: <see cref="La16"/>, <see cref="A8"/>, <see cref="Argb32"/> and
-    /// <see cref="Abgr32"/> to and from <see cref="Rgba32"/>, <see cref="La32"/> to and from <see cref="Rgba64"/>): the
-    /// samples are moved, and the gray level of a color is its luma (<see cref="Luma8Vector(Vector128{byte}, bool)"/>,
+    /// <see cref="Abgr32"/> to and from <see cref="Rgba32"/>, <see cref="La32"/> to and from <see cref="Rgba64"/>), and
+    /// between <see cref="Rgb48"/> and <see cref="Rgba64"/> (the decoders of 16-bit colors write the latter): the samples are moved, and the gray level of a color is its luma (<see cref="Luma8Vector(Vector128{byte}, bool)"/>,
     /// <see cref="Luma16Vector"/>).
     /// </summary>
     /// <returns>The number of pixels converted; the scalar reference converts the others (and the other pairs of formats).</returns>
@@ -876,7 +876,26 @@ internal static partial class PixelConverter
         ref var output = ref unsafe(Unsafe.As<TDestination, byte>(ref MemoryMarshal.GetReference(destination)));
         var length = source.Length;
         var i = 0;
-        if (typeof(TDestination) == typeof(Rgba32))
+        if (typeof(TSource) == typeof(Rgba64) && typeof(TDestination) == typeof(Rgb48))
+        {
+            // 2 pixels: 12 bytes are kept, the 4 other bytes written are in the next pixel
+            var order = Vector128.Create((byte)0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 0xFF, 0xFF, 0xFF, 0xFF);
+            for (; i + 3 <= length; i += 2)
+            {
+                unsafe { Vector128.Shuffle(Vector128.LoadUnsafe(ref input, (nuint)(8 * i)), order).StoreUnsafe(ref output, (nuint)(6 * i)); }
+            }
+        }
+        else if (typeof(TSource) == typeof(Rgb48) && typeof(TDestination) == typeof(Rgba64))
+        {
+            // 2 pixels: 16 bytes are read, of which 12 are used
+            var order = Vector128.Create((byte)0, 1, 2, 3, 4, 5, 0xFF, 0xFF, 6, 7, 8, 9, 10, 11, 0xFF, 0xFF);
+            var opaque = Vector128.Create(0, 0, 0, ushort.MaxValue, 0, 0, 0, ushort.MaxValue).AsByte();
+            for (; i + 3 <= length; i += 2)
+            {
+                unsafe { (Vector128.Shuffle(Vector128.LoadUnsafe(ref input, (nuint)(6 * i)), order) | opaque).StoreUnsafe(ref output, (nuint)(8 * i)); }
+            }
+        }
+        else if (typeof(TDestination) == typeof(Rgba32))
         {
             if (typeof(TSource) == typeof(La16))
             {
@@ -1002,7 +1021,7 @@ internal static partial class PixelConverter
         where TDestination : unmanaged
     {
         // The formats added after the vector kernels (gray with alpha, 16-bit RGB, alpha only) use the scalar reference, but
-        // for the copies of the processing bridge
+        // for the copies of the processing bridge and those of 16-bit colors
         if (IsScalarOnly<TSource>() || IsScalarOnly<TDestination>())
             return background is null ? ConvertBridgedVector(source, destination) : 0;
 

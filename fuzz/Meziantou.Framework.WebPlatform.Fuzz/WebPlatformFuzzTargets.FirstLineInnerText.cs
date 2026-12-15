@@ -19,9 +19,12 @@ public static partial class WebPlatformFuzzTargets
     private static readonly string[] FirstLineInnerTextWhiteSpaces = ["normal", "pre-wrap", "nowrap", "pre-line"];
 
     /// <summary>The tokens of the target: a width and a white-space value, a word, a bold word, a space, a line break.</summary>
-    private static string[] FirstLineInnerTextTokens => ["(\u0000", "\u0005", "E", "\u0080", "À"];
+    private static byte[][] FirstLineInnerTextTokens => FuzzDictionary.Binary("(\u0000", "\u0005", "E", "\u0080", "À");
 
     /// <summary>Decodes the input to a block with an uppercase <c>::first-line</c>, and checks its rendered text.</summary>
+    [FuzzTarget("webplatform-first-line-inner-text")]
+    [FuzzSeedSource(nameof(GetFirstLineInnerTextSeeds))]
+    [FuzzDictionary(nameof(FirstLineInnerTextTokens))]
     public static void FirstLineInnerText(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -65,7 +68,7 @@ public static partial class WebPlatformFuzzTargets
     /// The seeds: the scenarios of the unit tests (a narrow block, a word in a bold element, a block wide enough for the text)
     /// and of WPT html/dom/elements/the-innertext-and-outertext-properties/getter.html, with the white-space values.
     /// </summary>
-    private static IEnumerable<FuzzSeed> GetFirstLineInnerTextSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFirstLineInnerTextSeeds()
     {
         byte[][] scenarios =
         [
@@ -83,7 +86,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("first-line-inner-text-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("first-line-inner-text-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 }

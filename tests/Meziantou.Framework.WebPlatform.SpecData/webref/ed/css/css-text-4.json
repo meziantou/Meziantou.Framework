@@ -538,7 +538,7 @@
     {
       "name": "word-break",
       "href": "https://drafts.csswg.org/css-text-4/#propdef-word-break",
-      "value": "normal | break-all | keep-all | manual | auto-phrase | break-word",
+      "value": "normal | break-all | keep-all | keep-hangul | manual | auto-phrase | break-word",
       "initial": "normal",
       "appliesTo": "text",
       "inherited": "yes",
@@ -567,6 +567,13 @@
           "href": "https://drafts.csswg.org/css-text-4/#valdef-word-break-keep-all",
           "type": "value",
           "value": "keep-all"
+        },
+        {
+          "name": "keep-hangul",
+          "prose": "Behaves the same as normal, except that Hangul is processed identically to Latin: all characters whose Unicode script is Hangul must be processed as if they had the Unicode line breaking class AL.",
+          "href": "https://drafts.csswg.org/css-text-4/#valdef-word-break-keep-hangul",
+          "type": "value",
+          "value": "keep-hangul"
         },
         {
           "name": "manual",

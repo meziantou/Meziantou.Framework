@@ -15,7 +15,7 @@ internal static partial class Etc2BlockDecoder
         if (format.BytesPerBlock == 16)
         {
             DecodeColor(BinaryPrimitives.ReadUInt64BigEndian(block[8..]), punchthrough: false, destination, stride);
-            DecodeAlpha(BinaryPrimitives.ReadUInt64BigEndian(block), destination[3..], stride);
+            DecodeAlpha(BinaryPrimitives.ReadUInt64BigEndian(block), destination, stride);
             return;
         }
 

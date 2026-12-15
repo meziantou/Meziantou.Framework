@@ -7,7 +7,7 @@ namespace Meziantou.Framework.Pdf;
 /// assistive technologies read, and the parent tree that maps the marked content of the pages back to its elements.
 /// </summary>
 /// <remarks>
-/// The tree is created in the document when the first element is added. Each page whose content is tagged gets a
+/// The tree is created in the document when the first element is added. Each page (or form) whose content is tagged gets a
 /// <c>/StructParents</c> key, each tagged annotation a <c>/StructParent</c> key; the parent tree, the
 /// <c>/MarkInfo</c> entry of the catalog and the tab order of the pages are written when the document is saved, when
 /// the tree was changed through this class: a tree that is only read is saved as it is.
@@ -25,6 +25,7 @@ public sealed class PdfStructureTree
     private static readonly PdfName ObjrName = PdfName.Create("OBJR");
     private static readonly PdfName ObjName = PdfName.Create("Obj");
     private static readonly PdfName PgName = PdfName.Create("Pg");
+    private static readonly PdfName StmName = PdfName.Create("Stm");
     private static readonly PdfName McidName = PdfName.Create("MCID");
     private static readonly PdfName NumsName = PdfName.Create("Nums");
     private static readonly PdfName NamespacesName = PdfName.Create("Namespaces");
@@ -184,19 +185,28 @@ public sealed class PdfStructureTree
         }
     }
 
-    /// <summary>Gets the next marked-content identifier of a page, and records the element its content belongs to (14.7.5.2).</summary>
-    internal int AddMarkedContent(PdfStructureElement element, PdfPage page)
+    /// <summary>
+    /// Gets the next marked-content identifier of a page, or of a form painted on the page (14.7.5.2.2), and records the
+    /// element its content belongs to (14.7.5.2).
+    /// </summary>
+    internal int AddMarkedContent(PdfStructureElement element, PdfPage page, PdfForm? form = null)
     {
         _modified = true;
-        var contents = GetPageContents(page);
+        var contents = GetContents(form?.Dictionary ?? page.Dictionary);
         var mcid = contents.Count;
         contents.Add(element.Reference);
-        element.AddKid(new PdfDictionary
+        var kid = new PdfDictionary
         {
             [PdfNames.Type] = McrName,
             [PgName] = page.Reference,
             [McidName] = PdfInteger.Get(mcid),
-        });
+        };
+        if (form is not null)
+        {
+            kid[StmName] = form.Reference;
+        }
+
+        element.AddKid(kid);
         return mcid;
     }
 
@@ -314,6 +324,15 @@ public sealed class PdfStructureTree
                 };
             }
 
+            // The marked content of a form painted on the page has its own entry in the parent tree
+            void RemoveForm(PdfObject kid)
+            {
+                if (PdfReference.ResolveIfReference(kid) is PdfDictionary dictionary && dictionary.GetResolved(StmName) is PdfStream form && form.Dictionary.GetResolved(StructParentsName) is PdfInteger formKey)
+                {
+                    _parentTree.Remove((int)formKey.Value);
+                }
+            }
+
             switch (element[PdfNames.K])
             {
                 case PdfArray kids:
@@ -321,12 +340,14 @@ public sealed class PdfStructureTree
                     {
                         if (IsOnPage(kids[i]))
                         {
+                            RemoveForm(kids[i]);
                             kids.RemoveAt(i);
                         }
                     }
 
                     break;
                 case { } kid when IsOnPage(kid):
+                    RemoveForm(kid);
                     element.Remove(PdfNames.K);
                     break;
             }
@@ -398,10 +419,11 @@ public sealed class PdfStructureTree
     /// <summary>Gets a value indicating whether a type is a standard type of PDF 2.0: the types of the table, and the headings <c>H1</c>, <c>H2</c>... (14.8.4.3.2).</summary>
     private static bool IsPdf2Type(string type) => Pdf2Types.Contains(type) || (type.Length > 1 && type[0] == 'H' && type.AsSpan(1).IndexOfAnyExceptInRange('0', '9') < 0 && type[1] != '0');
 
-    private PdfArray GetPageContents(PdfPage page)
+    /// <summary>Gets the elements of the marked content of a page or of a form, by marked-content identifier (14.7.5.4).</summary>
+    private PdfArray GetContents(PdfDictionary dictionary)
     {
         // A page tagged before keeps its key: its new marked content follows the marked content it has
-        if (page.Dictionary.GetResolved(StructParentsName) is PdfInteger existing && _parentTree.TryGetValue((int)existing.Value, out var value) && PdfReference.ResolveIfReference(value) is PdfArray array)
+        if (dictionary.GetResolved(StructParentsName) is PdfInteger existing && _parentTree.TryGetValue((int)existing.Value, out var value) && PdfReference.ResolveIfReference(value) is PdfArray array)
         {
             _parentTree[(int)existing.Value] = array;
             return array;
@@ -410,7 +432,7 @@ public sealed class PdfStructureTree
         var key = _nextKey++;
         array = [];
         _parentTree[key] = array;
-        page.Dictionary[StructParentsName] = PdfInteger.Get(key);
+        dictionary[StructParentsName] = PdfInteger.Get(key);
         return array;
     }
 

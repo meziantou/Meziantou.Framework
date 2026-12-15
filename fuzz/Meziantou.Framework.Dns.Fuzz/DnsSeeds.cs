@@ -24,31 +24,30 @@ internal static partial class DnsSeeds
     // 2026-01-01T00:00:00Z, within the validity of the RRSIG records of the seeds
     private const uint SeedTime = 1_767_225_600;
 
-    // libFuzzer dictionaries hold bytes below 0x80 only (the tokens are written as UTF-8)
-    public static IReadOnlyList<string> WireTokens { get; } =
-    [
+    // Characters below 0x80 only: the tokens of a text dictionary are written as UTF-8
+    public static byte[][] WireTokens { get; } =
+    FuzzDictionary.Binary([
         "\u0000\u0001\u0000\u0001", "\u0000\u001C\u0000\u0001", "\u0000\u0005\u0000\u0001", "\u0000\u000F\u0000\u0001", "\u0000\u0010\u0000\u0001", "\u0000\u0006\u0000\u0001", "\u0000\u0002\u0000\u0001", "\u0000\u000C\u0000\u0001",
         "\u0000!", "\u0000#", "\u0000)", "\u0000+", "\u0000.", "\u0000/", "\u00000", "\u00002", "\u00003", "\u00004", "\u0000,", "\u0000@", "\u0000A",
         "\u0000\u001D", "\u0000\u000D", "\u0000\u0011", "\u0000'", "\u0000;", "\u0000<", "\u0001\u0000", "\u0001\u0001", "\u0000ÿ", "\u0000\u0003", "\u0000\u0004",
         "\u0000\u0000)\u0010\u0000\u0000\u0000\u0000\u0000\u0000\u0000", "\u0000\u0000)\u0004\u0000\u0001\u0000\u0000\u0000\u0000\u0000", "\u0000\u0000\u0000\u0000",
         "\u0007example\u0003com\u0000", "\u0003www", "\u0003com\u0000", "\u0001*", "\u0000", "\u0001\u0000\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0000", "\u0001\u0000\u0000\u0001\u0000\u0000\u0000\u0000\u0000\u0001",
         "\u0001\u0003\u0008", "\u0001\u0003\u000D", "\u0001\u0001\u0000\u0000", "\u0002h2", "\u0005issue",
-    ];
+    ]);
 
     // The tokens of TSIG records, cookies and zone transfers
-    public static IReadOnlyList<string> TransferTokens { get; } =
+    public static byte[][] TransferTokens { get; } =
     [
         .. WireTokens,
-        "\u000Bhmac-sha256\u0000", "\u0009hmac-sha1\u0000", "\u0008hmac-md5\u0007sig-alg\u0003reg\u0003int\u0000", "\u0008tsig-key\u0000", "\u0001,",
-        "\u0000\u0006\u0000\u0001", "\u0000\n\u0000\u0008", "\u0000\n\u0000\u0010", "\u0000\n\u0000\u0018", "\u0000\u0000\u0000\u0001", "\u0000\u0000\u0000\u0002",
+        .. FuzzDictionary.Binary(
+            "\u000Bhmac-sha256\u0000", "\u0009hmac-sha1\u0000", "\u0008hmac-md5\u0007sig-alg\u0003reg\u0003int\u0000", "\u0008tsig-key\u0000", "\u0001,",
+            "\u0000\u0006\u0000\u0001", "\u0000\n\u0000\u0008", "\u0000\n\u0000\u0010", "\u0000\n\u0000\u0018", "\u0000\u0000\u0000\u0001",
+            "\u0000\u0000\u0000\u0002"),
     ];
 
     // The labels of DNS-SD names, and labels holding the bytes the presentation format escapes
-    public static IReadOnlyList<string> ProxyTokens { get; } =
-    [
-        .. WireTokens,
-        "\u0004_ipp\u0004_tcp\u0005local\u0000", "\u0001 ", "\u0001\\", "\u0001.", "\u0001\u0000", "\u0003a b", "\u0003a\\b", "\u0003a.b",
-    ];
+    public static byte[][] ProxyTokens { get; } =
+    [.. WireTokens, .. FuzzDictionary.Binary("\u0004_ipp\u0004_tcp\u0005local\u0000", "\u0001 ", "\u0001\\", "\u0001.", "\u0001\u0000", "\u0003a b", "\u0003a\\b", "\u0003a.b")];
 
     public static IReadOnlyList<string> FilterTokens { get; } =
     [
@@ -65,9 +64,9 @@ internal static partial class DnsSeeds
         "ſ", "K", "ı", "İ", new string('a', 63), new string('a', 64),
     ];
 
-    public static IEnumerable<FuzzSeed> GetNameCompressionSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetNameCompressionSeeds()
     {
-        static FuzzSeed Seed(string name, params string[] steps) => FuzzSeed.FromText(name, string.Join('\n', steps));
+        static (string Name, byte[] Data) Seed(string name, params string[] steps) => FuzzSeed.FromText(name, string.Join('\n', steps));
 
         yield return Seed("same-name-other-case", "www.example.com", "WWW.Example.COM");
         yield return Seed("pointer-chain", "example.com", "www.example.com", "mail.www.example.com", "a.MAIL.www.Example.com", "WWW.example.com", "b.mail.WWW.example.COM");
@@ -89,40 +88,40 @@ internal static partial class DnsSeeds
         yield return Seed("root", ".", "", "com", ".");
     }
 
-    public static IEnumerable<FuzzSeed> GetMessageSeeds() =>WithPrefix(GetMessages(), [0], [1], [3]);
+    public static IEnumerable<(string Name, byte[] Data)> GetMessageSeeds() =>WithPrefix(GetMessages(), [0], [1], [3]);
 
-    public static IEnumerable<FuzzSeed> GetRequestSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetRequestSeeds()
     {
         foreach (var (name, message) in GetMessages())
         {
-            yield return new FuzzSeed("udp-default-" + name, (byte[])[0, 0x00, .. message]);
-            yield return new FuzzSeed("tcp-answer-" + name, (byte[])[1, 0x01, .. message]);
-            yield return new FuzzSeed("udp-echo-" + name, (byte[])[0, 0x0A, .. message]);
-            yield return new FuzzSeed("udp-large-" + name, (byte[])[0, 0x03, .. message]);
-            yield return new FuzzSeed("https-noformerr-" + name, (byte[])[3, 0x05, .. message]);
+            yield return ("udp-default-" + name, [0, 0x00, .. message]);
+            yield return ("tcp-answer-" + name, [1, 0x01, .. message]);
+            yield return ("udp-echo-" + name, [0, 0x0A, .. message]);
+            yield return ("udp-large-" + name, [0, 0x03, .. message]);
+            yield return ("https-noformerr-" + name, [3, 0x05, .. message]);
         }
     }
 
-    public static IEnumerable<FuzzSeed> GetDnsOverHttpsSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetDnsOverHttpsSeeds()
     {
         foreach (var (name, message) in GetMessages())
         {
-            yield return new FuzzSeed("post-answer-" + name, (byte[])[0x18, .. message]);
-            yield return new FuzzSeed("post-parameters-default-" + name, (byte[])[0x01, .. message]);
-            yield return new FuzzSeed("post-json-" + name, (byte[])[0x02, .. message]);
-            yield return new FuzzSeed("get-base64url-large-" + name, (byte[])[0x24, .. message]);
-            yield return new FuzzSeed("get-parameter-answer-" + name, (byte[])[0x15, .. FuzzText.Encode(Base64Url.EncodeToString(message))]);
+            yield return ("post-answer-" + name, [0x18, .. message]);
+            yield return ("post-parameters-default-" + name, [0x01, .. message]);
+            yield return ("post-json-" + name, [0x02, .. message]);
+            yield return ("get-base64url-large-" + name, [0x24, .. message]);
+            yield return ("get-parameter-answer-" + name, [0x15, .. FuzzText.Encode(Base64Url.EncodeToString(message))]);
         }
 
-        yield return new FuzzSeed("get-without-parameter", (byte[])[0x06]);
-        yield return new FuzzSeed("get-empty-parameter", (byte[])[0x07]);
+        yield return ("get-without-parameter", [0x06]);
+        yield return ("get-empty-parameter", [0x07]);
     }
 
-    public static IEnumerable<FuzzSeed> GetResponseSeeds() => WithPrefix(GetMessages(), [0], [3], [4]);
+    public static IEnumerable<(string Name, byte[] Data)> GetResponseSeeds() => WithPrefix(GetMessages(), [0], [3], [4]);
 
-    public static IEnumerable<FuzzSeed> GetDifferentialSeeds() => WithPrefix(GetMessages(), Array.Empty<byte>());
+    public static IEnumerable<(string Name, byte[] Data)> GetDifferentialSeeds() => WithPrefix(GetMessages(), Array.Empty<byte>());
 
-    public static IEnumerable<FuzzSeed> GetProxySeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetProxySeeds()
     {
         foreach (var seed in GetDifferentialSeeds())
         {
@@ -154,16 +153,16 @@ internal static partial class DnsSeeds
                 0xC0, 0x0C, 0x00, 0x0C, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2C, 0x00, (byte)instance.Length, .. instance,
                 .. instance, 0x00, 0x21, 0x00, 0x01, 0x00, 0x00, 0x01, 0x2C, 0x00, (byte)(6 + target.Length), 0x00, 0x00, 0x00, 0x00, 0x02, 0x77, .. target,
             ];
-            yield return new FuzzSeed("dns-sd-" + name, message);
+            yield return ("dns-sd-" + name, message);
         }
     }
 
-    public static IEnumerable<FuzzSeed> GetRoundTripSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetRoundTripSeeds()
     {
-        yield return new FuzzSeed("empty", Array.Empty<byte>());
-        yield return new FuzzSeed("ascending", Enumerable.Range(0, 256).Select(value => (byte)value).ToArray());
-        yield return new FuzzSeed("descending", Enumerable.Range(0, 256).Select(value => (byte)(255 - value)).ToArray());
-        yield return new FuzzSeed("ones", Enumerable.Repeat((byte)0xFF, 512).ToArray());
+        yield return ("empty", Array.Empty<byte>());
+        yield return ("ascending", Enumerable.Range(0, 256).Select(value => (byte)value).ToArray());
+        yield return ("descending", Enumerable.Range(0, 256).Select(value => (byte)(255 - value)).ToArray());
+        yield return ("ones", Enumerable.Repeat((byte)0xFF, 512).ToArray());
         // Pseudo-random bytes (xorshift), so that the seeds do not change between runs
         var state = 0x9E3779B9u;
         for (var seed = 0; seed < 32; seed++)
@@ -177,11 +176,11 @@ internal static partial class DnsSeeds
                 bytes[i] = (byte)state;
             }
 
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"random-{seed}"), bytes);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"random-{seed}"), bytes);
         }
     }
 
-    public static IEnumerable<FuzzSeed> GetDnssecSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetDnssecSeeds()
     {
         var root = CreateResponse(".", DnsQueryType.DNSKEY, [Record(".", DnsQueryType.DNSKEY, Dnskey(257, 13)), Record(".", DnsQueryType.RRSIG, Rrsig(DnsQueryType.DNSKEY, 13, 0, "."))]);
         var comDs = CreateResponse("com", DnsQueryType.DS, [Record("com", DnsQueryType.DS, Ds(13)), Record("com", DnsQueryType.RRSIG, Rrsig(DnsQueryType.DS, 13, 1, "."))]);
@@ -418,7 +417,7 @@ internal static partial class DnsSeeds
         yield return Dnssec("wildcard-child-zone-parent-nsec3", wildcardChildZoneParentNsec3, [.. chain, subDs, subDnskey]);
     }
 
-    public static IEnumerable<FuzzSeed> GetFilterListSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetFilterListSeeds()
     {
         var index = 0;
         foreach (var text in GetFilterTestLiterals().Select(literal => literal.Value).Distinct(StringComparer.Ordinal))
@@ -434,7 +433,7 @@ internal static partial class DnsSeeds
     }
 
     /// <summary>A seed for each test of the engine: the lists it loads, then the names it evaluates.</summary>
-    public static IEnumerable<FuzzSeed> GetFilterEngineSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetFilterEngineSeeds()
     {
         var source = FuzzResources.ReadText(typeof(DnsSeeds).Assembly, "DnsFilterEngineTests.cs");
         var index = 0;
@@ -471,7 +470,7 @@ internal static partial class DnsSeeds
                 data.AddRange(FuzzText.Encode(queries[i].Domain));
             }
 
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"test-{index++}"), data.ToArray());
+            yield return (string.Create(CultureInfo.InvariantCulture, $"test-{index++}"), data.ToArray());
         }
     }
 
@@ -482,7 +481,7 @@ internal static partial class DnsSeeds
     }
 
     /// <summary>The examples of RFC 8080 section 6 (with the signatures of erratum 4935), verified and signed again.</summary>
-    public static IEnumerable<FuzzSeed> GetEdDsaSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetEdDsaSeeds()
     {
         (byte Algorithm, string PrivateKey, string PublicKey, ushort KeyTag, string Signature)[] examples =
         [
@@ -514,32 +513,32 @@ internal static partial class DnsSeeds
             };
             var signedData = ClientCanonicalizer.GetSignedData([mx], rrsig);
             var selector = example.Algorithm is 15 ? (byte)0 : (byte)1;
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"rfc8080-verify-{index}"), (byte[])[selector, .. Convert.FromBase64String(example.PublicKey), .. rrsig.Signature, .. signedData]);
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"rfc8080-sign-{index}"), (byte[])[(byte)(selector | 2), (byte)index, .. Convert.FromBase64String(example.PrivateKey), .. signedData]);
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"rfc8080-sign-empty-{index}"), (byte[])[(byte)(selector | 2), 0x55, .. Convert.FromBase64String(example.PrivateKey)]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"rfc8080-verify-{index}"), [selector, .. Convert.FromBase64String(example.PublicKey), .. rrsig.Signature, .. signedData]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"rfc8080-sign-{index}"), [(byte)(selector | 2), (byte)index, .. Convert.FromBase64String(example.PrivateKey), .. signedData]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"rfc8080-sign-empty-{index}"), [(byte)(selector | 2), 0x55, .. Convert.FromBase64String(example.PrivateKey)]);
             index++;
         }
     }
 
     /// <summary>The responses of the unit tests: the zone transfer dnspython signed (without its TSIG records), and messages with every record type.</summary>
-    public static IEnumerable<FuzzSeed> GetTsigSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetTsigSeeds()
     {
         byte[][] transfer = [.. GetDnspythonTransfer().Select(RemoveTsigRecord)];
         for (byte algorithm = 0; algorithm < 5; algorithm++)
         {
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"dnspython-axfr-{algorithm}"), (byte[])[algorithm, 0, 7, .. LengthPrefixed(transfer)]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"dnspython-axfr-{algorithm}"), [algorithm, 0, 7, .. LengthPrefixed(transfer)]);
         }
 
-        yield return new FuzzSeed("dnspython-axfr-unsigned-middle", (byte[])[0, 0b10, 40, .. LengthPrefixed(transfer)]);
-        yield return new FuzzSeed("dnspython-axfr-signed", (byte[])[0, 0, 0, .. LengthPrefixed(GetDnspythonTransfer())]);
+        yield return ("dnspython-axfr-unsigned-middle", [0, 0b10, 40, .. LengthPrefixed(transfer)]);
+        yield return ("dnspython-axfr-signed", [0, 0, 0, .. LengthPrefixed(GetDnspythonTransfer())]);
         foreach (var (name, message) in GetMessages())
         {
-            yield return new FuzzSeed("message-" + name, (byte[])[3, 0, 13, .. LengthPrefixed([message])]);
+            yield return ("message-" + name, [3, 0, 13, .. LengthPrefixed([message])]);
         }
     }
 
     /// <summary>The zone transfers of the unit tests: AXFR in three messages, IXFR with differences, IXFR up to date, refused.</summary>
-    public static IEnumerable<FuzzSeed> GetZoneTransferSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetZoneTransferSeeds()
     {
         var soa1 = Record("example.com", DnsQueryType.SOA, Soa(1));
         var soa2 = Record("example.com", DnsQueryType.SOA, Soa(2));
@@ -567,7 +566,7 @@ internal static partial class DnsSeeds
     }
 
     /// <summary>Responses with a COOKIE option: with a server cookie, the client cookie alone, another client cookie, an invalid length, two options.</summary>
-    public static IEnumerable<FuzzSeed> GetCookieSeeds()
+    public static IEnumerable<(string Name, byte[] Data)> GetCookieSeeds()
     {
         byte[] clientCookie = [1, 2, 3, 4, 5, 6, 7, 8];
         byte[][] options =
@@ -582,12 +581,12 @@ internal static partial class DnsSeeds
         var index = 0;
         foreach (var option in options)
         {
-            yield return new FuzzSeed(string.Create(CultureInfo.InvariantCulture, $"cookie-{index++}"), (byte[])[.. clientCookie, .. CookieResponse([option])]);
+            yield return (string.Create(CultureInfo.InvariantCulture, $"cookie-{index++}"), [.. clientCookie, .. CookieResponse([option])]);
         }
 
-        yield return new FuzzSeed("cookie-twice", (byte[])[.. clientCookie, .. CookieResponse([clientCookie, clientCookie])]);
-        yield return new FuzzSeed("cookie-badcookie", (byte[])[.. clientCookie, .. CookieResponse([options[0]], DnsResponseCode.BadCookie)]);
-        yield return new FuzzSeed("no-cookie", (byte[])[.. clientCookie, .. CookieResponse([])]);
+        yield return ("cookie-twice", [.. clientCookie, .. CookieResponse([clientCookie, clientCookie])]);
+        yield return ("cookie-badcookie", [.. clientCookie, .. CookieResponse([options[0]], DnsResponseCode.BadCookie)]);
+        yield return ("no-cookie", [.. clientCookie, .. CookieResponse([])]);
     }
 
     private static byte[] CookieResponse(byte[][] cookies, DnsResponseCode responseCode = DnsResponseCode.NoError)
@@ -615,11 +614,11 @@ internal static partial class DnsSeeds
         return DnsMessageEncoder.EncodeResponse(message);
     }
 
-    private static FuzzSeed TransferSeed(string name, uint? serial, byte[][] messages)
+    private static (string Name, byte[] Data) TransferSeed(string name, uint? serial, byte[][] messages)
     {
         Span<byte> buffer = stackalloc byte[4];
         BinaryPrimitives.WriteUInt32BigEndian(buffer, serial ?? 0);
-        return new FuzzSeed(name, (byte[])[serial is null ? (byte)0 : (byte)1, .. buffer, .. LengthPrefixed(messages)]);
+        return (name, (byte[])[serial is null ? (byte)0 : (byte)1, .. buffer, .. LengthPrefixed(messages)]);
     }
 
     private static DnsSoaRecordData Soa(uint serial) => new() { PrimaryNameServer = "ns.example.com", ResponsibleMailbox = "hostmaster.example.com", Serial = serial, Refresh = 3600, Retry = 600, Expire = 86400, Minimum = 60 };
@@ -653,13 +652,13 @@ internal static partial class DnsSeeds
         return result;
     }
 
-    private static IEnumerable<FuzzSeed> WithPrefix(IEnumerable<(string Name, byte[] Message)> messages, params byte[][] prefixes)
+    private static IEnumerable<(string Name, byte[] Data)> WithPrefix(IEnumerable<(string Name, byte[] Message)> messages, params byte[][] prefixes)
     {
         foreach (var (name, message) in messages)
         {
             foreach (var prefix in prefixes)
             {
-                yield return new FuzzSeed(prefix.Length is 0 ? name : string.Create(CultureInfo.InvariantCulture, $"{prefix[0]}-{name}"), (byte[])[.. prefix, .. message]);
+                yield return (prefix.Length is 0 ? name : string.Create(CultureInfo.InvariantCulture, $"{prefix[0]}-{name}"), [.. prefix, .. message]);
             }
         }
     }
@@ -693,7 +692,7 @@ internal static partial class DnsSeeds
         return label + "." + zoneName;
     }
 
-    private static FuzzSeed Dnssec(string name, byte[] response, byte[][] chain)
+    private static (string Name, byte[] Data) Dnssec(string name, byte[] response, byte[][] chain)
     {
         var data = new List<byte>();
         Span<byte> buffer = stackalloc byte[4];
@@ -706,7 +705,7 @@ internal static partial class DnsSeeds
             data.AddRange(message);
         }
 
-        return new FuzzSeed(name, data.ToArray());
+        return (name, data.ToArray());
     }
 
     private static IEnumerable<(string Name, byte[] Message)> GetMessages()
@@ -765,6 +764,13 @@ internal static partial class DnsSeeds
         yield return ("nsec-window-too-long", [.. header[..5], 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x2F, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x24, 0x00, 0x00, 0x21, .. new byte[33]]);
         yield return ("response-qr", [0x00, 0x07, 0x81, 0x80, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, .. question]);
         yield return ("two-opt-records", [.. header[..5], 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x29, 0x10, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x29, 0x04, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00]);
+
+        // OPT records with options between other additional records, and an option longer than its OPT record
+        byte[] address = [0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x3C, 0x00, 0x04, 192, 0, 2, 1];
+        byte[] cookieOpt = [0x00, 0x00, 0x29, 0x10, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0x0C, 0x00, 0x0A, 0x00, 0x08, 1, 2, 3, 4, 5, 6, 7, 8];
+        byte[] paddingOpt = [0x00, 0x00, 0x29, 0x04, 0xD0, 0x02, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x0C, 0x00, 0x03, 0, 0, 0, 0x00, 0x03, 0x00, 0x00];
+        yield return ("opt-records-between-additional-records", [.. header[..5], 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, .. address, .. cookieOpt, .. address, .. paddingOpt, .. cookieOpt, .. address]);
+        yield return ("opt-record-with-truncated-option", [.. header[..5], 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, .. cookieOpt, 0x00, 0x00, 0x29, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x0A, 0x00, 0x08, 1, .. address]);
     }
 
     private static DnsMessage CreateAllTypesResponse()

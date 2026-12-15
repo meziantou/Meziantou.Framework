@@ -625,9 +625,16 @@ void RunUpdateProjectSlnxStep(FullPath rootPath, string outputPath)
     (string SrcName, string ToolName)[] toolProjectsBySrcName =
     [
         ("Meziantou.Framework.Fonts", "Meziantou.Framework.Fonts.StandardFonts.Generator"),
+        ("Meziantou.Framework.Globalization.Dates", "Meziantou.Framework.Globalization.Data.Generator"),
+        ("Meziantou.Framework.Globalization.DisplayNames", "Meziantou.Framework.Globalization.Data.Generator"),
+        ("Meziantou.Framework.Globalization.Lists", "Meziantou.Framework.Globalization.Data.Generator"),
+        ("Meziantou.Framework.Globalization.Locales", "Meziantou.Framework.Globalization.Data.Generator"),
+        ("Meziantou.Framework.Globalization.PluralRules", "Meziantou.Framework.Globalization.Data.Generator"),
+        ("Meziantou.Framework.Globalization.RelativeTime", "Meziantou.Framework.Globalization.Data.Generator"),
+        ("Meziantou.Framework.Globalization.Units", "Meziantou.Framework.Globalization.Data.Generator"),
         ("Meziantou.Framework.HtmlToMarkdown", "Meziantou.Framework.HtmlToMarkdown.Emoji.Generator"),
         ("Meziantou.Framework.Http.Hsts", "Meziantou.Framework.Http.Hsts.Generator"),
-        ("Meziantou.Framework.JavaScriptEngine", "Meziantou.Framework.JavaScriptEngine.Data.Generator"),
+        ("Meziantou.Framework.JavaScriptEngine", "Meziantou.Framework.Globalization.Data.Generator"),
         ("Meziantou.Framework.Unicode", "Meziantou.Framework.Unicode.Generator"),
         ("Meziantou.Framework.Uri", "Meziantou.Framework.Uri.PublicSuffix.Generator"),
         ("Meziantou.Framework.WebPlatform", "Meziantou.Framework.Uri.PublicSuffix.Generator"),

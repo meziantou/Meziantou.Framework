@@ -1,0 +1,120 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AMinuteAgo" xml:space="preserve">
+    <value>minutę temu</value>
+  </data>
+  <data name="AnHourAgo" xml:space="preserve">
+    <value>godzinę temu</value>
+  </data>
+  <data name="InAMinute" xml:space="preserve">
+    <value>za minutę</value>
+  </data>
+  <data name="InAnHour" xml:space="preserve">
+    <value>za godzinę</value>
+  </data>
+  <data name="InManyDays" xml:space="preserve">
+    <value>za {0} dni</value>
+  </data>
+  <data name="InManyHours" xml:space="preserve">
+    <value>za {0} godzin</value>
+  </data>
+  <data name="InManyHours_Few" xml:space="preserve">
+    <value>za {0} godziny</value>
+  </data>
+  <data name="InManyMinutes" xml:space="preserve">
+    <value>za {0} minut</value>
+  </data>
+  <data name="InManyMinutes_Few" xml:space="preserve">
+    <value>za {0} minuty</value>
+  </data>
+  <data name="InManyMonths" xml:space="preserve">
+    <value>za {0} miesięcy</value>
+  </data>
+  <data name="InManyMonths_Few" xml:space="preserve">
+    <value>za {0} miesiące</value>
+  </data>
+  <data name="InManySeconds" xml:space="preserve">
+    <value>za {0} sekund</value>
+  </data>
+  <data name="InManySeconds_Few" xml:space="preserve">
+    <value>za {0} sekundy</value>
+  </data>
+  <data name="InManyYears" xml:space="preserve">
+    <value>za {0} lat</value>
+  </data>
+  <data name="InManyYears_Few" xml:space="preserve">
+    <value>za {0} lata</value>
+  </data>
+  <data name="InOneMonth" xml:space="preserve">
+    <value>za miesiąc</value>
+  </data>
+  <data name="InOneSecond" xml:space="preserve">
+    <value>za sekundę</value>
+  </data>
+  <data name="InOneYear" xml:space="preserve">
+    <value>za rok</value>
+  </data>
+  <data name="ManyDaysAgo" xml:space="preserve">
+    <value>{0} dni temu</value>
+  </data>
+  <data name="ManyHoursAgo" xml:space="preserve">
+    <value>{0} godzin temu</value>
+  </data>
+  <data name="ManyHoursAgo_Few" xml:space="preserve">
+    <value>{0} godziny temu</value>
+  </data>
+  <data name="ManyMinutesAgo" xml:space="preserve">
+    <value>{0} minut temu</value>
+  </data>
+  <data name="ManyMinutesAgo_Few" xml:space="preserve">
+    <value>{0} minuty temu</value>
+  </data>
+  <data name="ManyMonthsAgo" xml:space="preserve">
+    <value>{0} miesięcy temu</value>
+  </data>
+  <data name="ManyMonthsAgo_Few" xml:space="preserve">
+    <value>{0} miesiące temu</value>
+  </data>
+  <data name="ManySecondsAgo" xml:space="preserve">
+    <value>{0} sekund temu</value>
+  </data>
+  <data name="ManySecondsAgo_Few" xml:space="preserve">
+    <value>{0} sekundy temu</value>
+  </data>
+  <data name="ManyYearsAgo" xml:space="preserve">
+    <value>{0} lat temu</value>
+  </data>
+  <data name="ManyYearsAgo_Few" xml:space="preserve">
+    <value>{0} lata temu</value>
+  </data>
+  <data name="Now" xml:space="preserve">
+    <value>teraz</value>
+  </data>
+  <data name="OneMonthAgo" xml:space="preserve">
+    <value>miesiąc temu</value>
+  </data>
+  <data name="OneSecondAgo" xml:space="preserve">
+    <value>sekundę temu</value>
+  </data>
+  <data name="OneYearAgo" xml:space="preserve">
+    <value>rok temu</value>
+  </data>
+  <data name="Tomorrow" xml:space="preserve">
+    <value>jutro</value>
+  </data>
+  <data name="Yesterday" xml:space="preserve">
+    <value>wczoraj</value>
+  </data>
+</root>

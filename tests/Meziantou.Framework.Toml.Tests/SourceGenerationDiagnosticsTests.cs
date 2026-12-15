@@ -1464,6 +1464,42 @@ public sealed class SourceGenerationDiagnosticsTests
         Assert.Single(diagnostics, d => d.Id == "MFTOML011");
     }
 
+    // The shared type is a root, the type of a member and the element of a collection
+    [Theory]
+    [InlineData("MFTOML011", "public sealed class Shared { [TomlStringStyle(TomlStringStyle.Literal)] public int Value { get; set; } }")]
+    [InlineData("MFTOML013", "public sealed class Shared { [TomlConstructor] private Shared(int value) => Value = value; public int Value { get; } }")]
+    public void Generator_DiagnosticOfATypeReachedSeveralTimes_IsReportedOnce(string id, string declaration)
+    {
+        var source = $$"""
+            #nullable enable
+            using System.Collections.Generic;
+            using Meziantou.Framework.Toml;
+            using Meziantou.Framework.Toml.Serialization;
+
+            [TomlSerializable(typeof(Shared))]
+            [TomlSerializable(typeof(Parent))]
+            internal partial class Ctx : TomlSerializerContext { }
+
+            public sealed class Parent
+            {
+                public Shared? Child { get; set; }
+                public List<Shared> Children { get; set; } = [];
+            }
+
+            {{declaration}}
+            """;
+
+        var result = RunGeneratorTest(source);
+
+        Assert.Single(result.Diagnostics, d => d.Id == id);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Id.StartsWith("CS", StringComparison.Ordinal) && d.Severity == DiagnosticSeverity.Error);
+
+        // The types are emitted after the diagnostic is reported, so their shapes are used a second time
+        var generatedSource = Assert.Single(result.GeneratedSources);
+        Assert.Contains("class __TomlTypeInfo_Shared", generatedSource, StringComparison.Ordinal);
+        Assert.Contains("class __TomlTypeInfo_Parent", generatedSource, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("[TomlPropertyName(\"\")] public int Value { get; set; }")]
     [InlineData("[TomlPropertyName(\"\")] [TomlInclude] public int Value;")]

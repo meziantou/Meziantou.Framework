@@ -301,6 +301,13 @@
     <ProjectReference Include="..\..\src\Meziantou.Framework.Geo.Maps.Data\Meziantou.Framework.Geo.Maps.Data.Zambia\Meziantou.Framework.Geo.Maps.Data.Zambia.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Geo.Maps.Data\Meziantou.Framework.Geo.Maps.Data.Zimbabwe\Meziantou.Framework.Geo.Maps.Data.Zimbabwe.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Geo.Maps.GeoPackage\Meziantou.Framework.Geo.Maps.GeoPackage.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Globalization.Dates\Meziantou.Framework.Globalization.Dates.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Globalization.DisplayNames\Meziantou.Framework.Globalization.DisplayNames.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Globalization.Lists\Meziantou.Framework.Globalization.Lists.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Globalization.Locales\Meziantou.Framework.Globalization.Locales.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Globalization.PluralRules\Meziantou.Framework.Globalization.PluralRules.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Globalization.RelativeTime\Meziantou.Framework.Globalization.RelativeTime.csproj" />
+    <ProjectReference Include="..\..\src\Meziantou.Framework.Globalization.Units\Meziantou.Framework.Globalization.Units.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Globbing\Meziantou.Framework.Globbing.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Graphviz\Meziantou.Framework.Graphviz.csproj" />
     <ProjectReference Include="..\..\src\Meziantou.Framework.Hashing\Meziantou.Framework.Hashing.csproj" />
@@ -673,6 +680,13 @@
     <TrimmerRootAssembly Include="Meziantou.Framework.Geo.Maps.Data.Zambia" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Geo.Maps.Data.Zimbabwe" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Geo.Maps.GeoPackage" />
+    <TrimmerRootAssembly Include="Meziantou.Framework.Globalization.Dates" />
+    <TrimmerRootAssembly Include="Meziantou.Framework.Globalization.DisplayNames" />
+    <TrimmerRootAssembly Include="Meziantou.Framework.Globalization.Lists" />
+    <TrimmerRootAssembly Include="Meziantou.Framework.Globalization.Locales" />
+    <TrimmerRootAssembly Include="Meziantou.Framework.Globalization.PluralRules" />
+    <TrimmerRootAssembly Include="Meziantou.Framework.Globalization.RelativeTime" />
+    <TrimmerRootAssembly Include="Meziantou.Framework.Globalization.Units" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Globbing" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Graphviz" />
     <TrimmerRootAssembly Include="Meziantou.Framework.Hashing" />

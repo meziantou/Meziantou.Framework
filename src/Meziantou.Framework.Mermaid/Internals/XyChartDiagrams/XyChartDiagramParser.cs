@@ -96,8 +96,9 @@ internal sealed class XyChartDiagramParser
             case XyChartTokenKind.AccessibleDescription:
                 Advance();
 
-                // As the other diagrams read them, the lines of a block are trimmed and its %% comments removed
-                _diagram.Description = string.Join('\n', XyChartStrings.Trim(token.Text).Split('\n').Select(XyChartStrings.Trim).Where(line => !line.StartsWith("%%", StringComparison.Ordinal)));
+                // As the other diagrams read them, the lines of a block are trimmed and its %% comments removed,
+                // then the empty lines that the comments leave at the start and at the end are removed
+                _diagram.Description = XyChartStrings.Trim(string.Join('\n', token.Text.Split('\n').Select(XyChartStrings.Trim).Where(line => !line.StartsWith("%%", StringComparison.Ordinal))));
                 break;
             default:
                 throw Unexpected("a statement");

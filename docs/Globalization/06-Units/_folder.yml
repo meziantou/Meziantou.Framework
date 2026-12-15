@@ -1,0 +1,4 @@
+title: Units
+description: Format measures, compact numbers and durations in the words and the abbreviations of a language.
+packageIds:
+- Meziantou.Framework.Globalization.Units

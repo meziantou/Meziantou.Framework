@@ -9,8 +9,6 @@ namespace Meziantou.Framework.WebPlatform.Fuzz;
 
 public static partial class WebPlatformFuzzTargets
 {
-    private const int RasterCullingMaxLength = 4096;
-
     private static readonly ImagingRenderingBackend RasterCullingBackend = new();
 
     private static string[] RasterCullingTokens =>
@@ -28,15 +26,14 @@ public static partial class WebPlatformFuzzTargets
     /// without culling: the pixels are the same. The first byte of the input selects the device pixel ratio, the next two the
     /// scroll position; the rest is the document.
     /// </summary>
-    public static void RasterCulling(ReadOnlySpan<byte> data)
+    [FuzzTarget("webplatform-raster-culling")]
+    [FuzzSeedSource(nameof(GetRasterCullingSeeds))]
+    [FuzzDictionary(nameof(RasterCullingTokens))]
+    public static void RasterCulling(byte options, byte scrollTopByte, byte scrollLeftByte, string html)
     {
-        if (data.Length < 3)
-            return;
-
-        var devicePixelRatio = (data[0] & 1) != 0 ? 1.5 : 1;
-        var scrollTop = data[1] * 8;
-        var scrollLeft = data[2] * 4;
-        var html = FuzzText.Decode(data.Length > RasterCullingMaxLength ? data[3..RasterCullingMaxLength] : data[3..]);
+        var devicePixelRatio = (options & 1) != 0 ? 1.5 : 1;
+        var scrollTop = scrollTopByte * 8;
+        var scrollLeft = scrollLeftByte * 4;
         using var context = new BrowsingContext(new BrowsingContextOptions
         {
             TimeProvider = FrozenTimeProvider.Instance,
@@ -73,7 +70,7 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetRasterCullingSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetRasterCullingSeeds()
     {
         // The drawings of the unit test of the culling (Viewport_DrawingsOutsideOfTheViewportAreCulledWithoutChangingThePixels), in a smaller viewport
         const string Style = """
@@ -107,6 +104,6 @@ public static partial class WebPlatformFuzzTargets
         yield return CreateRasterCullingSeed("all-middle", flags: 1, scrollTop: 37, scrollLeft: 25, document);
         yield return CreateRasterCullingSeed("all-bottom", flags: 0, scrollTop: 80, scrollLeft: 120, document);
 
-        static FuzzSeed CreateRasterCullingSeed(string name, byte flags, byte scrollTop, byte scrollLeft, string html) => new(name, (byte[])[flags, scrollTop, scrollLeft, .. Encoding.UTF8.GetBytes(html)]);
+        static (string Name, byte[] Data) CreateRasterCullingSeed(string name, byte flags, byte scrollTop, byte scrollLeft, string html) => (name, (byte[])[flags, scrollTop, scrollLeft, .. Encoding.UTF8.GetBytes(html)]);
     }
 }

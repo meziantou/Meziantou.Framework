@@ -46,6 +46,10 @@ of a `private readonly` field or a `private` get-only property, which no other c
 `goto`, a `ref` or `out` argument, or another member, it stops: `TryGetConstantValue` returns `false`, and
 `GetActualType` returns the declared type. Pass `useDataFlowAnalysis: false` to only unwrap the conversions.
 
+Roslyn throws `InvalidOperationException` when it binds some invalid code, such as the attribute `[A($$ = 0)]`, which
+analyzers see while the code is being typed. The analysis then gives the answer of `useDataFlowAnalysis: false`
+instead of throwing.
+
 ## Operations
 
 | Method | Description |

@@ -108,24 +108,27 @@ public static class MarkdownFuzzTargets
 
     private static readonly string[] MathMLAttributes = ["class", "display", "mathvariant", "stretchy", "form", "lspace", "rspace", "linethickness", "displaystyle", "scriptlevel", "movablelimits", "accent", "accentunder", "minsize", "maxsize", "symmetric", "width", "height", "depth", "voffset", "mathcolor", "mathbackground", "mathsize", "style"];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("markdown", data => Parse(data, MarkdownParseOptions.Default)) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("markdown-gfm", data => Parse(data, MarkdownParseOptions.GitHubFlavored)) { Seeds = GetGfmSeeds, Dictionary = GfmTokens },
-        new("markdown-extensions", data => Parse(data, (data.Length % 4) switch { 0 => AllExtensions, 2 => AllExtensionsWithPipeTableOptions, _ => AllExtensionsWithoutHtml })) { Seeds = GetExtensionSeeds, Dictionary = ExtensionTokens },
-        new("markdown-url-filter", FilterUrls) { Seeds = GetUrlFilterSeeds, Dictionary = UrlFilterTokens },
-        new("markdown-edits", Edit) { Seeds = GetEditSeeds, Dictionary = ExtensionTokens },
-        new("markdown-escaper", Escape) { Seeds = GetEscaperSeeds, Dictionary = EscaperTokens },
-        new("markdown-formatter", Format) { Seeds = GetFormatterSeeds, Dictionary = FormatterTokens },
-        new("markdown-syntax-extensions", ParseWithSyntaxExtensions) { Seeds = GetSyntaxExtensionSeeds, Dictionary = SyntaxExtensionTokens },
-        new("markdown-mathml", WriteMathML) { Seeds = GetMathMLSeeds, Dictionary = MathMLTokens },
-        new("markdown-abbreviation-matcher", MatchAbbreviations) { Seeds = GetAbbreviationMatcherSeeds, Dictionary = AbbreviationMatcherTokens },
-    ];
+    [FuzzTarget("markdown")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Markdown(ReadOnlySpan<byte> data) => Parse(data, MarkdownParseOptions.Default);
+
+    [FuzzTarget("markdown-gfm")]
+    [FuzzSeedSource(nameof(GetGfmSeeds))]
+    [FuzzDictionary(nameof(GfmTokens))]
+    internal static void MarkdownGfm(ReadOnlySpan<byte> data) => Parse(data, MarkdownParseOptions.GitHubFlavored);
+
+    [FuzzTarget("markdown-extensions", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetExtensionSeeds))]
+    [FuzzDictionary(nameof(ExtensionTokens))]
+    internal static void MarkdownWithExtensions(ReadOnlySpan<byte> data) => Parse(data, (data.Length % 4) switch { 0 => AllExtensions, 2 => AllExtensionsWithPipeTableOptions, _ => AllExtensionsWithoutHtml });
 
     // The formula is well-formed MathML, made of known elements and attributes, and strict mode throws exactly when it has an error
-    private static void WriteMathML(ReadOnlySpan<byte> data)
+    [FuzzTarget("markdown-mathml", MaxLength = 32 * 1024)]
+    [FuzzSeedSource(nameof(GetMathMLSeeds))]
+    [FuzzDictionary(nameof(MathMLTokens))]
+    internal static void WriteMathML(string text)
     {
-        var text = FuzzText.Decode(data);
         var tree = MarkdownSyntaxTree.ParseText("$$\n" + text + "\n$$\n", new MarkdownParseOptions { Extensions = MarkdownExtensions.Mathematics });
         FuzzAssert.True(MarkdownHtmlRenderer.ToHtml(tree) == MarkdownHtmlRenderer.ToHtml(tree, new() { MathRendering = MarkdownMathRendering.Latex }), "Latex is the default");
 
@@ -191,7 +194,7 @@ public static class MarkdownFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetMathMLSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMathMLSeeds()
     {
         string[] formulas = ["\\newcommand{\\a}{x} \\a", "\\newcommand\\a{x}\\a\\a", "\\newcommand{\\half}[1]{\\frac{#1}{2}} \\half{x}", "\\newcommand{\\p}[2][a]{#1#2} \\p{b} \\p[c]{d}", "\\def\\s#1#2{#2#1} \\s ab", "\\def\\a{x}{\\def\\a{y}\\a}\\a", "\\let\\oldfrac\\frac \\renewcommand{\\frac}[2]{\\oldfrac{#2}{#1}} \\frac ab", "\\def\\a{x}\\let\\b=\\a\\def\\a{y}\\b\\a", "\\providecommand{\\alpha}{x}\\alpha", "\\def\\a{x}\\providecommand{\\a}{y}\\a", "\\DeclareMathOperator{\\sn}{sn} \\sn", "x^\\def", "\\def\\arraystretch{1.5} x", "\\def\\a{\\def\\b##1{##1y}}\\a\\b x", "\\def\\a{x}\\text{\\textbf{$\\a$}}", "\\newcommand{\\a}[1]{#2}", "\\def\\a#2{x}", "\\newcommand{\\a}[1]{x} \\a", "\\def\\a{\\foo}b\\a", "\\def\\a{\\a}\\a b", "\\def a{x}", "\\gdef\\a{x}", "\\def\\a#1{\\a{#1#1}}\\a{x}", "a\\,b", "a\\quad b", "\\kern 18mu", "\\hspace{-1em}", "\\hspace*{500em}", "\\phantom x", "\\hphantom x", "\\smash[b]{x}", "\\raise 1em x", "\\rule{1em}{2em}", "\\boxed{x}", "\\textcolor{red}{x}", "\\color{#0F0} x", "\\color{FF0000} x", "{\\color{blue} x} y", "\\displaystyle x \\textstyle y", "\\Huge x", "\\bra{x}", "x \\tag{1}", "\\genfrac(]{0pt}{}{a}{b}", "{a \\above 1em b}", "{a \\overwithdelims () b}", "\\overunderset{a}{b}{c}", "\\prescript{a}{b}{c}", "\\buildrel a \\over =", "\\root 3 \\of x", "\\char\"41", "\\char'101", "\\char65", "\\unicode{x41}", "A\u00B2\u207A\u00B3", "x\u2081", "\\mathchoice{a}{b}{c}{d}", "\\begingroup a \\endgroup", "a \\notag", "\\cfrac{a}{b}", "\\href{javascript:alert(1)}{x}", "\\class{a}{b} c", "\\ce{H2O}", "\\color{url(x)} a", "\\textcolor{red;x}{a}", "\\kern 1foo", "\\unicode{xD800}", "\\unicode{x110000}", "\\unicode{99999999999999999999}", "\\begingroup a", "\\root 3 x", "\\begin{matrix} a & b \\\\ c & d \\end{matrix}", "\\begin{pmatrix} a \\\\ \\end{pmatrix}", "\\begin{matrix*}[r] a \\end{matrix*}", "\\begin{cases} a & b \\end{cases}", "\\begin{aligned} a &= b \\end{aligned}", "\\begin{array}{l|r} \\hline a & b \\\\ \\hline \\end{array}", "\\begin{matrix} a \\\\[1em] b \\end{matrix}", "\\begin{matrix} a \\\\[500em] b \\end{matrix}", "\\begin{smallmatrix} a \\end{smallmatrix}", "a \\\\ b", "\\substack{a \\\\ b}", "\\begin{alignat}{2} a & b \\end{alignat}", "\\begin{CD} A @>a>> B \\\\ @VbVV @| \\\\ C @= D \\end{CD}", "\\begin{foo} a & b \\end{foo} c", "\\begin{matrix} a", "\\begin{matrix} a \\end{array}", "\\end{matrix}", "\\begin{array}{x} a \\end{array}", "\\begin{matrix} a \\\\[1foo] b \\end{matrix}", "\\alpha", "\\Gamma", "a \\le b", "\\sum_i^n", "\\int_0^1", "\\sin x", "\\left( x \\right]", "\\left. x \\right|", "\\hat x", "\\underline{x}", "\\mathbb{R}", "\\mathcal{B}", "\\mathrm{d}", "\\mathbf{x1}", "\\mathit{h}", "{\\rm a} b", "\\not=", "\\not\\subset", "\\overset{!}{=}", "\\operatorname{sn} x", "\\text{if } x", "\\text{a $x^2$ b}", "\\text{\\'e<}", "\\text{\\'{e}}", "\\left( x", "x \\right)", "\\text{a", "\\text a", "\\text{$x}", "\\not{ab}", "\\big x", "x_i^2", "\\frac{a}{b}", "{a \\over b}", "{n \\choose k}", "\\sqrt[3]{x}", "f''^2", "a=-b", "a \\foo b", "{a", "a}b", "x^", "x_1_2", "\\sqrt[3", "a % c\nb", "a\\limits", "\\", "1.5.2", new string('{', 300)];
         // A formula for each of the commands that are supported
@@ -202,15 +205,17 @@ public static class MarkdownFuzzTargets
 
         // Formulas that each stay just under the limits of the macros, which a document shares
         var formulaUnderTheMacroLimits = "$\\def\\a{" + new string('x', 240) + "}\\def\\b{" + string.Concat(Enumerable.Repeat("\\a", 16)) + "}\\def\\c{" + string.Concat(Enumerable.Repeat("\\b", 16)) + "}\\c$";
-        FuzzSeed[] documents = [FuzzSeed.FromText("mathml-document-macro-limits", string.Join("\n\n", Enumerable.Repeat(formulaUnderTheMacroLimits, 50)) + "\n\n| a |\n| - |\n| " + formulaUnderTheMacroLimits + " |\n")];
+        (string Name, byte[] Data)[] documents = [FuzzSeed.FromText("mathml-document-macro-limits", string.Join("\n\n", Enumerable.Repeat(formulaUnderTheMacroLimits, 50)) + "\n\n| a |\n| - |\n| " + formulaUnderTheMacroLimits + " |\n")];
         return formulas.Select((formula, i) => FuzzSeed.FromText($"mathml-{i + 1}", formula)).Concat(commands).Concat(documents);
     }
 
     // The labels, one by line, then an empty line and the text: the matcher finds the longest label that starts at each
     // position of the text, as a search of every label there does
-    private static void MatchAbbreviations(ReadOnlySpan<byte> data)
+    [FuzzTarget("markdown-abbreviation-matcher")]
+    [FuzzSeedSource(nameof(GetAbbreviationMatcherSeeds))]
+    [FuzzDictionary(nameof(AbbreviationMatcherTokens))]
+    internal static void MatchAbbreviations(string input)
     {
-        var input = FuzzText.Decode(data);
         var separator = input.IndexOf("\n\n", StringComparison.Ordinal);
         var labels = (separator < 0 ? "" : input[..separator]).Split('\n').Where(label => label.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
         var text = separator < 0 ? input : input[(separator + 2)..];
@@ -224,7 +229,7 @@ public static class MarkdownFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetAbbreviationMatcherSeeds() =>
+    private static IEnumerable<(string Name, byte[] Data)> GetAbbreviationMatcherSeeds() =>
     [
         FuzzSeed.FromText("abbreviation-matcher-overlapping", "A\nA B\nB\nAB\n\nA B A BB B AB A, AB.\n"),
         FuzzSeed.FromText("abbreviation-matcher-suffixes", "ABA\nBA\nA\nBAB\n\nABABABA BAB\n"),
@@ -244,7 +249,10 @@ public static class MarkdownFuzzTargets
 
     // The formatted text renders as the same HTML as the text, and formatting it again does not change it. The formatter
     // keeps the text when what it writes does not render as the same HTML.
-    private static void Format(ReadOnlySpan<byte> data)
+    [FuzzTarget("markdown-formatter")]
+    [FuzzSeedSource(nameof(GetFormatterSeeds))]
+    [FuzzDictionary(nameof(FormatterTokens))]
+    internal static void Format(ReadOnlySpan<byte> data)
     {
         var text = FuzzText.Decode(data);
         var parseOptions = FormatterParseOptions[data.Length % FormatterParseOptions.Length];
@@ -285,10 +293,11 @@ public static class MarkdownFuzzTargets
     }
 
     // The text that MarkdownEscaper writes is parsed back to the same text, code, destination, title, label and info string
-    private static void Escape(ReadOnlySpan<byte> data)
+    [FuzzTarget("markdown-escaper")]
+    [FuzzSeedSource(nameof(GetEscaperSeeds))]
+    [FuzzDictionary(nameof(EscaperTokens))]
+    internal static void Escape(string text)
     {
-        var text = FuzzText.Decode(data);
-
         // An empty line ends the paragraph, the line endings of the plain text are \n, and the parser replaces NUL
         var line = string.Join('\n', ToMarkdownLineEndings(text).Replace('\0', ' ').Split('\n').Where(line => line.Length > 0));
         if (line.Length > 0)
@@ -357,7 +366,10 @@ public static class MarkdownFuzzTargets
     private static string ToMarkdownLineEndings(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
     // The constructs of the syntax extensions agree with their nodes, and the renderers write them
-    private static void ParseWithSyntaxExtensions(ReadOnlySpan<byte> data)
+    [FuzzTarget("markdown-syntax-extensions")]
+    [FuzzSeedSource(nameof(GetSyntaxExtensionSeeds))]
+    [FuzzDictionary(nameof(SyntaxExtensionTokens))]
+    internal static void ParseWithSyntaxExtensions(ReadOnlySpan<byte> data)
     {
         var options = (data.Length % 3) switch { 0 => SyntaxExtensionOptions, 1 => GfmSyntaxExtensionOptions, _ => AllSyntaxExtensionOptions };
         Parse(data, options);
@@ -387,7 +399,7 @@ public static class MarkdownFuzzTargets
     private static readonly MarkdownHtmlRendererOptions SyntaxExtensionRendererOptions = new() { NodeRenderers = [new SyntaxExtensionRenderer()] };
 
     // The seeds of the unit tests of the syntax extensions, and the examples of the extensions
-    private static IEnumerable<FuzzSeed> GetSyntaxExtensionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSyntaxExtensionSeeds()
     {
         string[] texts =
         [
@@ -410,7 +422,7 @@ public static class MarkdownFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetFormatterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetFormatterSeeds()
     {
         string[] texts = ["| a | b |\n|-|-|\n| \u6F22\u5B57 | x |\n| e\u0301 | \U0001F600 |\n| \U0001F1EB\U0001F1F7 | \u2764\uFE0F |\n", "- - - - a\n", "- a\n  - b\n    - c\n      ---\n", "* > - b\n  > c\n", "- a|b\n  -|-\n- c\n"];
         for (var i = 0; i < texts.Length; i++)
@@ -424,7 +436,7 @@ public static class MarkdownFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetEscaperSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetEscaperSeeds()
     {
         string[] texts = ["plain text", "*test* **test** ***test*** _test_ ~test~", "1. test", "- test", "> test", "# header", "---", "===", "[test](url) ![test](url)", "&quot; &#35; &amp", "<div> <https://example.com> <a@b.c>", "`code` ``code``", "C:\\path\\file.txt \\\\ \\", "a | b", "a\n# b\n- c\n> d", "\u00E9 \u2713", "`teste```testr`", " a ", "a(b", "<a>", "a\"b'c", "a\n\nb", "```\ncode\n```", "    ```",
             "    indented text", "a\n\n\tb", "a  \nb", "a\n \nb", "^1", "csharp {title=a}", "Thanks \u00A7alice and Tom", "\u00B6\u00B6\u00B6 note\nb", "xD and :) and (y) :smile:", "\u6F22\u5B57 \U0001F600", "ABC-123 www.example.com $x$"];
@@ -434,7 +446,10 @@ public static class MarkdownFuzzTargets
         }
     }
 
-    private static void FilterUrls(ReadOnlySpan<byte> data)
+    [FuzzTarget("markdown-url-filter")]
+    [FuzzSeedSource(nameof(GetUrlFilterSeeds))]
+    [FuzzDictionary(nameof(UrlFilterTokens))]
+    internal static void FilterUrls(ReadOnlySpan<byte> data)
     {
         var text = FuzzText.Decode(data);
         var tree = MarkdownSyntaxTree.ParseText(text, UrlFilterParseOptions[data.Length % UrlFilterParseOptions.Length]);
@@ -493,7 +508,7 @@ public static class MarkdownFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetUrlFilterSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetUrlFilterSeeds()
     {
         string[] texts =
         [
@@ -571,8 +586,13 @@ public static class MarkdownFuzzTargets
         {
             // The options of the renderer that read the whole tree: the pragma lines, and the URLs
             var html = MarkdownHtmlRenderer.ToHtml(tree, RendererOptions);
-            var ids = System.Text.RegularExpressions.Regex.Matches(html, "id=\"(?<id>pragma-line-[0-9]+)\"", System.Text.RegularExpressions.RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10)).Select(match => match.Groups["id"].Value).ToList();
-            FuzzAssert.True(ids.Count == ids.Distinct(StringComparer.Ordinal).Count(), $"A pragma line is the id of two elements: {FuzzAssert.Format(text)}");
+            // The ids of the tags: the HTML of the text is written as is, so it can have the id of a pragma line itself (fuzz regression)
+            if (options.DisableHtml || !text.Contains("pragma-line-", StringComparison.Ordinal))
+            {
+                var ids = System.Text.RegularExpressions.Regex.Matches(html, "(?<=<[^<>]*) id=\"(?<id>pragma-line-[0-9]+)\"", System.Text.RegularExpressions.RegexOptions.ExplicitCapture, TimeSpan.FromSeconds(10)).Select(match => match.Groups["id"].Value).ToList();
+                FuzzAssert.True(ids.Count == ids.Distinct(StringComparer.Ordinal).Count(), $"A pragma line is the id of two elements: {FuzzAssert.Format(text)}");
+            }
+
             if (options.DisableHtml)
             {
                 // The HTML of the text is text, so every id is one the renderer writes: the ids of the document have the prefix, and
@@ -794,13 +814,16 @@ public static class MarkdownFuzzTargets
         "::: a\n::: b\nc\n:::\n", "> [!NOTE]\n> text\n>\n> more\n", "> -     code\n",
     ];
 
-    private static IEnumerable<FuzzSeed> GetEditSeeds() => EditSeeds.Select((text, index) => FuzzSeed.FromText($"edit-{index + 1}", text)).Concat(GetExtensionSeeds());
+    private static IEnumerable<(string Name, byte[] Data)> GetEditSeeds() => EditSeeds.Select((text, index) => FuzzSeed.FromText($"edit-{index + 1}", text)).Concat(GetExtensionSeeds());
 
     // A heading that replaces a block, or that is inserted before or after it, is in the containers of the block: the markers of the
     // containers are written on its lines, and the indentation of an indented code block or a fenced block that is not closed do not
     // take it. Removing a block keeps the blocks around it apart. Several changes of an editor are read as each of them, and every tree
     // renders as its text parsed again.
-    private static void Edit(ReadOnlySpan<byte> data)
+    [FuzzTarget("markdown-edits")]
+    [FuzzSeedSource(nameof(GetEditSeeds))]
+    [FuzzDictionary(nameof(ExtensionTokens))]
+    internal static void Edit(ReadOnlySpan<byte> data)
     {
         var text = FuzzText.Decode(data);
         if (text.Length > 2048)
@@ -924,8 +947,10 @@ public static class MarkdownFuzzTargets
     private static void CheckHeading(MarkdownSyntaxTree tree, MarkdownBlockSyntax block, MarkdownSyntaxTree updated, string edit, string text)
     {
         CheckReparse(updated, text);
+        // The block that is replaced can be such a heading itself (fuzz regression)
         var chain = GetContainerChain(block);
-        FuzzAssert.True(updated.GetRoot().DescendantNodes().OfType<MarkdownHeadingSyntax>().Count(heading => heading.GetPlainText() == EditHeading && GetContainerChain(heading) == chain) > tree.GetRoot().DescendantNodes().OfType<MarkdownHeadingSyntax>().Count(heading => heading.GetPlainText() == EditHeading && GetContainerChain(heading) == chain), $"After {edit} the block at {block.Span}, the heading is not in the containers of the block: {FuzzAssert.Format(text)} gives {FuzzAssert.Format(updated.GetRoot().ToFullString())}");
+        var replaces = edit == "replacing";
+        FuzzAssert.True(updated.GetRoot().DescendantNodes().OfType<MarkdownHeadingSyntax>().Count(heading => heading.GetPlainText() == EditHeading && GetContainerChain(heading) == chain) > tree.GetRoot().DescendantNodes().OfType<MarkdownHeadingSyntax>().Count(heading => heading.GetPlainText() == EditHeading && GetContainerChain(heading) == chain && !(replaces && heading == block)), $"After {edit} the block at {block.Span}, the heading is not in the containers of the block: {FuzzAssert.Format(text)} gives {FuzzAssert.Format(updated.GetRoot().ToFullString())}");
     }
 
     // The tree of an edit is the one of its text
@@ -1115,7 +1140,7 @@ public static class MarkdownFuzzTargets
 
     // The examples of the CommonMark specification, labels matched with the full case folding, NUL in links, and the
     // pathological inputs of cmark
-    private static IEnumerable<FuzzSeed> GetSeeds() => GetSeeds("markdown.CommonMark.md", "commonmark").Concat(
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds() => GetSeeds("markdown.CommonMark.md", "commonmark").Concat(
     [
         FuzzSeed.FromText("label-case-folding", "[\uFB00] [\u1E9E][Stra\u00DFe]\n\n[FF]: /a\n[SS]: /b\n[STRASSE]: /c\n"),
         FuzzSeed.FromText("label-case-folding-supplementary", "[x][\U00010400 a]\n\n[\U00010428\n  A]: /u\n"),
@@ -1127,7 +1152,7 @@ public static class MarkdownFuzzTargets
 
     // The examples of the CommonMark specification and of the extensions of GitHub Flavored Markdown, and the email
     // addresses with a scheme
-    private static IEnumerable<FuzzSeed> GetGfmSeeds() => GetSeeds("markdown.CommonMark.md", "commonmark").Concat(GetSeeds("markdown.GfmExtensions.md", "gfm")).Concat(
+    private static IEnumerable<(string Name, byte[] Data)> GetGfmSeeds() => GetSeeds("markdown.CommonMark.md", "commonmark").Concat(GetSeeds("markdown.GfmExtensions.md", "gfm")).Concat(
     [
         FuzzSeed.FromText("gfm-email-schemes", "mailto:a@b.c/mailto:d@e.f. mmmailto:g@h.i xmpp:j@k.l/m/n. at:o@p.q\n"),
         FuzzSeed.FromText("gfm-url-scheme-letters", "whttps://a.b/x`<img src=x>`\n\n*a*whttps://a.b wwhttp://a.b a:wftp://a.b w HTTPS://a.b\n\nsee https://a.b *a*https://a.b 1ftp://a.b\n"),
@@ -1152,7 +1177,7 @@ public static class MarkdownFuzzTargets
         "-\0a\n",
     ];
 
-    private static IEnumerable<FuzzSeed> GetExtensionSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetExtensionSeeds()
     {
         var seeds = GetGfmSeeds().Concat(GridTableCellSeeds.Select((text, i) => FuzzSeed.FromText($"grid-cells-{i + 1}", text)));
         foreach (var name in typeof(MarkdownFuzzTargets).Assembly.GetManifestResourceNames().Where(name => name.StartsWith("markdown.extensions.", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
@@ -1168,7 +1193,7 @@ public static class MarkdownFuzzTargets
         ]);
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds(string resourceName, string prefix)
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds(string resourceName, string prefix)
     {
         var lines = FuzzResources.ReadText(typeof(MarkdownFuzzTargets).Assembly, resourceName).ReplaceLineEndings("\n").Split('\n');
         var number = 0;

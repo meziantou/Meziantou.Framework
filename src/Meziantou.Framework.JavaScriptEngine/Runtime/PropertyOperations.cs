@@ -479,11 +479,12 @@ internal static class PropertyOperations
 
         JsValue value;
         var flags = shape.GetFlags(slot);
-        if (ReferenceEquals(from.Map, shape) && (flags & (PropertyFlags.Accessor | PropertyFlags.Lazy)) == 0)
-        {
-            if ((flags & PropertyFlags.Enumerable) == 0)
-                return;
+        var hasShape = ReferenceEquals(from.Map, shape);
+        if (hasShape && (flags & PropertyFlags.Enumerable) == 0)
+            return;
 
+        if (hasShape && (flags & (PropertyFlags.Accessor | PropertyFlags.Lazy)) == 0)
+        {
             value = from.GetValueForCache(slot, inTable: false);
         }
         else

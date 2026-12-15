@@ -398,7 +398,7 @@ public static partial class WebPlatformFuzzTargets
             => SvgPathData.SvgArc.TryCreate(start, values[0], values[1], values[2], values[3] != 0, values[4] != 0, end, out arc);
     }
 
-    private static IEnumerable<FuzzSeed> GetSvgMinifyLossySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgMinifyLossySeeds()
     {
         string[] contents =
         [
@@ -425,7 +425,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < contents.Length; i++)
         {
-            yield return new FuzzSeed("svg-minify-lossy-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\">" + contents[i] + "</svg>"));
+            yield return ("svg-minify-lossy-" + i.ToString(CultureInfo.InvariantCulture), Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\">" + contents[i] + "</svg>"));
         }
 
         foreach (var seed in GetSvgMinifySeeds())
@@ -434,11 +434,11 @@ public static partial class WebPlatformFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSvgMinifyHtmlLossySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSvgMinifyHtmlLossySeeds()
     {
-        yield return new FuzzSeed("svg-minify-html-lossy-0", "<p id=a><a href=#menu>b</a></p><svg><linearGradient id=gradient></linearGradient><g id=menu fill=url(#gradient)></g></svg><svg><rect width=4.001 height=4 /><rect x=10 width=4 height=4 /></svg>"u8.ToArray());
-        yield return new FuzzSeed("svg-minify-html-lossy-1", "<template><svg><g id=first></g><use href=#first /><path d='M0 0H1'/><path d='M5 0H6'/></svg></template><div><template shadowrootmode=open><svg><g id=first></g><use href=#first /></svg></template></div>"u8.ToArray());
-        yield return new FuzzSeed("svg-minify-html-lossy-2", "<style>path{fill:red} #first{fill:red}</style><svg><g id=first /><rect width=4 height=4 /><foreignObject><label for=second>a</label></foreignObject><g id=second /></svg><button onclick=a()>b</button>"u8.ToArray());
+        yield return ("svg-minify-html-lossy-0", "<p id=a><a href=#menu>b</a></p><svg><linearGradient id=gradient></linearGradient><g id=menu fill=url(#gradient)></g></svg><svg><rect width=4.001 height=4 /><rect x=10 width=4 height=4 /></svg>"u8.ToArray());
+        yield return ("svg-minify-html-lossy-1", "<template><svg><g id=first></g><use href=#first /><path d='M0 0H1'/><path d='M5 0H6'/></svg></template><div><template shadowrootmode=open><svg><g id=first></g><use href=#first /></svg></template></div>"u8.ToArray());
+        yield return ("svg-minify-html-lossy-2", "<style>path{fill:red} #first{fill:red}</style><svg><g id=first /><rect width=4 height=4 /><foreignObject><label for=second>a</label></foreignObject><g id=second /></svg><button onclick=a()>b</button>"u8.ToArray());
         foreach (var seed in GetSvgMinifyLossySeeds().Concat(GetSvgMinifyHtmlSeeds()))
         {
             yield return seed;

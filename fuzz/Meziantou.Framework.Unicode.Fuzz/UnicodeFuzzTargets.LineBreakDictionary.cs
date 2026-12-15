@@ -19,10 +19,14 @@ public static partial class UnicodeFuzzTargets
     /// BreakAll and Anywhere, where the dictionary changes nothing. <c>Load</c> and <c>LoadAsync</c>, from a stream that returns a
     /// few bytes per read, agree with <c>Parse</c>.
     /// </summary>
-    private static void LineBreakDictionaryTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("unicode-line-break-dictionary")]
+    [FuzzSeedSource(nameof(GetLineBreakDictionarySeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    [FuzzDictionary(nameof(ThaiWords))]
+    [FuzzDictionary(nameof(LineBreakDictionaryTokens))]
+    internal static void LineBreakDictionaryTarget(byte flags, ReadOnlySpan<byte> data)
     {
-        var flags = FuzzInput.ReadByte(ref data);
-        var listBytes = FuzzInput.ReadUntil(ref data, PartSeparator);
+        var listBytes = FuzzReader.ReadUntil(ref data, PartSeparator);
         var list = FuzzText.Decode(listBytes);
         var text = FuzzText.Decode(data);
         var useUtf8 = (flags & 1) != 0;
@@ -343,7 +347,7 @@ public static partial class UnicodeFuzzTargets
         return runs;
     }
 
-    private static IEnumerable<FuzzSeed> GetLineBreakDictionarySeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetLineBreakDictionarySeeds()
     {
         var words = string.Join('\n', ThaiWords);
         (string Name, byte Flags, string List, string Text)[] seeds =
@@ -364,7 +368,7 @@ public static partial class UnicodeFuzzTargets
 
         foreach (var (name, flags, list, text) in seeds)
         {
-            yield return new FuzzSeed(name, (byte[])[flags, .. FuzzText.Encode(list), PartSeparator, .. FuzzText.Encode(text)]);
+            yield return (name, [flags, .. FuzzText.Encode(list), PartSeparator, .. FuzzText.Encode(text)]);
         }
     }
 }

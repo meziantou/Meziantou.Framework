@@ -60,7 +60,10 @@ public static partial class HttpCachingFuzzTargets
     /// method and the URL of its key (only the path for a <c>No-Vary-Search</c> key), and that entry does not have
     /// <c>Vary: *</c>.
     /// </summary>
-    private static void Handler(ReadOnlySpan<byte> data)
+    [FuzzTarget("http-caching-handler")]
+    [FuzzSeedSource(nameof(GetHandlerSeeds))]
+    [FuzzDictionary(nameof(HandlerTokens))]
+    internal static void Handler(ReadOnlySpan<byte> data)
     {
         var reader = new InputReader(data);
         var options = reader.ReadByte();
@@ -102,7 +105,7 @@ public static partial class HttpCachingFuzzTargets
             var requestHeaderCount = reader.ReadByte() % 4;
             for (var i = 0; i < requestHeaderCount; i++)
             {
-                request.Headers.TryAddWithoutValidation(FuzzInput.Pick(RequestHeaderNames, reader.ReadByte()), SanitizeHeaderValue(reader.ReadLine()));
+                request.Headers.TryAddWithoutValidation(FuzzReader.Pick(RequestHeaderNames, reader.ReadByte()), SanitizeHeaderValue(reader.ReadLine()));
             }
 
             store.CurrentUri = uri;
@@ -361,7 +364,7 @@ public static partial class HttpCachingFuzzTargets
         var method = (kind & 1) is 0 ? HttpMethod.Get : HttpMethod.Head;
         var isNoVarySearchKey = (kind & 2) is not 0;
         var uri = new Uri(BaseUri, Urls[reader.ReadByte() % Urls.Length]);
-        var payload = FuzzInput.Pick(SeededPayloads, reader.ReadByte());
+        var payload = FuzzReader.Pick(SeededPayloads, reader.ReadByte());
         var entry = ReadPersistenceEntry(reader);
         entry.SerializedResponse = payload.Payload;
 
@@ -386,8 +389,9 @@ public static partial class HttpCachingFuzzTargets
 
     private static string SanitizeHeaderValue(string value)
     {
-        // A field value received from the network cannot contain CR, LF or NUL
-        return value.Replace("\r", "", StringComparison.Ordinal).Replace("\0", "", StringComparison.Ordinal);
+        // A field value received from the network cannot contain CR, LF, NUL or unpaired surrogates (which the stored payload
+        // would hold as U+FFFD)
+        return ToNetworkText(value).Replace("\r", "", StringComparison.Ordinal).Replace("\0", "", StringComparison.Ordinal);
     }
 
     private static ResponseSpec ReadResponseSpec(InputReader reader)
@@ -397,13 +401,13 @@ public static partial class HttpCachingFuzzTargets
         var headers = new List<(string Name, string Value)>(headerCount);
         for (var i = 0; i < headerCount; i++)
         {
-            headers.Add((FuzzInput.Pick(ResponseHeaderNames, reader.ReadByte()), SanitizeHeaderValue(reader.ReadLine())));
+            headers.Add((FuzzReader.Pick(ResponseHeaderNames, reader.ReadByte()), SanitizeHeaderValue(reader.ReadLine())));
         }
 
         return new ResponseSpec(IsUnreachable: status is 0xFF, (HttpStatusCode)StatusCodes[status % StatusCodes.Length], headers, reader.ReadLine());
     }
 
-    private static IEnumerable<FuzzSeed> GetHandlerSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetHandlerSeeds()
     {
         // A step: kind (method, hours, URL as text), seconds, URL index or line, request header count, (name, value) per
         // header, then the response: status (0xFF for an unreachable origin), header count, (name, value) per header, body.
@@ -596,7 +600,7 @@ public static partial class HttpCachingFuzzTargets
             0, 1, 1, 0, 0, 0, "unused");
     }
 
-    private static FuzzSeed HandlerSeed(string name, params object[] parts) => new(name, InputReader.Create(parts));
+    private static (string Name, byte[] Data) HandlerSeed(string name, params object[] parts) => (name, InputReader.Create(parts));
 
     private sealed record ResponseSpec(bool IsUnreachable, HttpStatusCode StatusCode, List<(string Name, string Value)> Headers, string Body);
 

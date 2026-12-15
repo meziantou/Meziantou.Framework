@@ -41,6 +41,9 @@ public static partial class WebPlatformFuzzTargets
     private static string[] MathLayoutTokens => ["\u0001\u0003\u0001", "\u0002\u0040\u0010\u0001", "\u0000\u000c\u0006", "\u0000\u000e\u0009\u0000\u000f\u0000\u0000\u0010\u0000", "\u0003"];
 
     /// <summary>Decodes the input to a formula, and checks its layout.</summary>
+    [FuzzTarget("webplatform-math-layout")]
+    [FuzzSeedSource(nameof(GetMathLayoutSeeds))]
+    [FuzzDictionary(nameof(MathLayoutTokens))]
     public static void MathLayout(ReadOnlySpan<byte> data)
     {
         var position = 0;
@@ -124,7 +127,7 @@ public static partial class WebPlatformFuzzTargets
     }
 
     /// <summary>The seeds: the scenarios of the unit tests (an enclosure, an accent, a stretched operator, the broken lines, a table).</summary>
-    private static IEnumerable<FuzzSeed> GetMathLayoutSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetMathLayoutSeeds()
     {
         byte[][] scenarios =
         [
@@ -152,7 +155,7 @@ public static partial class WebPlatformFuzzTargets
 
         for (var i = 0; i < scenarios.Length; i++)
         {
-            yield return new FuzzSeed("math-layout-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
+            yield return ("math-layout-" + i.ToString(CultureInfo.InvariantCulture), scenarios[i]);
         }
     }
 }

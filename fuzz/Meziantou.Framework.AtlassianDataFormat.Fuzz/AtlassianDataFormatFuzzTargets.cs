@@ -54,15 +54,11 @@ public static partial class AtlassianDataFormatFuzzTargets
         new() { Extensions = MarkdownExtensions.MarkdigAutolinks },
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("adf-document", Document) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("adf-text", Text) { Seeds = GetTextSeeds, Dictionary = TextTokens },
-        new("adf-attributes", Attributes) { Seeds = GetAttributeSeeds, Dictionary = AttributeTokens },
-    ];
-
     /// <summary>Parses a document (after 4 option bytes, the options of the Markdown), writes it, parses it again, and converts it to Markdown.</summary>
-    private static void Document(ReadOnlySpan<byte> data)
+    [FuzzTarget("adf-document", MaxLength = 64 * 1024)]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Document(ReadOnlySpan<byte> data)
     {
         var options = ReadOptions(ref data);
         var json = FuzzText.Decode(data);
@@ -205,18 +201,20 @@ public static partial class AtlassianDataFormatFuzzTargets
     /// break, U+0002 starts another text node (with an underline, which Markdown drops), and U+0003 starts or ends
     /// inline code.
     /// </summary>
-    private static void Text(ReadOnlySpan<byte> data)
+    [FuzzTarget("adf-text")]
+    [FuzzSeedSource(nameof(GetTextSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    internal static void Text(byte option, string input)
     {
-        var option = FuzzInput.ReadByte(ref data);
         // A backslash hard break that ends a paragraph is written as a backslash, so the hard breaks are trailing spaces
         var options = new AdfToMarkdownOptions
         {
             HeadingStyle = (option & 0x01) != 0 ? AdfHeadingStyle.Setext : AdfHeadingStyle.Atx,
-            UnorderedListMarker = FuzzInput.Pick(['-', '*', '+'], (byte)(option >> 1)),
+            UnorderedListMarker = FuzzReader.Pick(['-', '*', '+'], (byte)(option >> 1)),
         };
         var headingLevel = ((option >> 3) % 3) + 1;
 
-        var inlines = ReadInlines(FuzzText.Decode(data));
+        var inlines = ReadInlines(input);
         var headingInlines = inlines.Where(node => node is not AdfHardBreak).ToArray();
         AdfNode[] splitInlines = [new AdfText { Text = "1" }, .. inlines];
         var document = new AdfDocument
@@ -346,10 +344,13 @@ public static partial class AtlassianDataFormatFuzzTargets
     /// converter writes itself. Each node is written alone in a paragraph and in a table, so that the Markdown of another
     /// one, such as the backticks of a code span, does not hide what it writes, and then all together.
     /// </summary>
-    private static void Attributes(ReadOnlySpan<byte> data)
+    [FuzzTarget("adf-attributes")]
+    [FuzzSeedSource(nameof(GetAttributeSeeds))]
+    [FuzzDictionary(nameof(AttributeTokens))]
+    internal static void Attributes(ReadOnlySpan<byte> data)
     {
         var options = ReadOptions(ref data);
-        if ((FuzzInput.ReadByte(ref data) & 0x01) != 0)
+        if ((FuzzReader.ReadByte(ref data) & 0x01) != 0)
         {
             options.StatusFormat = "**{text}** ({color})";
         }
@@ -459,17 +460,17 @@ public static partial class AtlassianDataFormatFuzzTargets
 
     private static AdfToMarkdownOptions ReadOptions(ref ReadOnlySpan<byte> data)
     {
-        var b0 = FuzzInput.ReadByte(ref data);
-        var b1 = FuzzInput.ReadByte(ref data);
-        var b2 = FuzzInput.ReadByte(ref data);
-        var b3 = FuzzInput.ReadByte(ref data);
+        var b0 = FuzzReader.ReadByte(ref data);
+        var b1 = FuzzReader.ReadByte(ref data);
+        var b2 = FuzzReader.ReadByte(ref data);
+        var b3 = FuzzReader.ReadByte(ref data);
         return new AdfToMarkdownOptions
         {
             HeadingStyle = Pick<AdfHeadingStyle>(b0),
             EmphasisMarker = Pick<AdfEmphasisMarker>(b0 >> 2),
             CodeBlockStyle = Pick<AdfCodeBlockStyle>(b0 >> 4),
             CodeBlockFenceCharacter = (b0 & 0x40) != 0 ? '~' : '`',
-            UnorderedListMarker = FuzzInput.Pick(['-', '*', '+'], b1),
+            UnorderedListMarker = FuzzReader.Pick(['-', '*', '+'], b1),
             ThematicBreak = (b1 & 0x04) != 0 ? "***" : "---",
             LineBreakStyle = Pick<AdfLineBreakStyle>(b1 >> 3),
             PanelStyle = Pick<AdfPanelStyle>(b1 >> 5),
@@ -485,10 +486,10 @@ public static partial class AtlassianDataFormatFuzzTargets
         };
 
         static T Pick<T>(int value)
-            where T : struct, Enum => FuzzInput.Pick(Enum.GetValues<T>(), (byte)value);
+            where T : struct, Enum => FuzzReader.Pick(Enum.GetValues<T>(), (byte)value);
     }
 
-    private static IEnumerable<FuzzSeed> GetTextSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetTextSeeds()
     {
         // The texts of the unit tests of the escaping
         string[] texts =
@@ -506,7 +507,7 @@ public static partial class AtlassianDataFormatFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetAttributeSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetAttributeSeeds()
     {
         // The attributes of the unit tests of the escaping
         string[] texts =
@@ -543,7 +544,7 @@ public static partial class AtlassianDataFormatFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         var assembly = typeof(AtlassianDataFormatFuzzTargets).Assembly;
         const string Prefix = "Seeds/adf/";

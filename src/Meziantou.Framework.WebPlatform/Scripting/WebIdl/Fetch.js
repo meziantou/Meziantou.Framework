@@ -43,6 +43,17 @@
     defineProperty(list, list.length, { __proto__: null, value, writable: true, enumerable: true, configurable: true });
   };
 
+  // Copies a list of this script (e.g. a URL list) by index: a spread would call Array.prototype[Symbol.iterator], which the
+  // page may have replaced to yield other values (e.g. the URL of another origin in the URL list of a response)
+  const copyList = (list) => {
+    const result = [];
+    for (let i = 0; i < list.length; i++) {
+      append(result, list[i]);
+    }
+
+    return result;
+  };
+
   function createRecord(object, kind) {
     const record = ObjectCreate(null);
     record.kind = kind;
@@ -568,7 +579,7 @@
       const inputHeaderList = inputRecord === undefined ? [] : hooks.headerList(inputRecord.headers);
       const newRequest = createRequest(request.urlList[request.urlList.length - 1]);
       newRequest.method = request.method;
-      newRequest.urlList = [...request.urlList];
+      newRequest.urlList = copyList(request.urlList);
       newRequest.unsafeRequest = true;
       newRequest.priority = request.priority;
       newRequest.origin = request.origin;
@@ -733,7 +744,7 @@
       const request = record.request;
       const clonedRequest = ObjectCreate(null);
       for (const key of ownKeys(request)) clonedRequest[key] = request[key];
-      clonedRequest.urlList = [...request.urlList];
+      clonedRequest.urlList = copyList(request.urlList);
       clonedRequest.body = request.body === null ? null : cloneBody(request.body);
       record.body = request.body;
       const headers = hooks.createHeaders(hooks.headerList(record.headers), hooks.getGuard(record.headers));
@@ -887,7 +898,7 @@
       const response = record.response;
       const clonedResponse = ObjectCreate(null);
       for (const key of ownKeys(response)) clonedResponse[key] = response[key];
-      clonedResponse.urlList = [...response.urlList];
+      clonedResponse.urlList = copyList(response.urlList);
       clonedResponse.body = response.body === null ? null : cloneBody(response.body);
       record.body = response.body;
       const headers = hooks.createHeaders(hooks.headerList(record.headers), hooks.getGuard(record.headers));
@@ -1156,7 +1167,7 @@
     serialized.status = response.status;
     serialized.statusText = response.statusText;
     serialized.headers = hooks.headerList(record.headers);
-    serialized.urlList = [...response.urlList];
+    serialized.urlList = copyList(response.urlList);
     serialized.requestIncludesCredentials = response.requestIncludesCredentials;
     serialized.crossOriginResourcePolicy = response.crossOriginResourcePolicy;
     serialized.body = body;
@@ -1188,7 +1199,7 @@
     response.type = serialized.type;
     response.status = serialized.status;
     response.statusText = serialized.statusText;
-    response.urlList = [...serialized.urlList];
+    response.urlList = copyList(serialized.urlList);
     response.requestIncludesCredentials = serialized.requestIncludesCredentials;
     response.crossOriginResourcePolicy = serialized.crossOriginResourcePolicy;
     response.body = serialized.body === null ? null : bodyFromBytes(serialized.body);
@@ -1226,7 +1237,7 @@
   // of a client, whose headers are immutable and whose signal is the signal of the fetch event
   cacheSupport.createFetchEventRequest = (serialized, signal) => {
     const request = createRequest(serialized.urlList[0]);
-    request.urlList = [...serialized.urlList];
+    request.urlList = copyList(serialized.urlList);
     request.method = serialized.method;
     request.mode = serialized.mode;
     request.credentials = serialized.credentials;

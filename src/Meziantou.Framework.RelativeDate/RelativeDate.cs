@@ -1,4 +1,7 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
+using Meziantou.Framework.Globalization;
 
 namespace Meziantou.Framework;
 
@@ -25,7 +28,7 @@ namespace Meziantou.Framework;
 /// </code>
 /// </example>
 /// <remarks>
-/// This type provides localized relative date/time strings for multiple languages: Dutch, English, French, German, Italian, Japanese, Korean, Portuguese, Simplified Chinese, Spanish and Turkish.
+/// This type provides localized relative date/time strings for multiple languages: Czech, Dutch, English, French, German, Italian, Japanese, Korean, Polish, Portuguese, Russian, Simplified Chinese, Spanish, Traditional Chinese and Turkish.
 /// The default localization can be customized by setting <see cref="LocalizationProvider.Current"/>.
 /// <para>
 /// Equality and ordering are defined over the instant alone. The time provider is display state: two instances that compare equal, and hash the same, can still render differently.
@@ -34,6 +37,9 @@ namespace Meziantou.Framework;
 [StructLayout(LayoutKind.Auto)]
 public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IEquatable<RelativeDate>, IFormattable
 {
+    // Keyed by reference: the ResourceManager returns the same string instance for a given text
+    private static readonly ConditionalWeakTable<string, CompositeFormat> CompositeFormats = [];
+
     /// <remarks>
     /// Null on a default instance. A struct cannot intercept its own zero-initialization, so every read must fall back to <see cref="System.TimeProvider.System"/>.
     /// </remarks>
@@ -256,7 +262,40 @@ public readonly struct RelativeDate : IComparable, IComparable<RelativeDate>, IE
 
     private static string GetString(string name, CultureInfo culture) => LocalizationProvider.Current.GetString(name, culture);
 
-    private static string GetString(string name, CultureInfo culture, int value) => string.Format(culture, LocalizationProvider.Current.GetString(name, culture), value);
+    private static string GetString(string name, CultureInfo culture, int value)
+    {
+        var provider = LocalizationProvider.Current;
+        var format = GetPluralSuffix(culture, value) is { } suffix ? provider.GetString(name + suffix, culture) : null;
+
+        // The text without a suffix is for the category "other", and for the categories that have no text of their own
+        if (string.IsNullOrEmpty(format))
+        {
+            format = provider.GetString(name, culture);
+        }
+
+        // A custom provider can create a new string on each call, so parsing and caching its texts could cost more than boxing the value
+        if (!ReferenceEquals(provider, ResxLocalizationProvider.Instance))
+            return string.Format(culture, format, value);
+
+        if (!CompositeFormats.TryGetValue(format, out var compositeFormat))
+        {
+            compositeFormat = CompositeFormat.Parse(format);
+            CompositeFormats.TryAdd(format, compositeFormat);
+        }
+
+        return string.Format(culture, compositeFormat, value);
+    }
+
+    /// <summary>Gets the suffix of the resource for the plural category of a count in the Unicode CLDR, or <see langword="null"/> for the category "other".</summary>
+    private static string? GetPluralSuffix(CultureInfo culture, int value) => PluralRules.Get(culture).Select(value) switch
+    {
+        PluralCategory.Zero => "_Zero",
+        PluralCategory.One => "_One",
+        PluralCategory.Two => "_Two",
+        PluralCategory.Few => "_Few",
+        PluralCategory.Many => "_Many",
+        _ => null,
+    };
 
     int IComparable.CompareTo(object? obj) => obj switch
     {

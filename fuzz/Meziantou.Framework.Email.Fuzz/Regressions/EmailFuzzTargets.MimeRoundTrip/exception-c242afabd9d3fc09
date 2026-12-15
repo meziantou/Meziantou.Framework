@@ -1,0 +1,18 @@
+From: Alice <alice@example.com>
+To: Bob <bob@exa}ple.com>
+Sender:/Aclei  <alice@example.com>
+To: Bob <bob 6 Jul 2025 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer"
+
+--outer
+Content-Type: text/plain
+
+Forwarded me3sage below.
+--outer
+Content-Type: message/rfc822
+Content-Disposition: attachment; filename="—šllo._eml"
+
+From: Carol <cati-part me
+--ou
+--outer--

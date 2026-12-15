@@ -1,0 +1,4 @@
+title: Plural rules
+description: Select the plural form of a number in more than 200 languages, for quantities, positions and ranges.
+packageIds:
+- Meziantou.Framework.Globalization.PluralRules

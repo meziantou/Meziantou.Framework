@@ -25,7 +25,10 @@ public static partial class ImagingFuzzTargets
         PnmDecoding = new PnmDecodingOptions { ColorInterpretation = interpretation },
     })];
 
-    private static void PnmTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-pnm", MaxLength = 128 * 1024)]
+    [FuzzSeedSource(nameof(GetPnmSeeds))]
+    [FuzzDictionary(nameof(PnmTokens))]
+    internal static void PnmTarget(ReadOnlySpan<byte> data)
     {
         var input = data.ToArray();
         if (Image.DetectFormat(input) != ImageFormat.Pnm)
@@ -122,7 +125,7 @@ public static partial class ImagingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetPnmSeeds() =>
+    private static IEnumerable<(string Name, byte[] Data)> GetPnmSeeds() =>
     [
         .. GetEmbeddedSeeds("Seeds/pnm/"),
         new("comments", (byte[])[.. "P5#a\n2#b\r1#c\n255#d\n"u8, 10, 20]),

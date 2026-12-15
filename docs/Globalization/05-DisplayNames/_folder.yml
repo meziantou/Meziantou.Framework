@@ -1,0 +1,4 @@
+title: Display names
+description: Get the names of languages, regions, scripts and calendars in any language.
+packageIds:
+- Meziantou.Framework.Globalization.DisplayNames

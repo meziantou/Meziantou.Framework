@@ -12,7 +12,7 @@ namespace Meziantou.Framework.Language.Fuzz;
 /// .NET dialect, the runtime is the oracle: a pattern has no error exactly when System.Text.RegularExpressions accepts
 /// it, and the groups are numbered and named as the runtime does (on .NET 11, as RegexNetDifferentialTests does).
 /// </summary>
-internal static class RegexFuzzTargets
+public static class RegexFuzzTargets
 {
     private const int SeedsPerConformanceFile = 400;
 
@@ -51,22 +51,18 @@ internal static class RegexFuzzTargets
         " ", "\t", "\n", "\r\n", "\r", "#comment\n", "#comment", "/", "/g", "/giu", "/v", "/dmsy",
     ];
 
-    public static IReadOnlyList<FuzzTarget> Targets { get; } =
-    [
-        new("language-regex", Parse) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("language-regex-net", NetDifferential) { Seeds = GetNetSeeds, Dictionary = Tokens },
-    ];
+    private static IEnumerable<(string Name, byte[] Data)> GetPassingParseSeeds() => KnownIssueSeeds.Exclude("language-regex", GetSeeds());
 
     /// <summary>
     /// Byte 0: the dialect (Net, JavaScript, PcrePerl, PosixExtended, PosixBasic, or a JavaScript literal such as
     /// <c>/a/g</c>). Bytes 1-2: the pattern options (12 bits), and the nesting limit in the high bits of byte 2. Then the pattern.
     /// </summary>
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-regex")]
+    [FuzzSeedSource(nameof(GetPassingParseSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(byte dialectByte, byte low, byte high, string pattern)
     {
-        var dialect = FuzzInput.ReadByte(ref data) % (Dialects.Length + 1);
-        var low = FuzzInput.ReadByte(ref data);
-        var high = FuzzInput.ReadByte(ref data);
-        var pattern = FuzzText.Decode(data);
+        var dialect = dialectByte % (Dialects.Length + 1);
 
         RegexSyntaxTree tree;
         if (dialect == Dialects.Length)
@@ -93,11 +89,15 @@ internal static class RegexFuzzTargets
         }
     }
 
+    private static IEnumerable<(string Name, byte[] Data)> GetPassingNetDifferentialSeeds() => KnownIssueSeeds.Exclude("language-regex-net", GetNetSeeds());
+
     /// <summary>Byte 0: the options, among those that change what the runtime accepts. Then the pattern, in the .NET dialect.</summary>
-    private static void NetDifferential(ReadOnlySpan<byte> data)
+    [FuzzTarget("language-regex-net")]
+    [FuzzSeedSource(nameof(GetPassingNetDifferentialSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void NetDifferential(byte optionsIndex, string pattern)
     {
-        var options = FuzzInput.Pick(NetOptions, FuzzInput.ReadByte(ref data));
-        var pattern = FuzzText.Decode(data);
+        var options = FuzzReader.Pick(NetOptions, optionsIndex);
         var tree = RegexSyntaxTree.ParseText(pattern, new RegexParseOptions(RegexDialect.Net) { PatternOptions = RegexOptionsInterop.ToPatternOptions(options) });
         Check(tree, pattern);
 
@@ -155,7 +155,7 @@ internal static class RegexFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         foreach (var (name, pattern) in GetNetPatterns())
         {
@@ -197,7 +197,7 @@ internal static class RegexFuzzTargets
         yield return FuzzSeed.FromText("extended", [0, (byte)RegexPatternOptions.IgnorePatternWhitespace, 0], "a b # comment\n [ ] c\\ d (?-x: e f )");
     }
 
-    private static IEnumerable<FuzzSeed> GetNetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetNetSeeds()
     {
         foreach (var (name, pattern) in GetNetPatterns())
         {

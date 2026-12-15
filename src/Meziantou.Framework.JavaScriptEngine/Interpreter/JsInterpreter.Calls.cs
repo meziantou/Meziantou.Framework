@@ -428,30 +428,27 @@ internal static partial class JsInterpreter
         var closure = new JsClosure(realm, template, environment, prototype, script);
         nameEnvironment?.Slots[0] = closure;
 
-        // SetFunctionLength, SetFunctionName, then the prototype property: the properties get their final shape at once
+        // SetFunctionLength, SetFunctionName, then the prototype property: the properties get their slots at once.
+        // The prototype object is created when the property is first read (JsClosure.CreateLazySlotValue)
         var shapes = realm.Engine.ClosureShapes;
         var name = template.NameValue;
         closure.InitialName = name.ToString();
         if (template.IsGenerator)
         {
-            // The prototype of the generator objects (not a constructor: no constructor property)
-            var generatorPrototype = new JsObject(template.IsAsync ? intrinsics.AsyncGeneratorPrototype : intrinsics.GeneratorPrototype);
-            closure.InitializeProperties(shapes.LengthNamePrototype, [template.Length, JsValue.FromJsString(name), generatorPrototype]);
+            closure.InitializeProperties(shapes.LengthNamePrototype, [template.Length, JsValue.FromJsString(name), default]);
         }
         else if ((template.Flags & FunctionTemplateFlags.Constructor) != 0 && !template.IsClassConstructor)
         {
             // MakeConstructor
-            var functionPrototype = new JsObject(intrinsics.ObjectPrototype);
-            functionPrototype.InitializeProperties(shapes.Constructor, [closure]);
             if (template.IsStrict)
             {
-                closure.InitializeProperties(shapes.LengthNamePrototype, [template.Length, JsValue.FromJsString(name), functionPrototype]);
+                closure.InitializeProperties(shapes.LengthNamePrototype, [template.Length, JsValue.FromJsString(name), default]);
             }
             else
             {
                 // Non-strict functions have caller and arguments own properties, accessors that read the running frames:
                 // an extension the spec allows, that the browsers implement
-                closure.InitializeProperties(shapes.LengthNameLegacyPrototype, [template.Length, JsValue.FromJsString(name), new JsValue(intrinsics.FunctionArgumentsProperty), new JsValue(intrinsics.FunctionCallerProperty), functionPrototype]);
+                closure.InitializeProperties(shapes.LengthNameLegacyPrototype, [template.Length, JsValue.FromJsString(name), new JsValue(intrinsics.FunctionArgumentsProperty), new JsValue(intrinsics.FunctionCallerProperty), default]);
             }
         }
         else

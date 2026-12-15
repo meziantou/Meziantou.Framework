@@ -16,14 +16,13 @@ public static partial class ImagingFuzzTargets
 {
     private static readonly PixelFormat[] Jpeg2000Formats = [PixelFormat.Gray8, PixelFormat.Rgb24, PixelFormat.Rgba32, PixelFormat.Gray16, PixelFormat.Rgba64];
 
-    private static void Jpeg2000EncoderTarget(ReadOnlySpan<byte> data)
+    [FuzzTarget("imaging-jpeg2000-encoder")]
+    [FuzzSeedSource(nameof(GetJpeg2000EncoderSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Jpeg2000EncoderTarget(byte options, byte precincts, byte tiles, byte layerByte, ReadOnlySpan<byte> data)
     {
         // The options: the compression, the block coder, the progression and the tile-part division; the precincts; the
         // tiles and the levels; the layers
-        var options = FuzzInput.ReadByte(ref data);
-        var precincts = FuzzInput.ReadByte(ref data);
-        var tiles = FuzzInput.ReadByte(ref data);
-        var layerByte = FuzzInput.ReadByte(ref data);
         var isLossy = (options & 1) != 0;
         var layerCount = layerByte & 3;
         var isComplete = (layerByte & 4) != 0;
@@ -213,9 +212,9 @@ public static partial class ImagingFuzzTargets
     /// <summary>Reads an image from the input: a byte of format, a byte of width and one of height (1 to 40), then the bytes of the pixels, repeated when the input is shorter.</summary>
     private static Image CreateJpeg2000Image(ref ReadOnlySpan<byte> data)
     {
-        var format = Jpeg2000Formats[FuzzInput.ReadByte(ref data) % Jpeg2000Formats.Length];
-        var width = 1 + (FuzzInput.ReadByte(ref data) % 40);
-        var height = 1 + (FuzzInput.ReadByte(ref data) % 40);
+        var format = Jpeg2000Formats[FuzzReader.ReadByte(ref data) % Jpeg2000Formats.Length];
+        var width = 1 + (FuzzReader.ReadByte(ref data) % 40);
+        var height = 1 + (FuzzReader.ReadByte(ref data) % 40);
         return format switch
         {
             PixelFormat.Gray8 => Create<Gray8>(data, width, height),
@@ -233,19 +232,19 @@ public static partial class ImagingFuzzTargets
         return bytes;
     }
 
-    private static IEnumerable<FuzzSeed> GetJpeg2000EncoderSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetJpeg2000EncoderSeeds()
     {
         // The cases of the unit tests: precincts in each progression order, small precincts, tile-parts with TLM and PLT
         // marker segments, and the layers of the high-throughput block coder, lossless and lossy
         byte[] pixels = [0, 40, 80, 120, 160, 200, 240, 17, 59, 101, 143, 185, 227, 13, 77, 141, 205, 33, 99, 165, 231, 7];
-        yield return new FuzzSeed("precincts-lrcp", (byte[])[0x00, 0x80 | 0x05 | (0x04 << 3), 0x00, 0x00, 2, 37, 23, .. pixels]);
-        yield return new FuzzSeed("precincts-pcrl-high-throughput", (byte[])[0x02 | (3 << 2), 0x80 | 0x04 | (0x04 << 3) | 0x10, 0x00, 0x00, 1, 30, 29, .. pixels]);
-        yield return new FuzzSeed("small-precincts", (byte[])[0x00, 0x80, 0x80, 0x00, 2, 13, 11, .. pixels]);
-        yield return new FuzzSeed("tile-parts-resolution-rpcl", (byte[])[(2 << 2) | (1 << 5) | 0x80, 0x80 | 0x40 | 0x05 | (0x05 << 3), 0x45, 0x06, 2, 40, 33, .. pixels]);
-        yield return new FuzzSeed("tile-parts-layer-lrcp", (byte[])[(2 << 5) | 0x80, 0x40, 0x00, 0x07, 1, 25, 18, .. pixels]);
-        yield return new FuzzSeed("tile-parts-component-cprl", (byte[])[(4 << 2) | (3 << 5), 0x40, 0x23, 0x02, 2, 31, 17, .. pixels]);
-        yield return new FuzzSeed("high-throughput-layers", (byte[])[0x02, 0x00, 0x00, 0x07, 2, 40, 40, .. pixels]);
-        yield return new FuzzSeed("high-throughput-lossy-target", (byte[])[0x03, 0x00, 0x00, 0x09, 4, 33, 21, .. pixels]);
-        yield return new FuzzSeed("high-throughput-lossy-layers", (byte[])[0x03 | (1 << 5), 0x80 | 0x40 | 0x03, 0x00, 0x13, 3, 39, 27, .. pixels]);
+        yield return ("precincts-lrcp", [0x00, 0x80 | 0x05 | (0x04 << 3), 0x00, 0x00, 2, 37, 23, .. pixels]);
+        yield return ("precincts-pcrl-high-throughput", [0x02 | (3 << 2), 0x80 | 0x04 | (0x04 << 3) | 0x10, 0x00, 0x00, 1, 30, 29, .. pixels]);
+        yield return ("small-precincts", [0x00, 0x80, 0x80, 0x00, 2, 13, 11, .. pixels]);
+        yield return ("tile-parts-resolution-rpcl", [(2 << 2) | (1 << 5) | 0x80, 0x80 | 0x40 | 0x05 | (0x05 << 3), 0x45, 0x06, 2, 40, 33, .. pixels]);
+        yield return ("tile-parts-layer-lrcp", [(2 << 5) | 0x80, 0x40, 0x00, 0x07, 1, 25, 18, .. pixels]);
+        yield return ("tile-parts-component-cprl", [(4 << 2) | (3 << 5), 0x40, 0x23, 0x02, 2, 31, 17, .. pixels]);
+        yield return ("high-throughput-layers", [0x02, 0x00, 0x00, 0x07, 2, 40, 40, .. pixels]);
+        yield return ("high-throughput-lossy-target", [0x03, 0x00, 0x00, 0x09, 4, 33, 21, .. pixels]);
+        yield return ("high-throughput-lossy-layers", [0x03 | (1 << 5), 0x80 | 0x40 | 0x03, 0x00, 0x13, 3, 39, 27, .. pixels]);
     }
 }

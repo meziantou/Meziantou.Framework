@@ -17,15 +17,15 @@ internal static class JpegXlAnsDistribution
     /// <summary>The initial and final state of an ANS stream.</summary>
     public const uint InitialState = 0x130000;
 
-    /// <summary>One bucket of an alias table.</summary>
+    /// <summary>One bucket of an alias table, in eight bytes: the position of an entry is in the chain of operations from a token to the next one.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct AliasEntry
     {
-        /// <summary>The number of positions of the bucket that map to the symbol of the same index.</summary>
-        public ushort Cutoff;
+        /// <summary>The number of positions of the bucket that map to the symbol of the same index, below the size of a bucket (128 at most).</summary>
+        public byte Cutoff;
 
-        /// <summary>The symbol of the other positions.</summary>
-        public ushort Symbol;
+        /// <summary>The symbol of the other positions, in an alphabet of 256 symbols at most.</summary>
+        public byte Symbol;
 
         /// <summary>The offset added to the position, for the other positions.</summary>
         public ushort Offset;
@@ -182,7 +182,7 @@ internal static class JpegXlAnsDistribution
                 // A single symbol: every position maps to it, and the state does not change
                 for (var j = 0; j < tableSize; j++)
                 {
-                    table[j] = new AliasEntry { Cutoff = 0, Symbol = (ushort)i, Offset = (ushort)(bucketSize * j), Frequency = 0, SymbolFrequency = TableSize };
+                    table[j] = new AliasEntry { Cutoff = 0, Symbol = (byte)i, Offset = (ushort)(bucketSize * j), Frequency = 0, SymbolFrequency = TableSize };
                 }
 
                 return;
@@ -218,7 +218,7 @@ internal static class JpegXlAnsDistribution
             var under = underfull[--underfullCount];
             var missing = bucketSize - cutoffs[under];
             cutoffs[over] -= missing;
-            table[under].Symbol = (ushort)over;
+            table[under].Symbol = (byte)over;
             table[under].Offset = (ushort)cutoffs[over];
             if (cutoffs[over] < bucketSize)
             {
@@ -234,14 +234,14 @@ internal static class JpegXlAnsDistribution
         {
             if (cutoffs[i] == bucketSize)
             {
-                table[i].Symbol = (ushort)i;
+                table[i].Symbol = (byte)i;
                 table[i].Offset = 0;
                 table[i].Cutoff = 0;
             }
             else
             {
                 table[i].Offset = (ushort)(table[i].Offset - cutoffs[i]);
-                table[i].Cutoff = (ushort)cutoffs[i];
+                table[i].Cutoff = (byte)cutoffs[i];
             }
 
             table[i].Frequency = (ushort)distribution[i];

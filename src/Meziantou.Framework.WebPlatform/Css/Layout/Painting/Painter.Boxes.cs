@@ -349,7 +349,7 @@ internal sealed partial class Painter
                 _builder.Transform(new DisplayMatrix(-1, 0, 0, 1, (2 * rect.X) + rect.Width, 0));
             }
 
-            AddGlyphRun(run, GetFontPalette(fragment.Box.Style, glyph.Font), paint, colorize: true, fragment.Box.Element);
+            AddGlyphRun(run, GetFontPalette(fragment.Box.Style, glyph.Font), paint, colorize: true, new GlyphSource(fragment.Box.Element, AlternateText: char.ConvertFromUtf32(glyph.CodePoint)));
             if (glyph.IsMirrored)
             {
                 _builder.Restore();

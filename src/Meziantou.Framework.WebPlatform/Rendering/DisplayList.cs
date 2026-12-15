@@ -325,6 +325,15 @@ internal sealed class DisplayListBuilder
     /// <summary>The number of operations appended so far.</summary>
     public int Count => _items.Count;
 
+    /// <summary>The <see cref="DisplayItem.IsAfterContent"/> of the images being drawn (see <see cref="Css.Layout.PaintedImage.Draw"/>).</summary>
+    public bool IsAfterContent { get; set; }
+
+    /// <summary>The <see cref="DisplayItem.IsRepeated"/> of the drawings being appended.</summary>
+    public bool IsRepeated { get; set; }
+
+    /// <summary>The <see cref="DisplayItem.GeneratedContent"/> of the drawings being appended.</summary>
+    public string? GeneratedContent { get; set; }
+
     public void Save()
     {
         _items.Add(SaveItem.Instance);
@@ -374,6 +383,10 @@ internal sealed class DisplayListBuilder
         {
             switch (item)
             {
+                case SaveItem { Source: { } source }:
+                    Save(source);
+                    break;
+
                 case SaveItem:
                     Save();
                     break;
@@ -403,6 +416,16 @@ internal sealed class DisplayListBuilder
     public void Add(DisplayItem item)
     {
         Debug.Assert(item.Kind is not (DisplayItemKind.Save or DisplayItemKind.SaveLayer or DisplayItemKind.Restore), "Use Save/SaveLayer/Restore");
+        if (IsRepeated && item.Kind >= DisplayItemKind.DrawPaint)
+        {
+            item = item with { IsRepeated = true };
+        }
+
+        if (GeneratedContent is not null && item.Kind >= DisplayItemKind.DrawPaint)
+        {
+            item = item with { GeneratedContent = GeneratedContent };
+        }
+
         if (!AddShapedCorners(item))
         {
             _items.Add(item);
@@ -428,13 +451,13 @@ internal sealed class DisplayListBuilder
                 var shape = contour.GetShape(draw.Rect.Rect, draw.Rect.HasAdjustedOutsets);
                 if (shape.Cutouts is null)
                 {
-                    _items.Add(new DrawPathItem(ToPath(shape.Polygon), draw.Paint) { Source = draw.Source });
+                    _items.Add(new DrawPathItem(ToPath(shape.Polygon), draw.Paint) { Source = draw.Source, IsRepeated = draw.IsRepeated });
                 }
                 else
                 {
                     Save();
                     AddCutoutClips(draw.Rect.Rect, shape.Cutouts, draw.Source);
-                    _items.Add(new DrawRectItem(draw.Rect.Rect, draw.Paint) { Source = draw.Source });
+                    _items.Add(new DrawRectItem(draw.Rect.Rect, draw.Paint) { Source = draw.Source, IsRepeated = draw.IsRepeated });
                     Restore();
                 }
 
@@ -447,7 +470,7 @@ internal sealed class DisplayListBuilder
                 Save();
                 Add(ring.Outer.IsRect ? new ClipRectItem(ring.Outer.Rect, AntiAlias: true) { Source = ring.Source } : new ClipRoundedRectItem(ring.Outer) { Source = ring.Source });
                 var bounds = ring.Outer.Rect;
-                _items.Add(new DrawPathItem(DisplayPath.CreateComplement(new PhysicalRect(bounds.X - 1, bounds.Y - 1, bounds.Width + 2, bounds.Height + 2), ring.Inner), ring.Paint) { Source = ring.Source });
+                _items.Add(new DrawPathItem(DisplayPath.CreateComplement(new PhysicalRect(bounds.X - 1, bounds.Y - 1, bounds.Width + 2, bounds.Height + 2), ring.Inner), ring.Paint) { Source = ring.Source, IsRepeated = ring.IsRepeated });
                 Restore();
                 return true;
             }

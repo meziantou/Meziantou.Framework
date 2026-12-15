@@ -219,15 +219,40 @@ the Imaging backend only.
 - The pages are measured before they are written: each item gives the area of its node on its page. The structure tree
   (when `PdfPrintOptions.Tagged`) is built from the elements in the order of the document: the headings, paragraphs,
   lists (`LI` with an `LBody`), tables (the scope and the spans of the cells), figures (`img`, `svg`, `canvas`, with their
-  alternate text), `math` (`Formula`), quotations, code, links and sections are structure elements; the other elements
-  belong to their parent. The glyphs and images are the content of the structure element of their node, and every drawing
+  alternate text), `math` (`Formula`), `ruby` (`RB` and `RT`), quotations, code, links and sections are structure elements;
+  the other elements belong to their parent. The `role` attribute is mapped as the elements (`Accessibility.GetRole`). The
+  parts of a table or a list are only valid in it: elsewhere (a presentational table, an orphan `role=cell`), they are
+  blocks. The empty cells are structure elements, so that the rows keep their columns. The glyphs and images are the content of the structure element of their node, and every drawing
   of a figure; the backgrounds, borders and decorations are artifacts, as the drawings without node (the paper, the
-  page-margin boxes), the decorative images (`alt=""`) and the content of `aria-hidden` elements. A transparency group is
-  marked as the structure element of its first text or image.
-- The links are one link annotation per line of each `a` element with an `href` (a URI, or a destination in the PDF
+  page-margin boxes), the decorative images (`alt=""`), the content of `aria-hidden` elements, the emphasis marks, and the copies of the content repeated in the pages (the
+  header and the footer of a table, the fixed boxes: `Fragment.IsRepeated`). The content of
+  a transparency group is marked in its form XObject. The image of a rasterized scope is the content of its first figure,
+  else an artifact, and the texts of the scope are invisible texts with their own structure elements.
+- The glyphs that only decorate a text (its shadows, its stroke when it is also filled, its emphasis marks:
+  `DrawGlyphsItem.IsDecoration`) are artifacts. The stretched symbols of the math layout have no text in the layout: their
+  items have the character (`AlternateText`), and those made of several glyphs are filled as paths with an invisible text.
+- The generated content whose `content` property has an alternative text (`DisplayItem.GeneratedContent` is its
+  pseudo-element) is a `Span`, or a `Figure` for an image, with this alternate text, or an artifact when it is empty.
+- The links of hidden content (`aria-hidden`) keep their annotations, as in the browsers. PDF/UA requires each link
+  annotation to be in a `Link`: they have one, at their place, without content.
+- The language of a structure element is set when it is not the one of its parent in the tree; an element that has no
+  other meaning is a `Span` when it has a text in another language.
+- The items of an SVG image (the scope of a `SaveItem` with a source) belong to the element that shows the image: they are
+  its content when it is a figure, else a background.
+- The spans of the cells are clamped to the group of rows and to the columns in which a cell starts, and the short rows
+  are completed with an empty `TD`, as PDF/UA requires rows with the same number of columns.
+  The content of a table, of a row or of a list that is not in a cell or in an item is in an anonymous one.
+- The content of the pages is in painting order, and the structure tree in document order: once the pages are written,
+  the content and the children of each structure element are sorted by the position of their node in the flat tree and
+  the offset of the text (the text and images of `::after` at the end of its element, an ellipsis after the text it
+  truncates). The texts of an element painted one after the other are separate
+  marked-content sequences when a content painted later, such as a positioned element, is between them.
+- The links are one link annotation per line of each `a` element (HTML or SVG) with an `href` (a URI, or a destination in the PDF
   document for a fragment of the document), in the `Link` structure element; the headings are the outline, nested by
   level, whose destinations are where they are first painted.
-- The nested documents (`iframe`) are painted as on the screen, and their content is an artifact.
+- The nested documents (`iframe`, `object`, `embed`) are painted as on the screen. Their elements are in the structure
+  tree, under a `Div` for their container, and the links that are scrolled out of the container have no annotation. Their
+  headings are not in the outline.
 
 ## Rendering backends
 

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -268,6 +269,14 @@ internal sealed class JpegXlOutputColor
     /// <param name="bias">The biases, added after the cube.</param>
     internal static void XybToLinear(Span<float> x, Span<float> y, Span<float> b, ReadOnlySpan<float> matrix, ReadOnlySpan<float> biasRoot, ReadOnlySpan<float> bias)
     {
+        // The loads and the stores below are not checked again: the three rows have the same length
+        var length = x.Length;
+        if (y.Length < length || b.Length < length)
+            throw new ArgumentOutOfRangeException(nameof(y));
+
+        ref var startX = ref unsafe(MemoryMarshal.GetReference(x));
+        ref var startY = ref unsafe(MemoryMarshal.GetReference(y));
+        ref var startB = ref unsafe(MemoryMarshal.GetReference(b));
         var i = 0;
         if (Vector256.IsHardwareAccelerated)
         {
@@ -286,19 +295,28 @@ internal sealed class JpegXlOutputColor
             var biasR = Vector256.Create(bias[0]);
             var biasG = Vector256.Create(bias[1]);
             var biasB = Vector256.Create(bias[2]);
-            for (; i <= x.Length - 8; i += 8)
+            for (; i <= length - 8; i += 8)
             {
-                var valueX = Vector256.Create(x.Slice(i, 8));
-                var valueY = Vector256.Create(y.Slice(i, 8));
+                Vector256<float> valueX, valueY, valueB;
+                unsafe
+                {
+                    valueX = Vector256.LoadUnsafe(ref startX, (nuint)i);
+                    valueY = Vector256.LoadUnsafe(ref startY, (nuint)i);
+                    valueB = Vector256.LoadUnsafe(ref startB, (nuint)i);
+                }
+
                 var gammaR = (valueY + valueX) - rootR;
                 var gammaG = (valueY - valueX) - rootG;
-                var gammaB = Vector256.Create(b.Slice(i, 8)) - rootB;
+                var gammaB = valueB - rootB;
                 var mixedR = (gammaR * gammaR * gammaR) + biasR;
                 var mixedG = (gammaG * gammaG * gammaG) + biasG;
                 var mixedB = (gammaB * gammaB * gammaB) + biasB;
-                ((m0 * mixedR) + (m1 * mixedG) + (m2 * mixedB)).CopyTo(x.Slice(i, 8));
-                ((m3 * mixedR) + (m4 * mixedG) + (m5 * mixedB)).CopyTo(y.Slice(i, 8));
-                ((m6 * mixedR) + (m7 * mixedG) + (m8 * mixedB)).CopyTo(b.Slice(i, 8));
+                unsafe
+                {
+                    ((m0 * mixedR) + (m1 * mixedG) + (m2 * mixedB)).StoreUnsafe(ref startX, (nuint)i);
+                    ((m3 * mixedR) + (m4 * mixedG) + (m5 * mixedB)).StoreUnsafe(ref startY, (nuint)i);
+                    ((m6 * mixedR) + (m7 * mixedG) + (m8 * mixedB)).StoreUnsafe(ref startB, (nuint)i);
+                }
             }
         }
 
@@ -319,19 +337,28 @@ internal sealed class JpegXlOutputColor
             var biasR = Vector128.Create(bias[0]);
             var biasG = Vector128.Create(bias[1]);
             var biasB = Vector128.Create(bias[2]);
-            for (; i <= x.Length - 4; i += 4)
+            for (; i <= length - 4; i += 4)
             {
-                var valueX = Vector128.Create(x.Slice(i, 4));
-                var valueY = Vector128.Create(y.Slice(i, 4));
+                Vector128<float> valueX, valueY, valueB;
+                unsafe
+                {
+                    valueX = Vector128.LoadUnsafe(ref startX, (nuint)i);
+                    valueY = Vector128.LoadUnsafe(ref startY, (nuint)i);
+                    valueB = Vector128.LoadUnsafe(ref startB, (nuint)i);
+                }
+
                 var gammaR = (valueY + valueX) - rootR;
                 var gammaG = (valueY - valueX) - rootG;
-                var gammaB = Vector128.Create(b.Slice(i, 4)) - rootB;
+                var gammaB = valueB - rootB;
                 var mixedR = (gammaR * gammaR * gammaR) + biasR;
                 var mixedG = (gammaG * gammaG * gammaG) + biasG;
                 var mixedB = (gammaB * gammaB * gammaB) + biasB;
-                ((m0 * mixedR) + (m1 * mixedG) + (m2 * mixedB)).CopyTo(x.Slice(i, 4));
-                ((m3 * mixedR) + (m4 * mixedG) + (m5 * mixedB)).CopyTo(y.Slice(i, 4));
-                ((m6 * mixedR) + (m7 * mixedG) + (m8 * mixedB)).CopyTo(b.Slice(i, 4));
+                unsafe
+                {
+                    ((m0 * mixedR) + (m1 * mixedG) + (m2 * mixedB)).StoreUnsafe(ref startX, (nuint)i);
+                    ((m3 * mixedR) + (m4 * mixedG) + (m5 * mixedB)).StoreUnsafe(ref startY, (nuint)i);
+                    ((m6 * mixedR) + (m7 * mixedG) + (m8 * mixedB)).StoreUnsafe(ref startB, (nuint)i);
+                }
             }
         }
 

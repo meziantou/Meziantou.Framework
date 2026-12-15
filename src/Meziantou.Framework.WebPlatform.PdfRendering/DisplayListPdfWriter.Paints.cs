@@ -349,7 +349,7 @@ internal sealed partial class DisplayListPdfWriter
                 var spacingX = double.IsFinite(tiled.Spacing.Width) ? Math.Max(0, tiled.Spacing.Width) : 0;
                 var spacingY = double.IsFinite(tiled.Spacing.Height) ? Math.Max(0, tiled.Spacing.Height) : 0;
                 var pattern = _owner.Pdf.CreateTilingPattern(ToPdfRectangle(tile), GetStep(tiled.SpreadX, tile.Width + spacingX), GetStep(tiled.SpreadY, tile.Height + spacingY), isColored: true, matrix);
-                var writer = new DisplayListPdfWriter(_owner, pattern.CreateContentBuilder(), new WriterState(DisplayMatrix.Identity, toPage, PdfGeometry.Transform(toPage, tile)), tagged: false);
+                var writer = new DisplayListPdfWriter(_owner, pattern.CreateContentBuilder(), new WriterState(DisplayMatrix.Identity, toPage, PdfGeometry.Transform(toPage, tile)), taggedPage: null);
                 if (tiled.Content is DisplayListShader { LocalTransform: null } list && list.Size == tiled.TileSize)
                 {
                     writer.Write(list.Content);
@@ -366,7 +366,7 @@ internal sealed partial class DisplayListPdfWriter
             {
                 var tile = new PhysicalRect(0, 0, list.Size.Width, list.Size.Height);
                 var pattern = _owner.Pdf.CreateTilingPattern(ToPdfRectangle(tile), SingleTileStep, SingleTileStep, isColored: true, matrix);
-                var writer = new DisplayListPdfWriter(_owner, pattern.CreateContentBuilder(), new WriterState(DisplayMatrix.Identity, toPage, PdfGeometry.Transform(toPage, tile)), tagged: false);
+                var writer = new DisplayListPdfWriter(_owner, pattern.CreateContentBuilder(), new WriterState(DisplayMatrix.Identity, toPage, PdfGeometry.Transform(toPage, tile)), taggedPage: null);
 
                 // The display list is transparent outside of its rectangle
                 writer.WriteClipped(list.Content, tile);

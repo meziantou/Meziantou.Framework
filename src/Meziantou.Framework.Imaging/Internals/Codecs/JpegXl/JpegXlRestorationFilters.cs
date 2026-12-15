@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Intrinsics.Arm;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -72,6 +73,15 @@ internal static class JpegXlRestorationFilters
 
     /// <summary>Gets the directions whose absolute differences the other steps compute once per row.</summary>
     private static ReadOnlySpan<sbyte> CrossDirections => [1, 0, 0, 1];
+
+    /// <summary>
+    /// The number of successive blocks left by the edge-preserving filter whose distances are computed nevertheless, rather
+    /// than starting the loops of the kernels again after them.
+    /// </summary>
+    private const int MaxSkippedBlocksInRun = 2;
+
+    /// <summary>The number of successive filtered blocks whose samples are copied with those of the blocks around them.</summary>
+    private const int MaxFilteredBlocksInCopy = 8;
 
     /// <summary>
     /// Computes, for each block of 8x8 samples of a VarDCT frame, the inverse of the strength of the edge-preserving filter:
@@ -321,6 +331,14 @@ internal static class JpegXlRestorationFilters
     /// <param name="output">Receives the filtered samples.</param>
     internal static void GaborishRow(ReadOnlySpan<float> top, ReadOnlySpan<float> middle, ReadOnlySpan<float> bottom, float centerWeight, float sideWeight, float cornerWeight, Span<float> output)
     {
+        // The loads and the stores below are not checked again: an input row has a sample more than the output on each side
+        if (top.Length < output.Length + 2 || middle.Length < output.Length + 2 || bottom.Length < output.Length + 2)
+            throw new ArgumentOutOfRangeException(nameof(output));
+
+        ref var topStart = ref unsafe(MemoryMarshal.GetReference(top));
+        ref var middleStart = ref unsafe(MemoryMarshal.GetReference(middle));
+        ref var bottomStart = ref unsafe(MemoryMarshal.GetReference(bottom));
+        ref var outputStart = ref unsafe(MemoryMarshal.GetReference(output));
         var x = 0;
         if (Vector256.IsHardwareAccelerated)
         {
@@ -329,9 +347,13 @@ internal static class JpegXlRestorationFilters
             var corner = Vector256.Create(cornerWeight);
             for (; x <= output.Length - 8; x += 8)
             {
-                var sides = (Vector256.Create(middle.Slice(x, 8)) + Vector256.Create(middle.Slice(x + 2, 8))) + (Vector256.Create(top.Slice(x + 1, 8)) + Vector256.Create(bottom.Slice(x + 1, 8)));
-                var corners = (Vector256.Create(top.Slice(x, 8)) + Vector256.Create(top.Slice(x + 2, 8))) + (Vector256.Create(bottom.Slice(x, 8)) + Vector256.Create(bottom.Slice(x + 2, 8)));
-                ((corners * corner) + ((sides * side) + (Vector256.Create(middle.Slice(x + 1, 8)) * center))).CopyTo(output.Slice(x, 8));
+                unsafe
+                {
+                    var i = (nuint)x;
+                    var sides = (Vector256.LoadUnsafe(ref middleStart, i) + Vector256.LoadUnsafe(ref middleStart, i + 2)) + (Vector256.LoadUnsafe(ref topStart, i + 1) + Vector256.LoadUnsafe(ref bottomStart, i + 1));
+                    var corners = (Vector256.LoadUnsafe(ref topStart, i) + Vector256.LoadUnsafe(ref topStart, i + 2)) + (Vector256.LoadUnsafe(ref bottomStart, i) + Vector256.LoadUnsafe(ref bottomStart, i + 2));
+                    ((corners * corner) + ((sides * side) + (Vector256.LoadUnsafe(ref middleStart, i + 1) * center))).StoreUnsafe(ref outputStart, i);
+                }
             }
         }
 
@@ -342,9 +364,13 @@ internal static class JpegXlRestorationFilters
             var corner = Vector128.Create(cornerWeight);
             for (; x <= output.Length - 4; x += 4)
             {
-                var sides = (Vector128.Create(middle.Slice(x, 4)) + Vector128.Create(middle.Slice(x + 2, 4))) + (Vector128.Create(top.Slice(x + 1, 4)) + Vector128.Create(bottom.Slice(x + 1, 4)));
-                var corners = (Vector128.Create(top.Slice(x, 4)) + Vector128.Create(top.Slice(x + 2, 4))) + (Vector128.Create(bottom.Slice(x, 4)) + Vector128.Create(bottom.Slice(x + 2, 4)));
-                ((corners * corner) + ((sides * side) + (Vector128.Create(middle.Slice(x + 1, 4)) * center))).CopyTo(output.Slice(x, 4));
+                unsafe
+                {
+                    var i = (nuint)x;
+                    var sides = (Vector128.LoadUnsafe(ref middleStart, i) + Vector128.LoadUnsafe(ref middleStart, i + 2)) + (Vector128.LoadUnsafe(ref topStart, i + 1) + Vector128.LoadUnsafe(ref bottomStart, i + 1));
+                    var corners = (Vector128.LoadUnsafe(ref topStart, i) + Vector128.LoadUnsafe(ref topStart, i + 2)) + (Vector128.LoadUnsafe(ref bottomStart, i) + Vector128.LoadUnsafe(ref bottomStart, i + 2));
+                    ((corners * corner) + ((sides * side) + (Vector128.LoadUnsafe(ref middleStart, i + 1) * center))).StoreUnsafe(ref outputStart, i);
+                }
             }
         }
 
@@ -386,6 +412,25 @@ internal static class JpegXlRestorationFilters
         ref var b = ref unsafe(MemoryMarshal.GetReference(second));
         ref var target = ref unsafe(MemoryMarshal.GetReference(differences));
         var x = 0;
+        if (AdvSimd.Arm64.IsSupported)
+        {
+            for (; x <= length - 16; x += 16)
+            {
+                unsafe
+                {
+                    var i = (nuint)x;
+                    var difference0 = AdvSimd.AbsoluteDifference(Vector128.LoadUnsafe(ref a, i), Vector128.LoadUnsafe(ref b, i));
+                    var difference1 = AdvSimd.AbsoluteDifference(Vector128.LoadUnsafe(ref a, i + 4), Vector128.LoadUnsafe(ref b, i + 4));
+                    var difference2 = AdvSimd.AbsoluteDifference(Vector128.LoadUnsafe(ref a, i + 8), Vector128.LoadUnsafe(ref b, i + 8));
+                    var difference3 = AdvSimd.AbsoluteDifference(Vector128.LoadUnsafe(ref a, i + 12), Vector128.LoadUnsafe(ref b, i + 12));
+                    difference0.StoreUnsafe(ref target, i);
+                    difference1.StoreUnsafe(ref target, i + 4);
+                    difference2.StoreUnsafe(ref target, i + 8);
+                    difference3.StoreUnsafe(ref target, i + 12);
+                }
+            }
+        }
+
         if (Vector256.IsHardwareAccelerated)
         {
             for (; x <= length - 8; x += 8)
@@ -415,23 +460,27 @@ internal static class JpegXlRestorationFilters
     }
 
     /// <summary>
-    /// Computes the distances of a row of samples to their neighbors in one direction: for each sample, the sum of the
-    /// absolute differences of the samples of its patch with their neighbor, from zero, in the order of the patch, the
-    /// operations of <see cref="FilterRowScalar"/>.
+    /// Computes the distances of a row of samples to their neighbors in one direction: for each sample and channel, the sum
+    /// of the absolute differences of the samples of its patch with their neighbor, in the order of the patch, then the sum
+    /// of the three channels multiplied by their scales, the operations of <see cref="FilterRowScalar"/>.
     /// </summary>
-    /// <param name="differences">The rows of absolute differences.</param>
-    /// <param name="terms">For each sample of the patch, the position of its difference in <paramref name="differences"/>, for the sample at column 0.</param>
+    /// <param name="differences">The rows of absolute differences of the three channels, one channel after the other.</param>
+    /// <param name="channelLength">The distance between two channels in <paramref name="differences"/>.</param>
+    /// <param name="terms">For each sample of the patch, the position of its difference in a channel of <paramref name="differences"/>, for the sample at column 0.</param>
     /// <param name="start">The column of the first distance.</param>
+    /// <param name="parameters">The scales of the channels.</param>
     /// <param name="distances">Receives the distances.</param>
-    internal static void SumPatch(ReadOnlySpan<float> differences, ReadOnlySpan<int> terms, int start, Span<float> distances)
+    internal static void SumPatch(ReadOnlySpan<float> differences, int channelLength, ReadOnlySpan<int> terms, int start, in EdgePreservingStep parameters, Span<float> distances)
     {
         var count = distances.Length;
+        ArgumentOutOfRangeException.ThrowIfNegative(channelLength);
         foreach (var term in terms)
         {
-            if (term + start < 0 || (long)term + start + count > differences.Length)
+            if (term + start < 0 || (2L * channelLength) + term + start + count > differences.Length)
                 throw new ArgumentOutOfRangeException(nameof(terms));
         }
 
+        // An absolute difference is not a negative zero: the sum of the first one and of zero is the difference itself
         var x = 0;
         ref var target = ref unsafe(MemoryMarshal.GetReference(distances));
         if (Vector128.IsHardwareAccelerated && terms.Length is 1 or MaxPatchLength)
@@ -441,11 +490,17 @@ internal static class JpegXlRestorationFilters
             ref var d0 = ref unsafe(Unsafe.Add(ref source, terms[0] + start));
             if (terms.Length == 1)
             {
+                var scaleX = Vector128.Create(parameters.ScaleX);
+                var scaleY = Vector128.Create(parameters.ScaleY);
+                var scaleB = Vector128.Create(parameters.ScaleB);
                 for (; x <= count - 4; x += 4)
                 {
                     unsafe
                     {
-                        (Vector128<float>.Zero + Vector128.LoadUnsafe(ref d0, (nuint)x)).StoreUnsafe(ref target, (nuint)x);
+                        var i = (nuint)x;
+                        var j = i + (nuint)channelLength;
+                        var k = j + (nuint)channelLength;
+                        ((Vector128.LoadUnsafe(ref d0, i) * scaleX) + (Vector128.LoadUnsafe(ref d0, j) * scaleY) + (Vector128.LoadUnsafe(ref d0, k) * scaleB)).StoreUnsafe(ref target, i);
                     }
                 }
             }
@@ -457,24 +512,41 @@ internal static class JpegXlRestorationFilters
                 ref var d4 = ref unsafe(Unsafe.Add(ref source, terms[4] + start));
                 if (Vector256.IsHardwareAccelerated)
                 {
+                    var scaleX = Vector256.Create(parameters.ScaleX);
+                    var scaleY = Vector256.Create(parameters.ScaleY);
+                    var scaleB = Vector256.Create(parameters.ScaleB);
                     for (; x <= count - 8; x += 8)
                     {
                         unsafe
                         {
                             var i = (nuint)x;
-                            var sum = ((((Vector256<float>.Zero + Vector256.LoadUnsafe(ref d0, i)) + Vector256.LoadUnsafe(ref d1, i)) + Vector256.LoadUnsafe(ref d2, i)) + Vector256.LoadUnsafe(ref d3, i)) + Vector256.LoadUnsafe(ref d4, i);
-                            sum.StoreUnsafe(ref target, i);
+                            var j = i + (nuint)channelLength;
+                            var k = j + (nuint)channelLength;
+                            var distanceX = (((Vector256.LoadUnsafe(ref d0, i) + Vector256.LoadUnsafe(ref d1, i)) + Vector256.LoadUnsafe(ref d2, i)) + Vector256.LoadUnsafe(ref d3, i)) + Vector256.LoadUnsafe(ref d4, i);
+                            var distanceY = (((Vector256.LoadUnsafe(ref d0, j) + Vector256.LoadUnsafe(ref d1, j)) + Vector256.LoadUnsafe(ref d2, j)) + Vector256.LoadUnsafe(ref d3, j)) + Vector256.LoadUnsafe(ref d4, j);
+                            var distanceB = (((Vector256.LoadUnsafe(ref d0, k) + Vector256.LoadUnsafe(ref d1, k)) + Vector256.LoadUnsafe(ref d2, k)) + Vector256.LoadUnsafe(ref d3, k)) + Vector256.LoadUnsafe(ref d4, k);
+                            ((distanceX * scaleX) + (distanceY * scaleY) + (distanceB * scaleB)).StoreUnsafe(ref target, i);
                         }
                     }
                 }
 
-                for (; x <= count - 4; x += 4)
+                if (x <= count - 4)
                 {
-                    unsafe
+                    var scaleX = Vector128.Create(parameters.ScaleX);
+                    var scaleY = Vector128.Create(parameters.ScaleY);
+                    var scaleB = Vector128.Create(parameters.ScaleB);
+                    for (; x <= count - 4; x += 4)
                     {
-                        var i = (nuint)x;
-                        var sum = ((((Vector128<float>.Zero + Vector128.LoadUnsafe(ref d0, i)) + Vector128.LoadUnsafe(ref d1, i)) + Vector128.LoadUnsafe(ref d2, i)) + Vector128.LoadUnsafe(ref d3, i)) + Vector128.LoadUnsafe(ref d4, i);
-                        sum.StoreUnsafe(ref target, i);
+                        unsafe
+                        {
+                            var i = (nuint)x;
+                            var j = i + (nuint)channelLength;
+                            var k = j + (nuint)channelLength;
+                            var distanceX = (((Vector128.LoadUnsafe(ref d0, i) + Vector128.LoadUnsafe(ref d1, i)) + Vector128.LoadUnsafe(ref d2, i)) + Vector128.LoadUnsafe(ref d3, i)) + Vector128.LoadUnsafe(ref d4, i);
+                            var distanceY = (((Vector128.LoadUnsafe(ref d0, j) + Vector128.LoadUnsafe(ref d1, j)) + Vector128.LoadUnsafe(ref d2, j)) + Vector128.LoadUnsafe(ref d3, j)) + Vector128.LoadUnsafe(ref d4, j);
+                            var distanceB = (((Vector128.LoadUnsafe(ref d0, k) + Vector128.LoadUnsafe(ref d1, k)) + Vector128.LoadUnsafe(ref d2, k)) + Vector128.LoadUnsafe(ref d3, k)) + Vector128.LoadUnsafe(ref d4, k);
+                            ((distanceX * scaleX) + (distanceY * scaleY) + (distanceB * scaleB)).StoreUnsafe(ref target, i);
+                        }
                     }
                 }
             }
@@ -482,13 +554,16 @@ internal static class JpegXlRestorationFilters
 
         for (; x < count; x++)
         {
-            var sum = 0f;
+            float sumX = 0, sumY = 0, sumB = 0;
             foreach (var term in terms)
             {
-                sum += differences[term + start + x];
+                var position = term + start + x;
+                sumX += differences[position];
+                sumY += differences[channelLength + position];
+                sumB += differences[(2 * channelLength) + position];
             }
 
-            distances[x] = sum;
+            distances[x] = (sumX * parameters.ScaleX) + (sumY * parameters.ScaleY) + (sumB * parameters.ScaleB);
         }
     }
 
@@ -540,10 +615,9 @@ internal static class JpegXlRestorationFilters
                 return false;
         }
 
-        var lastDistance = (2L * row.DistanceChannelLength) + width;
         foreach (var offset in row.DistanceOffsets[..neighborCount])
         {
-            if (!IsInRange(offset, lastDistance, row.Distances.Length))
+            if (!IsInRange(offset, width, row.Distances.Length))
                 return false;
         }
 
@@ -562,11 +636,7 @@ internal static class JpegXlRestorationFilters
         ref var targetY = ref unsafe(MemoryMarshal.GetReference(outputY));
         ref var targetB = ref unsafe(MemoryMarshal.GetReference(outputB));
         var channelLength = (nuint)row.ChannelLength;
-        var distanceChannelLength = (nuint)row.DistanceChannelLength;
         var parameters = row.Parameters;
-        var scaleX = Vector256.Create(parameters.ScaleX);
-        var scaleY = Vector256.Create(parameters.ScaleY);
-        var scaleB = Vector256.Create(parameters.ScaleB);
         var neighborCount = row.Neighbors.Length / 2;
         var distanceOffsets = row.DistanceOffsets;
         Span<int> neighborOffsets = stackalloc int[MaxNeighbors];
@@ -596,15 +666,7 @@ internal static class JpegXlRestorationFilters
             for (var i = 0; i < neighborCount; i++)
             {
                 var reference = (nuint)(distanceOffsets[i] + x);
-                Vector256<float> differenceX, differenceY, differenceB;
-                unsafe
-                {
-                    differenceX = Vector256.LoadUnsafe(ref distances, reference);
-                    differenceY = Vector256.LoadUnsafe(ref distances, reference + distanceChannelLength);
-                    differenceB = Vector256.LoadUnsafe(ref distances, reference + (2 * distanceChannelLength));
-                }
-
-                var difference = (differenceX * scaleX) + (differenceY * scaleY) + (differenceB * scaleB);
+                var difference = unsafe(Vector256.LoadUnsafe(ref distances, reference));
                 var weight = (difference * scaledInverseSigma) + Vector256<float>.One;
                 var isPositive = Vector256.GreaterThan(weight, Vector256<float>.Zero);
                 var neighbor = (nuint)(neighborOffsets[i] + x);
@@ -644,11 +706,7 @@ internal static class JpegXlRestorationFilters
         ref var targetY = ref unsafe(MemoryMarshal.GetReference(outputY));
         ref var targetB = ref unsafe(MemoryMarshal.GetReference(outputB));
         var channelLength = (nuint)row.ChannelLength;
-        var distanceChannelLength = (nuint)row.DistanceChannelLength;
         var parameters = row.Parameters;
-        var scaleX = Vector128.Create(parameters.ScaleX);
-        var scaleY = Vector128.Create(parameters.ScaleY);
-        var scaleB = Vector128.Create(parameters.ScaleB);
         var neighborCount = row.Neighbors.Length / 2;
         var distanceOffsets = row.DistanceOffsets;
         Span<int> neighborOffsets = stackalloc int[MaxNeighbors];
@@ -687,8 +745,8 @@ internal static class JpegXlRestorationFilters
                 Vector128<float> difference0, difference1, neighborX0, neighborY0, neighborB0, neighborX1, neighborY1, neighborB1;
                 unsafe
                 {
-                    difference0 = (Vector128.LoadUnsafe(ref distance) * scaleX) + (Vector128.LoadUnsafe(ref distance, distanceChannelLength) * scaleY) + (Vector128.LoadUnsafe(ref distance, 2 * distanceChannelLength) * scaleB);
-                    difference1 = (Vector128.LoadUnsafe(ref distance, 4) * scaleX) + (Vector128.LoadUnsafe(ref distance, distanceChannelLength + 4) * scaleY) + (Vector128.LoadUnsafe(ref distance, (2 * distanceChannelLength) + 4) * scaleB);
+                    difference0 = Vector128.LoadUnsafe(ref distance);
+                    difference1 = Vector128.LoadUnsafe(ref distance, 4);
                     neighborX0 = Vector128.LoadUnsafe(ref neighbor);
                     neighborY0 = Vector128.LoadUnsafe(ref neighbor, channelLength);
                     neighborB0 = Vector128.LoadUnsafe(ref neighbor, 2 * channelLength);
@@ -737,11 +795,7 @@ internal static class JpegXlRestorationFilters
         ref var targetY = ref unsafe(MemoryMarshal.GetReference(outputY));
         ref var targetB = ref unsafe(MemoryMarshal.GetReference(outputB));
         var channelLength = (nuint)row.ChannelLength;
-        var distanceChannelLength = (nuint)row.DistanceChannelLength;
         var parameters = row.Parameters;
-        var scaleX = Vector128.Create(parameters.ScaleX);
-        var scaleY = Vector128.Create(parameters.ScaleY);
-        var scaleB = Vector128.Create(parameters.ScaleB);
         var neighborCount = row.Neighbors.Length / 2;
         var distanceOffsets = row.DistanceOffsets;
         Span<int> neighborOffsets = stackalloc int[MaxNeighbors];
@@ -771,15 +825,7 @@ internal static class JpegXlRestorationFilters
             for (var i = 0; i < neighborCount; i++)
             {
                 var reference = (nuint)(distanceOffsets[i] + x);
-                Vector128<float> differenceX, differenceY, differenceB;
-                unsafe
-                {
-                    differenceX = Vector128.LoadUnsafe(ref distances, reference);
-                    differenceY = Vector128.LoadUnsafe(ref distances, reference + distanceChannelLength);
-                    differenceB = Vector128.LoadUnsafe(ref distances, reference + (2 * distanceChannelLength));
-                }
-
-                var difference = (differenceX * scaleX) + (differenceY * scaleY) + (differenceB * scaleB);
+                var difference = unsafe(Vector128.LoadUnsafe(ref distances, reference));
                 var weight = (difference * scaledInverseSigma) + Vector128<float>.One;
                 var isPositive = Vector128.GreaterThan(weight, Vector128<float>.Zero);
                 var neighbor = (nuint)(neighborOffsets[i] + x);
@@ -919,10 +965,8 @@ internal static class JpegXlRestorationFilters
     /// <param name="neighbors">The neighbors averaged with a sample, as (row, column) offsets.</param>
     /// <param name="patch">The samples over which a neighbor is compared with the sample, as (row, column) offsets.</param>
     /// <param name="distances">
-    /// The distance of the samples to their neighbors in each direction of the step, one channel after the other: the sum
-    /// over the patch of the absolute differences of the samples with their neighbor, from zero, in the order of the patch.
+    /// The distance of the samples to their neighbors in each direction of the step (<see cref="SumPatch"/>).
     /// </param>
-    /// <param name="distanceChannelLength">The distance between two channels in <paramref name="distances"/>.</param>
     /// <param name="distanceOffsets">For each neighbor, the position in <paramref name="distances"/> of the distance of the first sample of the row to it.</param>
     /// <param name="sigmaRow">The inverse strength of each block of the row.</param>
     /// <param name="isBorderRow">Whether the row is the first or the last of its blocks.</param>
@@ -935,7 +979,6 @@ internal static class JpegXlRestorationFilters
         ReadOnlySpan<sbyte> neighbors,
         ReadOnlySpan<sbyte> patch,
         ReadOnlySpan<float> distances,
-        int distanceChannelLength,
         ReadOnlySpan<int> distanceOffsets,
         ReadOnlySpan<float> sigmaRow,
         bool isBorderRow,
@@ -953,8 +996,6 @@ internal static class JpegXlRestorationFilters
 
         public ReadOnlySpan<float> Distances { get; } = distances;
 
-        public int DistanceChannelLength { get; } = distanceChannelLength;
-
         public ReadOnlySpan<int> DistanceOffsets { get; } = distanceOffsets;
 
         public ReadOnlySpan<float> SigmaRow { get; } = sigmaRow;
@@ -967,8 +1008,8 @@ internal static class JpegXlRestorationFilters
     /// <summary>
     /// A filter of the pipeline and its working memory: a ring of the rows it reads, the three channels one after the
     /// other, then, for a step of the edge-preserving filter, for each direction of the step and each channel, a ring of
-    /// the absolute differences of these rows with their neighbor in that direction, and a ring of their sums over the
-    /// patch: the distance of a sample to its neighbor in that direction.
+    /// the absolute differences of these rows with their neighbor in that direction, and, for each direction, a ring of the
+    /// distances of the samples to their neighbor: the sums of these differences over the patch and the channels.
     /// </summary>
     [StructLayout(LayoutKind.Auto)]
     private struct Stage
@@ -1011,8 +1052,7 @@ internal static class JpegXlRestorationFilters
                 DirectionLength = checked(3 * DifferenceChannelLength);
                 length += (long)DirectionLength * (directions.Length / 2);
                 DistanceStart = checked((int)(start + length));
-                DistanceChannelLength = checked(DistanceRows * PaddedWidth);
-                DistanceDirectionLength = checked(3 * DistanceChannelLength);
+                DistanceDirectionLength = checked(DistanceRows * PaddedWidth);
                 length += (long)DistanceDirectionLength * (directions.Length / 2);
             }
 
@@ -1055,9 +1095,6 @@ internal static class JpegXlRestorationFilters
         /// <summary>Gets the position of the distances in the working memory.</summary>
         public int DistanceStart { get; }
 
-        /// <summary>Gets the distance between two channels of the distances of a direction.</summary>
-        public int DistanceChannelLength { get; }
-
         /// <summary>Gets the distance between the distances of two directions.</summary>
         public int DistanceDirectionLength { get; }
 
@@ -1078,6 +1115,55 @@ internal static class JpegXlRestorationFilters
 
         /// <summary>Gets or sets the next row whose distances are computed.</summary>
         public int NextDistance { get; set; }
+    }
+
+    /// <summary>
+    /// The runs of samples of the blocks that the edge-preserving filter does not leave in one of two rows of blocks, which
+    /// hold the rows of samples between them since a step reads fewer than eight rows of distances.
+    /// </summary>
+    [StructLayout(LayoutKind.Auto)]
+    private ref struct FilteredRuns(ReadOnlySpan<float> firstSigma, ReadOnlySpan<float> lastSigma, int width)
+    {
+        private readonly ReadOnlySpan<float> _firstSigma = firstSigma;
+        private readonly ReadOnlySpan<float> _lastSigma = lastSigma;
+        private readonly int _width = width;
+        private int _block;
+
+        /// <summary>Gets the first sample of the run.</summary>
+        public int Start { get; private set; }
+
+        /// <summary>Gets the position after the last sample of the run.</summary>
+        public int End { get; private set; }
+
+        public bool MoveNext()
+        {
+            var block = _block;
+            var count = (_width + 7) >> 3;
+            while (block < count && IsLeft(block))
+            {
+                block++;
+            }
+
+            if (block == count)
+                return false;
+
+            // The run ends before the first blocks, more than a few, that the filter leaves
+            Start = block * 8;
+            var end = block + 1;
+            for (block = end; block < count && block - end <= MaxSkippedBlocksInRun; block++)
+            {
+                if (!IsLeft(block))
+                {
+                    end = block + 1;
+                }
+            }
+
+            End = Math.Min(end * 8, _width);
+            _block = block;
+            return true;
+        }
+
+        private readonly bool IsLeft(int block) => _firstSigma[block] < MinInverseSigma && _lastSigma[block] < MinInverseSigma;
     }
 
     /// <summary>The filters of a frame, in the order they apply, and the rows that go through them.</summary>
@@ -1126,26 +1212,35 @@ internal static class JpegXlRestorationFilters
         /// </summary>
         public void Receive(int y)
         {
-            ref var first = ref _stages[0];
-            for (var c = 0; c < 3; c++)
+            if (!ReadsPlanes)
             {
-                var target = GetRingRow(first, c, y % first.Rows);
-                ReadOnlySpan<float> source;
-                if (y >= _start && y < _end)
+                ref var first = ref _stages[0];
+                for (var c = 0; c < 3; c++)
                 {
-                    source = GetPlane(c).Slice(y * _stride, _width);
+                    var target = GetRingRow(first, c, y % first.Rows);
+                    GetSourceRow(c, y).CopyTo(target[first.Border..]);
+                    FillBorder(target, first.Border, _width);
                 }
-                else
-                {
-                    var index = y < _start ? y - _first : _start - _first + (y - _end);
-                    source = _halo.Slice(((c * _haloRows) + index) * _width, _width);
-                }
-
-                source.CopyTo(target[first.Border..]);
-                FillBorder(target, first.Border, _width);
             }
 
             Deliver(0, y);
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether the Gabor-like filter reads the rows of the channels in place, rather than in its
+        /// ring: the last filter, when it is another one, writes a row once the Gabor-like filter has produced the row below
+        /// it, so it has read the row.
+        /// </summary>
+        private bool ReadsPlanes => _stages.Length > 1 && _stages[0].Step == GaborishStep;
+
+        /// <summary>Gets a row of a channel before the filters.</summary>
+        private ReadOnlySpan<float> GetSourceRow(int channel, int y)
+        {
+            if (y >= _start && y < _end)
+                return GetPlane(channel).Slice(y * _stride, _width);
+
+            var index = y < _start ? y - _first : _start - _first + (y - _end);
+            return _halo.Slice(((channel * _haloRows) + index) * _width, _width);
         }
 
         private Span<float> GetPlane(int channel) => channel switch
@@ -1200,16 +1295,47 @@ internal static class JpegXlRestorationFilters
 
         private void ProduceGaborish(in Stage stage, int index, int y)
         {
-            var top = Mirror(y - 1, _height) % stage.Rows;
-            var middle = y % stage.Rows;
-            var bottom = Mirror(y + 1, _height) % stage.Rows;
+            var top = Mirror(y - 1, _height);
+            var bottom = Mirror(y + 1, _height);
             for (var c = 0; c < 3; c++)
             {
                 // The weights of the center, of the four sides and of the four corners, normalized
                 var side = _filter.GaborWeights[c * 2];
                 var corner = _filter.GaborWeights[(c * 2) + 1];
                 var scale = 1f / (1f + (4f * (side + corner)));
-                GaborishRow(GetRingRow(stage, c, top), GetRingRow(stage, c, middle), GetRingRow(stage, c, bottom), scale, side * scale, corner * scale, GetTarget(index, c, y));
+                var target = GetTarget(index, c, y);
+                if (ReadsPlanes)
+                {
+                    GaborishSourceRow(GetSourceRow(c, top), GetSourceRow(c, y), GetSourceRow(c, bottom), scale, side * scale, corner * scale, target);
+                }
+                else
+                {
+                    GaborishRow(GetRingRow(stage, c, top % stage.Rows), GetRingRow(stage, c, y % stage.Rows), GetRingRow(stage, c, bottom % stage.Rows), scale, side * scale, corner * scale, target);
+                }
+            }
+        }
+
+        /// <summary><see cref="GaborishRow"/> on rows without border: the first and the last samples read the mirrored ones.</summary>
+        private static void GaborishSourceRow(ReadOnlySpan<float> top, ReadOnlySpan<float> middle, ReadOnlySpan<float> bottom, float centerWeight, float sideWeight, float cornerWeight, Span<float> output)
+        {
+            var width = output.Length;
+            if (width > 2)
+            {
+                GaborishRow(top, middle, bottom, centerWeight, sideWeight, cornerWeight, output.Slice(1, width - 2));
+            }
+
+            Span<float> samples = stackalloc float[9];
+            for (var x = 0; x < width; x += Math.Max(1, width - 1))
+            {
+                for (var i = 0; i < 3; i++)
+                {
+                    var column = Mirror(x + i - 1, width);
+                    samples[i] = top[column];
+                    samples[3 + i] = middle[column];
+                    samples[6 + i] = bottom[column];
+                }
+
+                GaborishRowScalar(samples[..3], samples.Slice(3, 3), samples.Slice(6, 3), centerWeight, sideWeight, cornerWeight, output.Slice(x, 1));
             }
         }
 
@@ -1230,6 +1356,15 @@ internal static class JpegXlRestorationFilters
                 rowOffsets[dy + border] = (Mirror(y + dy, _height) % stage.Rows * paddedWidth) + border;
             }
 
+            // The differences count less on the border of a block of 8x8 samples, where the transforms leave discontinuities
+            var sigmaScale = step switch
+            {
+                0 => _filter.EpfPass0SigmaScale * 1.65f,
+                1 => 1.65f,
+                _ => _filter.EpfPass2SigmaScale * 1.65f,
+            };
+            var parameters = new EdgePreservingStep(sigmaScale, sigmaScale * _filter.EpfBorderSadMultiplier, _filter.EpfChannelScale[0], _filter.EpfChannelScale[1], _filter.EpfChannelScale[2]);
+
             // The distances of the row, from the differences of the rows of its patch
             var lastPatchRow = 0;
             for (var k = 0; k < patch.Length; k += 2)
@@ -1245,7 +1380,7 @@ internal static class JpegXlRestorationFilters
                     stage.NextDifference++;
                 }
 
-                ComputeDistances(stage, stage.NextDistance, patch, directions);
+                ComputeDistances(stage, stage.NextDistance, patch, directions, parameters);
                 stage.NextDistance++;
             }
 
@@ -1266,31 +1401,65 @@ internal static class JpegXlRestorationFilters
                 distanceOffsets[i] = (direction * stage.DistanceDirectionLength) + (Modulo(y + rowShift, stage.DistanceRows) * paddedWidth) + border + columnShift;
             }
 
-            // A block that the filter leaves keeps its samples: they are copied first
             var samples = _buffer.Slice(stage.Start, 3 * stage.ChannelLength);
             var outputX = GetTarget(index, 0, y);
             var outputY = GetTarget(index, 1, y);
             var outputB = GetTarget(index, 2, y);
-            samples.Slice(rowOffsets[border], _width).CopyTo(outputX);
-            samples.Slice(stage.ChannelLength + rowOffsets[border], _width).CopyTo(outputY);
-            samples.Slice((2 * stage.ChannelLength) + rowOffsets[border], _width).CopyTo(outputB);
-
-            // The differences count less on the border of a block of 8x8 samples, where the transforms leave discontinuities
-            var sigmaScale = step switch
-            {
-                0 => _filter.EpfPass0SigmaScale * 1.65f,
-                1 => 1.65f,
-                _ => _filter.EpfPass2SigmaScale * 1.65f,
-            };
-            var parameters = new EdgePreservingStep(sigmaScale, sigmaScale * _filter.EpfBorderSadMultiplier, _filter.EpfChannelScale[0], _filter.EpfChannelScale[1], _filter.EpfChannelScale[2]);
-            var distances = _buffer.Slice(stage.DistanceStart, directions.Length / 2 * stage.DistanceDirectionLength);
             var sigmaRow = _inverseSigma.Slice((y >> 3) * _blocksWide, _blocksWide);
-            var row = new EdgePreservingRow(samples, stage.ChannelLength, rowOffsets, neighbors, patch, distances, stage.DistanceChannelLength, distanceOffsets, sigmaRow, (y & 7) is 0 or 7, parameters);
+            CopyLeftBlocks(sigmaRow, samples.Slice(rowOffsets[border], _width), outputX);
+            CopyLeftBlocks(sigmaRow, samples.Slice(stage.ChannelLength + rowOffsets[border], _width), outputY);
+            CopyLeftBlocks(sigmaRow, samples.Slice((2 * stage.ChannelLength) + rowOffsets[border], _width), outputB);
+
+            var distances = _buffer.Slice(stage.DistanceStart, directions.Length / 2 * stage.DistanceDirectionLength);
+            var row = new EdgePreservingRow(samples, stage.ChannelLength, rowOffsets, neighbors, patch, distances, distanceOffsets, sigmaRow, (y & 7) is 0 or 7, parameters);
             FilterRow(row, outputX, outputY, outputB);
         }
 
-        /// <summary>Gets the columns of the distances a step reads in a direction: from the first sample of a row and from its last sample, both shifted by the opposite direction.</summary>
-        private (int First, int Last) GetDistanceColumns(int columnStep) => (Math.Min(0, -columnStep), _width - 1 + Math.Max(0, -columnStep));
+        /// <summary>Copies the samples of a row that are in the blocks that the filter leaves, and those of the few blocks between two of them, which the filter then writes.</summary>
+        private static void CopyLeftBlocks(ReadOnlySpan<float> sigmaRow, ReadOnlySpan<float> samples, Span<float> output)
+        {
+            var count = (samples.Length + 7) >> 3;
+            var block = 0;
+            while (block < count)
+            {
+                if (!(sigmaRow[block] < MinInverseSigma))
+                {
+                    block++;
+                    continue;
+                }
+
+                var first = block * 8;
+                var end = block + 1;
+                for (block = end; block < count && block - end <= MaxFilteredBlocksInCopy; block++)
+                {
+                    if (sigmaRow[block] < MinInverseSigma)
+                    {
+                        end = block + 1;
+                    }
+                }
+
+                var length = Math.Min(end * 8, samples.Length) - first;
+                samples.Slice(first, length).CopyTo(output.Slice(first, length));
+            }
+        }
+
+        /// <summary>
+        /// Gets the columns computed for the samples of a run: from a number of columns before its first sample to a number of
+        /// columns after its last one, extended to whole vectors of four when the row has as many columns.
+        /// </summary>
+        private (int First, int Count) GetColumns(int start, int end, int before, int after)
+        {
+            var count = (end + after - (start + before) + 3) & ~3;
+            return (start + before, Math.Min(count, _width + after - (start + before)));
+        }
+
+        /// <summary>Gets the runs of samples that the filter changes in any of some rows, which may be outside the frame: the differences and the distances of the other samples are not read.</summary>
+        private FilteredRuns GetFilteredRuns(int firstRow, int lastRow)
+        {
+            var firstBlocks = _inverseSigma.Slice((Math.Clamp(firstRow, 0, _height - 1) >> 3) * _blocksWide, _blocksWide);
+            var lastBlocks = _inverseSigma.Slice((Math.Clamp(lastRow, 0, _height - 1) >> 3) * _blocksWide, _blocksWide);
+            return new FilteredRuns(firstBlocks, lastBlocks, _width);
+        }
 
         /// <summary>
         /// Computes the absolute differences of a row, which may be above or below the frame, with its neighbor in each
@@ -1308,27 +1477,38 @@ internal static class JpegXlRestorationFilters
             var border = stage.Border;
             var paddedWidth = stage.PaddedWidth;
             var differenceRow = Modulo(y, stage.DifferenceRows) * paddedWidth;
-            for (var d = 0; d < directions.Length / 2; d++)
+
+            // A row of differences is read for the distances of the rows whose patch holds it, which the rows up to the
+            // deepest direction below them read
+            int firstPatchRow = 0, lastPatchRow = 0;
+            for (var k = 0; k < patch.Length; k += 2)
             {
-                var rowStep = directions[d * 2];
-                var columnStep = directions[(d * 2) + 1];
-                var (first, last) = GetDistanceColumns(columnStep);
-                first += lowestColumn;
-                last += highestColumn;
-                var count = last - first + 1;
-                var sample = (Mirror(y, _height) % stage.Rows * paddedWidth) + border + first;
-                var neighbor = (Mirror(y + rowStep, _height) % stage.Rows * paddedWidth) + border + first + columnStep;
-                for (var c = 0; c < 3; c++)
+                firstPatchRow = Math.Min(firstPatchRow, patch[k]);
+                lastPatchRow = Math.Max(lastPatchRow, patch[k]);
+            }
+
+            var runs = GetFilteredRuns(y - lastPatchRow, y - firstPatchRow + stage.DistanceRows - 1);
+            while (runs.MoveNext())
+            {
+                for (var d = 0; d < directions.Length / 2; d++)
                 {
-                    var ring = _buffer.Slice(stage.Start + (c * stage.ChannelLength), stage.ChannelLength);
-                    var target = _buffer.Slice(stage.DifferenceStart + (d * stage.DirectionLength) + (c * stage.DifferenceChannelLength) + differenceRow + border + first, count);
-                    AbsoluteDifferences(ring.Slice(sample, count), ring.Slice(neighbor, count), target);
+                    var rowStep = directions[d * 2];
+                    var columnStep = directions[(d * 2) + 1];
+                    var (first, count) = GetColumns(runs.Start, runs.End, Math.Min(0, -columnStep) + lowestColumn, Math.Max(0, -columnStep) + highestColumn);
+                    var sample = (Mirror(y, _height) % stage.Rows * paddedWidth) + border + first;
+                    var neighbor = (Mirror(y + rowStep, _height) % stage.Rows * paddedWidth) + border + first + columnStep;
+                    for (var c = 0; c < 3; c++)
+                    {
+                        var ring = _buffer.Slice(stage.Start + (c * stage.ChannelLength), stage.ChannelLength);
+                        var target = _buffer.Slice(stage.DifferenceStart + (d * stage.DirectionLength) + (c * stage.DifferenceChannelLength) + differenceRow + border + first, count);
+                        AbsoluteDifferences(ring.Slice(sample, count), ring.Slice(neighbor, count), target);
+                    }
                 }
             }
         }
 
         /// <summary>Computes the distances of a row, which may be above the frame, to its neighbor in each direction: the sums of the differences over the patch.</summary>
-        private void ComputeDistances(in Stage stage, int y, ReadOnlySpan<sbyte> patch, ReadOnlySpan<sbyte> directions)
+        private void ComputeDistances(in Stage stage, int y, ReadOnlySpan<sbyte> patch, ReadOnlySpan<sbyte> directions, in EdgePreservingStep parameters)
         {
             var border = stage.Border;
             var paddedWidth = stage.PaddedWidth;
@@ -1340,14 +1520,16 @@ internal static class JpegXlRestorationFilters
             }
 
             var distanceRow = (Modulo(y, stage.DistanceRows) * paddedWidth) + border;
-            for (var d = 0; d < directions.Length / 2; d++)
+            var runs = GetFilteredRuns(y, y + stage.DistanceRows - 1);
+            while (runs.MoveNext())
             {
-                var (first, last) = GetDistanceColumns(directions[(d * 2) + 1]);
-                for (var c = 0; c < 3; c++)
+                for (var d = 0; d < directions.Length / 2; d++)
                 {
-                    var differences = _buffer.Slice(stage.DifferenceStart + (d * stage.DirectionLength) + (c * stage.DifferenceChannelLength), stage.DifferenceChannelLength);
-                    var target = _buffer.Slice(stage.DistanceStart + (d * stage.DistanceDirectionLength) + (c * stage.DistanceChannelLength) + distanceRow + first, last - first + 1);
-                    SumPatch(differences, terms, first, target);
+                    var columnStep = directions[(d * 2) + 1];
+                    var (first, count) = GetColumns(runs.Start, runs.End, Math.Min(0, -columnStep), Math.Max(0, -columnStep));
+                    var differences = _buffer.Slice(stage.DifferenceStart + (d * stage.DirectionLength), stage.DirectionLength);
+                    var target = _buffer.Slice(stage.DistanceStart + (d * stage.DistanceDirectionLength) + distanceRow + first, count);
+                    SumPatch(differences, stage.DifferenceChannelLength, terms, first, parameters, target);
                 }
             }
         }

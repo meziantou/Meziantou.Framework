@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.Internals;
 
 namespace Meziantou.Framework.Imaging.Tests;
@@ -50,6 +53,137 @@ public sealed class BlockDecoderTests
         var texels = new byte[64];
         BlockDecoder.DecodeBc1(block, texels);
         Assert.Equal(new byte[] { 230, 85, 8, 255 }, texels[0..4]);
+    }
+
+    [Fact]
+    public void ColorPalettesAreTheNearestBytesOfEveryPairOfEndpoints()
+    {
+        // The three channels are independent: every pair of 6-bit values, with the red and the blue of their 5 low bits. The
+        // pairs of BC1 in descending order are the four-color mode, the others the three-color mode.
+        const int Stride = 21;
+        var block = new byte[16];
+        var texels = new byte[(3 * Stride) + 16];
+        block.AsSpan(4, 4).Fill(0b11_10_01_00);
+        block.AsSpan(12, 4).Fill(0b11_10_01_00);
+        for (var value0 = 0; value0 < 64; value0++)
+        {
+            for (var value1 = 0; value1 < 64; value1++)
+            {
+                int[] first = [value0 & 31, value0, value0 & 31];
+                int[] second = [value1 & 31, value1, value1 & 31];
+                var color0 = (ushort)((first[0] << 11) | (first[1] << 5) | first[2]);
+                var color1 = (ushort)((second[0] << 11) | (second[1] << 5) | second[2]);
+                BinaryPrimitives.WriteUInt16LittleEndian(block, color0);
+                BinaryPrimitives.WriteUInt16LittleEndian(block.AsSpan(2), color1);
+                block.AsSpan(0, 8).CopyTo(block.AsSpan(8));
+                foreach (var isBc1 in new[] { true, false })
+                {
+                    var expected = new byte[16];
+                    for (var channel = 0; channel < 3; channel++)
+                    {
+                        var maximum = channel == 1 ? 63 : 31;
+                        expected[channel] = Round(first[channel], maximum);
+                        expected[4 + channel] = Round(second[channel], maximum);
+                        if (!isBc1 || color0 > color1)
+                        {
+                            expected[8 + channel] = Round((2 * first[channel]) + second[channel], 3 * maximum);
+                            expected[12 + channel] = Round(first[channel] + (2 * second[channel]), 3 * maximum);
+                        }
+                        else
+                        {
+                            expected[8 + channel] = Round(first[channel] + second[channel], 2 * maximum);
+                        }
+                    }
+
+                    expected[3] = expected[7] = expected[11] = 255;
+                    expected[15] = isBc1 && color0 <= color1 ? (byte)0 : (byte)255;
+                    if (isBc1)
+                    {
+                        BlockDecoder.DecodeBc1(block.AsSpan(0, 8), texels, Stride);
+                    }
+                    else
+                    {
+                        // The alpha of BC3: the endpoints are the bytes of the color, so it is checked by the next test
+                        BlockDecoder.DecodeBc3(block, texels, Stride);
+                        expected[3] = texels[3];
+                        expected[7] = texels[7];
+                        expected[11] = texels[11];
+                        expected[15] = texels[15];
+                    }
+
+                    for (var y = 0; y < (isBc1 ? 4 : 1); y++)
+                    {
+                        Assert.Equal(expected, texels.AsSpan(y * Stride, 16).ToArray());
+                    }
+                }
+            }
+        }
+
+        static byte Round(int numerator, int denominator) => (byte)(((2 * 255 * numerator) + denominator) / (2 * denominator));
+    }
+
+    [Fact]
+    public void ChannelPalettesAreTheNearestBytesOfEveryPairOfEndpoints()
+    {
+        // The 16 indices: 0 to 7, then 7 to 0
+        var indexes = 0UL;
+        for (var i = 0; i < 16; i++)
+        {
+            indexes |= (ulong)(i < 8 ? i : 15 - i) << (16 + (3 * i));
+        }
+
+        var block = new byte[16];
+        var samples = new byte[16];
+        var texels = new byte[64];
+        for (var value0 = 0; value0 < 256; value0++)
+        {
+            for (var value1 = 0; value1 < 256; value1++)
+            {
+                BinaryPrimitives.WriteUInt64LittleEndian(block, indexes | ((ulong)value1 << 8) | (uint)value0);
+                BlockDecoder.DecodeUnsignedChannel(block, samples, stride: 1);
+                BlockDecoder.DecodeBc3(block, texels);
+                for (var i = 0; i < 16; i++)
+                {
+                    var index = i < 8 ? i : 15 - i;
+                    var steps = value0 > value1 ? 7 : 5;
+                    var expected = index switch
+                    {
+                        0 => value0,
+                        1 => value1,
+                        _ when index - 1 < steps => ((2 * (((steps + 1 - index) * value0) + ((index - 1) * value1))) + steps) / (2 * steps),
+                        6 => 0,
+                        _ => 255,
+                    };
+                    if (samples[i] != expected || texels[(i * 4) + 3] != expected)
+                    {
+                        Assert.Fail($"Endpoints {value0} and {value1}, index {index}: {samples[i]} and {texels[(i * 4) + 3]} instead of {expected}.");
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void Bc7MatchesTheScalarReferenceInEveryMode()
+    {
+        var random = new Random(7);
+        const int Stride = 19;
+        var block = new byte[16];
+        var expected = new byte[64];
+        var actual = new byte[(3 * Stride) + 16];
+        for (var round = 0; round < 90_000; round++)
+        {
+            random.NextBytes(block);
+            var mode = round % 9;
+            block[0] = mode == 8 ? (byte)0 : (byte)((block[0] & (0xFE << mode)) | (1 << mode));
+            DecodeBc7Reference(block, expected);
+            BlockDecoder.DecodeBc7(block, actual, Stride);
+            for (var y = 0; y < 4; y++)
+            {
+                Assert.True(expected.AsSpan(y * 16, 16).SequenceEqual(actual.AsSpan(y * Stride, 16)), $"Mode {mode}, row {y} of {Convert.ToHexString(block)}");
+            }
+        }
     }
 
     [Fact]
@@ -195,5 +329,156 @@ public sealed class BlockDecoderTests
             block[2 + i] = (byte)(bits >> (8 * i));
 
         return block;
+    }
+
+    /// <summary>The decoder of BC7 blocks written texel by texel, as the specification describes it.</summary>
+    private static void DecodeBc7Reference(ReadOnlySpan<byte> block, Span<byte> rgba)
+    {
+        var reader = new ReferenceBitReader(block);
+        var mode = 0;
+        while (mode < 8 && reader.Read(1) == 0)
+        {
+            mode++;
+        }
+
+        if (mode == 8)
+        {
+            // A low byte of 0 is reserved: every channel of every texel is 0
+            rgba[..64].Clear();
+            return;
+        }
+
+        var parameters = BlockDecoder.Bc7Modes[mode];
+        var subsets = parameters.Subsets;
+        var partition = (int)reader.Read(parameters.PartitionBits);
+        var rotation = (int)reader.Read(parameters.RotationBits);
+        var indexSelection = (int)reader.Read(parameters.IndexSelectionBits);
+
+        // The endpoints: every red value (endpoint 0 and 1 of each subset), then green, blue and alpha
+        var endpointCount = subsets * 2;
+        Span<byte> endpoints = stackalloc byte[6 * 4];
+        for (var channel = 0; channel < 3; channel++)
+        {
+            for (var e = 0; e < endpointCount; e++)
+            {
+                endpoints[(e * 4) + channel] = (byte)reader.Read(parameters.ColorBits);
+            }
+        }
+
+        for (var e = 0; e < endpointCount; e++)
+        {
+            endpoints[(e * 4) + 3] = parameters.AlphaBits == 0 ? (byte)255 : (byte)reader.Read(parameters.AlphaBits);
+        }
+
+        // P-bits: one per endpoint, or one per subset shared by its two endpoints
+        Span<int> pBits = stackalloc int[6];
+        var hasPBit = parameters.EndpointPBits || parameters.SharedPBits;
+        if (parameters.EndpointPBits)
+        {
+            for (var e = 0; e < endpointCount; e++)
+            {
+                pBits[e] = (int)reader.Read(1);
+            }
+        }
+        else if (parameters.SharedPBits)
+        {
+            for (var s = 0; s < subsets; s++)
+            {
+                var bit = (int)reader.Read(1);
+                pBits[s * 2] = bit;
+                pBits[(s * 2) + 1] = bit;
+            }
+        }
+
+        // Each value becomes the high bits of a byte, the P-bit below them, and its top bits are replicated below
+        for (var e = 0; e < endpointCount; e++)
+        {
+            for (var channel = 0; channel < 4; channel++)
+            {
+                var bits = channel == 3 ? parameters.AlphaBits : parameters.ColorBits;
+                if (bits == 0)
+                    continue;
+
+                int value = endpoints[(e * 4) + channel];
+                if (hasPBit)
+                {
+                    value = (value << 1) | pBits[e];
+                    bits++;
+                }
+
+                value <<= 8 - bits;
+                value |= value >> bits;
+                endpoints[(e * 4) + channel] = (byte)value;
+            }
+        }
+
+        // Primary indices, then secondary ones; the anchor of a subset has one bit less
+        Span<byte> primary = stackalloc byte[16];
+        Span<byte> secondary = stackalloc byte[16];
+        for (var i = 0; i < 16; i++)
+        {
+            var bits = BptcTables.IsAnchor(subsets, partition, i) ? parameters.IndexBits - 1 : parameters.IndexBits;
+            primary[i] = (byte)reader.Read(bits);
+        }
+
+        if (parameters.SecondaryIndexBits > 0)
+        {
+            for (var i = 0; i < 16; i++)
+            {
+                var bits = i == 0 ? parameters.SecondaryIndexBits - 1 : parameters.SecondaryIndexBits;
+                secondary[i] = (byte)reader.Read(bits);
+            }
+        }
+
+        var hasSecondary = parameters.SecondaryIndexBits > 0;
+        var colorFromSecondary = hasSecondary && indexSelection == 1;
+        var alphaFromSecondary = hasSecondary && indexSelection == 0;
+        var colorWeights = BptcTables.GetWeights(colorFromSecondary ? parameters.SecondaryIndexBits : parameters.IndexBits);
+        var alphaWeights = BptcTables.GetWeights(alphaFromSecondary ? parameters.SecondaryIndexBits : parameters.IndexBits);
+        for (var i = 0; i < 16; i++)
+        {
+            var subset = BptcTables.GetSubset(subsets, partition, i);
+            var e0 = endpoints.Slice(subset * 8, 4);
+            var e1 = endpoints.Slice((subset * 8) + 4, 4);
+            int colorWeight = colorWeights[colorFromSecondary ? secondary[i] : primary[i]];
+            int alphaWeight = alphaWeights[alphaFromSecondary ? secondary[i] : primary[i]];
+            var texel = rgba.Slice(i * 4, 4);
+            for (var channel = 0; channel < 3; channel++)
+            {
+                texel[channel] = (byte)((((64 - colorWeight) * e0[channel]) + (colorWeight * e1[channel]) + 32) >> 6);
+            }
+
+            texel[3] = (byte)((((64 - alphaWeight) * e0[3]) + (alphaWeight * e1[3]) + 32) >> 6);
+            if (rotation != 0)
+            {
+                // Table 120: 1 swaps alpha and red, 2 alpha and green, 3 alpha and blue
+                (texel[3], texel[rotation - 1]) = (texel[rotation - 1], texel[3]);
+            }
+        }
+    }
+
+    /// <summary>Reads the bits of a 128-bit block from the least significant one.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private ref struct ReferenceBitReader
+    {
+        private ulong _low;
+        private ulong _high;
+
+        public ReferenceBitReader(ReadOnlySpan<byte> block)
+        {
+            _low = BinaryPrimitives.ReadUInt64LittleEndian(block);
+            _high = BinaryPrimitives.ReadUInt64LittleEndian(block[8..]);
+        }
+
+        public ulong Read(int count)
+        {
+            if (count == 0)
+                return 0;
+
+            var value = _low & ((1UL << count) - 1);
+            _low = (_low >> count) | (_high << (64 - count));
+            _high >>= count;
+            return value;
+        }
     }
 }

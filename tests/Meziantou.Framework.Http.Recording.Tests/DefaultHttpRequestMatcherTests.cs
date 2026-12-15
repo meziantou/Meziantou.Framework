@@ -143,4 +143,44 @@ public sealed class DefaultHttpRequestMatcherTests
 
         Assert.Equal(matcher.ComputeFingerprint(entry1), matcher.ComputeFingerprint(entry2));
     }
+
+    [Theory]
+    [InlineData("https://example.com/api", "GET https://example.com/api")]
+    [InlineData("https://example.com/?", "GET https://example.com/")]
+    [InlineData("https://example.com/?b=2&a=1", "GET https://example.com/?a=1&b=2")]
+    [InlineData("https://example.com/?a=2&a=1", "GET https://example.com/?a=1&a=2")]
+    [InlineData("https://example.com/?b=1&A=2&a=1", "GET https://example.com/?a=1&A=2&b=1")]
+    [InlineData("https://example.com/?A=1&a=1", "GET https://example.com/?A=1&a=1")]
+    [InlineData("https://example.com/?a=1&A=1", "GET https://example.com/?a=1&A=1")]
+    [InlineData("https://example.com/?a=b&a=B", "GET https://example.com/?a=B&a=b")]
+    [InlineData("https://example.com/?a=1&", "GET https://example.com/?=&a=1")]
+    [InlineData("https://example.com/?b=1&&a=1", "GET https://example.com/?=&a=1&b=1")]
+    [InlineData("https://example.com/?&", "GET https://example.com/?=&=")]
+    [InlineData("https://example.com/?b&a", "GET https://example.com/?a=&b=")]
+    [InlineData("https://example.com/?b=&a==1=2&=3", "GET https://example.com/?=3&a==1=2&b=")]
+    [InlineData("https://example.com:8443/?b=1&a=1#fragment", "GET https://example.com:8443/?a=1&b=1")]
+    [InlineData("relative?b=1&a=1", "GET relative?b=1&a=1")]
+    public void Fingerprint_SortsQueryParameters(string requestUri, string expected)
+    {
+        var entry = new HttpRecordingEntry { Method = "get", RequestUri = requestUri, StatusCode = 200 };
+
+        Assert.Equal(expected, _matcher.ComputeFingerprint(entry));
+    }
+
+    [Fact]
+    public void Fingerprint_ManyQueryParameters()
+    {
+        var names = Enumerable.Range(0, 100).Select(i => "p" + i.ToString("D3", CultureInfo.InvariantCulture) + "=" + i.ToString(CultureInfo.InvariantCulture)).ToArray();
+        var entry = new HttpRecordingEntry { Method = "GET", RequestUri = "https://example.com/?" + string.Join('&', names.Reverse()), StatusCode = 200 };
+
+        Assert.Equal("GET https://example.com/?" + string.Join('&', names), _matcher.ComputeFingerprint(entry));
+    }
+
+    [Fact]
+    public void Fingerprint_ContainsTheSha256OfTheBody()
+    {
+        var entry = new HttpRecordingEntry { Method = "POST", RequestUri = "https://example.com/?b=1&a=1", StatusCode = 200, RequestBody = "abc"u8.ToArray() };
+
+        Assert.Equal("POST https://example.com/?a=1&b=1 body:BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", _matcher.ComputeFingerprint(entry));
+    }
 }

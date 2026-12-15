@@ -16,13 +16,63 @@ internal static class Av1CoefficientContexts
     /// <summary>The mask of the context offset of an entry of <see cref="GetPositions"/>.</summary>
     public const int OffsetMask = (1 << IndexShift) - 1;
 
+    /// <summary>The bits of the position in an entry of <see cref="GetScanEntries"/>.</summary>
+    public const int EntryPositionBits = 10;
+
+    /// <summary>The bit of an entry of <see cref="GetScanEntries"/> that is set for the positions outside the 2x2 first ones.</summary>
+    public const int EntryIsOuterShift = EntryPositionBits;
+
+    /// <summary>The shift of the offset of the <c>coeff_base</c> distribution in an entry of <see cref="GetScanEntries"/>.</summary>
+    public const int EntryBaseShift = EntryIsOuterShift + 1;
+
+    /// <summary>The mask of the offset of the <c>coeff_base</c> distribution, once shifted.</summary>
+    public const int EntryBaseMask = 0xFF;
+
+    /// <summary>The shift of the index in the map of an entry of <see cref="GetScanEntries"/>.</summary>
+    public const int EntryIndexShift = EntryBaseShift + 8;
+
     private static readonly ushort[][] Positions = CreatePositions();
+    private static readonly uint[][] ScanEntries = CreateScanEntries();
 
     /// <summary>
     /// Gets the entries of the positions of a transform size (Min(32, width) per row): the index of the position in the level
     /// map (row * <see cref="LevelStride"/> + column) shifted by <see cref="IndexShift"/>, and the context offset.
     /// </summary>
     public static ReadOnlySpan<ushort> GetPositions(int txSz) => Positions[txSz];
+
+    /// <summary>
+    /// Gets the coefficients of a transform size in the scan order of the 2D class: the position (Min(32, width) per row),
+    /// whether its row or its column is above 1 (<see cref="EntryIsOuterShift"/>), the offset of the distribution of
+    /// <c>coeff_base</c> that its context offset selects, in values (<see cref="EntryBaseShift"/>), and its index in the level
+    /// map (row * <see cref="LevelStride"/> + column, <see cref="EntryIndexShift"/>).
+    /// </summary>
+    public static ReadOnlySpan<uint> GetScanEntries(int txSz) => ScanEntries[txSz];
+
+    private static uint[][] CreateScanEntries()
+    {
+        var result = new uint[Av1Constants.TxSizesAll][];
+        for (var txSz = 0; txSz < result.Length; txSz++)
+        {
+            var scan = Av1TileCoder.GetScan(txSz, Av1Constants.DctDct);
+            var positions = Positions[txSz];
+            var bwl = Av1Tables.TxWidthLog2[Av1Tables.AdjustedTxSize[txSz]];
+            var entries = new uint[positions.Length];
+            for (var c = 0; c < entries.Length; c++)
+            {
+                var pos = scan[c];
+                var position = positions[pos];
+                var isOuter = ((pos >> bwl) | (pos & ((1 << bwl) - 1))) > 1;
+                entries[c] = (uint)(pos
+                    | ((isOuter ? 1 : 0) << EntryIsOuterShift)
+                    | (((position & OffsetMask) * Av1CdfLayout.CoeffBaseSize) << EntryBaseShift)
+                    | ((position >> IndexShift) << EntryIndexShift));
+            }
+
+            result[txSz] = entries;
+        }
+
+        return result;
+    }
 
     private static ushort[][] CreatePositions()
     {

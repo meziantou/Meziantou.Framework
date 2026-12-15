@@ -1,4 +1,7 @@
+using System.Buffers;
+using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Numerics;
 using System.Reflection;
 
 namespace Meziantou.Framework;
@@ -30,6 +33,8 @@ namespace Meziantou.Framework;
 /// </example>
 public class DefaultConverter : IConverter
 {
+    private static readonly ConcurrentDictionary<(Type Source, Type Target), MethodInfo?> ImplicitConversions = new();
+
     /// <summary>Gets or sets the format to use when converting byte arrays to strings.</summary>
     public ByteArrayToStringFormat ByteArrayToStringFormat { get; set; } = ByteArrayToStringFormat.Base64;
 
@@ -87,6 +92,71 @@ public class DefaultConverter : IConverter
                type == typeof(decimal) || type == typeof(byte) || type == typeof(sbyte);
     }
 
+    /// <summary>
+    /// Determines whether the <c>ConvertFrom</c> method of a number converter of the BCL throws for a text, to avoid the cost of the exception.
+    /// </summary>
+    private static bool NumberConverterRejects(TypeConverter converter, string? text, CultureInfo? culture)
+    {
+        if (text is null)
+            return false;
+
+        // Compare the exact types: a derived converter may accept other texts
+        var type = converter.GetType();
+        if (type == typeof(Int32Converter))
+            return IntegerConverterRejects<int>(text, culture);
+
+        if (type == typeof(Int64Converter))
+            return IntegerConverterRejects<long>(text, culture);
+
+        if (type == typeof(DoubleConverter))
+            return IsInvalidNumber<double>(text.AsSpan().Trim(), NumberStyles.Float, culture);
+
+        if (type == typeof(DecimalConverter))
+            return IsInvalidNumber<decimal>(text.AsSpan().Trim(), NumberStyles.Float, culture);
+
+        if (type == typeof(SingleConverter))
+            return IsInvalidNumber<float>(text.AsSpan().Trim(), NumberStyles.Float, culture);
+
+        if (type == typeof(ByteConverter))
+            return IntegerConverterRejects<byte>(text, culture);
+
+        if (type == typeof(SByteConverter))
+            return IntegerConverterRejects<sbyte>(text, culture);
+
+        if (type == typeof(Int16Converter))
+            return IntegerConverterRejects<short>(text, culture);
+
+        if (type == typeof(UInt16Converter))
+            return IntegerConverterRejects<ushort>(text, culture);
+
+        if (type == typeof(UInt32Converter))
+            return IntegerConverterRejects<uint>(text, culture);
+
+        if (type == typeof(UInt64Converter))
+            return IntegerConverterRejects<ulong>(text, culture);
+
+        return false;
+
+        static bool IntegerConverterRejects<T>(string text, CultureInfo? culture)
+            where T : INumberBase<T>
+        {
+            var trimmedText = text.AsSpan().Trim();
+
+            // The converter parses the hexadecimal notations
+            if (trimmedText is ['#', ..] or ['0', 'x' or 'X', ..] or ['&', 'h' or 'H', ..])
+                return false;
+
+            return IsInvalidNumber<T>(trimmedText, NumberStyles.Integer, culture);
+        }
+
+        static bool IsInvalidNumber<T>(ReadOnlySpan<char> text, NumberStyles styles, CultureInfo? culture)
+            where T : INumberBase<T>
+        {
+            var format = (culture ?? CultureInfo.CurrentCulture).GetFormat(typeof(NumberFormatInfo)) as NumberFormatInfo;
+            return !T.TryParse(text, styles, format, out _);
+        }
+    }
+
     private static bool IsNullOrEmptyString(object? input)
     {
         if (input is null)
@@ -104,19 +174,6 @@ public class DefaultConverter : IConverter
             return "";
 
         return Convert.ToHexString(bytes);
-    }
-
-    private static byte[]? FromHexa(string hex)
-    {
-        var offset = IsHexPrefix(hex) ? 2 : 0; // handle 0x or 0X notation
-        try
-        {
-            return Convert.FromHexString(hex.AsSpan(offset));
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     /// <summary>Converts a byte array to a string using the configured <see cref="ByteArrayToStringFormat"/>.</summary>
@@ -299,24 +356,33 @@ public class DefaultConverter : IConverter
             return true;
         }
 
-        if (!IsHexPrefix(text))
+        // Both encodings use more than one character per byte
+        byte[]? rentedBuffer = null;
+        var buffer = text.Length <= 256
+            ? stackalloc byte[256]
+            : (rentedBuffer = ArrayPool<byte>.Shared.Rent(text.Length));
+        try
         {
-            try
+            var isHex = IsHexPrefix(text);
+            if (!isHex && Convert.TryFromBase64String(text, buffer, out var bytesWritten))
             {
-                value = Convert.FromBase64String(text);
+                value = buffer[..bytesWritten].ToArray();
                 return true;
             }
-            catch
+
+            var hex = text.AsSpan(isHex ? 2 : 0); // handle 0x or 0X notation
+            if (Convert.FromHexString(hex, buffer, out _, out bytesWritten) is OperationStatus.Done)
             {
-                // the value is invalid, continue with other methods
+                value = buffer[..bytesWritten].ToArray();
+                return true;
             }
         }
-
-        var bytes = FromHexa(text);
-        if (bytes is not null)
+        finally
         {
-            value = bytes;
-            return true;
+            if (rentedBuffer is not null)
+            {
+                ArrayPool<byte>.Shared.Return(rentedBuffer);
+            }
         }
 
         value = null;
@@ -1233,7 +1299,7 @@ public class DefaultConverter : IConverter
         try
         {
             ctConverter = TypeDescriptor.GetConverter(conversionType);
-            if (ctConverter is not null && ctConverter.CanConvertFrom(inputType))
+            if (ctConverter is not null && ctConverter.CanConvertFrom(inputType) && !NumberConverterRejects(ctConverter, input as string, provider as CultureInfo))
             {
                 if (provider is CultureInfo cultureInfo)
                 {
@@ -1271,8 +1337,12 @@ public class DefaultConverter : IConverter
         {
             if (ctConverter is not null && input is not string && ctConverter.CanConvertFrom(typeof(string)))
             {
-                value = ctConverter.ConvertFrom(context: null, provider as CultureInfo, Convert.ToString(input, provider)!);
-                return true;
+                var text = Convert.ToString(input, provider);
+                if (!NumberConverterRejects(ctConverter, text, provider as CultureInfo))
+                {
+                    value = ctConverter.ConvertFrom(context: null, provider as CultureInfo, text!);
+                    return true;
+                }
             }
         }
         catch
@@ -1295,7 +1365,7 @@ public class DefaultConverter : IConverter
     /// <returns><see langword="true"/> if an implicit conversion operator was found and succeeded; otherwise, <see langword="false"/>.</returns>
     protected virtual bool TryConvertUsingImplicitConverter(object? input, Type conversionType, IFormatProvider? provider, out object? value)
     {
-        var op = ReflectionUtilities.GetImplicitConversion(input, conversionType);
+        var op = GetImplicitConversion(input, conversionType);
         if (op == null)
         {
             value = default;
@@ -1304,5 +1374,18 @@ public class DefaultConverter : IConverter
 
         value = op.Invoke(null, [input]);
         return true;
+    }
+
+    private static MethodInfo? GetImplicitConversion(object? input, Type conversionType)
+    {
+        if (input is null)
+            return null;
+
+        // The cache must not prevent a collectible assembly from being unloaded
+        var inputType = input.GetType();
+        if (inputType.IsCollectible || conversionType.IsCollectible)
+            return ReflectionUtilities.GetImplicitConversion(input, conversionType);
+
+        return ImplicitConversions.GetOrAdd((inputType, conversionType), static (key, input) => ReflectionUtilities.GetImplicitConversion(input, key.Target), input);
     }
 }

@@ -1,4 +1,7 @@
 using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace Meziantou.Framework.Imaging.Internals;
 
@@ -53,6 +56,8 @@ internal static class ExrB44
             }
 
             var table = channel.PLinear ? GetFromPerceptualTable() : null;
+            var plane = planes.Slice(output, 2 * nx * ny);
+            var stride = 2 * nx;
             for (var by = 0; by < ny; by += 4)
             {
                 for (var bx = 0; bx < nx; bx += 4)
@@ -60,10 +65,12 @@ internal static class ExrB44
                     if (stored.Length - input < 3)
                         throw Truncated();
 
+                    Vector128<ushort> top;
+                    Vector128<ushort> bottom;
                     if (stored[input + 2] >= 52)
                     {
                         // A block of one value (13 << 2 or more is not a shift of a 14-byte block)
-                        block.Fill(ToHalf((ushort)((stored[input] << 8) | stored[input + 1])));
+                        top = bottom = Vector128.Create(ToHalf(BinaryPrimitives.ReadUInt16BigEndian(stored[input..])));
                         input += 3;
                     }
                     else
@@ -71,10 +78,23 @@ internal static class ExrB44
                         if (stored.Length - input < 14)
                             throw Truncated();
 
-                        DecodeBlock(stored.Slice(input, 14), block);
+                        DecodeBlock(stored.Slice(input, 14), out top, out bottom);
                         input += 14;
                     }
 
+                    if (table is null && by + 4 <= ny && bx + 4 <= nx)
+                    {
+                        // Bounded once for the four rows: the last one ends in the plane
+                        var rows = plane.Slice((by * stride) + (2 * bx), (3 * stride) + 8);
+                        WriteRow(rows, top.AsUInt64().GetElement(0));
+                        WriteRow(rows[stride..], top.AsUInt64().GetElement(1));
+                        WriteRow(rows[(2 * stride)..], bottom.AsUInt64().GetElement(0));
+                        WriteRow(rows[(3 * stride)..], bottom.AsUInt64().GetElement(1));
+                        continue;
+                    }
+
+                    top.CopyTo(block);
+                    bottom.CopyTo(block[8..]);
                     if (table is not null)
                     {
                         for (var i = 0; i < block.Length; i++)
@@ -86,10 +106,10 @@ internal static class ExrB44
                     // Only the samples of the plane are written
                     for (var r = 0; r < 4 && by + r < ny; r++)
                     {
-                        var row = output + (2 * (((by + r) * nx) + bx));
+                        var row = plane.Slice(((by + r) * stride) + (2 * bx));
                         for (var x = 0; x < 4 && bx + x < nx; x++)
                         {
-                            BinaryPrimitives.WriteUInt16LittleEndian(planes[(row + (2 * x))..], block[(4 * r) + x]);
+                            BinaryPrimitives.WriteUInt16LittleEndian(row[(2 * x)..], block[(4 * r) + x]);
                         }
                     }
                 }
@@ -295,41 +315,55 @@ internal static class ExrB44
     }
 
     /// <summary>Decodes the 16 keys of a 14-byte block and maps them back to half values (sections 7.5 and 7.2).</summary>
-    private static void DecodeBlock(ReadOnlySpan<byte> data, Span<ushort> block)
+    /// <param name="data">The 14 bytes of the block.</param>
+    /// <param name="top">Receives the first two rows of the block.</param>
+    /// <param name="bottom">Receives the last two rows of the block.</param>
+    /// <remarks>
+    /// The differences r1 to r3 give the first key of each row from the one above; r4 to r7, r8 to r11 and r12 to r15 give
+    /// the second, third and fourth keys of the four rows from the key on their left. A vector thus holds a column.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void DecodeBlock(ReadOnlySpan<byte> data, out Vector128<ushort> top, out Vector128<ushort> bottom)
     {
-        var t0 = (data[0] << 8) | data[1];
+        // 96 bits after the first key: the shift, then r1 to r15, 6 bits each, most significant first
+        var fields = BinaryPrimitives.ReadUInt64BigEndian(data[2..]);
+        var lastFields = BinaryPrimitives.ReadUInt32BigEndian(data[10..]);
+        int shift = data[2] >> 2;
+        uint key = BinaryPrimitives.ReadUInt16BigEndian(data);
 
-        // 96 bits: the shift, then r0 to r14, 6 bits each, most significant first
-        var bits = ((UInt128)BinaryPrimitives.ReadUInt64BigEndian(data[2..]) << 32) | BinaryPrimitives.ReadUInt32BigEndian(data[10..]);
-        Span<int> fields = stackalloc int[16];
-        for (var i = 0; i < 16; i++)
-        {
-            fields[i] = (int)(uint)((bits >> (90 - (6 * i))) & 0x3F);
-        }
+        // Every lane is computed modulo 2^32, of which the 16 low bits are the key: a lane of the sums starts from the first
+        // key of the block, and adds the differences of the rows above. The first difference, the shift, is not one.
+        var first = GetDifferences((uint)(fields >> 40), shift) & Vector128.Create(0, uint.MaxValue, uint.MaxValue, uint.MaxValue);
+        first += Vector128.Shuffle(first, Vector128.Create(0u, 0, 1, 2));
+        first += Vector128.Shuffle(first, Vector128.Create(0u, 0, 0, 1));
+        first += Vector128.Create(key);
+        var second = first + GetDifferences((uint)(fields >> 16), shift);
+        var third = second + GetDifferences(((uint)fields << 8) | (lastFields >> 24), shift);
+        var fourth = third + GetDifferences(lastFields, shift);
 
-        var shift = fields[0];
-        int Delta(int r) => ((r - 32) << shift) & 0xFFFF;
-        Span<int> t = stackalloc int[16];
-        t[0] = t0;
-        t[4] = (t[0] + Delta(fields[1])) & 0xFFFF;
-        t[8] = (t[4] + Delta(fields[2])) & 0xFFFF;
-        t[12] = (t[8] + Delta(fields[3])) & 0xFFFF;
-        t[1] = (t[0] + Delta(fields[4])) & 0xFFFF;
-        t[5] = (t[4] + Delta(fields[5])) & 0xFFFF;
-        t[9] = (t[8] + Delta(fields[6])) & 0xFFFF;
-        t[13] = (t[12] + Delta(fields[7])) & 0xFFFF;
-        t[2] = (t[1] + Delta(fields[8])) & 0xFFFF;
-        t[6] = (t[5] + Delta(fields[9])) & 0xFFFF;
-        t[10] = (t[9] + Delta(fields[10])) & 0xFFFF;
-        t[14] = (t[13] + Delta(fields[11])) & 0xFFFF;
-        t[3] = (t[2] + Delta(fields[12])) & 0xFFFF;
-        t[7] = (t[6] + Delta(fields[13])) & 0xFFFF;
-        t[11] = (t[10] + Delta(fields[14])) & 0xFFFF;
-        t[15] = (t[14] + Delta(fields[15])) & 0xFFFF;
-        for (var i = 0; i < 16; i++)
-        {
-            block[i] = ToHalf((ushort)t[i]);
-        }
+        // The columns to rows: the pairs of columns, then the pairs of pairs
+        var low = Vector128.ConditionalSelect(Vector128.Create(0xFFFFu), first, second << 16);
+        var high = Vector128.ConditionalSelect(Vector128.Create(0xFFFFu), third, fourth << 16);
+        top = ToHalves((Vector128.WidenLower(low) | (Vector128.WidenLower(high) << 32)).AsUInt16());
+        bottom = ToHalves((Vector128.WidenUpper(low) | (Vector128.WidenUpper(high) << 32)).AsUInt16());
+    }
+
+    /// <summary>Gets the four differences stored in the 24 low bits of an integer, most significant first.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<uint> GetDifferences(uint fields, int shift)
+    {
+        // Each lane moves its field to the bits 18 to 23
+        var values = ((Vector128.Create(fields) * Vector128.Create(1u, 1 << 6, 1 << 12, 1 << 18)) >>> 18) & Vector128.Create(0x3Fu);
+        return (values - Vector128.Create(32u)) << shift;
+    }
+
+    /// <summary>Maps monotonic keys back to half bit patterns (section 7.2).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector128<ushort> ToHalves(Vector128<ushort> keys)
+    {
+        // The complement of a key without its high bit; the other keys only lose that bit
+        var positive = (keys.AsInt16() >> 15).AsUInt16();
+        return ~keys ^ (positive >>> 1);
     }
 
     /// <summary>Maps a half bit pattern to a key that is monotonic in its value (section 7.2): infinities and values that are not numbers become the key of +0.</summary>
@@ -343,6 +377,13 @@ internal static class ExrB44
 
     /// <summary>Maps a monotonic key back to a half bit pattern (section 7.2).</summary>
     private static ushort ToHalf(ushort key) => (key & 0x8000) != 0 ? (ushort)(key & 0x7FFF) : (ushort)~key;
+
+    /// <summary>Writes four samples, the first one in the low bits.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void WriteRow(Span<byte> row, ulong samples)
+    {
+        unsafe { MemoryMarshal.Write(row, samples); }
+    }
 
     private static InvalidImageContentException Truncated() => ExrFormat.Invalid("the B44 data of a chunk are truncated.");
 }

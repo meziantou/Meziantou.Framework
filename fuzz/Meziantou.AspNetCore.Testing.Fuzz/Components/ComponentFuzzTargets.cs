@@ -26,21 +26,21 @@ public static class ComponentFuzzTargets
     private static readonly string[] Values = ["", "a", "b c", "<&>\"'", "é", "x"];
     private static readonly string[] Markups = ["<b>bold</b>", "text &amp; more", "<i>a</i><u>b</u>", "", "<span class=\"m\">m</span> tail"];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("components-render-batches", RenderBatches) { Seeds = GetSeeds, Dictionary = ["\u0000\u0000\u0000", "\u0001\u0000", "\u0002\u0000\u0000\u0001", "\u0006\u0000", "\u0007"] },
-    ];
+    private static readonly string[] RenderBatchesTokens = ["\u0000\u0000\u0000", "\u0001\u0000", "\u0002\u0000\u0000\u0001", "\u0006\u0000", "\u0007"];
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         // Insert keyed elements, a component, a region and markup, render, then move and remove them
-        yield return new FuzzSeed("insertions", new byte[] { 0, 0, 0, 0x10, 0, 0, 1, 0x11, 0, 0, 2, 0x13, 0, 0, 3, 0x14, 0, 0, 4, 0x12, 7 });
-        yield return new FuzzSeed("moves", new byte[] { 0, 0, 0, 0x10, 0, 0, 1, 0x10, 0, 0, 2, 0x10, 0, 0, 3, 0x13, 7, 6, 0, 7, 2, 0, 0, 3, 7, 1, 0, 1, 7 });
-        yield return new FuzzSeed("attributes-and-texts", new byte[] { 0, 0, 0, 0x10, 0, 0, 1, 0x11, 7, 3, 0, 0, 1, 2, 7, 4, 0, 1, 3, 7, 5, 0, 0, 1, 7 });
-        yield return new FuzzSeed("svg", new byte[] { 0, 0, 0, 0x15, 0, 1, 0, 0x10, 0, 1, 1, 0x11, 7, 6, 1, 7 });
+        yield return ("insertions", [0, 0, 0, 0x10, 0, 0, 1, 0x11, 0, 0, 2, 0x13, 0, 0, 3, 0x14, 0, 0, 4, 0x12, 7]);
+        yield return ("moves", [0, 0, 0, 0x10, 0, 0, 1, 0x10, 0, 0, 2, 0x10, 0, 0, 3, 0x13, 7, 6, 0, 7, 2, 0, 0, 3, 7, 1, 0, 1, 7]);
+        yield return ("attributes-and-texts", [0, 0, 0, 0x10, 0, 0, 1, 0x11, 7, 3, 0, 0, 1, 2, 7, 4, 0, 1, 3, 7, 5, 0, 0, 1, 7]);
+        yield return ("svg", [0, 0, 0, 0x15, 0, 1, 0, 0x10, 0, 1, 1, 0x11, 7, 6, 1, 7]);
     }
 
-    private static void RenderBatches(ReadOnlySpan<byte> data)
+    [FuzzTarget("components-render-batches")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(RenderBatchesTokens))]
+    internal static void RenderBatches(ReadOnlySpan<byte> data)
     {
         var root = new ModelContainer(inSvg: false);
         var nextKey = 0;
@@ -49,57 +49,57 @@ public static class ComponentFuzzTargets
         var rendered = false;
         for (var operation = 0; operation < MaxOperations && !data.IsEmpty; operation++)
         {
-            var opCode = FuzzInput.ReadByte(ref data) % 8;
+            var opCode = FuzzReader.ReadByte(ref data) % 8;
             var containers = new List<ModelContainer>();
             root.CollectContainers(containers);
-            var container = FuzzInput.Pick(containers, FuzzInput.ReadByte(ref data));
+            var container = FuzzReader.Pick(containers, FuzzReader.ReadByte(ref data));
             var children = container.Children;
             switch (opCode)
             {
                 case 0 when CountNodes(root) < MaxNodes:
-                    children.Insert(FuzzInput.ReadByte(ref data) % (children.Count + 1), CreateNode(container.InSvg, FuzzInput.ReadByte(ref data), ref nextKey));
+                    children.Insert(FuzzReader.ReadByte(ref data) % (children.Count + 1), CreateNode(container.InSvg, FuzzReader.ReadByte(ref data), ref nextKey));
                     break;
 
                 case 1 when children.Count > 0:
-                    children.RemoveAt(FuzzInput.ReadByte(ref data) % children.Count);
+                    children.RemoveAt(FuzzReader.ReadByte(ref data) % children.Count);
                     break;
 
                 case 2 when children.Count > 0:
-                    var from = FuzzInput.ReadByte(ref data) % children.Count;
+                    var from = FuzzReader.ReadByte(ref data) % children.Count;
                     var node = children[from];
                     children.RemoveAt(from);
-                    children.Insert(FuzzInput.ReadByte(ref data) % (children.Count + 1), node);
+                    children.Insert(FuzzReader.ReadByte(ref data) % (children.Count + 1), node);
                     break;
 
                 case 3 when children.Count > 0:
-                    if (children[FuzzInput.ReadByte(ref data) % children.Count] is ModelElement element)
+                    if (children[FuzzReader.ReadByte(ref data) % children.Count] is ModelElement element)
                     {
-                        var name = FuzzInput.Pick(AttributeNames, FuzzInput.ReadByte(ref data));
-                        var value = FuzzInput.ReadByte(ref data);
+                        var name = FuzzReader.Pick(AttributeNames, FuzzReader.ReadByte(ref data));
+                        var value = FuzzReader.ReadByte(ref data);
                         if (value % (Values.Length + 1) == Values.Length)
                         {
                             element.Attributes.Remove(name);
                         }
                         else
                         {
-                            element.Attributes[name] = FuzzInput.Pick(Values, value);
+                            element.Attributes[name] = FuzzReader.Pick(Values, value);
                         }
                     }
 
                     break;
 
                 case 4 when children.Count > 0:
-                    if (children[FuzzInput.ReadByte(ref data) % children.Count] is ModelText text)
+                    if (children[FuzzReader.ReadByte(ref data) % children.Count] is ModelText text)
                     {
-                        text.Text = FuzzInput.Pick(Values, FuzzInput.ReadByte(ref data));
+                        text.Text = FuzzReader.Pick(Values, FuzzReader.ReadByte(ref data));
                     }
 
                     break;
 
                 case 5 when children.Count > 0:
-                    if (children[FuzzInput.ReadByte(ref data) % children.Count] is ModelMarkup markup)
+                    if (children[FuzzReader.ReadByte(ref data) % children.Count] is ModelMarkup markup)
                     {
-                        markup.Html = FuzzInput.Pick(Markups, FuzzInput.ReadByte(ref data));
+                        markup.Html = FuzzReader.Pick(Markups, FuzzReader.ReadByte(ref data));
                     }
 
                     break;
@@ -182,11 +182,11 @@ public static class ComponentFuzzTargets
         switch (kind % 8)
         {
             case 0:
-                return new ModelElement(FuzzInput.Pick(inSvg ? SvgTags : HtmlTags, (byte)(kind >> 4)), key, inSvg);
+                return new ModelElement(FuzzReader.Pick(inSvg ? SvgTags : HtmlTags, (byte)(kind >> 4)), key, inSvg);
             case 1:
-                return new ModelText(FuzzInput.Pick(Values, (byte)(kind >> 4)));
+                return new ModelText(FuzzReader.Pick(Values, (byte)(kind >> 4)));
             case 2 when !inSvg:
-                return new ModelMarkup(FuzzInput.Pick(Markups, (byte)(kind >> 4)));
+                return new ModelMarkup(FuzzReader.Pick(Markups, (byte)(kind >> 4)));
             case 3:
                 return new ModelComponentNode(key, inSvg);
             case 4:

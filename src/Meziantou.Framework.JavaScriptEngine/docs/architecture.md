@@ -328,6 +328,11 @@ embedded CLDR data (`Intl/Data/`, `CldrData.Default`): never from the globalizat
   these keys. The new function objects, arguments objects and RegExp objects get their final shape and
   slots at once (`ClosureShapes`, `ArgumentsShapes`, `RegExpShape`: the shapes the transitions of the engine give); the
   arguments are their dense elements (`InitializeDenseElements`).
+- The `prototype` object of a function or a generator is created when the property is first read. The property has the
+  `Lazy` attribute in the shape (`Shape.LazySlot`), and the object moves to the shape with the same keys without this
+  attribute (`Shape.Resolved`) when the object is created (`JsObject.EvaluateLazySlot`). No hot path checks for a
+  missing value: an inline cache is keyed by the shape, and `GetMapForCache` creates the value before an access is
+  cached. Code that reads `Slots` with the positions of a shape must check `PropertyFlags.Lazy`.
 - Regular expression literals: each evaluation creates an object, but the site (`RegExpLiteralSite`, in the objects of the
   code) keeps the program compiled by the first evaluation, so the next ones neither parse the flags nor look up the
   process-wide `RegExpProgramCache`, and store `lastIndex` without a [[Set]].

@@ -202,14 +202,7 @@ internal static class LocaleBuiltins
     {
         var locale = ThisLocale(thisValue, "maximize");
         var tag = LanguageTag.Parse(locale.Locale)!;
-        var likely = CldrData.Default.Supplemental.LikelySubtags;
-        if (likely.TryAddLikelySubtags(new LanguageId(tag.Language, tag.Script, tag.Region), out var maximized))
-        {
-            tag.Language = maximized.Language;
-            tag.Script = maximized.Script;
-            tag.Region = maximized.Region;
-        }
-
+        LocaleInfo.Maximize(tag);
         return CreateLocale(function.Realm, tag.ToString());
     }
 
@@ -218,11 +211,7 @@ internal static class LocaleBuiltins
     {
         var locale = ThisLocale(thisValue, "minimize");
         var tag = LanguageTag.Parse(locale.Locale)!;
-        var likely = CldrData.Default.Supplemental.LikelySubtags;
-        var minimized = likely.RemoveLikelySubtags(new LanguageId(tag.Language, tag.Script, tag.Region), favorRegion: true);
-        tag.Language = minimized.Language;
-        tag.Script = minimized.Script;
-        tag.Region = minimized.Region;
+        LocaleInfo.Minimize(tag);
         return CreateLocale(function.Realm, tag.ToString());
     }
 
@@ -294,7 +283,7 @@ internal static class LocaleBuiltins
     private static JsValue GetWeekInfo(JsBuiltinFunction function, JsValue thisValue, ReadOnlySpan<JsValue> arguments, JsObject? newTarget)
     {
         var locale = ThisLocale(thisValue, "getWeekInfo");
-        var (firstDay, weekend) = LocaleInfo.GetWeekInfo(LanguageTag.Parse(locale.Locale)!, locale.FirstDayOfWeek);
+        var (firstDay, _, weekend) = LocaleInfo.GetWeekInfo(LanguageTag.Parse(locale.Locale)!, locale.FirstDayOfWeek);
         var info = new JsObject(function.Realm.Intrinsics.ObjectPrototype);
         info.CreateDataPropertyOrThrow("firstDay", firstDay);
         var weekendValues = new JsValue[weekend.Count];

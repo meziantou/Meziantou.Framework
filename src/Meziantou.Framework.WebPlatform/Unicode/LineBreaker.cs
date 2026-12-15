@@ -490,6 +490,14 @@ internal sealed class LineBreaker
             southeastAsianLetter = false;
         }
 
+        // https://drafts.csswg.org/css-text-4/#valdef-word-break-keep-hangul: "all characters whose Unicode script is Hangul must be
+        // processed as if they had the Unicode line breaking class AL" (the syllables, the jamo, and also the enclosed and the
+        // compatibility characters, which are ID, and the tone marks, which are CM)
+        if (options.WordBreak == WordBreakMode.KeepHangul && CharacterProperties.IsHangul(codePoint))
+        {
+            value = AL;
+        }
+
         return value;
     }
 

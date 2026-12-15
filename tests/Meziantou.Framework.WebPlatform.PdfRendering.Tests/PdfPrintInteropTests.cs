@@ -2,6 +2,7 @@ using Meziantou.Framework.Imaging;
 using Meziantou.Framework.Pdf;
 using Meziantou.Framework.Pdf.TestHarness;
 using Meziantou.Framework.Pdf.TestHarness.ExternalTools;
+using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Imaging.Tests;
 
 namespace Meziantou.Framework.WebPlatform.PdfRendering.Tests;
@@ -65,6 +66,77 @@ public sealed class PdfPrintInteropTests : IDisposable
         Assert.Equal(2, text.Split("日").Length);
     }
 
+    [Theory]
+    [InlineData("link", "<p>Before <a href='https://example.org/'>link</a> after</p>", "Before|link|after")]
+    [InlineData("inline", "<p>Before <code>code</code> middle <q>quote</q> after</p>", "Before|code|middle|\u201Cquote\u201D|after")]
+    [InlineData("list", "<ol><li>Parent<ul><li>Child</li></ul>Tail</li><li>Next</li></ol>", "1. Parent|Child|Tail|2. Next")]
+    [InlineData("blocks", "Start<div>Intro<p>Paragraph</p>Outro</div>End", "Start|Intro|Paragraph|Outro|End")]
+    [InlineData("cell", "<table><tr><td>One <a href='https://example.org/'>two</a> three</td><td>Four</td></tr></table>", "One|two|three|Four")]
+    [InlineData("positioned", "<p>Before <span style='position: relative'>positioned</span> after</p>", "Before|positioned|after")]
+    [InlineData("positioned-link", "<p>Before <a href='https://example.org/' style='position: relative'>link</a> after</p>", "Before|link|after")]
+    [InlineData("float", "<p>Before <span style='float: right'>floated</span> after</p>", "Before|floated|after")]
+    [InlineData("generated", "<style>p::before { content: '[' } p::after { content: ']' }</style><p>Before <span style='position: relative'>positioned</span> <code>code</code></p>", "[Before|positioned|code|]")]
+    [InlineData("opacity", "<div style='opacity: 0.5'><h1>Title</h1><p>Before <a href='https://example.org/'>link</a> after</p></div><p>End</p>", "Title|Before|link|after|End")]
+    [InlineData("opacity-nested", "<div style='opacity: 0.5'>Intro<p style='opacity: 0.5'>Deep <code>code</code> text</p>Outro</div><p>End</p>", "Intro|Deep|code|text|Outro|End")]
+    [InlineData("opacity-inline", "<p>Before <span style='opacity: 0.5'>faded <code>code</code> more</span> after</p>", "Before|faded|code|more|after")]
+    [InlineData("shadow", "<div><template shadowrootmode=open><p>Start</p><slot></slot><p>End</p></template><p>Light <b>bold</b></p></div><p>After</p>", "Start|Light bold|End|After")]
+    [InlineData("slots", "<div><template shadowrootmode=open><slot name=b></slot><slot name=a></slot><slot name=c><p>Fallback</p></slot></template><p slot=a>A</p><p slot=b>B</p></div>", "B|A|Fallback")]
+    [InlineData("ellipsis", "<p style='width: 60px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis'>Some <code>truncated text</code></p><p>End</p>", "Some|truncated text|\u2026|End")]
+    [InlineData("ellipsis-lines", "<pre style='font: 12px Noto; width: 60px; overflow: hidden; text-overflow: ellipsis'>One long line here\nTwo long line here</pre>", "One long line here|\u2026|Two long line here|\u2026")]
+    [InlineData("repeated", "<table><thead><tr><th>Head</th></tr></thead><tfoot><tr><td>Foot</td></tr></tfoot><tbody><tr><td style='height: 600px'>A</td></tr><tr><td style='height: 600px'>B</td></tr></tbody></table>", "Head|Foot|A|B")]
+    [InlineData("fixed", "<div style='position: fixed; top: 0'>Fixed</div><p>A</p><p style='break-before: page'>B</p>", "Fixed|A|B")]
+    [InlineData("ruby", "<p>A <ruby>b<rt>1</rt>c<rt>2</rt></ruby> d</p>", "A|b|1|c|2|d")]
+    [InlineData("pages", "<p>Before <a href='https://example.org/'>link</a> after<br style='break-after: page'></p><div style='break-before: page'>Second <code>code</code> page</div>", "Before|link|after|Second|code|page")]
+    [InlineData("filter", "<div style='filter: grayscale(1)'><h1>Title</h1><p>Before (one) <a href='https://example.org/'>link</a> after</p></div><p>End</p>", "Title|Before (one)|link|after|End")]
+    [InlineData("gradient", "<h1 style='background: linear-gradient(red, blue); background-clip: text; color: transparent'>Title</h1><p>End</p>", "Title|End")]
+    [InlineData("shadow-text", "<p style='text-shadow: 1px 1px red; -webkit-text-stroke: 1px red'>Text</p><p>End</p>", "Text|End")]
+    [InlineData("iframe", "<p>Before</p><iframe srcdoc='<h1>Title</h1><p>Text <code>code</code></p>'></iframe><p>After</p>", "Before|Title|Text|code|After")]
+    [InlineData("svg-text", "<svg width=200 height=30 aria-label=A><text y=20>One <a href='https://example.org/'>two</a> three</text></svg><p>End</p>", "One|two|three|End")]
+    public async Task StructureIsReadInTheOrderOfTheDocument(string name, string html, string expected)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var poppler = await PopplerTool.LocateAsync(cancellationToken);
+        var path = await WriteAsync("order-" + name, LoadWithFont(html), PdfPrintOptions.Default, cancellationToken);
+
+        var texts = await poppler.ExtractStructureTextAsync(path, cancellationToken);
+
+        Assert.Equal(expected.Split('|'), texts);
+    }
+
+    [Fact]
+    public async Task StructureOfColumnsAndOfATableIsReadInTheVisualOrder()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var poppler = await PopplerTool.LocateAsync(cancellationToken);
+        var path = await WriteAsync("order-columns", LoadWithFont("""
+            <h1>Title</h1>
+            <div style='columns: 2; column-fill: auto; height: 150px'>
+              <p>Left one with a <a href='https://example.org/'>left link</a> inside</p>
+              <p>Left two</p>
+              <table style='break-before: column'><thead><tr><th>Name</th><th>Value</th></tr></thead><tbody><tr><td>A <code>code</code> cell</td><td>1</td></tr></tbody></table>
+              <p>Right two</p>
+            </div>
+            <p>After</p>
+            """), PdfPrintOptions.Default, cancellationToken);
+
+        var texts = await poppler.ExtractStructureTextAsync(path, cancellationToken);
+
+        Assert.Equal(["Title", "Left one with a", "left link", "inside", "Left two", "Name", "Value", "A", "code", "cell", "1", "Right two", "After"], texts);
+
+        // The table is at the top of the second column: the structure reads the first column down to its end before it
+        var lines = PdfDocument.Open(await File.ReadAllBytesAsync(path, cancellationToken)).Pages[0].ExtractTextLayout().Lines;
+        var leftTwo = lines.Single(line => line.Text == "Left two").Bounds;
+        var header = lines.Single(line => line.Text.StartsWith("Name", StringComparison.Ordinal)).Bounds;
+        Assert.True(header.Left > leftTwo.Right && header.Bottom > leftTwo.Top, $"{leftTwo} {header}");
+    }
+
+    /// <summary>Loads a document that uses an embedded font.</summary>
+    private BrowsingContext LoadWithFont(string html)
+    {
+        _pages.Resources["/noto.ttf"] = (File.ReadAllBytes(RepositoryPaths.Fonts / "noto-sans/NotoSans-Regular.subset.ttf"), "font/ttf");
+        return _pages.Load("<style>@font-face { font-family: Noto; src: url(/noto.ttf) } @page { size: 400px 300px; margin: 10px } body { font: 12px Noto }</style>" + html);
+    }
+
     /// <summary>Prints a document with headings, a paragraph with a link, a list, a table and an image, and writes the PDF file.</summary>
     private async Task<string> WriteAsync(string name, PdfPrintOptions options, CancellationToken cancellationToken)
     {
@@ -94,6 +166,11 @@ public sealed class PdfPrintInteropTests : IDisposable
             </html>
             """);
 
+        return await WriteAsync(name, context, options, cancellationToken);
+    }
+
+    private static async Task<string> WriteAsync(string name, BrowsingContext context, PdfPrintOptions options, CancellationToken cancellationToken)
+    {
         var path = Path.Combine(AppContext.BaseDirectory, "InteropOutput", "print-" + name + ".pdf");
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await File.WriteAllBytesAsync(path, context.PrintToPdf(options: options).ToByteArray(), cancellationToken);

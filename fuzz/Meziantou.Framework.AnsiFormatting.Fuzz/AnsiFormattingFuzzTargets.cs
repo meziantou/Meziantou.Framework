@@ -31,16 +31,11 @@ public static partial class AnsiFormattingFuzzTargets
         "\u001b[38;2;249;38;114mpublic\u001b[0m\u001b[38;2;248;248;242m \u001b[0m\u001b[38;2;102;217;239mstatic\u001b[0m\u001b[3;38;2;253;151;31mvalue\u001b[0m",
     ];
 
-    public static IReadOnlyList<FuzzTarget> All { get; } =
-    [
-        new("ansi-remove", Remove) { Seeds = GetSeeds, Dictionary = Tokens },
-        new("ansi-parse", Parse) { Seeds = GetSeeds, Dictionary = Tokens },
-    ];
-
-    private static void Remove(ReadOnlySpan<byte> data)
+    [FuzzTarget("ansi-remove")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Remove(string text)
     {
-        var text = FuzzText.Decode(data);
-
         var result = AnsiTextProcessor.RemoveAnsiSequences(text);
         FuzzAssert.Equal(result, AnsiTextProcessor.RemoveAnsiSequences(text.AsSpan()), "The string and span overloads of RemoveAnsiSequences disagree");
         CheckSubsequence(result, text, "RemoveAnsiSequences");
@@ -58,10 +53,11 @@ public static partial class AnsiFormattingFuzzTargets
         }
     }
 
-    private static void Parse(ReadOnlySpan<byte> data)
+    [FuzzTarget("ansi-parse")]
+    [FuzzSeedSource(nameof(GetSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void Parse(string text)
     {
-        var text = FuzzText.Decode(data);
-
         var parsed = AnsiTextProcessor.ParseTextWithAnsiStyles(text);
         CheckSubsequence(parsed.Text, text, "ParseTextWithAnsiStyles");
 
@@ -103,7 +99,7 @@ public static partial class AnsiFormattingFuzzTargets
         }
     }
 
-    private static IEnumerable<FuzzSeed> GetSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSeeds()
     {
         var source = FuzzResources.ReadText(typeof(AnsiFormattingFuzzTargets).Assembly, "AnsiTextProcessorTests.cs");
         var texts = StringLiteralRegex().Matches(source)

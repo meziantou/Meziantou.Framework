@@ -20,9 +20,12 @@ public static partial class UnicodeFuzzTargets
     /// characters give the word segments, their kinds and the script runs of the rules applied to each character, and the
     /// sentences that skip the code points that cannot end them are those of the rules applied to each code point.
     /// </summary>
-    private static void Segmentation(ReadOnlySpan<byte> data)
+    [FuzzTarget("unicode-segmentation")]
+    [FuzzSeedSource(nameof(GetSegmentationSeeds))]
+    [FuzzDictionary(nameof(TextTokens))]
+    [FuzzDictionary(nameof(SegmentationTokens))]
+    internal static void Segmentation(string text)
     {
-        var text = FuzzText.Decode(data);
         var graphemeBoundaries = GetGraphemeBoundaries(text);
         CheckIndicConjuncts(text, graphemeBoundaries);
 
@@ -172,7 +175,7 @@ public static partial class UnicodeFuzzTargets
         return result;
     }
 
-    private static IEnumerable<FuzzSeed> GetSegmentationSeeds()
+    private static IEnumerable<(string Name, byte[] Data)> GetSegmentationSeeds()
     {
         foreach (var file in (string[])["GraphemeBreakTest.txt.gz", "WordBreakTest.txt.gz", "SentenceBreakTest.txt.gz", "LineBreakTest.txt.gz"])
         {

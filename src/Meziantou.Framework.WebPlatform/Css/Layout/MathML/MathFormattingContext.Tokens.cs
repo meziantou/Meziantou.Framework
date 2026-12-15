@@ -241,7 +241,7 @@ internal sealed partial class MathFormattingContext
             TopAccentAttachment = flattensAccent && shaped.Glyphs is [var accent] ? font.Font.MathTable?.GetTopAccentAttachment(accent.Glyph) * parameters.Scale : null,
         };
         content.SetInkFromLine();
-        content.AddItem(new MathItem(0, delta, shaped.Width, 0, shaped));
+        content.AddItem(new MathItem(0, delta, shaped.Width, 0, shaped with { CodePoint = codePoint }));
         return content;
     }
 

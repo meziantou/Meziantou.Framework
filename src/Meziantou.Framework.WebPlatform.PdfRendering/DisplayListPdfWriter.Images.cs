@@ -62,11 +62,15 @@ internal sealed partial class DisplayListPdfWriter
     /// the document, and draws the image at their place: in the area of their bounds (in the coordinates of the items), or of
     /// the clip when the bounds are not known.
     /// </summary>
-    private void Rasterize(IReadOnlyList<DisplayItem> items, PhysicalRect? localBounds, DisplayItem? firstItem)
+    /// <param name="items">The items.</param>
+    /// <param name="localBounds">The bounds of the items, or null when they are not known.</param>
+    /// <param name="mark">Marks the image as a content or as an artifact; null when it is already marked.</param>
+    /// <returns>Whether an image is drawn: the items can be transparent.</returns>
+    private bool Rasterize(IReadOnlyList<DisplayItem> items, PhysicalRect? localBounds, Action? mark = null)
     {
         var area = localBounds is { } bounds ? PdfGeometry.Intersect(_state.Clip, PdfGeometry.Transform(_state.ToPage, bounds)) : _state.Clip;
         if (area.IsEmpty || PdfGeometry.Invert(_state.ToPage) is not { } toItems)
-            return;
+            return false;
 
         // The pixels cover the area rounded outwards to the pixels of the scale (as the screenshots)
         const double Epsilon = 1e-6;
@@ -88,13 +92,13 @@ internal sealed partial class DisplayListPdfWriter
         list[^1] = RestoreItem.Instance;
         using var surface = _owner.RasterizationBackend.CreateSurface(pixelWidth, pixelHeight, RenderingSurfaceOptions.Default);
         if (surface is null)
-            return;
+            return false;
 
         surface.Draw(new DisplayList(list, new PhysicalSize(pixelWidth, pixelHeight)));
         var pixels = new byte[checked(pixelWidth * pixelHeight * 4)];
         surface.ReadPixels(0, 0, pixelWidth, pixelHeight, pixels);
         if (IsTransparent(pixels))
-            return;
+            return false;
 
         using var bitmap = ImagingImage.ImportPixelBytes<Rgba32>(pixels, pixelWidth, pixelHeight, pixelWidth * 4);
         var image = PdfImage.FromImage(bitmap);
@@ -102,15 +106,12 @@ internal sealed partial class DisplayListPdfWriter
         var height = pixelHeight / scale;
         left /= scale;
         top /= scale;
-        if (firstItem is not null)
-        {
-            Mark(firstItem);
-        }
-
+        mark?.Invoke();
         _builder.SaveGraphicsState();
         _builder.Transform(PdfGeometry.ToPdf(toItems));
         _builder.DrawImage(image, left, top + height, width, -height);
         _builder.RestoreGraphicsState();
+        return true;
 
         static bool IsTransparent(byte[] pixels)
         {

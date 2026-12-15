@@ -293,7 +293,7 @@ internal static class JpegXlTreeCoder
 
                     if (hasTable)
                     {
-                        leafIndex = table.GetCellVector(properties) & 0xFFFFFF;
+                        leafIndex = (int)(table.GetCellVector(properties) & 0xFFFFFF);
                     }
                     else
                     {

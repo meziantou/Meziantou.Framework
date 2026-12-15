@@ -132,7 +132,7 @@ internal sealed partial class Painter
             var values = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(generated));
             if (values.Count > 0 && PaintedImage.Resolve(_document, fragment.Box.Style, values[0], this) is { } image)
             {
-                image.Draw(_builder, SnapToDevicePixels((fragment.ReplacedContentRect ?? fragment.ContentBoxRect).Translate(offset)), fragment.Box.Element);
+                DrawImage(image, SnapToDevicePixels((fragment.ReplacedContentRect ?? fragment.ContentBoxRect).Translate(offset)), fragment.Box.Element, fragment.Box.PseudoElement);
             }
 
             return;
@@ -421,6 +421,17 @@ internal sealed partial class Painter
         "high-quality" => ImageSampling.HighQuality,
         _ => ImageSampling.Smooth,
     };
+
+    /// <summary>Whether a pseudo-element is after the content of its element: <c>::after</c>, or a pseudo-element of it.</summary>
+    private static bool IsAfterPseudoElement(string? pseudoElement) => pseudoElement is not null && (pseudoElement == "after" || pseudoElement.StartsWith("after::", StringComparison.Ordinal));
+
+    /// <summary>Draws an image of an element, or of one of its pseudo-elements, in a rectangle.</summary>
+    private void DrawImage(PaintedImage image, PhysicalRect destination, Element? element, string? pseudoElement)
+    {
+        _builder.IsAfterContent = IsAfterPseudoElement(pseudoElement);
+        image.Draw(_builder, destination, element);
+        _builder.IsAfterContent = false;
+    }
 
     /// <summary>
     /// Paints an image in the rectangle given by <c>object-fit</c> and <c>object-position</c> (<see cref="BoxFragment.ReplacedContentRect"/>),

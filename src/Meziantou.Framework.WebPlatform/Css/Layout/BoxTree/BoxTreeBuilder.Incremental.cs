@@ -374,29 +374,22 @@ internal sealed partial class BoxTreeBuilder
     {
         tree.ContentVisibilityAutoBoxes.Clear();
         tree.ContainIntrinsicSizeAutoBoxes.Clear();
-        Collect(tree, tree.Viewport!, mayUseContainIntrinsicSizeAuto);
 
-        static void Collect(BoxTree tree, ContainerBox parent, bool mayUseContainIntrinsicSizeAuto)
+        // (a walk without recursion: the tree may be deeper than the stack allows)
+        var viewport = tree.Viewport!;
+        for (var box = ContainerBox.GetNextContainerInTreeOrder(viewport, viewport); box is not null; box = ContainerBox.GetNextContainerInTreeOrder(box, viewport))
         {
-            foreach (var child in parent.Children)
+            if (box.Element is { } element && box.PseudoElement is null && ReferenceEquals(tree.GetPrincipalBox(element), box))
             {
-                if (child is not ContainerBox box)
-                    continue;
-
-                if (box.Element is { } element && box.PseudoElement is null && ReferenceEquals(tree.GetPrincipalBox(element), box))
+                if (box.IsContentVisibilityAuto)
                 {
-                    if (box.IsContentVisibilityAuto)
-                    {
-                        tree.ContentVisibilityAutoBoxes.Add(box);
-                    }
-
-                    if (mayUseContainIntrinsicSizeAuto && LastRememberedSizes.MayHaveAutoKeyword(box.Style))
-                    {
-                        tree.ContainIntrinsicSizeAutoBoxes.Add(box);
-                    }
+                    tree.ContentVisibilityAutoBoxes.Add(box);
                 }
 
-                Collect(tree, box, mayUseContainIntrinsicSizeAuto);
+                if (mayUseContainIntrinsicSizeAuto && LastRememberedSizes.MayHaveAutoKeyword(box.Style))
+                {
+                    tree.ContainIntrinsicSizeAutoBoxes.Add(box);
+                }
             }
         }
     }

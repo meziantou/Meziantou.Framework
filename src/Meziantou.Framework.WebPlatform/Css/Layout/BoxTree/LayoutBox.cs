@@ -404,6 +404,34 @@ internal sealed class ContainerBox : LayoutBox
     /// <summary>Enumerates the children of the box.</summary>
     public ChildEnumerator Children => new(FirstChild);
 
+    /// <summary>
+    /// Returns the container box that follows <paramref name="box"/> in the tree order of the container boxes of the subtree of
+    /// <paramref name="root"/> (its descendants first, unless <paramref name="skipDescendants"/> is set), or null after the last
+    /// one: a walk of the tree without recursion, which a deep tree cannot make overflow the stack.
+    /// </summary>
+    internal static ContainerBox? GetNextContainerInTreeOrder(ContainerBox box, ContainerBox root, bool skipDescendants = false)
+    {
+        if (!skipDescendants)
+        {
+            for (var child = box.FirstChild; child is not null; child = child.NextSibling)
+            {
+                if (child is ContainerBox container)
+                    return container;
+            }
+        }
+
+        for (ContainerBox? current = box; current is not null && !ReferenceEquals(current, root); current = current.Parent)
+        {
+            for (var sibling = current.NextSibling; sibling is not null; sibling = sibling.NextSibling)
+            {
+                if (sibling is ContainerBox container)
+                    return container;
+            }
+        }
+
+        return null;
+    }
+
     internal void AppendChild(LayoutBox child) => InsertBefore(child, reference: null);
 
     internal void InsertBefore(LayoutBox child, LayoutBox? reference)

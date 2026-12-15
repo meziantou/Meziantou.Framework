@@ -68,6 +68,54 @@ public sealed class LayoutEngineTests : IDisposable
         Assert.Equal(400 - Depth + 1, leafWidth);
     }
 
+    /// <summary>
+    /// Loads a document whose body contains <paramref name="depth"/> nested elements around a leaf (<c>id=leaf</c>), and runs an
+    /// action on it, on a thread whose stack is 1 MB (the default stack on Windows): a recursion over the tree that does not
+    /// continue on a new stack overflows the stack and kills the process.
+    /// </summary>
+    private static void RunOnDeepTree(int depth, string style, string element, string leaf, Action<Document, BrowsingContextScope> action)
+    {
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var contexts = new BrowsingContextScope();
+                var context = contexts.Create(new BrowsingContextOptions { Viewport = new ViewportOptions { Width = 800, Height = 600 } });
+                var html = "<!DOCTYPE html><style>body { margin: 0 }" + style + "</style>"
+                    + string.Concat(Enumerable.Repeat("<" + element + ">", depth)) + leaf;
+                var document = context.Navigate("https://example.com/", _ => html);
+                contexts.EventLoop.RunUntilIdle();
+                action(document, contexts);
+            }
+#pragma warning disable CA1031 // The exception is rethrown by the test thread
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                exception = ex;
+            }
+        }, 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        if (exception is not null)
+            throw new InvalidOperationException("The action failed", exception);
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_IncrementalPatchWithContentVisibility_DoesNotOverflowTheStack()
+    {
+        // After a change of the DOM, the patched box tree collects its content-visibility: auto boxes again
+        RunOnDeepTree(10_000, "#leaf { content-visibility: auto }", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            Assert.NotNull(engine.EnsureLayout());
+            document.GetElementById("leaf")!.AppendChild(document.CreateTextNode("y"));
+            Assert.NotNull(engine.EnsureLayout());
+            Assert.Equal(1, engine.BoxTreePatchCount);
+            Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+        });
+    }
+
     [Fact]
     public void EnsureLayout_IsCachedUntilAChange()
     {

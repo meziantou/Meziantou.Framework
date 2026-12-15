@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Css.Values;
 
@@ -173,5 +174,27 @@ public sealed class CssValueTests
 
         values = ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(string.Join(' ', Enumerable.Repeat(image, Count)) + " auto"));
         Assert.Equal(valid, ValueMatcher.Matches(grammar, values));
+    }
+
+    [Theory]
+    [InlineData("currentcolor", "rgb(255, 0, 0)")]
+    [InlineData("color-mix(in srgb, currentcolor 50%, red)", "color-mix(in srgb, rgb(255, 0, 0) 50%, red)")]
+    [InlineData("currentcolor currentcolor", "rgb(255, 0, 0) rgb(255, 0, 0)")]
+    [InlineData("--currentcolor currentcolor-x currentcolor", "--currentcolor currentcolor-x rgb(255, 0, 0)")]
+    [InlineData("red", "red")]
+    [InlineData("", "")]
+    public void ReplaceCurrentColor(string value, string expected)
+    {
+        Assert.Equal(expected, CssValueComputer.ReplaceCurrentColor(value, "rgb(255, 0, 0)"));
+    }
+
+    [Fact]
+    public void ReplaceCurrentColor_ReturnsSameInstances()
+    {
+        const string Color = "rgb(255, 0, 0)";
+        Assert.Same(Color, CssValueComputer.ReplaceCurrentColor("currentcolor", Color));
+
+        var value = "solid red";
+        Assert.Same(value, CssValueComputer.ReplaceCurrentColor(value, Color));
     }
 }

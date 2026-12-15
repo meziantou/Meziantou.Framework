@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-transitions, and 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,279 | 3,331 | 0 | 98% |
-| [Tentative](#tentative-tests) | 124 | 125 | 0 | 99% |
+| [Stable](#stable-tests) | 3,308 | 3,331 | 0 | 99% |
+| [Tentative](#tentative-tests) | 125 | 125 | 0 | 100% |
 | [Reftests](#reftests) | 6 | 6 | 0 | 100% |
 | [Crash tests](#crash-tests) | 15 | 15 | 0 | 100% |
-| **All** | **3,424** | **3,477** | **0** | **98%** |
+| **All** | **3,454** | **3,477** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 9 (3 passed by two browsers or more)
+- **TEST BUG**: 3 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -88,19 +88,19 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/transition-timing-function-invalid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-timing-function-invalid.html) | Pass | 25 / 25 | CFS |  |  |
 | [`parsing/transition-timing-function-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-timing-function-valid.html) | Pass | 22 / 22 | S |  |  |
 | [`parsing/transition-valid.html`](https://wpt.fyi/results/css/css-transitions/parsing/transition-valid.html) | Pass | 10 / 10 | CFS |  |  |
-| [`properties-value-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-001.html) | Fail | 571 / 580 | C | TEST BUG | `vertical-align` is a shorthand of `alignment-baseline`, `baseline-shift` and `baseline-source` (https://drafts.csswg.org/css-inline-3/#propdef-vertical-align), and transitions run on longhands (https://drafts.csswg.org/css-transitions-1/#starting), so the `transitionend` event of a length or percentage `vertical-align` names `baseline-shift`; the test expects `vertical-align`; Chrome passes (Safari passes these subtests too) because Blink and WebKit still implement `vertical-align` as a longhand; Firefox, which implements the shorthand, fails them with `baseline-shift` |
+| [`properties-value-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-001.html) | Pass | 580 / 580 | C |  |  |
 | [`properties-value-002.html`](https://wpt.fyi/results/css/css-transitions/properties-value-002.html) | Fail | 16 / 18 | none | TEST BUG | `vertical-align` is a shorthand of `baseline-shift` and `alignment-baseline` in css-inline-3, so the transition events name `baseline-shift` and its keywords transition discretely; the test expects a longhand |
 | [`properties-value-003.html`](https://wpt.fyi/results/css/css-transitions/properties-value-003.html) | Fail | 103 / 122 | none | TEST BUG, NOT IMPLEMENTED | the `background-image` subtests expect a transition without `transition-behavior: allow-discrete`, but the animation type of the property is discrete (`css/css-backgrounds/animations/background-image-interpolation.html` expects no transition); they fail in Firefox and Safari too; the transitions of the `background-size` keywords |
-| [`properties-value-implicit-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-implicit-001.html) | Fail | 61 / 62 | CS | TEST BUG | `vertical-align` is a shorthand of `baseline-source`, `alignment-baseline` and `baseline-shift` in css-inline-3 (https://drafts.csswg.org/css-inline-3/#propdef-vertical-align), so the transition events name `baseline-shift`; the test expects a longhand. Chromium and WebKit still implement `vertical-align` as a longhand; Firefox fails the same subtest |
-| [`properties-value-inherit-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-inherit-001.html) | Fail | 571 / 580 | none | TEST BUG | `vertical-align` is a shorthand of `baseline-shift` and `alignment-baseline` in css-inline-3, so the transition events name `baseline-shift` and its keywords transition discretely; the test expects a longhand |
-| [`properties-value-inherit-002.html`](https://wpt.fyi/results/css/css-transitions/properties-value-inherit-002.html) | Fail | 571 / 580 | C | TEST BUG | `vertical-align` is a shorthand of `alignment-baseline`, `baseline-shift` and `baseline-source` (https://drafts.csswg.org/css-inline-3/#propdef-vertical-align), and transitions run on longhands (https://drafts.csswg.org/css-transitions-1/#starting), so the `transitionend` event of a length or percentage `vertical-align` names `baseline-shift`; the test expects `vertical-align`; Chrome passes (Safari passes these subtests too) because Blink and WebKit still implement `vertical-align` as a longhand; Firefox, which implements the shorthand, fails them with `baseline-shift` |
+| [`properties-value-implicit-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-implicit-001.html) | Pass | 62 / 62 | CS |  |  |
+| [`properties-value-inherit-001.html`](https://wpt.fyi/results/css/css-transitions/properties-value-inherit-001.html) | Pass | 580 / 580 | none |  |  |
+| [`properties-value-inherit-002.html`](https://wpt.fyi/results/css/css-transitions/properties-value-inherit-002.html) | Pass | 580 / 580 | C |  |  |
 | [`properties-value-inherit-003.html`](https://wpt.fyi/results/css/css-transitions/properties-value-inherit-003.html) | Pass | 62 / 62 | CS |  |  |
 | [`pseudo-elements-001.html`](https://wpt.fyi/results/css/css-transitions/pseudo-elements-001.html) | Pass | 4 / 4 | CFS |  |  |
 | [`pseudo-elements-002.html`](https://wpt.fyi/results/css/css-transitions/pseudo-elements-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`retargetted-transition-with-box-sizing.html`](https://wpt.fyi/results/css/css-transitions/retargetted-transition-with-box-sizing.html) | Pass | 1 / 1 | CFS |  |  |
 | [`shadow-root-insertion.html`](https://wpt.fyi/results/css/css-transitions/shadow-root-insertion.html) | Pass | 1 / 1 | CFS |  |  |
 | [`starting-of-transitions-001.html`](https://wpt.fyi/results/css/css-transitions/starting-of-transitions-001.html) | Pass | 1 / 1 | CFS |  |  |
-| [`starting-style-adjustment.html`](https://wpt.fyi/results/css/css-transitions/starting-style-adjustment.html) | Fail | 0 / 1 | CFS | TEST BUG | the `<legend>` is not in a `fieldset`: only the rendered legend of a fieldset is "expected to behave as if its computed value was blockified", and "this does not change the computed value" (https://html.spec.whatwg.org/multipage/rendering.html#the-fieldset-and-legend-elements), so the `display: inline` of `@starting-style` is the before-change style and the discrete transition to `block` (`allow-discrete`) starts (`html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display.html` expects the computed `inline` of a legend outside a fieldset); Chrome and Safari pass because they blockify the computed display of every legend, a deviation documented in Blink's `StyleAdjuster` ("according to the spec, this shouldn't affect computed style") and also done by WebKit's `Style::Adjuster`; Firefox passes too (not investigated) |
+| [`starting-style-adjustment.html`](https://wpt.fyi/results/css/css-transitions/starting-style-adjustment.html) | Pass | 1 / 1 | CFS |  |  |
 | [`starting-style-cascade.html`](https://wpt.fyi/results/css/css-transitions/starting-style-cascade.html) | Pass | 6 / 6 | CFS |  |  |
 | [`starting-style-name-defining-rules.html`](https://wpt.fyi/results/css/css-transitions/starting-style-name-defining-rules.html) | Pass | 2 / 2 | CFS |  |  |
 | [`starting-style-revert-layer-cascade.html`](https://wpt.fyi/results/css/css-transitions/starting-style-revert-layer-cascade.html) | Pass | 2 / 2 | CFS |  |  |
@@ -156,7 +156,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`KeyframeEffect-getKeyframes.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-getKeyframes.tentative.html) | Pass | 5 / 5 | FS |  |  |
 | [`KeyframeEffect-setKeyframes.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-setKeyframes.tentative.html) | Pass | 8 / 8 | CFS |  |  |
 | [`KeyframeEffect-target.tentative.html`](https://wpt.fyi/results/css/css-transitions/KeyframeEffect-target.tentative.html) | Pass | 3 / 3 | CFS |  |  |
-| [`event-dispatch.tentative.html`](https://wpt.fyi/results/css/css-transitions/event-dispatch.tentative.html) | Fail | 29 / 30 | FS | TEST BUG | `Active -> Idle, with negative delay (Animation.timeline = null)`: the elapsed time of `transitioncancel` is "the active time of the animation at the moment it was canceled calculated using a fill mode of both" (https://drafts.csswg.org/css-transitions-2/#event-dispatch); the transition (`100s`, delay `-50s`) is seeked to `50s` before its timeline is removed, so its active time is `100s`, not the `0` the test expects (the css-animations twin test, `Active -> Idle, setting Animation.timeline = null`, expects the active time before the timeline is removed) |
+| [`event-dispatch.tentative.html`](https://wpt.fyi/results/css/css-transitions/event-dispatch.tentative.html) | Pass | 30 / 30 | FS |  |  |
 | [`non-rendered-element-004.tentative.html`](https://wpt.fyi/results/css/css-transitions/non-rendered-element-004.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ua-important-001.tentative.html`](https://wpt.fyi/results/css/css-transitions/ua-important-001.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ua-important-002.tentative.html`](https://wpt.fyi/results/css/css-transitions/ua-important-002.tentative.html) | Pass | 1 / 1 | FS |  |  |

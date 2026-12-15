@@ -132,12 +132,12 @@ public sealed class GamutMappingTests
     }
 
     [Fact]
-    public void ParseKeepsTheOutOfRangeChannelsOfTheMemoizedColors()
+    public void ParseClipsTheOutOfRangeChannelsOfThePaintedColors()
     {
         var clamped = DisplayColor.Parse("rgb(300 none 0)");
         using var scope = CssColor.KeepOutOfRangeRgb();
         var outOfRange = DisplayColor.Parse("rgb(300 none 0)");
-        Assert.NotEqual(clamped, outOfRange);
+        Assert.Equal(clamped, outOfRange);
         Assert.Equal(DisplayColor.ParseUncached("rgb(300 none 0)"), outOfRange);
     }
 

@@ -32,8 +32,8 @@ public enum VirtualAuthenticatorProtocol
 /// <summary>The configuration of a virtual authenticator (https://w3c.github.io/webauthn/#authenticator-configuration).</summary>
 public sealed class VirtualAuthenticatorOptions
 {
-    /// <summary>The extension identifiers that the virtual authenticators support (the <c>prf</c> and <c>largeBlob</c> extensions).</summary>
-    public static IReadOnlyList<string> SupportedExtensions { get; } = ["largeBlob", "prf"];
+    /// <summary>The extension identifiers that the virtual authenticators support (the <c>largeBlob</c>, <c>minPinLength</c> and <c>prf</c> extensions).</summary>
+    public static IReadOnlyList<string> SupportedExtensions { get; } = ["largeBlob", "minPinLength", "prf"];
 
     /// <summary>Gets the protocol of the authenticator.</summary>
     public VirtualAuthenticatorProtocol Protocol { get; init; } = VirtualAuthenticatorProtocol.Ctap2;
@@ -271,6 +271,9 @@ public sealed class VirtualAuthenticator
 
     /// <summary>Whether the authenticator can perform user verification (a U2F authenticator cannot).</summary>
     internal bool SupportsUserVerification => HasUserVerification && Protocol != VirtualAuthenticatorProtocol.Ctap1U2f;
+
+    /// <summary>The minimum length of the PIN, in code points: the default of CTAP 2.1.</summary>
+    internal const int MinPinLength = 4;
 
     internal bool SupportsExtension(string extension) => Protocol != VirtualAuthenticatorProtocol.Ctap1U2f && Extensions.Contains(extension, StringComparer.Ordinal);
 

@@ -69,6 +69,9 @@ internal static class Binding_HTMLMediaElement<TAdapter, TValue> where TAdapter 
     private static void Set_onencrypted(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "encrypted", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onwaitingforkey(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "waitingforkey");
     private static void Set_onwaitingforkey(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "waitingforkey", v, isOnBeforeUnloadEventHandler: false);
+    private static TValue Get_remote(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.WrapFor(o, t, o.Remote); }
+    private static TValue Get_disableRemotePlayback(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); return r.FromBoolean(o.DisableRemotePlayback); }
+    private static void Set_disableRemotePlayback(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding); var x = r.ToBoolean(v); o.DisableRemotePlayback = x; }
     private static TValue Op_load(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.HtmlMediaElement>(t, Binding);
@@ -175,6 +178,8 @@ internal static class Binding_HTMLMediaElement<TAdapter, TValue> where TAdapter 
         if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "mediaKeys", Get_mediaKeys, null);
         r.DefineAttribute(instanceTarget, "onencrypted", Get_onencrypted, Set_onencrypted);
         r.DefineAttribute(instanceTarget, "onwaitingforkey", Get_onwaitingforkey, Set_onwaitingforkey);
+        r.DefineAttribute(instanceTarget, "remote", Get_remote, null);
+        r.DefineAttribute(instanceTarget, "disableRemotePlayback", Get_disableRemotePlayback, Set_disableRemotePlayback);
         r.DefineOperation(instanceTarget, "load", 0, Op_load);
         r.DefineOperation(instanceTarget, "canPlayType", 1, Op_canPlayType);
         r.DefineOperation(instanceTarget, "fastSeek", 1, Op_fastSeek);

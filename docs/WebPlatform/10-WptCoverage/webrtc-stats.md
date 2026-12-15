@@ -9,30 +9,30 @@ description: "The results of the web-platform-tests of webrtc-stats, and why the
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2 | 56 | 0 | 4% |
+| [Stable](#stable-tests) | 263 | 338 | 0 | 78% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **2** | **56** | **0** | **4%** |
+| **All** | **263** | **338** | **0** | **78%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 10 (3 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 6 (0 passed by two browsers or more)
 
 ## Stable tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`RTCDataChannel-stats.html`](https://wpt.fyi/results/webrtc-stats/RTCDataChannel-stats.html) | Fail | 0 / 15 | F | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/) |
-| [`getStats-RTCAudioSourceStats.https.html`](https://wpt.fyi/results/webrtc-stats/getStats-RTCAudioSourceStats.https.html) | Fail | 0 / 10 | none | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/) |
-| [`getStats-remote-candidate-address.html`](https://wpt.fyi/results/webrtc-stats/getStats-remote-candidate-address.html) | Fail | 0 / 2 | F | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/) |
-| [`getStats-remote-candidate-ufrag.html`](https://wpt.fyi/results/webrtc-stats/getStats-remote-candidate-ufrag.html) | Timeout | 0 / 1 | CS | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/) |
-| [`hardware-capability-stats.https.html`](https://wpt.fyi/results/webrtc-stats/hardware-capability-stats.https.html) | Fail | 0 / 12 | C | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/) |
+| [`RTCDataChannel-stats.html`](https://wpt.fyi/results/webrtc-stats/RTCDataChannel-stats.html) | Pass | 15 / 15 | F |  |  |
+| [`getStats-RTCAudioSourceStats.https.html`](https://wpt.fyi/results/webrtc-stats/getStats-RTCAudioSourceStats.https.html) | Fail | 5 / 10 | none | NOT IMPLEMENTED | the statistics that need data that the emulated network does not have: the audio level and the audio playout, the retransmissions, the error correction, the ECN marks, the PSNR and the power efficiency of the codecs |
+| [`getStats-remote-candidate-address.html`](https://wpt.fyi/results/webrtc-stats/getStats-remote-candidate-address.html) | Fail | 1 / 2 | F | NOT IMPLEMENTED | the statistics that need data that the emulated network does not have: the audio level and the audio playout, the retransmissions, the error correction, the ECN marks, the PSNR and the power efficiency of the codecs |
+| [`getStats-remote-candidate-ufrag.html`](https://wpt.fyi/results/webrtc-stats/getStats-remote-candidate-ufrag.html) | Pass | 1 / 1 | CS |  |  |
+| [`hardware-capability-stats.https.html`](https://wpt.fyi/results/webrtc-stats/hardware-capability-stats.https.html) | Fail | 6 / 12 | C | NOT IMPLEMENTED | the statistics that need data that the emulated network does not have: the audio level and the audio playout, the retransmissions, the error correction, the ECN marks, the PSNR and the power efficiency of the codecs |
 | [`idlharness.window.js`](https://wpt.fyi/results/webrtc-stats/idlharness.window.js) | Pass | 2 / 2 | CFS |  |  |
-| [`outbound-rtp.https.html`](https://wpt.fyi/results/webrtc-stats/outbound-rtp.https.html) | Fail | 0 / 1 | CS | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/) |
-| [`rtp-stats-creation.html`](https://wpt.fyi/results/webrtc-stats/rtp-stats-creation.html) | Fail | 0 / 5 | C | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/) |
-| [`stats-creation.html`](https://wpt.fyi/results/webrtc-stats/stats-creation.html) | Fail | 0 / 5 | CS | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/) |
-| [`supported-stats.https.html`](https://wpt.fyi/results/webrtc-stats/supported-stats.https.html) | Fail | 0 / 1 | none | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/) |
-| [`video-psnr.https.html`](https://wpt.fyi/results/webrtc-stats/video-psnr.https.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the statistics of WebRTC (`getStats()` and `RTCStatsReport`, https://w3c.github.io/webrtc-stats/) |
+| [`outbound-rtp.https.html`](https://wpt.fyi/results/webrtc-stats/outbound-rtp.https.html) | Pass | 1 / 1 | CS |  |  |
+| [`rtp-stats-creation.html`](https://wpt.fyi/results/webrtc-stats/rtp-stats-creation.html) | Fail | 4 / 5 | C | NOT IMPLEMENTED | the statistics that need data that the emulated network does not have: the audio level and the audio playout, the retransmissions, the error correction, the ECN marks, the PSNR and the power efficiency of the codecs |
+| [`stats-creation.html`](https://wpt.fyi/results/webrtc-stats/stats-creation.html) | Pass | 5 / 5 | CS |  |  |
+| [`supported-stats.https.html`](https://wpt.fyi/results/webrtc-stats/supported-stats.https.html) | Fail | 222 / 283 | none | NOT IMPLEMENTED | the statistics that need data that the emulated network does not have: the audio level and the audio playout, the retransmissions, the error correction, the ECN marks, the PSNR and the power efficiency of the codecs |
+| [`video-psnr.https.html`](https://wpt.fyi/results/webrtc-stats/video-psnr.https.html) | Fail | 1 / 2 | C | NOT IMPLEMENTED | the statistics that need data that the emulated network does not have: the audio level and the audio playout, the retransmissions, the error correction, the ECN marks, the PSNR and the power efficiency of the codecs |

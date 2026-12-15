@@ -117,6 +117,12 @@ internal sealed partial class GridLayoutAlgorithm
         _lanesPlaced = false;
         var lanesAreColumns = _laneAxis == GridAxis.Columns;
         var (size, maxSize, minSize) = lanesAreColumns ? (_inlineSize, _maxInlineSize, _minInlineSize) : (_blockSize, _maxBlockSize, _minBlockSize);
+        // As in the browsers, a percentage minimum block size does not add repetitions of the rows of a container without items
+        if (!lanesAreColumns && _items.Count == 0 && minSize is not null && _box.Style.Layout.Box.GetMinSize(_writingDirection.IsVertical) is { IsLengthPercentage: true, Value.HasPercentage: true })
+        {
+            minSize = null;
+        }
+
         if (input is not null)
         {
             if (lanesAreColumns)

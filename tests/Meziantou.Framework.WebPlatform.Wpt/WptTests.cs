@@ -79,6 +79,8 @@ public sealed class WptTests
 
     public static TheoryData<string> AcidTests => GetTests("acid");
 
+    public static TheoryData<string> HtmlPermissionElementTests => GetTests("html/semantics/permission-element");
+
     public static TheoryData<string> HtmlInterestForTests => GetTests("html/semantics/interestfor");
 
     public static TheoryData<string> HtmlScriptingTests => GetTests("html/semantics/scripting-1");
@@ -200,7 +202,7 @@ public sealed class WptTests
 
     public static TheoryData<string> CssFontLoadingTests => GetTests("css/css-font-loading");
 
-    public static TheoryData<string> HtmlInteractionTests => GetTests("html/interaction", "html/interaction/focus/focusgroup");
+    public static TheoryData<string> HtmlInteractionTests => GetTests("html/interaction");
 
     public static TheoryData<string> StreamsTests => GetTests("streams");
 
@@ -1095,6 +1097,10 @@ public sealed class WptTests
     public void Acid(string test) => Run("acid", test);
 
     [Theory(SkipTestWithoutData = true)]
+    [MemberData(nameof(HtmlPermissionElementTests))]
+    public void HtmlPermissionElement(string test) => Run("html/semantics/permission-element", test);
+
+    [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(HtmlInterestForTests))]
     public void HtmlInterestFor(string test) => Run("html/semantics/interestfor", test);
 
@@ -1332,7 +1338,7 @@ public sealed class WptTests
 
     [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(HtmlInteractionTests))]
-    public void HtmlInteraction(string test) => Run("html/interaction", test, "html/interaction/focus/focusgroup");
+    public void HtmlInteraction(string test) => Run("html/interaction", test);
 
     [Theory(SkipTestWithoutData = true)]
     [MemberData(nameof(StreamsTests))]

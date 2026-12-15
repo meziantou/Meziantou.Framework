@@ -28,6 +28,8 @@ public sealed partial class RtcDataChannel : EventTarget
         Protocol = init.Protocol;
         Negotiated = init.Negotiated;
         Id = init.Id;
+        Priority = init.Priority;
+        StatsId = connection.CreateStatsId();
         State = state;
 
         // The channel can only be transferred by the task that creates it ([[IsTransferable]])
@@ -35,6 +37,11 @@ public sealed partial class RtcDataChannel : EventTarget
     }
 
     internal override GlobalScope? RelevantGlobal => _global;
+
+    /// <summary>The identifier of the channel in the identifier of its statistics object.</summary>
+    internal string StatsId { get; } = "";
+
+    internal RtcDataChannelCounters Counters { get; } = new();
 
     /// <summary>The connection of the channel, or null for a channel received by a transfer (its relay sends to the channel of the connection).</summary>
     internal RtcPeerConnection? Connection { get; }
@@ -76,6 +83,11 @@ public sealed partial class RtcDataChannel : EventTarget
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-datachannel-id"/>
     [IdlMember("id", "https://w3c.github.io/webrtc-pc/#dom-datachannel-id")]
     public ushort? Id { get; internal set; }
+
+    /// <summary>Gets the priority of the channel.</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-priority/#dom-rtcdatachannel-priority"/>
+    [IdlMember("priority", "https://w3c.github.io/webrtc-priority/#dom-rtcdatachannel-priority")]
+    public RtcPriorityType Priority { get; } = RtcPriorityType.Low;
 
     /// <summary>Gets the state of the channel.</summary>
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-datachannel-readystate"/>
@@ -174,6 +186,7 @@ public sealed partial class RtcDataChannel : EventTarget
         if (State is RtcDataChannelState.Closing or RtcDataChannelState.Closed)
             return;
 
+        OnLeavingOpenState();
         State = RtcDataChannelState.Closing;
         if (Connection is null)
         {
@@ -245,6 +258,11 @@ public sealed partial class RtcDataChannel : EventTarget
             return;
 
         State = RtcDataChannelState.Open;
+        if (Connection is not null)
+        {
+            Connection.OpenedDataChannelCount++;
+        }
+
         var id = Id;
         var maxMessageSize = Connection?.Sctp?.MaxMessageSize;
         if (!Forward(channel => channel.AnnounceTransferredOpen(id, maxMessageSize)))
@@ -265,7 +283,12 @@ public sealed partial class RtcDataChannel : EventTarget
     /// <summary>https://w3c.github.io/webrtc-pc/#receiving-messages-on-a-rtcdatachannel</summary>
     internal void OnMessageReceived(byte[] data, bool isText)
     {
-        if (State != RtcDataChannelState.Open || Forward(channel => channel.OnMessageReceived(data, isText)))
+        if (State != RtcDataChannelState.Open)
+            return;
+
+        Counters.MessagesReceived++;
+        Counters.BytesReceived += data.Length;
+        if (Forward(channel => channel.OnMessageReceived(data, isText)))
             return;
 
         object value = isText
@@ -274,12 +297,24 @@ public sealed partial class RtcDataChannel : EventTarget
         FireEvent(new MessageEvent("message", new MessageEventInit { Data = value }));
     }
 
+    private void OnLeavingOpenState()
+    {
+        if (State == RtcDataChannelState.Open)
+        {
+            if (Connection is not null)
+            {
+                Connection.ClosedDataChannelCount++;
+            }
+        }
+    }
+
     /// <summary>The closing procedure started by the remote peer: <c>closing</c> is fired.</summary>
     internal void OnRemoteClosing()
     {
         if (State is RtcDataChannelState.Closing or RtcDataChannelState.Closed)
             return;
 
+        OnLeavingOpenState();
         State = RtcDataChannelState.Closing;
         if (!Forward(channel => channel.OnRemoteClosing()))
         {
@@ -293,6 +328,7 @@ public sealed partial class RtcDataChannel : EventTarget
         if (State == RtcDataChannelState.Closed)
             return;
 
+        OnLeavingOpenState();
         State = RtcDataChannelState.Closed;
         Connection?.RemoveDataChannel(this);
         if (Forward(channel => channel.AnnounceClosed(error)))

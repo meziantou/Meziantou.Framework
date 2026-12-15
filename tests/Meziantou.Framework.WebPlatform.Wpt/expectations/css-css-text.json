@@ -3238,7 +3238,7 @@
     "reftest": "PASS"
   },
   "css/css-text/text-align/text-align-match-parent-05.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-text/text-align/text-align-match-parent-root-logical.html": {
     "reftest": "PASS"
@@ -5230,7 +5230,7 @@
     "reftest": "PASS"
   },
   "css/css-text/white-space/text-wrap-balance-line-clamp-012.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-text/white-space/text-wrap-balance-narrow-crash.html": {
     "crashtest": "PASS"

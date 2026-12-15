@@ -40,6 +40,7 @@ internal static class Binding_SVGFECompositeElement<TAdapter, TValue> where TAda
         r.DefineConstant(interfaceObject, prototype, "SVG_FECOMPOSITE_OPERATOR_ATOP", r.Adapter.FromNumber(4d));
         r.DefineConstant(interfaceObject, prototype, "SVG_FECOMPOSITE_OPERATOR_XOR", r.Adapter.FromNumber(5d));
         r.DefineConstant(interfaceObject, prototype, "SVG_FECOMPOSITE_OPERATOR_ARITHMETIC", r.Adapter.FromNumber(6d));
+        r.DefineConstant(interfaceObject, prototype, "SVG_FECOMPOSITE_OPERATOR_LIGHTER", r.Adapter.FromNumber(7d));
         r.DefineAttribute(instanceTarget, "in1", Get_in1, null);
         r.DefineAttribute(instanceTarget, "in2", Get_in2, null);
         r.DefineAttribute(instanceTarget, "operator", Get_operator, null);

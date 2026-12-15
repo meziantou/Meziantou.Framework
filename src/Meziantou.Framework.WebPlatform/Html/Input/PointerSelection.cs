@@ -141,6 +141,7 @@ namespace Meziantou.Framework.WebPlatform.Html
                 if (GetBlock(node) is { } block && Selection.FireSelectStart(node))
                 {
                     selection.SelectDirectionless(block, 0, block, DomRange.GetNodeLength(block));
+                    selection.IsSetByPointer = true;
                 }
 
                 return;
@@ -152,19 +153,21 @@ namespace Meziantou.Framework.WebPlatform.Html
                 {
                     var (start, end) = GetWord(text.Data, (int)offset);
                     selection.SelectDirectionless(text, (uint)start, text, (uint)end);
+                    selection.IsSetByPointer = true;
                 }
 
                 return;
             }
 
-            if (extend && selection is { RangeOrNull: not null, AnchorNode: { } anchorNode })
+            if (extend && selection is { RangeOrNull: not null, AnchorNodeInTree: { } anchorNode })
             {
                 if (ReferenceEquals(anchorNode.GetRoot(), node.GetRoot()) && (!selection.IsCollapsed || Selection.FireSelectStart(anchorNode)))
                 {
-                    selection.SetBaseAndExtentCore(anchorNode, selection.AnchorOffset, node, offset);
+                    selection.SetBaseAndExtentCore(anchorNode, selection.AnchorOffsetInTree, node, offset);
+                    selection.IsSetByPointer = true;
                     if (primary)
                     {
-                        topDocument.PointerSelectionState = new State(document) { AnchorNode = anchorNode, AnchorOffset = selection.AnchorOffset };
+                        topDocument.PointerSelectionState = new State(document) { AnchorNode = anchorNode, AnchorOffset = selection.AnchorOffsetInTree };
                     }
                 }
 
@@ -187,6 +190,7 @@ namespace Meziantou.Framework.WebPlatform.Html
                 return;
 
             selection.CollapseCore(node, Math.Min(offset, DomRange.GetNodeLength(node)));
+            selection.IsSetByPointer = true;
             if (primary)
             {
                 topDocument.PointerSelectionState = new State(document) { AnchorNode = node, AnchorOffset = offset, PressedElement = pressedElement };
@@ -214,6 +218,7 @@ namespace Meziantou.Framework.WebPlatform.Html
             if (Selection.FireSelectStart(node) && text.IsConnected && end <= text.Data.Length)
             {
                 selection.SelectDirectionless(text, (uint)start, text, (uint)end);
+                selection.IsSetByPointer = true;
             }
 
             return true;
@@ -283,6 +288,7 @@ namespace Meziantou.Framework.WebPlatform.Html
             }
 
             selection.SetBaseAndExtentCore(anchorNode, Math.Min(state.AnchorOffset, DomRange.GetNodeLength(anchorNode)), node, offset);
+            selection.IsSetByPointer = true;
         }
 
         /// <summary>The default action of a mouseup event of the primary button: the selection that is being made ends.</summary>
@@ -300,6 +306,7 @@ namespace Meziantou.Framework.WebPlatform.Html
             else if (state is { InSelection: true, TextControl: null, AnchorNode: { IsConnected: true } node } && state.Document.GetSelection() is { } selection && Selection.FireSelectStart(node))
             {
                 selection.CollapseCore(node, Math.Min(state.AnchorOffset, DomRange.GetNodeLength(node)));
+                selection.IsSetByPointer = true;
             }
         }
 

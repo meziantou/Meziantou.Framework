@@ -10,16 +10,16 @@ description: "The results of the web-platform-tests of connection-allowlist, and
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | Stable | 0 | 0 | 0 | – |
-| [Tentative](#tentative-tests) | 342 | 370 | 0 | 92% |
+| [Tentative](#tentative-tests) | 344 | 370 | 0 | 93% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **342** | **370** | **0** | **92%** |
+| **All** | **344** | **370** | **0** | **93%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2 (1 passed by two browsers or more)
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 13 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (0 passed by two browsers or more)
 
@@ -48,7 +48,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tentative/iframe-connectionallowlist-embedded-enforcement.https.html`](https://wpt.fyi/results/connection-allowlist/tentative/iframe-connectionallowlist-embedded-enforcement.https.html) | Pass | 6 / 6 | C |  |  |
 | [`tentative/iframe-connectionallowlist-reflection.html`](https://wpt.fyi/results/connection-allowlist/tentative/iframe-connectionallowlist-reflection.html) | Pass | 5 / 5 | C |  |  |
 | [`tentative/iframe-connectionallowlist-request-header.https.html`](https://wpt.fyi/results/connection-allowlist/tentative/iframe-connectionallowlist-request-header.https.html) | Pass | 2 / 2 | C |  |  |
-| [`tentative/iframe-contentwindow-injection.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/iframe-contentwindow-injection.sub.window.js) | Fail | 6 / 8 | CS | TEST BUG | 2 subtests: the iframes whose `src` is `about:` (or ` about:`) navigate to `about:`, which is not `about:blank`: its fetch is a network error (https://fetch.spec.whatwg.org/#scheme-fetch, "about"), so the frame has an error document of an opaque origin, whose `contentWindow.document` the test cannot access (Chromium loads `about:blank`) |
+| [`tentative/iframe-contentwindow-injection.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/iframe-contentwindow-injection.sub.window.js) | Pass | 8 / 8 | CS |  |  |
 | [`tentative/link_header_modulepreload_allow.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/link_header_modulepreload_allow.sub.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`tentative/link_header_modulepreload_deny.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/link_header_modulepreload_deny.sub.window.js) | Pass | 1 / 1 | C |  |  |
 | [`tentative/link_header_prefetch_allow.sub.window.js`](https://wpt.fyi/results/connection-allowlist/tentative/link_header_prefetch_allow.sub.window.js) | Pass | 1 / 1 | CF |  |  |

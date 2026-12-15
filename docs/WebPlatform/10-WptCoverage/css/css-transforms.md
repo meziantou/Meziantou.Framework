@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-transforms, and w
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 5,501 | 5,513 | 0 | 99.7% |
+| [Stable](#stable-tests) | 5,511 | 5,513 | 0 | 99.9% |
 | [Tentative](#tentative-tests) | 21 | 21 | 0 | 100% |
 | [Reftests](#reftests) | 796 | 797 | 0 | 99.8% |
 | [Crash tests](#crash-tests) | 29 | 29 | 0 | 100% |
-| **All** | **6,347** | **6,360** | **0** | **99.7%** |
+| **All** | **6,357** | **6,360** | **0** | **99.9%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 5 (3 passed by two browsers or more)
+- **TEST BUG**: 3 (1 passed by two browsers or more)
 
 ## Stable tests
 
@@ -45,9 +45,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`animation/perspective-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/perspective-interpolation.html) | Pass | 254 / 254 | CFS |  |  |
 | [`animation/perspective-origin-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/perspective-origin-composition.html) | Pass | 56 / 56 | CFS |  |  |
 | [`animation/perspective-origin-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/perspective-origin-interpolation.html) | Pass | 120 / 120 | CFS |  |  |
-| [`animation/rotate-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-composition.html) | Fail | 130 / 132 | CF | TEST BUG | the expected angle `124.975deg` is rounded by the test to `124.97deg`, but the exact angle of the spherical interpolation (`124.975304deg`, serialized with 6 decimals as CSSOM specifies) is rounded to `124.98deg`: the test only passes with an angle serialized with 6 significant digits (Chrome, Firefox); fails in Safari too |
+| [`animation/rotate-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-composition.html) | Pass | 132 / 132 | CF |  |  |
 | [`animation/rotate-interpolation-math-functions-tentative.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-interpolation-math-functions-tentative.html) | Pass | 48 / 48 | CFS |  |  |
-| [`animation/rotate-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-interpolation.html) | Fail | 352 / 360 | CF | TEST BUG | the expected angle `124.975deg` is rounded by the test to `124.97deg`, but the exact angle of the spherical interpolation (`124.975304deg`, serialized with 6 decimals as CSSOM specifies) is rounded to `124.98deg`: the test only passes with an angle serialized with 6 significant digits (Chrome, Firefox); fails in Safari too |
+| [`animation/rotate-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/rotate-interpolation.html) | Pass | 360 / 360 | CF |  |  |
 | [`animation/scale-animation-math-functions-tentative.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-animation-math-functions-tentative.html) | Pass | 48 / 48 | CFS |  |  |
 | [`animation/scale-composition.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-composition.html) | Pass | 80 / 80 | CFS |  |  |
 | [`animation/scale-interpolation.html`](https://wpt.fyi/results/css/css-transforms/animation/scale-interpolation.html) | Pass | 360 / 360 | CFS |  |  |

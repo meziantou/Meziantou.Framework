@@ -1177,6 +1177,8 @@ internal sealed partial class WebIdlBindingsGenerator
             "unsigned long long" => typeof(ulong),
             // maplike<DOMString, DOMString> (KeyboardLayoutMap)
             "DOMString" => typeof(string),
+            // maplike<DOMString, object> (RTCStatsReport): the statistics are converted to objects by ToJs
+            "object" when model.Name == "RTCStatsReport" => typeof(Meziantou.Framework.WebPlatform.Dom.RtcStats),
             _ => _model.Interfaces.GetValueOrDefault(valueTypeName)?.ClrType,
         };
         if (keyTypeName is not ("DOMString" or "USVString" or "CSSOMString") || valueType is null)

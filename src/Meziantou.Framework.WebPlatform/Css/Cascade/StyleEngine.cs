@@ -3270,6 +3270,9 @@ internal sealed partial class StyleEngine
             if (key.VisualHebrew)
             {
                 collector.AddRules(ParseUserAgentStyleSheet(HtmlUserAgentStyleSheet.Iso8859_8), baseUrl: null);
+
+                // The specification also overrides the direction of the search elements; the browsers keep them isolated
+                collector.AddRules(ParseUserAgentStyleSheet("search { unicode-bidi: isolate; }"), baseUrl: null);
             }
 
             collector.AddRules(ParseUserAgentStyleSheet(BodyMarginStyleSheet), baseUrl: null);

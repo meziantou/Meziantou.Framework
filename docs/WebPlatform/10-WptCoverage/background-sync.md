@@ -12,14 +12,14 @@ description: "The results of the web-platform-tests of background-sync, and why 
 | [Stable](#stable-tests) | 16 | 34 | 0 | 47% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
-| [Crash tests](#crash-tests) | 0 | 1 | 0 | 0% |
-| **All** | **16** | **35** | **0** | **46%** |
+| [Crash tests](#crash-tests) | 1 | 1 | 0 | 100% |
+| **All** | **17** | **35** | **0** | **49%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **NOT IMPLEMENTED**: 2 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -31,4 +31,4 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Variants | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`crashtests/detached-frame.https.html`](https://wpt.fyi/results/background-sync/crashtests/detached-frame.https.html) | Timeout | 0 / 1 | CFS | NOT IMPLEMENTED | Background Synchronization |
+| [`crashtests/detached-frame.https.html`](https://wpt.fyi/results/background-sync/crashtests/detached-frame.https.html) | Pass | 1 / 1 | CFS |  |  |

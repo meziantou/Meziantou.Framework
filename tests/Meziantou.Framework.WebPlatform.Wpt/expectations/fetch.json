@@ -1204,11 +1204,7 @@
     "total": 15
   },
   "fetch/api/response/response-consume.html": {
-    "total": 40,
-    "failures": {
-      "Consume response's body: from FormData to blob": "FAIL",
-      "Consume response's body: from URLSearchParams to blob": "FAIL"
-    }
+    "total": 40
   },
   "fetch/api/response/response-error-from-stream.any.js": {
     "total": 14
@@ -2234,12 +2230,7 @@
     "total": 4
   },
   "fetch/local-network-access/iframe-opener.tentative.https.html": {
-    "harness": "TIMEOUT",
-    "total": 2,
-    "failures": {
-      "LNA Public to loopback navigate iframe from opener with permission": "TIMEOUT",
-      "LNA Public to loopback navigate iframe from opener without permission": "NOTRUN"
-    }
+    "total": 2
   },
   "fetch/local-network-access/iframe.tentative.https.window.js?include=from-local": {
     "total": 3

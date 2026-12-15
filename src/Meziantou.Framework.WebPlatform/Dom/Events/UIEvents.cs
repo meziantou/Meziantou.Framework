@@ -357,6 +357,7 @@ public class MouseEvent : UIEvent
 
     // The coordinates relative to the target computed while the event was dispatched (offsetX/offsetY, layerX/layerY)
     private (double X, double Y)? _offset;
+    private Element? _offsetTarget;
     private (double X, double Y)? _layer;
 
     /// <summary>Creates a mouse event of the given type with the given initialization dictionary.</summary>
@@ -560,8 +561,10 @@ public class MouseEvent : UIEvent
         if (IsPositionless)
             return (0, 0);
 
-        if (_offset is null && DispatchFlag && Target is Element target && MouseEventGeometry.GetOffsetPosition(this, target) is { } offset)
+        if (DispatchFlag && Target is Element target && (_offset is null || !ReferenceEquals(_offsetTarget, target)) && MouseEventGeometry.GetOffsetPosition(this, target) is { } offset)
         {
+            // The target is the host for the listeners outside of a shadow tree
+            _offsetTarget = target;
             _offset = HasFractionalCoordinates(Type) ? offset : (Math.Round(offset.X, MidpointRounding.AwayFromZero), Math.Round(offset.Y, MidpointRounding.AwayFromZero));
         }
 

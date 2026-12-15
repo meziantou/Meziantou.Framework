@@ -203,7 +203,7 @@ public sealed class PublicKeyCredentialRequestOptions
     public AuthenticationExtensionsClientInputs? Extensions { get; init; }
 }
 
-/// <summary>The inputs of the client extensions (https://w3c.github.io/webauthn/#dictdef-authenticationextensionsclientinputs). The library implements <c>credProps</c>, <c>prf</c>, <c>largeBlob</c> and <c>payment</c> (Secure Payment Confirmation).</summary>
+/// <summary>The inputs of the client extensions (https://w3c.github.io/webauthn/#dictdef-authenticationextensionsclientinputs). The library implements <c>credProps</c>, <c>prf</c>, <c>largeBlob</c>, <c>minPinLength</c> and <c>payment</c> (Secure Payment Confirmation).</summary>
 /// <seealso href="https://w3c.github.io/webauthn/#dictdef-authenticationextensionsclientinputs"/>
 [IdlInterface("AuthenticationExtensionsClientInputs", "https://w3c.github.io/webauthn/#dictdef-authenticationextensionsclientinputs")]
 public sealed class AuthenticationExtensionsClientInputs
@@ -222,6 +222,11 @@ public sealed class AuthenticationExtensionsClientInputs
     /// <seealso href="https://w3c.github.io/webauthn/#dom-authenticationextensionsclientinputs-credprops"/>
     [IdlMember("credProps", "https://w3c.github.io/webauthn/#dom-authenticationextensionsclientinputs-credprops")]
     public bool? CredProps { get; init; }
+
+    /// <summary>Gets whether the minimum length of the PIN of the authenticator is requested (the <c>minPinLength</c> extension of CTAP 2.1, whose output is in the authenticator data).</summary>
+    /// <seealso href="https://fidoalliance.org/specs/fido-v2.3-ps-20260226/fido-client-to-authenticator-protocol-v2.3-ps-20260226.html#dom-authenticationextensionsclientinputs-minpinlength"/>
+    [IdlMember("minPinLength", "https://fidoalliance.org/specs/fido-v2.3-ps-20260226/fido-client-to-authenticator-protocol-v2.3-ps-20260226.html#dom-authenticationextensionsclientinputs-minpinlength")]
+    public bool? MinPinLength { get; init; }
 
     /// <summary>Gets the inputs of the pseudo-random function (the <c>prf</c> extension).</summary>
     /// <seealso href="https://w3c.github.io/webauthn/#dom-authenticationextensionsclientinputs-prf"/>

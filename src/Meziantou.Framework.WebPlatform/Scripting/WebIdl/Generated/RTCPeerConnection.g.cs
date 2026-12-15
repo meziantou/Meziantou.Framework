@@ -238,6 +238,12 @@ internal static class Binding_RTCPeerConnection<TAdapter, TValue> where TAdapter
         var a1 = r.IsMissing(a, 1) ? (global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelInit)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcDataChannelInit(r, r.Adapter.Undefined) : WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcDataChannelInit(r, a[1]);
         var result = o.CreateDataChannel(a0, a1); return r.WrapFor(o, t, result);
     }
+    private static TValue Op_getStats(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
+    {
+        var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnection>(t, Binding);
+        var a0 = r.IsMissing(a, 0) ? (global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack?)(global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack?)null : (r.IsNullOrUndefined(a[0]) ? (global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack>(a[0], "MediaStreamTrack"));
+        var result = o.GetStats(a0); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+    }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "localDescription", Get_localDescription, null);
@@ -278,6 +284,7 @@ internal static class Binding_RTCPeerConnection<TAdapter, TValue> where TAdapter
         r.DefineOperation(instanceTarget, "removeTrack", 1, Op_removeTrack);
         r.DefineOperation(instanceTarget, "addTransceiver", 1, Op_addTransceiver);
         r.DefineOperation(instanceTarget, "createDataChannel", 1, Op_createDataChannel);
+        r.DefineOperation(instanceTarget, "getStats", 0, Op_getStats, returnsPromise: true);
     }
 
     private static object Construct(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::System.ReadOnlySpan<TValue> a)

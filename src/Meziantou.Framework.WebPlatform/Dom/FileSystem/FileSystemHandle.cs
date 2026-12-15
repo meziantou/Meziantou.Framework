@@ -262,6 +262,64 @@ public sealed class FileSystemDirectoryHandle : FileSystemHandle
     public override FileSystemHandleKind Kind => FileSystemHandleKind.Directory;
 
     /// <summary>
+    /// Renames the directory (the <c>move()</c> method that the browsers implement for the origin private file system; it is not
+    /// in the File System Standard yet, see https://github.com/whatwg/fs/pull/10): the handle then locates the directory at its
+    /// new path, unlike the handles of its entries. The task fails with a <see cref="TypeErrorException"/> for an invalid name,
+    /// a <c>NotFoundError</c> when the directory does not exist, an <c>InvalidModificationError</c> when it would be moved into
+    /// itself, for the root directory, or when another entry has the new name, and a <c>NoModificationAllowedError</c> while a
+    /// file of the directory is locked.
+    /// </summary>
+    [NotInIdl("The move() method of the browsers, which is not in the File System Standard yet (https://github.com/whatwg/fs/pull/10): the bindings define it")]
+    [Experimental(ExperimentalApis.FileSystemProposals, UrlFormat = ExperimentalApis.UrlFormat)]
+    public Task Move(string newName) => Move(destinationDirectory: null, newName);
+
+    /// <summary>Moves the directory to another directory of the file system, with its name or with <paramref name="newName"/>: see <see cref="Move(string)"/>.</summary>
+    [NotInIdl("The move() method of the browsers, which is not in the File System Standard yet (https://github.com/whatwg/fs/pull/10): the bindings define it")]
+    [Experimental(ExperimentalApis.FileSystemProposals, UrlFormat = ExperimentalApis.UrlFormat)]
+    public Task Move(FileSystemDirectoryHandle? destinationDirectory, string? newName = null)
+        => Invoke<object?>(() =>
+        {
+            if (Path.Length == 0)
+                throw new DomException("The root directory cannot be moved", "InvalidModificationError");
+
+            var name = newName ?? Name;
+            if (!IsValidFileName(name))
+                throw new TypeErrorException($"'{name}' is not a valid file name");
+
+            if (destinationDirectory is not null && !HasSameRoot(destinationDirectory))
+                throw DomException.NotSupported("The directory cannot be moved to another file system");
+
+            string[] newPath = [.. destinationDirectory?.Path ?? Path[..^1], name];
+            lock (Coordinator.Gate)
+            {
+                if (Run(() => Backend.GetEntryKind(Origin, Path)) != FileSystemHandleKind.Directory)
+                    throw DomException.NotFound("The directory does not exist");
+
+                if (Path.AsSpan().SequenceEqual(newPath))
+                    return null;
+
+                if (newPath.Length > Path.Length && newPath.AsSpan(0, Path.Length).SequenceEqual(Path))
+                    throw new DomException("The directory cannot be moved into itself", "InvalidModificationError");
+
+                if (Run(() => Backend.GetEntryKind(Origin, newPath[..^1])) != FileSystemHandleKind.Directory)
+                    throw DomException.NotFound("The destination directory does not exist");
+
+                if (Run(() => Backend.GetEntryKind(Origin, newPath)) is not null)
+                    throw new DomException("The destination already exists", "InvalidModificationError");
+
+                if (Coordinator.IsLocked(Origin, Path))
+                    throw DomException.NoModificationAllowed("A file of the directory is locked by a writable stream or by an access handle");
+
+                if (!Run(() => Backend.MoveDirectory(Origin, Path, newPath)))
+                    throw DomException.InvalidState("The directory could not be moved");
+
+                Path = newPath;
+            }
+
+            return null;
+        });
+
+    /// <summary>
     /// Returns a handle to the file named <paramref name="name"/> of the directory
     /// (https://fs.spec.whatwg.org/#dom-filesystemdirectoryhandle-getfilehandle), created when it does not exist and the
     /// <see cref="FileSystemGetFileOptions.Create"/> option is set. The task fails with a <see cref="TypeErrorException"/>

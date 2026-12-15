@@ -577,10 +577,24 @@ public sealed class GridFormattingContextTests : IDisposable
     // (https://drafts.csswg.org/css-grid-2/#distribute-extra-space)
     [Theory]
     [InlineData("minmax(min-content, 20px) 100px", "20px 100px")]
-    [InlineData("min-content minmax(20px, min-content)", "10px 110px")]
+    [InlineData("min-content minmax(20px, min-content)", "100px 20px")]
     public void SpanningItem_SpaceIsDistributedToTheNonAffectedTracks(string columns, string expected)
     {
         var document = Parse($"<div id=g style='display: grid; width: 500px; grid-template-columns: {columns}'><div style='grid-column: 1 / span 2; width: 120px'></div><div style='width: 10px'></div></div>");
         Assert.Equal(expected, GetComputed(document, "g", "grid-template-columns"));
+    }
+
+    [Fact]
+    public void GridButton_TheRowsAreNotCenteredByTheUserAgentStyleSheet()
+    {
+        // WPT html/rendering/widgets/button-layout/anonymous-button-content-box.html: the content of a button is centered in its
+        // block axis, but not the tracks of a button that is a grid container
+        var document = Parse("""
+            <style>button { width: 100px; height: 100px; padding: 0; border: 0; display: grid; grid-template: 20px / 20px }</style>
+            <button><div id=a></div></button>
+            <button style='align-content: end'><div id=b></div></button>
+            """);
+        Assert.Equal(0, GetRect(document, "a").Y);
+        Assert.Equal(180, GetRect(document, "b").Y);
     }
 }

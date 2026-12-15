@@ -39,19 +39,16 @@
     "total": 1
   },
   "focus/cross-origin-ancestor-activeelement-after-child-lose-focus.sub.html": {
-    "harness": "ERROR",
     "total": 1
   },
   "focus/focus-already-focused-iframe-deep-different-site.html": {
-    "harness": "TIMEOUT",
-    "total": 0
+    "total": 1
   },
   "focus/focus-already-focused-iframe-deep-same-site.html": {
     "total": 1
   },
   "focus/focus-already-focused-iframe-different-site.html": {
-    "harness": "TIMEOUT",
-    "total": 0
+    "total": 1
   },
   "focus/focus-already-focused-iframe-same-site.html": {
     "total": 1
@@ -72,11 +69,7 @@
     "total": 2
   },
   "focus/focus-event-after-iframe-gets-focus.html": {
-    "total": 3,
-    "failures": {
-      "Check focus event after different site iframe gets focus": "FAIL",
-      "Check focus event after innermost different site iframe gets focus": "FAIL"
-    }
+    "total": 3
   },
   "focus/focus-event-after-switching-iframes.sub.html": {
     "total": 4
@@ -85,16 +78,10 @@
     "reftest": "PASS"
   },
   "focus/focus-restoration-in-different-site-iframes-window.html": {
-    "total": 1,
-    "failures": {
-      "Check result": "FAIL"
-    }
+    "total": 1
   },
   "focus/focus-restoration-in-different-site-iframes.html": {
-    "total": 1,
-    "failures": {
-      "Check result": "FAIL"
-    }
+    "total": 1
   },
   "focus/focus-restoration-in-same-site-iframes-window.html": {
     "total": 1
@@ -106,17 +93,13 @@
     "reftest": "PASS"
   },
   "focus/hasfocus-different-site.html": {
-    "harness": "TIMEOUT",
-    "total": 0
+    "total": 1
   },
   "focus/hasfocus-same-site.html": {
     "total": 1
   },
   "focus/iframe-activeelement-after-focusing-out-iframes.html": {
-    "total": 2,
-    "failures": {
-      "Check iframe activeElement after focusing out different site iframe": "FAIL"
-    }
+    "total": 2
   },
   "focus/iframe-contentwindow-focus-with-different-site-intermediate-frame.html": {
     "total": 1

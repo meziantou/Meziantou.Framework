@@ -10,17 +10,17 @@ description: "The results of the web-platform-tests of wai-aria, and why the tes
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 524 | 524 | 0 | 100% |
-| [Tentative](#tentative-tests) | 39 | 64 | 0 | 61% |
+| [Tentative](#tentative-tests) | 42 | 64 | 0 | 66% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **563** | **588** | **0** | **96%** |
+| **All** | **566** | **588** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 2 (0 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 4 (3 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -53,9 +53,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`accessibility_properties_basic.tentative.html`](https://wpt.fyi/results/wai-aria/accessibility_properties_basic.tentative.html) | Pass | 3 / 3 | CF |  |  |
-| [`aria-actions/aria-actions-host-accname-excludes-target.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the tentative `aria-actions` attribute (its targets must be excluded from the host's accessible name) |
-| [`aria-actions/aria-actions-host-accname-multiple-targets.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html) | Fail | 0 / 1 | CF | NOT IMPLEMENTED | the tentative `aria-actions` attribute (its targets must be excluded from the host's accessible name) |
-| [`aria-actions/aria-actions-target-accname-from-aria-label.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html) | Fail | 1 / 2 | CF | NOT IMPLEMENTED | the tentative `aria-actions` attribute (its targets must be excluded from the host's accessible name) |
+| [`aria-actions/aria-actions-host-accname-excludes-target.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`aria-actions/aria-actions-host-accname-multiple-targets.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html) | Pass | 1 / 1 | CF |  |  |
+| [`aria-actions/aria-actions-target-accname-from-aria-label.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html) | Pass | 2 / 2 | CF |  |  |
 | [`aria-actions/idl-reflection.tentative.html`](https://wpt.fyi/results/wai-aria/aria-actions/idl-reflection.tentative.html) | Fail | 11 / 20 | C | NOT IMPLEMENTED | the tentative `ariaActionsElements` reflection of `aria-actions` on `Element` and `ElementInternals` |
 | [`checked/checked.tentative.html`](https://wpt.fyi/results/wai-aria/checked/checked.tentative.html) | Pass | 4 / 4 | CF |  |  |
 | [`heading/invalid-nesting.tentative.html`](https://wpt.fyi/results/wai-aria/heading/invalid-nesting.tentative.html) | Fail | 0 / 8 | none | TEST BUG | the tentative test expects the `SPEC_AMBIGUOUS_LOG_VALUE` placeholder as the accessible name of the nested headings (the name of an invalidly nested heading is not specified) |

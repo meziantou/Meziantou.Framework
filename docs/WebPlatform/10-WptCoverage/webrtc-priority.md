@@ -9,21 +9,15 @@ description: "The results of the web-platform-tests of webrtc-priority, and why 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2 | 9 | 0 | 22% |
+| [Stable](#stable-tests) | 9 | 9 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **2** | **9** | **0** | **22%** |
-
-## Failure reasons
-
-The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
-
-- **NOT IMPLEMENTED**: 2 (1 passed by two browsers or more)
+| **All** | **9** | **9** | **0** | **100%** |
 
 ## Stable tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`RTCPeerConnection-ondatachannel.html`](https://wpt.fyi/results/webrtc-priority/RTCPeerConnection-ondatachannel.html) | Fail | 0 / 2 | C | NOT IMPLEMENTED | the `priority` and `networkPriority` of the encodings and of the data channels (https://w3c.github.io/webrtc-priority/) |
-| [`RTCRtpParameters-encodings.html`](https://wpt.fyi/results/webrtc-priority/RTCRtpParameters-encodings.html) | Fail | 2 / 7 | CS | NOT IMPLEMENTED | the `priority` and `networkPriority` of the encodings and of the data channels (https://w3c.github.io/webrtc-priority/) |
+| [`RTCPeerConnection-ondatachannel.html`](https://wpt.fyi/results/webrtc-priority/RTCPeerConnection-ondatachannel.html) | Pass | 2 / 2 | C |  |  |
+| [`RTCRtpParameters-encodings.html`](https://wpt.fyi/results/webrtc-priority/RTCRtpParameters-encodings.html) | Pass | 7 / 7 | CS |  |  |

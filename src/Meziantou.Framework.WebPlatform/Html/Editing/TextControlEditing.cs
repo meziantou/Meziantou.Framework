@@ -214,6 +214,9 @@ internal static class TextControlEditing
         if (inputType == "insertLineBreak" && !control.IsMultiline)
             return false;
 
+        if (inputType == "insertText" && data is not null && element is HtmlInputElement { Type: "number" } && !CanTypeInNumber(control, data))
+            return false;
+
         if (inputType is "historyUndo" or "historyRedo")
             return UndoOrRedo(element, undo: inputType == "historyUndo", fireBeforeInput);
 
@@ -307,6 +310,21 @@ internal static class TextControlEditing
 
         Edit(element, string.Concat(value.AsSpan(0, start), text, value.AsSpan(end)), start + text.Length);
         return true;
+    }
+
+    /// <summary>
+    /// Whether a sign can be typed in a number field: as in the browsers, a second sign is rejected after the exponent character
+    /// (<c>1e+1</c>), where it could never be part of a number.
+    /// </summary>
+    private static bool CanTypeInNumber(IEditableTextControl control, string data)
+    {
+        if (data is not ("+" or "-"))
+            return true;
+
+        var value = control.EditValue;
+        var start = Math.Min(control.EditSelectionStart, value.Length);
+        var end = Math.Clamp(control.EditSelectionEnd, start, value.Length);
+        return !(start > 0 && value[start - 1] is 'e' or 'E' && end < value.Length && value[end] is '+' or '-');
     }
 
     /// <summary>Deletes the selected text, or the character (a grapheme cluster) or the word before or after the caret. Returns false when nothing is deleted.</summary>

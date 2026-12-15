@@ -9,18 +9,18 @@ description: "The results of the web-platform-tests of css/css-masking, and why 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 6,603 | 6,605 | 0 | 99.9% |
+| [Stable](#stable-tests) | 6,599 | 6,605 | 0 | 99.9% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 512 | 520 | 1 | 98% |
+| [Reftests](#reftests) | 513 | 520 | 1 | 99% |
 | [Crash tests](#crash-tests) | 7 | 7 | 0 | 100% |
-| **All** | **7,122** | **7,132** | **1** | **99.8%** |
+| **All** | **7,119** | **7,132** | **1** | **99.8%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 2 (1 passed by two browsers or more)
-- **TEST BUG**: 4 (2 passed by two browsers or more)
+- **TEST BUG**: 4 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 3 (0 passed by two browsers or more)
 - **FLAKY**: 1 (1 passed by two browsers or more)
 
@@ -72,7 +72,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/clip-path-half-border-box-valid.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-path-half-border-box-valid.html) | Pass | 4 / 4 | none |  |  |
 | [`parsing/clip-path-invalid.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-path-invalid.html) | Pass | 44 / 44 | CFS |  |  |
 | [`parsing/clip-path-shape-parsing.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-path-shape-parsing.html) | Pass | 44 / 44 | CF |  |  |
-| [`parsing/clip-path-valid.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-path-valid.html) | Pass | 58 / 58 | none |  |  |
+| [`parsing/clip-path-valid.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-path-valid.html) | Fail | 54 / 58 | none | TEST BUG | 4 of 58 subtests: `ellipse()` with a single radius is invalid (`[ <shape-radius>{2} ]?`, https://drafts.csswg.org/css-shapes-1/#funcdef-basic-shape-ellipse), as `css/css-shapes/shape-functions/ellipse-function-invalid.html` checks; no browser passes this test |
 | [`parsing/clip-rule-computed.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-rule-computed.html) | Pass | 2 / 2 | CFS |  |  |
 | [`parsing/clip-rule-invalid.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-rule-invalid.html) | Pass | 2 / 2 | CFS |  |  |
 | [`parsing/clip-rule-valid.html`](https://wpt.fyi/results/css/css-masking/parsing/clip-rule-valid.html) | Pass | 2 / 2 | CFS |  |  |
@@ -490,7 +490,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`clip/clip-transform-order.html`](https://wpt.fyi/results/css/css-masking/clip/clip-transform-order.html) | Pass | 1 / 1 | CFS |  |  |
 | [`mask-image/backdrop-filter-bad-mask-image.html`](https://wpt.fyi/results/css/css-masking/mask-image/backdrop-filter-bad-mask-image.html) | Pass | 1 / 1 | CFS |  |  |
 | [`mask-image/backdrop-filter-good-and-bad-mask-image.html`](https://wpt.fyi/results/css/css-masking/mask-image/backdrop-filter-good-and-bad-mask-image.html) | Pass | 1 / 1 | CFS |  |  |
-| [`mask-image/backdrop-filter-mask-image-multi-layer-after-load.tentative.html`](https://wpt.fyi/results/css/css-masking/mask-image/backdrop-filter-mask-image-multi-layer-after-load.tentative.html) | Timeout | 0 / 1 | CFS | TEST BUG | the mask image and the probe image that ends the test are served after 10 s (`pipe=trickle(d10)`), the timeout of a reftest without `<meta name=timeout content=long>`: the `reftest-wait` class is removed after the timeout |
+| [`mask-image/backdrop-filter-mask-image-multi-layer-after-load.tentative.html`](https://wpt.fyi/results/css/css-masking/mask-image/backdrop-filter-mask-image-multi-layer-after-load.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`mask-image/backdrop-filter-mask-image-multi-layer-while-loading.tentative.html`](https://wpt.fyi/results/css/css-masking/mask-image/backdrop-filter-mask-image-multi-layer-while-loading.tentative.html) | Fail | 0 / 1 | C | NOT IMPLEMENTED | an element with several `mask-image` layers is expected to be entirely masked while one of the mask images is still loading (`url(...?pipe=trickle(d1000))`), a behavior that CSS Masking does not specify (tentative test); the library ignores the pending layer and paints the element with the other layer (`linear-gradient(black, black)`), so it is fully visible; only Chrome passes |
 | [`mask-image/backdrop-filter-mask-image-while-loading.html`](https://wpt.fyi/results/css/css-masking/mask-image/backdrop-filter-mask-image-while-loading.html) | Pass | 1 / 1 | CF |  |  |
 | [`mask-image/bad-mask-image-svg-2.html`](https://wpt.fyi/results/css/css-masking/mask-image/bad-mask-image-svg-2.html) | Pass | 1 / 1 | CFS |  |  |

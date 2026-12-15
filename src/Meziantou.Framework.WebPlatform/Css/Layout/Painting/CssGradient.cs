@@ -1029,8 +1029,8 @@ internal sealed class CssGradient
     /// transition hint are sampled into more stops, which the shaders interpolate in sRGB. A null color is a transition hint.
     /// <paramref name="extent"/> is the length in px the positions (fractions of the gradient line) are painted over, which
     /// gives the number of samples of a segment. The colors are interpolated with premultiplied alpha unless
-    /// <paramref name="premultiplied"/> is false, and are CSS gamut mapped to <paramref name="gamut"/> (null for the colors of a
-    /// document, converted as the colors the current thread paints: see <see cref="DisplayColor.FromCssPainted"/>).
+    /// <paramref name="premultiplied"/> is false, and are clipped to <paramref name="gamut"/> (null for the colors of a
+    /// document, converted as the colors the current thread paints: see <see cref="DisplayColor.FromCssPainted(CssColorComponents, double)"/>).
     /// </summary>
     internal static (List<double> Offsets, List<DisplayColor> Colors) InterpolateStops(IReadOnlyList<CssColorComponents?> stopColors, IReadOnlyList<double?> positions, string space, CssColorMix.HueMethod hueMethod, double extent, RenderingColorSpace? gamut = null, bool premultiplied = true)
     {
@@ -1150,6 +1150,6 @@ internal sealed class CssGradient
 
     private static bool HasMissingComponent(CssColorComponents color) => color.Alpha is null || Array.IndexOf(color.Channels, null) >= 0;
 
-    // The interpolated colors are CSS gamut mapped (https://drafts.csswg.org/css-color-4/#css-gamut-mapping)
-    private static DisplayColor ToDisplayColor(CssColorComponents color, RenderingColorSpace? gamut) => gamut is { } surfaceGamut ? DisplayColor.FromCss(color, surfaceGamut, defaultAlpha: 1) : DisplayColor.FromCssPainted(color, defaultAlpha: 1);
+    // The channels of the interpolated colors are clipped to the gamut, as in the browsers
+    private static DisplayColor ToDisplayColor(CssColorComponents color, RenderingColorSpace? gamut) => gamut is { } surfaceGamut ? DisplayColor.FromCssClipped(color, surfaceGamut, defaultAlpha: 1) : DisplayColor.FromCssPainted(color, defaultAlpha: 1);
 }

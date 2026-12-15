@@ -21,16 +21,23 @@ public sealed class WebRtcTests : IDisposable
     }
 
     /// <summary>Runs a script and returns the value it assigns to <c>document.title</c> (after the event loop is idle).</summary>
-    private string Run(string script)
+    private string Run(string script, FakeTimeProvider? timeProvider = null)
     {
         var context = _contexts.Create(new BrowsingContextOptions
         {
             ScriptEngine = _engine,
             UnhandledScriptError = (_, error) => _errors.Add(error),
+            TimeProvider = timeProvider ?? TimeProvider.System,
         });
 
         var document = context.Navigate("https://example.com/", _ => "<script>" + script + "</script>");
         _contexts.EventLoop.RunUntilIdle();
+        for (var i = 0; timeProvider is not null && i < 10; i++)
+        {
+            timeProvider.Advance(TimeSpan.FromMilliseconds(100));
+            _contexts.EventLoop.RunUntilIdle();
+        }
+
         Assert.Empty(_errors.Select(error => error.Message));
         return document.Title;
     }
@@ -562,7 +569,7 @@ public sealed class WebRtcTests : IDisposable
             })();
             """);
 
-        Assert.Equal("negotiationneeded, audio offered, pc1 have-local-offer, mid 0, track audio 1 0, recvonly, pc1 stable, current sendonly, InvalidModificationError, OperationError sdp-syntax-error 1, pc1 have-local-offer, pc1 stable, transceivers 0 0", result);
+        Assert.Equal("negotiationneeded, audio offered, pc1 have-local-offer, mid 0, track audio 1 0, recvonly, pc1 stable, current sendonly, InvalidStateError, OperationError sdp-syntax-error 1, pc1 have-local-offer, pc1 stable, transceivers 0 0", result);
     }
 
     [Fact]
@@ -582,5 +589,165 @@ public sealed class WebRtcTests : IDisposable
             """);
 
         Assert.Equal("have-local-offer 0 true stable null null InvalidStateError", result);
+    }
+
+    private const string ConnectScript = """
+        async function connect(pc1, pc2) {
+          pc1.onicecandidate = e => pc2.addIceCandidate(e.candidate);
+          pc2.onicecandidate = e => pc1.addIceCandidate(e.candidate);
+          await pc1.setLocalDescription();
+          await pc2.setRemoteDescription(pc1.localDescription);
+          await pc2.setLocalDescription();
+          await pc1.setRemoteDescription(pc2.localDescription);
+        }
+        """;
+
+    [Fact]
+    public void GetStats_ReportsTheConnectionAndTheDataChannels()
+    {
+        var result = Run(ConnectScript + """
+            (async () => {
+              const pc1 = new RTCPeerConnection();
+              const pc2 = new RTCPeerConnection();
+              const channel = pc1.createDataChannel('name', { priority: 'high' });
+              const remote = new Promise(resolve => pc2.ondatachannel = e => resolve(e.channel));
+              const opened = new Promise(resolve => channel.onopen = resolve);
+              await connect(pc1, pc2);
+              await opened;
+              const other = await remote;
+              const received = new Promise(resolve => other.onmessage = resolve);
+              channel.send('hello');
+              await received;
+              const stats = [...(await pc1.getStats()).values()];
+              const stat = stats.find(s => s.type === 'data-channel');
+              document.title = [channel.priority, other.priority, stat.label, stat.state, stat.messagesSent, stat.bytesSent, stats.some(s => s.type === 'transport'), stats.filter(s => s.type === 'peer-connection').length].join();
+            })().catch(e => document.title = e.stack);
+            """);
+
+        Assert.Equal("high,high,name,open,1,5,true,1", result);
+    }
+
+    [Fact]
+    public void Dtmf_SendsTheTones()
+    {
+        var result = Run(ConnectScript + """
+            (async () => {
+              const log = [];
+              const pc1 = new RTCPeerConnection();
+              const pc2 = new RTCPeerConnection();
+              const { sender } = pc1.addTransceiver(new AudioContext().createMediaStreamDestination().stream.getAudioTracks()[0]);
+              log.push(sender.dtmf.canInsertDTMF);
+              try { sender.dtmf.insertDTMF('1'); } catch (e) { log.push(e.name); }
+              const connected = new Promise(resolve => pc1.onconnectionstatechange = () => pc1.connectionState === 'connected' && resolve());
+              await connect(pc1, pc2);
+              await connected;
+              try { sender.dtmf.insertDTMF('x'); } catch (e) { log.push(e.name); }
+              const done = new Promise(resolve => sender.dtmf.ontonechange = e => { log.push(e.tone + ':' + sender.dtmf.toneBuffer); if (e.tone === '') resolve(); });
+              sender.dtmf.insertDTMF('1a', 40, 30);
+              await done;
+              document.title = log.join();
+            })().catch(e => document.title = e.stack);
+            """, new FakeTimeProvider());
+
+        Assert.Equal("false,InvalidStateError,InvalidCharacterError,1:A,A:,:", result);
+    }
+
+    [Fact]
+    public void SenderParameters_ContainThePriorities()
+    {
+        var result = Run("""
+            const { sender } = new RTCPeerConnection().addTransceiver('video', { sendEncodings: [{ networkPriority: 'medium' }] });
+            const [encoding] = sender.getParameters().encodings;
+            document.title = encoding.priority + ',' + encoding.networkPriority;
+            """);
+
+        Assert.Equal("low,medium", result);
+    }
+
+    [Fact]
+    public async Task ScriptTransform_TransformsTheEncodedFrames()
+    {
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+            MediaCodecs = new TestMediaCodecBackend(),
+        });
+        var document = context.Navigate("https://example.com/", _ => "<canvas width=4 height=2></canvas><script>" + ConnectScript + """
+            (async () => {
+              const source = `onrtctransform = async e => {
+                const { transformer } = e;
+                const reader = transformer.readable.getReader();
+                const writer = transformer.writable.getWriter();
+                for (;;) {
+                  const { value, done } = await reader.read();
+                  if (done) return;
+                  const metadata = value.getMetadata();
+                  postMessage([transformer.options.name, value.constructor.name, value.type, value.data.byteLength > 0, metadata.width, metadata.height, metadata.mimeType].join());
+                  writer.write(value);
+                }
+              };`;
+              const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+              const pc1 = new RTCPeerConnection();
+              const pc2 = new RTCPeerConnection();
+              const canvas = document.querySelector('canvas');
+              const stream = canvas.captureStream();
+              const sender = pc1.addTrack(stream.getVideoTracks()[0], stream);
+              sender.transform = new RTCRtpScriptTransform(worker, { name: 'sender' });
+              pc2.ontrack = e => e.receiver.transform = new RTCRtpScriptTransform(worker, { name: 'receiver' });
+
+              // A transform is used once
+              let reuse;
+              try { pc1.addTransceiver('video').sender.transform = sender.transform; } catch (e) { reuse = e.name; }
+
+              // The first frame of each transform
+              const frames = {};
+              worker.onmessage = e => {
+                frames[e.data.split(',')[0]] ??= e.data;
+                if (frames.sender && frames.receiver) document.title = [reuse, frames.sender, frames.receiver].join('|');
+              };
+              await connect(pc1, pc2);
+              stream.getVideoTracks()[0].requestFrame();
+            })().catch(e => document.title = e.stack);
+            </script>
+            """);
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        while (document.Title.Length == 0 && stopwatch.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            await Task.Delay(1);
+        }
+
+        Assert.Empty(_errors.Select(error => error.Message));
+        Assert.Equal("InvalidStateError|sender,RTCEncodedVideoFrame,key,true,4,2,video/VP8|receiver,RTCEncodedVideoFrame,key,true,4,2,video/VP8", document.Title);
+    }
+
+    [Theory]
+    [InlineData("max-bundle", "1 true true")]
+    [InlineData("balanced", "3 true true")]
+    [InlineData("max-compat", "3 true true")]
+    public void BundlePolicy_GathersTheTransports(string policy, string expected)
+    {
+        var result = Run(ConnectScript + $$"""
+            (async () => {
+              const pc1 = new RTCPeerConnection({ bundlePolicy: '{{policy}}' });
+              const pc2 = new RTCPeerConnection();
+              pc1.addTransceiver('audio');
+              pc1.addTransceiver('audio');
+              pc1.addTransceiver('video');
+              await pc1.setLocalDescription();
+              const transports = new Set(pc1.getSenders().map(s => s.transport)).size;
+              const connected = new Promise(resolve => pc1.onconnectionstatechange = () => pc1.connectionState === 'connected' && resolve());
+              await connect(pc1, pc2);
+              await connected;
+
+              // Once negotiated, the media are bundled on one transport
+              const senders = pc1.getSenders();
+              document.title = [transports, senders.every(s => s.transport === senders[0].transport), senders[0].transport.state === 'connected'].join(' ');
+            })().catch(e => document.title = e.stack);
+            """);
+
+        Assert.Equal(expected, result);
     }
 }

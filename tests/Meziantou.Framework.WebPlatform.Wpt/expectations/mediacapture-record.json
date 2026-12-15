@@ -360,8 +360,7 @@
     "total": 5,
     "failures": {
       "PeerConnection passthrough MediaRecorder receives VP9 after onstart with a audio/video stream.": "FAIL",
-      "PeerConnection passthrough MediaRecorder receives VP9 after onstart with a video stream.": "FAIL",
-      "PeerConnection passthrough MediaRecorder should be prepared to handle the codec switching from VP8 to VP9": "FAIL"
+      "PeerConnection passthrough MediaRecorder receives VP9 after onstart with a video stream.": "FAIL"
     }
   }
 }

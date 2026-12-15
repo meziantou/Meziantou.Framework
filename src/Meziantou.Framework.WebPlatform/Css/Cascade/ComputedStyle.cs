@@ -1292,9 +1292,10 @@ internal sealed partial class ComputedStyle
     }
 
     /// <summary>
-    /// Replaces the tree-counting functions of a value with 0 when the style sheet of its declaration is in an outer tree of the
+    /// Replaces the tree-counting functions of a value with 1 when the style sheet of its declaration is in an outer tree of the
     /// element (e.g. a ::part() rule): the functions are tree-scoped references that fail to match, so that the outer trees do
-    /// not see the structure of the shadow trees (https://drafts.csswg.org/css-values-5/#tree-counting).
+    /// not see the structure of the shadow trees (https://drafts.csswg.org/css-values-5/#tree-counting). The specification gives
+    /// 0, Chrome and Firefox 1.
     /// </summary>
     private string ResolveTreeCountingFunctionsOfOuterTree(string text, Node? treeScope)
     {
@@ -1311,7 +1312,7 @@ internal sealed partial class ComputedStyle
         var position = 0;
         foreach (var (start, end) in splices)
         {
-            builder.Append(source, position, start - position).Append('0');
+            builder.Append(source, position, start - position).Append('1');
             position = end;
         }
 

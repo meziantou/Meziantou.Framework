@@ -321,6 +321,11 @@ internal static class MathLayoutBoxes
             rspace = rspaceValue.Resolve(rspace);
         }
 
+        // The spaces are multiples of 1/64 px, as the layout units of the browsers: the position of the operators does not depend on
+        // the precision of the lengths (the values of the dictionary are fractions such as 4/18em)
+        lspace = Math.Round(lspace * 64, MidpointRounding.ToEven) / 64;
+        rspace = Math.Round(rspace * 64, MidpointRounding.ToEven) / 64;
+
         var minSize = TryResolveLength(core, "minsize", out var min) ? min : LengthPercentage.FromPercentage(100);
         LengthPercentage? maxSize = TryResolveLength(core, "maxsize", out var max) ? max : null;
 

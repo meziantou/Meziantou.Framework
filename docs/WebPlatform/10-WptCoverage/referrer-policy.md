@@ -9,17 +9,11 @@ description: "The results of the web-platform-tests of referrer-policy, and why 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 8,802 | 8,803 | 0 | 99.9% |
+| [Stable](#stable-tests) | 8,803 | 8,803 | 0 | 100% |
 | [Tentative](#tentative-tests) | 12 | 12 | 0 | 100% |
 | [Reftests](#reftests) | 1 | 1 | 0 | 100% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **8,815** | **8,816** | **0** | **99.9%** |
-
-## Failure reasons
-
-The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
-
-- **TEST BUG**: 1 (1 passed by two browsers or more)
+| **All** | **8,816** | **8,816** | **0** | **100%** |
 
 ## Stable tests
 
@@ -1474,7 +1468,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`generic/inheritance/iframe-inheritance-srcdoc-child.html`](https://wpt.fyi/results/referrer-policy/generic/inheritance/iframe-inheritance-srcdoc-child.html) | Pass | 1 / 1 | CF |  |  |
 | [`generic/inheritance/iframe-inheritance-srcdoc.html`](https://wpt.fyi/results/referrer-policy/generic/inheritance/iframe-inheritance-srcdoc.html) | Pass | 1 / 1 | CFS |  |  |
 | [`generic/inheritance/popup-inheritance-about-blank.html`](https://wpt.fyi/results/referrer-policy/generic/inheritance/popup-inheritance-about-blank.html) | Pass | 4 / 4 | C |  |  |
-| [`generic/inheritance/popup-inheritance-form-submission.html`](https://wpt.fyi/results/referrer-policy/generic/inheritance/popup-inheritance-form-submission.html) | Fail | 0 / 1 | CF | TEST BUG | the form of the frame plans its navigation of the new popup as an element task of the form (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#plan-to-navigate), and the frame is removed before the task runs: the document of the form is no longer fully active, so the task is never run (https://html.spec.whatwg.org/multipage/webappapis.html#event-loop-processing-model). The popup keeps its initial `about:blank` document, whose referrer is the URL of its creator, without applying the creator's `no-referrer` policy (https://html.spec.whatwg.org/multipage/document-sequences.html#creating-a-new-browsing-context), so `document.referrer` is the URL of the frame. Chrome and Firefox pass because they still run the planned navigation of a removed frame (the test was written for https://crbug.com/1370425); Safari fails |
+| [`generic/inheritance/popup-inheritance-form-submission.html`](https://wpt.fyi/results/referrer-policy/generic/inheritance/popup-inheritance-form-submission.html) | Pass | 1 / 1 | CF |  |  |
 | [`generic/inheritance/workers.html`](https://wpt.fyi/results/referrer-policy/generic/inheritance/workers.html) | Pass | 2 / 2 | FS |  |  |
 | [`generic/link-rel-prefetch.html`](https://wpt.fyi/results/referrer-policy/generic/link-rel-prefetch.html) | Pass | 1 / 1 | CFS |  |  |
 | [`generic/meta-referrer-domparser.html`](https://wpt.fyi/results/referrer-policy/generic/meta-referrer-domparser.html) | Pass | 3 / 3 | CFS |  |  |

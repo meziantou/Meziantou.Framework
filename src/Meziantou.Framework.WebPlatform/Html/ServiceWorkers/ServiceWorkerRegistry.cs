@@ -199,6 +199,10 @@ internal sealed partial class ServiceWorkerRegistry
 
         // The persistent notifications of the registration are closed with it, as in the browsers
         Notification.CloseRegistrationNotifications(GroupOwner.Options, registration, EventLoop);
+
+        // https://w3c.github.io/push-api/#dfn-deactivated: "when a service worker registration is unregistered, any associated
+        // push subscription MUST be deactivated"
+        PushManager.Deactivate(registration);
     }
 
     /// <summary>

@@ -1583,6 +1583,19 @@ internal static partial class CssValueComputer
         if (style.IsRoot)
             return display == "contents" ? "block" : CssDisplay.Blockify(display);
 
+        if (style.PseudoElement is null && style.Element.IsHtmlNamespace)
+        {
+            // As in the browsers, an inline legend element is blockified, not only the rendered legend of a fieldset
+            if (display == "inline" && style.Element.LocalName == "legend")
+                return "block";
+
+            // As in Chromium and WebKit, the display of a switch without native appearance is the initial value
+            if (display == "inline-block" && style.Element is HtmlInputElement { Type: "checkbox" } input && input.HasAttributeWithLocalName("switch") && style.GetComputedValue("appearance") == "none")
+            {
+                display = "inline";
+            }
+        }
+
         // https://drafts.csswg.org/css-lists-3/#list-style-position-property: an inside marker is an inline box, an outside
         // marker is a block container (display does not apply to ::marker)
         if (StyleEngine.IsMarker(style.PseudoElement))
@@ -2193,11 +2206,21 @@ internal static partial class CssValueComputer
 
         var parentValue = parent.GetComputedValue(property);
         var rtl = parent.GetComputedValue("direction") == "rtl";
-        return parentValue switch
+        if (property == "text-align-last" && parentValue == "auto")
+        {
+            // As in the browsers, the last line is aligned as the one of the parent when text-align-all is overridden (else auto,
+            // which follows text-align-all, gives the same alignment)
+            var alignment = Resolve(parent.GetComputedValue("text-align-all"), rtl);
+            return alignment is "left" or "right" or "center" && alignment != style.GetComputedValue("text-align-all") ? alignment : "auto";
+        }
+
+        return Resolve(parentValue, rtl);
+
+        static string Resolve(string value, bool rtl) => value switch
         {
             "start" => rtl ? "right" : "left",
             "end" => rtl ? "left" : "right",
-            _ => parentValue,
+            _ => value,
         };
     }
 

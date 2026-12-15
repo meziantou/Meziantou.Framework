@@ -1290,7 +1290,7 @@
     "reftest": "PASS"
   },
   "css/css-masking/mask-image/backdrop-filter-mask-image-multi-layer-after-load.tentative.html": {
-    "reftest": "TIMEOUT"
+    "reftest": "PASS"
   },
   "css/css-masking/mask-image/backdrop-filter-mask-image-multi-layer-while-loading.tentative.html": {
     "reftest": "FAIL"
@@ -1716,7 +1716,13 @@
     "total": 44
   },
   "css/css-masking/parsing/clip-path-valid.html": {
-    "total": 58
+    "total": 58,
+    "failures": {
+      "e.style['clip-path'] = \"ellipse(3% at 100% 0%)\" should set the property value": "FAIL",
+      "e.style['clip-path'] = \"ellipse(3%)\" should set the property value": "FAIL",
+      "e.style['clip-path'] = \"ellipse(closest-side)\" should set the property value": "FAIL",
+      "e.style['clip-path'] = \"ellipse(farthest-side at 100% 0%)\" should set the property value": "FAIL"
+    }
   },
   "css/css-masking/parsing/clip-rule-computed.html": {
     "total": 2

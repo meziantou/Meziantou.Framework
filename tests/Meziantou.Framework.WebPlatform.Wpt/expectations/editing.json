@@ -114,7 +114,7 @@
     "crashtest": "PASS"
   },
   "editing/crashtests/designMode-on-when-textarea-gets-focus.html": {
-    "crashtest": "TIMEOUT"
+    "crashtest": "PASS"
   },
   "editing/crashtests/editing-on-newline-should-not-crash.html": {
     "crashtest": "PASS"
@@ -333,7 +333,7 @@
     "crashtest": "PASS"
   },
   "editing/crashtests/move-focused-editing-host-and-add-selection-range-to-another-editing-host-behind-dialog.html": {
-    "crashtest": "TIMEOUT"
+    "crashtest": "PASS"
   },
   "editing/crashtests/move-legend-followed-by-textarea-into-orphan-div.html": {
     "crashtest": "PASS"
@@ -771,13 +771,7 @@
     }
   },
   "editing/other/delete-in-inline-editing-host-under-shadow-root.html": {
-    "total": 4,
-    "failures": {
-      "Backspace at <span contenteditable>a[b]c</span>": "FAIL",
-      "Backspace at <span contenteditable>ab[]c</span>": "FAIL",
-      "Delete at <span contenteditable>a[]bc</span>": "FAIL",
-      "Delete at <span contenteditable>a[b]c</span>": "FAIL"
-    }
+    "total": 4
   },
   "editing/other/delete-in-last-definition-list-item-when-parent-list-is-editing-host.html?action=Backspace": {
     "total": 8,
@@ -837,10 +831,7 @@
     }
   },
   "editing/other/delete-in-shadow-hosted-in-body.html": {
-    "total": 3,
-    "failures": {
-      "<div contenteditable> in shadow of the <body>": "FAIL"
-    }
+    "total": 3
   },
   "editing/other/delete-object-fallback.html?block-content-range": {
     "total": 1
@@ -983,8 +974,6 @@
   "editing/other/editable-state-and-focus-in-shadow-dom-in-designMode.tentative.html": {
     "total": 29,
     "failures": {
-      "SelectAll in the <div contenteditable> in the closed shadow DOM": "FAIL",
-      "SelectAll in the <div contenteditable> in the open shadow DOM": "FAIL",
       "SelectAll in the closed shadow DOM": "FAIL",
       "SelectAll in the open shadow DOM": "FAIL"
     }
@@ -2512,30 +2501,10 @@
     "total": 20
   },
   "editing/other/keeping-attributes-at-joining-elements.tentative.html?method=backspace": {
-    "total": 112,
-    "failures": {
-      "Not merging attributes at joining elements in contenteditable 14": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 24": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 34": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 4": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 44": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 54": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 64": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 74": "FAIL"
-    }
+    "total": 112
   },
   "editing/other/keeping-attributes-at-joining-elements.tentative.html?method=forwarddelete": {
-    "total": 112,
-    "failures": {
-      "Not merging attributes at joining elements in contenteditable 14": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 24": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 34": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 4": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 44": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 54": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 64": "FAIL",
-      "Not merging attributes at joining elements in contenteditable 74": "FAIL"
-    }
+    "total": 112
   },
   "editing/other/legacy-edit-command.html?command=contentReadOnly&param=false": {
     "total": 8
@@ -2691,10 +2660,7 @@
     "total": 12
   },
   "editing/other/selectall-in-editinghost.html": {
-    "total": 4,
-    "failures": {
-      "execCommand('selectAll') should select all content in the editing host when it has focus but no selection range": "FAIL"
-    }
+    "total": 4
   },
   "editing/other/selectall-without-focus.html": {
     "total": 3
@@ -3178,14 +3144,34 @@
   "editing/run/delete.html?2001-3000": {
     "total": 1000,
     "failures": {
-      "[[\"delete\",\"\"]] \"foo<blockquote>[]bar</blockquote>\" compare innerHTML": "FAIL"
+      "[[\"delete\",\"\"]] \"foo<blockquote>[]bar</blockquote>\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"false\"],[\"defaultparagraphseparator\",\"div\"],[\"delete\",\"\"]] \"<p style=color:blue>foo<p>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"false\"],[\"defaultparagraphseparator\",\"p\"],[\"delete\",\"\"]] \"<p style=color:blue>foo<p>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"defaultparagraphseparator\",\"div\"],[\"delete\",\"\"]] \"<p style=color:blue>foo<p>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"defaultparagraphseparator\",\"p\"],[\"delete\",\"\"]] \"<p style=color:blue>foo<p>[]bar\" compare innerHTML": "FAIL"
     }
   },
   "editing/run/delete.html?3001-4000": {
-    "total": 1000
+    "total": 1000,
+    "failures": {
+      "[[\"stylewithcss\",\"false\"],[\"defaultparagraphseparator\",\"div\"],[\"delete\",\"\"]] \"<p style=text-decoration:underline>foo<p style=text-decoration:line-through>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"false\"],[\"defaultparagraphseparator\",\"div\"],[\"delete\",\"\"]] \"<p style=text-decoration:underline>foo<p>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"false\"],[\"defaultparagraphseparator\",\"p\"],[\"delete\",\"\"]] \"<p style=text-decoration:underline>foo<p style=text-decoration:line-through>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"false\"],[\"defaultparagraphseparator\",\"p\"],[\"delete\",\"\"]] \"<p style=text-decoration:underline>foo<p>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"defaultparagraphseparator\",\"div\"],[\"delete\",\"\"]] \"<p style=text-decoration:underline>foo<p style=text-decoration:line-through>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"defaultparagraphseparator\",\"div\"],[\"delete\",\"\"]] \"<p style=text-decoration:underline>foo<p>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"defaultparagraphseparator\",\"p\"],[\"delete\",\"\"]] \"<p style=text-decoration:underline>foo<p style=text-decoration:line-through>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"defaultparagraphseparator\",\"p\"],[\"delete\",\"\"]] \"<p style=text-decoration:underline>foo<p>[]bar\" compare innerHTML": "FAIL"
+    }
   },
   "editing/run/delete.html?4001-5000": {
-    "total": 1000
+    "total": 1000,
+    "failures": {
+      "[[\"stylewithcss\",\"false\"],[\"delete\",\"\"]] \"<div style=color:blue><p style=color:green>foo</div>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"false\"],[\"delete\",\"\"]] \"<p style=color:blue>foo</p>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"delete\",\"\"]] \"<div style=color:blue><p style=color:green>foo</div>[]bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"delete\",\"\"]] \"<p style=color:blue>foo</p>[]bar\" compare innerHTML": "FAIL"
+    }
   },
   "editing/run/delete.html?5001-6000": {
     "total": 1000,
@@ -3302,13 +3288,35 @@
     "total": 1000
   },
   "editing/run/forwarddelete.html?2001-3000": {
-    "total": 1000
+    "total": 1000,
+    "failures": {
+      "[[\"stylewithcss\",\"false\"],[\"defaultparagraphseparator\",\"div\"],[\"forwarddelete\",\"\"]] \"<p style=color:blue>foo[]<p>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"false\"],[\"defaultparagraphseparator\",\"p\"],[\"forwarddelete\",\"\"]] \"<p style=color:blue>foo[]<p>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"defaultparagraphseparator\",\"div\"],[\"forwarddelete\",\"\"]] \"<p style=color:blue>foo[]<p>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"defaultparagraphseparator\",\"p\"],[\"forwarddelete\",\"\"]] \"<p style=color:blue>foo[]<p>bar\" compare innerHTML": "FAIL"
+    }
   },
   "editing/run/forwarddelete.html?3001-4000": {
-    "total": 1000
+    "total": 1000,
+    "failures": {
+      "[[\"stylewithcss\",\"false\"],[\"defaultparagraphseparator\",\"div\"],[\"forwarddelete\",\"\"]] \"<p style=text-decoration:underline>foo[]<p style=text-decoration:line-through>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"false\"],[\"defaultparagraphseparator\",\"div\"],[\"forwarddelete\",\"\"]] \"<p style=text-decoration:underline>foo[]<p>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"false\"],[\"defaultparagraphseparator\",\"p\"],[\"forwarddelete\",\"\"]] \"<p style=text-decoration:underline>foo[]<p style=text-decoration:line-through>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"false\"],[\"defaultparagraphseparator\",\"p\"],[\"forwarddelete\",\"\"]] \"<p style=text-decoration:underline>foo[]<p>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"defaultparagraphseparator\",\"div\"],[\"forwarddelete\",\"\"]] \"<p style=text-decoration:underline>foo[]<p style=text-decoration:line-through>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"defaultparagraphseparator\",\"div\"],[\"forwarddelete\",\"\"]] \"<p style=text-decoration:underline>foo[]<p>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"defaultparagraphseparator\",\"p\"],[\"forwarddelete\",\"\"]] \"<p style=text-decoration:underline>foo[]<p style=text-decoration:line-through>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"defaultparagraphseparator\",\"p\"],[\"forwarddelete\",\"\"]] \"<p style=text-decoration:underline>foo[]<p>bar\" compare innerHTML": "FAIL"
+    }
   },
   "editing/run/forwarddelete.html?4001-5000": {
-    "total": 1000
+    "total": 1000,
+    "failures": {
+      "[[\"stylewithcss\",\"false\"],[\"forwarddelete\",\"\"]] \"<div style=color:blue><p style=color:green>foo[]</div>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"false\"],[\"forwarddelete\",\"\"]] \"<p style=color:blue>foo[]</p>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"forwarddelete\",\"\"]] \"<div style=color:blue><p style=color:green>foo[]</div>bar\" compare innerHTML": "FAIL",
+      "[[\"stylewithcss\",\"true\"],[\"forwarddelete\",\"\"]] \"<p style=color:blue>foo[]</p>bar\" compare innerHTML": "FAIL"
+    }
   },
   "editing/run/forwarddelete.html?5001-6000": {
     "total": 1000,

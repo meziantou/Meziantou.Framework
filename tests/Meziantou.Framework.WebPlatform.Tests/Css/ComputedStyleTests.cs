@@ -535,10 +535,10 @@ public sealed class ComputedStyleTests : IDisposable
         shadow.SetHtmlUnsafe("<style>:host { order: sibling-count() } ::slotted(span) { order: sibling-index() }</style><div></div><div></div><div part=p></div><slot></slot>");
         var window = document.DefaultView!;
 
-        // A ::part() rule of the outer tree does not see the position of the part in the shadow tree: the functions are 0
+        // As in the browsers, a ::part() rule of the outer tree sees the position of the host, not the one of the part in the shadow tree
         var part = window.GetComputedStyle(shadow.QuerySelector("[part]")!);
-        Assert.Equal("0", part.ZIndex);
-        Assert.Equal("1", part.Order);
+        Assert.Equal("1", part.ZIndex);
+        Assert.Equal("2", part.Order);
 
         // The rules of the shadow tree see the elements of the outer trees
         Assert.Equal("1", window.GetComputedStyle(host).Order);
@@ -1966,7 +1966,7 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("link-parameters: param(--a: var(--m, a\\ ))", "link-parameters", "param(--a: var(--m, a\\ ))", "param(--a: a\\ )")]
     [InlineData("link-parameters: param(--a <notatype>: red)", "link-parameters", "", "none")]
     [InlineData("link-parameters: param(color <color>: red)", "link-parameters", "", "none")]
-    [InlineData("link-parameters: param(--a, red)", "link-parameters", "", "none")]
+    [InlineData("link-parameters: param(--a, red)", "link-parameters", "param(--a, red)", "param(--a, red)")]
     [InlineData("link-parameters: param(-a: red)", "link-parameters", "", "none")]
     [InlineData("background-image: url(\"a.svg\" param(--c <color>: green) cross-origin(anonymous) param(--d: 1))", "background-image", "url(\"a.svg\" cross-origin(anonymous) param(--c <color>: green) param(--d: 1))", "url(\"a.svg\" cross-origin(anonymous) param(--c <color>: green) param(--d: 1))")]
     [InlineData("background-image: url(\"a.svg\" param(--c <notatype>: green))", "background-image", "", "none")]

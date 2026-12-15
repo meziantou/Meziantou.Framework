@@ -112,7 +112,7 @@ internal static partial class CssPropertiesGenerator
                     }
                 }
 
-                var initial = GetString(element, "initial");
+                var initial = grammarOverride == BorderClipGrammar ? "normal" : GetString(element, "initial");
                 var inherited = GetString(element, "inherited") == "yes";
                 var longhands = element.TryGetProperty("longhands", out var longhandArray) ? longhandArray.EnumerateArray().Select(l => l.GetString()!).ToList()
                     : MissingLonghands.TryGetValue(name, out var missing) ? [.. missing] : [];
@@ -350,9 +350,25 @@ internal static partial class CssPropertiesGenerator
         "css-spatial",
     };
 
+    private const string BorderClipGrammar = "normal | [ <length-percentage [0,∞]> | <flex> ]+";
+
     /// <summary>The grammars of the properties extended by the prose of another specification (webref has no newValues for them).</summary>
     private static readonly Dictionary<string, string> GrammarOverrides = new(StringComparer.Ordinal)
     {
+        // https://drafts.csswg.org/css-borders-4/#border-clip: the initial keyword is now normal (the data of webref has none)
+        ["border-top-clip"] = BorderClipGrammar,
+        ["border-right-clip"] = BorderClipGrammar,
+        ["border-bottom-clip"] = BorderClipGrammar,
+        ["border-left-clip"] = BorderClipGrammar,
+        ["border-block-start-clip"] = BorderClipGrammar,
+        ["border-block-end-clip"] = BorderClipGrammar,
+        ["border-inline-start-clip"] = BorderClipGrammar,
+        ["border-inline-end-clip"] = BorderClipGrammar,
+
+        // The browsers do not implement the <integer> of CSS Multi-column Layout 2, and the web-platform-tests expect it to be
+        // invalid (quirks/unitless-length/excluded-properties-002.html)
+        ["column-span"] = "none | all | auto",
+
         // https://drafts.csswg.org/css-anchor-position-2/#container-type-anchored: "This specification extends the container-type
         // property [...] with a new anchored keyword"
         ["container-type"] = "normal | [ [ size | inline-size ] || scroll-state || anchored ]",

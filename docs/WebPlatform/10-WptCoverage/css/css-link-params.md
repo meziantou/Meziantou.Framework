@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-link-params, and 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 90 | 99 | 0 | 91% |
+| [Stable](#stable-tests) | 93 | 99 | 0 | 94% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **90** | **99** | **0** | **91%** |
+| **All** | **93** | **99** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 2 (1 passed by two browsers or more)
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -28,9 +28,9 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`inheritance.html`](https://wpt.fyi/results/css/css-link-params/inheritance.html) | Pass | 2 / 2 | C |  |  |
 | [`link-parameters-computed.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-computed.html) | Pass | 12 / 12 | C |  |  |
 | [`link-parameters-dynamic.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-dynamic.html) | Pass | 1 / 1 | C |  |  |
-| [`link-parameters-invalid.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-invalid.html) | Fail | 8 / 13 | C | TEST BUG | the test expects `param(--a)`, `param(--a), param(--b)`, `param(--)`, `param(--a` (closed at the end of the input) and `param(--a red)` to be invalid, but `param()` is `param( <param-spec> [ ':' <declaration-value>? ]? )` with `<param-spec>` = `<dashed-ident> <css-type>?` (https://drafts.csswg.org/css-link-params-1/#param): the value is optional (`param(--foo)` uses the default value) and `red` is a `<css-type>` (an `<ident>` is a `<syntax-component>`); Chrome passes because its implementation requires a `: value` and does not support the `<css-type>` argument (Firefox and Safari also reject these values, but still accept the old comma syntax) |
+| [`link-parameters-invalid.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-invalid.html) | Fail | 7 / 13 | C | TEST BUG | 6 of 13 subtests: the test expects `param(--a)`, `param(--a), param(--b)`, `param(--)`, `param(--a` (closed at the end of the input) and `param(--a red)` to be invalid, but the value of `param()` is optional and `red` is a `<css-type>` (https://drafts.csswg.org/css-link-params-1/#param). `param(--a, red)`, the comma syntax of the former grammar, is still accepted as in Firefox and Safari: the tests of `svg/styling/css-linked-parameters/` use it |
 | [`link-parameters-no-interpolation.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-no-interpolation.html) | Pass | 42 / 42 | C |  |  |
-| [`link-parameters-substitution.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-substitution.html) | Fail | 1 / 5 | FS | TEST BUG | the test uses the comma of the former grammar (`param(--color, var(--brand))`), which the specification replaced with a colon (`param(--color: var(--brand))`, w3c/csswg-drafts#14275): the declarations are invalid |
+| [`link-parameters-substitution.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-substitution.html) | Pass | 5 / 5 | FS |  |  |
 | [`link-parameters-typed.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-typed.html) | Pass | 15 / 15 | none |  |  |
 | [`link-parameters-valid.html`](https://wpt.fyi/results/css/css-link-params/link-parameters-valid.html) | Pass | 6 / 6 | C |  |  |
 | [`url-modifier-param-typed.html`](https://wpt.fyi/results/css/css-link-params/url-modifier-param-typed.html) | Pass | 3 / 3 | none |  |  |

@@ -422,7 +422,7 @@
       blob() {
         try {
           const record = thisRecord(this, kind);
-          return consumeBody(record, (bytes) => record.realm.hooks.createBlob(bytes, hooks.extractMimeType(record.headers) ?? ''));
+          return consumeBody(record, (bytes) => record.realm.hooks.createBlob(bytes, hooks.extractBlobType(record.headers)));
         } catch (e) {
           return promiseRejectedWith(e);
         }

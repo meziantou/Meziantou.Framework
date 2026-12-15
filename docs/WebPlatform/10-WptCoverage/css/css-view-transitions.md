@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-view-transitions,
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 1,431 | 1,438 | 0 | 99.5% |
 | [Tentative](#tentative-tests) | 38 | 43 | 0 | 88% |
-| [Reftests](#reftests) | 332 | 341 | 0 | 97% |
+| [Reftests](#reftests) | 333 | 341 | 0 | 98% |
 | [Crash tests](#crash-tests) | 37 | 37 | 0 | 100% |
-| **All** | **1,838** | **1,859** | **0** | **99%** |
+| **All** | **1,839** | **1,859** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 10 (1 passed by two browsers or more)
+- **TEST BUG**: 9 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 7 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 1 (0 passed by two browsers or more)
 
@@ -301,7 +301,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`inline-with-block-child-new.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-new.html) | Pass | 1 / 1 | CFS |  |  |
 | [`inline-with-block-child-old.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-block-child-old.html) | Pass | 1 / 1 | CFS |  |  |
 | [`inline-with-offset-from-containing-block.html`](https://wpt.fyi/results/css/css-view-transitions/inline-with-offset-from-containing-block.html) | Pass | 1 / 1 | CFS |  |  |
-| [`japanese-tag.html`](https://wpt.fyi/results/css/css-view-transitions/japanese-tag.html) | Fail | 0 / 1 | CFS | TEST BUG | the test has no encoding declaration and its view transition names are Japanese: decoded as windows-1252 (UTF-8 is not detected for a document of the network, as in the browsers: `encoding-detection/utf-8.html`), the names contain code points that are not identifier code points (U+00A0, U+0081…), so the declarations and the selectors are invalid; the browsers pass with the same decoding because they accept every non-ASCII code point in an identifier |
+| [`japanese-tag.html`](https://wpt.fyi/results/css/css-view-transitions/japanese-tag.html) | Pass | 1 / 1 | CFS |  |  |
 | [`massive-element-below-and-on-top-of-viewport-partially-onscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-and-on-top-of-viewport-partially-onscreen-new.html) | Pass | 1 / 1 | CFS |  |  |
 | [`massive-element-below-and-on-top-of-viewport-partially-onscreen-old.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-and-on-top-of-viewport-partially-onscreen-old.html) | Pass | 1 / 1 | CFS |  |  |
 | [`massive-element-below-viewport-offscreen-new.html`](https://wpt.fyi/results/css/css-view-transitions/massive-element-below-viewport-offscreen-new.html) | Pass | 1 / 1 | CFS |  |  |

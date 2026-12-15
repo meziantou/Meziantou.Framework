@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-text-decor, and w
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 1,376 | 1,376 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 331 | 339 | 0 | 98% |
+| [Reftests](#reftests) | 332 | 339 | 0 | 98% |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **1,716** | **1,724** | **0** | **99.5%** |
+| **All** | **1,717** | **1,724** | **0** | **99.5%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 3 (2 passed by two browsers or more)
+- **BUG**: 2 (1 passed by two browsers or more)
 - **TEST BUG**: 3 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
@@ -234,7 +234,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text-decoration-thickness-vertical-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-vertical-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-decoration-thickness-vertical-002.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-thickness-vertical-002.html) | Pass | 1 / 1 | F |  |  |
 | [`text-decoration-underline-wavy-covers-whole-line-length-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-underline-wavy-covers-whole-line-length-001.html) | Pass | 1 / 1 | CFS |  |  |
-| [`text-decoration-wavy-phase-across-elements-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-wavy-phase-across-elements-001.html) | Fail | 0 / 1 | CF | BUG | the wave is continuous across the descendant elements (its phase is anchored to the coordinates), but each fragment paints its part as a separate path: 8 antialiased pixels at the joins differ by at most 9 from the single path of the reference |
+| [`text-decoration-wavy-phase-across-elements-001.html`](https://wpt.fyi/results/css/css-text-decor/text-decoration-wavy-phase-across-elements-001.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-emphasis-color-001.xht`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-color-001.xht) | Pass | 1 / 1 | none |  |  |
 | [`text-emphasis-color-property-001.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-color-property-001.html) | Pass | 1 / 1 | CF |  |  |
 | [`text-emphasis-color-property-001a.html`](https://wpt.fyi/results/css/css-text-decor/text-emphasis-color-property-001a.html) | Pass | 1 / 1 | CF |  |  |

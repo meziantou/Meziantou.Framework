@@ -68,15 +68,15 @@ public sealed class ClipboardTests : IDisposable
     }
 
     [Fact]
-    public void ReadText_WithoutText_IsRejectedWithNotFoundError()
+    public void ReadText_WithoutText_IsResolvedWithAnEmptyString()
     {
         var document = Load("""
             <script>
-              navigator.clipboard.readText().then(() => document.title = 'resolved', e => document.title = e.name);
+              navigator.clipboard.readText().then(text => document.title = 'resolved ' + JSON.stringify(text), e => document.title = e.name);
             </script>
             """);
 
-        Assert.Equal("NotFoundError", Run(document));
+        Assert.Equal("resolved \"\"", Run(document));
     }
 
     [Fact]

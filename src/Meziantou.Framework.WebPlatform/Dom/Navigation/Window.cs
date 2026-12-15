@@ -77,7 +77,9 @@ public sealed partial class Window : GlobalScope
     internal override GlobalScope? RelevantGlobal => this;
 
     /// <summary>The Event Timing state of the window, created by its first trusted event of a considered type (or when a script reads the event counts).</summary>
-    internal EventTimingState EventTiming => field ??= new EventTimingState(this);
+    internal EventTimingState EventTiming => EventTimingOrNull ??= new EventTimingState(this);
+
+    internal EventTimingState? EventTimingOrNull { get; private set; }
 
     /// <summary>
     /// Initializes the event timing entry of a trusted event that is about to be dispatched to a target of the window
@@ -368,6 +370,7 @@ public sealed partial class Window : GlobalScope
         var tokenizedFeatures = WindowFeatures.Tokenize(features);
         var noreferrer = tokenizedFeatures.Remove("noreferrer", out var noreferrerValue) && WindowFeatures.ParseBoolean(noreferrerValue);
         var noopener = tokenizedFeatures.Remove("noopener", out var noopenerValue) && WindowFeatures.ParseBoolean(noopenerValue);
+        var hasNoOpenerFeature = noopener || noreferrer;
 
         // https://html.spec.whatwg.org/multipage/nav-history-apis.html#get-noopener-for-window-open: the blob URL of an origin
         // that is not same site with the top-level origin is opened without opener
@@ -396,8 +399,8 @@ public sealed partial class Window : GlobalScope
         if (windowType is WindowType.NewAndUnrestricted or WindowType.NewWithNoOpener)
         {
             // The remaining features (noopener and noreferrer are removed) tell whether a popup is requested, and give
-            // the size and the position of its client window
-            targetNavigable.IsPopup = WindowFeatures.IsPopupRequested(tokenizedFeatures);
+            // the size and the position of its client window. As in Chrome and Safari, noopener and noreferrer always open a tab
+            targetNavigable.IsPopup = !hasNoOpenerFeature && WindowFeatures.IsPopupRequested(tokenizedFeatures);
             targetNavigable.SetUpFeatures(tokenizedFeatures);
             targetNavigable.IsCreatedByScript = true;
 
@@ -710,8 +713,9 @@ public sealed partial class Window : GlobalScope
     /// Returns the first document-tree child navigable whose target name is <paramref name="name"/>, or null.
     /// <paramref name="isSupported"/> tells whether the name is in the document-tree child navigable target name property set
     /// (https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set):
-    /// the active document of that navigable is same origin with the document of the window. A cross-origin navigable hides
-    /// the next ones that have the same name.
+    /// the active document of that navigable is same origin with the document of the window, or (as in the browsers, not in the
+    /// specification) the name is the one of the <c>name</c> attribute of its container, which the window already knows. Another
+    /// cross-origin navigable hides the next ones that have the same name.
     /// </summary>
     internal BrowsingContext? GetFirstNamedChildNavigable(string name, out bool isSupported)
     {
@@ -723,7 +727,7 @@ public sealed partial class Window : GlobalScope
         {
             if (child.Name == name)
             {
-                isSupported = Document.IsSameOrigin(child.Document, Document);
+                isSupported = Document.IsSameOrigin(child.Document, Document) || child.Container?.GetAttributeValue("name") == name;
                 return child;
             }
         }

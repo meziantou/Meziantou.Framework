@@ -221,8 +221,8 @@ internal static class KeySystemConfiguration
                 return false;
         }
 
-        // The encryption schemes: WebM is encrypted with AES-CTR, MP4 with cenc or cbcs
-        if (capability.EncryptionScheme is { } scheme && !(scheme == "cenc" || (isMp4 && scheme is "cbcs" or "cbcs-1-9")))
+        // The encryption schemes: as in Chrome and Firefox, they are checked without the container (WebM is only encrypted with AES-CTR)
+        if (capability.EncryptionScheme is not (null or "cenc" or "cbcs" or "cbcs-1-9"))
             return false;
 
         // Clear Key only supports the empty robustness

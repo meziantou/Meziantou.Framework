@@ -37,13 +37,13 @@ internal static class CaretMovementKeys
             _ => ("forward", control ? "documentboundary" : "lineboundary"),
         };
 
-        var caret = extend && selection is { IsCollapsed: true, AnchorNode: { } anchorNode } ? (Node: anchorNode, Offset: selection.AnchorOffset) : ((Node Node, uint Offset)?)null;
+        var caret = extend && selection is { IsCollapsed: true, AnchorNodeInTree: { } anchorNode } ? (Node: anchorNode, Offset: selection.AnchorOffsetInTree) : ((Node Node, uint Offset)?)null;
         selection.Modify(extend ? "extend" : "move", direction, granularity);
-        if (caret is { } start && selection is { IsCollapsed: false, AnchorNode: { } newAnchor, FocusNode: { } newFocus })
+        if (caret is { } start && selection is { IsCollapsed: false, AnchorNodeInTree: { } newAnchor, FocusNodeInTree: { } newFocus })
         {
             // https://w3c.github.io/selection-api/#selectstart-event: the key extends the selection from a caret: selectstart is
             // fired before the selection changes, and the selection does not change when the event is canceled
-            var (anchorOffset, focusOffset) = (selection.AnchorOffset, selection.FocusOffset);
+            var (anchorOffset, focusOffset) = (selection.AnchorOffsetInTree, selection.FocusOffsetInTree);
             selection.CollapseCore(start.Node, start.Offset);
             if (Selection.FireSelectStart(start.Node))
             {

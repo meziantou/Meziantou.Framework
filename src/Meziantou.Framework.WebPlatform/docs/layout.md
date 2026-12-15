@@ -322,20 +322,15 @@ runs of text and inline-level boxes in anonymous blocks, as a flex container: `B
    inline box are children of the block container: `ContainerBox.SplitInlineParent` is the (innermost) inline box they were
    split out of, for its relative offset and as their containing block. A flex or grid container wraps each sequence of
    text runs (and inline-level boxes) in an anonymous block item, unless it is only white space.
-5. Run-in boxes ([CSS Display §2.1.3](https://drafts.csswg.org/css-display-3/#run-in-layout), `FixupRunIns`, on the children
-   of a block container once its inline boxes are split): a run-in box with `display: flow` inlinifies its contents (a
-   block child becomes an inline-block, a table an inline-table, a nested run-in an inline box; the inline boxes in it are
-   not split around blocks). A run-in sequence (the consecutive run-in boxes, with the white space and the out-of-flow
-   boxes between them) immediately followed by a block box that does not establish a formatting context is inserted at
-   the start of this box, after its marker (in the anonymous block of its first line when it has block-level children);
-   the white space and the out-of-flow boxes between the sequence and the block box do not prevent it and stay where they
-   are. Otherwise the sequence and the inline-level content that follows it (up to the next block-level box or run-in
-   sequence) are wrapped in an anonymous block, with the inside marker of the container when the sequence follows it.
-   The sequences are those of the tree before any of them moves: a sequence inserted in a block box that starts with
-   run-in boxes does not join their sequence (it gets a line of its own). The run-in boxes are then inline-level boxes;
-   only the layout changes, not the inheritance. This is the model of CSS Display 3, not the one of the CSS 2.1 drafts
-   that most of the WPT run-in tests check (a run-in box that contains a block, or that is not followed by a block,
-   became a block box): see the `TEST BUG` reasons of `css/css-display/run-in`.
+5. Run-in boxes (`FixupRunIns`, on the children of a block container once its inline boxes are split), with the model of
+   [CSS 2.1](https://www.w3.org/TR/2009/CR-CSS2-20090908/visuren.html#run-in): a run-in box that contains a block-level box (or
+   another run-in box) becomes a block box. A run-in box followed by a block box that does not establish a formatting context
+   is inserted at the start of this box, after its marker (in the anonymous block of its first line when it has block-level
+   children), as an inline box; the white space and the out-of-flow boxes between them do not prevent it and stay where they
+   are. The block box cannot be a run-in box nor start with one. Otherwise the run-in box becomes a block box. Only the layout
+   changes, not the inheritance. CSS Display 3 (`display: run-in` sequences, which are always inline-level and inlinify their
+   contents) is not followed: the WPT run-in tests check the model of CSS 2.1, and the browsers, which do not support run-in,
+   lay out these boxes as blocks.
 
 ### Box generation query
 

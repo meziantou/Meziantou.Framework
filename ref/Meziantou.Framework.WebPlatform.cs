@@ -3203,6 +3203,31 @@ namespace Meziantou.Framework.WebPlatform.Dom
         Preferred = 0,
     }
 
+    public sealed class AudioSession : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnStateChange { get => throw null; set { } }
+        public Meziantou.Framework.WebPlatform.Dom.AudioSessionState State { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.AudioSessionType Type { get => throw null; set { } }
+        public void SetState(Meziantou.Framework.WebPlatform.Dom.AudioSessionState state) { }
+    }
+
+    public enum AudioSessionState
+    {
+        Inactive = 0,
+        Active = 1,
+        Interrupted = 2,
+    }
+
+    public enum AudioSessionType
+    {
+        Auto = 0,
+        Playback = 1,
+        Transient = 2,
+        TransientSolo = 3,
+        Ambient = 4,
+        PlayAndRecord = 5,
+    }
+
     public sealed class AudioTrack
     {
         public bool Enabled { get => throw null; set { } }
@@ -3234,6 +3259,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public string? AppidExclude { get => throw null; init { } }
         public bool? CredProps { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.AuthenticationExtensionsLargeBlobInputs? LargeBlob { get => throw null; init { } }
+        public bool? MinPinLength { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.AuthenticationExtensionsPaymentInputs? Payment { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.AuthenticationExtensionsPrfInputs? Prf { get => throw null; init { } }
         public string? RemoteClientDataJson { get => throw null; init { } }
@@ -4005,6 +4031,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.PermissionStore? Permissions { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.PresentationOptions? Presentation { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.ProtocolHandlerOptions? ProtocolHandlers { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.PushOptions? Push { get => throw null; init { } }
         public System.Random? Random { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Rendering.RenderingBackend? RenderingBackend { get => throw null; init { } }
         public System.Func<Meziantou.Framework.WebPlatform.Dom.CallbackContext, string, Meziantou.Framework.WebPlatform.Dom.PermissionState>? RequestPermission { get => throw null; init { } }
@@ -4022,6 +4049,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public System.Action<Meziantou.Framework.WebPlatform.Dom.CallbackContext, Meziantou.Framework.WebPlatform.Dom.Notification>? ShowNotification { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.SpeculativeLoadingOptions SpeculativeLoading { get => throw null; init { } }
         public bool SpeculativeParsing { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.SpeechOptions? Speech { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.StorageOptions? Storage { get => throw null; init { } }
         public System.TimeProvider? TimeProvider { get => throw null; init { } }
         public System.Action<Meziantou.Framework.WebPlatform.Dom.CallbackContext, Meziantou.Framework.WebPlatform.Scripting.ScriptError>? UnhandledScriptError { get => throw null; init { } }
@@ -5315,6 +5343,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
     {
         public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnMessage { get => throw null; set { } }
         public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnMessageError { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnRtcTransform { get => throw null; set { } }
         public string WorkerName { get => throw null; }
         public void CancelAnimationFrame(uint handle) { }
         public void Close() { }
@@ -7113,6 +7142,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public abstract Meziantou.Framework.WebPlatform.Dom.FileSystemHandleKind? GetEntryKind(string origin, System.Collections.Generic.IReadOnlyList<string> path);
         public abstract Meziantou.Framework.WebPlatform.Dom.FileSystemFileInfo? GetFileInfo(string origin, System.Collections.Generic.IReadOnlyList<string> path);
         public virtual long GetUsage(string origin) => throw null;
+        public virtual bool MoveDirectory(string origin, System.Collections.Generic.IReadOnlyList<string> path, System.Collections.Generic.IReadOnlyList<string> newPath) => throw null;
         public abstract bool MoveFile(string origin, System.Collections.Generic.IReadOnlyList<string> path, System.Collections.Generic.IReadOnlyList<string> newPath);
         public abstract int ReadFile(string origin, System.Collections.Generic.IReadOnlyList<string> path, long position, System.Span<byte> buffer);
         public abstract bool RemoveEntry(string origin, System.Collections.Generic.IReadOnlyList<string> path);
@@ -7140,6 +7170,10 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.FileSystemDirectoryHandle> GetDirectoryHandle(string name, Meziantou.Framework.WebPlatform.Dom.FileSystemGetDirectoryOptions? options = null) => throw null;
         public System.Collections.Generic.IAsyncEnumerable<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.WebPlatform.Dom.FileSystemHandle>> GetEntriesAsync() => throw null;
         public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.FileSystemFileHandle> GetFileHandle(string name, Meziantou.Framework.WebPlatform.Dom.FileSystemGetFileOptions? options = null) => throw null;
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0007", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public System.Threading.Tasks.Task Move(string newName) => throw null;
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0007", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public System.Threading.Tasks.Task Move(Meziantou.Framework.WebPlatform.Dom.FileSystemDirectoryHandle? destinationDirectory, string? newName = null) => throw null;
         public System.Threading.Tasks.Task RemoveEntry(string name, Meziantou.Framework.WebPlatform.Dom.FileSystemRemoveOptions? options = null) => throw null;
         public System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string>?> Resolve(Meziantou.Framework.WebPlatform.Dom.FileSystemHandle possibleDescendant) => throw null;
     }
@@ -8673,6 +8707,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public double CurrentTime { get => throw null; set { } }
         public bool DefaultMuted { get => throw null; set { } }
         public double DefaultPlaybackRate { get => throw null; set { } }
+        public bool DisableRemotePlayback { get => throw null; set { } }
         public double Duration { get => throw null; }
         public bool Ended { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.MediaError? Error { get => throw null; }
@@ -8689,6 +8724,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public string Preload { get => throw null; set { } }
         public bool PreservesPitch { get => throw null; set { } }
         public ushort ReadyState { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RemotePlayback Remote { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.TimeRanges Seekable { get => throw null; }
         public bool Seeking { get => throw null; }
         public string SinkId { get => throw null; }
@@ -9743,6 +9779,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public override Meziantou.Framework.WebPlatform.Dom.FileSystemHandleKind? GetEntryKind(string origin, System.Collections.Generic.IReadOnlyList<string> path) => throw null;
         public override Meziantou.Framework.WebPlatform.Dom.FileSystemFileInfo? GetFileInfo(string origin, System.Collections.Generic.IReadOnlyList<string> path) => throw null;
         public override long GetUsage(string origin) => throw null;
+        public override bool MoveDirectory(string origin, System.Collections.Generic.IReadOnlyList<string> path, System.Collections.Generic.IReadOnlyList<string> newPath) => throw null;
         public override bool MoveFile(string origin, System.Collections.Generic.IReadOnlyList<string> path, System.Collections.Generic.IReadOnlyList<string> newPath) => throw null;
         public override int ReadFile(string origin, System.Collections.Generic.IReadOnlyList<string> path, long position, System.Span<byte> buffer) => throw null;
         public override bool RemoveEntry(string origin, System.Collections.Generic.IReadOnlyList<string> path) => throw null;
@@ -10107,6 +10144,12 @@ namespace Meziantou.Framework.WebPlatform.Dom
     {
         public JavaScriptSyntaxErrorException(string? message) { }
         public JavaScriptSyntaxErrorException(string? message, System.Exception? innerException) { }
+    }
+
+    public sealed class KeyFrameRequestEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public string? Rid { get => throw null; }
+        public KeyFrameRequestEvent(string type, string? rid = null) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
     }
 
     public sealed class KeySystemTrackConfiguration
@@ -11877,6 +11920,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public string AppCodeName { get => throw null; }
         public string AppName { get => throw null; }
         public string AppVersion { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.AudioSession AudioSession { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.Bluetooth Bluetooth { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.Clipboard Clipboard { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.NetworkInformation Connection { get => throw null; }
@@ -13971,6 +14015,105 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public required string Name { get => throw null; init { } }
     }
 
+    public enum PushEncryptionKeyName
+    {
+        P256dh = 0,
+        Auth = 1,
+    }
+
+    public sealed class PushEvent : Meziantou.Framework.WebPlatform.Dom.ExtendableEvent
+    {
+        public Meziantou.Framework.WebPlatform.Dom.PushMessageData? Data { get => throw null; }
+        public PushEvent(string type, Meziantou.Framework.WebPlatform.Dom.PushEventInit? eventInitDict = null) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.ExtendableEventInit)) { }
+    }
+
+    public sealed class PushEventInit : Meziantou.Framework.WebPlatform.Dom.ExtendableEventInit
+    {
+        public object? Data { get => throw null; init { } }
+    }
+
+    public sealed class PushManager
+    {
+        public static System.Collections.Generic.IReadOnlyList<string> SupportedContentEncodings { get => throw null; }
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.PushSubscription?> GetSubscription() => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.PermissionState> PermissionState(Meziantou.Framework.WebPlatform.Dom.PushSubscriptionOptionsInit? options = null) => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.PushSubscription> Subscribe(Meziantou.Framework.WebPlatform.Dom.PushSubscriptionOptionsInit? options = null) => throw null;
+    }
+
+    public sealed class PushMessageData
+    {
+        public byte[] ArrayBuffer() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.FileApi.Blob Blob() => throw null;
+        public byte[] Bytes() => throw null;
+        public object? Json() => throw null;
+        public string Text() => throw null;
+    }
+
+    public sealed class PushOptions
+    {
+        public System.Func<Meziantou.Framework.WebPlatform.Dom.CallbackContext, Meziantou.Framework.WebPlatform.Dom.PushSubscriptionRequest, System.Threading.Tasks.Task<string>>? Subscribe { get => throw null; init { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.PushSubscriptionRequest>? Unsubscribe { get => throw null; init { } }
+    }
+
+    public sealed class PushSubscription
+    {
+        public string Endpoint { get => throw null; }
+        public double? ExpirationTime { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.PushSubscriptionOptions Options { get => throw null; }
+        public byte[]? GetKey(Meziantou.Framework.WebPlatform.Dom.PushEncryptionKeyName name) => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.PushSubscriptionJson ToJson() => throw null;
+        public System.Threading.Tasks.Task<bool> Unsubscribe() => throw null;
+    }
+
+    public sealed class PushSubscriptionChangeEvent : Meziantou.Framework.WebPlatform.Dom.ExtendableEvent
+    {
+        public Meziantou.Framework.WebPlatform.Dom.PushSubscription? NewSubscription { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.PushSubscription? OldSubscription { get => throw null; }
+        public PushSubscriptionChangeEvent(string type, Meziantou.Framework.WebPlatform.Dom.PushSubscriptionChangeEventInit? eventInitDict = null) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.ExtendableEventInit)) { }
+    }
+
+    public sealed class PushSubscriptionChangeEventInit : Meziantou.Framework.WebPlatform.Dom.ExtendableEventInit
+    {
+        public Meziantou.Framework.WebPlatform.Dom.PushSubscription? NewSubscription { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.PushSubscription? OldSubscription { get => throw null; init { } }
+    }
+
+    public sealed class PushSubscriptionJson
+    {
+        public string? Endpoint { get => throw null; init { } }
+        public double? ExpirationTime { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.PushSubscriptionKeys? Keys { get => throw null; init { } }
+    }
+
+    public sealed class PushSubscriptionKeys
+    {
+        public string? Auth { get => throw null; init { } }
+        public string? P256dh { get => throw null; init { } }
+    }
+
+    public sealed class PushSubscriptionOptions
+    {
+        public object? ApplicationServerKey { get => throw null; }
+        public bool UserVisibleOnly { get => throw null; }
+    }
+
+    public sealed class PushSubscriptionOptionsInit
+    {
+        public object? ApplicationServerKey { get => throw null; init { } }
+        public bool UserVisibleOnly { get => throw null; init { } }
+    }
+
+    public sealed class PushSubscriptionRequest
+    {
+        public System.ReadOnlyMemory<byte>? ApplicationServerKey { get => throw null; }
+        public System.ReadOnlyMemory<byte> Auth { get => throw null; }
+        public bool IsActive { get => throw null; }
+        public System.ReadOnlyMemory<byte> P256dh { get => throw null; }
+        public string Scope { get => throw null; }
+        public bool UserVisibleOnly { get => throw null; }
+        public bool Deliver(System.ReadOnlyMemory<byte>? data) => throw null;
+    }
+
     public sealed class QuotaExceededError : Meziantou.Framework.WebPlatform.Dom.DomException
     {
         public double? Quota { get => throw null; }
@@ -14084,6 +14227,24 @@ namespace Meziantou.Framework.WebPlatform.Dom
     public sealed class RelativeOrientationSensor : Meziantou.Framework.WebPlatform.Dom.OrientationSensor
     {
         public RelativeOrientationSensor(Meziantou.Framework.WebPlatform.Dom.OrientationSensorOptions? sensorOptions = null) { }
+    }
+
+    public sealed class RemotePlayback : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnConnect { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnConnecting { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnDisconnect { get => throw null; set { } }
+        public Meziantou.Framework.WebPlatform.Dom.RemotePlaybackState State { get => throw null; }
+        public System.Threading.Tasks.Task CancelWatchAvailability(int? id = null) => throw null;
+        public System.Threading.Tasks.Task Prompt() => throw null;
+        public System.Threading.Tasks.Task<int> WatchAvailability(System.Action<bool> callback) => throw null;
+    }
+
+    public enum RemotePlaybackState
+    {
+        Connecting = 0,
+        Connected = 1,
+        Disconnected = 2,
     }
 
     public sealed class Report
@@ -14283,6 +14444,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class RtcConfiguration
     {
+        public bool AlwaysNegotiateDataChannels { get => throw null; init { } }
         public Meziantou.Framework.WebPlatform.Dom.RtcBundlePolicy BundlePolicy { get => throw null; init { } }
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcCertificate> Certificates { get => throw null; init { } }
         public byte IceCandidatePoolSize { get => throw null; init { } }
@@ -14321,6 +14483,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnMessage { get => throw null; set { } }
         public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnOpen { get => throw null; set { } }
         public bool Ordered { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcPriorityType Priority { get => throw null; }
         public string Protocol { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.RtcDataChannelState ReadyState { get => throw null; }
         public void Close() { }
@@ -14345,6 +14508,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public ushort? MaxRetransmits { get => throw null; init { } }
         public bool Negotiated { get => throw null; init { } }
         public bool Ordered { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.RtcPriorityType Priority { get => throw null; init { } }
         public string Protocol { get => throw null; init { } }
     }
 
@@ -14378,6 +14542,79 @@ namespace Meziantou.Framework.WebPlatform.Dom
         Connected = 2,
         Closed = 3,
         Failed = 4,
+    }
+
+    public sealed class RtcDtmfSender : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public bool CanInsertDtmf { get => throw null; }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnToneChange { get => throw null; set { } }
+        public string ToneBuffer { get => throw null; }
+        public void InsertDtmf(string tones, uint duration = 100U, uint interToneGap = 70U) { }
+    }
+
+    public sealed class RtcDtmfToneChangeEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public string Tone { get => throw null; }
+        public RtcDtmfToneChangeEvent(string type, Meziantou.Framework.WebPlatform.Dom.RtcDtmfToneChangeEventInit? eventInitDict = null) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
+    }
+
+    public sealed class RtcDtmfToneChangeEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
+    {
+        public string Tone { get => throw null; init { } }
+    }
+
+    public sealed class RtcEncodedAudioFrame
+    {
+        public object Data { get => throw null; set { } }
+        public RtcEncodedAudioFrame(Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrame originalFrame, Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameOptions? options = null) { }
+        public Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameMetadata GetMetadata() => throw null;
+    }
+
+    public sealed class RtcEncodedAudioFrameMetadata : Meziantou.Framework.WebPlatform.Dom.RtcEncodedFrameMetadata
+    {
+        public double? AudioLevel { get => throw null; init { } }
+        public short? SequenceNumber { get => throw null; init { } }
+    }
+
+    public sealed class RtcEncodedAudioFrameOptions
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameMetadata? Metadata { get => throw null; init { } }
+    }
+
+    public class RtcEncodedFrameMetadata
+    {
+        public double? CaptureTime { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<uint>? ContributingSources { get => throw null; init { } }
+        public string? MimeType { get => throw null; init { } }
+        public byte? PayloadType { get => throw null; init { } }
+        public double? ReceiveTime { get => throw null; init { } }
+        public uint? RtpTimestamp { get => throw null; init { } }
+        public double? SenderCaptureTimeOffset { get => throw null; init { } }
+        public uint? SynchronizationSource { get => throw null; init { } }
+    }
+
+    public sealed class RtcEncodedVideoFrame
+    {
+        public object Data { get => throw null; set { } }
+        public Meziantou.Framework.WebPlatform.WebCodecs.EncodedVideoChunkType Type { get => throw null; }
+        public RtcEncodedVideoFrame(Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrame originalFrame, Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameOptions? options = null) { }
+        public Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameMetadata GetMetadata() => throw null;
+    }
+
+    public sealed class RtcEncodedVideoFrameMetadata : Meziantou.Framework.WebPlatform.Dom.RtcEncodedFrameMetadata
+    {
+        public System.Collections.Generic.IReadOnlyList<ulong>? Dependencies { get => throw null; init { } }
+        public ulong? FrameId { get => throw null; init { } }
+        public ushort? Height { get => throw null; init { } }
+        public uint? SpatialIndex { get => throw null; init { } }
+        public uint? TemporalIndex { get => throw null; init { } }
+        public long? Timestamp { get => throw null; init { } }
+        public ushort? Width { get => throw null; init { } }
+    }
+
+    public sealed class RtcEncodedVideoFrameOptions
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameMetadata? Metadata { get => throw null; init { } }
     }
 
     public sealed class RtcError : Meziantou.Framework.WebPlatform.Dom.DomException
@@ -14635,6 +14872,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.RtcConfiguration GetConfiguration() => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver> GetReceivers() => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpSender> GetSenders() => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.RtcStatsReport> GetStats(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack? selector = null) => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiver> GetTransceivers() => throw null;
         public void RemoveTrack(Meziantou.Framework.WebPlatform.Dom.RtcRtpSender sender) { }
         public void RestartIce() { }
@@ -14687,6 +14925,14 @@ namespace Meziantou.Framework.WebPlatform.Dom
         New = 3,
         Connecting = 4,
         Connected = 5,
+    }
+
+    public enum RtcPriorityType
+    {
+        VeryLow = 0,
+        Low = 1,
+        Medium = 2,
+        High = 3,
     }
 
     public sealed class RtcRemoteDataChannel
@@ -14772,6 +15018,8 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.RtcRtpCodec? Codec { get => throw null; init { } }
         public uint? MaxBitrate { get => throw null; init { } }
         public double? MaxFramerate { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.RtcPriorityType? NetworkPriority { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.RtcPriorityType Priority { get => throw null; init { } }
         public double? ScaleResolutionDownBy { get => throw null; init { } }
     }
 
@@ -14802,11 +15050,34 @@ namespace Meziantou.Framework.WebPlatform.Dom
     {
         public double? JitterBufferTarget { get => throw null; set { } }
         public Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack Track { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransform? Transform { get => throw null; set { } }
         public Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransport? Transport { get => throw null; }
         public static Meziantou.Framework.WebPlatform.Dom.RtcRtpCapabilities? GetCapabilities(string kind) => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpContributingSource> GetContributingSources() => throw null;
         public Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiveParameters GetParameters() => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.RtcStatsReport> GetStats() => throw null;
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpSynchronizationSource> GetSynchronizationSources() => throw null;
+    }
+
+    public sealed class RtcRtpScriptTransform
+    {
+        public RtcRtpScriptTransform(Meziantou.Framework.WebPlatform.Dom.Worker worker, object? options = null, System.Collections.Generic.IReadOnlyList<object>? transfer = null) { }
+        public RtcRtpScriptTransform(Meziantou.Framework.WebPlatform.Dom.WorkerAndParameters workerAndParameters, object? options = null, System.Collections.Generic.IReadOnlyList<object>? transfer = null) { }
+    }
+
+    public enum RtcRtpScriptTransformType
+    {
+        SFrame = 0,
+    }
+
+    public sealed class RtcRtpScriptTransformer : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnKeyframeRequest { get => throw null; set { } }
+        public object? Options { get => throw null; }
+        public object Readable { get => throw null; }
+        public object Writable { get => throw null; }
+        public System.Threading.Tasks.Task<ulong> GenerateKeyFrame(string? rid = null) => throw null;
+        public System.Threading.Tasks.Task SendKeyFrameRequest() => throw null;
     }
 
     public sealed class RtcRtpSendParameters : Meziantou.Framework.WebPlatform.Dom.RtcRtpParameters
@@ -14817,10 +15088,13 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class RtcRtpSender
     {
+        public Meziantou.Framework.WebPlatform.Dom.RtcDtmfSender? Dtmf { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack? Track { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransform? Transform { get => throw null; set { } }
         public Meziantou.Framework.WebPlatform.Dom.RtcDtlsTransport? Transport { get => throw null; }
         public static Meziantou.Framework.WebPlatform.Dom.RtcRtpCapabilities? GetCapabilities(string kind) => throw null;
         public Meziantou.Framework.WebPlatform.Dom.RtcRtpSendParameters GetParameters() => throw null;
+        public System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.RtcStatsReport> GetStats() => throw null;
         public System.Threading.Tasks.Task ReplaceTrack(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack? withTrack) => throw null;
         public System.Threading.Tasks.Task SetParameters(Meziantou.Framework.WebPlatform.Dom.RtcRtpSendParameters parameters, Meziantou.Framework.WebPlatform.Dom.RtcSetParameterOptions? setParameterOptions = null) => throw null;
         public void SetStreams(params System.ReadOnlySpan<Meziantou.Framework.WebPlatform.Dom.MediaStream> streams) { }
@@ -14837,6 +15111,8 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public string? Mid { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver Receiver { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.RtcRtpSender Sender { get => throw null; }
+        [System.Diagnostics.CodeAnalysis.Experimental("WEBPLATEXP0037", UrlFormat = "https://github.com/meziantou/Meziantou.Framework/blob/main/src/Meziantou.Framework.WebPlatform/docs/experimental-apis.md#{0}")]
+        public bool Stopped { get => throw null; }
         public void SetCodecPreferences(System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.RtcRtpCodec> codecs) { }
         public void Stop() { }
     }
@@ -14910,6 +15186,41 @@ namespace Meziantou.Framework.WebPlatform.Dom
         Closed = 5,
     }
 
+    public sealed class RtcStats
+    {
+        public string Id { get => throw null; }
+        public double Timestamp { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcStatsType Type { get => throw null; }
+        public System.Collections.Generic.IReadOnlyDictionary<string, object> Values { get => throw null; }
+    }
+
+    public sealed class RtcStatsReport : System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.WebPlatform.Dom.RtcStats>>, System.Collections.Generic.IReadOnlyCollection<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.WebPlatform.Dom.RtcStats>>, System.Collections.IEnumerable
+    {
+        public int Count { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.RtcStats? Get(string id) => throw null;
+        public System.Collections.Generic.IEnumerator<System.Collections.Generic.KeyValuePair<string, Meziantou.Framework.WebPlatform.Dom.RtcStats>> GetEnumerator() => throw null;
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
+        public bool Has(string id) => throw null;
+    }
+
+    public enum RtcStatsType
+    {
+        Codec = 0,
+        InboundRtp = 1,
+        OutboundRtp = 2,
+        RemoteInboundRtp = 3,
+        RemoteOutboundRtp = 4,
+        MediaSource = 5,
+        MediaPlayout = 6,
+        PeerConnection = 7,
+        DataChannel = 8,
+        Transport = 9,
+        CandidatePair = 10,
+        LocalCandidate = 11,
+        RemoteCandidate = 12,
+        Certificate = 13,
+    }
+
     public sealed class RtcTrackEvent : Meziantou.Framework.WebPlatform.Dom.Event
     {
         public Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver Receiver { get => throw null; }
@@ -14925,6 +15236,11 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.MediaStream> Streams { get => throw null; init { } }
         public required Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack Track { get => throw null; init { } }
         public required Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiver Transceiver { get => throw null; init { } }
+    }
+
+    public sealed class RtcTransformEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransformer Transformer { get => throw null; }
     }
 
     public enum RunningStatus
@@ -15601,6 +15917,8 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnNotificationClick { get => throw null; set { } }
         public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnNotificationClose { get => throw null; set { } }
         public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnPaymentRequest { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnPush { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnPushSubscriptionChange { get => throw null; set { } }
         public Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration Registration { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.ServiceWorker ServiceWorker { get => throw null; }
         public System.Threading.Tasks.Task SkipWaiting() => throw null;
@@ -15614,6 +15932,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public Meziantou.Framework.WebPlatform.Dom.NavigationPreloadManager NavigationPreload { get => throw null; }
         public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnUpdateFound { get => throw null; set { } }
         public Meziantou.Framework.WebPlatform.Dom.PaymentManager PaymentManager { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.PushManager PushManager { get => throw null; }
         public string Scope { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.ServiceWorkerUpdateViaCache UpdateViaCache { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.ServiceWorker? Waiting { get => throw null; }
@@ -15823,6 +16142,250 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public override string ToString() => throw null;
         public static bool operator ==(Meziantou.Framework.WebPlatform.Dom.SpeculativeLoadingOptions? left, Meziantou.Framework.WebPlatform.Dom.SpeculativeLoadingOptions? right) => throw null;
         public static bool operator !=(Meziantou.Framework.WebPlatform.Dom.SpeculativeLoadingOptions? left, Meziantou.Framework.WebPlatform.Dom.SpeculativeLoadingOptions? right) => throw null;
+    }
+
+    public sealed class SpeechGrammar
+    {
+        public string Src { get => throw null; set { } }
+        public double Weight { get => throw null; set { } }
+    }
+
+    public sealed class SpeechGrammarList : System.Collections.Generic.IEnumerable<Meziantou.Framework.WebPlatform.Dom.SpeechGrammar>, System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.WebPlatform.Dom.SpeechGrammar>, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.SpeechGrammar>, System.Collections.IEnumerable
+    {
+        int System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.WebPlatform.Dom.SpeechGrammar>.Count { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.SpeechGrammar this[int index] { get => throw null; }
+        public int Length { get => throw null; }
+        public void AddFromString(string grammar, double weight = 1d) { }
+        public void AddFromUri(string src, double weight = 1d) { }
+        public System.Collections.Generic.IEnumerator<Meziantou.Framework.WebPlatform.Dom.SpeechGrammar> GetEnumerator() => throw null;
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.SpeechGrammar? Item(uint index) => throw null;
+        Meziantou.Framework.WebPlatform.Dom.SpeechGrammar System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.SpeechGrammar>.get_Item(int index) => throw null;
+    }
+
+    public sealed class SpeechOptions
+    {
+        public System.Func<Meziantou.Framework.WebPlatform.Dom.CallbackContext, Meziantou.Framework.WebPlatform.Dom.SpeechRecognition, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResult>>>? Recognize { get => throw null; init { } }
+        public System.Func<Meziantou.Framework.WebPlatform.Dom.CallbackContext, Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisUtterance, System.Threading.CancellationToken, System.Threading.Tasks.Task>? Speak { get => throw null; init { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisVoice> Voices { get => throw null; init { } }
+    }
+
+    public sealed class SpeechRecognition : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack? AudioTrack { get => throw null; }
+        public bool Continuous { get => throw null; set { } }
+        public Meziantou.Framework.WebPlatform.Dom.SpeechGrammarList Grammars { get => throw null; set { } }
+        public bool InterimResults { get => throw null; set { } }
+        public string Lang { get => throw null; set { } }
+        public uint MaxAlternatives { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnAudioEnd { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnAudioStart { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnEnd { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnError { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnNoMatch { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnResult { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnSoundEnd { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnSoundStart { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnSpeechEnd { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnSpeechStart { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnStart { get => throw null; set { } }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionPhrase> Phrases { get => throw null; set { } }
+        public bool ProcessLocally { get => throw null; set { } }
+        public bool UnspokenPunctuation { get => throw null; set { } }
+        public SpeechRecognition(Meziantou.Framework.WebPlatform.Dom.Window? window) { }
+        public void Abort() { }
+        public static System.Threading.Tasks.Task<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAvailabilityStatus> Available(Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionOptions options) => throw null;
+        public static System.Threading.Tasks.Task<bool> Install(Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionOptions options) => throw null;
+        public void Start() { }
+        public void Start(Meziantou.Framework.WebPlatform.Dom.MediaStreamTrack audioTrack) { }
+        public void Stop() { }
+    }
+
+    public sealed class SpeechRecognitionAlternative
+    {
+        public double Confidence { get => throw null; }
+        public string Transcript { get => throw null; }
+        public SpeechRecognitionAlternative(string transcript, double confidence = 1d) { }
+    }
+
+    public enum SpeechRecognitionAvailabilityStatus
+    {
+        Unavailable = 0,
+        Downloadable = 1,
+        Downloading = 2,
+        Available = 3,
+    }
+
+    public enum SpeechRecognitionErrorCode
+    {
+        NoSpeech = 0,
+        Aborted = 1,
+        AudioCapture = 2,
+        Network = 3,
+        NotAllowed = 4,
+        ServiceNotAllowed = 5,
+        LanguageNotSupported = 6,
+        PhrasesNotSupported = 7,
+    }
+
+    public sealed class SpeechRecognitionErrorEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode Error { get => throw null; }
+        public string Message { get => throw null; }
+        public SpeechRecognitionErrorEvent(string type, Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorEventInit eventInitDict) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
+    }
+
+    public sealed class SpeechRecognitionErrorEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
+    {
+        public required Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode Error { get => throw null; init { } }
+        public string Message { get => throw null; init { } }
+    }
+
+    public sealed class SpeechRecognitionEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public uint ResultIndex { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResultList Results { get => throw null; }
+        public SpeechRecognitionEvent(string type, Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionEventInit eventInitDict) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
+    }
+
+    public sealed class SpeechRecognitionEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
+    {
+        public uint ResultIndex { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResultList Results { get => throw null; init { } }
+    }
+
+    public sealed class SpeechRecognitionOptions
+    {
+        public required System.Collections.Generic.IReadOnlyList<string> Langs { get => throw null; init { } }
+        public bool ProcessLocally { get => throw null; init { } }
+        public Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionQuality Quality { get => throw null; init { } }
+    }
+
+    public sealed class SpeechRecognitionPhrase
+    {
+        public double Boost { get => throw null; }
+        public string Phrase { get => throw null; }
+        public SpeechRecognitionPhrase(string phrase, double boost = 1d) { }
+    }
+
+    public enum SpeechRecognitionQuality
+    {
+        Command = 0,
+        Dictation = 1,
+        Conversation = 2,
+    }
+
+    public sealed class SpeechRecognitionResult : System.Collections.Generic.IEnumerable<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAlternative>, System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAlternative>, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAlternative>, System.Collections.IEnumerable
+    {
+        int System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAlternative>.Count { get => throw null; }
+        public bool IsFinal { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAlternative this[int index] { get => throw null; }
+        public int Length { get => throw null; }
+        public double SpeechEndTime { get => throw null; init { } }
+        public double SpeechStartTime { get => throw null; init { } }
+        public SpeechRecognitionResult(params System.ReadOnlySpan<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAlternative> alternatives) { }
+        public System.Collections.Generic.IEnumerator<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAlternative> GetEnumerator() => throw null;
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAlternative? Item(uint index) => throw null;
+        Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAlternative System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAlternative>.get_Item(int index) => throw null;
+    }
+
+    public sealed class SpeechRecognitionResultList : System.Collections.Generic.IEnumerable<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResult>, System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResult>, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResult>, System.Collections.IEnumerable
+    {
+        int System.Collections.Generic.IReadOnlyCollection<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResult>.Count { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResult this[int index] { get => throw null; }
+        public int Length { get => throw null; }
+        public System.Collections.Generic.IEnumerator<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResult> GetEnumerator() => throw null;
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw null;
+        public Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResult? Item(uint index) => throw null;
+        Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResult System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResult>.get_Item(int index) => throw null;
+    }
+
+    public sealed class SpeechSynthesis : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnVoicesChanged { get => throw null; set { } }
+        public bool Paused { get => throw null; }
+        public bool Pending { get => throw null; }
+        public bool Speaking { get => throw null; }
+        public void Cancel() { }
+        public System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisVoice> GetVoices() => throw null;
+        public void Pause() { }
+        public void Resume() { }
+        public void Speak(Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisUtterance utterance) { }
+    }
+
+    public enum SpeechSynthesisErrorCode
+    {
+        Canceled = 0,
+        Interrupted = 1,
+        AudioBusy = 2,
+        AudioHardware = 3,
+        Network = 4,
+        SynthesisUnavailable = 5,
+        SynthesisFailed = 6,
+        LanguageUnavailable = 7,
+        VoiceUnavailable = 8,
+        TextTooLong = 9,
+        InvalidArgument = 10,
+        NotAllowed = 11,
+    }
+
+    public sealed class SpeechSynthesisErrorEvent : Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisEvent
+    {
+        public Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode Error { get => throw null; }
+        public SpeechSynthesisErrorEvent(string type, Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorEventInit eventInitDict) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisEventInit)) { }
+    }
+
+    public sealed class SpeechSynthesisErrorEventInit : Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisEventInit
+    {
+        public required Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode Error { get => throw null; init { } }
+    }
+
+    public class SpeechSynthesisEvent : Meziantou.Framework.WebPlatform.Dom.Event
+    {
+        public uint CharIndex { get => throw null; }
+        public uint CharLength { get => throw null; }
+        public double ElapsedTime { get => throw null; }
+        public string Name { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisUtterance Utterance { get => throw null; }
+        public SpeechSynthesisEvent(string type, Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisEventInit eventInitDict) : base(default(string), default(Meziantou.Framework.WebPlatform.Dom.EventInit)) { }
+    }
+
+    public class SpeechSynthesisEventInit : Meziantou.Framework.WebPlatform.Dom.EventInit
+    {
+        public uint CharIndex { get => throw null; init { } }
+        public uint CharLength { get => throw null; init { } }
+        public double ElapsedTime { get => throw null; init { } }
+        public string Name { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisUtterance Utterance { get => throw null; init { } }
+    }
+
+    public sealed class SpeechSynthesisUtterance : Meziantou.Framework.WebPlatform.Dom.EventTarget
+    {
+        public string Lang { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnBoundary { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnEnd { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnError { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnMark { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnPause { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnResume { get => throw null; set { } }
+        public System.Action<Meziantou.Framework.WebPlatform.Dom.Event>? OnStart { get => throw null; set { } }
+        public double Pitch { get => throw null; set { } }
+        public double Rate { get => throw null; set { } }
+        public string Text { get => throw null; set { } }
+        public Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisVoice? Voice { get => throw null; set { } }
+        public double Volume { get => throw null; set { } }
+        public SpeechSynthesisUtterance(string? text = null) { }
+    }
+
+    public sealed class SpeechSynthesisVoice
+    {
+        public bool Default { get => throw null; }
+        public string Lang { get => throw null; }
+        public bool LocalService { get => throw null; }
+        public string Name { get => throw null; }
+        public string VoiceUri { get => throw null; }
+        public SpeechSynthesisVoice(string voiceUri, string name, string lang, bool localService = true, bool isDefault = false) { }
     }
 
     public sealed class StartViewTransitionOptions
@@ -16493,6 +17056,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public const ushort SvgFecompositeOperatorArithmetic = 6;
         public const ushort SvgFecompositeOperatorAtop = 4;
         public const ushort SvgFecompositeOperatorIn = 2;
+        public const ushort SvgFecompositeOperatorLighter = 7;
         public const ushort SvgFecompositeOperatorOut = 3;
         public const ushort SvgFecompositeOperatorOver = 1;
         public const ushort SvgFecompositeOperatorUnknown = 0;
@@ -19279,6 +19843,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
     {
         public bool AnimationWorkletEnabled { get => throw null; init { } }
         public bool AsyncClipboardEnabled { get => throw null; init { } }
+        public bool AudioSessionEnabled { get => throw null; init { } }
         public bool BadgingEnabled { get => throw null; init { } }
         public bool BatteryStatusEnabled { get => throw null; init { } }
         public bool BeaconEnabled { get => throw null; init { } }
@@ -19335,6 +19900,8 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public bool PermissionsPolicyEnabled { get => throw null; init { } }
         public bool PointerLockEnabled { get => throw null; init { } }
         public bool PrioritizedTaskSchedulingEnabled { get => throw null; init { } }
+        public bool PushEnabled { get => throw null; init { } }
+        public bool RemotePlaybackEnabled { get => throw null; init { } }
         public bool ReportingObserverEnabled { get => throw null; init { } }
         public bool ResizeObserverEnabled { get => throw null; init { } }
         public bool ScreenOrientationEnabled { get => throw null; init { } }
@@ -19346,6 +19913,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public bool SharedWorkersEnabled { get => throw null; init { } }
         public bool SoftNavigationsEnabled { get => throw null; init { } }
         public bool SpeculationRulesEnabled { get => throw null; init { } }
+        public bool SpeechEnabled { get => throw null; init { } }
         public bool StorageManagerEnabled { get => throw null; init { } }
         public bool SvgAnimationsEnabled { get => throw null; init { } }
         public bool TextDirectivesEnabled { get => throw null; init { } }
@@ -19757,6 +20325,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public double ScrollY { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.Window Self { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.Storage SessionStorage { get => throw null; }
+        public Meziantou.Framework.WebPlatform.Dom.SpeechSynthesis SpeechSynthesis { get => throw null; }
         public string Status { get => throw null; set { } }
         public Meziantou.Framework.WebPlatform.Dom.BarProp StatusBar { get => throw null; }
         public Meziantou.Framework.WebPlatform.Dom.BarProp ToolBar { get => throw null; }
@@ -19838,6 +20407,12 @@ namespace Meziantou.Framework.WebPlatform.Dom
         public void PostMessage(object? message, Meziantou.Framework.WebPlatform.Dom.StructuredSerializeOptions? options = null) { }
         public void PostMessage(object? message, System.Collections.Generic.IReadOnlyList<object> transfer) { }
         public void Terminate() { }
+    }
+
+    public sealed class WorkerAndParameters
+    {
+        public Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransformType? Type { get => throw null; init { } }
+        public required Meziantou.Framework.WebPlatform.Dom.Worker Worker { get => throw null; init { } }
     }
 
     public abstract class WorkerGlobalScope : Meziantou.Framework.WebPlatform.Dom.GlobalScope

@@ -64,7 +64,8 @@ internal sealed partial class MathFormattingContext
             }
         }
 
-        content.InlineSize = inlineOffset + previousItalicCorrection;
+        // As in the browsers, the italic correction of the last child is not added to the inline size of the row
+        content.InlineSize = inlineOffset;
         content.ItalicCorrection = previousItalicCorrection;
         ComputeBlockMetrics(content);
         return content;

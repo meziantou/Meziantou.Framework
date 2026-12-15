@@ -204,11 +204,11 @@ internal sealed partial class ContentSecurityPolicy
                             violation.SetSourceLocation(location);
                         }
 
-                        if (effectiveDirective == "frame-src" && resource.Scheme is "http" or "https" && !OriginRecord.IsSameOrigin(OriginRecord.FromUrl(resource), reportingClient.Origin))
+                        if (effectiveDirective == "frame-src" && url.Scheme is "http" or "https" && !OriginRecord.IsSameOrigin(OriginRecord.FromUrl(url), reportingClient.Origin))
                         {
                             // As in the browsers, the blocked URI of the navigation of a child navigable to another origin is the
-                            // origin of the URL
-                            violation.Resource = OriginRecord.FromUrl(resource).Serialize();
+                            // origin of the URL (of the target of the redirect, when it is redirected)
+                            violation.Resource = OriginRecord.FromUrl(url).Serialize();
                         }
                         else
                         {
@@ -340,6 +340,27 @@ internal sealed partial class ContentSecurityPolicy
             return blocked;
 
         return ShouldBlockInline(policyDocument, element, ContentSecurityPolicyInlineType.Navigation, url, parserInserted: false, location);
+    }
+
+    /// <summary>
+    /// Whether the policies of the document that a <c>javascript:</c> URL runs in block it, when the source of the navigation is
+    /// another document: the specification only checks the policies of the source, Chrome and Firefox also the ones of the target.
+    /// </summary>
+    public static bool ShouldBlockJavaScriptUrlInTarget(Document target, string url)
+        => target.ContentSecurityPoliciesOrNull is not null && ShouldBlockInline(target, element: null, ContentSecurityPolicyInlineType.Navigation, url, parserInserted: false, location: null);
+
+    /// <summary>
+    /// Whether the plugin content of an <c>embed</c> or <c>object</c> element without URL is blocked by the <c>object-src</c>
+    /// directives (https://w3c.github.io/webappsec-csp/#directive-object-src: "If plugin content is loaded without an associated
+    /// URL [...] the resource MUST be blocked if object-src's value is 'none', but will otherwise be allowed"). There is no
+    /// plugin, but the violations are reported as in Chrome and Safari.
+    /// </summary>
+    public static void ReportPluginWithoutUrl(Element element, RequestDestination destination)
+    {
+        if (element.NodeDocument is { ContentSecurityPoliciesOrNull: not null } document)
+        {
+            ShouldBlockRequest(document, document.UrlRecord, destination, element);
+        }
     }
 
     /// <summary>
@@ -749,6 +770,8 @@ internal sealed partial class ContentSecurityPolicy
     /// <summary>https://w3c.github.io/webappsec-csp/#match-nonce-to-source-list</summary>
     private static bool DoesNonceMatchSourceList(string nonce, List<string> sourceList)
     {
+        // As in Chrome and Safari, the white space around the nonce is ignored
+        nonce = nonce.Trim([' ', '\t', '\n', '\f', '\r']);
         if (nonce.Length == 0)
             return false;
 

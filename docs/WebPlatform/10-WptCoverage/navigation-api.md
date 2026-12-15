@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of navigation-api, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 605 | 614 | 0 | 99% |
+| [Stable](#stable-tests) | 606 | 614 | 0 | 99% |
 | [Tentative](#tentative-tests) | 9 | 18 | 0 | 50% |
 | Reftests | 0 | 0 | 0 | – |
 | [Crash tests](#crash-tests) | 2 | 3 | 0 | 67% |
-| **All** | **616** | **635** | **0** | **97%** |
+| **All** | **617** | **635** | **0** | **97%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 6 (1 passed by two browsers or more)
+- **TEST BUG**: 5 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 10 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (1 passed by two browsers or more)
 
@@ -270,7 +270,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`navigation-methods/disambigaute-forward.html`](https://wpt.fyi/results/navigation-api/navigation-methods/disambigaute-forward.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation-methods/disambigaute-traverseTo-back-multiple.html`](https://wpt.fyi/results/navigation-api/navigation-methods/disambigaute-traverseTo-back-multiple.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation-methods/disambigaute-traverseTo-forward-multiple.html`](https://wpt.fyi/results/navigation-api/navigation-methods/disambigaute-traverseTo-forward-multiple.html) | Pass | 1 / 1 | CFS |  |  |
-| [`navigation-methods/forward-to-pruned-entry.html`](https://wpt.fyi/results/navigation-api/navigation-methods/forward-to-pruned-entry.html) | Fail | 0 / 1 | CS | TEST BUG | expects the promises of a `forward()` whose target entry is removed by a push started before the traversal is applied to reject with an AbortError (as Chromium and WebKit do); "performing a navigation API traversal" (https://html.spec.whatwg.org/multipage/nav-history-apis.html#performing-a-navigation-api-traversal) rejects them with an InvalidStateError when no session history entry has the key, which is what the library does; Firefox fails the same way (`InvalidStateError`) |
+| [`navigation-methods/forward-to-pruned-entry.html`](https://wpt.fyi/results/navigation-api/navigation-methods/forward-to-pruned-entry.html) | Pass | 1 / 1 | CS |  |  |
 | [`navigation-methods/navigate-base-url.html`](https://wpt.fyi/results/navigation-api/navigation-methods/navigate-base-url.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation-methods/navigate-from-initial-about-blank-gc.html`](https://wpt.fyi/results/navigation-api/navigation-methods/navigate-from-initial-about-blank-gc.html) | Pass | 1 / 1 | CFS |  |  |
 | [`navigation-methods/navigate-from-initial-about-blank-src.html`](https://wpt.fyi/results/navigation-api/navigation-methods/navigate-from-initial-about-blank-src.html) | Pass | 1 / 1 | CFS |  |  |

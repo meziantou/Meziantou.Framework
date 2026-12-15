@@ -741,7 +741,7 @@ if (_activeRange is null)
             ancestor = list;
         }
 
-        RestoreValues(values);
+        RestoreValues(values, keptElement: startBlock as Element);
         FinishMerge();
 
         void FinishMerge()

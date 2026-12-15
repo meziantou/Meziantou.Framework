@@ -660,13 +660,7 @@
     "total": 41
   },
   "css/css-typed-om/the-stylepropertymap/properties/column-span.html": {
-    "total": 33,
-    "failures": {
-      "Setting 'column-span' to a number: -3.14 throws TypeError": "FAIL",
-      "Setting 'column-span' to a number: 0 throws TypeError": "FAIL",
-      "Setting 'column-span' to a number: 3.14 throws TypeError": "FAIL",
-      "Setting 'column-span' to a number: calc(2 + 3) throws TypeError": "FAIL"
-    }
+    "total": 33
   },
   "css/css-typed-om/the-stylepropertymap/properties/column-width.html": {
     "total": 32
@@ -1242,13 +1236,7 @@
     "total": 34
   },
   "css/css-typed-om/the-stylepropertymap/properties/shape-image-threshold.html": {
-    "total": 31,
-    "failures": {
-      "Setting 'shape-image-threshold' to a percent: -3.14% throws TypeError": "FAIL",
-      "Setting 'shape-image-threshold' to a percent: 0% throws TypeError": "FAIL",
-      "Setting 'shape-image-threshold' to a percent: 3.14% throws TypeError": "FAIL",
-      "Setting 'shape-image-threshold' to a percent: calc(0% + 0%) throws TypeError": "FAIL"
-    }
+    "total": 31
   },
   "css/css-typed-om/the-stylepropertymap/properties/shape-margin.html": {
     "total": 31

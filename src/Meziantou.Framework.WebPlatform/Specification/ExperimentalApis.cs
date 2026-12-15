@@ -116,4 +116,7 @@ internal static class ExperimentalApis
 
     /// <summary><c>SVGImageElement.decode()</c>, which the browsers implement but no specification defines.</summary>
     public const string SvgImageElementDecode = "WEBPLATEXP0036";
+
+    /// <summary><c>RTCRtpTransceiver.stopped</c>, which was removed from the specification but that the browsers implement.</summary>
+    public const string RtpTransceiverStopped = "WEBPLATEXP0037";
 }

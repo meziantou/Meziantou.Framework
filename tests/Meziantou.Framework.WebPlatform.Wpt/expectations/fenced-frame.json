@@ -16,10 +16,7 @@
     }
   },
   "fenced-frame/key-value-store.https.html": {
-    "total": 1,
-    "failures": {
-      "Test the key-value store, specifically with empty strings": "FAIL"
-    }
+    "total": 1
   },
   "fenced-frame/parse-from-string-sandboxed-iframe.https.html": {
     "total": 1
@@ -30,7 +27,6 @@
       "A fenced frame can pull window.focus() after user activation": "FAIL",
       "A fenced frame cannot pull window.focus() without user activation": "FAIL",
       "A fenced frame nested in another fenced frame cannot pull focus": "FAIL",
-      "An cross-origin iframe can pull focus back and forth without activation": "FAIL",
       "An embedder can focus out of a fenced frame": "FAIL",
       "Another fenced frame cannot pull focus out of a focused fenced frame": "FAIL",
       "Fenced frames can't pull script focus until getting user activation": "FAIL",

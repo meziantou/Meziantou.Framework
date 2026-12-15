@@ -192,10 +192,7 @@
     "crashtest": "PASS"
   },
   "css/css-anchor-position/anchor-name-001.html": {
-    "total": 3,
-    "failures": {
-      ".target 2": "FAIL"
-    }
+    "total": 3
   },
   "css/css-anchor-position/anchor-name-002.html": {
     "total": 6
@@ -234,10 +231,7 @@
     "total": 1
   },
   "css/css-anchor-position/anchor-name-in-shadow.html": {
-    "total": 2,
-    "failures": {
-      "anchor() in shadow tree should not match host anchor-name": "FAIL"
-    }
+    "total": 2
   },
   "css/css-anchor-position/anchor-name-inline-001.html": {
     "total": 7
@@ -258,7 +252,10 @@
     "total": 15
   },
   "css/css-anchor-position/anchor-name-shadow-higher-tree.html": {
-    "total": 1
+    "total": 1,
+    "failures": {
+      "anchor() inside a shadow tree can reference an anchor-name defined in a higher tree": "FAIL"
+    }
   },
   "css/css-anchor-position/anchor-name-shadow-lower-tree.html": {
     "total": 1
@@ -279,10 +276,7 @@
     "total": 3
   },
   "css/css-anchor-position/anchor-position-003.html": {
-    "total": 5,
-    "failures": {
-      ".target 2": "FAIL"
-    }
+    "total": 5
   },
   "css/css-anchor-position/anchor-position-004.html": {
     "total": 32

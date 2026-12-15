@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-fonts, and why th
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 8,692 | 8,714 | 0 | 99.7% |
 | [Tentative](#tentative-tests) | 27 | 27 | 0 | 100% |
-| [Reftests](#reftests) | 367 | 390 | 0 | 94% |
+| [Reftests](#reftests) | 368 | 390 | 0 | 94% |
 | [Crash tests](#crash-tests) | 12 | 12 | 0 | 100% |
-| **All** | **9,098** | **9,143** | **0** | **99.5%** |
+| **All** | **9,099** | **9,143** | **0** | **99.5%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 21 (5 passed by two browsers or more)
+- **TEST BUG**: 20 (5 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 - **TEST RUNNER**: 6 (4 passed by two browsers or more)
 
@@ -266,7 +266,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`font-family-name-007.xht`](https://wpt.fyi/results/css/css-fonts/font-family-name-007.xht) | Pass | 1 / 1 | none |  |  |
 | [`font-family-name-008.xht`](https://wpt.fyi/results/css/css-fonts/font-family-name-008.xht) | Pass | 1 / 1 | none |  |  |
 | [`font-family-name-009.xht`](https://wpt.fyi/results/css/css-fonts/font-family-name-009.xht) | Pass | 1 / 1 | none |  |  |
-| [`font-family-name-010.xht`](https://wpt.fyi/results/css/css-fonts/font-family-name-010.xht) | Fail | 0 / 1 | none | TEST BUG | the unquoted family name of the test contains U+3000 IDEOGRAPHIC SPACE, which is not an ident code point (https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point): the declaration is invalid and the text keeps the default font (the same name in a string, font-family-name-011.xht, selects the installed `CSSTest FamilyName` font by its localized name) |
+| [`font-family-name-010.xht`](https://wpt.fyi/results/css/css-fonts/font-family-name-010.xht) | Pass | 1 / 1 | none |  |  |
 | [`font-family-name-011.xht`](https://wpt.fyi/results/css/css-fonts/font-family-name-011.xht) | Pass | 1 / 1 | none |  |  |
 | [`font-family-name-012.xht`](https://wpt.fyi/results/css/css-fonts/font-family-name-012.xht) | Pass | 1 / 1 | none |  |  |
 | [`font-family-name-013.xht`](https://wpt.fyi/results/css/css-fonts/font-family-name-013.xht) | Pass | 1 / 1 | none |  |  |

@@ -538,7 +538,10 @@ public sealed class CookieJar
         // A cross-site top-level navigation with a safe method (or a same-site request initiated by a cross-site document)
         // sends the Lax cookies (the cookies without SameSite attribute are Lax by default)
         CookieSameSiteStatus.Lax => context.IsHttp && cookie.SameSite is CookieSameSite.Lax or null,
-        _ => false,
+
+        // As in the browsers, the cookies without SameSite attribute are sent by a cross-site request that is only cross-site
+        // because of the scheme of its URL (http: and https: URLs of the same site)
+        _ => cookie.SameSite is null && context.IsSchemelesslySameSite,
     };
 
     /// <summary>
@@ -1527,4 +1530,4 @@ internal enum CookieSameSiteStatus
 /// (or is a cross-site request): a third-party context. The unpartitioned cookies of a third-party context are blocked when
 /// the jar blocks them (<see cref="CookieJar.BlockThirdPartyCookies"/>) and the context does not have storage access
 /// (https://privacycg.github.io/storage-access/).
-internal readonly record struct CookieRequestContext(UrlRecord Url, bool IsHttp, CookieSameSiteStatus SameSite, OriginRecord? TopLevelOrigin, bool IsTopLevelNavigation = false, bool CrossSiteAncestor = false, bool HasStorageAccess = false);
+internal readonly record struct CookieRequestContext(UrlRecord Url, bool IsHttp, CookieSameSiteStatus SameSite, OriginRecord? TopLevelOrigin, bool IsTopLevelNavigation = false, bool CrossSiteAncestor = false, bool HasStorageAccess = false, bool IsSchemelesslySameSite = false);

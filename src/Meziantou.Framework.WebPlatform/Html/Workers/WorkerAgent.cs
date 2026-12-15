@@ -496,7 +496,7 @@ internal sealed class WorkerAgent
         WebPlatformTelemetry.StopWorkerStart(_startTelemetry, KindName, outcome);
     }
 
-    /// <summary>Runs a connection of a shared worker on its thread, after its script ran (https://html.spec.whatwg.org/multipage/workers.html#dom-sharedworker).</summary>
+    /// <summary>Runs an action (e.g. a connection of a shared worker) on the thread of the worker, after its script ran (https://html.spec.whatwg.org/multipage/workers.html#dom-sharedworker).</summary>
     public void Connect(Action connection)
     {
         EventLoop.QueueTask(() =>

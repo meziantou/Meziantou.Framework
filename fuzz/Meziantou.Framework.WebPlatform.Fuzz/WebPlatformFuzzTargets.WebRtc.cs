@@ -17,6 +17,7 @@ public static partial class WebPlatformFuzzTargets
         "a=rtpmap:111 opus/48000/2\r\n", "a=rtpmap:96 VP8/90000\r\n", "a=rtpmap:97 rtx/90000\r\n", "a=fmtp:97 apt=96\r\n", "a=fmtp:111 minptime=10;useinbandfec=1\r\n",
         "a=rtcp-fb:96 nack\r\n", "a=extmap:1 urn:ietf:params:rtp-hdrext:ssrc-audio-level\r\n", "a=extmap:4/sendrecv urn:ietf:params:rtp-hdrext:sdes:mid\r\n",
         "a=sctp-port:5000\r\n", "a=max-message-size:262144\r\n", "a=candidate:1 1 udp 2122260223 127.0.0.1 50000 typ host\r\n", "a=end-of-candidates\r\n",
+        "a=rid:a send\r\n", "a=rid:b recv\r\n", "a=simulcast:send a;b\r\n", "a=simulcast:recv a;~b\r\n", "a=ssrc:1 cname:a\r\n", "a=ssrc-group:FID 1 2\r\n",
     ];
 
     /// <summary>The tokens of the webrtc-ice-candidate target.</summary>
@@ -65,6 +66,75 @@ public static partial class WebPlatformFuzzTargets
 
             _ = RtcPeerConnection.ParseHeaderExtensions(section);
             _ = RtcPeerConnection.GetDirection(section);
+        }
+    }
+
+    /// <summary>
+    /// Applies a session description to a connection, as the offer then as the answer of the remote peer: a description that is
+    /// not valid fails with a <see cref="DomException"/> and does not change the signaling state, and the answer to a valid offer
+    /// parses and has the media descriptions of the offer.
+    /// </summary>
+    public static void WebRtcSetDescriptionTarget(string input)
+    {
+        using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance });
+        var document = context.Navigate("https://example.com/", _ => "");
+        context.EventLoop.RunUntilIdle();
+
+        // The description is the offer of the remote peer
+        var connection = CreateFuzzConnection(document);
+        if (Apply(connection.SetRemoteDescription(new RtcSessionDescriptionInit { Type = RtcSdpType.Offer, Sdp = input })))
+        {
+            FuzzAssert.Equal(RtcSignalingState.HaveRemoteOffer, connection.SignalingState, "The signaling state after a remote offer");
+            if (Apply(connection.SetLocalDescription()))
+            {
+                FuzzAssert.Equal(RtcSignalingState.Stable, connection.SignalingState, "The signaling state after a local answer");
+                var offer = SdpDescription.Parse(input, out _);
+                var answer = SdpDescription.Parse(connection.LocalDescription!.Sdp, out var errorLine);
+                FuzzAssert.True(answer is not null, $"The answer does not parse (line {errorLine})");
+                FuzzAssert.Equal(offer!.Media.Count, answer.Media.Count, "The number of media descriptions of the answer");
+            }
+        }
+        else
+        {
+            FuzzAssert.Equal(RtcSignalingState.Stable, connection.SignalingState, "The signaling state after an invalid offer");
+        }
+
+        connection.Close();
+
+        // The description is the answer of the remote peer to an offer of the connection
+        connection = CreateFuzzConnection(document);
+        connection.AddTransceiver("audio");
+        connection.CreateDataChannel("channel");
+        FuzzAssert.True(Apply(connection.SetLocalDescription()), "The offer of the connection is not applied");
+        var isApplied = Apply(connection.SetRemoteDescription(new RtcSessionDescriptionInit { Type = RtcSdpType.Answer, Sdp = input }));
+        FuzzAssert.Equal(isApplied ? RtcSignalingState.Stable : RtcSignalingState.HaveLocalOffer, connection.SignalingState, "The signaling state after a remote answer");
+        connection.Close();
+        context.EventLoop.RunUntilIdle();
+
+        bool Apply(Task task)
+        {
+            context.EventLoop.RunUntilIdle();
+            FuzzAssert.True(task.IsCompleted, "The operation is not completed");
+            if (task.IsCompletedSuccessfully)
+                return true;
+
+            FuzzAssert.True(task.Exception?.InnerException is DomException, $"The operation failed with {task.Exception}");
+            return false;
+        }
+    }
+
+    private static RtcPeerConnection CreateFuzzConnection(Document document)
+    {
+        // The connection belongs to the current global object
+        var previous = Document.CurrentGlobalDocumentOrNull;
+        Document.CurrentGlobalDocumentOrNull = document;
+        try
+        {
+            return new RtcPeerConnection();
+        }
+        finally
+        {
+            Document.CurrentGlobalDocumentOrNull = previous;
         }
     }
 
@@ -118,6 +188,16 @@ public static partial class WebPlatformFuzzTargets
             "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=ice-ufrag:abcd\r\na=ice-pwd:abcdefghijklmnopqrstuvwx\r\na=setup:actpass\r\na=mid:1\r\na=sctp-port:5000\r\na=max-message-size:262144\r\n",
             "v=0\no=- 0 3 IN IP4 127.0.0.1\ns=-\nt=0 0\nm=video 9 UDP/TLS/RTP/SAVPF 96 97\nc=IN IP4 0.0.0.0\na=mid:0\na=recvonly\na=rtpmap:96 VP8/90000\na=rtcp-fb:96 nack\na=rtpmap:97 rtx/90000\na=fmtp:97 apt=96\n",
             "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\nm=audio 0 UDP/TLS/RTP/SAVPF 0\r\nc=IN IP4 0.0.0.0\r\na=mid:0\r\na=inactive\r\n",
+            // The answer to an offer with an audio media description and a data channel
+            "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0 1\r\na=ice-ufrag:abcd\r\na=ice-pwd:abcdefghijklmnopqrstuvwx\r\n" +
+            "a=fingerprint:sha-256 0F:74:31:25:CB:A2:13:EC:28:6F:6D:2C:61:FF:5D:C2:BC:B9:DB:3D:98:14:8D:1A:BB:EA:33:0C:A4:60:A8:8E\r\na=setup:active\r\n" +
+            "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\nc=IN IP4 0.0.0.0\r\na=mid:0\r\na=recvonly\r\na=rtcp-mux\r\na=rtpmap:111 opus/48000/2\r\n" +
+            "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\nc=IN IP4 0.0.0.0\r\na=mid:1\r\na=sctp-port:5000\r\n",
+
+            // A simulcast offer
+            "v=0\r\no=- 3 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=ice-ufrag:abcd\r\na=ice-pwd:abcdefghijklmnopqrstuvwx\r\n" +
+            "a=fingerprint:sha-256 0F:74:31:25:CB:A2:13:EC:28:6F:6D:2C:61:FF:5D:C2:BC:B9:DB:3D:98:14:8D:1A:BB:EA:33:0C:A4:60:A8:8E\r\na=setup:actpass\r\n" +
+            "m=video 9 UDP/TLS/RTP/SAVPF 96\r\nc=IN IP4 0.0.0.0\r\na=mid:v\r\na=recvonly\r\na=rtcp-mux\r\na=rtpmap:96 VP8/90000\r\na=rid:a recv\r\na=rid:b recv\r\na=simulcast:recv a;~b\r\n",
             "Invalid SDP",
             "!<Invalid SDP Content>;",
             "v=0\r\n",

@@ -485,7 +485,7 @@
     "reftest": "PASS"
   },
   "scroll-animations/css/printing/scroll-timeline-default-print.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "scroll-animations/css/printing/scroll-timeline-specified-scroller-print.html": {
     "reftest": "PASS"

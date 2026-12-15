@@ -11,16 +11,15 @@ description: "The results of the web-platform-tests of css/printing, and why the
 |---|--:|--:|--:|--:|
 | Stable | 0 | 0 | 0 | – |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 39 | 42 | 0 | 93% |
+| [Reftests](#reftests) | 40 | 42 | 0 | 95% |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **39** | **42** | **0** | **93%** |
+| **All** | **40** | **42** | **0** | **95%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **TEST BUG**: 1 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
 - **TEST RUNNER**: 1 (1 passed by two browsers or more)
 
 ## Reftests
@@ -35,7 +34,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`conic-gradient-skia-crash-print.html`](https://wpt.fyi/results/css/printing/conic-gradient-skia-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`destination-backslash-crash-print.html`](https://wpt.fyi/results/css/printing/destination-backslash-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`emoji-print.html`](https://wpt.fyi/results/css/printing/emoji-print.html) | Fail | 0 / 1 | CFS? | TEST RUNNER | the runner has no emoji font: the bundled fonts and the fonts of the runner have no glyph for the emoji, so the page is as blank as the mismatch reference |
-| [`existing-transition-in-media-print.tentative.html`](https://wpt.fyi/results/css/printing/existing-transition-in-media-print.tentative.html) | Fail | 0 / 1 | CFS? | NOT IMPLEMENTED | the transitions of the screen while printing (tentative): the print styles neither start nor update the transitions, so the running transition of the screen (to the color of `.print`) is not applied: the text keeps the red of the screen before the change, where the test expects the transition to be ended in the printed page |
+| [`existing-transition-in-media-print.tentative.html`](https://wpt.fyi/results/css/printing/existing-transition-in-media-print.tentative.html) | Pass | 1 / 1 | CFS? |  |  |
 | [`filter-on-image-001-print.html`](https://wpt.fyi/results/css/printing/filter-on-image-001-print.html) | Pass | 1 / 1 | S? |  |  |
 | [`filter-on-image-002-print.html`](https://wpt.fyi/results/css/printing/filter-on-image-002-print.html) | Pass | 1 / 1 | FS? |  |  |
 | [`fixed-container-query-removal-crash-print.html`](https://wpt.fyi/results/css/printing/fixed-container-query-removal-crash-print.html) | Pass | 1 / 1 | CFS? |  |  |

@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/cssom-view, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,550 | 2,666 | 0 | 96% |
+| [Stable](#stable-tests) | 2,551 | 2,666 | 0 | 96% |
 | [Tentative](#tentative-tests) | 55 | 58 | 0 | 95% |
 | [Reftests](#reftests) | 11 | 11 | 0 | 100% |
 | [Crash tests](#crash-tests) | 4 | 4 | 0 | 100% |
-| **All** | **2,620** | **2,739** | **0** | **96%** |
+| **All** | **2,621** | **2,739** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 6 (1 passed by two browsers or more)
+- **TEST BUG**: 5 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 8 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -158,7 +158,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`position-sticky-root-scroller-with-scroll-behavior.html`](https://wpt.fyi/results/css/cssom-view/position-sticky-root-scroller-with-scroll-behavior.html) | Pass | 1 / 1 | CFS |  |  |
 | [`pt-to-px-width.html`](https://wpt.fyi/results/css/cssom-view/pt-to-px-width.html) | Pass | 1 / 1 | CFS |  |  |
 | [`range-bounding-client-rect-rtl-ligature-split.html`](https://wpt.fyi/results/css/cssom-view/range-bounding-client-rect-rtl-ligature-split.html) | Pass | 1 / 1 | CFS |  |  |
-| [`range-bounding-client-rect-with-display-contents.html`](https://wpt.fyi/results/css/cssom-view/range-bounding-client-rect-with-display-contents.html) | Fail | 0 / 1 | CF | TEST BUG | expects `Range.getBoundingClientRect()` to include the boxes of the children of the selected `display: contents` elements; CSSOM View (https://drafts.csswg.org/cssom-view-1/#dom-range-getclientrects) only includes the border areas of the selected elements whose parent is not selected (a `display: contents` element has none) and the font ascent and descent of the selected texts, so the range is as tall as the texts (47px), not as the 30px boxes (60px). Chrome and Firefox pass because they recurse into the children of `display: contents` elements, a behavior not in the specification (Gecko bug 1767256, cited as existing behavior in https://github.com/w3c/csswg-drafts/issues/12040); Safari fails as the library does |
+| [`range-bounding-client-rect-with-display-contents.html`](https://wpt.fyi/results/css/cssom-view/range-bounding-client-rect-with-display-contents.html) | Pass | 1 / 1 | CF |  |  |
 | [`range-bounding-client-rect-with-nested-text.html`](https://wpt.fyi/results/css/cssom-view/range-bounding-client-rect-with-nested-text.html) | Pass | 1 / 1 | CFS |  |  |
 | [`range-bounding-client-rect-with-shadow-dom.html`](https://wpt.fyi/results/css/cssom-view/range-bounding-client-rect-with-shadow-dom.html) | Pass | 4 / 4 | CFS |  |  |
 | [`range-client-rects-surrogate-indexing.html`](https://wpt.fyi/results/css/cssom-view/range-client-rects-surrogate-indexing.html) | Pass | 1 / 1 | CS |  |  |

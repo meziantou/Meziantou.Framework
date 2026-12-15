@@ -72,10 +72,7 @@
     "total": 6
   },
   "animation-worklet/worklet-animation-animator-name.https.html": {
-    "total": 1,
-    "failures": {
-      "Verify that animatorName matches passed name": "FAIL"
-    }
+    "total": 1
   },
   "animation-worklet/worklet-animation-cancel.https.html": {
     "reftest": "PASS"
@@ -147,7 +144,7 @@
     }
   },
   "animation-worklet/worklet-animation-with-non-ascii-name.https.html": {
-    "reftest": "TIMEOUT"
+    "reftest": "PASS"
   },
   "animation-worklet/worklet-animation-with-scroll-timeline-and-display-none.https.html": {
     "reftest": "FAIL"

@@ -150,19 +150,54 @@ internal sealed partial class InlineLayoutAlgorithm
                     }
                 }
 
-                SetGroupLimit(groupStart, lines, high);
+                // The last line may be the only one that needs the whole inline size (a long word): the lines before it are
+                // balanced together (WPT css/css-text/white-space/text-wrap-balance-line-clamp-012.html)
+                var lastLimit = high;
+                if (lines is > 2 and <= MaxBalancedLines && KeepsGreedyBreaks(content, groupStart, lines, high))
+                {
+                    var low = 0d;
+                    while (high - low > 0.25)
+                    {
+                        var middle = (low + high) / 2;
+                        SetGroupLimit(groupStart, lines, middle, lastLimit);
+                        if (BreakAllLines(content, size, ends: null, out var fits) <= count && fits)
+                        {
+                            high = middle;
+                        }
+                        else
+                        {
+                            low = middle;
+                        }
+                    }
+                }
+
+                SetGroupLimit(groupStart, lines, high, lastLimit);
                 groupStart = i + 1;
             }
 
             _ignoresEmergencyBreaks = false;
             return;
 
-            void SetGroupLimit(int start, int lines, double limit)
+            bool KeepsGreedyBreaks(in ContentArea content, int start, int lines, double limit)
+            {
+                var balancedEnds = new List<LineEnd>();
+                SetGroupLimit(start, lines, limit);
+                BreakAllLines(content, size, balancedEnds, out _);
+                for (var line = start; line < start + lines; line++)
+                {
+                    if (line >= balancedEnds.Count || balancedEnds[line].Position != ends[line].Position)
+                        return false;
+                }
+
+                return true;
+            }
+
+            void SetGroupLimit(int start, int lines, double limit, double? lastLimit = null)
             {
                 _lineWidthLimits.RemoveRange(start, _lineWidthLimits.Count - start);
                 for (var line = 0; line < lines; line++)
                 {
-                    _lineWidthLimits.Add(limit);
+                    _lineWidthLimits.Add(line == lines - 1 ? lastLimit ?? limit : limit);
                 }
             }
         }

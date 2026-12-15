@@ -563,19 +563,15 @@
   "selection/selection-range-in-shadow-after-the-shadow-removed.tentative.html?mode=closed": {
     "total": 4,
     "failures": {
-      "Selection range in shadow should not be as a selection range after the host is removed": "FAIL",
       "Selection range in shadow should not be as a selection range after the host is replaced with itself (.replaceChild": "FAIL",
-      "Selection range in shadow should not be as a selection range after the host is replaced with itself (.replaceWith)": "FAIL",
-      "Selection range in shadow should not be as a selection range after the host parent is removed": "FAIL"
+      "Selection range in shadow should not be as a selection range after the host is replaced with itself (.replaceWith)": "FAIL"
     }
   },
   "selection/selection-range-in-shadow-after-the-shadow-removed.tentative.html?mode=open": {
     "total": 4,
     "failures": {
-      "Selection range in shadow should not be as a selection range after the host is removed": "FAIL",
       "Selection range in shadow should not be as a selection range after the host is replaced with itself (.replaceChild": "FAIL",
-      "Selection range in shadow should not be as a selection range after the host is replaced with itself (.replaceWith)": "FAIL",
-      "Selection range in shadow should not be as a selection range after the host parent is removed": "FAIL"
+      "Selection range in shadow should not be as a selection range after the host is replaced with itself (.replaceWith)": "FAIL"
     }
   },
   "selection/selection-range-painting-after-splitText.html?splitAt=1": {
@@ -624,10 +620,7 @@
     "reftest": "PASS"
   },
   "selection/shadow-dom/cross-shadow-boundary-extend.html": {
-    "total": 1,
-    "failures": {
-      "Test that extending Selection collapses it if crossing a shadow DOM boundary": "FAIL"
-    }
+    "total": 1
   },
   "selection/shadow-dom/cross-shadow-boundary-img.html": {
     "reftest": "PASS"
@@ -639,26 +632,10 @@
     "reftest": "PASS"
   },
   "selection/shadow-dom/selection-at-nodes-not-part-of-flattened-tree.html": {
-    "total": 24,
-    "failures": {
-      "Collapse selection to end of the default text": "FAIL",
-      "Extend selection from end of the default span to start of the default span": "FAIL",
-      "Extend selection from start of the default span to end of the default span": "FAIL",
-      "Select all children of the default span": "FAIL",
-      "Select set base to end of the default span and extent to start of the default span": "FAIL",
-      "Select set base to start of the default span and extent to end of the default span": "FAIL",
-      "containsNode of non-assigned node child should return false (when all children of the host is selected)": "FAIL",
-      "containsNode of non-assigned node child should return false (when the host is selected)": "FAIL",
-      "containsNode of non-assigned node should return false (when all children of the host is selected)": "FAIL",
-      "containsNode of non-assigned node should return false (when the host is selected)": "FAIL",
-      "getRangeAt(0).comparePoint of the start of the default span child should return 0 (when all children of the default span is selected)": "FAIL"
-    }
+    "total": 24
   },
   "selection/shadow-dom/tentative/Range-isPointInRange.html": {
-    "total": 2,
-    "failures": {
-      "isPointInRange() test for collapsed selection": "FAIL"
-    }
+    "total": 2
   },
   "selection/shadow-dom/tentative/Selection-anchor-focus-rescoping.tentative.html": {
     "total": 21,
@@ -685,19 +662,13 @@
     "total": 4
   },
   "selection/shadow-dom/tentative/Selection-deleteFromDocument-around-shadow.html": {
-    "total": 31,
-    "failures": {
-      "Selection.deleteFromDocument() when \"<p>abc[def</p><div><shadow-root><span>Inner]Text</span></shadow-root><span>UnassignedText</span></div>\"": "FAIL"
-    }
+    "total": 33
   },
   "selection/shadow-dom/tentative/Selection-direction.html": {
     "total": 7
   },
   "selection/shadow-dom/tentative/Selection-getComposedRanges-collapsed.html": {
-    "total": 1,
-    "failures": {
-      "Setting the range to nodes in different shadow trees collapses ordinary ranges, but does not collapse composed ranges.": "FAIL"
-    }
+    "total": 1
   },
   "selection/shadow-dom/tentative/Selection-getComposedRanges-dom-mutations-removal.html?mode=closed": {
     "total": 6
@@ -708,11 +679,9 @@
   "selection/shadow-dom/tentative/Selection-getComposedRanges-range-update.html": {
     "total": 9,
     "failures": {
+      "If selection crosses shadow boundaries, getRangeAt(0) should throw an IndexSizeError because the end is not in the document tree.": "FAIL",
       "modify createRange() range: added to selection before setStart/setEnd calls.": "FAIL",
-      "modify createRange() range: adding to selection sets the selection": "FAIL",
-      "modify getRangeAt() range: selectNode() innerHost for all ranges.": "FAIL",
       "modify getRangeAt() range: setEnd() crosses shadow boundary into the shadow DOM and after start, which collapses live range. Composed selection range is not collapsed.": "FAIL",
-      "modify getRangeAt() range: setStart() crosses shadow boundary into the shadow DOM and after end, which collapses both live range and composed selection range.": "FAIL",
       "modify getRangeAt() range: setStart() crosses shadow boundary into the shadow DOM and before end, which collapses live range. Composed selection range is not collapsed.": "FAIL"
     }
   },
@@ -723,11 +692,7 @@
     "total": 12
   },
   "selection/shadow-dom/tentative/Selection-isCollapsed.html": {
-    "total": 4,
-    "failures": {
-      "Selection between two shadow trees is not valid and is collapsed. Composed range is not collapsed": "FAIL",
-      "Selection in shadow tree is not collapsed": "FAIL"
-    }
+    "total": 4
   },
   "selection/shadow-dom/tentative/Selection-later-become-slotted-content.html": {
     "total": 1

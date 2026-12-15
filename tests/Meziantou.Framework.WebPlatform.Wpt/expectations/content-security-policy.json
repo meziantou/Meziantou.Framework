@@ -443,11 +443,7 @@
     "total": 1
   },
   "content-security-policy/frame-src/frame-src-redirect.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "Redirected iframe src should evaluate both enforced and report-only policies on both original request and when following redirect": "TIMEOUT"
-    }
+    "total": 1
   },
   "content-security-policy/frame-src/frame-src-same-document-meta.sub.html": {
     "total": 1
@@ -1540,11 +1536,7 @@
     "total": 3
   },
   "content-security-policy/media-src/media-src-7_1_2.sub.html": {
-    "harness": "TIMEOUT",
-    "total": 3,
-    "failures": {
-      "Test that securitypolicyviolation events are fired": "TIMEOUT"
-    }
+    "total": 3
   },
   "content-security-policy/media-src/media-src-7_2.html": {
     "total": 3
@@ -1598,16 +1590,7 @@
     "total": 7
   },
   "content-security-policy/navigation/to-javascript-parent-initiated-child-csp.html": {
-    "harness": "TIMEOUT",
-    "total": 9,
-    "failures": {
-      "Should not have executed the javascript URL for\n        a[target=iframeWithScriptSrcNone].href with child's CSP \"script-src 'none'\"": "NOTRUN",
-      "Should not have executed the javascript URL for\n        area[target=iframeWithScriptSrcNone].href with child's CSP \"script-src 'none'\"": "NOTRUN",
-      "Should not have executed the javascript URL for\n        area[target=otherTabWithScriptSrcNone].href with child's CSP \"script-src 'none'\"": "NOTRUN",
-      "Should not have executed the javascript URL for\n        iframe.contentWindow.location.href with child's CSP \"script-src 'none'\"": "TIMEOUT",
-      "Should not have executed the javascript URL for\n        iframe.src with child's CSP \"script-src 'none'\"": "NOTRUN",
-      "Should not have executed the javascript URL for\n        otherTabWithScriptSrcNone.location.href with child's CSP \"script-src 'none'\"": "NOTRUN"
-    }
+    "total": 9
   },
   "content-security-policy/navigation/to-javascript-parent-initiated-parent-csp.html": {
     "total": 7
@@ -1646,32 +1629,16 @@
     "total": 1
   },
   "content-security-policy/object-src/object-src-no-url-blocked.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "Should block the object and fire a spv": "NOTRUN"
-    }
+    "total": 1
   },
   "content-security-policy/object-src/object-src-no-url-embed-blocked.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "Should block the embed and fire a spv": "NOTRUN"
-    }
+    "total": 1
   },
   "content-security-policy/object-src/object-src-no-url-empty-source-list-blocked.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "Empty object-src source list should block the object and fire a spv": "NOTRUN"
-    }
+    "total": 1
   },
   "content-security-policy/object-src/object-src-no-url-empty-source-list-embed-blocked.html": {
-    "harness": "TIMEOUT",
-    "total": 1,
-    "failures": {
-      "Empty object-src source list should block the embed and fire a spv": "NOTRUN"
-    }
+    "total": 1
   },
   "content-security-policy/object-src/object-src-pdf-byte-range-allowed.html": {
     "total": 1
@@ -2244,10 +2211,7 @@
     "total": 1
   },
   "content-security-policy/script-src/scriptnonce-basic-blocked.sub.html": {
-    "total": 1,
-    "failures": {
-      "Expecting alerts: [\"PASS (closely-quoted nonce)\",\"PASS (nonce w/whitespace)\", \"violated-directive=script-src-elem\", \"violated-directive=script-src-elem\", \"violated-directive=script-src-elem\"]": "FAIL"
-    }
+    "total": 1
   },
   "content-security-policy/script-src/scriptnonce-changed-1.html": {
     "total": 1

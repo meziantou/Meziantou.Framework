@@ -916,10 +916,7 @@
     "total": 1
   },
   "xhr/send-authentication-cors-setrequestheader-no-cred.htm": {
-    "total": 2,
-    "failures": {
-      "CORS request with setRequestHeader auth to URL NOT accepting Authorization header": "FAIL"
-    }
+    "total": 2
   },
   "xhr/send-blob-with-no-mime-type.html": {
     "total": 8

@@ -130,6 +130,24 @@ public sealed partial class ServiceWorkerGlobalScope : WorkerGlobalScope
         set => SetEventHandler("cookiechange", value);
     }
 
+    /// <summary>Gets or sets the event handler of the <c>push</c> event (see <see cref="PushSubscriptionRequest.Deliver"/>).</summary>
+    /// <seealso href="https://w3c.github.io/push-api/#dom-serviceworkerglobalscope-onpush"/>
+    [IdlMember("onpush", "https://w3c.github.io/push-api/#dom-serviceworkerglobalscope-onpush")]
+    public Action<Event>? OnPush
+    {
+        get => GetEventHandler("push");
+        set => SetEventHandler("push", value);
+    }
+
+    /// <summary>Gets or sets the event handler of the <c>pushsubscriptionchange</c> event.</summary>
+    /// <seealso href="https://w3c.github.io/push-api/#dom-serviceworkerglobalscope-onpushsubscriptionchange"/>
+    [IdlMember("onpushsubscriptionchange", "https://w3c.github.io/push-api/#dom-serviceworkerglobalscope-onpushsubscriptionchange")]
+    public Action<Event>? OnPushSubscriptionChange
+    {
+        get => GetEventHandler("pushsubscriptionchange");
+        set => SetEventHandler("pushsubscriptionchange", value);
+    }
+
     /// <summary>Gets or sets the event handler of the <c>notificationclick</c> event (see <see cref="Notification.Click()"/>).</summary>
     /// <seealso href="https://notifications.spec.whatwg.org/#dom-serviceworkerglobalscope-onnotificationclick"/>
     [IdlMember("onnotificationclick", "https://notifications.spec.whatwg.org/#dom-serviceworkerglobalscope-onnotificationclick")]

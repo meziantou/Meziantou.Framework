@@ -224,6 +224,9 @@ internal sealed class ScriptHostDefined
     /// <summary>Gets whether the script is a module.</summary>
     public bool IsModule { get; init; }
 
+    /// <summary>Gets or sets the error of the first static import of the module whose specifier cannot be resolved, or null: the module is in error.</summary>
+    public JsException? SpecifierError { get; set; }
+
     /// <summary>Gets whether the errors of the classic script are muted (https://html.spec.whatwg.org/multipage/webappapis.html#muted-errors).</summary>
     public bool MutedErrors { get; init; }
 

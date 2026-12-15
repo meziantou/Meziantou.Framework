@@ -296,6 +296,14 @@ internal sealed class CounterStyle
                 if (value == 0)
                     return AdditiveSymbols is [.., (0, var zero)] ? zero : null;
 
+                // As in the browsers, the hebrew style goes beyond the 10999 of the specification (which allows it): the thousands are
+                // written as a number followed by a geresh
+                if (value >= 1000 && Name == "hebrew" && AdditiveSymbols is [(10000, _), ..])
+                {
+                    var thousands = GenerateInitialRepresentation(value / 1000, writingMode, direction) + "\u05F3";
+                    return value % 1000 == 0 ? thousands : thousands + GenerateInitialRepresentation(value % 1000, writingMode, direction);
+                }
+
                 var builder = new StringBuilder();
                 foreach (var (weight, symbol) in AdditiveSymbols)
                 {

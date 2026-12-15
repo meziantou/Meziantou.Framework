@@ -22,6 +22,8 @@ internal static class Binding_RTCRtpReceiver<TAdapter, TValue> where TAdapter : 
     private static TValue Get_transport(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver>(t, Binding); return r.WrapFor(o, t, o.Transport); }
     private static TValue Get_jitterBufferTarget(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver>(t, Binding); return (o.JitterBufferTarget.HasValue ? r.FromNumber((double)o.JitterBufferTarget.GetValueOrDefault()) : r.Adapter.Null); }
     private static void Set_jitterBufferTarget(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver>(t, Binding); var x = (r.IsNullOrUndefined(v) ? (double?)null : r.ToDouble(v, restricted: true)); o.JitterBufferTarget = x; }
+    private static TValue Get_transform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver>(t, Binding); return r.WrapFor(o, t, o.Transform); }
+    private static void Set_transform(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver>(t, Binding); var x = WebIdlHelpers<TAdapter, TValue>.ToUnion_75cf88ec(r, v); o.Transform = (global::Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransform)x!; }
     private static TValue Op_getCapabilities_Static(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         if (a.Length < 1) throw r.NotEnoughArguments("getCapabilities", 1, a.Length);
@@ -43,14 +45,21 @@ internal static class Binding_RTCRtpReceiver<TAdapter, TValue> where TAdapter : 
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver>(t, Binding);
         var result = o.GetSynchronizationSources(); using var scope = r.InRelevantRealm(o, t); return r.FromSequence(result, static (r, e) => (e is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpSynchronizationSource(r, dictionaryValue) : r.Adapter.Null));
     }
+    private static TValue Op_getStats(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
+    {
+        var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpReceiver>(t, Binding);
+        var result = o.GetStats(); using var scope = r.InRelevantRealm(o, t); return r.ToPromise(result, static (r, value) => r.Wrap(value));
+    }
     private static void DefineMembers(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue interfaceObject, TValue prototype, TValue instanceTarget)
     {
         r.DefineAttribute(instanceTarget, "track", Get_track, null);
         r.DefineAttribute(instanceTarget, "transport", Get_transport, null);
         r.DefineAttribute(instanceTarget, "jitterBufferTarget", Get_jitterBufferTarget, Set_jitterBufferTarget);
+        r.DefineAttribute(instanceTarget, "transform", Get_transform, Set_transform);
         r.DefineOperation(interfaceObject, "getCapabilities", 1, Op_getCapabilities_Static);
         r.DefineOperation(instanceTarget, "getParameters", 0, Op_getParameters);
         r.DefineOperation(instanceTarget, "getContributingSources", 0, Op_getContributingSources);
         r.DefineOperation(instanceTarget, "getSynchronizationSources", 0, Op_getSynchronizationSources);
+        r.DefineOperation(instanceTarget, "getStats", 0, Op_getStats, returnsPromise: true);
     }
 }

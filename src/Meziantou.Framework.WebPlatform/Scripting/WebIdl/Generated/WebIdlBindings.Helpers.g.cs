@@ -306,6 +306,14 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
 
     private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelInit Defaults_Dom_RtcDataChannelInit = new();
 
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameMetadata Defaults_Dom_RtcEncodedAudioFrameMetadata = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameOptions Defaults_Dom_RtcEncodedAudioFrameOptions = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameMetadata Defaults_Dom_RtcEncodedVideoFrameMetadata = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameOptions Defaults_Dom_RtcEncodedVideoFrameOptions = new();
+
     private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcErrorInit Defaults_Dom_RtcErrorInit = new() { ErrorDetail = default! };
 
     private static readonly global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer Defaults_Dom_RtcIceServer = new() { Urls = default! };
@@ -375,6 +383,8 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     private static readonly global::Meziantou.Framework.WebPlatform.Dom.WebSocketStreamOptions Defaults_Dom_WebSocketStreamOptions = new();
 
     private static readonly global::Meziantou.Framework.WebPlatform.Dom.WheelEventInit Defaults_Dom_WheelEventInit = new();
+
+    private static readonly global::Meziantou.Framework.WebPlatform.Dom.WorkerAndParameters Defaults_Dom_WorkerAndParameters = new() { Worker = default! };
 
     private static readonly global::Meziantou.Framework.WebPlatform.WebAudio.AnalyserOptions Defaults_WebAudio_AnalyserOptions = new();
 
@@ -511,6 +521,8 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static readonly string[] Enum_AudioSampleFormat_Values = new[] { "u8", "s16", "s32", "f32", "u8-planar", "s16-planar", "s32-planar", "f32-planar" };
 
     internal static readonly string[] Enum_AudioSelectionPreferenceEnum_Values = new[] { "preferred" };
+
+    internal static readonly string[] Enum_AudioSessionType_Values = new[] { "auto", "playback", "transient", "transient-solo", "ambient", "play-and-record" };
 
     internal static readonly string[] Enum_AudioSinkType_Values = new[] { "none" };
 
@@ -772,6 +784,8 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
 
     internal static readonly string[] Enum_PressureSource_Values = new[] { "cpu" };
 
+    internal static readonly string[] Enum_PushEncryptionKeyName_Values = new[] { "p256dh", "auth" };
+
     internal static readonly string[] Enum_RTCBundlePolicy_Values = new[] { "balanced", "max-compat", "max-bundle" };
 
     internal static readonly string[] Enum_RTCErrorDetailType_Values = new[] { "data-channel-failure", "dtls-failure", "fingerprint-failure", "sctp-failure", "sdp-syntax-error", "hardware-encoder-not-available", "hardware-encoder-error" };
@@ -780,7 +794,11 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
 
     internal static readonly string[] Enum_RTCIceTransportPolicy_Values = new[] { "relay", "all" };
 
+    internal static readonly string[] Enum_RTCPriorityType_Values = new[] { "very-low", "low", "medium", "high" };
+
     internal static readonly string[] Enum_RTCRtcpMuxPolicy_Values = new[] { "require" };
+
+    internal static readonly string[] Enum_RTCRtpScriptTransformType_Values = new[] { "sframe" };
 
     internal static readonly string[] Enum_RTCRtpTransceiverDirection_Values = new[] { "sendrecv", "sendonly", "recvonly", "inactive", "stopped" };
 
@@ -825,6 +843,12 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static readonly string[] Enum_ShadowRootMode_Values = new[] { "open", "closed" };
 
     internal static readonly string[] Enum_SlotAssignmentMode_Values = new[] { "manual", "named" };
+
+    internal static readonly string[] Enum_SpeechRecognitionErrorCode_Values = new[] { "no-speech", "aborted", "audio-capture", "network", "not-allowed", "service-not-allowed", "language-not-supported", "phrases-not-supported" };
+
+    internal static readonly string[] Enum_SpeechRecognitionQuality_Values = new[] { "command", "dictation", "conversation" };
+
+    internal static readonly string[] Enum_SpeechSynthesisErrorCode_Values = new[] { "canceled", "interrupted", "audio-busy", "audio-hardware", "network", "synthesis-unavailable", "synthesis-failed", "language-unavailable", "voice-unavailable", "text-too-long", "invalid-argument", "not-allowed" };
 
     internal static readonly string[] Enum_SurfaceSwitchingPreferenceEnum_Values = new[] { "include", "exclude" };
 
@@ -1262,6 +1286,7 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         if (value.AppidExclude is not null) r.SetMember(result, "appidExclude", r.FromString(value.AppidExclude));
         if (value.CredProps is not null) r.SetMember(result, "credProps", r.FromBoolean(value.CredProps));
         if (value.LargeBlob is not null) r.SetMember(result, "largeBlob", (value.LargeBlob is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_AuthenticationExtensionsLargeBlobInputs(r, dictionaryValue) : r.Adapter.Null));
+        if (value.MinPinLength is not null) r.SetMember(result, "minPinLength", r.FromBoolean(value.MinPinLength));
         if (value.Payment is not null) r.SetMember(result, "payment", (value.Payment is { } dictionaryValue2 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_AuthenticationExtensionsPaymentInputs(r, dictionaryValue2) : r.Adapter.Null));
         if (value.Prf is not null) r.SetMember(result, "prf", (value.Prf is { } dictionaryValue3 ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_AuthenticationExtensionsPrfInputs(r, dictionaryValue3) : r.Adapter.Null));
         if (value.RemoteClientDataJson is not null) r.SetMember(result, "remoteClientDataJSON", r.FromString(value.RemoteClientDataJson));
@@ -4421,6 +4446,52 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return result;
     }
 
+    internal static TValue FromDictionary_Dom_PushEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.PushEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "data", r.ToJs((object?)value.Data));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_PushSubscriptionChangeEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.PushSubscriptionChangeEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "newSubscription", r.Wrap(value.NewSubscription));
+        r.SetMember(result, "oldSubscription", r.Wrap(value.OldSubscription));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_PushSubscriptionJson(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.PushSubscriptionJson value)
+    {
+        var result = r.CreateObject();
+        if (value.Endpoint is not null) r.SetMember(result, "endpoint", r.FromString(value.Endpoint));
+        r.SetMember(result, "expirationTime", (value.ExpirationTime.HasValue ? r.FromNumber((double)value.ExpirationTime.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.Keys is not null) r.SetMember(result, "keys", (value.Keys is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PushSubscriptionKeys(r, dictionaryValue) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_PushSubscriptionKeys(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.PushSubscriptionKeys value)
+    {
+        var result = r.CreateObject();
+        if (value.Auth is not null) r.SetMember(result, "auth", r.FromString(value.Auth));
+        if (value.P256dh is not null) r.SetMember(result, "p256dh", r.FromString(value.P256dh));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_PushSubscriptionOptionsInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.PushSubscriptionOptionsInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "applicationServerKey", r.ToJs((object?)value.ApplicationServerKey));
+        r.SetMember(result, "userVisibleOnly", r.FromBoolean(value.UserVisibleOnly));
+        return result;
+    }
+
     internal static TValue FromDictionary_Dom_QuotaExceededErrorOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.QuotaExceededErrorOptions value)
     {
         var result = r.CreateObject();
@@ -4529,6 +4600,7 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static TValue FromDictionary_Dom_RtcConfiguration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcConfiguration value)
     {
         var result = r.CreateObject();
+        r.SetMember(result, "alwaysNegotiateDataChannels", r.FromBoolean(value.AlwaysNegotiateDataChannels));
         r.SetMember(result, "bundlePolicy", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcBundlePolicy(value.BundlePolicy)));
         r.SetMember(result, "certificates", r.FromSequence(value.Certificates, static (r, e) => r.Wrap(e)));
         r.SetMember(result, "iceCandidatePoolSize", r.FromNumber((double)value.IceCandidatePoolSize));
@@ -4556,6 +4628,7 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         if (value.MaxRetransmits is not null) r.SetMember(result, "maxRetransmits", (value.MaxRetransmits.HasValue ? r.FromNumber((double)value.MaxRetransmits.GetValueOrDefault()) : r.Adapter.Null));
         r.SetMember(result, "negotiated", r.FromBoolean(value.Negotiated));
         r.SetMember(result, "ordered", r.FromBoolean(value.Ordered));
+        r.SetMember(result, "priority", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcPriorityType(value.Priority)));
         r.SetMember(result, "protocol", r.FromString(value.Protocol));
         return result;
     }
@@ -4565,6 +4638,81 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         var result = r.CreateObject();
         if (value.Algorithm is not null) r.SetMember(result, "algorithm", r.FromString(value.Algorithm));
         if (value.Value is not null) r.SetMember(result, "value", r.FromString(value.Value));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcDtmfToneChangeEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcDtmfToneChangeEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "tone", r.FromString(value.Tone));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcEncodedAudioFrameMetadata(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameMetadata value)
+    {
+        var result = r.CreateObject();
+        if (value.CaptureTime is not null) r.SetMember(result, "captureTime", (value.CaptureTime.HasValue ? r.FromNumber((double)value.CaptureTime.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.ContributingSources is not null) r.SetMember(result, "contributingSources", r.FromSequence(value.ContributingSources, static (r, e) => r.FromNumber((double)e)));
+        if (value.MimeType is not null) r.SetMember(result, "mimeType", r.FromString(value.MimeType));
+        if (value.PayloadType is not null) r.SetMember(result, "payloadType", (value.PayloadType.HasValue ? r.FromNumber((double)value.PayloadType.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.ReceiveTime is not null) r.SetMember(result, "receiveTime", (value.ReceiveTime.HasValue ? r.FromNumber((double)value.ReceiveTime.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.RtpTimestamp is not null) r.SetMember(result, "rtpTimestamp", (value.RtpTimestamp.HasValue ? r.FromNumber((double)value.RtpTimestamp.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.SenderCaptureTimeOffset is not null) r.SetMember(result, "senderCaptureTimeOffset", (value.SenderCaptureTimeOffset.HasValue ? r.FromNumber((double)value.SenderCaptureTimeOffset.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.SynchronizationSource is not null) r.SetMember(result, "synchronizationSource", (value.SynchronizationSource.HasValue ? r.FromNumber((double)value.SynchronizationSource.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.AudioLevel is not null) r.SetMember(result, "audioLevel", (value.AudioLevel.HasValue ? r.FromNumber((double)value.AudioLevel.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.SequenceNumber is not null) r.SetMember(result, "sequenceNumber", (value.SequenceNumber.HasValue ? r.FromNumber((double)value.SequenceNumber.GetValueOrDefault()) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcEncodedAudioFrameOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameOptions value)
+    {
+        var result = r.CreateObject();
+        if (value.Metadata is not null) r.SetMember(result, "metadata", (value.Metadata is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcEncodedAudioFrameMetadata(r, dictionaryValue) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcEncodedFrameMetadata(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedFrameMetadata value)
+    {
+        var result = r.CreateObject();
+        if (value.CaptureTime is not null) r.SetMember(result, "captureTime", (value.CaptureTime.HasValue ? r.FromNumber((double)value.CaptureTime.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.ContributingSources is not null) r.SetMember(result, "contributingSources", r.FromSequence(value.ContributingSources, static (r, e) => r.FromNumber((double)e)));
+        if (value.MimeType is not null) r.SetMember(result, "mimeType", r.FromString(value.MimeType));
+        if (value.PayloadType is not null) r.SetMember(result, "payloadType", (value.PayloadType.HasValue ? r.FromNumber((double)value.PayloadType.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.ReceiveTime is not null) r.SetMember(result, "receiveTime", (value.ReceiveTime.HasValue ? r.FromNumber((double)value.ReceiveTime.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.RtpTimestamp is not null) r.SetMember(result, "rtpTimestamp", (value.RtpTimestamp.HasValue ? r.FromNumber((double)value.RtpTimestamp.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.SenderCaptureTimeOffset is not null) r.SetMember(result, "senderCaptureTimeOffset", (value.SenderCaptureTimeOffset.HasValue ? r.FromNumber((double)value.SenderCaptureTimeOffset.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.SynchronizationSource is not null) r.SetMember(result, "synchronizationSource", (value.SynchronizationSource.HasValue ? r.FromNumber((double)value.SynchronizationSource.GetValueOrDefault()) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcEncodedVideoFrameMetadata(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameMetadata value)
+    {
+        var result = r.CreateObject();
+        if (value.CaptureTime is not null) r.SetMember(result, "captureTime", (value.CaptureTime.HasValue ? r.FromNumber((double)value.CaptureTime.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.ContributingSources is not null) r.SetMember(result, "contributingSources", r.FromSequence(value.ContributingSources, static (r, e) => r.FromNumber((double)e)));
+        if (value.MimeType is not null) r.SetMember(result, "mimeType", r.FromString(value.MimeType));
+        if (value.PayloadType is not null) r.SetMember(result, "payloadType", (value.PayloadType.HasValue ? r.FromNumber((double)value.PayloadType.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.ReceiveTime is not null) r.SetMember(result, "receiveTime", (value.ReceiveTime.HasValue ? r.FromNumber((double)value.ReceiveTime.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.RtpTimestamp is not null) r.SetMember(result, "rtpTimestamp", (value.RtpTimestamp.HasValue ? r.FromNumber((double)value.RtpTimestamp.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.SenderCaptureTimeOffset is not null) r.SetMember(result, "senderCaptureTimeOffset", (value.SenderCaptureTimeOffset.HasValue ? r.FromNumber((double)value.SenderCaptureTimeOffset.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.SynchronizationSource is not null) r.SetMember(result, "synchronizationSource", (value.SynchronizationSource.HasValue ? r.FromNumber((double)value.SynchronizationSource.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.Dependencies is not null) r.SetMember(result, "dependencies", r.FromSequence(value.Dependencies, static (r, e) => r.FromNumber((double)e)));
+        if (value.FrameId is not null) r.SetMember(result, "frameId", (value.FrameId.HasValue ? r.FromNumber((double)value.FrameId.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.Height is not null) r.SetMember(result, "height", (value.Height.HasValue ? r.FromNumber((double)value.Height.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.SpatialIndex is not null) r.SetMember(result, "spatialIndex", (value.SpatialIndex.HasValue ? r.FromNumber((double)value.SpatialIndex.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.TemporalIndex is not null) r.SetMember(result, "temporalIndex", (value.TemporalIndex.HasValue ? r.FromNumber((double)value.TemporalIndex.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.Timestamp is not null) r.SetMember(result, "timestamp", (value.Timestamp.HasValue ? r.FromNumber((double)value.Timestamp.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.Width is not null) r.SetMember(result, "width", (value.Width.HasValue ? r.FromNumber((double)value.Width.GetValueOrDefault()) : r.Adapter.Null));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcEncodedVideoFrameOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameOptions value)
+    {
+        var result = r.CreateObject();
+        if (value.Metadata is not null) r.SetMember(result, "metadata", (value.Metadata is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcEncodedVideoFrameMetadata(r, dictionaryValue) : r.Adapter.Null));
         return result;
     }
 
@@ -4738,6 +4886,8 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         if (value.Codec is not null) r.SetMember(result, "codec", (value.Codec is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcRtpCodec(r, dictionaryValue) : r.Adapter.Null));
         if (value.MaxBitrate is not null) r.SetMember(result, "maxBitrate", (value.MaxBitrate.HasValue ? r.FromNumber((double)value.MaxBitrate.GetValueOrDefault()) : r.Adapter.Null));
         if (value.MaxFramerate is not null) r.SetMember(result, "maxFramerate", (value.MaxFramerate.HasValue ? r.FromNumber((double)value.MaxFramerate.GetValueOrDefault()) : r.Adapter.Null));
+        if (value.NetworkPriority is not null) r.SetMember(result, "networkPriority", (value.NetworkPriority.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcPriorityType(value.NetworkPriority.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "priority", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcPriorityType(value.Priority)));
         if (value.ScaleResolutionDownBy is not null) r.SetMember(result, "scaleResolutionDownBy", (value.ScaleResolutionDownBy.HasValue ? r.FromNumber((double)value.ScaleResolutionDownBy.GetValueOrDefault()) : r.Adapter.Null));
         return result;
     }
@@ -4817,6 +4967,15 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static TValue FromDictionary_Dom_RtcSetParameterOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcSetParameterOptions value)
     {
         var result = r.CreateObject();
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_RtcStats(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.RtcStats value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "id", r.FromString(value.Id));
+        r.SetMember(result, "timestamp", r.FromNumber((double)value.Timestamp));
+        r.SetMember(result, "type", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcStatsType(value.Type)));
         return result;
     }
 
@@ -5082,6 +5241,66 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     {
         var result = r.CreateObject();
         if (value.Source is not null) r.SetMember(result, "source", r.Wrap(value.Source));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_SpeechRecognitionErrorEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "error", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_SpeechRecognitionErrorCode(value.Error)));
+        r.SetMember(result, "message", r.FromString(value.Message));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_SpeechRecognitionEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "resultIndex", r.FromNumber((double)value.ResultIndex));
+        r.SetMember(result, "results", r.Wrap(value.Results));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_SpeechRecognitionOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionOptions value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "langs", r.FromSequence(value.Langs, static (r, e) => r.FromString(e)));
+        r.SetMember(result, "processLocally", r.FromBoolean(value.ProcessLocally));
+        r.SetMember(result, "quality", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_SpeechRecognitionQuality(value.Quality)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_SpeechSynthesisErrorEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "charIndex", r.FromNumber((double)value.CharIndex));
+        r.SetMember(result, "charLength", r.FromNumber((double)value.CharLength));
+        r.SetMember(result, "elapsedTime", r.FromNumber((double)value.ElapsedTime));
+        r.SetMember(result, "name", r.FromString(value.Name));
+        r.SetMember(result, "utterance", r.Wrap(value.Utterance));
+        r.SetMember(result, "error", r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_SpeechSynthesisErrorCode(value.Error)));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_SpeechSynthesisEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisEventInit value)
+    {
+        var result = r.CreateObject();
+        r.SetMember(result, "bubbles", r.FromBoolean(value.Bubbles));
+        r.SetMember(result, "cancelable", r.FromBoolean(value.Cancelable));
+        r.SetMember(result, "composed", r.FromBoolean(value.Composed));
+        r.SetMember(result, "charIndex", r.FromNumber((double)value.CharIndex));
+        r.SetMember(result, "charLength", r.FromNumber((double)value.CharLength));
+        r.SetMember(result, "elapsedTime", r.FromNumber((double)value.ElapsedTime));
+        r.SetMember(result, "name", r.FromString(value.Name));
+        r.SetMember(result, "utterance", r.Wrap(value.Utterance));
         return result;
     }
 
@@ -5708,6 +5927,14 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         var result = r.CreateObject();
         r.SetMember(result, "transfer", r.FromSequence(value.Transfer, static (r, e) => r.ToJs((object?)e)));
         r.SetMember(result, "targetOrigin", r.FromString(value.TargetOrigin));
+        return result;
+    }
+
+    internal static TValue FromDictionary_Dom_WorkerAndParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, global::Meziantou.Framework.WebPlatform.Dom.WorkerAndParameters value)
+    {
+        var result = r.CreateObject();
+        if (value.Type is not null) r.SetMember(result, "type", (value.Type.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcRtpScriptTransformType(value.Type.GetValueOrDefault())) : r.Adapter.Null));
+        r.SetMember(result, "worker", r.Wrap(value.Worker));
         return result;
     }
 
@@ -7170,6 +7397,25 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => value.ToString(),
     };
 
+    internal static string FromEnum_Dom_AudioSessionState(global::Meziantou.Framework.WebPlatform.Dom.AudioSessionState value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.AudioSessionState.Inactive => "inactive",
+        global::Meziantou.Framework.WebPlatform.Dom.AudioSessionState.Active => "active",
+        global::Meziantou.Framework.WebPlatform.Dom.AudioSessionState.Interrupted => "interrupted",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_AudioSessionType(global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType.Auto => "auto",
+        global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType.Playback => "playback",
+        global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType.Transient => "transient",
+        global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType.TransientSolo => "transient-solo",
+        global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType.Ambient => "ambient",
+        global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType.PlayAndRecord => "play-and-record",
+        _ => value.ToString(),
+    };
+
     internal static string FromEnum_Dom_AutoKeyword(global::Meziantou.Framework.WebPlatform.Dom.AutoKeyword value) => value switch
     {
         global::Meziantou.Framework.WebPlatform.Dom.AutoKeyword.Auto => "auto",
@@ -8025,6 +8271,13 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => value.ToString(),
     };
 
+    internal static string FromEnum_Dom_PushEncryptionKeyName(global::Meziantou.Framework.WebPlatform.Dom.PushEncryptionKeyName value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.PushEncryptionKeyName.P256dh => "p256dh",
+        global::Meziantou.Framework.WebPlatform.Dom.PushEncryptionKeyName.Auth => "auth",
+        _ => value.ToString(),
+    };
+
     internal static string FromEnum_Dom_RecordingState(global::Meziantou.Framework.WebPlatform.Dom.RecordingState value) => value switch
     {
         global::Meziantou.Framework.WebPlatform.Dom.RecordingState.Inactive => "inactive",
@@ -8038,6 +8291,14 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         global::Meziantou.Framework.WebPlatform.Dom.RedEyeReduction.Never => "never",
         global::Meziantou.Framework.WebPlatform.Dom.RedEyeReduction.Always => "always",
         global::Meziantou.Framework.WebPlatform.Dom.RedEyeReduction.Controllable => "controllable",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RemotePlaybackState(global::Meziantou.Framework.WebPlatform.Dom.RemotePlaybackState value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RemotePlaybackState.Connecting => "connecting",
+        global::Meziantou.Framework.WebPlatform.Dom.RemotePlaybackState.Connected => "connected",
+        global::Meziantou.Framework.WebPlatform.Dom.RemotePlaybackState.Disconnected => "disconnected",
         _ => value.ToString(),
     };
 
@@ -8219,9 +8480,24 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => value.ToString(),
     };
 
+    internal static string FromEnum_Dom_RtcPriorityType(global::Meziantou.Framework.WebPlatform.Dom.RtcPriorityType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcPriorityType.VeryLow => "very-low",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcPriorityType.Low => "low",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcPriorityType.Medium => "medium",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcPriorityType.High => "high",
+        _ => value.ToString(),
+    };
+
     internal static string FromEnum_Dom_RtcRtcpMuxPolicy(global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpMuxPolicy value) => value switch
     {
         global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpMuxPolicy.Require => "require",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcRtpScriptTransformType(global::Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransformType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransformType.SFrame => "sframe",
         _ => value.ToString(),
     };
 
@@ -8260,6 +8536,25 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         global::Meziantou.Framework.WebPlatform.Dom.RtcSignalingState.HaveLocalPranswer => "have-local-pranswer",
         global::Meziantou.Framework.WebPlatform.Dom.RtcSignalingState.HaveRemotePranswer => "have-remote-pranswer",
         global::Meziantou.Framework.WebPlatform.Dom.RtcSignalingState.Closed => "closed",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_RtcStatsType(global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.Codec => "codec",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.InboundRtp => "inbound-rtp",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.OutboundRtp => "outbound-rtp",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.RemoteInboundRtp => "remote-inbound-rtp",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.RemoteOutboundRtp => "remote-outbound-rtp",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.MediaSource => "media-source",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.MediaPlayout => "media-playout",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.PeerConnection => "peer-connection",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.DataChannel => "data-channel",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.Transport => "transport",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.CandidatePair => "candidate-pair",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.LocalCandidate => "local-candidate",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.RemoteCandidate => "remote-candidate",
+        global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType.Certificate => "certificate",
         _ => value.ToString(),
     };
 
@@ -8396,6 +8691,53 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     {
         global::Meziantou.Framework.WebPlatform.Dom.SlotAssignmentMode.Manual => "manual",
         global::Meziantou.Framework.WebPlatform.Dom.SlotAssignmentMode.Named => "named",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_SpeechRecognitionAvailabilityStatus(global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAvailabilityStatus value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAvailabilityStatus.Unavailable => "unavailable",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAvailabilityStatus.Downloadable => "downloadable",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAvailabilityStatus.Downloading => "downloading",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAvailabilityStatus.Available => "available",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_SpeechRecognitionErrorCode(global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.NoSpeech => "no-speech",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.Aborted => "aborted",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.AudioCapture => "audio-capture",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.Network => "network",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.NotAllowed => "not-allowed",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.ServiceNotAllowed => "service-not-allowed",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.LanguageNotSupported => "language-not-supported",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.PhrasesNotSupported => "phrases-not-supported",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_SpeechRecognitionQuality(global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionQuality value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionQuality.Command => "command",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionQuality.Dictation => "dictation",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionQuality.Conversation => "conversation",
+        _ => value.ToString(),
+    };
+
+    internal static string FromEnum_Dom_SpeechSynthesisErrorCode(global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode value) => value switch
+    {
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.Canceled => "canceled",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.Interrupted => "interrupted",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.AudioBusy => "audio-busy",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.AudioHardware => "audio-hardware",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.Network => "network",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.SynthesisUnavailable => "synthesis-unavailable",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.SynthesisFailed => "synthesis-failed",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.LanguageUnavailable => "language-unavailable",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.VoiceUnavailable => "voice-unavailable",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.TextTooLong => "text-too-long",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.InvalidArgument => "invalid-argument",
+        global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.NotAllowed => "not-allowed",
         _ => value.ToString(),
     };
 
@@ -9335,6 +9677,8 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
 
     internal static global::System.Action ToDelegate_System_Action(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue function) => r.GetDelegate(function, static (r, function) => new global::System.Action(() => { var arguments = new global::System.Collections.Generic.List<TValue>(); r.InvokeCallback(function, r.Adapter.Undefined, global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(arguments), global::Meziantou.Framework.WebPlatform.Scripting.CallbackBehavior.ReportExceptions); }));
 
+    internal static global::System.Action<bool> ToDelegate_System_Action_bool_(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue function) => r.GetDelegate(function, static (r, function) => new global::System.Action<bool>((p0) => { var arguments = new global::System.Collections.Generic.List<TValue>(); arguments.Add(r.FromBoolean(p0)); r.InvokeCallback(function, r.Adapter.Undefined, global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(arguments), global::Meziantou.Framework.WebPlatform.Scripting.CallbackBehavior.None); }));
+
     internal static global::Meziantou.Framework.WebPlatform.WebAudio.DecodeErrorCallback ToDelegate_WebAudio_DecodeErrorCallback(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue function) => r.GetDelegate(function, static (r, function) => new global::Meziantou.Framework.WebPlatform.WebAudio.DecodeErrorCallback((p0) => { var arguments = new global::System.Collections.Generic.List<TValue>(); arguments.Add(r.Wrap(p0)); r.InvokeCallback(function, r.Adapter.Undefined, global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(arguments), global::Meziantou.Framework.WebPlatform.Scripting.CallbackBehavior.None, "DecodeErrorCallback"); }));
 
     internal static global::Meziantou.Framework.WebPlatform.WebAudio.DecodeSuccessCallback ToDelegate_WebAudio_DecodeSuccessCallback(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue function) => r.GetDelegate(function, static (r, function) => new global::Meziantou.Framework.WebPlatform.WebAudio.DecodeSuccessCallback((p0) => { var arguments = new global::System.Collections.Generic.List<TValue>(); arguments.Add(r.Wrap(p0)); r.InvokeCallback(function, r.Adapter.Undefined, global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(arguments), global::Meziantou.Framework.WebPlatform.Scripting.CallbackBehavior.None, "DecodeSuccessCallback"); }));
@@ -10007,24 +10351,28 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         var m3_value = r.GetDictionaryMember(value, "largeBlob");
         var m3_present = !r.Adapter.IsUndefined(m3_value);
         var m3 = m3_present ? (global::Meziantou.Framework.WebPlatform.Dom.AuthenticationExtensionsLargeBlobInputs?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AuthenticationExtensionsLargeBlobInputs(r, m3_value) : default;
-        var m4_value = r.GetDictionaryMember(value, "payment");
+        var m4_value = r.GetDictionaryMember(value, "minPinLength");
         var m4_present = !r.Adapter.IsUndefined(m4_value);
-        var m4 = m4_present ? (global::Meziantou.Framework.WebPlatform.Dom.AuthenticationExtensionsPaymentInputs?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AuthenticationExtensionsPaymentInputs(r, m4_value) : default;
-        var m5_value = r.GetDictionaryMember(value, "prf");
+        var m4 = m4_present ? (bool?)r.ToBoolean(m4_value) : default;
+        var m5_value = r.GetDictionaryMember(value, "payment");
         var m5_present = !r.Adapter.IsUndefined(m5_value);
-        var m5 = m5_present ? (global::Meziantou.Framework.WebPlatform.Dom.AuthenticationExtensionsPrfInputs?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AuthenticationExtensionsPrfInputs(r, m5_value) : default;
-        var m6_value = r.GetDictionaryMember(value, "remoteClientDataJSON");
+        var m5 = m5_present ? (global::Meziantou.Framework.WebPlatform.Dom.AuthenticationExtensionsPaymentInputs?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AuthenticationExtensionsPaymentInputs(r, m5_value) : default;
+        var m6_value = r.GetDictionaryMember(value, "prf");
         var m6_present = !r.Adapter.IsUndefined(m6_value);
-        var m6 = m6_present ? (string?)r.ToDomString(m6_value) : default;
+        var m6 = m6_present ? (global::Meziantou.Framework.WebPlatform.Dom.AuthenticationExtensionsPrfInputs?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_AuthenticationExtensionsPrfInputs(r, m6_value) : default;
+        var m7_value = r.GetDictionaryMember(value, "remoteClientDataJSON");
+        var m7_present = !r.Adapter.IsUndefined(m7_value);
+        var m7 = m7_present ? (string?)r.ToDomString(m7_value) : default;
         return new global::Meziantou.Framework.WebPlatform.Dom.AuthenticationExtensionsClientInputs
         {
             Appid = m0_present ? m0 : Defaults_Dom_AuthenticationExtensionsClientInputs.Appid,
             AppidExclude = m1_present ? m1 : Defaults_Dom_AuthenticationExtensionsClientInputs.AppidExclude,
             CredProps = m2_present ? m2 : Defaults_Dom_AuthenticationExtensionsClientInputs.CredProps,
             LargeBlob = m3_present ? m3 : Defaults_Dom_AuthenticationExtensionsClientInputs.LargeBlob,
-            Payment = m4_present ? m4 : Defaults_Dom_AuthenticationExtensionsClientInputs.Payment,
-            Prf = m5_present ? m5 : Defaults_Dom_AuthenticationExtensionsClientInputs.Prf,
-            RemoteClientDataJson = m6_present ? m6 : Defaults_Dom_AuthenticationExtensionsClientInputs.RemoteClientDataJson,
+            MinPinLength = m4_present ? m4 : Defaults_Dom_AuthenticationExtensionsClientInputs.MinPinLength,
+            Payment = m5_present ? m5 : Defaults_Dom_AuthenticationExtensionsClientInputs.Payment,
+            Prf = m6_present ? m6 : Defaults_Dom_AuthenticationExtensionsClientInputs.Prf,
+            RemoteClientDataJson = m7_present ? m7 : Defaults_Dom_AuthenticationExtensionsClientInputs.RemoteClientDataJson,
         };
     }
 
@@ -15739,6 +16087,63 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         };
     }
 
+    internal static global::Meziantou.Framework.WebPlatform.Dom.PushEventInit ToDictionary_Dom_PushEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "PushEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "data");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (object?)(object?)null : WebIdlHelpers<TAdapter, TValue>.ToUnion_55469b64(r, m3_value);
+        return new global::Meziantou.Framework.WebPlatform.Dom.PushEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            Data = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.PushSubscriptionChangeEventInit ToDictionary_Dom_PushSubscriptionChangeEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "PushSubscriptionChangeEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "newSubscription");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (global::Meziantou.Framework.WebPlatform.Dom.PushSubscription?)(global::Meziantou.Framework.WebPlatform.Dom.PushSubscription?)null : (r.IsNullOrUndefined(m3_value) ? (global::Meziantou.Framework.WebPlatform.Dom.PushSubscription?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.PushSubscription>(m3_value, "PushSubscription"));
+        var m4_value = r.GetDictionaryMember(value, "oldSubscription");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (global::Meziantou.Framework.WebPlatform.Dom.PushSubscription?)(global::Meziantou.Framework.WebPlatform.Dom.PushSubscription?)null : (r.IsNullOrUndefined(m4_value) ? (global::Meziantou.Framework.WebPlatform.Dom.PushSubscription?)null : r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.PushSubscription>(m4_value, "PushSubscription"));
+        return new global::Meziantou.Framework.WebPlatform.Dom.PushSubscriptionChangeEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            NewSubscription = m3,
+            OldSubscription = m4,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.PushSubscriptionOptionsInit ToDictionary_Dom_PushSubscriptionOptionsInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "PushSubscriptionOptionsInit");
+        var m0_value = r.GetDictionaryMember(value, "applicationServerKey");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (object?)(object?)null : WebIdlHelpers<TAdapter, TValue>.ToUnion_4178f97c(r, m0_value);
+        var m1_value = r.GetDictionaryMember(value, "userVisibleOnly");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        return new global::Meziantou.Framework.WebPlatform.Dom.PushSubscriptionOptionsInit
+        {
+            ApplicationServerKey = m0,
+            UserVisibleOnly = m1,
+        };
+    }
+
     internal static global::Meziantou.Framework.WebPlatform.Dom.QuotaExceededErrorOptions ToDictionary_Dom_QuotaExceededErrorOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
         r.CheckDictionary(value, "QuotaExceededErrorOptions");
@@ -15899,26 +16304,29 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     internal static global::Meziantou.Framework.WebPlatform.Dom.RtcConfiguration ToDictionary_Dom_RtcConfiguration(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
         r.CheckDictionary(value, "RTCConfiguration");
-        var m0_value = r.GetDictionaryMember(value, "bundlePolicy");
-        var m0 = r.Adapter.IsUndefined(m0_value) ? (string)"balanced" : r.ToEnumerationValue(m0_value, "RTCBundlePolicy", WebIdlHelpers<TAdapter, TValue>.Enum_RTCBundlePolicy_Values);
-        var m1_value = r.GetDictionaryMember(value, "certificates");
-        var m1 = r.Adapter.IsUndefined(m1_value) ? (global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate>)new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate>() : r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate>(m1_value, static (r, e) => r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate>(e, "RTCCertificate"));
-        var m2_value = r.GetDictionaryMember(value, "iceCandidatePoolSize");
-        var m2 = r.Adapter.IsUndefined(m2_value) ? (byte)(byte)(0d) : r.ToOctet(m2_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
-        var m3_value = r.GetDictionaryMember(value, "iceServers");
-        var m3 = r.Adapter.IsUndefined(m3_value) ? (global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer>)new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer>() : r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer>(m3_value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcIceServer(r, e));
-        var m4_value = r.GetDictionaryMember(value, "iceTransportPolicy");
-        var m4 = r.Adapter.IsUndefined(m4_value) ? (string)"all" : r.ToEnumerationValue(m4_value, "RTCIceTransportPolicy", WebIdlHelpers<TAdapter, TValue>.Enum_RTCIceTransportPolicy_Values);
-        var m5_value = r.GetDictionaryMember(value, "rtcpMuxPolicy");
-        var m5 = r.Adapter.IsUndefined(m5_value) ? (string)"require" : r.ToEnumerationValue(m5_value, "RTCRtcpMuxPolicy", WebIdlHelpers<TAdapter, TValue>.Enum_RTCRtcpMuxPolicy_Values);
+        var m0_value = r.GetDictionaryMember(value, "alwaysNegotiateDataChannels");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "bundlePolicy");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (string)"balanced" : r.ToEnumerationValue(m1_value, "RTCBundlePolicy", WebIdlHelpers<TAdapter, TValue>.Enum_RTCBundlePolicy_Values);
+        var m2_value = r.GetDictionaryMember(value, "certificates");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate>)new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate>() : r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate>(m2_value, static (r, e) => r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate>(e, "RTCCertificate"));
+        var m3_value = r.GetDictionaryMember(value, "iceCandidatePoolSize");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (byte)(byte)(0d) : r.ToOctet(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.EnforceRange);
+        var m4_value = r.GetDictionaryMember(value, "iceServers");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer>)new global::System.Collections.Generic.List<global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer>() : r.ToSequence<global::Meziantou.Framework.WebPlatform.Dom.RtcIceServer>(m4_value, static (r, e) => WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcIceServer(r, e));
+        var m5_value = r.GetDictionaryMember(value, "iceTransportPolicy");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (string)"all" : r.ToEnumerationValue(m5_value, "RTCIceTransportPolicy", WebIdlHelpers<TAdapter, TValue>.Enum_RTCIceTransportPolicy_Values);
+        var m6_value = r.GetDictionaryMember(value, "rtcpMuxPolicy");
+        var m6 = r.Adapter.IsUndefined(m6_value) ? (string)"require" : r.ToEnumerationValue(m6_value, "RTCRtcpMuxPolicy", WebIdlHelpers<TAdapter, TValue>.Enum_RTCRtcpMuxPolicy_Values);
         return new global::Meziantou.Framework.WebPlatform.Dom.RtcConfiguration
         {
-            BundlePolicy = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcBundlePolicy(m0),
-            Certificates = m1,
-            IceCandidatePoolSize = m2,
-            IceServers = m3,
-            IceTransportPolicy = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcIceTransportPolicy(m4),
-            RtcpMuxPolicy = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcRtcpMuxPolicy(m5),
+            AlwaysNegotiateDataChannels = m0,
+            BundlePolicy = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcBundlePolicy(m1),
+            Certificates = m2,
+            IceCandidatePoolSize = m3,
+            IceServers = m4,
+            IceTransportPolicy = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcIceTransportPolicy(m5),
+            RtcpMuxPolicy = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcRtcpMuxPolicy(m6),
         };
     }
 
@@ -15959,8 +16367,10 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         var m3 = r.Adapter.IsUndefined(m3_value) ? (bool)false : r.ToBoolean(m3_value);
         var m4_value = r.GetDictionaryMember(value, "ordered");
         var m4 = r.Adapter.IsUndefined(m4_value) ? (bool)true : r.ToBoolean(m4_value);
-        var m5_value = r.GetDictionaryMember(value, "protocol");
-        var m5 = r.Adapter.IsUndefined(m5_value) ? (string)"" : r.ToUsvString(m5_value);
+        var m5_value = r.GetDictionaryMember(value, "priority");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (string)"low" : r.ToEnumerationValue(m5_value, "RTCPriorityType", WebIdlHelpers<TAdapter, TValue>.Enum_RTCPriorityType_Values);
+        var m6_value = r.GetDictionaryMember(value, "protocol");
+        var m6 = r.Adapter.IsUndefined(m6_value) ? (string)"" : r.ToUsvString(m6_value);
         return new global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelInit
         {
             Id = m0_present ? m0 : Defaults_Dom_RtcDataChannelInit.Id,
@@ -15968,7 +16378,168 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
             MaxRetransmits = m2_present ? m2 : Defaults_Dom_RtcDataChannelInit.MaxRetransmits,
             Negotiated = m3,
             Ordered = m4,
-            Protocol = m5,
+            Priority = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcPriorityType(m5),
+            Protocol = m6,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcDtmfToneChangeEventInit ToDictionary_Dom_RtcDtmfToneChangeEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCDTMFToneChangeEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "tone");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (string)"" : r.ToDomString(m3_value);
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcDtmfToneChangeEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            Tone = m3,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameMetadata ToDictionary_Dom_RtcEncodedAudioFrameMetadata(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCEncodedAudioFrameMetadata");
+        var m0_value = r.GetDictionaryMember(value, "captureTime");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (double?)r.ToDouble(m0_value, restricted: true) : default;
+        var m1_value = r.GetDictionaryMember(value, "contributingSources");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (global::System.Collections.Generic.List<uint>?)r.ToSequence<uint>(m1_value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None)) : default;
+        var m2_value = r.GetDictionaryMember(value, "mimeType");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (string?)r.ToDomString(m2_value) : default;
+        var m3_value = r.GetDictionaryMember(value, "payloadType");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (byte?)r.ToOctet(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m4_value = r.GetDictionaryMember(value, "receiveTime");
+        var m4_present = !r.Adapter.IsUndefined(m4_value);
+        var m4 = m4_present ? (double?)r.ToDouble(m4_value, restricted: true) : default;
+        var m5_value = r.GetDictionaryMember(value, "rtpTimestamp");
+        var m5_present = !r.Adapter.IsUndefined(m5_value);
+        var m5 = m5_present ? (uint?)r.ToUnsignedLong(m5_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m6_value = r.GetDictionaryMember(value, "senderCaptureTimeOffset");
+        var m6_present = !r.Adapter.IsUndefined(m6_value);
+        var m6 = m6_present ? (double?)r.ToDouble(m6_value, restricted: true) : default;
+        var m7_value = r.GetDictionaryMember(value, "synchronizationSource");
+        var m7_present = !r.Adapter.IsUndefined(m7_value);
+        var m7 = m7_present ? (uint?)r.ToUnsignedLong(m7_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m8_value = r.GetDictionaryMember(value, "audioLevel");
+        var m8_present = !r.Adapter.IsUndefined(m8_value);
+        var m8 = m8_present ? (double?)r.ToDouble(m8_value, restricted: true) : default;
+        var m9_value = r.GetDictionaryMember(value, "sequenceNumber");
+        var m9_present = !r.Adapter.IsUndefined(m9_value);
+        var m9 = m9_present ? (short?)r.ToShort(m9_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameMetadata
+        {
+            CaptureTime = m0_present ? m0 : Defaults_Dom_RtcEncodedAudioFrameMetadata.CaptureTime,
+            ContributingSources = m1_present ? m1 : Defaults_Dom_RtcEncodedAudioFrameMetadata.ContributingSources,
+            MimeType = m2_present ? m2 : Defaults_Dom_RtcEncodedAudioFrameMetadata.MimeType,
+            PayloadType = m3_present ? m3 : Defaults_Dom_RtcEncodedAudioFrameMetadata.PayloadType,
+            ReceiveTime = m4_present ? m4 : Defaults_Dom_RtcEncodedAudioFrameMetadata.ReceiveTime,
+            RtpTimestamp = m5_present ? m5 : Defaults_Dom_RtcEncodedAudioFrameMetadata.RtpTimestamp,
+            SenderCaptureTimeOffset = m6_present ? m6 : Defaults_Dom_RtcEncodedAudioFrameMetadata.SenderCaptureTimeOffset,
+            SynchronizationSource = m7_present ? m7 : Defaults_Dom_RtcEncodedAudioFrameMetadata.SynchronizationSource,
+            AudioLevel = m8_present ? m8 : Defaults_Dom_RtcEncodedAudioFrameMetadata.AudioLevel,
+            SequenceNumber = m9_present ? m9 : Defaults_Dom_RtcEncodedAudioFrameMetadata.SequenceNumber,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameOptions ToDictionary_Dom_RtcEncodedAudioFrameOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCEncodedAudioFrameOptions");
+        var m0_value = r.GetDictionaryMember(value, "metadata");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameMetadata?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcEncodedAudioFrameMetadata(r, m0_value) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameOptions
+        {
+            Metadata = m0_present ? m0 : Defaults_Dom_RtcEncodedAudioFrameOptions.Metadata,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameMetadata ToDictionary_Dom_RtcEncodedVideoFrameMetadata(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCEncodedVideoFrameMetadata");
+        var m0_value = r.GetDictionaryMember(value, "captureTime");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (double?)r.ToDouble(m0_value, restricted: true) : default;
+        var m1_value = r.GetDictionaryMember(value, "contributingSources");
+        var m1_present = !r.Adapter.IsUndefined(m1_value);
+        var m1 = m1_present ? (global::System.Collections.Generic.List<uint>?)r.ToSequence<uint>(m1_value, static (r, e) => r.ToUnsignedLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None)) : default;
+        var m2_value = r.GetDictionaryMember(value, "mimeType");
+        var m2_present = !r.Adapter.IsUndefined(m2_value);
+        var m2 = m2_present ? (string?)r.ToDomString(m2_value) : default;
+        var m3_value = r.GetDictionaryMember(value, "payloadType");
+        var m3_present = !r.Adapter.IsUndefined(m3_value);
+        var m3 = m3_present ? (byte?)r.ToOctet(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m4_value = r.GetDictionaryMember(value, "receiveTime");
+        var m4_present = !r.Adapter.IsUndefined(m4_value);
+        var m4 = m4_present ? (double?)r.ToDouble(m4_value, restricted: true) : default;
+        var m5_value = r.GetDictionaryMember(value, "rtpTimestamp");
+        var m5_present = !r.Adapter.IsUndefined(m5_value);
+        var m5 = m5_present ? (uint?)r.ToUnsignedLong(m5_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m6_value = r.GetDictionaryMember(value, "senderCaptureTimeOffset");
+        var m6_present = !r.Adapter.IsUndefined(m6_value);
+        var m6 = m6_present ? (double?)r.ToDouble(m6_value, restricted: true) : default;
+        var m7_value = r.GetDictionaryMember(value, "synchronizationSource");
+        var m7_present = !r.Adapter.IsUndefined(m7_value);
+        var m7 = m7_present ? (uint?)r.ToUnsignedLong(m7_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m8_value = r.GetDictionaryMember(value, "dependencies");
+        var m8_present = !r.Adapter.IsUndefined(m8_value);
+        var m8 = m8_present ? (global::System.Collections.Generic.List<ulong>?)r.ToSequence<ulong>(m8_value, static (r, e) => r.ToUnsignedLongLong(e, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None)) : default;
+        var m9_value = r.GetDictionaryMember(value, "frameId");
+        var m9_present = !r.Adapter.IsUndefined(m9_value);
+        var m9 = m9_present ? (ulong?)r.ToUnsignedLongLong(m9_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m10_value = r.GetDictionaryMember(value, "height");
+        var m10_present = !r.Adapter.IsUndefined(m10_value);
+        var m10 = m10_present ? (ushort?)r.ToUnsignedShort(m10_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m11_value = r.GetDictionaryMember(value, "spatialIndex");
+        var m11_present = !r.Adapter.IsUndefined(m11_value);
+        var m11 = m11_present ? (uint?)r.ToUnsignedLong(m11_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m12_value = r.GetDictionaryMember(value, "temporalIndex");
+        var m12_present = !r.Adapter.IsUndefined(m12_value);
+        var m12 = m12_present ? (uint?)r.ToUnsignedLong(m12_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m13_value = r.GetDictionaryMember(value, "timestamp");
+        var m13_present = !r.Adapter.IsUndefined(m13_value);
+        var m13 = m13_present ? (long?)r.ToLongLong(m13_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        var m14_value = r.GetDictionaryMember(value, "width");
+        var m14_present = !r.Adapter.IsUndefined(m14_value);
+        var m14 = m14_present ? (ushort?)r.ToUnsignedShort(m14_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameMetadata
+        {
+            CaptureTime = m0_present ? m0 : Defaults_Dom_RtcEncodedVideoFrameMetadata.CaptureTime,
+            ContributingSources = m1_present ? m1 : Defaults_Dom_RtcEncodedVideoFrameMetadata.ContributingSources,
+            MimeType = m2_present ? m2 : Defaults_Dom_RtcEncodedVideoFrameMetadata.MimeType,
+            PayloadType = m3_present ? m3 : Defaults_Dom_RtcEncodedVideoFrameMetadata.PayloadType,
+            ReceiveTime = m4_present ? m4 : Defaults_Dom_RtcEncodedVideoFrameMetadata.ReceiveTime,
+            RtpTimestamp = m5_present ? m5 : Defaults_Dom_RtcEncodedVideoFrameMetadata.RtpTimestamp,
+            SenderCaptureTimeOffset = m6_present ? m6 : Defaults_Dom_RtcEncodedVideoFrameMetadata.SenderCaptureTimeOffset,
+            SynchronizationSource = m7_present ? m7 : Defaults_Dom_RtcEncodedVideoFrameMetadata.SynchronizationSource,
+            Dependencies = m8_present ? m8 : Defaults_Dom_RtcEncodedVideoFrameMetadata.Dependencies,
+            FrameId = m9_present ? m9 : Defaults_Dom_RtcEncodedVideoFrameMetadata.FrameId,
+            Height = m10_present ? m10 : Defaults_Dom_RtcEncodedVideoFrameMetadata.Height,
+            SpatialIndex = m11_present ? m11 : Defaults_Dom_RtcEncodedVideoFrameMetadata.SpatialIndex,
+            TemporalIndex = m12_present ? m12 : Defaults_Dom_RtcEncodedVideoFrameMetadata.TemporalIndex,
+            Timestamp = m13_present ? m13 : Defaults_Dom_RtcEncodedVideoFrameMetadata.Timestamp,
+            Width = m14_present ? m14 : Defaults_Dom_RtcEncodedVideoFrameMetadata.Width,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameOptions ToDictionary_Dom_RtcEncodedVideoFrameOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "RTCEncodedVideoFrameOptions");
+        var m0_value = r.GetDictionaryMember(value, "metadata");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameMetadata?)WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_RtcEncodedVideoFrameMetadata(r, m0_value) : default;
+        return new global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameOptions
+        {
+            Metadata = m0_present ? m0 : Defaults_Dom_RtcEncodedVideoFrameOptions.Metadata,
         };
     }
 
@@ -16268,9 +16839,14 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         var m4_value = r.GetDictionaryMember(value, "maxFramerate");
         var m4_present = !r.Adapter.IsUndefined(m4_value);
         var m4 = m4_present ? (double?)r.ToDouble(m4_value, restricted: true) : default;
-        var m5_value = r.GetDictionaryMember(value, "scaleResolutionDownBy");
+        var m5_value = r.GetDictionaryMember(value, "networkPriority");
         var m5_present = !r.Adapter.IsUndefined(m5_value);
-        var m5 = m5_present ? (double?)r.ToDouble(m5_value, restricted: true) : default;
+        var m5 = m5_present ? (string?)r.ToEnumerationValue(m5_value, "RTCPriorityType", WebIdlHelpers<TAdapter, TValue>.Enum_RTCPriorityType_Values) : default;
+        var m6_value = r.GetDictionaryMember(value, "priority");
+        var m6 = r.Adapter.IsUndefined(m6_value) ? (string)"low" : r.ToEnumerationValue(m6_value, "RTCPriorityType", WebIdlHelpers<TAdapter, TValue>.Enum_RTCPriorityType_Values);
+        var m7_value = r.GetDictionaryMember(value, "scaleResolutionDownBy");
+        var m7_present = !r.Adapter.IsUndefined(m7_value);
+        var m7 = m7_present ? (double?)r.ToDouble(m7_value, restricted: true) : default;
         return new global::Meziantou.Framework.WebPlatform.Dom.RtcRtpEncodingParameters
         {
             Rid = m0_present ? m0 : Defaults_Dom_RtcRtpEncodingParameters.Rid,
@@ -16278,7 +16854,9 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
             Codec = m2_present ? m2 : Defaults_Dom_RtcRtpEncodingParameters.Codec,
             MaxBitrate = m3_present ? m3 : Defaults_Dom_RtcRtpEncodingParameters.MaxBitrate,
             MaxFramerate = m4_present ? m4 : Defaults_Dom_RtcRtpEncodingParameters.MaxFramerate,
-            ScaleResolutionDownBy = m5_present ? m5 : Defaults_Dom_RtcRtpEncodingParameters.ScaleResolutionDownBy,
+            NetworkPriority = m5_present ? (m5 is { } enumValue_m5 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcPriorityType(enumValue_m5) : (global::Meziantou.Framework.WebPlatform.Dom.RtcPriorityType?)null) : Defaults_Dom_RtcRtpEncodingParameters.NetworkPriority,
+            Priority = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcPriorityType(m6),
+            ScaleResolutionDownBy = m7_present ? m7 : Defaults_Dom_RtcRtpEncodingParameters.ScaleResolutionDownBy,
         };
     }
 
@@ -16863,6 +17441,142 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return new global::Meziantou.Framework.WebPlatform.Dom.ShowPopoverOptions
         {
             Source = m0_present ? m0 : Defaults_Dom_ShowPopoverOptions.Source,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorEventInit ToDictionary_Dom_SpeechRecognitionErrorEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "SpeechRecognitionErrorEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "error");
+        if (r.Adapter.IsUndefined(m3_value)) throw r.MissingRequiredDictionaryMember("SpeechRecognitionErrorEventInit", "error");
+        var m3 = r.ToEnumerationValue(m3_value, "SpeechRecognitionErrorCode", WebIdlHelpers<TAdapter, TValue>.Enum_SpeechRecognitionErrorCode_Values);
+        var m4_value = r.GetDictionaryMember(value, "message");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (string)"" : r.ToDomString(m4_value);
+        return new global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            Error = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_SpeechRecognitionErrorCode(m3),
+            Message = m4,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionEventInit ToDictionary_Dom_SpeechRecognitionEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "SpeechRecognitionEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "resultIndex");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
+        var m4_value = r.GetDictionaryMember(value, "results");
+        if (r.Adapter.IsUndefined(m4_value)) throw r.MissingRequiredDictionaryMember("SpeechRecognitionEventInit", "results");
+        var m4 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionResultList>(m4_value, "SpeechRecognitionResultList");
+        return new global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            ResultIndex = m3,
+            Results = m4,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionOptions ToDictionary_Dom_SpeechRecognitionOptions(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "SpeechRecognitionOptions");
+        var m0_value = r.GetDictionaryMember(value, "langs");
+        if (r.Adapter.IsUndefined(m0_value)) throw r.MissingRequiredDictionaryMember("SpeechRecognitionOptions", "langs");
+        var m0 = r.ToSequence<string>(m0_value, static (r, e) => r.ToDomString(e));
+        var m1_value = r.GetDictionaryMember(value, "processLocally");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "quality");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (string)"command" : r.ToEnumerationValue(m2_value, "SpeechRecognitionQuality", WebIdlHelpers<TAdapter, TValue>.Enum_SpeechRecognitionQuality_Values);
+        return new global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionOptions
+        {
+            Langs = m0,
+            ProcessLocally = m1,
+            Quality = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_SpeechRecognitionQuality(m2),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorEventInit ToDictionary_Dom_SpeechSynthesisErrorEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "SpeechSynthesisErrorEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "charIndex");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
+        var m4_value = r.GetDictionaryMember(value, "charLength");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m4_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
+        var m5_value = r.GetDictionaryMember(value, "elapsedTime");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (float)(float)(0d) : r.ToFloat(m5_value, restricted: true);
+        var m6_value = r.GetDictionaryMember(value, "name");
+        var m6 = r.Adapter.IsUndefined(m6_value) ? (string)"" : r.ToDomString(m6_value);
+        var m7_value = r.GetDictionaryMember(value, "utterance");
+        if (r.Adapter.IsUndefined(m7_value)) throw r.MissingRequiredDictionaryMember("SpeechSynthesisErrorEventInit", "utterance");
+        var m7 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisUtterance>(m7_value, "SpeechSynthesisUtterance");
+        var m8_value = r.GetDictionaryMember(value, "error");
+        if (r.Adapter.IsUndefined(m8_value)) throw r.MissingRequiredDictionaryMember("SpeechSynthesisErrorEventInit", "error");
+        var m8 = r.ToEnumerationValue(m8_value, "SpeechSynthesisErrorCode", WebIdlHelpers<TAdapter, TValue>.Enum_SpeechSynthesisErrorCode_Values);
+        return new global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            CharIndex = m3,
+            CharLength = m4,
+            ElapsedTime = (double)(m5),
+            Name = m6,
+            Utterance = m7,
+            Error = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_SpeechSynthesisErrorCode(m8),
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisEventInit ToDictionary_Dom_SpeechSynthesisEventInit(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "SpeechSynthesisEventInit");
+        var m0_value = r.GetDictionaryMember(value, "bubbles");
+        var m0 = r.Adapter.IsUndefined(m0_value) ? (bool)false : r.ToBoolean(m0_value);
+        var m1_value = r.GetDictionaryMember(value, "cancelable");
+        var m1 = r.Adapter.IsUndefined(m1_value) ? (bool)false : r.ToBoolean(m1_value);
+        var m2_value = r.GetDictionaryMember(value, "composed");
+        var m2 = r.Adapter.IsUndefined(m2_value) ? (bool)false : r.ToBoolean(m2_value);
+        var m3_value = r.GetDictionaryMember(value, "charIndex");
+        var m3 = r.Adapter.IsUndefined(m3_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m3_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
+        var m4_value = r.GetDictionaryMember(value, "charLength");
+        var m4 = r.Adapter.IsUndefined(m4_value) ? (uint)(uint)(0d) : r.ToUnsignedLong(m4_value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.None);
+        var m5_value = r.GetDictionaryMember(value, "elapsedTime");
+        var m5 = r.Adapter.IsUndefined(m5_value) ? (float)(float)(0d) : r.ToFloat(m5_value, restricted: true);
+        var m6_value = r.GetDictionaryMember(value, "name");
+        var m6 = r.Adapter.IsUndefined(m6_value) ? (string)"" : r.ToDomString(m6_value);
+        var m7_value = r.GetDictionaryMember(value, "utterance");
+        if (r.Adapter.IsUndefined(m7_value)) throw r.MissingRequiredDictionaryMember("SpeechSynthesisEventInit", "utterance");
+        var m7 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisUtterance>(m7_value, "SpeechSynthesisUtterance");
+        return new global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisEventInit
+        {
+            Bubbles = m0,
+            Cancelable = m1,
+            Composed = m2,
+            CharIndex = m3,
+            CharLength = m4,
+            ElapsedTime = (double)(m5),
+            Name = m6,
+            Utterance = m7,
         };
     }
 
@@ -18023,6 +18737,22 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         {
             Transfer = m0,
             TargetOrigin = m1,
+        };
+    }
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.WorkerAndParameters ToDictionary_Dom_WorkerAndParameters(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        r.CheckDictionary(value, "WorkerAndParameters");
+        var m0_value = r.GetDictionaryMember(value, "type");
+        var m0_present = !r.Adapter.IsUndefined(m0_value);
+        var m0 = m0_present ? (string?)r.ToEnumerationValue(m0_value, "RTCRtpScriptTransformType", WebIdlHelpers<TAdapter, TValue>.Enum_RTCRtpScriptTransformType_Values) : default;
+        var m1_value = r.GetDictionaryMember(value, "worker");
+        if (r.Adapter.IsUndefined(m1_value)) throw r.MissingRequiredDictionaryMember("WorkerAndParameters", "worker");
+        var m1 = r.ToInterface<global::Meziantou.Framework.WebPlatform.Dom.Worker>(m1_value, "Worker");
+        return new global::Meziantou.Framework.WebPlatform.Dom.WorkerAndParameters
+        {
+            Type = m0_present ? (m0 is { } enumValue_m0 ? WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcRtpScriptTransformType(enumValue_m0) : (global::Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransformType?)null) : Defaults_Dom_WorkerAndParameters.Type,
+            Worker = m1,
         };
     }
 
@@ -20790,6 +21520,17 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
     };
 
+    internal static global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType ToEnum_Dom_AudioSessionType(string value) => value switch
+    {
+        "auto" => global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType.Auto,
+        "playback" => global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType.Playback,
+        "transient" => global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType.Transient,
+        "transient-solo" => global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType.TransientSolo,
+        "ambient" => global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType.Ambient,
+        "play-and-record" => global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType.PlayAndRecord,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
     internal static global::Meziantou.Framework.WebPlatform.Dom.AutoKeyword ToEnum_Dom_AutoKeyword(string value) => value switch
     {
         "auto" => global::Meziantou.Framework.WebPlatform.Dom.AutoKeyword.Auto,
@@ -21391,6 +22132,13 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
     };
 
+    internal static global::Meziantou.Framework.WebPlatform.Dom.PushEncryptionKeyName ToEnum_Dom_PushEncryptionKeyName(string value) => value switch
+    {
+        "p256dh" => global::Meziantou.Framework.WebPlatform.Dom.PushEncryptionKeyName.P256dh,
+        "auth" => global::Meziantou.Framework.WebPlatform.Dom.PushEncryptionKeyName.Auth,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
     internal static global::Meziantou.Framework.WebPlatform.Dom.RequestCredentials ToEnum_Dom_RequestCredentials(string value) => value switch
     {
         "omit" => global::Meziantou.Framework.WebPlatform.Dom.RequestCredentials.Omit,
@@ -21460,9 +22208,24 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
     };
 
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcPriorityType ToEnum_Dom_RtcPriorityType(string value) => value switch
+    {
+        "very-low" => global::Meziantou.Framework.WebPlatform.Dom.RtcPriorityType.VeryLow,
+        "low" => global::Meziantou.Framework.WebPlatform.Dom.RtcPriorityType.Low,
+        "medium" => global::Meziantou.Framework.WebPlatform.Dom.RtcPriorityType.Medium,
+        "high" => global::Meziantou.Framework.WebPlatform.Dom.RtcPriorityType.High,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
     internal static global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpMuxPolicy ToEnum_Dom_RtcRtcpMuxPolicy(string value) => value switch
     {
         "require" => global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpMuxPolicy.Require,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransformType ToEnum_Dom_RtcRtpScriptTransformType(string value) => value switch
+    {
+        "sframe" => global::Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransformType.SFrame,
         _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
     };
 
@@ -21569,6 +22332,44 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
     {
         "manual" => global::Meziantou.Framework.WebPlatform.Dom.SlotAssignmentMode.Manual,
         "named" => global::Meziantou.Framework.WebPlatform.Dom.SlotAssignmentMode.Named,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode ToEnum_Dom_SpeechRecognitionErrorCode(string value) => value switch
+    {
+        "no-speech" => global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.NoSpeech,
+        "aborted" => global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.Aborted,
+        "audio-capture" => global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.AudioCapture,
+        "network" => global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.Network,
+        "not-allowed" => global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.NotAllowed,
+        "service-not-allowed" => global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.ServiceNotAllowed,
+        "language-not-supported" => global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.LanguageNotSupported,
+        "phrases-not-supported" => global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode.PhrasesNotSupported,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionQuality ToEnum_Dom_SpeechRecognitionQuality(string value) => value switch
+    {
+        "command" => global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionQuality.Command,
+        "dictation" => global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionQuality.Dictation,
+        "conversation" => global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionQuality.Conversation,
+        _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
+    };
+
+    internal static global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode ToEnum_Dom_SpeechSynthesisErrorCode(string value) => value switch
+    {
+        "canceled" => global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.Canceled,
+        "interrupted" => global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.Interrupted,
+        "audio-busy" => global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.AudioBusy,
+        "audio-hardware" => global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.AudioHardware,
+        "network" => global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.Network,
+        "synthesis-unavailable" => global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.SynthesisUnavailable,
+        "synthesis-failed" => global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.SynthesisFailed,
+        "language-unavailable" => global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.LanguageUnavailable,
+        "voice-unavailable" => global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.VoiceUnavailable,
+        "text-too-long" => global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.TextTooLong,
+        "invalid-argument" => global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.InvalidArgument,
+        "not-allowed" => global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode.NotAllowed,
         _ => throw new global::System.ArgumentException("Invalid enumeration value", nameof(value)),
     };
 
@@ -23295,6 +24096,17 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return r.ToEnumerationValue(value, "TaskPriority", WebIdlHelpers<TAdapter, TValue>.Enum_TaskPriority_Values);
     }
 
+    /// <summary>((ArrayBuffer or (Int8Array or Int16Array or Int32Array or Uint8Array or Uint16Array or Uint32Array or Uint8ClampedArray or BigInt64Array or BigUint64Array or Float16Array or Float32Array or Float64Array or DataView)) or DOMString)?</summary>
+    internal static object? ToUnion_4178f97c(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.IsNullOrUndefined(value)) return null;
+        if (r.Adapter.IsObject(value))
+        {
+            if (r.TryToBufferSource(value, 32765u, false) is { } buffer) return buffer;
+        }
+        return r.ToDomString(value);
+    }
+
     /// <summary>(DOMString or sequence&lt;(CSSNumericValue or (DOMString or CSSKeywordValue))&gt;)</summary>
     internal static object? ToUnion_419e1545(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -23489,6 +24301,17 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return r.ToUnsignedLong(value, global::Meziantou.Framework.WebPlatform.Scripting.IntegerConversion.Clamp);
     }
 
+    /// <summary>((ArrayBuffer or (Int8Array or Int16Array or Int32Array or Uint8Array or Uint16Array or Uint32Array or Uint8ClampedArray or BigInt64Array or BigUint64Array or Float16Array or Float32Array or Float64Array or DataView)) or USVString)?</summary>
+    internal static object? ToUnion_55469b64(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.IsNullOrUndefined(value)) return null;
+        if (r.Adapter.IsObject(value))
+        {
+            if (r.TryToBufferSource(value, 32765u, false) is { } buffer) return buffer;
+        }
+        return r.ToUsvString(value);
+    }
+
     /// <summary>(sequence&lt;Point2D&gt; or ConstrainPoint2DParameters)</summary>
     internal static object? ToUnion_55ffb53a(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -23653,6 +24476,20 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         return r.ToDomString(value);
     }
 
+    /// <summary>(RTCRtpSFrameDecryptor or RTCRtpScriptTransform)?</summary>
+    internal static object? ToUnion_75cf88ec(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.IsNullOrUndefined(value)) return null;
+        if (r.Unwrap(value) is { } platformObject)
+        {
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransform) return platformObject;
+        }
+        if (r.Adapter.IsObject(value))
+        {
+        }
+        throw r.CreateTypeError("The value cannot be converted to (RTCRtpSFrameDecryptor or RTCRtpScriptTransform)?");
+    }
+
     /// <summary>((TrustedHTML or TrustedScript or TrustedScriptURL) or DOMString)</summary>
     internal static object? ToUnion_76bad453(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
     {
@@ -23728,6 +24565,20 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
             if (r.TryToBufferSource(value, 32765u, false) is { } buffer) return buffer;
         }
         return r.ToUsvString(value);
+    }
+
+    /// <summary>(RTCRtpSFrameEncryptor or RTCRtpScriptTransform)?</summary>
+    internal static object? ToUnion_7ee5a976(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.IsNullOrUndefined(value)) return null;
+        if (r.Unwrap(value) is { } platformObject)
+        {
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransform) return platformObject;
+        }
+        if (r.Adapter.IsObject(value))
+        {
+        }
+        throw r.CreateTypeError("The value cannot be converted to (RTCRtpSFrameEncryptor or RTCRtpScriptTransform)?");
     }
 
     /// <summary>(USVString or URLPatternInit or URLPattern)</summary>
@@ -23838,6 +24689,21 @@ internal static class WebIdlHelpers<TAdapter, TValue> where TAdapter : struct, g
         {
         }
         return r.ToDomString(value);
+    }
+
+    /// <summary>(Worker or WorkerAndParameters)</summary>
+    internal static object? ToUnion_97260806(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue value)
+    {
+        if (r.IsNullOrUndefined(value)) return WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_WorkerAndParameters(r, value);
+        if (r.Unwrap(value) is { } platformObject)
+        {
+            if (platformObject is global::Meziantou.Framework.WebPlatform.Dom.Worker) return platformObject;
+        }
+        if (r.Adapter.IsObject(value))
+        {
+            return WebIdlHelpers<TAdapter, TValue>.ToDictionary_Dom_WorkerAndParameters(r, value);
+        }
+        throw r.CreateTypeError("The value cannot be converted to (Worker or WorkerAndParameters)");
     }
 
     /// <summary>(unrestricted double or DOMPointInit)</summary>

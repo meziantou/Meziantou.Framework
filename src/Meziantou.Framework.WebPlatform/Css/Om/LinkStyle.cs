@@ -182,6 +182,12 @@ public partial class Element
         rareData.StyleSheetBlockedByContentSecurityPolicy = false;
         if (rareData.StyleSheet is { } oldSheet)
         {
+            // As in the browsers, a style sheet that is replaced while its imported style sheets are fetched fires its load event
+            if (oldSheet.ImportLoadState is { } importLoadState && (importLoadState.Pending > 0 || rareData.StyleSheetLoadEventPending) && IsConnected)
+            {
+                NodeDocument.QueueElementTask(() => FireStyleSheetLoadEvent(state: null));
+            }
+
             // https://drafts.csswg.org/cssom/#remove-a-css-style-sheet
             oldSheet.OwnerNode = null;
             oldSheet.ImportLoadState?.Cancellation.Cancel();

@@ -2468,7 +2468,7 @@
     "total": 20
   },
   "css/css-grid/grid-definition/grid-template-columns-fit-content-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-grid/grid-definition/grid-template-columns-rows-changes-001.html": {
     "total": 21
@@ -2524,7 +2524,7 @@
     "total": 6
   },
   "css/css-grid/grid-definition/grid-template-rows-fit-content-001.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-grid/grid-extrinsically-sized-mutations.html": {
     "total": 8
@@ -6452,7 +6452,7 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-006.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-007.html": {
     "total": 12
@@ -6524,7 +6524,7 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/track-sizing/column-track-sizing-002.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-grid/grid-lanes/track-sizing/column-track-sizing-003.html": {
     "reftest": "PASS"
@@ -6725,7 +6725,11 @@
     "reftest": "PASS"
   },
   "css/css-grid/grid-model/grid-gutters-and-flex-content-001.html": {
-    "total": 8
+    "total": 8,
+    "failures": {
+      ".grid 7": "FAIL",
+      ".grid 8": "FAIL"
+    }
   },
   "css/css-grid/grid-model/grid-gutters-and-tracks-001.html": {
     "total": 17
@@ -7187,11 +7191,7 @@
     "total": 4
   },
   "css/css-grid/layout-algorithm/grid-minmax-spanning-items-columns-001.html": {
-    "total": 26,
-    "failures": {
-      ".grid 13": "FAIL",
-      ".grid 14": "FAIL"
-    }
+    "total": 26
   },
   "css/css-grid/layout-algorithm/grid-minmax-spanning-items-rows-001.html": {
     "total": 28
@@ -7334,7 +7334,11 @@
   "css/css-grid/parsing/grid-content-sized-columns-resolution.html": {
     "total": 42,
     "failures": {
-      "Element 'gridAutoMaxContentUnsorted' grid-template-columns value computes to '0px 90px'": "FAIL"
+      "Element 'gridAutoMaxContentUnsortedConstrained' grid-template-columns value computes to '40px 50px'": "FAIL",
+      "Element 'gridFixedMinContentAndMaxContentUnsorted' grid-template-columns value computes to '30px 50px'": "FAIL",
+      "Element 'gridFixedMinContentAndMaxContentUnsortedConstrained' grid-template-columns value computes to '30px 50px'": "FAIL",
+      "Element 'gridMaxContentFixedAndAuto' grid-template-columns value computes to '15px 75px'": "FAIL",
+      "Element 'gridMinContentAndMaxContentFixed' grid-template-columns value computes to '60px 30px'": "FAIL"
     }
   },
   "css/css-grid/parsing/grid-row-invalid.html": {

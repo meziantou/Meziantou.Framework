@@ -9,22 +9,16 @@ description: "The results of the web-platform-tests of audio-session, and why th
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 14 | 40 | 0 | 35% |
+| [Stable](#stable-tests) | 40 | 40 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **14** | **40** | **0** | **35%** |
-
-## Failure reasons
-
-The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
-
-- **NOT IMPLEMENTED**: 3 (1 passed by two browsers or more)
+| **All** | **40** | **40** | **0** | **100%** |
 
 ## Stable tests
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`audiosession-default-values.https.html`](https://wpt.fyi/results/audio-session/audiosession-default-values.https.html) | Fail | 0 / 4 | F | NOT IMPLEMENTED | Audio Session API |
-| [`audiosession-type-setter.https.html`](https://wpt.fyi/results/audio-session/audiosession-type-setter.https.html) | Fail | 0 / 6 | FS | NOT IMPLEMENTED | Audio Session API |
-| [`idlharness.window.js`](https://wpt.fyi/results/audio-session/idlharness.window.js) | Fail | 14 / 30 | F | NOT IMPLEMENTED | Audio Session API |
+| [`audiosession-default-values.https.html`](https://wpt.fyi/results/audio-session/audiosession-default-values.https.html) | Pass | 4 / 4 | F |  |  |
+| [`audiosession-type-setter.https.html`](https://wpt.fyi/results/audio-session/audiosession-type-setter.https.html) | Pass | 6 / 6 | FS |  |  |
+| [`idlharness.window.js`](https://wpt.fyi/results/audio-session/idlharness.window.js) | Pass | 30 / 30 | F |  |  |

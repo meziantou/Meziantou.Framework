@@ -117,11 +117,7 @@
     "reftest": "PASS"
   },
   "css/css-transforms/animation/rotate-composition.html": {
-    "total": 132,
-    "failures": {
-      "Compositing CSS Animations: property <rotate> underlying [1 0 0 0deg] from add [1 1 0 90deg] to replace [0 1 1 135deg] at (-1) should be [0.67 -0.06 -0.74 124.97deg]": "FAIL",
-      "Compositing Web Animations: property <rotate> underlying [1 0 0 0deg] from add [1 1 0 90deg] to replace [0 1 1 135deg] at (-1) should be [0.67 -0.06 -0.74 124.97deg]": "FAIL"
-    }
+    "total": 132
   },
   "css/css-transforms/animation/rotate-explicit-and-implicit-keyframes.html": {
     "reftest": "PASS"
@@ -130,17 +126,7 @@
     "total": 48
   },
   "css/css-transforms/animation/rotate-interpolation.html": {
-    "total": 360,
-    "failures": {
-      "CSS Animations: property <rotate> from [1 1 0 90deg] to [0 1 1 135deg] at (-1) should be [0.67 -0.06 -0.74 124.97deg]": "FAIL",
-      "CSS Animations: property <rotate> from [45deg] to [-1 1 0 60deg] at (2) should be [-0.637897 0.637897 -0.431479 124.975deg]": "FAIL",
-      "CSS Transitions with transition: all: property <rotate> from [1 1 0 90deg] to [0 1 1 135deg] at (-1) should be [0.67 -0.06 -0.74 124.97deg]": "FAIL",
-      "CSS Transitions with transition: all: property <rotate> from [45deg] to [-1 1 0 60deg] at (2) should be [-0.637897 0.637897 -0.431479 124.975deg]": "FAIL",
-      "CSS Transitions: property <rotate> from [1 1 0 90deg] to [0 1 1 135deg] at (-1) should be [0.67 -0.06 -0.74 124.97deg]": "FAIL",
-      "CSS Transitions: property <rotate> from [45deg] to [-1 1 0 60deg] at (2) should be [-0.637897 0.637897 -0.431479 124.975deg]": "FAIL",
-      "Web Animations: property <rotate> from [1 1 0 90deg] to [0 1 1 135deg] at (-1) should be [0.67 -0.06 -0.74 124.97deg]": "FAIL",
-      "Web Animations: property <rotate> from [45deg] to [-1 1 0 60deg] at (2) should be [-0.637897 0.637897 -0.431479 124.975deg]": "FAIL"
-    }
+    "total": 360
   },
   "css/css-transforms/animation/rotate-transform-equivalent.html": {
     "reftest": "PASS"

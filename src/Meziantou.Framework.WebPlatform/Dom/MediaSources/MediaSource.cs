@@ -427,9 +427,8 @@ public class MediaSource : EventTarget
     /// <summary>
     /// Returns whether a source buffer can be created for a MIME type (https://w3c.github.io/media-source/#dom-mediasource-istypesupported):
     /// the media backend of the current global object is confident that it can play the type
-    /// (<see cref="MediaBackend.CanPlayType"/> is <see cref="MediaTypeSupport.Probably"/>: as in the browsers, a type that
-    /// allows the <c>codecs</c> parameter and does not have it is not supported, though <c>addSourceBuffer()</c> accepts it)
-    /// and creates a byte stream parser for it (<see cref="MediaBackend.CreateSegmentParser"/>).
+    /// (<see cref="MediaBackend.CanPlayType"/> is <see cref="MediaTypeSupport.Probably"/>), or the type has no <c>codecs</c>
+    /// parameter and may be supported (as in Firefox and Safari; Chromium requires the codecs), and creates a byte stream parser for it (<see cref="MediaBackend.CreateSegmentParser"/>).
     /// </summary>
     /// <seealso href="https://w3c.github.io/media-source/#dom-mediasource-istypesupported"/>
     [IdlMember("isTypeSupported", "https://w3c.github.io/media-source/#dom-mediasource-istypesupported")]
@@ -452,7 +451,7 @@ public class MediaSource : EventTarget
             codecs = parameter.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         }
 
-        if (requireCodecs && backend.CanPlayType(mimeType.Essence, codecs) != MediaTypeSupport.Probably)
+        if (requireCodecs && backend.CanPlayType(mimeType.Essence, codecs) is var support && support != MediaTypeSupport.Probably && (codecs.Length > 0 || support != MediaTypeSupport.Maybe))
             return null;
 
         return backend.CreateSegmentParser(mimeType.Essence, codecs);

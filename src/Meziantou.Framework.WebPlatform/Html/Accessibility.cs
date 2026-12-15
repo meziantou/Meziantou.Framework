@@ -712,8 +712,14 @@ internal static partial class Accessibility
             var builder = new StringBuilder();
             builder.Append(GetMarkerContent(element));
             builder.Append(GetPseudoContent(element, "before"));
+
+            // https://github.com/w3c/aria/pull/1805: the targets of aria-actions are exposed as actions, not as a part of the name
+            var actions = element.GetAttribute("aria-actions") is { Length: > 0 } targets ? targets.Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries) : null;
             foreach (var child in GetChildren(element))
             {
+                if (actions is not null && child is Element { Id.Length: > 0 } target && actions.Contains(target.Id, StringComparer.Ordinal))
+                    continue;
+
                 var value = Compute(child, traversal with { InContent = true });
                 if (value.Length > 0 && child is Element childElement && !IsInline(childElement))
                 {

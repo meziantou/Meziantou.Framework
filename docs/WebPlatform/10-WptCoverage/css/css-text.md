@@ -11,16 +11,16 @@ description: "The results of the web-platform-tests of css/css-text, and why the
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 5,714 | 5,766 | 0 | 99% |
 | [Tentative](#tentative-tests) | 127 | 127 | 0 | 100% |
-| [Reftests](#reftests) | 1,602 | 1,659 | 0 | 97% |
+| [Reftests](#reftests) | 1,604 | 1,659 | 0 | 97% |
 | [Crash tests](#crash-tests) | 43 | 43 | 0 | 100% |
-| **All** | **7,486** | **7,595** | **0** | **99%** |
+| **All** | **7,488** | **7,595** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **BUG**: 2 (2 passed by two browsers or more)
-- **TEST BUG**: 46 (2 passed by two browsers or more)
+- **BUG**: 1 (1 passed by two browsers or more)
+- **TEST BUG**: 45 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 - **TEST RUNNER**: 3 (1 passed by two browsers or more)
 
@@ -1118,7 +1118,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`text-align/text-align-match-parent-02.html`](https://wpt.fyi/results/css/css-text/text-align/text-align-match-parent-02.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-align/text-align-match-parent-03.html`](https://wpt.fyi/results/css/css-text/text-align/text-align-match-parent-03.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-align/text-align-match-parent-04.html`](https://wpt.fyi/results/css/css-text/text-align/text-align-match-parent-04.html) | Pass | 1 / 1 | CFS |  |  |
-| [`text-align/text-align-match-parent-05.html`](https://wpt.fyi/results/css/css-text/text-align/text-align-match-parent-05.html) | Fail | 0 / 1 | CFS | TEST BUG | the test expects the last line of an element with `text-align: match-parent; text-align-all: left` to be aligned to the right, the start of its right-to-left parent; `text-align-last: match-parent` "computes to its parent's computed value", which is `auto`, so the last line follows the `text-align-all: left` of the element (Firefox and Safari pass, Chrome fails) |
+| [`text-align/text-align-match-parent-05.html`](https://wpt.fyi/results/css/css-text/text-align/text-align-match-parent-05.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-align/text-align-match-parent-root-logical.html`](https://wpt.fyi/results/css/css-text/text-align/text-align-match-parent-root-logical.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-align/text-align-match-parent-root-ltr.html`](https://wpt.fyi/results/css/css-text/text-align/text-align-match-parent-root-ltr.html) | Pass | 1 / 1 | CFS |  |  |
 | [`text-align/text-align-match-parent-root-rtl.html`](https://wpt.fyi/results/css/css-text/text-align/text-align-match-parent-root-rtl.html) | Pass | 1 / 1 | CFS |  |  |
@@ -1657,7 +1657,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`white-space/text-wrap-balance-line-clamp-009.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-009.html) | Pass | 1 / 1 | C |  |  |
 | [`white-space/text-wrap-balance-line-clamp-010.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-010.html) | Pass | 1 / 1 | C |  |  |
 | [`white-space/text-wrap-balance-line-clamp-011.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-011.html) | Pass | 1 / 1 | none |  |  |
-| [`white-space/text-wrap-balance-line-clamp-012.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-012.html) | Fail | 0 / 1 | FS | BUG | the content fits in the 3 lines of `line-clamp: 3`, so it is not clamped and its lines are balanced as without line-clamp (no ellipsis is reserved); the balancing of the library (`ComputeWrapStyleLimits`) looks for the narrowest inline size at which the content still fits in the same number of lines, but `abcdefghi` on the last line needs the whole 9ch of the line, so no narrower size fits and the lines keep their greedy breaks (`1 2 3 4 5 / 6 7 8 / abcdefghi`), where the test expects the remaining space of the lines to be balanced without narrowing the last one (`1 2 3 4 / 5 6 7 8 / abcdefghi`, https://drafts.csswg.org/css-text-4/#valdef-text-wrap-style-balance): a per-line balancing that does not depend on the widest unbreakable line is needed |
+| [`white-space/text-wrap-balance-line-clamp-012.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-line-clamp-012.html) | Pass | 1 / 1 | FS |  |  |
 | [`white-space/text-wrap-balance-overflow-001.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-overflow-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`white-space/text-wrap-balance-overflow-002.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-overflow-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`white-space/text-wrap-balance-text-indent-001.html`](https://wpt.fyi/results/css/css-text/white-space/text-wrap-balance-text-indent-001.html) | Pass | 1 / 1 | CFS |  |  |

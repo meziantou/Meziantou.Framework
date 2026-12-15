@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of css/css-lists, and why th
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 926 | 974 | 0 | 95% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 197 | 205 | 0 | 96% |
+| [Reftests](#reftests) | 202 | 205 | 0 | 99% |
 | [Crash tests](#crash-tests) | 17 | 17 | 0 | 100% |
-| **All** | **1,140** | **1,196** | **0** | **95%** |
+| **All** | **1,145** | **1,196** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 9 (6 passed by two browsers or more)
+- **TEST BUG**: 4 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -96,7 +96,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`counter-increment-box-generated-update.html`](https://wpt.fyi/results/css/css-lists/counter-increment-box-generated-update.html) | Pass | 1 / 1 | CF |  |  |
 | [`counter-increment-inside-display-contents.html`](https://wpt.fyi/results/css/css-lists/counter-increment-inside-display-contents.html) | Pass | 1 / 1 | CFS |  |  |
 | [`counter-invalid.htm`](https://wpt.fyi/results/css/css-lists/counter-invalid.htm) | Pass | 1 / 1 | CFS |  |  |
-| [`counter-list-item-2.html`](https://wpt.fyi/results/css/css-lists/counter-list-item-2.html) | Pass | 1 / 1 | none |  |  |
+| [`counter-list-item-2.html`](https://wpt.fyi/results/css/css-lists/counter-list-item-2.html) | Fail | 0 / 1 | none | TEST BUG | the list item that follows a nested `ol` is expected to continue the counter of the nested list (`2.2`). As in the browsers, the `list-item` counter of a list is not inherited by the following siblings of the list; no browser passes this test |
 | [`counter-list-item-3.html`](https://wpt.fyi/results/css/css-lists/counter-list-item-3.html) | Pass | 1 / 1 | CFS |  |  |
 | [`counter-list-item-slot-order.html`](https://wpt.fyi/results/css/css-lists/counter-list-item-slot-order.html) | Pass | 1 / 1 | CF |  |  |
 | [`counter-list-item.html`](https://wpt.fyi/results/css/css-lists/counter-list-item.html) | Pass | 1 / 1 | CFS |  |  |
@@ -142,12 +142,12 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`foo-counter-reversed-006c.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-006c.html) | Pass | 1 / 1 | CF |  |  |
 | [`foo-counter-reversed-006d.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-006d.html) | Pass | 1 / 1 | CF |  |  |
 | [`foo-counter-reversed-006e.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-006e.html) | Pass | 1 / 1 | CF |  |  |
-| [`foo-counter-reversed-007a.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-007a.html) | Fail | 0 / 1 | CF | TEST BUG | the list items that follow a nested `ol` (a sibling that resets `list-item`) inherit the counter of the nested list (the inheritance of css-lists-3), so they do not count in the reversed counter of their parent, whose initial value is then 0; the reference numbers them in the list of their parent (fails in every browser) |
-| [`foo-counter-reversed-007b.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-007b.html) | Fail | 0 / 1 | CF | TEST BUG | the list items that follow a nested `ol` (a sibling that resets `list-item`) inherit the counter of the nested list (the inheritance of css-lists-3), so they do not count in the reversed counter of their parent, whose initial value is then 0; the reference numbers them in the list of their parent (fails in every browser) |
+| [`foo-counter-reversed-007a.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-007a.html) | Pass | 1 / 1 | CF |  |  |
+| [`foo-counter-reversed-007b.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-007b.html) | Pass | 1 / 1 | CF |  |  |
 | [`foo-counter-reversed-008a.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-008a.html) | Pass | 1 / 1 | CF |  |  |
 | [`foo-counter-reversed-008b.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-008b.html) | Pass | 1 / 1 | CF |  |  |
-| [`foo-counter-reversed-009a.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-009a.html) | Fail | 0 / 1 | CF | TEST BUG | the list items that follow a nested `ol` (a sibling that resets `list-item`) inherit the counter of the nested list (the inheritance of css-lists-3), so they do not count in the reversed counter of their parent, whose initial value is then 0; the reference numbers them in the list of their parent (fails in every browser) |
-| [`foo-counter-reversed-009b.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-009b.html) | Fail | 0 / 1 | CF | TEST BUG | the list items that follow a nested `ol` (a sibling that resets `list-item`) inherit the counter of the nested list (the inheritance of css-lists-3), so they do not count in the reversed counter of their parent, whose initial value is then 0; the reference numbers them in the list of their parent (fails in every browser) |
+| [`foo-counter-reversed-009a.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-009a.html) | Pass | 1 / 1 | CF |  |  |
+| [`foo-counter-reversed-009b.html`](https://wpt.fyi/results/css/css-lists/foo-counter-reversed-009b.html) | Pass | 1 / 1 | CF |  |  |
 | [`implicit-and-explicit-list-item-counters.html`](https://wpt.fyi/results/css/css-lists/implicit-and-explicit-list-item-counters.html) | Pass | 1 / 1 | CFS |  |  |
 | [`inline-block-list-marker.html`](https://wpt.fyi/results/css/css-lists/inline-block-list-marker.html) | Pass | 1 / 1 | CF |  |  |
 | [`inline-block-list.html`](https://wpt.fyi/results/css/css-lists/inline-block-list.html) | Pass | 1 / 1 | CF |  |  |
@@ -171,14 +171,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`li-value-reversed-006a.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-006a.html) | Pass | 1 / 1 | CF |  |  |
 | [`li-value-reversed-006b.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-006b.html) | Pass | 1 / 1 | CF |  |  |
 | [`li-value-reversed-006c.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-006c.html) | Pass | 1 / 1 | CF |  |  |
-| [`li-value-reversed-006d.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-006d.html) | Pass | 1 / 1 | F |  |  |
-| [`li-value-reversed-006e.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-006e.html) | Pass | 1 / 1 | F |  |  |
-| [`li-value-reversed-007a.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-007a.html) | Fail | 0 / 1 | F | TEST BUG | the list items that follow a nested `ol` (a sibling that resets `list-item`) inherit the counter of the nested list (the inheritance of css-lists-3), so they do not count in the reversed counter of their parent, whose initial value is then 0; the reference numbers them in the list of their parent (only Firefox passes) |
-| [`li-value-reversed-007b.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-007b.html) | Fail | 0 / 1 | F | TEST BUG | the list items that follow a nested `ol` (a sibling that resets `list-item`) inherit the counter of the nested list (the inheritance of css-lists-3), so they do not count in the reversed counter of their parent, whose initial value is then 0; the reference numbers them in the list of their parent (only Firefox passes) |
+| [`li-value-reversed-006d.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-006d.html) | Fail | 0 / 1 | F | TEST BUG | the list items of an `ol` that does not reset its counter (`counter-reset: blah`) are expected to continue the counter of the `ol` that precedes it. As in Chrome and Safari, the `list-item` counter of a list is not inherited by the following siblings of the list; only Firefox passes |
+| [`li-value-reversed-006e.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-006e.html) | Fail | 0 / 1 | F | TEST BUG | the list items of an `ol` that does not reset its counter (`counter-reset: blah`) are expected to continue the counter of the `ol` that precedes it. As in Chrome and Safari, the `list-item` counter of a list is not inherited by the following siblings of the list; only Firefox passes |
+| [`li-value-reversed-007a.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-007a.html) | Pass | 1 / 1 | F |  |  |
+| [`li-value-reversed-007b.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-007b.html) | Pass | 1 / 1 | F |  |  |
 | [`li-value-reversed-008a.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-008a.html) | Pass | 1 / 1 | CF |  |  |
 | [`li-value-reversed-008b.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-008b.html) | Pass | 1 / 1 | CF |  |  |
-| [`li-value-reversed-009a.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-009a.html) | Fail | 0 / 1 | CF | TEST BUG | the list items that follow a nested `ol` (a sibling that resets `list-item`) inherit the counter of the nested list (the inheritance of css-lists-3), so they do not count in the reversed counter of their parent, whose initial value is then 0; the reference numbers them in the list of their parent (only Firefox passes) |
-| [`li-value-reversed-009b.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-009b.html) | Fail | 0 / 1 | CF | TEST BUG | the list items that follow a nested `ol` (a sibling that resets `list-item`) inherit the counter of the nested list (the inheritance of css-lists-3), so they do not count in the reversed counter of their parent, whose initial value is then 0; the reference numbers them in the list of their parent (only Firefox passes) |
+| [`li-value-reversed-009a.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-009a.html) | Pass | 1 / 1 | CF |  |  |
+| [`li-value-reversed-009b.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-009b.html) | Pass | 1 / 1 | CF |  |  |
 | [`li-value-reversed-010.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-010.html) | Pass | 1 / 1 | CF |  |  |
 | [`li-value-reversed-011.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-011.html) | Pass | 1 / 1 | CFS |  |  |
 | [`li-value-reversed-012.html`](https://wpt.fyi/results/css/css-lists/li-value-reversed-012.html) | Pass | 1 / 1 | CF |  |  |

@@ -282,7 +282,7 @@ internal sealed partial class Painter
             case HtmlMeterElement meter:
                 if (native)
                 {
-                    PaintBar(meter, content, FormControlContents.GetSliderProgress(meter), ControlTrackColor, DisplayColor.FromRgb(0x10, 0x7C, 0x10), rtl);
+                    PaintBar(meter, content, FormControlContents.GetSliderProgress(meter), ControlTrackColor, GetMeterColor(meter), rtl);
                 }
 
                 return;
@@ -432,6 +432,24 @@ internal sealed partial class Painter
             return;
 
         PaintSliderThumb(input, SnapToDevicePixels(fragment.BorderBoxRect.Translate(offset)), GetAccentColor(box.Style));
+    }
+
+    /// <summary>
+    /// The color of the bar of a meter (https://html.spec.whatwg.org/multipage/form-elements.html#the-meter-element): green when
+    /// the value is in the same region of the gauge as the optimum, yellow in the next one, and red in the farthest one.
+    /// </summary>
+    private static DisplayColor GetMeterColor(HtmlMeterElement meter)
+    {
+        var optimumRegion = GetRegion(meter.Optimum);
+        var distance = Math.Abs(GetRegion(meter.Value) - optimumRegion);
+        return distance switch
+        {
+            0 => DisplayColor.FromRgb(0x10, 0x7C, 0x10),
+            1 => DisplayColor.FromRgb(0xFF, 0xB9, 0x00),
+            _ => DisplayColor.FromRgb(0xD8, 0x3B, 0x01),
+        };
+
+        int GetRegion(double value) => value < meter.Low ? 0 : value > meter.High ? 2 : 1;
     }
 
     /// <summary>Paints a progress bar or a meter: a track filled up to a fraction, from the inline-start side (the right when <paramref name="rtl"/>).</summary>

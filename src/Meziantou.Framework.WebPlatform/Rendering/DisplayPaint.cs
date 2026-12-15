@@ -67,12 +67,22 @@ internal readonly record struct DisplayColor(float R, float G, float B, float A)
 
         // https://drafts.csswg.org/css-color-4/#missing: the missing components (none) are zero when the color is rendered,
         // the alpha included
-        return gamut == RenderingColorSpace.Srgb ? FromCssPainted(components, defaultAlpha: 0) : FromCss(components, gamut, defaultAlpha: 0);
+        return FromCss(components, gamut, defaultAlpha: 0);
+    }
+
+    /// <summary>Converts a used color painted by the current thread to a display color (<see cref="FromCssPainted(CssColorComponents, double)"/>), or returns null when it is not a color.</summary>
+    internal static DisplayColor? FromCssPainted(CssColor color)
+    {
+        if (color.LegacyRgb)
+            return FromCss(color);
+
+        return CssColorConversion.FromColor(color) is { } components ? FromCssPainted(components, defaultAlpha: 0) : null;
     }
 
     /// <summary>
-    /// Converts the components of a color painted by the current thread to a display color: CSS gamut mapped to sRGB, or to the
-    /// gamut of the current <see cref="PaintForGamut"/> scope (unmapped when the scope keeps the colors outside of sRGB).
+    /// Converts the components of a color painted by the current thread to a display color: the channels outside of sRGB, or of the
+    /// gamut of the current <see cref="PaintForGamut"/> scope, are clipped, as the browsers paint the documents (they are kept when
+    /// the scope keeps the colors outside of sRGB). The CSS gamut mapping only applies to the colors of the canvases.
     /// </summary>
     internal static DisplayColor FromCssPainted(CssColorComponents color, double defaultAlpha)
     {
@@ -91,13 +101,13 @@ internal readonly record struct DisplayColor(float R, float G, float B, float A)
                 break;
 
             case { Gamut: { } gamut }:
-                return FromCss(color, gamut, defaultAlpha);
+                return FromCssClipped(color, gamut, defaultAlpha);
 
             case { }:
                 return FromCssUnmapped(color, defaultAlpha);
         }
 
-        return FromCss(color, RenderingColorSpace.Srgb, defaultAlpha);
+        return FromCssClipped(color, RenderingColorSpace.Srgb, defaultAlpha);
 
         static bool IsOutOfGamut(float component) => component is < -0.0001f or > 1.0001f;
     }
@@ -161,6 +171,36 @@ internal readonly record struct DisplayColor(float R, float G, float B, float A)
         return new DisplayColor((float)channels[0], (float)channels[1], (float)channels[2], (float)Math.Clamp(color.Alpha ?? defaultAlpha, 0, 1));
     }
 
+    /// <summary>
+    /// Converts the components of a color to a display color, whose channels are clipped to the gamut of a surface. The colors
+    /// whose lightness is 0% or 100% are black or white whatever their other components
+    /// (https://drafts.csswg.org/css-color-4/#specifying-lab-lch), as when they are CSS gamut mapped.
+    /// </summary>
+    internal static DisplayColor FromCssClipped(CssColorComponents color, RenderingColorSpace gamut, double defaultAlpha)
+    {
+        if (color.Space is "lab" or "lch" or "oklab" or "oklch")
+        {
+            // The tolerance avoids a discontinuity for the values that are equal to the limits once they are rounded (WPT css/css-color/oklab-l-almost-1.html)
+            const double Tolerance = 0.00001;
+            var lightness = (color.Channels[0] ?? 0) / (color.Space is "lab" or "lch" ? 100 : 1);
+            if (lightness is <= Tolerance or >= 1 - Tolerance)
+            {
+                var channel = lightness <= Tolerance ? 0f : 1f;
+                return new DisplayColor(channel, channel, channel, (float)Math.Clamp(color.Alpha ?? defaultAlpha, 0, 1));
+            }
+        }
+
+        if (gamut != RenderingColorSpace.DisplayP3)
+        {
+            var rgb = CssColorConversion.ToSrgb(color.Space, [color.Channels[0] ?? 0, color.Channels[1] ?? 0, color.Channels[2] ?? 0]);
+            return new DisplayColor((float)Math.Clamp(rgb[0], 0, 1), (float)Math.Clamp(rgb[1], 0, 1), (float)Math.Clamp(rgb[2], 0, 1), (float)Math.Clamp(color.Alpha ?? defaultAlpha, 0, 1));
+        }
+
+        var p3 = CssColorConversion.FromXyz("display-p3", CssColorConversion.ToXyz(color.Space, [color.Channels[0] ?? 0, color.Channels[1] ?? 0, color.Channels[2] ?? 0]));
+        var channels = CssColorConversion.FromXyz("srgb", CssColorConversion.ToXyz("display-p3", [Math.Clamp(p3[0], 0, 1), Math.Clamp(p3[1], 0, 1), Math.Clamp(p3[2], 0, 1)]));
+        return new DisplayColor((float)channels[0], (float)channels[1], (float)channels[2], (float)Math.Clamp(color.Alpha ?? defaultAlpha, 0, 1));
+    }
+
     /// <summary>Converts the components of a color to a display color, CSS gamut mapped to the gamut of a surface (<see cref="FromCss(CssColor, RenderingColorSpace)"/>).</summary>
     internal static DisplayColor FromCss(CssColorComponents color, RenderingColorSpace gamut, double defaultAlpha)
     {
@@ -212,7 +252,7 @@ internal readonly record struct DisplayColor(float R, float G, float B, float A)
     }
 
     /// <summary>Parses a used color serialized by the style engine without the memoized colors of <see cref="Parse(string)"/>.</summary>
-    internal static DisplayColor? ParseUncached(string value) => CssValueComputer.ParseCssColorValue(value) is { } color ? FromCss(color) : null;
+    internal static DisplayColor? ParseUncached(string value) => CssValueComputer.ParseCssColorValue(value) is { } color ? FromCssPainted(color) : null;
 
     /// <summary>Returns the color as <c>#rrggbb</c>, or <c>#rrggbbaa</c> when it is not opaque (the components are clamped and rounded to 8 bits).</summary>
     public override string ToString()

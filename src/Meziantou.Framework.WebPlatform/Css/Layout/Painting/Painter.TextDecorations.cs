@@ -1210,7 +1210,8 @@ internal sealed partial class Painter
 
                 // The wave is anchored to the coordinates of the group (as the dotted and dashed lines), so the fragments of a
                 // decorating box split by its descendant inline boxes have a continuous wave (WPT
-                // css/css-text-decor/text-decoration-wavy-phase-across-elements-001.html): its first half-period may be partial
+                // css/css-text-decor/text-decoration-wavy-phase-across-elements-001.html). Each fragment paints the half-periods
+                // that overlap it, and the ones next to them, clipped at its ends: the same curves are painted on both sides
                 var period = step * 2;
                 var phase = line.InlineStart % period;
                 if (phase < 0)
@@ -1218,33 +1219,22 @@ internal sealed partial class Painter
                     phase += period;
                 }
 
-                var first = true;
                 var sign = -1;
-                for (var x = -phase; x < length; x += step)
+                var origin = Point(line, -phase - period, center);
+                path.MoveTo(origin.X, origin.Y);
+                for (var x = -phase - period; x < length + period; x += step)
                 {
-                    // The half-period [x, x + step] is a quadratic curve whose inline coordinate is linear in its parameter: its
-                    // part in [0, length] is the sub-curve between the parameters of the bounds
-                    var t0 = Math.Max(0, -x / step);
-                    var t1 = Math.Min(1, (length - x) / step);
-                    if (t1 > t0)
-                    {
-                        var peak = sign * amplitude * 2;
-                        var startPoint = Point(line, x + (t0 * step), center + (2 * (1 - t0) * t0 * peak));
-                        if (first)
-                        {
-                            path.MoveTo(startPoint.X, startPoint.Y);
-                            first = false;
-                        }
-
-                        var control = Point(line, x + ((t0 + t1) / 2 * step), center + (((1 - t0) * t1 + (t0 * (1 - t1))) * peak));
-                        var next = Point(line, x + (t1 * step), center + (2 * (1 - t1) * t1 * peak));
-                        path.QuadTo(control.X, control.Y, next.X, next.Y);
-                    }
-
+                    var control = Point(line, x + (step / 2), center + (sign * amplitude * 2));
+                    var next = Point(line, x + step, center);
+                    path.QuadTo(control.X, control.Y, next.X, next.Y);
                     sign = -sign;
                 }
 
+                var clip = SnapToDevicePixels(line.GetBand(top - amplitude - thickness, top + (3 * amplitude) + thickness));
+                _builder.Add(new SaveItem { Source = source });
+                _builder.Add(new ClipRectItem(clip) { Source = source });
                 _builder.Add(new DrawPathItem(path, paint with { Style = PaintStyle.Stroke, Stroke = new StrokeStyle(thickness) }) { Source = source });
+                _builder.Add(new RestoreItem { Source = source });
                 break;
             }
 

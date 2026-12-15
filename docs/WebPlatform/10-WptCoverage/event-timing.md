@@ -9,18 +9,17 @@ description: "The results of the web-platform-tests of event-timing, and why the
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 160 | 164 | 0 | 98% |
-| [Tentative](#tentative-tests) | 4 | 6 | 0 | 67% |
+| [Stable](#stable-tests) | 161 | 164 | 0 | 98% |
+| [Tentative](#tentative-tests) | 5 | 6 | 0 | 83% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **164** | **170** | **0** | **96%** |
+| **All** | **166** | **170** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 1 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 5 (1 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -38,7 +37,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`disconnect-target.html`](https://wpt.fyi/results/event-timing/disconnect-target.html) | Pass | 1 / 1 | CFS |  |  |
 | [`duration-with-target-low.html`](https://wpt.fyi/results/event-timing/duration-with-target-low.html) | Pass | 1 / 1 | CFS |  |  |
 | [`event-click-counts.html`](https://wpt.fyi/results/event-timing/event-click-counts.html) | Pass | 1 / 1 | CFS |  |  |
-| [`event-click-visibilitychange.html`](https://wpt.fyi/results/event-timing/event-click-visibilitychange.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the pending event timing entries are not dispatched when the document becomes hidden (the specification only dispatches them in the rendering updates; the browsers end the duration of the events when the page is hidden): the duration of `pointerup` ends at the rendering update that follows, after `minimize()` has resolved, so `startTime + duration` is later than the time the test reads after the visibility change (the runner hides the window in about 1 ms, less than the 8 ms granularity of the duration) |
+| [`event-click-visibilitychange.html`](https://wpt.fyi/results/event-timing/event-click-visibilitychange.html) | Pass | 1 / 1 | CFS |  |  |
 | [`event-counts-maplike-iterators-always-updated.html`](https://wpt.fyi/results/event-timing/event-counts-maplike-iterators-always-updated.html) | Pass | 1 / 1 | CF |  |  |
 | [`event-counts-maplike-validate-iterators.html`](https://wpt.fyi/results/event-timing/event-counts-maplike-validate-iterators.html) | Pass | 1 / 1 | CFS |  |  |
 | [`event-counts-zero.html`](https://wpt.fyi/results/event-timing/event-counts-zero.html) | Pass | 1 / 1 | CFS |  |  |
@@ -103,5 +102,5 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`keydown-without-paint.tentative.html`](https://wpt.fyi/results/event-timing/keydown-without-paint.tentative.html) | Fail | 0 / 1 | CF | TEST BUG | the tentative test expects the duration of a `keydown` that causes no repaint to end at most 8 ms after the `processingEnd` of the last `keydown` (Chromium flushes these entries from a posted task); the specification sets the duration to the rendering timestamp of the next rendering update (https://w3c.github.io/event-timing/#dispatch-pending-event-timing-entries), which runs at the next frame, 15.5 ms after `processingEnd` (`217.7` instead of at most `210.2`) |
+| [`keydown-without-paint.tentative.html`](https://wpt.fyi/results/event-timing/keydown-without-paint.tentative.html) | Pass | 1 / 1 | CF |  |  |
 | [`target-selector.tentative.html`](https://wpt.fyi/results/event-timing/target-selector.tentative.html) | Fail | 4 / 5 | C | NOT IMPLEMENTED | the tentative path format of `targetSelector` (e.g. `BODY > DIV:nth-child(1)`), which `querySelectorAll()` must accept: the algorithm of the specification gives `IMG[src=/images/green.png]` for an image without id, whose attribute value is not quoted (an invalid selector); the 4 other subtests pass (no browser implements `targetSelector` on wpt.fyi) |

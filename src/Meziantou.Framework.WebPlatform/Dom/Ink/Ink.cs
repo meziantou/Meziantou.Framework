@@ -220,7 +220,7 @@ public sealed class DelegatedInkTrailPresenter
         if (@event.Target is Node target && !ReferenceEquals(target as Document ?? target.NodeDocument, _window.Document))
             return;
 
-        _trail = new InkTrail(@event, @event.PointerId, style, DisplayColor.FromCss(color) ?? DisplayColor.Black, _window.EventLoop.RenderingUpdateCount);
+        _trail = new InkTrail(@event, @event.PointerId, style, DisplayColor.FromCssPainted(color) ?? DisplayColor.Black, _window.EventLoop.RenderingUpdateCount);
         _trail.Points.Add((@event.ClientX, @event.ClientY));
         _window.Navigator.Ink.AddActivePresenter(this);
     }

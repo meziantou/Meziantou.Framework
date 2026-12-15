@@ -8,7 +8,7 @@ namespace Meziantou.Framework.WebPlatform.Css.Cascade;
 /// Computes color-layers() (https://drafts.csswg.org/css-color-6/#color-layers): the colors are composited with the Source
 /// Over operator and the blend mode (https://drafts.fxtf.org/compositing-1/#generalformula), the first color on top, as the
 /// layers of a background. The specification does not give the color space of the compositing: as the layers of a
-/// background, each color is CSS gamut mapped to sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping), then the
+/// background, each color is clipped to sRGB, then the
 /// colors are composited in sRGB (the gamma-encoded components).
 /// </summary>
 internal static class CssColorLayers
@@ -37,8 +37,8 @@ internal static class CssColorLayers
             if (arguments[i] is not [var value] || resolveColor(value) is not { } color || CssColorConversion.FromColor(color) is not { } components)
                 return null;
 
-            var srgb = CssColorConversion.GamutMap(components.Space, [.. components.Channels.Select(c => c ?? 0)], "srgb");
-            layers[i - index] = (srgb[0], srgb[1], srgb[2], Math.Clamp(components.Alpha ?? 0, 0, 1));
+            var srgb = Rendering.DisplayColor.FromCssClipped(components, Rendering.RenderingColorSpace.Srgb, defaultAlpha: 0);
+            layers[i - index] = (srgb.R, srgb.G, srgb.B, srgb.A);
         }
 
         // From the bottom layer (the last color) to the top one

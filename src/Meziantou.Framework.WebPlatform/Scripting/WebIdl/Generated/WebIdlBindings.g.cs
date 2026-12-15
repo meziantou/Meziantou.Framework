@@ -46,6 +46,7 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             ["AudioPlaybackStats"] = Binding_AudioPlaybackStats<TAdapter, TValue>.Binding,
             ["AudioProcessingEvent"] = Binding_AudioProcessingEvent<TAdapter, TValue>.Binding,
             ["AudioScheduledSourceNode"] = Binding_AudioScheduledSourceNode<TAdapter, TValue>.Binding,
+            ["AudioSession"] = Binding_AudioSession<TAdapter, TValue>.Binding,
             ["AudioSinkInfo"] = Binding_AudioSinkInfo<TAdapter, TValue>.Binding,
             ["AudioTrack"] = Binding_AudioTrack<TAdapter, TValue>.Binding,
             ["AudioTrackList"] = Binding_AudioTrackList<TAdapter, TValue>.Binding,
@@ -460,6 +461,7 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             ["IntersectionObserver"] = Binding_IntersectionObserver<TAdapter, TValue>.Binding,
             ["IntersectionObserverEntry"] = Binding_IntersectionObserverEntry<TAdapter, TValue>.Binding,
             ["IntrinsicSizes"] = Binding_IntrinsicSizes<TAdapter, TValue>.Binding,
+            ["KeyFrameRequestEvent"] = Binding_KeyFrameRequestEvent<TAdapter, TValue>.Binding,
             ["Keyboard"] = Binding_Keyboard<TAdapter, TValue>.Binding,
             ["KeyboardEvent"] = Binding_KeyboardEvent<TAdapter, TValue>.Binding,
             ["KeyboardLayoutMap"] = Binding_KeyboardLayoutMap<TAdapter, TValue>.Binding,
@@ -627,11 +629,21 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             ["PromiseRejectionEvent"] = Binding_PromiseRejectionEvent<TAdapter, TValue>.Binding,
             ["ProximitySensor"] = Binding_ProximitySensor<TAdapter, TValue>.Binding,
             ["PublicKeyCredential"] = Binding_PublicKeyCredential<TAdapter, TValue>.Binding,
+            ["PushEvent"] = Binding_PushEvent<TAdapter, TValue>.Binding,
+            ["PushManager"] = Binding_PushManager<TAdapter, TValue>.Binding,
+            ["PushMessageData"] = Binding_PushMessageData<TAdapter, TValue>.Binding,
+            ["PushSubscription"] = Binding_PushSubscription<TAdapter, TValue>.Binding,
+            ["PushSubscriptionChangeEvent"] = Binding_PushSubscriptionChangeEvent<TAdapter, TValue>.Binding,
+            ["PushSubscriptionOptions"] = Binding_PushSubscriptionOptions<TAdapter, TValue>.Binding,
             ["QuotaExceededError"] = Binding_QuotaExceededError<TAdapter, TValue>.Binding,
             ["RTCCertificate"] = Binding_RTCCertificate<TAdapter, TValue>.Binding,
+            ["RTCDTMFSender"] = Binding_RTCDTMFSender<TAdapter, TValue>.Binding,
+            ["RTCDTMFToneChangeEvent"] = Binding_RTCDTMFToneChangeEvent<TAdapter, TValue>.Binding,
             ["RTCDataChannel"] = Binding_RTCDataChannel<TAdapter, TValue>.Binding,
             ["RTCDataChannelEvent"] = Binding_RTCDataChannelEvent<TAdapter, TValue>.Binding,
             ["RTCDtlsTransport"] = Binding_RTCDtlsTransport<TAdapter, TValue>.Binding,
+            ["RTCEncodedAudioFrame"] = Binding_RTCEncodedAudioFrame<TAdapter, TValue>.Binding,
+            ["RTCEncodedVideoFrame"] = Binding_RTCEncodedVideoFrame<TAdapter, TValue>.Binding,
             ["RTCError"] = Binding_RTCError<TAdapter, TValue>.Binding,
             ["RTCErrorEvent"] = Binding_RTCErrorEvent<TAdapter, TValue>.Binding,
             ["RTCIceCandidate"] = Binding_RTCIceCandidate<TAdapter, TValue>.Binding,
@@ -641,14 +653,19 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             ["RTCPeerConnectionIceErrorEvent"] = Binding_RTCPeerConnectionIceErrorEvent<TAdapter, TValue>.Binding,
             ["RTCPeerConnectionIceEvent"] = Binding_RTCPeerConnectionIceEvent<TAdapter, TValue>.Binding,
             ["RTCRtpReceiver"] = Binding_RTCRtpReceiver<TAdapter, TValue>.Binding,
+            ["RTCRtpScriptTransform"] = Binding_RTCRtpScriptTransform<TAdapter, TValue>.Binding,
+            ["RTCRtpScriptTransformer"] = Binding_RTCRtpScriptTransformer<TAdapter, TValue>.Binding,
             ["RTCRtpSender"] = Binding_RTCRtpSender<TAdapter, TValue>.Binding,
             ["RTCRtpTransceiver"] = Binding_RTCRtpTransceiver<TAdapter, TValue>.Binding,
             ["RTCSctpTransport"] = Binding_RTCSctpTransport<TAdapter, TValue>.Binding,
             ["RTCSessionDescription"] = Binding_RTCSessionDescription<TAdapter, TValue>.Binding,
+            ["RTCStatsReport"] = Binding_RTCStatsReport<TAdapter, TValue>.Binding,
             ["RTCTrackEvent"] = Binding_RTCTrackEvent<TAdapter, TValue>.Binding,
+            ["RTCTransformEvent"] = Binding_RTCTransformEvent<TAdapter, TValue>.Binding,
             ["RadioNodeList"] = Binding_RadioNodeList<TAdapter, TValue>.Binding,
             ["Range"] = Binding_Range<TAdapter, TValue>.Binding,
             ["RelativeOrientationSensor"] = Binding_RelativeOrientationSensor<TAdapter, TValue>.Binding,
+            ["RemotePlayback"] = Binding_RemotePlayback<TAdapter, TValue>.Binding,
             ["ReportingObserver"] = Binding_ReportingObserver<TAdapter, TValue>.Binding,
             ["ResizeObserver"] = Binding_ResizeObserver<TAdapter, TValue>.Binding,
             ["ResizeObserverEntry"] = Binding_ResizeObserverEntry<TAdapter, TValue>.Binding,
@@ -773,6 +790,20 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             ["SnapEvent"] = Binding_SnapEvent<TAdapter, TValue>.Binding,
             ["SourceBuffer"] = Binding_SourceBuffer<TAdapter, TValue>.Binding,
             ["SourceBufferList"] = Binding_SourceBufferList<TAdapter, TValue>.Binding,
+            ["SpeechGrammar"] = Binding_SpeechGrammar<TAdapter, TValue>.Binding,
+            ["SpeechGrammarList"] = Binding_SpeechGrammarList<TAdapter, TValue>.Binding,
+            ["SpeechRecognition"] = Binding_SpeechRecognition<TAdapter, TValue>.Binding,
+            ["SpeechRecognitionAlternative"] = Binding_SpeechRecognitionAlternative<TAdapter, TValue>.Binding,
+            ["SpeechRecognitionErrorEvent"] = Binding_SpeechRecognitionErrorEvent<TAdapter, TValue>.Binding,
+            ["SpeechRecognitionEvent"] = Binding_SpeechRecognitionEvent<TAdapter, TValue>.Binding,
+            ["SpeechRecognitionPhrase"] = Binding_SpeechRecognitionPhrase<TAdapter, TValue>.Binding,
+            ["SpeechRecognitionResult"] = Binding_SpeechRecognitionResult<TAdapter, TValue>.Binding,
+            ["SpeechRecognitionResultList"] = Binding_SpeechRecognitionResultList<TAdapter, TValue>.Binding,
+            ["SpeechSynthesis"] = Binding_SpeechSynthesis<TAdapter, TValue>.Binding,
+            ["SpeechSynthesisErrorEvent"] = Binding_SpeechSynthesisErrorEvent<TAdapter, TValue>.Binding,
+            ["SpeechSynthesisEvent"] = Binding_SpeechSynthesisEvent<TAdapter, TValue>.Binding,
+            ["SpeechSynthesisUtterance"] = Binding_SpeechSynthesisUtterance<TAdapter, TValue>.Binding,
+            ["SpeechSynthesisVoice"] = Binding_SpeechSynthesisVoice<TAdapter, TValue>.Binding,
             ["StaticRange"] = Binding_StaticRange<TAdapter, TValue>.Binding,
             ["StereoPannerNode"] = Binding_StereoPannerNode<TAdapter, TValue>.Binding,
             ["Storage"] = Binding_Storage<TAdapter, TValue>.Binding,
@@ -989,6 +1020,15 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.PaymentRequestEventInit dictionaryDom_PaymentRequestEventInit:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PaymentRequestEventInit(r, dictionaryDom_PaymentRequestEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.PushEventInit dictionaryDom_PushEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PushEventInit(r, dictionaryDom_PushEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.PushSubscriptionChangeEventInit dictionaryDom_PushSubscriptionChangeEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PushSubscriptionChangeEventInit(r, dictionaryDom_PushSubscriptionChangeEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorEventInit dictionaryDom_SpeechSynthesisErrorEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SpeechSynthesisErrorEventInit(r, dictionaryDom_SpeechSynthesisErrorEventInit);
                 return true;
             case global::Meziantou.Framework.WebPlatform.WebGpu.GpuComputePipelineDescriptor dictionaryWebGpu_GpuComputePipelineDescriptor:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_WebGpu_GpuComputePipelineDescriptor(r, dictionaryWebGpu_GpuComputePipelineDescriptor);
@@ -1254,6 +1294,15 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.Dom.RtcDataChannelEventInit dictionaryDom_RtcDataChannelEventInit:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcDataChannelEventInit(r, dictionaryDom_RtcDataChannelEventInit);
                 return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcDtmfToneChangeEventInit dictionaryDom_RtcDtmfToneChangeEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcDtmfToneChangeEventInit(r, dictionaryDom_RtcDtmfToneChangeEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameMetadata dictionaryDom_RtcEncodedAudioFrameMetadata:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcEncodedAudioFrameMetadata(r, dictionaryDom_RtcEncodedAudioFrameMetadata);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameMetadata dictionaryDom_RtcEncodedVideoFrameMetadata:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcEncodedVideoFrameMetadata(r, dictionaryDom_RtcEncodedVideoFrameMetadata);
+                return true;
             case global::Meziantou.Framework.WebPlatform.Dom.RtcErrorEventInit dictionaryDom_RtcErrorEventInit:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcErrorEventInit(r, dictionaryDom_RtcErrorEventInit);
                 return true;
@@ -1304,6 +1353,15 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.SharedWorkerOptions dictionaryDom_SharedWorkerOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SharedWorkerOptions(r, dictionaryDom_SharedWorkerOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorEventInit dictionaryDom_SpeechRecognitionErrorEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SpeechRecognitionErrorEventInit(r, dictionaryDom_SpeechRecognitionErrorEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionEventInit dictionaryDom_SpeechRecognitionEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SpeechRecognitionEventInit(r, dictionaryDom_SpeechRecognitionEventInit);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisEventInit dictionaryDom_SpeechSynthesisEventInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SpeechSynthesisEventInit(r, dictionaryDom_SpeechSynthesisEventInit);
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.StorageEventInit dictionaryDom_StorageEventInit:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_StorageEventInit(r, dictionaryDom_StorageEventInit);
@@ -2139,6 +2197,15 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.Dom.PublicKeyCredentialUserEntityJson dictionaryDom_PublicKeyCredentialUserEntityJson:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PublicKeyCredentialUserEntityJson(r, dictionaryDom_PublicKeyCredentialUserEntityJson);
                 return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.PushSubscriptionJson dictionaryDom_PushSubscriptionJson:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PushSubscriptionJson(r, dictionaryDom_PushSubscriptionJson);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.PushSubscriptionKeys dictionaryDom_PushSubscriptionKeys:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PushSubscriptionKeys(r, dictionaryDom_PushSubscriptionKeys);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.PushSubscriptionOptionsInit dictionaryDom_PushSubscriptionOptionsInit:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_PushSubscriptionOptionsInit(r, dictionaryDom_PushSubscriptionOptionsInit);
+                return true;
             case global::Meziantou.Framework.WebPlatform.Dom.QuotaExceededErrorOptions dictionaryDom_QuotaExceededErrorOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_QuotaExceededErrorOptions(r, dictionaryDom_QuotaExceededErrorOptions);
                 return true;
@@ -2180,6 +2247,15 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.RtcDtlsFingerprint dictionaryDom_RtcDtlsFingerprint:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcDtlsFingerprint(r, dictionaryDom_RtcDtlsFingerprint);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedAudioFrameOptions dictionaryDom_RtcEncodedAudioFrameOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcEncodedAudioFrameOptions(r, dictionaryDom_RtcEncodedAudioFrameOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedFrameMetadata dictionaryDom_RtcEncodedFrameMetadata:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcEncodedFrameMetadata(r, dictionaryDom_RtcEncodedFrameMetadata);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcEncodedVideoFrameOptions dictionaryDom_RtcEncodedVideoFrameOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcEncodedVideoFrameOptions(r, dictionaryDom_RtcEncodedVideoFrameOptions);
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.RtcErrorInit dictionaryDom_RtcErrorInit:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcErrorInit(r, dictionaryDom_RtcErrorInit);
@@ -2231,6 +2307,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.RtcSetParameterOptions dictionaryDom_RtcSetParameterOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcSetParameterOptions(r, dictionaryDom_RtcSetParameterOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcStats dictionaryDom_RtcStats:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcStats(r, dictionaryDom_RtcStats);
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.SanitizerAttributeNamespace dictionaryDom_SanitizerAttributeNamespace:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SanitizerAttributeNamespace(r, dictionaryDom_SanitizerAttributeNamespace);
@@ -2288,6 +2367,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.ShowPopoverOptions dictionaryDom_ShowPopoverOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_ShowPopoverOptions(r, dictionaryDom_ShowPopoverOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionOptions dictionaryDom_SpeechRecognitionOptions:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_SpeechRecognitionOptions(r, dictionaryDom_SpeechRecognitionOptions);
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.StartViewTransitionOptions dictionaryDom_StartViewTransitionOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_StartViewTransitionOptions(r, dictionaryDom_StartViewTransitionOptions);
@@ -2405,6 +2487,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.WebTransportErrorOptions dictionaryDom_WebTransportErrorOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_WebTransportErrorOptions(r, dictionaryDom_WebTransportErrorOptions);
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.WorkerAndParameters dictionaryDom_WorkerAndParameters:
+                result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_WorkerAndParameters(r, dictionaryDom_WorkerAndParameters);
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.WorkerOptions dictionaryDom_WorkerOptions:
                 result = WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_WorkerOptions(r, dictionaryDom_WorkerOptions);
@@ -2721,6 +2806,12 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.Dom.AudioSelectionPreference enumDom_AudioSelectionPreference:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_AudioSelectionPreference(enumDom_AudioSelectionPreference));
                 return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.AudioSessionState enumDom_AudioSessionState:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_AudioSessionState(enumDom_AudioSessionState));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.AudioSessionType enumDom_AudioSessionType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_AudioSessionType(enumDom_AudioSessionType));
+                return true;
             case global::Meziantou.Framework.WebPlatform.Dom.AutoKeyword enumDom_AutoKeyword:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_AutoKeyword(enumDom_AutoKeyword));
                 return true;
@@ -3027,11 +3118,17 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.Dom.PressureState enumDom_PressureState:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_PressureState(enumDom_PressureState));
                 return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.PushEncryptionKeyName enumDom_PushEncryptionKeyName:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_PushEncryptionKeyName(enumDom_PushEncryptionKeyName));
+                return true;
             case global::Meziantou.Framework.WebPlatform.Dom.RecordingState enumDom_RecordingState:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RecordingState(enumDom_RecordingState));
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.RedEyeReduction enumDom_RedEyeReduction:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RedEyeReduction(enumDom_RedEyeReduction));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RemotePlaybackState enumDom_RemotePlaybackState:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RemotePlaybackState(enumDom_RemotePlaybackState));
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.RequestCredentials enumDom_RequestCredentials:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RequestCredentials(enumDom_RequestCredentials));
@@ -3093,8 +3190,14 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::Meziantou.Framework.WebPlatform.Dom.RtcPeerConnectionState enumDom_RtcPeerConnectionState:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcPeerConnectionState(enumDom_RtcPeerConnectionState));
                 return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcPriorityType enumDom_RtcPriorityType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcPriorityType(enumDom_RtcPriorityType));
+                return true;
             case global::Meziantou.Framework.WebPlatform.Dom.RtcRtcpMuxPolicy enumDom_RtcRtcpMuxPolicy:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcRtcpMuxPolicy(enumDom_RtcRtcpMuxPolicy));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpScriptTransformType enumDom_RtcRtpScriptTransformType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcRtpScriptTransformType(enumDom_RtcRtpScriptTransformType));
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiverDirection enumDom_RtcRtpTransceiverDirection:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcRtpTransceiverDirection(enumDom_RtcRtpTransceiverDirection));
@@ -3107,6 +3210,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.RtcSignalingState enumDom_RtcSignalingState:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcSignalingState(enumDom_RtcSignalingState));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.RtcStatsType enumDom_RtcStatsType:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcStatsType(enumDom_RtcStatsType));
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.RunningStatus enumDom_RunningStatus:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RunningStatus(enumDom_RunningStatus));
@@ -3158,6 +3264,18 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.SlotAssignmentMode enumDom_SlotAssignmentMode:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_SlotAssignmentMode(enumDom_SlotAssignmentMode));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAvailabilityStatus enumDom_SpeechRecognitionAvailabilityStatus:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_SpeechRecognitionAvailabilityStatus(enumDom_SpeechRecognitionAvailabilityStatus));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionErrorCode enumDom_SpeechRecognitionErrorCode:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_SpeechRecognitionErrorCode(enumDom_SpeechRecognitionErrorCode));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionQuality enumDom_SpeechRecognitionQuality:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_SpeechRecognitionQuality(enumDom_SpeechRecognitionQuality));
+                return true;
+            case global::Meziantou.Framework.WebPlatform.Dom.SpeechSynthesisErrorCode enumDom_SpeechSynthesisErrorCode:
+                result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_SpeechSynthesisErrorCode(enumDom_SpeechSynthesisErrorCode));
                 return true;
             case global::Meziantou.Framework.WebPlatform.Dom.SurfaceSwitchingPreference enumDom_SurfaceSwitchingPreference:
                 result = r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_SurfaceSwitchingPreference(enumDom_SurfaceSwitchingPreference));
@@ -3570,11 +3688,17 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.PresentationConnectionList> taskSystem_Threading_Tasks_Task_Dom_PresentationConnectionList_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_PresentationConnectionList_, static (r, v) => r.Wrap(v));
                 return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.PushSubscription> taskSystem_Threading_Tasks_Task_Dom_PushSubscription_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_PushSubscription_, static (r, v) => r.Wrap(v));
+                return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.RtcCertificate> taskSystem_Threading_Tasks_Task_Dom_RtcCertificate_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_RtcCertificate_, static (r, v) => r.Wrap(v));
                 return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.RtcSessionDescriptionInit> taskSystem_Threading_Tasks_Task_Dom_RtcSessionDescriptionInit_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_RtcSessionDescriptionInit_, static (r, v) => (v is { } dictionaryValue ? WebIdlHelpers<TAdapter, TValue>.FromDictionary_Dom_RtcSessionDescriptionInit(r, dictionaryValue) : r.Adapter.Null));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.RtcStatsReport> taskSystem_Threading_Tasks_Task_Dom_RtcStatsReport_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_RtcStatsReport_, static (r, v) => r.Wrap(v));
                 return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.ScreenDetails> taskSystem_Threading_Tasks_Task_Dom_ScreenDetails_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_ScreenDetails_, static (r, v) => r.Wrap(v));
@@ -3590,6 +3714,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.ServiceWorkerRegistration> taskSystem_Threading_Tasks_Task_Dom_ServiceWorkerRegistration_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_ServiceWorkerRegistration_, static (r, v) => r.Wrap(v));
+                return true;
+            case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.SpeechRecognitionAvailabilityStatus> taskSystem_Threading_Tasks_Task_Dom_SpeechRecognitionAvailabilityStatus_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_SpeechRecognitionAvailabilityStatus_, static (r, v) => r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_SpeechRecognitionAvailabilityStatus(v)));
                 return true;
             case global::System.Threading.Tasks.Task<global::Meziantou.Framework.WebPlatform.Dom.StorageAccessHandle> taskSystem_Threading_Tasks_Task_Dom_StorageAccessHandle_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_Dom_StorageAccessHandle_, static (r, v) => r.Wrap(v));
@@ -3747,6 +3874,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
             case global::System.Threading.Tasks.Task<global::System.Collections.Generic.IReadOnlyList<string>> taskSystem_Threading_Tasks_Task_System_Collections_Generic_IReadOnlyList_string__:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_System_Collections_Generic_IReadOnlyList_string__, static (r, v) => r.FromSequence(v, static (r, e) => r.FromString(e)));
                 return true;
+            case global::System.Threading.Tasks.Task<int> taskSystem_Threading_Tasks_Task_int_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_int_, static (r, v) => r.FromNumber((double)v));
+                return true;
             case global::System.Threading.Tasks.Task<double?> taskSystem_Threading_Tasks_Task_double__:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_double__, static (r, v) => (v.HasValue ? r.FromNumber((double)v.GetValueOrDefault()) : r.Adapter.Null));
                 return true;
@@ -3755,6 +3885,9 @@ internal static partial class WebIdlBindings<TAdapter, TValue> where TAdapter : 
                 return true;
             case global::System.Threading.Tasks.Task<string> taskSystem_Threading_Tasks_Task_string_:
                 result = r.ToPromise(taskSystem_Threading_Tasks_Task_string_, static (r, v) => r.FromString(v));
+                return true;
+            case global::System.Threading.Tasks.Task<ulong> taskSystem_Threading_Tasks_Task_ulong_:
+                result = r.ToPromise(taskSystem_Threading_Tasks_Task_ulong_, static (r, v) => r.FromNumber((double)v));
                 return true;
         }
 

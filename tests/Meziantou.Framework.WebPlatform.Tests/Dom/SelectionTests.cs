@@ -298,9 +298,9 @@ public sealed class SelectionTests : IDisposable
 
         selection.SetBaseAndExtent(shadowRoot.FirstChild!, 1, shadowRoot.FirstChild!, 3);
 
-        // The anchor and the focus are not in the document tree
-        Assert.Equal(0u, selection.RangeCount);
-        Assert.Null(selection.AnchorNode);
+        // As in Chrome and Firefox, the anchor and the focus in a shadow tree are exposed
+        Assert.Equal(1u, selection.RangeCount);
+        Assert.Same(shadowRoot.FirstChild, selection.AnchorNode);
         Assert.Same(selection, shadowRoot.GetSelection());
 
         var range = Assert.Single(selection.GetComposedRanges());

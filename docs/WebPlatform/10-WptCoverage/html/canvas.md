@@ -9,11 +9,11 @@ description: "The results of the web-platform-tests of html/canvas, and why the 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 5,529 | 5,642 | 0 | 98% |
-| [Tentative](#tentative-tests) | 622 | 792 | 0 | 79% |
+| [Stable](#stable-tests) | 5,537 | 5,642 | 0 | 98% |
+| [Tentative](#tentative-tests) | 621 | 792 | 0 | 78% |
 | [Reftests](#reftests) | 584 | 591 | 0 | 99% |
 | [Crash tests](#crash-tests) | 19 | 19 | 0 | 100% |
-| **All** | **6,754** | **7,044** | **0** | **96%** |
+| **All** | **6,761** | **7,044** | **0** | **96%** |
 
 ## Failure reasons
 
@@ -658,7 +658,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-drawImage-ImageBitmap-image.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-drawImage-ImageBitmap-image.html) | Pass | 208 / 208 | S |  |  |
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-drawImage-ImageBitmap-video.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-drawImage-ImageBitmap-video.html) | Fail | 0 / 32 | S | REQUIRES(media) | the frames of the videos are not decoded: the media backend of the tests gives opaque black frames, where the subtests of the `video` source expect the colors of the decoded frame |
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-drawImage-video.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-drawImage-video.html) | Fail | 0 / 32 | S | REQUIRES(media) | the frames of the videos are not decoded: the media backend of the tests gives opaque black frames, where the subtests of the `video` source expect the colors of the decoded frame |
-| [`element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html) | Fail | 232 / 240 | S | TEST BUG | 8 subtests (the `srgb` contexts of `Display-P3-1-0-0.svg` and `Display-P3-0.7333-0-0.svg`) expect the Display P3 colors clipped to the gamut of the canvas, as Chrome and Safari do, while CSS Color 4 requires the CSS colors painted on a canvas with an 8-bit backing store to be CSS gamut mapped (https://drafts.csswg.org/css-color-4/#gamut-mapping: the OkLCh chroma is reduced), so `color(display-p3 1 0 0)` is painted (255,52,40) instead of (255,0,0); the HTML Standard does not say how the colors of an image drawn with `drawImage()` are brought into the gamut of the canvas |
+| [`element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html) | Pass | 240 / 240 | S |  |  |
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-pattern-canvas.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-pattern-canvas.html) | Pass | 8 / 8 | CS |  |  |
 | [`element/manual/wide-gamut-canvas/canvas-display-p3-pattern-image.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-pattern-image.html) | Pass | 104 / 104 | S |  |  |
 | [`element/manual/wide-gamut-canvas/encode-hdr.html`](https://wpt.fyi/results/html/canvas/element/manual/wide-gamut-canvas/encode-hdr.html) | Pass | 36 / 36 | C |  |  |
@@ -3248,7 +3248,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`element/manual/draw-element-image/draw-element-image-different-canvas.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/draw-element-image-different-canvas.tentative.html) | Pass | 2 / 2 | C |  |  |
 | [`element/manual/draw-element-image/draw-element-image-display-none.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/draw-element-image-display-none.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/draw-element-image-empty.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/draw-element-image-empty.tentative.html) | Pass | 1 / 1 | C |  |  |
-| [`element/manual/draw-element-image/draw-element-image-get-image-data.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/draw-element-image-get-image-data.tentative.html) | Pass | 2 / 2 | C |  |  |
+| [`element/manual/draw-element-image/draw-element-image-get-image-data.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/draw-element-image-get-image-data.tentative.html) | Fail | 1 / 2 | C | TEST BUG | 1 of 2 subtests: the display-p3 color painted in an sRGB canvas is expected to have the rounding of the color conversion of Chrome, which is the only browser that implements HTML-in-canvas: the red channel differs by 2 (239 instead of 237) |
 | [`element/manual/draw-element-image/drawElementImage-dest-rect-non-finite.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/drawElementImage-dest-rect-non-finite.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/drawElementImage-dest-rect.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/drawElementImage-dest-rect.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`element/manual/draw-element-image/drawElementImage-src-rect-non-finite.tentative.html`](https://wpt.fyi/results/html/canvas/element/manual/draw-element-image/drawElementImage-src-rect-non-finite.tentative.html) | Pass | 1 / 1 | C |  |  |

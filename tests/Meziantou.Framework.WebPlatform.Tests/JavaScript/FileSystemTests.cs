@@ -453,4 +453,28 @@ public sealed class FileSystemTests : IDisposable
 
         Assert.Equal("SecurityError TypeError TypeError TypeError", await WaitForTitleAsync(document));
     }
+
+    [Fact]
+    public async Task Directory_Move()
+    {
+        var document = Load("<body></body>");
+        var root = await Run(Storage(document).GetDirectory());
+        var directory = await Run(root.GetDirectoryHandle("source", new FileSystemGetDirectoryOptions { Create = true }));
+        await Run(directory.GetFileHandle("file.txt", new FileSystemGetFileOptions { Create = true }));
+        var target = await Run(root.GetDirectoryHandle("target", new FileSystemGetDirectoryOptions { Create = true }));
+
+        await Run(directory.Move("renamed"));
+        Assert.Equal("renamed", directory.Name);
+        Assert.Equal(["renamed"], await Run(root.Resolve(directory)));
+
+        await Run(directory.Move(target, "moved"));
+        Assert.Equal(["target", "moved"], await Run(root.Resolve(directory)));
+        await Run(directory.GetFileHandle("file.txt"));
+        Assert.Equal("NotFoundError", (await Assert.ThrowsAsync<DomException>(() => Run(root.GetDirectoryHandle("renamed")))).Name);
+
+        // A directory cannot be moved into itself
+        await Assert.ThrowsAsync<DomException>(() => Run(target.Move(directory, "inside")));
+        Assert.Equal(["target"], await Run(root.Resolve(target)));
+        await Assert.ThrowsAnyAsync<Exception>(() => Run(directory.Move("a/b")));
+    }
 }

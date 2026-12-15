@@ -263,7 +263,7 @@
     "reftest": "PASS"
   },
   "css/css-fonts/font-family-name-010.xht": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-fonts/font-family-name-011.xht": {
     "reftest": "PASS"

@@ -351,10 +351,11 @@ internal sealed partial class StyleEngine
 
     /// <summary>
     /// Whether the style of a form control other than a select element gives it base appearance
-    /// (https://drafts.csswg.org/css-forms-1/#appearance): <c>appearance: base</c>.
+    /// (https://drafts.csswg.org/css-forms-1/#appearance): <c>appearance: base</c>. As in the browsers, a switch has no base
+    /// appearance: it keeps its native one (WPT html/rendering/widgets/input-checkbox-switch-appearance-base.tentative.html).
     /// </summary>
     internal static bool HasControlBaseAppearance(ComputedStyle style)
-        => style.PseudoElement is null && IsBaseAppearanceControl(style.Element) && style.GetComputedValue("appearance") == "base";
+        => style.PseudoElement is null && IsBaseAppearanceControl(style.Element) && !Layout.FormControlContents.IsSwitch(style.Element) && style.GetComputedValue("appearance") == "base";
 
     /// <summary>Whether the subject of the cascade that is running is a form control with base appearance, or one of its pseudo-elements.</summary>
     private bool IsCascadeSubjectControlWithBaseAppearance()

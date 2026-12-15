@@ -97,7 +97,7 @@ public sealed class Clipboard : EventTarget
         return completion.Task;
     }
 
-    /// <summary>Reads the text of the system clipboard (https://w3c.github.io/clipboard-apis/#dom-clipboard-readtext): the task fails with a <c>NotFoundError</c> when there is no text.</summary>
+    /// <summary>Reads the text of the system clipboard (https://w3c.github.io/clipboard-apis/#dom-clipboard-readtext): an empty string when there is no text, as in the browsers.</summary>
     /// <seealso href="https://w3c.github.io/clipboard-apis/#dom-clipboard-readtext"/>
     [IdlMember("readText", "https://w3c.github.io/clipboard-apis/#dom-clipboard-readtext")]
     public Task<string> ReadText()
@@ -121,7 +121,8 @@ public sealed class Clipboard : EventTarget
                 }
             }
 
-            completion.TrySetException(DomException.NotFound("The clipboard has no text"));
+            // As in the browsers; the specification rejects the promise with a NotFoundError
+            completion.TrySetResult("");
         });
         return completion.Task;
     }

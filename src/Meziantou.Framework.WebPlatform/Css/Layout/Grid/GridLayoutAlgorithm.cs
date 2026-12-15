@@ -26,6 +26,13 @@ internal sealed partial class GridLayoutAlgorithm
     private readonly LayoutContext _context;
     private readonly ContainerBox _box;
     private readonly LayoutStyle _style;
+
+    /// <summary>
+    /// The used <c>align-content</c>. As in Chrome and Firefox, the <c>align-content: center</c> of the user agent style sheet
+    /// centers the contents of a button, but not the tracks of a button that is a grid container.
+    /// </summary>
+    private Alignment BlockContentAlignment
+        => _box is { Element.IsHtmlNamespace: true, Element.TagId: TagId.Button, PseudoElement: null } && !_box.Style.HasAuthorCascadedValue("align-content") ? default : _style.Alignment.AlignContent;
     private readonly WritingDirection _writingDirection;
     private readonly ContentArea _content;
 
@@ -1010,7 +1017,7 @@ internal sealed partial class GridLayoutAlgorithm
         var between = 0d;
         if (containerSize is { } size && count > 0)
         {
-            var alignment = axis == GridAxis.Columns ? _style.Alignment.JustifyContent : _style.Alignment.AlignContent;
+            var alignment = axis == GridAxis.Columns ? _style.Alignment.JustifyContent : BlockContentAlignment;
             (offset, between) = DistributeContentSpace(alignment, axis, size - gridSize, count);
         }
 
@@ -1123,7 +1130,7 @@ internal sealed partial class GridLayoutAlgorithm
         if (!allFixed || containerSize is not { } size || count == 0)
             return 0;
 
-        var alignment = axis == GridAxis.Columns ? _style.Alignment.JustifyContent : _style.Alignment.AlignContent;
+        var alignment = axis == GridAxis.Columns ? _style.Alignment.JustifyContent : BlockContentAlignment;
         return DistributeContentSpace(alignment, axis, size - gridSize, count).Between;
     }
 

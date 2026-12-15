@@ -138,8 +138,12 @@ internal static class CookieContexts
         // (https://privacycg.github.io/storage-access/#cookies)
         var crossSiteAncestor = !isTopLevelNavigation && !isSameSiteUrl;
         var hasStorageAccess = crossSiteAncestor && StorageAccess.HasStorageAccess(eligibility, permissions, topLevelOrigin, url);
-        return new CookieRequestContext(url, IsHttp: true, status, topLevelOrigin, isTopLevelNavigation, CrossSiteAncestor: crossSiteAncestor, HasStorageAccess: hasStorageAccess);
+        var isSchemelesslySameSite = !isTopLevelNavigation && !isNestedNavigation && IsSchemelesslySameSite(siteForCookies, urlOrigin) && previousUrls.All(previous => IsSchemelesslySameSite(siteForCookies, OriginRecord.FromUrl(previous)));
+        return new CookieRequestContext(url, IsHttp: true, status, topLevelOrigin, isTopLevelNavigation, CrossSiteAncestor: crossSiteAncestor, HasStorageAccess: hasStorageAccess, IsSchemelesslySameSite: isSchemelesslySameSite);
     }
+
+    /// <summary>https://html.spec.whatwg.org/multipage/browsers.html#schemelessly-same-site</summary>
+    private static bool IsSchemelesslySameSite(OriginRecord a, OriginRecord b) => !a.IsOpaque && !b.IsOpaque && OriginRecord.IsSchemelesslySameSite(a, b);
 
     /// <summary>Parses a serialized origin (<c>null</c> is an opaque origin).</summary>
     private static OriginRecord ParseOrigin(string origin)

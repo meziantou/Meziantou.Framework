@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-typed-om, and why
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 12,167 | 12,384 | 0 | 98% |
+| [Stable](#stable-tests) | 12,175 | 12,384 | 0 | 98% |
 | [Tentative](#tentative-tests) | 937 | 944 | 0 | 99% |
 | [Reftests](#reftests) | 5 | 5 | 0 | 100% |
 | [Crash tests](#crash-tests) | 11 | 11 | 0 | 100% |
-| **All** | **13,120** | **13,344** | **0** | **98%** |
+| **All** | **13,128** | **13,344** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 30 (2 passed by two browsers or more)
+- **TEST BUG**: 28 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -156,7 +156,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-stylepropertymap/properties/column-rule-color.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-rule-color.html) | Pass | 37 / 37 | F |  |  |
 | [`the-stylepropertymap/properties/column-rule-style.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-rule-style.html) | Pass | 41 / 41 | C |  |  |
 | [`the-stylepropertymap/properties/column-rule-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-rule-width.html) | Pass | 41 / 41 | C |  |  |
-| [`the-stylepropertymap/properties/column-span.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-span.html) | Fail | 29 / 33 | CFS | TEST BUG | the test expects `attributeStyleMap.set()` to throw a TypeError for a number on `column-span`, whose grammar accepts `<integer [1,∞]>` since CSS Multi-column 2 (https://drafts.csswg.org/css-multicol-2/#column-span): the number is set, in `calc()` when it is not an integer or out of range; the browsers pass because they do not support the integer values |
+| [`the-stylepropertymap/properties/column-span.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-span.html) | Pass | 33 / 33 | CFS |  |  |
 | [`the-stylepropertymap/properties/column-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/column-width.html) | Pass | 32 / 32 | CFS |  |  |
 | [`the-stylepropertymap/properties/contain.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/contain.html) | Pass | 41 / 41 | CFS |  |  |
 | [`the-stylepropertymap/properties/container-name.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/container-name.html) | Pass | 39 / 39 | CF |  |  |
@@ -278,7 +278,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-stylepropertymap/properties/scroll-snap-type.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scroll-snap-type.html) | Pass | 39 / 39 | none |  |  |
 | [`the-stylepropertymap/properties/scrollbar-gutter.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scrollbar-gutter.html) | Pass | 34 / 34 | CFS |  |  |
 | [`the-stylepropertymap/properties/scrollbar-width.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/scrollbar-width.html) | Pass | 34 / 34 | CFS |  |  |
-| [`the-stylepropertymap/properties/shape-image-threshold.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-image-threshold.html) | Fail | 27 / 31 | CS | TEST BUG | the test expects `attributeStyleMap.set()` to throw a TypeError for a percentage on `shape-image-threshold`, whose grammar is `<opacity-value>` (https://drafts.csswg.org/css-shapes-1/#shape-image-threshold-property; `css/css-shapes/parsing/shape-image-threshold-valid.html` expects the percentages to be valid); the browsers pass because their Typed OM only accepts numbers for this property |
+| [`the-stylepropertymap/properties/shape-image-threshold.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-image-threshold.html) | Pass | 31 / 31 | CS |  |  |
 | [`the-stylepropertymap/properties/shape-margin.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-margin.html) | Pass | 31 / 31 | CFS |  |  |
 | [`the-stylepropertymap/properties/shape-outside.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-outside.html) | Pass | 41 / 41 | FS |  |  |
 | [`the-stylepropertymap/properties/shape-rendering.html`](https://wpt.fyi/results/css/css-typed-om/the-stylepropertymap/properties/shape-rendering.html) | Pass | 35 / 35 | CFS |  |  |

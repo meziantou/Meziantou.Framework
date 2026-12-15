@@ -2,166 +2,35 @@
   "webrtc-encoded-transform/RTCEncodedFrame-copy-construction.https.html": {
     "total": 49,
     "failures": {
-      "RTCEncodedAudioFrame cannot be serialized for storage on main thread.": "FAIL",
-      "RTCEncodedAudioFrame clone works with buffer from a different window": "FAIL",
-      "RTCEncodedAudioFrame copy c'tor using transferred frame throws DataCloneError on main thread.": "FAIL",
-      "RTCEncodedAudioFrame copy c'tor works with buffer from a different window": "FAIL",
-      "RTCEncodedAudioFrame copy construction metadata override on main thread.": "FAIL",
-      "RTCEncodedAudioFrame copy construction metadata override/addition on main thread (audioLevel).": "FAIL",
-      "RTCEncodedAudioFrame copy construction metadata override/addition on main thread (captureTime).": "FAIL",
-      "RTCEncodedAudioFrame copy construction metadata override/addition on main thread (contributingSources).": "FAIL",
-      "RTCEncodedAudioFrame copy construction metadata override/addition on main thread (mimeType).": "FAIL",
-      "RTCEncodedAudioFrame copy construction metadata override/addition on main thread (payloadType).": "FAIL",
-      "RTCEncodedAudioFrame copy construction metadata override/addition on main thread (receiveTime).": "FAIL",
-      "RTCEncodedAudioFrame copy construction metadata override/addition on main thread (rtpTimestamp).": "FAIL",
-      "RTCEncodedAudioFrame copy construction metadata override/addition on main thread (senderCaptureTimeOffset).": "FAIL",
-      "RTCEncodedAudioFrame copy construction metadata override/addition on main thread (sequenceNumber).": "FAIL",
-      "RTCEncodedAudioFrame copy construction metadata override/addition on main thread (synchronizationSource).": "FAIL",
-      "RTCEncodedAudioFrame copy construction on main thread.": "FAIL",
-      "RTCEncodedAudioFrame copying leaves original data buffer alone on main thread.": "FAIL",
-      "RTCEncodedAudioFrame data rejects buffers it cannot take on main thread.": "FAIL",
-      "RTCEncodedAudioFrame structuredClone after in-place modification on main thread.": "FAIL",
       "RTCEncodedAudioFrame structuredClone keeps a buffer shared between frames shared on main thread.": "FAIL",
-      "RTCEncodedAudioFrame structuredClone of transferred frame throws DataCloneError on main thread.": "FAIL",
-      "RTCEncodedAudioFrame structuredClone on main thread.": "FAIL",
-      "RTCEncodedVideoFrame cannot be serialized for storage on main thread.": "FAIL",
-      "RTCEncodedVideoFrame clone works with buffer from a different window": "FAIL",
-      "RTCEncodedVideoFrame copy c'tor using transferred frame throws DataCloneError on main thread.": "FAIL",
-      "RTCEncodedVideoFrame copy c'tor works with buffer from a different window": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override on main thread.": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (captureTime).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (contributingSources).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (dependencies).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (frameId).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (height).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (mimeType).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (payloadType).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (receiveTime).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (rtpTimestamp).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (senderCaptureTimeOffset).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (spatialIndex).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (synchronizationSource).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (temporalIndex).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (timestamp).": "FAIL",
-      "RTCEncodedVideoFrame copy construction metadata override/addition on main thread (width).": "FAIL",
-      "RTCEncodedVideoFrame copy construction on main thread.": "FAIL",
-      "RTCEncodedVideoFrame copying leaves original data buffer alone on main thread.": "FAIL",
-      "RTCEncodedVideoFrame data rejects buffers it cannot take on main thread.": "FAIL",
-      "RTCEncodedVideoFrame structuredClone after in-place modification on main thread.": "FAIL",
-      "RTCEncodedVideoFrame structuredClone keeps a buffer shared between frames shared on main thread.": "FAIL",
-      "RTCEncodedVideoFrame structuredClone of transferred frame throws DataCloneError on main thread.": "FAIL",
-      "RTCEncodedVideoFrame structuredClone on main thread.": "FAIL"
+      "RTCEncodedVideoFrame structuredClone keeps a buffer shared between frames shared on main thread.": "FAIL"
     }
   },
   "webrtc-encoded-transform/RTCEncodedFrame-shared-buffer.https.html": {
-    "total": 2,
-    "failures": {
-      "RTCEncodedAudioFrame data rejects a SharedArrayBuffer.": "FAIL",
-      "RTCEncodedVideoFrame data rejects a SharedArrayBuffer.": "FAIL"
-    }
+    "total": 2
   },
   "webrtc-encoded-transform/RTCRtpScriptTransform-bad-chunk.https.html": {
-    "total": 1,
-    "failures": {
-      "Writing bad chunks should error the stream": "FAIL"
-    }
+    "total": 1
   },
   "webrtc-encoded-transform/RTCRtpScriptTransform-encoded-transform.https.html": {
-    "total": 13,
-    "failures": {
-      "Once a transform has been attached, it cannot be reused elsewhere.": "FAIL",
-      "Receiver and sender read, modifiy and write audio frames.": "FAIL",
-      "Receiver and sender read, modifiy and write video frames.": "FAIL",
-      "Receiver and sender read/write frames (clone-frame, audio).": "FAIL",
-      "Receiver and sender read/write frames (clone-frame, video).": "FAIL",
-      "Receiver and sender read/write frames (detach, audio).": "FAIL",
-      "Receiver and sender read/write frames (detach, video).": "FAIL",
-      "Receiver and sender read/write frames (inplace, audio).": "FAIL",
-      "Receiver and sender read/write frames (inplace, video).": "FAIL",
-      "Receiver and sender read/write frames (overwrite, audio).": "FAIL",
-      "Receiver and sender read/write frames (overwrite, video).": "FAIL",
-      "Sender reads frames but doesn't write them back. Receiver doesn't receive any frames.": "FAIL",
-      "Sender skips some frames and only writes one back. Receiver only receives that frame.": "FAIL"
-    }
+    "total": 13
   },
   "webrtc-encoded-transform/RTCRtpScriptTransform-late-transform.https.html": {
-    "total": 5,
-    "failures": {
-      "audio receiver transform set in the offerer's track event gets frames": "FAIL",
-      "audio sender transform set after negotiation gets frames": "FAIL",
-      "video passes through untransformed once the sender transform is cleared": "FAIL",
-      "video receiver transform set in the offerer's track event gets frames": "FAIL",
-      "video sender transform set after negotiation gets frames": "FAIL"
-    }
+    "total": 5
   },
   "webrtc-encoded-transform/RTCRtpScriptTransform-padding.https.html": {
-    "total": 1,
-    "failures": {
-      "Padding is not delivered to a receive-side transform as an empty frame.": "FAIL"
-    }
+    "total": 1
   },
   "webrtc-encoded-transform/RTCRtpScriptTransform-sender-worker-single-frame.https.html": {
-    "total": 2,
-    "failures": {
-      "RTCRtpSender initializes its transform attribute and the Worker sends an RTCEncodedAudioFrame back": "FAIL",
-      "RTCRtpSender initializes its transform attribute and the Worker sends an RTCEncodedVideoFrame back": "FAIL"
-    }
+    "total": 2
   },
   "webrtc-encoded-transform/RTCRtpScriptTransform-write-rules.https.html": {
-    "total": 10,
-    "failures": {
-      "writeEncodedData only passes on frames it accepts (clone, audio).": "FAIL",
-      "writeEncodedData only passes on frames it accepts (clone, video).": "FAIL",
-      "writeEncodedData only passes on frames it accepts (constructed, audio).": "FAIL",
-      "writeEncodedData only passes on frames it accepts (constructed, video).": "FAIL",
-      "writeEncodedData only passes on frames it accepts (control, audio).": "FAIL",
-      "writeEncodedData only passes on frames it accepts (control, video).": "FAIL",
-      "writeEncodedData only passes on frames it accepts (reordered, audio).": "FAIL",
-      "writeEncodedData only passes on frames it accepts (reordered, video).": "FAIL",
-      "writeEncodedData only passes on frames it accepts (twice, audio).": "FAIL",
-      "writeEncodedData only passes on frames it accepts (twice, video).": "FAIL"
-    }
+    "total": 10
   },
   "webrtc-encoded-transform/idlharness.https.window.js?exclude=.*SFrame.*": {
     "total": 53,
     "failures": {
-      "RTCEncodedAudioFrame interface object length": "FAIL",
-      "RTCEncodedAudioFrame interface object name": "FAIL",
-      "RTCEncodedAudioFrame interface: attribute data": "FAIL",
-      "RTCEncodedAudioFrame interface: existence and properties of interface object": "FAIL",
-      "RTCEncodedAudioFrame interface: existence and properties of interface prototype object": "FAIL",
-      "RTCEncodedAudioFrame interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
-      "RTCEncodedAudioFrame interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
-      "RTCEncodedAudioFrame interface: idlTestObjects.audioFrame must inherit property \"data\" with the proper type": "FAIL",
-      "RTCEncodedAudioFrame interface: idlTestObjects.audioFrame must inherit property \"getMetadata()\" with the proper type": "FAIL",
-      "RTCEncodedAudioFrame interface: operation getMetadata()": "FAIL",
-      "RTCEncodedAudioFrame must be primary interface of idlTestObjects.audioFrame": "FAIL",
-      "RTCEncodedVideoFrame interface object length": "FAIL",
-      "RTCEncodedVideoFrame interface object name": "FAIL",
-      "RTCEncodedVideoFrame interface: attribute data": "FAIL",
-      "RTCEncodedVideoFrame interface: attribute type": "FAIL",
-      "RTCEncodedVideoFrame interface: existence and properties of interface object": "FAIL",
-      "RTCEncodedVideoFrame interface: existence and properties of interface prototype object": "FAIL",
-      "RTCEncodedVideoFrame interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
-      "RTCEncodedVideoFrame interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
-      "RTCEncodedVideoFrame interface: idlTestObjects.videoFrame must inherit property \"data\" with the proper type": "FAIL",
-      "RTCEncodedVideoFrame interface: idlTestObjects.videoFrame must inherit property \"getMetadata()\" with the proper type": "FAIL",
-      "RTCEncodedVideoFrame interface: idlTestObjects.videoFrame must inherit property \"type\" with the proper type": "FAIL",
-      "RTCEncodedVideoFrame interface: operation getMetadata()": "FAIL",
-      "RTCEncodedVideoFrame must be primary interface of idlTestObjects.videoFrame": "FAIL",
-      "RTCRtpReceiver interface: attribute transform": "FAIL",
-      "RTCRtpReceiver interface: new RTCPeerConnection().addTransceiver('audio').receiver must inherit property \"transform\" with the proper type": "FAIL",
-      "RTCRtpScriptTransform interface object length": "FAIL",
-      "RTCRtpScriptTransform interface object name": "FAIL",
-      "RTCRtpScriptTransform interface: existence and properties of interface object": "FAIL",
-      "RTCRtpScriptTransform interface: existence and properties of interface prototype object": "FAIL",
-      "RTCRtpScriptTransform interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
-      "RTCRtpScriptTransform interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
-      "RTCRtpSender interface: attribute transform": "FAIL",
-      "RTCRtpSender interface: new RTCPeerConnection().addTransceiver('audio').sender must inherit property \"transform\" with the proper type": "FAIL",
-      "Stringification of idlTestObjects.audioFrame": "FAIL",
-      "Stringification of idlTestObjects.videoFrame": "FAIL",
-      "idl_test setup": "FAIL"
+      "RTCEncodedVideoFrame interface: idlTestObjects.videoFrame must inherit property \"type\" with the proper type": "FAIL"
     }
   },
   "webrtc-encoded-transform/idlharness.https.window.js?include=.*SFrame.*": {
@@ -207,21 +76,14 @@
       "SFrameTransformErrorEvent interface: existence and properties of interface object": "FAIL",
       "SFrameTransformErrorEvent interface: existence and properties of interface prototype object": "FAIL",
       "SFrameTransformErrorEvent interface: existence and properties of interface prototype object's \"constructor\" property": "FAIL",
-      "SFrameTransformErrorEvent interface: existence and properties of interface prototype object's @@unscopables property": "FAIL",
-      "idl_test setup": "FAIL"
+      "SFrameTransformErrorEvent interface: existence and properties of interface prototype object's @@unscopables property": "FAIL"
     }
   },
   "webrtc-encoded-transform/script-audio-transform.https.html": {
-    "total": 1,
-    "failures": {
-      "script-audio-transform": "FAIL"
-    }
+    "total": 1
   },
   "webrtc-encoded-transform/script-change-transform.https.html": {
-    "total": 1,
-    "failures": {
-      "change sender transform": "FAIL"
-    }
+    "total": 1
   },
   "webrtc-encoded-transform/script-late-transform.https.html": {
     "total": 1,
@@ -235,78 +97,30 @@
       "audio frame: timestamp (renamed to metadata.rtpTimestamp": "FAIL",
       "audio metadata: audioLevel": "FAIL",
       "audio metadata: captureTime": "FAIL",
-      "audio metadata: contributingSources": "FAIL",
-      "audio metadata: mimeType": "FAIL",
-      "audio metadata: payloadType": "FAIL",
-      "audio metadata: receiveTime": "FAIL",
-      "audio metadata: rtpTimestamp": "FAIL",
       "audio metadata: senderCaptureTimeOffset": "FAIL",
-      "audio metadata: sequenceNumber": "FAIL",
-      "audio metadata: synchronizationSource": "FAIL",
       "video frame: timestamp (renamed to metadata.rtpTimestamp": "FAIL",
-      "video frame: type": "FAIL",
       "video metadata: captureTime": "FAIL",
-      "video metadata: contributingSources": "FAIL",
-      "video metadata: dependencies": "FAIL",
-      "video metadata: frameId": "FAIL",
-      "video metadata: mimeType": "FAIL",
-      "video metadata: payloadType": "FAIL",
-      "video metadata: receiveTime": "FAIL",
-      "video metadata: rtpTimestamp": "FAIL",
-      "video metadata: senderCaptureTimeOffset": "FAIL",
-      "video metadata: spatial and temporal index": "FAIL",
-      "video metadata: synchronizationSource": "FAIL",
-      "video metadata: width and height": "FAIL"
+      "video metadata: senderCaptureTimeOffset": "FAIL"
     }
   },
   "webrtc-encoded-transform/script-transform-generateKeyFrame-simulcast.https.html": {
     "total": 3,
     "failures": {
       "generateKeyFrame for rid that was negotiated away fails": "FAIL",
-      "generateKeyFrame with rid after simulcast->unicast negotiation fails": "FAIL",
-      "generateKeyFrame works with simulcast rids": "FAIL"
+      "generateKeyFrame with rid after simulcast->unicast negotiation fails": "FAIL"
     }
   },
   "webrtc-encoded-transform/script-transform-generateKeyFrame.https.html": {
-    "total": 10,
-    "failures": {
-      "await generateKeyFrame, await generateKeyFrame should see an increase in count of keyframes": "FAIL",
-      "generateKeyFrame does not reject when the sender is negotiated inactive, and resumes succeeding when negotiated back to active": "FAIL",
-      "generateKeyFrame does not reject when the sender is stopped, even without negotiation": "FAIL",
-      "generateKeyFrame does not reject with a null track": "FAIL",
-      "generateKeyFrame does not throw for unset transforms": "FAIL",
-      "generateKeyFrame throws NotAllowedError for invalid rid": "FAIL",
-      "generateKeyFrame throws NotFoundError for unknown rid": "FAIL",
-      "generateKeyFrame timestamp should advance": "FAIL",
-      "generateKeyFrame() throws for audio": "FAIL",
-      "generateKeyFrame(null) resolves for video sender, and throws for video receiver": "FAIL"
-    }
+    "total": 10
   },
   "webrtc-encoded-transform/script-transform-sendKeyFrameRequest.https.html": {
-    "total": 6,
-    "failures": {
-      "sendKeyFrameRequest does not reject when the receiver is negotiated inactive, and resumes succeeding when negotiated back to active": "FAIL",
-      "sendKeyFrameRequest does not reject when the receiver is stopped": "FAIL",
-      "sendKeyFrameRequest does not throw for unset transforms": "FAIL",
-      "sendKeyFrameRequest resolves for video receiver, and throws for video sender": "FAIL",
-      "sendKeyFrameRequest throws for audio sender/receiver": "FAIL",
-      "sendKeyFrameRequest throws for unused transforms": "FAIL"
-    }
+    "total": 6
   },
   "webrtc-encoded-transform/script-transform.https.html": {
-    "total": 4,
-    "failures": {
-      "Cannot reuse attached transforms": "FAIL",
-      "audio exchange with transform": "FAIL",
-      "transform messaging": "FAIL",
-      "video exchange with transform": "FAIL"
-    }
+    "total": 4
   },
   "webrtc-encoded-transform/script-write-twice-transform.https.html": {
-    "total": 1,
-    "failures": {
-      "video exchange with write twice transform": "FAIL"
-    }
+    "total": 1
   },
   "webrtc-encoded-transform/sframe-keys.https.html": {
     "harness": "ERROR",
@@ -358,13 +172,7 @@
     }
   },
   "webrtc-encoded-transform/tentative/RTCEncodedAudioFrame-constructor.html": {
-    "total": 4,
-    "failures": {
-      "Constructing a new receiver audio frame explicitly using metadata from a previous frame works": "FAIL",
-      "Constructing a new receiver audio frame explicitly using metadata from a previous frame works, absCaptureTime extension enabled": "FAIL",
-      "Constructing a new sender audio frame explicitly using metadata from a previous frame works": "FAIL",
-      "Constructing a new sender audio frame explicitly using metadata from a previous frame works, absCaptureTime extension enabled": "FAIL"
-    }
+    "total": 4
   },
   "webrtc-encoded-transform/tentative/RTCEncodedAudioFrame-metadata.https.html": {
     "total": 4,
@@ -409,13 +217,7 @@
     }
   },
   "webrtc-encoded-transform/tentative/RTCEncodedVideoFrame-constructor.html": {
-    "total": 4,
-    "failures": {
-      "Constructing a new receiver audio frame explicitly using metadata from an existing frame works": "FAIL",
-      "Constructing a new receiver audio frame explicitly using metadata from an existing frame works, absCaptureTime extension enabled": "FAIL",
-      "Constructing a new sender audio frame explicitly using metadata from an existing frame works": "FAIL",
-      "Constructing a new sender audio frame explicitly using metadata from an existing frame works, absCaptureTime extension enabled": "FAIL"
-    }
+    "total": 4
   },
   "webrtc-encoded-transform/tentative/RTCEncodedVideoFrame-metadata.https.html": {
     "total": 4,

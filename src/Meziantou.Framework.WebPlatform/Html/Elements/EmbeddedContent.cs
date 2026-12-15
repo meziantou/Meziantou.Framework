@@ -773,12 +773,10 @@ public partial class HtmlDialogElement
         SetAttributeValue("open", "");
         IsModal = true;
 
-        // The document is blocked by the modal dialog: the other nodes are inert (see FocusModel.IsInert)
+        // The document is blocked by the modal dialog: the other nodes are inert (see FocusModel.IsInert). As in Chrome and
+        // Safari, a dialog that is still in the top layer (its open attribute was removed) moves to the top of it
         var document = NodeDocument;
-        if (!document.TopLayerContains(this))
-        {
-            document.AddToTopLayer(this);
-        }
+        document.AddToTopLayer(this);
 
         _previouslyFocusedElement = FocusModel.GetFocusedElement(document);
         var hideUntil = GetTopmostPopoverAncestor(this, source: null, isPopover: false);

@@ -237,7 +237,7 @@ internal static class CssIndividualTransformInterpolation
         if (sin < 1e-9)
             return "0deg";
 
-        return Serialize([quaternion[0] / sin, quaternion[1] / sin, quaternion[2] / sin], angle);
+        return Serialize([quaternion[0] / sin, quaternion[1] / sin, quaternion[2] / sin], Math.Round(angle, 3, MidpointRounding.AwayFromZero));
     }
 
     private static string Serialize(double[] axis, double angle) =>

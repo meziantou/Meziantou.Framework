@@ -347,6 +347,15 @@ internal sealed partial class IdlModel
             }
         }
 
+        // Firefox and Safari expose the constant of the lighter operator, which Filter Effects does not have, and the
+        // web-platform-tests expect it (svg/types/scripted/SVGAnimatedEnumeration-SVGFECompositeElement.html)
+        const string LighterOperator = "SVG_FECOMPOSITE_OPERATOR_LIGHTER";
+        if (model.Definitions.TryGetValue("SVGFECompositeElement", out var composite) && composite.Members.Find(m => m.Name == "SVG_FECOMPOSITE_OPERATOR_ARITHMETIC") is { } arithmetic && !composite.Members.Exists(m => m.Name == LighterOperator))
+        {
+            using var value = JsonDocument.Parse("""{ "type": "number", "value": "7" }""");
+            composite.Members.Insert(composite.Members.IndexOf(arithmetic) + 1, new IdlMember { Kind = arithmetic.Kind, Name = LighterOperator, Type = arithmetic.Type, ConstValue = value.RootElement.Clone(), Href = arithmetic.Href, Source = arithmetic.Source, DeclaringDefinition = composite.Name });
+        }
+
         foreach (var (target, mixinName) in includes.Distinct())
         {
             if (model.Definitions.TryGetValue(target, out var definition) && model.Definitions.TryGetValue(mixinName, out var mixin) && mixin.Kind == IdlDefinitionKind.InterfaceMixin)
@@ -386,6 +395,8 @@ internal sealed partial class IdlModel
         AddSvgImageElementDecode(model);
         AddMathMLAnchorElementRel(model);
         AddMouseEventFromToElement(model);
+        HideUsbFromServiceWorkers(model);
+        AddRtpTransceiverStopped(model);
         AddTrustedHtmlParserOptions(model);
         AddFontFaceStretch(model);
         AddFontFaceDescriptorsSizeAdjust(model);
@@ -1501,6 +1512,45 @@ internal sealed partial class IdlModel
                 DeclaringDefinition = definition.Name,
                 ExperimentalApi = "MouseEventFromToElement",
             });
+        }
+    }
+
+    /// <summary>
+    /// RTCRtpTransceiver.stopped was removed from WebRTC, but the browsers still have it (WPT webrtc/RTCRtpTransceiver-stop.html and webrtc/RTCRtpTransceiver-stopping.https.html use it).
+    /// </summary>
+    private static void AddRtpTransceiverStopped(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("RTCRtpTransceiver", out var definition))
+            return;
+
+        definition.Members.Add(new IdlMember
+        {
+            Kind = IdlMemberKind.Attribute,
+            Name = "stopped",
+            Type = new IdlType { Name = "boolean" },
+            Readonly = true,
+            Source = "webrtc",
+            DeclaringDefinition = definition.Name,
+            ExperimentalApi = "RtpTransceiverStopped",
+        });
+    }
+
+    /// <summary>
+    /// WorkerNavigator.usb is not exposed in the service workers, as in the browsers: the specification exposes it in every worker,
+    /// but only the extension service workers of Chromium have it (WPT webusb/usb.serviceworker.https.html).
+    /// </summary>
+    private static void HideUsbFromServiceWorkers(IdlModel model)
+    {
+        if (!model.Definitions.TryGetValue("WorkerNavigator", out var definition))
+            return;
+
+        foreach (var member in definition.Members)
+        {
+            if (member.Name == "usb")
+            {
+                member.ExtAttrs.RemoveAll(attribute => attribute.Name == "Exposed");
+                member.ExtAttrs.Add(new IdlExtendedAttribute { Name = "Exposed", Values = ["DedicatedWorker", "SharedWorker"] });
+            }
         }
     }
 

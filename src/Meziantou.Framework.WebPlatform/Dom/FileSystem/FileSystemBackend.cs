@@ -64,6 +64,16 @@ public abstract class FileSystemBackend
     /// <param name="newPath">The new path of the file.</param>
     public abstract bool MoveFile(string origin, IReadOnlyList<string> path, IReadOnlyList<string> newPath);
 
+    /// <summary>
+    /// Moves a directory, with all its entries, to another path (another name, another directory, or both) that has no entry,
+    /// and returns true; returns false when the directory or the new parent directory does not exist, when an entry has the new
+    /// path, or when the new path is in the directory. The default implementation returns false: the directories cannot be moved.
+    /// </summary>
+    /// <param name="origin">The serialization of the origin.</param>
+    /// <param name="path">The path of the directory.</param>
+    /// <param name="newPath">The new path of the directory.</param>
+    public virtual bool MoveDirectory(string origin, IReadOnlyList<string> path, IReadOnlyList<string> newPath) => false;
+
     /// <summary>Returns the size and the modification timestamp of a file, or null when the file does not exist.</summary>
     /// <param name="origin">The serialization of the origin.</param>
     /// <param name="path">The path of the file.</param>

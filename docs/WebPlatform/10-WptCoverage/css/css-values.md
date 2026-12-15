@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-values, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 9,710 | 9,750 | 0 | 99.5% |
+| [Stable](#stable-tests) | 9,705 | 9,742 | 0 | 99.6% |
 | [Tentative](#tentative-tests) | 782 | 783 | 0 | 99.8% |
 | [Reftests](#reftests) | 228 | 231 | 0 | 99% |
 | [Crash tests](#crash-tests) | 22 | 22 | 0 | 100% |
-| **All** | **10,742** | **10,786** | **0** | **99.5%** |
+| **All** | **10,737** | **10,778** | **0** | **99.6%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 13 (2 passed by two browsers or more)
+- **TEST BUG**: 11 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 3 (1 passed by two browsers or more)
 
 ## Stable tests
@@ -86,7 +86,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`calc-percentage-in-number-functions.html`](https://wpt.fyi/results/css/css-values/calc-percentage-in-number-functions.html) | Pass | 21 / 21 | CF |  |  |
 | [`calc-percentage-position.html`](https://wpt.fyi/results/css/css-values/calc-percentage-position.html) | Pass | 8 / 8 | CFS |  |  |
 | [`calc-rgb-percent-001.html`](https://wpt.fyi/results/css/css-values/calc-rgb-percent-001.html) | Pass | 1 / 1 | CFS |  |  |
-| [`calc-rounds-to-integer.html`](https://wpt.fyi/results/css/css-values/calc-rounds-to-integer.html) | Pass | 136 / 136 | CFS |  |  |
+| [`calc-rounds-to-integer.html`](https://wpt.fyi/results/css/css-values/calc-rounds-to-integer.html) | Pass | 128 / 128 | CFS |  |  |
 | [`calc-serialization-002.html`](https://wpt.fyi/results/css/css-values/calc-serialization-002.html) | Pass | 24 / 24 | CFS |  |  |
 | [`calc-serialization.html`](https://wpt.fyi/results/css/css-values/calc-serialization.html) | Pass | 1 / 1 | CFS |  |  |
 | [`calc-serialize.html`](https://wpt.fyi/results/css/css-values/calc-serialize.html) | Pass | 4 / 4 | CFS |  |  |
@@ -113,7 +113,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`calc-size/calc-size-flex-basis-on-row.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-flex-basis-on-row.html) | Pass | 33 / 33 | CS |  |  |
 | [`calc-size/calc-size-height-box-sizing.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-height-box-sizing.html) | Pass | 15 / 15 | CS |  |  |
 | [`calc-size/calc-size-height.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-height.html) | Pass | 37 / 37 | CS |  |  |
-| [`calc-size/calc-size-list-box.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-list-box.html) | Fail | 8 / 10 | CS | TEST BUG | 2 of 10 subtests: the test compares the widths with `assert_equals`, which relies on the exact arithmetic of the fixed-point layout units of the browsers (1/64px); CSS does not define the precision of the used values. The label of the controls is in a 13.333px font (10pt), so the min-content and max-content widths of the list box and of the drop-down box are not binary fractions (95.15364397949219px), and the library computes `calc-size(min-content, size)` and `calc-size(max-content, size + 25px)` by adding the paddings and borders to the resolved content width in another order than the reference `min-content`/`max-content` and the `+ 25` of the script: the widths differ by 6e-14px (95.15364397949213px, 121.15364397949213px instead of 121.15364397949219px) |
+| [`calc-size/calc-size-list-box.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-list-box.html) | Pass | 10 / 10 | CS |  |  |
 | [`calc-size/calc-size-out-of-flow.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-out-of-flow.html) | Pass | 12 / 12 | CS |  |  |
 | [`calc-size/calc-size-parsing.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-parsing.html) | Pass | 94 / 94 | CS |  |  |
 | [`calc-size/calc-size-replaced-element.html`](https://wpt.fyi/results/css/css-values/calc-size/calc-size-replaced-element.html) | Pass | 33 / 33 | S |  |  |
@@ -253,7 +253,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`tree-counting/sibling-index-keyframe-transform-dynamic.html`](https://wpt.fyi/results/css/css-values/tree-counting/sibling-index-keyframe-transform-dynamic.html) | Pass | 2 / 2 | CS |  |  |
 | [`tree-counting/sibling-index-keyframe-value-dynamic.html`](https://wpt.fyi/results/css/css-values/tree-counting/sibling-index-keyframe-value-dynamic.html) | Pass | 2 / 2 | CS |  |  |
 | [`tree-counting/sibling-index-linear-gradient-gcs.html`](https://wpt.fyi/results/css/css-values/tree-counting/sibling-index-linear-gradient-gcs.html) | Pass | 3 / 3 | C |  |  |
-| [`tree-counting/tree-scoped-sibling-function.html`](https://wpt.fyi/results/css/css-values/tree-counting/tree-scoped-sibling-function.html) | Fail | 1 / 2 | CF | TEST BUG | the test expects `sibling-index()` and `sibling-count()` in a `::part()` rule of the outer tree to be 1: they are tree-scoped references that fail to match an element of a descendant shadow tree, so they return 0 ("If the reference fails to match (because the element is, for example, in a descendent shadow tree from the stylesheet), the function returns 0", and the `::part(my-part)` example "Returns 0px", https://drafts.csswg.org/css-values-5/#tree-counting); Safari returns 0 too (Chrome and Firefox return 1, an earlier resolution) |
+| [`tree-counting/tree-scoped-sibling-function.html`](https://wpt.fyi/results/css/css-values/tree-counting/tree-scoped-sibling-function.html) | Pass | 2 / 2 | CF |  |  |
 | [`tree-counting/trig-functions-in-gradient-position.html`](https://wpt.fyi/results/css/css-values/tree-counting/trig-functions-in-gradient-position.html) | Pass | 1 / 1 | CFS |  |  |
 | [`tree-counting/trig-functions-with-runtime-angle-arguments.html`](https://wpt.fyi/results/css/css-values/tree-counting/trig-functions-with-runtime-angle-arguments.html) | Pass | 4 / 4 | CFS |  |  |
 | [`typed-arithmetic-negated-product.html`](https://wpt.fyi/results/css/css-values/typed-arithmetic-negated-product.html) | Pass | 6 / 6 | CFS |  |  |

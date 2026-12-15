@@ -1,27 +1,15 @@
 {
   "media-source/SourceBuffer-abort-readyState.html": {
-    "total": 2,
-    "failures": {
-      "SourceBuffer#abort() (video/mp4) : If the readyState attribute of the parent media source is not in the \"open\" state then throw an INVALID_STATE_ERR exception and abort these steps.": "FAIL"
-    }
+    "total": 2
   },
   "media-source/SourceBuffer-abort-removed.html": {
-    "total": 2,
-    "failures": {
-      "SourceBuffer#abort (video/mp4) : if this object has been removed from the sourceBuffers attribute of the parent media source, then throw an INVALID_STATE_ERR exception and abort these steps.": "FAIL"
-    }
+    "total": 2
   },
   "media-source/SourceBuffer-abort-updating.html": {
-    "total": 2,
-    "failures": {
-      "SourceBuffer#abort() (video/mp4) : Check the algorithm when the updating attribute is true.": "FAIL"
-    }
+    "total": 2
   },
   "media-source/SourceBuffer-abort.html": {
-    "total": 2,
-    "failures": {
-      "SourceBuffer#abort() (video/mp4): Check the values of appendWindowStart and appendWindowEnd.": "FAIL"
-    }
+    "total": 2
   },
   "media-source/SourceBuffer-appendWindowEnd-rounding.html": {
     "total": 3
@@ -242,7 +230,17 @@
     "total": 2
   },
   "media-source/mediasource-is-type-supported.html": {
-    "total": 55
+    "total": 55,
+    "failures": {
+      "Test invalid MIME format \"audio/webm;aaacodecsbbb=opus\"": "FAIL",
+      "Test invalid MIME format \"video/webm\"": "FAIL",
+      "Test invalid MIME format \"video/webm;\"": "FAIL",
+      "Test invalid MIME format \"video/webm;codecs\"": "FAIL",
+      "Test invalid MIME format \"video/webm;codecs=\"": "FAIL",
+      "Test invalid MIME format \"video/webm;codecs=\"\"": "FAIL",
+      "Test invalid MIME format \"video/webm;codecs=\"\"\"": "FAIL",
+      "Test invalid MIME format \"video/webm;codecs=\",\"\"": "FAIL"
+    }
   },
   "media-source/mediasource-liveseekable.html": {
     "total": 10

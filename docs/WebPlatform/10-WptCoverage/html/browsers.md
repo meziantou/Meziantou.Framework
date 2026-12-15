@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of html/browsers, and why th
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,194 | 3,275 | 0 | 98% |
+| [Stable](#stable-tests) | 3,221 | 3,275 | 0 | 98% |
 | [Tentative](#tentative-tests) | 40 | 65 | 0 | 62% |
 | [Reftests](#reftests) | 4 | 4 | 0 | 100% |
 | [Crash tests](#crash-tests) | 5 | 5 | 0 | 100% |
-| **All** | **3,243** | **3,349** | **0** | **97%** |
+| **All** | **3,270** | **3,349** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 32 (4 passed by two browsers or more)
+- **TEST BUG**: 29 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 6 (1 passed by two browsers or more)
 - **TEST RUNNER**: 2 (1 passed by two browsers or more)
 - **OUT OF SCOPE**: 4 (0 passed by two browsers or more)
@@ -625,7 +625,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`sandboxing/popup-from-initial-empty-sandboxed-document.window.js`](https://wpt.fyi/results/html/browsers/sandboxing/popup-from-initial-empty-sandboxed-document.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`sandboxing/sandbox-allow-same-origin.html`](https://wpt.fyi/results/html/browsers/sandboxing/sandbox-allow-same-origin.html) | Pass | 1 / 1 | CFS |  |  |
 | [`sandboxing/sandbox-allow-scripts.html`](https://wpt.fyi/results/html/browsers/sandboxing/sandbox-allow-scripts.html) | Pass | 1 / 1 | CFS |  |  |
-| [`sandboxing/sandbox-disallow-forms.html`](https://wpt.fyi/results/html/browsers/sandboxing/sandbox-disallow-forms.html) | Fail | 10 / 11 | CF | TEST BUG | 1 of 11 subtests: the test expects no submission when the `formdata` handler adopts a form of the unsandboxed parent into a document sandboxed without `allow-forms`. The form submission algorithm checks the sandboxed forms browsing context flag of the form document before firing `formdata`, and only runs "cannot navigate" again after it (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#form-submission-algorithm). The navigation of the `target` child iframe of the sandboxed document is allowed, so the form is submitted. The test follows a Chromium change that checks the sandbox again after `formdata` (https://chromium-review.googlesource.com/c/chromium/src/+/8635957); Firefox also blocks this submission, and Safari submits it as specified |
+| [`sandboxing/sandbox-disallow-forms.html`](https://wpt.fyi/results/html/browsers/sandboxing/sandbox-disallow-forms.html) | Pass | 11 / 11 | CF |  |  |
 | [`sandboxing/sandbox-disallow-popups.html`](https://wpt.fyi/results/html/browsers/sandboxing/sandbox-disallow-popups.html) | Pass | 1 / 1 | CS |  |  |
 | [`sandboxing/sandbox-disallow-same-origin.html`](https://wpt.fyi/results/html/browsers/sandboxing/sandbox-disallow-same-origin.html) | Pass | 1 / 1 | CFS |  |  |
 | [`sandboxing/sandbox-disallow-scripts.html`](https://wpt.fyi/results/html/browsers/sandboxing/sandbox-disallow-scripts.html) | Pass | 1 / 1 | CFS |  |  |
@@ -664,7 +664,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-window-object/named-access-on-the-window-object/basics.html`](https://wpt.fyi/results/html/browsers/the-window-object/named-access-on-the-window-object/basics.html) | Pass | 6 / 6 | CS |  |  |
 | [`the-window-object/named-access-on-the-window-object/changing.html`](https://wpt.fyi/results/html/browsers/the-window-object/named-access-on-the-window-object/changing.html) | Pass | 5 / 5 | CFS |  |  |
 | [`the-window-object/named-access-on-the-window-object/cross-global-npo.html`](https://wpt.fyi/results/html/browsers/the-window-object/named-access-on-the-window-object/cross-global-npo.html) | Pass | 1 / 1 | CFS |  |  |
-| [`the-window-object/named-access-on-the-window-object/cross-origin-named-access.sub.html`](https://wpt.fyi/results/html/browsers/the-window-object/named-access-on-the-window-object/cross-origin-named-access.sub.html) | Fail | 1 / 3 | none | OUT OF SCOPE | 2 of 3 subtests: as in the browsers, a cross-origin caller gets the child navigable named `frame1` from the WindowProxy of its parent (`window.parent.frame1`), even when that child is cross-origin with the parent. Other web-platform-tests rely on this (`web-animations/timing-model/timelines/sibling-iframe-timeline.html` reads a sibling frame by name through a cross-origin parent). The HTML Standard only exposes the names of the document-tree child navigable target name property set (the children that are same origin with the window, https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set) and throws a SecurityError for the others. Firefox and Safari fail these subtests too; Chrome fails the first one |
+| [`the-window-object/named-access-on-the-window-object/cross-origin-named-access.sub.html`](https://wpt.fyi/results/html/browsers/the-window-object/named-access-on-the-window-object/cross-origin-named-access.sub.html) | Fail | 0 / 3 | none | OUT OF SCOPE | 2 of 3 subtests: as in the browsers, a cross-origin caller gets the child navigable named `frame1` from the WindowProxy of its parent (`window.parent.frame1`), even when that child is cross-origin with the parent. Other web-platform-tests rely on this (`web-animations/timing-model/timelines/sibling-iframe-timeline.html` reads a sibling frame by name through a cross-origin parent). The HTML Standard only exposes the names of the document-tree child navigable target name property set (the children that are same origin with the window, https://html.spec.whatwg.org/multipage/nav-history-apis.html#document-tree-child-navigable-target-name-property-set) and throws a SecurityError for the others. Firefox and Safari fail these subtests too; Chrome fails the first one |
 | [`the-window-object/named-access-on-the-window-object/doc-no-window.html`](https://wpt.fyi/results/html/browsers/the-window-object/named-access-on-the-window-object/doc-no-window.html) | Pass | 1 / 1 | CFS |  |  |
 | [`the-window-object/named-access-on-the-window-object/existing-prop.html`](https://wpt.fyi/results/html/browsers/the-window-object/named-access-on-the-window-object/existing-prop.html) | Pass | 4 / 4 | CFS |  |  |
 | [`the-window-object/named-access-on-the-window-object/id-non-html-elements.html`](https://wpt.fyi/results/html/browsers/the-window-object/named-access-on-the-window-object/id-non-html-elements.html) | Pass | 30 / 30 | CS |  |  |
@@ -726,7 +726,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-window-object/window-open-noopener-existing-iframe.html`](https://wpt.fyi/results/html/browsers/the-window-object/window-open-noopener-existing-iframe.html) | Pass | 1 / 1 | CS |  |  |
 | [`the-window-object/window-open-noopener.html`](https://wpt.fyi/results/html/browsers/the-window-object/window-open-noopener.html) | Pass | 12 / 12 | CS |  |  |
 | [`the-window-object/window-open-noreferrer.html`](https://wpt.fyi/results/html/browsers/the-window-object/window-open-noreferrer.html) | Pass | 1 / 1 | CFS |  |  |
-| [`the-window-object/window-open-popup-behavior.html`](https://wpt.fyi/results/html/browsers/the-window-object/window-open-popup-behavior.html) | Fail | 25 / 51 | CS | TEST BUG | the test expects `noopener` and `noreferrer` to always open a tab, as Chrome and Safari do; the HTML Standard removes `noopener` and `noreferrer` from the tokenized features, then checks if a popup window is requested with the remaining ones (https://html.spec.whatwg.org/multipage/nav-history-apis.html#window-open-steps), so e.g. `resizable=yes,scrollbars=yes,status=yes,noopener` is a popup (26 subtests of 51; Firefox fails the same ones) |
+| [`the-window-object/window-open-popup-behavior.html`](https://wpt.fyi/results/html/browsers/the-window-object/window-open-popup-behavior.html) | Pass | 51 / 51 | CS |  |  |
 | [`the-window-object/window-open-windowfeatures-values.html`](https://wpt.fyi/results/html/browsers/the-window-object/window-open-windowfeatures-values.html) | Pass | 93 / 93 | CFS |  |  |
 | [`the-window-object/window-opener-unconfigurable.window.js`](https://wpt.fyi/results/html/browsers/the-window-object/window-opener-unconfigurable.window.js) | Pass | 1 / 1 | CFS |  |  |
 | [`the-window-object/window-properties.https.html`](https://wpt.fyi/results/html/browsers/the-window-object/window-properties.https.html) | Pass | 181 / 181 | F |  |  |
@@ -782,7 +782,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`windows/embedded-opener-remove-frame.html`](https://wpt.fyi/results/html/browsers/windows/embedded-opener-remove-frame.html) | Pass | 2 / 2 | FS |  |  |
 | [`windows/embedded-opener.html`](https://wpt.fyi/results/html/browsers/windows/embedded-opener.html) | Pass | 1 / 1 | CFS |  |  |
 | [`windows/nested-browsing-contexts/frameElement-siblings.sub.html`](https://wpt.fyi/results/html/browsers/windows/nested-browsing-contexts/frameElement-siblings.sub.html) | Pass | 2 / 2 | CFS |  |  |
-| [`windows/nested-browsing-contexts/frameElement.sub.html`](https://wpt.fyi/results/html/browsers/windows/nested-browsing-contexts/frameElement.sub.html) | Fail | 3 / 4 | CFS | TEST BUG | expects `frames["iframe_2"]` to return a cross-origin child navigable named by its iframe `name` attribute, as the browsers do; the target name of a cross-origin navigable is not in the document-tree child navigable target name property set of the window, so the named property is undefined |
+| [`windows/nested-browsing-contexts/frameElement.sub.html`](https://wpt.fyi/results/html/browsers/windows/nested-browsing-contexts/frameElement.sub.html) | Pass | 4 / 4 | CFS |  |  |
 | [`windows/nested-browsing-contexts/iframe-referrer.html`](https://wpt.fyi/results/html/browsers/windows/nested-browsing-contexts/iframe-referrer.html) | Pass | 1 / 1 | CFS |  |  |
 | [`windows/nested-browsing-contexts/name-attribute.window.js`](https://wpt.fyi/results/html/browsers/windows/nested-browsing-contexts/name-attribute.window.js) | Pass | 24 / 24 | CS |  |  |
 | [`windows/nested-browsing-contexts/window-parent-null.html`](https://wpt.fyi/results/html/browsers/windows/nested-browsing-contexts/window-parent-null.html) | Pass | 2 / 2 | CFS |  |  |

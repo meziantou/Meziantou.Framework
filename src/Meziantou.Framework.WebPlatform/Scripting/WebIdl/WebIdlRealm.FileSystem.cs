@@ -73,6 +73,19 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             case "FileSystemDirectoryHandle":
                 DefineFileSystemDirectoryIteration(prototype);
+
+                // The move() method of the browsers, as the one of the files
+                DefineOperation(prototype, "move", 1, static (realm, thisValue, arguments) =>
+                {
+                    var handle = realm.ThisFileSystemObject<FileSystemDirectoryHandle>(thisValue, "FileSystemDirectoryHandle");
+                    if (arguments.Length < 1)
+                        throw realm.NotEnoughArguments("move", 1, arguments.Length);
+
+                    if (realm.Unwrap(arguments[0]) is FileSystemDirectoryHandle directory)
+                        return realm.ToPromise(handle.Move(directory, arguments.Length > 1 && !realm.Adapter.IsUndefined(arguments[1]) ? realm.ToUsvString(arguments[1]) : null));
+
+                    return realm.ToPromise(handle.Move(realm.ToUsvString(arguments[0])));
+                }, returnsPromise: true);
                 break;
 
             case "FileSystemSyncAccessHandle":

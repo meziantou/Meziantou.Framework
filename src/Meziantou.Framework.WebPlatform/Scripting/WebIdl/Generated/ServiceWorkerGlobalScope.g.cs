@@ -39,6 +39,10 @@ internal static class Binding_ServiceWorkerGlobalScope<TAdapter, TValue> where T
     private static void Set_onnotificationclick(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "notificationclick", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onnotificationclose(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "notificationclose");
     private static void Set_onnotificationclose(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "notificationclose", v, isOnBeforeUnloadEventHandler: false);
+    private static TValue Get_onpush(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "push");
+    private static void Set_onpush(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "push", v, isOnBeforeUnloadEventHandler: false);
+    private static TValue Get_onpushsubscriptionchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "pushsubscriptionchange");
+    private static void Set_onpushsubscriptionchange(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "pushsubscriptionchange", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_oncanmakepayment(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "canmakepayment");
     private static void Set_oncanmakepayment(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) => r.SetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "canmakepayment", v, isOnBeforeUnloadEventHandler: false);
     private static TValue Get_onpaymentrequest(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) => r.GetEventHandler(r.This<global::Meziantou.Framework.WebPlatform.Dom.EventTarget>(t, Binding), "paymentrequest");
@@ -62,6 +66,8 @@ internal static class Binding_ServiceWorkerGlobalScope<TAdapter, TValue> where T
         r.DefineAttribute(instanceTarget, "oncookiechange", Get_oncookiechange, Set_oncookiechange);
         r.DefineAttribute(instanceTarget, "onnotificationclick", Get_onnotificationclick, Set_onnotificationclick);
         r.DefineAttribute(instanceTarget, "onnotificationclose", Get_onnotificationclose, Set_onnotificationclose);
+        if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "onpush", Get_onpush, Set_onpush);
+        if (r.IsSecureContext) r.DefineAttribute(instanceTarget, "onpushsubscriptionchange", Get_onpushsubscriptionchange, Set_onpushsubscriptionchange);
         r.DefineAttribute(instanceTarget, "oncanmakepayment", Get_oncanmakepayment, Set_oncanmakepayment);
         r.DefineAttribute(instanceTarget, "onpaymentrequest", Get_onpaymentrequest, Set_onpaymentrequest);
         r.DefineOperation(instanceTarget, "skipWaiting", 0, Op_skipWaiting, returnsPromise: true);

@@ -70,11 +70,7 @@
     "total": 2
   },
   "connection-allowlist/tentative/iframe-contentwindow-injection.sub.window.js": {
-    "total": 8,
-    "failures": {
-      "Injecting <link rel=\"prefetch\"> into \" about:\" (space-prefixed) iframe contentWindow must be blocked by inherited Connection-Allowlist.": "FAIL",
-      "Injecting <link rel=\"prefetch\"> into about: iframe contentWindow must be blocked by inherited Connection-Allowlist.": "FAIL"
-    }
+    "total": 8
   },
   "connection-allowlist/tentative/link_header_modulepreload_allow.sub.window.js": {
     "total": 1

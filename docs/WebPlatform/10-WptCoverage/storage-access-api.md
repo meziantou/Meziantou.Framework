@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of storage-access-api, and w
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 125 | 128 | 0 | 98% |
+| [Stable](#stable-tests) | 126 | 128 | 0 | 98% |
 | [Tentative](#tentative-tests) | 6 | 12 | 0 | 50% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **131** | **140** | **0** | **94%** |
+| **All** | **132** | **140** | **0** | **94%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 4 (3 passed by two browsers or more)
+- **TEST BUG**: 3 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 4 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -32,7 +32,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`idlharness.window.js`](https://wpt.fyi/results/storage-access-api/idlharness.window.js) | Pass | 12 / 12 | CFS |  |  |
 | [`requestStorageAccess-ABA.sub.https.window.js`](https://wpt.fyi/results/storage-access-api/requestStorageAccess-ABA.sub.https.window.js) | Pass | 4 / 4 | CFS |  |  |
 | [`requestStorageAccess-cross-origin-fetch.sub.https.window.js`](https://wpt.fyi/results/storage-access-api/requestStorageAccess-cross-origin-fetch.sub.https.window.js) | Pass | 2 / 2 | CF |  |  |
-| [`requestStorageAccess-cross-origin-iframe-navigation-relax.sub.https.window.js`](https://wpt.fyi/results/storage-access-api/requestStorageAccess-cross-origin-iframe-navigation-relax.sub.https.window.js) | Fail | 1 / 2 | CS | TEST BUG | 1 subtest: expects a document to keep its storage access when its same-site parent navigates it to its own origin (Chromium); the specification only keeps the storage access of a navigation initiated by the active document of the navigable (the environment id of the source snapshot params, https://privacycg.github.io/storage-access/#navigation); the relaxation is only proposed (https://github.com/privacycg/storage-access/issues/197, open) and Firefox fails the subtest the same way |
+| [`requestStorageAccess-cross-origin-iframe-navigation-relax.sub.https.window.js`](https://wpt.fyi/results/storage-access-api/requestStorageAccess-cross-origin-iframe-navigation-relax.sub.https.window.js) | Pass | 2 / 2 | CS |  |  |
 | [`requestStorageAccess-cross-origin-iframe-navigation.sub.https.window.js`](https://wpt.fyi/results/storage-access-api/requestStorageAccess-cross-origin-iframe-navigation.sub.https.window.js) | Pass | 4 / 4 | CFS |  |  |
 | [`requestStorageAccess-cross-site-fetch.sub.https.window.js`](https://wpt.fyi/results/storage-access-api/requestStorageAccess-cross-site-fetch.sub.https.window.js) | Pass | 1 / 1 | CF |  |  |
 | [`requestStorageAccess-cross-site-iframe.sub.https.window.js`](https://wpt.fyi/results/storage-access-api/requestStorageAccess-cross-site-iframe.sub.https.window.js) | Pass | 4 / 4 | CFS |  |  |

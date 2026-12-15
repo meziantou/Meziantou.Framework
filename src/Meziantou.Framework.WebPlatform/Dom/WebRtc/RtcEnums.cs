@@ -500,6 +500,32 @@ public enum RtcDataChannelState
     Closed,
 }
 
+/// <summary>The priority of an encoding or of a data channel (https://w3c.github.io/webrtc-priority/#dom-rtcprioritytype).</summary>
+/// <seealso href="https://w3c.github.io/webrtc-priority/#dom-rtcprioritytype"/>
+[IdlInterface("RTCPriorityType", "https://w3c.github.io/webrtc-priority/#dom-rtcprioritytype")]
+public enum RtcPriorityType
+{
+    /// <summary>The priority is below normal.</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-priority/#dom-rtcprioritytype-very-low"/>
+    [IdlMember("very-low", "https://w3c.github.io/webrtc-priority/#dom-rtcprioritytype-very-low")]
+    VeryLow,
+
+    /// <summary>The priority is normal.</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-priority/#dom-rtcprioritytype-low"/>
+    [IdlMember("low", "https://w3c.github.io/webrtc-priority/#dom-rtcprioritytype-low")]
+    Low,
+
+    /// <summary>The priority is high.</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-priority/#dom-rtcprioritytype-medium"/>
+    [IdlMember("medium", "https://w3c.github.io/webrtc-priority/#dom-rtcprioritytype-medium")]
+    Medium,
+
+    /// <summary>The priority is extra high.</summary>
+    /// <seealso href="https://w3c.github.io/webrtc-priority/#dom-rtcprioritytype-high"/>
+    [IdlMember("high", "https://w3c.github.io/webrtc-priority/#dom-rtcprioritytype-high")]
+    High,
+}
+
 /// <summary>The kind of error of an <see cref="RtcError"/> (https://w3c.github.io/webrtc-pc/#dom-rtcerrordetailtype).</summary>
 /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtcerrordetailtype"/>
 [IdlInterface("RTCErrorDetailType", "https://w3c.github.io/webrtc-pc/#dom-rtcerrordetailtype")]

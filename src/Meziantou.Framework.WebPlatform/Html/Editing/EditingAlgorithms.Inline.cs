@@ -852,7 +852,9 @@ internal sealed partial class EditingAlgorithms
     }
 
     /// <summary>https://w3c.github.io/editing/docs/execCommand/#restore-the-values</summary>
-    private void RestoreValues(List<(Node Node, string Command, string? Value)>? values)
+    /// <param name="values">The recorded values.</param>
+    /// <param name="keptElement">An element whose value is not pushed down to its descendants: as in the browsers, joining two blocks does not change the attributes of the first one.</param>
+    private void RestoreValues(List<(Node Node, string Command, string? Value)>? values, Element? keptElement = null)
     {
         if (values is null)
             return;
@@ -868,7 +870,10 @@ internal sealed partial class EditingAlgorithms
 
             if (value is null && ancestor is not null)
             {
-                PushDownValues(node, command, newValue: null);
+                if (!ReferenceEquals(ancestor, keptElement))
+                {
+                    PushDownValues(node, command, newValue: null);
+                }
             }
             else if ((ancestor is not null && !AreEquivalentValues(command, specified, value)) || (ancestor is null && value is not null))
             {

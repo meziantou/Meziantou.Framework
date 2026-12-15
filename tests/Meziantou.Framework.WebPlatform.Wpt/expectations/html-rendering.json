@@ -6,7 +6,10 @@
     "reftest": "PASS"
   },
   "html/rendering/bidi-rendering/unicode-bidi-ua-rules-iso-8859-8.html": {
-    "total": 67
+    "total": 67,
+    "failures": {
+      "ISO-8859-8 UA stylesheet rule for unicode-bidi, for <search>": "FAIL"
+    }
   },
   "html/rendering/bidi-rendering/unicode-bidi-ua-rules.html": {
     "total": 130
@@ -69,10 +72,7 @@
     "total": 1
   },
   "html/rendering/non-replaced-elements/flow-content-0/search-styles-iso-8859-8.html": {
-    "total": 11,
-    "failures": {
-      "<search> - unicode-bidi": "FAIL"
-    }
+    "total": 11
   },
   "html/rendering/non-replaced-elements/flow-content-0/search-styles.html": {
     "total": 10
@@ -632,7 +632,13 @@
     "total": 24
   },
   "html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display.html": {
-    "total": 80
+    "total": 80,
+    "failures": {
+      "rendered legend with display: inline": "FAIL",
+      "rendered legend with display: inline; columns:1": "FAIL",
+      "rendered legend with display: inline; overflow:hidden": "FAIL",
+      "rendered legend with display: inline; overflow:hidden;columns:1": "FAIL"
+    }
   },
   "html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-float-abspos.html": {
     "total": 4
@@ -674,7 +680,10 @@
     "total": 2
   },
   "html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display.html": {
-    "total": 9
+    "total": 9,
+    "failures": {
+      ".inline": "FAIL"
+    }
   },
   "html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sticky-crash.html": {
     "crashtest": "PASS"
@@ -863,11 +872,7 @@
     "total": 546
   },
   "html/rendering/replaced-elements/attributes-for-embedded-content-and-images/align.html": {
-    "total": 23,
-    "failures": {
-      "align=absbottom on replaced elements": "FAIL",
-      "align=bottom on replaced elements": "FAIL"
-    }
+    "total": 23
   },
   "html/rendering/replaced-elements/attributes-for-embedded-content-and-images/canvas-aspect-ratio.html": {
     "total": 13
@@ -879,10 +884,7 @@
     "total": 1
   },
   "html/rendering/replaced-elements/attributes-for-embedded-content-and-images/embedded-and-images-presentational-hints-ascii-case-insensitive.html": {
-    "total": 3,
-    "failures": {
-      "keyword absbottom": "FAIL"
-    }
+    "total": 3
   },
   "html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-alt-crash-001.html": {
     "total": 1
@@ -1365,7 +1367,7 @@
     }
   },
   "html/rendering/widgets/button-layout/anonymous-button-content-box.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/button-layout/block-in-inline.html": {
     "reftest": "PASS"
@@ -1392,7 +1394,21 @@
     "reftest": "PASS"
   },
   "html/rendering/widgets/button-layout/display-other.html": {
-    "total": 18
+    "total": 18,
+    "failures": {
+      "display: ruby-base": "FAIL",
+      "display: ruby-base-container": "FAIL",
+      "display: ruby-text": "FAIL",
+      "display: ruby-text-container": "FAIL",
+      "display: table-caption": "FAIL",
+      "display: table-cell": "FAIL",
+      "display: table-column": "FAIL",
+      "display: table-column-group": "FAIL",
+      "display: table-footer-group": "FAIL",
+      "display: table-header-group": "FAIL",
+      "display: table-row": "FAIL",
+      "display: table-row-group": "FAIL"
+    }
   },
   "html/rendering/widgets/button-layout/flex.html": {
     "total": 5
@@ -1473,7 +1489,7 @@
     "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch-appearance-base.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch-appearance-none.tentative.html": {
     "reftest": "PASS"
@@ -1518,11 +1534,7 @@
     "reftest": "PASS"
   },
   "html/rendering/widgets/input-checkbox-switch.window.js": {
-    "total": 5,
-    "failures": {
-      "Changing appearance updates display": "FAIL",
-      "appearance:none should work: display gets its initial value": "FAIL"
-    }
+    "total": 5
   },
   "html/rendering/widgets/input-checkbox-zero-size.html": {
     "reftest": "PASS"
@@ -1588,10 +1600,10 @@
     "reftest": "PASS"
   },
   "html/rendering/widgets/meter-half-sub-optimal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/meter-half-sub-sub-optimal.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/rendering/widgets/meter-half.html": {
     "reftest": "PASS"

@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of custom-elements, and why 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 4,951 | 4,957 | 0 | 99.8% |
+| [Stable](#stable-tests) | 4,954 | 4,957 | 0 | 99.9% |
 | [Tentative](#tentative-tests) | 19 | 36 | 0 | 53% |
 | [Reftests](#reftests) | 2 | 4 | 0 | 50% |
 | [Crash tests](#crash-tests) | 9 | 9 | 0 | 100% |
-| **All** | **4,981** | **5,006** | **0** | **99.5%** |
+| **All** | **4,984** | **5,006** | **0** | **99.5%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 3 (3 passed by two browsers or more)
+- **TEST BUG**: 2 (2 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 6 (2 passed by two browsers or more)
 
 ## Stable tests
@@ -171,7 +171,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`registries/CustomElementRegistry-define.html`](https://wpt.fyi/results/custom-elements/registries/CustomElementRegistry-define.html) | Pass | 3 / 3 | CFS |  |  |
 | [`registries/CustomElementRegistry-initialize.html`](https://wpt.fyi/results/custom-elements/registries/CustomElementRegistry-initialize.html) | Pass | 13 / 13 | CFS |  |  |
 | [`registries/CustomElementRegistry-multi-register.html`](https://wpt.fyi/results/custom-elements/registries/CustomElementRegistry-multi-register.html) | Pass | 2 / 2 | CFS |  |  |
-| [`registries/CustomElementRegistry-upgrade.html`](https://wpt.fyi/results/custom-elements/registries/CustomElementRegistry-upgrade.html) | Fail | 2 / 5 | CFS | TEST BUG | the subtests that read `clone.elementInternals.shadowRoot`: DOM's "clone a single node" creates the copy of `<some-host>` with the synchronous custom elements flag unset, so it is `undefined` (its upgrade is only enqueued) when "clone a node" attaches its shadow root, and "attach a shadow root" only sets "available to element internals" for a `precustomized` or `custom` element (https://dom.spec.whatwg.org/#concept-attach-a-shadow-root): `ElementInternals.shadowRoot` is null, and `upgrade(null)` throws a TypeError; the browsers pass because they copy the "available to element internals" flag of the original (declarative) shadow root to the clone, a step that is not in the specification (Blink's `Element::Clone`: "This step is not currently spec'd", WebKit's `ShadowRoot::cloneNode`) |
+| [`registries/CustomElementRegistry-upgrade.html`](https://wpt.fyi/results/custom-elements/registries/CustomElementRegistry-upgrade.html) | Pass | 5 / 5 | CFS |  |  |
 | [`registries/Document-createElement.html`](https://wpt.fyi/results/custom-elements/registries/Document-createElement.html) | Pass | 10 / 10 | CFS |  |  |
 | [`registries/Document-createElementNS.html`](https://wpt.fyi/results/custom-elements/registries/Document-createElementNS.html) | Pass | 10 / 10 | CFS |  |  |
 | [`registries/Document-customElementRegistry.html`](https://wpt.fyi/results/custom-elements/registries/Document-customElementRegistry.html) | Pass | 4 / 4 | CFS |  |  |

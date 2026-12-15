@@ -808,7 +808,14 @@ public sealed class Navigation : EventTarget
                 return;
             }
 
-            if (targetEntry is null || ReferenceEquals(targetEntry, navigable.ActiveEntry))
+            if (targetEntry is null)
+            {
+                // As in the browsers, the traversal is aborted when its entry was removed since the call (a push or a replace)
+                document.QueueGlobalTask(() => RejectFinishedPromise(apiMethodTracker, CreateException("The entry was removed from the session history", "AbortError")));
+                return;
+            }
+
+            if (ReferenceEquals(targetEntry, navigable.ActiveEntry))
             {
                 document.QueueGlobalTask(() => RejectFinishedPromise(apiMethodTracker, CreateException("The entry cannot be traversed to", "InvalidStateError")));
                 return;

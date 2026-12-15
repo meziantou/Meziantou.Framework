@@ -352,8 +352,10 @@ internal sealed class JavaScriptModuleLoader(JavaScriptScriptEngine owner) : JsM
             // The base URL and the fetch options of the referencing script, or of the document for an event handler (it has
             // no script) or when no script is active
             string baseUrl;
+            ScriptHostDefined? moduleScript = null;
             if (request.ReferrerHostDefined is ScriptHostDefined { BaseUrl: { } referencingBaseUrl } referencingScript)
             {
+                moduleScript = referencingScript is { IsModule: true } && !request.IsDynamicImport ? referencingScript : null;
                 baseUrl = referencingBaseUrl;
                 referrer = referencingScript.IsGlobalScript ? null : referencingBaseUrl;
                 fetchOptions = referencingScript.FetchOptions;
@@ -363,6 +365,15 @@ internal sealed class JavaScriptModuleLoader(JavaScriptScriptEngine owner) : JsM
                 baseUrl = window.ApiBaseUrl.Serialize();
             }
 
+            // A static import whose specifier cannot be resolved is the parse error of the module
+            // (https://html.spec.whatwg.org/multipage/webappapis.html#creating-a-javascript-module-script): every import of the
+            // module fails with the same error
+            if (moduleScript?.SpecifierError is JsException specifierError)
+            {
+                failure = specifierError;
+                return 0;
+            }
+
             try
             {
                 url = ModuleSpecifierResolution.Resolve(window, request.Specifier, baseUrl);
@@ -370,6 +381,10 @@ internal sealed class JavaScriptModuleLoader(JavaScriptScriptEngine owner) : JsM
             catch (TypeErrorException ex)
             {
                 failure = errorRealm.CreateException(JsErrorType.TypeError, ex.Message);
+                if (moduleScript is not null)
+                {
+                    moduleScript.SpecifierError = failure;
+                }
             }
 
             return 0;

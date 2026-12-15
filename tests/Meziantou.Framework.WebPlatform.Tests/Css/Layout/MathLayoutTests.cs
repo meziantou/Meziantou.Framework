@@ -137,13 +137,13 @@ public sealed class MathLayoutTests : IDisposable
     [Fact]
     public void Mrow_OperatorSpacing()
     {
-        // + is an infix operator of the category B: 4/18em on each side
+        // + is an infix operator of the category B: 4/18em on each side (rounded to the closest 1/64px)
         var document = Parse("<math><mn id=a>X</mn><mo id=o>+</mo><mn id=b>X</mn></math>");
         var a = GetRect(document, "a");
         var o = GetRect(document, "o");
         var b = GetRect(document, "b");
-        Assert.Equal(20 * 4.0 / 18, o.X - (a.X + a.Width), 3);
-        Assert.Equal(20 * 4.0 / 18, b.X - (o.X + o.Width), 3);
+        Assert.Equal(284.0 / 64, o.X - (a.X + a.Width), 6);
+        Assert.Equal(284.0 / 64, b.X - (o.X + o.Width), 6);
     }
 
     [Fact]
@@ -260,10 +260,11 @@ public sealed class MathLayoutTests : IDisposable
     [Fact]
     public void Operator_WithAnElementChildHasTheDefaultProperties()
     {
-        // "(" is a prefix operator without spacing; an mo that does not contain only text has the default spacing (5/18em)
+        // "(" is a prefix operator without spacing; an mo that does not contain only text has the default spacing (5/18em,
+        // rounded to the closest 1/64px)
         var plain = GetRect(Parse("<math><mn>1</mn><mo>(</mo><mn id=b>1</mn></math>"), "b").X;
         var withChild = GetRect(Parse("<math><mn>1</mn><mo>(<span></span></mo><mn id=b>1</mn></math>"), "b").X;
-        Assert.Equal(plain + (2 * 20 * 5.0 / 18), withChild, 3);
+        Assert.Equal(plain + (2 * 356.0 / 64), withChild, 6);
     }
 
     [Fact]

@@ -9,17 +9,11 @@ description: "The results of the web-platform-tests of focus, and why the tests 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 47 | 55 | 0 | 85% |
+| [Stable](#stable-tests) | 55 | 55 | 0 | 100% |
 | Tentative | 0 | 0 | 0 | – |
 | [Reftests](#reftests) | 2 | 2 | 0 | 100% |
 | [Crash tests](#crash-tests) | 2 | 2 | 0 | 100% |
-| **All** | **51** | **59** | **0** | **86%** |
-
-## Failure reasons
-
-The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
-
-- **TEST BUG**: 8 (4 passed by two browsers or more)
+| **All** | **59** | **59** | **0** | **100%** |
 
 ## Stable tests
 
@@ -38,24 +32,24 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`activeelement-after-nested-loses-focus.html`](https://wpt.fyi/results/focus/activeelement-after-nested-loses-focus.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ancestor-activeelement-after-child-lose-focus.html`](https://wpt.fyi/results/focus/ancestor-activeelement-after-child-lose-focus.html) | Pass | 1 / 1 | CFS |  |  |
 | [`anchor-remove-href.html`](https://wpt.fyi/results/focus/anchor-remove-href.html) | Pass | 1 / 1 | CFS |  |  |
-| [`cross-origin-ancestor-activeelement-after-child-lose-focus.sub.html`](https://wpt.fyi/results/focus/cross-origin-ancestor-activeelement-after-child-lose-focus.sub.html) | Error | 1 / 1 | CF | TEST BUG | the document of the cross-origin iframe (`www1`: same site, not same origin) calls `focus()` without user activation: the allow focus steps of HTML deny it (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps: the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default |
-| [`focus-already-focused-iframe-deep-different-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-deep-different-site.html) | Timeout | 0 / 1 | CF | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the test waits for the focus event of the inner window: it times out) |
+| [`cross-origin-ancestor-activeelement-after-child-lose-focus.sub.html`](https://wpt.fyi/results/focus/cross-origin-ancestor-activeelement-after-child-lose-focus.sub.html) | Pass | 1 / 1 | CF |  |  |
+| [`focus-already-focused-iframe-deep-different-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-deep-different-site.html) | Pass | 1 / 1 | CF |  |  |
 | [`focus-already-focused-iframe-deep-same-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-deep-same-site.html) | Pass | 1 / 1 | CFS |  |  |
-| [`focus-already-focused-iframe-different-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-different-site.html) | Timeout | 0 / 1 | CF | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the test waits for the focus event of the inner window: it times out) |
+| [`focus-already-focused-iframe-different-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-different-site.html) | Pass | 1 / 1 | CF |  |  |
 | [`focus-already-focused-iframe-same-site.html`](https://wpt.fyi/results/focus/focus-already-focused-iframe-same-site.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus-centers-element.html`](https://wpt.fyi/results/focus/focus-centers-element.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus-contenteditable-element-in-iframe-scroll-into-view.html`](https://wpt.fyi/results/focus/focus-contenteditable-element-in-iframe-scroll-into-view.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus-double-sync-calls.html`](https://wpt.fyi/results/focus/focus-double-sync-calls.html) | Pass | 1 / 1 | CFS |  |  |
 | [`focus-event-after-focusing-iframes.html`](https://wpt.fyi/results/focus/focus-event-after-focusing-iframes.html) | Pass | 2 / 2 | CFS |  |  |
-| [`focus-event-after-iframe-gets-focus.html`](https://wpt.fyi/results/focus/focus-event-after-iframe-gets-focus.html) | Fail | 1 / 3 | CF | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default (the two subtests whose iframe is cross-site; the same-site subtest passes) |
+| [`focus-event-after-iframe-gets-focus.html`](https://wpt.fyi/results/focus/focus-event-after-iframe-gets-focus.html) | Pass | 3 / 3 | CF |  |  |
 | [`focus-event-after-switching-iframes.sub.html`](https://wpt.fyi/results/focus/focus-event-after-switching-iframes.sub.html) | Pass | 4 / 4 | CF |  |  |
-| [`focus-restoration-in-different-site-iframes-window.html`](https://wpt.fyi/results/focus/focus-restoration-in-different-site-iframes-window.html) | Fail | 0 / 1 | none | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default |
-| [`focus-restoration-in-different-site-iframes.html`](https://wpt.fyi/results/focus/focus-restoration-in-different-site-iframes.html) | Fail | 0 / 1 | none | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move; the browsers do not enforce this default |
+| [`focus-restoration-in-different-site-iframes-window.html`](https://wpt.fyi/results/focus/focus-restoration-in-different-site-iframes-window.html) | Pass | 1 / 1 | none |  |  |
+| [`focus-restoration-in-different-site-iframes.html`](https://wpt.fyi/results/focus/focus-restoration-in-different-site-iframes.html) | Pass | 1 / 1 | none |  |  |
 | [`focus-restoration-in-same-site-iframes-window.html`](https://wpt.fyi/results/focus/focus-restoration-in-same-site-iframes-window.html) | Pass | 1 / 1 | S |  |  |
 | [`focus-sync-when-blur.html`](https://wpt.fyi/results/focus/focus-sync-when-blur.html) | Pass | 1 / 1 | CF |  |  |
-| [`hasfocus-different-site.html`](https://wpt.fyi/results/focus/hasfocus-different-site.html) | Timeout | 0 / 1 | F | TEST BUG | the document of the cross-site iframe calls `focus()` without user activation: the allow focus steps of HTML deny it (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps: the default allowlist of the `focus-without-user-activation` policy-controlled feature is `'self'`, and the iframe has no `allow` attribute), so the focus does not move and the test, which waits for the focus event of the input of the iframe, times out; only Firefox passes, because Gecko does not implement the `focus-without-user-activation` restriction and lets a cross-site iframe take the focus by script |
+| [`hasfocus-different-site.html`](https://wpt.fyi/results/focus/hasfocus-different-site.html) | Pass | 1 / 1 | F |  |  |
 | [`hasfocus-same-site.html`](https://wpt.fyi/results/focus/hasfocus-same-site.html) | Pass | 1 / 1 | CFS |  |  |
-| [`iframe-activeelement-after-focusing-out-iframes.html`](https://wpt.fyi/results/focus/iframe-activeelement-after-focusing-out-iframes.html) | Fail | 1 / 2 | F | TEST BUG | the cross-site subtest expects the iframe's `input.focus()`, called from its `load` handler without transient activation, to focus it (`windowfocus` in the inner log): the allow focus steps deny it, as the `focus-without-user-activation` feature has the default allowlist `'self'` and the iframe has no `allow` attribute (https://html.spec.whatwg.org/multipage/interaction.html#allow-focus-steps), so the focus does not move into the iframe; Firefox passes because it does not implement the `focus-without-user-activation` policy, while Safari blocks the focus as the spec does (the same-site subtest passes) |
+| [`iframe-activeelement-after-focusing-out-iframes.html`](https://wpt.fyi/results/focus/iframe-activeelement-after-focusing-out-iframes.html) | Pass | 2 / 2 | F |  |  |
 | [`iframe-contentwindow-focus-with-different-site-intermediate-frame.html`](https://wpt.fyi/results/focus/iframe-contentwindow-focus-with-different-site-intermediate-frame.html) | Pass | 1 / 1 | CF |  |  |
 | [`iframe-contentwindow-focus-with-same-as-top-intermediate-frame.html`](https://wpt.fyi/results/focus/iframe-contentwindow-focus-with-same-as-top-intermediate-frame.html) | Pass | 1 / 1 | CF |  |  |
 | [`iframe-focus-with-different-site-intermediate-frame.html`](https://wpt.fyi/results/focus/iframe-focus-with-different-site-intermediate-frame.html) | Pass | 1 / 1 | CF |  |  |

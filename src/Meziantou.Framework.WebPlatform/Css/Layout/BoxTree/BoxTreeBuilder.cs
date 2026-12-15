@@ -36,8 +36,6 @@ internal sealed partial class BoxTreeBuilder
     private readonly List<ContainerBox> _firstLetterContainers = [];
     private readonly HashSet<ContainerBox> _inlinesWithBlocks = new(ReferenceEqualityComparer.Instance);
 
-    /// <summary>The anonymous blocks generated around the run-in sequences that are not followed by a block box.</summary>
-    private readonly HashSet<ContainerBox> _runInBlocks = new(ReferenceEqualityComparer.Instance);
     private readonly StringBuilder _text = new();
     private readonly Element _root;
     private CssCounters? _counters;
@@ -784,10 +782,10 @@ internal sealed partial class BoxTreeBuilder
         // https://html.spec.whatwg.org/multipage/rendering.html#button-layout: "If the computed value of 'display' is 'inline-grid',
         // 'grid', 'inline-flex', 'flex', 'none', or 'contents', then behave as the computed value. Otherwise, if the computed value
         // of 'display' is a value such that the outer display type is 'inline', then behave as 'inline-block'. Otherwise, behave as
-        // 'flow-root'."
+        // 'flow-root'." As in Chromium and WebKit, a layout-internal display behaves as 'inline', as for the replaced elements.
         if (element.IsHtml(TagId.Button) && (display.Inside is not (DisplayInside.Flex or DisplayInside.Grid) || display.Internal != DisplayInternal.None))
         {
-            display = new Display(DisplayBox.Normal, display.Outside == DisplayOutside.Inline && display.Internal == DisplayInternal.None ? DisplayOutside.Inline : DisplayOutside.Block, DisplayInside.FlowRoot);
+            display = new Display(DisplayBox.Normal, display.Outside == DisplayOutside.Inline || display.Internal != DisplayInternal.None ? DisplayOutside.Inline : DisplayOutside.Block, DisplayInside.FlowRoot);
         }
 
         // As in the browsers, a file upload control is an atomic box whatever its display, as the buttons (and as the replaced
@@ -2239,11 +2237,17 @@ internal sealed partial class BoxTreeBuilder
             return;
         }
 
+        if (IsRunInFlowBox(box) && ContainsBlock(box))
+        {
+            // https://www.w3.org/TR/2009/CR-CSS2-20090908/visuren.html#run-in: "If the run-in box contains a block box, the run-in
+            // box becomes a block box"
+            box.Display = box.Display with { Outside = DisplayOutside.Block };
+        }
+
         var display = box.Display;
         var isRuby = box.Kind != ContainerBoxKind.TableGrid && (display.Inside == DisplayInside.Ruby || display.IsInternalRubyBox);
-        if (isRuby || IsRunInFlowBox(box))
+        if (isRuby)
         {
-            // https://drafts.csswg.org/css-display/#run-in-layout: "A run-in box with display: flow inlinifies its contents"
             InlinifyChildren(box);
         }
 
@@ -2396,7 +2400,7 @@ internal sealed partial class BoxTreeBuilder
         }
     }
 
-    /// <summary>Splits the inline boxes that contain block-level boxes, then moves or wraps the run-in sequences.</summary>
+    /// <summary>Splits the inline boxes that contain block-level boxes, then moves or blockifies the run-in boxes.</summary>
     private void RestructureInlineChildren(ContainerBox box)
     {
         var children = box.DetachChildren();
@@ -2423,7 +2427,7 @@ internal sealed partial class BoxTreeBuilder
             break;
         }
 
-        FixupRunIns(box, result);
+        FixupRunIns(result);
         foreach (var child in result)
         {
             box.AppendChild(child);
@@ -2571,131 +2575,110 @@ internal sealed partial class BoxTreeBuilder
     }
 
     /// <summary>
-    /// https://drafts.csswg.org/css-display/#run-in-layout: a run-in sequence (the consecutive run-in boxes with the white space
-    /// and the out-of-flow boxes between them) immediately followed by a block box that does not establish a formatting context
-    /// is inserted at the start of the block box, after its marker; the white space and the out-of-flow boxes between the
-    /// sequence and the block box do not prevent it and stay where they are. Otherwise "an anonymous block box is generated
-    /// around the run-in sequence and all immediately following inline-level content (up to, but not including, the next run-in
-    /// sequence, if any)". In both cases the run-in boxes are then inline-level boxes. The sequences are those of the box tree
-    /// before any of them moves: a sequence inserted in a block box does not join the run-in boxes this block box starts with.
+    /// The run-in model of CSS 2.1 (https://www.w3.org/TR/2009/CR-CSS2-20090908/visuren.html#run-in): a run-in box followed by a
+    /// block box that does not establish a formatting context becomes the first inline box of the block box, after its marker;
+    /// the collapsible white space and the out-of-flow boxes between them do not prevent it and stay where they are. The other
+    /// run-in boxes (before inline-level content, another run-in box or the end of the container) become block boxes. The sequences
+    /// of run-in boxes of CSS Display 3 (https://drafts.csswg.org/css-display/#run-in-layout), which are always inline-level, are
+    /// not used: the run-in tests of the web-platform-tests check the model of CSS 2.1, whose fallback is also how the browsers,
+    /// which do not support run-in, lay out these boxes.
     /// </summary>
-    private void FixupRunIns(ContainerBox parent, List<LayoutBox> children)
+    private void FixupRunIns(List<LayoutBox> children)
     {
         for (var i = 0; i < children.Count; i++)
         {
-            if (!IsRunIn(children[i]))
+            if (children[i] is not ContainerBox { Display.Outside: DisplayOutside.RunIn } runIn)
                 continue;
 
-            // The sequence ends with its last run-in box; the white space and the out-of-flow boxes that follow it are skipped
-            var last = i;
-            var end = i + 1;
-            for (; end < children.Count; end++)
+            var next = i + 1;
+            while (next < children.Count && !IsRunIn(children[next]) && !IsInlineContent(children[next]))
             {
-                if (IsRunIn(children[end]))
-                {
-                    last = end;
-                }
-                else if (IsInlineContent(children[end]))
-                {
-                    break;
-                }
+                next++;
             }
 
-            for (var j = i; j <= last; j++)
+            if (next >= children.Count || children[next] is not ContainerBox block || !IsRunInTarget(block))
             {
-                if (IsRunIn(children[j]))
+                runIn.Display = runIn.Display with { Outside = DisplayOutside.Block };
+                if (runIn.IsBlockContainer && runIn.Kind != ContainerBoxKind.Replaced && !runIn.IsEmpty)
                 {
-                    children[j].Display = children[j].Display with { Outside = DisplayOutside.Inline };
-                }
-            }
-
-            if (end < children.Count && children[end] is ContainerBox block && IsRunInTarget(block))
-            {
-                // The marker of the block box stays before the run-in boxes
-                var reference = block.FirstChild;
-                while (reference is ContainerBox { PseudoElement: "marker" } marker && ReferenceEquals(marker.Element, block.Element))
-                {
-                    reference = reference.NextSibling;
+                    FixupBlockContainer(runIn);
                 }
 
-                var target = block;
-                if (!block.ChildrenAreInline && reference is not null)
-                {
-                    // The block box has block-level children: the sequence starts the anonymous block of its first line, unless
-                    // this one wraps the run-in sequence of the block box itself
-                    if (reference is ContainerBox { IsAnonymous: true, ChildrenAreInline: true } anonymous && !_runInBlocks.Contains(anonymous))
-                    {
-                        target = anonymous;
-                        reference = anonymous.FirstChild;
-                    }
-                    else
-                    {
-                        target = CreateAnonymousBox(block, Display.Block);
-                        block.InsertBefore(target, reference);
-                        reference = null;
-                    }
-                }
-
-                for (var j = i; j <= last; j++)
-                {
-                    target.InsertBefore(children[j], reference);
-                }
-
-                target.ChildrenAreInline = true;
-                children.RemoveRange(i, last - i + 1);
-                i--;
                 continue;
             }
 
-            // The sequence is not followed by a block box: it starts an anonymous block with the inline-level content that follows
-            end = last + 1;
-            while (end < children.Count && !IsRunIn(children[end]) && !IsInFlowBlockLevel(children[end]) && children[end] is not ContainerBox { IsOutsideMarker: true })
+            runIn.Display = runIn.Display with { Outside = DisplayOutside.Inline };
+
+            // The marker of the block box stays before the run-in box
+            var reference = block.FirstChild;
+            while (reference is ContainerBox { PseudoElement: "marker" } marker && ReferenceEquals(marker.Element, block.Element))
             {
-                end++;
+                reference = reference.NextSibling;
             }
 
-            // The white space and the out-of-flow boxes that end the anonymous block stay in the container
-            while (end > last + 1 && !IsInlineContent(children[end - 1]))
+            var target = block;
+            if (!block.ChildrenAreInline && reference is not null)
             {
-                end--;
+                // The block box has block-level children: the run-in box starts the anonymous block of its first line
+                if (reference is ContainerBox { IsAnonymous: true, ChildrenAreInline: true } anonymous)
+                {
+                    target = anonymous;
+                    reference = anonymous.FirstChild;
+                }
+                else
+                {
+                    target = CreateAnonymousBox(block, Display.Block);
+                    block.InsertBefore(target, reference);
+                    reference = null;
+                }
             }
 
-            // The inside marker of the container stays on the line of the content it precedes
-            var start = i;
-            while (start > 0 && children[start - 1] is ContainerBox { PseudoElement: "marker", IsOutsideMarker: false } marker && ReferenceEquals(marker.Element, parent.Element))
-            {
-                start--;
-            }
-
-            var wrapper = CreateAnonymousBox(parent, Display.Block);
-            wrapper.ChildrenAreInline = true;
-            for (var j = start; j < end; j++)
-            {
-                wrapper.AppendChild(children[j]);
-            }
-
-            _runInBlocks.Add(wrapper);
-            children.RemoveRange(start, end - start);
-            children.Insert(start, wrapper);
-            i = start;
+            target.InsertBefore(runIn, reference);
+            target.ChildrenAreInline = true;
+            children.RemoveAt(i);
+            i--;
         }
-
-        static bool IsRunIn(LayoutBox box) => box is ContainerBox { Display.Outside: DisplayOutside.RunIn };
     }
 
-    /// <summary>Whether a box is a run-in box whose inner display type is flow: it inlinifies its contents.</summary>
+    private static bool IsRunIn(LayoutBox box) => box is ContainerBox { Display.Outside: DisplayOutside.RunIn };
+
+    /// <summary>Whether a run-in box contains an in-flow block-level box: a run-in box in it becomes a block box or is followed by one.</summary>
+    private bool ContainsBlock(ContainerBox box)
+    {
+        foreach (var child in box.Children)
+        {
+            if (IsInFlowBlockLevel(child) || IsRunIn(child) || (child is ContainerBox inline && _inlinesWithBlocks.Contains(inline)))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether a box is a run-in box whose inner display type is flow.</summary>
     private static bool IsRunInFlowBox(ContainerBox box)
         => box.Kind is ContainerBoxKind.Normal && box.Display is { Outside: DisplayOutside.RunIn, Inside: DisplayInside.Flow, Internal: DisplayInternal.None };
 
-    /// <summary>Whether a box can receive a run-in sequence: an in-flow block box (a block container whose inner display type is flow) that does not establish an independent formatting context.</summary>
+    /// <summary>Whether a box can receive a run-in box: an in-flow block box (a block container whose inner display type is flow) that does not establish an independent formatting context.</summary>
     private static bool IsRunInTarget(ContainerBox box)
     {
         if (box.Kind != ContainerBoxKind.Normal || !box.Display.IsBlockLevel || box.Display.Inside != DisplayInside.Flow || box.Display.Internal != DisplayInternal.None || box.IsOutOfFlow)
             return false;
 
+        // "A run-in cannot run in to a block that already starts with a run-in or that itself is a run-in"
+        var first = box.FirstChild;
+        while (first is ContainerBox { PseudoElement: "marker" })
+        {
+            first = first.NextSibling;
+        }
+
+        if (IsSpecifiedRunIn(box) || (first is ContainerBox firstBox && IsSpecifiedRunIn(firstBox)))
+            return false;
+
         var layout = box.Style.Layout;
         return !layout.IsScrollContainer && !layout.HasLayoutContainment && !layout.HasPaintContainment && !layout.IsMultiColumnContainer
             && (layout.ContainerType & (ContainerType.Size | ContainerType.InlineSize)) == ContainerType.Normal;
+
+        static bool IsSpecifiedRunIn(ContainerBox box) => box.Element is not null && box.Style.Layout.Display.Outside == DisplayOutside.RunIn;
     }
 
     /// <summary>

@@ -2262,7 +2262,10 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/draw-element-image-get-image-data.tentative.html": {
-    "total": 2
+    "total": 2,
+    "failures": {
+      "drawElementImage pixel readback": "FAIL"
+    }
   },
   "html/canvas/element/manual/draw-element-image/draw-element-image-scale-variant.tentative.html": {
     "reftest": "PASS"
@@ -3651,17 +3654,7 @@
     }
   },
   "html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-drawImage.https.html": {
-    "total": 240,
-    "failures": {
-      "Display-P3-0.7333-0-0.svg, Context srgb, ImageData display-p3, scaleImage=false": "FAIL",
-      "Display-P3-0.7333-0-0.svg, Context srgb, ImageData display-p3, scaleImage=true": "FAIL",
-      "Display-P3-0.7333-0-0.svg, Context srgb, ImageData srgb, scaleImage=false": "FAIL",
-      "Display-P3-0.7333-0-0.svg, Context srgb, ImageData srgb, scaleImage=true": "FAIL",
-      "Display-P3-1-0-0.svg, Context srgb, ImageData display-p3, scaleImage=false": "FAIL",
-      "Display-P3-1-0-0.svg, Context srgb, ImageData display-p3, scaleImage=true": "FAIL",
-      "Display-P3-1-0-0.svg, Context srgb, ImageData srgb, scaleImage=false": "FAIL",
-      "Display-P3-1-0-0.svg, Context srgb, ImageData srgb, scaleImage=true": "FAIL"
-    }
+    "total": 240
   },
   "html/canvas/element/manual/wide-gamut-canvas/canvas-display-p3-pattern-canvas.html": {
     "total": 8

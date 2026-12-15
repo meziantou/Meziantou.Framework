@@ -124,7 +124,9 @@ public partial class Document
         // The permission is determined in parallel, and the promise is settled by a task
         if (CookieJar?.ExplicitlyAllowsUnpartitionedCookieAccess(topLevel, embedded) == true || browsingContext.Parent is null || OriginRecord.IsSameSite(embedded, topLevel))
         {
-            ProcessPermissionState(PermissionState.Granted);
+            // Not in the specification (a task settles the promise), but as in the browsers: the document of an iframe may be
+            // replaced by the navigation of the iframe before such a task
+            Grant();
         }
         else if (StorageAccess.GetPermissionState(EnvironmentOptions?.EffectivePermissions, topLevel, embedded) is var previousState && previousState != PermissionState.Prompt)
         {
@@ -141,19 +143,24 @@ public partial class Document
 
         return result.Task;
 
+        void Grant()
+        {
+            StorageAccessGranted = true;
+            if (requestUnpartitionedCookieAccess)
+            {
+                EnvironmentHasStorageAccess = true;
+            }
+
+            result.TrySetResult();
+        }
+
         void ProcessPermissionState(PermissionState state)
         {
             QueueStorageAccessTask(browsingContext, global, () =>
             {
                 if (state == PermissionState.Granted)
                 {
-                    StorageAccessGranted = true;
-                    if (requestUnpartitionedCookieAccess)
-                    {
-                        EnvironmentHasStorageAccess = true;
-                    }
-
-                    result.TrySetResult();
+                    Grant();
                 }
                 else
                 {

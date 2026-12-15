@@ -360,7 +360,7 @@
     "reftest": "PASS"
   },
   "css/css-counter-styles/hebrew/counter-hebrew-nested.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "css/css-counter-styles/hebrew/css3-counter-styles-015.html": {
     "reftest": "PASS"

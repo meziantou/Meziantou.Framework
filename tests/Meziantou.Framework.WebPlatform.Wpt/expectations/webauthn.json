@@ -53,8 +53,7 @@
     "total": 4
   },
   "webauthn/createcredential-minpinlength.https.html": {
-    "harness": "ERROR",
-    "total": 0
+    "total": 2
   },
   "webauthn/createcredential-nested-frame.https.html": {
     "total": 5,

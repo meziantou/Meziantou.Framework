@@ -732,8 +732,8 @@ public sealed class BrowsingContextTests
         Load(context, "<iframe name=a src='https://other.example/'></iframe><iframe id=b name=b src='https://other.example/'></iframe>");
         var iframes = context.Document.QuerySelectorAll("iframe").OfType<HtmlIFrameElement>().ToArray();
 
-        // The target name of a cross-origin navigable is not a supported property name, but the navigable is a named object
-        Assert.Null(context.Window.GetNamedItem("a"));
+        // As in the browsers, the target name of a cross-origin navigable is a supported property name
+        Assert.Same(iframes[0].ContentWindow, context.Window.GetNamedItem("a"));
         Assert.Same(iframes[1].ContentWindow, context.Window.GetNamedItem("b"));
     }
 

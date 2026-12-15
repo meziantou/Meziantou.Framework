@@ -9,17 +9,11 @@ description: "The results of the web-platform-tests of clear-site-data, and why 
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 44 | 46 | 0 | 96% |
+| [Stable](#stable-tests) | 46 | 46 | 0 | 100% |
 | [Tentative](#tentative-tests) | 12 | 12 | 0 | 100% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
-| **All** | **56** | **58** | **0** | **97%** |
-
-## Failure reasons
-
-The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
-
-- **TEST BUG**: 1 (1 passed by two browsers or more)
+| **All** | **58** | **58** | **0** | **100%** |
 
 ## Stable tests
 
@@ -32,7 +26,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`navigation.https.html`](https://wpt.fyi/results/clear-site-data/navigation.https.html) | Pass | 4 / 4 | CFS |  |  |
 | [`no-cors-fetch-iframe.https.sub.html`](https://wpt.fyi/results/clear-site-data/no-cors-fetch-iframe.https.sub.html) | Pass | 1 / 1 | CFS |  |  |
 | [`no-cors-fetch-window.https.sub.html`](https://wpt.fyi/results/clear-site-data/no-cors-fetch-window.https.sub.html) | Pass | 1 / 1 | CS |  |  |
-| [`resource.html`](https://wpt.fyi/results/clear-site-data/resource.html) | Timeout | 2 / 4 | CFS | TEST BUG | the `http resource on a https page` subtest: the https iframe navigates itself to the `http:` URL of `send_report.html`, which is blocked as mixed content (the navigation of a child navigable from a document whose origin is potentially trustworthy, https://w3c.github.io/webappsec-mixed-content/#should-block-fetch), so the report is never posted and the test times out. The browsers check a navigation of a child navigable against the ancestors of the navigable (here the http top-level test page), not against the document that starts it, so they load the report |
+| [`resource.html`](https://wpt.fyi/results/clear-site-data/resource.html) | Pass | 4 / 4 | CFS |  |  |
 | [`set-cookie-after-clear-all.https.html`](https://wpt.fyi/results/clear-site-data/set-cookie-after-clear-all.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`set-cookie-after-clear-cookies.https.html`](https://wpt.fyi/results/clear-site-data/set-cookie-after-clear-cookies.https.html) | Pass | 1 / 1 | CFS |  |  |
 | [`set-cookie-before-clear-all.https.html`](https://wpt.fyi/results/clear-site-data/set-cookie-before-clear-all.https.html) | Pass | 1 / 1 | CFS |  |  |

@@ -263,6 +263,18 @@ public sealed partial class DomEventLoop
 
     private readonly List<WeakReference<Document>> _documentsWithImagesReactingToEnvironment = [];
 
+    /// <summary>The playing media elements that are paused when their frame is hidden (see <see cref="HtmlMediaElement.PauseWhenNotVisible"/>).</summary>
+    private readonly List<WeakReference<HtmlMediaElement>> _mediaPausedWhenNotVisible = [];
+
+    /// <summary>Registers a media element that starts to play and is paused when its frame is hidden.</summary>
+    internal void AddMediaPausedWhenNotVisible(HtmlMediaElement media)
+    {
+        if (!_mediaPausedWhenNotVisible.Exists(reference => reference.TryGetTarget(out var target) && ReferenceEquals(target, media)))
+        {
+            _mediaPausedWhenNotVisible.Add(new WeakReference<HtmlMediaElement>(media));
+        }
+    }
+
     /// <summary>
     /// Registers a document whose img elements use srcset or picture: its environment is checked when the rendering is updated
     /// (see <see cref="Document.MayHaveImagesReactingToEnvironment"/>).
@@ -809,6 +821,9 @@ public sealed partial class DomEventLoop
                 document.LayoutEngineOrNull?.UpdateAnchorPositionedBoxesForRendering();
             }
         }
+
+        // https://wicg.github.io/iframe-media-pausing/: the media of the frames that were hidden are paused
+        _mediaPausedWhenNotVisible.RemoveAll(reference => !reference.TryGetTarget(out var media) || !media.PauseWhenNotVisible());
 
         // https://drafts.csswg.org/cssom-view/#evaluate-media-queries-and-report-changes
         _documentsWithMediaQueryLists.RemoveAll(reference => !reference.TryGetTarget(out _));

@@ -11,15 +11,15 @@ description: "The results of the web-platform-tests of jpegxl, and why the tests
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 16 | 17 | 0 | 94% |
 | Tentative | 0 | 0 | 0 | – |
-| [Reftests](#reftests) | 47 | 51 | 0 | 92% |
+| [Reftests](#reftests) | 49 | 51 | 0 | 96% |
 | [Crash tests](#crash-tests) | 2 | 2 | 0 | 100% |
-| **All** | **65** | **70** | **0** | **93%** |
+| **All** | **67** | **70** | **0** | **96%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 5 (5 passed by two browsers or more)
+- **TEST BUG**: 3 (3 passed by two browsers or more)
 
 ## Stable tests
 
@@ -89,8 +89,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`smallest-valid-reftest.html`](https://wpt.fyi/results/jpegxl/smallest-valid-reftest.html) | Pass | 1 / 1 | CFS |  |  |
 | [`vardct-large-blocks-reftest.html`](https://wpt.fyi/results/jpegxl/vardct-large-blocks-reftest.html) | Pass | 1 / 1 | CFS |  |  |
 | [`vardct-small-blocks-reftest.html`](https://wpt.fyi/results/jpegxl/vardct-small-blocks-reftest.html) | Pass | 1 / 1 | CFS |  |  |
-| [`wide-gamut-adobe-rgb.html`](https://wpt.fyi/results/jpegxl/wide-gamut-adobe-rgb.html) | Fail | 0 / 1 | CFS | TEST BUG | the references are CSS colors, which match the image only when the colors outside of sRGB are clipped per channel, as in the browsers, while the library CSS gamut maps the CSS colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced); the colors of the images are clipped, and are the ones of Chromium 156. The reference of `wide-gamut-rec2020.html` also expects the transfer function of BT.709 for `color(rec2020)`, which is the gamma of 2.4 of BT.1886 in https://drafts.csswg.org/css-color-4/#predefined-rec2020 |
-| [`wide-gamut-display-p3.html`](https://wpt.fyi/results/jpegxl/wide-gamut-display-p3.html) | Fail | 0 / 1 | CFS | TEST BUG | the references are CSS colors, which match the image only when the colors outside of sRGB are clipped per channel, as in the browsers, while the library CSS gamut maps the CSS colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced); the colors of the images are clipped, and are the ones of Chromium 156. The reference of `wide-gamut-rec2020.html` also expects the transfer function of BT.709 for `color(rec2020)`, which is the gamma of 2.4 of BT.1886 in https://drafts.csswg.org/css-color-4/#predefined-rec2020 |
+| [`wide-gamut-adobe-rgb.html`](https://wpt.fyi/results/jpegxl/wide-gamut-adobe-rgb.html) | Pass | 1 / 1 | CFS |  |  |
+| [`wide-gamut-display-p3.html`](https://wpt.fyi/results/jpegxl/wide-gamut-display-p3.html) | Pass | 1 / 1 | CFS |  |  |
 | [`wide-gamut-prophoto-rgb.html`](https://wpt.fyi/results/jpegxl/wide-gamut-prophoto-rgb.html) | Pass | 1 / 1 | CFS |  |  |
 | [`wide-gamut-rec2020.html`](https://wpt.fyi/results/jpegxl/wide-gamut-rec2020.html) | Fail | 0 / 1 | CF | TEST BUG | the references are CSS colors, which match the image only when the colors outside of sRGB are clipped per channel, as in the browsers, while the library CSS gamut maps the CSS colors outside of sRGB (https://drafts.csswg.org/css-color-4/#css-gamut-mapping: the OkLCh chroma is reduced); the colors of the images are clipped, and are the ones of Chromium 156. The reference of `wide-gamut-rec2020.html` also expects the transfer function of BT.709 for `color(rec2020)`, which is the gamma of 2.4 of BT.1886 in https://drafts.csswg.org/css-color-4/#predefined-rec2020 |
 

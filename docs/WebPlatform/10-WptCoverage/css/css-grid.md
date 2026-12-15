@@ -9,9 +9,9 @@ description: "The results of the web-platform-tests of css/css-grid, and why the
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 15,442 | 15,458 | 0 | 99.8% |
+| [Stable](#stable-tests) | 15,438 | 15,458 | 0 | 99.8% |
 | [Tentative](#tentative-tests) | 517 | 591 | 0 | 87% |
-| [Reftests](#reftests) | 1,798 | 1,825 | 0 | 99% |
+| [Reftests](#reftests) | 1,802 | 1,825 | 0 | 99% |
 | [Crash tests](#crash-tests) | 49 | 49 | 0 | 100% |
 | **All** | **17,806** | **17,923** | **0** | **99%** |
 
@@ -20,7 +20,7 @@ description: "The results of the web-platform-tests of css/css-grid, and why the
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 2 (1 passed by two browsers or more)
-- **TEST BUG**: 31 (6 passed by two browsers or more)
+- **TEST BUG**: 27 (1 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 - **TEST RUNNER**: 1 (1 passed by two browsers or more)
 
@@ -587,7 +587,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-model/grid-container-rows-or-columns-only-001.html`](https://wpt.fyi/results/css/css-grid/grid-model/grid-container-rows-or-columns-only-001.html) | Pass | 2 / 2 | CFS |  |  |
 | [`grid-model/grid-container-sizing-constraints-001.html`](https://wpt.fyi/results/css/css-grid/grid-model/grid-container-sizing-constraints-001.html) | Pass | 15 / 15 | CFS |  |  |
 | [`grid-model/grid-float-002.html`](https://wpt.fyi/results/css/css-grid/grid-model/grid-float-002.html) | Pass | 1 / 1 | CFS |  |  |
-| [`grid-model/grid-gutters-and-flex-content-001.html`](https://wpt.fyi/results/css/css-grid/grid-model/grid-gutters-and-flex-content-001.html) | Pass | 8 / 8 | S |  |  |
+| [`grid-model/grid-gutters-and-flex-content-001.html`](https://wpt.fyi/results/css/css-grid/grid-model/grid-gutters-and-flex-content-001.html) | Fail | 6 / 8 | S | TEST BUG | 2 of 8 subtests: the expected sizes are the ones of the track sizing of WebKit, which grows the minmax() tracks before the intrinsic tracks; Chrome and Firefox fail these subtests too, and `css/css-grid/layout-algorithm/grid-minmax-spanning-items-columns-001.html` expects the opposite |
 | [`grid-model/grid-gutters-and-tracks-001.html`](https://wpt.fyi/results/css/css-grid/grid-model/grid-gutters-and-tracks-001.html) | Pass | 17 / 17 | CFS |  |  |
 | [`grid-model/grid-gutters-as-percentage-001.html`](https://wpt.fyi/results/css/css-grid/grid-model/grid-gutters-as-percentage-001.html) | Pass | 16 / 16 | CFS |  |  |
 | [`grid-model/grid-item-accepts-first-letter-001.html`](https://wpt.fyi/results/css/css-grid/grid-model/grid-item-accepts-first-letter-001.html) | Pass | 2 / 2 | CFS |  |  |
@@ -654,7 +654,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`layout-algorithm/grid-minimum-contribution-baseline-shim-vertical-rl.html`](https://wpt.fyi/results/css/css-grid/layout-algorithm/grid-minimum-contribution-baseline-shim-vertical-rl.html) | Pass | 6 / 6 | C |  |  |
 | [`layout-algorithm/grid-minimum-contribution-baseline-shim.html`](https://wpt.fyi/results/css/css-grid/layout-algorithm/grid-minimum-contribution-baseline-shim.html) | Pass | 6 / 6 | CS |  |  |
 | [`layout-algorithm/grid-minmax-content-tracks-multiple-items-001.html`](https://wpt.fyi/results/css/css-grid/layout-algorithm/grid-minmax-content-tracks-multiple-items-001.html) | Pass | 4 / 4 | CFS |  |  |
-| [`layout-algorithm/grid-minmax-spanning-items-columns-001.html`](https://wpt.fyi/results/css/css-grid/layout-algorithm/grid-minmax-spanning-items-columns-001.html) | Fail | 24 / 26 | CFS | TEST BUG | 2 of 26 subtests: the test expects the space to exceed the limits of the affected tracks before the other spanned tracks grow. The "Distribute space to non-affected tracks" step of the grid track sizing algorithm (https://drafts.csswg.org/css-grid-2/#extra-space, resolved by w3c/csswg-drafts#3648) is applied, as in the new grid layout of WebKit, which rebaselined `css/css-grid/grid-model/grid-gutters-and-flex-content-001.html` and most of `css/css-grid/parsing/grid-content-sized-columns-resolution.html` on it; Chrome and Firefox do not apply it, and Safari lays out this grid with its previous implementation |
+| [`layout-algorithm/grid-minmax-spanning-items-columns-001.html`](https://wpt.fyi/results/css/css-grid/layout-algorithm/grid-minmax-spanning-items-columns-001.html) | Pass | 26 / 26 | CFS |  |  |
 | [`layout-algorithm/grid-minmax-spanning-items-rows-001.html`](https://wpt.fyi/results/css/css-grid/layout-algorithm/grid-minmax-spanning-items-rows-001.html) | Pass | 28 / 28 | CFS |  |  |
 | [`layout-algorithm/grid-percentage-of-indefinite-auto-track-size-001.html`](https://wpt.fyi/results/css/css-grid/layout-algorithm/grid-percentage-of-indefinite-auto-track-size-001.html) | Pass | 6 / 6 | CFS |  |  |
 | [`layout-algorithm/grid-percentage-of-indefinite-track-size-001.html`](https://wpt.fyi/results/css/css-grid/layout-algorithm/grid-percentage-of-indefinite-track-size-001.html) | Pass | 6 / 6 | CFS |  |  |
@@ -685,7 +685,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`parsing/grid-column-shortest-serialization.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-column-shortest-serialization.html) | Pass | 16 / 16 | CFS |  |  |
 | [`parsing/grid-column-shorthand.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-column-shorthand.html) | Pass | 48 / 48 | CFS |  |  |
 | [`parsing/grid-columns-rows-get-set-multiple.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-columns-rows-get-set-multiple.html) | Pass | 40 / 40 | CFS |  |  |
-| [`parsing/grid-content-sized-columns-resolution.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-content-sized-columns-resolution.html) | Fail | 41 / 42 | S | TEST BUG | 1 of 42 subtests (`gridAutoMaxContentUnsorted`, whose constrained variant was rebaselined): the test expects the space to exceed the limits of the affected tracks before the other spanned tracks grow. The "Distribute space to non-affected tracks" step of the grid track sizing algorithm (https://drafts.csswg.org/css-grid-2/#extra-space, resolved by w3c/csswg-drafts#3648) is applied, as in the new grid layout of WebKit; Safari, the only browser that passes, lays out this `justify-content: start` grid with its previous implementation. The expectation was updated upstream to `40px 50px` (web-platform-tests/wpt@ae19aa5087), so the failure goes away with the next update of the WPT checkout |
+| [`parsing/grid-content-sized-columns-resolution.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-content-sized-columns-resolution.html) | Fail | 37 / 42 | S | TEST BUG | 5 of 42 subtests: the expected track sizes are the ones of WebKit, which distributes the space of the spanning items to the tracks in another order; Chrome and Firefox fail these subtests too (see `css/css-grid/grid-model/grid-gutters-and-flex-content-001.html`) |
 | [`parsing/grid-row-invalid.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-row-invalid.html) | Pass | 31 / 31 | CFS |  |  |
 | [`parsing/grid-row-shortest-serialization.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-row-shortest-serialization.html) | Pass | 15 / 15 | CFS |  |  |
 | [`parsing/grid-row-shorthand.html`](https://wpt.fyi/results/css/css-grid/parsing/grid-row-shorthand.html) | Pass | 48 / 48 | CFS |  |  |
@@ -1202,8 +1202,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-definition/grid-repeat-max-width-001.html`](https://wpt.fyi/results/css/css-grid/grid-definition/grid-repeat-max-width-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid-definition/grid-support-named-grid-lines-002.html`](https://wpt.fyi/results/css/css-grid/grid-definition/grid-support-named-grid-lines-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid-definition/grid-support-named-grid-lines-003.html`](https://wpt.fyi/results/css/css-grid/grid-definition/grid-support-named-grid-lines-003.html) | Pass | 1 / 1 | CFS |  |  |
-| [`grid-definition/grid-template-columns-fit-content-001.html`](https://wpt.fyi/results/css/css-grid/grid-definition/grid-template-columns-fit-content-001.html) | Fail | 0 / 1 | CFS | TEST BUG | the test expects the space to exceed the limits of the affected tracks before the other spanned tracks grow. The "Distribute space to non-affected tracks" step of the grid track sizing algorithm (https://drafts.csswg.org/css-grid-2/#extra-space, resolved by w3c/csswg-drafts#3648) is applied, as in the new grid layout of WebKit, which rebaselined `css/css-grid/grid-model/grid-gutters-and-flex-content-001.html` and most of `css/css-grid/parsing/grid-content-sized-columns-resolution.html` on it; Chrome and Firefox do not apply it, and Safari lays out this grid with its previous implementation |
-| [`grid-definition/grid-template-rows-fit-content-001.html`](https://wpt.fyi/results/css/css-grid/grid-definition/grid-template-rows-fit-content-001.html) | Fail | 0 / 1 | CFS | TEST BUG | the test expects the space to exceed the limits of the affected tracks before the other spanned tracks grow. The "Distribute space to non-affected tracks" step of the grid track sizing algorithm (https://drafts.csswg.org/css-grid-2/#extra-space, resolved by w3c/csswg-drafts#3648) is applied, as in the new grid layout of WebKit, which rebaselined `css/css-grid/grid-model/grid-gutters-and-flex-content-001.html` and most of `css/css-grid/parsing/grid-content-sized-columns-resolution.html` on it; Chrome and Firefox do not apply it, and Safari lays out this grid with its previous implementation |
+| [`grid-definition/grid-template-columns-fit-content-001.html`](https://wpt.fyi/results/css/css-grid/grid-definition/grid-template-columns-fit-content-001.html) | Pass | 1 / 1 | CFS |  |  |
+| [`grid-definition/grid-template-rows-fit-content-001.html`](https://wpt.fyi/results/css/css-grid/grid-definition/grid-template-rows-fit-content-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid-flex-spanning-items-001.html`](https://wpt.fyi/results/css/css-grid/grid-flex-spanning-items-001.html) | Pass | 1 / 1 | S |  |  |
 | [`grid-flexible-track-fractional-flex-factor.html`](https://wpt.fyi/results/css/css-grid/grid-flexible-track-fractional-flex-factor.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid-flexible-track-free-space-distribution.html`](https://wpt.fyi/results/css/css-grid/grid-flexible-track-free-space-distribution.html) | Pass | 1 / 1 | CS |  |  |
@@ -2350,7 +2350,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/track-sizing/auto-repeat/row-auto-repeat-003.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-003.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid-lanes/track-sizing/auto-repeat/row-auto-repeat-004.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-004.html) | Pass | 1 / 1 | CFS |  |  |
 | [`grid-lanes/track-sizing/auto-repeat/row-auto-repeat-005.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-005.html) | Pass | 1 / 1 | CS |  |  |
-| [`grid-lanes/track-sizing/auto-repeat/row-auto-repeat-006.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-006.html) | Fail | 0 / 1 | CF | TEST BUG | the number of repetitions of the rows of an empty grid lanes container with a percentage `min-height` (60px): 2 repetitions of 50px fill the minimum size (https://drafts.csswg.org/css-grid-2/#auto-repeat: "the smallest possible positive integer that fulfills that minimum requirement", as for the columns: WPT column-auto-repeat-006.html, and for a grid: WPT css/css-grid/grid-definition/grid-auto-repeat-dynamic-002.html), so the container is 100px tall; the reference is 60px tall (one repetition). Chrome and Firefox pass it, but give two repetitions to the same regular grid (WPT css/css-grid/grid-definition/grid-auto-repeat-dynamic-002.html, which the three browsers pass), and css-grid-3 (https://drafts.csswg.org/css-grid-3/#intrinsic-auto-repeat) keeps the rule of css-grid-2 for the number of repetitions |
+| [`grid-lanes/track-sizing/auto-repeat/row-auto-repeat-006.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-006.html) | Pass | 1 / 1 | CF |  |  |
 | [`grid-lanes/track-sizing/auto-repeat/row-auto-repeat-012.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-012.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid-lanes/track-sizing/auto-repeat/row-auto-repeat-013.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-013.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid-lanes/track-sizing/auto-repeat/row-auto-repeat-014.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-014.html) | Pass | 1 / 1 | CS |  |  |
@@ -2365,7 +2365,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`grid-lanes/track-sizing/auto-repeat/row-auto-repeat-027.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-027.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid-lanes/track-sizing/auto-repeat/row-auto-repeat-028.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/auto-repeat/row-auto-repeat-028.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid-lanes/track-sizing/column-track-sizing-001.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/column-track-sizing-001.html) | Pass | 1 / 1 | CS |  |  |
-| [`grid-lanes/track-sizing/column-track-sizing-002.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/column-track-sizing-002.html) | Fail | 0 / 1 | CS | TEST BUG | the test expects the space to exceed the limits of the affected tracks before the other spanned tracks grow. The "Distribute space to non-affected tracks" step of the grid track sizing algorithm (https://drafts.csswg.org/css-grid-2/#extra-space, resolved by w3c/csswg-drafts#3648) is applied, as in the new grid layout of WebKit, which rebaselined `css/css-grid/grid-model/grid-gutters-and-flex-content-001.html` and most of `css/css-grid/parsing/grid-content-sized-columns-resolution.html` on it; Chrome and Firefox do not apply it, and Safari lays out this grid with its previous implementation |
+| [`grid-lanes/track-sizing/column-track-sizing-002.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/column-track-sizing-002.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid-lanes/track-sizing/column-track-sizing-003.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/column-track-sizing-003.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid-lanes/track-sizing/column-track-sizing-004.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/column-track-sizing-004.html) | Pass | 1 / 1 | CS |  |  |
 | [`grid-lanes/track-sizing/column-track-sizing-005.html`](https://wpt.fyi/results/css/css-grid/grid-lanes/track-sizing/column-track-sizing-005.html) | Pass | 1 / 1 | CS |  |  |

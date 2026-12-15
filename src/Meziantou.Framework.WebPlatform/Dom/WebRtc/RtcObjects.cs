@@ -43,7 +43,7 @@ public sealed class RtcSessionDescription
 /// </summary>
 /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtccertificate"/>
 [IdlInterface("RTCCertificate", "https://w3c.github.io/webrtc-pc/#dom-rtccertificate")]
-public sealed class RtcCertificate
+public sealed class RtcCertificate : Scripting.IStructuredSerializable
 {
     // The default validity of a generated certificate (https://w3c.github.io/webrtc-pc/#dom-rtcpeerconnection-generatecertificate): 30 days
     internal const ulong DefaultExpiration = 30UL * 24 * 60 * 60 * 1000;
@@ -72,6 +72,10 @@ public sealed class RtcCertificate
     /// <seealso href="https://w3c.github.io/webrtc-pc/#dom-rtccertificate-getfingerprints"/>
     [IdlMember("getFingerprints", "https://w3c.github.io/webrtc-pc/#dom-rtccertificate-getfingerprints")]
     public IReadOnlyList<RtcDtlsFingerprint> GetFingerprints() => [new RtcDtlsFingerprint { Algorithm = "sha-256", Value = Fingerprint }];
+
+    // https://w3c.github.io/webrtc-pc/#dfn-rtccertificate-serialization-steps: the object is immutable, and its interface is
+    // not exposed in the workers
+    object Scripting.IStructuredSerializable.CloneForStructuredSerialization() => this;
 }
 
 /// <summary>The initialization dictionary of an <see cref="RtcError"/> (https://w3c.github.io/webrtc-pc/#dom-rtcerrorinit).</summary>

@@ -9,19 +9,18 @@ description: "The results of the web-platform-tests of css/css-multicol, and why
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,618 | 1,619 | 0 | 99.9% |
-| [Tentative](#tentative-tests) | 6 | 7 | 0 | 86% |
-| [Reftests](#reftests) | 467 | 468 | 0 | 99.7% |
+| [Stable](#stable-tests) | 1,619 | 1,619 | 0 | 100% |
+| [Tentative](#tentative-tests) | 7 | 7 | 0 | 100% |
+| [Reftests](#reftests) | 466 | 468 | 0 | 99.5% |
 | [Crash tests](#crash-tests) | 165 | 165 | 0 | 100% |
-| **All** | **2,256** | **2,259** | **0** | **99.8%** |
+| **All** | **2,257** | **2,259** | **0** | **99.9%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1 (0 passed by two browsers or more)
-- **TEST BUG**: 1 (1 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 1 (1 passed by two browsers or more)
+- **TEST BUG**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
 
@@ -67,7 +66,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`multicol-fill-balance-015.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-015.html) | Pass | 1 / 1 | CFS |  |  |
 | [`multicol-fill-balance-016.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-016.html) | Pass | 1 / 1 | CFS |  |  |
 | [`multicol-fill-balance-019.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-019.html) | Pass | 1 / 1 | CFS |  |  |
-| [`multicol-fill-balance-020.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-020.html) | Fail | 0 / 1 | CFS | TEST BUG | a crash test of Blink (crbug.com/1289800) turned into a testharness test that relies on the saturation of the layout units: the content of the nested multi-column container is 1,234,567,990px tall, more than the largest length of the browsers (2^25px in Blink and WebKit, about 1.8e7px in Gecko), and is expected to fit in the two outer columns of 20,000,000px (`scrollWidth` 100); https://drafts.csswg.org/css-multicol-1/#overflow-columns creates additional columns in the inline direction for the content that does not fit in the columns of the container (`column-fill: auto` with a definite height), and CSS only notes that implementations have a finite capacity (https://drafts.csswg.org/css-values-4/#numeric-ranges), so the outer container gets 62 columns (as the library lays it out) |
+| [`multicol-fill-balance-020.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-020.html) | Pass | 1 / 1 | CFS |  |  |
 | [`multicol-fill-balance-021.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-021.html) | Pass | 1 / 1 | C |  |  |
 | [`multicol-fill-balance-022.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-022.html) | Pass | 2 / 2 | CF |  |  |
 | [`multicol-fill-balance-023.html`](https://wpt.fyi/results/css/css-multicol/multicol-fill-balance-023.html) | Pass | 1 / 1 | CF |  |  |
@@ -128,7 +127,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
-| [`multicol-shrink-to-fit-wrappable-content.tentative.html`](https://wpt.fyi/results/css/css-multicol/multicol-shrink-to-fit-wrappable-content.tentative.html) | Fail | 0 / 1 | CS | NOT IMPLEMENTED | the max-content inline size of a multi-column container with `column-width` and `column-count: auto` is its `column-width` (the former css-sizing-3 definition, as in the browsers until now: the container is 60px wide); the tentative test expects the max-content size of its contents (220px) when it is larger than `column-width` (https://github.com/w3c/csswg-drafts/issues/4952, Chromium change crbug.com/587743393) |
+| [`multicol-shrink-to-fit-wrappable-content.tentative.html`](https://wpt.fyi/results/css/css-multicol/multicol-shrink-to-fit-wrappable-content.tentative.html) | Pass | 1 / 1 | CS |  |  |
 | [`scroll-width-height.tentative.html`](https://wpt.fyi/results/css/css-multicol/scroll-width-height.tentative.html) | Pass | 6 / 6 | CS |  |  |
 
 ## Reftests
@@ -527,7 +526,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`multicol-width-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-002.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`multicol-width-003.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-003.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`multicol-width-004.html`](https://wpt.fyi/results/css/css-multicol/multicol-width-004.html) | Pass | 1 / 1 | CF |  |  |
-| [`multicol-width-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-width-005.html) | Pass | 1 / 1 | F |  |  |
+| [`multicol-width-005.html`](https://wpt.fyi/results/css/css-multicol/multicol-width-005.html) | Fail | 0 / 1 | F | TEST BUG | the max-content size of a container with a `column-width` and without column count is expected to be its `column-width`, whatever its contents. As in Chrome and Safari, it is the max-content size of its contents when it is larger, as `css/css-multicol/multicol-shrink-to-fit-wrappable-content.tentative.html` expects; only Firefox passes |
 | [`multicol-width-ch-001.html`](https://wpt.fyi/results/css/css-multicol/multicol-width-ch-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`multicol-width-count-001.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-count-001.xht) | Pass | 1 / 1 | CFS |  |  |
 | [`multicol-width-count-002.xht`](https://wpt.fyi/results/css/css-multicol/multicol-width-count-002.xht) | Pass | 1 / 1 | CFS |  |  |

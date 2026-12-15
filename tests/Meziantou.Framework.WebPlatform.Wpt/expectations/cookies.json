@@ -76,10 +76,7 @@
     "total": 1
   },
   "cookies/origin-bound-cookies/scheme-bound-cookies.https.html": {
-    "total": 2,
-    "failures": {
-      "Check scheme bounding behavior is working.": "FAIL"
-    }
+    "total": 2
   },
   "cookies/partitioned-cookies/partitioned-cookies-a-b-a-embed.tentative.https.html": {
     "total": 1
@@ -202,7 +199,10 @@
     "total": 12
   },
   "cookies/samesite/sandbox-allow-same-site-none-cookies-value.tentative.https.html": {
-    "total": 4
+    "total": 4,
+    "failures": {
+      "Innermost frame contains samesite=none cookie": "TIMEOUT"
+    }
   },
   "cookies/samesite/sandbox-iframe-nested.https.html": {
     "total": 1

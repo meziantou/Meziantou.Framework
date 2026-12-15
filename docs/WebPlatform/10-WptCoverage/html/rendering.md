@@ -9,19 +9,19 @@ description: "The results of the web-platform-tests of html/rendering, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 11,374 | 11,403 | 0 | 99.7% |
+| [Stable](#stable-tests) | 11,362 | 11,403 | 0 | 99.6% |
 | [Tentative](#tentative-tests) | 294 | 327 | 0 | 90% |
-| [Reftests](#reftests) | 343 | 356 | 0 | 96% |
+| [Reftests](#reftests) | 347 | 356 | 0 | 97% |
 | [Crash tests](#crash-tests) | 25 | 25 | 0 | 100% |
-| **All** | **12,036** | **12,111** | **0** | **99%** |
+| **All** | **12,028** | **12,111** | **0** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 1 (1 passed by two browsers or more)
-- **TEST BUG**: 16 (6 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 4 (2 passed by two browsers or more)
+- **TEST BUG**: 14 (0 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 - **OUT OF SCOPE**: 2 (2 passed by two browsers or more)
 
 ## Stable tests
@@ -29,13 +29,13 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | Test | Result | Subtests | Passed by | Kind | Description |
 |---|---|--:|---|---|---|
 | [`bidi-rendering/slot-direction.window.js`](https://wpt.fyi/results/html/rendering/bidi-rendering/slot-direction.window.js) | Pass | 6 / 6 | CFS |  |  |
-| [`bidi-rendering/unicode-bidi-ua-rules-iso-8859-8.html`](https://wpt.fyi/results/html/rendering/bidi-rendering/unicode-bidi-ua-rules-iso-8859-8.html) | Pass | 67 / 67 | none |  |  |
+| [`bidi-rendering/unicode-bidi-ua-rules-iso-8859-8.html`](https://wpt.fyi/results/html/rendering/bidi-rendering/unicode-bidi-ua-rules-iso-8859-8.html) | Fail | 66 / 67 | none | TEST BUG | 1 of 67 subtests: `search` is expected to have `unicode-bidi: bidi-override`, but the rules of the HTML Standard for the visual encoding do not contain it, and `html/rendering/non-replaced-elements/flow-content-0/search-styles-iso-8859-8.html` expects `isolate`; no browser passes this test |
 | [`bidi-rendering/unicode-bidi-ua-rules.html`](https://wpt.fyi/results/html/rendering/bidi-rendering/unicode-bidi-ua-rules.html) | Pass | 130 / 130 | C |  |  |
 | [`dimension-attributes.html`](https://wpt.fyi/results/html/rendering/dimension-attributes.html) | Pass | 1,720 / 1,720 | CF |  |  |
 | [`non-replaced-elements/flow-content-0/dialog-display.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/flow-content-0/dialog-display.html) | Pass | 1 / 1 | CFS |  |  |
 | [`non-replaced-elements/flow-content-0/dialog.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/flow-content-0/dialog.html) | Pass | 6 / 6 | CFS |  |  |
 | [`non-replaced-elements/flow-content-0/form-margin-quirk.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/flow-content-0/form-margin-quirk.html) | Pass | 1 / 1 | CFS |  |  |
-| [`non-replaced-elements/flow-content-0/search-styles-iso-8859-8.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/flow-content-0/search-styles-iso-8859-8.html) | Fail | 10 / 11 | CF | TEST BUG | the "<search> - unicode-bidi" subtest expects `unicode-bidi: isolate` in an `ISO-8859-8` document; the rendering section of the HTML Standard sets `bidi-override` on `search` (and `*\|*`) in these documents (https://html.spec.whatwg.org/multipage/rendering.html#bidi-rendering), as `unicode-bidi-ua-rules-iso-8859-8.html` checks; the browsers pass it because none of them implements these rules |
+| [`non-replaced-elements/flow-content-0/search-styles-iso-8859-8.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/flow-content-0/search-styles-iso-8859-8.html) | Pass | 11 / 11 | CF |  |  |
 | [`non-replaced-elements/flow-content-0/search-styles.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/flow-content-0/search-styles.html) | Pass | 10 / 10 | CF |  |  |
 | [`non-replaced-elements/flow-content-0/slot-element-default-display.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/flow-content-0/slot-element-default-display.html) | Pass | 1 / 1 | CFS |  |  |
 | [`non-replaced-elements/form-controls/input-line-height-computed.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/form-controls/input-line-height-computed.html) | Pass | 12 / 12 | F |  |  |
@@ -92,14 +92,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`non-replaced-elements/the-fieldset-and-legend-elements/legend-block-position-centering.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-block-position-centering.html) | Pass | 1 / 1 | CFS |  |  |
 | [`non-replaced-elements/the-fieldset-and-legend-elements/legend-display-none.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-none.html) | Pass | 1 / 1 | CFS |  |  |
 | [`non-replaced-elements/the-fieldset-and-legend-elements/legend-display-ruby.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display-ruby.html) | Pass | 24 / 24 | F |  |  |
-| [`non-replaced-elements/the-fieldset-and-legend-elements/legend-display.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display.html) | Pass | 80 / 80 | F |  |  |
+| [`non-replaced-elements/the-fieldset-and-legend-elements/legend-display.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-display.html) | Fail | 76 / 80 | F | TEST BUG | 4 of 80 subtests: the computed `display` of a rendered legend whose specified value is `inline` is expected to be `inline`. It is blockified as in Chrome and Safari; only Firefox passes |
 | [`non-replaced-elements/the-fieldset-and-legend-elements/legend-float-abspos.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-float-abspos.html) | Pass | 4 / 4 | CFS |  |  |
 | [`non-replaced-elements/the-fieldset-and-legend-elements/legend-grid-flex-multicol.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-grid-flex-multicol.html) | Pass | 5 / 5 | F |  |  |
 | [`non-replaced-elements/the-fieldset-and-legend-elements/legend-hover.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-hover.html) | Pass | 1 / 1 | CFS |  |  |
 | [`non-replaced-elements/the-fieldset-and-legend-elements/legend-inline-position-with-fieldset-padding.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-inline-position-with-fieldset-padding.html) | Pass | 1 / 1 | CFS |  |  |
 | [`non-replaced-elements/the-fieldset-and-legend-elements/legend-margin-inline.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-margin-inline.html) | Pass | 4 / 4 | CFS |  |  |
 | [`non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display-ruby.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display-ruby.html) | Pass | 2 / 2 | F |  |  |
-| [`non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display.html) | Pass | 9 / 9 | F |  |  |
+| [`non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend-sans-fieldset-display.html) | Fail | 8 / 9 | F | TEST BUG | 1 of 9 subtests: the computed `display` of a legend that is not in a fieldset is expected to be `inline` when it is the specified value. An inline `legend` is always blockified, as in Chrome and Safari; only Firefox passes |
 | [`non-replaced-elements/the-fieldset-and-legend-elements/legend.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/legend.html) | Pass | 56 / 56 | CF |  |  |
 | [`non-replaced-elements/the-fieldset-and-legend-elements/min-inline-size.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-fieldset-and-legend-elements/min-inline-size.html) | Pass | 6 / 6 | CFS |  |  |
 | [`non-replaced-elements/the-frameset-and-frame-elements/exceed-then-not-exceed.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-frameset-and-frame-elements/exceed-then-not-exceed.html) | Pass | 1 / 1 | CFS |  |  |
@@ -113,10 +113,10 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`non-replaced-elements/the-page/iframe-body-margin-attributes.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-page/iframe-body-margin-attributes.html) | Pass | 3 / 3 | F |  |  |
 | [`non-replaced-elements/the-page/iframe-marginwidth-marginheight.html`](https://wpt.fyi/results/html/rendering/non-replaced-elements/the-page/iframe-marginwidth-marginheight.html) | Pass | 1 / 1 | F |  |  |
 | [`pixel-length-attributes.html`](https://wpt.fyi/results/html/rendering/pixel-length-attributes.html) | Pass | 546 / 546 | CFS |  |  |
-| [`replaced-elements/attributes-for-embedded-content-and-images/align.html`](https://wpt.fyi/results/html/rendering/replaced-elements/attributes-for-embedded-content-and-images/align.html) | Fail | 21 / 23 | CFS | TEST BUG | the HTML Standard maps `align=bottom` to `vertical-align: bottom` and does not map `absbottom`, while the test expects `baseline` and `bottom`, as the browsers do (whatwg/html#4810) |
+| [`replaced-elements/attributes-for-embedded-content-and-images/align.html`](https://wpt.fyi/results/html/rendering/replaced-elements/attributes-for-embedded-content-and-images/align.html) | Pass | 23 / 23 | CFS |  |  |
 | [`replaced-elements/attributes-for-embedded-content-and-images/canvas-aspect-ratio.html`](https://wpt.fyi/results/html/rendering/replaced-elements/attributes-for-embedded-content-and-images/canvas-aspect-ratio.html) | Pass | 13 / 13 | CFS |  |  |
 | [`replaced-elements/attributes-for-embedded-content-and-images/content-aspect-ratio.html`](https://wpt.fyi/results/html/rendering/replaced-elements/attributes-for-embedded-content-and-images/content-aspect-ratio.html) | Pass | 1 / 1 | CFS |  |  |
-| [`replaced-elements/attributes-for-embedded-content-and-images/embedded-and-images-presentational-hints-ascii-case-insensitive.html`](https://wpt.fyi/results/html/rendering/replaced-elements/attributes-for-embedded-content-and-images/embedded-and-images-presentational-hints-ascii-case-insensitive.html) | Fail | 2 / 3 | CFS | TEST BUG | the HTML Standard does not map `align=absbottom`, while the test expects `vertical-align: bottom`, as the browsers do (whatwg/html#4810) |
+| [`replaced-elements/attributes-for-embedded-content-and-images/embedded-and-images-presentational-hints-ascii-case-insensitive.html`](https://wpt.fyi/results/html/rendering/replaced-elements/attributes-for-embedded-content-and-images/embedded-and-images-presentational-hints-ascii-case-insensitive.html) | Pass | 3 / 3 | CFS |  |  |
 | [`replaced-elements/attributes-for-embedded-content-and-images/img-alt-crash-001.html`](https://wpt.fyi/results/html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-alt-crash-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`replaced-elements/attributes-for-embedded-content-and-images/img-aspect-ratio-alt-text.html`](https://wpt.fyi/results/html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-aspect-ratio-alt-text.html) | Fail | 1 / 2 | S | TEST BUG | an error image with alt text and `height: 100%` is expected to fill its 200px grid area: its `width` and `height` attributes map to `aspect-ratio: auto 1600 / 900` whatever the image represents (https://html.spec.whatwg.org/multipage/rendering.html#dimRendering), which applies to the blockified box of the alt text, so its contribution to the `auto` row is 236.25px tall and the percentage resolves against that row, as in Chrome and Firefox; Safari passes because WebKit keeps a replaced box for the broken image, whose percentage height does not grow the row |
 | [`replaced-elements/attributes-for-embedded-content-and-images/img-aspect-ratio-lazy.html`](https://wpt.fyi/results/html/rendering/replaced-elements/attributes-for-embedded-content-and-images/img-aspect-ratio-lazy.html) | Pass | 1 / 1 | CFS |  |  |
@@ -162,7 +162,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`unmapped-attributes.html`](https://wpt.fyi/results/html/rendering/unmapped-attributes.html) | Pass | 62 / 62 | CFS |  |  |
 | [`widgets/appearance/default-styles.html`](https://wpt.fyi/results/html/rendering/widgets/appearance/default-styles.html) | Pass | 45 / 45 | CFS |  |  |
 | [`widgets/button-layout/computed-style.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/computed-style.html) | Pass | 167 / 167 | F |  |  |
-| [`widgets/button-layout/display-other.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/display-other.html) | Pass | 18 / 18 | none |  |  |
+| [`widgets/button-layout/display-other.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/display-other.html) | Fail | 6 / 18 | none | TEST BUG | 12 of 18 subtests: a button whose `display` is an internal table value or `ruby` is expected to be a block. It is an inline-block, as in the browsers (`css/css-display/display-table-cell-on-button.html`); no browser passes this test |
 | [`widgets/button-layout/flex.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/flex.html) | Pass | 5 / 5 | CFS |  |  |
 | [`widgets/button-layout/grid.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/grid.html) | Pass | 2 / 2 | CFS |  |  |
 | [`widgets/button-layout/shrink-wrap.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/shrink-wrap.html) | Pass | 24 / 24 | CFS |  |  |
@@ -171,7 +171,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`widgets/field-sizing-select-contain-size.html`](https://wpt.fyi/results/html/rendering/widgets/field-sizing-select-contain-size.html) | Pass | 2 / 2 | CFS |  |  |
 | [`widgets/field-sizing-select.html`](https://wpt.fyi/results/html/rendering/widgets/field-sizing-select.html) | Pass | 5 / 5 | CFS |  |  |
 | [`widgets/field-sizing-textarea.html`](https://wpt.fyi/results/html/rendering/widgets/field-sizing-textarea.html) | Pass | 10 / 10 | CFS |  |  |
-| [`widgets/input-checkbox-switch.window.js`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch.window.js) | Fail | 3 / 5 | CS | TEST BUG | 2 of 5 subtests: the test expects the computed `display` of a switch with `appearance: none` to be `inline`, but the user agent style sheet of HTML sets `input { display: inline-block }` whatever the appearance (https://html.spec.whatwg.org/multipage/rendering.html#form-controls), so it is `inline-block`. The test expected `inline-block` when the switch was added to HTML (whatwg/html#9546); a later Chromium export changed it to `inline` along with Chromium's new user agent styles of the switch. Chrome and Safari pass because their switch with `appearance: none` gets `display: inline` |
+| [`widgets/input-checkbox-switch.window.js`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch.window.js) | Pass | 5 / 5 | CS |  |  |
 | [`widgets/input-date-no-resize-on-hover.html`](https://wpt.fyi/results/html/rendering/widgets/input-date-no-resize-on-hover.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/input-text-size.html`](https://wpt.fyi/results/html/rendering/widgets/input-text-size.html) | Pass | 5 / 5 | CFS |  |  |
 | [`widgets/placeholder-scroll.html`](https://wpt.fyi/results/html/rendering/widgets/placeholder-scroll.html) | Pass | 2 / 2 | CFS |  |  |
@@ -476,7 +476,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`widgets/appearance/appearance-transition-001.html`](https://wpt.fyi/results/html/rendering/widgets/appearance/appearance-transition-001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/appearance/appearance-transition-002.html`](https://wpt.fyi/results/html/rendering/widgets/appearance/appearance-transition-002.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/appearance/appearance-transition-003.html`](https://wpt.fyi/results/html/rendering/widgets/appearance/appearance-transition-003.html) | Pass | 1 / 1 | C |  |  |
-| [`widgets/button-layout/anonymous-button-content-box.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/anonymous-button-content-box.html) | Fail | 0 / 1 | CF | TEST BUG | the test expects the content of a `display: grid` `button` at the top, as in Chrome and Firefox; the user agent style sheet of the HTML Standard gives the buttons `align-content: center`, which centers the row track of a grid button (as in Safari) |
+| [`widgets/button-layout/anonymous-button-content-box.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/anonymous-button-content-box.html) | Pass | 1 / 1 | CF |  |  |
 | [`widgets/button-layout/block-in-inline.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/block-in-inline.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/button-layout/button-dynamic-content.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/button-dynamic-content.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/button-layout/centering-001.html`](https://wpt.fyi/results/html/rendering/widgets/button-layout/centering-001.html) | Pass | 1 / 1 | CFS |  |  |
@@ -499,7 +499,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`widgets/input-checkbox-disabled-checked.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-disabled-checked.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/input-checkbox-no-centering.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-no-centering.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/input-checkbox-subpixel-paint-size.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-subpixel-paint-size.html) | Pass | 1 / 1 | C |  |  |
-| [`widgets/input-checkbox-switch-appearance-base.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-appearance-base.tentative.html) | Fail | 0 / 1 | CFS | TEST BUG | the tentative test expects a switch with `appearance: base` to fall back to the native switch appearance (Chromium does not implement the base appearance of the switch), but the Basic Appearance User Agent Stylesheet of CSS Forms styles `input[type=checkbox][switch]` with its `::slider-track`, `::slider-fill` and `::slider-thumb` (https://drafts.csswg.org/css-forms-1/#basic-appearance-stylesheet); the library applies it, and paints nothing for the four switches (their boxes have a zero block size) |
+| [`widgets/input-checkbox-switch-appearance-base.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-appearance-base.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/input-checkbox-switch-appearance-none.tentative.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-appearance-none.tentative.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/input-checkbox-switch-indeterminate.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-indeterminate.html) | Pass | 1 / 1 | CS |  |  |
 | [`widgets/input-checkbox-switch-other-types.html`](https://wpt.fyi/results/html/rendering/widgets/input-checkbox-switch-other-types.html) | Pass | 1 / 1 | CS |  |  |
@@ -533,8 +533,8 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`widgets/input-text-overflow-ellipsis.html`](https://wpt.fyi/results/html/rendering/widgets/input-text-overflow-ellipsis.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/input-time-content-size.html`](https://wpt.fyi/results/html/rendering/widgets/input-time-content-size.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/meter-half-optimal.html`](https://wpt.fyi/results/html/rendering/widgets/meter-half-optimal.html) | Pass | 1 / 1 | CFS |  |  |
-| [`widgets/meter-half-sub-optimal.html`](https://wpt.fyi/results/html/rendering/widgets/meter-half-sub-optimal.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the regions of the gauge of a `meter` (https://html.spec.whatwg.org/multipage/form-elements.html#the-meter-element: "the UA should indicate [...] the relationship between the actual value and the three regions of the gauge"): the painter fills the value bar in the same green whatever the region of the value (`Css/Layout/Painting/Painter.FormControls.cs`), so the sub-optimal and even-less-good meters render as the optimal one |
-| [`widgets/meter-half-sub-sub-optimal.html`](https://wpt.fyi/results/html/rendering/widgets/meter-half-sub-sub-optimal.html) | Fail | 0 / 1 | CFS | NOT IMPLEMENTED | the regions of the gauge of a `meter` (https://html.spec.whatwg.org/multipage/form-elements.html#the-meter-element: "the UA should indicate [...] the relationship between the actual value and the three regions of the gauge"): the painter fills the value bar in the same green whatever the region of the value (`Css/Layout/Painting/Painter.FormControls.cs`), so the sub-optimal and even-less-good meters render as the optimal one |
+| [`widgets/meter-half-sub-optimal.html`](https://wpt.fyi/results/html/rendering/widgets/meter-half-sub-optimal.html) | Pass | 1 / 1 | CFS |  |  |
+| [`widgets/meter-half-sub-sub-optimal.html`](https://wpt.fyi/results/html/rendering/widgets/meter-half-sub-sub-optimal.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/meter-half.html`](https://wpt.fyi/results/html/rendering/widgets/meter-half.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/placeholder-text-overflow-ellipsis.html`](https://wpt.fyi/results/html/rendering/widgets/placeholder-text-overflow-ellipsis.html) | Pass | 1 / 1 | CFS |  |  |
 | [`widgets/text-control-flow-root.html`](https://wpt.fyi/results/html/rendering/widgets/text-control-flow-root.html) | Pass | 1 / 1 | CFS |  |  |

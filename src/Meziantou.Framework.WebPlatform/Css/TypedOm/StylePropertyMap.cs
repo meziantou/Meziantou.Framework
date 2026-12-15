@@ -160,6 +160,11 @@ public sealed class StylePropertyMap : StylePropertyMapReadOnly
             throw new TypeErrorException($"'{name}' is not a list-valued property");
 
         CheckAssociatedProperties(name, values);
+
+        // As in Chrome and Safari, only the numbers are accepted, not the percentages of the grammar of the property
+        if (name == "shape-image-threshold" && values is [{ Value: CssUnitValue { Unit: "percent" } or CssMathValue }] && values[0].Value?.ToString()?.Contains('%', StringComparison.Ordinal) == true)
+            throw new TypeErrorException($"A percentage is not a valid value for '{name}'");
+
         if (values.Length > 1 && ContainsVariableReference(values))
             throw new TypeErrorException("A list-valued property cannot be set to several values when one of them contains a var() reference");
 

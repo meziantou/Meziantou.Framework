@@ -382,6 +382,10 @@ public partial class HtmlMediaElement
             return;
 
         _paused = value;
+        if (!value && IsPausedWhenNotVisible)
+        {
+            NodeDocument.EventLoop?.AddMediaPausedWhenNotVisible(this);
+        }
 
         // :playing and :paused
         NodeDocument.IncrementElementStateVersion();
@@ -460,6 +464,9 @@ public partial class HtmlMediaElement
         get
         {
             var document = NodeDocument;
+            if (IsBlockedWhileNotVisible)
+                return false;
+
             if (document.BrowsingContext is not null && !IsMuted && document.RelevantWindow is not { HasTransientActivation: true } && !PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.Autoplay))
                 return false;
 

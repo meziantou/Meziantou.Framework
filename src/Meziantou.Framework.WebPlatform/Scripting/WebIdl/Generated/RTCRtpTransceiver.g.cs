@@ -24,6 +24,9 @@ internal static class Binding_RTCRtpTransceiver<TAdapter, TValue> where TAdapter
     private static TValue Get_direction(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiver>(t, Binding); return r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcRtpTransceiverDirection(o.Direction)); }
     private static void Set_direction(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, TValue v) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiver>(t, Binding); var s = r.ToDomString(v); if (global::System.Array.IndexOf(WebIdlHelpers<TAdapter, TValue>.Enum_RTCRtpTransceiverDirection_Values, s) < 0) return; v = r.Adapter.FromString(s); var x = r.ToEnumerationValueOrNull(v, WebIdlHelpers<TAdapter, TValue>.Enum_RTCRtpTransceiverDirection_Values); if (x is null) return; o.Direction = WebIdlHelpers<TAdapter, TValue>.ToEnum_Dom_RtcRtpTransceiverDirection(x); }
     private static TValue Get_currentDirection(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiver>(t, Binding); return (o.CurrentDirection.HasValue ? r.Adapter.FromString(WebIdlHelpers<TAdapter, TValue>.FromEnum_Dom_RtcRtpTransceiverDirection(o.CurrentDirection.GetValueOrDefault())) : r.Adapter.Null); }
+    #pragma warning disable WEBPLATEXP0037 // The binding exposes the experimental Web IDL member
+    private static TValue Get_stopped(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t) { var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiver>(t, Binding); return r.FromBoolean(o.Stopped); }
+    #pragma warning restore WEBPLATEXP0037
     private static TValue Op_stop(global::Meziantou.Framework.WebPlatform.Scripting.WebIdlRealm<TAdapter, TValue> r, TValue t, global::System.ReadOnlySpan<TValue> a)
     {
         var o = r.This<global::Meziantou.Framework.WebPlatform.Dom.RtcRtpTransceiver>(t, Binding);
@@ -43,6 +46,7 @@ internal static class Binding_RTCRtpTransceiver<TAdapter, TValue> where TAdapter
         r.DefineAttribute(instanceTarget, "receiver", Get_receiver, null);
         r.DefineAttribute(instanceTarget, "direction", Get_direction, Set_direction);
         r.DefineAttribute(instanceTarget, "currentDirection", Get_currentDirection, null);
+        r.DefineAttribute(instanceTarget, "stopped", Get_stopped, null);
         r.DefineOperation(instanceTarget, "stop", 0, Op_stop);
         r.DefineOperation(instanceTarget, "setCodecPreferences", 1, Op_setCodecPreferences);
     }

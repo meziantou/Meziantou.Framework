@@ -18,10 +18,7 @@
     "total": 2
   },
   "storage-access-api/requestStorageAccess-cross-origin-iframe-navigation-relax.sub.https.window.js": {
-    "total": 2,
-    "failures": {
-      "Same-site-initiated same-origin navigations preserve storage access": "FAIL"
-    }
+    "total": 2
   },
   "storage-access-api/requestStorageAccess-cross-origin-iframe-navigation.sub.https.window.js": {
     "total": 4

@@ -1803,4 +1803,43 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.NotNull(document.QuerySelector("p"));
         #endregion
     }
+
+    [Fact]
+    public void Form_SubmittedToAPopupWhoseInitialDocumentIsReplaced()
+    {
+        // WPT client-hints/critical-ch/unsafe-method.https.window.js: the navigation of the popup to its URL replaces its initial
+        // document, which does not cancel the planned navigation of the form
+        var loader = new RecordingLoader();
+        loader.Resources["https://example.com/blank.html"] = new DocumentResource("<p>blank</p>") { Headers = [new("Content-Type", "text/html")] };
+        loader.Resources["https://example.com/submit"] = new DocumentResource("<script>opener.document.title = 'submitted'</script>") { Headers = [new("Content-Type", "text/html")] };
+        var document = Load("""
+            <form method=post action=/submit target=popup></form>
+            <script>
+              window.open('/blank.html', 'popup');
+              fetch('/missing').catch(() => {}).then(() => document.querySelector('form').submit());
+            </script>
+            """, loader: loader);
+
+        Assert.Equal("submitted", document.Title);
+        Assert.Equal("POST", loader.Requests.Single(request => request.Url == "https://example.com/submit").Method);
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
+    public void StyleElement_FiresItsLoadEventWhenItsSheetIsReplacedDuringTheImport()
+    {
+        var loader = new RecordingLoader();
+        loader.Resources["https://example.com/a.css"] = new DocumentResource("p { color: red }") { Headers = [new("Content-Type", "text/css")] };
+        var document = Load("""
+            <style id=s>@import "a.css";</style>
+            <script>
+              let count = 0;
+              s.onload = () => document.title = ++count;
+              s.textContent = 'p { color: green }';
+            </script>
+            """, loader: loader);
+
+        Assert.Equal("2", document.Title);
+        Assert.Empty(_errors);
+    }
 }

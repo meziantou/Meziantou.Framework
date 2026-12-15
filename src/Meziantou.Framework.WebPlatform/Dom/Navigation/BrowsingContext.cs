@@ -201,7 +201,8 @@ public sealed partial class BrowsingContext : IDisposable
             document.OpenerPolicyReportingDocument = creatorBrowsingContext.Top.Document.OpenerPolicyReportingDocument ?? creatorBrowsingContext.Top.Document;
         }
 
-        document.Referrer = creator?.Url ?? "";
+        // As in the browsers, the no-referrer policy of the creator applies (the specification always gives the URL of the creator)
+        document.Referrer = creator is null or { ReferrerPolicy: "no-referrer" } ? "" : creator.Url;
         document.ReferrerPolicy = creator?.ReferrerPolicy ?? "";
 
         // https://html.spec.whatwg.org/multipage/document-sequences.html#creating-a-new-browsing-context, step 15: a clone of the
@@ -1929,6 +1930,9 @@ public sealed partial class BrowsingContext : IDisposable
         if (ContentSecurityPolicy.ShouldBlockJavaScriptUrlNavigation(policyDocument, ref urlString, isFormSubmission, violationElement, scriptLocation))
             return;
 
+        if (!ReferenceEquals(policyDocument, document) && ContentSecurityPolicy.ShouldBlockJavaScriptUrlInTarget(document, urlString))
+            return;
+
         var encodedScriptSource = urlString["javascript:".Length..];
         if (IsDestroyed || !ReferenceEquals(Document, document))
             return;
@@ -2121,7 +2125,10 @@ public sealed partial class BrowsingContext : IDisposable
 
             // https://privacycg.github.io/storage-access/#navigation: the storage access of the active document of the
             // navigable, when it initiates the navigation (the environment id of the source snapshot params)
-            SourceHasStorageAccess = sourceDocument is { EnvironmentHasStorageAccess: true } && ReferenceEquals(sourceDocument, Document),
+            // As in the browsers (https://github.com/privacycg/storage-access/issues/197), the document keeps its storage access when a
+            // same-site document navigates it.
+            SourceHasStorageAccess = Document.EnvironmentHasStorageAccess && sourceDocument is not null && (ReferenceEquals(sourceDocument, Document) || OriginRecord.IsSameSite(sourceDocument.Origin, Document.Origin)),
+            StorageAccessOrigin = Document.Origin,
             TextDirectiveUserActivation = textDirectiveUserActivation,
             IsPostNavigation = postResource is not null,
             PostResource = postResource,
@@ -2180,8 +2187,10 @@ public sealed partial class BrowsingContext : IDisposable
             resource = new DocumentResource("");
             parameters.ReferrerPolicy = historyPolicyContainer?.ReferrerPolicy ?? sourceDocument?.ReferrerPolicy ?? "";
             parameters.PolicyContainer = historyPolicyContainer ?? PolicyContainer.CloneOrNull(sourceDocument) ?? PolicyContainer.Empty;
-            parameters.OriginDocument = MatchesAboutBlank(url) ? initiatorOrigin : null;
-            parameters.OpaqueOrigin = initiatorOrigin is null || !MatchesAboutBlank(url);
+            // (as in the browsers, "about:" alone is a blank document too)
+            var inheritsOrigin = MatchesAboutBlank(url) || url.OpaquePath is "";
+            parameters.OriginDocument = inheritsOrigin ? initiatorOrigin : null;
+            parameters.OpaqueOrigin = initiatorOrigin is null || !inheritsOrigin;
             parameters.AboutBaseUrl = sourceDocument?.DocumentBaseUrl;
             parameters.EmbedderPolicy = sourceDocument?.EmbedderPolicy;
             parameters.DocumentIsolationPolicy = sourceDocument?.DocumentIsolationPolicy ?? EmbedderPolicyValue.UnsafeNone;
@@ -2527,7 +2536,7 @@ public sealed partial class BrowsingContext : IDisposable
         // access navigated its own navigable to its origin without cross-origin redirect (e.g. a reload)
         parameters.HasStorageAccess = !response.IsNetworkError
             && (StorageAccess.PerformLoadCheck(request.StorageAccessStatus, response.Internal.HeaderList)
-                || (parameters is { SourceHasStorageAccess: true, SourceDocument: { } storageAccessSource } && request.RedirectChain.All(redirectUrl => OriginRecord.IsSameOrigin(OriginRecord.FromUrl(redirectUrl), storageAccessSource.Origin))));
+                || (parameters is { SourceHasStorageAccess: true, StorageAccessOrigin: { } storageAccessOrigin } && request.RedirectChain.All(redirectUrl => OriginRecord.IsSameOrigin(OriginRecord.FromUrl(redirectUrl), storageAccessOrigin))));
 
         var resource = response.ToDocumentResource();
 
@@ -4710,6 +4719,9 @@ public sealed partial class BrowsingContext : IDisposable
 
         /// <summary>Whether the navigation is initiated by the active document of the navigable, and its environment has storage access (https://privacycg.github.io/storage-access/#navigation).</summary>
         public bool SourceHasStorageAccess { get; init; }
+
+        /// <summary>The origin of the document that had storage access when the navigation started.</summary>
+        public OriginRecord? StorageAccessOrigin { get; init; }
 
         /// <summary>Whether the environment of the new document has storage access (https://privacycg.github.io/storage-access-headers/#navigation-integration).</summary>
         public bool HasStorageAccess { get; set; }

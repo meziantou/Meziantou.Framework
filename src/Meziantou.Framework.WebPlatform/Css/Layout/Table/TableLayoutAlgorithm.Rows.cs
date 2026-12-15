@@ -547,9 +547,10 @@ internal sealed partial class TableLayoutAlgorithm
     /// children (https://drafts.csswg.org/css-tables-3/#table-cell-content-layout-second-pass): "if the computed height of its
     /// table-root ancestor is a length or percentage" (the computed height of the cell is checked per cell). As in the
     /// browsers, a percentage that does not resolve (the block size of the containing block of the table is indefinite) behaves
-    /// as <c>auto</c> (WPT css/css-tables/percent-height-table-cell-child.html).
+    /// as <c>auto</c> (WPT css/css-tables/percent-height-table-cell-child.html), and so does a height of <c>0</c> (WPT
+    /// css/css-tables/height-distribution/percentage-sizing-of-table-cell-children.html).
     /// </summary>
-    private bool IsTableHeightExplicit(double? percentageBlockSize) => _style.Box.GetSize(!_writingDirection.IsHorizontal) is var height
+    private bool IsTableHeightExplicit(double? percentageBlockSize) => _style.Box.GetSize(!_writingDirection.IsHorizontal) is var height && height is not { IsLengthPercentage: true, Value: { IsFixed: true, Length: 0 } }
         && (height.TryResolve(percentageBlockSize) is not null || height.Kind == SizeKind.StretchFunction && height.Value.TryResolve(percentageBlockSize) is not null);
 
     /// <summary>

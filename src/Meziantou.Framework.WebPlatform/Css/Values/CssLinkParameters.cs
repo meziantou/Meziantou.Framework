@@ -17,12 +17,12 @@ namespace Meziantou.Framework.WebPlatform.Css.Values;
 /// <param name="Name">The name: a &lt;dashed-ident&gt;, <c>color</c> or <c>accent-color</c>.</param>
 /// <param name="Type">The &lt;css-type&gt; of a &lt;dashed-ident&gt; parameter, or null.</param>
 /// <param name="Value">The value (possibly empty), or null when the colon is omitted: the value is then the value of the property of the same name on the element.</param>
-internal sealed record CssLinkParameter(string Name, CssSyntaxDefinition? Type, string? Value)
+internal sealed record CssLinkParameter(string Name, CssSyntaxDefinition? Type, string? Value, bool HasCommaSyntax = false)
 {
     /// <summary>
     /// Serializes the parameter: <c>param(--a: orange)</c>, <c>param(--a &lt;color&gt;: orange)</c> (a type of a single
     /// syntax component is serialized without <c>type()</c>), <c>param(--a: )</c> for an empty value, <c>param(--a)</c>
-    /// without value.
+    /// without value, <c>param(--a, orange)</c> for the former grammar with a comma, which the browsers implement.
     /// </summary>
     public override string ToString()
     {
@@ -35,7 +35,7 @@ internal sealed record CssLinkParameter(string Name, CssSyntaxDefinition? Type, 
 
         if (Value is not null)
         {
-            builder.Append(": ").Append(Value);
+            builder.Append(HasCommaSyntax ? ", " : ": ").Append(Value);
         }
 
         return builder.Append(')').ToString();
@@ -151,7 +151,10 @@ internal static class CssLinkParameters
         if (index >= arguments.Count || arguments[index] is not CssPreservedToken { Type: CssTokenType.Ident } nameToken)
             return null;
 
-        var colon = arguments.FindIndex(index + 1, static value => value is CssPreservedToken { Type: CssTokenType.Colon });
+        // The former grammar, which the browsers implement: param( <dashed-ident> , <declaration-value>? )
+        var separator = SkipWhitespace(arguments, index + 1);
+        var hasCommaSyntax = separator < arguments.Count && arguments[separator] is CssPreservedToken { Type: CssTokenType.Comma };
+        var colon = hasCommaSyntax ? separator : arguments.FindIndex(index + 1, static value => value is CssPreservedToken { Type: CssTokenType.Colon });
         var typeValues = arguments[(index + 1)..(colon < 0 ? arguments.Count : colon)];
         string name;
         CssSyntaxDefinition? type = null;
@@ -206,7 +209,7 @@ internal static class CssLinkParameters
             }
         }
 
-        return new CssLinkParameter(name, type, serialized);
+        return new CssLinkParameter(name, type, serialized, hasCommaSyntax);
     }
 
     /// <summary>

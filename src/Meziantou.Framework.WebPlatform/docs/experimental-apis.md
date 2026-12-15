@@ -383,3 +383,11 @@ the declarations of the tree of the root element of the transition do. It is a r
 `SvgImageElement.Decode()` implements the `decode()` method of the SVG `image` elements, which the browsers implement but no
 specification defines: as the one of the `img` elements (`HtmlImageElement.Decode()`), the task completes when the image is
 loaded and decoded, and fails with an `EncodingError` when it cannot be, or when the image of the element changes.
+
+<a id="WEBPLATEXP0037"></a>
+
+## WEBPLATEXP0037: RTCRtpTransceiver.stopped
+
+`RtcRtpTransceiver.Stopped` implements the `stopped` attribute of the WebRTC transceivers, which was removed from the
+specification but that the browsers still implement: whether the transceiver is stopped, once `Stop()` is negotiated or the
+connection is closed. `CurrentDirection` is then `RtcRtpTransceiverDirection.Stopped`, which is the standard equivalent.

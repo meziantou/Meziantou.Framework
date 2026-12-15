@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of css/css-tables, and why t
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 633 | 648 | 0 | 98% |
+| [Stable](#stable-tests) | 634 | 648 | 0 | 98% |
 | [Tentative](#tentative-tests) | 330 | 336 | 0 | 98% |
 | [Reftests](#reftests) | 176 | 178 | 0 | 99% |
 | [Crash tests](#crash-tests) | 42 | 42 | 0 | 100% |
-| **All** | **1,181** | **1,204** | **0** | **98%** |
+| **All** | **1,182** | **1,204** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 7 (1 passed by two browsers or more)
+- **TEST BUG**: 6 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -66,7 +66,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`height-distribution/computing-row-measure-1.html`](https://wpt.fyi/results/css/css-tables/height-distribution/computing-row-measure-1.html) | Pass | 4 / 4 | CFS |  |  |
 | [`height-distribution/extra-height-given-to-all-row-groups-003.html`](https://wpt.fyi/results/css/css-tables/height-distribution/extra-height-given-to-all-row-groups-003.html) | Pass | 1 / 1 | CFS |  |  |
 | [`height-distribution/extra-height-given-to-all-row-groups-004.html`](https://wpt.fyi/results/css/css-tables/height-distribution/extra-height-given-to-all-row-groups-004.html) | Pass | 1 / 1 | F |  |  |
-| [`height-distribution/percentage-sizing-of-table-cell-children.html`](https://wpt.fyi/results/css/css-tables/height-distribution/percentage-sizing-of-table-cell-children.html) | Fail | 9 / 10 | CS | TEST BUG | the subtest of the percentage heights of the replaced elements expects `height: 100%` of the `input` to resolve as `auto` (15px); the table has a length `height` (`0px`), so its cell is considered to have an explicit height and the percentage resolves against the used height of the cell in the second pass (https://drafts.csswg.org/css-tables-3/#table-cell-content-layout-second-pass), which the strut of the 16px font of the cell makes 18px. Chromium and WebKit keep the auto height of the replaced element (Firefox fails 3 subtests) |
+| [`height-distribution/percentage-sizing-of-table-cell-children.html`](https://wpt.fyi/results/css/css-tables/height-distribution/percentage-sizing-of-table-cell-children.html) | Pass | 10 / 10 | CS |  |  |
 | [`html-to-css-mapping-1.html`](https://wpt.fyi/results/css/css-tables/html-to-css-mapping-1.html) | Pass | 4 / 4 | CF |  |  |
 | [`html-to-css-mapping-2.html`](https://wpt.fyi/results/css/css-tables/html-to-css-mapping-2.html) | Fail | 13 / 25 | none | TEST BUG | expects the mapping of an old draft of CSS Tables 3 (`table { border-color: gray }`, a 1px border for `frame=box`, the `inset` cell borders of `border` winning over `rules`); the rendering section of HTML (https://html.spec.whatwg.org/multipage/rendering.html#tables-2), which the library implements, has no gray border color (the tables with a `rules` or `frame` attribute and their cells get `border-color: black`), maps `border=0` to a 0px border width, and gives `rules=groups` (`border-style: none` on the cells) precedence over the cell borders of `border` (the later presentational hint wins); Firefox gets the same values (13/25) and Chrome and Safari pass fewer subtests |
 | [`html5-table-formatting-1.html`](https://wpt.fyi/results/css/css-tables/html5-table-formatting-1.html) | Pass | 6 / 6 | none |  |  |

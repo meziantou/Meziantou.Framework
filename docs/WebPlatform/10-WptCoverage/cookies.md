@@ -9,8 +9,8 @@ description: "The results of the web-platform-tests of cookies, and why the test
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 1,266 | 1,272 | 0 | 99.5% |
-| [Tentative](#tentative-tests) | 37 | 39 | 0 | 95% |
+| [Stable](#stable-tests) | 1,267 | 1,272 | 0 | 99.6% |
+| [Tentative](#tentative-tests) | 36 | 39 | 0 | 92% |
 | Reftests | 0 | 0 | 0 | – |
 | Crash tests | 0 | 0 | 0 | – |
 | **All** | **1,303** | **1,311** | **0** | **99%** |
@@ -19,7 +19,7 @@ description: "The results of the web-platform-tests of cookies, and why the test
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 4 (1 passed by two browsers or more)
+- **TEST BUG**: 4 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 1 (0 passed by two browsers or more)
 
 ## Stable tests
@@ -49,7 +49,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`navigated-away.html`](https://wpt.fyi/results/cookies/navigated-away.html) | Pass | 1 / 1 | CFS |  |  |
 | [`ordering/ordering.sub.html`](https://wpt.fyi/results/cookies/ordering/ordering.sub.html) | Pass | 5 / 5 | CF |  |  |
 | [`origin-bound-cookies/port-bound-cookies.html`](https://wpt.fyi/results/cookies/origin-bound-cookies/port-bound-cookies.html) | Pass | 1 / 1 | none |  |  |
-| [`origin-bound-cookies/scheme-bound-cookies.https.html`](https://wpt.fyi/results/cookies/origin-bound-cookies/scheme-bound-cookies.https.html) | Fail | 1 / 2 | CFS | TEST BUG | the last check of the http: popup reads the cookie of the https: origin of the same host with a `fetch()`: the request is cross-site (schemeful same-site), and the cookie, set without `SameSite` attribute, has the `Default` enforcement that excludes it from cross-site subresource requests (https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html#name-retrieval-algorithm), so it is not sent; the other checks of scheme-bound cookies pass. The browsers send it: Chromium enforces Lax by default but treats the http and https origins of a host as same-site for cookies, Firefox and WebKit do not enforce Lax by default |
+| [`origin-bound-cookies/scheme-bound-cookies.https.html`](https://wpt.fyi/results/cookies/origin-bound-cookies/scheme-bound-cookies.https.html) | Pass | 2 / 2 | CFS |  |  |
 | [`partitioned-cookies/partitioned-cookies-samesite-attribute.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-samesite-attribute.https.html) | Pass | 2 / 2 | CF |  |  |
 | [`path/default.html`](https://wpt.fyi/results/cookies/path/default.html) | Pass | 1 / 1 | CFS |  |  |
 | [`path/match-percent-encoded.https.window.js`](https://wpt.fyi/results/cookies/path/match-percent-encoded.https.window.js) | Pass | 10 / 10 | CF |  |  |
@@ -113,7 +113,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`partitioned-cookies/partitioned-cookies-same-site-subresource-to-cross-site-redirect.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-same-site-subresource-to-cross-site-redirect.tentative.https.html) | Pass | 2 / 2 | CFS |  |  |
 | [`partitioned-cookies/partitioned-cookies-top-level-redirect.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies-top-level-redirect.tentative.https.html) | Pass | 1 / 1 | CF |  |  |
 | [`partitioned-cookies/partitioned-cookies.tentative.https.html`](https://wpt.fyi/results/cookies/partitioned-cookies/partitioned-cookies.tentative.https.html) | Pass | 7 / 7 | CFS |  |  |
-| [`samesite/sandbox-allow-same-site-none-cookies-value.tentative.https.html`](https://wpt.fyi/results/cookies/samesite/sandbox-allow-same-site-none-cookies-value.tentative.https.html) | Pass | 4 / 4 | C |  |  |
+| [`samesite/sandbox-allow-same-site-none-cookies-value.tentative.https.html`](https://wpt.fyi/results/cookies/samesite/sandbox-allow-same-site-none-cookies-value.tentative.https.html) | Fail | 3 / 4 | C | TEST BUG | 1 of 4 subtests: the innermost frame, which has an opaque origin, posts its message while its parent is loading, before the listener of the parent is registered; only Chrome passes. The messages of the nested documents that have an opaque origin are delivered at the end of the load of their container, as `html/browsers/sandboxing/` and the `data:` documents of the other tests require |
 | [`schemeful-same-site/schemeful-iframe-subresource.tentative.html`](https://wpt.fyi/results/cookies/schemeful-same-site/schemeful-iframe-subresource.tentative.html) | Pass | 1 / 1 | C |  |  |
 | [`schemeful-same-site/schemeful-navigation.tentative.html`](https://wpt.fyi/results/cookies/schemeful-same-site/schemeful-navigation.tentative.html) | Pass | 2 / 2 | CF |  |  |
 | [`schemeful-same-site/schemeful-subresource.tentative.html`](https://wpt.fyi/results/cookies/schemeful-same-site/schemeful-subresource.tentative.html) | Pass | 2 / 2 | C |  |  |

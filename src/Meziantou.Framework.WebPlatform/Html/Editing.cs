@@ -545,7 +545,7 @@ internal static class Editing
                 {
                     TextControlEditing.SelectAll(textControl);
                 }
-                else if (document.GetSelection() is not { IsCollapsed: true } selection || Selection.FireSelectStart(selection.AnchorNode ?? (Node?)document.Body ?? document))
+                else if (document.GetSelection() is not { IsCollapsed: true } selection || Selection.FireSelectStart(selection.AnchorNodeInTree ?? (Node?)document.Body ?? document))
                 {
                     // selectstart is fired when the selection is extended from a caret, or created
                     SelectAll(document);
@@ -651,7 +651,7 @@ internal static class Editing
     /// </summary>
     private static void ExcludeInertFocus(Document document)
     {
-        if (document.GetSelection() is not { AnchorNode: { } anchor, FocusNode: { } focus, IsCollapsed: false } selection)
+        if (document.GetSelection() is not { AnchorNodeInTree: { } anchor, FocusNodeInTree: { } focus, IsCollapsed: false } selection)
             return;
 
         if (!IsEditable(anchor) && !IsEditingHost(anchor))
@@ -674,7 +674,7 @@ internal static class Editing
 
         var index = (uint)inert.GetIndex();
         var offset = selection.Direction == "backward" ? index + 1 : index;
-        selection.SetBaseAndExtentCore(anchor, selection.AnchorOffset, inertParent, offset);
+        selection.SetBaseAndExtentCore(anchor, selection.AnchorOffsetInTree, inertParent, offset);
     }
 
     /// <summary>
@@ -711,6 +711,13 @@ internal static class Editing
             return;
 
         Node? target = GetActiveRangeEditingHost(document);
+
+        // As in the browsers, the content of the focused editing host is selected when there is no selection
+        if (target is null && selection.RangeOrNull is null && document.ActiveElement is { } activeElement && IsEditingHost(activeElement))
+        {
+            target = activeElement;
+        }
+
         target ??= (Node?)document.Body ?? document.DocumentElement;
         if (target is not null)
         {

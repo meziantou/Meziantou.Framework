@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
@@ -1402,18 +1403,26 @@ internal sealed partial class LayoutEngine
     /// <summary>Returns the rectangles of the descendants of a fragment, in the axes of the strip, from an origin (the offset of the fragment from it).</summary>
     private static List<LogicalRect> GetContentRects(Fragment fragment, WritingDirection writingDirection, LogicalOffset offset)
     {
+        // (in tree order, with a stack of the fragments to visit instead of a recursion: the tree may be deeper than the stack allows)
         var rects = new List<LogicalRect>();
-        Collect(fragment, offset);
+        var pending = new Stack<(Fragment Fragment, PhysicalSize ParentSize, LogicalOffset ParentOffset)>();
+        PushChildren(fragment, offset);
+        while (pending.TryPop(out var item))
+        {
+            var rect = writingDirection.ToLogical(item.Fragment.Rect, item.ParentSize);
+            var childOffset = new LogicalOffset(item.ParentOffset.Inline + rect.Offset.Inline, item.ParentOffset.Block + rect.Offset.Block);
+            rects.Add(new LogicalRect(childOffset, rect.Size));
+            PushChildren(item.Fragment, childOffset);
+        }
+
         return rects;
 
-        void Collect(Fragment parent, LogicalOffset parentOffset)
+        void PushChildren(Fragment parent, LogicalOffset parentOffset)
         {
-            foreach (var child in parent.ChildrenSpan)
+            var children = parent.ChildrenSpan;
+            for (var i = children.Length - 1; i >= 0; i--)
             {
-                var rect = writingDirection.ToLogical(child.Rect, parent.Size);
-                var childOffset = new LogicalOffset(parentOffset.Inline + rect.Offset.Inline, parentOffset.Block + rect.Offset.Block);
-                rects.Add(new LogicalRect(childOffset, rect.Size));
-                Collect(child, childOffset);
+                pending.Push((children[i], parent.Size, parentOffset));
             }
         }
     }
@@ -1805,9 +1814,16 @@ internal sealed partial class LayoutEngine
 
     private const double BreakAnchorEpsilon = 0.01;
 
+    private static BreakAnchor? FindBreakAnchorInOnNewStack(BoxFragment box, WritingDirection writingDirection, double position, double top, bool isParallelFlow)
+        => StackGuard.RunOnNewStack(() => FindBreakAnchorIn(box, writingDirection, position, top, isParallelFlow));
+
     /// <summary>Returns the content after a break that crosses a box (see <see cref="FindBreakAnchor"/>), whose block-start border edge is at <paramref name="top"/>.</summary>
     private static BreakAnchor? FindBreakAnchorIn(BoxFragment box, WritingDirection writingDirection, double position, double top, bool isParallelFlow = false)
     {
+        // (the recursion over the boxes that the break crosses continues on a new stack when they are deeply nested)
+        if (!StackGuard.HasSufficientStack)
+            return FindBreakAnchorInOnNewStack(box, writingDirection, position, top, isParallelFlow);
+
         if (box.WritingDirection.BlockStart != writingDirection.BlockStart || FragmentationFlow.IsMonolithic(box, writingDirection, scrollContainersAreMonolithic: false))
         {
             // (a multi-column container whose rows of columns are placed in the pages: the page starts in its columns, see
@@ -2863,41 +2879,58 @@ internal sealed partial class LayoutEngine
     private static (string Name, BreakBetween Side) FindPageStart(PageBreakRules rules, ReadOnlySpan<Fragment> children, PhysicalSize parentSize, WritingDirection writingDirection, double position, BoxFragment? parent = null, double parentTop = 0)
     {
         const double Epsilon = 0.01;
-        BoxFragment? previous = null;
-        var inFlowCount = parent is null ? children.Length : Math.Min(parent.InFlowChildCount, children.Length);
-        for (var i = 0; i < inFlowCount; i++)
+
+        // (the boxes that the position breaks are entered with a loop: a recursion into deeply nested boxes would overflow the stack)
+        while (true)
         {
-            var child = children[i];
-            if (child is BoxFragment { Box.IsOutOfFlow: true } or BoxFragment { Box.IsOutsideMarker: true })
-                continue;
-
-            var (top, bottom, _) = FragmentationFlow.GetBlockRange(child, parentSize, writingDirection, parentTop);
-            if (top >= position - Epsilon)
+            BoxFragment? previous = null;
+            BoxFragment? next = null;
+            var nextTop = 0d;
+            var inFlowCount = parent is null ? children.Length : Math.Min(parent.InFlowChildCount, children.Length);
+            for (var i = 0; i < inFlowCount; i++)
             {
-                if (child is not BoxFragment box || box.Box.IsInlineBox || box.Box.IsAtomicInline)
+                var child = children[i];
+                if (child is BoxFragment { Box.IsOutOfFlow: true } or BoxFragment { Box.IsOutsideMarker: true })
+                    continue;
+
+                var (top, bottom, _) = FragmentationFlow.GetBlockRange(child, parentSize, writingDirection, parentTop);
+                if (top >= position - Epsilon)
+                {
+                    if (child is not BoxFragment box || box.Box.IsInlineBox || box.Box.IsAtomicInline)
+                        break;
+
+                    var side = GetSide(box.Box.Style.Layout.Fragmentation.BreakBefore);
+                    for (var first = PageBreakRules.GetEdgeChild(box, first: true); first is not null && side == BreakBetween.Auto; first = PageBreakRules.GetEdgeChild(first, first: true))
+                    {
+                        side = GetSide(first.Box.Style.Layout.Fragmentation.BreakBefore);
+                    }
+
+                    for (var last = previous; last is not null && side == BreakBetween.Auto; last = PageBreakRules.GetEdgeChild(last, first: false))
+                    {
+                        side = GetSide(last.Box.Style.Layout.Fragmentation.BreakAfter);
+                    }
+
+                    return (rules.GetStartPageValue(box), side);
+                }
+
+                if (bottom > position + Epsilon && child is BoxFragment container && !FragmentationFlow.IsMonolithic(container, writingDirection, scrollContainersAreMonolithic: false) && container.WritingDirection.BlockStart == writingDirection.BlockStart)
+                {
+                    next = container;
+                    nextTop = top;
                     break;
-
-                var side = GetSide(box.Box.Style.Layout.Fragmentation.BreakBefore);
-                for (var first = PageBreakRules.GetEdgeChild(box, first: true); first is not null && side == BreakBetween.Auto; first = PageBreakRules.GetEdgeChild(first, first: true))
-                {
-                    side = GetSide(first.Box.Style.Layout.Fragmentation.BreakBefore);
                 }
 
-                for (var last = previous; last is not null && side == BreakBetween.Auto; last = PageBreakRules.GetEdgeChild(last, first: false))
-                {
-                    side = GetSide(last.Box.Style.Layout.Fragmentation.BreakAfter);
-                }
-
-                return (rules.GetStartPageValue(box), side);
+                previous = child as BoxFragment;
             }
 
-            if (bottom > position + Epsilon && child is BoxFragment container && !FragmentationFlow.IsMonolithic(container, writingDirection, scrollContainersAreMonolithic: false) && container.WritingDirection.BlockStart == writingDirection.BlockStart)
-                return FindPageStart(rules, container.ChildrenSpan, container.Size, writingDirection, position, container, top);
+            if (next is null)
+                return (parent is null ? "" : rules.GetUsedPageValue(parent.Box), BreakBetween.Auto);
 
-            previous = child as BoxFragment;
+            children = next.ChildrenSpan;
+            parentSize = next.Size;
+            parent = next;
+            parentTop = nextTop;
         }
-
-        return (parent is null ? "" : rules.GetUsedPageValue(parent.Box), BreakBetween.Auto);
     }
 
     /// <summary>Returns the forced break to a side that starts the content of a box (its break-before value and the ones of its first children).</summary>

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -249,6 +250,9 @@ internal sealed class FragmentSlicer
 
     private bool IsSplittable(Fragment fragment) => fragment is BoxFragment box && !_flow.IsMonolithic(box);
 
+    private Slices SliceAllOnNewStack(Fragment fragment, double top, double bottom, FlowMap map, FlowMap outOfFlowMap, (int Index, double Offset)? end, int minFirst, int cap, double[] openOffsets, HashSet<ContainerBox>? spannerBoxes, (int Index, double Offset)? start, double[]? closeOffsets)
+        => StackGuard.RunOnNewStack(() => SliceAll(fragment, top, bottom, map, outOfFlowMap, end, minFirst, cap, openOffsets, spannerBoxes, start, closeOffsets));
+
     /// <summary>
     /// Returns the fragments of a fragment of the strip in the fragmentainers it is in (the fragment itself when it is entirely in
     /// one, else a new fragment of its box per fragmentainer) and their block offsets in the fragmentainers.
@@ -273,6 +277,10 @@ internal sealed class FragmentSlicer
     /// </param>
     private Slices SliceAll(Fragment fragment, double top, double bottom, FlowMap map, FlowMap outOfFlowMap, (int Index, double Offset)? end, int minFirst, int cap, double[] openOffsets, HashSet<ContainerBox>? spannerBoxes, (int Index, double Offset)? start = null, double[]? closeOffsets = null)
     {
+        // (the recursion over the nested fragments continues on a new stack when they are deeply nested)
+        if (!StackGuard.HasSufficientStack)
+            return SliceAllOnNewStack(fragment, top, bottom, map, outOfFlowMap, end, minFirst, cap, openOffsets, spannerBoxes, start, closeOffsets);
+
         // A box that contains a column spanner is interrupted by it: the extent of the spanner in the strip is not a part of the box
         var unclampedTop = top;
         var parentMap = map;

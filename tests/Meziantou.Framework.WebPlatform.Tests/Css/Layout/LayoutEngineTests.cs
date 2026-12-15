@@ -174,6 +174,21 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_PagesOfAnotherInlineSize_DoNotOverflowTheStack()
+    {
+        // The second page is narrower than the first one: the content after the break, found in the fragments that the break
+        // crosses, is laid out again in its inline size
+        RunOnDeepTree(10_000, "@page { size: 400px 300px; margin: 0 } @page :first { size: 500px 300px }", "div", "<div id=leaf style='height: 500px'></div>", (document, _) =>
+        {
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 300 });
+            var pages = session.GetPages();
+            Assert.Equal(2, pages.Count);
+            Assert.Equal(500, pages[0].Geometry.PageSize.Width);
+            Assert.Equal(400, pages[1].Geometry.PageSize.Width);
+        });
+    }
+
+    [Fact]
     public void EnsureLayout_IsCachedUntilAChange()
     {
         var document = Parse("<div id=target style='height: 10px'></div>");

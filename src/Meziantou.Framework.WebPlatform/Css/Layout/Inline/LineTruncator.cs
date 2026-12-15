@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Unicode;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
@@ -457,7 +458,16 @@ internal static class LineTruncator
                     break;
 
                 case BoxFragment { Box.IsInlineBox: true } inlineBox:
-                    CollectUnits(line, inlineBox, offset, lineLeft, units);
+                    // (the recursion over the nested inline boxes continues on a new stack when they are deeply nested)
+                    if (StackGuard.HasSufficientStack)
+                    {
+                        CollectUnits(line, inlineBox, offset, lineLeft, units);
+                    }
+                    else
+                    {
+                        CollectUnitsOnNewStack(line, inlineBox, offset, lineLeft, units);
+                    }
+
                     break;
 
                 case BoxFragment atomic:
@@ -469,6 +479,12 @@ internal static class LineTruncator
             }
         }
     }
+
+    private static void CollectUnitsOnNewStack(LineBoxFragment line, Fragment parent, PhysicalOffset origin, PhysicalSide lineLeft, List<Unit> units) => StackGuard.RunOnNewStack(() =>
+    {
+        CollectUnits(line, parent, origin, lineLeft, units);
+        return true;
+    });
 
     /// <summary>Collects the grapheme clusters of a text fragment (https://drafts.csswg.org/css-text-4/#characters: the typographic character units).</summary>
     private static void CollectTextUnits(LineBoxFragment line, TextFragment text, PhysicalOffset offset, PhysicalSide lineLeft, List<Unit> units)
@@ -544,6 +560,10 @@ internal static class LineTruncator
 
         bool Elides(Fragment parent, PhysicalOffset origin)
         {
+            // (the recursion over the nested inline boxes continues on a new stack when they are deeply nested)
+            if (!StackGuard.HasSufficientStack)
+                return StackGuard.RunOnNewStack(() => Elides(parent, origin));
+
             foreach (var child in parent.ChildrenSpan)
             {
                 var offset = origin + child.Offset;

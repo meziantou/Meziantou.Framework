@@ -2,6 +2,7 @@ using System.Buffers;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
 using Meziantou.Framework.WebPlatform.Css.Selectors;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Unicode;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
@@ -159,6 +160,13 @@ internal sealed partial class InlineLayoutAlgorithm
             return;
         }
 
+        // (the recursion over the nested inline boxes continues on a new stack when they are deeply nested)
+        if (!StackGuard.HasSufficientStack)
+        {
+            CollectChildOnNewStack(container, child);
+            return;
+        }
+
         var box = (ContainerBox)child;
         if (box.IsOutsideMarker)
             return;
@@ -239,6 +247,12 @@ internal sealed partial class InlineLayoutAlgorithm
         _inWord = false;
         _discardLeadingWhiteSpace = (atomicWhiteSpaceTrim & WhiteSpaceTrim.DiscardAfter) != WhiteSpaceTrim.None ? WhiteSpaceDiscard.Collapsible : WhiteSpaceDiscard.None;
     }
+
+    private void CollectChildOnNewStack(ContainerBox container, LayoutBox child) => StackGuard.RunOnNewStack(() =>
+    {
+        CollectChild(container, child);
+        return true;
+    });
 
     /// <summary>
     /// Adds the letter spacing of the runs of atomic inlines to the inline size of their last atomic inline

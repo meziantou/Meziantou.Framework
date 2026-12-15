@@ -871,6 +871,14 @@ internal sealed class LayoutStyle
         if (IsResolved(ResolvedFields.Zoom))
             return;
 
+        // The effective zoom of the parent first: the zooms of the ancestors that are not resolved yet are resolved from the
+        // topmost one, as a recursion up a deep tree (e.g. the styles of nested inline boxes on the first line) would overflow
+        // the stack
+        if (_style.Parent is { } parent && !parent.Layout.IsResolved(ResolvedFields.Zoom))
+        {
+            ResolveAncestorZooms();
+        }
+
         // The highlight pseudo-elements have the zoom of their originating element (zoom does not apply to them)
         if (_style.IsHighlight && _style.Parent is { } originating)
         {
@@ -885,6 +893,20 @@ internal sealed class LayoutStyle
         }
 
         _resolved |= ResolvedFields.Zoom;
+    }
+
+    private void ResolveAncestorZooms()
+    {
+        var ancestors = new List<LayoutStyle>();
+        for (var ancestor = _style.Parent; ancestor is not null && !ancestor.Layout.IsResolved(ResolvedFields.Zoom); ancestor = ancestor.Parent)
+        {
+            ancestors.Add(ancestor.Layout);
+        }
+
+        for (var i = ancestors.Count - 1; i >= 0; i--)
+        {
+            ancestors[i].ResolveZoom();
+        }
     }
 
     /// <summary>

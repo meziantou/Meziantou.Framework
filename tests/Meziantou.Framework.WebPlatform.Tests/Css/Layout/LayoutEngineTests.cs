@@ -61,7 +61,7 @@ public sealed class LayoutEngineTests : IDisposable
             var document = context.Navigate("https://example.com/", _ => html);
             contexts.EventLoop.RunUntilIdle();
             leafWidth = document.GetLayoutEngine().GetBorderBoxRect(document.GetElementById("leaf")!.ParentElement!)?.Width;
-            _ = document.DocumentElement!.ScrollWidth;
+            Assert.True(document.DocumentElement!.ScrollWidth > 0);
         }, 1024 * 1024);
         thread.Start();
         thread.Join();
@@ -155,6 +155,21 @@ public sealed class LayoutEngineTests : IDisposable
             observer.Observe(new PerformanceObserverInit { Type = "layout-shift" });
             Assert.True(document.GetLayoutEngine().LayoutCount > 0);
             Assert.Empty(entries);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedInlineBoxes_DoNotOverflowTheStack()
+    {
+        // The items of the inline formatting context are collected from the nested inline boxes (with their styles on the first
+        // line and the phrases of their Japanese text), and the line boxes contain their fragments, truncated by the ellipsis
+        const string Style = "body { width: 50px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; word-space-transform: auto-phrase } body::first-line { color: green }";
+        RunOnDeepTree(10_000, Style, "span lang=ja", "<span id=leaf>日本語のテキストです</span>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            Assert.NotNull(engine.EnsureLayout());
+            Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+            Assert.True(document.DocumentElement!.ScrollWidth > 0);
         });
     }
 

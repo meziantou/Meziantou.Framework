@@ -67,7 +67,8 @@ context.PrintToPdf(stream, new PrintOptions
 - **Images**, embedded once each. A JPEG image is embedded as it is. The browsing context needs a [RenderingBackend](cref:Meziantou.Framework.WebPlatform.Rendering.RenderingBackend)
   ([ImagingRenderingBackend](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingRenderingBackend)) to keep the bytes of the images.
 - **Links**: the `a` elements, of HTML and of SVG, are link annotations; a link to a fragment of the document goes to its place in the PDF. The
-  description of a link is its accessible name: its `aria-label`, its text or the alternate text of its image.
+  description of a link is its accessible name: its `aria-label`, its text or the alternate text of its image. A link in
+  `aria-hidden` content, or around an `aria-hidden` icon, can be followed too.
 - **Bookmarks**: the headings are the outline of the document.
 - **Metadata**: the title, the language, the author, the description and the keywords of the document.
 - **Structure**: the PDF is tagged. Its structure tree is made from the elements (headings, paragraphs, lists, tables,

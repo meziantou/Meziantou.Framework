@@ -34,9 +34,10 @@ public static partial class WebPlatformFuzzTargets
         ("div", "style", "filter: grayscale(1)"), ("div", "style", "transform: rotateY(20deg)"), ("p", "style", "-webkit-text-stroke: 1px red; text-shadow: 1px 1px red"),
         ("p", "style", "color: transparent; background: linear-gradient(red, blue); background-clip: text"), ("iframe", "srcdoc", "<h1>Title</h1><a href=#b>x</a><p id=b>y</p>"),
         ("span", "lang", "fr"), ("p", "class", "alternate"), ("ul", "class", "alternate"), ("tr", "class", "decorative"), ("canvas", null, null),
+        ("span", "aria-hidden", "true"),
     ];
 
-    private static string[] PdfStructureTokens => [.. Enumerable.Range(0, 26).Select(static i => ((char)('a' + i)).ToString()), .. Enumerable.Range(0, 15).Select(static i => ((char)('A' + i)).ToString()), ")", "."];
+    private static string[] PdfStructureTokens => [.. Enumerable.Range(0, 26).Select(static i => ((char)('a' + i)).ToString()), .. Enumerable.Range(0, 16).Select(static i => ((char)('A' + i)).ToString()), ")", "."];
 
     [FuzzTarget("webplatform-pdf-structure")]
     [FuzzSeedSource(nameof(GetPdfStructureSeeds))]
@@ -58,7 +59,7 @@ public static partial class WebPlatformFuzzTargets
             {
                 parent = ReferenceEquals(parent, body) ? parent : parent.ParentElement!;
             }
-            else if (c is (>= 'a' and <= 'z') or (>= 'A' and <= 'O'))
+            else if (c is (>= 'a' and <= 'z') or (>= 'A' and <= 'P'))
             {
                 var (name, attribute, value) = c >= 'a' ? PdfStructureElements[c - 'a'] : PdfStructureOtherElements[c - 'A'];
                 var element = document.CreateElement(name);
@@ -77,8 +78,10 @@ public static partial class WebPlatformFuzzTargets
         }
 
         var pdf = PdfDocument.Open(context.PrintToPdf().ToByteArray());
+        var linkCount = 0;
         foreach (var issue in PdfAccessibilityInspector.Inspect(pdf).Issues)
         {
+            FuzzAssert.True(issue.Kind != PdfAccessibilityIssueKind.UntaggedAnnotation, $"An annotation is not tagged: {body.InnerHtml}");
             FuzzAssert.True(issue.Kind != PdfAccessibilityIssueKind.UntaggedContent, $"A content is not tagged: {body.InnerHtml}");
         }
 
@@ -86,6 +89,9 @@ public static partial class WebPlatformFuzzTargets
         {
             Check(root);
         }
+
+        // (each link annotation is in the structure element of its link, also in hidden content)
+        FuzzAssert.True(linkCount == pdf.Pages.Sum(page => page.Annotations.OfType<PdfLinkAnnotation>().Count()), $"A link annotation is not in a link: {body.InnerHtml}");
 
         // The rows of a table have the same number of columns, and its cells do not overlap
         void CheckTable(PdfStructureElement table)
@@ -128,8 +134,25 @@ public static partial class WebPlatformFuzzTargets
 
         static int GetSpan(PdfStructureElement cell, string name) => cell.GetAttribute("Table", name) is PdfInteger value ? (int)value.Value : 1;
 
+        // The number of annotations in the content of a structure element (object references, 14.7.5.3)
+        static int CountAnnotations(PdfStructureElement element)
+        {
+            var name = new PdfName("K");
+            if (element.Dictionary.Get<PdfArray>(name) is not { } kids)
+                return IsObjectReference(element.Dictionary.GetResolved(name)) ? 1 : 0;
+
+            return Enumerable.Range(0, kids.Count).Count(i => IsObjectReference(kids.GetResolved(i)));
+        }
+
+        static bool IsObjectReference(PdfObject? kid) => kid is PdfDictionary dictionary && dictionary.GetName(new PdfName("Type"))?.Value == "OBJR";
+
         void Check(PdfStructureElement element)
         {
+            if (element.Type == "Link")
+            {
+                linkCount += CountAnnotations(element);
+            }
+
             if (element.Type == "Table")
             {
                 var groups = element.Children.Select(child => child.Type).Where(type => type is "THead" or "TBody" or "TFoot").ToArray();
@@ -183,6 +206,11 @@ public static partial class WebPlatformFuzzTargets
             "LK.K.))",
             "Mh.))M.)adNf.))df.)))Ok.)",
             "FL.K.)E.)))",
+
+            // Links in hidden content, in a paragraph, a row and a list, and hidden content in a link
+            "kPE.)E.)).)",
+            "adPE.))nE.)).))gPE.)))",
+            "EP.))E.P.))",
         ];
         for (var i = 0; i < values.Length; i++)
         {

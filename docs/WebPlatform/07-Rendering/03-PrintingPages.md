@@ -82,6 +82,9 @@ var pages = context.RenderPages();
   an image that is the item): the content of the other cells or items continues beside its rest, from the same height.
   There, the content only needs the same size and content, as it moves with its column; otherwise the rest of the row keeps
   the layout of the previous page.
+- A page may end in the space above the content of a table cell that is centered or aligned at the bottom
+  (`vertical-align`): the content moves to the next page, and the rows beside the cell are not cut. A cell that spans
+  rows taller than a page does not cut the lines of the other cells either.
 - A page of another width may also start in the middle of a multi-column container: its columns in the new page have the
   width of the new page, and continue with the content of the last column of the previous page (a paragraph continues from
   its next line); its last columns are balanced as usual. The new page may also start before or after a column spanner

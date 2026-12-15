@@ -199,7 +199,7 @@ internal static partial class ColumnBreaker
         private readonly List<(double From, double Origin)> _pieces = [];
 
         /// <summary>The parallel flows that were advanced in the current fragmentainer and constrain its break: where they start, the appeal of their break, and whether they continue in the next fragmentainer.</summary>
-        private readonly List<(double Start, BreakAppeal Appeal, bool IsUnfinished)> _penalties = [];
+        private readonly List<(double Start, int Sequence, BreakAppeal Appeal, bool IsUnfinished)> _penalties = [];
 
         /// <summary>The parallel flows that started in the current fragmentainer (they have not started if the flow breaks before them).</summary>
         private readonly List<ParallelItem> _started = [];
@@ -615,7 +615,7 @@ internal static partial class ColumnBreaker
 
                 if (isItemUnfinished || itemAppeal != BreakAppeal.Perfect)
                 {
-                    _penalties.Add((item.Start, itemAppeal, isItemUnfinished));
+                    _penalties.Add((item.Start, item.Group?.Sequence ?? int.MaxValue, itemAppeal, isItemUnfinished));
                 }
             }
 
@@ -646,7 +646,7 @@ internal static partial class ColumnBreaker
 
                 if (continuingRows.Contains((item.Group, item.EndTrack)))
                 {
-                    _penalties.Add((item.Start, BreakAppeal.Avoid, false));
+                    _penalties.Add((item.Start, item.Group.Sequence, BreakAppeal.Avoid, false));
                 }
             }
 
@@ -836,6 +836,10 @@ internal static partial class ColumnBreaker
                     continue;
                 }
 
+                // (the monolithic content after the range starts in the fragmentainer, and does not fit in any one)
+                if (range.FollowingMonolithicBlockSize > blockSize + Epsilon && range.RangeEnd < limit - Epsilon && !_flow.SlicesMonolithicContent)
+                    continue;
+
                 // A break at the start of the range would be a break before the content of the box, which is not a possible break
                 // (https://drafts.csswg.org/css-break-3/#possible-breaks: no class C break point without a gap)
                 var rangePosition = _flow.ClampToValidPosition(Math.Min(Math.Min(range.RangeEnd, scanEnd), limit - range.CloneEndEdges), _position);
@@ -978,7 +982,7 @@ internal static partial class ColumnBreaker
                 (next, appeal) = (new BreakCandidate(sliceEnd, sliceEnd, BreakAppeal.LastResort), BreakAppeal.LastResort);
                 isMonolithicSlice = true;
             }
-            else if (FindFirstValid(_flow, _candidateIndex, _position, Math.Min(_end, blockedFrom), _overflowStart, _overflowEnd) is { } overflow)
+            else if (FindFirstValid(_flow, _candidateIndex, _position, Math.Min(_end, blockedFrom), _overflowStart, _overflowEnd, blockSize) is { } overflow)
             {
                 // Nothing fits: the fragmentainer overflows with its unbreakable content, and the next one starts at the next possible
                 // break (a taller fragmentainer would avoid it: as a break that violates a rule, it makes the balancing stretch the columns)
@@ -1103,7 +1107,9 @@ internal static partial class ColumnBreaker
 
                 foreach (var penalty in _penalties)
                 {
-                    if (penalty.Start < candidate.Position - Epsilon)
+                    // (an item that starts at the position of the break is broken by it when the break follows it in the content, e.g.
+                    // a cell that spans several rows in a row without block size: see IsBeforeBreakAt)
+                    if (penalty.Start < candidate.Position - Epsilon || (candidate.Sequence > penalty.Sequence && penalty.Start <= candidate.Position + Epsilon))
                     {
                         effective = Worst(effective, penalty.Appeal);
                     }
@@ -2165,7 +2171,7 @@ internal static partial class ColumnBreaker
         => flow.ClampToValidPosition(position, current) is var clamped && !double.IsNaN(clamped) && Math.Abs(clamped - position) < Epsilon;
 
     /// <summary>Returns the first possible break after a position (any appeal), or null.</summary>
-    private static BreakCandidate? FindFirstValid(FragmentationFlow flow, int index, double current, double end, double excludedStart = double.PositiveInfinity, double excludedEnd = double.NegativeInfinity)
+    private static BreakCandidate? FindFirstValid(FragmentationFlow flow, int index, double current, double end, double excludedStart = double.PositiveInfinity, double excludedEnd = double.NegativeInfinity, double blockSize = double.PositiveInfinity)
     {
         BreakCandidate? result = null;
         var candidates = flow.Candidates;
@@ -2188,7 +2194,7 @@ internal static partial class ColumnBreaker
 
         foreach (var range in flow.Ranges)
         {
-            if (range.Position >= end - Epsilon || range.RangeEnd <= current + Epsilon)
+            if (range.Position >= end - Epsilon || range.RangeEnd <= current + Epsilon || (range.FollowingMonolithicBlockSize > blockSize + Epsilon && !flow.SlicesMonolithicContent))
                 continue;
 
             // The start of the range when it is a possible break, else its end (the empty block size of the box overflows the

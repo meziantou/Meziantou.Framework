@@ -515,9 +515,11 @@ internal sealed class PdfDocumentStructure
             // A hidden cell is empty: the cells after it stay in their column
             if (parent.Type == "TR" && GetTableRole(element) is { } cellRole and ("TH" or "TD") && IsDisplayed(element))
             {
-                SetAttributes(element, cellRole, AddElement(parent, cellRole, position), isHidden: true);
+                parent = AddElement(parent, cellRole, position);
+                SetAttributes(element, cellRole, parent, isHidden: true);
             }
 
+            BuildHiddenLinks(element, parent, needed);
             return;
         }
 
@@ -569,6 +571,30 @@ internal sealed class PdfDocumentStructure
         }
 
         _positions[element] = (position, _nextPosition++);
+    }
+
+    /// <summary>
+    /// Adds the structure elements of the links of hidden content. They can be followed in the pages, so PDF/UA requires a
+    /// structure element for their annotations (ISO 14289-1, 7.18.5), but their content is an artifact.
+    /// </summary>
+    private void BuildHiddenLinks(Element element, PdfStructureElement parent, HashSet<Element> needed)
+    {
+        if (!needed.Contains(element))
+            return;
+
+        if (_records.TryGetValue(element, out var record) && record.LinkAreas is not null)
+        {
+            var position = _nextPosition++;
+            _structureElements[element] = AddElement(GetValidParent(parent, "Link", position), "Link", position);
+        }
+
+        foreach (var child in GetChildren(element))
+        {
+            if (child is Element childElement)
+            {
+                BuildHiddenLinks(childElement, parent, needed);
+            }
+        }
     }
 
     private void BuildNode(Node node, PdfStructureElement parent, HashSet<Element> needed, string? language, PdfStructureElement? contentElement)
@@ -1237,8 +1263,8 @@ internal sealed class PdfDocumentStructure
                 var role = GetRole(current);
                 if (role == Hidden)
                 {
+                    // (the link of hidden content, e.g. an icon, can still be followed)
                     hidden = true;
-                    break;
                 }
 
                 if (structureElement is null && role is not null)

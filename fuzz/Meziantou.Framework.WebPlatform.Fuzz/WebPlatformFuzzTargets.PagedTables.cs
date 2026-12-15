@@ -1,0 +1,118 @@
+using System.Globalization;
+using System.Text;
+using Meziantou.Framework.Fuzzing;
+using Meziantou.Framework.WebPlatform.Css.Layout;
+using Meziantou.Framework.WebPlatform.Dom;
+
+namespace Meziantou.Framework.WebPlatform.Fuzz;
+
+/// <summary>
+/// The target of the tables broken by the pages: the input is decoded to the height of the pages, the options of the table (the
+/// borders, a repeated header), and its rows (a style, then the number of rows each cell spans, its alignment, its padding and its
+/// number of words). A page is taller than any line of the table, with its padding: no line is sliced by a break, so each word is in one page.
+/// </summary>
+public static partial class WebPlatformFuzzTargets
+{
+    private const int PagedTablesMaxRows = 30;
+    private const int PagedTablesColumnCount = 3;
+
+    private static readonly string[] PagedTablesStyles = ["border-spacing: 2px", "border-collapse: collapse", "border-spacing: 6px"];
+    private static readonly string[] PagedTablesRowStyles = ["", "height: 40px", "break-inside: avoid", "vertical-align: bottom"];
+    private static readonly string[] PagedTablesCellAlignments = ["", "vertical-align: top", "vertical-align: bottom", "vertical-align: baseline"];
+    private static readonly string[] PagedTablesCellPaddings = ["", "padding: 0", "padding: 12px 2px", "padding: 12px 2px 0"];
+    private static readonly int[] PagedTablesRowSpans = [1, 1, 1, 1, 2, 3, 8, 20];
+    private static readonly int[] PagedTablesWordCounts = [1, 1, 2, 12];
+
+    [FuzzTarget("webplatform-paged-tables")]
+    [FuzzSeedSource(nameof(GetPagedTablesSeeds))]
+    public static void PagedTables(ReadOnlySpan<byte> data)
+    {
+        var position = 0;
+        int Next(ReadOnlySpan<byte> input) => position < input.Length ? input[position++] : 0;
+
+        var height = 100 + Next(data);
+        var options = Next(data);
+        var wordCount = 0;
+        var html = new StringBuilder();
+        html.Append(CultureInfo.InvariantCulture, $"<!DOCTYPE html><style>@page {{ size: 320px {height}px; margin: 0 }} td {{ border: 1px solid; width: 90px }}</style><table style='{PagedTablesStyles[options % PagedTablesStyles.Length]}'>");
+        if ((options & 0x80) != 0)
+        {
+            html.Append("<thead><tr style='height: 15px'><td></td></tr></thead>");
+        }
+
+        // (the rows that the cells of each column still span)
+        Span<int> covered = stackalloc int[PagedTablesColumnCount];
+        for (var row = 0; row < PagedTablesMaxRows && position < data.Length; row++)
+        {
+            html.Append("<tr style='").Append(PagedTablesRowStyles[Next(data) % PagedTablesRowStyles.Length]).Append("'>");
+            for (var column = 0; column < PagedTablesColumnCount; column++)
+            {
+                if (covered[column] > 0)
+                {
+                    covered[column]--;
+                    continue;
+                }
+
+                var cell = Next(data);
+                var rowSpan = PagedTablesRowSpans[cell & 7];
+                covered[column] = rowSpan - 1;
+                html.Append(CultureInfo.InvariantCulture, $"<td rowspan={rowSpan} style='{PagedTablesCellAlignments[(cell >> 3) & 3]}; {PagedTablesCellPaddings[(cell >> 5) & 3]}'>");
+                for (var i = PagedTablesWordCounts[Next(data) & 3]; i > 0; i--)
+                {
+                    html.Append(CultureInfo.InvariantCulture, $"w{wordCount++} ");
+                }
+
+                html.Append("</td>");
+            }
+
+            html.Append("</tr>");
+        }
+
+        html.Append("</table>");
+        using var context = new BrowsingContext(new BrowsingContextOptions { TimeProvider = FrozenTimeProvider.Instance });
+        var document = context.Navigate("https://example.com/", _ => html.ToString());
+        using var session = document.BeginPrint(new PrintOptions { PageWidth = 320, PageHeight = height });
+        var counts = new int[wordCount];
+        foreach (var page in session.GetPages())
+        {
+            CountWords(page.Content);
+        }
+
+        for (var i = 0; i < counts.Length; i++)
+        {
+            FuzzAssert.True(counts[i] == 1, $"The word w{i} is displayed {counts[i]} times: {html}");
+        }
+
+        void CountWords(Fragment fragment)
+        {
+            if (fragment is TextFragment text)
+            {
+                foreach (var word in text.Run.Data[text.Start..text.End].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    counts[int.Parse(word.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture)]++;
+                }
+            }
+
+            foreach (var child in fragment.ChildrenSpan)
+            {
+                CountWords(child);
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPagedTablesSeeds()
+    {
+        // A cell that spans 20 rows, aligned in the middle, at the bottom and at the top, beside rows of one line
+        foreach (var alignment in new byte[] { 0, 1, 2 })
+        {
+            byte[] rows = [0, (byte)(7 | (alignment << 3)), 0, 0, 0, 0, 0, .. Enumerable.Repeat<byte[]>([0, 0, 0, 0, 0], 19).SelectMany(row => row)];
+            yield return ("paged-tables-rowspan-" + alignment.ToString(CultureInfo.InvariantCulture), [50, 0, .. rows]);
+        }
+
+        // Short cells beside a cell of 12 words, with a repeated header
+        yield return ("paged-tables-aligned-cells", [20, 0x81, .. Enumerable.Repeat<byte[]>([0, 0x40, 0, 0x10, 0, 0x08, 3], 12).SelectMany(row => row)]);
+
+        // Rows without a cell of their own: all the cells span the next rows
+        yield return ("paged-tables-empty-rows", [70, 1, .. Enumerable.Repeat<byte[]>([1, 0, 3, 0, 0, 0, 0, 0, 0x15, 0, 0x0D, 2, 5, 0, 0, 0], 6).SelectMany(row => row)]);
+    }
+}

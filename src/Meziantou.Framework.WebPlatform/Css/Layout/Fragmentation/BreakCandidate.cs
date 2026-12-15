@@ -64,6 +64,12 @@ internal readonly record struct BreakCandidate(double Position, double ContentEn
     /// </summary>
     public int AvoidDepth { get; init; }
 
+    /// <summary>
+    /// The block size of the monolithic content at the end of a range of breaks before the content of a table cell, else 0: in the
+    /// columns, the content is not pushed to the next fragmentainer when it does not fit in it either (it would overflow it too).
+    /// </summary>
+    public double FollowingMonolithicBlockSize { get; init; }
+
     /// <summary>Whether the candidate is a range of breakable positions.</summary>
     public bool IsRange => !double.IsNaN(RangeEnd);
 

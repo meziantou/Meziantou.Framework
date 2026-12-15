@@ -64,6 +64,17 @@ public sealed class LocaleTests
     }
 
     [Fact]
+    public void Lists_AreReadOnly()
+    {
+        var locale = Locale.Get("fr-FR");
+        Assert.True(((ICollection<string>)locale.Calendars).IsReadOnly);
+        Assert.True(((ICollection<string>)locale.TimeZones).IsReadOnly);
+        Assert.True(((ICollection<DayOfWeek>)locale.Weekend).IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => ((IList<string>)locale.Calendars)[0] = "buddhist");
+        Assert.Equal("gregory", locale.Calendars[0]);
+    }
+
+    [Fact]
     public void Tags()
     {
         #region Locale_Tags

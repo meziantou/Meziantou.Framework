@@ -83,23 +83,21 @@ public sealed class DisplayNames
     /// <summary>Gets the name of a language, with its script, region and variants (<c>en-GB</c> is "British English" or "English (United Kingdom)").</summary>
     /// <param name="languageTag">
     /// A BCP 47 language tag, such as <c>fr</c>, <c>en-GB</c> or <c>zh-Hant-TW</c>. The case is ignored, <c>_</c> is accepted as a separator, the deprecated
-    /// language codes are replaced (<c>iw</c> is <c>he</c>), and the extensions are ignored.
+    /// codes are replaced (<c>iw</c> is <c>he</c>, <c>art-lojban</c> is <c>jbo</c>), and the extensions are ignored.
     /// </param>
     /// <returns>The name, or <see langword="null"/> when the CLDR has no name for one of the subtags.</returns>
     /// <exception cref="ArgumentException"><paramref name="languageTag"/> is not a well-formed language tag.</exception>
     public string? GetLanguageName(string languageTag)
     {
         ArgumentNullException.ThrowIfNull(languageTag);
-        if (!LanguageId.TryParse(languageTag, out var id))
+
+        // The whole tag must be well-formed, its extensions included; the language id is canonicalized (the aliases of
+        // the language, the region, the script and the variants, such as "art-lojban" -> "jbo"), and the extensions are ignored
+        if (LanguageTag.Parse(languageTag.Replace('_', '-')) is not { } tag)
             throw new ArgumentException("The language tag is not well-formed: " + languageTag, nameof(languageTag));
 
-        if (CldrPackageData.Supplemental.TryGetAlias(LocaleAliasType.Language, id.Language, out var replacement) && LanguageId.TryParse(replacement.Split(' ')[0], out var replacementId))
-        {
-            id = new LanguageId(replacementId.Language, id.HasScript ? id.Script : replacementId.Script, id.HasRegion ? id.Region : replacementId.Region, id.Variants);
-        }
-
-        var variants = id.HasVariants ? id.Variants.Split('-') : [];
-        return _data.GetLocaleDisplayName(id.Language, id.Script, id.Region, variants, LanguageDisplay is LanguageDisplay.Dialect, substitute: false);
+        LocaleCanonicalizer.CanonicalizeLanguageId(tag, transformed: false);
+        return _data.GetLocaleDisplayName(tag.Language, tag.Script, tag.Region, [.. tag.Variants], LanguageDisplay is LanguageDisplay.Dialect, substitute: false);
     }
 
     /// <summary>Gets the name of the language of a culture (<c>en-GB</c> is "British English" or "English (United Kingdom)").</summary>
@@ -111,7 +109,7 @@ public sealed class DisplayNames
         if (culture.Name.Length == 0)
             return null;
 
-        return LanguageId.TryParse(culture.Name, out _) ? GetLanguageName(culture.Name) : null;
+        return LanguageTag.Parse(culture.Name.Replace('_', '-')) is not null ? GetLanguageName(culture.Name) : null;
     }
 
     /// <summary>Gets the name of a region (<c>FR</c> is "France", <c>419</c> is "Latin America").</summary>

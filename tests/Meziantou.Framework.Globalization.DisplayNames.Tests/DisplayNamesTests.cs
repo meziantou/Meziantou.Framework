@@ -52,6 +52,8 @@ public sealed class DisplayNamesTests
     [InlineData("zh", "en-US", "美国英语")]
     [InlineData("de", "en-US", "Englisch (Vereinigte Staaten)")]
     [InlineData("en", "xyz", null)]
+    [InlineData("en", "art-lojban", "Lojban")]
+    [InlineData("en", "jbo", "Lojban")]
     public void GetLanguageName(string locale, string languageTag, string? expected)
     {
         Assert.Equal(expected, DisplayNames.Get(locale).GetLanguageName(languageTag));
@@ -123,6 +125,8 @@ public sealed class DisplayNamesTests
         var names = DisplayNames.Get("en");
         Assert.Throws<ArgumentNullException>(() => DisplayNames.Get((string)null!));
         Assert.Throws<ArgumentNullException>(() => DisplayNames.Get((CultureInfo)null!));
+        Assert.Throws<ArgumentException>(() => DisplayNames.Get("en").GetLanguageName("en-u"));
+        Assert.Throws<ArgumentException>(() => DisplayNames.Get("en").GetLanguageName("en-x-!"));
         Assert.Throws<ArgumentOutOfRangeException>(() => DisplayNames.Get("en", (DisplayNameStyle)3));
         Assert.Throws<ArgumentOutOfRangeException>(() => DisplayNames.Get("en", languageDisplay: (LanguageDisplay)2));
         Assert.Throws<ArgumentException>(() => names.GetLanguageName(""));

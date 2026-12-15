@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Meziantou.Framework.Globalization.Cldr;
@@ -27,9 +28,9 @@ public sealed class Locale
     private readonly LanguageTag _tag;
     private int _firstDay;
     private int _minimalDays;
-    private DayOfWeek[]? _weekend;
-    private string[]? _calendars;
-    private string[]? _timeZones;
+    private ReadOnlyCollection<DayOfWeek>? _weekend;
+    private ReadOnlyCollection<string>? _calendars;
+    private ReadOnlyCollection<string>? _timeZones;
 
     private Locale(LanguageTag tag)
     {
@@ -93,7 +94,7 @@ public sealed class Locale
     /// Gets the calendars of the locale, the preferred one first (<c>gregory</c>, <c>islamic-umalqura</c>...): the <c>ca</c> keyword of the tag,
     /// or the preferences of its region when the tag has no <c>ca</c> keyword or the keyword has no value.
     /// </summary>
-    public IReadOnlyList<string> Calendars => _calendars ??= _tag.GetKeyword("ca") is { Length: > 0 } calendar ? [calendar] : [.. LocaleInfo.GetCalendars(_tag)];
+    public IReadOnlyList<string> Calendars => _calendars ??= Array.AsReadOnly(_tag.GetKeyword("ca") is { Length: > 0 } calendar ? [calendar] : LocaleInfo.GetCalendars(_tag).ToArray());
 
     /// <summary>
     /// Gets the numbering system of the digits (<c>latn</c>, <c>arab</c>, <c>deva</c>...): the <c>nu</c> keyword of the tag, or the default
@@ -105,7 +106,7 @@ public sealed class Locale
     /// Gets the time zones of the region of the locale, as IANA identifiers sorted by name (<c>Europe/Paris</c>), or an empty list when
     /// the tag has no region.
     /// </summary>
-    public IReadOnlyList<string> TimeZones => _timeZones ??= _tag.Region.Length == 0 ? [] : [.. LocaleInfo.GetTimeZones(_tag.Region)];
+    public IReadOnlyList<string> TimeZones => _timeZones ??= _tag.Region.Length == 0 ? ReadOnlyCollection<string>.Empty : Array.AsReadOnly(LocaleInfo.GetTimeZones(_tag.Region).ToArray());
 
     /// <summary>Gets whether the script of the locale is written from right to left (Arabic, Hebrew...). The script comes from the likely subtags when the tag has none.</summary>
     public bool IsRightToLeft => LocaleInfo.GetTextDirection(_tag) is "rtl";
@@ -179,7 +180,7 @@ public sealed class Locale
         var (firstDay, minimalDays, weekend) = LocaleInfo.GetWeekInfo(_tag, _tag.GetKeyword("fw"));
         _firstDay = firstDay;
         _minimalDays = minimalDays;
-        Volatile.Write(ref _weekend, [.. weekend.Select(ToDayOfWeek)]);
+        Volatile.Write(ref _weekend, Array.AsReadOnly(weekend.Select(ToDayOfWeek).ToArray()));
     }
 
     // 1 (Monday) to 7 (Sunday)

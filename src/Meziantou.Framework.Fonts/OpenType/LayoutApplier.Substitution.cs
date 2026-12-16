@@ -59,6 +59,7 @@ internal sealed partial class LayoutApplier
                 }
                 else
                 {
+                    ChargeMove(index + 1);
                     _buffer.Delete(index);
                 }
 
@@ -86,6 +87,7 @@ internal sealed partial class LayoutApplier
         }
         else
         {
+            ChargeMove(index + 1);
             _buffer.Resize(index, 1, count);
             glyphs = _buffer.Info.Slice(index, count);
             index += count;
@@ -239,6 +241,7 @@ internal sealed partial class LayoutApplier
         }
         else
         {
+            ChargeMove(positions[1]);
             _buffer.Remove(positions[1..]);
             index = last - (positions.Length - 1) + 1;
         }

@@ -24,39 +24,90 @@ internal static class ThaiShaper
     /// <exception cref="FontResourceLimitException">The glyphs exceed <see cref="FontResourceLimits.MaxTextGlyphs"/>.</exception>
     public static void DecomposeSaraAm(GlyphBuffer buffer)
     {
-        for (var i = 0; i < buffer.Length; i++)
+        var count = 0;
+        foreach (ref readonly var info in buffer.Info)
         {
-            var codePoint = buffer.Info[i].CodePoint;
-            if (codePoint is not (ThaiSaraAm or LaoSaraAm))
+            if (info.CodePoint is ThaiSaraAm or LaoSaraAm)
+            {
+                count++;
+            }
+        }
+
+        if (count == 0)
+            return;
+
+        // The clusters of a text do not decrease: a merge then leaves the clusters before its range as they are, and
+        // does not need to walk over them, which a text of sara am after sara am would make it do again and again.
+        var hasIncreasingClusters = buffer.HasIncreasingClusters();
+
+        // The buffer grows once, and the sara am are decomposed from the end, each glyph moving once. In both blocks,
+        // the nikhahit is 26 characters after the sara am and the sara aa is the character before.
+        var read = buffer.Length - 1;
+        buffer.Resize(buffer.Length, 0, count);
+        var glyphs = buffer.Info;
+        for (var write = glyphs.Length - 1; read < write; read--)
+        {
+            var glyph = glyphs[read];
+            if (glyph.CodePoint is not (ThaiSaraAm or LaoSaraAm))
+            {
+                glyphs[write--] = glyph;
+                continue;
+            }
+
+            var codePoint = glyph.CodePoint;
+            glyphs[write] = glyph;
+            TextShaper.SetCharacterProperties(ref glyphs[write], codePoint - 1);
+            glyphs[write - 1] = glyph;
+            TextShaper.SetCharacterProperties(ref glyphs[write - 1], codePoint + 0x1A);
+            glyphs[write - 1].ShaperData = DecomposedRing;
+            write -= 2;
+        }
+
+        // The rings then go before the marks above their consonants, from the first one: a ring sees the glyphs before
+        // it as the rings before it left them, and the glyphs after it as they are.
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            if (glyphs[i].ShaperData != DecomposedRing)
                 continue;
 
-            // In both blocks, the nikhahit is 26 characters after the sara am and the sara aa is the character before.
-            buffer.Resize(i, 1, 2);
-            TextShaper.SetCharacterProperties(ref buffer.Info[i], codePoint + 0x1A);
-            TextShaper.SetCharacterProperties(ref buffer.Info[i + 1], codePoint - 1);
-
+            glyphs[i].ShaperData = 0;
             var start = i;
-            while (start > 0 && IsAboveMark(buffer.Info[start - 1].CodePoint))
+            while (start > 0 && IsAboveMark(glyphs[start - 1].CodePoint))
             {
                 start--;
             }
 
             if (start < i)
             {
-                var ring = buffer.Info[i];
-                buffer.Info[start..i].CopyTo(buffer.Info[(start + 1)..]);
-                buffer.Info[start] = ring;
-                buffer.MergeClusters(start, i + 2);
+                var ring = glyphs[i];
+                glyphs[start..i].CopyTo(glyphs[(start + 1)..]);
+                glyphs[start] = ring;
+                MergeClusters(buffer, start, i + 2, hasIncreasingClusters);
             }
             else if (i > 0)
             {
                 // The ring is a mark of what precedes it: the two parts belong to that cluster.
-                buffer.MergeClusters(i - 1, i + 2);
+                MergeClusters(buffer, i - 1, i + 2, hasIncreasingClusters);
             }
 
             i++;
         }
+
+        static void MergeClusters(GlyphBuffer buffer, int start, int end, bool hasIncreasingClusters)
+        {
+            if (hasIncreasingClusters)
+            {
+                buffer.MergeClustersForward(start, end);
+            }
+            else
+            {
+                buffer.MergeClusters(start, end);
+            }
+        }
     }
+
+    /// <summary>The value of <see cref="GlyphInfo.ShaperData"/> of the ring of a sara am, until it is moved before the marks above its consonant.</summary>
+    private const byte DecomposedRing = 1;
 
     // The marks drawn above a consonant: the classes ABOVE1 to ABOVE4 of the Thai specification and ABOVE1 and ABOVE2
     // of the Lao one, with the yamakkan Unicode added to Lao since.

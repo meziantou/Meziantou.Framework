@@ -1379,6 +1379,262 @@ public sealed class TextShaperTests
     }
 
     [Fact]
+    public void AContextualLookupThatMultipliesTheGlyphsInPlaceIsChargedForTheGlyphsItMoves()
+    {
+        // A contextual lookup changes the glyphs in place: each sequence its rule applies moves the glyphs after it. A
+        // text gets the work of its length: the rule doubles each A of three thousand.
+        var builder = FontSamples.Boxes();
+        builder.RawTables["GSUB"] = CreateSubstitutions([1], MultipleSubstitution(FontSamples.BoxA, 6000), ContextualSubstitution(FontSamples.BoxA, 2), MultipleSubstitution(FontSamples.BoxA, 2));
+        var buffer = Shape(FontTestSupport.Load(builder), new string('A', 3000));
+        Assert.Equal(6000, buffer.Length);
+        Assert.Equal([0, 0, 1, 1], buffer.Info[..4].ToArray().Select(info => info.Cluster));
+        Assert.Equal(2999, buffer.Info[^1].Cluster);
+
+        // A font that multiplies one character into six thousand glyphs first does not get the work of six thousand
+        // characters to move them, whether the substitution without context changes the glyphs in place or not.
+        builder.RawTables["GSUB"] = CreateSubstitutions([0, 1], MultipleSubstitution(FontSamples.BoxA, 6000), ContextualSubstitution(FontSamples.BoxA, 2), MultipleSubstitution(FontSamples.BoxA, 2));
+        var font = FontTestSupport.Load(builder);
+        Assert.Throws<InvalidFontException>(() => { _ = Shape(font, "A"); });
+        var inPlace = new GlyphBuffer(FontResourceLimits.Default) { DisablesOutput = true };
+        TextShaper.AddText(inPlace, "A");
+        Assert.Throws<InvalidFontException>(() => TextShaper.Shape(inPlace, font.Face, UnicodeScript.Latin, languages: [], isRightToLeft: false, features: []));
+
+        // The same glyphs from a substitution without context, which writes them to an output, are not charged.
+        builder.RawTables["GSUB"] = CreateSubstitutions([0, 1], MultipleSubstitution(FontSamples.BoxA, 6000), MultipleSubstitution(FontSamples.BoxA, 2));
+        Assert.Equal(12000, Shape(FontTestSupport.Load(builder), "A").Length);
+    }
+
+    [Fact]
+    public void TheSelectorsAndTheCharactersWithoutVisibleFormOfALongTextLeaveItInOnePass()
+    {
+        // Each selector or character removed would move the glyphs after it: a long text would take a time in
+        // proportion with its square. The glyphs and clusters are those of each part of the text alone.
+        var builder = FontSamples.Boxes();
+        builder.CmapFormats = FontCmapFormats.Format4 | FontCmapFormats.Format14;
+        builder.VariationSequences[(0xFE00, 'A')] = FontSamples.BoxB;
+        builder.VariationSequences[(0xFE01, 'A')] = -1;
+        var font = FontTestSupport.Load(builder);
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Latin, "A\uFE00C", "3=0 4=2");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Latin, "A\uFE01C\uFE02", "2=0 4=2 1=2");
+
+        // A font without space: the characters without visible form are removed.
+        builder.CharacterMap.Remove(' ');
+        builder.CharacterMap.Remove(0xA0);
+        font = FontTestSupport.Load(builder);
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Latin, "A\u200BB", "2=0 3=2");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Latin, "A\u00AD\u2060\u200B", "2=0");
+    }
+
+    [Fact]
+    public void TheCharactersOfALongTextAreComposedAndDecomposedInOnePass()
+    {
+        // The font has U+00C1: a character and its mark are composed, each composition removing a glyph.
+        AssertShapesEachRepetitionAlike(Boxes, UnicodeScript.Latin, "A\u0301B", "10=0 3=2");
+
+        // A font without U+00C1: the character is decomposed, each decomposition inserting a glyph.
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap.Remove(0x00C1);
+        var font = FontTestSupport.Load(builder);
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Latin, "\u00C1B", "2=0 9=0 3=1");
+    }
+
+    [Fact]
+    public void ALongRunOfMarksIsSortedByClassKeepingTheOrderOfTheMarksOfAClass()
+    {
+        // The marks of A, by class: the grave below (220), then the acute and the diaeresis above (230), in the order
+        // of the text. They are one cluster.
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap.Remove(0x00C1);
+        builder.CharacterMap[0x0316] = FontSamples.Boxa;
+        builder.CharacterMap[0x0308] = FontSamples.ScaledH;
+        var font = FontTestSupport.Load(builder);
+        var buffer = Shape(font, "A" + string.Concat(Enumerable.Repeat("\u0301\u0316\u0308", 1000)));
+        int[] expected = [FontSamples.BoxA, .. Enumerable.Repeat(FontSamples.Boxa, 1000), .. Enumerable.Repeat(new[] { FontSamples.AcuteMark, FontSamples.ScaledH }, 1000).SelectMany(glyphs => glyphs)];
+        Assert.Equal(expected, buffer.Info.ToArray().Select(info => info.Glyph));
+        Assert.All(buffer.Info.ToArray(), info => Assert.Equal(0, info.Cluster));
+        Assert.Equal("2=0 8=0 9=0 11=0", Clusters(font, "A\u0301\u0316\u0308", UnicodeScript.Latin));
+    }
+
+    [Fact]
+    public void TheSaraAmOfALongTextAreDecomposedInOnePass()
+    {
+        // Thai: ko kai (2), mai ek (3), nikhahit (4), sara aa (5).
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x0E01] = FontSamples.BoxA;
+        builder.CharacterMap[0x0E48] = FontSamples.BoxB;
+        builder.CharacterMap[0x0E4D] = FontSamples.BoxC;
+        builder.CharacterMap[0x0E32] = FontSamples.TriangleD;
+        var font = FontTestSupport.Load(builder);
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Thai, "\u0E01\u0E48\u0E33", "2=0 4=0 3=0 5=0");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Thai, "\u0E01\u0E33\u0E4D\u0E32", "2=0 4=0 5=0 4=0 5=3");
+
+        // A sara am after a sara am joins its cluster: the cluster of a text of sara am is the whole text.
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, "\u0E01" + new string('\u0E33', 20000));
+        TextShaper.Shape(buffer, font.Face, UnicodeScript.Thai, languages: [], isRightToLeft: false, features: []);
+        Assert.Equal(40001, buffer.Length);
+        Assert.Equal([FontSamples.BoxA, FontSamples.BoxC, FontSamples.TriangleD, FontSamples.BoxC], buffer.Info[..4].ToArray().Select(info => info.Glyph));
+        Assert.All(buffer.Info.ToArray(), info => Assert.Equal(0, info.Cluster));
+    }
+
+    [Fact]
+    public void TheSyllablesOfALongHangulTextAreComposedInOnePass()
+    {
+        // A leading consonant (2), a vowel (3), a trailing consonant (4), the syllables they make without (5) and with
+        // (6) the trailing consonant, a tone mark (7, with a width) and the dotted circle (8).
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x1100] = FontSamples.BoxA;
+        builder.CharacterMap[0x1161] = FontSamples.BoxB;
+        builder.CharacterMap[0x11A8] = FontSamples.BoxC;
+        builder.CharacterMap[0xAC00] = FontSamples.TriangleD;
+        builder.CharacterMap[0xAC01] = FontSamples.FrameE;
+        builder.CharacterMap[0x302E] = FontSamples.OverlapF;
+        builder.CharacterMap[0x25CC] = FontSamples.Boxa;
+        var font = FontTestSupport.Load(builder);
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Hangul, "\u1100\u1161", "5=0");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Hangul, "\u1100\u1161\u11A8\u302E", "7=0 6=0");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Hangul, "\uAC00\u11A8\uAC00\u302E", "6=0 7=2 5=2");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Hangul, "\u1100\u302E", "2=0 7=0 8=0");
+
+        // A font without the syllable of a block draws it with its letters.
+        builder.CharacterMap.Remove(0xAC01);
+        font = FontTestSupport.Load(builder);
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Hangul, "\uAC01", "2=0 3=0 4=0");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Hangul, "\uAC00\u11A8\u302E", "7=0 2=0 3=0 4=0");
+    }
+
+    /// <summary>
+    /// Shapes a text and the text repeated many times: the glyphs of each repetition are the glyphs of the text, with
+    /// the clusters of its characters.
+    /// </summary>
+    private static void AssertShapesEachRepetitionAlike(Font font, UnicodeScript script, string text, string expected)
+    {
+        const int Count = 10_000;
+        Assert.Equal(expected, Clusters(font, text, script));
+        var glyphs = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(glyphs, text);
+        TextShaper.Shape(glyphs, font.Face, script, languages: [], isRightToLeft: false, features: []);
+        var once = glyphs.Info.ToArray();
+
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, string.Concat(Enumerable.Repeat(text, Count)));
+        TextShaper.Shape(buffer, font.Face, script, languages: [], isRightToLeft: false, features: []);
+        var expectedGlyphs = Enumerable.Range(0, Count).SelectMany(repetition => once.Select(info => (info.Glyph, info.Cluster + (repetition * text.Length)))).ToArray();
+        Assert.Equal(expectedGlyphs, buffer.Info.ToArray().Select(info => (info.Glyph, info.Cluster)).ToArray());
+    }
+
+    /// <summary>Creates a GSUB table whose <c>ccmp</c> feature has some of the lookups, given as tables.</summary>
+    private static byte[] CreateSubstitutions(int[] featureLookups, params byte[][] lookups)
+    {
+        var table = new List<byte>();
+        void UInt16(int value)
+        {
+            table.Add((byte)(value >> 8));
+            table.Add((byte)value);
+        }
+
+        // The header, the script list (the default script, whose default language system has the feature 0) at 10,
+        // the feature list at 30, then the lookup list.
+        UInt16(1);
+        UInt16(0);
+        UInt16(10);
+        UInt16(30);
+        UInt16(30 + 12 + (featureLookups.Length * 2));
+        UInt16(1);
+        table.AddRange("DFLT"u8.ToArray());
+        UInt16(8);
+        UInt16(4);
+        UInt16(0);
+        UInt16(0);
+        UInt16(0xFFFF);
+        UInt16(1);
+        UInt16(0);
+
+        UInt16(1);
+        table.AddRange("ccmp"u8.ToArray());
+        UInt16(8);
+        UInt16(0);
+        UInt16(featureLookups.Length);
+        foreach (var lookup in featureLookups)
+        {
+            UInt16(lookup);
+        }
+
+        UInt16(lookups.Length);
+        var offset = 2 + (lookups.Length * 2);
+        foreach (var lookup in lookups)
+        {
+            UInt16(offset);
+            offset += lookup.Length;
+        }
+
+        foreach (var lookup in lookups)
+        {
+            table.AddRange(lookup);
+        }
+
+        return [.. table];
+    }
+
+    /// <summary>Creates a lookup that replaces a glyph by a number of copies of it (GSUB type 2).</summary>
+    private static byte[] MultipleSubstitution(int glyph, int count)
+    {
+        var table = new List<byte>();
+        void UInt16(int value)
+        {
+            table.Add((byte)(value >> 8));
+            table.Add((byte)value);
+        }
+
+        // The lookup, its subtable at 8, the sequence at 8 from the subtable, then the coverage table.
+        UInt16(2);
+        UInt16(0);
+        UInt16(1);
+        UInt16(8);
+        UInt16(1);
+        UInt16(8 + 2 + (count * 2));
+        UInt16(1);
+        UInt16(8);
+        UInt16(count);
+        for (var i = 0; i < count; i++)
+        {
+            UInt16(glyph);
+        }
+
+        UInt16(1);
+        UInt16(1);
+        UInt16(glyph);
+        return [.. table];
+    }
+
+    /// <summary>Creates a lookup that applies another lookup at each glyph of a kind (GSUB type 5, format 3).</summary>
+    private static byte[] ContextualSubstitution(int glyph, int lookup)
+    {
+        var table = new List<byte>();
+        void UInt16(int value)
+        {
+            table.Add((byte)(value >> 8));
+            table.Add((byte)value);
+        }
+
+        // The lookup, its subtable at 8: one glyph, one lookup record, the coverage table at 12 from the subtable.
+        UInt16(5);
+        UInt16(0);
+        UInt16(1);
+        UInt16(8);
+        UInt16(3);
+        UInt16(1);
+        UInt16(1);
+        UInt16(12);
+        UInt16(0);
+        UInt16(lookup);
+        UInt16(1);
+        UInt16(1);
+        UInt16(glyph);
+        return [.. table];
+    }
+
+    [Fact]
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
     public void TheDigestOfTheGlyphsALookupAppliesAtContainsEveryOneOfThem()
     {

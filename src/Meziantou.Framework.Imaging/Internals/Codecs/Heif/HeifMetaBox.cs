@@ -14,6 +14,8 @@ internal sealed class HeifMetaBox
     private readonly Dictionary<uint, HeifItem> _items = [];
     private readonly List<HeifItemReference> _references = [];
     private readonly List<(uint Type, int Offset, int Length)> _properties = [];
+    private Dictionary<uint, List<HeifItemReference>>? _referencesFrom;
+    private Dictionary<uint, List<HeifItemReference>>? _referencesTo;
 
     private HeifMetaBox()
     {
@@ -25,6 +27,56 @@ internal sealed class HeifMetaBox
     public IReadOnlyDictionary<uint, HeifItem> Items => _items;
 
     public IReadOnlyList<HeifItemReference> References => _references;
+
+    /// <summary>Gets the references from an item, in the order of the <c>iref</c> box.</summary>
+    public IReadOnlyList<HeifItemReference> GetReferencesFrom(uint id)
+    {
+        BuildReferenceIndex();
+        return _referencesFrom!.TryGetValue(id, out var references) ? references : [];
+    }
+
+    /// <summary>Gets the references to an item, in the order of the <c>iref</c> box: each one once, however many times it lists the item.</summary>
+    public IReadOnlyList<HeifItemReference> GetReferencesTo(uint id)
+    {
+        BuildReferenceIndex();
+        return _referencesTo!.TryGetValue(id, out var references) ? references : [];
+    }
+
+    // The references of each item, found once: the images of a tree of derivations each look for theirs
+    private void BuildReferenceIndex()
+    {
+        if (_referencesFrom is not null)
+            return;
+
+        var from = new Dictionary<uint, List<HeifItemReference>>();
+        var to = new Dictionary<uint, List<HeifItemReference>>();
+        foreach (var reference in _references)
+        {
+            Add(from, reference.FromItemId, reference);
+            foreach (var id in reference.ToItemIds)
+            {
+                // A reference that lists an item several times is listed once for it
+                if (!to.TryGetValue(id, out var list) || !ReferenceEquals(list[^1], reference))
+                {
+                    Add(to, id, reference);
+                }
+            }
+        }
+
+        _referencesFrom = from;
+        _referencesTo = to;
+
+        static void Add(Dictionary<uint, List<HeifItemReference>> index, uint id, HeifItemReference reference)
+        {
+            if (!index.TryGetValue(id, out var list))
+            {
+                list = [];
+                index.Add(id, list);
+            }
+
+            list.Add(reference);
+        }
+    }
 
     /// <summary>Gets the properties of <c>ipco</c>, in order: the type and the range of the payload of each one in the <c>meta</c> payload.</summary>
     public IReadOnlyList<(uint Type, int Offset, int Length)> Properties => _properties;

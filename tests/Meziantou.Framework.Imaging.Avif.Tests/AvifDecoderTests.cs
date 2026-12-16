@@ -759,6 +759,32 @@ public sealed class AvifDecoderTests
     }
 
     [Fact]
+    public void EachImageOfATreeFindsItsReferencesWithoutReadingTheOtherOnes()
+    {
+        // An overlay of 1,024 identity derivations of one coded image, and 100,000 other references: each image of the tree
+        // finds its inputs and its auxiliary images among its own references
+        var builder = new HeifFileBuilder { PrimaryItemId = 1 };
+        var size = builder.AddProperty(HeifFileBuilder.ImageSize(8, 6));
+        var configuration = builder.AddProperty(HeifFileBuilder.Av1Configuration(1, 0, 8, monochrome: false, 0, 0));
+        builder.AddItem(1, "iovl", OverlayDescriptor(8, 6, 1024), size);
+        builder.References.Add(("dimg", 1, [.. Enumerable.Range(10, 1024).Select(id => (uint)id)]));
+        for (var id = 10u; id < 10 + 1024; id++)
+        {
+            builder.AddItem(id, "iden", [], size).IsHidden = true;
+            builder.References.Add(("dimg", id, [2]));
+        }
+
+        builder.AddItem(2, "av01", Payload, size, -configuration).IsHidden = true;
+        for (var i = 0; i < 100_000; i++)
+        {
+            builder.References.Add(("cdsc", 3, [4]));
+        }
+
+        var info = Image.Identify(builder.Build());
+        Assert.Equal((8, 6), (info.Width, info.Height));
+    }
+
+    [Fact]
     public void ATreeThatGrowsExponentiallyFromAFewItemsIsRejectedBeforeItIsExpanded()
     {
         // Eight overlays, each of 1,024 uses of the next one, then a coded image: 1,024^8 coded images from nine items

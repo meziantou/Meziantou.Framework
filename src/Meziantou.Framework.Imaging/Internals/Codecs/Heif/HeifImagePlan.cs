@@ -206,6 +206,9 @@ internal sealed class HeifImagePlan
         ReadDescriptions(meta, payload, primary);
         var nodes = new List<HeifImageNode>();
         root.ForEach(nodes.Add);
+
+        // The images usually share their profile: each property is compared once
+        var sameProfiles = new HashSet<(int Offset, int Length)>();
         foreach (var node in nodes)
         {
             if (Nclx is null && node.Nclx is { } first)
@@ -217,7 +220,7 @@ internal sealed class HeifImagePlan
             if (node.Nclx is { } description && Nclx is { } declared && (description.ColorPrimaries != declared.ColorPrimaries || description.TransferCharacteristics != declared.TransferCharacteristics))
                 throw binding.Unsupported($"The images that the {binding.Name} image is built from do not have the same color primaries and transfer characteristics.", "derived image of several color spaces");
 
-            if (node.IccProfile.Length is not 0 && !payload.Slice(node.IccProfile.Offset, node.IccProfile.Length).SequenceEqual(payload.Slice(IccProfile.Offset, IccProfile.Length)))
+            if (node.IccProfile.Length is not 0 && node.IccProfile != IccProfile && sameProfiles.Add(node.IccProfile) && !payload.Slice(node.IccProfile.Offset, node.IccProfile.Length).SequenceEqual(payload.Slice(IccProfile.Offset, IccProfile.Length)))
                 throw binding.Unsupported($"The images that the {binding.Name} image is built from do not have the same ICC profile.", "derived image of several color spaces");
         }
 

@@ -124,6 +124,52 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void TheValuesOfANameAreBoundedByTheTable()
+    {
+        // Family names of the Windows platform whose strings are windows of a storage of distinct characters.
+        static List<string> FindAll(int storageLength, IEnumerable<(int Offset, int Length)> strings)
+        {
+            var records = strings.ToArray();
+            var storageOffset = 6 + (records.Length * 12);
+            var table = new byte[storageOffset + storageLength];
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(2), (ushort)records.Length);
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(4), (ushort)storageOffset);
+            for (var i = 0; i < records.Length; i++)
+            {
+                var record = table.AsSpan(6 + (i * 12), 12);
+                BinaryPrimitives.WriteUInt16BigEndian(record, 3);
+                BinaryPrimitives.WriteUInt16BigEndian(record[2..], 1);
+                BinaryPrimitives.WriteUInt16BigEndian(record[4..], (ushort)i);
+                BinaryPrimitives.WriteUInt16BigEndian(record[6..], NameTable.FamilyName);
+                BinaryPrimitives.WriteUInt16BigEndian(record[8..], (ushort)records[i].Length);
+                BinaryPrimitives.WriteUInt16BigEndian(record[10..], (ushort)records[i].Offset);
+            }
+
+            for (var i = 0; i < storageLength / 2; i++)
+            {
+                BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(storageOffset + (i * 2)), (ushort)(0x4E00 + i));
+            }
+
+            var names = new List<string>();
+            NameTable.FindAll(table, NameTable.FamilyName, names);
+            return names;
+        }
+
+        // 5,000 values, each once, in the order of the records.
+        var distinct = FindAll(10_000, Enumerable.Range(0, 5000).Select(i => (i * 2, 2)));
+        Assert.Equal(Enumerable.Range(0, 5000).Select(i => ((char)(0x4E00 + i)).ToString()), distinct);
+
+        // Records that share their string: one value.
+        Assert.Equal(["\u4E00\u4E01"], FindAll(4, Enumerable.Repeat((0, 4), 5000)));
+
+        // Strings that overlap: 1,024 strings of 2,048 bytes in a table of 16,390 bytes. The values stop when their
+        // strings are longer, together, than the table: 8 of them.
+        var overlapping = FindAll(4096, Enumerable.Range(0, 1024).Select(i => (i * 2, 2048)));
+        Assert.HasCount(8, overlapping);
+        Assert.Equal(new string([.. Enumerable.Range(0, 1024).Select(i => (char)(0x4E00 + 7 + i))]), overlapping[7]);
+    }
+
+    [Fact]
     public void TheMetricsAreInFontUnitsAndScaleWithTheSize()
     {
         var font = FontTestSupport.Load(FontSamples.Boxes());
@@ -1218,7 +1264,8 @@ public sealed class FontTests
     [Fact]
     public void TheComplexityOfAGlyphIsLimited()
     {
-        // A square is 4 points; a composite of two squares is 2 components and 8 points.
+        // A square is 4 points; a composite of two squares is 2 components, 8 points, and the 4 points of the second
+        // square moved by its offset.
         var builder = new FontBuilder { CmapFormats = FontCmapFormats.Format4 };
         builder.AddGlyph(FontGlyph.Empty(500));
         var square = builder.AddGlyph(FontGlyph.Rectangle(500, 0, 0, 100, 100), 'a');
@@ -1233,8 +1280,18 @@ public sealed class FontTests
         Assert.Equal(3, exception.Limit);
         Assert.Equal(4, exception.Requested);
 
-        Assert.NotEmpty(FontTestSupport.GetOutline(Load(builder, 10), pair));
-        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => FontTestSupport.GetOutline(Load(builder, 9), pair)).Kind);
+        Assert.NotEmpty(FontTestSupport.GetOutline(Load(builder, 14), pair));
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => FontTestSupport.GetOutline(Load(builder, 13), pair)).Kind);
+
+        // A component nested in another one is moved, and charged, at each level: 4 points, moved by their scale
+        // and their offset at the inner level, and by their offset at the outer one.
+        var nested = new FontBuilder { CmapFormats = FontCmapFormats.Format4 };
+        nested.AddGlyph(FontGlyph.Empty(500));
+        var inner = nested.AddGlyph(FontGlyph.Rectangle(500, 0, 0, 100, 100), 'a');
+        var middle = nested.AddGlyph(FontGlyph.Composite(500, new FontComponent { GlyphId = inner, Argument1 = 10, XScale = 1.5 }));
+        var outer = nested.AddGlyph(FontGlyph.Composite(500, new FontComponent { GlyphId = middle, Argument2 = 10 }));
+        Assert.Equal("M10,10L10,110L160,110L160,10L10,10Z", FontTestSupport.GetOutline(Load(nested, 18), outer));
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => FontTestSupport.GetOutline(Load(nested, 17), outer)).Kind);
 
         // Glyphs that double at each level: 2^20 squares from 21 small glyphs. The limit stops the expansion.
         var doubling = new FontBuilder { CmapFormats = FontCmapFormats.Format4 };
@@ -2686,6 +2743,61 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void TheFacesOfACollectionThatShareTheirTablesAreReadOnce()
+    {
+        // A collection whose faces are the tables of one font, followed by 1 MiB of padding: one directory for every
+        // face, or a directory per face, each one with a name table longer by a step than the one of the face before.
+        static byte[] WriteCollection(int count, bool sharedDirectory, int nameStep)
+        {
+            var font = FontSamples.Boxes().Build();
+            var directoryLength = 12 + (BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4)) * 16);
+            var directories = sharedDirectory ? 1 : count;
+            var start = 12 + (count * 4) + (directories * directoryLength);
+            var file = new byte[start + font.Length + (1024 * 1024)];
+            "ttcf"u8.CopyTo(file);
+            BinaryPrimitives.WriteUInt16BigEndian(file.AsSpan(4), 1);
+            BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(8), (uint)count);
+            for (var i = 0; i < count; i++)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(12 + (i * 4)), (uint)(12 + (count * 4) + ((sharedDirectory ? 0 : i) * directoryLength)));
+            }
+
+            for (var i = 0; i < directories; i++)
+            {
+                var directory = file.AsSpan(12 + (count * 4) + (i * directoryLength), directoryLength);
+                font.AsSpan(0, directoryLength).CopyTo(directory);
+                for (var record = directory[12..]; !record.IsEmpty; record = record[16..])
+                {
+                    BinaryPrimitives.WriteUInt32BigEndian(record[8..], BinaryPrimitives.ReadUInt32BigEndian(record[8..]) + (uint)start);
+                    if (record[..4].SequenceEqual("name"u8))
+                    {
+                        BinaryPrimitives.WriteUInt32BigEndian(record[12..], BinaryPrimitives.ReadUInt32BigEndian(record[12..]) + (uint)(i * nameStep));
+                    }
+                }
+            }
+
+            font.CopyTo(file.AsSpan(start));
+            return file;
+        }
+
+        using var directory = new TemporaryFontDirectory();
+
+        // 1,024 faces of one directory, and 1,024 directories of the same tables: one face, read once, shared.
+        foreach (var sharedDirectory in new[] { true, false })
+        {
+            var faces = SystemFontCollection.Create([directory.Write(sharedDirectory ? "directory.ttc" : "tables.ttc", WriteCollection(1024, sharedDirectory, nameStep: 0))]).Fonts;
+            Assert.HasCount(1024, faces);
+            Assert.Equal(Enumerable.Range(0, 1024), faces.Select(face => face.FaceIndex).Order());
+            Assert.All(faces, face => Assert.Equal(("Meziantou Boxes", "Regular"), (face.FamilyName, face.SubfamilyName)));
+            Assert.All(faces, face => Assert.Same(faces[0].FamilyNames, face.FamilyNames));
+        }
+
+        // Name tables that overlap: 4 of them are read, 64 of them would read 30 MiB of a file of 1 MiB, which is left out.
+        Assert.HasCount(4, SystemFontCollection.Create([directory.Write("four.ttc", WriteCollection(4, sharedDirectory: false, nameStep: 16 * 1024))]).Fonts);
+        Assert.Empty(SystemFontCollection.Create([directory.Write("overlapping.ttc", WriteCollection(64, sharedDirectory: false, nameStep: 16 * 1024))]).Fonts);
+    }
+
+    [Fact]
     public void AnInstalledFontIsLoadedInOneCall()
     {
         using var directory = new TemporaryFontDirectory();
@@ -3225,6 +3337,39 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void AfmCharacterCodesThatAreMultiplesOfOneNumberAreIndexed()
+    {
+        // Codes that an integer hash puts in one bucket of a dictionary (multiples of one of its prime sizes), and pairs
+        // given by codes: every code still finds its character, and every pair its names.
+        const int Count = 2000;
+        const int Step = 43853;
+        var text = new StringBuilder("StartFontMetrics 4.1\nStartCharMetrics\n");
+        for (var i = 0; i < Count; i++)
+        {
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"C {i * Step} ; WX {i} ; N c{i} ;\n");
+        }
+
+        text.Append("EndCharMetrics\nStartKernPairs\n");
+        for (var i = 1; i < Count; i++)
+        {
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"KPH <{(i - 1) * Step:X}> <{i * Step:X}> {-i} 0\n");
+        }
+
+        text.Append("EndKernPairs\nEndFontMetrics\n");
+        var metrics = AfmFontMetrics.Parse(text.ToString());
+
+        Assert.Equal("c1999", metrics.GetCharacterByCode(1999 * Step)?.Name);
+        Assert.Null(metrics.GetCharacterByCode(Step + 1));
+        Assert.HasCount(Count - 1, metrics.KerningPairs);
+        for (var i = 1; i < Count; i++)
+        {
+            Assert.Equal(new AfmKerningPair($"c{i - 1}", $"c{i}", (i - 1) * Step, i * Step, -i, 0), metrics.KerningPairs[i - 1]);
+        }
+
+        Assert.Equal(new AfmVector(-1500, 0), metrics.GetKerning("c1499", "c1500"));
+    }
+
+    [Fact]
     public void KerningPairsOutsideKernDataAreRead()
     {
         // Section 9 puts the pairs and the tracks in StartKernData; some files have them directly in the file.
@@ -3389,14 +3534,15 @@ public sealed class FontTests
         }
 
         // The private DICT of the font DICT of each glyph.
-        var latin = face.GetCffHintValues(2)!;
+        var hintBudget = new GlyphBudget(FontResourceLimits.Default);
+        var latin = face.GetCffHintValues(2, ref hintBudget)!;
         Assert.Equal([-13.0, 0, 543, 557, 733, 747], latin.BlueValues);
         Assert.Equal([-250.0, -229], latin.OtherBlues);
         Assert.Empty(latin.FamilyBlues);
         Assert.Equal((0.039625, 7.0, 1.0, 69.0, 85.0), (latin.BlueScale, latin.BlueShift, latin.BlueFuzz, latin.StdHW, latin.StdVW));
         Assert.Equal([69.0, 79, 88], latin.StemSnapH);
         Assert.Equal([85.0, 95, 111], latin.StemSnapV);
-        var ideographs = face.GetCffHintValues(200)!;
+        var ideographs = face.GetCffHintValues(200, ref hintBudget)!;
         Assert.Equal([-250.0, -250, 1100, 1100], ideographs.BlueValues);
         Assert.Empty(ideographs.OtherBlues);
         Assert.Equal((65.0, 75.0), (ideographs.StdHW, ideographs.StdVW));
@@ -3410,13 +3556,14 @@ public sealed class FontTests
         // default instance and, for each one, a delta per region. At wght=0 (-1), only the second region applies, with
         // the scalar 1.
         var face = Font.Load(FixtureRoot.GetDirectory() / "fonts/text-rendering-tests/AdobeVFPrototype-Subset.otf").Face;
-        var values = face.GetCffHintValues(1)!;
+        var budget = new GlyphBudget(FontResourceLimits.Default);
+        var values = face.GetCffHintValues(1, ref budget)!;
         Assert.Equal([-20.0, 0, 487, 503, 515, 531, 536, 552, 624, 640, 652, 672, 711, 731], values.BlueValues);
         Assert.Equal([-232.0, -222], values.OtherBlues);
         Assert.Equal((0.0375, 7.0, 0.0, 74.0, 190.0), (values.BlueScale, values.BlueShift, values.BlueFuzz, values.StdHW, values.StdVW));
         Assert.Equal([60.0, 74], values.StemSnapH);
 
-        var light = face.WithCoordinates([0, 0]).GetCffHintValues(1)!;
+        var light = face.WithCoordinates([0, 0]).GetCffHintValues(1, ref budget)!;
         Assert.Equal([-13.0, 0, 470, 483, 534, 547, 556, 569, 654, 667, 677, 690, 738, 758], light.BlueValues);
         Assert.Equal([-255.0, -245], light.OtherBlues);
         Assert.Equal((26.0, 28.0), (light.StdHW, light.StdVW));
@@ -3435,10 +3582,122 @@ public sealed class FontTests
             var budget = new GlyphBudget(FontResourceLimits.Default);
             cff.Decode(table, glyph, recorder, ref budget);
             Assert.Equal(GetHints(face, glyph), recorder.Hints);
-            var original = face.GetCffHintValues(glyph)!;
-            var subset = cff.GetHintValues(table, glyph);
+            var original = face.GetCffHintValues(glyph, ref budget)!;
+            var subset = cff.GetHintValues(table, glyph, ref budget);
             Assert.Equal((original.BlueValues, original.OtherBlues, original.StemSnapH, original.StdHW), (subset.BlueValues, subset.OtherBlues, subset.StemSnapH, subset.StdHW));
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FontDictsThatShareAPrivateDictReadItOnce(bool isCff2)
+    {
+        // Every font DICT of the table refers to the same private DICT of 10,000 bytes: it is read once, the table
+        // loads. Font DICTs that each refer to a different part of a large private DICT read much more than the
+        // table: an error, not a load whose work grows as the number of font DICTs times the length of the DICT.
+        var shared = CffTable.Read(WriteCffWithLargePrivateDict(isCff2, privateLength: 10_000, fontDictCount: 2_000, overlaps: false), isCff2);
+        Assert.Equal(1, shared.GlyphCount);
+        Assert.Equal(1, CffTable.Read(WriteCffWithLargePrivateDict(isCff2, privateLength: 10_000, fontDictCount: 1, overlaps: true), isCff2).GlyphCount);
+        var exception = Assert.Throws<InvalidFontException>(() => CffTable.Read(WriteCffWithLargePrivateDict(isCff2, privateLength: 10_000, fontDictCount: 2_000, overlaps: true), isCff2));
+        Assert.Contains("share their private DICTs too many times", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheHintingValuesOfAGlyphAreChargedToItsBudget(bool isCff2)
+    {
+        // The private DICT is read again for each glyph a hinter hints: each of its bytes costs an operation of the
+        // budget of the glyph, so a private DICT as large as the table does not make every glyph read it for free.
+        var table = WriteCffWithLargePrivateDict(isCff2, privateLength: 10_000, fontDictCount: 1, overlaps: false);
+        var cff = CffTable.Read(table, isCff2);
+        var budget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 10_000 });
+        Assert.Equal(CffHintValues.DefaultBlueScale, cff.GetHintValues(table, 0, ref budget).BlueScale);
+        Assert.Throws<FontResourceLimitException>(() =>
+        {
+            var small = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 9_999 });
+            cff.GetHintValues(table, 0, ref small);
+        });
+    }
+
+    /// <summary>
+    /// Writes a CID-keyed CFF table, or a CFF2 table, of one empty glyph whose font DICTs all refer to one private DICT
+    /// of entries the reader ignores (<c>StdHW</c> without operand): all of it, or, when they overlap, the part of it
+    /// that starts at the index of the font DICT.
+    /// </summary>
+    private static byte[] WriteCffWithLargePrivateDict(bool isCff2, int privateLength, int fontDictCount, bool overlaps)
+    {
+        // The offsets are written in five bytes: the layout does not depend on their values. CFF: the header, the
+        // names, the Top DICT (ROS, CharStrings, FDArray, FDSelect), the strings, the global subroutines and a
+        // charstring (endchar). CFF2: the header, the Top DICT (CharStrings, FDArray), the global subroutines and an
+        // empty charstring.
+        var topDictLength = isCff2 ? 13 : 25;
+        var privateOffset = isCff2 ? 5 + topDictLength + 4 + 7 : 4 + 6 + (5 + topDictLength) + 2 + 2 + 6;
+        var fdArrayOffset = privateOffset + privateLength;
+        var fdSelectOffset = fdArrayOffset + (isCff2 ? 4 : 2) + 1 + ((fontDictCount + 1) * 4) + (fontDictCount * 11);
+        var data = new List<byte>();
+        if (isCff2)
+        {
+            data.AddRange([2, 0, 5, 0, (byte)topDictLength]);
+            AddInteger(data, 5 + topDictLength + 4);
+            data.Add(17);
+        }
+        else
+        {
+            data.AddRange([1, 0, 4, 4, 0, 1, 1, 1, 2, (byte)'A', 0, 1, 1, 1, (byte)(1 + topDictLength), 139, 139, 139, 12, 30]);
+            AddInteger(data, 44);
+            data.Add(17);
+        }
+
+        AddInteger(data, fdArrayOffset);
+        data.AddRange([12, 36]);
+        if (isCff2)
+        {
+            data.AddRange([0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]);
+        }
+        else
+        {
+            AddInteger(data, fdSelectOffset);
+            data.AddRange([12, 37, 0, 0, 0, 0, 0, 1, 1, 1, 2, 14]);
+        }
+
+        Assert.HasCount(privateOffset, data);
+        data.AddRange(Enumerable.Repeat((byte)10, privateLength));
+        if (isCff2)
+        {
+            data.AddRange([(byte)(fontDictCount >> 24), (byte)(fontDictCount >> 16), (byte)(fontDictCount >> 8), (byte)fontDictCount]);
+        }
+        else
+        {
+            data.AddRange([(byte)(fontDictCount >> 8), (byte)fontDictCount]);
+        }
+
+        data.Add(4);
+        for (var i = 0; i <= fontDictCount; i++)
+        {
+            var offset = 1 + (i * 11);
+            data.AddRange([(byte)(offset >> 24), (byte)(offset >> 16), (byte)(offset >> 8), (byte)offset]);
+        }
+
+        for (var i = 0; i < fontDictCount; i++)
+        {
+            var start = overlaps ? i : 0;
+            AddInteger(data, privateLength - start);
+            AddInteger(data, privateOffset + start);
+            data.Add(18);
+        }
+
+        if (!isCff2)
+        {
+            // FDSelect, format 3: one range of the glyph 0 with the font DICT 0, and the number of glyphs.
+            Assert.HasCount(fdSelectOffset, data);
+            data.AddRange([3, 0, 1, 0, 0, 0, 0, 1]);
+        }
+
+        return [.. data];
+
+        static void AddInteger(List<byte> data, int value) => data.AddRange([29, (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value]);
     }
 
     [Fact]
@@ -3800,6 +4059,42 @@ public sealed class FontTests
         }
     }
 
+    [Fact]
+    public void TheGlyphsOfASubsetOfAnInstanceShareABudget()
+    {
+        // A square doubled ten times (1,024 squares), and 100 glyphs made of it: each glyph is within the limit of a
+        // glyph, but all of them together exceed the budget of the font, the limit of a glyph plus 64 operations per
+        // byte of the font.
+        var builder = FontSamples.Variable();
+        var previous = builder.AddGlyph(FontGlyph.Rectangle(500, 0, 0, 10, 10));
+        for (var level = 0; level < 10; level++)
+        {
+            var composite = FontGlyph.Composite(500, new FontComponent { GlyphId = previous }, new FontComponent { GlyphId = previous, Argument1 = 1 });
+            composite.BoundsOverride = new FontBounds(0, 0, 30, 10);
+            previous = builder.AddGlyph(composite);
+        }
+
+        var users = new List<int>();
+        for (var i = 0; i < 100; i++)
+        {
+            users.Add(builder.AddGlyph(FontGlyph.Composite(500, new FontComponent { GlyphId = previous, Argument2 = i })));
+        }
+
+        var environment = new PooledFontEnvironment(new FontResourceLimits { MaxGlyphComplexity = 50_000 }, 64 * 1024 * 1024);
+        var face = FontLoader.Load(builder.Build(), environment)[0];
+        face = face.WithCoordinates([700 << 16, 100 << 16]);
+        Assert.NotNull(face.Instance);
+
+        // One of them is written: 1,024 squares of 4 points, each a contour of 5 bytes of flags and coordinates at least.
+        var loca = GetSfntTable(FontSubsetter.SubsetTrueType(face, [users[0]]), FontTags.Loca);
+        var length = BinaryPrimitives.ReadInt32BigEndian(loca.AsSpan((users[0] + 1) * 4)) - BinaryPrimitives.ReadInt32BigEndian(loca.AsSpan(users[0] * 4));
+        Assert.True(length > 1024 * 5, $"{length} bytes");
+
+        var exception = Assert.Throws<FontResourceLimitException>(() => FontSubsetter.SubsetTrueType(face, users));
+        Assert.Equal(FontResourceLimitKind.GlyphComplexity, exception.Kind);
+        Assert.Equal(50_000 + (64L * face.Data.RawBytes.Length), exception.Limit);
+    }
+
     /// <summary>Gets a table of a font file from its directory.</summary>
     private static byte[] GetSfntTable(byte[] font, uint tag)
     {
@@ -3935,6 +4230,37 @@ public sealed class FontTests
     }
 
     /// <summary>Records the points of an outline, in order.</summary>
+    [Fact]
+    public void LightHintingFitsTheStemsOfAGlyphWithManyEdges()
+    {
+        // 2,000 bars 2 units thick, 2 units apart, from 1 to 8,003 units: 4,000 edges. At 8 pixels for 16 units, a
+        // bar is a pixel thick and starts half a pixel above a pixel: its stem is centered on whole pixels, which moves
+        // every point up by half a pixel (one unit). The edges, the stems and the coordinates are found by sorts and
+        // binary searches: a glyph of many edges is not quadratic.
+        var builder = new FontBuilder { UnitsPerEm = 16, XHeight = 0, CapHeight = 0, CmapFormats = FontCmapFormats.Format4 };
+        builder.AddGlyph(FontGlyph.Empty(16));
+        var bars = new (int X, int Y)[2000][];
+        for (var i = 0; i < bars.Length; i++)
+        {
+            var bottom = (4 * i) + 1;
+            bars[i] = [(0, bottom), (0, bottom + 2), (10, bottom + 2), (10, bottom)];
+        }
+
+        var glyph = builder.AddGlyph(FontGlyph.Polygons(16, bars));
+        var face = FontTestSupport.Load(builder).Face;
+        using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+        using var hinter = GlyphHinter.Create(face, 8, GlyphHinting.Light, scratch, face.Data.Environment.CreateAllocator("hinter"));
+        Assert.Equal(GlyphHinting.Light, hinter.Hinting);
+        var unhinted = new PointRecorder();
+        var budget = new GlyphBudget(FontResourceLimits.Default);
+        face.DecodeOutline(glyph, unhinted, scratch, ref budget);
+        var hinted = new PointRecorder();
+        budget = new GlyphBudget(FontResourceLimits.Default);
+        hinter.DecodeOutline(glyph, hinted, scratch, ref budget);
+        Assert.HasCount(unhinted.Points.Count, hinted.Points);
+        Assert.Equal(unhinted.Points.Select(point => (point.X, point.Y + 1)), hinted.Points);
+    }
+
     private sealed class PointRecorder : OutlineSink
     {
         public List<(double X, double Y)> Points { get; } = [];
@@ -4766,6 +5092,38 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void AnSvgDocumentIsBoundedByTheComplexityOfAGlyphBeforeItIsExpanded()
+    {
+        // The text of a document costs an operation per 16 bytes, compressed or not: with a limit of 1,000 operations, a
+        // document of 16,000 bytes is read, at each call (the font keeps no expanded document), and one of 16,001 bytes
+        // is refused before it is expanded. Several records can share the document.
+        const string Start = "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect id=\"glyph1\" width=\"10\" height=\"10\"/>";
+        var text = Encoding.UTF8.GetBytes(Start + new string(' ', 16_000 - Start.Length - 6) + "</svg>");
+        var limits = new FontResourceLimits { MaxGlyphComplexity = 1000 };
+        foreach (var compress in new[] { false, true })
+        {
+            var font = FontSamples.Boxes();
+            font.RawTables["SVG "] = FontSamples.WriteSvgTable([(1, 1, Encode(text, compress)), (2, 3, Encode(text, compress))]);
+            var face = FontLoader.Load(font.Build(), new PooledFontEnvironment(limits, 64 * 1024 * 1024))[0];
+            Assert.True(face.TryGetSvgGlyph(1, out var first));
+            Assert.True(face.TryGetSvgGlyph(3, out var last));
+            Assert.Equal(compress, first.IsCompressed);
+            Assert.Equal(text, face.GetSvgDocument(first).ToArray());
+            Assert.Equal(text, face.GetSvgDocument(last).ToArray());
+            Assert.Equal(text, face.GetSvgDocument(last).ToArray());
+
+            font.RawTables["SVG "] = FontSamples.WriteSvgTable([(1, 1, Encode([.. text, (byte)' '], compress))]);
+            face = FontLoader.Load(font.Build(), new PooledFontEnvironment(limits, 64 * 1024 * 1024))[0];
+            Assert.True(face.TryGetSvgGlyph(1, out first));
+            var exception = Assert.Throws<FontResourceLimitException>(() => face.GetSvgDocument(first));
+            Assert.Equal(FontResourceLimitKind.GlyphComplexity, exception.Kind);
+            Assert.Equal(1001, exception.Requested);
+        }
+
+        static byte[] Encode(byte[] text, bool compress) => compress ? FontSamples.Gzip(text) : text;
+    }
+
+    [Fact]
     public void Documentation_VariableFont()
     {
         var path = FixtureRoot.GetDirectory() / "fonts" / "noto-sans-variable" / "NotoSans-Variable.subset.ttf";
@@ -5183,6 +5541,37 @@ public sealed class FontTests
         Assert.Equal(6, unhinted.Width);
         var exception = Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create("B", new TextStyle(LoadHinted(instructions, twilight: 65535, storage: 65535, functions: 65535, stack: 65535, options: small), 12), new TextLayoutOptions { Hinting = TextHinting.Full }));
         Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+    }
+
+    [Fact]
+    public void TheStateTheInstructionsOfAGlyphChangeIsRestoredAndCharged()
+    {
+        // B rounds its points only while the storage location 0 is 0, as the control value program leaves it, then
+        // writes the locations 0 and 32,767: the 32,768 locations between them are restored after the glyph, and
+        // charged to its budget.
+        byte[] instructions = [0xB0, 0, 0x43, 0x58, 0x1B, 0x01, 0xB3, 0, 1, 2, 3, 0x2F, 0x2F, 0x2F, 0x2F, 0x59, 0xB1, 0, 7, 0x42, 0xB9, 0x7F, 0xFF, 0, 7, 0x42];
+        var face = LoadHinted(instructions, storage: 65535).Face;
+        using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+        using var hinter = GlyphHinter.Create(face, 12, GlyphHinting.Full, scratch, face.Data.Environment.CreateAllocator("hinter"));
+        var first = new PointRecorder();
+        var budget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 40_000 });
+        hinter.DecodeOutline(3, first, scratch, ref budget);
+        Assert.Equal(1, first.Points[0].X * 12 / 1024, 1e-9);
+
+        var second = new PointRecorder();
+        budget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 40_000 });
+        hinter.DecodeOutline(3, second, scratch, ref budget);
+        Assert.Equal(first.Points, second.Points);
+
+        budget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 32_768 });
+        var exception = Assert.Throws<FontResourceLimitException>(() => hinter.DecodeOutline(3, new PointRecorder(), scratch, ref budget));
+        Assert.Equal(FontResourceLimitKind.GlyphComplexity, exception.Kind);
+
+        // The failed glyph restored the state too.
+        var third = new PointRecorder();
+        budget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 40_000 });
+        hinter.DecodeOutline(3, third, scratch, ref budget);
+        Assert.Equal(first.Points, third.Points);
     }
 
     /// <summary>

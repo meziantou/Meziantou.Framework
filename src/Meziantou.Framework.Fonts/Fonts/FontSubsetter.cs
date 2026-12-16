@@ -94,10 +94,12 @@ public static class FontSubsetter
     /// <returns>The font file.</returns>
     /// <remarks>
     /// The subset of an instance of a variable font (<see cref="FontFace.Instance"/>) is a static font: its glyphs are those
-    /// of the instance, rounded to font units, and it has no table of variations. A glyph of an instance that is malformed is empty.
+    /// of the instance, rounded to font units, and it has no table of variations. A glyph of an instance that is malformed, or
+    /// that exceeds <see cref="FontResourceLimits.MaxGlyphComplexity"/>, is empty; all the glyphs together may spend that
+    /// limit plus 64 operations per byte of the font.
     /// </remarks>
     /// <exception cref="ArgumentException">The face does not have TrueType outlines.</exception>
-    /// <exception cref="FontResourceLimitException">The glyphs of an instance are larger than <see cref="FontResourceLimits.MaxFontBytes"/>.</exception>
+    /// <exception cref="FontResourceLimitException">The glyphs of an instance are larger than <see cref="FontResourceLimits.MaxFontBytes"/>, or exceed the complexity limit of the font.</exception>
     /// <exception cref="InvalidFontException">A table the subset needs is missing or malformed.</exception>
     public static byte[] SubsetTrueType(FontFace face, IEnumerable<int> glyphs, bool keepHinting = true)
     {
@@ -224,10 +226,12 @@ public static class FontSubsetter
     /// <returns>The CFF table.</returns>
     /// <remarks>
     /// The subset of a face with CFF2 outlines is made of its outlines, those of the instance for an instance of a
-    /// variable font (<see cref="FontFace.Instance"/>): it has no hint. A glyph of a CFF2 table that is malformed is empty.
+    /// variable font (<see cref="FontFace.Instance"/>): it has no hint. A glyph of a CFF2 table that is malformed, or that
+    /// exceeds <see cref="FontResourceLimits.MaxGlyphComplexity"/>, is empty; all the glyphs together may spend that limit
+    /// plus 64 operations per byte of the font.
     /// </remarks>
     /// <exception cref="ArgumentException">The face does not have CFF or CFF2 outlines.</exception>
-    /// <exception cref="FontResourceLimitException">The glyphs of a face with CFF2 outlines are larger than <see cref="FontResourceLimits.MaxFontBytes"/>.</exception>
+    /// <exception cref="FontResourceLimitException">The glyphs of a face with CFF2 outlines are larger than <see cref="FontResourceLimits.MaxFontBytes"/>, or exceed the complexity limit of the font.</exception>
     /// <exception cref="InvalidFontException">The CFF table is malformed.</exception>
     public static byte[] SubsetCff(FontFace face, IEnumerable<int> glyphs, string fontName)
     {

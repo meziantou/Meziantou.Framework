@@ -143,7 +143,9 @@ Some fonts have glyphs with their own colors, such as emoji. [HasColorGlyphs](cr
 
 - [BuildColorGlyph](cref:Meziantou.Framework.Fonts.FontFace.BuildColorGlyph) gives the display list of a glyph of a `COLR` table, with the colors of a palette: layers, paints,
   gradients and compositions to draw. [PaletteCount](cref:Meziantou.Framework.Fonts.FontFace.PaletteCount), [TryGetPaletteColor](cref:Meziantou.Framework.Fonts.FontFace.TryGetPaletteColor) and [GetPaletteType](cref:Meziantou.Framework.Fonts.FontFace.GetPaletteType) read the palettes of the
-  `CPAL` table.
+  `CPAL` table. A table whose palettes have more colors than its color records is left out, and the palettes after the
+  first 2^20 colors (1,048,576) of all the palettes together are ignored: palettes can share their colors, and a small
+  table could otherwise declare billions.
 - The glyphs of the `sbix` and `CBDT` tables are images: see [Bitmap glyphs](#bitmap-glyphs).
 - [TryGetSvgGlyph](cref:Meziantou.Framework.Fonts.FontFace.TryGetSvgGlyph) finds the SVG document that describes a glyph of an `SVG ` table, and [GetSvgDocument](cref:Meziantou.Framework.Fonts.FontFace.GetSvgDocument)
   gives its text, expanded when the font compresses it with gzip. [HasSvgGlyphs](cref:Meziantou.Framework.Fonts.FontFace.HasSvgGlyphs) tells whether a font has such glyphs.
@@ -168,7 +170,10 @@ static string? GetSvgDocument(FontFace face, char character)
 <!-- endref -->
 
 A font that has a malformed list of documents is read without its `SVG ` table: its glyphs are then outlines. A
-compressed document that is malformed throws an [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) when it is read.
+compressed document that is malformed throws an [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) when it is read. The font keeps nothing: a compressed
+document is expanded at each call, and is bounded as the work of a glyph is. A document whose text is larger than 16
+bytes per operation of [MaxGlyphComplexity](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxGlyphComplexity) (16 MiB by default) throws a
+[FontResourceLimitException](cref:Meziantou.Framework.Fonts.FontResourceLimitException) before it is expanded.
 
 To draw color glyphs without writing a renderer, use [the text API of Meziantou.Framework.Imaging](../Imaging/08-Text/02-Fonts.md#color-glyphs).
 
@@ -184,6 +189,8 @@ layout tables are read like those of any font; a font of Apple without outlines 
   smallest one that is at least as large, else the largest one): the images of `sbix` and `CBDT`, and the bitmaps of
   several bits per pixel of `EBDT` when the font uses them. [HasBitmapGlyphs](cref:Meziantou.Framework.Fonts.FontFace.HasBitmapGlyphs) tells whether a font has some.
 - [TryGetAnyBitmapGlyph](cref:Meziantou.Framework.Fonts.FontFace.TryGetAnyBitmapGlyph) finds the image of a glyph in any of these tables, the bitmaps of one bit per pixel included.
+  Both count the records of the tables they search against [MaxGlyphComplexity](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxGlyphComplexity), and throw
+  [FontResourceLimitException](cref:Meziantou.Framework.Fonts.FontResourceLimitException) beyond it.
 - A [BitmapGlyph](cref:Meziantou.Framework.Fonts.BitmapGlyph) gives the strike, the placement of the image and its format ([BitmapGlyph.Format](cref:Meziantou.Framework.Fonts.BitmapGlyph.Format)). The PNG, JPEG
   and TIFF images are encoded data in the font, at [Offset](cref:Meziantou.Framework.Fonts.BitmapGlyph.Offset): decoding them is up to you ([Font.DecodeBitmapGlyph](../Imaging/08-Text/02-Fonts.md#bitmap-glyphs)
   of Meziantou.Framework.Imaging does it).

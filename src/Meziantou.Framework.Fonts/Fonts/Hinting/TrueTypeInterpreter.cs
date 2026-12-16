@@ -61,6 +61,12 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
     private int _contourCapacity;
     private int _contourCount;
 
+    // The entries of the control values, of the storage area and of the twilight zone the programs may have changed
+    // since the last call of RestoreChangedState or ForgetChanges.
+    private ChangedRange _changedControlValues;
+    private ChangedRange _changedStorage;
+    private ChangedRange _changedTwilight;
+
     private GraphicsState _state;
     private int _freedomDotProjection;
 
@@ -198,6 +204,31 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         _state.ResetForGlyph();
         UpdateVectors();
         Run(start, length, isGlyphProgram: true, ref budget);
+    }
+
+    /// <summary>
+    /// Gets the number of entries of the control values, of the storage area and of the twilight zone that
+    /// <see cref="RestoreChangedState"/> copies back: the range of those a program changed, or read in the twilight zone.
+    /// </summary>
+    public int ChangedStateSize => _changedControlValues.Length + _changedStorage.Length + _changedTwilight.Length;
+
+    /// <summary>Forgets the changes made so far: the state is the one to restore.</summary>
+    public void ForgetChanges()
+    {
+        _changedControlValues = default;
+        _changedStorage = default;
+        _changedTwilight = default;
+    }
+
+    /// <summary>Copies back the entries the programs changed since the state was saved or last restored.</summary>
+    /// <param name="controlValues">The saved control values, as long as <see cref="ControlValues"/>.</param>
+    /// <param name="storage">The saved storage area, as long as <see cref="Storage"/>.</param>
+    /// <param name="twilight">The saved twilight zone, as long as <see cref="TwilightPoints"/>.</param>
+    public void RestoreChangedState(ReadOnlySpan<int> controlValues, ReadOnlySpan<int> storage, ReadOnlySpan<HintPoint> twilight)
+    {
+        _changedControlValues.Restore(controlValues, ControlValues);
+        _changedStorage.Restore(storage, Storage);
+        _changedTwilight.Restore(twilight, TwilightPoints);
     }
 
     /// <summary>Gives back the storage.</summary>
@@ -1099,6 +1130,7 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         if ((uint)index >= (uint)_storageCount)
             throw Error("WS writes a location the maxp table does not declare.");
 
+        _changedStorage.Add(index);
         Storage[index] = value;
     }
 
@@ -1118,6 +1150,7 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         if ((uint)index >= (uint)_cvtCount)
             throw Error("WCVTP writes a control value that does not exist.");
 
+        _changedControlValues.Add(index);
         ControlValues[index] = value;
     }
 
@@ -1128,6 +1161,7 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         if ((uint)index >= (uint)_cvtCount)
             throw Error("WCVTF writes a control value that does not exist.");
 
+        _changedControlValues.Add(index);
         ControlValues[index] = ScaleFontUnits(value);
     }
 
@@ -1334,6 +1368,12 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
         var points = GetZone(zone);
         if ((uint)index >= (uint)points.Length)
             throw Error("An instruction refers to a point that does not exist.");
+
+        // A point of the twilight zone is taken by reference to be moved, or read: either way it is restored.
+        if (zone == 0)
+        {
+            _changedTwilight.Add(index);
+        }
 
         return ref points[index];
     }
@@ -1689,6 +1729,12 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
 
         // The phantom points are not points of the outline.
         var count = zone == 1 ? Math.Max(0, points.Length - TrueTypeHinter.PhantomPointCount) : points.Length;
+        if (zone == 0 && count > 0)
+        {
+            _changedTwilight.Add(0);
+            _changedTwilight.Add(count - 1);
+        }
+
         for (var i = 0; i < count; i++)
         {
             budget.Charge(1);
@@ -1958,6 +2004,7 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
                 if ((uint)index >= (uint)_cvtCount)
                     throw Error("DELTAC changes a control value that does not exist.");
 
+                _changedControlValues.Add(index);
                 ControlValues[index] += distance;
             }
         }
@@ -1972,4 +2019,37 @@ internal sealed partial class TrueTypeInterpreter : IDisposable
 
     [StructLayout(LayoutKind.Auto)]
     private record struct CallFrame(int ReturnPosition, int ReturnStart, int ReturnEnd, CodeRange Range, int Count);
+
+    /// <summary>The range of the entries of an area that may have changed; empty when <see cref="End"/> is 0.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private struct ChangedRange
+    {
+        public int Start;
+        public int End;
+
+        public readonly int Length => End - Start;
+
+        public void Add(int index)
+        {
+            if (End == 0)
+            {
+                Start = index;
+                End = index + 1;
+            }
+            else if (index < Start)
+            {
+                Start = index;
+            }
+            else if (index >= End)
+            {
+                End = index + 1;
+            }
+        }
+
+        public void Restore<T>(ReadOnlySpan<T> saved, Span<T> values)
+        {
+            saved[Start..End].CopyTo(values[Start..]);
+            Start = End = 0;
+        }
+    }
 }

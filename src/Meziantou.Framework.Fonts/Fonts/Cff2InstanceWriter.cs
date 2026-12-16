@@ -10,7 +10,9 @@ namespace Meziantou.Framework.Fonts;
 /// <remarks>
 /// The charstrings are written from the decoded outlines, blended for the instance, with the precision of the format
 /// (16.16): they have no subroutine and no hint. A charstring of <c>CFF2</c> has no width: the one of the glyph is
-/// written. A glyph that is malformed is empty, as it is not drawn when its outline is decoded.
+/// written. A glyph that is malformed is empty, as it is not drawn when its outline is decoded. The operations of each
+/// glyph are charged to its own <see cref="GlyphBudget"/> and to the budget of the whole font
+/// (<see cref="GlyfInstanceWriter.CreateFontBudget"/>), which throws when it is exceeded.
 /// </remarks>
 internal static class Cff2InstanceWriter
 {
@@ -31,7 +33,7 @@ internal static class Cff2InstanceWriter
 
     private const byte EndChar = 14;
 
-    /// <exception cref="FontResourceLimitException">The glyphs exceed <see cref="FontResourceLimits.MaxFontBytes"/> or the allocation limit.</exception>
+    /// <exception cref="FontResourceLimitException">The glyphs exceed <see cref="FontResourceLimits.MaxFontBytes"/>, the allocation limit or the complexity limit of the font.</exception>
     public static byte[] Write(FontFace face, SortedSet<int> glyphs, string fontName)
     {
         var glyphCount = face.GlyphCount;
@@ -121,14 +123,16 @@ internal static class Cff2InstanceWriter
         double xMin = 0, yMin = 0, xMax = 0, yMax = 0;
         var isEmpty = true;
         long total = 0;
+        var fontBudget = GlyfInstanceWriter.CreateFontBudget(face);
         foreach (var glyph in glyphs)
         {
             output.Truncate(0);
             writer.Begin();
-            writer.Width = GlyfInstanceWriter.GetAdvance(face, glyph);
+            var width = GlyfInstanceWriter.GetAdvance(face, glyph, ref fontBudget);
+            writer.Width = width;
+            var budget = new GlyphBudget(limits);
             try
             {
-                var budget = new GlyphBudget(limits);
                 face.DecodeOutline(glyph, sink, scratch, ref budget);
                 if (writer.HasPoints)
                 {
@@ -143,9 +147,11 @@ internal static class Cff2InstanceWriter
             {
                 output.Truncate(0);
                 writer.Begin();
-                writer.Width = GlyfInstanceWriter.GetAdvance(face, glyph);
+                writer.Width = width;
             }
 
+            // The work of every glyph is charged to the font too: past its budget, the font is rejected.
+            fontBudget.Charge(budget.Used);
             writer.Finish();
             total += output.Length;
             if (total > limits.MaxFontBytes)

@@ -66,6 +66,12 @@ internal static class NameTable
     /// Adds the values a name has in every language: those of the Unicode platform, of the Windows platform (Unicode and
     /// symbol encodings) and of the Macintosh platform in the Roman encoding, each value once.
     /// </summary>
+    /// <remarks>
+    /// The records are untrusted: 65,535 of them can point at strings that overlap in a small storage, each one a
+    /// different value. The strings that several records share are decoded once, and the values stop when the strings
+    /// they were decoded from are longer, together, than the table: the strings of a font that does not overlap them fit
+    /// in its table. The work and the values are linear in the size of the table.
+    /// </remarks>
     public static void FindAll(ReadOnlySpan<byte> table, int nameId, List<string> names)
     {
         if (table.IsEmpty)
@@ -74,6 +80,9 @@ internal static class NameTable
         var count = FontBinary.UInt16(table, 2);
         var storageOffset = FontBinary.UInt16(table, 4);
         var records = FontBinary.Slice(table, 6, (long)count * RecordLength);
+        HashSet<string>? values = null;
+        HashSet<long>? strings = null;
+        long decodedBytes = 0;
         for (var i = 0; i < count; i++)
         {
             var record = records.Slice(i * RecordLength, RecordLength);
@@ -85,11 +94,25 @@ internal static class NameTable
             if (!(platform == 0 || (platform == 3 && encoding is 0 or 1 or 10) || (platform == 1 && encoding == 0)))
                 continue;
 
-            if (!TryGetString(table, storageOffset, record, out var data))
+            if (!TryGetString(table, storageOffset, record, out var data) || data.IsEmpty)
                 continue;
 
+            // A string is its place in the table (at most 17 bits), its length (16 bits) and its encoding.
+            strings ??= new HashSet<long>(RandomizedEqualityComparer<long>.Instance);
+            var key = ((long)(storageOffset + FontBinary.UInt16(record, 10)) << 17) | ((long)data.Length << 1) | (platform == 1 ? 1L : 0L);
+            if (!strings.Add(key))
+                continue;
+
+            decodedBytes += data.Length;
+            if (decodedBytes > table.Length)
+                break;
+
             var value = platform == 1 ? DecodeMacintoshRoman(data) : Encoding.BigEndianUnicode.GetString(data);
-            if (value.Length != 0 && !names.Contains(value, StringComparer.Ordinal))
+            if (value.Length == 0)
+                continue;
+
+            values ??= new HashSet<string>(names, StringComparer.Ordinal);
+            if (values.Add(value))
             {
                 names.Add(value);
             }

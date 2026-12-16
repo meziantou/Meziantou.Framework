@@ -81,7 +81,8 @@ is used.
 - A file is left out when one of its faces cannot be loaded: a face that is malformed, or that has neither outlines
   (`glyf`, `CFF ` or `CFF2`) nor color bitmaps (`CBDT` or `sbix`). A face whose only glyphs are in an `SVG ` table is
   left out: the specification requires an outline for each SVG glyph. So is a collection of more
-  fonts than the default [MaxCollectionFaces](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxCollectionFaces) (1,024).
+  fonts than the default [MaxCollectionFaces](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxCollectionFaces) (1,024), and a file whose faces read more than twice its
+  length: the faces of a collection that share their tables are read once, and a face keeps at most 256 family names.
 - A collection is immutable and can be used by several threads at the same time.
 
 The fonts of a machine are not those of another one: a text drawn with an installed font can look different elsewhere.

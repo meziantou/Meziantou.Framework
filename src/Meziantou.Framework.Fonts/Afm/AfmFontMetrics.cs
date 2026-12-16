@@ -43,7 +43,11 @@ namespace Meziantou.Framework.Fonts;
 public sealed partial class AfmFontMetrics
 {
     private readonly Dictionary<string, AfmCharacterMetrics> _charactersByName = new(StringComparer.Ordinal);
-    private readonly Dictionary<int, AfmCharacterMetrics> _charactersByCode = [];
+
+    // The codes come from the file: they are hashed with the random seed of the process, as the strings and the pairs
+    // of the other dictionaries are, so that codes chosen to fall in one bucket cannot make every lookup walk them all.
+    private readonly Dictionary<int, AfmCharacterMetrics> _charactersByCode = new(RandomizedEqualityComparer<int>.Instance);
+
     private readonly Dictionary<(string First, string Second), AfmVector> _kerningByName = [];
     private readonly Dictionary<(int First, int Second), AfmVector> _kerningByCode = [];
     private readonly Dictionary<(string First, string Second), AfmVector> _verticalKerningByName = [];

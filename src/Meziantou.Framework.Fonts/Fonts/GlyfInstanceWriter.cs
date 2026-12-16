@@ -19,6 +19,10 @@ namespace Meziantou.Framework.Fonts;
 /// values the <c>cvar</c> table varies. A glyph that is malformed, or that a simple glyph cannot describe, is empty, as
 /// it is not drawn when its outline is decoded.
 /// </para>
+/// <para>
+/// The operations of each glyph are charged to its own <see cref="GlyphBudget"/>: a glyph that exceeds it is empty. They
+/// are charged to a budget of the whole font too (<see cref="CreateFontBudget"/>), which throws when it is exceeded.
+/// </para>
 /// </remarks>
 internal static class GlyfInstanceWriter
 {
@@ -30,10 +34,11 @@ internal static class GlyfInstanceWriter
     private const int OverlapSimple = 0x40;
 
     /// <summary>Adds the tables of the glyphs to the tables of a subset, which has the <c>head</c>, <c>hhea</c> and <c>maxp</c> tables of the font.</summary>
-    /// <exception cref="FontResourceLimitException">The glyphs exceed <see cref="FontResourceLimits.MaxFontBytes"/>.</exception>
+    /// <exception cref="FontResourceLimitException">The glyphs exceed <see cref="FontResourceLimits.MaxFontBytes"/>, or the complexity limit of the font.</exception>
     public static void Write(FontFace face, SortedSet<int> glyphs, SortedDictionary<uint, byte[]> tables)
     {
         var limits = face.Data.Limits;
+        var fontBudget = CreateFontBudget(face);
         var glyphCount = face.GlyphCount;
         using var glyf = new PooledByteBuffer();
         var loca = new byte[(glyphCount + 1) * 4];
@@ -58,10 +63,10 @@ internal static class GlyfInstanceWriter
             FontSubsetter.WriteLocations(loca, next, glyph, glyf.Length);
             next = glyph + 1;
 
-            var advance = GetAdvance(face, glyph);
+            var advance = GetAdvance(face, glyph, ref fontBudget);
             maxAdvance = Math.Max(maxAdvance, advance);
             BinaryPrimitives.WriteUInt16BigEndian(hmtx.AsSpan(glyph * 4), (ushort)advance);
-            if (!TryCollect(face, glyph, scratch))
+            if (!TryCollect(face, glyph, scratch, ref fontBudget))
                 continue;
 
             // The most a point takes is a flag and two coordinates of two bytes, with the end of its contour
@@ -110,31 +115,55 @@ internal static class GlyfInstanceWriter
         }
     }
 
-    /// <summary>Gets the advance of a glyph; a glyph whose variations are malformed has none.</summary>
-    internal static int GetAdvance(FontFace face, int glyph)
+    /// <summary>
+    /// Creates the budget of all the glyphs of a font that are written: the limit of a glyph plus 64 operations per byte
+    /// of the font, as <see cref="Type1FontConverter"/>. Without it, every glyph could spend the limit of a glyph.
+    /// </summary>
+    internal static GlyphBudget CreateFontBudget(FontFace face)
     {
+        var limits = face.Data.Limits;
+
+        // Saturated: a limit of long.MaxValue removes the limit, it must not wrap to a negative budget
+        var perFile = 64L * face.Data.RawBytes.Length;
+        var complexity = limits.MaxGlyphComplexity > long.MaxValue - perFile ? long.MaxValue : limits.MaxGlyphComplexity + perFile;
+        return new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = complexity });
+    }
+
+    /// <summary>Gets the advance of a glyph; a glyph whose variations are malformed has none.</summary>
+    /// <exception cref="FontResourceLimitException">The font exceeds the budget of the font.</exception>
+    internal static int GetAdvance(FontFace face, int glyph, ref GlyphBudget fontBudget)
+    {
+        var budget = new GlyphBudget(face.Data.Limits);
+        int advance;
         try
         {
-            return Math.Clamp(face.GetAdvanceWidth(glyph), 0, ushort.MaxValue);
+            advance = Math.Clamp(face.GetAdvanceWidth(glyph, ref budget), 0, ushort.MaxValue);
         }
         catch (FontException)
         {
-            return 0;
+            advance = 0;
         }
+
+        fontBudget.Charge(budget.Used);
+        return advance;
     }
 
     /// <summary>Gathers the points of a glyph, rounded to font units; <see langword="false"/> when it has none, or when they are not those of a simple glyph.</summary>
-    private static bool TryCollect(FontFace face, int glyph, GlyphScratch scratch)
+    /// <exception cref="FontResourceLimitException">The font exceeds the budget of the font.</exception>
+    private static bool TryCollect(FontFace face, int glyph, GlyphScratch scratch, ref GlyphBudget fontBudget)
     {
+        var budget = new GlyphBudget(face.Data.Limits);
         try
         {
-            var budget = new GlyphBudget(face.Data.Limits);
             face.CollectTrueTypePoints(glyph, scratch, ref budget);
         }
         catch (FontException)
         {
+            fontBudget.Charge(budget.Used);
             return false;
         }
+
+        fontBudget.Charge(budget.Used);
 
         // The coordinates are differences on 16 bits in the file: a glyph larger than that cannot be described
         var points = scratch.Points;

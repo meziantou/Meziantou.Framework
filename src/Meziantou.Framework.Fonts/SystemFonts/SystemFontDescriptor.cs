@@ -40,6 +40,27 @@ public sealed class SystemFontDescriptor
         _axes = axes;
     }
 
+    // A face of the same file with the same tables: the faces of a collection that share them share their names and axes.
+    private SystemFontDescriptor(SystemFontDescriptor face, int faceIndex)
+    {
+        FilePath = face.FilePath;
+        FaceIndex = faceIndex;
+        FamilyName = face.FamilyName;
+        FamilyNames = face.FamilyNames;
+        SubfamilyName = face.SubfamilyName;
+        FullName = face.FullName;
+        PostScriptName = face.PostScriptName;
+        HasOs2 = face.HasOs2;
+        Weight = face.Weight;
+        WidthClass = face.WidthClass;
+        Selection = face.Selection;
+        MacStyle = face.MacStyle;
+        IsItalic = face.IsItalic;
+        ItalicAngle = face.ItalicAngle;
+        IsMonospaced = face.IsMonospaced;
+        _axes = face._axes;
+    }
+
     /// <summary>Gets the full path of the font file.</summary>
     public string FilePath { get; }
 
@@ -122,6 +143,9 @@ public sealed class SystemFontDescriptor
     /// again when they are needed. Scanning the fonts reads no character map.
     /// </remarks>
     public bool Covers(Rune character) => CoverageCache.Get(this).Contains(character.Value);
+
+    /// <summary>Gets the descriptor of another face of the file that has the same tables.</summary>
+    internal SystemFontDescriptor WithFaceIndex(int faceIndex) => faceIndex == FaceIndex ? this : new SystemFontDescriptor(this, faceIndex);
 
     internal bool TryGetAxis(uint tag, out FontAxisRecord axis)
     {

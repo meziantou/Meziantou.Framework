@@ -11,9 +11,21 @@ namespace Meziantou.Framework.Fonts;
 /// is built in one pass over the entries of the page. The page of another table is built glyph by glyph, by the search
 /// of <see cref="LayoutCommon.GetCoverage"/>, so that it has the indexes that search gives.
 /// </para>
+/// <para>
+/// A font is untrusted input: it can have thousands of coverage tables, each of which covers every glyph. The pages and
+/// the directory are charged to the memory of the <see cref="LookupDigests"/>, and the first reading of the table (the
+/// check of its order) to their work; once they are spent, a glyph is looked up in the table, which gives the same
+/// index. The pages of an ordered table that cover no glyph are one page, shared.
+/// </para>
 /// </remarks>
 internal sealed class CoverageCache
 {
+    /// <summary>The memory a cache takes in its <see cref="LookupDigests"/>, without its directory and its pages.</summary>
+    internal const int Size = 96;
+
+    /// <summary>The memory a page takes.</summary>
+    internal const int PageSize = PageLength * sizeof(ushort);
+
     private const ushort NotCovered = ushort.MaxValue;
     private const int PageLength = 256;
 
@@ -22,12 +34,18 @@ internal sealed class CoverageCache
     private const byte Ordered = 1;
     private const byte Unordered = 2;
 
+    // The page of the glyphs an ordered table does not cover: the pages of every cache that have none of its entries.
+    private static readonly ushort[] EmptyPage = CreateEmptyPage();
+
+    private readonly LookupDigests _owner;
+
     // The directory has one entry per page up to the last page looked up.
     private ushort[]?[] _pages = [];
     private byte _order;
 
-    public CoverageCache(int offset)
+    public CoverageCache(LookupDigests owner, int offset)
     {
+        _owner = owner;
         Offset = offset;
     }
 
@@ -42,101 +60,151 @@ internal sealed class CoverageCache
             return LayoutCommon.GetCoverage(table, Offset, glyph);
 
         var pageIndex = glyph >> 8;
-        if (pageIndex >= _pages.Length)
-        {
-            Array.Resize(ref _pages, pageIndex + 1);
-        }
-
-        var page = _pages[pageIndex];
+        var page = pageIndex < _pages.Length ? _pages[pageIndex] : null;
         if (page is null)
         {
-            page = new ushort[PageLength];
-            var first = glyph & ~0xFF;
-            if (_order == Unchecked)
-            {
-                _order = IsOrdered(table) ? Ordered : Unordered;
-            }
-
-            if (_order == Ordered)
-            {
-                Fill(table, first, page);
-            }
-            else
-            {
-                try
-                {
-                    for (var i = 0; i < page.Length; i++)
-                    {
-                        var index = LayoutCommon.GetCoverage(table, Offset, first + i);
-                        page[i] = index is >= 0 and < NotCovered ? (ushort)index : NotCovered;
-                    }
-                }
-                catch (InvalidFontException)
-                {
-                    // A malformed table fails for the glyphs that read past its end, as it does when they are looked up.
-                    return LayoutCommon.GetCoverage(table, Offset, glyph);
-                }
-            }
-
-            _pages[pageIndex] = page;
+            page = CreatePage(table, pageIndex);
+            if (page is null)
+                return LayoutCommon.GetCoverage(table, Offset, glyph);
         }
 
         var value = page[glyph & 0xFF];
         return value == NotCovered ? LayoutCommon.NotCovered : value;
     }
 
+    private static ushort[] CreateEmptyPage()
+    {
+        var page = new ushort[PageLength];
+        page.AsSpan().Fill(NotCovered);
+        return page;
+    }
+
+    /// <summary>Builds and keeps a page, or returns <see langword="null"/> when it cannot be built or kept.</summary>
+    private ushort[]? CreatePage(ReadOnlySpan<byte> table, int pageIndex)
+    {
+        if (_order == Unchecked)
+        {
+            _order = CheckOrder(table);
+            if (_order == Unchecked)
+                return null;
+        }
+
+        // The directory grows to the page.
+        if (pageIndex >= _pages.Length)
+        {
+            if (!_owner.TryReserve((pageIndex + 1L - _pages.Length) * IntPtr.Size))
+                return null;
+
+            Array.Resize(ref _pages, pageIndex + 1);
+        }
+
+        var first = pageIndex << 8;
+        ushort[]? page;
+        if (_order == Ordered)
+        {
+            page = Fill(table, first);
+        }
+        else
+        {
+            page = AllocatePage();
+            if (page is null)
+                return null;
+
+            try
+            {
+                for (var i = 0; i < page.Length; i++)
+                {
+                    var index = LayoutCommon.GetCoverage(table, Offset, first + i);
+                    page[i] = index is >= 0 and < NotCovered ? (ushort)index : NotCovered;
+                }
+            }
+            catch (InvalidFontException)
+            {
+                // A malformed table fails for the glyphs that read past its end, as it does when they are looked up.
+                _owner.Release(PageSize);
+                return null;
+            }
+        }
+
+        if (page is not null)
+        {
+            _pages[pageIndex] = page;
+        }
+
+        return page;
+    }
+
+    /// <summary>Allocates a page that covers nothing, or returns <see langword="null"/> when its memory is refused.</summary>
+    private ushort[]? AllocatePage()
+    {
+        if (!_owner.TryReserve(PageSize))
+            return null;
+
+        var page = new ushort[PageLength];
+        page.AsSpan().Fill(NotCovered);
+        return page;
+    }
+
     /// <summary>
     /// Determines whether the table is complete and its glyphs are in strictly increasing order (format 1), or its ranges
-    /// are in increasing order without overlap (format 2); a table of another format covers nothing.
+    /// are in increasing order without overlap (format 2); a table of another format covers nothing. The entries it reads
+    /// are charged to the work of the <see cref="LookupDigests"/>.
     /// </summary>
-    private bool IsOrdered(ReadOnlySpan<byte> table)
+    /// <returns><see cref="Ordered"/>, <see cref="Unordered"/>, or <see cref="Unchecked"/> when the work is refused.</returns>
+    private byte CheckOrder(ReadOnlySpan<byte> table)
     {
         try
         {
             var format = FontBinary.UInt16(table, Offset);
+            if (format is not (1 or 2))
+                return Ordered;
+
             var count = FontBinary.UInt16(table, Offset + 2);
-            switch (format)
-            {
-                case 1:
-                    {
-                        var glyphs = FontBinary.Slice(table, Offset + 4, count * 2L);
-                        for (var i = 1; i < count; i++)
-                        {
-                            if (FontBinary.UInt16(glyphs, (i - 1) * 2) >= FontBinary.UInt16(glyphs, i * 2))
-                                return false;
-                        }
+            if (!_owner.TryCharge(count))
+                return Unchecked;
 
-                        return true;
-                    }
-
-                case 2:
-                    {
-                        var ranges = FontBinary.Slice(table, Offset + 4, count * 6L);
-                        for (var i = 0; i < count; i++)
-                        {
-                            var start = FontBinary.UInt16(ranges, i * 6);
-                            var end = FontBinary.UInt16(ranges, (i * 6) + 2);
-                            if (start > end || (i > 0 && FontBinary.UInt16(ranges, (i * 6) - 4) >= start))
-                                return false;
-                        }
-
-                        return true;
-                    }
-
-                default:
-                    return true;
-            }
+            return IsOrdered(table, format, count) ? Ordered : Unordered;
         }
         catch (InvalidFontException)
         {
-            return false;
+            return Unordered;
         }
     }
 
-    /// <summary>Fills a page of the coverage of an ordered table: the entries of the table from the first one of the page.</summary>
-    private void Fill(ReadOnlySpan<byte> table, int first, ushort[] page)
+    /// <summary>Determines whether the entries of a table of format 1 or 2 are in order.</summary>
+    /// <exception cref="InvalidFontException">The table is not complete.</exception>
+    private bool IsOrdered(ReadOnlySpan<byte> table, int format, int count)
     {
-        page.AsSpan().Fill(NotCovered);
+        if (format == 1)
+        {
+            var glyphs = FontBinary.Slice(table, Offset + 4, count * 2L);
+            for (var i = 1; i < count; i++)
+            {
+                if (FontBinary.UInt16(glyphs, (i - 1) * 2) >= FontBinary.UInt16(glyphs, i * 2))
+                    return false;
+            }
+
+            return true;
+        }
+
+        var ranges = FontBinary.Slice(table, Offset + 4, count * 6L);
+        for (var i = 0; i < count; i++)
+        {
+            var start = FontBinary.UInt16(ranges, i * 6);
+            var end = FontBinary.UInt16(ranges, (i * 6) + 2);
+            if (start > end || (i > 0 && FontBinary.UInt16(ranges, (i * 6) - 4) >= start))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Builds a page of the coverage of an ordered table: the entries of the table from the first one of the page. A page
+    /// without entries is the shared empty page; <see langword="null"/> when the memory of a page is refused.
+    /// </summary>
+    private ushort[]? Fill(ReadOnlySpan<byte> table, int first)
+    {
         var end = first + PageLength;
         var count = FontBinary.UInt16(table, Offset + 2);
         switch (FontBinary.UInt16(table, Offset))
@@ -144,7 +212,15 @@ internal sealed class CoverageCache
             case 1:
                 {
                     var glyphs = FontBinary.Slice(table, Offset + 4, count * 2L);
-                    for (var i = LowerBound(glyphs, 2, 0, count, first); i < count; i++)
+                    var i = LowerBound(glyphs, 2, 0, count, first);
+                    if (i >= count || FontBinary.UInt16(glyphs, i * 2) >= end)
+                        return EmptyPage;
+
+                    var page = AllocatePage();
+                    if (page is null)
+                        return null;
+
+                    for (; i < count; i++)
                     {
                         var glyph = FontBinary.UInt16(glyphs, i * 2);
                         if (glyph >= end)
@@ -153,13 +229,21 @@ internal sealed class CoverageCache
                         page[glyph - first] = (ushort)i;
                     }
 
-                    break;
+                    return page;
                 }
 
             case 2:
                 {
                     var ranges = FontBinary.Slice(table, Offset + 4, count * 6L);
-                    for (var i = LowerBound(ranges, 6, 2, count, first); i < count; i++)
+                    var i = LowerBound(ranges, 6, 2, count, first);
+                    if (i >= count || FontBinary.UInt16(ranges, i * 6) >= end)
+                        return EmptyPage;
+
+                    var page = AllocatePage();
+                    if (page is null)
+                        return null;
+
+                    for (; i < count; i++)
                     {
                         var start = FontBinary.UInt16(ranges, i * 6);
                         if (start >= end)
@@ -174,8 +258,11 @@ internal sealed class CoverageCache
                         }
                     }
 
-                    break;
+                    return page;
                 }
+
+            default:
+                return EmptyPage;
         }
     }
 

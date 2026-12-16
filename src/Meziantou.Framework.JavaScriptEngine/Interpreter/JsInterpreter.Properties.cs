@@ -107,7 +107,8 @@ internal static partial class JsInterpreter
     /// <summary>GetTemplateObject (https://tc39.es/ecma262/#sec-gettemplateobject): one frozen array per site and realm.</summary>
     private static JsValue GetTemplateObject(JsRealm realm, Compiler.TemplateSite site)
     {
-        if (realm.TemplateRegistry.TryGetValue(site, out var existing))
+        var templateObjects = site.TemplateObjects;
+        if (templateObjects.TryGetValue(realm, out var existing))
             return existing;
 
         var cooked = new JsValue[site.Cooked.Length];
@@ -123,7 +124,6 @@ internal static partial class JsInterpreter
         PropertyOperations.SetIntegrityLevel(rawObject, IntegrityLevel.Frozen);
         template.DefineOwnProperty(new PropertyKey("raw"), PropertyDescriptor.Data(rawObject, PropertyFlags.None));
         PropertyOperations.SetIntegrityLevel(template, IntegrityLevel.Frozen);
-        realm.TemplateRegistry.Add(site, template);
-        return template;
+        return templateObjects.GetValue(realm, _ => template);
     }
 }

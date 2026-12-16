@@ -66,8 +66,9 @@ internal sealed class CblcTable
     /// </param>
     /// <param name="isMonochromeTable">Whether the tables are <c>EBLC</c> and <c>EBDT</c> (or <c>bloc</c> and <c>bdat</c>).</param>
     /// <param name="glyph">The image.</param>
+    /// <param name="budget">The budget of the lookup: each record of an index subtable and each glyph of a list of an index subtable that is searched costs one operation.</param>
     /// <returns><see langword="false"/> when no such strike has an image for the glyph.</returns>
-    public bool TryGetGlyph(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, int dataOffset, int glyphId, double size, bool isExactSize, bool isMonochromeTable, out BitmapGlyph glyph)
+    public bool TryGetGlyph(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, int dataOffset, int glyphId, double size, bool isExactSize, bool isMonochromeTable, out BitmapGlyph glyph, ref GlyphBudget budget)
     {
         glyph = default;
         if (isExactSize)
@@ -80,7 +81,7 @@ internal sealed class CblcTable
             {
                 var record = 8 + (i * SizeRecordLength);
                 if (FontBinary.UInt8(locations, record + 44) == size && FontBinary.UInt8(locations, record + 45) == size
-                    && IsInRange(locations, record, glyphId) && TryGetGlyphInStrike(locations, data, dataOffset, record, glyphId, isMonochromeTable, out glyph))
+                    && IsInRange(locations, record, glyphId) && TryGetGlyphInStrike(locations, data, dataOffset, record, glyphId, isMonochromeTable, out glyph, ref budget))
                 {
                     return true;
                 }
@@ -107,19 +108,19 @@ internal sealed class CblcTable
             }
         }
 
-        return strike >= 0 && TryGetGlyphInStrike(locations, data, dataOffset, strike, glyphId, isMonochromeTable, out glyph);
+        return strike >= 0 && TryGetGlyphInStrike(locations, data, dataOffset, strike, glyphId, isMonochromeTable, out glyph, ref budget);
     }
 
     private static bool IsInRange(ReadOnlySpan<byte> locations, int strike, int glyphId)
         => glyphId >= FontBinary.UInt16(locations, strike + 40) && glyphId <= FontBinary.UInt16(locations, strike + 42);
 
     /// <summary>Finds the image of a glyph in a strike.</summary>
-    private bool TryGetGlyphInStrike(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, int dataOffset, int strike, int glyphId, bool isMonochromeTable, out BitmapGlyph glyph)
+    private bool TryGetGlyphInStrike(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, int dataOffset, int strike, int glyphId, bool isMonochromeTable, out BitmapGlyph glyph, ref GlyphBudget budget)
     {
         glyph = default;
         var pixelsPerEmX = FontBinary.UInt8(locations, strike + 44);
         var pixelsPerEmY = FontBinary.UInt8(locations, strike + 45);
-        if (pixelsPerEmX == 0 || pixelsPerEmY == 0 || !TryLocateImage(locations, data, strike, glyphId, out var image))
+        if (pixelsPerEmX == 0 || pixelsPerEmY == 0 || !TryLocateImage(locations, data, strike, glyphId, out var image, ref budget))
             return false;
 
         // The encoded images of CBDT have their length before them.
@@ -161,7 +162,7 @@ internal sealed class CblcTable
     /// <param name="data">The data table.</param>
     /// <param name="glyph">The glyph, from <see cref="TryGetGlyph"/>.</param>
     /// <param name="pixels">The pixels of the box of the glyph, row by row from the top.</param>
-    /// <param name="budget">The budget of the glyph: a row of pixels and a component cost one operation each.</param>
+    /// <param name="budget">The budget of the glyph: a row of pixels, a component, and a record or a glyph of an index subtable that is searched cost one operation each.</param>
     public void Decode(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, in BitmapGlyph glyph, Span<byte> pixels, ref GlyphBudget budget)
         => Draw(locations, data, glyph.Strike, glyph.GlyphId, pixels, coverage: default, glyph.Width, glyph.Height, 0, 0, 0, ref budget);
 
@@ -173,7 +174,7 @@ internal sealed class CblcTable
     /// <param name="data">The data table.</param>
     /// <param name="glyph">The glyph, from <see cref="TryGetGlyph"/>.</param>
     /// <param name="coverage">The coverage of the pixels of the box of the glyph, row by row from the top.</param>
-    /// <param name="budget">The budget of the glyph: a row of pixels and a component cost one operation each.</param>
+    /// <param name="budget">The budget of the glyph: a row of pixels, a component, and a record or a glyph of an index subtable that is searched cost one operation each.</param>
     public void DecodeCoverage(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, in BitmapGlyph glyph, Span<double> coverage, ref GlyphBudget budget)
         => Draw(locations, data, glyph.Strike, glyph.GlyphId, pixels: default, coverage, glyph.Width, glyph.Height, 0, 0, 0, ref budget);
 
@@ -183,7 +184,7 @@ internal sealed class CblcTable
         budget.Charge(1);
 
         // A component the strike does not have, or that is an encoded image, draws nothing.
-        if (!IsInRange(locations, strike, glyphId) || !TryLocateImage(locations, data, strike, glyphId, out var image))
+        if (!IsInRange(locations, strike, glyphId) || !TryLocateImage(locations, data, strike, glyphId, out var image, ref budget))
             return;
 
         switch (image.Kind)
@@ -278,7 +279,7 @@ internal sealed class CblcTable
     /// <returns><see langword="false"/> when the glyph is made of other glyphs: decode it with <see cref="Decode"/>.</returns>
     public bool TryEmitBits(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, in BitmapGlyph glyph, double unitsPerPixelX, double unitsPerPixelY, OutlineSink sink, ref GlyphBudget budget)
     {
-        if (!TryLocateImage(locations, data, glyph.Strike, glyph.GlyphId, out var image) || image.Kind != ImageKind.Pixels || image.BitDepth != 1)
+        if (!TryLocateImage(locations, data, glyph.Strike, glyph.GlyphId, out var image, ref budget) || image.Kind != ImageKind.Pixels || image.BitDepth != 1)
             return false;
 
         var bits = image.Data[image.HeaderLength..];
@@ -331,8 +332,12 @@ internal sealed class CblcTable
         sink.Close();
     }
 
-    /// <summary>Finds the data of a glyph in a strike, and reads its metrics.</summary>
-    private bool TryLocateImage(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, int strike, int glyphId, out ImageData image)
+    /// <summary>
+    /// Finds the data of a glyph in a strike, and reads its metrics. The records of the index subtables, and the glyphs
+    /// of the index subtables that list them, are searched one by one: each one costs an operation of the budget, since
+    /// the strikes of a size and the glyphs made of other glyphs can search the same long lists again and again.
+    /// </summary>
+    private bool TryLocateImage(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, int strike, int glyphId, out ImageData image, ref GlyphBudget budget)
     {
         image = default;
 
@@ -341,6 +346,7 @@ internal sealed class CblcTable
         var count = FontBinary.UInt32(locations, strike + 8);
         for (var i = 0; i < count; i++)
         {
+            budget.Charge(1);
             var entry = FontBinary.Slice(locations, (long)array + (i * 8L), 8);
             var first = FontBinary.UInt16(entry, 0);
             var last = FontBinary.UInt16(entry, 2);
@@ -348,7 +354,7 @@ internal sealed class CblcTable
                 continue;
 
             var subtable = FontBinary.AddOffset(array, FontBinary.Offset32(entry, 4));
-            if (!TryLocate(locations, data, subtable, glyphId - first, glyphId, out var imageFormat, out var sharedMetrics, out var glyphData, out var start))
+            if (!TryLocate(locations, data, subtable, glyphId - first, glyphId, out var imageFormat, out var sharedMetrics, out var glyphData, out var start, ref budget))
                 return false;
 
             return TryReadImage(locations, imageFormat, sharedMetrics, glyphData, start, FontBinary.UInt8(locations, strike + 46), out image);
@@ -446,7 +452,8 @@ internal sealed class CblcTable
     /// <param name="metrics">The position, in the location table, of the metrics the glyphs of the subtable share, or -1.</param>
     /// <param name="glyphData">The data of the glyph.</param>
     /// <param name="dataStart">The position of the data of the glyph in the data table.</param>
-    private static bool TryLocate(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, int subtable, int index, int glyphId, out int imageFormat, out int metrics, out ReadOnlySpan<byte> glyphData, out long dataStart)
+    /// <param name="budget">The budget of the glyph: each glyph of a list that is searched costs one operation.</param>
+    private static bool TryLocate(ReadOnlySpan<byte> locations, ReadOnlySpan<byte> data, int subtable, int index, int glyphId, out int imageFormat, out int metrics, out ReadOnlySpan<byte> glyphData, out long dataStart, ref GlyphBudget budget)
     {
         glyphData = default;
         dataStart = 0;
@@ -488,6 +495,7 @@ internal sealed class CblcTable
                     start = end = -1;
                     for (var i = 0; i < count; i++)
                     {
+                        budget.Charge(1);
                         if (FontBinary.UInt16(pairs, i * 4) == glyphId)
                         {
                             start = FontBinary.UInt16(pairs, (i * 4) + 2);
@@ -511,6 +519,7 @@ internal sealed class CblcTable
                     start = -1;
                     for (var i = 0; i < count; i++)
                     {
+                        budget.Charge(1);
                         if (FontBinary.UInt16(glyphs, i * 2) == glyphId)
                         {
                             start = (long)i * imageSize;

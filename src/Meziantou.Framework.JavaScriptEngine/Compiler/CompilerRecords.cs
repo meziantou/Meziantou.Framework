@@ -20,9 +20,19 @@ internal sealed class TemplateParts(JsString[] strings)
 /// <summary>A template literal of a tagged template: its template object is created once per realm.</summary>
 internal sealed class TemplateSite(string?[] cooked, string[] raw)
 {
+    private System.Runtime.CompilerServices.ConditionalWeakTable<JsRealm, JsArray>? _templateObjects;
+
     public string?[] Cooked { get; } = cooked;
 
     public string[] Raw { get; } = raw;
+
+    /// <summary>
+    /// Gets the template objects of the site by realm (the entries of the site in the [[TemplateMap]] of the realms). They are
+    /// keyed by realm: the compiled code is shared by the realms and outlives them (in a cache of prepared scripts), and a
+    /// template object references its realm, so a table of the realm keyed by the sites would keep the realm alive as long as
+    /// the site. The table is created on first use: most sites are never evaluated.
+    /// </summary>
+    public System.Runtime.CompilerServices.ConditionalWeakTable<JsRealm, JsArray> TemplateObjects => LazyInitializer.EnsureInitialized(ref _templateObjects);
 }
 
 /// <summary>

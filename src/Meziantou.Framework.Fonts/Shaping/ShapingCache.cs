@@ -11,6 +11,12 @@ public sealed class ShapingCache
     /// <summary>The number of plans of a font a cache keeps once a layout is done: the settings of the runs of the next layouts are likely the same.</summary>
     internal const int MaxRetainedPlans = 64;
 
+    /// <summary>
+    /// The number of plans of a font a cache keeps during a layout: a caller that never trims the cache, or a layout whose
+    /// runs have many different settings, starts again from no plan beyond it, so that finding a plan stays cheap.
+    /// </summary>
+    internal const int MaxPlans = 4 * MaxRetainedPlans;
+
     private readonly Dictionary<FontFace, (LookupDigests? Substitutions, LookupDigests? Positions)> _digests = [];
     private readonly Dictionary<FontFace, List<TextShaper.Plan>> _plans = [];
     private readonly Dictionary<(FontFace Face, int Glyph), int> _advances = [];
@@ -78,6 +84,11 @@ public sealed class ShapingCache
         {
             if (plan.Matches(script, languages, isRightToLeft, isVertical, features))
                 return plan;
+        }
+
+        if (plans.Count >= MaxPlans)
+        {
+            plans.Clear();
         }
 
         var created = new TextShaper.Plan { Script = script, Languages = languages.ToArray(), IsRightToLeft = isRightToLeft, IsVertical = isVertical, FeatureSettings = features.ToArray() };

@@ -16,7 +16,9 @@ namespace Meziantou.Framework.WebPlatform.PdfRendering;
 /// shadows, filters, some compositing operators, 3D transforms, conic gradients, color glyphs) is drawn as images.
 /// </para>
 /// <para>
-/// The printing does not change the document. As for the screenshots, call it from the thread of the <see cref="DomEventLoop"/>
+/// As in the browsers, the <c>beforeprint</c> event is fired at the window (and at the windows of the descendant navigables)
+/// before the document is printed, and the <c>afterprint</c> event after it: the listeners can change the document to prepare
+/// it for printing. The printing itself does not change the document. As for the screenshots, call it from the thread of the <see cref="DomEventLoop"/>
 /// of the browsing context, after the resources are loaded. The images are only embedded when the browsing context has a
 /// <see cref="BrowsingContextOptions.RenderingBackend"/> (which keeps their bytes), such as the <c>ImagingRenderingBackend</c>
 /// of Meziantou.Framework.WebPlatform.Imaging.
@@ -71,9 +73,12 @@ public static class PdfPrintExtensions
 
     private static PdfDocument Print(Document document, PrintOptions? printOptions, PdfPrintOptions options)
     {
-        using var session = document.BeginPrint(printOptions ?? PrintOptions.Default);
-        session.FetchResources();
-        return new PdfDocumentWriter(document, options).Write(session.Paint());
+        return document.RunPrintingSteps(() =>
+        {
+            using var session = document.BeginPrint(printOptions ?? PrintOptions.Default);
+            session.FetchResources();
+            return new PdfDocumentWriter(document, options).Write(session.Paint());
+        });
     }
 
     /// <summary>Prints the active document of a browsing context into a PDF file.</summary>

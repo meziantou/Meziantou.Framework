@@ -42,8 +42,11 @@ var pages = context.RenderPages();
 - [RenderPages](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingPrintExtensions.RenderPages) returns [Image\<Rgba32\>](cref:Meziantou.Framework.Imaging.Image{TPixel}) images that you own and dispose; [RenderPagesAsPng](cref:Meziantou.Framework.WebPlatform.Imaging.ImagingPrintExtensions.RenderPagesAsPng) returns PNG files.
 - Each page is painted on white paper ([ScreenshotOptions.OmitBackground](cref:Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions.OmitBackground) makes it transparent), at the device pixel
   ratio of the viewport or of [ScreenshotOptions.DevicePixelRatio](cref:Meziantou.Framework.WebPlatform.Imaging.ScreenshotOptions.DevicePixelRatio).
-- Printing does not change the page on screen: the document is styled and laid out again for the print, and no event is
-  fired.
+- As in the browsers, the `beforeprint` event is fired at the window before the document is printed, and `afterprint`
+  after it (also at the windows of the iframes): a listener can prepare the page for printing, such as expanding the
+  collapsed sections. Its changes apply to the print, and stay in the page afterwards.
+- Printing itself does not change the page on screen: the document is styled and laid out again for the print, and no
+  other event is fired.
 - An image or a web font used only by the print styles is fetched by the printing, but drawn only once it is loaded:
   run the event loop, then print again.
 - The pages may have different sizes and margins (`@page :first`, the named pages, `:left` and `:right`): the content of a

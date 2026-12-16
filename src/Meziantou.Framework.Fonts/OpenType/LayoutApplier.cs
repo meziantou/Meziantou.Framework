@@ -36,6 +36,12 @@ internal sealed partial class LayoutApplier
     private const int SubstitutionReverseChain = 8;
     private const int PositioningExtension = 9;
 
+    /// <summary>
+    /// The glyphs a change of the number of glyphs made in place moves for one operation of the budget of the buffer
+    /// (a power of 2): moving 64 glyphs takes about the time a lookup a rule applies takes.
+    /// </summary>
+    private const int MovedGlyphsPerOperationShift = 6;
+
     private GlyphBuffer _buffer;
     private FontFace _face;
     private GdefTable? _gdef;
@@ -79,6 +85,10 @@ internal sealed partial class LayoutApplier
     // glyphs before the one the pass is at are no longer in GlyphBuffer.Info.
     private bool _isOutputting;
 
+    // The lookup being applied is a substitution without context (LookupDigests.IsSimpleSubstitution): its pass changes
+    // the number of glyphs in an output, unless the tests make it change them in place to compare the two ways.
+    private bool _isSimplePass;
+
     public LayoutApplier(GlyphBuffer buffer, FontFace face)
     {
         _buffer = buffer;
@@ -102,6 +112,7 @@ internal sealed partial class LayoutApplier
         _coverage = null;
         _nesting = 0;
         _tracksGlyphs = false;
+        ResetMarkSearch();
     }
 
     /// <summary>Starts applying the lookups of a table.</summary>
@@ -122,6 +133,7 @@ internal sealed partial class LayoutApplier
         _isVertical = isVertical;
         _nesting = 0;
         _tracksGlyphs = false;
+        ResetMarkSearch();
     }
 
     /// <summary>
@@ -176,6 +188,7 @@ internal sealed partial class LayoutApplier
     public void ApplyLookup(int index, uint mask, ShaperFeatureFlags flags = ShaperFeatureFlags.None)
     {
         _featureFlags = flags;
+        ResetMarkSearch();
         var data = _data.Span;
         var lookup = _table!.GetLookup(data, index);
         _flag = lookup.Flag;
@@ -192,6 +205,7 @@ internal sealed partial class LayoutApplier
         // up and do nothing else. The checks of the glyph that can read the GDEF table come first, as they did.
         SubtableDigests? subtableDigests = null;
         var digest = _digests?.Get(index, out subtableDigests) ?? GlyphDigest.All;
+        _isSimplePass = !_isPositioning && _digests is not null && _digests.IsSimpleSubstitution(index);
 
         var isReverse = !_isPositioning && GetEffectiveType(data, lookup) == SubstitutionReverseChain;
 
@@ -219,7 +233,7 @@ internal sealed partial class LayoutApplier
 
         // A substitution without context reads no glyph before the one it is at: the glyphs it changes the number of are
         // written to an output, so that a pass does not move the rest of the glyphs at each ligature or sequence.
-        if (!_isPositioning && _digests is not null && _digests.IsSimpleSubstitution(index) && _buffer.CanOutput)
+        if (_isSimplePass && _buffer.CanOutput)
         {
             _buffer.BeginOutput();
             _isOutputting = true;
@@ -298,6 +312,7 @@ internal sealed partial class LayoutApplier
         _syllable = -1;
         _featureFlags = ShaperFeatureFlags.None;
         _nesting = 0;
+        _isSimplePass = false;
         _isQuery = true;
         _ignoresContext = !withoutContext;
         try
@@ -325,7 +340,11 @@ internal sealed partial class LayoutApplier
         var coverage = _coverage;
         if (coverage is null || coverage.Offset != offset)
         {
+            // A font can have more coverage tables than the digests keep.
             coverage = _digests.GetCoverage(offset);
+            if (coverage is null)
+                return LayoutCommon.GetCoverage(data, offset, glyph);
+
             _coverage = coverage;
         }
 
@@ -467,6 +486,24 @@ internal sealed partial class LayoutApplier
             _flag = flag;
             _markSet = markSet;
         }
+    }
+
+    /// <summary>
+    /// Charges the glyphs that a change of the number of glyphs made in place moves, from a glyph to the end, to the
+    /// budget of the buffer. A pass that changes them in place (a contextual lookup, the lookups its rules apply) moves
+    /// the rest of the glyphs at each change: a font could make it quadratic in the glyphs, which its own lookups can
+    /// multiply. A pass of a substitution without context is not charged: it writes its changes to an output, and makes
+    /// them in place only when the tests compare the two ways (<see cref="GlyphBuffer.DisablesOutput"/>), which must
+    /// give the same errors.
+    /// </summary>
+    /// <param name="index">The first glyph that moves.</param>
+    /// <exception cref="InvalidFontException">The font asks for more work than a text can need.</exception>
+    private void ChargeMove(int index)
+    {
+        if (_nesting == 0 && _isSimplePass)
+            return;
+
+        _buffer.Charge((_buffer.Length - index) >> MovedGlyphsPerOperationShift);
     }
 
     /// <summary>Gets the storage of the positions of a sequence for the lookups of the current level of nesting.</summary>

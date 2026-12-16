@@ -151,7 +151,8 @@ internal sealed partial class WptTestRunner
     /// the pages of 5in x 3in with the default margins of 0.5in. The resources that only the print styles use are fetched, and
     /// the tasks that are queued run (without advancing the clock) before the pages are rendered. The safe printable inset of
     /// the sheet is the one of <c>&lt;meta name=safe-printable-inset content="(centimeters)"&gt;</c>, as in the test runner of
-    /// Chromium (css/css-page/tentative/safe-printable-inset-*).
+    /// Chromium (css/css-page/tentative/safe-printable-inset-*). As in the browsers, the <c>beforeprint</c> event is fired
+    /// before the page is printed and the <c>afterprint</c> event after it.
     /// </summary>
     private WptResult PrintReftestPages(BrowsingContext browsingContext)
     {
@@ -163,15 +164,20 @@ internal sealed partial class WptTestRunner
             options = options with { SafePrintableInset = centimeters * 96 / 2.54 };
         }
 
-        using var session = document.BeginPrint(options);
-        session.FetchResources();
-        for (var i = 0; i < 1000 && _eventLoop.RunTask(); i++)
+        // (the browsers fire beforeprint before printing the page and afterprint after it, e.g.
+        // css/printing/input-shadow-type-switch-crash-print.html changes the page in their listeners)
+        return document.RunPrintingSteps(() =>
         {
-        }
+            using var session = document.BeginPrint(options);
+            session.FetchResources();
+            for (var i = 0; i < 1000 && _eventLoop.RunTask(); i++)
+            {
+            }
 
-        var pages = ImagingPrintExtensions.RenderPages(document, session, new ScreenshotOptions { DevicePixelRatio = 1 }, System.Buffers.ArrayPool<byte>.Shared);
-        _pages = [.. pages.Select(page => new WptScreenshot(page.Width, page.Height, page.Pixels))];
-        return new WptResult("OK", null, [], LogSnapshot);
+            var pages = ImagingPrintExtensions.RenderPages(document, session, new ScreenshotOptions { DevicePixelRatio = 1 }, System.Buffers.ArrayPool<byte>.Shared);
+            _pages = [.. pages.Select(page => new WptScreenshot(page.Width, page.Height, page.Pixels))];
+            return new WptResult("OK", null, [], LogSnapshot);
+        });
     }
 
     /// <summary>

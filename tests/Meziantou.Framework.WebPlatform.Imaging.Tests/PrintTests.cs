@@ -259,6 +259,44 @@ public sealed class PrintTests : IDisposable
         }
     }
 
+    [Fact]
+    public void RenderPages_FiresBeforePrintAndAfterPrint()
+    {
+        // The listeners of beforeprint reveal the hidden boxes: they are printed (lime, then blue), and afterprint is fired after
+        var engine = Meziantou.Framework.WebPlatform.Tests.Scripting.TestScriptEngines.Create();
+        try
+        {
+            var context = _pages.Load("""
+                <style>@page { size: 100px 80px; margin: 0 }</style>
+                <div id=a hidden style='height: 20px; background: lime'></div>
+                <div id=b hidden style='height: 20px; background: blue'></div>
+                <script>
+                  window.addEventListener('beforeprint', () => { document.getElementById('a').hidden = false; document.title += 'before;'; });
+                  window.onbeforeprint = () => document.getElementById('b').hidden = false;
+                  window.onafterprint = () => document.title += 'after(' + document.getElementById('a').hidden + ');';
+                </script>
+                """, scriptEngine: engine);
+
+            var pages = context.RenderPages();
+            try
+            {
+                Assert.Equal(Colors.Lime, pages[0].GetPixel(50, 10));
+                Assert.Equal(Colors.Blue, pages[0].GetPixel(50, 30));
+                Assert.Equal(Colors.White, pages[0].GetPixel(50, 50));
+            }
+            finally
+            {
+                DisposeAll(pages);
+            }
+
+            Assert.Equal("before;after(false);", context.Document.Title);
+        }
+        finally
+        {
+            Meziantou.Framework.WebPlatform.Tests.Scripting.TestScriptEngines.Dispose(engine);
+        }
+    }
+
     private static void DisposeAll(IReadOnlyList<Image<Rgba32>> pages)
     {
         foreach (var page in pages)

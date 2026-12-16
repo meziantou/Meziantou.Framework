@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.InteropServices;
 
@@ -944,48 +945,64 @@ public static class TextShaper
         var marksEnd = 0;
         var isKept = false;
         var hasMarks = false;
-        for (var i = 0; i < buffer.Length; i++)
+
+        // The parts of the characters are written to an output: the pass moves the glyphs once, whatever the number of
+        // characters it decomposes. The indexes are those of the characters as they were.
+        buffer.BeginOutput();
+        try
         {
-            if (i >= marksEnd && i + 1 < buffer.Length && IsMark(buffer.Info[i + 1].Category))
+            var characters = buffer.Info;
+            for (var i = 0; i < characters.Length; i++)
             {
-                hasMarks = true;
-
-                // A variation selector chooses a glyph of the character it follows: such a character is kept as it is,
-                // and so are the marks of a variation selector that has no character before it.
-                isKept = IsVariationSelector(buffer.Info[i].CodePoint);
-                for (marksEnd = i + 1; marksEnd < buffer.Length && IsMark(buffer.Info[marksEnd].Category); marksEnd++)
+                if (i >= marksEnd && i + 1 < characters.Length && IsMark(characters[i + 1].Category))
                 {
-                    isKept |= IsVariationSelector(buffer.Info[marksEnd].CodePoint);
-                }
-            }
+                    hasMarks = true;
 
-            // The blocks of Hangul were composed and decomposed by their model: the letters stay letters. The Indic
-            // model decomposes every character: "the shaping engine decomposes two- or three-part matras into their
-            // constituent parts before any repositioning", each part having its own place in the syllable.
-            var codePoint = buffer.Info[i].CodePoint;
-            var isSyllabic = shaper is ScriptShaperKind.Indic or ScriptShaperKind.Khmer or ScriptShaperKind.Myanmar or ScriptShaperKind.Universal;
-            var isComplete = isSyllabic ? !(i < marksEnd && isKept) : i < marksEnd && !isKept && shaper != ScriptShaperKind.Hangul;
-            if (!isComplete && face.MapCodePoint(codePoint) != 0)
-                continue;
-
-            var count = (i < marksEnd && isKept) || (shaper == ScriptShaperKind.Indic && codePoint is 0x0931 or 0x09DC or 0x09DD or 0x0B94) ? 0 : Decompose(face, codePoint, parts, 0, isComplete, shaper);
-            if (count > 0)
-            {
-                buffer.Resize(i, 1, count);
-                for (var j = 0; j < count; j++)
-                {
-                    SetCharacterProperties(ref buffer.Info[i + j], parts[j]);
+                    // A variation selector chooses a glyph of the character it follows: such a character is kept as it
+                    // is, and so are the marks of a variation selector that has no character before it.
+                    isKept = IsVariationSelector(characters[i].CodePoint);
+                    for (marksEnd = i + 1; marksEnd < characters.Length && IsMark(characters[marksEnd].Category); marksEnd++)
+                    {
+                        isKept |= IsVariationSelector(characters[marksEnd].CodePoint);
+                    }
                 }
 
-                marksEnd += i < marksEnd ? count - 1 : 0;
-                i += count - 1;
-                continue;
-            }
+                // The blocks of Hangul were composed and decomposed by their model: the letters stay letters. The Indic
+                // model decomposes every character: "the shaping engine decomposes two- or three-part matras into their
+                // constituent parts before any repositioning", each part having its own place in the syllable.
+                var codePoint = characters[i].CodePoint;
+                var isSyllabic = shaper is ScriptShaperKind.Indic or ScriptShaperKind.Khmer or ScriptShaperKind.Myanmar or ScriptShaperKind.Universal;
+                var isComplete = isSyllabic ? !(i < marksEnd && isKept) : i < marksEnd && !isKept && shaper != ScriptShaperKind.Hangul;
+                if (!isComplete && face.MapCodePoint(codePoint) != 0)
+                    continue;
 
-            if (face.MapCodePoint(codePoint) == 0)
-            {
-                ReplaceMissingCharacter(ref buffer.Info[i], face);
+                var count = (i < marksEnd && isKept) || (shaper == ScriptShaperKind.Indic && codePoint is 0x0931 or 0x09DC or 0x09DD or 0x0B94) ? 0 : Decompose(face, codePoint, parts, 0, isComplete, shaper);
+                if (count == 1)
+                {
+                    SetCharacterProperties(ref characters[i], parts[0]);
+                    continue;
+                }
+
+                if (count > 1)
+                {
+                    var copies = buffer.OutputSequence(i, count);
+                    for (var j = 0; j < count; j++)
+                    {
+                        SetCharacterProperties(ref copies[j], parts[j]);
+                    }
+
+                    continue;
+                }
+
+                if (face.MapCodePoint(codePoint) == 0)
+                {
+                    ReplaceMissingCharacter(ref characters[i], face);
+                }
             }
+        }
+        finally
+        {
+            buffer.EndOutput();
         }
 
         // A text without a character that has marks has nothing to order nor to compose: the parts of the characters
@@ -1001,28 +1018,45 @@ public static class TextShaper
                 continue;
 
             var end = start + 1;
+            var isOneCluster = true;
+            var isSorted = true;
             while (end < info.Length && info[end].CombiningClass != 0)
             {
+                isOneCluster &= info[end].Cluster == info[start].Cluster;
+                isSorted &= info[end].CombiningClass >= info[end - 1].CombiningClass;
                 end++;
             }
 
-            // A mark that moves takes the marks it passes into its cluster first, with what shares their clusters:
-            // the characters of a cluster stay together.
-            for (var i = start + 1; i < end; i++)
+            if (isSorted)
             {
-                var j = i;
-                while (j > start && info[j - 1].CombiningClass > info[i].CombiningClass)
+                // Nothing moves.
+            }
+            else if (isOneCluster)
+            {
+                // The marks of a character are in its cluster (FormClusters), which moving them does not change: they
+                // are sorted as the moves below would sort them, without moving each one past the others.
+                SortMarks(info[start..end]);
+            }
+            else
+            {
+                // A mark that moves takes the marks it passes into its cluster first, with what shares their clusters:
+                // the characters of a cluster stay together.
+                for (var i = start + 1; i < end; i++)
                 {
-                    j--;
+                    var j = i;
+                    while (j > start && info[j - 1].CombiningClass > info[i].CombiningClass)
+                    {
+                        j--;
+                    }
+
+                    if (j == i)
+                        continue;
+
+                    buffer.MergeClusters(j, i + 1);
+                    var current = info[i];
+                    info[j..i].CopyTo(info[(j + 1)..]);
+                    info[j] = current;
                 }
-
-                if (j == i)
-                    continue;
-
-                buffer.MergeClusters(j, i + 1);
-                var current = info[i];
-                info[j..i].CopyTo(info[(j + 1)..]);
-                info[j] = current;
             }
 
             // The order the script draws its marks in.
@@ -1055,37 +1089,46 @@ public static class TextShaper
         if (shaper == ScriptShaperKind.Hangul)
             return;
 
-        // Compose a character and a mark when the font has the composed character and no other mark comes between.
+        // Compose a character and a mark when the font has the composed character and no other mark comes between. The
+        // marks composed are removed once the pass is done, the glyphs that stay moving once: until then, a mark that is
+        // removed has the cluster of the glyph before it (it was merged with its character, which is before it), and the
+        // merges see the clusters they would see without it.
         var starter = -1;
         var lastClass = 0;
-        for (var i = 0; i < buffer.Length; i++)
+        var firstRemoved = -1;
+        for (var i = 0; i < info.Length; i++)
         {
-            ref var current = ref buffer.Info[i];
+            ref var current = ref info[i];
             var isMark = current.Category is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
             // Indic: the parts of a matra are not composed again, and one letter Unicode never composes is.
-            if (shaper is ScriptShaperKind.Indic or ScriptShaperKind.Khmer or ScriptShaperKind.Universal && starter >= 0 && IsMark(buffer.Info[starter].Category))
+            if (shaper is ScriptShaperKind.Indic or ScriptShaperKind.Khmer or ScriptShaperKind.Universal && starter >= 0 && IsMark(info[starter].Category))
             {
                 isMark = false;
             }
 
             var composite = 0;
-            var isIndicLetter = shaper == ScriptShaperKind.Indic && starter >= 0 && buffer.Info[starter].CodePoint == 0x09AF && current.CodePoint == 0x09BC;
+            var isIndicLetter = shaper == ScriptShaperKind.Indic && starter >= 0 && info[starter].CodePoint == 0x09AF && current.CodePoint == 0x09BC;
             if (isIndicLetter)
             {
                 composite = 0x09DF;
             }
 
-            if (starter >= 0 && isMark && (i == starter + 1 || lastClass < current.CombiningClass)
-                && (isIndicLetter || UnicodeNormalization.TryComposeCanonical(buffer.Info[starter].CodePoint, current.CodePoint, out composite)
-                    || (composesPresentationForms && HebrewShaper.TryCompose(buffer.Info[starter].CodePoint, current.CodePoint, out composite)))
+            // No mark is left between the character and the mark when the last class is the one of the character.
+            if (starter >= 0 && isMark && (lastClass == 0 || lastClass < current.CombiningClass)
+                && (isIndicLetter || UnicodeNormalization.TryComposeCanonical(info[starter].CodePoint, current.CodePoint, out composite)
+                    || (composesPresentationForms && HebrewShaper.TryCompose(info[starter].CodePoint, current.CodePoint, out composite)))
                 && face.MapCodePoint(composite) != 0)
             {
                 buffer.MergeClusters(starter, i + 1);
-                var cluster = buffer.Info[starter].Cluster;
-                SetCharacterProperties(ref buffer.Info[starter], composite);
-                buffer.Info[starter].Cluster = cluster;
-                buffer.Resize(i, 1, 0);
-                i--;
+                var cluster = info[starter].Cluster;
+                SetCharacterProperties(ref info[starter], composite);
+                info[starter].Cluster = cluster;
+                current.CodePoint = RemovedCharacter;
+                if (firstRemoved < 0)
+                {
+                    firstRemoved = i;
+                }
+
                 continue;
             }
 
@@ -1099,6 +1142,70 @@ public static class TextShaper
                 lastClass = current.CombiningClass;
             }
         }
+
+        if (firstRemoved < 0)
+            return;
+
+        var length = firstRemoved;
+        for (var i = firstRemoved + 1; i < info.Length; i++)
+        {
+            if (info[i].CodePoint != RemovedCharacter)
+            {
+                info[length++] = info[i];
+            }
+        }
+
+        buffer.Resize(length, info.Length - length, 0);
+    }
+
+    /// <summary>The code point of a character <see cref="Normalize"/> composed with the one before it, until it is removed.</summary>
+    private const int RemovedCharacter = -1;
+
+    /// <summary>
+    /// Sorts marks that have one cluster by class, keeping the order of the marks of a class: the order the marks are
+    /// moved one by one into, in a time in proportion with their number and its logarithm.
+    /// </summary>
+    private static void SortMarks(Span<GlyphInfo> marks)
+    {
+        if (marks.Length <= 16)
+        {
+            for (var i = 1; i < marks.Length; i++)
+            {
+                var j = i;
+                while (j > 0 && marks[j - 1].CombiningClass > marks[i].CombiningClass)
+                {
+                    j--;
+                }
+
+                if (j == i)
+                    continue;
+
+                var current = marks[i];
+                marks[j..i].CopyTo(marks[(j + 1)..]);
+                marks[j] = current;
+            }
+
+            return;
+        }
+
+        // While they are sorted, the cluster of the marks is their rank, which orders the marks of a class.
+        var cluster = marks[0].Cluster;
+        for (var i = 0; i < marks.Length; i++)
+        {
+            marks[i].Cluster = i;
+        }
+
+        marks.Sort(default(MarkOrder));
+        foreach (ref var mark in marks)
+        {
+            mark.Cluster = cluster;
+        }
+    }
+
+    /// <summary>Orders marks by class, then by their rank, kept in their cluster while they are sorted.</summary>
+    private readonly struct MarkOrder : IComparer<GlyphInfo>
+    {
+        public int Compare(GlyphInfo x, GlyphInfo y) => x.CombiningClass != y.CombiningClass ? x.CombiningClass.CompareTo(y.CombiningClass) : x.Cluster.CompareTo(y.Cluster);
     }
 
     private static bool IsMark(UnicodeCategory category) => category is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
@@ -1276,22 +1383,32 @@ public static class TextShaper
     /// </remarks>
     private static void MapGlyphs(GlyphBuffer buffer, FontFace face)
     {
-        for (var i = 0; i < buffer.Length; i++)
+        // The selectors leave the glyphs through an output: a pass moves the glyphs once, whatever their number.
+        buffer.BeginOutput();
+        try
         {
             var info = buffer.Info;
-            var codePoint = info[i].Glyph;
-            if (i + 1 < info.Length && IsVariationSelector(info[i + 1].CodePoint))
+            for (var i = 0; i < info.Length; i++)
             {
-                var variation = face.MapVariation(codePoint, info[i + 1].CodePoint, out var glyph);
-                if (variation != CmapVariation.NotFound)
+                var codePoint = info[i].Glyph;
+                if (i + 1 < info.Length && IsVariationSelector(info[i + 1].CodePoint))
                 {
-                    info[i].Glyph = variation == CmapVariation.Glyph ? glyph : face.MapCodePoint(codePoint);
-                    buffer.Delete(i + 1);
-                    continue;
+                    var variation = face.MapVariation(codePoint, info[i + 1].CodePoint, out var glyph);
+                    if (variation != CmapVariation.NotFound)
+                    {
+                        info[i].Glyph = variation == CmapVariation.Glyph ? glyph : face.MapCodePoint(codePoint);
+                        buffer.OutputDelete(i + 1);
+                        i++;
+                        continue;
+                    }
                 }
-            }
 
-            info[i].Glyph = face.MapCodePoint(codePoint);
+                info[i].Glyph = face.MapCodePoint(codePoint);
+            }
+        }
+        finally
+        {
+            buffer.EndOutput();
         }
     }
 
@@ -1619,20 +1736,42 @@ public static class TextShaper
     private static void HideIgnorables(GlyphBuffer buffer, FontFace face)
     {
         var space = face.MapCodePoint(' ');
-        for (var i = buffer.Length - 1; i >= 0; i--)
+        var info = buffer.Info;
+        var count = 0;
+        foreach (ref var glyph in info)
         {
-            ref var info = ref buffer.Info[i];
-            if (!info.IsIgnorable)
-                continue;
+            if (glyph.IsIgnorable)
+            {
+                if (space != 0)
+                {
+                    glyph.Glyph = space;
+                }
 
-            if (space != 0)
-            {
-                info.Glyph = space;
+                count++;
             }
-            else
+        }
+
+        if (space != 0 || count == 0)
+            return;
+
+        // The glyphs are removed from the last one, as they leave their clusters; the glyphs that stay move once.
+        var indexes = ArrayPool<int>.Shared.Rent(count);
+        try
+        {
+            count = 0;
+            for (var i = 0; i < info.Length; i++)
             {
-                buffer.Delete(i);
+                if (info[i].IsIgnorable)
+                {
+                    indexes[count++] = i;
+                }
             }
+
+            buffer.DeleteBackward(indexes.AsSpan(0, count));
+        }
+        finally
+        {
+            ArrayPool<int>.Shared.Return(indexes);
         }
     }
 

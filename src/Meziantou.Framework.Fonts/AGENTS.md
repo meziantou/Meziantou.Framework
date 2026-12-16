@@ -196,7 +196,9 @@ no instructions, any outline format), `TrueTypeHinter` with `TrueTypeInterpreter
   out of range, a stack underflow or overflow) is a `HintingException`: the glyph is unhinted, or the font when it is
   in its programs. It never leaves the font code.
 - **Determinism.** Every glyph starts from the state the control value program left (control values, storage,
-  twilight zone, graphics state), so a hinted outline does not depend on the glyphs hinted before it.
+  twilight zone, graphics state), so a hinted outline does not depend on the glyphs hinted before it. After each
+  glyph program, the interpreter restores the range of entries it changed (or read, in the twilight zone), and the
+  glyph is charged for it: a font with large maxp sizes does not make every component copy them.
 - **What makes the points those of the reference** (each was found by comparing, and each one changed hundreds of
   points; keep them): the original distances of MDRP, MIRP, MD and the ratio of IP are taken from the positions in
   font units when every point is a point of a simple glyph (in 26.6 pixels for the points of a composite glyph, whose

@@ -17,8 +17,9 @@ namespace Meziantou.Framework.Fonts;
 /// </para>
 /// <para>
 /// Every glyph starts from the state the control value program left: the control values, the storage area and the
-/// twilight zone are restored before its instructions run, so the hinted outline of a glyph does not depend on the
-/// glyphs hinted before it.
+/// twilight zone are restored after its instructions run, so the hinted outline of a glyph does not depend on the
+/// glyphs hinted before it. Only the range of the entries the instructions changed is restored, and charged to the
+/// budget of the glyph.
 /// </para>
 /// <para>
 /// An instance of a variable font is hinted from its own points and control values: the deltas of the <c>gvar</c>
@@ -266,16 +267,32 @@ internal sealed class TrueTypeHinter : IDisposable
             values.CopyTo(AsSpan<T>(buffer));
             return buffer;
         }
+
+        _interpreter.ForgetChanges();
     }
 
-    private void RestoreState()
+    /// <summary>
+    /// Runs the instructions of a glyph, then restores the state the control value program left: only the entries the
+    /// instructions changed are copied back, and they are charged to the budget, as the work of the glyph.
+    /// </summary>
+    private void RunGlyphProgram(int start, int length, bool hasUnscaledPositions, ref GlyphBudget budget)
     {
-        var controlValues = _interpreter.ControlValues;
-        AsSpan<int>(_savedControlValues!)[..controlValues.Length].CopyTo(controlValues);
-        var storage = _interpreter.Storage;
-        AsSpan<int>(_savedStorage!)[..storage.Length].CopyTo(storage);
-        var twilight = _interpreter.TwilightPoints;
-        AsSpan<HintPoint>(_savedTwilight!)[..twilight.Length].CopyTo(twilight);
+        _interpreter.HasUnscaledPositions = hasUnscaledPositions;
+        try
+        {
+            _interpreter.RunGlyphProgram(start, length, _glyphState, ref budget);
+            budget.Charge(_interpreter.ChangedStateSize);
+        }
+        finally
+        {
+            var controlValues = _interpreter.ControlValues;
+            var storage = _interpreter.Storage;
+            var twilight = _interpreter.TwilightPoints;
+            _interpreter.RestoreChangedState(
+                AsSpan<int>(_savedControlValues!)[..controlValues.Length],
+                AsSpan<int>(_savedStorage!)[..storage.Length],
+                AsSpan<HintPoint>(_savedTwilight!)[..twilight.Length]);
+        }
     }
 
     private static Span<T> AsSpan<T>(FontBuffer buffer)
@@ -525,9 +542,7 @@ internal sealed class TrueTypeHinter : IDisposable
 
         if (instructionLength > 0 && RunsGlyphPrograms)
         {
-            RestoreState();
-            _interpreter.HasUnscaledPositions = true;
-            _interpreter.RunGlyphProgram(dataOffset + instructionOffset, instructionLength, _glyphState, ref budget);
+            RunGlyphProgram(dataOffset + instructionOffset, instructionLength, hasUnscaledPositions: true, ref budget);
         }
 
         // The hinted points join the glyph being assembled.
@@ -660,10 +675,12 @@ internal sealed class TrueTypeHinter : IDisposable
 
             var componentStart = _pointCount;
             Load(context, component, scratch, ref budget, depth + 1, out var componentPhantoms);
+            // The points of a component are moved again at every level of nesting: each move is charged.
             var points = PointStorage;
             var isTransformed = a != 0x4000 || b != 0 || c != 0 || d != 0x4000;
             if (isTransformed)
             {
+                budget.Charge(_pointCount - componentStart);
                 for (var i = componentStart; i < _pointCount; i++)
                 {
                     Transform(ref points[i], a, b, c, d);
@@ -714,6 +731,7 @@ internal sealed class TrueTypeHinter : IDisposable
                 unscaledY = points[parentIndex].UnscaledY - points[componentIndex].UnscaledY;
             }
 
+            budget.Charge(_pointCount - componentStart);
             for (var i = componentStart; i < _pointCount; i++)
             {
                 ref var point = ref points[i];
@@ -770,9 +788,7 @@ internal sealed class TrueTypeHinter : IDisposable
         }
 
         phantoms.CopyTo(zone[count..]);
-        RestoreState();
-        _interpreter.HasUnscaledPositions = false;
-        _interpreter.RunGlyphProgram(dataOffset + position + 2, instructionLength, _glyphState, ref budget);
+        RunGlyphProgram(dataOffset + position + 2, instructionLength, hasUnscaledPositions: false, ref budget);
         zone[..count].CopyTo(source);
         phantoms = PhantomPoints.From(zone[count..]);
     }

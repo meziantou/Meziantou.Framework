@@ -368,10 +368,12 @@ internal static class GlyfOutlineReader
                 advancePoint = componentAdvancePoint;
             }
 
+            // The points of a component are moved again at every level of nesting: each move is charged.
             var points = scratch.Points;
             var isTransformed = a != 1 || b != 0 || c != 0 || d != 1;
             if (isTransformed)
             {
+                budget.Charge(points.Length - componentStart);
                 for (var i = componentStart; i < points.Length; i++)
                 {
                     var x = points[i].X;
@@ -418,6 +420,7 @@ internal static class GlyfOutlineReader
 
             if (offsetX != 0 || offsetY != 0)
             {
+                budget.Charge(points.Length - componentStart);
                 for (var i = componentStart; i < points.Length; i++)
                 {
                     points[i].X += offsetX;

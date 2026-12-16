@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
 /// <summary>
@@ -32,6 +34,9 @@ internal sealed partial class GridLayoutAlgorithm
 
     /// <summary>Whether the items of the lanes are placed: their areas in the grid axis are their tracks (else the items with an automatic position are sized in every position).</summary>
     private bool _lanesPlaced;
+
+    /// <summary>The work of the search of the openings of the dense packing during the current placement (see <see cref="MaxLanesDenseWork"/>).</summary>
+    private long _lanesDenseWork;
 
     /// <summary>The size of the stacking range of the last placement (https://drafts.csswg.org/css-grid-3/#stacking-range).</summary>
     private double _stackingRange;
@@ -761,6 +766,7 @@ internal sealed partial class GridLayoutAlgorithm
         var openings = dense ? new List<(double Start, double End)>?[count] : null;
         var cursor = 0;
         var rangeEnd = 0d;
+        _lanesDenseWork = 0;
         foreach (var item in _items)
         {
             var span = Math.Min(item.GetSpan(_laneAxis), count);
@@ -885,49 +891,90 @@ internal sealed partial class GridLayoutAlgorithm
     private int ChooseLanesPosition(double[] running, GridTrack[] tracks, int span, double tolerance, int cursor)
     {
         var count = running.Length;
-        var smallest = double.PositiveInfinity;
-        for (var start = 0; start + span <= count; start++)
-        {
-            if (IsCollapsed(start))
-                continue;
-
-            smallest = Math.Min(smallest, GetRunningPosition(running, start, span));
-        }
-
-        if (double.IsPositiveInfinity(smallest))
+        var starts = count - span + 1;
+        if (starts <= 0)
             return 0;
 
-        var first = -1;
-        for (var start = 0; start + span <= count; start++)
+        var positions = ArrayPool<double>.Shared.Rent(starts);
+        var queue = ArrayPool<int>.Shared.Rent(count);
+        try
         {
-            if (IsCollapsed(start) || GetRunningPosition(running, start, span) > smallest + tolerance + TieEpsilon)
-                continue;
-
-            if (start >= cursor)
-                return start;
-
-            if (first < 0)
+            // The largest running position of the tracks of each start (NaN when they include a collapsed track), in one pass over
+            // the tracks: the queue keeps the tracks of the window whose running positions are larger than the ones of all the next
+            // tracks of the window, so its first track has the largest running position
+            var head = 0;
+            var tail = 0;
+            var next = 0;
+            var lastCollapsed = -1;
+            for (var start = 0; start < starts; start++)
             {
-                first = start;
+                for (; next < start + span; next++)
+                {
+                    if (tracks[ToTrackIndex(next, count)].IsCollapsed)
+                    {
+                        lastCollapsed = next;
+                    }
+
+                    while (tail > head && running[queue[tail - 1]] <= running[next])
+                    {
+                        tail--;
+                    }
+
+                    queue[tail++] = next;
+                }
+
+                while (tail > head && queue[head] < start)
+                {
+                    head++;
+                }
+
+                positions[start] = lastCollapsed >= start ? double.NaN : tail > head ? Math.Max(0, running[queue[head]]) : 0;
             }
+
+            var smallest = double.PositiveInfinity;
+            for (var start = 0; start < starts; start++)
+            {
+                if (!double.IsNaN(positions[start]))
+                {
+                    smallest = Math.Min(smallest, positions[start]);
+                }
+            }
+
+            if (double.IsPositiveInfinity(smallest))
+                return 0;
+
+            var first = -1;
+            for (var start = 0; start < starts; start++)
+            {
+                if (double.IsNaN(positions[start]) || positions[start] > smallest + tolerance + TieEpsilon)
+                    continue;
+
+                if (start >= cursor)
+                    return start;
+
+                if (first < 0)
+                {
+                    first = start;
+                }
+            }
+
+            return Math.Max(0, first);
         }
-
-        return Math.Max(0, first);
-
-        bool IsCollapsed(int start)
+        finally
         {
-            for (var i = start; i < start + span; i++)
-            {
-                if (tracks[ToTrackIndex(i, count)].IsCollapsed)
-                    return true;
-            }
-
-            return false;
+            ArrayPool<double>.Shared.Return(positions);
+            ArrayPool<int>.Shared.Return(queue);
         }
     }
 
     /// <summary>The precision of the comparison of the running positions (a fraction of the layout unit of the browsers, 1/64 px).</summary>
     private const double TieEpsilon = 1d / 128;
+
+    /// <summary>
+    /// The maximum work of the search of the openings of the dense packing during a placement: the tracks and the openings tested at
+    /// every start position of every item (see <see cref="FindLanesOpening"/>).
+    /// </summary>
+    private const long MaxLanesDenseWork = 1 << 24;
 
     /// <summary>
     /// https://drafts.csswg.org/css-grid-3/#grid-lanes-dense: "If the grid lanes container uses dense packing, and there exists skipped
@@ -936,7 +983,8 @@ internal sealed partial class GridLayoutAlgorithm
     /// instead place it into the highest such space. If there are multiple valid spaces within the tie threshold of the highest space,
     /// place it in the start-most of them." An item with a definite position only fits the openings of its tracks; an opening is only
     /// used when it is higher than the normal position of the item. Returns the opening (the first track in the order of the
-    /// placement and the position), or null.
+    /// placement and the position), or null. Each start position costs its span, and each track and opening it tests: the work of
+    /// the search is limited to <see cref="MaxLanesDenseWork"/> per placement, beyond which the next items stay at their position.
     /// </summary>
     private (int Start, double Position)? FindLanesOpening(List<(double Start, double End)>?[] openings, double[] running, GridTrack[] tracks, GridItem item, int normalStart, int span, double size, double normalPosition, double tolerance)
     {
@@ -948,12 +996,20 @@ internal sealed partial class GridLayoutAlgorithm
         var highest = double.PositiveInfinity;
         for (var start = first; start <= last; start++)
         {
+            _lanesDenseWork += span;
+            if (_lanesDenseWork > MaxLanesDenseWork)
+                return null;
+
             if (Math.Abs(GetLanesSpanSize(tracks, start, span) - tracksSize) > TieEpsilon || GetHighestOpening(openings, running, start, span, size) is not { } position)
                 continue;
 
             candidates.Add((start, position));
             highest = Math.Min(highest, position);
         }
+
+        // (the search is incomplete when it reaches the limit)
+        if (_lanesDenseWork > MaxLanesDenseWork)
+            return null;
 
         // (the normal position of the item is one of the candidates: the item is moved when the chosen space is higher, or as high and
         // in an opening, WPT css/css-grid/grid-lanes/tentative/item-placement/row-reverse-dense-packing-multi-span-001.html)
@@ -1005,7 +1061,7 @@ internal sealed partial class GridLayoutAlgorithm
     /// or null: in an opening of each track, or after its running position (the tracks that are still open, WPT
     /// css/css-grid/grid-lanes/item-placement/dense-packing/column-dense-packing-multi-span-010.html).
     /// </summary>
-    private static double? GetHighestOpening(List<(double Start, double End)>?[] openings, double[] running, int start, int span, double size)
+    private double? GetHighestOpening(List<(double Start, double End)>?[] openings, double[] running, int start, int span, double size)
     {
         // The candidate positions are the starts of the openings and the running positions
         double? best = null;
@@ -1025,7 +1081,7 @@ internal sealed partial class GridLayoutAlgorithm
 
         void Consider(double candidate)
         {
-            if ((best is null || candidate < best) && FitsAt(candidate))
+            if ((best is null || candidate < best) && _lanesDenseWork <= MaxLanesDenseWork && FitsAt(candidate))
             {
                 best = candidate;
             }
@@ -1035,12 +1091,14 @@ internal sealed partial class GridLayoutAlgorithm
         {
             for (var i = start; i < start + span; i++)
             {
+                _lanesDenseWork++;
                 if (running[i] <= position + TieEpsilon)
                     continue;
 
                 var fits = false;
                 if (openings[i] is { } list)
                 {
+                    _lanesDenseWork += list.Count;
                     foreach (var (openingStart, openingEnd) in list)
                     {
                         if (openingStart <= position + TieEpsilon && position + size <= openingEnd + TieEpsilon)

@@ -30,6 +30,11 @@ fails.
   limited to 262,144 per container. Beyond the limit, each item is placed at a single position, the next one in turn,
   as when the items are spread over the tracks. The limit only matters for containers with thousands of tracks and
   items.
+- **Grid lanes dense packing.** With dense packing (`grid-lanes-pack: dense`), each item is placed in the highest space
+  left open by the previous items in which it fits. The search of these spaces tests the tracks of each position the
+  item could start at, and the spaces of these tracks: this work is limited to 16,777,216 tracks and spaces per
+  placement of the items of a container. Beyond the limit, the next items are placed as without dense packing. The
+  limit only matters for containers with thousands of tracks and spanning items.
 - **Layout.** The layout engine is internal: it runs when a web API reads the geometry, and its results are read through
   the web APIs only (CSSOM View, the computed styles, the observers; see [Layout and geometry](05-LoadingPages/05-LayoutAndGeometry.md)).
   It does not implement:

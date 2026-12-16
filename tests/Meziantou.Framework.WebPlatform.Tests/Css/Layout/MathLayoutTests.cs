@@ -604,6 +604,50 @@ public sealed class MathLayoutTests : IDisposable
         Assert.True(GetRect(document, "arrow").Width < 99);
     }
 
+    [Fact]
+    public void EmbellishedOperator_NestedRows()
+    {
+        // The rows around the operator are an embellished operator: the outermost one has the spacing of an infix operator
+        static string GetMarkup(int depth)
+            => "<math><mn id=a>1</mn>" + string.Concat(Enumerable.Repeat("<mrow><mspace></mspace>", depth)) + "<mo>+</mo>"
+                + string.Concat(Enumerable.Repeat("</mrow>", depth)) + "<mn id=b>2</mn></math>";
+
+        var expected = GetRect(Parse(GetMarkup(1)), "b").Left;
+        Assert.True(expected > 40);
+        Assert.Equal(expected, GetRect(Parse(GetMarkup(50)), "b").Left);
+    }
+
+    [Theory]
+    [InlineData("<mo id=leaf>+</mo>", true, false)]
+    [InlineData("<mspace id=leaf></mspace>", false, true)]
+    public void EmbellishedOperator_DeeplyNestedRows(string leaf, bool isEmbellishedOperator, bool isSpaceLike)
+    {
+        // The nested rows are walked without recursion, on a thread with a small stack
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var contexts = new BrowsingContextScope();
+                var context = contexts.Create(new BrowsingContextOptions { Viewport = new ViewportOptions { Width = 800, Height = 600 } });
+                var document = context.Navigate("https://example.com/", _ => "<!DOCTYPE html><math><mrow id=row>" + string.Concat(Enumerable.Repeat("<mrow>", 30_000)) + leaf + "</math>");
+                var tree = BoxTree.Build(document);
+                var row = tree.GetPrincipalBox(document.GetElementById("row")!)!;
+                Assert.Same(isEmbellishedOperator ? tree.GetPrincipalBox(document.GetElementById("leaf")!) : null, MathLayoutBoxes.GetCoreOperator(row));
+                Assert.Equal(isSpaceLike, MathLayoutBoxes.IsSpaceLike(row));
+            }
+#pragma warning disable CA1031 // The exception is rethrown by the test thread
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                exception = ex;
+            }
+        }, 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(exception);
+    }
+
     /// <summary>
     /// Returns munder elements whose children are a stretchy arrow and the next munder, nested <paramref name="depth"/> times; the
     /// innermost one has the arrow <c>arrow</c>, stretched to the 100px of its mspace when its parent stretches its children.

@@ -1629,11 +1629,14 @@ internal sealed partial class ComputedStyle
             rareData.CustomPropertyTainted = outerTainted;
         }
 
-        // The properties of a cycle are invalid at computed-value time
+        // The properties of a cycle are invalid at computed-value time. The unset value of a registered custom property may be
+        // inherited, with the attr()-taint of the parent.
         if (rareData.CustomPropertyCycles is not null && rareData.CustomPropertyCycles.Contains(name))
         {
+            rareData.CustomPropertyTainted = false;
             result = GetInvalidValue(name, RegisteredProperties.GetValueOrDefault(name));
-            tainted = false;
+            tainted = rareData.CustomPropertyTainted;
+            rareData.CustomPropertyTainted = outerTainted;
         }
 
         if (tainted && result is not null)

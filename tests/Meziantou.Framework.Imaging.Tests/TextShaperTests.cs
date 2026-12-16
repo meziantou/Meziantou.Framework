@@ -1032,6 +1032,232 @@ public sealed class TextShaperTests
     }
 
     [Theory]
+    [InlineData("Indic", "0915", "200D")]
+    [InlineData("Indic", "0915", "200C")]
+    [InlineData("Indic", "0915", "094D 200D")]
+    [InlineData("Indic", "", "200C 093F")]
+    [InlineData("Khmer", "1780", "200C")]
+    [InlineData("Khmer", "1780", "17D2 200D")]
+    [InlineData("Myanmar", "1000", "200D")]
+    [InlineData("Myanmar", "1000", "1039 1000 103A")]
+    [InlineData("Universal", "", "13437")]
+    [InlineData("Universal", "A98F", "005B")]
+    [InlineData("Universal", "A98F", "200C 034F")]
+    [InlineData("Universal", "0D9A", "0DD9")]
+    public void ALongRunIsCutIntoTheSyllablesTheMatchesFromEachSyllableFind(string model, string prefix, string repeated)
+    {
+        // A pattern that loops on characters without matching (joiners after a consonant, the format controls of the
+        // hieroglyphs before a hieroglyph) reads from each character to the end of the run; once the matches have read
+        // a few times the text, the matches are found from its end instead, and give the same syllables.
+        var text = ParseCodePoints(string.Join(' ', Enumerable.Repeat(repeated, 3000).Prepend(prefix).Where(part => part.Length > 0)));
+        var expected = FindSyllables(model, text, maxSteps: long.MaxValue);
+        Assert.Equal(expected, FindSyllables(model, text, maxSteps: -1));
+        Assert.Equal(expected, FindSyllables(model, text, maxSteps: 0));
+        Assert.Equal(expected, FindSyllables(model, text, maxSteps: 5000));
+    }
+
+    [Theory]
+    [InlineData("Indic", "0915 0930 0905 093F 0940 094D 093C 0902 0903 0951 200C 200D 00A0 25CC 093D 0964 0041 0A15 0A02 0D4E")]
+    [InlineData("Khmer", "1780 179A 17A5 17D2 17C1 17B6 17B7 17BB 17C6 17C7 17CA 200C 200D 25CC 00A0 17D4 0041 17D9")]
+    [InlineData("Myanmar", "1000 1004 1019 1031 102D 102F 1036 1037 1038 1039 103A 103B 103C 103D 103E 102C 1040 FE00 200C 200D 25CC 0041")]
+    [InlineData("Universal", "A98F A9C0 A9BF A9BA A9B6 A981 A983 200C 200D 034F 0020 0041 2060 11052 1107F 0D9A 0DD9 0DCA 1A60 13000 13430 13437 005B 00B2")]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void ARandomTextIsCutIntoTheSyllablesTheMatchesFromEachSyllableFind(string model, string characters)
+    {
+        var alphabet = ParseCodePoints(characters);
+        var random = new Random(model.Length);
+        for (var iteration = 0; iteration < 100; iteration++)
+        {
+            var text = Enumerable.Range(0, random.Next(1, 200)).Select(_ => alphabet[random.Next(alphabet.Length)]).ToArray();
+            var expected = FindSyllables(model, text, maxSteps: long.MaxValue);
+            Assert.Equal(expected, FindSyllables(model, text, maxSteps: -1));
+            Assert.Equal(expected, FindSyllables(model, text, maxSteps: 0));
+            Assert.Equal(expected, FindSyllables(model, text, maxSteps: random.Next(400)));
+        }
+    }
+
+    [Fact]
+    public void AVeryLongRunThatNoSyllableMatchesIsCutIntoSyllables()
+    {
+        // A consonant and its joiner, then joiners that are not of a syllable; brackets that are each a cluster.
+        var indic = ParseCodePoints("0915 " + string.Join(' ', Enumerable.Repeat("200D", 200_000)));
+        IndicShaper.FindSyllables(indic);
+        Assert.Equal("C2 " + string.Join(' ', Enumerable.Repeat("O1", 199_999)), FormatSyllables(indic, "CVSYBO"));
+
+        var universal = ParseCodePoints(string.Join(' ', Enumerable.Repeat("13437", 200_000)));
+        UniversalShaper.FindSyllables(universal);
+        Assert.Equal(string.Join(' ', Enumerable.Repeat("Y1", 200_000)), FormatSyllables(universal, "VKSJNYHBO"));
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheGlyphsDrawnBeforeTheBaseOfAUniversalClusterMoveAsWhenTheyMoveOneAtATime()
+    {
+        // The base, a vowel drawn before it (or the second glyph a substitution made for one, which does not move), a
+        // vowel drawn after it; the clusters of a run do not decrease, the others are in any order, or in runs of a
+        // cluster that a merge takes beyond the range.
+        var vowel = ParseCodePoints("0DD9");
+        UniversalShaper.FindSyllables(vowel);
+        var preBase = vowel[0].SyllableCategory;
+        var random = new Random(20261215);
+        for (var iteration = 0; iteration < 1000; iteration++)
+        {
+            var length = iteration == 0 ? 4000 : random.Next(1, 40);
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            var cluster = 0;
+            for (var i = 0; i < length; i++)
+            {
+                cluster = (iteration % 4) switch { 1 => random.Next(6), 2 => random.Next(4) == 0 ? random.Next(4) : cluster, _ => cluster + random.Next(2) };
+                buffer.Add(random.Next(3) switch { 0 => 0x0D9A, 1 => 0x0DD9, _ => 0x0DCF }, cluster);
+            }
+
+            UniversalShaper.FindSyllables(buffer.Info);
+            foreach (ref var glyph in buffer.Info)
+            {
+                glyph.LigatureComponent = (byte)(random.Next(5) == 0 ? 1 : 0);
+            }
+
+            var first = iteration == 0 ? 0 : random.Next(length);
+            var end = iteration == 0 ? length : random.Next(first, length + 1);
+            var expected = Copy(buffer);
+            for (var i = first + 1; i < end; i++)
+            {
+                if (expected.Info[i].SyllableCategory == preBase && expected.Info[i].LigatureComponent == 0)
+                {
+                    expected.MergeClusters(first, i + 1);
+                    var moved = expected.Info[i];
+                    expected.Info[first..i].CopyTo(expected.Info[(first + 1)..]);
+                    expected.Info[first] = moved;
+                }
+            }
+
+            UniversalShaper.MovePreBaseGlyphs(buffer, first, end);
+            Assert.Equal(FormatGlyphs(expected), FormatGlyphs(buffer));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheGlyphsOfAMyanmarSyllableAreSortedAsWhenTheyMoveOneAtATime()
+    {
+        // Each glyph in its turn goes before the glyphs that have a later place, and merges their clusters first; the
+        // clusters of a run do not decrease, the others are in any order, or in runs of a cluster that a merge takes
+        // beyond the range.
+        var random = new Random(20261216);
+        for (var iteration = 0; iteration < 1000; iteration++)
+        {
+            var length = iteration == 0 ? 4000 : random.Next(1, 40);
+            var places = random.Next(1, 15);
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            var cluster = 0;
+            for (var i = 0; i < length; i++)
+            {
+                cluster = (iteration % 4) switch { 1 => random.Next(6), 2 => random.Next(4) == 0 ? random.Next(4) : cluster, _ => cluster + random.Next(2) };
+                buffer.Add(0x1000 + i, cluster);
+                buffer.Info[i].SyllablePosition = (byte)random.Next(places);
+            }
+
+            var start = iteration == 0 ? 0 : random.Next(length);
+            var end = iteration == 0 ? length : random.Next(start, length + 1);
+            var expected = Copy(buffer);
+            var info = expected.Info;
+            for (var i = start + 1; i < end; i++)
+            {
+                var j = i;
+                while (j > start && info[j - 1].SyllablePosition > info[i].SyllablePosition)
+                {
+                    j--;
+                }
+
+                if (j == i)
+                    continue;
+
+                expected.MergeClusters(j, i + 1);
+                var moved = info[i];
+                info[j..i].CopyTo(info[(j + 1)..]);
+                info[j] = moved;
+            }
+
+            MyanmarShaper.SortByPosition(buffer, start, end);
+            Assert.Equal(FormatGlyphs(expected), FormatGlyphs(buffer));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheMatrasOfAnIndicSyllableMoveAsWhenTheyMoveOneAtATime()
+    {
+        // The last matra drawn before the syllable goes to the new position and each one before it to the place before,
+        // and each one merges what follows it up to the base. The glyph at the new position, a halant, has a cluster
+        // before those of the matras and of the base; otherwise, the matras are moved one at a time.
+        var random = new Random(20261217);
+        for (var iteration = 0; iteration < 1000; iteration++)
+        {
+            var length = iteration == 0 ? 4000 : random.Next(3, 40);
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            for (var i = 0; i < length; i++)
+            {
+                buffer.Add(0x0900 + i, (iteration % 4) switch { 0 => i, 2 => (i / 5 % 3) + 1, 3 => 1, _ => random.Next(8) + 1 });
+                buffer.Info[i].SyllablePosition = random.Next(2) == 0 ? IndicCategories.PreMatra : (byte)random.Next(IndicCategories.End);
+            }
+
+            var start = iteration == 0 ? 0 : random.Next(length - 2);
+            var newPosition = iteration == 0 ? length / 2 : random.Next(start + 1, length - 1);
+            var limit = iteration == 0 ? length : random.Next(newPosition + 2, length + 1);
+            buffer.Info[newPosition].SyllablePosition = IndicCategories.PreConsonant;
+            if (iteration % 4 == 1)
+            {
+                buffer.Info[newPosition].Cluster = 0;
+            }
+
+            var expected = Copy(buffer);
+            var info = expected.Info;
+            for (int i = newPosition, position = newPosition; i > start; i--)
+            {
+                if (info[i - 1].SyllablePosition != IndicCategories.PreMatra)
+                    continue;
+
+                var matra = info[i - 1];
+                info[i..(position + 1)].CopyTo(info[(i - 1)..]);
+                info[position] = matra;
+                expected.MergeClusters(position, limit);
+                position--;
+            }
+
+            IndicShaper.MovePreBaseMatras(buffer, start, newPosition, limit);
+            Assert.Equal(FormatGlyphs(expected), FormatGlyphs(buffer));
+        }
+    }
+
+    [Fact]
+    public void ALongSyllableIsReordered()
+    {
+        // A consonant followed by many vowels drawn before it, or by many consonants joined by halants and then such
+        // vowels: the vowels go before the base, or after the last halant.
+        var sinhala = CreateBuffer("0D9A " + string.Join(' ', Enumerable.Repeat("0DD9", 50_000)), out var font);
+        foreach (ref var glyph in sinhala.Info)
+        {
+            glyph.Category = UnicodeProperties.GetGeneralCategory(glyph.CodePoint);
+        }
+
+        UniversalShaper.FindSyllables(sinhala.Info);
+        UniversalShaper.Reorder(sinhala, font.Face);
+        Assert.Equal(string.Join(' ', Enumerable.Repeat("0DD9", 50_000).Append("0D9A")), FormatCodePoints(sinhala));
+
+        var myanmar = CreateBuffer("1000 " + string.Join(' ', Enumerable.Repeat("1039 1000", 10_000)) + " " + string.Join(' ', Enumerable.Repeat("1031", 10_000)), out font);
+        MyanmarShaper.FindSyllables(myanmar.Info);
+        MyanmarShaper.Reorder(myanmar, font.Face);
+        Assert.Equal(string.Join(' ', Enumerable.Repeat("1031", 10_000).Append("1000").Concat(Enumerable.Repeat("1039 1000", 10_000))), FormatCodePoints(myanmar));
+
+        var devanagari = CreateBuffer("0915 " + string.Join(' ', Enumerable.Repeat("094D 0915", 10_000)) + " " + string.Join(' ', Enumerable.Repeat("093F", 10_000)), out font);
+        IndicShaper.FindSyllables(devanagari.Info);
+        var shaper = new IndicShaper(font.Face, UnicodeScript.Devanagari, ShapingFeature.ToTag("dev2"), firstBit: 5, _ => []);
+        shaper.ReorderBeforeBasicForms(devanagari);
+        shaper.ReorderAfterBasicForms(devanagari);
+        Assert.Equal("0915 " + string.Join(' ', Enumerable.Repeat("094D 0915", 9_999)) + " 094D " + string.Join(' ', Enumerable.Repeat("093F", 10_000)) + " 0915", FormatCodePoints(devanagari));
+    }
+
+    [Theory]
 
     // A language has the tag the registry of OpenType gives for its ISO 639 code, whatever the case of the subtags and
     // the form of the code; the region and the script say nothing of most languages.
@@ -2037,6 +2263,50 @@ public sealed class TextShaperTests
     private static string FormatCodePoints(GlyphBuffer buffer)
     {
         return string.Join(' ', buffer.Info.ToArray().Select(glyph => glyph.CodePoint.ToString("X4", CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Gives the code point, the component and the cluster of each glyph.</summary>
+    private static string FormatGlyphs(GlyphBuffer buffer)
+    {
+        return string.Join(' ', buffer.Info.ToArray().Select(glyph => string.Create(CultureInfo.InvariantCulture, $"{glyph.CodePoint:X4}/{glyph.LigatureComponent}={glyph.Cluster}")));
+    }
+
+    private static GlyphBuffer Copy(GlyphBuffer buffer)
+    {
+        var copy = new GlyphBuffer(FontResourceLimits.Default);
+        foreach (var glyph in buffer.Info)
+        {
+            copy.Add(glyph.CodePoint, glyph.Cluster);
+            copy.Info[^1] = glyph;
+        }
+
+        return copy;
+    }
+
+    /// <summary>Cuts a text into the syllables of a model of complex scripts and gives the syllable of each character.</summary>
+    private static byte[] FindSyllables(string model, GlyphInfo[] text, long maxSteps)
+    {
+        var info = text.Select(glyph => new GlyphInfo { CodePoint = glyph.CodePoint, Category = UnicodeProperties.GetGeneralCategory(glyph.CodePoint) }).ToArray();
+        switch (model)
+        {
+            case "Indic":
+                IndicShaper.FindSyllables(info, maxSteps);
+                break;
+
+            case "Khmer":
+                KhmerShaper.FindSyllables(info, maxSteps);
+                break;
+
+            case "Myanmar":
+                MyanmarShaper.FindSyllables(info, maxSteps);
+                break;
+
+            default:
+                UniversalShaper.FindSyllables(info, maxSteps);
+                break;
+        }
+
+        return [.. info.Select(glyph => glyph.Syllable)];
     }
 
     /// <summary>Shapes a text in the order of its characters and gives the glyphs with their clusters.</summary>

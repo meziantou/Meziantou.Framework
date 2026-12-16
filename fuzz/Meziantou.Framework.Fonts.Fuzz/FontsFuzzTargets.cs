@@ -94,6 +94,25 @@ public static class FontsFuzzTargets
         "a", "\u05D0", "\u0627", "\u0661", "\u0915", "\u4E00", "\u0410", "1", " ", "(", ")", ".", "\u0301", "\U0001F600", "\n",
     ];
 
+    // The characters of the syllable target, for each model (Indic, Khmer, Myanmar, universal): letters, signs and
+    // vowels of each class, joiners, placeholders and characters of other scripts
+    private static readonly int[][] SyllableAlphabets =
+    [
+        [0x0915, 0x0930, 0x0905, 0x093F, 0x0940, 0x094D, 0x093C, 0x0902, 0x0903, 0x0951, 0x200C, 0x200D, 0x00A0, 0x25CC, 0x093D, 0x0964, 0x0041, 0x0A15, 0x0A02, 0x0D4E],
+        [0x1780, 0x179A, 0x17A5, 0x17D2, 0x17C1, 0x17B6, 0x17B7, 0x17BB, 0x17C6, 0x17C7, 0x17CA, 0x200C, 0x200D, 0x25CC, 0x00A0, 0x17D4, 0x0041, 0x17D9],
+        [0x1000, 0x1004, 0x1019, 0x1031, 0x102D, 0x102F, 0x1036, 0x1037, 0x1038, 0x1039, 0x103A, 0x103B, 0x103C, 0x103D, 0x103E, 0x102C, 0x1040, 0xFE00, 0x200C, 0x200D, 0x25CC, 0x0041],
+        [0xA98F, 0xA9C0, 0xA9BF, 0xA9BA, 0xA9B6, 0xA981, 0xA983, 0x200C, 0x200D, 0x034F, 0x0020, 0x0041, 0x2060, 0x11052, 0x1107F, 0x0D9A, 0x0DD9, 0x0DCA, 0x1A60, 0x13000, 0x13430, 0x13437, 0x005B, 0x00B2],
+    ];
+
+    // Runs of the characters a pattern loops on without matching: joiners, the format controls of the hieroglyphs,
+    // brackets, vowels drawn before the base (indexes in the characters of the models)
+    private static readonly byte[][] SyllableTokens =
+    FuzzDictionary.Binary(["\x0A\x0A\x0A\x0A", "\x0B\x0B\x0B\x0B", "\x05\x0B\x05\x0B", "\x03\x03\x03\x03", "\x13\x13\x13\x13", "\x15\x15\x15\x15", "\x16\x16\x16\x16", "\x10\x10\x10\x10"]);
+
+    // The Sinhala characters of the reordering target of the universal model: a consonant, a vowel drawn before it and
+    // one drawn after it
+    private static readonly int[] UniversalReorderingCharacters = [0x0D9A, 0x0DD9, 0x0DCF];
+
     // The tags of the bitmap tables, of the image types of sbix, and the signature of a PNG image
     private static readonly byte[][] BitmapTokens =
     FuzzDictionary.Binary([
@@ -941,6 +960,240 @@ public static class FontsFuzzTargets
         for (var i = 0; i < order.Length; i++)
         {
             FuzzAssert.Equal(logical[order[i]], runs[i], "The runs are in the order they are displayed");
+        }
+    }
+
+    /// <summary>
+    /// Cuts a text into the syllables of a model of complex scripts: an option byte gives the model, then a byte per
+    /// character selects one of its characters. The matches from the start of each syllable, the matches found from the
+    /// end of the text, and the matches from each syllable that switch to the others after some steps, give the same
+    /// syllables.
+    /// </summary>
+    [FuzzTarget("fonts-syllables", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetSyllableSeeds))]
+    [FuzzDictionary(nameof(SyllableTokens))]
+    internal static void Syllables(byte modelByte, ReadOnlySpan<byte> data)
+    {
+        var model = modelByte % SyllableAlphabets.Length;
+        var expected = FindSyllables(model, data, long.MaxValue);
+        long[] steps = [-1, 0, modelByte * 4L];
+        foreach (var maxSteps in steps)
+        {
+            var actual = FindSyllables(model, data, maxSteps);
+            FuzzAssert.True(expected.AsSpan().SequenceEqual(actual), $"The syllables are the same after {maxSteps} steps: {string.Join(' ', expected)} and {string.Join(' ', actual)}");
+        }
+    }
+
+    /// <summary>
+    /// Reorders the glyphs of a syllable in one pass: an option byte gives the reordering (the glyphs drawn before the
+    /// base of the universal model, the sort of Myanmar, the matras of the Indic model) and whether the clusters do not
+    /// decrease, three bytes give the range, then two bytes per glyph give its class or its place, and its cluster. The
+    /// glyphs and the clusters are those of the moves one at a time.
+    /// </summary>
+    [FuzzTarget("fonts-syllable-reordering", MaxLength = 1024)]
+    [FuzzSeedSource(nameof(GetSyllableReorderingSeeds))]
+    internal static void SyllableReordering(byte options, byte startByte, byte endByte, byte limitByte, ReadOnlySpan<byte> data)
+    {
+        var count = data.Length / 2;
+        var buffer = new GlyphBuffer(Limits);
+        var cluster = 0;
+        for (var i = 0; i < count; i++)
+        {
+            var attribute = data[2 * i];
+            cluster = (options & 0x80) != 0 ? cluster + (data[(2 * i) + 1] % 3) : data[(2 * i) + 1] % 8;
+            buffer.Add((options % 3) == 0 ? UniversalReorderingCharacters[attribute % 3] : 0x1000 + i, cluster);
+            buffer.Info[i].SyllablePosition = (byte)(attribute % IndicCategories.End);
+            buffer.Info[i].LigatureComponent = (byte)(attribute >= 0xC0 ? 1 : 0);
+        }
+
+        var expected = new GlyphBuffer(Limits);
+        switch (options % 3)
+        {
+            case 0:
+            {
+                UniversalShaper.FindSyllables(buffer.Info);
+                var first = count == 0 ? 0 : startByte % count;
+                var end = first + (endByte % (count - first + 1));
+                CopyGlyphs(buffer, expected);
+                MovePreBaseGlyphsOneAtATime(expected, first, end);
+                UniversalShaper.MovePreBaseGlyphs(buffer, first, end);
+                break;
+            }
+
+            case 1:
+            {
+                var start = count == 0 ? 0 : startByte % count;
+                var end = start + (endByte % (count - start + 1));
+                CopyGlyphs(buffer, expected);
+                SortByPositionOneAtATime(expected, start, end);
+                MyanmarShaper.SortByPosition(buffer, start, end);
+                break;
+            }
+
+            default:
+            {
+                if (count < 3)
+                    return;
+
+                var start = startByte % (count - 2);
+                var newPosition = start + 1 + (endByte % (count - start - 2));
+                var limit = newPosition + 2 + (limitByte % (count - newPosition - 1));
+                if (buffer.Info[newPosition].SyllablePosition == IndicCategories.PreMatra)
+                {
+                    buffer.Info[newPosition].SyllablePosition = IndicCategories.PreConsonant;
+                }
+
+                CopyGlyphs(buffer, expected);
+                MovePreBaseMatrasOneAtATime(expected, start, newPosition, limit);
+                IndicShaper.MovePreBaseMatras(buffer, start, newPosition, limit);
+                break;
+            }
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            FuzzAssert.True(expected.Info[i].CodePoint == buffer.Info[i].CodePoint && expected.Info[i].Cluster == buffer.Info[i].Cluster && expected.Info[i].LigatureComponent == buffer.Info[i].LigatureComponent, $"The glyph {i} is {expected.Info[i].CodePoint:X4}={expected.Info[i].Cluster}, not {buffer.Info[i].CodePoint:X4}={buffer.Info[i].Cluster}");
+        }
+    }
+
+    private static byte[] FindSyllables(int model, ReadOnlySpan<byte> data, long maxSteps)
+    {
+        var alphabet = SyllableAlphabets[model];
+        var info = new GlyphInfo[data.Length];
+        for (var i = 0; i < data.Length; i++)
+        {
+            var codePoint = alphabet[data[i] % alphabet.Length];
+            info[i] = new GlyphInfo { CodePoint = codePoint, Category = UnicodeProperties.GetGeneralCategory(codePoint) };
+        }
+
+        switch (model)
+        {
+            case 0:
+                IndicShaper.FindSyllables(info, maxSteps);
+                break;
+
+            case 1:
+                KhmerShaper.FindSyllables(info, maxSteps);
+                break;
+
+            case 2:
+                MyanmarShaper.FindSyllables(info, maxSteps);
+                break;
+
+            default:
+                UniversalShaper.FindSyllables(info, maxSteps);
+                break;
+        }
+
+        var syllables = new byte[info.Length];
+        for (var i = 0; i < info.Length; i++)
+        {
+            syllables[i] = info[i].Syllable;
+        }
+
+        return syllables;
+    }
+
+    private static void CopyGlyphs(GlyphBuffer source, GlyphBuffer destination)
+    {
+        foreach (var glyph in source.Info)
+        {
+            destination.Add(glyph.CodePoint, glyph.Cluster);
+            destination.Info[^1] = glyph;
+        }
+    }
+
+    // The reorderings of the shaping models as they were written, one move at a time
+    private static void MovePreBaseGlyphsOneAtATime(GlyphBuffer buffer, int first, int end)
+    {
+        var info = buffer.Info;
+        var preBase = info.ToArray().FirstOrDefault(glyph => glyph.CodePoint == UniversalReorderingCharacters[1]).SyllableCategory;
+        for (var i = first + 1; i < end; i++)
+        {
+            if (info[i].CodePoint == UniversalReorderingCharacters[1] && info[i].SyllableCategory == preBase && info[i].LigatureComponent == 0)
+            {
+                buffer.MergeClusters(first, i + 1);
+                var moved = info[i];
+                info[first..i].CopyTo(info[(first + 1)..]);
+                info[first] = moved;
+            }
+        }
+    }
+
+    private static void SortByPositionOneAtATime(GlyphBuffer buffer, int start, int end)
+    {
+        var info = buffer.Info;
+        for (var i = start + 1; i < end; i++)
+        {
+            var j = i;
+            while (j > start && info[j - 1].SyllablePosition > info[i].SyllablePosition)
+            {
+                j--;
+            }
+
+            if (j == i)
+                continue;
+
+            buffer.MergeClusters(j, i + 1);
+            var moved = info[i];
+            info[j..i].CopyTo(info[(j + 1)..]);
+            info[j] = moved;
+        }
+    }
+
+    private static void MovePreBaseMatrasOneAtATime(GlyphBuffer buffer, int start, int newPosition, int limit)
+    {
+        var info = buffer.Info;
+        for (var i = newPosition; i > start; i--)
+        {
+            if (info[i - 1].SyllablePosition != IndicCategories.PreMatra)
+                continue;
+
+            var matra = info[i - 1];
+            info[i..(newPosition + 1)].CopyTo(info[(i - 1)..]);
+            info[newPosition] = matra;
+            buffer.MergeClusters(newPosition, limit);
+            newPosition--;
+        }
+    }
+
+    // The seeds of the syllable target: the runs of the unit tests, and every character of each model
+    private static IEnumerable<(string Name, byte[] Data)> GetSyllableSeeds()
+    {
+        (string Name, byte Model, byte[] Prefix, byte[] Repeated)[] runs =
+        [
+            ("indic-zwj", 0, [0], [11]),
+            ("indic-zwnj", 0, [0], [10]),
+            ("indic-halant-zwj", 0, [0], [5, 11]),
+            ("indic-zwnj-matra", 0, [], [10, 3]),
+            ("khmer-zwnj", 1, [0], [11]),
+            ("khmer-coeng-zwj", 1, [0], [3, 12]),
+            ("myanmar-zwj", 2, [0], [19]),
+            ("universal-hieroglyph-format", 3, [], [21]),
+            ("universal-bracket", 3, [0], [22]),
+            ("universal-pre-base", 3, [15], [16]),
+        ];
+
+        foreach (var run in runs)
+        {
+            yield return (run.Name, [run.Model, .. run.Prefix, .. Enumerable.Repeat(run.Repeated, 400 / run.Repeated.Length).SelectMany(bytes => bytes)]);
+        }
+
+        for (byte model = 0; model < SyllableAlphabets.Length; model++)
+        {
+            var characters = Enumerable.Range(0, SyllableAlphabets[model].Length).Select(index => (byte)index).ToArray();
+            yield return ($"characters-{model}", [model, .. characters, .. characters.Reverse(), .. characters.SelectMany(index => new[] { index, index })]);
+        }
+    }
+
+    // The seeds of the reordering target: each reordering, with clusters that do not decrease and with others
+    private static IEnumerable<(string Name, byte[] Data)> GetSyllableReorderingSeeds()
+    {
+        for (byte options = 0; options < 6; options++)
+        {
+            var glyphs = Enumerable.Range(0, 40).SelectMany(i => new[] { (byte)((i * 7) + (i % 3 == 0 ? 2 : 0)), (byte)(i * 5) }).ToArray();
+            var value = (byte)(options < 3 ? options : 0x80 | (options - 3));
+            yield return ($"reordering-{value:X2}", [value, 3, 30, 40, .. glyphs]);
         }
     }
 

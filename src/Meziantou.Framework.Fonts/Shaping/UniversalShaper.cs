@@ -580,7 +580,9 @@ internal static class UniversalShaper
     }
 
     /// <summary>Gives each character its class and cuts the text into clusters: "Cluster validation".</summary>
-    public static void FindSyllables(Span<GlyphInfo> info)
+    /// <param name="info">The characters.</param>
+    /// <param name="maxSteps">The steps of the matches before the clusters are found from the end of the text (<see cref="SyllablePattern.FindSyllables{TChooser}"/>).</param>
+    public static void FindSyllables(Span<GlyphInfo> info, long maxSteps = -1)
     {
         foreach (ref var glyph in info)
         {
@@ -591,7 +593,7 @@ internal static class UniversalShaper
         // The characters that are of a cluster at any place of it are not seen by the schemas: the joiner, the
         // combining grapheme joiner, the variation selectors; and the non-joiner before a mark, which "continues a
         // preceding cluster but causes a cluster break after itself when the following character is not a mark".
-        var categories = ArrayPool<byte>.Shared.Rent(info.Length);
+        var bytes = ArrayPool<byte>.Shared.Rent(2 * info.Length);
         var indexes = ArrayPool<int>.Shared.Rent(info.Length + 1);
         try
         {
@@ -602,53 +604,56 @@ internal static class UniversalShaper
                 if (category == CGJ || (category == ZWNJ && IsFollowedByMark(info, i)))
                     continue;
 
-                categories[count] = category;
+                bytes[count] = category;
                 indexes[count++] = i;
             }
 
             indexes[count] = info.Length;
-            var seen = categories.AsSpan(0, count);
-            var serial = 0;
-            var start = 0;
-            while (start < count)
+            var syllables = bytes.AsSpan(count, count);
+            SyllablePattern.FindSyllables<ClusterChooser>(Patterns, bytes.AsSpan(0, count), syllables, maxSteps);
+            for (var i = 0; i < count; i++)
             {
-                var length = 0;
-                var kind = NonCluster;
-                for (var i = 0; i < Patterns.Length; i++)
+                for (var j = indexes[i]; j < indexes[i + 1]; j++)
                 {
-                    // A final modifier that is drawn after the cluster is, alone, not a cluster without its base.
-                    if (i == BrokenCluster && length == 0 && seen[start] == FMPst)
-                    {
-                        length = 1;
-                    }
-
-                    var matched = Patterns[i].Match(seen, start);
-                    if (matched > length)
-                    {
-                        length = matched;
-                        kind = i;
-                    }
+                    info[j].Syllable = syllables[i];
                 }
-
-                if (length == 0)
-                {
-                    length = 1;
-                    kind = NonCluster;
-                }
-
-                serial = serial == 15 ? 1 : serial + 1;
-                for (var i = indexes[start]; i < indexes[start + length]; i++)
-                {
-                    info[i].Syllable = (byte)((serial << 4) | kind);
-                }
-
-                start += length;
             }
         }
         finally
         {
-            ArrayPool<byte>.Shared.Return(categories);
+            ArrayPool<byte>.Shared.Return(bytes);
             ArrayPool<int>.Shared.Return(indexes);
+        }
+    }
+
+    private readonly struct ClusterChooser : SyllablePattern.IChooser
+    {
+        public static int Choose(ReadOnlySpan<int> lengths, byte category, out int kind)
+        {
+            var length = 0;
+            kind = NonCluster;
+            for (var i = 0; i < lengths.Length; i++)
+            {
+                // A final modifier that is drawn after the cluster is, alone, not a cluster without its base.
+                if (i == BrokenCluster && length == 0 && category == FMPst)
+                {
+                    length = 1;
+                }
+
+                if (lengths[i] > length)
+                {
+                    length = lengths[i];
+                    kind = i;
+                }
+            }
+
+            if (length == 0)
+            {
+                length = 1;
+                kind = NonCluster;
+            }
+
+            return length;
         }
     }
 
@@ -893,22 +898,94 @@ internal static class UniversalShaper
 
         // What is drawn before the base goes to the start of the cluster: "reordering components do not reorder past
         // an explicit virama".
-        var first = start;
-        for (var i = start; i < end; i++)
+        for (var first = start; first < end;)
         {
-            if (IsHalant(info[i]))
+            var next = first;
+            while (next < end && !IsHalant(info[next]))
             {
-                first = i + 1;
+                next++;
             }
-            else if (info[i].SyllableCategory is VPre or VMPre && IsFirstOfItsSequence(info[i]) && first < i)
+
+            MovePreBaseGlyphs(buffer, first, next);
+            first = next + 1;
+        }
+    }
+
+    /// <summary>
+    /// Moves the glyphs drawn before the base of a part of a cluster without halant to its start, each one in its
+    /// turn: the last one ends first, then the others moved, then the glyphs that stay. A glyph that moves takes what
+    /// it passes into its cluster first.
+    /// </summary>
+    /// <remarks>
+    /// The glyphs are moved in one pass (a stable partition), and the merges of their clusters are emulated
+    /// (<see cref="ClusterMerges"/>): each glyph moves inside the range just merged.
+    /// </remarks>
+    internal static void MovePreBaseGlyphs(GlyphBuffer buffer, int first, int end)
+    {
+        var info = buffer.Info;
+        var count = 0;
+        var last = first;
+        for (var i = first; i < end; i++)
+        {
+            if (IsPreBase(info[i]))
             {
-                buffer.MergeClusters(first, i + 1);
-                var moved = info[i];
-                info[first..i].CopyTo(info[(first + 1)..]);
-                info[first] = moved;
+                count++;
+                last = i;
+            }
+        }
+
+        // Nothing moves: no glyph drawn before the base, or only one, at the start already.
+        if (last == first)
+            return;
+
+        var rentedGlyphs = count > 32 ? ArrayPool<GlyphInfo>.Shared.Rent(count) : null;
+        var rentedRegions = count > 32 ? ArrayPool<int>.Shared.Rent(3 * count) : null;
+        try
+        {
+            var merges = new ClusterMerges(info, rentedRegions is null ? stackalloc int[3 * count] : rentedRegions.AsSpan(0, 3 * count));
+            for (var i = first + 1; i <= last; i++)
+            {
+                if (IsPreBase(info[i]))
+                {
+                    merges.Merge(first, i + 1);
+                }
+            }
+
+            // The glyphs that stay go to the end of the part, in their order; those that move before them, the last
+            // one first.
+            var moving = rentedGlyphs is null ? stackalloc GlyphInfo[count] : rentedGlyphs.AsSpan(0, count);
+            var write = last;
+            var moved = 0;
+            for (var i = last; i >= first; i--)
+            {
+                if (IsPreBase(info[i]))
+                {
+                    moving[moved++] = info[i];
+                }
+                else
+                {
+                    info[write--] = info[i];
+                }
+            }
+
+            moving.CopyTo(info[first..]);
+            merges.Apply(info);
+        }
+        finally
+        {
+            if (rentedGlyphs is not null)
+            {
+                ArrayPool<GlyphInfo>.Shared.Return(rentedGlyphs);
+            }
+
+            if (rentedRegions is not null)
+            {
+                ArrayPool<int>.Shared.Return(rentedRegions);
             }
         }
     }
+
+    private static bool IsPreBase(in GlyphInfo info) => info.SyllableCategory is VPre or VMPre && IsFirstOfItsSequence(info);
 
     // A halant a ligature was made with is no longer there.
     private static bool IsHalant(in GlyphInfo info) => info.SyllableCategory is H or HVM or IS && (info.Props & GlyphInfo.Ligated) == 0;

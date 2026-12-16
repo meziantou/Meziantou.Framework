@@ -1797,6 +1797,22 @@ public sealed class TextLayoutTests
     }
 
     [Fact]
+    public void TheInstalledFontOfALongClusterIsNotKept()
+    {
+        // A star followed by 31 marks is kept; by 32 marks, longer than the clusters a text needs, it is looked for again
+        using var directory = new TemporaryFontDirectory();
+        directory.Write("symbols.ttf", CreateCoveringFont("Bbb Symbols", advance: 640, characters: [0x2605]));
+        var fallback = new FontStack(Boxes).WithInstalledFallback(SystemFontCollection.Create([directory.Path])).InstalledFallback!;
+        var cluster = "\u2605" + new string('\u0301', InstalledFontFallback.MaxCachedClusterLength);
+        Assert.Null(fallback.Find(cluster.AsSpan(0, InstalledFontFallback.MaxCachedClusterLength), isEmoji: false, HanForms.Simplified, out var withFirst));
+        Assert.Equal("Bbb Symbols", withFirst?.FamilyName);
+        Assert.Equal(1, fallback.CachedClusterCount);
+        Assert.Null(fallback.Find(cluster, isEmoji: false, HanForms.Simplified, out withFirst));
+        Assert.Equal("Bbb Symbols", withFirst?.FamilyName);
+        Assert.Equal(1, fallback.CachedClusterCount);
+    }
+
+    [Fact]
     public void ACharacterNoFontOfTheStackHasIsLookedForAmongTheInstalledFonts()
     {
         // An emoji, a Han ideograph and a symbol that the boxes font does not have. Each installed font draws its

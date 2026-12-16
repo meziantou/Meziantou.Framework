@@ -29,6 +29,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal sealed class JpegBitstreamReader : IDisposable
 {
+    /// <summary>
+    /// The most scans a file can have: each one visits every block of its components, so that a few bytes of a scan of
+    /// runs of end-of-band symbols cost the whole frame. Encoders write about 10; TurboJPEG suggests a limit of 500.
+    /// </summary>
+    public const int MaxScans = 1000;
+
     private const int MaxEndOfBandRun = 0x7FFF;
     private const int MaxCorrectionBits = (1 << 16) - 64 + 1;
 
@@ -320,6 +326,9 @@ internal sealed class JpegBitstreamReader : IDisposable
         var coefficients = _coefficients ?? throw Invalid("a scan precedes the frame header.");
         if (header.Length < 1 || header[0] is 0 or > 4 || header.Length != 4 + (2 * header[0]))
             throw Invalid("a scan header is malformed.");
+
+        if (model.Scans.Count == MaxScans)
+            throw Unsupported(string.Create(CultureInfo.InvariantCulture, $"it has more than {MaxScans} scans."), "scan count");
 
         var count = header[0];
         var tail = 1 + (2 * count);

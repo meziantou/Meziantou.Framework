@@ -237,6 +237,39 @@ public sealed class HeicDecodingTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void TilesWhoseConfigurationRecordsAlternateAreDecodedAsTilesThatShareOne(int workers)
+    {
+        // A grid of 4 x 2 tiles whose items use two copies of one configuration record in turn: each record keeps its
+        // parameter sets for the tiles that follow
+        var pixels = new Rgb24[256 * 128];
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var (r, g, b) = HeicTestFiles.GetBlockSample(i % 256, i / 256);
+            pixels[i] = new Rgb24((byte)r, (byte)g, (byte)b);
+        }
+
+        using var source = Image.ImportPixelData<Rgb24>(pixels, 256, 128);
+        using var output = new MemoryStream();
+        source.Save(output, new HeicEncoder { Compression = HeicCompression.Lossy, Quality = 60, Effort = 1, GridTileSize = new Size(64, 64) });
+        var data = output.ToArray();
+        var builder = HeifFileBuilder.From(data);
+        var tiles = builder.Items.Where(item => item.Type == "hvc1").OrderBy(item => item.Id).ToList();
+        Assert.HasCount(8, tiles);
+        var association = Enumerable.Range(0, tiles[0].Associations.Count).Single(index => System.Text.Encoding.Latin1.GetString(builder.Properties[tiles[0].Associations[index].PropertyIndex - 1].AsSpan(4, 4)) == "hvcC");
+        var copy = builder.AddProperty(builder.Properties[tiles[0].Associations[association].PropertyIndex - 1]);
+        for (var i = 1; i < tiles.Count; i += 2)
+        {
+            tiles[i].Associations[association] = (copy, tiles[i].Associations[association].IsEssential);
+        }
+
+        using var expected = Image.Load(data);
+        using var image = Image.Load(builder.Build(), WithWorkers(workers));
+        Assert.Equal(ImageSnapshots.CaptureFrame(expected.Frames[0]).ToArray(), ImageSnapshots.CaptureFrame(image.Frames[0]).ToArray());
+    }
+
     /// <summary>Areas of an image of <paramref name="width"/> by <paramref name="height"/> pixels: single pixels, areas across tiles of 64 pixels, areas that extend past the image, and the whole image.</summary>
     private static Rectangle[] GetRegions(int width, int height) =>
     [

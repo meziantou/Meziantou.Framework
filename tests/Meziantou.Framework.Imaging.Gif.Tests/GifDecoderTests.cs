@@ -926,16 +926,40 @@ public sealed class GifDecoderTests
         var frames = Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, Limits(new ImageResourceLimits { MaxFrames = 5 })));
         Assert.Equal(ImageResourceLimitKind.Frames, frames.Kind);
 
-        // 6 frames x 12 canvas pixels, whatever the encoded rectangles
-        using (Image.Load(data, Limits(new ImageResourceLimits { MaxTotalPixels = 72 })))
+        // 6 frames x 12 canvas pixels, whatever the encoded rectangles, and the 2 pixels of the third image that are outside
+        // the canvas, which are decoded too
+        using (Image.Load(data, Limits(new ImageResourceLimits { MaxTotalPixels = 74 })))
         {
         }
 
-        var pixels = Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, Limits(new ImageResourceLimits { MaxTotalPixels = 71 })));
+        var pixels = Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, Limits(new ImageResourceLimits { MaxTotalPixels = 73 })));
         Assert.Equal(ImageResourceLimitKind.TotalPixels, pixels.Kind);
         Assert.Equal(ImageResourceLimitKind.Width, Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, Limits(new ImageResourceLimits { MaxWidth = 3 }))).Kind);
 
         static ImageDecodeOptions Limits(ImageResourceLimits limits) => new() { Configuration = new ImageConfiguration { Limits = limits } };
+    }
+
+    [Fact]
+    public void ThePixelsOfAnImageOutsideTheCanvasCountTowardTheTotalPixels()
+    {
+        // A canvas of 1 pixel and an image of 10x10 at its origin: 1 pixel of the frame, and 99 decoded and dropped
+        var data = new GifTestBuilder(1, 1, Palette).Image(0, 0, 10, 10, new byte[100], 3).ToArray();
+        using (var image = Image.Load(data, Limits(100)))
+        {
+            Assert.Equal(new Size(1, 1), image.Size);
+        }
+
+        Assert.Equal(ImageResourceLimitKind.TotalPixels, Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, Limits(99))).Kind);
+
+        // An image entirely outside the canvas has all its pixels decoded and dropped
+        data = new GifTestBuilder(1, 1, Palette).Image(5, 5, 10, 10, new byte[100], 3).ToArray();
+        using (Image.Load(data, Limits(101)))
+        {
+        }
+
+        Assert.Equal(ImageResourceLimitKind.TotalPixels, Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, Limits(100))).Kind);
+
+        static ImageDecodeOptions Limits(long maxTotalPixels) => new() { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxTotalPixels = maxTotalPixels } } };
     }
 
     [Fact]

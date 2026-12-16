@@ -50,7 +50,7 @@ internal sealed class DngOpcodeList
     private const int ScalePerColumnId = 13;
     private const int WarpRectilinear2Id = 14;
 
-    // The largest number of opcodes of a list, and of bad pixels and rectangles of an opcode
+    // The largest number of opcodes of a list, and of rectangles of a FixBadPixelsList opcode
     private const int MaxOpcodes = 1024;
 
     private readonly List<Opcode> _opcodes;
@@ -392,6 +392,9 @@ internal sealed class DngOpcodeList
             var phase = ReadPhase(ref reader);
             var pointCount = reader.ReadInt();
             var rectangleCount = reader.ReadInt();
+            if (rectangleCount > MaxOpcodes)
+                throw reader.Invalid(string.Create(CultureInfo.InvariantCulture, $"declares {rectangleCount} rectangles; at most {MaxOpcodes} are read"));
+
             reader.EnsureCount((pointCount * 2L) + (rectangleCount * 4L), 4);
             var points = new (int, int)[pointCount];
             for (var i = 0; i < points.Length; i++)
@@ -449,14 +452,30 @@ internal sealed class DngOpcodeList
                 }
             }
 
-            foreach (var rectangle in rectangles)
+            // The rectangles of a row, by their left side: a pixel that several rectangles cover is marked once
+            var visible = rectangles
+                .Where(rectangle => rectangle.Left < width && rectangle.Top < height && rectangle.Right > rectangle.Left && rectangle.Bottom > rectangle.Top)
+                .OrderBy(rectangle => rectangle.Left)
+                .ToArray();
+            if (visible.Length > 0)
             {
-                for (var y = rectangle.Top; y < Math.Min(rectangle.Bottom, height); y++)
+                var bottom = Math.Min(visible.Max(rectangle => rectangle.Bottom), height);
+                for (var y = visible.Min(rectangle => rectangle.Top); y < bottom; y++)
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
-                    for (var x = rectangle.Left; x < Math.Min(rectangle.Right, width); x++)
+                    var marked = 0;
+                    foreach (var rectangle in visible)
                     {
-                        Mark(mask, x, y);
+                        if (y < rectangle.Top || y >= rectangle.Bottom)
+                            continue;
+
+                        var right = Math.Min(rectangle.Right, width);
+                        for (var x = Math.Max(rectangle.Left, marked); x < right; x++)
+                        {
+                            Mark(mask, x, y);
+                        }
+
+                        marked = Math.Max(marked, right);
                     }
                 }
             }

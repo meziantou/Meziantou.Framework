@@ -550,22 +550,98 @@ public sealed class ResizeTests
     {
         // Three weights of a third: 5461.33 each rounds to 5461, the residue of 1 goes to the first of the equal remainders
         Span<short> thirds = stackalloc short[3];
-        Assert.True(FixedPointWeights.Quantize([1 / 3d, 1 / 3d, 1 / 3d], thirds));
+        Assert.True(FixedPointWeights.Quantize([1 / 3d, 1 / 3d, 1 / 3d], thirds, new FixedPointWeights.QuantizationUnit[thirds.Length]));
         Assert.Equal([5462, 5461, 5461], thirds.ToArray());
 
         // Catmull-Rom at a quarter pixel: -0.0703125, 0.8671875, 0.2265625, -0.0234375 are multiples of 2^-14: exact
         Span<short> exact = stackalloc short[4];
-        Assert.True(FixedPointWeights.Quantize([-0.0703125, 0.8671875, 0.2265625, -0.0234375], exact));
+        Assert.True(FixedPointWeights.Quantize([-0.0703125, 0.8671875, 0.2265625, -0.0234375], exact, new FixedPointWeights.QuantizationUnit[exact.Length]));
         Assert.Equal([-1152, 14208, 3712, -384], exact.ToArray());
 
         // 0.6 and 0.4 scale to 9830.4 and 6553.6, which round to 9830 and 6554: no residue. 0.30001 x 3 + 0.09997 round
         // to 4915 x 3 + 1638 = 16383: the residue goes to the one that lost the most (0.09997 * 2^14 = 1637.9)
         Span<short> pair = stackalloc short[2];
-        Assert.True(FixedPointWeights.Quantize([0.6, 0.4], pair));
+        Assert.True(FixedPointWeights.Quantize([0.6, 0.4], pair, new FixedPointWeights.QuantizationUnit[pair.Length]));
         Assert.Equal([9830, 6554], pair.ToArray());
         Span<short> four = stackalloc short[4];
-        Assert.True(FixedPointWeights.Quantize([0.30001, 0.30001, 0.30001, 0.09997], four));
+        Assert.True(FixedPointWeights.Quantize([0.30001, 0.30001, 0.30001, 0.09997], four, new FixedPointWeights.QuantizationUnit[four.Length]));
         Assert.Equal(FixedPointWeights.One, four.ToArray().Sum(weight => weight));
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void ALargeResidueOfTheFixedPointWeightsIsGivenAsOneUnitAtATime()
+    {
+        // Windows of equal or random weights whose rounding leaves a residue of many units: they are given to the same
+        // weights as one unit at a time, the one that lost the most first (ties: the lowest index)
+        var random = new Random(20261216);
+        foreach (var length in new[] { 3, 20, 1000, 4000 })
+        {
+            for (var iteration = 0; iteration < 8; iteration++)
+            {
+                var weights = new double[length];
+                for (var i = 0; i < length; i++)
+                {
+                    weights[i] = iteration switch
+                    {
+                        0 => 1.0 / length,
+                        1 => 1.5 / length,
+                        2 => 0.5 / length,
+                        _ => random.NextDouble() * 2 / length,
+                    };
+                }
+
+                var expected = new short[length];
+                var actual = new short[length];
+                Assert.True(Reference(weights, expected));
+                Assert.True(FixedPointWeights.Quantize(weights, actual, new FixedPointWeights.QuantizationUnit[actual.Length]));
+                Assert.Equal(expected, actual);
+            }
+        }
+
+        // 32,768 weights of half a unit each round up: the residue is 16,384 units
+        var half = Enumerable.Repeat(0.5 / FixedPointWeights.One, 32768).ToArray();
+        var quantized = new short[half.Length];
+        Assert.True(FixedPointWeights.Quantize(half, quantized, new FixedPointWeights.QuantizationUnit[quantized.Length]));
+        Assert.Equal(FixedPointWeights.One, quantized.Sum(weight => weight));
+        Assert.Equal(16384, quantized.Count(weight => weight == 0));
+
+        static bool Reference(double[] weights, short[] destination)
+        {
+            var sum = 0L;
+            for (var i = 0; i < weights.Length; i++)
+            {
+                var rounded = Math.Floor((weights[i] * FixedPointWeights.One) + 0.5);
+                if (rounded is > short.MaxValue or < short.MinValue + 1)
+                    return false;
+
+                destination[i] = (short)rounded;
+                sum += (long)rounded;
+            }
+
+            for (var residue = FixedPointWeights.One - sum; residue != 0; residue -= Math.Sign(residue))
+            {
+                var best = -1;
+                var bestRemainder = 0d;
+                for (var i = 0; i < weights.Length; i++)
+                {
+                    var remainder = (weights[i] * FixedPointWeights.One) - destination[i];
+                    if (best < 0 || (residue > 0 ? remainder > bestRemainder : remainder < bestRemainder))
+                    {
+                        best = i;
+                        bestRemainder = remainder;
+                    }
+                }
+
+                var adjusted = destination[best] + Math.Sign(residue);
+                if (adjusted is > short.MaxValue or < short.MinValue + 1)
+                    return false;
+
+                destination[best] = (short)adjusted;
+            }
+
+            return true;
+        }
     }
 
     [Fact]

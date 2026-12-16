@@ -110,6 +110,7 @@ internal sealed partial class DrawingSession
     private void InheritRendering(DrawingSession session)
     {
         session._patternDepth = _patternDepth;
+        session._patternWork = _patternWork;
         session._colorImage = _colorImage ?? _image;
         session._imageTransfer = _imageTransfer;
         session._imageCurves = _imageCurves;

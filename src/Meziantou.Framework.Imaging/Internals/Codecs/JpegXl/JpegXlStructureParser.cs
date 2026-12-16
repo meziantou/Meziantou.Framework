@@ -33,6 +33,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
 {
     private readonly ImageCodecContext _context;
+
+    // The number of bytes of the input consumed by the calls of Parse that returned
+    private long _position;
     private readonly StructureWalk _walk;
     private readonly JpegXlDecodeObserver? _observer;
     private readonly DecodedMetadataBuilder _metadata;
@@ -43,6 +46,9 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
     private bool _fileTypeSeen;
     private bool _codestreamBoxSeen;
     private bool _lastPartSeen;
+
+    // Whether the codestream ends with the box that is read: a 'jxlc' box, or the last 'jxlp' box
+    private bool _codestreamEndsWithBox;
     private uint _partCount;
     private bool _headerReached;
     private bool _exifSeen;
@@ -149,18 +155,22 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
                 case State.Payload:
                     status = _boxKind switch
                     {
-                        BoxKind.Codestream => ProcessCodestream(remaining, ref consumed),
+                        BoxKind.Codestream => ProcessCodestream(remaining, isEndOfInput, ref consumed),
                         BoxKind.Metadata => ProcessMetadataBox(remaining, isEndOfInput, ref consumed),
                         _ => ProcessSkippedBox(remaining, ref consumed),
                     };
                     break;
 
                 default:
+                    _position += consumed;
                     return ParseStatus.Complete;
             }
 
             if (status is { } result)
+            {
+                _position += consumed;
                 return result;
+            }
         }
     }
 
@@ -286,6 +296,7 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
                     throw Invalid("the container has more than one codestream.");
 
                 _codestreamBoxSeen = true;
+                _codestreamEndsWithBox = true;
                 return BeginBox(BoxKind.Codestream, type, payloadLength, extendsToEnd, headerLength, ref consumed);
 
             case JpegXlFormat.PartialCodestreamBox:
@@ -305,6 +316,7 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
 
                 _partCount++;
                 _lastPartSeen = (index & JpegXlFormat.LastPartFlag) != 0;
+                _codestreamEndsWithBox = _lastPartSeen;
                 return BeginBox(BoxKind.Codestream, type, extendsToEnd ? payloadLength : payloadLength - 4, extendsToEnd, headerLength + 4, ref consumed);
             }
 
@@ -498,7 +510,7 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
         }
     }
 
-    private ParseStatus? ProcessCodestream(ReadOnlySpan<byte> remaining, ref int consumed)
+    private ParseStatus? ProcessCodestream(ReadOnlySpan<byte> remaining, bool isEndOfInput, ref int consumed)
     {
         if (_walker.IsComplete)
         {
@@ -534,7 +546,13 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
             }
         }
 
-        var streamEvent = _walker.Feed(piece, out var taken);
+        // The walker parses the headers again when the bytes it has doubled, or when no byte of the codestream follows: the
+        // end of the input, the end of the last box of the codestream, or the limit of encoded bytes, which the next byte
+        // would exceed
+        var isEndOfCodestream = (isEndOfInput && piece.Length == remaining.Length)
+            || (!_boxExtendsToEnd && _codestreamEndsWithBox && piece.Length == _boxRemaining)
+            || _position + consumed + remaining.Length >= _context.Limits.MaxEncodedBytes;
+        var streamEvent = _walker.Feed(piece, out var taken, isEndOfCodestream);
         consumed += taken;
         if (!_boxExtendsToEnd)
         {

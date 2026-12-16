@@ -174,6 +174,8 @@ pixel each) and writes each frame when the next one is given, or when the output
 - Durations are hundredths of a second: 1/30 s is rounded to 0.03 s by default. A duration above 655.35 s is rejected,
   never clamped, and so is a play count above 65,536.
 - A frame is at most 65,535 pixels per side.
+- The part of an image that is outside the canvas is decoded and dropped. Its pixels count toward
+  [MaxTotalPixels](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTotalPixels), besides those of the frames.
 - Every frame is written as a full frame by default, so an animation that changes a small area stays large. Set
   [OptimizeFrames](cref:Meziantou.Framework.Imaging.Formats.GifEncoder.OptimizeFrames) to store only the rectangle that changes in each frame (see below).
 - The plain-text extension (text rendered by the viewer) is rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). The

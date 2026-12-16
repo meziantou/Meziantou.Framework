@@ -22,8 +22,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </para>
 /// <para>
 /// Memory: the canvas of each derivation being built on the path from the image to the input that is rendered, and
-/// one input at a time, all charged to the operation scope. The coded images that are decoded count toward
-/// <c>MaxTotalPixels</c> like the frames of a bitstream that are not shown.
+/// one input at a time, all charged to the operation scope. The coded images that are decoded, and the canvas of each
+/// derivation, crop and rotation that is built, count toward <c>MaxTotalPixels</c> like the frames of a bitstream that
+/// are not shown: an image that several derivations use is built once for each use.
 /// </para>
 /// </remarks>
 internal sealed partial class AvifDecoder
@@ -191,7 +192,7 @@ internal sealed partial class AvifDecoder
         Surface? surface = null;
         try
         {
-            surface = new Surface(_context.Scope, size.Width, size.Height);
+            surface = CreateSurface(size.Width, size.Height);
             for (var i = 0; i < node.Inputs.Length; i++)
             {
                 using var input = RenderNode(structure, node.Inputs[i], max, applyOperations: true);
@@ -233,7 +234,7 @@ internal sealed partial class AvifDecoder
         Surface? surface = null;
         try
         {
-            surface = new Surface(_context.Scope, size.Width, size.Height);
+            surface = CreateSurface(size.Width, size.Height);
             for (var y = 0; y < size.Height; y++)
             {
                 var row = surface.GetRow(y);
@@ -301,7 +302,7 @@ internal sealed partial class AvifDecoder
         Surface? surface = null;
         try
         {
-            surface = new Surface(_context.Scope, rectangle.Width, rectangle.Height);
+            surface = CreateSurface(rectangle.Width, rectangle.Height);
             for (var y = 0; y < rectangle.Height; y++)
             {
                 source.GetRow(rectangle.Y + y).Slice(4 * rectangle.X, 4 * rectangle.Width).CopyTo(surface.GetRow(y));
@@ -323,7 +324,7 @@ internal sealed partial class AvifDecoder
         Surface? surface = null;
         try
         {
-            surface = new Surface(_context.Scope, size.Width, size.Height);
+            surface = CreateSurface(size.Width, size.Height);
             for (var y = 0; y < size.Height; y++)
             {
                 var row = surface.GetRow(y);
@@ -345,6 +346,14 @@ internal sealed partial class AvifDecoder
         {
             surface?.Dispose();
         }
+    }
+
+    // The canvas of a derivation, a crop or a rotation is built again for each use of its image, and each is filled
+    // pixel by pixel: its pixels count toward MaxTotalPixels like those of the coded images, before it is allocated
+    private Surface CreateSurface(int width, int height)
+    {
+        _context.Tracker?.ChargeHiddenPixels((long)width * height);
+        return new Surface(_context.Scope, width, height);
     }
 
     // Straight red, green, blue and alpha samples, row by row

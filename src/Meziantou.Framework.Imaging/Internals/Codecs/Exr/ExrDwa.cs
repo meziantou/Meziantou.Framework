@@ -40,6 +40,11 @@ internal sealed class ExrDwa : IDisposable
     private readonly AllocationScope _scope;
     private readonly List<ChannelState> _channels = [];
     private readonly List<Rule> _rules = [];
+
+    // The last rule that matches a suffix, by suffix (in lowercase for the rules that ignore the case) and pixel type, and
+    // the last of them that gives a component of a colour set
+    private readonly Dictionary<(string Suffix, bool IgnoreCase, ExrPixelType PixelType), (int Last, int LastCsc)> _ruleIndex = [];
+    private readonly List<ChannelState[]> _units = [];
     private readonly float[] _block = new float[3 * 64];
     private readonly ushort[] _coefficients = new ushort[3 * 64];
     private ExrHuffman? _huffman;
@@ -272,7 +277,7 @@ internal sealed class ExrDwa : IDisposable
         var acPosition = 0;
         var dcPosition = 0;
         var toLinear = GetToLinearTable();
-        foreach (var unit in GetUnits())
+        foreach (var unit in _units)
         {
             DecodeUnit(unit, ac, ref acPosition, dc, ref dcPosition, planes, toLinear);
         }
@@ -374,35 +379,6 @@ internal sealed class ExrDwa : IDisposable
 
     private static ushort ToHalf(float value) => BitConverter.HalfToUInt16Bits((Half)value);
 
-    private static bool SuffixEquals(string suffix, string rule, bool ignoreCase)
-    {
-        if (!ignoreCase)
-            return string.Equals(suffix, rule, StringComparison.Ordinal);
-
-        if (suffix.Length != rule.Length)
-            return false;
-
-        for (var i = 0; i < suffix.Length; i++)
-        {
-            var left = suffix[i];
-            var right = rule[i];
-            if (left is >= 'A' and <= 'Z')
-            {
-                left = (char)(left + 32);
-            }
-
-            if (right is >= 'A' and <= 'Z')
-            {
-                right = (char)(right + 32);
-            }
-
-            if (left != right)
-                return false;
-        }
-
-        return true;
-    }
-
     /// <summary>Reads the rule block of version 2 (section 8.3).</summary>
     /// <returns>The size of the block.</returns>
     private int ReadRules(ReadOnlySpan<byte> data)
@@ -434,6 +410,7 @@ internal sealed class ExrDwa : IDisposable
             rules = rules[(end + 3)..];
         }
 
+        IndexRules();
         return size;
     }
 
@@ -451,14 +428,45 @@ internal sealed class ExrDwa : IDisposable
         {
             _rules.Add(new Rule("a", Scheme.Rle, -1, type, IgnoreCase: true));
         }
+
+        IndexRules();
     }
 
-    /// <summary>Classifies the channels and forms the colour sets (section 8.4).</summary>
+    /// <summary>Indexes the rules by the suffixes and the pixel types they match.</summary>
+    private void IndexRules()
+    {
+        _ruleIndex.Clear();
+        for (var i = 0; i < _rules.Count; i++)
+        {
+            var rule = _rules[i];
+            var key = (rule.IgnoreCase ? ToLowerAscii(rule.Suffix) : rule.Suffix, rule.IgnoreCase, rule.PixelType);
+            var lastCsc = _ruleIndex.TryGetValue(key, out var entry) ? entry.LastCsc : -1;
+            _ruleIndex[key] = (i, rule.Csc >= 0 ? i : lastCsc);
+        }
+    }
+
+    private static string ToLowerAscii(string value)
+    {
+        if (!value.AsSpan().ContainsAnyInRange('A', 'Z'))
+            return value;
+
+        return string.Create(value.Length, value, static (span, value) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                var c = value[i];
+                span[i] = c is >= 'A' and <= 'Z' ? (char)(c + 32) : c;
+            }
+        });
+    }
+
+    /// <summary>Classifies the channels and forms the colour sets (section 8.4), and the lossy units in their coding order: the colour sets, then the other lossy channels (section 8.5).</summary>
     private void Classify(in ExrChunkLayout layout)
     {
         _channels.Clear();
         var channels = layout.Channels;
-        var groups = new List<(string Prefix, int[] Slots)>();
+        var groups = new List<int[]>();
+        var groupIndex = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var c = 0; c < channels.Count; c++)
         {
             var channel = channels[c];
@@ -466,40 +474,42 @@ internal sealed class ExrDwa : IDisposable
             var suffix = dot < 0 ? channel.Name : channel.Name[(dot + 1)..];
             var prefix = dot < 0 ? string.Empty : channel.Name[..(dot + 1)];
             var state = new ChannelState(c, channel, layout.GetSampleCount(c), layout.GetLineCount(c));
-            var csc = -1;
-            foreach (var rule in _rules)
-            {
-                if (rule.PixelType != channel.PixelType || !SuffixEquals(suffix, rule.Suffix, rule.IgnoreCase))
-                    continue;
 
-                state.Scheme = rule.Scheme;
-                if (rule.Csc >= 0)
-                {
-                    csc = rule.Csc;
-                }
+            // The last rule that matches the channel gives its scheme, and the last one that gives a component its component
+            var matching = _ruleIndex.TryGetValue((ToLowerAscii(suffix), true, channel.PixelType), out var ignoringCase) ? ignoringCase : (Last: -1, LastCsc: -1);
+            if (_ruleIndex.TryGetValue((suffix, false, channel.PixelType), out var exact))
+            {
+                matching = (Math.Max(matching.Last, exact.Last), Math.Max(matching.LastCsc, exact.LastCsc));
             }
 
+            if (matching.Last >= 0)
+            {
+                state.Scheme = _rules[matching.Last].Scheme;
+            }
+
+            var csc = matching.LastCsc >= 0 ? _rules[matching.LastCsc].Csc : -1;
             if (state.Scheme == Scheme.LossyDct && channel.PixelType == ExrPixelType.UInt)
                 throw Invalid($"the UINT channel '{channel.Name}' is classified as lossy.");
 
-            var group = groups.FindIndex(item => string.Equals(item.Prefix, prefix, StringComparison.Ordinal));
-            if (group < 0)
+            if (!groupIndex.TryGetValue(prefix, out var group))
             {
-                groups.Add((prefix, [-1, -1, -1]));
-                group = groups.Count - 1;
+                group = groups.Count;
+                groups.Add([-1, -1, -1]);
+                groupIndex.Add(prefix, group);
             }
 
             if (csc >= 0)
             {
-                groups[group].Slots[csc] = c;
+                groups[group][csc] = c;
             }
 
             _channels.Add(state);
         }
 
         // A group of three channels of the same sampling is a colour set
+        _units.Clear();
         var set = 0;
-        foreach (var (_, slots) in groups)
+        foreach (var slots in groups)
         {
             if (slots[0] < 0 || slots[1] < 0 || slots[2] < 0)
                 continue;
@@ -519,39 +529,24 @@ internal sealed class ExrDwa : IDisposable
                 state.Component = component;
             }
 
+            _units.Add([_channels[slots[0]], _channels[slots[1]], _channels[slots[2]]]);
             set++;
-        }
-    }
-
-    /// <summary>Gets the lossy units in their coding order: the colour sets, then the other lossy channels (section 8.5).</summary>
-    private List<ChannelState[]> GetUnits()
-    {
-        var units = new List<ChannelState[]>();
-        for (var set = 0; ; set++)
-        {
-            var members = _channels.Where(state => state.Set == set).OrderBy(state => state.Component).ToArray();
-            if (members.Length == 0)
-                break;
-
-            units.Add(members);
         }
 
         foreach (var state in _channels)
         {
             if (state.Scheme == Scheme.LossyDct && state.Set < 0)
             {
-                units.Add([state]);
+                _units.Add([state]);
             }
         }
-
-        return units;
     }
 
     /// <summary>Counts the blocks of the lossy units, once for each component of their unit (section 8.5).</summary>
     private long CountBlockComponents()
     {
         long count = 0;
-        foreach (var unit in GetUnits())
+        foreach (var unit in _units)
         {
             var width = unit[0].Width;
             var height = unit[0].Height;

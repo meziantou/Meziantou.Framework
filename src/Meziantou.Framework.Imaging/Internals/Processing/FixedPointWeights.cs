@@ -103,13 +103,25 @@ internal sealed class FixedPointWeights : IDisposable
             total = (long)outputLength * taps;
         }
 
+        var maxWindow = 0;
+        for (var d = 0; d < outputLength; d++)
+        {
+            maxWindow = Math.Max(maxWindow, weights.GetCount(d));
+        }
+
         var starts = ResampleWeights.Rent<int>(scope, outputLength);
         PooledBuffer? values = null;
         try
         {
             values = ResampleWeights.Rent<short>(scope, total);
             var result = new FixedPointWeights(outputLength, first, Math.Max(last - first + 1, taps), taps, starts, values);
-            if (!result.Fill(weights, last))
+            bool isFilled;
+            using (var scratch = ResampleWeights.Rent<QuantizationUnit>(scope, maxWindow))
+            {
+                isFilled = result.Fill(weights, last, unsafe(MemoryMarshal.Cast<byte, QuantizationUnit>(scratch.Span)));
+            }
+
+            if (!isFilled)
             {
                 result.Dispose();
                 return null;
@@ -125,11 +137,17 @@ internal sealed class FixedPointWeights : IDisposable
         }
     }
 
+    /// <summary>The largest residue given out one unit at a time, each one by a scan of the window.</summary>
+    private const int MaxResiduePerScan = 8;
+
     /// <summary>
     /// Quantizes one window of weights into <paramref name="destination"/> (see the remarks of the class).
     /// </summary>
+    /// <param name="weights">The weights of the window.</param>
+    /// <param name="destination">The quantized weights.</param>
+    /// <param name="scratch">Room for one unit per weight, used when the residue is given out at once.</param>
     /// <returns><see langword="false"/> when a weight does not fit 16 bits.</returns>
-    internal static bool Quantize(ReadOnlySpan<double> weights, Span<short> destination)
+    internal static bool Quantize(ReadOnlySpan<double> weights, Span<short> destination, Span<QuantizationUnit> scratch)
     {
         var sum = 0L;
         for (var i = 0; i < weights.Length; i++)
@@ -142,26 +160,53 @@ internal sealed class FixedPointWeights : IDisposable
             sum += (long)rounded;
         }
 
-        for (var residue = One - sum; residue != 0; residue -= Math.Sign(residue))
+        var residue = One - sum;
+        if (Math.Abs(residue) <= MaxResiduePerScan)
         {
-            // The weight whose rounding lost the most in the direction of the residue (ties: the lowest index)
-            var best = -1;
-            var bestRemainder = 0d;
-            for (var i = 0; i < weights.Length; i++)
+            for (; residue != 0; residue -= Math.Sign(residue))
             {
-                var remainder = (weights[i] * One) - destination[i];
-                if (best < 0 || (residue > 0 ? remainder > bestRemainder : remainder < bestRemainder))
+                // The weight whose rounding lost the most in the direction of the residue (ties: the lowest index)
+                var best = -1;
+                var bestRemainder = 0d;
+                for (var i = 0; i < weights.Length; i++)
                 {
-                    best = i;
-                    bestRemainder = remainder;
+                    var remainder = (weights[i] * One) - destination[i];
+                    if (best < 0 || (residue > 0 ? remainder > bestRemainder : remainder < bestRemainder))
+                    {
+                        best = i;
+                        bestRemainder = remainder;
+                    }
                 }
+
+                var adjusted = destination[best] + Math.Sign(residue);
+                if (adjusted is > short.MaxValue or < short.MinValue + 1)
+                    return false;
+
+                destination[best] = (short)adjusted;
             }
 
-            var adjusted = destination[best] + Math.Sign(residue);
+            return true;
+        }
+
+        // The same units given out at once: a weight given a unit loses more than any other remainder, so the units go to
+        // the weights in the order of their remainders (ties: the lowest index), one each, and again in that order when
+        // there are more units than weights. A window of thousands of equal weights can have thousands of units to give.
+        var order = scratch[..weights.Length];
+        for (var i = 0; i < weights.Length; i++)
+        {
+            order[i] = new QuantizationUnit((weights[i] * One) - destination[i], i);
+        }
+
+        var sign = Math.Sign(residue);
+        order.Sort(new QuantizationUnitComparer(sign > 0));
+        for (var unit = 0L; unit < Math.Abs(residue); unit++)
+        {
+            var index = order[(int)(unit % order.Length)].Index;
+            var adjusted = destination[index] + sign;
             if (adjusted is > short.MaxValue or < short.MinValue + 1)
                 return false;
 
-            destination[best] = (short)adjusted;
+            destination[index] = (short)adjusted;
         }
 
         return true;
@@ -173,7 +218,7 @@ internal sealed class FixedPointWeights : IDisposable
         _starts.Dispose();
     }
 
-    private bool Fill(ResampleWeights weights, int last)
+    private bool Fill(ResampleWeights weights, int last, Span<QuantizationUnit> scratch)
     {
         var starts = unsafe(MemoryMarshal.Cast<byte, int>(_starts.Span));
         var all = unsafe(MemoryMarshal.Cast<byte, short>(_weights.Span));
@@ -197,7 +242,7 @@ internal sealed class FixedPointWeights : IDisposable
                 target = all.Slice((d * Taps) + start - paddedStart, window.Length);
             }
 
-            if (!Quantize(window, target))
+            if (!Quantize(window, target, scratch))
                 return false;
 
             long positive = 0, negative = 0;
@@ -222,5 +267,19 @@ internal sealed class FixedPointWeights : IDisposable
         MinNegativeSum = minNegative;
         MaxAbsoluteSum = maxAbsolute;
         return true;
+    }
+
+    /// <summary>A weight that can be given a unit of the residue, and how much its rounding lost.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    internal readonly record struct QuantizationUnit(double Remainder, int Index);
+
+    /// <summary>Orders the weights by remainder, the largest first for a positive residue (ties: the lowest index).</summary>
+    private readonly struct QuantizationUnitComparer(bool isPositive) : IComparer<QuantizationUnit>
+    {
+        public int Compare(QuantizationUnit x, QuantizationUnit y)
+        {
+            var byRemainder = isPositive ? y.Remainder.CompareTo(x.Remainder) : x.Remainder.CompareTo(y.Remainder);
+            return byRemainder != 0 ? byRemainder : x.Index.CompareTo(y.Index);
+        }
     }
 }

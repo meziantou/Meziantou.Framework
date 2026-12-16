@@ -231,9 +231,9 @@ internal sealed class HeifImageNode
 
             // The alpha plane of an image that is built is the one of its inputs: an auxiliary image of the derivation
             // would have to be built the same way
-            foreach (var candidate in meta.References)
+            foreach (var candidate in meta.GetReferencesTo(item.Id))
             {
-                if (candidate.Type is HeifFormat.Auxl && candidate.ToItemIds.AsSpan().Contains(item.Id) && meta.Items.TryGetValue(candidate.FromItemId, out var auxiliary) && HeifImagePlan.IsAlphaAuxiliary(binding, meta, payload, auxiliary))
+                if (candidate.Type is HeifFormat.Auxl && meta.Items.TryGetValue(candidate.FromItemId, out var auxiliary) && HeifImagePlan.IsAlphaAuxiliary(binding, meta, payload, auxiliary))
                     throw binding.Unsupported($"A derived image of the {binding.Name} file has an alpha plane of its own.", "alpha plane of a derived image");
             }
         }
@@ -299,9 +299,9 @@ internal sealed class HeifImageNode
     private static HeifItemReference? FindInputs(HeifCodecBinding binding, HeifMetaBox meta, HeifItem item)
     {
         HeifItemReference? reference = null;
-        foreach (var candidate in meta.References)
+        foreach (var candidate in meta.GetReferencesFrom(item.Id))
         {
-            if (candidate.Type is HeifFormat.Dimg && candidate.FromItemId == item.Id)
+            if (candidate.Type is HeifFormat.Dimg)
             {
                 if (reference is not null)
                     throw binding.Invalid("a derived image has two lists of input images.");
@@ -334,9 +334,9 @@ internal sealed class HeifImageNode
     {
         var binding = Image.Binding;
         var id = Image.Item.Id;
-        foreach (var reference in meta.References)
+        foreach (var reference in meta.GetReferencesTo(id))
         {
-            if (reference.Type is not HeifFormat.Auxl || !reference.ToItemIds.AsSpan().Contains(id) || Alpha is not null)
+            if (reference.Type is not HeifFormat.Auxl || Alpha is not null)
                 continue;
 
             if (!meta.Items.TryGetValue(reference.FromItemId, out var auxiliary) || !HeifImagePlan.IsAlphaAuxiliary(binding, meta, payload, auxiliary))
@@ -353,9 +353,9 @@ internal sealed class HeifImageNode
                 throw binding.Unsupported($"The alpha plane of the {binding.Name} image is not transformed as the color image.", "alpha plane with other transformations");
         }
 
-        foreach (var reference in meta.References)
+        foreach (var reference in meta.GetReferencesFrom(id))
         {
-            if (reference.Type is not HeifFormat.Prem || reference.FromItemId != id)
+            if (reference.Type is not HeifFormat.Prem)
                 continue;
 
             if (Alpha is not { } alpha || !reference.ToItemIds.AsSpan().Contains(alpha.Item.Id))

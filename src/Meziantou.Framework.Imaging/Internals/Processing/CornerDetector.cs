@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Imaging.Internals;
@@ -29,6 +30,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal static class CornerDetector
 {
+    /// <summary>The number of candidates charged to the scope at once.</summary>
+    private const int CandidatesPerCharge = 4096;
+
     private static readonly int[] CircleX = [0, 1, 2, 3, 3, 3, 2, 1, 0, -1, -2, -3, -3, -3, -2, -1];
     private static readonly int[] CircleY = [-3, -3, -2, -1, 0, 1, 2, 3, 3, 3, 2, 1, 0, -1, -2, -3];
 
@@ -58,7 +62,7 @@ internal static class CornerDetector
             threshold = largest * options.ResponseThreshold;
         }
 
-        return Select(responses, width, height, threshold, options, cancellationToken);
+        return Select(scope, responses, width, height, threshold, options, cancellationToken);
     }
 
     /// <summary>Reads the luma premultiplied by alpha of every pixel, as a fraction of the largest sample.</summary>
@@ -311,26 +315,52 @@ internal static class CornerDetector
         return false;
     }
 
-    /// <summary>Keeps the local maxima above the threshold, the strongest first, at least the minimum distance apart.</summary>
-    private static List<ImageCorner> Select(ReadOnlySpan<double> responses, int width, int height, double threshold, CornerDetectionOptions options, CancellationToken cancellationToken)
+    /// <summary>
+    /// Keeps the local maxima above the threshold, the strongest first, at least the minimum distance apart. The
+    /// candidates, up to a quarter of the pixels, are charged to the scope as they are found, twice their size for the
+    /// copy the list makes when it grows.
+    /// </summary>
+    private static List<ImageCorner> Select(AllocationScope scope, ReadOnlySpan<double> responses, int width, int height, double threshold, CornerDetectionOptions options, CancellationToken cancellationToken)
     {
-        var candidates = new List<ImageCorner>();
-        for (var y = 0; y < height; y++)
+        var charges = new List<AllocationCharge>();
+        try
         {
-            if (y % ProcessingKernels.RowsPerCancellationCheck == 0)
+            var candidates = new List<ImageCorner>();
+            for (var y = 0; y < height; y++)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            for (var x = 0; x < width; x++)
-            {
-                var response = responses[(y * width) + x];
-                if (response >= threshold && IsLocalMaximum(responses, width, height, x, y, response))
+                if (y % ProcessingKernels.RowsPerCancellationCheck == 0)
                 {
-                    candidates.Add(new ImageCorner(x, y, response));
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                for (var x = 0; x < width; x++)
+                {
+                    var response = responses[(y * width) + x];
+                    if (response >= threshold && IsLocalMaximum(responses, width, height, x, y, response))
+                    {
+                        if (candidates.Count % CandidatesPerCharge == 0)
+                        {
+                            charges.Add(scope.Charge(2L * CandidatesPerCharge * Unsafe.SizeOf<ImageCorner>(), AllocationKind.Temporary));
+                        }
+
+                        candidates.Add(new ImageCorner(x, y, response));
+                    }
                 }
             }
+
+            return Select(candidates, options, cancellationToken);
         }
+        finally
+        {
+            foreach (var charge in charges)
+            {
+                charge.Dispose();
+            }
+        }
+    }
+
+    private static List<ImageCorner> Select(List<ImageCorner> candidates, CornerDetectionOptions options, CancellationToken cancellationToken)
+    {
 
         candidates.Sort(static (a, b) =>
         {

@@ -289,7 +289,8 @@ internal sealed class JpegXlSplines : IDisposable
         return widthEstimate * manhattanDistance;
     }
 
-    private static void DrawSpline(JpegXlImageBuffer frame, int startX, int startY, ReadOnlySpan<int> deltas, ReadOnlySpan<float> color, ReadOnlySpan<float> sigma, CancellationToken cancellationToken)
+    /// <summary>Draws a spline: its control points are given by the deltas of their deltas.</summary>
+    internal static void DrawSpline(JpegXlImageBuffer frame, int startX, int startY, ReadOnlySpan<int> deltas, ReadOnlySpan<float> color, ReadOnlySpan<float> sigma, CancellationToken cancellationToken)
     {
         // The curve is measured first: the color and the thickness depend on the fraction of its length
         var walker = new Walker(startX, startY, deltas);
@@ -310,6 +311,11 @@ internal sealed class JpegXlSplines : IDisposable
             return;
 
         var inverseArcLength = 1f / arcLength;
+        var reach = GetReach(color, sigma);
+        var minX = -reach;
+        var minY = -reach;
+        var maxX = frame.Width + reach;
+        var maxY = frame.Height + reach;
         walker = new Walker(startX, startY, deltas);
         long step = 0;
         Span<float> spotColor = stackalloc float[3];
@@ -322,6 +328,11 @@ internal sealed class JpegXlSplines : IDisposable
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
+            // A spot whose center is further from the frame than any spot of the spline reaches adds nothing: its color and
+            // thickness are not computed
+            if (walker.X < minX || walker.X > maxX || walker.Y < minY || walker.Y > maxY)
+                continue;
+
             var position = (CoefficientCount - 1) * progress;
             for (var c = 0; c < 3; c++)
             {
@@ -329,6 +340,36 @@ internal sealed class JpegXlSplines : IDisposable
             }
 
             DrawSpot(frame, walker.X, walker.Y, walker.Multiplier, spotColor, Evaluate(sigma, position));
+        }
+    }
+
+    /// <summary>
+    /// Gets a distance from its center beyond which no spot of a spline adds anything, whatever its position along the
+    /// curve: the one <see cref="DrawSpot"/> computes for the largest color and thickness the coefficients can give (a
+    /// value is at most <c>sqrt(2)</c> times the sum of the magnitudes of the coefficients, and the intensity at most 1),
+    /// plus a margin for the rounding. Infinite when nothing bounds it.
+    /// </summary>
+    private static float GetReach(ReadOnlySpan<float> color, ReadOnlySpan<float> sigma)
+    {
+        var maxColor = 0.01;
+        for (var c = 0; c < 3; c++)
+        {
+            maxColor = Math.Max(maxColor, GetMaxValue(color.Slice(c * CoefficientCount, CoefficientCount)));
+        }
+
+        var maxSigma = GetMaxValue(sigma);
+        var reach = (maxSigma * Math.Sqrt(2 * (Math.Log(maxColor) - (Math.Log(0.1) * 5)))) + 2;
+        return double.IsFinite(reach) && reach < float.MaxValue ? (float)reach : float.PositiveInfinity;
+
+        static double GetMaxValue(ReadOnlySpan<float> coefficients)
+        {
+            var sum = 0.0;
+            foreach (var coefficient in coefficients)
+            {
+                sum += Math.Abs(coefficient);
+            }
+
+            return 1.41421356237309504880 * sum * 1.001;
         }
     }
 

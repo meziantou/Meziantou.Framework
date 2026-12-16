@@ -130,6 +130,9 @@ faster.
   decoded whole before the area is kept. See
   [Decode an area](../05-LoadingAndSaving/02-LoadingImages.md#decode-an-area).
 - A side is at most 65,536 pixels (65,535 for an image sequence), and a still image at most 4 GiB.
+- An image built from other images (an overlay, or a grid of derived images) builds a canvas for each use of each of
+  its images, and for each rotation, mirroring or crop of one of them. These canvases, and the coded images, count toward
+  [MaxTotalPixels](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTotalPixels), so such an image needs more than its own pixels.
 - A file without a `colr` box takes its color description from the AV1 bitstream: from the last sequence header before
   the first frame, the one the image is decoded with, when a bitstream repeats it. A header-only identification reads
   only the first bytes of the bitstream: when they end before the first frame, the color description and the color

@@ -89,6 +89,15 @@ internal sealed class HeicBinding : HeifCodecBinding
         if (TryFindSequenceParameterSet(configuration, out _))
             return true;
 
+        return TryLocateBitstreamHeaderInData(configuration, data, out end);
+    }
+
+    public override bool? TryLocateBitstreamHeaderInData(ReadOnlySpan<byte> configuration, ReadOnlySpan<byte> data, out int end)
+    {
+        end = 0;
+        if (configuration.IsEmpty)
+            return false;
+
         var lengthSize = HeicConfigurationRecord.GetNalUnitLengthSize(configuration);
         var position = 0;
         while (true)
@@ -120,36 +129,35 @@ internal sealed class HeicBinding : HeifCodecBinding
     }
 
     public override HeifBitstreamFormat ReadBitstreamFormat(AllocationScope scope, ReadOnlySpan<byte> configuration, ReadOnlySpan<byte> data, int operatingPoint)
+        => ReadConfigurationBitstreamFormat(scope, configuration) ?? ReadDataBitstreamFormat(scope, configuration.IsEmpty ? 4 : HeicConfigurationRecord.GetNalUnitLengthSize(configuration), data);
+
+    /// <summary>Gets the format of the sequence parameter set of a configuration record, or <see langword="null"/> when the record has none.</summary>
+    public static HeifBitstreamFormat? ReadConfigurationBitstreamFormat(AllocationScope scope, ReadOnlySpan<byte> configuration)
+        => TryFindSequenceParameterSet(configuration, out var nalUnit) ? ToBitstreamFormat(HevcSequenceParameterSet.Parse(scope, nalUnit)) : null;
+
+    /// <summary>Gets the format of the first sequence parameter set of the data of an item, which precedes its slices.</summary>
+    public static HeifBitstreamFormat ReadDataBitstreamFormat(AllocationScope scope, int lengthSize, ReadOnlySpan<byte> data)
     {
-        if (!TryFindSequenceParameterSet(configuration, out var nalUnit))
+        var position = 0;
+        while (true)
         {
-            var lengthSize = configuration.IsEmpty ? 4 : HeicConfigurationRecord.GetNalUnitLengthSize(configuration);
-            var position = 0;
-            while (nalUnit.IsEmpty)
-            {
-                if (data.Length - position < lengthSize + 2)
-                    throw Invalid("an HEVC image has no sequence parameter set.");
+            if (data.Length - position < lengthSize + 2)
+                throw Instance.Invalid("an HEVC image has no sequence parameter set.");
 
-                var length = ReadNalUnitLength(data[position..], lengthSize);
-                if (length < 2 || length > data.Length - position - lengthSize)
-                    throw Invalid("a NAL unit of an HEVC image exceeds its data.");
+            var length = ReadNalUnitLength(data[position..], lengthSize);
+            if (length < 2 || length > data.Length - position - lengthSize)
+                throw Instance.Invalid("a NAL unit of an HEVC image exceeds its data.");
 
-                var unit = data.Slice(position + lengthSize, (int)length);
-                var type = GetNalUnitType(unit);
-                if (type is HevcConstants.NalSps)
-                {
-                    nalUnit = unit;
-                }
-                else if (type <= HevcConstants.NalRsvVcl31)
-                {
-                    throw Invalid("an HEVC image has no sequence parameter set.");
-                }
+            var unit = data.Slice(position + lengthSize, (int)length);
+            var type = GetNalUnitType(unit);
+            if (type is HevcConstants.NalSps)
+                return ToBitstreamFormat(HevcSequenceParameterSet.Parse(scope, unit));
 
-                position += lengthSize + (int)length;
-            }
+            if (type <= HevcConstants.NalRsvVcl31)
+                throw Instance.Invalid("an HEVC image has no sequence parameter set.");
+
+            position += lengthSize + (int)length;
         }
-
-        return ToBitstreamFormat(HevcSequenceParameterSet.Parse(scope, nalUnit));
     }
 
     public override HeifDecodeObserver CreateDecodeObserver(ImageDecodeRequest request, ImageCodecContext context) => new HeicDecoder(request, context);

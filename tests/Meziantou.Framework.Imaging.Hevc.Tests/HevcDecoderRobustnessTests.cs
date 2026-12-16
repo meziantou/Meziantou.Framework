@@ -321,6 +321,21 @@ public sealed class HevcDecoderRobustnessTests
         return ReferenceHevcStream.SplitAnnexB(File.ReadAllBytes(corpus.GetHevcVectorPath(corpus.GetHevcVector(id))));
     }
 
+    [Fact]
+    public async Task ASubstreamTakenAfterAnEarlierOneStoppedReleasesTheOneThatWaitsForIt()
+    {
+        // Three rows of a wavefront: the first is taken, the third waits for the second. The first stops, then the second
+        // is taken: it is not decoded, and it is published as stopped, so that the third does not wait for it forever.
+        using var job = new HevcSubstreamJob(AllocationScope.Create(configuration: null), 3);
+        job.ResetProgress();
+        Assert.Equal(0, job.TakeNext());
+        job.StopAfter(0);
+        Assert.Equal(-1, job.TakeNext());
+        await Task.Run(() => job.WaitFor(1, 0), TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.Equal(-1, job.TakeNext());
+        Assert.Equal(-1, job.TakeNext());
+    }
+
     /// <summary>
     /// Damaged slice segments by several workers: a substream that fails, a slice segment that ends before its last entry
     /// point, an entry point that is not where the substream before it ends. The workers decode the substreams from their

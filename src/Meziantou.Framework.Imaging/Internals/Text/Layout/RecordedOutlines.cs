@@ -187,19 +187,35 @@ internal sealed class RecordedOutlines
         }
     }
 
-    /// <summary>Records outlines one after the other, and measures each one with a <see cref="GlyphBoundsSink"/>.</summary>
+    /// <summary>
+    /// Records outlines one after the other, and measures each one with a <see cref="GlyphBoundsSink"/>. The outlines
+    /// recorded together hold at most <see cref="CoordinatesPerGlyphOperation"/> coordinates for each operation that
+    /// <see cref="ImageResourceLimits.MaxGlyphComplexity"/> allows one glyph.
+    /// </summary>
     internal sealed class Recorder : OutlineSink
     {
+        /// <summary>
+        /// The coordinates the outlines recorded together hold, for each operation one glyph can spend: the outlines of
+        /// thousands of distinct glyphs, and a few glyphs as large as the limit allows.
+        /// </summary>
+        public const int CoordinatesPerGlyphOperation = 16;
+
         private readonly List<byte> _commands = [];
         private readonly List<double> _coordinates = [];
         private readonly List<int> _commandStarts = [0];
         private readonly List<int> _coordinateStarts = [0];
+        private long _maxCoordinates = long.MaxValue;
 
         /// <summary>Gets the bounds of the outline being recorded.</summary>
         public GlyphBoundsSink Bounds { get; } = new();
 
-        /// <summary>Starts an outline.</summary>
-        public void Begin() => Bounds.Reset();
+        /// <summary>Starts an outline of a font.</summary>
+        /// <param name="maxGlyphComplexity">The <see cref="ImageResourceLimits.MaxGlyphComplexity"/> of the font, which bounds the coordinates of all the outlines.</param>
+        public void Begin(long maxGlyphComplexity)
+        {
+            Bounds.Reset();
+            _maxCoordinates = maxGlyphComplexity > long.MaxValue / CoordinatesPerGlyphOperation ? long.MaxValue : maxGlyphComplexity * CoordinatesPerGlyphOperation;
+        }
 
         /// <summary>Ends the outline being recorded.</summary>
         /// <returns>Its index.</returns>
@@ -214,6 +230,7 @@ internal sealed class RecordedOutlines
 
         public override void MoveTo(double x, double y)
         {
+            Reserve(2);
             _commands.Add(MoveToCommand);
             _coordinates.Add(x);
             _coordinates.Add(y);
@@ -222,6 +239,7 @@ internal sealed class RecordedOutlines
 
         public override void LineTo(double x, double y)
         {
+            Reserve(2);
             _commands.Add(LineToCommand);
             _coordinates.Add(x);
             _coordinates.Add(y);
@@ -230,6 +248,7 @@ internal sealed class RecordedOutlines
 
         public override void QuadraticTo(double controlX, double controlY, double x, double y)
         {
+            Reserve(4);
             _commands.Add(QuadraticToCommand);
             _coordinates.Add(controlX);
             _coordinates.Add(controlY);
@@ -240,6 +259,7 @@ internal sealed class RecordedOutlines
 
         public override void CubicTo(double control1X, double control1Y, double control2X, double control2Y, double x, double y)
         {
+            Reserve(6);
             _commands.Add(CubicToCommand);
             _coordinates.Add(control1X);
             _coordinates.Add(control1Y);
@@ -252,8 +272,17 @@ internal sealed class RecordedOutlines
 
         public override void Close()
         {
+            Reserve(0);
             _commands.Add(CloseCommand);
             Bounds.Close();
+        }
+
+        /// <exception cref="ImageResourceLimitException">The outlines hold too many coordinates.</exception>
+        private void Reserve(int coordinates)
+        {
+            var count = Math.Max((long)_coordinates.Count + coordinates, _commands.Count + 1L);
+            if (count > _maxCoordinates)
+                throw new ImageResourceLimitException(ImageResourceLimitKind.GlyphComplexity, _maxCoordinates, count);
         }
     }
 }

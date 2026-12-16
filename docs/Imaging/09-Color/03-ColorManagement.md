@@ -479,6 +479,7 @@ public static (byte[] Rgb, IReadOnlyList<double> Inks) SpotColor(string swatchBo
   device.
 - An iccMAX (version 5) named color profile stores several tints of each color: the collection holds the color at full
   tint.
+- A profile of more than 65,536 colors is an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException): swatch books have a few thousand.
 
 ## Supported profiles
 
@@ -490,10 +491,12 @@ double precision from the formulas of the ICC specification, so they give the sa
 ICC version 5 (iccMAX) profiles convert the same way when their profile connection space is CIEXYZ or CIELAB under the
 standard D50 conditions. Their tables may be processing elements: curve sets, matrices, lookup tables of
 floating-point entries, tint arrays and calculators, the small programs of iccMAX, which run in single precision as
-the specification defines them. Their tags of the absolute colorimetric intent are used, and each colorimetric intent
-falls back on the tag of the other one. A spectral connection space, custom viewing conditions, the color appearance,
+the specification defines them. A table of processing elements is evaluated for each color: one that needs more than
+65,536 operations per color, such as a lookup table of more than 13 inputs, is not supported. Their tags of the absolute
+colorimetric intent are used, and each colorimetric intent falls back on the tag of the other one. A spectral connection space, custom viewing conditions, the color appearance,
 emission and reflectance elements, and the material (BRDF) and multiplex connections are not supported.
 
-A malformed profile is an [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException). A valid profile of another kind (a named color profile where samples
+A malformed profile is an [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException), and so is a sampled curve of more than 65,536 entries, which
+16-bit samples never need. A valid profile of another kind (a named color profile where samples
 are converted, other color spaces, a device link or abstract profile outside a sequence, the iccMAX features above),
 or one that cannot be a destination, is an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).

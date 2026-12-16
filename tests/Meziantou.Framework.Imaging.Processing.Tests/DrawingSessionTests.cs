@@ -3133,6 +3133,36 @@ public sealed class DrawingSessionTests
     }
 
     [Fact]
+    public void TheTilesOfNestedPatternsCountTowardTheTotalPixels()
+    {
+        // Each pattern paints 6 squares, each at another scale, with the next one: a tile of each size is drawn, 6^levels
+        // tiles of at least 1,024 pixels each
+        static Brush Nest(int levels)
+        {
+            Brush brush = new SolidBrush(new Rgba32(200, 30, 30));
+            for (var level = 0; level < levels; level++)
+            {
+                var inner = brush;
+                brush = new PatternBrush(new RectangleD(0, 0, 8, 8), tile =>
+                {
+                    for (var i = 0; i < 6; i++)
+                    {
+                        tile.Transform(AffineTransform.CreateScale(1 + (i * 0.25), 1 + (i * 0.25)), scaled => scaled.FillRectangle(inner, new RectangleD(0, 0, 4, 4)));
+                    }
+                });
+            }
+
+            return brush;
+        }
+
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxTotalPixels = 100_000 } };
+        using var image = new Image<Rgba32>(16, 16, configuration);
+        image.Draw(canvas => canvas.FillRectangle(Nest(2), new RectangleD(0, 0, 16, 16)), Ct);
+        var exception = Assert.Throws<ImageResourceLimitException>(() => image.Draw(canvas => canvas.FillRectangle(Nest(7), new RectangleD(0, 0, 16, 16)), Ct));
+        Assert.Equal(ImageResourceLimitKind.TotalPixels, exception.Kind);
+    }
+
+    [Fact]
     public void ShadowsAndBlursInPerspectiveAreDrawnInThePlane()
     {
         // A transformation whose W changes by a billionth across the canvas: the shadow, the blur and the inner shadow
@@ -5743,6 +5773,21 @@ public sealed class DrawingSessionTests
     }
 
     /// <summary>Filters a white pixel at (1, 1) of a canvas of 6 by 6 pixels, or the whole canvas painted with a color.</summary>
+    [Fact]
+    public void TheWeightsOfAConvolutionCountTowardTheTotalPixels()
+    {
+        // A matrix of 255 by 255 weights on 64 by 64 pixels applies 266 million weights, more than the limit of a million;
+        // one of 3 by 3, 36,864
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxTotalPixels = 1_000_000 } };
+        using var image = new Image<Rgba32>(64, 64, configuration);
+        var large = new FilterGraph(new ConvolveMatrixPrimitive(255, 255, new double[255 * 255]) { Divisor = 1 });
+        var exception = Assert.Throws<ImageResourceLimitException>(() => image.Draw(canvas => canvas.Filter(large, layer => layer.FillRectangle(new Rgba32(255, 255, 255), new Rectangle(0, 0, 64, 64))), Ct));
+        Assert.Equal(ImageResourceLimitKind.TotalPixels, exception.Kind);
+        var small = new FilterGraph(new ConvolveMatrixPrimitive(3, 3, [1, 1, 1, 1, 1, 1, 1, 1, 1]));
+        image.Draw(canvas => canvas.Filter(small, layer => layer.FillRectangle(new Rgba32(255, 255, 255), new Rectangle(0, 0, 64, 64))), Ct);
+        Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][32, 32]);
+    }
+
     private static FilteredPixels DrawFiltered(Filter filter, Rgba32? color = null)
     {
         using var image = new Image<Rgba32>(6, 6);

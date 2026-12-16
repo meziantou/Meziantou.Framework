@@ -17,6 +17,10 @@ namespace Meziantou.Framework.Imaging.Drawing;
 /// by their alpha, are computed, the alpha is clamped to the range from 0 to 1 and each color to the range from 0 to the
 /// alpha. With it, the straight colors are computed and clamped to the range from 0 to 1, and the pixel keeps its alpha.
 /// </para>
+/// <para>
+/// The cost grows with the number of weights: each pixel of the subregion times each weight of the matrix counts as a
+/// pixel toward <see cref="ImageResourceLimits.MaxTotalPixels"/>, with the convolutions drawn before it on the canvas.
+/// </para>
 /// </remarks>
 public sealed class ConvolveMatrixPrimitive : FilterPrimitive
 {
@@ -149,6 +153,7 @@ public sealed class ConvolveMatrixPrimitive : FilterPrimitive
         var edges = context.Subregion;
         var mode = context.Processor.EdgeOverride ?? EdgeMode;
         var divisor = Divisor ?? GetSum(_kernel);
+        context.Processor.ChargeConvolution((long)subregion.Width * subregion.Height * OrderX * OrderY);
         var values = result.Values;
         Span<double> sum = stackalloc double[4];
         for (var y = subregion.Top; y < subregion.Bottom; y++)

@@ -166,7 +166,13 @@ internal sealed class HeifEditTimeline
             var runEnd = runStart + (step * count);
             if (delta is 0)
             {
-                // The images of the run are at the same time: an edit that contains it shows them all
+                // The images of the run are at the same time: an edit that contains it shows them all. The edits that end
+                // before the run end before the next runs too: each of them is passed once, however many runs follow
+                while (edit < _ends.Length && _ends[edit] < runStart)
+                {
+                    edit++;
+                }
+
                 for (var i = edit; i < _starts.Length && _starts[i] <= runStart; i++)
                 {
                     if (runStart <= _ends[i])

@@ -8,6 +8,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <list type="bullet">
 /// <item><description>The temporary file is created with <see cref="FileMode.CreateNew"/> (an existing file is never reused or truncated) and a random name, so it is owned by this output.</description></item>
 /// <item><description>On failure, cancellation or abort, the temporary file is closed and deleted, and an existing destination is left untouched. Only the owned temporary file is ever deleted.</description></item>
+/// <item><description>
+/// The new file keeps the permissions of the destination it replaces: on Unix, the temporary file is created with the mode
+/// of the destination (which the umask can only restrict), so that it is never more readable than the destination, even
+/// while it is written; on Windows, the destination is replaced with <see cref="File.Replace(string, string, string?, bool)"/>,
+/// which keeps its access control list.
+/// </description></item>
 /// <item><description>No crash-durability guarantee is made: the data is not flushed to the storage device (no fsync) before the rename.</description></item>
 /// </list>
 /// </remarks>
@@ -55,19 +61,26 @@ internal sealed class AtomicFileOutput
             throw new ArgumentException($"The path '{path}' does not name a file.", nameof(path));
 
         var attempts = 0;
+        var mode = GetUnixFileMode(destination);
         while (true)
         {
             var temporary = Path.Combine(directory, "." + name + "." + Guid.NewGuid().ToString("N")[..12] + ".tmp");
             try
             {
-                var stream = new FileStream(temporary, new FileStreamOptions
+                var options = new FileStreamOptions
                 {
                     Mode = FileMode.CreateNew,
                     Access = FileAccess.Write,
                     Share = FileShare.None,
                     BufferSize = 0,
                     Options = asynchronous ? FileOptions.Asynchronous : FileOptions.None,
-                });
+                };
+                if (mode is { } unixCreateMode && !OperatingSystem.IsWindows())
+                {
+                    options.UnixCreateMode = unixCreateMode;
+                }
+
+                var stream = new FileStream(temporary, options);
                 return new AtomicFileOutput(destination, temporary, stream);
             }
             catch (IOException) when (++attempts < 5 && File.Exists(temporary))
@@ -84,7 +97,7 @@ internal sealed class AtomicFileOutput
         stream.Flush();
         stream.Dispose();
         _stream = null;
-        File.Move(TemporaryPath, DestinationPath, overwrite: true);
+        ReplaceDestination();
         IsPublished = true;
     }
 
@@ -96,8 +109,43 @@ internal sealed class AtomicFileOutput
         await stream.DisposeAsync().ConfigureAwait(false);
         _stream = null;
         cancellationToken.ThrowIfCancellationRequested();
-        File.Move(TemporaryPath, DestinationPath, overwrite: true);
+        ReplaceDestination();
         IsPublished = true;
+    }
+
+    /// <summary>Gets the mode of an existing destination on Unix, or <see langword="null"/>: the default mode of a new file.</summary>
+    private static UnixFileMode? GetUnixFileMode(string destination)
+    {
+        if (OperatingSystem.IsWindows() || !File.Exists(destination))
+            return null;
+
+        try
+        {
+            return File.GetUnixFileMode(destination);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Renames the temporary file to the destination; on Windows, an existing destination keeps its access control list.</summary>
+    private void ReplaceDestination()
+    {
+        if (OperatingSystem.IsWindows() && File.Exists(DestinationPath))
+        {
+            try
+            {
+                File.Replace(TemporaryPath, DestinationPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                return;
+            }
+            catch (FileNotFoundException) when (!File.Exists(DestinationPath) && File.Exists(TemporaryPath))
+            {
+                // The destination was deleted in the meantime: the temporary file becomes it
+            }
+        }
+
+        File.Move(TemporaryPath, DestinationPath, overwrite: true);
     }
 
     /// <summary>

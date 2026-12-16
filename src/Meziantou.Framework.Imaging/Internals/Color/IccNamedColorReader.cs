@@ -29,6 +29,12 @@ internal static class IccNamedColorReader
     private const uint MemberDevice = 0x64657620; // 'dev '
     private const uint MemberTint = 0x74696E74; // 'tint'
 
+    /// <summary>
+    /// The most colors of a profile: each one is an object that the collection keeps, larger than the few bytes that can
+    /// describe it. Swatch books have a few thousand colors.
+    /// </summary>
+    public const int MaxColors = 65536;
+
     /// <summary>The largest number of device coordinates: the 15 colorants of the 'FCLR' color space.</summary>
     private const int MaxDeviceCoordinates = 15;
 
@@ -88,6 +94,9 @@ internal static class IccNamedColorReader
         if (84 + ((long)count * colorSize) > tag.Length)
             throw Invalid(role, string.Create(CultureInfo.InvariantCulture, $"the 'ncl2' tag declares {count} colors, which do not fit in its {tag.Length} bytes."));
 
+        if (count > MaxColors)
+            throw TooManyColors(role, count);
+
         var prefix = ReadAsciiName(tag.Slice(20, 32), role, "prefix");
         var suffix = ReadAsciiName(tag.Slice(52, 32), role, "suffix");
         var colors = new IccNamedColor[count];
@@ -146,6 +155,9 @@ internal static class IccNamedColorReader
         var count = IccReader.ReadUInt32(tag[12..]);
         if (count == 0 || 16 + ((long)count * 8) > tag.Length)
             throw Invalid(role, string.Create(CultureInfo.InvariantCulture, $"the 'nmcl' tag declares {count} elements, which do not fit in its {tag.Length} bytes or omit the tint zero structure."));
+
+        if (count - 1 > MaxColors)
+            throw TooManyColors(role, count - 1);
 
         var channels = GetDeviceChannelCount(header.DataColorSpace);
         var colors = new IccNamedColor[count - 1];
@@ -429,6 +441,9 @@ internal static class IccNamedColorReader
 
     private static InvalidImageContentException Invalid(string role, string message)
         => new($"The {role} ICC profile is invalid: {message}", ImageFormat.Unknown);
+
+    private static UnsupportedImageFeatureException TooManyColors(string role, uint count)
+        => new(string.Create(CultureInfo.InvariantCulture, $"The {role} ICC profile has {count} named colors; at most {MaxColors} are supported."), ImageFormat.Unknown, "ICC named color profile of more than 65,536 colors");
 
     /// <summary>The position of a member in its structure, validated against it; <see cref="Size"/> is -1 when the structure has no such member.</summary>
     [StructLayout(LayoutKind.Auto)]

@@ -137,6 +137,40 @@ public sealed class ColorFontTests
     }
 
     [Fact]
+    public void ThePalettesReadTheirColorsFromTheFont()
+    {
+        // 65,535 palettes of 65,535 entries that all start at the first of the 65,535 colors of the font: the palettes that
+        // go beyond 1,048,576 colors in all are ignored, which leaves 16 of them, and their colors are read when they are used
+        const int Count = 65535;
+        const int PaletteCount = 16;
+        var cpal = new byte[12 + (Count * 2) + (Count * 4)];
+        BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(2), Count);
+        BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(4), Count);
+        BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(6), Count);
+        BinaryPrimitives.WriteUInt32BigEndian(cpal.AsSpan(8), 12 + (Count * 2));
+        ((ReadOnlySpan<byte>)[0x30, 0x20, 0x10, 0xFF]).CopyTo(cpal.AsSpan(12 + (Count * 2)));
+        var builder = FontSamples.Boxes();
+        builder.RawTables["CPAL"] = cpal;
+        var font = FontTestSupport.Load(builder);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var palettes = font.ColorPalettes;
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.True(allocated < 16 * 1024 * 1024, $"{allocated} bytes allocated");
+
+        Assert.HasCount(PaletteCount, palettes);
+        var last = palettes[PaletteCount - 1];
+        Assert.HasCount(Count, last.Colors);
+        Assert.Equal(new Rgba32(0x10, 0x20, 0x30), last.Colors[0]);
+        Assert.Equal(default, last.Colors[1]);
+        Assert.Equal(default, last.Colors[Count - 1]);
+        Assert.Equal([new Rgba32(0x10, 0x20, 0x30), default], last.Colors.Take(2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => last.Colors[Count]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => last.Colors[-1]);
+        Assert.False(last.IsForLightBackground);
+    }
+
+    [Fact]
     public void AStyleChoosesThePaletteOfItsColorGlyphs()
     {
         var palettes = ColorBoxes.ColorPalettes;
@@ -817,6 +851,42 @@ public sealed class ColorFontTests
     ];
 
     [Fact]
+    public void ThePixelsOfTheImageOfAGlyphAreChargedBeforeItIsDecoded()
+    {
+        // A PNG image of 4,000 x 4,001 pixels whose image data is cut: more pixels than the default budget of a glyph
+        // decodes (16 for each of its 1,000,000 operations), so the image is not decoded
+        var builder = FontSamples.BitmapBoxes();
+        var image = builder.BitmapStrikes[0].Glyphs[0];
+        builder.BitmapStrikes[0].Glyphs[0] = image with { Data = new Meziantou.Framework.Imaging.Tests.Codecs.SyntheticImages.PngBuilder().Header(4000, 4001, 8, 0).Chunk("IDAT", [0x78, 0x9C]).End().ToArray() };
+        var font = FontTestSupport.Load(builder);
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => font.DecodeBitmapGlyph(image.GlyphId, 16)).Kind);
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create("A", new TextStyle(font, 16))).Kind);
+
+        // 4,000 x 4,000 pixels are within the budget: the image is decoded, and its cut data is an error
+        builder.BitmapStrikes[0].Glyphs[0] = image with { Data = new Meziantou.Framework.Imaging.Tests.Codecs.SyntheticImages.PngBuilder().Header(4000, 4000, 8, 0).Chunk("IDAT", [0x78, 0x9C]).End().ToArray() };
+        font = FontTestSupport.Load(builder);
+        Assert.Throws<InvalidImageContentException>(() => font.DecodeBitmapGlyph(image.GlyphId, 16));
+    }
+
+    [Fact]
+    public void GlyphsThatAreTheSameImageOfTheFontShareItsPixels()
+    {
+        // D is a 'dupe' of A in the sbix table: one decode of the image, whose pixels both glyphs draw
+        var font = FontTestSupport.Load(FontSamples.BitmapBoxes());
+        var layout = TextLayout.Create("ADA", new TextStyle(font, 16));
+        var a = layout.GetColorGlyph(0);
+        var d = layout.GetColorGlyph(1);
+        Assert.NotNull(a?.Image);
+        Assert.NotSame(a, d);
+        Assert.Same(a.Image, d?.Image);
+        Assert.Same(a, layout.GetColorGlyph(2));
+
+        // At another size, the image is scaled down again
+        var smaller = TextLayout.Create(new RichTextBuilder().Append("A", new TextStyle(font, 16)).Append("D", new TextStyle(font, 8)).Build());
+        Assert.NotSame(smaller.GetColorGlyph(0)?.Image, smaller.GetColorGlyph(1)?.Image);
+    }
+
+    [Fact]
     public void AnImageOfAnSbixTableIsAPngAJpegOrATiffFile()
     {
         // A TIFF image: the pixels of the PNG image of the font, in one uncompressed strip.
@@ -1226,13 +1296,14 @@ public sealed class ColorFontTests
         Assert.NotEqual(Draw(20, 20, _ => { }), Draw(20, 20, canvas => canvas.FillText(Black, "A", FontTestSupport.Load(font), 16, new PointD(0, 0))));
 
         // The data of an image, the points of a polygon and a transformation list are charged to the complexity of the glyph
-        // before they are read.
+        // before they are read, and so are the dashes of a stroke, however small the transformation makes them.
         var options = new FontLoadOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxGlyphComplexity = 10_000 } } };
         foreach (var element in new[]
         {
             "<image width='256' height='256' href='data:image/png;base64," + new string('A', 100_000) + "'/>",
             "<polygon points='" + string.Concat(Enumerable.Repeat("1 ", 50_000)) + "'/>",
             "<rect width='1' height='1' transform='" + string.Concat(Enumerable.Repeat("scale(1)", 12_000)) + "'/>",
+            "<path d='M0 0L16000000 16000000' stroke='red' stroke-dasharray='0.0005' transform='scale(0.000001)'/>",
         })
         {
             font.RawTables["SVG "] = FontSamples.WriteSvgTable([(FontSamples.BoxA, FontSamples.BoxA, System.Text.Encoding.UTF8.GetBytes(
@@ -1257,6 +1328,25 @@ public sealed class ColorFontTests
         var columns = string.Concat(Enumerable.Range(0, 300).Select(i => "M" + (i * 3).ToString(CultureInfo.InvariantCulture) + " 0h1v1000h-1z"));
         SetGlyph("<clipPath id='c'><path d='" + rows + "'/><path d='" + columns + "'/></clipPath><rect width='1024' height='1024' fill='red' clip-path='url(#c)'/>");
         Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create("A", FontTestSupport.Load(font), 16)).Kind);
+
+        // The images of the SVG glyphs a layout keeps count in all, 64 pixels for each operation of the budget of a glyph:
+        // 640,000 pixels with a budget of 10,000. A is an image of about 300 by 225 pixels at 300 pixels per em, one for
+        // each size.
+        SetGlyph("<rect y='-768' width='1024' height='768' fill='red'/>");
+        var sized = FontTestSupport.Load(font, options);
+        RichText Sizes(int count)
+        {
+            var builder = new RichTextBuilder();
+            for (var i = 0; i < count; i++)
+            {
+                builder.Append("A", new TextStyle(sized, 300 + i));
+            }
+
+            return builder.Build();
+        }
+
+        Assert.NotEqual(0, TextLayout.Create(Sizes(2)).Width);
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create(Sizes(10))).Kind);
 
         void SetGlyph(string element)
         {

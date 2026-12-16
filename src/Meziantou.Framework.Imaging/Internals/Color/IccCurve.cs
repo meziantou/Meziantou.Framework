@@ -59,6 +59,12 @@ internal sealed class IccCurve
     /// <summary>Creates the curve <c>y = x^gamma</c>.</summary>
     public static IccCurve FromGamma(double gamma) => new(0, [gamma]);
 
+    /// <summary>
+    /// The most entries of a sampled curve: each one takes four times its size in the tag once decoded, and the curves of a
+    /// profile can all point to the same bytes. Profiles have a few thousand at most, and the 16-bit samples need no more.
+    /// </summary>
+    public const int MaxTableEntries = 65536;
+
     /// <summary>Gets the number of parameters of a parametric function type, or 0 for an undefined type.</summary>
     public static int GetParameterCount(int function) => function switch { 0 => 1, 1 => 3, 2 => 4, 3 => 5, 4 => 7, _ => 0 };
 
@@ -66,7 +72,10 @@ internal sealed class IccCurve
     /// <param name="data">The data starting at the type signature; it may extend past the element.</param>
     /// <param name="curve">The curve.</param>
     /// <param name="length">The number of bytes of the element (not padded).</param>
-    /// <returns><see langword="false"/> if the element is truncated, of another type, or uses an undefined function type.</returns>
+    /// <returns>
+    /// <see langword="false"/> if the element is truncated, of another type, uses an undefined function type, or is a table
+    /// of more than <see cref="MaxTableEntries"/> entries.
+    /// </returns>
     public static bool TryParse(ReadOnlySpan<byte> data, [NotNullWhen(true)] out IccCurve? curve, out int length)
     {
         curve = null;
@@ -78,7 +87,7 @@ internal sealed class IccCurve
         if (type == IccReader.TypeCurve)
         {
             var count = IccReader.ReadUInt32(data[8..]);
-            if (count > (uint)(data.Length - 12) / 2)
+            if (count > (uint)(data.Length - 12) / 2 || count > MaxTableEntries)
                 return false;
 
             length = 12 + (2 * (int)count);

@@ -850,6 +850,7 @@ internal sealed partial class TextLayoutEngine
             // What the caller draws there has no glyph: it takes its width, or its height in a vertical line
             var placeholder = _spans[item.Placeholder];
             paragraph.Advances[item.Start - paragraph.Start] = (_hasCentralBaseline ? placeholder.PlaceholderHeight : placeholder.PlaceholderWidth) * _scale;
+            RecordNegativeAdvances(paragraph, item);
             return;
         }
 
@@ -945,6 +946,8 @@ internal sealed partial class TextLayoutEngine
         {
             paragraph.Advances[Math.Clamp(glyph.Cluster, item.Start, item.End - 1) - paragraph.Start] += glyph.Advance;
         }
+
+        RecordNegativeAdvances(paragraph, item);
 
         // A ruby base is padded at the ends of the ruby, and the glyphs of what a line adds are not those of its text.
         if (_reusesShapedGlyphs && suffix is null && item.Ruby < 0)
@@ -1158,6 +1161,7 @@ internal sealed partial class TextLayoutEngine
 
         item.GlyphCount = info.Length;
         paragraph.Advances[item.Start - paragraph.Start] = size;
+        RecordNegativeAdvances(paragraph, item);
 
         double GetBufferWidth()
         {
@@ -1259,7 +1263,17 @@ internal sealed partial class TextLayoutEngine
             if (isSoftHyphen && !withHyphens)
                 continue;
 
-            Measure(paragraph, previous, candidate, ref pen, ref contentWidth);
+            // Once the line is wider than the room, no later opportunity fits, unless a negative advance narrows it: the
+            // rest of the paragraph is not measured
+            if (paragraph.HasNegativeAdvances)
+            {
+                Measure(paragraph, previous, candidate, ref pen, ref contentWidth);
+            }
+            else if (contentWidth <= available)
+            {
+                Measure(paragraph, previous, candidate, ref pen, ref contentWidth, available);
+            }
+
             previous = candidate;
             var lineWidth = contentWidth + (isSoftHyphen ? MeasureHyphen(paragraph, candidate) : 0);
             if (lineWidth <= available)
@@ -1552,6 +1566,19 @@ internal sealed partial class TextLayoutEngine
         return pen.Width;
     }
 
+    /// <summary>Records whether a character of an item has a negative advance, after which the width of a line can decrease.</summary>
+    private static void RecordNegativeAdvances(Paragraph paragraph, Item item)
+    {
+        foreach (var advance in paragraph.Advances.AsSpan(item.Start - paragraph.Start, item.End - item.Start))
+        {
+            if (advance < 0)
+            {
+                paragraph.HasNegativeAdvances = true;
+                return;
+            }
+        }
+    }
+
     /// <summary>Adds the advances of the characters of a range to the width of a line; a tabulation goes to the next stop.</summary>
     private void Measure(Paragraph paragraph, int from, int to, ref LinePen pen)
     {
@@ -1576,6 +1603,22 @@ internal sealed partial class TextLayoutEngine
     private void Measure(Paragraph paragraph, int from, int to, ref LinePen pen, ref double contentWidth)
     {
         for (var i = from; i < to; i++)
+        {
+            Measure(paragraph, i, i + 1, ref pen);
+            if (!IsBreakingSpace(_text[i]) || IsInsideCombined(paragraph, i))
+            {
+                contentWidth = pen.Width;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Adds the advances of the characters of a range to the width of a line, as <see cref="Measure(Paragraph, int, int, ref LinePen, ref double)"/>
+    /// does, until the width of its content exceeds a limit.
+    /// </summary>
+    private void Measure(Paragraph paragraph, int from, int to, ref LinePen pen, ref double contentWidth, double limit)
+    {
+        for (var i = from; i < to && contentWidth <= limit; i++)
         {
             Measure(paragraph, i, i + 1, ref pen);
             if (!IsBreakingSpace(_text[i]) || IsInsideCombined(paragraph, i))
@@ -1671,21 +1714,41 @@ internal sealed partial class TextLayoutEngine
         var best = -1;
         var segment = _text.AsSpan(start, end - start);
         Span<int> positions = stackalloc int[64];
+
+        // The line is measured once, from its start to each word and each point in turn; the words that start beyond
+        // the room are not hyphenated
+        var pen = default(LinePen);
+        var measured = from;
         foreach (var range in Unicode.EnumerateWordBoundaries(segment))
         {
             var word = segment[range];
+            var wordStart = start + range.Start.GetOffset(segment.Length);
+            Measure(paragraph, measured, wordStart, ref pen);
+            measured = wordStart;
+            if (pen.Width > available && !paragraph.HasNegativeAdvances)
+                break;
+
             if (word.Length < 2 || word.Length > positions.Length || !char.IsLetter(word[0]))
                 continue;
 
-            var wordStart = start + range.Start.GetOffset(segment.Length);
             if (_spans[FindSpan(wordStart)].Style.Hyphenator is not { } hyphenator)
                 continue;
 
             var count = hyphenator.Hyphenate(word, positions);
+            var wordPen = pen;
+            var wordMeasured = wordStart;
             for (var i = 0; i < count; i++)
             {
                 var position = wordStart + positions[i];
-                if (position > best && !IsInsideCombined(paragraph, position) && Measure(paragraph, from, position) + MeasureHyphen(paragraph, position) <= available)
+                if (position < wordMeasured)
+                {
+                    wordPen = pen;
+                    wordMeasured = wordStart;
+                }
+
+                Measure(paragraph, wordMeasured, position, ref wordPen);
+                wordMeasured = position;
+                if (position > best && !IsInsideCombined(paragraph, position) && wordPen.Width + MeasureHyphen(paragraph, position) <= available)
                 {
                     best = position;
                 }
@@ -3228,6 +3291,12 @@ internal sealed partial class TextLayoutEngine
 
         /// <summary>Gets the advance of each character: the sum of the advances of the glyphs of the cluster that starts at it.</summary>
         public double[] Advances { get; set; } = [];
+
+        /// <summary>
+        /// Gets or sets a value indicating whether a character had a negative advance (a negative letter or word spacing):
+        /// the width of a line can then decrease as characters are added, and is measured to the end of each range.
+        /// </summary>
+        public bool HasNegativeAdvances { get; set; }
 
         public List<Item> Items { get; } = [];
 

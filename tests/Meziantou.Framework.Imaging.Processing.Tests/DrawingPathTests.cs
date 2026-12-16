@@ -1818,6 +1818,38 @@ public sealed class DrawingPathTests
     }
 
     [Fact]
+    public void PathsWhoseSegmentsCrossTooManyTimesAreNotCombined()
+    {
+        // Two zigzags of 1,500 long segments each, one across the other: 2,250,000 crossings, more than the 2,097,152
+        // and 16 for each of the 6,000 segments that are kept
+        static VectorPath Zigzag(int count, bool isVertical)
+        {
+            var builder = new VectorPathBuilder();
+            for (var i = 0; i < count; i++)
+            {
+                var (from, to) = i % 2 == 0 ? (0.0, 2000.0) : (2000.0, 0.0);
+                var position = 1 + i;
+                if (i == 0)
+                {
+                    builder = isVertical ? builder.MoveTo(position, from) : builder.MoveTo(from, position);
+                }
+                else
+                {
+                    builder = isVertical ? builder.LineTo(position, from) : builder.LineTo(from, position);
+                }
+
+                builder = isVertical ? builder.LineTo(position, to) : builder.LineTo(to, position);
+            }
+
+            return builder.Close().Build();
+        }
+
+        var exception = Assert.Throws<InvalidOperationException>(() => Zigzag(1500, isVertical: false).Combine(Zigzag(1500, isVertical: true), PathCombineMode.Union));
+        Assert.Contains("cross each other too many times", exception.Message, StringComparison.Ordinal);
+        Assert.False(Zigzag(100, isVertical: false).Combine(Zigzag(100, isVertical: true), PathCombineMode.Union).IsEmpty);
+    }
+
+    [Fact]
     public void TwoPathsAreCombinedIntoTheOutlineOfWhatIsKeptOfTheirAreas()
     {
         var first = new VectorPathBuilder().AddRectangle(new RectangleD(0, 0, 10, 10)).Build();
@@ -2495,6 +2527,39 @@ public sealed class DrawingPathTests
             Assert.Equal(isInside || distance < Distance, larger.Contains(point));
             Assert.Equal(isInside && distance > Distance, smaller.Contains(point));
         }
+    }
+
+    [Fact]
+    public void ACurveFarLargerThanTheCanvasIsCutFinelyOnlyWhereItIsSeen()
+    {
+        // Enlarged 60,000 times, a shape between a vertical side through the middle of the canvas and a cubic curve that
+        // bulges 7,000 units to the left would get about 72,000 chords; seen through a canvas of 64 by 64, the curve is
+        // cut finely where it is seen only. The canvas is inside the shape left of its side, as with a circle of radius
+        // 60 million pixels whose edge goes through the middle.
+        const double Scale = 60000;
+        var side = 32 / Scale;
+        var cubic = new VectorPathBuilder().MoveTo(side, -1000).LineTo(side, 1000).CubicBezierTo(-7000, 1000, -7000, -1000, side, -1000).Close().Build();
+        var circle = new VectorPathBuilder().AddEllipse(new PointD(side - 1000, 0), 1000, 1000).Build();
+        foreach (var path in new[] { cubic, circle })
+        {
+            using var image = new Image<Gray8>(64, 64, new Gray8(0));
+            image.Draw(canvas => canvas.Transform(AffineTransform.CreateScale(Scale, Scale), scaled => scaled.Fill(White, path)), Ct);
+            for (var y = 0; y < 64; y++)
+            {
+                Assert.Equal(new Gray8(255), image.Frames[0][31, y]);
+                Assert.Equal(new Gray8(0), image.Frames[0][32, y]);
+            }
+        }
+
+        // The chords of the curve: a few around the canvas, instead of thousands along the whole curve
+        var sink = new VertexSink { Scale = Scale, LargeCurveView = new Internals.ProjectiveView(AffineTransform.CreateScale(Scale, Scale), -1, -1, 65, 65, reach: 0) };
+        sink.MoveTo(side, 1000);
+        Internals.PathFlattener.Cubic(sink, side, 1000, -7000, 1000, -7000, -1000, side, -1000);
+        Assert.InRange(sink.Points.Count, 2, 1000);
+        sink.LargeCurveView = null;
+        sink.Points.Clear();
+        Internals.PathFlattener.Cubic(sink, side, 1000, -7000, 1000, -7000, -1000, side, -1000);
+        Assert.HasCountGreaterThan(Internals.PathFlattener.MaxUniformSegmentCount, sink.Points);
     }
 
     private static void AssertRectangle(RectangleD expected, RectangleD actual, double tolerance)

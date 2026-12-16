@@ -388,6 +388,81 @@ public sealed class DrawingReferenceTests
     }
 
     [Theory]
+    [InlineData(FillRule.NonZero, 0L)]
+    [InlineData(FillRule.NonZero, 1000L)]
+    [InlineData(FillRule.EvenOdd, 0L)]
+    [InlineData(FillRule.EvenOdd, 1000L)]
+    public void RowsWhoseEdgesCrossTooManyTimesAreSampled(FillRule fillRule, long crossingLimit)
+    {
+        // A star of 301 points whose edges cross about 20,000 times: past the limit (from the first row, or in the middle
+        // of one), each row is the mean of 16 lines across it, within 1/16 of the exact coverage of each pixel
+        const int Size = 64;
+        var exact = Rasterize(Star(301, Size), Size, fillRule, crossingLimit: null);
+        var sampled = Rasterize(Star(301, Size), Size, fillRule, crossingLimit);
+        long exactArea = 0;
+        long sampledArea = 0;
+        foreach (var pixel in exact.Keys.Union(sampled.Keys))
+        {
+            var expected = exact.GetValueOrDefault(pixel);
+            var actual = sampled.GetValueOrDefault(pixel);
+            Assert.True(Math.Abs((long)expected - actual) <= (CoverageRasterizer.FullCoverage / CoverageRasterizer.SampledLinesPerRow) + 1, $"{pixel}: {expected} {actual}");
+            exactArea += expected;
+            sampledArea += actual;
+        }
+
+        Assert.True(Math.Abs(exactArea - sampledArea) < exactArea / 100);
+    }
+
+    [Fact]
+    public void AStarOfManyPointsTakesTimeInProportionToItsEdges()
+    {
+        // 20,001 points: about 10^8 crossings of edges, past the limit after the first rows. The center is inside
+        const int Size = 64;
+        var coverage = Rasterize(Star(20_001, Size), Size, FillRule.NonZero, crossingLimit: null);
+        Assert.Equal(CoverageRasterizer.FullCoverage, coverage[(Size / 2, Size / 2)]);
+    }
+
+    private static VectorPath Star(int points, int size)
+    {
+        // Each point is joined to the point almost opposite: every edge crosses most of the others
+        var step = (points / 2) + 1;
+        VectorPathBuilder? builder = null;
+        for (var i = 0; i < points; i++)
+        {
+            var angle = 2 * Math.PI * ((i * (long)step) % points) / points;
+            var x = (size / 2.0) + (size * 0.45 * Math.Cos(angle));
+            var y = (size / 2.0) + (size * 0.45 * Math.Sin(angle));
+            builder = builder is null ? new VectorPathBuilder().MoveTo(x, y) : builder.LineTo(x, y);
+        }
+
+        return builder!.Close().Build();
+    }
+
+    private static Dictionary<(int X, int Y), uint> Rasterize(VectorPath path, int size, FillRule fillRule, long? crossingLimit)
+    {
+        var scope = AllocationScope.Create(configuration: null);
+        using var edges = new EdgeBuilder(scope, size, size);
+        var sink = new FillSink(edges);
+        PathFlattener.Flatten(path, sink);
+        sink.End();
+        using var rasterizer = new CoverageRasterizer(scope, size, size) { CrossingLimit = crossingLimit };
+        var coverage = new Dictionary<(int X, int Y), uint>();
+        if (rasterizer.Begin(edges, fillRule, CancellationToken.None))
+        {
+            while (rasterizer.MoveNext())
+            {
+                var row = rasterizer.Coverage;
+                for (var i = 0; i < row.Length; i++)
+                {
+                    coverage[(rasterizer.X + i, rasterizer.Y)] = row[i];
+                }
+            }
+        }
+
+        return coverage;
+    }
+
+    [Theory]
     [InlineData(FillRule.NonZero, 0)]
     [InlineData(FillRule.NonZero, 1)]
     [InlineData(FillRule.NonZero, 2)]

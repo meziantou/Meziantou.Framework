@@ -24,6 +24,13 @@ internal abstract class PathSink
     public ProjectiveView? Projection { get; set; }
 
     /// <summary>
+    /// Gets or sets the part of the canvas that is seen through the transformation that follows, or <see langword="null"/>:
+    /// a curve that the transformation would cut into more than <see cref="PathFlattener.MaxUniformSegmentCount"/> chords
+    /// is cut finely only where it is seen, as under a <see cref="Projection"/>.
+    /// </summary>
+    public ProjectiveView? LargeCurveView { get; set; }
+
+    /// <summary>
     /// Gets the factor by which what is drawn in a rectangle is enlarged at most before it is drawn: <see cref="Scale"/>,
     /// unless there is a <see cref="Projection"/>.
     /// </summary>

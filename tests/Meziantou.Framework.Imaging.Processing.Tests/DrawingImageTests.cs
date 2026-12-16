@@ -52,6 +52,30 @@ public sealed class DrawingImageTests
         Assert.Equal(0, source.Owner.ActiveLeaseCount);
     }
 
+    [Theory]
+    [InlineData(ImageSampling.Smooth)]
+    [InlineData(ImageSampling.Box)]
+    public void APixelFarFromAReducedImageDoesNotReadItsSupport(ImageSampling sampling)
+    {
+        // An image of 2,048 by 2,048 reduced by 1,024 and turned: each pixel of the canvas has a support of the whole image,
+        // and the pixels far from its 2 by 2 pixels have nothing to read. The canvas around it stays transparent.
+        var transform = AffineTransform.CreateScale(1.0 / 1024, 1.0 / 1024) * AffineTransform.CreateRotation(30) * AffineTransform.CreateTranslation(40, 40);
+        using var source = new Image<Rgba32>(2048, 2048, new Rgba32(255, 0, 0));
+        using var image = new Image<Rgba32>(80, 80);
+        image.Draw(canvas => canvas.Fill(new ImageBrush(source.Frames[0]) { Transform = transform, Sampling = sampling }), Ct);
+        Assert.Equal(default, image.Frames[0][0, 0]);
+        Assert.Equal(default, image.Frames[0][79, 79]);
+        Assert.True(image.Frames[0][40, 40].A > 0);
+        Assert.Equal(255, image.Frames[0][40, 40].R);
+
+        using var floatSource = new Image<RgbaFloat>(2048, 2048, new RgbaFloat(1, 0, 0));
+        using var floatImage = new Image<RgbaFloat>(80, 80);
+        floatImage.Draw(canvas => canvas.Fill(new ImageBrush(floatSource.Frames[0]) { Transform = transform, Sampling = sampling }), Ct);
+        Assert.Equal(default, floatImage.Frames[0][0, 0]);
+        Assert.Equal(default, floatImage.Frames[0][79, 79]);
+        Assert.True(floatImage.Frames[0][40, 40].A > 0);
+    }
+
     [Fact]
     public void AnImageMovedByWholePixelsPaintsThePixelsOfItsRegionInEveryWrapMode()
     {

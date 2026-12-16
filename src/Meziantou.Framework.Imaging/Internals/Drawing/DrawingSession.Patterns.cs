@@ -37,13 +37,25 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// size, with the same antialiasing, flattening tolerance and compositing space (the tile is drawn as the shapes are), do not
 /// draw it again. It comes from the allocation scope of the image that is drawn on.
 /// </para>
+/// <para>
+/// The pixels of every drawing of a tile (at least <see cref="MinPatternTilePixels"/>), in this session, in the sessions
+/// of the tiles and in those of the parts of the canvas, count toward <see cref="ImageResourceLimits.MaxTotalPixels"/>.
+/// </para>
 /// </remarks>
 internal sealed partial class DrawingSession
 {
     /// <summary>The deepest a pattern can be drawn inside the tile of another one.</summary>
     private const int MaxPatternDepth = 8;
 
+    /// <summary>The fewest pixels a drawing of the tile of a pattern counts for: drawing a tile costs more than its pixels.</summary>
+    private const int MinPatternTilePixels = 1024;
+
     private int _patternDepth;
+
+    // The pixels of the tiles of patterns drawn by the drawing, shared with the sessions that draw the tiles and the
+    // parts of the canvas: patterns that paint other patterns would otherwise draw tiles a number of times that grows
+    // exponentially with their depth
+    private PatternWork _patternWork = new();
     private Image? _patternImage;
 
     // The 8-bit tile of an EightBit pattern as the 16-bit samples of its premultiplied 8-bit colors, for a wider canvas
@@ -126,6 +138,7 @@ internal sealed partial class DrawingSession
                 throw new InvalidOperationException("A pattern brush is drawn inside too many pattern brushes: a pattern must not paint itself.");
 
             _cancellationToken.ThrowIfCancellationRequested();
+            ChargePatternTile(width, height, window);
             _patternBrush = null;
             if (image is null || image.Width != width || image.Height != height)
             {
@@ -288,6 +301,28 @@ internal sealed partial class DrawingSession
     }
 
     /// <summary>
+    /// Counts the pixels of a drawing of the tile of a pattern (each tile its window shows is drawn) toward
+    /// <see cref="ImageResourceLimits.MaxTotalPixels"/>, with the tiles that the drawing and its patterns drew before.
+    /// </summary>
+    /// <exception cref="ImageResourceLimitException">The tiles exceed the limit.</exception>
+    private void ChargePatternTile(int width, int height, PatternWindow window)
+    {
+        var pixels = Math.Max((long)width * height, MinPatternTilePixels) * Math.Max(window.InstancesX, 1) * Math.Max(window.InstancesY, 1);
+        var limit = _image.Configuration.Limits.MaxTotalPixels;
+        var total = _patternWork.Pixels + pixels;
+        if (total > limit)
+            throw new ImageResourceLimitException(ImageResourceLimitKind.TotalPixels, limit, total);
+
+        _patternWork.Pixels = total;
+    }
+
+    /// <summary>The pixels of the tiles of patterns that a drawing drew.</summary>
+    private sealed class PatternWork
+    {
+        public long Pixels { get; set; }
+    }
+
+    /// <summary>
     /// Runs the callback of a pattern on the image of its tile, or of the part of the pattern a window holds: once for
     /// each tile the window shows, moved there (and mirrored for the tiles a reflection turns), each one clipped to its
     /// tile.
@@ -297,6 +332,7 @@ internal sealed partial class DrawingSession
         var frame = image.Frames[0];
         using var session = Begin(image, [frame], [frame.GetStorage()], _cancellationToken);
         session._patternDepth = _patternDepth + 1;
+        session._patternWork = _patternWork;
 
         // The tile is drawn as the shapes it paints are, and holds samples of the image that is drawn on: its
         // paints are converted to the color space of that image, and combined in its linear light

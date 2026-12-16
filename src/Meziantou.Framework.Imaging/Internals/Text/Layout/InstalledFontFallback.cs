@@ -31,6 +31,10 @@ internal sealed class InstalledFontFallback
     // The clusters whose font is kept: when there are more, they are forgotten and looked for again.
     private const int MaxCachedClusters = 4096;
 
+    // The longest cluster whose font is kept: a character followed by marks; a longer one, which a text can make as long
+    // as it is, is looked for each time instead of being kept as long as the stack.
+    internal const int MaxCachedClusterLength = 32;
+
     private readonly SystemFontCollection _fonts;
     private readonly InstalledFontFallbackOptions _options;
     private readonly int _weight;
@@ -70,6 +74,12 @@ internal sealed class InstalledFontFallback
         }
 
         var result = Search(cluster, isEmoji, hanForms);
+        if (cluster.Length > MaxCachedClusterLength)
+        {
+            withFirst = result.WithFirst;
+            return result.Font;
+        }
+
         lock (_lock)
         {
             if (clusters.Count >= MaxCachedClusters)
@@ -82,6 +92,18 @@ internal sealed class InstalledFontFallback
 
         withFirst = result.WithFirst;
         return result.Font;
+    }
+
+    /// <summary>Gets the number of clusters whose font is kept.</summary>
+    internal int CachedClusterCount
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _clusters.Sum(clusters => clusters.Count);
+            }
+        }
     }
 
     private static Dictionary<string, Result>[] CreateClusterCaches()

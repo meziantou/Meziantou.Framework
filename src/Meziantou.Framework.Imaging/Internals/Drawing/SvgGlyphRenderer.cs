@@ -49,6 +49,9 @@ internal static class SvgGlyphRenderer
     // The shapes of a clipping path that are united: each union goes over the shapes before it
     private const int MaxClipShapes = 256;
 
+    // More operations than any budget holds
+    private const long MaxCharge = long.MaxValue / 4;
+
     /// <summary>Draws the SVG glyph of a font at a size, and makes the display list that draws its image.</summary>
     /// <param name="face">The font.</param>
     /// <param name="glyph">The glyph and its document.</param>
@@ -550,6 +553,11 @@ internal static class SvgGlyphRenderer
             Pen? pen = null;
             if (style.StrokeWidth > 0 && CreateBrush(style.Stroke, style.StrokeOpacity, path) is { } strokeBrush)
             {
+                if (style.DashPattern.Length > 0)
+                {
+                    ChargeDashes(path, style.DashPattern);
+                }
+
                 pen = new Pen(strokeBrush, style.StrokeWidth)
                 {
                     LineCap = style.LineCap,
@@ -565,6 +573,24 @@ internal static class SvgGlyphRenderer
                 _budget.Charge(1);
                 ops.Add(new ShapeOp(path, transform, fill, style.FillRule, pen));
             }
+        }
+
+        /// <summary>
+        /// Charges the dashes of a stroke, one operation each: their number is the length of the path over the length of
+        /// the pattern, whatever the transformation, which can make them smaller than a pixel.
+        /// </summary>
+        private void ChargeDashes(VectorPath path, ReadOnlySpan<double> pattern)
+        {
+            double patternLength = 0;
+            foreach (var length in pattern)
+            {
+                patternLength += length;
+            }
+
+            // A pattern of an odd number of lengths is used twice
+            var dashesPerPattern = pattern.Length % 2 == 0 ? pattern.Length / 2 : pattern.Length;
+            var dashes = Math.Ceiling(path.GetLength() / patternLength) * dashesPerPattern;
+            _budget.Charge(dashes < MaxCharge ? (long)dashes : MaxCharge);
         }
 
         /// <summary>Makes the outline of a shape element, in its user space; <see langword="null"/> for a shape that draws nothing.</summary>

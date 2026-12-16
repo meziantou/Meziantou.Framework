@@ -34,8 +34,10 @@ internal sealed class HeicDecoder : HeifDecodeObserver
     private DecodedFrameSink? _sink;
     private HevcDecoder? _colorDecoder;
     private HevcDecoder? _alphaDecoder;
-    private HevcDecoder? _itemTemplate;
-    private (int Offset, int Length) _itemTemplateRecord;
+    private readonly Dictionary<(int Offset, int Length), ItemTemplate> _itemTemplates = [];
+    private readonly List<(int Offset, int Length)> _finishedItemTemplates = [];
+    private HeifCodedImage? _itemTemplateImage;
+    private Dictionary<(int Offset, int Length), int>? _itemTemplateLastUses;
     private HeifBitstreamFormat? _identifiedColorFormat;
     private HeifBitstreamFormat? _identifiedAlphaFormat;
     private bool _isMetadataUpdated;
@@ -161,8 +163,12 @@ internal sealed class HeicDecoder : HeifDecodeObserver
             _colorDecoder = null;
             _alphaDecoder?.Dispose();
             _alphaDecoder = null;
-            _itemTemplate?.Dispose();
-            _itemTemplate = null;
+            foreach (var template in _itemTemplates.Values)
+            {
+                template.Dispose();
+            }
+
+            _itemTemplates.Clear();
         }
 
         base.Dispose(disposing);
@@ -323,25 +329,58 @@ internal sealed class HeicDecoder : HeifDecodeObserver
         _context.CancellationToken.ThrowIfCancellationRequested();
         structure.GetItemBuffer(image.Tiles[index], out var data, out var length);
         var configuration = structure.GetConfigurationRecord(image, index);
+        var template = GetItemTemplate(image, index, configuration);
+        var lengthSize = HeicConfigurationRecord.GetNalUnitLengthSize(configuration);
 
         // What the identification of the file checks: the sequence parameter set of the configuration record, or else the
         // first one of the data. The parameter set of the picture, checked by DecodePreparedTile, is another one when the
         // data replace the one of the record.
-        var identified = HeicBinding.Instance.ReadBitstreamFormat(_context.Scope, configuration, data.AsSpan(0, length), image.OperatingPoints[index]);
+        var identified = template.Format ?? HeicBinding.ReadDataBitstreamFormat(_context.Scope, lengthSize, data.AsSpan(0, length));
         HeifStructureParser.EnsureMatchesConfiguration(image, identified);
+        return new PreparedTile(data, length, lengthSize, identified, template.Decoder);
+    }
 
-        // The parameter sets of a configuration record are read once for the items that share it: the tiles of a grid
-        // would otherwise each pay for the whole record, whose size is not bounded by the size of a tile
+    // The parameter sets of a configuration record, and its sequence parameter set, are read once for the items that share
+    // it: the tiles of a grid would otherwise each pay for the whole record, whose size is not bounded by the size of a tile,
+    // even when the tiles of two records alternate. A template is kept until the last tile that uses it is decoded: the
+    // template of a record whose last tile was prepared is released when another record is needed, since the tiles of a
+    // batch share one record
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The template is kept by the decoder, which disposes it.")]
+    private ItemTemplate GetItemTemplate(HeifCodedImage image, int index, ReadOnlySpan<byte> configuration)
+    {
         var record = image.ConfigurationRecords[index];
-        if (_itemTemplate is null || _itemTemplateRecord != record)
+        if (!ReferenceEquals(_itemTemplateImage, image))
         {
-            _itemTemplate?.Dispose();
-            _itemTemplate = null;
-            _itemTemplate = CreateDecoder(configuration);
-            _itemTemplateRecord = record;
+            _itemTemplateImage = image;
+            _itemTemplateLastUses = [];
+            for (var i = 0; i < image.ConfigurationRecords.Length; i++)
+            {
+                _itemTemplateLastUses[image.ConfigurationRecords[i]] = i;
+            }
         }
 
-        return new PreparedTile(data, length, HeicConfigurationRecord.GetNalUnitLengthSize(configuration), identified, _itemTemplate);
+        if (!_itemTemplates.TryGetValue(record, out var template))
+        {
+            foreach (var finished in _finishedItemTemplates)
+            {
+                if (_itemTemplates.Remove(finished, out var released))
+                {
+                    released.Dispose();
+                }
+            }
+
+            _finishedItemTemplates.Clear();
+            var format = HeicBinding.ReadConfigurationBitstreamFormat(_context.Scope, configuration);
+            template = new ItemTemplate(CreateDecoder(configuration), format);
+            _itemTemplates.Add(record, template);
+        }
+
+        if (_itemTemplateLastUses!.TryGetValue(record, out var lastUse) && lastUse == index)
+        {
+            _finishedItemTemplates.Add(record);
+        }
+
+        return template;
     }
 
     // Decodes a prepared coded item and checks the picture against the file. It uses no state of the decoder but the
@@ -510,6 +549,16 @@ internal sealed class HeicDecoder : HeifDecodeObserver
 
     // A coded item whose data, parameter sets and identified format are read: its decoding needs nothing else
     private readonly record struct PreparedTile(byte[] Data, int Length, int NalLengthSize, HeifBitstreamFormat Identified, HevcDecoder Template);
+
+    // The decoder that has the parameter sets of a configuration record, and the format of its sequence parameter set
+    private sealed class ItemTemplate(HevcDecoder decoder, HeifBitstreamFormat? format) : IDisposable
+    {
+        public HevcDecoder Decoder { get; } = decoder;
+
+        public HeifBitstreamFormat? Format { get; } = format;
+
+        public void Dispose() => Decoder.Dispose();
+    }
 
     // The picture of a tile and its sample format
     private readonly record struct DecodedTile(HevcPicture Picture, HeifBitstreamFormat Format);

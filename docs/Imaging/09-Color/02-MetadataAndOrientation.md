@@ -53,7 +53,8 @@ public static ExifOrientation ApplyOrientation(string inputPath, string outputPa
 - A malformed EXIF block is not kept when a file is read, but its orientation is, when the first directory of the
   block (IFD0, which holds the tag) is readable: a damaged thumbnail or GPS directory does not turn the photo.
 - On save, [Orientation](cref:Meziantou.Framework.Imaging.Metadata.ImageMetadata.Orientation) is authoritative: the orientation and dimension tags of the EXIF block are rewritten, and a
-  thumbnail that a geometry change or a pixel edit made stale is removed.
+  thumbnail that a geometry change or a pixel edit made stale is removed, with the previews some cameras chain after
+  it: their bytes are cleared, not only unlinked.
 - A format without EXIF (GIF, QOI, BMP, TGA, Netpbm) cannot store another orientation than [TopLeft](cref:Meziantou.Framework.Imaging.Metadata.ExifOrientation.TopLeft). Apply the
   orientation first: otherwise saving throws, or with [MetadataHandling.DiscardUnsupported](cref:Meziantou.Framework.Imaging.Formats.MetadataHandling.DiscardUnsupported) the orientation is dropped
   and the picture is shown as it is stored.

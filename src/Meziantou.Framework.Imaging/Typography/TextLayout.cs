@@ -67,6 +67,13 @@ public sealed class TextLayout
     private readonly Pen[] _outlines;
     private readonly TextLine[] _lines;
 
+    /// <summary>
+    /// The pixels of the images of the color glyphs a layout keeps (SVG and bitmap glyphs), in all, for each operation that
+    /// <see cref="ImageResourceLimits.MaxGlyphComplexity"/> allows one glyph: the images of four glyphs as large as the
+    /// limit allows, or of many glyphs of the sizes text is drawn at.
+    /// </summary>
+    private const int ColorImagePixelsPerGlyphOperation = 64;
+
     // The display list of each distinct color glyph, and the one of each glyph: -1 for a glyph that is drawn with its
     // outline. No array when the layout has no color glyph.
     private readonly ColorGlyph[] _colorGlyphs;
@@ -1288,6 +1295,13 @@ public sealed class TextLayout
         // The display list of each distinct color glyph of a font and a palette.
         var colors = new List<ColorGlyph>();
         var colorKeys = new Dictionary<(int Font, int Glyph, int Palette, double Size), int>();
+
+        // The images of the bitmap glyphs, shared by the glyphs that are the same image of a font
+        Dictionary<BitmapGlyphDecoder.DecodedImageKey, BitmapGlyphDecoder.DecodedImage>? bitmapImages = null;
+
+        // The images the color glyphs keep, each one counted once: the bitmap glyphs that are the same image share it
+        HashSet<ColorImage>? colorImages = null;
+        long colorImagePixels = 0;
         colorIndexes = null;
         var left = double.PositiveInfinity;
         var top = double.PositiveInfinity;
@@ -1308,7 +1322,7 @@ public sealed class TextLayout
             {
                 if (!outlines.TryGetValue((run.Font, _glyphs[i], run.Size), out var recorded))
                 {
-                    recorder.Begin();
+                    recorder.Begin(face.Data.Limits.MaxGlyphComplexity);
                     if (hintedOutlines is null || !hintedOutlines.TryReplay(_fonts[run.Font], _glyphs[i], run.Size, recorder))
                     {
                         var budget = new GlyphBudget(face.Data.Limits);
@@ -1351,13 +1365,22 @@ public sealed class TextLayout
 
                             if (colorGlyph is null && face.TryGetBitmapGlyph(_glyphs[i], run.Size, out var bitmap))
                             {
-                                colorGlyph = BitmapGlyphDecoder.CreateGlyph(face, bitmap, run.Size);
+                                bitmapImages ??= [];
+                                colorGlyph = BitmapGlyphDecoder.CreateGlyph(face, bitmap, run.Size, ref budget, bitmapImages);
                             }
                         }
 
                         colorIndex = -1;
                         if (colorGlyph is not null)
                         {
+                            if (colorGlyph.Image is { } image && (colorImages ??= new(ReferenceEqualityComparer.Instance)).Add(image))
+                            {
+                                colorImagePixels += (long)image.Width * image.Height;
+                                var maxPixels = face.Data.Limits.MaxGlyphComplexity > long.MaxValue / ColorImagePixelsPerGlyphOperation ? long.MaxValue : face.Data.Limits.MaxGlyphComplexity * ColorImagePixelsPerGlyphOperation;
+                                if (colorImagePixels > maxPixels)
+                                    throw new ImageResourceLimitException(ImageResourceLimitKind.GlyphComplexity, maxPixels, colorImagePixels);
+                            }
+
                             colorIndex = colors.Count;
                             colors.Add(colorGlyph);
                         }

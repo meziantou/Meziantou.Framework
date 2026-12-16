@@ -81,10 +81,23 @@ internal sealed class HevcSubstreamJob : IDisposable
     public Span<byte> GetEndSlot(int substream) => _slots.Span.Slice(((2 * substream) + 1) * SlotLength, SlotLength);
 
     /// <summary>Gets the index of the next substream to decode, in order, or -1 when there is none left to decode.</summary>
+    /// <remarks>
+    /// A substream that is taken once a substream before it stopped is not decoded: it is published as stopped, so that
+    /// the substream after it, which can already wait for it, does not wait forever.
+    /// </remarks>
     public int TakeNext()
     {
         var substream = Interlocked.Increment(ref _next) - 1;
-        return substream < Count && !IsAbandoned(substream) ? substream : -1;
+        if (substream >= Count)
+            return -1;
+
+        if (IsAbandoned(substream))
+        {
+            Publish(substream, int.MaxValue);
+            return -1;
+        }
+
+        return substream;
     }
 
     /// <summary>Gets whether a substream that precedes <paramref name="substream"/> failed or ended the slice segment: its decoding is not used.</summary>

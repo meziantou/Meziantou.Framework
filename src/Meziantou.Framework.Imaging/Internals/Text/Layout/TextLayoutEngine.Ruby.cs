@@ -20,14 +20,24 @@ internal sealed partial class TextLayoutEngine
 {
     /// <summary>Lays out the annotations of the rubies of the text, and measures their bases.</summary>
     /// <returns>The annotation of each span that is the base of a ruby, or <see langword="null"/> when the text has none.</returns>
+    /// <exception cref="ImageResourceLimitException">
+    /// The text and the annotations exceed <see cref="ImageResourceLimits.MaxTextLength"/>, or the glyphs of the annotations
+    /// <see cref="ImageResourceLimits.MaxTextGlyphs"/>: the annotations are text of the layout, checked before each one is laid out.
+    /// </exception>
     private RubyAnnotation?[]? CreateRubies()
     {
         RubyAnnotation?[]? rubies = null;
+        long textLength = _text.Length;
+        long annotationGlyphs = 0;
         for (var i = 0; i < _spans.Length; i++)
         {
             var span = _spans[i];
             if (span.RubyText is null || span.Length == 0)
                 continue;
+
+            textLength += span.RubyText.Length;
+            if (textLength > _limits.MaxTextLength)
+                throw new ImageResourceLimitException(ImageResourceLimitKind.TextLength, _limits.MaxTextLength, textLength);
 
             var options = new TextLayoutOptions
             {
@@ -41,6 +51,10 @@ internal sealed partial class TextLayoutEngine
                 ? null
                 : Create(span.RubyText, [new TextSpan(0, span.RubyText.Length, span.RubyStyle!)], options, _scale, double.PositiveInfinity, double.PositiveInfinity);
             var baseText = Create(_text.Substring(span.Start, span.Length), [new TextSpan(0, span.Length, span.Style)], options, _scale, double.PositiveInfinity, double.PositiveInfinity);
+            annotationGlyphs += annotation?.Glyphs.Length ?? 0;
+            if (annotationGlyphs > _limits.MaxTextGlyphs)
+                throw new ImageResourceLimitException(ImageResourceLimitKind.TextGlyphs, _limits.MaxTextGlyphs, annotationGlyphs);
+
             var along = annotation is null ? 0 : GetAlong(annotation);
             var size = GetSize(span.Style);
             rubies ??= new RubyAnnotation?[_spans.Length];
@@ -87,23 +101,37 @@ internal sealed partial class TextLayoutEngine
     {
         var line = placement.Line;
         var placed = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(line.Glyphs);
-        for (var index = FindSpan(line.From); index < _spans.Length && _spans[index].Start < line.To; index++)
+        var first = FindSpan(line.From);
+        var last = first;
+        while (last < _spans.Length && _spans[last].Start < line.To)
+        {
+            last++;
+        }
+
+        if (first == last)
+            return;
+
+        // The base of each span on the line, with the room it was given, from one pass over the glyphs of the line
+        var starts = new double[last - first];
+        var ends = new double[last - first];
+        starts.AsSpan().Fill(double.PositiveInfinity);
+        ends.AsSpan().Fill(double.NegativeInfinity);
+        foreach (ref readonly var glyph in placed)
+        {
+            if (glyph.Span >= first && glyph.Span < last)
+            {
+                starts[glyph.Span - first] = Math.Min(starts[glyph.Span - first], placement.X + glyph.PenX);
+                ends[glyph.Span - first] = Math.Max(ends[glyph.Span - first], placement.X + glyph.PenX + glyph.Advance);
+            }
+        }
+
+        for (var index = first; index < last; index++)
         {
             if (_rubies![index] is not { Annotation: { } annotation } ruby || _spans[index].Start < line.From)
                 continue;
 
-            // The base on the line, with the room it was given
-            var start = double.PositiveInfinity;
-            var end = double.NegativeInfinity;
-            foreach (ref readonly var glyph in placed)
-            {
-                if (glyph.Span == index)
-                {
-                    start = Math.Min(start, placement.X + glyph.PenX);
-                    end = Math.Max(end, placement.X + glyph.PenX + glyph.Advance);
-                }
-            }
-
+            var start = starts[index - first];
+            var end = ends[index - first];
             if (start > end)
                 continue;
 

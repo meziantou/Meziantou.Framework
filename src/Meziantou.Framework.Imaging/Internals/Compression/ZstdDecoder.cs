@@ -177,6 +177,8 @@ internal sealed class ZstdDecoder
         var total = 0;
         var position = 0;
         var frames = 0;
+        var capacity = (long)Math.Max(64 * 1024, source.Length * 4L);
+        byte[]? buffer = null;
         try
         {
             _prefixLength = dictionary.Length;
@@ -204,26 +206,35 @@ internal sealed class ZstdDecoder
 
                 position += 4;
 
-                // The output of a frame is [dictionary][content]: the buffer grows until the content fits
+                // The output of a frame is [dictionary][content]. One buffer serves every frame (the content of a frame
+                // never overwrites the dictionary), and it grows until the content of a frame fits.
                 var frame = source[position..];
-                var capacity = (long)Math.Max(64 * 1024, frame.Length * 4L);
                 while (true)
                 {
-                    var bufferLength = dictionary.Length + Math.Min(capacity, maxLength - total);
-                    if (bufferLength > Array.MaxLength)
-                        throw Corrupt("the decoded data are too long.");
+                    if (buffer is null)
+                    {
+                        var bufferLength = dictionary.Length + Math.Min(capacity, maxLength - total);
+                        if (bufferLength > Array.MaxLength)
+                            throw Corrupt("the decoded data are too long.");
 
-                    var buffer = new byte[bufferLength];
-                    dictionary.CopyTo(buffer);
+                        buffer = new byte[bufferLength];
+                        dictionary.CopyTo(buffer);
+                    }
+
                     var written = dictionary.Length;
                     try
                     {
                         _outputOverflowed = false;
-                        position += DecodeFrame(frame, buffer, ref written);
+                        position += DecodeFrame(frame, buffer.AsSpan(0, dictionary.Length + (int)Math.Min(capacity, maxLength - total)), ref written);
                     }
                     catch (InvalidDataException) when (_outputOverflowed && capacity < maxLength - total)
                     {
                         capacity *= 2;
+                        if (dictionary.Length + Math.Min(capacity, maxLength - total) > buffer.Length)
+                        {
+                            buffer = null;
+                        }
+
                         continue;
                     }
                     catch (InvalidDataException) when (_outputOverflowed)

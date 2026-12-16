@@ -108,3 +108,6 @@ correction it does not know) throws an
 [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException), from `Identify`
 too. With lenient decoding ([DecodingStrictness.Lenient](cref:Meziantou.Framework.Imaging.DecodingStrictness.Lenient), see
 [Error handling](../05-LoadingAndSaving/08-ErrorHandling.md)), the corrections it does not know are skipped.
+
+An opcode list has at most 1,024 opcodes, and a list of bad pixels at most 1,024 rectangles: a file with more is
+invalid.

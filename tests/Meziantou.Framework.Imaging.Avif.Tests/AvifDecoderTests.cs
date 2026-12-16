@@ -759,6 +759,32 @@ public sealed class AvifDecoderTests
     }
 
     [Fact]
+    public void EachImageOfATreeFindsItsReferencesWithoutReadingTheOtherOnes()
+    {
+        // An overlay of 1,024 identity derivations of one coded image, and 100,000 other references: each image of the tree
+        // finds its inputs and its auxiliary images among its own references
+        var builder = new HeifFileBuilder { PrimaryItemId = 1 };
+        var size = builder.AddProperty(HeifFileBuilder.ImageSize(8, 6));
+        var configuration = builder.AddProperty(HeifFileBuilder.Av1Configuration(1, 0, 8, monochrome: false, 0, 0));
+        builder.AddItem(1, "iovl", OverlayDescriptor(8, 6, 1024), size);
+        builder.References.Add(("dimg", 1, [.. Enumerable.Range(10, 1024).Select(id => (uint)id)]));
+        for (var id = 10u; id < 10 + 1024; id++)
+        {
+            builder.AddItem(id, "iden", [], size).IsHidden = true;
+            builder.References.Add(("dimg", id, [2]));
+        }
+
+        builder.AddItem(2, "av01", Payload, size, -configuration).IsHidden = true;
+        for (var i = 0; i < 100_000; i++)
+        {
+            builder.References.Add(("cdsc", 3, [4]));
+        }
+
+        var info = Image.Identify(builder.Build());
+        Assert.Equal((8, 6), (info.Width, info.Height));
+    }
+
+    [Fact]
     public void ATreeThatGrowsExponentiallyFromAFewItemsIsRejectedBeforeItIsExpanded()
     {
         // Eight overlays, each of 1,024 uses of the next one, then a coded image: 1,024^8 coded images from nine items
@@ -880,6 +906,40 @@ public sealed class AvifDecoderTests
                 Assert.Equal(expected.Frames[0][x, y], image.Frames[0][16 + x, y]);
             }
         }
+    }
+
+    [Fact]
+    public void TheCanvasOfEachUseOfADerivationCountsTowardTheTotalPixels()
+    {
+        // An overlay of 8 x 4 pixels that uses an overlay of 512 x 512 pixels several times: each use builds a canvas of
+        // 262,144 pixels, although the coded image is 8 x 4 pixels
+        using var source = HeifEncoderTestImages.CreateSmoothImage(8, 4, transparent: false);
+        using var stream = new MemoryStream();
+        source.Save(stream, new AvifEncoder { Compression = AvifCompression.Lossy, Effort = 0 });
+        byte[] Overlays(int uses)
+        {
+            var builder = HeifFileBuilder.From(stream.ToArray());
+            var coded = builder.Items.Single(item => item.Type == "av01");
+            coded.IsHidden = true;
+            builder.AddItem(100, "iovl", OverlayDescriptor(8, 4, uses), builder.AddProperty(HeifFileBuilder.ImageSize(8, 4)));
+            builder.AddItem(101, "iovl", OverlayDescriptor(512, 512, 1), builder.AddProperty(HeifFileBuilder.ImageSize(512, 512))).IsHidden = true;
+            builder.References.Add(("dimg", 100, [.. Enumerable.Repeat(101u, uses)]));
+            builder.References.Add(("dimg", 101, [coded.Id]));
+            builder.PrimaryItemId = 100;
+            return builder.Build();
+        }
+
+        // The displayed image, the canvas of the primary overlay, and for each use the canvas of 512 x 512 pixels and the
+        // coded image
+        static long Required(int uses) => (2 * 8 * 4) + (uses * ((512 * 512) + (8 * 4)));
+        var options = new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxTotalPixels = Required(4) } } };
+        using (var image = Image.Load(Overlays(4), options))
+        {
+            Assert.Equal((8, 4), (image.Width, image.Height));
+        }
+
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Load(Overlays(5), options).Dispose());
+        Assert.Equal(ImageResourceLimitKind.TotalPixels, exception.Kind);
     }
 
     [Fact]
@@ -1406,6 +1466,61 @@ public sealed class AvifDecoderTests
     }
 
     [Fact]
+    public void ImagesOfNoDurationAreCountedOnceAgainstTheEditsThatEndBeforeThem()
+    {
+        // An image of 100,000 units shown by 20,000 edits of 1 unit, once, then 20,000 runs of one image of no duration,
+        // which no edit shows: each run passes the edits that end before it once
+        const int Count = 20_000;
+        var data = Sequence(frames: 1, track =>
+        {
+            track.Samples[0] = (Payload, 100_000);
+            track.Duration = 100_000;
+            track.HasDurationEntryPerSample = true;
+            for (var i = 0; i < Count; i++)
+            {
+                track.Samples.Add((Payload, 0));
+            }
+
+            track.EditList = Edits(repeating: false, 1, mediaTime: 0);
+            for (var i = 1; i < Count; i++)
+            {
+                track.EditList.Entries.Add((1, 2 * i, 1, 0));
+            }
+        }).Build();
+
+        Assert.Equal(1, Image.Identify(data).FrameCount);
+    }
+
+    [Fact]
+    public void TrackExtendsBoxesFindTheirTrackByItsIdentifier()
+    {
+        // 1,000 empty tracks and 20,000 track extends boxes of tracks that do not exist: each box finds its track, or none,
+        // without comparing it with every track
+        var builder = Sequence();
+        builder.ExtraMovieBoxes.Add(HeifFileBuilder.Concat([.. Enumerable.Repeat(HeifFileBuilder.Box("trak"), 1_000)]));
+        builder.ExtraMovieBoxes.Add(HeifFileBuilder.Box("mvex", [.. Enumerable.Range(0, 20_000).Select(id => HeifFileBuilder.FullBox("trex", 0, 0, HeifFileBuilder.U32((uint)id + 100), HeifFileBuilder.U32(1), HeifFileBuilder.U32(0), HeifFileBuilder.U32(0), HeifFileBuilder.U32(0)))]));
+
+        var info = Image.Identify(builder.Build());
+        Assert.Equal((8, 6), (info.Width, info.Height));
+    }
+
+    [Fact]
+    public void ASequenceHasAtMost1024Tracks()
+    {
+        // The track of the images and empty tracks: each track costs memory, even when its box is empty
+        byte[] Tracks(int emptyTracks)
+        {
+            var builder = Sequence();
+            builder.ExtraMovieBoxes.Add(HeifFileBuilder.Concat([.. Enumerable.Repeat(HeifFileBuilder.Box("trak"), emptyTracks)]));
+            return builder.Build();
+        }
+
+        Assert.Equal(3, Image.Identify(Tracks(1023)).FrameCount);
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(Tracks(1024)));
+        Assert.Equal("track count", exception.Feature);
+    }
+
+    [Fact]
     public void AlphaTrackIsTheAuxiliaryTrackOfTheColorTrack()
     {
         HeifFileBuilder WithAlpha(Action<HeifFileBuilder.Track, HeifFileBuilder.Track>? change = null)
@@ -1827,6 +1942,93 @@ public sealed class AvifDecoderTests
         var copy = ReferenceHeif.Parse(HeifFileBuilder.From(builder.Build()).Build());
         Assert.Equal(file.Items.Select(item => (item.Id, item.Type, item.ConstructionMethod)), copy.Items.Select(item => (item.Id, item.Type, item.ConstructionMethod)));
         Assert.Equal("<x:xmpmeta/>", Encoding.ASCII.GetString(copy.ReadItemData(copy.FindItem(3)!)));
+    }
+
+    [Fact]
+    public void TheItemsHaveAtMost1024ExtentsBeyondTheFirstOneOfEach()
+    {
+        // An XMP item of one-byte extents: a full scan captures each of them
+        var encoded = EncodeSmoothImage();
+        byte[] Xmp(int extents)
+        {
+            var builder = HeifFileBuilder.From(encoded);
+            var primary = builder.PrimaryItemId!.Value;
+            var xmp = builder.AddItem(100, "mime", [.. "<x:xmpmeta/>"u8, .. Enumerable.Repeat((byte)' ', extents - 12)]);
+            xmp.ContentType = "application/rdf+xml";
+            foreach (var _ in Enumerable.Range(0, extents))
+            {
+                xmp.ExtentLengths.Add(1);
+            }
+
+            builder.References.Add(("cdsc", 100, [primary]));
+            return builder.Build();
+        }
+
+        var options = new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan };
+        Assert.Equal((8, 4), Image.Identify(Xmp(1025), options) is var info ? (info.Width, info.Height) : default);
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(Xmp(1026), options));
+        Assert.Equal("item extents", exception.Feature);
+    }
+
+    [Fact]
+    public void EachBoxOfMediaDataGoesToTheCapturesItReaches()
+    {
+        // A grid of 64 x 64 items, then 50,000 empty boxes before their data: a full scan captures 4,096 items, and each box
+        // is compared with the captures that its bytes can reach only
+        var builder = HeifFileBuilder.From(EncodeSmoothImage());
+        var coded = builder.Items.Single(item => item.Type == "av01");
+        coded.IsHidden = true;
+        var tiles = new List<uint> { coded.Id };
+        for (var id = 1000u; tiles.Count < 4096; id++)
+        {
+            var tile = builder.AddItem(id, "av01", coded.Data);
+            tile.IsHidden = true;
+            foreach (var association in coded.Associations)
+            {
+                tile.Associations.Add(association);
+            }
+
+            tiles.Add(id);
+        }
+
+        builder.AddItem(10_000, "grid", HeifFileBuilder.GridDescriptor(64, 64, 512, 256), builder.AddProperty(HeifFileBuilder.ImageSize(512, 256)));
+        builder.References.Add(("dimg", 10_000, [.. tiles]));
+        builder.PrimaryItemId = 10_000;
+        builder.ExtraBoxes["free"] = [.. Enumerable.Range(0, 50_000).SelectMany(_ => HeifFileBuilder.Box("free", []))];
+        builder.Layout.Insert(builder.Layout.IndexOf(HeifFileBuilder.MediaDataBox), "free");
+
+        var info = Image.Identify(builder.Build(), new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan });
+        Assert.Equal((512, 256), (info.Width, info.Height));
+    }
+
+    [Fact]
+    public void AFileHasAtMost131072ItemsAndItemReferences()
+    {
+        // Item locations of version 2 without data (an item identifier of 32 bits, no construction method, no data
+        // reference, no extent), and empty references of the primary item
+        static byte[] Locations(int count) => HeifFileBuilder.FullBox("iloc", 2, 0, [0, 0], HeifFileBuilder.U32((uint)count), HeifFileBuilder.Concat([.. Enumerable.Range(0, count).Select(i => HeifFileBuilder.Concat(HeifFileBuilder.U32((uint)i + 100), new byte[6]))]));
+        static byte[] References(int count) => HeifFileBuilder.FullBox("iref", 0, 0, HeifFileBuilder.Concat([.. Enumerable.Repeat(HeifFileBuilder.Box("cdsc", HeifFileBuilder.U16(1), HeifFileBuilder.U16(0)), count)]));
+
+        var builder = Still();
+        builder.OmittedBoxes.Add("iloc");
+        builder.ExtraMetaBoxes.Add(Locations(131_073));
+        var items = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(builder.Build()));
+        Assert.Equal("item count", items.Feature);
+
+        builder = Still();
+        builder.ExtraMetaBoxes.Add(References(131_072));
+        Assert.Equal(8, Image.Identify(builder.Build()).Width);
+        builder.ExtraMetaBoxes[0] = References(131_073);
+        var references = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(builder.Build()));
+        Assert.Equal("item reference count", references.Feature);
+    }
+
+    private static byte[] EncodeSmoothImage()
+    {
+        using var source = HeifEncoderTestImages.CreateSmoothImage(8, 4, transparent: false);
+        using var stream = new MemoryStream();
+        source.Save(stream, new AvifEncoder { Compression = AvifCompression.Lossy, Effort = 0 });
+        return stream.ToArray();
     }
 
     private const string GainMapDirectory = "tests/Meziantou.Framework.Imaging.Avif.Tests/GainMaps/";

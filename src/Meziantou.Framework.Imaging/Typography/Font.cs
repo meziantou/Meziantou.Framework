@@ -25,6 +25,9 @@ public sealed class Font
     /// <summary>The greatest font size, in pixels per em.</summary>
     internal const double MaxSize = 65536;
 
+    /// <summary>The most axes <see cref="WithVariations(ReadOnlySpan{FontVariationSetting})"/> searches for each setting; beyond, it indexes them by tag.</summary>
+    private const int MaxAxesSearched = 16;
+
     private readonly FontVariationAxis[] _axes;
     private readonly FontNamedInstance[] _namedInstances;
     private ReadOnlyCollection<FontColorPalette>? _palettes;
@@ -203,15 +206,42 @@ public sealed class Font
             coordinates[i] = axes[i].Default;
         }
 
+        // The axes of each tag, found in a table when there are many: a font can have thousands of axes, and a named
+        // instance a setting for each one. Several axes can have the same tag: each one links to the next.
+        Dictionary<uint, int>? firstAxes = null;
+        int[]? nextAxes = null;
+        if (coordinates.Length > MaxAxesSearched && settings.Length > 1)
+        {
+            firstAxes = new Dictionary<uint, int>(coordinates.Length);
+            nextAxes = new int[coordinates.Length];
+            for (var i = coordinates.Length - 1; i >= 0; i--)
+            {
+                nextAxes[i] = firstAxes.TryGetValue(axes[i].Tag, out var next) ? next : -1;
+                firstAxes[axes[i].Tag] = i;
+            }
+        }
+
         foreach (var setting in settings)
         {
             var tag = setting.TagValue;
+
+            // A 16.16 fixed-point number; the face brings it into the range of the axis.
+            var value = (int)Math.Clamp(Math.Round(setting.Value * 65536, MidpointRounding.AwayFromZero), int.MinValue, int.MaxValue);
+            if (firstAxes is not null)
+            {
+                for (var i = firstAxes.GetValueOrDefault(tag, -1); i >= 0; i = nextAxes![i])
+                {
+                    coordinates[i] = value;
+                }
+
+                continue;
+            }
+
             for (var i = 0; i < coordinates.Length; i++)
             {
                 if (axes[i].Tag == tag)
                 {
-                    // A 16.16 fixed-point number; the face brings it into the range of the axis.
-                    coordinates[i] = (int)Math.Clamp(Math.Round(setting.Value * 65536, MidpointRounding.AwayFromZero), int.MinValue, int.MaxValue);
+                    coordinates[i] = value;
                 }
             }
         }
@@ -448,7 +478,8 @@ public sealed class Font
     /// </para>
     /// <para>
     /// The encoded images (PNG, JPEG, TIFF) are decoded with the codecs of the library; the bitmaps that are not
-    /// encoded, and the glyphs made of other glyphs, by the font reader.
+    /// encoded, and the glyphs made of other glyphs, by the font reader. The pixels of an encoded image count toward
+    /// <see cref="FontResourceLimits.MaxGlyphComplexity"/>, one operation for 16 pixels, before it is decoded.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not a positive finite number, or is greater than 65536.</exception>
@@ -464,7 +495,8 @@ public sealed class Font
             if (!Face.TryGetAnyBitmapGlyph(glyph, size, out var bitmap) || BitmapGlyphDecoder.IsBlank(bitmap))
                 return null;
 
-            var image = BitmapGlyphDecoder.Decode(Face, bitmap);
+            var budget = new GlyphBudget(Face.Data.Limits);
+            var image = BitmapGlyphDecoder.Decode(Face, bitmap, ref budget);
             var top = bitmap.Bottom is { } bottom ? bottom + image.Height : bitmap.Top;
             return new BitmapGlyphImage(image, bitmap.PixelsPerEmX, bitmap.PixelsPerEmY, bitmap.Left, top, bitmap.Format == BitmapGlyphFormat.Mask);
         }
@@ -502,18 +534,7 @@ public sealed class Font
         var palettes = new FontColorPalette[face.PaletteCount];
         for (var i = 0; i < palettes.Length; i++)
         {
-            var colors = new Rgba32[face.PaletteEntryCount];
-            for (var entry = 0; entry < colors.Length; entry++)
-            {
-                // An entry outside the colors of the font is transparent black.
-                if (face.TryGetPaletteColor(i, entry, out var red, out var green, out var blue, out var alpha))
-                {
-                    colors[entry] = new Rgba32((byte)red, (byte)green, (byte)blue, (byte)alpha);
-                }
-            }
-
-            face.GetPaletteType(i, out var isForLightBackground, out var isForDarkBackground);
-            palettes[i] = new FontColorPalette(colors, isForLightBackground, isForDarkBackground);
+            palettes[i] = new FontColorPalette(face, i);
         }
 
         return palettes;

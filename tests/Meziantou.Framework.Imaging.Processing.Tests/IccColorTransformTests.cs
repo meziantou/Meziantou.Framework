@@ -487,6 +487,24 @@ public sealed class IccColorTransformTests
     }
 
     [Fact]
+    public void ASampledCurveHasAtMost65536Entries()
+    {
+        // A curve of 65,536 entries is the one of 16-bit samples; one more is refused
+        var entries = new ushort[IccCurve.MaxTableEntries + 1];
+        for (var i = 0; i < entries.Length; i++)
+        {
+            entries[i] = (ushort)Math.Min(i, 65535);
+        }
+
+        var largest = IccTestProfiles.Gray(IccTestProfiles.Curve(entries[..IccCurve.MaxTableEntries]));
+        var converted = new byte[2];
+        IccColorTransform.Create(largest, IccProfile.SrgbGray).Convert([0, 255], converted);
+        Assert.Equal([0, 255], converted);
+        var exception = Assert.Throws<InvalidImageContentException>(() => IccColorTransform.Create(IccTestProfiles.Gray(IccTestProfiles.Curve(entries)), IccProfile.SrgbGray));
+        Assert.Contains("is not a valid curveType of at most 65,536 entries or parametricCurveType.", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ConvertsMonochromeProfiles()
     {
         // curveType with one entry: y = x^(563/256), then the sRGB encoding
@@ -1844,6 +1862,19 @@ public sealed class IccColorTransformTests
     }
 
     [Fact]
+    public void ANamedColorProfileHasAtMost65536Colors()
+    {
+        // A tag of 65,537 colors is refused; the same bytes, declaring 65,536 colors, are read
+        var color = ("Red", new ushort[] { 1, 2, 3 }, Array.Empty<ushort>());
+        var tag = IccProfileBuilder.NamedColor2("", "", 0, [.. Enumerable.Repeat(color, IccNamedColorReader.MaxColors + 1)]);
+        var largest = tag.ToArray();
+        BinaryPrimitives.WriteUInt32BigEndian(largest.AsSpan(12), IccNamedColorReader.MaxColors);
+        Assert.HasCount(IccNamedColorReader.MaxColors, IccNamedColorCollection.Create(new IccProfile(new MetadataBlob(NamedProfile("Lab ", largest)))));
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => IccNamedColorCollection.Create(new IccProfile(new MetadataBlob(NamedProfile("Lab ", tag)))));
+        Assert.Equal("ICC named color profile of more than 65,536 colors", exception.Feature);
+    }
+
+    [Fact]
     public void MalformedNamedColorTagsAreInvalid()
     {
         var tag = IccProfileBuilder.NamedColor2("", "", 0, ("Red", [1, 2, 3], []));
@@ -2119,10 +2150,12 @@ public sealed class IccColorTransformTests
             Assert.Equal(k, Evaluate(element, (k + 0.5) / 1024)[0]);
         }
 
-        // The 10 steps of the binary search are part of the cost: a curve repeated by many positions exceeds the work per color
+        // The 10 steps of the binary search are part of the cost: a curve repeated by many positions exceeds the work per
+        // color, 65,536 operations (4,369 evaluations of 15 operations)
         Assert.Equal(4 + 10 + 1, ParseElement(element).Cost);
-        IccMpeParser.CreateStage(Stage(element, [.. Enumerable.Repeat(element.Length, 1000)]), 1, 1, new IccMpeParseContext("source", 0x41324231));
-        Assert.Throws<UnsupportedImageFeatureException>(() => IccMpeParser.CreateStage(Stage(element, [.. Enumerable.Repeat(element.Length, 100_000)]), 1, 1, new IccMpeParseContext("source", 0x41324231)));
+        IccMpeParser.CreateStage(Stage(element, [.. Enumerable.Repeat(element.Length, 4369)]), 1, 1, new IccMpeParseContext("source", 0x41324231));
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => IccMpeParser.CreateStage(Stage(element, [.. Enumerable.Repeat(element.Length, 4370)]), 1, 1, new IccMpeParseContext("source", 0x41324231)));
+        Assert.Contains("65550 operations per color, more than the 65536 supported", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

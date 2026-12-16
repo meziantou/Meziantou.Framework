@@ -382,6 +382,39 @@ public sealed class JpegXlEncoderTests
     }
 
     [Fact]
+    public void ACodestreamInPartsOfOneByteIsReadAsAWholeOne()
+    {
+        // The image header, its ICC profile and the frame header are parsed again when the bytes received have doubled, and
+        // when the codestream ends: the parts and the reads of one byte give the image of the whole codestream
+        using var source = CreateImage(6, 5, seed: 4);
+        using var image = ConvertTo(source, PixelFormat.Gray8);
+        image.Metadata.IccProfile = IccTestProfiles.Gray(IccTestProfiles.Gamma(563));
+        var codestream = Save(image, new JpegXlEncoder());
+        Assert.Equal([0xFF, 0x0A], codestream[..2]);
+        using var expected = Image.Load(codestream);
+        var parts = JpegXlTestFiles.WrapInParts(codestream, [.. Enumerable.Range(1, codestream.Length - 1)]);
+        foreach (var data in (byte[][])[parts, codestream])
+        {
+            Assert.Equal(1, Image.Identify(data, new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan }).FrameCount);
+            Assert.Equal((6, 5), Image.Identify(data) is var info ? (info.Width, info.Height) : default);
+            using var stream = new Meziantou.Framework.Imaging.TestHarness.Streams.TestInputStream(data) { Seekable = false, MaxBytesPerRead = 1 };
+            using var decoded = Image.Load(stream);
+            Assert.Equal(expected.Metadata.IccProfile?.Data.ToArray(), decoded.Metadata.IccProfile?.Data.ToArray());
+            Assert.Equal(GetBytes(expected, PixelFormat.Gray8), GetBytes(decoded, PixelFormat.Gray8));
+
+            // A limit of encoded bytes equal to the length of the file is reached by its last byte, which ends the input
+            Assert.Equal(GetBytes(expected, PixelFormat.Gray8), DecodeByteByByte(data, maxEncodedBytes: data.Length));
+        }
+    }
+
+    private static byte[] DecodeByteByByte(byte[] data, long maxEncodedBytes)
+    {
+        using var stream = new Meziantou.Framework.Imaging.TestHarness.Streams.TestInputStream(data) { Seekable = false, MaxBytesPerRead = 1 };
+        using var decoded = Image.Load(stream, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxEncodedBytes = maxEncodedBytes } } });
+        return GetBytes(decoded, PixelFormat.Gray8);
+    }
+
+    [Fact]
     public void AGrayProfileDescribesGraySamples()
     {
         using var source = CreateImage(6, 5, seed: 4);

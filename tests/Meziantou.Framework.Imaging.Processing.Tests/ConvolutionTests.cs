@@ -1469,6 +1469,7 @@ public sealed class ConvolutionTests
     [InlineData(2, false)]
     [InlineData(3, false)]
     [InlineData(4, false)]
+    [InlineData(5, false)]
     [InlineData(0, true)]
     [InlineData(2, true)]
     [InlineData(3, true)]
@@ -1498,6 +1499,10 @@ public sealed class ConvolutionTests
 
                     // A few groups, with any low bits
                     3 => BitConverter.UInt32BitsToSingle((BitConverter.SingleToUInt32Bits(groups[random.Next(groups.Length)]) & 0xFFFF_0000u) | (uint)random.Next(65536)),
+
+                    // Keys that share the first slot of the hash table of the ranks: the inverse of the multiplier of the hash
+                    // gives them, and the samples are ordered without the table
+                    5 => FromKey(0x0E8B_2F51u * ((1u << 15) | (uint)random.Next(1 << 15))),
 
                     // The levels of 8-bit samples
                     _ => random.Next(256) / 255f,
@@ -1538,6 +1543,8 @@ public sealed class ConvolutionTests
             2 => pixel.B,
             _ => pixel.A,
         };
+
+        static float FromKey(uint key) => BitConverter.UInt32BitsToSingle((key & 0x8000_0000u) != 0 ? key & 0x7FFF_FFFFu : ~key);
 
         // The bits of the sample of rank (n - 1) / 2 of the window, in the order of numbers (-0 below +0, every sample
         // that is not a number above the infinities), a sample that is not a number coming back positive
@@ -2997,6 +3004,38 @@ public sealed class ConvolutionTests
         Assert.All(expected, point => Assert.Contains(corners, corner => Math.Abs(corner.X - point.X) <= 2 && Math.Abs(corner.Y - point.Y) <= 2));
     }
     #endregion
+
+    [Fact]
+    public void TheCandidateCornersCountTowardTheLiveAllocations()
+    {
+        // Isolated bright pixels every 4 pixels on a dark frame of 128 by 128 are as many corners, but those within 3 pixels
+        // of the edges: 900 candidates. The planes of the detector (16 bytes per pixel) fit in the limit, the first block
+        // of 4,096 candidates does not; a flat frame has none.
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = (16 * 128 * 128) + (64 * 1024) } };
+        var options = new CornerDetectionOptions { Method = CornerDetectionMethod.Fast, MinDistance = 1, MaxCorners = 10_000 };
+        using var flat = new Image<Gray8>(128, 128, new Gray8(128), configuration);
+        Assert.Empty(flat.Frames[0].DetectCorners(options, Ct));
+
+        using var dots = CreateDots(ImageConfiguration.Default);
+        Assert.HasCount(900, dots.Frames[0].DetectCorners(options, Ct));
+        using var limited = CreateDots(configuration);
+        var exception = Assert.Throws<ImageResourceLimitException>(() => limited.Frames[0].DetectCorners(options, Ct));
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+
+        static Image<Gray8> CreateDots(ImageConfiguration configuration)
+        {
+            var image = new Image<Gray8>(128, 128, new Gray8(0), configuration);
+            for (var y = 2; y < 128; y += 4)
+            {
+                for (var x = 2; x < 128; x += 4)
+                {
+                    image.Frames[0][x, y] = new Gray8(255);
+                }
+            }
+
+            return image;
+        }
+    }
 
     [Theory]
     [InlineData(CornerDetectionMethod.Harris)]

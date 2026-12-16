@@ -85,6 +85,11 @@ internal sealed class JpegXlJpegReconstructionData
         if (model.MarkerOrder.Count(marker => marker is >= 0xC0 and <= 0xC2) != 1)
             throw Invalid("the file does not have exactly one frame header.");
 
+        // Each scan visits every block of the frame when the file is written: the files the library recompresses have at
+        // most that many
+        if (scanCount > JpegBitstreamReader.MaxScans)
+            throw new UnsupportedImageFeatureException(string.Create(CultureInfo.InvariantCulture, $"The JPEG file of the JPEG XL file cannot be rebuilt: it has more than {JpegBitstreamReader.MaxScans} scans."), ImageFormat.JpegXl, "JPEG reconstruction: scan count");
+
         for (var i = 0; i < applicationCount; i++)
         {
             var kind = (int)reader.ReadU32(0, 0, 1, 0, 2, 1, 4, 2);

@@ -601,7 +601,8 @@ internal static class MedianFilter
     /// Ranks the single-precision keys of a frame (<see cref="MedianPlan.RankedLevels"/>): collects its distinct keys and
     /// the key of zero samples in the hash table of the plan, at most <see cref="MedianPlan.MaxRankedKeys"/>, sorts them,
     /// then stores the rank of every key in the table. Returns the number of levels of the trees that count the ranks, or
-    /// 0 when the frame has more distinct keys.
+    /// 0 when the frame has more distinct keys, or keys that share too many slots: a key is found in at most
+    /// <see cref="MaxRankProbes"/> slots, whatever the samples.
     /// </summary>
     private static int RankKeys(PixelStorage storage, MedianPlan plan)
     {
@@ -636,8 +637,12 @@ internal static class MedianFilter
         for (var rank = 0; rank < keys.Length; rank++)
         {
             var slot = GetSlot(keys[rank]);
+            var probes = 0;
             while (slots[slot] != 0)
             {
+                if (++probes == MaxRankProbes)
+                    return 0;
+
                 slot = (slot + 1) & (MedianPlan.RankSlotCount - 1);
             }
 
@@ -649,7 +654,7 @@ internal static class MedianFilter
         static bool TryAdd(Span<int> slots, Span<uint> keys, ref int count, uint key)
         {
             var slot = GetSlot(key);
-            while (true)
+            for (var probes = 0; probes < MaxRankProbes; probes++)
             {
                 var index = slots[slot];
                 if (index == 0)
@@ -668,6 +673,8 @@ internal static class MedianFilter
 
                 slot = (slot + 1) & (MedianPlan.RankSlotCount - 1);
             }
+
+            return false;
         }
     }
 
@@ -685,6 +692,12 @@ internal static class MedianFilter
             slot = (slot + 1) & (MedianPlan.RankSlotCount - 1);
         }
     }
+
+    /// <summary>
+    /// The most slots of the hash table of the ranked keys a key is looked for in: the table is at most half full, and
+    /// keys chosen to share a slot would make every lookup walk all of them.
+    /// </summary>
+    private const int MaxRankProbes = 128;
 
     /// <summary>Gets the first slot of a key in the hash table of the ranked keys (Fibonacci hashing).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

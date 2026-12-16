@@ -285,7 +285,8 @@ public static bool RecompressJpeg(string jpegPath, string jxlPath, string rebuil
   [TryReconstructJpeg](cref:Meziantou.Framework.Imaging.JpegXlTranscoder.TryReconstructJpeg) returns `false` for a file made from pixels, and [ReconstructJpeg](cref:Meziantou.Framework.Imaging.JpegXlTranscoder.ReconstructJpeg) throws for it.
 - Files that a JPEG XL frame cannot hold exactly are rejected with an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException): CMYK and YCCK
   files, 4:1:1 sampling, arithmetic-coded, lossless, hierarchical and 12-bit files, among others. Nothing is
-  approximated.
+  approximated. A file of more than 1,000 scans is rejected too, and a JPEG XL file that describes one is not rebuilt:
+  each scan visits every block of the frame, and encoders write about 10.
 - The recompressed files are read by other JPEG XL decoders, and the library rebuilds the files that
   `cjxl --lossless_jpeg=1` writes.
 - Since libjxl 0.13, `cjxl` lets decoders smooth the low-frequency image of a recompressed file, which reduces banding

@@ -45,7 +45,24 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
     private HeifCodecBinding _binding;
     private HeifCodecBinding? _alternateBinding;
     private DecodedMetadataBuilder _metadata;
-    private readonly List<Capture> _captures = [];
+    private readonly CaptureList _captures = new();
+
+    // The captures that the media data can still reach, by their offset, and the ones that receive bytes: a piece of the
+    // media data goes to the captures it reaches only, however many items and boxes the file has
+    private readonly List<Capture> _feedOrder = [];
+    private readonly List<Capture> _feedActive = [];
+    private int _feedNext;
+    private int _feedVersion = -1;
+
+    // The captures of each item, and the first capture of each kind that may not be complete: completion does not go back
+    private Dictionary<HeifItem, (Capture First, int Count)>? _itemCaptures;
+    private int _itemCapturesVersion = -1;
+    private readonly int[] _incompleteHints = new int[3];
+    private readonly int[] _incompleteHintVersions = [-1, -1, -1];
+
+    // The extents of the items beyond the first one of each: the data of an item is usually one extent
+    private const int MaxExtraExtents = 1024;
+    private int _extraExtents;
     private readonly List<(long Offset, WebPPayloadBuffer Data)> _retained = [];
     private State _state;
     private long _position;
@@ -79,6 +96,7 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
     private bool _isSequenceEnded;
     private readonly List<Capture> _fedSamples = [];
     private bool _isProbingHeader;
+    private long _probedLength = -1;
     private HeifItem? _sequenceExif;
     private HeifItem? _sequenceXmp;
     private bool _hasPendingSequenceMetadata;
@@ -155,6 +173,7 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
             {
                 case State.BoxHeader:
                 {
+                    _context.CancellationToken.ThrowIfCancellationRequested();
                     if (_returnNow)
                     {
                         _returnNow = false;
@@ -279,7 +298,7 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
                         // A header walk stops after the sequence header of the bitstream: the bytes that follow are not consumed
                         var probe = _captures[0];
                         Feed(_position, piece);
-                        if (_binding.TryLocateBitstreamHeader(ColorConfiguration, probe.Buffer.Span, out var end) is true && probe.Offset + end - _position < piece.Length)
+                        if (_binding.TryLocateBitstreamHeaderInData(ColorConfiguration, probe.Buffer.Span, out var end) is true && probe.Offset + end - _position < piece.Length)
                             piece = piece[..(int)Math.Max(probe.Offset + end - _position, 0)];
                     }
                     else if (IsResolved)
@@ -666,6 +685,10 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
         if (isMetadata)
             _context.Tracker.ChargeMetadataBytes(item.DataLength);
 
+        _extraExtents += item.Extents.Count - 1;
+        if (_extraExtents > MaxExtraExtents)
+            throw _binding.Unsupported($"The data of the {_binding.Name} items have more than {MaxExtraExtents} extents beyond the first one of each item.", "item extents");
+
         foreach (var (offset, length) in item.Extents)
         {
             var extentLength = length;
@@ -720,31 +743,105 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
     }
 
     // Copies the bytes of the file at offset to the extents that include them
+    // The pieces of the media data come in the order of the file until the captures change: a capture that a piece reaches
+    // is active until it is complete or a piece goes past its next byte, and is visited again only when the captures change
     private void Feed(long offset, ReadOnlySpan<byte> data)
     {
-        foreach (var capture in _captures)
+        if (_feedVersion != _captures.Version)
         {
-            if (capture.IsItemData || capture.IsComplete)
-                continue;
+            _feedVersion = _captures.Version;
+            _feedOrder.Clear();
+            _feedActive.Clear();
+            _feedNext = 0;
+            foreach (var capture in _captures)
+            {
+                if (!capture.IsItemData && !capture.IsComplete)
+                {
+                    _feedOrder.Add(capture);
+                }
+            }
 
-            // An extent is captured in order: its next byte follows the ones that were received
-            var next = capture.Offset + capture.ReceivedLength;
-            if (next < offset || next >= offset + data.Length)
-                continue;
-
-            var available = data[(int)(next - offset)..];
-            var count = (int)Math.Min(available.Length, capture.Length - capture.ReceivedLength);
-            capture.Append(available[..count]);
+            _feedOrder.Sort(static (a, b) => a.Offset.CompareTo(b.Offset));
         }
+
+        var end = offset + data.Length;
+        while (_feedNext < _feedOrder.Count && _feedOrder[_feedNext].Offset < end)
+        {
+            _feedActive.Add(_feedOrder[_feedNext]);
+            _feedNext++;
+        }
+
+        for (var i = 0; i < _feedActive.Count; i++)
+        {
+            // An extent is captured in order: its next byte follows the ones that were received
+            var capture = _feedActive[i];
+            var next = capture.Offset + capture.ReceivedLength;
+            if (next >= offset && next < end)
+            {
+                var available = data[(int)(next - offset)..];
+                var count = (int)Math.Min(available.Length, capture.Length - capture.ReceivedLength);
+                capture.Append(available[..count]);
+                next += count;
+            }
+
+            if (capture.IsComplete || next < end)
+            {
+                _feedActive[i] = _feedActive[^1];
+                _feedActive.RemoveAt(_feedActive.Count - 1);
+                i--;
+            }
+        }
+    }
+
+    // Returns whether the captures of a kind are complete: the item captures, the sample captures, or all of them
+    private bool AreCapturesComplete(CaptureKind kind)
+    {
+        var hint = (int)kind;
+        if (_incompleteHintVersions[hint] != _captures.Version)
+        {
+            _incompleteHintVersions[hint] = _captures.Version;
+            _incompleteHints[hint] = 0;
+        }
+
+        var index = _incompleteHints[hint];
+        while (index < _captures.Count)
+        {
+            var capture = _captures[index];
+            var isOfKind = kind switch
+            {
+                CaptureKind.Item => capture.Item is not null,
+                CaptureKind.Sample => capture.Track is not null,
+                _ => true,
+            };
+            if (isOfKind && !capture.IsComplete)
+                break;
+
+            index++;
+        }
+
+        _incompleteHints[hint] = index;
+        return index == _captures.Count;
     }
 
     private bool TryFinish()
     {
         if (_walk is StructureWalk.Header)
         {
-            // The walk goes on until the sequence header is whole, cannot be found, or the probe is full
-            if (!_isProbingHeader || (_binding.TryLocateBitstreamHeader(ColorConfiguration, _captures[0].Buffer.Span, out _) is null && !_captures[0].IsComplete))
+            // The walk goes on until the sequence header is whole, cannot be found, or the probe is full. The probe is searched
+            // again only when it has received bytes: the walk comes here at every box header
+            if (!_isProbingHeader)
                 return false;
+
+            var probe = _captures[0];
+            if (!probe.IsComplete)
+            {
+                if (probe.ReceivedLength == _probedLength)
+                    return false;
+
+                _probedLength = probe.ReceivedLength;
+                if (_binding.TryLocateBitstreamHeaderInData(ColorConfiguration, probe.Buffer.Span, out _) is null)
+                    return false;
+            }
 
             FinishHeaderWalk();
             return true;
@@ -753,11 +850,8 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
         if (_movie is not null)
             return TryAdvanceSequence();
 
-        foreach (var capture in _captures)
-        {
-            if (!capture.IsComplete)
-                return false;
-        }
+        if (!AreCapturesComplete(CaptureKind.All))
+            return false;
 
         var plan = _plan!;
         AdoptItemMetadata(plan.Exif, plan.Xmp);
@@ -950,19 +1044,25 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
     /// <summary>Gets the buffer that holds the data of a captured item, which starts at index 0.</summary>
     public void GetItemBuffer(HeifItem item, out byte[] data, out int length)
     {
-        Capture? first = null;
-        var count = 0;
-        foreach (var capture in _captures)
+        // The captures of the items, found once until the captures change: each tile of a grid looks for its own
+        if (_itemCaptures is null || _itemCapturesVersion != _captures.Version)
         {
-            if (ReferenceEquals(capture.Item, item))
+            _itemCaptures ??= new(ReferenceEqualityComparer.Instance);
+            _itemCaptures.Clear();
+            _itemCapturesVersion = _captures.Version;
+            foreach (var capture in _captures)
             {
-                first ??= capture;
-                count++;
+                if (capture.Item is { } owner)
+                {
+                    _itemCaptures[owner] = _itemCaptures.TryGetValue(owner, out var found) ? (found.First, found.Count + 1) : (capture, 1);
+                }
             }
         }
 
-        if (first is null)
+        if (!_itemCaptures.TryGetValue(item, out var captures))
             throw new InvalidOperationException("The item was not captured.");
+
+        var (first, count) = captures;
 
         if (count > 1)
             first = Merge(item, first);
@@ -1299,11 +1399,8 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
         if (!_hasPendingSequenceMetadata)
             return true;
 
-        foreach (var capture in _captures)
-        {
-            if (capture.Item is not null && !capture.IsComplete)
-                return false;
-        }
+        if (!AreCapturesComplete(CaptureKind.Item))
+            return false;
 
         AdoptItemMetadata(_sequenceExif, _sequenceXmp);
         _hasPendingSequenceMetadata = false;
@@ -1319,11 +1416,8 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
         {
             // A full scan ends when every sample went by; it verifies the first sample of each track. The samples of a
             // fragmented sequence go by until the end of the file
-            foreach (var capture in _captures)
-            {
-                if (!capture.IsComplete)
-                    return false;
-            }
+            if (!AreCapturesComplete(CaptureKind.All))
+                return false;
 
             if (movie.IsFragmented)
             {
@@ -1355,11 +1449,8 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
             {
                 // The decoder may have given every image before its last samples: they are read all the same, as a full
                 // scan reads them, so that a file that cuts them short fails both
-                foreach (var capture in _captures)
-                {
-                    if (capture is { Track: not null, IsComplete: false })
-                        return false;
-                }
+                if (!AreCapturesComplete(CaptureKind.Sample))
+                    return false;
 
                 // The images of a fragmented sequence come with its fragments, until the end of the file
                 if (movie.IsFragmented)
@@ -1478,6 +1569,59 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
             _captures.Remove(capture);
             capture.Dispose();
         }
+    }
+
+    private enum CaptureKind
+    {
+        All,
+        Item,
+        Sample,
+    }
+
+    // The captures, with a version that changes when one is added, removed or replaced
+    private sealed class CaptureList
+    {
+        private readonly List<Capture> _items = [];
+
+        public int Version { get; private set; }
+
+        public int Count => _items.Count;
+
+        public Capture this[int index]
+        {
+            get => _items[index];
+            set
+            {
+                _items[index] = value;
+                Version++;
+            }
+        }
+
+        public void Add(Capture capture)
+        {
+            _items.Add(capture);
+            Version++;
+        }
+
+        public void RemoveAt(int index)
+        {
+            _items.RemoveAt(index);
+            Version++;
+        }
+
+        public bool Remove(Capture capture)
+        {
+            Version++;
+            return _items.Remove(capture);
+        }
+
+        public void Clear()
+        {
+            _items.Clear();
+            Version++;
+        }
+
+        public List<Capture>.Enumerator GetEnumerator() => _items.GetEnumerator();
     }
 
     private sealed class Capture(AllocationScope scope, HeifItem? item, long offset, long length, bool isItemData, bool storesData = true) : IDisposable

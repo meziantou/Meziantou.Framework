@@ -335,6 +335,53 @@ public sealed class Jpeg2000PacketTests
         Assert.Equal([0, 1, -3, 1, -1, 1, 2, 0, 1 << 28], vectorized);
     }
 
+    [Theory]
+    [InlineData(Jpeg2000CodingDefaults.ProgressionLrcp)]
+    [InlineData(Jpeg2000CodingDefaults.ProgressionRlcp)]
+    [InlineData(Jpeg2000CodingDefaults.ProgressionRpcl)]
+    public void NoPacketIsVisitedAfterTheDataOfTheTileEnds(int progression)
+    {
+        // 65,535 layers of 1,280 precincts (precincts of one coefficient at the lowest resolution level), and one empty
+        // packet: the second packet finds the end of the data, and no other is visited
+        var siz = new Jpeg2000Siz(0, 64, 64, 0, 0, 64, 64, 0, 0, [new Jpeg2000ComponentSize(8, IsSigned: false, 1, 1)]);
+        var headers = CreateHeaders(1, levels: 1, blockExponent: 2, precincts: [0x00, 0x22], layers: 65535, progression);
+        var scope = new AllocationScope(new ImageResourceLimits());
+        var coding = Jpeg2000TileCoding.Resolve(siz, headers, tile: null, capabilities: null);
+        using var geometry = Jpeg2000TileGeometry.Create(scope, siz, coding, tileIndex: 0);
+        Assert.Equal(1280, geometry.PrecinctCount);
+        using var tile = new Jpeg2000Tile(0, scope, componentCount: 1);
+        tile.Body.Append([0]);
+        using var packets = new Jpeg2000PacketReader(scope, siz, coding, geometry, tile, int.MaxValue, TestContext.Current.CancellationToken);
+        packets.ReadPackets();
+        Assert.Equal(2, packets.PacketCount);
+        Assert.True(packets.Tools.HasFlag(Jpeg2000Tools.MissingPackets));
+    }
+
+    [Fact]
+    public void TheProgressionChangesVisitThePrecinctsInProportionToTheDataOfTheTile()
+    {
+        // 1,280 empty packets, one per precinct, read by the first of 10,000 progression changes: the others visit the
+        // precincts without reading a packet, until the tile has made 64 visits per byte and per precinct
+        var siz = new Jpeg2000Siz(0, 64, 64, 0, 0, 64, 64, 0, 0, [new Jpeg2000ComponentSize(8, IsSigned: false, 1, 1)]);
+        var headers = CreateHeaders(1, levels: 1, blockExponent: 2, precincts: [0x00, 0x22], layers: 1, Jpeg2000CodingDefaults.ProgressionRpcl);
+        var progressions = headers.GetOrCreateProgressions();
+        for (var i = 0; i < 10_000; i++)
+        {
+            progressions.Add(new Jpeg2000ProgressionChange(0, 0, 1, 2, 1, Jpeg2000CodingDefaults.ProgressionRpcl));
+        }
+
+        var scope = new AllocationScope(new ImageResourceLimits());
+        var coding = Jpeg2000TileCoding.Resolve(siz, headers, tile: null, capabilities: null);
+        using var geometry = Jpeg2000TileGeometry.Create(scope, siz, coding, tileIndex: 0);
+        using var tile = new Jpeg2000Tile(0, scope, componentCount: 1);
+        tile.Body.Append(new byte[1280]);
+        using var packets = new Jpeg2000PacketReader(scope, siz, coding, geometry, tile, int.MaxValue, TestContext.Current.CancellationToken);
+        packets.ReadPackets();
+        Assert.Equal(1280, packets.PacketCount);
+        Assert.Equal((64 * (1280 + 1280 + 1)) + 1, packets.VisitCount);
+        Assert.All(geometry.NextLayers.ToArray(), layers => Assert.Equal(1, layers));
+    }
+
     private static Jpeg2000TileGeometry CreateGeometry(int xSize, int ySize, int xOffset, int yOffset, int levels, int blockExponent, byte[]? precincts)
     {
         var siz = new Jpeg2000Siz(0, xSize, ySize, xOffset, yOffset, xSize, ySize, 0, 0, [new Jpeg2000ComponentSize(8, IsSigned: false, 1, 1)]);
@@ -356,14 +403,14 @@ public sealed class Jpeg2000PacketTests
         return headers;
     }
 
-    private static Jpeg2000HeaderSet CreateHeaders(int componentCount, int levels, int blockExponent, byte[]? precincts)
+    private static Jpeg2000HeaderSet CreateHeaders(int componentCount, int levels, int blockExponent, byte[]? precincts, int layers = 1, int progression = Jpeg2000CodingDefaults.ProgressionLrcp)
     {
         var bandCount = (3 * levels) + 1;
         var exponents = new byte[bandCount];
         exponents.AsSpan().Fill(10);
         return new Jpeg2000HeaderSet(componentCount)
         {
-            CodingDefaults = new Jpeg2000CodingDefaults(mayUseSop: false, usesEph: false, Jpeg2000CodingDefaults.ProgressionLrcp, layers: 1, usesComponentTransform: false, new Jpeg2000CodingStyle(levels, blockExponent, blockExponent, codeBlockStyle: 0, isReversible: true, precincts)),
+            CodingDefaults = new Jpeg2000CodingDefaults(mayUseSop: false, usesEph: false, progression, layers, usesComponentTransform: false, new Jpeg2000CodingStyle(levels, blockExponent, blockExponent, codeBlockStyle: 0, isReversible: true, precincts)),
             Quantization = new Jpeg2000Quantization(Jpeg2000Quantization.StyleNone, guardBits: 2, exponents, new ushort[bandCount]),
         };
     }

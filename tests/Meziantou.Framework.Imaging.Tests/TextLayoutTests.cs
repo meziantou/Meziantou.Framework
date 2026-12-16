@@ -516,6 +516,49 @@ public sealed class TextLayoutTests
     }
 
     [Fact]
+    public void AWordNarrowedByANegativeSpacingStaysOnItsLine()
+    {
+        // The last A of the word has a letter spacing of -40: the word is 24 pixels wide, though its first three letters
+        // are 48. The line is measured to the end of the word, not to where it is first wider than the room.
+        var narrowed = new TextStyle(Boxes, 16) { LetterSpacing = -40 };
+        var text = new RichTextBuilder().Append("B AAA", Style).Append("A", narrowed).Build();
+        foreach (var hyphenation in new[] { TextHyphenation.None, TextHyphenation.Automatic })
+        {
+            var layout = TextLayout.Create(text, new TextLayoutOptions { MaxWidth = 50, Hyphenation = hyphenation });
+            Assert.Equal(1, layout.LineCount);
+            Assert.True(layout.Width <= 50, $"{layout.Width}");
+        }
+    }
+
+    [Fact]
+    public void AWordCutAnywhereIsMeasuredLineByLine()
+    {
+        // A word of 300,000 A without any opportunity to break, cut where a line is full: each line is measured up to
+        // where it is full, not to the end of the word, so the layout takes time in proportion to the text
+        const int Length = 300_000;
+        var layout = TextLayout.Create(new string('A', Length), Style, new TextLayoutOptions { MaxWidth = 160, OverflowWrap = TextOverflowWrap.Anywhere });
+        Assert.Equal(Length / 10, layout.LineCount);
+        Assert.Equal(new TextLine(0, 10, 0, 0, 160, 16, 13, false), layout.Lines[0]);
+        Assert.Equal(new TextLine(Length - 10, 10, 0, 16 * ((Length / 10) - 1), 160, 16, 13, false), layout.Lines[^1]);
+    }
+
+    [Fact]
+    public void WordsJoinedByNoBreakSpacesAreHyphenatedLineByLine()
+    {
+        // 5,000 words of six A joined by no-break spaces: no opportunity to break before the end of the paragraph. Each
+        // line is measured up to where it is full, not to the end of the paragraph, and each word is cut after its
+        // third A, as a word alone is.
+        const int Count = 5_000;
+        var hyphenator = Hyphenator.Parse("a1a", options: new HyphenatorOptions { LeftHyphenMin = 1, RightHyphenMin = 1 });
+        var style = new TextStyle(Boxes, 16) { Hyphenator = hyphenator };
+        var options = new TextLayoutOptions { MaxWidth = 60, Hyphenation = TextHyphenation.Automatic };
+        var layout = TextLayout.Create(string.Join('\u00A0', Enumerable.Repeat("AAAAAA", Count)), style, options);
+        Assert.Equal(new TextLine(0, 3, 0, 0, 56, 16, 13, false), layout.Lines[0]);
+        Assert.True(layout.LineCount >= 2 * Count, $"{layout.LineCount} lines");
+        Assert.All(layout.Lines, line => Assert.True(line.Width <= 60, $"{line.Start}: {line.Width}"));
+    }
+
+    [Fact]
     public void TextWithoutSpacesIsBrokenBetweenTheWordsOfADictionary()
     {
         // Six Thai consonants, each drawn as a box of 16 pixels: ko kai, kho khai, kho khuat, kho khwai, kho khon and
@@ -1781,6 +1824,22 @@ public sealed class TextLayoutTests
     }
 
     [Fact]
+    public void TheInstalledFontOfALongClusterIsNotKept()
+    {
+        // A star followed by 31 marks is kept; by 32 marks, longer than the clusters a text needs, it is looked for again
+        using var directory = new TemporaryFontDirectory();
+        directory.Write("symbols.ttf", CreateCoveringFont("Bbb Symbols", advance: 640, characters: [0x2605]));
+        var fallback = new FontStack(Boxes).WithInstalledFallback(SystemFontCollection.Create([directory.Path])).InstalledFallback!;
+        var cluster = "\u2605" + new string('\u0301', InstalledFontFallback.MaxCachedClusterLength);
+        Assert.Null(fallback.Find(cluster.AsSpan(0, InstalledFontFallback.MaxCachedClusterLength), isEmoji: false, HanForms.Simplified, out var withFirst));
+        Assert.Equal("Bbb Symbols", withFirst?.FamilyName);
+        Assert.Equal(1, fallback.CachedClusterCount);
+        Assert.Null(fallback.Find(cluster, isEmoji: false, HanForms.Simplified, out withFirst));
+        Assert.Equal("Bbb Symbols", withFirst?.FamilyName);
+        Assert.Equal(1, fallback.CachedClusterCount);
+    }
+
+    [Fact]
     public void ACharacterNoFontOfTheStackHasIsLookedForAmongTheInstalledFonts()
     {
         // An emoji, a Han ideograph and a symbol that the boxes font does not have. Each installed font draws its
@@ -2243,6 +2302,54 @@ public sealed class TextLayoutTests
         Assert.Equal([8.0, 4, 0], Enumerable.Range(0, 3).Select(index => ligature.GetCaretRectangle(index).X));
         Assert.Equal([new RectangleD(4, 0, 4, 16)], ligature.GetSelectionRectangles(0, 1));
         Assert.Equal([new RectangleD(0, 0, 4, 16)], ligature.GetSelectionRectangles(1, 1));
+    }
+
+    [Fact]
+    public void ALineOfManyRubiesPlacesEachAnnotationAboveItsBase()
+    {
+        // 30,000 rubies on one line: the base of each one is found in one pass over the glyphs of the line. Each base is
+        // a one (16 pixels), its annotation two ones at 8 pixels per em, as long as the base.
+        const int Count = 30_000;
+        var style = new TextStyle(Ideographs, 16);
+        var annotationStyle = new TextStyle(Ideographs, 8);
+        var builder = new RichTextBuilder();
+        for (var i = 0; i < Count; i++)
+        {
+            builder.AppendRuby("\u4E00", style, "\u4E00\u4E00", annotationStyle);
+        }
+
+        var layout = TextLayout.Create(builder.Build());
+        Assert.Equal(1, layout.LineCount);
+        Assert.Equal(Count * 16, layout.Width);
+        var single = TextLayout.Create(new RichTextBuilder().AppendRuby("\u4E00", style, "\u4E00\u4E00", annotationStyle).Build());
+        Assert.Equal(single.InkBounds.Top, layout.InkBounds.Top);
+        Assert.Equal(single.InkBounds.Left, layout.InkBounds.Left);
+        Assert.Equal(single.InkBounds.Right + ((Count - 1) * 16), layout.InkBounds.Right, 1e-6);
+    }
+
+    [Fact]
+    public void TheAnnotationsOfRubiesCountTowardTheLimitsOfTheText()
+    {
+        // 30 rubies of one character, each with an annotation of 10: 330 characters of text, and 300 glyphs of annotations
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x4E00] = FontSamples.BoxA;
+        Font Load(ImageResourceLimits limits) => FontTestSupport.Load(builder, new FontLoadOptions { Configuration = new ImageConfiguration { Limits = limits } });
+        static RichText Rubies(Font font)
+        {
+            var style = new TextStyle(font, 16);
+            var annotationStyle = new TextStyle(font, 8);
+            var text = new RichTextBuilder();
+            for (var i = 0; i < 30; i++)
+            {
+                text.AppendRuby("\u4E00", style, new string('\u4E00', 10), annotationStyle);
+            }
+
+            return text.Build();
+        }
+
+        Assert.Equal(ImageResourceLimitKind.TextLength, Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create(Rubies(Load(new ImageResourceLimits { MaxTextLength = 329 })))).Kind);
+        Assert.Equal(ImageResourceLimitKind.TextGlyphs, Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create(Rubies(Load(new ImageResourceLimits { MaxTextGlyphs = 299 })))).Kind);
+        Assert.Equal(1, TextLayout.Create(Rubies(Load(new ImageResourceLimits { MaxTextLength = 330, MaxTextGlyphs = 330 }))).LineCount);
     }
 
     [Fact]

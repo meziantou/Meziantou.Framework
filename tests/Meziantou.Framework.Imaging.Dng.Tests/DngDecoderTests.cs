@@ -444,6 +444,28 @@ public sealed class DngDecoderTests
     }
 
     [Fact]
+    public void ABadPixelListHasAtMost1024Rectangles()
+    {
+        // Rectangles that cover the same pixels repair them as one does; a list of more than 1,024 rectangles is invalid
+        var scene = DngScenes.Get("bayer-rggb");
+        byte[] Build(int count) => new DngFileBuilder
+        {
+            Width = scene.Width,
+            Height = scene.Height,
+            Samples = scene.Samples,
+            BlackLevel = scene.BlackLevel,
+            WhiteLevel = scene.WhiteLevel,
+            ColorMatrix1 = scene.ColorMatrix1,
+            AsShotNeutral = scene.AsShotNeutral,
+            OpcodeList1 = new DngOpcodeWriter().FixBadPixelsList(0, [], [.. Enumerable.Repeat((2, 2, 6, 8), count - 1), (4, 0, 5, int.MaxValue)]).ToArray(),
+        }.Build();
+
+        AssertSamePixels(Build(2), Build(1024));
+        var exception = Assert.Throws<InvalidImageContentException>(() => Image.Load(Build(1025)).Dispose());
+        Assert.Contains("1025 rectangles", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheOpcodesOfALargeListAreChargedToTheLiveAllocationLimit()
     {
         // A gain map of 256x256 points takes 256 KiB: the bytes read from the tag, their copy and the parsed gains are all
@@ -699,6 +721,32 @@ public sealed class DngDecoderTests
         }.Build();
         Assert.Equal(ImageFormat.Dng, Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data)).Format);
         Assert.Equal(ImageFormat.Dng, Assert.Throws<UnsupportedImageFeatureException>(() => DngRawImage.Load(data)).Format);
+    }
+
+    [Fact]
+    public void AJpegXlBlockLargerThanTheBlockIsNotDecoded()
+    {
+        // A codestream of 512x512 pixels cut after its header: the size of the header is enough to reject it
+        using var source = new Image<Rgb24>(512, 512);
+        using var stream = new MemoryStream();
+        source.Save(stream, new JpegXlEncoder());
+        Assert.True(stream.Length > 32);
+        var codestream = stream.ToArray()[..32];
+        var data = new DngFileBuilder
+        {
+            Width = 8,
+            Height = 8,
+            Photometric = 34892,
+            SamplesPerPixel = 3,
+            BitsPerSample = 8,
+            Samples = new double[8 * 8 * 3],
+            Compression = 52546,
+            EncodedBlocks = [codestream],
+            WhiteLevel = [255, 255, 255],
+            ColorMatrix1 = DngScenes.CameraMatrixD65,
+        }.Build();
+        var exception = Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
+        Assert.Contains("is 512x512; the block is 8x8", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]

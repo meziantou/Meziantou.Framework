@@ -7,9 +7,15 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 internal sealed class HeifMetaBox
 {
+    // The largest number of items and of item references of a file: a grid has at most 65,535 tiles. Each item and each
+    // reference is an object of a few hundred bytes, which a few bytes of the box describe
+    public const int MaxItems = 131_072;
+
     private readonly Dictionary<uint, HeifItem> _items = [];
     private readonly List<HeifItemReference> _references = [];
     private readonly List<(uint Type, int Offset, int Length)> _properties = [];
+    private Dictionary<uint, List<HeifItemReference>>? _referencesFrom;
+    private Dictionary<uint, List<HeifItemReference>>? _referencesTo;
 
     private HeifMetaBox()
     {
@@ -21,6 +27,56 @@ internal sealed class HeifMetaBox
     public IReadOnlyDictionary<uint, HeifItem> Items => _items;
 
     public IReadOnlyList<HeifItemReference> References => _references;
+
+    /// <summary>Gets the references from an item, in the order of the <c>iref</c> box.</summary>
+    public IReadOnlyList<HeifItemReference> GetReferencesFrom(uint id)
+    {
+        BuildReferenceIndex();
+        return _referencesFrom!.TryGetValue(id, out var references) ? references : [];
+    }
+
+    /// <summary>Gets the references to an item, in the order of the <c>iref</c> box: each one once, however many times it lists the item.</summary>
+    public IReadOnlyList<HeifItemReference> GetReferencesTo(uint id)
+    {
+        BuildReferenceIndex();
+        return _referencesTo!.TryGetValue(id, out var references) ? references : [];
+    }
+
+    // The references of each item, found once: the images of a tree of derivations each look for theirs
+    private void BuildReferenceIndex()
+    {
+        if (_referencesFrom is not null)
+            return;
+
+        var from = new Dictionary<uint, List<HeifItemReference>>();
+        var to = new Dictionary<uint, List<HeifItemReference>>();
+        foreach (var reference in _references)
+        {
+            Add(from, reference.FromItemId, reference);
+            foreach (var id in reference.ToItemIds)
+            {
+                // A reference that lists an item several times is listed once for it
+                if (!to.TryGetValue(id, out var list) || !ReferenceEquals(list[^1], reference))
+                {
+                    Add(to, id, reference);
+                }
+            }
+        }
+
+        _referencesFrom = from;
+        _referencesTo = to;
+
+        static void Add(Dictionary<uint, List<HeifItemReference>> index, uint id, HeifItemReference reference)
+        {
+            if (!index.TryGetValue(id, out var list))
+            {
+                list = [];
+                index.Add(id, list);
+            }
+
+            list.Add(reference);
+        }
+    }
 
     /// <summary>Gets the properties of <c>ipco</c>, in order: the type and the range of the payload of each one in the <c>meta</c> payload.</summary>
     public IReadOnlyList<(uint Type, int Offset, int Length)> Properties => _properties;
@@ -92,10 +148,13 @@ internal sealed class HeifMetaBox
             throw binding.Invalid($"the 'meta' box has two '{HeifFormat.ToText(type)}' boxes.");
     }
 
-    private HeifItem GetOrAddItem(uint id)
+    private HeifItem GetOrAddItem(HeifCodecBinding binding, uint id)
     {
         if (!_items.TryGetValue(id, out var item))
         {
+            if (_items.Count is MaxItems)
+                throw binding.Unsupported($"The {binding.Name} file has more than {MaxItems} items.", "item count");
+
             item = new HeifItem(id);
             _items.Add(id, item);
         }
@@ -125,7 +184,7 @@ internal sealed class HeifMetaBox
         {
             cancellationToken.ThrowIfCancellationRequested();
             var id = version < 2 ? box.ReadUInt16() : box.ReadUInt32();
-            var item = GetOrAddItem(id);
+            var item = GetOrAddItem(binding, id);
             if (item.HasLocation)
                 throw binding.Invalid("an item has two locations.");
 
@@ -190,7 +249,7 @@ internal sealed class HeifMetaBox
 
             var id = entryVersion is 2 ? entry.ReadUInt16() : entry.ReadUInt32();
             var protectionIndex = entry.ReadUInt16();
-            var item = GetOrAddItem(id);
+            var item = GetOrAddItem(binding, id);
             if (!typed.Add(id))
                 throw binding.Invalid("an item has two 'infe' entries.");
 
@@ -215,6 +274,9 @@ internal sealed class HeifMetaBox
 
         while (box.TryReadBox(out var type, out _, out var reference))
         {
+            if (_references.Count is MaxItems)
+                throw binding.Unsupported($"The {binding.Name} file has more than {MaxItems} item references.", "item reference count");
+
             var from = version is 0 ? reference.ReadUInt16() : reference.ReadUInt32();
             var count = reference.ReadUInt16();
             var to = new List<uint>();
@@ -253,7 +315,7 @@ internal sealed class HeifMetaBox
                 for (uint i = 0; i < entryCount; i++)
                 {
                     var id = version < 1 ? child.ReadUInt16() : child.ReadUInt32();
-                    var item = GetOrAddItem(id);
+                    var item = GetOrAddItem(binding, id);
                     if (item.Properties.Count > 0)
                         throw binding.Invalid("an item has two property associations.");
 

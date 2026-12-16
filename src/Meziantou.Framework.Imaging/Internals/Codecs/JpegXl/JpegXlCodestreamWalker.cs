@@ -9,7 +9,8 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// <para>
 /// The headers are bit-packed and have no length field: they are parsed on the bytes received so far, with a reader that
 /// reads zeros past the end, and the attempt is discarded when it read past the end. Nothing is reported, charged or
-/// checked against a limit before an attempt succeeds.
+/// checked against a limit before an attempt succeeds. An attempt that fails is made again once the bytes received have
+/// doubled, or at the end of the codestream: a codestream fed one byte at a time is parsed a logarithmic number of times.
 /// </para>
 /// <para>
 /// <see cref="Feed"/> stops at each <see cref="JpegXlCodestreamEvent"/> so that the caller can react to it; it takes every
@@ -26,6 +27,7 @@ internal sealed class JpegXlCodestreamWalker : IDisposable
     private Phase _phase;
     private bool _previewPending;
     private bool _attemptNeeded;
+    private long _failedAttemptLength;
     private long _payloadRemaining;
     private long[] _checkpoints = [];
     private int _nextCheckpoint;
@@ -114,15 +116,16 @@ internal sealed class JpegXlCodestreamWalker : IDisposable
     /// <summary>Gives bytes of the codestream to the walker.</summary>
     /// <param name="data">The next bytes of the codestream; may be empty to continue with the bytes already received.</param>
     /// <param name="consumed">The number of bytes of <paramref name="data"/> the walker took.</param>
+    /// <param name="isEndOfCodestream">Whether <paramref name="data"/> ends the codestream: no byte follows them, or none can within the limits.</param>
     /// <returns>What the walker reached, or <see cref="JpegXlCodestreamEvent.None"/> when it needs more bytes.</returns>
-    public JpegXlCodestreamEvent Feed(ReadOnlySpan<byte> data, out int consumed)
+    public JpegXlCodestreamEvent Feed(ReadOnlySpan<byte> data, out int consumed, bool isEndOfCodestream = false)
     {
         consumed = 0;
         switch (_phase)
         {
             case Phase.ImageHeader:
                 Take(data, ref consumed);
-                if (!TryParseImageHeader())
+                if (!TryParseImageHeader(isEndOfCodestream))
                     return JpegXlCodestreamEvent.None;
 
                 _phase = Phase.FrameHeader;
@@ -132,7 +135,7 @@ internal sealed class JpegXlCodestreamWalker : IDisposable
 
             case Phase.FrameHeader:
                 Take(data, ref consumed);
-                if (!TryParseFrameHeader())
+                if (!TryParseFrameHeader(isEndOfCodestream))
                     return JpegXlCodestreamEvent.None;
 
                 _phase = Phase.FramePayload;
@@ -212,12 +215,28 @@ internal sealed class JpegXlCodestreamWalker : IDisposable
         return JpegXlCodestreamEvent.FrameComplete;
     }
 
-    private bool TryParseImageHeader()
+    // Whether the headers are parsed again: the bytes received since the last attempt that failed are as many as the ones it
+    // had, or no byte follows them
+    private bool ShouldAttempt(bool isEndOfCodestream)
     {
-        if (!_attemptNeeded)
+        if (!_attemptNeeded || (!isEndOfCodestream && _pending.Length < 2 * _failedAttemptLength))
             return false;
 
         _attemptNeeded = false;
+        return true;
+    }
+
+    private bool Fail()
+    {
+        _failedAttemptLength = _pending.Length;
+        return false;
+    }
+
+    private bool TryParseImageHeader(bool isEndOfCodestream)
+    {
+        if (!ShouldAttempt(isEndOfCodestream))
+            return false;
+
         _reader.Reset(_pending.Data, 0, _pending.Length);
         JpegXlImageHeader header;
         byte[]? icc = null;
@@ -235,11 +254,11 @@ internal sealed class JpegXlCodestreamWalker : IDisposable
         catch (ImageException) when (_reader.IsOverrun)
         {
             // The bits that are missing were read as zeros: what failed is not what the file says
-            return false;
+            return Fail();
         }
 
         if (_reader.IsOverrun)
-            return false;
+            return Fail();
 
         if (icc is not null)
         {
@@ -249,15 +268,15 @@ internal sealed class JpegXlCodestreamWalker : IDisposable
         ImageHeader = header;
         IccProfile = icc;
         _pending.Discard((int)_reader.BytesConsumed);
+        _failedAttemptLength = 0;
         return true;
     }
 
-    private bool TryParseFrameHeader()
+    private bool TryParseFrameHeader(bool isEndOfCodestream)
     {
-        if (!_attemptNeeded)
+        if (!ShouldAttempt(isEndOfCodestream))
             return false;
 
-        _attemptNeeded = false;
         _reader.Reset(_pending.Data, 0, _pending.Length);
         JpegXlFrameHeader header;
         JpegXlToc toc;
@@ -268,11 +287,11 @@ internal sealed class JpegXlCodestreamWalker : IDisposable
         }
         catch (ImageException) when (_reader.IsOverrun)
         {
-            return false;
+            return Fail();
         }
 
         if (_reader.IsOverrun)
-            return false;
+            return Fail();
 
         IsPreviewFrame = _previewPending;
         _previewPending = false;
@@ -280,6 +299,7 @@ internal sealed class JpegXlCodestreamWalker : IDisposable
         Toc = toc;
         ReleasePayload();
         _pending.Discard((int)_reader.BytesConsumed);
+        _failedAttemptLength = 0;
         return true;
     }
 }

@@ -136,7 +136,9 @@ public static void DrawMeshGradient(string outputPath)
   mesh. A pixel takes the color of its center, so the outline of the mesh is not antialiased; fill a path that follows
   it, or a shape inside it, for smooth edges. [Transform](cref:Meziantou.Framework.Imaging.Drawing.MeshGradientBrush.Transform) places the mesh on the canvas.
 - Each patch is cut into small triangles, less than a tenth of a pixel away from its surface, before the shape is
-  painted; their memory is charged to the allocation limit of the image.
+  painted; their memory is charged to the allocation limit of the image. A mesh of many patches stacked on each other,
+  where each pixel would test too many of them, is not painted: the draw call throws an
+  [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).
 
 ## Choose how the colors of a gradient mix
 
@@ -321,7 +323,9 @@ public static void DrawPatterns(string outputPath)
 - A tile drawn by a callback is a rectangle of the coordinates of the pattern. It is drawn once at the size it has on
   the canvas, then repeated: an enlarged pattern stays sharp. What the callback draws outside the tile is not painted.
 - The callback must draw the same thing every time: it runs again when the size of the tile changes. It can use any
-  brush but its own pattern.
+  brush but its own pattern. The pixels of every tile a drawing draws, at least 1,024 for each tile, those of the
+  patterns inside the tiles included, count toward [MaxTotalPixels](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTotalPixels): patterns that paint other patterns can draw a
+  number of tiles that grows exponentially with their depth.
 - [Transform](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.Transform) places and turns the tiles, [SpacingX](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.SpacingX) and [SpacingY](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.SpacingY) leave a gap after each tile, and [WrapModeX](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.WrapModeX) and
   [WrapModeY](cref:Meziantou.Framework.Imaging.Drawing.PatternBrush.WrapModeY) say how tiles are laid in each direction (`Repeat` by default; `Transparent` paints one tile in that
   direction).

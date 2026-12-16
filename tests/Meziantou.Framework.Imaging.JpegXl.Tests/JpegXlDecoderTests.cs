@@ -60,6 +60,29 @@ public sealed class JpegXlDecoderTests
     }
 
     [Fact]
+    public void TheStepsOfASplineFarFromTheFrameAreSkipped()
+    {
+        // A spline that goes 8 million samples to the right of a frame of 8 by 8 and comes back: only the spots near the
+        // frame are computed, and those at its ends are drawn
+        using var frame = new JpegXlImageBuffer(8, 8, colorChannelCount: 3, extraChannelCount: 0);
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(TheStepsOfASplineFarFromTheFrameAreSkipped));
+        for (var channel = 0; channel < 3; channel++)
+        {
+            frame.Allocate(channel, scope);
+            frame.GetRow(channel, 0, 8).Clear();
+        }
+
+        var color = new float[96];
+        color[32] = 1;
+        var sigma = new float[32];
+        sigma[0] = 1;
+        JpegXlSplines.DrawSpline(frame, 2, 2, [1 << 23, 0, -(1 << 24), 0], color, sigma, TestContext.Current.CancellationToken);
+        Assert.True(frame.GetRow(1, 2)[2] > 0);
+        Assert.True(frame.GetRow(1, 2)[7] > 0);
+        Assert.Equal(0, frame.GetRow(0, 2)[2]);
+    }
+
+    [Fact]
     public void LayersAreNotCountedAsFrames()
     {
         // Three coded frames, the second of which has no duration: a viewer shows two images

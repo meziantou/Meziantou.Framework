@@ -12,7 +12,15 @@ internal sealed class HeifMovieBox : IDisposable
     // The fields of a visual sample entry that precede its boxes: 8 bytes of sample entry, then 70 bytes
     private const int VisualSampleEntryLength = 78;
 
+    // An image sequence has a color track, and maybe an alpha track and a few others; each track costs a few hundred bytes
+    // even when its box is empty, so a moov box cannot hold millions of them
+    private const int MaxTracks = 1024;
+
     private readonly List<HeifTrack> _tracks = [];
+
+    // The first track of each identifier: the track extends boxes and the track fragments find their track by its
+    // identifier, and a sequence can have many of both
+    private readonly Dictionary<uint, HeifTrack> _tracksById = [];
     private readonly List<(uint TrackId, uint DescriptionIndex, uint Duration, uint Size)> _trackExtends = [];
     private uint _timescale;
 
@@ -55,16 +63,7 @@ internal sealed class HeifMovieBox : IDisposable
     public HeifTrack? FindTrack(uint id) => Color.Id == id ? Color : Alpha is { } alpha && alpha.Id == id ? alpha : null;
 
     /// <summary>Returns the track with an identifier, whatever it holds, or <see langword="null"/>.</summary>
-    public HeifTrack? FindAnyTrack(uint id)
-    {
-        foreach (var track in _tracks)
-        {
-            if (track.Id == id)
-                return track;
-        }
-
-        return null;
-    }
+    public HeifTrack? FindAnyTrack(uint id) => _tracksById.GetValueOrDefault(id);
 
     /// <summary>
     /// Gets the presentation of the images of the color track through its edit list, or <see langword="null"/> when every
@@ -157,9 +156,13 @@ internal sealed class HeifMovieBox : IDisposable
                 if (type is not HeifFormat.Trak)
                     continue;
 
+                if (movie._tracks.Count is MaxTracks)
+                    throw binding.Unsupported($"The {binding.Name} image sequence has more than {MaxTracks} tracks.", "track count");
+
                 var track = new HeifTrack();
                 movie._tracks.Add(track);
                 ParseTrack(box, offset, alternate, track, scope, maxSamples);
+                movie._tracksById.TryAdd(track.Id, track);
             }
 
             foreach (var (id, descriptionIndex, duration, size) in movie._trackExtends)
@@ -191,6 +194,7 @@ internal sealed class HeifMovieBox : IDisposable
         }
 
         _tracks.Clear();
+        _tracksById.Clear();
     }
 
     private void SelectTracks(HeifCodecBinding binding)

@@ -13,10 +13,32 @@ internal static class GlyphCoverageCorrection
     /// <summary>The number of intervals of the table: the coverage is interpolated between its entries.</summary>
     private const int Steps = 256;
 
+    /// <summary>
+    /// The most tables kept: an application uses a few corrections, and the cache, shared by the process, is emptied when
+    /// it holds that many, so that drawing with ever new values does not keep a table for each.
+    /// </summary>
+    internal const int MaxCachedTables = 64;
+
     private static readonly ConcurrentDictionary<(double Contrast, double Gamma), uint[]> Tables = new();
 
+    /// <summary>Gets the number of tables kept.</summary>
+    internal static int CachedTableCount => Tables.Count;
+
     /// <summary>Returns the table of a correction (its 257 entries map the coverage <c>i / 256</c> to the corrected one, in units of <see cref="CoverageRasterizer.FullCoverage"/>).</summary>
-    public static uint[] GetTable(double contrast, double gamma) => Tables.GetOrAdd((contrast, gamma), static key => Build(key.Contrast, key.Gamma));
+    public static uint[] GetTable(double contrast, double gamma)
+    {
+        var key = (contrast, gamma);
+        if (Tables.TryGetValue(key, out var table))
+            return table;
+
+        table = Build(contrast, gamma);
+        if (Tables.Count >= MaxCachedTables)
+        {
+            Tables.Clear();
+        }
+
+        return Tables.GetOrAdd(key, table);
+    }
 
     private static uint[] Build(double contrast, double gamma)
     {

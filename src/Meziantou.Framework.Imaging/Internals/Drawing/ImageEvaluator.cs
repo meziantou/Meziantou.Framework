@@ -566,16 +566,32 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
                 }
                 else if (_isReduced)
                 {
+                    // Without wrapping, the rows and the columns outside the region count in the total weight only
+                    var firstColumn = (int)Math.Floor(u - _spanX);
+                    var lastColumn = (int)Math.Ceiling(u + _spanX);
+                    double columnTotal = 0;
+                    for (var column = firstColumn; column <= lastColumn; column++)
+                    {
+                        columnTotal += GetFloatWeight(column, u, _spanX);
+                    }
+
+                    if (_wrapModeX == ImageWrapMode.Transparent)
+                    {
+                        firstColumn = Math.Max(firstColumn, _left);
+                        lastColumn = Math.Min(lastColumn, _left + _regionWidth - 1);
+                    }
+
                     double totalWeight = 0;
                     for (var row = (int)Math.Floor(v - _spanY); row <= Math.Ceiling(v + _spanY); row++)
                     {
-                        var wy = _isBox ? Math.Max(0, Math.Min(row + 1, v + (_spanY / 2)) - Math.Max(row, v - (_spanY / 2))) : Math.Max(0, 1 - (Math.Abs(row + 0.5 - v) / _spanY));
-                        for (var column = (int)Math.Floor(u - _spanX); column <= Math.Ceiling(u + _spanX); column++)
+                        var wy = GetFloatWeight(row, v, _spanY);
+                        totalWeight += wy * columnTotal;
+                        if (_wrapModeY == ImageWrapMode.Transparent && (row < _top || row >= _top + _regionHeight))
+                            continue;
+
+                        for (var column = firstColumn; column <= lastColumn; column++)
                         {
-                            var wx = _isBox ? Math.Max(0, Math.Min(column + 1, u + (_spanX / 2)) - Math.Max(column, u - (_spanX / 2))) : Math.Max(0, 1 - (Math.Abs(column + 0.5 - u) / _spanX));
-                            var weight = wx * wy;
-                            totalWeight += weight;
-                            AccumulateFloat(column, row, weight, pixel);
+                            AccumulateFloat(column, row, GetFloatWeight(column, u, _spanX) * wy, pixel);
                         }
                     }
 
@@ -618,6 +634,10 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
         colors = output;
         return true;
     }
+
+    /// <summary>Gets the weight of a row or of a column of the image for a position, at least 0 (see <see cref="GetWeight"/>).</summary>
+    private double GetFloatWeight(int index, double position, double span)
+        => _isBox ? Math.Max(0, Math.Min(index + 1, position + (span / 2)) - Math.Max(index, position - (span / 2))) : Math.Max(0, 1 - (Math.Abs(index + 0.5 - position) / span));
 
     private void AccumulateFloat(int column, int row, double weight, Span<double> sum)
     {
@@ -1733,6 +1753,27 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
         v = Limit(v);
         GetSupport(u, spanX, out var firstColumn, out var lastColumn);
         GetSupport(v, spanY, out var firstRow, out var lastRow);
+
+        // Every column of the support counts in the total, but without wrapping the rows and the columns outside the region
+        // have no pixel to read: a pixel of the canvas far from the image costs its support along each axis, not its area
+        double columnTotal = 0;
+        for (var column = firstColumn; column <= lastColumn; column++)
+        {
+            var weightX = GetWeight(column, u, spanX);
+            if (weightX > 0)
+            {
+                columnTotal += weightX;
+            }
+        }
+
+        var readFirstColumn = firstColumn;
+        var readLastColumn = lastColumn;
+        if (_wrapModeX == ImageWrapMode.Transparent)
+        {
+            readFirstColumn = Math.Max(firstColumn, _left);
+            readLastColumn = Math.Min(lastColumn, _left + _regionWidth - 1);
+        }
+
         double alpha = 0, red = 0, green = 0, blue = 0, totalX = 0, totalY = 0;
         for (var row = firstRow; row <= lastRow; row++)
         {
@@ -1741,15 +1782,15 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
                 continue;
 
             totalY += weightY;
+            totalX = columnTotal;
+            if (_wrapModeY == ImageWrapMode.Transparent && (row < _top || row >= _top + _regionHeight))
+                continue;
+
             var sum = default(RowSum);
-            for (var column = firstColumn; column <= lastColumn; column++)
+            for (var column = readFirstColumn; column <= readLastColumn; column++)
             {
                 var weightX = GetWeight(column, u, spanX);
-                if (!(weightX > 0))
-                    continue;
-
-                sum.Total += weightX;
-                if (TryRead(column, row, out var color))
+                if (weightX > 0 && TryRead(column, row, out var color))
                 {
                     sum.Add(color, weightX);
                 }
@@ -1759,7 +1800,6 @@ internal sealed class ImageEvaluator : PaintEvaluator, IDisposable
             red += weightY * sum.Red;
             green += weightY * sum.Green;
             blue += weightY * sum.Blue;
-            totalX = sum.Total;
         }
 
         return ToColor(alpha, red, green, blue, totalX * totalY);

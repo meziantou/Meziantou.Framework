@@ -1452,6 +1452,21 @@ public sealed class DrawingTextTests
     }
 
     [Fact]
+    public void TheTablesOfTheCorrectionsOfTheCoverageAreKeptForAFewValues()
+    {
+        // Every contrast draws with its own table, and the cache keeps 64 of them at most: the threads that draw at the
+        // same time can each add one past the limit before one of them empties it
+        for (var i = 0; i <= 1000; i++)
+        {
+            var table = GlyphCoverageCorrection.GetTable(i / 1000.0, 1);
+            Assert.Equal(CoverageRasterizer.FullCoverage, table[^1]);
+            Assert.InRange(GlyphCoverageCorrection.CachedTableCount, 1, GlyphCoverageCorrection.MaxCachedTables + Environment.ProcessorCount);
+        }
+
+        Assert.Same(GlyphCoverageCorrection.GetTable(0.5, 2), GlyphCoverageCorrection.GetTable(0.5, 2));
+    }
+
+    [Fact]
     public void AGlyphRunDrawsWhatATextOfItsGlyphsDraws()
     {
         // Under a transformation that turns, a glyph is a shape: the one of the text. A text at (3, 2) has its

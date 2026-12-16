@@ -153,6 +153,9 @@ the encoding succeeded. On a failure or a cancellation, an existing file at the 
 temporary file is deleted, so a reader of the destination never sees a half-written image. The library does not flush
 the file to the disk (`fsync`): the publication is atomic, but it is not guaranteed to survive a crash of the machine.
 
+The new file keeps the permissions of the file it replaces: on Unix, the temporary file is created with its mode, and on
+Windows, the replacement keeps its access control list. A file that is not readable by others stays so.
+
 The same holds for [SaveAsync](cref:Meziantou.Framework.Imaging.Image.SaveAsync), for [ImageCollection.Save](cref:Meziantou.Framework.Imaging.ImageCollection.Save) and for the [writers](05-StreamingReadersAndWriters.md) that
 write to a path.
 

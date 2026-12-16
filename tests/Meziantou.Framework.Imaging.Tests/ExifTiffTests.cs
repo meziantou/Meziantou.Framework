@@ -227,6 +227,88 @@ public sealed class ExifTiffTests
         Assert.False(ExifTiff.HasThumbnail(result));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(5000)]
+    public void ThePreviewsOfTheIfdsChainedAfterTheThumbnailAreZeroed(int strips)
+    {
+        // A camera chains a preview after the thumbnail of IFD1: a JPEG, or strips, more than 4,096 of them removed as
+        // the span from the first to the end of the last one. Bytes that follow are kept.
+        var data = new TiffBuilder(bigEndian: false).Ifd0(TiffBuilder.Short(0x0112, 1)).Thumbnail("THUMB-ONE"u8.ToArray()).Build().ToList();
+        var ifd1 = data.Count - "THUMB-ONE".Length - (2 + 24 + 4);
+        if (data.Count % 2 != 0)
+        {
+            data.Add(0);
+        }
+
+        var ifd2 = data.Count;
+        WriteUInt32(ifd1 + 2 + 24, (uint)ifd2);
+        AddUInt16(2);
+        var values = ifd2 + 30;
+        if (strips == 0)
+        {
+            var preview = "PREVIEW-TWO"u8.ToArray();
+            AddEntry(ExifTiff.JpegInterchangeFormatTag, 1, (uint)values);
+            AddEntry(ExifTiff.JpegInterchangeFormatLengthTag, 1, (uint)preview.Length);
+            AddUInt32(0);
+            data.AddRange(preview);
+        }
+        else
+        {
+            AddEntry(ExifTiff.StripOffsetsTag, (uint)strips, (uint)values);
+            AddEntry(ExifTiff.StripByteCountsTag, (uint)strips, (uint)(values + (4 * strips)));
+            AddUInt32(0);
+            var first = values + (8 * strips);
+            for (var i = 0; i < strips; i++)
+            {
+                AddUInt32((uint)(first + (2 * i)));
+            }
+
+            for (var i = 0; i < strips; i++)
+            {
+                AddUInt32(2);
+            }
+
+            for (var i = 0; i < strips; i++)
+            {
+                data.AddRange("PV"u8.ToArray());
+            }
+        }
+
+        data.AddRange("KEEP-ME"u8.ToArray());
+        byte[] source = [.. data];
+        Assert.True(ExifTiff.HasThumbnail(source));
+        var result = ExifTiff.Rewrite(source, null, null, removeThumbnail: true);
+        var text = Encoding.ASCII.GetString(result);
+        Assert.False(ExifTiff.HasThumbnail(result));
+        Assert.DoesNotContain("THUMB-ONE", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("PREVIEW", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("PV", text, StringComparison.Ordinal);
+        Assert.Contains("KEEP-ME", text, StringComparison.Ordinal);
+
+        void AddEntry(ushort tag, uint count, uint value)
+        {
+            AddUInt16(tag);
+            AddUInt16(ExifTiff.TypeLong);
+            AddUInt32(count);
+            AddUInt32(value);
+        }
+
+        void AddUInt16(ushort value) => data.AddRange(BitConverter.GetBytes(value));
+
+        void AddUInt32(uint value) => data.AddRange(BitConverter.GetBytes(value));
+
+        void WriteUInt32(int position, uint value)
+        {
+            var bytes = BitConverter.GetBytes(value);
+            for (var i = 0; i < 4; i++)
+            {
+                data[position + i] = bytes[i];
+            }
+        }
+    }
+
     [Fact]
     public void ThumbnailRemovalAndMissingOrientationCombine()
     {

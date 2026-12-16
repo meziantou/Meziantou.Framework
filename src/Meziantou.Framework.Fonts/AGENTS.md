@@ -85,6 +85,8 @@ directory and the fixed-size tables, `CmapTable` maps characters, `GlyfOutlineRe
   can expand (composite glyphs, subroutines, later paint graphs and lookups) charges `GlyphBudget` per elementary
   operation: recursion depth alone does not bound the work. Outline coordinates are bounded (`FontErrors.MaxCoordinate`)
   so that no value that is not a number leaves a reader. Only the documented exceptions may escape (`FontFuzzTests`).
+  A dictionary or a set keyed by integers read from a file uses `RandomizedEqualityComparer`: the default comparer
+  hashes an integer to itself, so that chosen keys would all fall in one bucket.
 - **Validate eagerly what every use needs** (directory, required tables, headers, the structure of `cmap` and of the CFF
   INDEX and DICT structures) and lazily what one glyph needs (its data, its charstring).
 - A compressed container is expanded to an sfnt in memory, then read as one. The temporary storage of the expansion is

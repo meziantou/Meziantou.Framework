@@ -124,6 +124,52 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void TheValuesOfANameAreBoundedByTheTable()
+    {
+        // Family names of the Windows platform whose strings are windows of a storage of distinct characters.
+        static List<string> FindAll(int storageLength, IEnumerable<(int Offset, int Length)> strings)
+        {
+            var records = strings.ToArray();
+            var storageOffset = 6 + (records.Length * 12);
+            var table = new byte[storageOffset + storageLength];
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(2), (ushort)records.Length);
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(4), (ushort)storageOffset);
+            for (var i = 0; i < records.Length; i++)
+            {
+                var record = table.AsSpan(6 + (i * 12), 12);
+                BinaryPrimitives.WriteUInt16BigEndian(record, 3);
+                BinaryPrimitives.WriteUInt16BigEndian(record[2..], 1);
+                BinaryPrimitives.WriteUInt16BigEndian(record[4..], (ushort)i);
+                BinaryPrimitives.WriteUInt16BigEndian(record[6..], NameTable.FamilyName);
+                BinaryPrimitives.WriteUInt16BigEndian(record[8..], (ushort)records[i].Length);
+                BinaryPrimitives.WriteUInt16BigEndian(record[10..], (ushort)records[i].Offset);
+            }
+
+            for (var i = 0; i < storageLength / 2; i++)
+            {
+                BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(storageOffset + (i * 2)), (ushort)(0x4E00 + i));
+            }
+
+            var names = new List<string>();
+            NameTable.FindAll(table, NameTable.FamilyName, names);
+            return names;
+        }
+
+        // 5,000 values, each once, in the order of the records.
+        var distinct = FindAll(10_000, Enumerable.Range(0, 5000).Select(i => (i * 2, 2)));
+        Assert.Equal(Enumerable.Range(0, 5000).Select(i => ((char)(0x4E00 + i)).ToString()), distinct);
+
+        // Records that share their string: one value.
+        Assert.Equal(["\u4E00\u4E01"], FindAll(4, Enumerable.Repeat((0, 4), 5000)));
+
+        // Strings that overlap: 1,024 strings of 2,048 bytes in a table of 16,390 bytes. The values stop when their
+        // strings are longer, together, than the table: 8 of them.
+        var overlapping = FindAll(4096, Enumerable.Range(0, 1024).Select(i => (i * 2, 2048)));
+        Assert.HasCount(8, overlapping);
+        Assert.Equal(new string([.. Enumerable.Range(0, 1024).Select(i => (char)(0x4E00 + 7 + i))]), overlapping[7]);
+    }
+
+    [Fact]
     public void TheMetricsAreInFontUnitsAndScaleWithTheSize()
     {
         var font = FontTestSupport.Load(FontSamples.Boxes());
@@ -3222,6 +3268,39 @@ public sealed class FontTests
         Assert.Equal([new AfmCompositePart("A", 0, 0), new AfmCompositePart("acute", 194, 214)], metrics.Composites[0].Parts);
         Assert.Equal("Vacute", metrics.Composites[1].Name);
         Assert.Equal([new AfmCompositePart("V", 0, 0), new AfmCompositePart("acute", 194.5, -3)], metrics.Composites[1].Parts);
+    }
+
+    [Fact]
+    public void AfmCharacterCodesThatAreMultiplesOfOneNumberAreIndexed()
+    {
+        // Codes that an integer hash puts in one bucket of a dictionary (multiples of one of its prime sizes), and pairs
+        // given by codes: every code still finds its character, and every pair its names.
+        const int Count = 2000;
+        const int Step = 43853;
+        var text = new StringBuilder("StartFontMetrics 4.1\nStartCharMetrics\n");
+        for (var i = 0; i < Count; i++)
+        {
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"C {i * Step} ; WX {i} ; N c{i} ;\n");
+        }
+
+        text.Append("EndCharMetrics\nStartKernPairs\n");
+        for (var i = 1; i < Count; i++)
+        {
+            text.Append(System.Globalization.CultureInfo.InvariantCulture, $"KPH <{(i - 1) * Step:X}> <{i * Step:X}> {-i} 0\n");
+        }
+
+        text.Append("EndKernPairs\nEndFontMetrics\n");
+        var metrics = AfmFontMetrics.Parse(text.ToString());
+
+        Assert.Equal("c1999", metrics.GetCharacterByCode(1999 * Step)?.Name);
+        Assert.Null(metrics.GetCharacterByCode(Step + 1));
+        Assert.HasCount(Count - 1, metrics.KerningPairs);
+        for (var i = 1; i < Count; i++)
+        {
+            Assert.Equal(new AfmKerningPair($"c{i - 1}", $"c{i}", (i - 1) * Step, i * Step, -i, 0), metrics.KerningPairs[i - 1]);
+        }
+
+        Assert.Equal(new AfmVector(-1500, 0), metrics.GetKerning("c1499", "c1500"));
     }
 
     [Fact]

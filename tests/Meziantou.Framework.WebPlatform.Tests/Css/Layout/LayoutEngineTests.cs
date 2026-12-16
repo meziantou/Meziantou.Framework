@@ -262,6 +262,17 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_PagedTableCell_DoesNotOverflowTheStack()
+    {
+        // The fragments of the table cell, recorded during the layout of the strip, are found in the nested fragments of the strip
+        RunOnDeepTree(10_000, "@page { size: 400px 300px; margin: 0 }", "div", "<table><tr><td><div style='height: 500px'></div></td></tr></table>", (document, _) =>
+        {
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 300 });
+            Assert.Equal(2, session.GetPages().Count);
+        });
+    }
+
+    [Fact]
     public void DeeplyNestedBoxes_ScrollAnchoring_DoesNotOverflowTheStack()
     {
         // The anchor is searched in the partially visible boxes, from the viewport: the deepest one is selected

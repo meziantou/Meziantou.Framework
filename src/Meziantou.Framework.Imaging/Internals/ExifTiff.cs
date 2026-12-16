@@ -41,6 +41,9 @@ internal static class ExifTiff
     private const int EntrySize = 12;
     private const int MaxChainedIfds = 16;
 
+    /// <summary>The most strips of an image whose bytes are removed one by one: beyond, the span of all of them is removed.</summary>
+    private const int MaxStripRanges = 4096;
+
     /// <summary>Determines whether the data is structurally valid TIFF-structured EXIF.</summary>
     /// <param name="data">The data.</param>
     /// <returns><see langword="true"/> if the data can be parsed.</returns>
@@ -187,34 +190,14 @@ internal static class ExifTiff
 
     private static int RemoveThumbnail(Span<byte> data, ExifStructure structure, int length)
     {
-        var ifd1 = structure.Ifd1!;
+        var ifd1 = structure.Ifd1;
         var ranges = new List<(int Start, int End)>();
 
-        // Thumbnail payload: JPEG interchange format, or strips of an uncompressed thumbnail
-        var jpegOffset = ExifStructure.Find(ifd1, JpegInterchangeFormatTag);
-        var jpegLength = ExifStructure.Find(ifd1, JpegInterchangeFormatLengthTag);
-        if (jpegOffset is { Count: 1 } offsetEntry && jpegLength is { Count: 1 } lengthEntry
-            && structure.TryReadUnsigned(data, offsetEntry, out var start) && structure.TryReadUnsigned(data, lengthEntry, out var size))
-        {
-            AddRange(ranges, start, size, length);
-        }
-
-        var stripOffsets = ExifStructure.Find(ifd1, StripOffsetsTag);
-        var stripCounts = ExifStructure.Find(ifd1, StripByteCountsTag);
-        if (stripOffsets is { } offsetsEntry && stripCounts is { } countsEntry && offsetsEntry.Count == countsEntry.Count && offsetsEntry.Count <= 4096)
-        {
-            for (var i = 0; i < offsetsEntry.Count; i++)
-            {
-                if (structure.TryReadUnsigned(data, offsetsEntry, out var stripStart, i) && structure.TryReadUnsigned(data, countsEntry, out var stripSize, i))
-                {
-                    AddRange(ranges, stripStart, stripSize, length);
-                }
-            }
-        }
-
-        // Out-of-line values of IFD1, then the IFD1 structure itself (and any IFD chained after it)
+        // IFD1 and every IFD chained after it (the previews some cameras add): their images, their out-of-line values, then
+        // the IFD itself
         for (var current = ifd1; current is not null; current = current.Next)
         {
+            AddImageRanges(data, structure, current, ranges, length);
             foreach (var entry in current.Entries)
             {
                 if (entry.ValueByteCount > 4)
@@ -267,6 +250,49 @@ internal static class ExifTiff
 
         // Never cut into live structures: IFD0 and the Exif/GPS/Interop directories must remain inside the data
         return Math.Max(length, structure.LiveEnd);
+    }
+
+    /// <summary>
+    /// Adds the bytes of the image of an IFD: a JPEG interchange format, or the strips of an uncompressed image. Beyond
+    /// <see cref="MaxStripRanges"/> strips, the bytes from the first strip to the end of the last one are added at once.
+    /// </summary>
+    private static void AddImageRanges(Span<byte> data, ExifStructure structure, IfdInfo ifd, List<(int Start, int End)> ranges, int length)
+    {
+        var jpegOffset = ExifStructure.Find(ifd, JpegInterchangeFormatTag);
+        var jpegLength = ExifStructure.Find(ifd, JpegInterchangeFormatLengthTag);
+        if (jpegOffset is { Count: 1 } offsetEntry && jpegLength is { Count: 1 } lengthEntry
+            && structure.TryReadUnsigned(data, offsetEntry, out var start) && structure.TryReadUnsigned(data, lengthEntry, out var size))
+        {
+            AddRange(ranges, start, size, length);
+        }
+
+        var stripOffsets = ExifStructure.Find(ifd, StripOffsetsTag);
+        var stripCounts = ExifStructure.Find(ifd, StripByteCountsTag);
+        if (stripOffsets is not { } offsetsEntry || stripCounts is not { } countsEntry || offsetsEntry.Count != countsEntry.Count)
+            return;
+
+        var first = ulong.MaxValue;
+        ulong end = 0;
+        for (var i = 0; i < offsetsEntry.Count; i++)
+        {
+            if (!structure.TryReadUnsigned(data, offsetsEntry, out var stripStart, i) || !structure.TryReadUnsigned(data, countsEntry, out var stripSize, i))
+                continue;
+
+            if (offsetsEntry.Count <= MaxStripRanges)
+            {
+                AddRange(ranges, stripStart, stripSize, length);
+            }
+            else if (stripSize > 0)
+            {
+                first = Math.Min(first, stripStart);
+                end = Math.Max(end, (ulong)stripStart + stripSize);
+            }
+        }
+
+        if (first < end)
+        {
+            AddRange(ranges, (uint)Math.Min(first, uint.MaxValue), (uint)Math.Min(end - first, uint.MaxValue), length);
+        }
     }
 
     private static void AddRange(List<(int Start, int End)> ranges, uint start, uint size, int length)

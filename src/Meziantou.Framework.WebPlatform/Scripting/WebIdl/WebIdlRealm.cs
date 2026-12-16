@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Collections;
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Scripting;
@@ -39,6 +40,22 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     private Dictionary<string, object>? _builtInScriptMembers;
     private TValue? _toPrimitiveSymbol;
     private readonly Dictionary<InterfaceBinding<TAdapter, TValue>, TValue> _unforgeableHolders = [];
+
+    /// <summary>
+    /// The frozen arrays of the .NET values (see <see cref="FromFrozenArray{T}"/>). The caches of the objects created from .NET
+    /// values that are not platform objects are kept by each realm: the same .NET value (a static list, <c>Array.Empty</c>...)
+    /// may be converted by several realms, and an object of a realm given to another realm would give access to the intrinsics
+    /// of its realm (<c>array.constructor.constructor</c> is its <c>Function</c>). The arrays are weak references: a value can
+    /// outlive the realm (<c>ClientHintsOptions.Default.Brands</c>), and an array that the table kept alive would keep the realm
+    /// alive with the table. A frozen array has no expando, so a script can only compare it with a reference it holds, which keeps
+    /// it alive.
+    /// </summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = WebIdlAgent<TAdapter, TValue>.CachesNeverCreateValues)]
+    private readonly ConditionalWeakTable<object, WeakReference<TValue>> _frozenArrays = [];
+
+    /// <summary>The objects of the JSON texts and the ArrayBuffer objects of the byte arrays converted by this realm (see <see cref="_frozenArrays"/>).</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = WebIdlAgent<TAdapter, TValue>.CachesNeverCreateValues)]
+    private readonly ConditionalWeakTable<object, TValue> _valueObjects = [];
 
     internal WebIdlRealm(WebIdlAgent<TAdapter, TValue> agent, GlobalScope global, object engineRealm)
     {
@@ -1790,7 +1807,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// <summary>Returns the value of a JSON text, parsed once (e.g. XMLHttpRequest.response); an invalid JSON text is null.</summary>
     private TValue ParseJson(JsonText json)
     {
-        if (!Agent.Wrappers.TryGetValue(json, out var jsonValue))
+        if (!_valueObjects.TryGetValue(json, out var jsonValue))
         {
             try
             {
@@ -1802,7 +1819,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 jsonValue = Adapter.Null;
             }
 
-            Agent.Wrappers.AddOrUpdate(json, jsonValue);
+            _valueObjects.AddOrUpdate(json, jsonValue);
         }
 
         return jsonValue;
@@ -1898,11 +1915,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             case PlatformReadableStream or PlatformWritableStream:
                 return GetPlatformStream(value);
             case byte[] bytes:
-                // An ArrayBuffer (e.g. FileReader.result), created once for the array
-                if (!Agent.Wrappers.TryGetValue(bytes, out var buffer))
+                // An ArrayBuffer (e.g. FileReader.result), created once for the array by each realm
+                if (!_valueObjects.TryGetValue(bytes, out var buffer))
                 {
                     buffer = FromBuffer(JsBufferKind.ArrayBuffer, bytes);
-                    Agent.Wrappers.AddOrUpdate(bytes, buffer);
+                    _valueObjects.AddOrUpdate(bytes, buffer);
                 }
 
                 return buffer;
@@ -2043,7 +2060,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         if (values is null)
             return Adapter.Null;
 
-        var arrays = Agent.FrozenArrays;
+        var arrays = _frozenArrays;
         if (arrays.TryGetValue(values, out var reference) && reference.TryGetTarget(out var existing))
             return existing;
 

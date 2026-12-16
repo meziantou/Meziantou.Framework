@@ -1918,6 +1918,71 @@ public sealed class AvifDecoderTests
         Assert.Equal("<x:xmpmeta/>", Encoding.ASCII.GetString(copy.ReadItemData(copy.FindItem(3)!)));
     }
 
+    [Fact]
+    public void TheItemsHaveAtMost1024ExtentsBeyondTheFirstOneOfEach()
+    {
+        // An XMP item of one-byte extents: a full scan captures each of them
+        var encoded = EncodeSmoothImage();
+        byte[] Xmp(int extents)
+        {
+            var builder = HeifFileBuilder.From(encoded);
+            var primary = builder.PrimaryItemId!.Value;
+            var xmp = builder.AddItem(100, "mime", [.. "<x:xmpmeta/>"u8, .. Enumerable.Repeat((byte)' ', extents - 12)]);
+            xmp.ContentType = "application/rdf+xml";
+            foreach (var _ in Enumerable.Range(0, extents))
+            {
+                xmp.ExtentLengths.Add(1);
+            }
+
+            builder.References.Add(("cdsc", 100, [primary]));
+            return builder.Build();
+        }
+
+        var options = new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan };
+        Assert.Equal((8, 4), Image.Identify(Xmp(1025), options) is var info ? (info.Width, info.Height) : default);
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(Xmp(1026), options));
+        Assert.Equal("item extents", exception.Feature);
+    }
+
+    [Fact]
+    public void EachBoxOfMediaDataGoesToTheCapturesItReaches()
+    {
+        // A grid of 64 x 64 items, then 50,000 empty boxes before their data: a full scan captures 4,096 items, and each box
+        // is compared with the captures that its bytes can reach only
+        var builder = HeifFileBuilder.From(EncodeSmoothImage());
+        var coded = builder.Items.Single(item => item.Type == "av01");
+        coded.IsHidden = true;
+        var tiles = new List<uint> { coded.Id };
+        for (var id = 1000u; tiles.Count < 4096; id++)
+        {
+            var tile = builder.AddItem(id, "av01", coded.Data);
+            tile.IsHidden = true;
+            foreach (var association in coded.Associations)
+            {
+                tile.Associations.Add(association);
+            }
+
+            tiles.Add(id);
+        }
+
+        builder.AddItem(10_000, "grid", HeifFileBuilder.GridDescriptor(64, 64, 512, 256), builder.AddProperty(HeifFileBuilder.ImageSize(512, 256)));
+        builder.References.Add(("dimg", 10_000, [.. tiles]));
+        builder.PrimaryItemId = 10_000;
+        builder.ExtraBoxes["free"] = [.. Enumerable.Range(0, 50_000).SelectMany(_ => HeifFileBuilder.Box("free", []))];
+        builder.Layout.Insert(builder.Layout.IndexOf(HeifFileBuilder.MediaDataBox), "free");
+
+        var info = Image.Identify(builder.Build(), new ImageIdentifyOptions { Mode = ImageIdentifyMode.FullScan });
+        Assert.Equal((512, 256), (info.Width, info.Height));
+    }
+
+    private static byte[] EncodeSmoothImage()
+    {
+        using var source = HeifEncoderTestImages.CreateSmoothImage(8, 4, transparent: false);
+        using var stream = new MemoryStream();
+        source.Save(stream, new AvifEncoder { Compression = AvifCompression.Lossy, Effort = 0 });
+        return stream.ToArray();
+    }
+
     private const string GainMapDirectory = "tests/Meziantou.Framework.Imaging.Avif.Tests/GainMaps/";
 
     [Fact]

@@ -1469,26 +1469,60 @@ internal sealed partial class Painter
     /// <summary>The styles of the inline boxes on the first formatted line of the block containers that have a <c>::first-line</c> style (see <see cref="GetFirstLineStyle"/>).</summary>
     private Dictionary<ContainerBox, ComputedStyle>? _firstLineStyles;
 
+    /// <summary>The results of <see cref="GetFirstLineStyle"/> for the fragments of the inline boxes, null included.</summary>
+    private Dictionary<BoxFragment, ComputedStyle?>? _fragmentFirstLineStyles;
+
     /// <summary>Returns the style of an inline box on the first formatted line of a block container that has a <c>::first-line</c> style, or null for the other fragments.</summary>
     private ComputedStyle? GetFirstLineStyle(BoxFragment fragment)
     {
-        var parentStyle = fragment.Parent switch
-        {
-            LineBoxFragment { Style: { PseudoElement: "first-line" } lineStyle } => lineStyle,
-            BoxFragment { Box.IsInlineBox: true } parent => GetFirstLineStyle(parent),
-            _ => null,
-        };
-        if (parentStyle is null)
-            return null;
+        _fragmentFirstLineStyles ??= new Dictionary<BoxFragment, ComputedStyle?>(ReferenceEqualityComparer.Instance);
+        if (_fragmentFirstLineStyles.TryGetValue(fragment, out var result))
+            return result;
 
-        _firstLineStyles ??= new Dictionary<ContainerBox, ComputedStyle>(ReferenceEqualityComparer.Instance);
-        if (!_firstLineStyles.TryGetValue(fragment.Box, out var style))
+        // (the nested inline ancestors are walked up with a loop, to the line box or to the first one whose result is known: a
+        // recursion would overflow the stack on deeply nested inline boxes, and walking all the ancestors of each of them would
+        // take quadratic time)
+        var fragments = new List<BoxFragment> { fragment };
+        ComputedStyle? parentStyle;
+        for (var current = fragment; ; current = fragments[^1])
         {
-            style = fragment.Box.Style.WithParent(parentStyle);
-            _firstLineStyles[fragment.Box] = style;
+            if (current.Parent is LineBoxFragment { Style: { PseudoElement: "first-line" } lineStyle })
+            {
+                parentStyle = lineStyle;
+                break;
+            }
+
+            if (current.Parent is not BoxFragment { Box.IsInlineBox: true } parent)
+            {
+                parentStyle = null;
+                break;
+            }
+
+            if (_fragmentFirstLineStyles.TryGetValue(parent, out parentStyle))
+                break;
+
+            fragments.Add(parent);
         }
 
-        return style;
+        for (var i = fragments.Count - 1; i >= 0; i--)
+        {
+            if (parentStyle is not null)
+            {
+                var box = fragments[i].Box;
+                _firstLineStyles ??= new Dictionary<ContainerBox, ComputedStyle>(ReferenceEqualityComparer.Instance);
+                if (!_firstLineStyles.TryGetValue(box, out var style))
+                {
+                    style = box.Style.WithParent(parentStyle);
+                    _firstLineStyles[box] = style;
+                }
+
+                parentStyle = style;
+            }
+
+            _fragmentFirstLineStyles[fragments[i]] = parentStyle;
+        }
+
+        return parentStyle;
     }
 
     /// <summary>

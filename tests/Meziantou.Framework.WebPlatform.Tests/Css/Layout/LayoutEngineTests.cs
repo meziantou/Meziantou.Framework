@@ -205,6 +205,20 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Theory]
+    [InlineData("body::first-line { color: rgb(0, 128, 0) }", "#008000")]
+    [InlineData("", "#ff0000")]
+    public void DeeplyNestedInlineBoxes_Painting_DoesNotOverflowTheStack(string firstLineStyle, string expectedColor)
+    {
+        // The colors of the backgrounds of the inline boxes on the first line are resolved with their styles inheriting from
+        // ::first-line through all of their nested inline ancestors
+        RunOnDeepTree(10_000, "body { color: rgb(255, 0, 0) } #leaf { background: currentcolor } " + firstLineStyle, "span", "<span id=leaf>x</span>", (document, _) =>
+        {
+            var dump = document.GetDisplayList()!.Dump();
+            Assert.Contains("fill " + expectedColor + "  [span#leaf]", dump, StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
     [InlineData("span")]
     [InlineData("div")]
     public void DeeplyNestedBoxes_FirstLetter_DoesNotOverflowTheStack(string element)

@@ -18,11 +18,11 @@ public partial class HtmlTemplateElement
     /// template stays in the document while its content is fetched, and its children are ignored): a CORS request ("a CORS-only
     /// request") checked by the content security policies as a script (<c>script-src</c>, with the <c>nonce</c> of the
     /// template), with its <c>integrity</c> and <c>referrerpolicy</c> attributes. When the response arrives, the content between
-    /// the markers is replaced by the parsed content (the scripts run, unless the content is sanitized); at the end of the
-    /// content, the markers and the template are removed. A failed fetch changes nothing. Removing the template cancels the fetch
-    /// (the content already inserted stays).
+    /// the markers is replaced by the parsed content, sanitized with <paramref name="sanitizer"/> (an effective configuration),
+    /// whose scripts run only when <paramref name="runScripts"/> is true; at the end of the content, the markers and the template
+    /// are removed. A failed fetch changes nothing. Removing the template cancels the fetch (the content already inserted stays).
     /// </summary>
-    internal void StartSourcePatch(string src, ProcessingInstruction start, ProcessingInstruction? end, bool buffered, bool sanitizes)
+    internal void StartSourcePatch(string src, ProcessingInstruction start, ProcessingInstruction? end, bool buffered, SanitizerConfiguration? sanitizer, bool runScripts)
     {
         var document = NodeDocument;
         if (Reflection.EncodingParseUrl(document, src) is not { } url || document.EventLoop is null)
@@ -35,7 +35,7 @@ public partial class HtmlTemplateElement
 
         // The content is parsed as it arrives, unless it is buffered or its integrity is checked (the whole body is needed)
         request.StreamsBody = !buffered && integrity.Length == 0;
-        var patch = new SourcePatch(start, end, buffered, sanitizes);
+        var patch = new SourcePatch(start, end, buffered, sanitizer, runScripts);
         _sourcePatch = patch;
         if (!SubresourceFetching.Fetch(document, request, resource => OnSourceResponse(patch, resource), initiatorType: "template", cancellationToken: patch.Cancellation.Token))
         {
@@ -154,9 +154,7 @@ public partial class HtmlTemplateElement
 
             ContentPatching.RemoveContentBetweenMarkers(patch.Start, patch.End);
             var end = patch.End is { } endMarker && ReferenceEquals(endMarker.ParentNode, target) ? endMarker : null;
-            patch.Writer = patch.Sanitizes
-                ? DynamicMarkup.StreamHtml(target, end, FragmentParserOptions.FromSafe(options: null), safe: true)
-                : DynamicMarkup.StreamHtml(target, end, new FragmentParserOptions(Sanitizer: null, RunScripts: true), safe: false);
+            patch.Writer = DynamicMarkup.StreamHtml(target, end, patch.RunScripts ? ParserScriptingMode.Fragment : ParserScriptingMode.Inert, patch.Sanitizer);
         }
 
         if (!patch.Writer.IsCompleted)
@@ -197,7 +195,7 @@ public partial class HtmlTemplateElement
     }
 
     /// <summary>The state of the fetch of the content of a template with a <c>src</c> attribute.</summary>
-    private sealed class SourcePatch(ProcessingInstruction start, ProcessingInstruction? end, bool buffered, bool sanitizes)
+    private sealed class SourcePatch(ProcessingInstruction start, ProcessingInstruction? end, bool buffered, SanitizerConfiguration? sanitizer, bool runScripts)
     {
         public ProcessingInstruction Start { get; } = start;
 
@@ -205,7 +203,10 @@ public partial class HtmlTemplateElement
 
         public bool Buffered { get; } = buffered;
 
-        public bool Sanitizes { get; } = sanitizes;
+        /// <summary>The effective configuration of the sanitization of the content, or null.</summary>
+        public SanitizerConfiguration? Sanitizer { get; } = sanitizer;
+
+        public bool RunScripts { get; } = runScripts;
 
         public CancellationTokenSource Cancellation { get; } = new();
 

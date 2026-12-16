@@ -370,8 +370,9 @@ public static partial class HashingFuzzTargets
     /// <summary>
     /// The first byte selects the work factor and the revision given to NeedsRehash, then come a password up to a NUL byte
     /// and a hash. Every overload of TryParseHash and ParseHash agrees with a reference parser of the format; NeedsRehash
-    /// compares the parsed revision and work factor; Verify never throws, except NotSupportedException for "$2x$"; and
-    /// hashing the password with the hash as the salt keeps its revision, work factor and salt.
+    /// compares the parsed revision and work factor; Verify never throws, except NotSupportedException for "$2x$", and
+    /// rejects a hash above the maximum work factor given to it without computing it; and hashing the password with the
+    /// hash as the salt keeps its revision, work factor and salt.
     /// </summary>
     [FuzzTarget("hashing-bcrypt-parse")]
     [FuzzSeedSource(nameof(GetBcryptParseSeeds))]
@@ -400,6 +401,15 @@ public static partial class HashingFuzzTargets
 
             FuzzAssert.False(Bcrypt.Verify(password, hash), $"Verify accepted the invalid hash {FuzzAssert.Format(hash)}");
             FuzzAssert.False(Bcrypt.Verify(password.AsSpan(), hash.AsSpan()), $"Verify(ReadOnlySpan<char>) accepted the invalid hash {FuzzAssert.Format(hash)}");
+            if (rehashWorkFactor <= Bcrypt.MaxWorkFactor)
+            {
+                FuzzAssert.False(Bcrypt.Verify(password, hash, rehashWorkFactor), $"Verify(maxWorkFactor: {rehashWorkFactor}) accepted the invalid hash {FuzzAssert.Format(hash)}");
+            }
+            else
+            {
+                AssertThrows<ArgumentOutOfRangeException>(() => Bcrypt.Verify(password, hash, rehashWorkFactor), $"Verify accepted the maximum work factor {rehashWorkFactor}");
+            }
+
             return;
         }
 
@@ -419,18 +429,27 @@ public static partial class HashingFuzzTargets
             FuzzAssert.Equal(expected, Bcrypt.NeedsRehash(hash.AsSpan(), rehashWorkFactor, rehashVersion), $"NeedsRehash(ReadOnlySpan<char>) on {FuzzAssert.Format(hash)}");
         }
 
+        // A hash above the limit is rejected before it is computed, even "$2x$": a work factor of 31 would time out
+        if (rehashWorkFactor <= Bcrypt.MaxWorkFactor && info.WorkFactor > rehashWorkFactor)
+        {
+            FuzzAssert.False(Bcrypt.Verify(password, hash, rehashWorkFactor), $"Verify(maxWorkFactor: {rehashWorkFactor}) accepted {FuzzAssert.Format(hash)}");
+            FuzzAssert.False(Bcrypt.Verify(password.AsSpan(), hash.AsSpan(), rehashWorkFactor), $"Verify(ReadOnlySpan<char>, maxWorkFactor: {rehashWorkFactor}) accepted {FuzzAssert.Format(hash)}");
+        }
+
         if (info.WorkFactor > MaxBcryptWorkFactor)
             return;
 
         if (info.Version is BcryptVersion.Revision2X)
         {
             AssertThrows<NotSupportedException>(() => Bcrypt.Verify(password, hash), "Verify accepted a $2x$ hash");
+            AssertThrows<NotSupportedException>(() => Bcrypt.Verify(password, hash, info.WorkFactor), "Verify(maxWorkFactor) accepted a $2x$ hash");
             AssertThrows<NotSupportedException>(() => Bcrypt.HashPassword(password, hash), "HashPassword accepted a $2x$ salt");
             return;
         }
 
         var verified = Bcrypt.Verify(password, hash);
         FuzzAssert.Equal(verified, Bcrypt.Verify(password.AsSpan(), hash.AsSpan()), "Verify(string) and Verify(ReadOnlySpan<char>) disagree");
+        FuzzAssert.Equal(verified, Bcrypt.Verify(password, hash, info.WorkFactor), "Verify and Verify(maxWorkFactor) disagree when the hash is at the limit");
         if (!IsValidUtf16(password))
         {
             FuzzAssert.False(verified, "Verify accepted a password that UTF-8 cannot encode");
@@ -736,6 +755,8 @@ public static partial class HashingFuzzTargets
         yield return FuzzSeed.FromText("revision-2", [0x00], "password\0" + Bcrypt.HashPassword("password", "$2$05$abcdefghijklmnopqrstuu"));
         yield return FuzzSeed.FromText("revision-2x", [0x60], "password\0$2x" + valid[3..]);
         yield return FuzzSeed.FromText("high-work-factor", [0x1F], "password\0$2b$31" + valid[6..]);
+        yield return FuzzSeed.FromText("high-work-factor-above-limit", [0x0A], "password\0$2b$31" + valid[6..]);
+        yield return FuzzSeed.FromText("revision-2x-above-limit", [0x0A], "password\0$2x$31" + valid[6..]);
         yield return FuzzSeed.FromText("work-factor-out-of-range", [0x00], "password\0$2b$32" + valid[6..]);
         yield return FuzzSeed.FromText("truncated", [0x00], "password\0" + valid[..^1]);
         yield return FuzzSeed.FromText("unpaired-surrogate", [0x00], "pass\uD800word\0" + valid);

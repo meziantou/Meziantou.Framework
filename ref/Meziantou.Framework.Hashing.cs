@@ -50,6 +50,8 @@ namespace Meziantou.Framework.Hashing
         public static bool TryParseHash(string? hash, out Meziantou.Framework.Hashing.BcryptHashInfo result) => throw null;
         public static bool Verify(System.ReadOnlySpan<char> password, System.ReadOnlySpan<char> hash) => throw null;
         public static bool Verify(string password, string hash) => throw null;
+        public static bool Verify(System.ReadOnlySpan<char> password, System.ReadOnlySpan<char> hash, int maxWorkFactor) => throw null;
+        public static bool Verify(string password, string hash, int maxWorkFactor) => throw null;
     }
 
     public readonly struct BcryptHashInfo : System.IEquatable<Meziantou.Framework.Hashing.BcryptHashInfo>

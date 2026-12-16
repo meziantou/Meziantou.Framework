@@ -43,6 +43,27 @@ Assert.True(shouldRehash);
 [NeedsRehash](cref:Meziantou.Framework.Hashing.Bcrypt.NeedsRehash) returns `true` when a hash was created with another work factor or another revision than the ones you
 pass.
 
+## Verify hashes from another source
+
+[Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) computes the work factor written in the hash. A hash with a work factor of 31 takes hours to verify, so a
+party that can write the stored hashes, such as a tenant importing user records, can exhaust the CPU of the server that
+verifies them. Pass the highest work factor you are willing to compute: a hash above it is rejected without being
+computed.
+
+<!-- ref:../../tests/Meziantou.Framework.Hashing.Tests/BcryptTests.cs;region=Bcrypt_VerifyUntrustedHash;format=md-fenced-code-block;dedent=true -->
+```csharp
+// A hash imported from another system: its work factor (31) would take hours to compute
+var importedHash = "$2b$31$" + Bcrypt.HashPassword("my password", workFactor: 4)[7..];
+
+// Verify rejects a hash whose work factor exceeds the limit without computing it
+var ok = Bcrypt.Verify("my password", importedHash, maxWorkFactor: 14);
+Assert.False(ok);
+```
+<!-- endref -->
+
+[Verify](cref:Meziantou.Framework.Hashing.Bcrypt.Verify) returns `false` for such a hash, like for a hash that is not valid. Use
+[ParseHash](cref:Meziantou.Framework.Hashing.Bcrypt.ParseHash) to find the hashes that exceed the limit.
+
 ## Upgrade the stored hashes
 
 A hash cannot be converted to a new work factor: the password is needed. The only moment the application knows the

@@ -109,7 +109,53 @@ public static partial class Bcrypt
     /// <remarks>A <paramref name="password"/> that cannot be encoded as UTF-8 reports a mismatch rather than throwing.</remarks>
     public static bool Verify(ReadOnlySpan<char> password, ReadOnlySpan<char> hash)
     {
-        if (!TryParseHash(hash, out _))
+        return Verify(password, hash, MaxWorkFactor);
+    }
+
+    /// <summary>Verifies that a password matches a BCrypt hash whose work factor does not exceed a limit.</summary>
+    /// <param name="password">The plaintext password.</param>
+    /// <param name="hash">The BCrypt hash string.</param>
+    /// <param name="maxWorkFactor">The highest work factor to compute, between <see cref="MinWorkFactor"/> and <see cref="MaxWorkFactor"/>. A hash with a higher work factor is rejected without being computed.</param>
+    /// <returns><see langword="true"/> if the password matches; otherwise, <see langword="false"/>, including when the work factor of <paramref name="hash"/> exceeds <paramref name="maxWorkFactor"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxWorkFactor"/> is outside the supported range.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="hash"/> uses the <c>$2x$</c> revision, which cannot be verified correctly.</exception>
+    /// <remarks>
+    /// <para>
+    /// Each increment of the work factor doubles the time a verification takes, and the work factor is read from the hash:
+    /// a hash with a work factor of 31 takes hours to verify. Use this overload when the hash comes from a source you do not
+    /// control, such as imported user records.
+    /// </para>
+    /// <para>A <paramref name="password"/> that cannot be encoded as UTF-8 reports a mismatch rather than throwing.</para>
+    /// </remarks>
+    public static bool Verify(string password, string hash, int maxWorkFactor)
+    {
+        ArgumentNullException.ThrowIfNull(password);
+        ArgumentNullException.ThrowIfNull(hash);
+
+        return Verify(password.AsSpan(), hash.AsSpan(), maxWorkFactor);
+    }
+
+    /// <summary>Verifies that a password matches a BCrypt hash whose work factor does not exceed a limit.</summary>
+    /// <param name="password">The plaintext password.</param>
+    /// <param name="hash">The BCrypt hash string.</param>
+    /// <param name="maxWorkFactor">The highest work factor to compute, between <see cref="MinWorkFactor"/> and <see cref="MaxWorkFactor"/>. A hash with a higher work factor is rejected without being computed.</param>
+    /// <returns><see langword="true"/> if the password matches; otherwise, <see langword="false"/>, including when the work factor of <paramref name="hash"/> exceeds <paramref name="maxWorkFactor"/>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxWorkFactor"/> is outside the supported range.</exception>
+    /// <exception cref="NotSupportedException"><paramref name="hash"/> uses the <c>$2x$</c> revision, which cannot be verified correctly.</exception>
+    /// <remarks>
+    /// <para>
+    /// Each increment of the work factor doubles the time a verification takes, and the work factor is read from the hash:
+    /// a hash with a work factor of 31 takes hours to verify. Use this overload when the hash comes from a source you do not
+    /// control, such as imported user records.
+    /// </para>
+    /// <para>A <paramref name="password"/> that cannot be encoded as UTF-8 reports a mismatch rather than throwing.</para>
+    /// </remarks>
+    public static bool Verify(ReadOnlySpan<char> password, ReadOnlySpan<char> hash, int maxWorkFactor)
+    {
+        if (maxWorkFactor is < MinWorkFactor or > MaxWorkFactor)
+            throw new ArgumentOutOfRangeException(nameof(maxWorkFactor), maxWorkFactor, $"The work factor must be between {MinWorkFactor} and {MaxWorkFactor} (inclusive)");
+
+        if (!TryParseHash(hash, out var info) || info.WorkFactor > maxWorkFactor)
             return false;
 
         return BcryptImplementation.Verify(password, hash);

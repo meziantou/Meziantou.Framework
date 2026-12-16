@@ -6841,7 +6841,9 @@ public sealed class HostDeviceApisTests : IDisposable
           await track.applyConstraints({ advanced: [{ pan: 45 }, { torch: true }] });
           const settings = track.getSettings();
           const clone = track.clone().getSettings();
-          document.title = ['zoom' in capabilities, 'pan' in settings, settings.torch, exact, settings.pan, clone.pan].join();
+          const received = structuredClone(track, { transfer: [track] });
+          const receivedPan = await received.applyConstraints({ pan: { exact: 90 } }).then(() => received.getSettings().pan, e => e.name + ':' + e.constraint);
+          document.title = ['zoom' in capabilities, 'pan' in settings, settings.torch, exact, settings.pan, clone.pan, 'zoom' in received.getCapabilities(), received.getSettings().zoom, receivedPan].join();
         }
 
         run();
@@ -6852,7 +6854,8 @@ public sealed class HostDeviceApisTests : IDisposable
     {
         var document = Load("<script>" + PanTiltZoomScript + "</script>", new BrowsingContextOptions { MediaCapture = new PanTiltZoomCamera(), Permissions = GrantedPermissions("camera") });
 
-        Assert.Equal("false,false,true,OverconstrainedError:zoom,,", await RunAsync(document));
+        // The track received by a transfer hides them too, as a clone does
+        Assert.Equal("false,false,true,OverconstrainedError:zoom,,,false,,OverconstrainedError:pan", await RunAsync(document));
     }
 
     [Fact]
@@ -6863,7 +6866,7 @@ public sealed class HostDeviceApisTests : IDisposable
         var document = Load("<script>" + PanTiltZoomScript + "</script>", new BrowsingContextOptions { MediaCapture = new PanTiltZoomCamera(), Permissions = permissions });
 
         // The values between two steps of a range are accepted, as in the browsers
-        Assert.Equal("true,true,true,2.3,45,45", await RunAsync(document));
+        Assert.Equal("true,true,true,2.3,45,45,true,1,90", await RunAsync(document));
     }
 
     [Fact]

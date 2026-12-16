@@ -57,6 +57,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = WebIdlAgent<TAdapter, TValue>.CachesNeverCreateValues)]
     private readonly ConditionalWeakTable<object, TValue> _valueObjects = [];
 
+    // The initializers of the caches run in the constructor
+    [UnconditionalSuppressMessage("Trimming", "IL2091", Justification = WebIdlAgent<TAdapter, TValue>.CachesNeverCreateValues)]
     internal WebIdlRealm(WebIdlAgent<TAdapter, TValue> agent, GlobalScope global, object engineRealm)
     {
         Agent = agent;

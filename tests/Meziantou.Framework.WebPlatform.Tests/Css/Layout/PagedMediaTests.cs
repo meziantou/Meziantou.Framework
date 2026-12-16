@@ -414,6 +414,22 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Fact]
+    public void Pages_CopiesOfMonolithicBoxInNextPagesAreLimited()
+    {
+        // A monolithic box of 5,001 fragments whose content overflows into 500 pages is copied in each page where its content is:
+        // the copies stop when they reach the limit of the copied fragments, the next pages are printed without it
+        var children = string.Concat(Enumerable.Repeat("<div style='height: 20px'></div>", 5000));
+        var document = Parse($"<div id=a style='contain: size; height: 100px'>{children}</div>");
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(500, pages.Count);
+        var rects = GetPageRects(pages, document.GetElementById("a")!);
+        var copies = FragmentSlicer.MaxClonedFragments / 5001;
+        Assert.Equal(copies + 1, rects.Count);
+        Assert.Equal((copies, new PhysicalRect(0, -200 * copies, 300, 100)), rects[^1]);
+    }
+
+    [Fact]
     public void Pages_ContentOfPagesOfAnotherInlineSizeIsLaidOutInThem()
     {
         // The content of the named page is laid out in its page area (500px wide): its percentages and automatic widths resolve

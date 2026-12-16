@@ -50,6 +50,12 @@ fails.
   item could start at, and the spaces of these tracks: this work is limited to 16,777,216 tracks and spaces per
   placement of the items of a container. Beyond the limit, the next items are placed as without dense packing. The
   limit only matters for containers with thousands of tracks and spanning items.
+- **Repeated content in pages and columns.** A monolithic box or a line taller than a page is copied in each next page it
+  continues in, and the header and the footer of a table are copied in each page or column where the table continues. The
+  copies of a fragmentation context (the pages of a document, the columns of a multi-column container) are limited to
+  1,000,000 fragments (boxes, lines and texts) in all. Beyond the limit, the monolithic content does not continue in the next
+  pages, and the header and the footer are not repeated there. The limit only matters for content with thousands of boxes
+  repeated on hundreds of pages.
 - **Layout.** The layout engine is internal: it runs when a web API reads the geometry, and its results are read through
   the web APIs only (CSSOM View, the computed styles, the observers; see [Layout and geometry](05-LoadingPages/05-LayoutAndGeometry.md)).
   It does not implement:

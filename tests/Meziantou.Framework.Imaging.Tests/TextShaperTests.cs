@@ -2084,6 +2084,25 @@ public sealed class TextShaperTests
     }
 
     [Fact]
+    public void AShapingCacheKeepsABoundedNumberOfPlansOfAFont()
+    {
+        var cache = new ShapingCache();
+        var face = Boxes.Face;
+        var first = cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]);
+        Assert.Same(first, cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]));
+        for (var value = 1; value < ShapingCache.MaxPlans; value++)
+        {
+            _ = cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", value)]);
+        }
+
+        Assert.Same(first, cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]));
+
+        // One more setting starts again from no plan.
+        _ = cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", ShapingCache.MaxPlans)]);
+        Assert.NotSame(first, cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]));
+    }
+
+    [Fact]
     public void TheMarksThatFollowABaseAreEachPlacedOnIt()
     {
         var font = FontTestSupport.Load(CreateMarkToBaseFont());

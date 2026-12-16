@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -310,6 +312,47 @@ public sealed class SvgPaintingTests : IDisposable
         // The selectors do not cross the root of the use-element shadow tree: the rect inherits the fill of the use element
         var item = Items(document).OfType<DrawPathItem>().Single();
         Assert.Equal(DisplayColor.FromRgb(0, 128, 0), item.Paint.Color);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Use_ElementsPaintedByAFanOutAreLimited()
+    {
+        await Task.Yield();
+
+        // Each group references the previous one 10 times: 10^8 instances of the rect, under the depth limit of the use elements
+        var groups = new StringBuilder("<g id=g0><rect width=1 height=1 /></g>");
+        for (var i = 1; i <= 8; i++)
+        {
+            groups.Append(CultureInfo.InvariantCulture, $"<g id=g{i}>");
+            for (var j = 0; j < 10; j++)
+            {
+                groups.Append(CultureInfo.InvariantCulture, $"<use href='#g{i - 1}'/>");
+            }
+
+            groups.Append("</g>");
+        }
+
+        var document = Parse($"<svg width=100 height=100 style='display: block'><defs>{groups}</defs><use href='#g8'/></svg>");
+        var count = Items(document).OfType<DrawPathItem>().Count();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.InRange(count, 10_000, 100_000);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Marker_ElementsPaintedByAMarkerInItsOwnContentAreLimited()
+    {
+        await Task.Yield();
+
+        // The path of the marker has 10 vertices whose marker-mid is the marker: 8^16 instances under the depth limit of the markers
+        var document = Parse("""
+            <svg width=100 height=100 style='display: block'>
+              <marker id=m markerUnits=userSpaceOnUse markerWidth=10 markerHeight=10><path d='M0 0 L1 0 L2 0 L3 0 L4 0 L5 0 L6 0 L7 0 L8 0 L9 0' fill=none stroke=black marker-mid='url(#m)'/></marker>
+              <path d='M10 10 L20 10 L30 10' fill=none stroke=black marker-mid='url(#m)'/>
+            </svg>
+            """);
+        var count = Items(document).OfType<DrawPathItem>().Count();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.InRange(count, 10_000, 100_001);
     }
 
     [Fact]

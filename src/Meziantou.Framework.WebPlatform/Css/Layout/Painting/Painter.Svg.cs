@@ -19,6 +19,16 @@ internal sealed partial class Painter
     private const int MaxSvgDepth = 16;
 
     /// <summary>
+    /// The maximum number of elements painted in one paint as the content of the use elements, the markers and the patterns (as
+    /// librsvg limits the instantiated elements): the nesting depth alone does not bound the work of a fan-out (k use elements
+    /// or k marker vertices per level give k^depth instances). The elements over the limit are not painted.
+    /// </summary>
+    private const int MaxSvgElementInstances = 100_000;
+
+    /// <summary>The number of elements painted as the content of the use elements, the markers and the patterns.</summary>
+    private int _svgElementInstanceCount;
+
+    /// <summary>
     /// The transform from the coordinates of the display list builder to the coordinates of the group where the SVG content is
     /// painted (the effects of the SVG elements transform the builder to the user space of the element).
     /// </summary>
@@ -189,6 +199,15 @@ internal sealed partial class Painter
 
         if (element is not SvgElement || !element.IsConnected || context.Depth > MaxSvgDepth)
             return;
+
+        // The elements painted as the content of a use element, a marker or a pattern (in a reference of depth 1 or more) are counted
+        if (context.Depth > 0)
+        {
+            if (_svgElementInstanceCount >= MaxSvgElementInstances)
+                return;
+
+            _svgElementInstanceCount++;
+        }
 
         var style = GetSvgStyle(element, context);
         var generation = BoxGeneration.Get(style);

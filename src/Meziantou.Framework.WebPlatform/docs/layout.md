@@ -5732,7 +5732,10 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   computed by `StyleEngine.GetUseInstanceStyle(element, parentStyle, instanceRoot)` (the rules of the document matched with the
   instance root as the root of the tree: `SelectorContext.UseInstanceRoot` stops the combinators, `:root` and the structural
   pseudo-classes there; the instance inherits from the `use` element; cached per style version). The referenced content
-  is painted whatever the display of its ancestors (e.g. `defs`); the depth of the references is limited (`MaxSvgDepth`).
+  is painted whatever the display of its ancestors (e.g. `defs`); the depth of the references is limited (`MaxSvgDepth`),
+  and so is the number of elements a paint paints as the content of the `use` elements, the markers and the patterns
+  (`MaxSvgElementInstances`, 100,000, as librsvg limits the instantiated elements): k references per level would otherwise
+  paint k^depth instances. The elements over the limit are not painted.
   The URL references of the `href` attributes (`SvgLinking`: `use`, the paint server templates, `textPath`, `mpath`,
   `filter`) are [processed as URLs](https://svgwg.org/svg2-draft/linking.html#processingURL): the leading and trailing white
   space is stripped, a URL that only differs from the URL of the document by its fragment is a same-document reference, and

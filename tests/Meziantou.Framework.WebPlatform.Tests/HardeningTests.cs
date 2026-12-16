@@ -381,6 +381,22 @@ public sealed class HardeningTests
     }
 
     [Fact]
+    public void EcmaScriptRegex_ManyUnterminatedGroupNames_IsInvalidInLinearMemory()
+    {
+        var pattern = string.Concat(Enumerable.Repeat("(?<a", 2_000)) + ">";
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(Infra.EcmaScriptRegex.Translate(pattern));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 1024 * 1024);
+
+        // The names are still collected before the groups are parsed, so a backreference may precede its group
+        Assert.NotNull(Infra.EcmaScriptRegex.Translate("\\k<b$\u200C>(?<a>x)(?<b$\u200C>y)"));
+        Assert.Matches(Infra.EcmaScriptRegex.Create(@"(?<a>x)\k<a>(?<b>y)", ignoreCase: false)!, "xxy");
+        Assert.Null(Infra.EcmaScriptRegex.Translate("(?<a-b>x)"));
+        Assert.Null(Infra.EcmaScriptRegex.Translate("(?<>x)"));
+        Assert.Null(Infra.EcmaScriptRegex.Translate("(?<1a>x)"));
+    }
+
+    [Fact]
     public void InputPattern_DeeplyNested_IsIgnored()
     {
         var document = HtmlDocumentParser.ParseDocument("<input>");

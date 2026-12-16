@@ -174,13 +174,23 @@ internal static class EcmaScriptRegex
                         if (i + 2 < _input.Length && _input[i + 2] == '<' && i + 3 < _input.Length && _input[i + 3] is not '=' and not '!')
                         {
                             _groupCount++;
-                            var end = Array.IndexOf(_input, '>', i + 3);
-                            if (end < 0)
+
+                            // The name ends at the first code point that cannot be part of it, so each name is read once
+                            var start = i + 3;
+                            var end = start;
+                            while (end < _input.Length && IsGroupNameCodePoint(_input[end], isStart: end == start))
+                            {
+                                end++;
+                            }
+
+                            if (end == start || end >= _input.Length || _input[end] != '>')
                                 throw Error();
 
-                            var name = CodePointsToString(_input.AsSpan(i + 3, end - i - 3));
+                            var name = CodePointsToString(_input.AsSpan(start, end - start));
                             if (!_groupNames.TryAdd(name, _groupCount))
                                 throw Error(); // Duplicate group name
+
+                            i = end;
                         }
                     }
                     else
@@ -502,17 +512,21 @@ internal static class EcmaScriptRegex
             return result;
         }
 
+        // RegExpIdentifierStart and RegExpIdentifierPart (without the escapes)
+        private static bool IsGroupNameCodePoint(int c, bool isStart)
+        {
+            return isStart
+                ? c is '$' or '_' || UnicodeProperties.IsIdStart(c)
+                : c is '$' or 0x200C or 0x200D || UnicodeProperties.IsIdContinue(c);
+        }
+
         // GroupName :: < RegExpIdentifierName >
         private string ParseGroupName()
         {
             var start = _position;
             while (!IsEof && Peek() != '>')
             {
-                var c = Peek();
-                var isValid = _position == start
-                    ? c is '$' or '_' || UnicodeProperties.IsIdStart(c)
-                    : c is '$' or 0x200C or 0x200D || UnicodeProperties.IsIdContinue(c);
-                if (!isValid)
+                if (!IsGroupNameCodePoint(Peek(), isStart: _position == start))
                     throw Error();
 
                 _position++;

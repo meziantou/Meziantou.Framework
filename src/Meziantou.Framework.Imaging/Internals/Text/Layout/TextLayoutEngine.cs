@@ -850,6 +850,7 @@ internal sealed partial class TextLayoutEngine
             // What the caller draws there has no glyph: it takes its width, or its height in a vertical line
             var placeholder = _spans[item.Placeholder];
             paragraph.Advances[item.Start - paragraph.Start] = (_hasCentralBaseline ? placeholder.PlaceholderHeight : placeholder.PlaceholderWidth) * _scale;
+            RecordNegativeAdvances(paragraph, item);
             return;
         }
 
@@ -945,6 +946,8 @@ internal sealed partial class TextLayoutEngine
         {
             paragraph.Advances[Math.Clamp(glyph.Cluster, item.Start, item.End - 1) - paragraph.Start] += glyph.Advance;
         }
+
+        RecordNegativeAdvances(paragraph, item);
 
         // A ruby base is padded at the ends of the ruby, and the glyphs of what a line adds are not those of its text.
         if (_reusesShapedGlyphs && suffix is null && item.Ruby < 0)
@@ -1158,6 +1161,7 @@ internal sealed partial class TextLayoutEngine
 
         item.GlyphCount = info.Length;
         paragraph.Advances[item.Start - paragraph.Start] = size;
+        RecordNegativeAdvances(paragraph, item);
 
         double GetBufferWidth()
         {
@@ -1259,8 +1263,13 @@ internal sealed partial class TextLayoutEngine
             if (isSoftHyphen && !withHyphens)
                 continue;
 
-            // Once the line is wider than the room, no later opportunity fits: the rest of the paragraph is not measured
-            if (contentWidth <= available)
+            // Once the line is wider than the room, no later opportunity fits, unless a negative advance narrows it: the
+            // rest of the paragraph is not measured
+            if (paragraph.HasNegativeAdvances)
+            {
+                Measure(paragraph, previous, candidate, ref pen, ref contentWidth);
+            }
+            else if (contentWidth <= available)
             {
                 Measure(paragraph, previous, candidate, ref pen, ref contentWidth, available);
             }
@@ -1557,6 +1566,19 @@ internal sealed partial class TextLayoutEngine
         return pen.Width;
     }
 
+    /// <summary>Records whether a character of an item has a negative advance, after which the width of a line can decrease.</summary>
+    private static void RecordNegativeAdvances(Paragraph paragraph, Item item)
+    {
+        foreach (var advance in paragraph.Advances.AsSpan(item.Start - paragraph.Start, item.End - item.Start))
+        {
+            if (advance < 0)
+            {
+                paragraph.HasNegativeAdvances = true;
+                return;
+            }
+        }
+    }
+
     /// <summary>Adds the advances of the characters of a range to the width of a line; a tabulation goes to the next stop.</summary>
     private void Measure(Paragraph paragraph, int from, int to, ref LinePen pen)
     {
@@ -1703,7 +1725,7 @@ internal sealed partial class TextLayoutEngine
             var wordStart = start + range.Start.GetOffset(segment.Length);
             Measure(paragraph, measured, wordStart, ref pen);
             measured = wordStart;
-            if (pen.Width > available)
+            if (pen.Width > available && !paragraph.HasNegativeAdvances)
                 break;
 
             if (word.Length < 2 || word.Length > positions.Length || !char.IsLetter(word[0]))
@@ -3269,6 +3291,12 @@ internal sealed partial class TextLayoutEngine
 
         /// <summary>Gets the advance of each character: the sum of the advances of the glyphs of the cluster that starts at it.</summary>
         public double[] Advances { get; set; } = [];
+
+        /// <summary>
+        /// Gets or sets a value indicating whether a character had a negative advance (a negative letter or word spacing):
+        /// the width of a line can then decrease as characters are added, and is measured to the end of each range.
+        /// </summary>
+        public bool HasNegativeAdvances { get; set; }
 
         public List<Item> Items { get; } = [];
 

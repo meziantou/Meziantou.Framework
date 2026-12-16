@@ -516,6 +516,21 @@ public sealed class TextLayoutTests
     }
 
     [Fact]
+    public void AWordNarrowedByANegativeSpacingStaysOnItsLine()
+    {
+        // The last A of the word has a letter spacing of -40: the word is 24 pixels wide, though its first three letters
+        // are 48. The line is measured to the end of the word, not to where it is first wider than the room.
+        var narrowed = new TextStyle(Boxes, 16) { LetterSpacing = -40 };
+        var text = new RichTextBuilder().Append("B AAA", Style).Append("A", narrowed).Build();
+        foreach (var hyphenation in new[] { TextHyphenation.None, TextHyphenation.Automatic })
+        {
+            var layout = TextLayout.Create(text, new TextLayoutOptions { MaxWidth = 50, Hyphenation = hyphenation });
+            Assert.Equal(1, layout.LineCount);
+            Assert.True(layout.Width <= 50, $"{layout.Width}");
+        }
+    }
+
+    [Fact]
     public void AWordCutAnywhereIsMeasuredLineByLine()
     {
         // A word of 300,000 A without any opportunity to break, cut where a line is full: each line is measured up to

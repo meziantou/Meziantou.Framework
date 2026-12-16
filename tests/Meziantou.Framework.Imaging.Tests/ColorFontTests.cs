@@ -1188,6 +1188,25 @@ public sealed class ColorFontTests
         SetGlyph("<clipPath id='c'><path d='" + rows + "'/><path d='" + columns + "'/></clipPath><rect width='1024' height='1024' fill='red' clip-path='url(#c)'/>");
         Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create("A", FontTestSupport.Load(font), 16)).Kind);
 
+        // The images of the SVG glyphs a layout keeps count in all, 64 pixels for each operation of the budget of a glyph:
+        // 640,000 pixels with a budget of 10,000. A is an image of about 300 by 225 pixels at 300 pixels per em, one for
+        // each size.
+        SetGlyph("<rect y='-768' width='1024' height='768' fill='red'/>");
+        var sized = FontTestSupport.Load(font, options);
+        RichText Sizes(int count)
+        {
+            var builder = new RichTextBuilder();
+            for (var i = 0; i < count; i++)
+            {
+                builder.Append("A", new TextStyle(sized, 300 + i));
+            }
+
+            return builder.Build();
+        }
+
+        Assert.NotEqual(0, TextLayout.Create(Sizes(2)).Width);
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create(Sizes(10))).Kind);
+
         void SetGlyph(string element)
         {
             font.RawTables["SVG "] = FontSamples.WriteSvgTable([(FontSamples.BoxA, FontSamples.BoxA, System.Text.Encoding.UTF8.GetBytes(

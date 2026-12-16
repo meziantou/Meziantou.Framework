@@ -2593,31 +2593,19 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/filtered-div-drawable-added-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin feImage content when drawable is added to a contain:paint ancestor": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/filtered-div-multi-filters-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin filter content via CSS": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/filtered-div-ref-external-svg-ignored.tentative.https.sub.html": {
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/filtered-div-ref-svg-feimage-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin feimage content via CSS": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/filtered-div-ref-svg-feimage-svg-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin feimage using SVG-as-Image via CSS": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/filtered-div-ref-svg-mixed-ignored.tentative.https.sub.html": {
     "total": 1,
@@ -2635,16 +2623,10 @@
     }
   },
   "html/canvas/element/manual/draw-element-image/privacy/filtered-svg-ref-svg-feimage-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin feimage content in SVG": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/filtered-svg-ref-svg-feimage-svg-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin feimage SVG-as-Image in SVG": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/fragment-mask-png-ignored.tentative.https.sub.html": {
     "total": 1
@@ -2809,10 +2791,7 @@
     }
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-filter.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin feImages on filtered SVG text inside masks": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-nested-filter.tentative.https.sub.html": {
     "total": 1,
@@ -2830,10 +2809,7 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-pattern-filter-transformed-text.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage ignores cross-origin filters on transformed text in SVG patterns": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-pattern-href-outside-subtree-ignored.tentative.html": {
     "total": 1,
@@ -2848,16 +2824,10 @@
     }
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-pattern-with-feImage-cross-origin-image.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin feImages in SVG patterns": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-pattern-with-feImage-transformed-text.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin feImages on transformed SVG text in patterns": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-radial-gradient-href-outside-subtree-ignored.tentative.html": {
     "total": 1,

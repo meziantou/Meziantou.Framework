@@ -45,6 +45,8 @@ using var screenshot = canvas.TakeScreenshot();
 - [CanvasRenderingContext2D](cref:Meziantou.Framework.WebPlatform.Dom.CanvasRenderingContext2D) has all the members of the canvas of the browsers: paths, rectangles, text, images,
   gradients and patterns, transformations, shadows, filters (the CSS filter functions, and the SVG `filter` elements of the
   page referenced by `url(#id)`), compositing, [GetImageData](cref:Meziantou.Framework.WebPlatform.Dom.CanvasRenderingContext2DBase.GetImageData) and [PutImageData](cref:Meziantou.Framework.WebPlatform.Dom.CanvasRenderingContext2DBase.PutImageData).
+- A drawing through an SVG filter whose `feImage` primitives draw an image that is not CORS-same-origin taints the canvas,
+  as a drawing of the image itself: `GetImageData()` and `ToDataUrl()` then throw a `SecurityError`.
 - The bitmap of a canvas has 8 bits per component by default. Request [CanvasColorType.Float16](cref:Meziantou.Framework.WebPlatform.Dom.CanvasColorType.Float16)
   in [CanvasRenderingContext2DSettings.ColorType](cref:Meziantou.Framework.WebPlatform.Dom.CanvasRenderingContext2DSettings.ColorType) to use half-float pixels. [ToDataUrl()](cref:Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement.ToDataUrl) and [ToBlob()](cref:Meziantou.Framework.WebPlatform.Dom.HtmlCanvasElement.ToBlob) serialize it as PNG,
   JPEG or WebP.
@@ -366,9 +368,9 @@ using var screenshot = canvas.TakeScreenshot();
   of other origins and the canvases tainted by cross-origin data, and the links are painted with their unvisited colors.
   The content the library cannot leave out taints the canvas that draws the snapshot instead (`getImageData()` and
   `toDataURL()` then throw a `SecurityError`): an iframe of the same origin that displays images of other origins. The
-  SVG resources referenced from outside the drawable subtree are still used, and the `feImage` primitives of the SVG
-  filters still paint the images of other origins. The methods of the proposal for WebGL and
-  WebGPU, `texElementSubImage2D()` and `drawElementImageToTexture()`, are not implemented.
+  SVG resources referenced from outside the drawable subtree are still used. A filter whose `feImage` primitives draw an
+  image that is not CORS-same-origin is not applied in a snapshot. The methods of the proposal for WebGL and WebGPU,
+  `texElementSubImage2D()` and `drawElementImageToTexture()`, are not implemented.
 - The API is experimental (`WEBPLATEXP0023`, see [Experimental APIs](../09-Limitations.md#experimental-apis)); the scripts of the page use
   it without restriction.
 

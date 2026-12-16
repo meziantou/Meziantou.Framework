@@ -369,6 +369,26 @@ internal sealed partial class Painter
     }
 
     /// <summary>
+    /// Returns the filters of the <c>filter</c> property of a style (see <see cref="FilterEffects.Get(ComputedStyle, SvgResourceSpace, string, Func{Element, SvgAffine, DisplayList?}?, bool)"/>):
+    /// a filter whose feImage primitives draw an image that is not CORS-same-origin is not applied in a snapshot (see
+    /// <see cref="OmitsImage"/>; as in the browsers, the whole filter is ignored), and is recorded as content that the scripts must
+    /// not read otherwise.
+    /// </summary>
+    private DisplayFilter[]? GetFilters(ComputedStyle style, SvgResourceSpace space)
+    {
+        var filters = FilterEffects.Get(style, space, renderElement: RenderSvgElementForFilter);
+        if (filters is not null && Array.Exists(filters, static filter => filter is FilterGraph { ContainsCrossOriginImage: true }))
+        {
+            if (_skipsCanvasDrawables)
+                return null;
+
+            _paintsCrossOriginContent = true;
+        }
+
+        return filters;
+    }
+
+    /// <summary>
     /// Paints an element referenced by a feImage filter primitive (https://drafts.fxtf.org/filter-effects/#feImageElement) into a
     /// separate display list: the element (with its transform) in the coordinates given by the transform of the user space of the
     /// filtered element, as by a use element.

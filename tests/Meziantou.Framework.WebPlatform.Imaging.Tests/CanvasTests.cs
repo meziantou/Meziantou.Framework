@@ -1761,6 +1761,8 @@ public sealed class CanvasTests : IDisposable
     [InlineData("<iframe src='https://other.example/a.html' style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "omitted")]
     [InlineData("<iframe src='/a.html' style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "painted")]
     [InlineData("<iframe srcdoc=\"<body style='margin: 0'><img src='https://other.example/a.png'>\" style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "tainted")]
+    [InlineData("<div style='width: 1px; height: 1px; filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='/a.png' preserveAspectRatio=none /></filter></svg>", "painted")]
+    [InlineData("<div style='width: 1px; height: 1px; filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='https://other.example/a.png' preserveAspectRatio=none /></filter></svg>", "omitted")]
     public void DrawElementImage_SnapshotLeavesOutTheContentOfOtherOrigins(string content, string expected)
     {
         _pages.Resources["/a.png"] = (TestPages.CreatePng(1, 1, Colors.Red), "image/png");
@@ -1801,6 +1803,34 @@ public sealed class CanvasTests : IDisposable
                     Assert.Equal([0, 0, 0, 0], GetPixel(context, 0, 0));
                     break;
             }
+        }
+    }
+
+    [Theory]
+    [InlineData("/a.png", true)]
+    [InlineData("https://other.example/a.png", false)]
+    public void Filter_FeImage_TaintsTheCanvasWithAnImageOfAnotherOrigin(string url, bool originClean)
+    {
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(1, 1, Colors.Red), "image/png");
+        var page = _pages.Load($"""
+            <canvas id=c width=20 height=20></canvas>
+            <svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='{url}' preserveAspectRatio=none /></filter></svg>
+            """, scriptingEnabled: true);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d")!;
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+        page.EventLoop.RunUntilIdle();
+
+        context.Filter = "url(#f)";
+        context.FillRect(0, 0, 20, 20);
+
+        if (originClean)
+        {
+            Assert.Equal([255, 0, 0, 255], GetPixel(context, 10, 10));
+        }
+        else
+        {
+            Assert.Equal("SecurityError", Assert.Throws<DomException>(() => context.GetImageData(0, 0, 1, 1)).Name);
         }
     }
 

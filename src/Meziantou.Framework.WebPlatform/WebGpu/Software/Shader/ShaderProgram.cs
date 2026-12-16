@@ -51,6 +51,14 @@ internal sealed class ShaderProgram
 
     public List<ShaderInterfaceVariable> Outputs { get; } = [];
 
+    /// <summary>
+    /// The maximum size of the memory of a lane: the private variables and the variables of every function that the entry point
+    /// calls, each at its own offset. Each batch of lanes allocates this memory for each of its lanes, so a larger program
+    /// loses the device instead of allocating gigabytes. It fits the private variables and the variables of 3 functions that
+    /// use all the function address space they can declare.
+    /// </summary>
+    public const int MaxLaneMemorySize = 4 * WgslChecker.MaxFunctionVariableBytes;
+
     /// <summary>The size of the memory of a lane (the private and function variables).</summary>
     public int LaneMemorySize { get; set; }
 
@@ -258,7 +266,11 @@ internal sealed partial class ShaderCompiler
     private int AllocateLane(WgslType type)
     {
         var offset = WgslLayout.RoundUp(Math.Max(4, WgslLayout.AlignOf(type)), _program.LaneMemorySize);
-        _program.LaneMemorySize = offset + WgslLayout.RoundUp(4, WgslLayout.SizeOf(type));
+        var end = (long)offset + WgslLayout.RoundUp(4, WgslLayout.SizeOf(type));
+        if (end > ShaderProgram.MaxLaneMemorySize)
+            throw new GpuBackendDeviceLostException($"The private and function variables of the shader use more than {ShaderProgram.MaxLaneMemorySize} bytes per invocation.");
+
+        _program.LaneMemorySize = (int)end;
         return offset;
     }
 

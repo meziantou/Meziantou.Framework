@@ -985,6 +985,50 @@ public sealed class WebGpuTests : IDisposable
         Assert.Equal("unknown,AbortError", result);
     }
 
+    // Each function declares 16000 bytes of function variables: the program has 64 KiB of memory per invocation
+    private const string ManyFunctionVariables = """
+        function createCode(count) {
+            const functions = Array.from({ length: count }, (_, i) => `
+                fn f${i}(x: u32) -> u32 {
+                    var a: array<u32, 4000>;
+                    a[x] = x + ${i}u;
+                    return a[x];
+                }`).join('');
+            const calls = Array.from({ length: count }, (_, i) => `f${i}(id.x)`).join(' + ');
+            return `
+                @group(0) @binding(0) var<storage, read_write> out: array<u32>;
+                ${functions}
+
+                @compute @workgroup_size(256)
+                fn main(@builtin(global_invocation_id) id: vec3u) {
+                    if (id.x < 2u) { out[id.x] = ${calls}; }
+                }`;
+        }
+
+        """;
+
+    [Fact]
+    public void Compute_RunsTheFunctionsWithVariablesThatFitTheMemoryOfAnInvocation()
+    {
+        var result = Run(CreateDevice + RunCompute + ManyFunctionVariables + """
+            document.title = Array.from(new Uint32Array(await runCompute(createCode(4), 8, 1))).join();
+            """);
+
+        Assert.Equal("6,10", result);
+    }
+
+    [Fact]
+    public void Compute_LosesTheDeviceWhenTheFunctionVariablesExceedTheMemoryOfAnInvocation()
+    {
+        var result = Run(CreateDevice + RunCompute + ManyFunctionVariables + """
+            const lost = runCompute(createCode(5), 8, 4).then(() => 'mapped', e => e.name);
+            const info = await device.lost;
+            document.title = [info.reason, info.message, await lost].join();
+            """);
+
+        Assert.Equal("unknown,The private and function variables of the shader use more than 65536 bytes per invocation.,AbortError", result);
+    }
+
     // Creates the shader modules, submits the commands (a validation error rejects) and reads the pixels of an rgba8unorm texture
     private const string Render = """
         async function createModule(code) {

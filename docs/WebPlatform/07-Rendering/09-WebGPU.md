@@ -87,7 +87,9 @@ to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, an
   known operands make it invalid is an error even when its other operands are runtime values (`x / 0`, `x << 32u`,
   `clamp(x, 2.0, 1.0)`...): in the shader module for a const-expression, and when the pipeline is created for an
   override-expression. The variables of a function can use 16 KiB of the function address space, twice the minimum of
-  the specification. The compute shaders run with their workgroup memory, barriers and atomics. The fragment shaders run
+  the specification. Each invocation has 64 KiB for the private variables and the variables of all the functions that
+  its entry point calls: a shader that needs more loses the device when it runs. The compute shaders run with their
+  workgroup memory, barriers and atomics. The fragment shaders run
   in quads of 2×2 pixels, so the derivatives (`dpdx()`, `fwidth()`...) and the implicit level of detail of the texture
   lookups are the ones of a GPU. A sampler with a `maxAnisotropy` greater than 1 (up to 16) filters anisotropically: it
   uses the level of detail of the minor axis of the footprint and averages the samples along its major axis.

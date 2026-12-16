@@ -751,6 +751,7 @@ internal sealed partial class LayoutEngine
                 return rejectedBreaks?.Contains(breakPosition) != true && unresolvedBreaks?.Contains(breakPosition) != true
                     && !ContinuesBeforeBreak(flow, position, baseIndex + pageIndex)
                     && FindSegmentAnchor(children, stripSize, writingDirection, position) is { } found
+                    && (found.StartAfterEmptyRest is not { } startAfterEmptyRest || pageIndex >= breaks.Count || startAfterEmptyRest < GetInnerBreakPosition(flow, breaks[pageIndex].Position, baseIndex + pageIndex + 1) - BreakAnchorEpsilon)
                     && (found.IsInColumns ? ResolveColumnAnchor(found, flow, children, stripSize, writingDirection, baseIndex + pageIndex) : found) is { } anchor
                     ? anchor
                     : null;
@@ -1332,6 +1333,13 @@ internal sealed partial class LayoutEngine
         public bool IsInRows { get; init; }
 
         /// <summary>
+        /// The position of the strip where <see cref="Box"/> starts, when the break crosses a box before it whose rest paints
+        /// nothing (see <see cref="IsEmptyAfter"/>): the page must contain the start of the box (it does not when a forced break
+        /// is before it, after that rest), else null.
+        /// </summary>
+        public double? StartAfterEmptyRest { get; init; }
+
+        /// <summary>
         /// The anchors of the items of a row broken by the break, whose items are side by side (a table row, a flex line, a grid
         /// row, see <see cref="FindRowBreakAnchor"/>): the content after the break in each item that continues after it (a box
         /// or a block container resumed at a line box, see <see cref="Resume"/>). <see cref="Container"/> is the box whose row
@@ -1822,6 +1830,9 @@ internal sealed partial class LayoutEngine
     {
         var inFlowCount = parent is null ? children.Length : Math.Min(parent.InFlowChildCount, children.Length);
         (BoxFragment Box, double Top)? overflowingBox = null;
+
+        // (the end of a box that the break crosses whose rest paints nothing: the content starts with the box after it)
+        var emptyEnd = position;
         for (var i = 0; i < inFlowCount; i++)
         {
             var child = children[i];
@@ -1832,18 +1843,26 @@ internal sealed partial class LayoutEngine
             if (top >= position - BreakAnchorEpsilon)
             {
                 // A line box after the break: the line boxes of its block container are laid out again from its start
-                if (child is LineBoxFragment { StartPosition: { } resume } && parent is not null && top - position <= BreakAnchorEpsilon)
+                if (child is LineBoxFragment { StartPosition: { } resume } && parent is not null && top - emptyEnd <= BreakAnchorEpsilon)
                     return new BreakAnchor(parent.Box, writingDirection.ToLogical(parent.Border.Add(parent.Padding).Add(parent.Scrollbars)).BlockStart, resume);
 
                 // (the box after the break: at the break, or after its block-start margin preserved after a forced break)
-                if (child is not BoxFragment box || box.Box.IsInlineBox || box.Box.IsAtomicInline || top - position > Math.Max(0, writingDirection.ToLogical(box.Margin).BlockStart) + BreakAnchorEpsilon)
+                if (child is not BoxFragment box || box.Box.IsInlineBox || box.Box.IsAtomicInline || top - emptyEnd > Math.Max(0, writingDirection.ToLogical(box.Margin).BlockStart) + BreakAnchorEpsilon)
                     return null;
 
-                return new BreakAnchor(box.Box, position - top);
+                return new BreakAnchor(box.Box, position - top) { StartAfterEmptyRest = emptyEnd > position + BreakAnchorEpsilon ? top : null };
             }
 
             if (bottom > position + BreakAnchorEpsilon)
             {
+                // (a box whose content ends before the break, and whose rest paints nothing, such as a box of a definite block size
+                // or the block-end margin of its last child in it: the content starts with the box after it, see IsEmptyAfter)
+                if (child is BoxFragment emptied && IsEmptyAfter(emptied, writingDirection, top, position))
+                {
+                    emptyEnd = bottom;
+                    continue;
+                }
+
                 // (in an item of a row, a line box that the break crosses starts the content of the item after its own break)
                 // (or, when the break slices it, a line taller than the page, its rest: see BreakAnchor.SlicedLineOffset)
                 if (isParallelFlow && child is LineBoxFragment { StartPosition: { } crossedResume } && parent is not null)
@@ -2026,9 +2045,17 @@ internal sealed partial class LayoutEngine
         }
 
         // A break inside the only row that it crosses, when the rows are stacked: the content after it in that row starts the
-        // content (the rows before it end before it, the rows after it start after it)
-        if (crossedCount != 1 || FindBreakAnchorIn(crossed!, writingDirection, position, crossedTop, isParallelFlow) is not { SliceOffset: null, IsInColumns: false } inner)
+        // content (the rows before it end before it, the rows after it start after it). When the rest of that row paints nothing
+        // (its content ends before the break, see IsEmptyAfter), the rows after it start the content.
+        if (crossedCount != 1)
             return null;
+
+        if (FindBreakAnchorIn(crossed!, writingDirection, position, crossedTop, isParallelFlow) is not { SliceOffset: null, IsInColumns: false } inner)
+        {
+            return first is not null && IsEmptyAfter(crossed!, writingDirection, crossedTop, position)
+                ? new BreakAnchor(first.Box, position - firstTop, Container: box.Box, Following: following) { Preceding = preceding, IsInRows = true, StartAfterEmptyRest = firstTop }
+                : null;
+        }
 
         if (preceding is not null && inner.Preceding is not null)
         {
@@ -2291,6 +2318,32 @@ internal sealed partial class LayoutEngine
         }
 
         return end;
+    }
+
+    /// <summary>
+    /// Returns whether the part of a box after a break paints nothing: all its content ends before the break (e.g. a box of a
+    /// definite block size taller than its content, or a block formatting context root that contains the block-end margin of
+    /// its last child), and it has no background, border, outline or shadow. The content after the break then starts with the
+    /// box after it, laid out again in another inline size: nothing painted is lost (only the empty rest of the box).
+    /// </summary>
+    private static bool IsEmptyAfter(BoxFragment box, WritingDirection writingDirection, double top, double position)
+    {
+        if (box.Box.Kind is not (ContainerBoxKind.Normal or ContainerBoxKind.Anonymous) || box.Box.IsInlineBox || box.Box.IsAtomicInline
+            || box.WritingDirection.BlockStart != writingDirection.BlockStart || FragmentationFlow.IsMonolithic(box, writingDirection, scrollContainersAreMonolithic: false)
+            || Painter.GetDecorationBounds(box) is not null || box.Box.Style.GetComputedValue("outline-style") is not ("none" or "")
+            || box.Box.Style.GetComputedValue("box-shadow") is not ("none" or ""))
+        {
+            return false;
+        }
+
+        foreach (var child in box.ChildrenSpan)
+        {
+            var (childTop, childBottom, _) = FragmentationFlow.GetBlockRange(child, box.Size, writingDirection, top);
+            if (GetSubtreeBlockEnd(child, writingDirection, childTop, childBottom) > position + BreakAnchorEpsilon)
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -805,7 +805,10 @@ internal sealed class FragmentationFlow
         return flow;
     }
 
-    /// <summary>The block-end margin of the last in-flow child of the strip (see <see cref="AddTrailingMarginGap"/>), or null.</summary>
+    /// <summary>
+    /// The block-end margin of the last in-flow child of the strip (see <see cref="AddTrailingMarginGap"/>), or of the box of a
+    /// parallel flow when it overflows that box (see <see cref="VisitBox"/>), or null.
+    /// </summary>
     public (double Start, double End)? TrailingMargin { get; private set; }
 
     /// <summary>
@@ -2098,6 +2101,15 @@ internal sealed class FragmentationFlow
         {
             // The contents of the parallel flow (the block-end edge of the box is placed by the flow of its container)
             ContentEnd = subtreeEnd;
+
+            // (the block-end margin of the last child that overflows the box, such as a body as tall as the page area of the first
+            // page whose content overflows it: it is truncated at the end of the last fragmentainer, as the one of the last child of
+            // the strip, see AddTrailingMarginGap)
+            if (subtreeEnd > bottom + Epsilon && GetTrailingMarginStart(box, top, subtreeEnd) is { } marginStart)
+            {
+                (_gaps ??= []).Add((marginStart, subtreeEnd));
+                TrailingMargin = (marginStart, subtreeEnd);
+            }
         }
 
         if (box.Box.Display.Inside == DisplayInside.GridLanes)
@@ -2686,6 +2698,41 @@ internal sealed class FragmentationFlow
     {
         // (the boxes that do not participate in a block formatting context have no collapsed margins)
         return ReferenceEquals(box.CollapsedMargins, CollapsedBlockMargins.None) ? box.Margin.Get(writingDirection.BlockEnd) : box.CollapsedMargins.End.Sum;
+    }
+
+    /// <summary>
+    /// Returns the block-end edge of the last in-flow child of a block container when its contents end with the block-end
+    /// margin of that child (collapsed with the margins of the empty boxes after it, which collapse through: they are placed
+    /// after these margins, https://drafts.csswg.org/css2/#collapsing-margins), else null.
+    /// </summary>
+    private double? GetTrailingMarginStart(BoxFragment box, double top, double subtreeEnd)
+    {
+        // (the items of a flex or grid container keep their margins at the breaks, see AddBreakInGap)
+        if (box.Box.Display.Inside is not (DisplayInside.Flow or DisplayInside.FlowRoot) || box.Box.ChildrenAreInline)
+            return null;
+
+        var children = box.ChildrenSpan;
+        var margin = 0d;
+        for (var i = children.Length - 1; i >= 0; i--)
+        {
+            if (children[i] is BoxFragment { Box.IsOutOfFlow: true } or BoxFragment { Box.IsOutsideMarker: true })
+                continue;
+
+            if (children[i] is not BoxFragment child || MultiColumnFlow.IsColumnSpanner(child.Box))
+                return null;
+
+            if (child.CollapsedMargins.CollapsedThrough)
+            {
+                margin = Math.Max(margin, Math.Max(child.CollapsedMargins.Start.Sum, child.CollapsedMargins.End.Sum));
+                continue;
+            }
+
+            var (_, childBottom, _) = GetBlockRange(child, box.Size, _writingDirection, top);
+            margin = Math.Max(margin, GetCollapsedBlockEndMargin(child, _writingDirection));
+            return subtreeEnd > childBottom + Epsilon && subtreeEnd <= childBottom + margin + Epsilon ? childBottom : null;
+        }
+
+        return null;
     }
 
     /// <summary>

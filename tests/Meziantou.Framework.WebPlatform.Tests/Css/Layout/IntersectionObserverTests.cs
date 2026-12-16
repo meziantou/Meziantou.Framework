@@ -377,6 +377,37 @@ public sealed class IntersectionObserverTests : IDisposable
         Assert.True(Assert.Single(entries).IsVisible);
     }
 
+    [Theory]
+    [InlineData("backdrop-filter: brightness(0)")]
+    [InlineData("backdrop-filter: blur(40px)")]
+    [InlineData("margin-top: 5px; backdrop-filter: brightness(0); filter: blur(10px)")]
+    public void TrackVisibility_TheFilteredBackdropOfAnOccluderOccludes(string occluderStyle)
+    {
+        var document = Parse("<div id=target style='width: 100px; height: 100px; background: green'></div><div id=occluder style='position: relative; margin-top: 110px; width: 100px; height: 100px'></div>");
+        var occluder = Get(document, "occluder");
+        var entries = new List<IntersectionObserverEntry>();
+        new IntersectionObserver((list, _) => entries.AddRange(list), new IntersectionObserverInit { TrackVisibility = true }).Observe(Get(document, "target"));
+        RunFrames();
+        Assert.True(Assert.Single(entries).IsVisible);
+
+        // A box that paints nothing does not occlude
+        entries.Clear();
+        occluder.Style.SetProperty("margin-top", "-50px");
+        RunFrames(8);
+        Assert.Empty(entries);
+
+        // The filtered backdrop is painted over the target (the filters of the element extend it)
+        occluder.SetAttribute("style", occluder.GetAttribute("style") + "; " + occluderStyle);
+        RunFrames(8);
+        Assert.False(Assert.Single(entries).IsVisible);
+
+        // A group whose opacity is 0 paints nothing
+        entries.Clear();
+        occluder.Style.SetProperty("opacity", "0");
+        RunFrames(8);
+        Assert.True(Assert.Single(entries).IsVisible);
+    }
+
     [Fact]
     public void TrackVisibility_TheContentOfAnSvgElementOccludesAndIsObserved()
     {

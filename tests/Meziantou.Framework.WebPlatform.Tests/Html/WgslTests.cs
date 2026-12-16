@@ -602,6 +602,21 @@ public sealed class WgslTests
     }
 
     [Fact]
+    public void Uniformity_TooManyVariablesAndControlFlow()
+    {
+        CompileOk(Function("f", variables: 500, "loop { break; }", count: 500) + Function("g", variables: 500, "if true { }", count: 500));
+
+        var loops = CompileError(Function("f", variables: 1100, "loop { break; }", count: 1000));
+        Assert.Equal("the function 'f' has too many variables, loops and branches for the uniformity analysis", loops.Text);
+
+        var branches = CompileError(Function("g", variables: 2000, "if true { }", count: 3000));
+        Assert.Equal("the function 'g' has too many variables, loops and branches for the uniformity analysis", branches.Text);
+
+        static string Function(string name, int variables, string statement, int count)
+            => $"fn {name}() {{\n" + string.Concat(Enumerable.Range(0, variables).Select(static i => $"var v{i}: u32;\n")) + string.Concat(Enumerable.Repeat(statement + "\n", count)) + "}\n";
+    }
+
+    [Fact]
     public void EntryPoint_Reflection()
     {
         var module = CompileOk("""

@@ -56,6 +56,18 @@ internal sealed class WgslFunctionUniformity
 /// </summary>
 internal sealed class WgslUniformity
 {
+    /// <summary>
+    /// The maximum number of nodes of the graph of a function. The analysis creates a node per variable at the start of each
+    /// loop, so a function with thousands of variables and thousands of loops would need hundreds of millions of nodes.
+    /// </summary>
+    internal const int MaxNodes = 1 << 20;
+
+    /// <summary>
+    /// The maximum number of variable values that the analysis of a module copies or merges: the branches, the loops, the
+    /// break and the continue statements copy the values of all the variables of the function.
+    /// </summary>
+    internal const long MaxCopiedValues = 1 << 24;
+
     private const int MayBeNonUniform = 0;
     private const int CfStart = 1;
 
@@ -77,6 +89,7 @@ internal sealed class WgslUniformity
     private int[] _parameterContentNodes = [];
     private int _valueReturn;
     private int[] _pointerReturnNodes = [];
+    private long _copiedValues;
 
     // The subgroup uniformity scope (subgroup_uniformity language feature): the subgroup and quad built-in functions require the
     // uniformity of the subgroup, the barriers and the derivatives have no requirement
@@ -127,6 +140,12 @@ internal sealed class WgslUniformity
     }
 
     private WgslFunctionUniformity? GetTags(WgslFunctionDeclaration function) => _subgroupScope ? function.SubgroupUniformity : function.Uniformity;
+
+    private Dictionary<object, int> CopyState(Dictionary<object, int> state)
+    {
+        _copiedValues += state.Count;
+        return new Dictionary<object, int>(state);
+    }
 
     private int NewNode()
     {
@@ -416,12 +435,19 @@ internal sealed class WgslUniformity
         PushFilters(statement.Attributes);
         try
         {
-            return StatementCore(statement, cf);
+            cf = StatementCore(statement, cf);
         }
         finally
         {
             PopFilters();
         }
+
+        if (_edges.Count > MaxNodes || _copiedValues > MaxCopiedValues)
+        {
+            _diagnostics.Fail(statement.Offset, statement.Length, $"the function '{_function.Name}' has too many variables, loops and branches for the uniformity analysis");
+        }
+
+        return cf;
     }
 
     private int StatementCore(WgslStatement statement, int cf)
@@ -465,7 +491,7 @@ internal sealed class WgslUniformity
             case WgslBreakStatement:
                 if (_breakTargets.Count > 0)
                 {
-                    _breakTargets[^1].States.Add(new Dictionary<object, int>(_state));
+                    _breakTargets[^1].States.Add(CopyState(_state));
                     _breakTargets[^1].ControlFlows.Add(cf);
                 }
 
@@ -474,7 +500,7 @@ internal sealed class WgslUniformity
             case WgslContinueStatement:
                 if (_continueTargets.Count > 0)
                 {
-                    _continueTargets[^1].States.Add(new Dictionary<object, int>(_state));
+                    _continueTargets[^1].States.Add(CopyState(_state));
                     _continueTargets[^1].ControlFlows.Add(cf);
                 }
 
@@ -543,12 +569,12 @@ internal sealed class WgslUniformity
         (cf, var condition) = Value(@if.Condition, cf);
         var before = _state;
 
-        _state = new Dictionary<object, int>(before);
+        _state = CopyState(before);
         var cfThen = Compound(@if.Then, condition);
         var thenState = _state;
         var thenBehavior = Behaviors(@if.Then);
 
-        _state = new Dictionary<object, int>(before);
+        _state = CopyState(before);
         var cfElse = @if.Else is { } @else ? Statement(@else, condition) : condition;
         var elseState = _state;
         var elseBehavior = @if.Else is { } elseStatement ? Behaviors(elseStatement) : StatementBehavior.Next;
@@ -582,7 +608,7 @@ internal sealed class WgslUniformity
         var behavior = StatementBehavior.None;
         foreach (var clause in @switch.Clauses)
         {
-            _state = new Dictionary<object, int>(before);
+            _state = CopyState(before);
             var cfClause = Compound(clause.Body, selector);
             var clauseBehavior = Behaviors(clause.Body);
             behavior |= clauseBehavior;
@@ -636,7 +662,7 @@ internal sealed class WgslUniformity
         var head = NewNode();
         Edge(head, cf);
         var heads = new Dictionary<object, int>();
-        var entry = new Dictionary<object, int>(_state);
+        var entry = CopyState(_state);
         foreach (var (variable, value) in entry)
         {
             var node = NewNode();
@@ -654,7 +680,7 @@ internal sealed class WgslUniformity
         if (condition is not null)
         {
             var (_, conditionValue) = Value(condition, head);
-            breaks.States.Add(new Dictionary<object, int>(_state));
+            breaks.States.Add(CopyState(_state));
             breaks.ControlFlows.Add(conditionValue);
             bodyCf = conditionValue;
         }
@@ -698,7 +724,7 @@ internal sealed class WgslUniformity
         if (breakIf is not null)
         {
             var (_, breakValue) = Value(breakIf, endCf);
-            breaks.States.Add(new Dictionary<object, int>(_state));
+            breaks.States.Add(CopyState(_state));
             breaks.ControlFlows.Add(breakValue);
             endCf = breakValue;
         }
@@ -726,11 +752,12 @@ internal sealed class WgslUniformity
     private Dictionary<object, int> Merge(Dictionary<object, int> fallback, List<Dictionary<object, int>> states, Dictionary<object, int>? loopHeads = null)
     {
         if (states.Count == 0)
-            return new Dictionary<object, int>(loopHeads ?? fallback);
+            return CopyState(loopHeads ?? fallback);
 
         if (states.Count == 1)
-            return new Dictionary<object, int>(states[0]);
+            return CopyState(states[0]);
 
+        _copiedValues += (long)states[0].Count * states.Count;
         var result = new Dictionary<object, int>();
         foreach (var variable in states[0].Keys)
         {
@@ -1116,7 +1143,15 @@ internal sealed class WgslUniformity
                 }
 
                 // The values the pointer arguments point to after the call
-                var before = new Dictionary<object, int>(_state);
+                var before = new Dictionary<object, int>();
+                foreach (var reference in references)
+                {
+                    if (reference is { Root: { } referenceRoot } && _state.TryGetValue(referenceRoot, out var value))
+                    {
+                        before[referenceRoot] = value;
+                    }
+                }
+
                 for (var i = 0; i < count; i++)
                 {
                     if (references[i] is not { Root: { } root })

@@ -6,7 +6,11 @@ namespace Meziantou.Framework.WebTransport;
 /// <summary>The options of <see cref="WebTransportSession.ConnectAsync"/>.</summary>
 public sealed class WebTransportClientOptions
 {
-    /// <summary>Gets the headers added to the CONNECT request, such as <c>origin</c>. Names are lowercase.</summary>
+    /// <summary>
+    /// Gets the headers added to the CONNECT request, such as <c>origin</c>. The names are tokens, sent in lowercase; the
+    /// values have no NUL, CR or LF, and no whitespace around them. Pseudo-headers and connection-specific headers are not
+    /// allowed.
+    /// </summary>
     public IList<KeyValuePair<string, string>> Headers { get; } = [];
 
     /// <summary>Gets the application protocols the client offers, sent in the <c>wt-available-protocols</c> header. The server picks one in <see cref="WebTransportSession.Protocol"/>.</summary>

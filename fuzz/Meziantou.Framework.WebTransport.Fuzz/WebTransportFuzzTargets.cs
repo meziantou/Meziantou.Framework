@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.Fuzzing;
@@ -16,6 +18,14 @@ public static partial class WebTransportFuzzTargets
 {
     private const int MaxFieldSectionSize = 64 * 1024;
     private const int MaxFramePayloadLength = 1024;
+
+    private static readonly SearchValues<char> FieldNameChars = SearchValues.Create("!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyz");
+
+    private static readonly string[] FieldTokens =
+    [
+        ":status", ":path", "x-custom", "connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te",
+        "trailers", "\r", "\n", "\0", "\t", " ", ":", "\"", "\u00e9", "A", "Z",
+    ];
 
     private static readonly string[] Tokens =
     [
@@ -144,7 +154,10 @@ public static partial class WebTransportFuzzTargets
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
-    /// <summary>A decoded field section is re-encoded, and decodes to the same fields.</summary>
+    /// <summary>
+    /// A decoded field section whose fields HTTP/3 allows is re-encoded, and decodes to the same fields. The encoder rejects
+    /// the other ones with an <see cref="ArgumentException"/>.
+    /// </summary>
     [FuzzTarget("webtransport-qpack-decoder")]
     [FuzzSeedSource(nameof(GetQPackSeeds))]
     [FuzzDictionary(nameof(Tokens))]
@@ -161,9 +174,124 @@ public static partial class WebTransportFuzzTargets
         }
 
         FuzzAssert.True(fields.Sum(field => field.Size) <= MaxFieldSectionSize, "The field section exceeds the limit");
-        var encoded = QPackEncoder.Encode(fields);
+        var isValid = fields.All(field => HttpFieldValidation.IsValidName(field.Name, allowPseudoHeader: true) && HttpFieldValidation.IsValidValue(field.Value));
+        byte[] encoded;
+        try
+        {
+            encoded = QPackEncoder.Encode(fields);
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.False(isValid, "The encoder rejected a valid field");
+            return;
+        }
+
+        FuzzAssert.True(isValid, "The encoder accepted an invalid field");
         var decoded = QPackDecoder.Decode(encoded, int.MaxValue);
         FuzzAssert.True(fields.SequenceEqual(decoded), "The re-encoded field section does not decode to the same fields");
+    }
+
+    /// <summary>
+    /// The first byte is the length of the field name, in the rest of the input; the rest is the value. The encoder writes the
+    /// field only when its name is a lowercase token (or a ':' followed by one) and its value has no NUL, CR or LF and no
+    /// whitespace around it; the decoder then reads the same field, which the checks of the received fields accept unless it
+    /// is connection-specific. The headers an application adds are tokens in any case and never pseudo-headers: they are
+    /// lowercased, and the encoder accepts them.
+    /// </summary>
+    [FuzzTarget("webtransport-field-validation")]
+    [FuzzSeedSource(nameof(GetFieldSeeds))]
+    [FuzzDictionary(nameof(FieldTokens))]
+    internal static void FieldValidationTarget(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+            return;
+
+        var nameLength = Math.Min(data[0], data.Length - 1);
+        var name = Encoding.Latin1.GetString(data.Slice(1, nameLength));
+        var value = Encoding.Latin1.GetString(data[(1 + nameLength)..]);
+        var nameToken = name.AsSpan(name is [':', ..] ? 1 : 0);
+        var isValidName = !nameToken.IsEmpty && !nameToken.ContainsAnyExcept(FieldNameChars);
+        var isValidValue = !value.AsSpan().ContainsAny('\0', '\r', '\n') && (value.Length == 0 || (value[0] is not (' ' or '\t') && value[^1] is not (' ' or '\t')));
+
+        byte[]? encoded = null;
+        try
+        {
+            encoded = QPackEncoder.Encode([new QPackField(name, value)]);
+            FuzzAssert.True(isValidName && isValidValue, "The encoder accepted an invalid field");
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.False(isValidName && isValidValue, "The encoder rejected a valid field");
+        }
+
+        if (encoded is not null)
+        {
+            var decoded = QPackDecoder.Decode(encoded, int.MaxValue);
+            FuzzAssert.True(decoded.SequenceEqual([new QPackField(name, value)]), "The encoded field does not decode to the same field");
+            try
+            {
+                HttpFieldValidation.ValidateReceivedFields(decoded);
+                FuzzAssert.False(HttpFieldValidation.IsConnectionSpecific(name, value), "A connection-specific field was accepted");
+            }
+            catch (Http3ProtocolException ex)
+            {
+                FuzzAssert.Equal(Http3ErrorCode.MessageError, ex.ErrorCode, "A received field was rejected with the wrong error");
+                FuzzAssert.True(HttpFieldValidation.IsConnectionSpecific(name, value), "A field the encoder wrote was rejected when received");
+            }
+        }
+
+        var headers = new List<QPackField>();
+        try
+        {
+            HttpFieldValidation.AddHeaders(headers, [KeyValuePair.Create(name, value)], "headers");
+        }
+        catch (ArgumentException)
+        {
+            FuzzAssert.Equal(0, headers.Count, "A rejected header was added");
+            return;
+        }
+
+        FuzzAssert.Equal(1, headers.Count, "The header was not added");
+        var header = headers[0];
+        FuzzAssert.True(header.Name is not [':', ..], "A header that is a pseudo-header was added");
+        FuzzAssert.Equal(name.ToLowerInvariant(), header.Name, "The header name is not lowercased");
+        FuzzAssert.Equal(value, header.Value, "The header value changed");
+        FuzzAssert.False(HttpFieldValidation.IsConnectionSpecific(header.Name, header.Value), "A connection-specific header was added");
+        _ = QPackEncoder.Encode(headers);
+    }
+
+    /// <summary>
+    /// The first byte gives the size of the chunks (1 to 16 bytes) a stream returns the rest of the input in. The reader reads
+    /// the frames of a request up to its HEADERS frame: the fields it returns are valid HTTP/3 fields, it skips at most
+    /// 64 KiB of unknown frames, and it fails with an <c>Http3ProtocolException</c> only.
+    /// </summary>
+    [FuzzTarget("webtransport-request-headers")]
+    [FuzzSeedSource(nameof(GetRequestHeadersSeeds))]
+    [FuzzDictionary(nameof(Tokens))]
+    internal static void RequestHeadersTarget(ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+            return;
+
+        var content = data[1..].ToArray();
+        var reader = new Http3FrameReader(new ChunkedStream(content, chunkSize: (data[0] & 0x0F) + 1));
+        List<QPackField> fields;
+        try
+        {
+            fields = Http3Connection.ReadHeadersAsync(reader, firstFrameType: null, CancellationToken.None).GetAwaiter().GetResult();
+        }
+        catch (Http3ProtocolException ex)
+        {
+            FuzzAssert.True(ex.ErrorCode is Http3ErrorCode.FrameError or Http3ErrorCode.FrameUnexpected or Http3ErrorCode.ExcessiveLoad or Http3ErrorCode.QPackDecompressionFailed or Http3ErrorCode.MessageError or Http3ErrorCode.RequestIncomplete, "The headers were rejected with an unexpected error");
+            return;
+        }
+
+        foreach (var field in fields)
+        {
+            FuzzAssert.True(HttpFieldValidation.IsValidName(field.Name, allowPseudoHeader: true), "A field with an invalid name was returned");
+            FuzzAssert.False(field.Value.AsSpan().ContainsAny('\0', '\r', '\n'), "A field value with NUL, CR or LF was returned");
+            FuzzAssert.False(HttpFieldValidation.IsConnectionSpecific(field.Name, field.Value), "A connection-specific field was returned");
+        }
     }
 
     /// <summary>
@@ -321,6 +449,43 @@ public static partial class WebTransportFuzzTargets
             new("wt-available-protocols", "\"a\", \"b\""),
         ]));
         yield return ("response", QPackEncoder.Encode([new(":status", "200"), new("wt-protocol", "\"a\"")]));
+    }
+
+    // The first byte is the length of the name
+    private static IEnumerable<(string Name, byte[] Data)> GetFieldSeeds()
+    {
+        (string Name, string Value)[] fields =
+        [
+            ("x-custom", "value with spaces and \t tabs"),
+            ("!#$%&'*+-.^_`|~09az", ""),
+            (":status", "200"),
+            (":path", "/echo?query=1"),
+            ("X-Custom", "value"),
+            ("x custom", "value"),
+            ("x-custom", "a\r\nx-injected: 1"),
+            ("x-custom", "a\0b"),
+            ("x-custom", " value"),
+            ("connection", "close"),
+            ("te", "trailers"),
+            ("te", "gzip"),
+        ];
+        foreach (var (name, value) in fields)
+        {
+            yield return (name + "=" + value.Length.ToString(CultureInfo.InvariantCulture), [(byte)name.Length, .. Encoding.Latin1.GetBytes(name), .. Encoding.Latin1.GetBytes(value)]);
+        }
+    }
+
+    // The first byte is the size of the chunks, minus 1
+    private static IEnumerable<(string Name, byte[] Data)> GetRequestHeadersSeeds()
+    {
+        var request = QPackEncoder.Encode([new(":method", "CONNECT"), new(":protocol", "webtransport"), new(":scheme", "https"), new(":authority", "example.com"), new(":path", "/"), new("origin", "https://example.com")]);
+        var headers = Http3FrameReader.EncodeFrame(Http3FrameType.Headers, request);
+        var unknown = Http3FrameReader.EncodeFrame(0x21, "reserved"u8);
+        yield return ("request", [0, .. headers]);
+        yield return ("unknown-frames-and-request", [3, .. unknown, .. unknown, .. headers]);
+        yield return ("large-unknown-frame", [15, 0x21, 0x80, 0x01, 0x00, 0x01]);
+        yield return ("data-before-headers", [0, .. Http3FrameReader.EncodeFrame(Http3FrameType.Data, "x"u8), .. headers]);
+        yield return ("crlf-in-value", [1, 0x01, 0x09, 0x00, 0x00, 0x21, (byte)'x', 0x04, (byte)'a', (byte)'\r', (byte)'\n', (byte)'b']);
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetHuffmanSeeds()

@@ -12,7 +12,10 @@ A WebTransport session is an extended CONNECT request on an HTTP/3 connection. S
 QUIC connection to the host of the `https` URL, checks that the server supports WebTransport, and sends the CONNECT
 request. [WebTransportClientOptions](cref:Meziantou.Framework.WebTransport.WebTransportClientOptions) sets:
 
-- `Headers`: headers added to the request, such as `origin`.
+- `Headers`: headers added to the request, such as `origin`. The names are tokens, sent in lowercase, and the values
+  have no NUL, CR or LF and no whitespace around them. Pseudo-headers and the connection-specific headers of HTTP/1.1
+  (`connection`, `transfer-encoding`, `upgrade`, ...) are not allowed. `ConnectAsync` throws an `ArgumentException`
+  before connecting when a header is invalid.
 - `Protocols`: the application protocols the client offers. The server picks one, in
   [Protocol](cref:Meziantou.Framework.WebTransport.WebTransportSession.Protocol).
 - `ServerCertificateHashes`: the SHA-256 hashes of the certificates to accept instead of validating the certificate
@@ -20,6 +23,8 @@ request. [WebTransportClientOptions](cref:Meziantou.Framework.WebTransport.WebTr
 
 A rejected request throws a [WebTransportException](cref:Meziantou.Framework.WebTransport.WebTransportException) whose
 `StatusCode` is the status of the response.
+A response whose fields are malformed (a name that is not a lowercase token, or a value with NUL, CR or LF) throws a
+`WebTransportException` with the `ProtocolError` error.
 
 ## Server
 
@@ -32,6 +37,26 @@ and response headers, or reject it with
 connection can carry several sessions: the listener advertises
 [MaxIncomingStreams](cref:Meziantou.Framework.WebTransport.WebTransportListenerOptions.MaxIncomingStreams) as its maximum
 number of sessions (`SETTINGS_WEBTRANSPORT_MAX_SESSIONS`), since each session is a request stream.
+
+The response headers follow the rules of the client headers: `AcceptAsync` and `RejectAsync` throw an
+`ArgumentException` for an invalid header, and the request can still be answered.
+
+### Limits
+
+[WebTransportListenerOptions](cref:Meziantou.Framework.WebTransport.WebTransportListenerOptions) bounds what the clients
+can make the listener hold:
+
+- `MaxPendingSessionRequests` (default 128): the requests that wait for `AcceptAsync`. When the queue is full, the
+  listener answers the next requests with a 503 response.
+- `MaxConnections` (default: no limit): the connections open at the same time. Only the connections whose handshake
+  completed count; the listener closes the next ones with `H3_EXCESSIVE_LOAD`.
+- `RequestHeadersTimeout` (default 10 seconds): the time a client has, once it opens a stream, to send the header of the
+  stream and, for a request, its HEADERS frame. The listener then resets the stream with `H3_REQUEST_REJECTED`.
+  `Timeout.InfiniteTimeSpan` disables it.
+
+The listener also skips at most 64 KiB of frames of unknown types before the HEADERS frame of a request, and resets the
+stream with `H3_EXCESSIVE_LOAD` after that. A request whose fields are malformed (RFC 9114, section 4.1.2) is reset with
+`H3_MESSAGE_ERROR` and never reaches `AcceptAsync`.
 
 ## Streams and datagrams
 

@@ -43,18 +43,19 @@ public sealed class WebTransportSessionRequest
 
     /// <summary>Accepts the session with a 200 response.</summary>
     /// <param name="protocol">The application protocol picked from <see cref="Protocols"/>, sent in <c>wt-protocol</c>.</param>
-    /// <param name="headers">Additional response headers.</param>
+    /// <param name="headers">Additional response headers. The names are tokens, sent in lowercase; the values have no NUL, CR or LF, and no whitespace around them.</param>
     /// <param name="cancellationToken">The token to cancel the operation.</param>
+    /// <exception cref="ArgumentException">A header has an invalid name or value.</exception>
     public async ValueTask<WebTransportSession> AcceptAsync(string? protocol = null, IEnumerable<KeyValuePair<string, string>>? headers = null, CancellationToken cancellationToken = default)
     {
-        // The response is built first: an invalid protocol throws while the request can still be answered
+        // The response is built first: an invalid protocol or header throws while the request can still be answered
         var fields = new List<QPackField> { new(":status", "200") };
         if (protocol is not null)
         {
             fields.Add(new("wt-protocol", StructuredFieldStrings.SerializeString(protocol)));
         }
 
-        AddHeaders(fields, headers);
+        HttpFieldValidation.AddHeaders(fields, headers, nameof(headers));
         if (Interlocked.Exchange(ref _responded, 1) == 1)
             throw new InvalidOperationException("The request was already answered.");
 
@@ -75,18 +76,20 @@ public sealed class WebTransportSessionRequest
 
     /// <summary>Rejects the session.</summary>
     /// <param name="statusCode">The HTTP status code, outside 200-299.</param>
-    /// <param name="headers">Additional response headers.</param>
+    /// <param name="headers">Additional response headers. The names are tokens, sent in lowercase; the values have no NUL, CR or LF, and no whitespace around them.</param>
     /// <param name="cancellationToken">The token to cancel the operation.</param>
+    /// <exception cref="ArgumentException">A header has an invalid name or value.</exception>
     public async ValueTask RejectAsync(int statusCode = 404, IEnumerable<KeyValuePair<string, string>>? headers = null, CancellationToken cancellationToken = default)
     {
         if (statusCode is < 200 or > 999 or (>= 200 and <= 299))
             throw new ArgumentOutOfRangeException(nameof(statusCode), statusCode, "The status code must be a final status outside 200-299.");
 
+        // The response is built first: invalid headers throw while the request can still be answered
+        var fields = new List<QPackField> { new(":status", statusCode.ToString(CultureInfo.InvariantCulture)) };
+        HttpFieldValidation.AddHeaders(fields, headers, nameof(headers));
         if (Interlocked.Exchange(ref _responded, 1) == 1)
             throw new InvalidOperationException("The request was already answered.");
 
-        var fields = new List<QPackField> { new(":status", statusCode.ToString(CultureInfo.InvariantCulture)) };
-        AddHeaders(fields, headers);
         _session.Terminate(closeInfo: null, new WebTransportException(WebTransportError.SessionRejected, "The session was rejected.") { StatusCode = statusCode });
         try
         {
@@ -97,16 +100,5 @@ public sealed class WebTransportSessionRequest
         }
 
         await _session.DisposeAsync().ConfigureAwait(false);
-    }
-
-    private static void AddHeaders(List<QPackField> fields, IEnumerable<KeyValuePair<string, string>>? headers)
-    {
-        if (headers is null)
-            return;
-
-        foreach (var header in headers)
-        {
-            fields.Add(new(header.Key.ToLowerInvariant(), header.Value));
-        }
     }
 }

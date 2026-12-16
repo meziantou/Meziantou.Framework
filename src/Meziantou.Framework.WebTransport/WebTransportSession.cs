@@ -90,6 +90,7 @@ public sealed class WebTransportSession : IAsyncDisposable
     /// <param name="options">The options.</param>
     /// <param name="cancellationToken">The token to cancel the operation.</param>
     /// <exception cref="WebTransportException">The connection failed, the server does not support WebTransport, or it rejected the session.</exception>
+    /// <exception cref="ArgumentException">The URL is not an absolute https URL, or a header of <see cref="WebTransportClientOptions.Headers"/> has an invalid name or value.</exception>
     /// <exception cref="PlatformNotSupportedException">MsQuic is not available.</exception>
     public static async ValueTask<WebTransportSession> ConnectAsync(Uri uri, WebTransportClientOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -103,6 +104,10 @@ public sealed class WebTransportSession : IAsyncDisposable
         options ??= new WebTransportClientOptions();
         var protocolsHeader = options.Protocols.Count > 0 ? StructuredFieldStrings.SerializeList(options.Protocols) : null;
         var certificateHashes = options.ServerCertificateHashes.ToArray();
+
+        // The headers are checked before connecting
+        var headers = new List<QPackField>();
+        HttpFieldValidation.AddHeaders(headers, options.Headers, nameof(options));
 
         // The host of the URL is already in ASCII (punycode) when the URL comes from a URL parser; IPv6 hosts lose their brackets
         var host = uri.Host.Trim('[', ']');
@@ -141,7 +146,7 @@ public sealed class WebTransportSession : IAsyncDisposable
         }
 
         // The server does not open sessions: the value only says that the client supports WebTransport
-        var connection = new Http3Connection(quic, onRequest: null, maxSessions: 1);
+        var connection = new Http3Connection(quic, onRequest: null, maxSessions: 1, Timeout.InfiniteTimeSpan);
         WebTransportSession? session = null;
         try
         {
@@ -173,10 +178,7 @@ public sealed class WebTransportSession : IAsyncDisposable
                 fields.Add(new("wt-available-protocols", protocolsHeader));
             }
 
-            foreach (var header in options.Headers)
-            {
-                fields.Add(new(header.Key.ToLowerInvariant(), header.Value));
-            }
+            fields.AddRange(headers);
 
             await Http3Connection.WriteHeadersAsync(stream, fields, completeWrites: false, cancellationToken).ConfigureAwait(false);
 
@@ -197,10 +199,10 @@ public sealed class WebTransportSession : IAsyncDisposable
             if (status is < 200 or > 299)
                 throw new WebTransportException(WebTransportError.SessionRejected, $"The server rejected the session with the status code {status}.") { StatusCode = status };
 
-            var headers = response.Where(field => field.Name is not [':', ..]).Select(field => KeyValuePair.Create(field.Name, field.Value)).ToArray();
-            var protocolValue = headers.FirstOrDefault(header => header.Key == "wt-protocol").Value;
+            var responseHeaders = response.Where(field => field.Name is not [':', ..]).Select(field => KeyValuePair.Create(field.Name, field.Value)).ToArray();
+            var protocolValue = responseHeaders.FirstOrDefault(header => header.Key == "wt-protocol").Value;
             session.Protocol = protocolValue is null ? null : StructuredFieldStrings.ParseItem(protocolValue);
-            session.ResponseHeaders = headers;
+            session.ResponseHeaders = responseHeaders;
             session.Start();
             return session;
         }

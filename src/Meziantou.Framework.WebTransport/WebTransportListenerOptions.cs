@@ -24,4 +24,24 @@ public sealed class WebTransportListenerOptions
 
     /// <summary>Gets or sets the number of streams a client can open at the same time, of each type. The default is 100.</summary>
     public int MaxIncomingStreams { get; set; } = 100;
+
+    /// <summary>
+    /// Gets or sets the number of session requests kept until <see cref="WebTransportListener.AcceptAsync"/> returns them. When
+    /// the queue is full, the listener rejects the next requests with a 503 response. The default is 128.
+    /// </summary>
+    public int MaxPendingSessionRequests { get; set; } = 128;
+
+    /// <summary>
+    /// Gets or sets the number of connections the listener keeps open at the same time, or <see langword="null"/> for no
+    /// limit. Only the connections whose handshake completed count. When the limit is reached, the listener closes the next
+    /// connections with <c>H3_EXCESSIVE_LOAD</c>. The default is <see langword="null"/>.
+    /// </summary>
+    public int? MaxConnections { get; set; }
+
+    /// <summary>
+    /// Gets or sets the time a client has, once it opens a stream, to send the header of the stream and, for a request, its
+    /// HEADERS frame. The listener then resets the stream with <c>H3_REQUEST_REJECTED</c>.
+    /// <see cref="Timeout.InfiniteTimeSpan"/> disables the limit. The default is 10 seconds.
+    /// </summary>
+    public TimeSpan RequestHeadersTimeout { get; set; } = TimeSpan.FromSeconds(10);
 }

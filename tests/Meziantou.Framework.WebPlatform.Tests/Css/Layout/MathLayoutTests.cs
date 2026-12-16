@@ -359,6 +359,25 @@ public sealed class MathLayoutTests : IDisposable
     }
 
     [Fact]
+    public void GlyphAssembly_TheNumberOfGlyphsIsLimitedWhenTheAssemblyHasManyExtenders()
+    {
+        // An assembly of 1,000 tiny extenders, each repeated to reach a huge size
+        var font = GetArimo();
+        var glyph = font.GetGlyph('|');
+        var parts = new MathAssemblyPart[1002];
+        parts[0] = new MathAssemblyPart(glyph, 0, 1, 10, IsExtender: false);
+        parts[^1] = new MathAssemblyPart(glyph, 1, 0, 10, IsExtender: false);
+        for (var i = 1; i < parts.Length - 1; i++)
+        {
+            parts[i] = new MathAssemblyPart(glyph, 1, 1, 2, IsExtender: true);
+        }
+
+        var shaped = MathStretchyGlyphs.ShapeAssembly(font, 20, new MathConstruction([], parts, 0, 1), 1e9, vertical: true);
+        Assert.InRange(shaped.Glyphs.Length, parts.Length, MathStretchyGlyphs.MaxAssemblyGlyphs);
+        Assert.True(shaped.Ascent > 0);
+    }
+
+    [Fact]
     public void LargeOperator_IntrinsicSizesUseTheItalicCorrectionOfTheDisplayGlyph()
     {
         // The subscript of a large operator is moved by the italic correction of the glyph of its display size

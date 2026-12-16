@@ -39,6 +39,12 @@ internal static class MathStretchyGlyphs
     private const int MaxRepetitions = 4096;
 
     /// <summary>
+    /// The maximum number of glyphs of an assembly whose extenders are repeated more than once: a font may give an assembly
+    /// thousands of extenders, each repeated up to <see cref="MaxRepetitions"/> times.
+    /// </summary>
+    internal const int MaxAssemblyGlyphs = 16384;
+
+    /// <summary>
     /// "Get a glyph corresponding to a character c given a directionality dir" (https://w3c.github.io/mathml-core/#dfn-get-a-glyph-corresponding-to-a-character):
     /// the glyph of the first available font; in rtl, its <c>rtlm</c> variant (the single substitutions of the feature), else the
     /// glyph of the Bidi_Mirroring_Glyph of a Bidi_Mirrored character (a failure when it has none).
@@ -211,7 +217,7 @@ internal static class MathStretchyGlyphs
     }
 
     /// <summary>Builds the glyph assembly of a target size (font units): the extenders repeated r_min times with the overlap o_max.</summary>
-    private static MathShapedGlyph ShapeAssembly(MatchedFont font, double emSize, MathConstruction construction, double target, bool vertical)
+    internal static MathShapedGlyph ShapeAssembly(MatchedFont font, double emSize, MathConstruction construction, double target, bool vertical)
     {
         var openType = font.Font;
         var parts = construction.Parts;
@@ -236,6 +242,7 @@ internal static class MathStretchyGlyphs
 
         var extenderNonOverlapping = extenderSize - (minOverlap * extenderCount);
         var repetitions = (int)Math.Clamp(Math.Ceiling((target - nonExtenderSize + (minOverlap * (nonExtenderCount - 1))) / extenderNonOverlapping), 0, MaxRepetitions);
+        repetitions = Math.Min(repetitions, Math.Max(1, (MaxAssemblyGlyphs - nonExtenderCount) / extenderCount));
         var glyphCount = nonExtenderCount + (repetitions * extenderCount);
         double overlap = 0;
         if (glyphCount > 1)

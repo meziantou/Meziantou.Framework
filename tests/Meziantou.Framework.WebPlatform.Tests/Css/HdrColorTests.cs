@@ -95,6 +95,19 @@ public sealed class HdrColorTests : IDisposable
         Assert.Equal(expected, GetComputedColor(html));
     }
 
+    // Each currentcolor copies the inherited color-hdr(): the length of the color would double at each level of the tree
+    [Fact]
+    public void InheritedHdrColorInDeeplyNestedElements()
+    {
+        const int Depth = 20;
+        var html = "<style>:root { color: color-hdr(red 0, blue 2) } :root * { color: color-mix(in srgb, currentcolor, currentcolor) }</style>"
+            + string.Concat(Enumerable.Repeat("<div>", Depth)) + "<div id=target></div>" + string.Concat(Enumerable.Repeat("</div>", Depth));
+
+        var color = GetComputedColor(html);
+        Assert.StartsWith("color-mix(in srgb, color-mix(in srgb, ", color, StringComparison.Ordinal);
+        Assert.InRange(color.Length, 1, 1024 * 1024);
+    }
+
     [Fact]
     public void HdrColorOfOtherProperties()
     {

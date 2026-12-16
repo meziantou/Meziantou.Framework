@@ -87,23 +87,37 @@ internal sealed partial class TextLayoutEngine
     {
         var line = placement.Line;
         var placed = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(line.Glyphs);
-        for (var index = FindSpan(line.From); index < _spans.Length && _spans[index].Start < line.To; index++)
+        var first = FindSpan(line.From);
+        var last = first;
+        while (last < _spans.Length && _spans[last].Start < line.To)
+        {
+            last++;
+        }
+
+        if (first == last)
+            return;
+
+        // The base of each span on the line, with the room it was given, from one pass over the glyphs of the line
+        var starts = new double[last - first];
+        var ends = new double[last - first];
+        starts.AsSpan().Fill(double.PositiveInfinity);
+        ends.AsSpan().Fill(double.NegativeInfinity);
+        foreach (ref readonly var glyph in placed)
+        {
+            if (glyph.Span >= first && glyph.Span < last)
+            {
+                starts[glyph.Span - first] = Math.Min(starts[glyph.Span - first], placement.X + glyph.PenX);
+                ends[glyph.Span - first] = Math.Max(ends[glyph.Span - first], placement.X + glyph.PenX + glyph.Advance);
+            }
+        }
+
+        for (var index = first; index < last; index++)
         {
             if (_rubies![index] is not { Annotation: { } annotation } ruby || _spans[index].Start < line.From)
                 continue;
 
-            // The base on the line, with the room it was given
-            var start = double.PositiveInfinity;
-            var end = double.NegativeInfinity;
-            foreach (ref readonly var glyph in placed)
-            {
-                if (glyph.Span == index)
-                {
-                    start = Math.Min(start, placement.X + glyph.PenX);
-                    end = Math.Max(end, placement.X + glyph.PenX + glyph.Advance);
-                }
-            }
-
+            var start = starts[index - first];
+            var end = ends[index - first];
             if (start > end)
                 continue;
 

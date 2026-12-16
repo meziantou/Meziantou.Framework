@@ -2246,6 +2246,29 @@ public sealed class TextLayoutTests
     }
 
     [Fact]
+    public void ALineOfManyRubiesPlacesEachAnnotationAboveItsBase()
+    {
+        // 30,000 rubies on one line: the base of each one is found in one pass over the glyphs of the line. Each base is
+        // a one (16 pixels), its annotation two ones at 8 pixels per em, as long as the base.
+        const int Count = 30_000;
+        var style = new TextStyle(Ideographs, 16);
+        var annotationStyle = new TextStyle(Ideographs, 8);
+        var builder = new RichTextBuilder();
+        for (var i = 0; i < Count; i++)
+        {
+            builder.AppendRuby("\u4E00", style, "\u4E00\u4E00", annotationStyle);
+        }
+
+        var layout = TextLayout.Create(builder.Build());
+        Assert.Equal(1, layout.LineCount);
+        Assert.Equal(Count * 16, layout.Width);
+        var single = TextLayout.Create(new RichTextBuilder().AppendRuby("\u4E00", style, "\u4E00\u4E00", annotationStyle).Build());
+        Assert.Equal(single.InkBounds.Top, layout.InkBounds.Top);
+        Assert.Equal(single.InkBounds.Left, layout.InkBounds.Left);
+        Assert.Equal(single.InkBounds.Right + ((Count - 1) * 16), layout.InkBounds.Right, 1e-6);
+    }
+
+    [Fact]
     public void ARubyAnnotationIsCenteredAboveItsBase()
     {
         // The base, one (A, 16 pixels) and three (C, 12 pixels), is 28 pixels long; its annotation, four ones at 8

@@ -1,3 +1,4 @@
+using System.Buffers;
 using static Meziantou.Framework.Fonts.IndicCategories;
 
 namespace Meziantou.Framework.Fonts;
@@ -246,78 +247,120 @@ internal sealed class IndicShaper
     /// <exception cref="FontResourceLimitException">The glyphs exceed <see cref="FontResourceLimits.MaxTextGlyphs"/>.</exception>
     public static void SeparateVowelSequences(GlyphBuffer buffer, UnicodeScript script)
     {
-        for (var i = 0; i + 1 < buffer.Length; i++)
+        // The circles are counted first: the glyphs then grow once, and each glyph is moved to its place once, from the
+        // end, rather than every glyph after a circle being moved for each circle.
+        var info = buffer.Info;
+        var count = 0;
+        for (var i = 0; i + 1 < info.Length; i++)
         {
-            var first = buffer.Info[i].CodePoint;
-            var second = buffer.Info[i + 1].CodePoint;
-            var isSeparated = script switch
+            var position = FindVowelSeparation(info, i, script);
+            if (position >= 0)
             {
-                UnicodeScript.Devanagari => first switch
-                {
-                    0x0905 => second is 0x093A or 0x093B or 0x093E or 0x0945 or 0x0946 or 0x0949 or 0x094A or 0x094B or 0x094C or 0x094F or 0x0956 or 0x0957,
-                    0x0906 => second is 0x093A or 0x0945 or 0x0946 or 0x0947 or 0x0948,
-                    0x0909 => second == 0x0941,
-                    0x090F => second is 0x0945 or 0x0946 or 0x0947,
-                    _ => false,
-                },
-                UnicodeScript.Bengali => (first == 0x0985 && second == 0x09BE) || (first == 0x098B && second == 0x09C3) || (first == 0x098C && second == 0x09E2),
-                UnicodeScript.Gurmukhi => first switch
-                {
-                    0x0A05 => second is 0x0A3E or 0x0A48 or 0x0A4C,
-                    0x0A72 => second is 0x0A3F or 0x0A40 or 0x0A47,
-                    0x0A73 => second is 0x0A41 or 0x0A42 or 0x0A4B,
-                    _ => false,
-                },
-                UnicodeScript.Gujarati => (first == 0x0A85 && second is 0x0ABE or 0x0AC5 or 0x0AC7 or 0x0AC8 or 0x0AC9 or 0x0ACB or 0x0ACC) || (first == 0x0AC5 && second == 0x0ABE),
-                UnicodeScript.Oriya => (first == 0x0B05 && second == 0x0B3E) || (first is 0x0B0F or 0x0B13 && second == 0x0B57),
-                UnicodeScript.Tamil => first == 0x0B85 && second == 0x0BC2,
-                UnicodeScript.Telugu => (first == 0x0C12 && second is 0x0C4C or 0x0C55) || (first is 0x0C3F or 0x0C46 or 0x0C4A && second == 0x0C55),
-                UnicodeScript.Kannada => (first is 0x0C89 or 0x0C8B && second == 0x0CBE) || (first == 0x0C92 && second == 0x0CCC),
-                UnicodeScript.Malayalam => (first is 0x0D07 or 0x0D09 && second == 0x0D57) || (first == 0x0D0E && second == 0x0D46) || (first == 0x0D12 && second is 0x0D3E or 0x0D57),
+                // The character after the circle is not looked at as the first of another sequence.
+                count++;
+                i = position;
+            }
+        }
 
-                // The scripts of the universal model: its data file of the clusters that are not valid.
-                UnicodeScript.Sinhala => first switch
-                {
-                    0x0D85 => second is 0x0DCF or 0x0DD0 or 0x0DD1,
-                    0x0D8B or 0x0D8F or 0x0D94 => second == 0x0DDF,
-                    0x0D8D => second == 0x0DD8,
-                    0x0D91 => second is 0x0DCA or 0x0DD9 or 0x0DDA or 0x0DDC or 0x0DDD or 0x0DDE,
-                    _ => false,
-                },
-                UnicodeScript.Brahmi => (first == 0x11005 && second == 0x11038) || (first == 0x1100B && second == 0x1103E) || (first == 0x1100F && second == 0x11042),
-                UnicodeScript.Takri => (first == 0x11680 && second is 0x116AD or 0x116B4 or 0x116B5) || (first == 0x11686 && second == 0x116B2),
-                UnicodeScript.Khojki => first switch
-                {
-                    0x11200 => second is 0x1122C or 0x11231 or 0x11233,
-                    0x11206 => second == 0x1122C,
-                    0x1122C => second is 0x11230 or 0x11231,
-                    0x11240 => second == 0x1122E,
-                    _ => false,
-                },
-                UnicodeScript.Khudawadi => first == 0x112B0 && second is 0x112E0 or 0x112E5 or 0x112E6 or 0x112E7 or 0x112E8,
-                UnicodeScript.Tirhuta => (first == 0x11481 && second == 0x114B0) || (first == 0x114AA && second is 0x114B5 or 0x114B6) || (first is 0x1148B or 0x1148D && second == 0x114BA),
-                UnicodeScript.Modi => first is 0x11600 or 0x11601 && second is 0x11639 or 0x1163A,
-                _ => false,
-            };
+        if (count == 0)
+            return;
 
-            // Devanagari: a ra, a halant and the letter i are not the letter ii.
-            if (script == UnicodeScript.Devanagari && first == 0x0930 && second == 0x094D && i + 2 < buffer.Length && buffer.Info[i + 2].CodePoint == 0x0907)
+        var positions = ArrayPool<int>.Shared.Rent(count);
+        try
+        {
+            var found = 0;
+            for (var i = 0; i + 1 < info.Length; i++)
             {
-                isSeparated = true;
-                i++;
+                var position = FindVowelSeparation(info, i, script);
+                if (position >= 0)
+                {
+                    positions[found++] = position;
+                    i = position;
+                }
             }
 
-            if (!isSeparated)
-                continue;
-
-            // The circle is in the cluster of what follows it. The character after the circle is not looked at as
-            // the first of another sequence.
-            var cluster = buffer.Info[i + 1].Cluster;
-            buffer.Resize(i + 1, 0, 1);
-            TextShaper.SetCharacterProperties(ref buffer.Info[i + 1], 0x25CC);
-            buffer.Info[i + 1].Cluster = cluster;
-            i += 2;
+            var length = info.Length;
+            buffer.Resize(length, 0, count);
+            info = buffer.Info;
+            var end = length;
+            for (var j = count - 1; j >= 0; j--)
+            {
+                // The circle is the glyph before it with the properties of the circle, in the cluster of what follows it.
+                var position = positions[j];
+                var circle = info[position - 1];
+                TextShaper.SetCharacterProperties(ref circle, 0x25CC);
+                circle.Cluster = info[position].Cluster;
+                info[position..end].CopyTo(info[(position + j + 1)..]);
+                info[position + j] = circle;
+                end = position;
+            }
         }
+        finally
+        {
+            ArrayPool<int>.Shared.Return(positions);
+        }
+    }
+
+    /// <summary>Gets the index of the glyph a dotted circle goes before when the glyph at an index starts a sequence to separate, or -1.</summary>
+    private static int FindVowelSeparation(ReadOnlySpan<GlyphInfo> info, int i, UnicodeScript script)
+    {
+        var first = info[i].CodePoint;
+        var second = info[i + 1].CodePoint;
+        var isSeparated = script switch
+        {
+            UnicodeScript.Devanagari => first switch
+            {
+                0x0905 => second is 0x093A or 0x093B or 0x093E or 0x0945 or 0x0946 or 0x0949 or 0x094A or 0x094B or 0x094C or 0x094F or 0x0956 or 0x0957,
+                0x0906 => second is 0x093A or 0x0945 or 0x0946 or 0x0947 or 0x0948,
+                0x0909 => second == 0x0941,
+                0x090F => second is 0x0945 or 0x0946 or 0x0947,
+                _ => false,
+            },
+            UnicodeScript.Bengali => (first == 0x0985 && second == 0x09BE) || (first == 0x098B && second == 0x09C3) || (first == 0x098C && second == 0x09E2),
+            UnicodeScript.Gurmukhi => first switch
+            {
+                0x0A05 => second is 0x0A3E or 0x0A48 or 0x0A4C,
+                0x0A72 => second is 0x0A3F or 0x0A40 or 0x0A47,
+                0x0A73 => second is 0x0A41 or 0x0A42 or 0x0A4B,
+                _ => false,
+            },
+            UnicodeScript.Gujarati => (first == 0x0A85 && second is 0x0ABE or 0x0AC5 or 0x0AC7 or 0x0AC8 or 0x0AC9 or 0x0ACB or 0x0ACC) || (first == 0x0AC5 && second == 0x0ABE),
+            UnicodeScript.Oriya => (first == 0x0B05 && second == 0x0B3E) || (first is 0x0B0F or 0x0B13 && second == 0x0B57),
+            UnicodeScript.Tamil => first == 0x0B85 && second == 0x0BC2,
+            UnicodeScript.Telugu => (first == 0x0C12 && second is 0x0C4C or 0x0C55) || (first is 0x0C3F or 0x0C46 or 0x0C4A && second == 0x0C55),
+            UnicodeScript.Kannada => (first is 0x0C89 or 0x0C8B && second == 0x0CBE) || (first == 0x0C92 && second == 0x0CCC),
+            UnicodeScript.Malayalam => (first is 0x0D07 or 0x0D09 && second == 0x0D57) || (first == 0x0D0E && second == 0x0D46) || (first == 0x0D12 && second is 0x0D3E or 0x0D57),
+
+            // The scripts of the universal model: its data file of the clusters that are not valid.
+            UnicodeScript.Sinhala => first switch
+            {
+                0x0D85 => second is 0x0DCF or 0x0DD0 or 0x0DD1,
+                0x0D8B or 0x0D8F or 0x0D94 => second == 0x0DDF,
+                0x0D8D => second == 0x0DD8,
+                0x0D91 => second is 0x0DCA or 0x0DD9 or 0x0DDA or 0x0DDC or 0x0DDD or 0x0DDE,
+                _ => false,
+            },
+            UnicodeScript.Brahmi => (first == 0x11005 && second == 0x11038) || (first == 0x1100B && second == 0x1103E) || (first == 0x1100F && second == 0x11042),
+            UnicodeScript.Takri => (first == 0x11680 && second is 0x116AD or 0x116B4 or 0x116B5) || (first == 0x11686 && second == 0x116B2),
+            UnicodeScript.Khojki => first switch
+            {
+                0x11200 => second is 0x1122C or 0x11231 or 0x11233,
+                0x11206 => second == 0x1122C,
+                0x1122C => second is 0x11230 or 0x11231,
+                0x11240 => second == 0x1122E,
+                _ => false,
+            },
+            UnicodeScript.Khudawadi => first == 0x112B0 && second is 0x112E0 or 0x112E5 or 0x112E6 or 0x112E7 or 0x112E8,
+            UnicodeScript.Tirhuta => (first == 0x11481 && second == 0x114B0) || (first == 0x114AA && second is 0x114B5 or 0x114B6) || (first is 0x1148B or 0x1148D && second == 0x114BA),
+            UnicodeScript.Modi => first is 0x11600 or 0x11601 && second is 0x11639 or 0x1163A,
+            _ => false,
+        };
+
+        // Devanagari: a ra, a halant and the letter i are not the letter ii.
+        if (script == UnicodeScript.Devanagari && first == 0x0930 && second == 0x094D && i + 2 < info.Length && info[i + 2].CodePoint == 0x0907)
+            return i + 2;
+
+        return isSeparated ? i + 1 : -1;
     }
 
     /// <summary>
@@ -416,38 +459,15 @@ internal sealed class IndicShaper
         if (circle == 0)
             return;
 
-        var lastSyllable = 0;
-        for (var i = 0; i < buffer.Length; i++)
+        // The circle takes the cluster and the features of the first glyph of the syllable.
+        DottedCircles.Insert(buffer, new GlyphInfo
         {
-            var syllable = buffer.Info[i].Syllable;
-            // A syllable is told from the one before it: the numbers of the syllables come back after fifteen.
-            if (syllable == lastSyllable || (syllable & 0x0F) != BrokenCluster)
-            {
-                lastSyllable = syllable;
-                continue;
-            }
-
-            // The circle takes the cluster and the features of the first glyph of the syllable.
-            lastSyllable = syllable;
-            var template = buffer.Info[i];
-            while (i < buffer.Length && buffer.Info[i].Syllable == syllable && buffer.Info[i].SyllableCategory == Repha)
-            {
-                i++;
-            }
-
-            buffer.Resize(i, 0, 1);
-            buffer.Info[i] = new GlyphInfo
-            {
-                Glyph = circle,
-                CodePoint = 0x25CC,
-                Cluster = template.Cluster,
-                Mask = template.Mask,
-                Syllable = syllable,
-                SyllableCategory = DottedCircle,
-                SyllablePosition = End,
-                Category = UnicodeCategory.OtherSymbol,
-            };
-        }
+            Glyph = circle,
+            CodePoint = 0x25CC,
+            SyllableCategory = DottedCircle,
+            SyllablePosition = End,
+            Category = UnicodeCategory.OtherSymbol,
+        }, BrokenCluster, Repha);
     }
 
     private static bool IsOneOf(in GlyphInfo info, uint categories)

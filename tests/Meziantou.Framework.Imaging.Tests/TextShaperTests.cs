@@ -1085,6 +1085,77 @@ public sealed class TextShaperTests
     }
 
     [Theory]
+    [InlineData(UnicodeScript.Devanagari, "0915 0902 0941")]
+    [InlineData(UnicodeScript.Devanagari, "0915 093F 093C 0902 0941")]
+    [InlineData(UnicodeScript.Malayalam, "0D15 0D4E 0D3F")]
+    [InlineData(UnicodeScript.Khmer, "1780 17C1 17C1")]
+    [InlineData(UnicodeScript.Myanmar, "1000 1036 102F")]
+    [InlineData(UnicodeScript.Javanese, "A98F A9B6 A9BA")]
+    [InlineData(UnicodeScript.Kawi, "11F12 11F02 11F36")]
+    public void ManyBrokenSyllablesGetTheDottedCirclesOfOne(UnicodeScript script, string text)
+    {
+        // Thousands of copies of a text with a syllable without base: the circles are counted, the glyphs grow once
+        // and each syllable is moved once. Each copy gets the glyphs it gets alone, with its clusters, the masks of
+        // its glyphs and the numbers of its syllables, which come back after fifteen.
+        const int Count = 5_000;
+        var unit = ReorderSyllables(script, text, count: 1);
+        var unitLength = ParseCodePoints(text).Length;
+        var syllables = 1;
+        for (var i = 1; i < unit.Length; i++)
+        {
+            syllables += unit[i].Syllable != unit[i - 1].Syllable ? 1 : 0;
+        }
+
+        Assert.Contains(unit, glyph => glyph.CodePoint == 0x25CC);
+        var expected = new List<GlyphInfo>();
+        for (var copy = 0; copy < Count; copy++)
+        {
+            foreach (var glyph in unit)
+            {
+                var serial = ((((copy * syllables) + (glyph.Syllable >> 4) - 1) % 15) + 1) << 4;
+                expected.Add(glyph with { Cluster = glyph.Cluster + (copy * unitLength), Syllable = (byte)(serial | (glyph.Syllable & 0x0F)) });
+            }
+        }
+
+        Assert.Equal(FormatSyllableGlyphs(expected), FormatSyllableGlyphs(ReorderSyllables(script, text, Count)));
+    }
+
+    [Theory]
+    [InlineData(UnicodeScript.Devanagari, "0905 093E", "0905 25CC 093E")]
+    [InlineData(UnicodeScript.Devanagari, "0930 094D 0907", "0930 094D 25CC 0907")]
+    [InlineData(UnicodeScript.Gujarati, "0A85 0AC5 0ABE", "0A85 25CC 0AC5 0ABE")]
+    public void ManyVowelSequencesAreSeparatedAsOne(UnicodeScript script, string text, string expected)
+    {
+        // Thousands of copies of a sequence of vowels that looks like another vowel: the circles are counted, the
+        // glyphs grow once and each glyph is moved once. A circle is in the cluster of the glyph after it, and the
+        // character after it does not start another sequence (Gujarati).
+        const int Count = 20_000;
+        var codePoints = ParseCodePoints(text);
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        for (var copy = 0; copy < Count; copy++)
+        {
+            foreach (var item in codePoints)
+            {
+                buffer.Add(item.CodePoint, buffer.Length);
+            }
+        }
+
+        IndicShaper.SeparateVowelSequences(buffer, script);
+
+        var expectedGlyphs = new List<string>();
+        var cluster = 0;
+        for (var copy = 0; copy < Count; copy++)
+        {
+            foreach (var item in ParseCodePoints(expected))
+            {
+                expectedGlyphs.Add(string.Create(CultureInfo.InvariantCulture, $"{item.CodePoint:X4}={(item.CodePoint == 0x25CC ? cluster : cluster++)}"));
+            }
+        }
+
+        Assert.Equal(string.Join(' ', expectedGlyphs), string.Join(' ', buffer.Info.ToArray().Select(glyph => string.Create(CultureInfo.InvariantCulture, $"{glyph.CodePoint:X4}={glyph.Cluster}"))));
+    }
+
+    [Theory]
 
     // A language has the tag the registry of OpenType gives for its ISO 639 code, whatever the case of the subtags and
     // the form of the code; the region and the script say nothing of most languages.
@@ -2114,6 +2185,61 @@ public sealed class TextShaperTests
         }
 
         return buffer;
+    }
+
+    /// <summary>
+    /// Cuts copies of a text given as code points into syllables and reorders them with the model of its script, with a
+    /// font that has a box for each character and for the dotted circle. Each glyph is in a cluster of its own, with a
+    /// mask that tells its place in the text.
+    /// </summary>
+    private static GlyphInfo[] ReorderSyllables(UnicodeScript script, string text, int count)
+    {
+        var codePoints = ParseCodePoints(text);
+        var builder = FontSamples.Boxes();
+        foreach (var item in codePoints)
+        {
+            builder.CharacterMap[item.CodePoint] = FontSamples.BoxA;
+        }
+
+        builder.CharacterMap[0x25CC] = FontSamples.BoxA;
+        var font = FontTestSupport.Load(builder);
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        for (var copy = 0; copy < count; copy++)
+        {
+            for (var i = 0; i < codePoints.Length; i++)
+            {
+                buffer.Add(codePoints[i].CodePoint, buffer.Length);
+                buffer.Info[^1].Mask = 1u << i;
+                buffer.Info[^1].Category = UnicodeProperties.GetGeneralCategory(codePoints[i].CodePoint);
+            }
+        }
+
+        switch (script)
+        {
+            case UnicodeScript.Devanagari or UnicodeScript.Malayalam:
+                IndicShaper.FindSyllables(buffer.Info);
+                new IndicShaper(font.Face, script, ShapingFeature.ToTag("xxx2"), firstBit: 5, _ => []).ReorderBeforeBasicForms(buffer);
+                break;
+            case UnicodeScript.Khmer:
+                KhmerShaper.FindSyllables(buffer.Info);
+                KhmerShaper.Reorder(buffer, font.Face, firstBit: 5, hasCfar: false);
+                break;
+            case UnicodeScript.Myanmar:
+                MyanmarShaper.FindSyllables(buffer.Info);
+                MyanmarShaper.Reorder(buffer, font.Face);
+                break;
+            default:
+                UniversalShaper.FindSyllables(buffer.Info);
+                UniversalShaper.Reorder(buffer, font.Face);
+                break;
+        }
+
+        return buffer.Info.ToArray();
+    }
+
+    private static string FormatSyllableGlyphs(IEnumerable<GlyphInfo> glyphs)
+    {
+        return string.Join(' ', glyphs.Select(glyph => string.Create(CultureInfo.InvariantCulture, $"{glyph.CodePoint:X4}={glyph.Cluster}/{glyph.Syllable:X2}/{glyph.Mask}/{glyph.SyllableCategory}")));
     }
 
     private static string FormatCodePoints(GlyphBuffer buffer)

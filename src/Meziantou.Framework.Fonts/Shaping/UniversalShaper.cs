@@ -836,36 +836,13 @@ internal static class UniversalShaper
         if (circle == 0)
             return;
 
-        var lastSyllable = 0;
-        for (var i = 0; i < buffer.Length; i++)
+        DottedCircles.Insert(buffer, new GlyphInfo
         {
-            // A cluster is told from the one before it: the numbers of the clusters come back after fifteen.
-            var syllable = buffer.Info[i].Syllable;
-            if (syllable == lastSyllable || (syllable & 0x0F) != BrokenCluster)
-            {
-                lastSyllable = syllable;
-                continue;
-            }
-
-            lastSyllable = syllable;
-            var template = buffer.Info[i];
-            while (i < buffer.Length && buffer.Info[i].Syllable == syllable && buffer.Info[i].SyllableCategory == R)
-            {
-                i++;
-            }
-
-            buffer.Resize(i, 0, 1);
-            buffer.Info[i] = new GlyphInfo
-            {
-                Glyph = circle,
-                CodePoint = 0x25CC,
-                Cluster = template.Cluster,
-                Mask = template.Mask,
-                Syllable = syllable,
-                SyllableCategory = B,
-                Category = UnicodeCategory.OtherSymbol,
-            };
-        }
+            Glyph = circle,
+            CodePoint = 0x25CC,
+            SyllableCategory = B,
+            Category = UnicodeCategory.OtherSymbol,
+        }, BrokenCluster, R);
     }
 
     private static void ReorderSyllable(GlyphBuffer buffer, int start, int end)

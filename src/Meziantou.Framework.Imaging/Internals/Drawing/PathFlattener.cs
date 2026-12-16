@@ -47,6 +47,15 @@ internal static class PathFlattener
     /// <summary>The most chords a Bézier curve is cut into: as many as a quarter of an ellipse at <see cref="MaxArcDepth"/>.</summary>
     private const int MaxSegmentCount = 1 << MaxArcDepth;
 
+    /// <summary>
+    /// The most chords a curve is cut into uniformly when the sink has a <see cref="PathSink.LargeCurveView"/>: a curve
+    /// that needs more is far larger than the canvas, and is cut finely only where it is seen.
+    /// </summary>
+    public const int MaxUniformSegmentCount = 1 << 16;
+
+    /// <summary>The deepest bisection of a quarter of an ellipse cut uniformly: <see cref="MaxUniformSegmentCount"/> chords for the ellipse.</summary>
+    private const int MaxUniformArcDepth = 14;
+
     /// <summary>The largest number of chords a part of a curve drawn through a projective transformation is cut into: a part that needs more is halved.</summary>
     private const int ProjectedSegmentCount = 8;
 
@@ -131,6 +140,22 @@ internal static class PathFlattener
         }
 
         var count = GetSegmentCount(Length(x0 - (2 * x1) + x2, y0 - (2 * y1) + y2) * sink.Scale / (4 * sink.Tolerance));
+        if (count > MaxUniformSegmentCount && sink.LargeCurveView is { } view)
+        {
+            sink.Projection = view;
+            try
+            {
+                var started = false;
+                ProjectedQuadratic(sink, x0, y0, x1, y1, x2, y2, CurveEnds.Both, depth: 0, ref started);
+            }
+            finally
+            {
+                sink.Projection = null;
+            }
+
+            return;
+        }
+
         for (var i = 1; i < count; i++)
         {
             var t = i / (double)count;
@@ -156,6 +181,22 @@ internal static class PathFlattener
 
         var deviation = Math.Max(Length(x0 - (2 * x1) + x2, y0 - (2 * y1) + y2), Length(x1 - (2 * x2) + x3, y1 - (2 * y2) + y3));
         var count = GetSegmentCount(3 * deviation * sink.Scale / (4 * sink.Tolerance));
+        if (count > MaxUniformSegmentCount && sink.LargeCurveView is { } view)
+        {
+            sink.Projection = view;
+            try
+            {
+                var started = false;
+                ProjectedCubic(sink, x0, y0, x1, y1, x2, y2, x3, y3, CurveEnds.Both, depth: 0, ref started);
+            }
+            finally
+            {
+                sink.Projection = null;
+            }
+
+            return;
+        }
+
         for (var i = 1; i < count; i++)
         {
             var t = i / (double)count;
@@ -180,6 +221,12 @@ internal static class PathFlattener
         }
 
         var depth = GetArcDepth(Math.Max(radiusX, radiusY) * sink.Scale * (Tolerance / sink.Tolerance));
+        if (depth > MaxUniformArcDepth && sink.LargeCurveView is not null)
+        {
+            Ellipse(sink, centerX, centerY, radiusX, 0, 0, radiusY);
+            return;
+        }
+
         sink.MoveTo(centerX + radiusX, centerY);
         for (var quadrant = 0; quadrant < 4; quadrant++)
         {
@@ -207,6 +254,21 @@ internal static class PathFlattener
         }
 
         var depth = GetArcDepth(GetLargestRadius(ux, uy, vx, vy) * sink.Scale * (Tolerance / sink.Tolerance));
+        if (depth > MaxUniformArcDepth && sink.LargeCurveView is { } view)
+        {
+            sink.Projection = view;
+            try
+            {
+                ProjectedEllipse(sink, centerX, centerY, ux, uy, vx, vy);
+            }
+            finally
+            {
+                sink.Projection = null;
+            }
+
+            return;
+        }
+
         sink.MoveTo(centerX + ux, centerY + uy);
         for (var quadrant = 0; quadrant < 4; quadrant++)
         {
@@ -235,7 +297,22 @@ internal static class PathFlattener
         else
         {
             var radius = GetLargestRadius(piece.Ux, piece.Uy, piece.Vx, piece.Vy) * sink.Scale;
-            ArcInterior(sink, piece, radius, piece.Ax, piece.Ay, piece.Bx, piece.By, depth: 0, ref smooth);
+            if (GetArcDepth(radius * (Tolerance / sink.Tolerance)) > MaxUniformArcDepth && sink.LargeCurveView is { } view)
+            {
+                sink.Projection = view;
+                try
+                {
+                    ProjectedArcInterior(sink, piece.CenterX, piece.CenterY, piece.Ux, piece.Uy, piece.Vx, piece.Vy, piece.Ax, piece.Ay, piece.Bx, piece.By, CurveEnds.Both, depth: 0, ref smooth);
+                }
+                finally
+                {
+                    sink.Projection = null;
+                }
+            }
+            else
+            {
+                ArcInterior(sink, piece, radius, piece.Ax, piece.Ay, piece.Bx, piece.By, depth: 0, ref smooth);
+            }
         }
 
         sink.LineTo(piece.EndX, piece.EndY, smooth);

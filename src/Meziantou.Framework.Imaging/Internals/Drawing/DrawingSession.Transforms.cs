@@ -305,7 +305,9 @@ internal sealed partial class DrawingSession
         // is seen (ProjectiveView): the chords of a part of a curve that is not seen stay in the convex hull of its
         // control points, so they do not change a pixel of the canvas. The vertices still go through the transformation,
         // its range and its checks.
+        // Below that factor, a curve that would still get more chords than a canvas needs is cut the same way
         transformed.Projection = _transformScale > ProjectiveView.MaxScale ? GeometryView : null;
+        transformed.LargeCurveView = _transformScale > 1 ? GeometryView : null;
         return transformed;
     }
 

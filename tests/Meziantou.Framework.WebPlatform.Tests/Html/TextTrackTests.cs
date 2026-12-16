@@ -111,7 +111,7 @@ public sealed class TextTrackTests : IDisposable
             test._requests.Add(request.Destination + " " + request.Mode + " " + request.Url);
             var url = new Uri(request.Url);
             if (url.AbsolutePath.StartsWith("/movie", StringComparison.Ordinal))
-                return ValueTask.FromResult<DocumentResource?>(new DocumentResource(Encoding.UTF8.GetBytes("MEDIA " + url.Query.TrimStart('?'))));
+                return ValueTask.FromResult<DocumentResource?>(new DocumentResource(Encoding.UTF8.GetBytes("MEDIA " + url.Query.TrimStart('?'))) { Headers = [new("Access-Control-Allow-Origin", "*")] });
 
             if (test._files.TryGetValue(url.AbsolutePath, out var content))
                 return ValueTask.FromResult<DocumentResource?>(new DocumentResource(Encoding.UTF8.GetBytes(content.ReplaceLineEndings("\n"))) { Headers = [new("Content-Type", "text/vtt")] });
@@ -592,6 +592,25 @@ public sealed class TextTrackTests : IDisposable
         // The tracks of the media resource are forgotten when another resource is loaded
         video.Src = "/missing";
         Assert.Empty(video.TextTracks);
+    }
+
+    [Fact]
+    public void MediaResourceTextTracks_CorsCrossOrigin_AreNotExposed()
+    {
+        var backend = new FakeMediaBackend
+        {
+            TextTracks = [new MediaTextTrackInfo(TextTrackKind.Subtitles, [new MediaTextTrackCue(1, 2, "text", "id1", "")], Id: "t1", Label: "Subtitles", Language: "en")],
+        };
+
+        var document = Load("<video src='https://other.example/movie?duration=5'></video><video src='https://other.example/movie?duration=5' crossorigin></video>", backend: backend);
+        var videos = document.QuerySelectorAll("video").Cast<HtmlVideoElement>().ToArray();
+        Assert.Equal(2, backend.Players.Count);
+
+        // The subtitles of a media resource of another origin are only exposed when the resource uses CORS
+        Assert.False(videos[0].IsMediaDataCorsSameOrigin);
+        Assert.Empty(videos[0].TextTracks);
+        Assert.True(videos[1].IsMediaDataCorsSameOrigin);
+        Assert.Equal("Subtitles", Assert.Single(videos[1].TextTracks).Label);
     }
 
     [Fact]

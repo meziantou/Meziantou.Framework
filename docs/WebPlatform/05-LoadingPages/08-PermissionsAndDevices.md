@@ -1097,6 +1097,9 @@ var options = new BrowsingContextOptions
   [IsAllowed](cref:Meziantou.Framework.WebPlatform.Dom.UsbProvider.IsAllowed) to use your own permission storage), and
   `device.forget()` revokes the permission. The devices of the
   [WebUSB blocklist](https://github.com/WICG/webusb/blob/main/blocklist.txt) (security keys) are never offered.
+- An origin is identified by its serialization (`https://example.com`). Every opaque origin (a sandboxed frame, a
+  `data:` URL) serializes to `null`, so each one is identified by its own string that starts with `null#`: an opaque
+  origin does not get the devices allowed to the other opaque origins.
 - `requestDevice()` needs a click of the user, and offers the devices that match the filters of the page. Both methods
   fail with a `SecurityError` when the `usb` permissions policy does not allow the frame, or when the top-level page has
   an opaque origin.

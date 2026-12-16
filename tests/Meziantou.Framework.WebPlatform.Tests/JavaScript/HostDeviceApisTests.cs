@@ -1788,6 +1788,29 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task Usb_EachOpaqueOriginHasItsOwnDevices()
+    {
+        var usb = new FirstDeviceChooser();
+        usb.Connect(new LoopbackUsbDevice());
+        var document = Load("""
+            <iframe sandbox="allow-scripts" allow="usb" srcdoc="<p>"></iframe>
+            <iframe sandbox="allow-scripts" allow="usb" srcdoc="<p>"></iframe>
+            """, new BrowsingContextOptions { Usb = new UsbOptions { Provider = usb } });
+        Document[] frames = [document.BrowsingContext!.Children[0].Document, document.BrowsingContext.Children[1].Document];
+        foreach (var frame in frames)
+        {
+            Assert.Equal("null", frame.DefaultView!.Origin);
+            Run(frame, UsbScript);
+        }
+
+        Activate(frames[0]);
+        Assert.Equal("Loopback", await RunAsync(frames[0], "request([])"));
+        Assert.Equal("1", await RunAsync(frames[0], "count()"));
+        Assert.Equal("0", await RunAsync(frames[1], "count()"));
+        Assert.False(usb.IsAllowed(usb.Devices[0], "null"));
+    }
+
+    [Fact]
     public void Usb_IsOnlyExposedToTheSecureContexts()
     {
         Assert.Equal("false,true", Run(Load("<script>document.title = ['usb' in navigator, typeof USBDevice === 'undefined'].join();</script>", url: "http://example.com/")));

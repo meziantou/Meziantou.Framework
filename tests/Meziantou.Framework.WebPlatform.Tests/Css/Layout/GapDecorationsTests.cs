@@ -106,6 +106,32 @@ public sealed class GapDecorationsTests : IDisposable
     }
 
     [Fact]
+    public void MultiColumn_OverlargeContainersHaveNoDecorations()
+    {
+        // The overflow columns of the first set give their column gaps to every row (the sets and the spanners after it): the
+        // decorations of a container of more than a million cells (columns x rows) are not painted
+        static string Html(int spanners) => "<div id=c style='width: 100px; height: 1px; column-count: 1; column-fill: auto; column-gap: 0; column-rule: 1px solid; column-rule-visibility-items: all'><div style='height: 2000px'></div>"
+            + string.Concat(Enumerable.Repeat("<div style='column-span: all'></div><div style='height: 1px'></div>", spanners)) + "</div>";
+
+        var document = Parse(Html(spanners: 600));
+        Assert.Equal([], GetDecorations(document)[0]);
+
+        document = Parse(Html(spanners: 100));
+        Assert.NotEmpty(GetDecorations(document)[0]);
+    }
+
+    [Fact]
+    public void MultiColumn_AdjacentSpannersAreOneRow()
+    {
+        const int Spanner = MultiColumnFormattingContext.GapRow.Spanner;
+        List<MultiColumnFormattingContext.GapRow> rows = [new(2, 0, 1), new(Spanner, 1, 2), new(Spanner, 2, 3), new(Spanner, 3, 4), new(2, 4, 5), new(Spanner, 5, 6), new(2, 6, 7), new(Spanner, 7, 8), new(Spanner, 8, 9)];
+        var geometry = MultiColumnFormattingContext.BuildGapGeometry(rows, default, contentInlineSize: 100, specifiedColumnCount: null, columnStride: 50, columnGap: 0, rowGap: 0);
+        Assert.Equal([new(2, 0, 1), new(Spanner, 1, 4), new(2, 4, 5), new(Spanner, 5, 6), new(2, 6, 7), new(Spanner, 7, 9)], rows);
+        Assert.NotNull(geometry);
+        Assert.Equal(7, Assert.Single(geometry.ColumnGaps).Intersections.Length);
+    }
+
+    [Fact]
     public void Lists_AreAssignedToTheGaps()
     {
         // The leading value, the values of the auto repeater, then the trailing value

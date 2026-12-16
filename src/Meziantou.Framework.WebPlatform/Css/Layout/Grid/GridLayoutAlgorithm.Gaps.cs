@@ -6,13 +6,6 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 internal sealed partial class GridLayoutAlgorithm
 {
     /// <summary>
-    /// The maximum number of cells (visible rows x visible columns) of a grid whose gap decorations are painted: every gap of an
-    /// axis intersects every gap of the other axis, so the geometry of the gaps grows with the number of cells (Chromium has no
-    /// limit, it generates the intersections of each gap when it paints it).
-    /// </summary>
-    private const int MaxGapCells = 1_000_000;
-
-    /// <summary>
     /// Returns the gaps of the grid (https://drafts.csswg.org/css-gaps-1/#gap-grid: "the gutters between grid rows and grid
     /// columns"), or null when the container paints no gap decoration. The gutters of the collapsed tracks coincide: "collapsed
     /// gutters are treated as a single gap for decoration purposes" (https://drafts.csswg.org/css-gaps-1/#assigning). Each gap
@@ -29,7 +22,7 @@ internal sealed partial class GridLayoutAlgorithm
         if (columns.Length < 2 && rows.Length < 2)
             return null;
 
-        if ((long)columns.Length * rows.Length > MaxGapCells)
+        if ((long)columns.Length * rows.Length > GapGeometry.MaxCells)
             return null;
 
         var rowStates = ComputeGapStates(GridAxis.Rows, rows, columns);

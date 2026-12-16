@@ -64,10 +64,12 @@ fails.
   1,000,000 fragments (boxes, lines and texts) in all. Beyond the limit, the monolithic content does not continue in the next
   pages, and the header and the footer are not repeated there. The limit only matters for content with thousands of boxes
   repeated on hundreds of pages.
-- **Grid gap decorations.** Each gap between the rows of a grid crosses each gap between its columns, so the size of
-  the geometry of the gap decorations (`column-rule`, `row-rule`, `rule`) grows with the number of cells of the grid.
-  The gap decorations of a grid container with more than 1,000,000 cells (not counting the collapsed tracks) are not
-  painted. The limit only matters for grids with thousands of rows and columns.
+- **Grid and multi-column gap decorations.** Each gap between the rows of a grid crosses each gap between its columns,
+  so the size of the geometry of the gap decorations (`column-rule`, `row-rule`, `rule`) grows with the number of cells
+  of the grid. The gap decorations of a grid container with more than 1,000,000 cells (not counting the collapsed
+  tracks) are not painted. The same limit applies to a multi-column container, whose cells are its columns (those of
+  its widest row) times its rows of columns and column spanners. The limit only matters for grids with thousands of
+  rows and columns, and for multi-column containers with thousands of overflow columns and spanners.
 - **Layout.** The layout engine is internal: it runs when a web API reads the geometry, and its results are read through
   the web APIs only (CSSOM View, the computed styles, the observers; see [Layout and geometry](05-LoadingPages/05-LayoutAndGeometry.md)).
   It does not implement:

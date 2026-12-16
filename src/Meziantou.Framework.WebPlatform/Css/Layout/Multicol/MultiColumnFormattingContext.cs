@@ -1239,15 +1239,21 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
     /// <param name="rowGapTotalCount">The number of row gaps of the container, in all its fragments, or null when the rows are all its rows.</param>
     internal static GapGeometry? BuildGapGeometry(List<GapRow> rows, LogicalOffset contentOffset, double contentInlineSize, int? specifiedColumnCount, double columnStride, double columnGap, double rowGap, int rowGapBaseIndex = 0, int? rowGapTotalCount = null)
     {
-        // The adjacent column spanners are one row
-        for (var i = rows.Count - 1; i > 0; i--)
+        // The adjacent column spanners are one row (merged in place in one pass: the time is linear in the number of rows)
+        var mergedCount = 0;
+        for (var i = 0; i < rows.Count; i++)
         {
-            if (rows[i].IsSpanner && rows[i - 1].IsSpanner)
+            if (mergedCount > 0 && rows[i].IsSpanner && rows[mergedCount - 1].IsSpanner)
             {
-                rows[i - 1] = rows[i - 1] with { End = rows[i].End };
-                rows.RemoveAt(i);
+                rows[mergedCount - 1] = rows[mergedCount - 1] with { End = rows[i].End };
+            }
+            else
+            {
+                rows[mergedCount++] = rows[i];
             }
         }
+
+        rows.RemoveRange(mergedCount, rows.Count - mergedCount);
 
         var maxColumns = 0;
         var firstColumnRow = -1;
@@ -1266,6 +1272,11 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
             return null;
 
         var columnGapCount = Math.Max(maxColumns, specifiedColumnCount ?? 0) - 1;
+
+        // Each column gap intersects each row and each row gap intersects each column gap (the widest row gives the column gaps of
+        // all the rows): as in a grid, the geometry grows with the number of columns times the number of rows
+        if ((long)Math.Max(1, columnGapCount + 1) * rows.Count > GapGeometry.MaxCells)
+            return null;
 
         // The row gaps: between two consecutive rows of columns
         var rowGapIndexes = new int[rows.Count];

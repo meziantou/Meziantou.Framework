@@ -112,6 +112,7 @@ internal sealed partial class LayoutApplier
         _coverage = null;
         _nesting = 0;
         _tracksGlyphs = false;
+        ResetMarkSearch();
     }
 
     /// <summary>Starts applying the lookups of a table.</summary>
@@ -132,6 +133,7 @@ internal sealed partial class LayoutApplier
         _isVertical = isVertical;
         _nesting = 0;
         _tracksGlyphs = false;
+        ResetMarkSearch();
     }
 
     /// <summary>
@@ -186,6 +188,7 @@ internal sealed partial class LayoutApplier
     public void ApplyLookup(int index, uint mask, ShaperFeatureFlags flags = ShaperFeatureFlags.None)
     {
         _featureFlags = flags;
+        ResetMarkSearch();
         var data = _data.Span;
         var lookup = _table!.GetLookup(data, index);
         _flag = lookup.Flag;
@@ -337,7 +340,11 @@ internal sealed partial class LayoutApplier
         var coverage = _coverage;
         if (coverage is null || coverage.Offset != offset)
         {
+            // A font can have more coverage tables than the digests keep.
             coverage = _digests.GetCoverage(offset);
+            if (coverage is null)
+                return LayoutCommon.GetCoverage(data, offset, glyph);
+
             _coverage = coverage;
         }
 

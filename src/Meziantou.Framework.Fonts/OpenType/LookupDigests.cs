@@ -20,9 +20,34 @@ namespace Meziantou.Framework.Fonts;
 /// The digests also keep the coverage indexes of the first coverage tables the subtables look glyphs up in
 /// (<see cref="GetCoverage"/>).
 /// </para>
+/// <para>
+/// <b>Bounds.</b> What the digests compute depends on the font alone, and is kept as long as they are: a font can point
+/// thousands of lookups at one lookup of thousands of subtables, or thousands of subtables at coverage tables of every
+/// glyph. The lookups at one offset share their digests, and so do the subtables of one large coverage table. The
+/// entries of the tables they read are charged to a work in proportion with the size of the table, and what they keep
+/// (the digests of the subtables, the pages of the coverage caches) to a memory: once either is spent, a lookup gets the
+/// digest of every glyph, a subtable is tried at every glyph, and a glyph is looked up in its coverage table, which
+/// gives the same glyphs as before at the cost of the lookups of the font.
+/// </para>
 /// </remarks>
 internal sealed class LookupDigests
 {
+    /// <summary>The memory the digests of the subtables and the coverage caches of a table keep, together.</summary>
+    internal const long MaxMemory = 8 << 20;
+
+    /// <summary>The work of the digests and of the coverage caches of a table, beyond <see cref="WorkPerByte"/>.</summary>
+    internal const long MinimumWork = 1 << 20;
+
+    /// <summary>The work of the digests and of the coverage caches per byte of the table: far more than an ordinary font needs.</summary>
+    internal const int WorkPerByte = 16;
+
+    // A coverage table of this number of entries or more is read once, whatever the number of subtables that refer to it.
+    private const int MinSharedCoverage = 64;
+
+    // The memory of the digest of a subtable of a lookup that has several: its digest and its bits in the sets of
+    // SubtableDigests.
+    private const int SubtableDigestSize = 48;
+
     private const int SubstitutionContext = 5;
     private const int SubstitutionChainedContext = 6;
     private const int SubstitutionExtension = 7;
@@ -40,12 +65,51 @@ internal sealed class LookupDigests
     private bool[]? _isSimpleSubstitution;
     private Dictionary<int, CoverageCache>? _coverages;
 
+    // The lookup computed first at each offset of the table, and the digests of the large coverage tables.
+    private Dictionary<int, int>? _lookupsByOffset;
+    private Dictionary<long, GlyphDigest>? _coverageDigests;
+    private long _work;
+    private long _memory;
+
     public LookupDigests(LayoutTable table, ReadOnlyMemory<byte> data, bool isPositioning)
     {
         _table = table;
         _data = data;
         _isPositioning = isPositioning;
+        _work = MinimumWork + ((long)WorkPerByte * data.Length);
+        _memory = MaxMemory;
     }
+
+    /// <summary>Gets the work left to the digests and to the coverage caches.</summary>
+    public long RemainingWork => _work;
+
+    /// <summary>Gets the memory left to the digests of the subtables and to the coverage caches.</summary>
+    public long RemainingMemory => _memory;
+
+    /// <summary>Spends work on the entries of the table, when there is enough of it left.</summary>
+    /// <returns><see langword="false"/> when the work is refused: what it computes is not computed.</returns>
+    public bool TryCharge(long work)
+    {
+        if (work > _work)
+            return false;
+
+        _work -= work;
+        return true;
+    }
+
+    /// <summary>Reserves memory for what the digests keep, when there is enough of it left.</summary>
+    /// <returns><see langword="false"/> when the memory is refused: what it would keep is not kept.</returns>
+    public bool TryReserve(long bytes)
+    {
+        if (bytes > _memory)
+            return false;
+
+        _memory -= bytes;
+        return true;
+    }
+
+    /// <summary>Gives back memory that <see cref="TryReserve"/> reserved for something that is not kept.</summary>
+    public void Release(long bytes) => _memory += bytes;
 
     /// <summary>Gets the digest of a lookup, which <see cref="LayoutTable.GetLookup"/> has read.</summary>
     /// <param name="index">The index of the lookup in the lookup list.</param>
@@ -69,7 +133,21 @@ internal sealed class LookupDigests
 
         if (!_isComputed![index])
         {
-            _digests[index] = Compute(index, out _subtableDigests![index], out _isSimpleSubstitution![index]);
+            // The lookups at one offset of the table are one lookup.
+            var lookup = _table.GetLookup(_data.Span, index);
+            _lookupsByOffset ??= [];
+            if (_lookupsByOffset.TryGetValue(lookup.Offset, out var same))
+            {
+                _digests[index] = _digests[same];
+                _subtableDigests![index] = _subtableDigests[same];
+                _isSimpleSubstitution![index] = _isSimpleSubstitution[same];
+            }
+            else
+            {
+                _digests[index] = Compute(lookup, out _subtableDigests![index], out _isSimpleSubstitution![index]);
+                _lookupsByOffset.Add(lookup.Offset, index);
+            }
+
             _isComputed[index] = true;
         }
 
@@ -86,34 +164,46 @@ internal sealed class LookupDigests
 
     /// <summary>Gets the cache of the coverage indexes of a coverage table of the layout table.</summary>
     /// <param name="offset">The offset of the coverage table in the layout table.</param>
-    public CoverageCache GetCoverage(int offset)
+    /// <returns>The cache, or <see langword="null"/> when the memory of a new one is refused: the glyphs are looked up in the table.</returns>
+    public CoverageCache? GetCoverage(int offset)
     {
         _coverages ??= [];
         if (!_coverages.TryGetValue(offset, out var coverage))
         {
-            coverage = new CoverageCache(offset);
+            if (!TryReserve(CoverageCache.Size))
+                return null;
+
+            coverage = new CoverageCache(this, offset);
             _coverages.Add(offset, coverage);
         }
 
         return coverage;
     }
 
-    private GlyphDigest Compute(int index, out SubtableDigests? subtables, out bool isSimpleSubstitution)
+    private GlyphDigest Compute(in LayoutLookup lookup, out SubtableDigests? subtables, out bool isSimpleSubstitution)
     {
         var data = _data.Span;
-        var lookup = _table.GetLookup(data, index);
         subtables = null;
         isSimpleSubstitution = false;
         if (!TryUInt16(data, lookup.Offset + 6L + ((long)lookup.SubtableCount * 2) - 2, out _) && lookup.SubtableCount > 0)
             return GlyphDigest.All;
 
-        var digest = default(GlyphDigest);
-        var digests = lookup.SubtableCount > 1 ? new GlyphDigest[lookup.SubtableCount] : null;
+        // A lookup whose subtables are refused the work is tried at every glyph; one whose digests of the subtables are
+        // refused the memory tries each of its subtables.
+        var isDigested = TryCharge(lookup.SubtableCount);
+        var digest = isDigested ? default : GlyphDigest.All;
+        var digests = isDigested && lookup.SubtableCount > 1 && TryReserve((long)lookup.SubtableCount * SubtableDigestSize) ? new GlyphDigest[lookup.SubtableCount] : null;
         isSimpleSubstitution = !_isPositioning;
         for (var i = 0; i < lookup.SubtableCount; i++)
         {
+            if (!isDigested && !isSimpleSubstitution)
+                break;
+
             var offset = LayoutTable.GetSubtable(data, lookup, i);
             isSimpleSubstitution = isSimpleSubstitution && IsSimpleSubstitution(data, lookup.Type, offset);
+            if (!isDigested)
+                continue;
+
             var subtable = default(GlyphDigest);
             if (!AddSubtable(data, lookup.Type, offset, ref subtable))
             {
@@ -216,44 +306,62 @@ internal sealed class LookupDigests
         return AddCoverage(data, subtable + field, ref digest);
     }
 
-    /// <summary>Adds the glyphs of a coverage table.</summary>
-    private static bool AddCoverage(ReadOnlySpan<byte> data, long offset, ref GlyphDigest digest)
+    /// <summary>
+    /// Adds the glyphs of a coverage table. Its entries are charged to the work of the digests, and a table that has
+    /// many of them is read once; a table whose work is refused may contain every glyph.
+    /// </summary>
+    private bool AddCoverage(ReadOnlySpan<byte> data, long offset, ref GlyphDigest digest)
     {
         if (!TryUInt16(data, offset, out var format) || !TryUInt16(data, offset + 2, out var count))
             return false;
 
-        switch (format)
+        // A table of another format covers no glyph.
+        if (format is not (1 or 2))
+            return true;
+
+        if (!TryUInt16(data, offset + 4 + (count * (format == 1 ? 2L : 6L)) - 2, out _) && count > 0)
+            return false;
+
+        var isShared = count >= MinSharedCoverage;
+        if (isShared && _coverageDigests is not null && _coverageDigests.TryGetValue(offset, out var known))
         {
-            case 1:
-                if (!TryUInt16(data, offset + 4 + (count * 2L) - 2, out _) && count > 0)
-                    return false;
-
-                for (var i = 0; i < count; i++)
-                {
-                    var glyph = (data[(int)offset + 4 + (i * 2)] << 8) | data[(int)offset + 5 + (i * 2)];
-                    digest.Add(glyph);
-                }
-
-                return true;
-
-            case 2:
-                if (!TryUInt16(data, offset + 4 + (count * 6L) - 2, out _) && count > 0)
-                    return false;
-
-                for (var i = 0; i < count; i++)
-                {
-                    var record = (int)offset + 4 + (i * 6);
-                    var start = (data[record] << 8) | data[record + 1];
-                    var end = (data[record + 2] << 8) | data[record + 3];
-                    digest.AddRange(start, end);
-                }
-
-                return true;
-
-            default:
-                // No glyph is covered.
-                return true;
+            digest.Add(known);
+            return true;
         }
+
+        if (!TryCharge(count))
+        {
+            digest.Add(GlyphDigest.All);
+            return true;
+        }
+
+        var coverage = default(GlyphDigest);
+        if (format == 1)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var glyph = (data[(int)offset + 4 + (i * 2)] << 8) | data[(int)offset + 5 + (i * 2)];
+                coverage.Add(glyph);
+            }
+        }
+        else
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var record = (int)offset + 4 + (i * 6);
+                var start = (data[record] << 8) | data[record + 1];
+                var end = (data[record + 2] << 8) | data[record + 3];
+                coverage.AddRange(start, end);
+            }
+        }
+
+        if (isShared)
+        {
+            (_coverageDigests ??= [])[offset] = coverage;
+        }
+
+        digest.Add(coverage);
+        return true;
     }
 
     private static bool TryUInt16(ReadOnlySpan<byte> data, long offset, out int value)

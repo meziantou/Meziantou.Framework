@@ -328,6 +328,83 @@ public sealed class TextShaperTests
     }
 
     [Fact]
+    public void AnAatRearrangementIsChargedTheGlyphsItMoves()
+    {
+        // A rearrangement subtable that marks the first A, goes to the B at the end, and rearranges the whole text there
+        // without advancing, whatever glyph comes there: each visit moves every glyph, which the budget of the run is
+        // charged for (it was charged one operation, so that the text took hours).
+        var classes = new Dictionary<int, int> { [FontSamples.BoxA] = 4, [FontSamples.BoxB] = 5 };
+        int[] start = [0, 0, 0, 0, 1, 0];
+        int[] marked = [0, 0, 0, 0, 2, 3];
+        int[] looping = [0, 0, 0, 0, 3, 3];
+        int[][] entries = [[0, 0], [2, 0x8000], [2, 0], [3, 0x2000 | 0x4000 | 1]];
+        var font = LoadWithMorx(new FontMorxSubtable(0x20000000, 1, FontAatWriter.WriteStateTable(classes, 6, [start, start, marked, looping], entries, [])));
+
+        Assert.Throws<InvalidFontException>(() => { _ = Shape(font, new string('A', 10_000) + "B"); });
+    }
+
+    [Fact]
+    public void AnAatRearrangementOfEachPairOfALongTextIsApplied()
+    {
+        // Each A is marked first and the B after it last, and the pair is rearranged: the rearrangements of a long text
+        // cost what its pairs cost.
+        var classes = new Dictionary<int, int> { [FontSamples.BoxA] = 4, [FontSamples.BoxB] = 5 };
+        int[] start = [0, 0, 0, 0, 1, 0];
+        int[] marked = [0, 0, 0, 0, 1, 2];
+        int[][] entries = [[0, 0], [2, 0x8000], [0, 0x2000 | 1]];
+        var font = LoadWithMorx(new FontMorxSubtable(0x20000000, 1, FontAatWriter.WriteStateTable(classes, 6, [start, start, marked], entries, [])));
+
+        var buffer = Shape(font, string.Concat(Enumerable.Repeat("AB", 20_000)));
+        Assert.Equal(40_000, buffer.Length);
+        for (var i = 0; i < buffer.Length; i += 2)
+        {
+            Assert.Equal(FontSamples.BoxB, buffer.Info[i].Glyph);
+            Assert.Equal(FontSamples.BoxA, buffer.Info[i + 1].Glyph);
+            Assert.Equal(i, buffer.Info[i].Cluster);
+            Assert.Equal(i, buffer.Info[i + 1].Cluster);
+        }
+    }
+
+    [Fact]
+    public void AatInsertionsAfterEachGlyphOfALongTextAreApplied()
+    {
+        // Three glyphs inserted after every A: the glyphs after an insertion are not moved at each one.
+        var classes = new Dictionary<int, int> { [FontSamples.BoxA] = 4 };
+        int[] state = [0, 0, 0, 0, 1];
+        int[][] entries = [[0, 0, 0xFFFF, 0xFFFF], [0, 3 << 5, 0, 0xFFFF]];
+        var list = FontAatWriter.WriteUInt16Array([FontSamples.BoxB, FontSamples.BoxC, FontSamples.BoxB]);
+        var font = LoadWithMorx(new FontMorxSubtable(0x20000005, 1, FontAatWriter.WriteStateTable(classes, 5, [state, state], entries, [list])));
+
+        var buffer = Shape(font, new string('A', 20_000));
+        Assert.Equal(80_000, buffer.Length);
+        int[] expected = [FontSamples.BoxA, FontSamples.BoxB, FontSamples.BoxC, FontSamples.BoxB];
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            Assert.Equal(expected[i % 4], buffer.Info[i].Glyph);
+            Assert.Equal(i / 4, buffer.Info[i].Cluster);
+        }
+    }
+
+    [Fact]
+    public void AatInsertionsAtAMarkBehindTheCurrentGlyphAreChargedTheGlyphsBetween()
+    {
+        // The first A is marked; at each A after it, a C is inserted before the mark and a B after the A.
+        var classes = new Dictionary<int, int> { [FontSamples.BoxA] = 4 };
+        int[] start = [0, 0, 0, 0, 1];
+        int[] marked = [3, 3, 3, 3, 2];
+        int[][] entries = [[0, 0, 0xFFFF, 0xFFFF], [2, 0x8000, 0xFFFF, 0xFFFF], [2, 0x0400 | 1 | (1 << 5), 1, 0], [2, 0, 0xFFFF, 0xFFFF]];
+        var list = FontAatWriter.WriteUInt16Array([FontSamples.BoxC, FontSamples.BoxB]);
+        var font = LoadWithMorx(new FontMorxSubtable(0x20000005, 1, FontAatWriter.WriteStateTable(classes, 5, [start, start, marked], entries, [list])));
+
+        var buffer = Shape(font, "AAA");
+        Assert.Equal("4 4 2 2 3 2 3", string.Join(' ', buffer.Info.ToArray().Select(glyph => glyph.Glyph)));
+        Assert.Equal("0 0 0 1 1 2 2", string.Join(' ', buffer.Info.ToArray().Select(glyph => glyph.Cluster)));
+
+        // The insertions go back to the mark and forward to the current glyph: the distance is the font's to choose.
+        Assert.Throws<InvalidFontException>(() => { _ = Shape(font, new string('A', 10_000)); });
+    }
+
+    [Fact]
     public void AMorxTableWhoseHeaderIsNotUnderstoodIsLeftOut()
     {
         var builder = FontSamples.Boxes();
@@ -2308,11 +2385,25 @@ public sealed class TextShaperTests
             BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(2 + (i * 2)), (ushort)words[i]);
         }
 
-        var cache = new CoverageCache(offset: 2);
+        var cache = new CoverageCache(CreateDigests(), offset: 2);
+
+        // A cache whose digests have no memory left for its pages, and one whose digests have no work left to check
+        // the order of the table, look the glyphs up in the table.
+        var withoutMemory = CreateDigests();
+        Assert.True(withoutMemory.TryReserve(withoutMemory.RemainingMemory));
+        var withoutPages = new CoverageCache(withoutMemory, offset: 2);
+        var withoutWork = CreateDigests();
+        Assert.True(withoutWork.TryCharge(withoutWork.RemainingWork));
+        var withoutOrder = new CoverageCache(withoutWork, offset: 2);
         for (var glyph = 0; glyph < 1100; glyph++)
         {
-            Assert.Equal(Find(() => LayoutCommon.GetCoverage(table, 2, glyph)), Find(() => cache.Get(table, glyph)));
+            var expected = Find(() => LayoutCommon.GetCoverage(table, 2, glyph));
+            Assert.Equal(expected, Find(() => cache.Get(table, glyph)));
+            Assert.Equal(expected, Find(() => withoutPages.Get(table, glyph)));
+            Assert.Equal(expected, Find(() => withoutOrder.Get(table, glyph)));
         }
+
+        Assert.Equal(0, withoutMemory.RemainingMemory);
 
         static string Find(Func<int> lookup)
         {
@@ -2327,11 +2418,278 @@ public sealed class TextShaperTests
         }
     }
 
+    [Fact]
+    public void TheCoverageCachesKeepTheMemoryOfThePagesThatCoverGlyphs()
+    {
+        // A coverage table of the glyphs 1 to 3, at the offset 2 of a table.
+        byte[] table = [0, 0, 0, 1, 0, 3, 0, 1, 0, 2, 0, 3];
+        var digests = CreateDigests();
+        var memory = digests.RemainingMemory;
+        var cache = digests.GetCoverage(2);
+        Assert.NotNull(cache);
+        Assert.Equal(memory - CoverageCache.Size, digests.RemainingMemory);
+
+        // A page without glyph of the table is the shared empty page: only the directory up to it is kept.
+        var directory = ((60_000 >> 8) + 1) * IntPtr.Size;
+        Assert.Equal(LayoutCommon.NotCovered, cache.Get(table, 60_000));
+        Assert.Equal(memory - CoverageCache.Size - directory, digests.RemainingMemory);
+        Assert.Equal(2, cache.Get(table, 3));
+        Assert.Equal(memory - CoverageCache.Size - directory - CoverageCache.PageSize, digests.RemainingMemory);
+
+        // Once the memory is spent, no other cache is made: the glyphs are looked up in their table.
+        Assert.True(digests.TryReserve(digests.RemainingMemory));
+        Assert.Null(digests.GetCoverage(4));
+        Assert.Same(cache, digests.GetCoverage(2));
+        Assert.Equal(1, cache.Get(table, 2));
+    }
+
+    [Fact]
+    public void TheLookupsAtOneOffsetShareTheirDigests()
+    {
+        // Two thousand lookups that are one lookup of a thousand subtables, which are one subtable whose coverage has
+        // a hundred glyphs: the subtables are read once, and the coverage once.
+        var font = FontTestSupport.Load(CreateFontWithSubtables(lookupCount: 2000, subtableCount: 1000, coverageCount: 100));
+        var digests = ShapingCache.Create(font.Face, isPositioning: false);
+        var work = digests.RemainingWork;
+        var digest = digests.Get(0, out var subtables);
+        Assert.True(digest.MayContain(FontSamples.BoxB));
+        Assert.NotNull(subtables);
+        Assert.True(digests.IsSimpleSubstitution(0));
+        Assert.Equal(work - 1000 - 100, digests.RemainingWork);
+        for (var i = 1; i < 2000; i++)
+        {
+            Assert.Equal(digest, digests.Get(i, out var others));
+            Assert.Same(subtables, others);
+            Assert.True(digests.IsSimpleSubstitution(i));
+        }
+
+        Assert.Equal(work - 1000 - 100, digests.RemainingWork);
+    }
+
+    [Fact]
+    public void ALookupWhoseDigestIsRefusedTheWorkIsTriedAtEveryGlyph()
+    {
+        var builder = FontSamples.Boxes();
+        builder.KerningPairs.Clear();
+        builder.RawTables["GSUB"] = FontTestSupport.BuildSingleSubstitutions(("ccmp", FontSamples.BoxA, FontSamples.BoxC));
+        var font = FontTestSupport.Load(builder);
+
+        var digests = ShapingCache.Create(font.Face, isPositioning: false);
+        Assert.True(digests.TryCharge(digests.RemainingWork));
+        Assert.Equal(GlyphDigest.All, digests.Get(0, out var subtables));
+        Assert.Null(subtables);
+        Assert.True(digests.IsSimpleSubstitution(0));
+
+        // The digests of a cache whose work is spent give the glyphs the other digests give.
+        var cache = new ShapingCache();
+        var exhausted = cache.GetDigests(font.Face, isPositioning: false);
+        Assert.True(exhausted.TryCharge(exhausted.RemainingWork));
+        Assert.True(exhausted.TryReserve(exhausted.RemainingMemory));
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, "ABAB");
+        TextShaper.Shape(buffer, font.Face, UnicodeScript.Latin, languages: [], isRightToLeft: false, [], cache: cache);
+        Assert.Equal(Format(Shape(font, "ABAB")), Format(buffer));
+        Assert.Equal(FontSamples.BoxC, buffer.Info[0].Glyph);
+    }
+
+    [Fact]
+    public void AShapingCacheKeepsABoundedNumberOfPlansOfAFont()
+    {
+        var cache = new ShapingCache();
+        var face = Boxes.Face;
+        var first = cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]);
+        Assert.Same(first, cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]));
+        for (var value = 1; value < ShapingCache.MaxPlans; value++)
+        {
+            _ = cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", value)]);
+        }
+
+        Assert.Same(first, cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]));
+
+        // One more setting starts again from no plan.
+        _ = cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", ShapingCache.MaxPlans)]);
+        Assert.NotSame(first, cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]));
+    }
+
+    [Fact]
+    public void TheMarksThatFollowABaseAreEachPlacedOnIt()
+    {
+        var font = FontTestSupport.Load(CreateMarkToBaseFont());
+        var single = Shape(font, "B́");
+        Assert.Equal(2, single.Length);
+        Assert.NotEqual(0, single.Positions[1].XOffset);
+
+        // Thousands of marks after one base: each is placed as the only one would be, without walking back over the
+        // marks before it.
+        var buffer = Shape(font, "B" + string.Concat(Enumerable.Repeat("́", 20_000)) + "B́");
+        Assert.Equal(20_003, buffer.Length);
+        for (var i = 1; i < buffer.Length; i++)
+        {
+            var expected = i == 20_001 ? single.Positions[0] : single.Positions[1];
+            Assert.Equal(expected.XOffset, buffer.Positions[i].XOffset);
+            Assert.Equal(expected.YOffset, buffer.Positions[i].YOffset);
+            Assert.Equal(expected.XAdvance, buffer.Positions[i].XAdvance);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheMarksOfABaseAreAttachedAsEachOneAlone()
+    {
+        // Bases followed by runs of marks, in clusters of any order: the positions and the glyphs that are unsafe to break
+        // are the ones of each mark attached on its own, as GlyphBuffer.MarkUnsafeToBreak marks them.
+        var font = FontTestSupport.Load(CreateMarkToBaseFont());
+        var face = font.Face;
+        var random = new Random(42);
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        var marks = new List<bool>();
+        for (var run = 0; run < 40; run++)
+        {
+            var count = random.Next(0, 3) == 0 ? random.Next(30, 120) : random.Next(0, 6);
+            for (var i = 0; i <= count; i++)
+            {
+                marks.Add(i > 0);
+            }
+        }
+
+        foreach (var isMark in marks)
+        {
+            buffer.Add(isMark ? 0x0301 : 'B', random.Next(0, marks.Count));
+            ref var info = ref buffer.Info[^1];
+            info.Glyph = isMark ? FontSamples.AcuteMark : FontSamples.BoxB;
+            info.Mask = uint.MaxValue;
+            info.Category = isMark ? UnicodeCategory.NonSpacingMark : UnicodeCategory.UppercaseLetter;
+        }
+
+        buffer.StartShaping();
+        buffer.CreatePositions();
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            buffer.Positions[i].XAdvance = marks[i] ? 7 : 512;
+            buffer.Positions[i].YAdvance = marks[i] ? 3 : 0;
+        }
+
+        var clusters = buffer.Info.ToArray().Select(info => info.Cluster).ToArray();
+        var advances = buffer.Positions.ToArray();
+        var applier = new LayoutApplier(buffer, face);
+        applier.SetGlyphClasses();
+        applier.Begin(face.Gpos!, face.GposData, isPositioning: true, isRightToLeft: false, digests: ShapingCache.Create(face, isPositioning: true));
+        applier.ApplyLookup(0, uint.MaxValue);
+        LayoutApplier.FinishPositions(buffer.Positions, isRightToLeft: false);
+
+        var unsafeToBreak = new bool[marks.Count];
+        var lastBase = -1;
+        for (var i = 0; i < marks.Count; i++)
+        {
+            if (!marks[i])
+            {
+                lastBase = i;
+                Assert.Equal(0, buffer.Positions[i].XOffset);
+                continue;
+            }
+
+            if (lastBase < 0)
+                continue;
+
+            var minimum = clusters.AsSpan(lastBase, i + 1 - lastBase).ToArray().Min();
+            for (var j = lastBase; j <= i; j++)
+            {
+                unsafeToBreak[j] |= clusters[j] != minimum;
+            }
+
+            int x = 0, y = 0;
+            for (var j = lastBase; j < i; j++)
+            {
+                x += advances[j].XAdvance;
+                y += advances[j].YAdvance;
+            }
+
+            Assert.Equal(200 - (-50) - x, buffer.Positions[i].XOffset);
+            Assert.Equal(700 - 10 - y, buffer.Positions[i].YOffset);
+        }
+
+        for (var i = 0; i < marks.Count; i++)
+        {
+            Assert.Equal(unsafeToBreak[i], buffer.Info[i].IsUnsafeToBreak);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheOffsetsOfAttachedGlyphsAreCompletedFromTheGlyphTheyAreAttachedTo(bool isRightToLeft)
+    {
+        // Marks attached to glyphs near and far before them, some to other marks, and glyphs attached by their exits: the
+        // positions are the ones of adding the advances between each glyph and the glyph it is attached to.
+        var random = new Random(7);
+        var positions = new GlyphPosition[2000];
+        for (var i = 0; i < positions.Length; i++)
+        {
+            positions[i] = new GlyphPosition { XAdvance = random.Next(-100, 1000), YAdvance = random.Next(-50, 50), XOffset = random.Next(-300, 300), YOffset = random.Next(-300, 300) };
+            if (i > 0 && random.Next(0, 3) > 0)
+            {
+                positions[i].AttachmentType = random.Next(0, 5) == 0 ? GlyphPosition.CursiveAttachment : GlyphPosition.MarkAttachment;
+                positions[i].AttachmentChain = -(random.Next(0, 4) == 0 ? random.Next(1, Math.Min(i, 300) + 1) : random.Next(1, Math.Min(i, 3) + 1));
+            }
+        }
+
+        // The completion of the positions as it was written first, one advance at a time.
+        var expected = positions.ToArray();
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Resolve(expected, i, 0, isRightToLeft);
+        }
+
+        LayoutApplier.FinishPositions(positions, isRightToLeft);
+        Assert.Equal(expected, positions);
+
+        static void Resolve(GlyphPosition[] positions, int index, int depth, bool isRightToLeft)
+        {
+            ref var position = ref positions[index];
+            var chain = position.AttachmentChain;
+            if (chain == 0)
+                return;
+
+            var type = position.AttachmentType;
+            position.AttachmentChain = 0;
+            var parent = index + chain;
+            if ((uint)parent >= (uint)positions.Length || depth > 64)
+                return;
+
+            Resolve(positions, parent, depth + 1, isRightToLeft);
+            if (type == GlyphPosition.CursiveAttachment)
+            {
+                position.YOffset += positions[parent].YOffset;
+                return;
+            }
+
+            position.XOffset += positions[parent].XOffset;
+            if (isRightToLeft)
+            {
+                for (var i = parent + 1; i <= index; i++)
+                {
+                    position.XOffset += positions[i].XAdvance;
+                    position.YOffset += positions[i].YAdvance;
+                }
+            }
+            else
+            {
+                for (var i = parent; i < index; i++)
+                {
+                    position.XOffset -= positions[i].XAdvance;
+                    position.YOffset -= positions[i].YAdvance;
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// Creates a font whose <c>ccmp</c> feature has lookups that all are the same table, which has subtables that all
-    /// are the same single substitution: it replaces the box B by itself.
+    /// are the same single substitution: it replaces the box B, and the glyphs after it up to the size of its coverage,
+    /// by themselves.
     /// </summary>
-    private static FontBuilder CreateFontWithSubtables(int lookupCount, int subtableCount)
+    private static FontBuilder CreateFontWithSubtables(int lookupCount, int subtableCount, int coverageCount = 1)
     {
         var table = new List<byte>();
         void UInt16(int value)
@@ -2389,11 +2747,92 @@ public sealed class TextShaperTests
         UInt16(6);
         UInt16(0);
         UInt16(1);
-        UInt16(1);
-        UInt16(FontSamples.BoxB);
+        UInt16(coverageCount);
+        for (var i = 0; i < coverageCount; i++)
+        {
+            UInt16(FontSamples.BoxB + i);
+        }
 
         var builder = FontSamples.Boxes();
         builder.RawTables["GSUB"] = [.. table];
+        return builder;
+    }
+
+    /// <summary>Creates the digests of the lookups of the GSUB table of a font.</summary>
+    private static LookupDigests CreateDigests() => ShapingCache.Create(FontTestSupport.Load(CreateFontWithSubtables(lookupCount: 1, subtableCount: 1)).Face, isPositioning: false);
+
+    /// <summary>
+    /// Creates a font whose <c>mark</c> feature places the acute accent on the box B: the anchor of the B is at
+    /// (200, 700), the one of the accent at (-50, 10).
+    /// </summary>
+    private static FontBuilder CreateMarkToBaseFont()
+    {
+        var table = new List<byte>();
+        void UInt16(int value)
+        {
+            table.Add((byte)(value >> 8));
+            table.Add((byte)value);
+        }
+
+        // The header, the script list (the default script, whose default language system has one feature), the feature
+        // list (mark, with one lookup) and the lookup list.
+        UInt16(1);
+        UInt16(0);
+        UInt16(10);
+        UInt16(30);
+        UInt16(44);
+        UInt16(1);
+        table.AddRange("DFLT"u8.ToArray());
+        UInt16(8);
+        UInt16(4);
+        UInt16(0);
+        UInt16(0);
+        UInt16(0xFFFF);
+        UInt16(1);
+        UInt16(0);
+        UInt16(1);
+        table.AddRange("mark"u8.ToArray());
+        UInt16(8);
+        UInt16(0);
+        UInt16(1);
+        UInt16(0);
+        UInt16(1);
+        UInt16(4);
+
+        // The lookup: one mark-to-base subtable at 56.
+        UInt16(4);
+        UInt16(0);
+        UInt16(1);
+        UInt16(8);
+
+        // The subtable: its coverage tables, one class of marks, the mark array and the base array.
+        UInt16(1);
+        UInt16(12);
+        UInt16(18);
+        UInt16(1);
+        UInt16(24);
+        UInt16(36);
+        UInt16(1);
+        UInt16(1);
+        UInt16(FontSamples.AcuteMark);
+        UInt16(1);
+        UInt16(1);
+        UInt16(FontSamples.BoxB);
+        UInt16(1);
+        UInt16(0);
+        UInt16(6);
+        UInt16(1);
+        UInt16(-50 & 0xFFFF);
+        UInt16(10);
+        UInt16(1);
+        UInt16(4);
+        UInt16(1);
+        UInt16(200);
+        UInt16(700);
+
+        var builder = FontSamples.Boxes();
+        builder.KerningPairs.Clear();
+        builder.RawTables["GPOS"] = [.. table];
         return builder;
     }
 

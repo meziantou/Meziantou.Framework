@@ -336,6 +336,8 @@ internal static class KerxProcessor
             var actionIndex = FontBinary.UInt16(entry, 4);
             if (actionIndex != NoIndex && mark >= 0 && i < info.Length && TryGetPoints(face, stateTable, points, actionType, actionIndex, info[mark].Glyph, info[i].Glyph, out var dx, out var dy))
             {
+                // The advances between the marked glyph and the current one are read: the mark can stay far behind.
+                buffer.Charge(Math.Abs(i - mark));
                 Attach(positions, mark, i, dx, dy, isVertical, isReversed);
                 buffer.MarkUnsafeToBreak(Math.Min(mark, i), Math.Max(mark, i) + 1);
             }

@@ -201,3 +201,7 @@ The fonts made for macOS and iOS often shape text with the tables of Apple Advan
 The glyphs of a shaped text are bounded by [FontResourceLimits.MaxTextGlyphs](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxTextGlyphs), and the work of the lookups of the font
 is in proportion with the text: a font cannot make shaping run without end. [Shape](cref:Meziantou.Framework.Fonts.TextShaper.Shape) throws [InvalidFontException](cref:Meziantou.Framework.Fonts.InvalidFontException) for a
 malformed layout table, and [FontResourceLimitException](cref:Meziantou.Framework.Fonts.FontResourceLimitException) when the glyphs exceed the limit.
+
+A [ShapingCache](cref:Meziantou.Framework.Fonts.ShapingCache) is bounded too, even when it is never trimmed: what it computes from each layout table of a font
+takes a work in proportion with the size of the table and at most 8 MiB, and it keeps at most 256 plans of a font
+(one per settings of its runs). Beyond them, the lookups are tried at more glyphs, with the same results.

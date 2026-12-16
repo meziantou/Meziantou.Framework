@@ -1966,6 +1966,16 @@ public static class FontsFuzzTargets
         var tables = CopyTables(FontLoader.Load(boxes, SharedEnvironment)[0]);
         tables[FontTags.Gsub] = CreateMultiplyingSubstitutions(glyph: 2, copies: 64);
         yield return ("multiplying-boxes.ttf", [0x00, 1, 0x00, 0x00, 0, (byte)text.Length, .. text, .. FontSubsetter.WriteSfnt(FontTags.TrueType, tables)]);
+
+        // boxes.ttf with layout tables that make the digests, the coverage caches and the search of the bases work: many
+        // lookups that are one lookup of many subtables with one large coverage table, and marks placed on a base.
+        var layoutTables = CopyTables(FontLoader.Load(boxes, SharedEnvironment)[0]);
+        var shared = new SortedDictionary<uint, byte[]>(layoutTables) { [FontTags.Gsub] = WriteSharedLookups(lookupCount: 300, subtableCount: 200, coverageCount: 2000) };
+        shared.Remove(FontTags.Gpos);
+        yield return ("shared-lookups", [0x00, 1, 0x00, 0x00, 0, (byte)text.Length, .. text, .. FontSubsetter.WriteSfnt(FontTags.TrueType, shared)]);
+        var markTables = new SortedDictionary<uint, byte[]>(layoutTables) { [FontTags.Gpos] = WriteMarkToBase(baseGlyph: 3, markGlyph: 9) };
+        markTables.Remove(FontTags.Gsub);
+        yield return ("mark-to-base", [0x00, 1, 0x00, 0x00, 0, (byte)text.Length, .. text, .. FontSubsetter.WriteSfnt(FontTags.TrueType, markTables)]);
     }
 
     /// <summary>
@@ -2052,6 +2062,87 @@ public static class FontsFuzzTargets
         UInt16(glyph);
         MultipleSubstitution(2);
         return [.. table];
+    }
+
+    /// <summary>
+    /// Writes a GSUB table whose <c>ccmp</c> feature has lookups that all are one lookup, whose subtables all are one
+    /// single substitution of the glyphs from 1: they replace each glyph by itself.
+    /// </summary>
+    private static byte[] WriteSharedLookups(int lookupCount, int subtableCount, int coverageCount)
+    {
+        var table = new FontWriter();
+        var featureList = 10 + 20;
+        var lookupList = featureList + 12 + (lookupCount * 2);
+        WriteLayoutHeader(table, featureList, lookupList, "ccmp", lookupCount);
+        table.UInt16(lookupCount);
+        for (var i = 0; i < lookupCount; i++)
+        {
+            table.UInt16(2 + (lookupCount * 2));
+        }
+
+        table.UInt16(1);
+        table.UInt16(0);
+        table.UInt16(subtableCount);
+        for (var i = 0; i < subtableCount; i++)
+        {
+            table.UInt16(6 + (subtableCount * 2));
+        }
+
+        table.UInt16(1);
+        table.UInt16(6);
+        table.UInt16(0);
+        table.UInt16(1);
+        table.UInt16(coverageCount);
+        for (var i = 0; i < coverageCount; i++)
+        {
+            table.UInt16(1 + i);
+        }
+
+        return table.ToArray();
+    }
+
+    /// <summary>Writes a GPOS table whose <c>mark</c> feature places a mark on a base.</summary>
+    private static byte[] WriteMarkToBase(int baseGlyph, int markGlyph)
+    {
+        var table = new FontWriter();
+        WriteLayoutHeader(table, featureList: 30, lookupList: 44, "mark", lookupCount: 1);
+
+        // The lookup list, the lookup, and its subtable: the coverage tables, one class of marks, the mark array and
+        // the base array.
+        foreach (var value in (int[])[1, 4, 4, 0, 1, 8, 1, 12, 18, 1, 24, 36, 1, 1, markGlyph, 1, 1, baseGlyph, 1, 0, 6, 1, -50, 10, 1, 4, 1, 200, 700])
+        {
+            table.Int16(value);
+        }
+
+        return table.ToArray();
+    }
+
+    /// <summary>Writes the header of a layout table, its script list (the default script) and a feature of lookups from 0.</summary>
+    private static void WriteLayoutHeader(FontWriter table, int featureList, int lookupList, string feature, int lookupCount)
+    {
+        table.UInt16(1);
+        table.UInt16(0);
+        table.UInt16(10);
+        table.UInt16(featureList);
+        table.UInt16(lookupList);
+        table.UInt16(1);
+        table.Bytes("DFLT"u8);
+        table.UInt16(8);
+        table.UInt16(4);
+        table.UInt16(0);
+        table.UInt16(0);
+        table.UInt16(0xFFFF);
+        table.UInt16(1);
+        table.UInt16(0);
+        table.UInt16(1);
+        table.Bytes(System.Text.Encoding.ASCII.GetBytes(feature));
+        table.UInt16(8);
+        table.UInt16(0);
+        table.UInt16(lookupCount);
+        for (var i = 0; i < lookupCount; i++)
+        {
+            table.UInt16(i);
+        }
     }
 
     // The seeds of the split target: the texts of the unit tests, in each direction

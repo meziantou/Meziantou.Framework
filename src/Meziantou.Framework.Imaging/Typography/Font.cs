@@ -448,7 +448,8 @@ public sealed class Font
     /// </para>
     /// <para>
     /// The encoded images (PNG, JPEG, TIFF) are decoded with the codecs of the library; the bitmaps that are not
-    /// encoded, and the glyphs made of other glyphs, by the font reader.
+    /// encoded, and the glyphs made of other glyphs, by the font reader. The pixels of an encoded image count toward
+    /// <see cref="FontResourceLimits.MaxGlyphComplexity"/>, one operation for 16 pixels, before it is decoded.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not a positive finite number, or is greater than 65536.</exception>
@@ -464,7 +465,8 @@ public sealed class Font
             if (!Face.TryGetAnyBitmapGlyph(glyph, size, out var bitmap) || BitmapGlyphDecoder.IsBlank(bitmap))
                 return null;
 
-            var image = BitmapGlyphDecoder.Decode(Face, bitmap);
+            var budget = new GlyphBudget(Face.Data.Limits);
+            var image = BitmapGlyphDecoder.Decode(Face, bitmap, ref budget);
             var top = bitmap.Bottom is { } bottom ? bottom + image.Height : bitmap.Top;
             return new BitmapGlyphImage(image, bitmap.PixelsPerEmX, bitmap.PixelsPerEmY, bitmap.Left, top, bitmap.Format == BitmapGlyphFormat.Mask);
         }

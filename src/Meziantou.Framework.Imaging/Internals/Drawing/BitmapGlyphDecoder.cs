@@ -6,22 +6,27 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 internal static class BitmapGlyphDecoder
 {
+    // The pixels of an encoded image that cost an operation of the budget of the glyph, as for the images of SVG glyphs:
+    // the default budget decodes as many pixels as the largest image of a glyph holds
+    private const int ImagePixelsPerOperation = 16;
+
     /// <summary>Decodes the image of a bitmap glyph and makes the display list that draws it.</summary>
     /// <param name="face">The font.</param>
     /// <param name="bitmap">The image of the glyph in the font data.</param>
     /// <param name="size">The size the glyph is drawn at, in pixels per em.</param>
+    /// <param name="budget">The budget of the glyph, charged with the pixels of the image before it is decoded.</param>
     /// <returns>The display list, or <see langword="null"/> for a bitmap without pixels, such as the one of a space, which draws nothing.</returns>
     /// <exception cref="InvalidImageContentException">The image is malformed.</exception>
     /// <exception cref="UnsupportedImageFeatureException">The image uses a feature of its format that is not supported.</exception>
     /// <exception cref="ImageResourceLimitException">The image exceeds a limit of the configuration of the font.</exception>
     /// <exception cref="InvalidFontException">The pixels of the glyph are malformed.</exception>
     /// <exception cref="FontResourceLimitException">The glyph exceeds the complexity limit.</exception>
-    public static ColorGlyph? CreateGlyph(FontFace face, in BitmapGlyph bitmap, double size)
+    public static ColorGlyph? CreateGlyph(FontFace face, in BitmapGlyph bitmap, double size, ref GlyphBudget budget)
     {
         if (IsBlank(bitmap))
             return null;
 
-        using var image = Decode(face, bitmap);
+        using var image = Decode(face, bitmap, ref budget);
 
         // The image as the font places it, in font units: a pixel of the strike is a fraction of the em.
         var sourceWidth = image.Width;
@@ -55,13 +60,14 @@ internal static class BitmapGlyphDecoder
     /// <summary>Decodes the image of a bitmap glyph, at the size of its strike.</summary>
     /// <param name="face">The font.</param>
     /// <param name="bitmap">The image of the glyph in the font data.</param>
+    /// <param name="budget">The budget of the glyph, charged with the pixels of the image before it is decoded.</param>
     /// <returns>The image: a mask is black, with the coverage of each pixel as its opacity.</returns>
     /// <exception cref="InvalidImageContentException">The image is malformed.</exception>
     /// <exception cref="UnsupportedImageFeatureException">The image uses a feature of its format that is not supported.</exception>
     /// <exception cref="ImageResourceLimitException">The image exceeds a limit of the configuration of the font.</exception>
     /// <exception cref="InvalidFontException">The pixels of the glyph are malformed.</exception>
     /// <exception cref="FontResourceLimitException">The glyph exceeds the complexity limit.</exception>
-    public static Image<Rgba32> Decode(FontFace face, in BitmapGlyph bitmap)
+    public static Image<Rgba32> Decode(FontFace face, in BitmapGlyph bitmap, ref GlyphBudget budget)
     {
         var configuration = ImageFontEnvironment.GetConfiguration(face);
         if (bitmap.Format is BitmapGlyphFormat.Mask or BitmapGlyphFormat.Bgra)
@@ -70,7 +76,6 @@ internal static class BitmapGlyphDecoder
             if (IsBlank(bitmap))
                 throw new ArgumentException("The glyph has no pixel.", nameof(bitmap));
 
-            var budget = new GlyphBudget(face.Data.Limits);
             var decoded = face.DecodeBitmap(bitmap, ref budget);
             var image = new Image<Rgba32>(decoded.Width, decoded.Height, configuration);
             try
@@ -101,10 +106,21 @@ internal static class BitmapGlyphDecoder
         try
         {
             // The data is an image of the format the font gives for it, not of any format the library reads.
-            if (Image.Identify(data, new ImageIdentifyOptions { Configuration = configuration }).Format != ToImageFormat(bitmap.Format))
+            var info = Image.Identify(data, new ImageIdentifyOptions { Configuration = configuration });
+            if (info.Format != ToImageFormat(bitmap.Format))
                 throw new InvalidImageContentException("The font is invalid: the image of a glyph is not in the format the font gives for it.", ImageFormat.Unknown);
 
-            return Image.Load<Rgba32>(data, new ImageDecodeOptions { Configuration = configuration, FrameLimit = 1 });
+            // A few bytes describe a large image: its pixels are charged before it is decoded
+            var pixels = (long)info.Width * info.Height;
+            budget.Charge(pixels / ImagePixelsPerOperation);
+            var image = Image.Load<Rgba32>(data, new ImageDecodeOptions { Configuration = configuration, FrameLimit = 1 });
+            if ((long)image.Width * image.Height > pixels)
+            {
+                image.Dispose();
+                throw new InvalidImageContentException("The font is invalid: the image of a glyph is larger than its header says.", info.Format);
+            }
+
+            return image;
         }
         catch (UnknownImageFormatException exception)
         {

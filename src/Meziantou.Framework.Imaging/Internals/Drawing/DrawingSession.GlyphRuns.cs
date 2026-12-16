@@ -323,7 +323,7 @@ internal sealed partial class DrawingSession
 
             if (colorGlyph is null && face.TryGetBitmapGlyph(glyph, size, out var bitmap))
             {
-                colorGlyph = BitmapGlyphDecoder.CreateGlyph(face, bitmap, size);
+                colorGlyph = BitmapGlyphDecoder.CreateGlyph(face, bitmap, size, ref budget);
             }
         }
 

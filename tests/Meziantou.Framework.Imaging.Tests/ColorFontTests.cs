@@ -710,6 +710,24 @@ public sealed class ColorFontTests
     ];
 
     [Fact]
+    public void ThePixelsOfTheImageOfAGlyphAreChargedBeforeItIsDecoded()
+    {
+        // A PNG image of 4,000 x 4,001 pixels whose image data is cut: more pixels than the default budget of a glyph
+        // decodes (16 for each of its 1,000,000 operations), so the image is not decoded
+        var builder = FontSamples.BitmapBoxes();
+        var image = builder.BitmapStrikes[0].Glyphs[0];
+        builder.BitmapStrikes[0].Glyphs[0] = image with { Data = new Meziantou.Framework.Imaging.Tests.Codecs.SyntheticImages.PngBuilder().Header(4000, 4001, 8, 0).Chunk("IDAT", [0x78, 0x9C]).End().ToArray() };
+        var font = FontTestSupport.Load(builder);
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => font.DecodeBitmapGlyph(image.GlyphId, 16)).Kind);
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create("A", new TextStyle(font, 16))).Kind);
+
+        // 4,000 x 4,000 pixels are within the budget: the image is decoded, and its cut data is an error
+        builder.BitmapStrikes[0].Glyphs[0] = image with { Data = new Meziantou.Framework.Imaging.Tests.Codecs.SyntheticImages.PngBuilder().Header(4000, 4000, 8, 0).Chunk("IDAT", [0x78, 0x9C]).End().ToArray() };
+        font = FontTestSupport.Load(builder);
+        Assert.Throws<InvalidImageContentException>(() => font.DecodeBitmapGlyph(image.GlyphId, 16));
+    }
+
+    [Fact]
     public void AnImageOfAnSbixTableIsAPngAJpegOrATiffFile()
     {
         // A TIFF image: the pixels of the PNG image of the font, in one uncompressed strip.

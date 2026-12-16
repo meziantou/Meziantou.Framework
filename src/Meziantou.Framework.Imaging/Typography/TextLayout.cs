@@ -1351,7 +1351,7 @@ public sealed class TextLayout
 
                             if (colorGlyph is null && face.TryGetBitmapGlyph(_glyphs[i], run.Size, out var bitmap))
                             {
-                                colorGlyph = BitmapGlyphDecoder.CreateGlyph(face, bitmap, run.Size);
+                                colorGlyph = BitmapGlyphDecoder.CreateGlyph(face, bitmap, run.Size, ref budget);
                             }
                         }
 

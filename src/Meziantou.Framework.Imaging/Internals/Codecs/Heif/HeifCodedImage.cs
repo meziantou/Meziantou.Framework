@@ -122,10 +122,13 @@ internal sealed class HeifCodedImage
         }
         else
         {
+            // The tiles usually share one configuration record, and a grid can list the same item many times: each record is
+            // read once, whatever its size
+            var configurations = new Dictionary<int, HeifSampleFormat>();
             for (var i = 0; i < tiles.Length; i++)
             {
                 var tile = new HeifCodedImage(binding, tiles[i], [tiles[i]]);
-                var tileSize = ReadProperties(binding, meta, payload, tiles[i], limits, isCodedItem: true, tile);
+                var tileSize = ReadProperties(binding, meta, payload, tiles[i], limits, isCodedItem: true, tile, configurations: configurations);
                 image.OperatingPoints[i] = tile.OperatingPoints[0];
                 image.Layers[i] = tile.Layers[0];
                 image.ConfigurationRecords[i] = tile.ConfigurationRecords[0];
@@ -199,7 +202,7 @@ internal sealed class HeifCodedImage
     }
 
     // Reads the properties of an image item: the size of the item is returned, the sample format is stored in the image
-    private static Size ReadProperties(HeifCodecBinding binding, HeifMetaBox meta, ReadOnlySpan<byte> payload, HeifItem item, ImageResourceLimits limits, bool isCodedItem, HeifCodedImage image, bool enforceLimits = true)
+    private static Size ReadProperties(HeifCodecBinding binding, HeifMetaBox meta, ReadOnlySpan<byte> payload, HeifItem item, ImageResourceLimits limits, bool isCodedItem, HeifCodedImage image, bool enforceLimits = true, Dictionary<int, HeifSampleFormat>? configurations = null)
     {
         Size? size = null;
         var hasConfiguration = false;
@@ -246,7 +249,13 @@ internal sealed class HeifCodedImage
                         // The configuration record of a derived image describes nothing
                         if (isCodedItem)
                         {
-                            (image.BitDepth, image.IsMonochrome, image.SubsamplingX, image.SubsamplingY) = binding.ReadConfigurationRecord(ref reader);
+                            if (configurations is null || !configurations.TryGetValue(index, out var configuration))
+                            {
+                                configuration = binding.ReadConfigurationRecord(ref reader);
+                                configurations?.Add(index, configuration);
+                            }
+
+                            (image.BitDepth, image.IsMonochrome, image.SubsamplingX, image.SubsamplingY) = configuration;
                             image.ConfigurationRecords[0] = (offset, length);
                             hasConfiguration = true;
                         }

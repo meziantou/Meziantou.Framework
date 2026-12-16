@@ -47,5 +47,7 @@ those of the instance, and no table varies them. Formats that have no variable f
 
 - The points of TrueType outlines are rounded to font units, and the composite glyphs become simple glyphs. The
   instructions are never kept, even when `keepHinting` is set.
-- A glyph that is malformed, or too large for the format, is empty.
+- A glyph that is malformed, too large for the format, or more complex than `MaxGlyphComplexity`, is empty. All the
+  glyphs together may spend `MaxGlyphComplexity` plus 64 operations per byte of the font: beyond, the subset throws a
+  `FontResourceLimitException`.
 - The default instance of a font with TrueType outlines is subset like a static font.

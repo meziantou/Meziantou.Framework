@@ -1404,11 +1404,14 @@ public static class FontsFuzzTargets
         var subset = LoadSingle(FontSubsetter.WriteSfnt(isTrueType ? FontTags.TrueType : FontTags.OpenTypeCff, tables), "The subset of the instance");
         FuzzAssert.Equal(face.GlyphCount, subset.GlyphCount, "The subset of the instance does not have the glyphs of the font");
         using var scratch = new GlyphScratch(SharedEnvironment.CreateAllocator("fuzz"));
+
+        // The advances cost less than the subset did: they fit in the budget of the font
+        var fontBudget = GlyfInstanceWriter.CreateFontBudget(face);
         foreach (var glyph in closure)
         {
             if (isTrueType)
             {
-                FuzzAssert.Equal(GlyfInstanceWriter.GetAdvance(face, glyph), subset.GetAdvanceWidth(glyph), $"The subset of the instance changes the advance of the glyph {glyph}");
+                FuzzAssert.Equal(GlyfInstanceWriter.GetAdvance(face, glyph, ref fontBudget), subset.GetAdvanceWidth(glyph), $"The subset of the instance changes the advance of the glyph {glyph}");
             }
 
             GlyphBox? expected = null;
@@ -1889,6 +1892,10 @@ public static class FontsFuzzTargets
 
         // A function that calls itself, which exhausts the budget (FontTests)
         yield return ("boxes-recursion", [(byte)boxes, 12, 0x01 | 0x02 | 0x04, 0, 0, 0, 2, 0, 16, 0, 14, 0xB0, 0, 0x2C, 0x2D, 0xB0, 1, 0x2C, 0xB8, 0x7F, 0xFF, 0xB0, 0, 0x2A, 0x2D, 0, 3, 0xB0, 0, 0x21, 0xB8, 0x7F, 0xFF, 0xB0, 1, 0x2A]);
+
+        // A glyph that changes the state the control value program left, restored after it (FontTests): it writes the
+        // storage locations 0 and 254 (WS), and rounds the twilight point 199 (SZP0 0, MDAP[r])
+        yield return ("boxes-state", [(byte)boxes, 12, 0x01 | 0x04, 0, 200, 255, 0, 0, 16, 0, 3, 0xB0, 0, 0x21, 0xB1, 0, 7, 0x42, 0xB1, 254, 7, 0x42, 0xB0, 0, 0x13, 0xB0, 199, 0x2F]);
 
         static byte[] Section(byte[]? table) => table is null ? [0, 0] : [(byte)(table.Length >> 8), (byte)table.Length, .. table];
     }

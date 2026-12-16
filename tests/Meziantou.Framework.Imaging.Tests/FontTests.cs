@@ -1264,7 +1264,8 @@ public sealed class FontTests
     [Fact]
     public void TheComplexityOfAGlyphIsLimited()
     {
-        // A square is 4 points; a composite of two squares is 2 components and 8 points.
+        // A square is 4 points; a composite of two squares is 2 components, 8 points, and the 4 points of the second
+        // square moved by its offset.
         var builder = new FontBuilder { CmapFormats = FontCmapFormats.Format4 };
         builder.AddGlyph(FontGlyph.Empty(500));
         var square = builder.AddGlyph(FontGlyph.Rectangle(500, 0, 0, 100, 100), 'a');
@@ -1279,8 +1280,18 @@ public sealed class FontTests
         Assert.Equal(3, exception.Limit);
         Assert.Equal(4, exception.Requested);
 
-        Assert.NotEmpty(FontTestSupport.GetOutline(Load(builder, 10), pair));
-        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => FontTestSupport.GetOutline(Load(builder, 9), pair)).Kind);
+        Assert.NotEmpty(FontTestSupport.GetOutline(Load(builder, 14), pair));
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => FontTestSupport.GetOutline(Load(builder, 13), pair)).Kind);
+
+        // A component nested in another one is moved, and charged, at each level: 4 points, moved by their scale
+        // and their offset at the inner level, and by their offset at the outer one.
+        var nested = new FontBuilder { CmapFormats = FontCmapFormats.Format4 };
+        nested.AddGlyph(FontGlyph.Empty(500));
+        var inner = nested.AddGlyph(FontGlyph.Rectangle(500, 0, 0, 100, 100), 'a');
+        var middle = nested.AddGlyph(FontGlyph.Composite(500, new FontComponent { GlyphId = inner, Argument1 = 10, XScale = 1.5 }));
+        var outer = nested.AddGlyph(FontGlyph.Composite(500, new FontComponent { GlyphId = middle, Argument2 = 10 }));
+        Assert.Equal("M10,10L10,110L160,110L160,10L10,10Z", FontTestSupport.GetOutline(Load(nested, 18), outer));
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, Assert.Throws<ImageResourceLimitException>(() => FontTestSupport.GetOutline(Load(nested, 17), outer)).Kind);
 
         // Glyphs that double at each level: 2^20 squares from 21 small glyphs. The limit stops the expansion.
         var doubling = new FontBuilder { CmapFormats = FontCmapFormats.Format4 };
@@ -4048,6 +4059,42 @@ public sealed class FontTests
         }
     }
 
+    [Fact]
+    public void TheGlyphsOfASubsetOfAnInstanceShareABudget()
+    {
+        // A square doubled ten times (1,024 squares), and 100 glyphs made of it: each glyph is within the limit of a
+        // glyph, but all of them together exceed the budget of the font, the limit of a glyph plus 64 operations per
+        // byte of the font.
+        var builder = FontSamples.Variable();
+        var previous = builder.AddGlyph(FontGlyph.Rectangle(500, 0, 0, 10, 10));
+        for (var level = 0; level < 10; level++)
+        {
+            var composite = FontGlyph.Composite(500, new FontComponent { GlyphId = previous }, new FontComponent { GlyphId = previous, Argument1 = 1 });
+            composite.BoundsOverride = new FontBounds(0, 0, 30, 10);
+            previous = builder.AddGlyph(composite);
+        }
+
+        var users = new List<int>();
+        for (var i = 0; i < 100; i++)
+        {
+            users.Add(builder.AddGlyph(FontGlyph.Composite(500, new FontComponent { GlyphId = previous, Argument2 = i })));
+        }
+
+        var environment = new PooledFontEnvironment(new FontResourceLimits { MaxGlyphComplexity = 50_000 }, 64 * 1024 * 1024);
+        var face = FontLoader.Load(builder.Build(), environment)[0];
+        face = face.WithCoordinates([700 << 16, 100 << 16]);
+        Assert.NotNull(face.Instance);
+
+        // One of them is written: 1,024 squares of 4 points, each a contour of 5 bytes of flags and coordinates at least.
+        var loca = GetSfntTable(FontSubsetter.SubsetTrueType(face, [users[0]]), FontTags.Loca);
+        var length = BinaryPrimitives.ReadInt32BigEndian(loca.AsSpan((users[0] + 1) * 4)) - BinaryPrimitives.ReadInt32BigEndian(loca.AsSpan(users[0] * 4));
+        Assert.True(length > 1024 * 5, $"{length} bytes");
+
+        var exception = Assert.Throws<FontResourceLimitException>(() => FontSubsetter.SubsetTrueType(face, users));
+        Assert.Equal(FontResourceLimitKind.GlyphComplexity, exception.Kind);
+        Assert.Equal(50_000 + (64L * face.Data.RawBytes.Length), exception.Limit);
+    }
+
     /// <summary>Gets a table of a font file from its directory.</summary>
     private static byte[] GetSfntTable(byte[] font, uint tag)
     {
@@ -4183,6 +4230,37 @@ public sealed class FontTests
     }
 
     /// <summary>Records the points of an outline, in order.</summary>
+    [Fact]
+    public void LightHintingFitsTheStemsOfAGlyphWithManyEdges()
+    {
+        // 2,000 bars 2 units thick, 2 units apart, from 1 to 8,003 units: 4,000 edges. At 8 pixels for 16 units, a
+        // bar is a pixel thick and starts half a pixel above a pixel: its stem is centered on whole pixels, which moves
+        // every point up by half a pixel (one unit). The edges, the stems and the coordinates are found by sorts and
+        // binary searches: a glyph of many edges is not quadratic.
+        var builder = new FontBuilder { UnitsPerEm = 16, XHeight = 0, CapHeight = 0, CmapFormats = FontCmapFormats.Format4 };
+        builder.AddGlyph(FontGlyph.Empty(16));
+        var bars = new (int X, int Y)[2000][];
+        for (var i = 0; i < bars.Length; i++)
+        {
+            var bottom = (4 * i) + 1;
+            bars[i] = [(0, bottom), (0, bottom + 2), (10, bottom + 2), (10, bottom)];
+        }
+
+        var glyph = builder.AddGlyph(FontGlyph.Polygons(16, bars));
+        var face = FontTestSupport.Load(builder).Face;
+        using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+        using var hinter = GlyphHinter.Create(face, 8, GlyphHinting.Light, scratch, face.Data.Environment.CreateAllocator("hinter"));
+        Assert.Equal(GlyphHinting.Light, hinter.Hinting);
+        var unhinted = new PointRecorder();
+        var budget = new GlyphBudget(FontResourceLimits.Default);
+        face.DecodeOutline(glyph, unhinted, scratch, ref budget);
+        var hinted = new PointRecorder();
+        budget = new GlyphBudget(FontResourceLimits.Default);
+        hinter.DecodeOutline(glyph, hinted, scratch, ref budget);
+        Assert.HasCount(unhinted.Points.Count, hinted.Points);
+        Assert.Equal(unhinted.Points.Select(point => (point.X, point.Y + 1)), hinted.Points);
+    }
+
     private sealed class PointRecorder : OutlineSink
     {
         public List<(double X, double Y)> Points { get; } = [];
@@ -5417,6 +5495,37 @@ public sealed class FontTests
         Assert.Equal(6, unhinted.Width);
         var exception = Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create("B", new TextStyle(LoadHinted(instructions, twilight: 65535, storage: 65535, functions: 65535, stack: 65535, options: small), 12), new TextLayoutOptions { Hinting = TextHinting.Full }));
         Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+    }
+
+    [Fact]
+    public void TheStateTheInstructionsOfAGlyphChangeIsRestoredAndCharged()
+    {
+        // B rounds its points only while the storage location 0 is 0, as the control value program leaves it, then
+        // writes the locations 0 and 32,767: the 32,768 locations between them are restored after the glyph, and
+        // charged to its budget.
+        byte[] instructions = [0xB0, 0, 0x43, 0x58, 0x1B, 0x01, 0xB3, 0, 1, 2, 3, 0x2F, 0x2F, 0x2F, 0x2F, 0x59, 0xB1, 0, 7, 0x42, 0xB9, 0x7F, 0xFF, 0, 7, 0x42];
+        var face = LoadHinted(instructions, storage: 65535).Face;
+        using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+        using var hinter = GlyphHinter.Create(face, 12, GlyphHinting.Full, scratch, face.Data.Environment.CreateAllocator("hinter"));
+        var first = new PointRecorder();
+        var budget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 40_000 });
+        hinter.DecodeOutline(3, first, scratch, ref budget);
+        Assert.Equal(1, first.Points[0].X * 12 / 1024, 1e-9);
+
+        var second = new PointRecorder();
+        budget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 40_000 });
+        hinter.DecodeOutline(3, second, scratch, ref budget);
+        Assert.Equal(first.Points, second.Points);
+
+        budget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 32_768 });
+        var exception = Assert.Throws<FontResourceLimitException>(() => hinter.DecodeOutline(3, new PointRecorder(), scratch, ref budget));
+        Assert.Equal(FontResourceLimitKind.GlyphComplexity, exception.Kind);
+
+        // The failed glyph restored the state too.
+        var third = new PointRecorder();
+        budget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 40_000 });
+        hinter.DecodeOutline(3, third, scratch, ref budget);
+        Assert.Equal(first.Points, third.Points);
     }
 
     /// <summary>

@@ -622,6 +622,15 @@ public sealed class FontFace
     /// </remarks>
     public int GetAdvanceWidth(int glyphId)
     {
+        var budget = new GlyphBudget(Data.Limits);
+        return GetAdvanceWidth(glyphId, ref budget);
+    }
+
+    /// <summary>Gets the advance width of a glyph, in font units, charging the phantom points of an instance to a budget.</summary>
+    /// <exception cref="InvalidFontException">The data of the glyph is malformed.</exception>
+    /// <exception cref="FontResourceLimitException">The glyph exceeds the complexity limit.</exception>
+    internal int GetAdvanceWidth(int glyphId, ref GlyphBudget budget)
+    {
         if ((uint)glyphId >= (uint)GlyphCount)
             return 0;
 
@@ -635,10 +644,7 @@ public sealed class FontFace
             return GetVariedAdvanceWidth(glyphId, advance);
 
         if (_gvar is not null)
-        {
-            var budget = new GlyphBudget(Data.Limits);
             return ItemVariationStore.Round(GlyfOutlineReader.GetAdvance(CreateGlyfContext(), glyphId, ref budget));
-        }
 
         return advance;
     }

@@ -5565,7 +5565,8 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   the text for `under`, `left` and `right`), `text-decoration-thickness`
   (floored to device pixels as in Blink; the overline is outside of the ascent: a thick overline grows away from the text),
   the styles (dashes and waves anchored to the coordinates so the fragments are continuous,
-  wavy as quadratic curves), `text-decoration-skip-ink` (the glyph bounding boxes that cross the line, extended by its
+  wavy as quadratic curves; a wavy line of more than 100,000 half-periods, at least 200,000px, is painted solid so its path
+  stays bounded), `text-decoration-skip-ink` (the glyph bounding boxes that cross the line, extended by its
   thickness, at most 13px as in Chrome, are clipped out, their union snapped to the device pixels; also for the sideways
   glyphs of vertical text, not for the upright ones, as in the browsers; the value of the element of the text applies, not
   the one of the decorating box; the glyphs of the text fragments before and after the fragment on the line are skipped

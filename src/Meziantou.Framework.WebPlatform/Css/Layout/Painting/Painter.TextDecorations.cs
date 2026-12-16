@@ -1177,6 +1177,13 @@ internal sealed partial class Painter
     private static int GetCodePoint(string text, int index)
         => char.IsHighSurrogate(text[index]) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]) ? char.ConvertToUtf32(text[index], text[index + 1]) : text[index];
 
+    /// <summary>
+    /// The largest number of half-periods of a wavy decoration line (at least 200,000 CSS px): a longer line, or one whose
+    /// length is not finite, is painted as a solid line, so the size of its path stays bounded (the browsers do not build the
+    /// whole wave: Chromium fills the line with a tile of the wave, Firefox paints the part in the dirty rectangle).
+    /// </summary>
+    private const double MaxWaveHalfPeriods = 100_000;
+
     private void PaintDecorationLineCore(in TextLine line, double top, double thickness, string style, DisplayPaint paint, int outwards, Node? source)
     {
         var band = SnapToDevicePixels(line.GetBand(top, top + thickness));
@@ -1216,7 +1223,6 @@ internal sealed partial class Painter
                 var amplitude = Math.Max(1, thickness * 1.5);
                 var step = Math.Max(2, thickness * 3);
                 var center = top + amplitude;
-                var path = new DisplayPath();
                 var length = line.InlineEnd - line.InlineStart;
 
                 // The wave is anchored to the coordinates of the group (as the dotted and dashed lines), so the fragments of a
@@ -1230,6 +1236,14 @@ internal sealed partial class Painter
                     phase += period;
                 }
 
+                // A very long line (e.g. extended by a large negative text-decoration-inset) would need too many curves
+                if (!((length + phase + (period * 2)) / step <= MaxWaveHalfPeriods))
+                {
+                    _builder.Add(new DrawRectItem(band, paint) { Source = source });
+                    break;
+                }
+
+                var path = new DisplayPath();
                 var sign = -1;
                 var origin = Point(line, -phase - period, center);
                 path.MoveTo(origin.X, origin.Y);

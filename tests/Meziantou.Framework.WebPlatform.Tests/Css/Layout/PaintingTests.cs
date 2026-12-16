@@ -967,6 +967,21 @@ public sealed class PaintingTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("-100px", true)]
+    [InlineData("-1e6px", false)]
+    [InlineData("-1e9px", false)]
+    [InlineData("calc(-infinity * 1px)", false)]
+    public void TextDecorations_Wavy_VeryLongLineIsSolid(string inset, bool wavy)
+    {
+        // A wavy line extended far beyond the text is painted as a solid line instead of a path of millions of curves
+        var document = Parse($"<div>ab<span style='text-decoration: wavy underline rgb(255, 0, 0) 1px; text-decoration-skip-ink: none; text-decoration-inset: {inset}'>cdef</span>gh</div>");
+        var dump = Dump(document);
+        Assert.Equal(wavy, dump.Contains("draw-path M", StringComparison.Ordinal));
+        Assert.Equal(!wavy, dump.Contains("fill #ff0000", StringComparison.Ordinal));
+        Assert.True(dump.Length < 100_000);
+    }
+
     [Fact]
     public void TextDecorations_Inset_FragmentsOfTheDecoratingBox()
     {

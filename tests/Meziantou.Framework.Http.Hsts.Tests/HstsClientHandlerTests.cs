@@ -1,5 +1,6 @@
 #pragma warning disable CA2000 // Dispose objects before losing scope
 using System.Net;
+using Meziantou.Xunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
@@ -887,16 +888,31 @@ public sealed class HstsClientHandlerTests
     [InlineData("//a\uFFFF\uFFFF\uFFFF\u007Fb/")]
     [InlineData("https:\uFFFF\uFFFF//other.example/")]
     [InlineData("http://\u202E/final")]
-    [InlineData("http://examp\u2028le.com/final")]
-    [InlineData("http://i\uFFFD/final")]
     public async Task Redirect_ToALocationThatIsNotAValidRequestUri_IsNotFollowed(string location)
     {
         var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
         var inner = new RecordingHttpMessageHandler(Redirect(HttpStatusCode.Found, location));
         using var client = new HttpClient(new HstsClientHandler(inner, hsts, maxAutomaticRedirections: 50), disposeHandler: true);
 
-        // The Location comes from the server: one that does not resolve, has an empty host, or has a host that IDNA
-        // cannot convert gives the redirect response back instead of failing the request
+        // The Location comes from the server: one that does not resolve or has an empty host gives the redirect
+        // response back instead of failing the request
+        using var response = await client.GetAsync("http://example.com/start#section", XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(inner.Requests);
+    }
+
+    // Without ICU, IdnMapping skips the UTS #46 checks and converts these hosts to Punycode instead of rejecting them
+    [Theory]
+    [InlineData("http://examp\u2028le.com/final")]
+    [InlineData("http://i\uFFFD/final")]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public async Task Redirect_ToALocationWhoseHostIdnaCannotConvert_IsNotFollowed(string location)
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var inner = new RecordingHttpMessageHandler(Redirect(HttpStatusCode.Found, location));
+        using var client = new HttpClient(new HstsClientHandler(inner, hsts, maxAutomaticRedirections: 50), disposeHandler: true);
+
         using var response = await client.GetAsync("http://example.com/start#section", XunitCancellationToken);
 
         Assert.Equal(HttpStatusCode.Found, response.StatusCode);
@@ -995,7 +1011,9 @@ public sealed class HstsClientHandlerTests
         Assert.Equal(expected, inner.Requests[2].Uri.AbsoluteUri);
     }
 
+    // Without ICU, IdnMapping converts this host to Punycode instead of rejecting it
     [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
     public async Task Header_IsIgnoredForAHostThatIdnaCannotConvert()
     {
         var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);

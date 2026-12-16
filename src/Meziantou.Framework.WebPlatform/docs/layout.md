@@ -4313,10 +4313,15 @@ that are 0, the default alignment of `position-area`, the center of the default 
   `scrollbar-gutter: stable` reserves the gutter on the inline edges (the vertical scrollbar in a horizontal writing mode, the
   horizontal one in a vertical writing mode) when `overflow` is `hidden`, `scroll` or `auto`, `both-edges` on the opposite edge
   too (`GetScrollbarSides`). `FormattingContext.Layout` lays out a scroll container with its forced scrollbars (`scroll`) and the
-  `auto` scrollbars of its last layout (`ScrollState.Scrollbars`, the first guess), then again when its scrolling area needs
+  `auto` scrollbars of its last layout (the first guess: the ones of its last layout in the pass,
+  `LayoutContext.TryGetLastScrollbars`, e.g. by the first layout of an enclosing scroll container, else
+  `ScrollState.Scrollbars`), then again when its scrolling area needs
   other `auto` scrollbars (`ScrollContainers.GetNextScrollbars`: the needed scrollbars are laid out unless they were
   already tried, in which case the scrollbars of both layouts are kept, so the result cannot oscillate; a scrollbar of the
-  first guess that no layout needs is removed, as in a layout that starts without scrollbars). The
+  first guess that no layout needs is removed, as in a layout that starts without scrollbars). Once the scroll containers
+  nested in one laid out again for its scrollbars were laid out again 10,000 times in a pass
+  (`LayoutContext.NestedScrollbarRelayoutCount`), the next ones keep their first guess (nested scroll containers would
+  otherwise take time exponential in their depth). The
   boxes that are sized from the intrinsic sizes of a scroll container before its layout (a shrink-to-fit ancestor, the flex
   layout of its parent: `IntrinsicSizing.GetScrollbarGutters`) assume the scrollbars of its last layout too: when a layout
   pass displays scrollbars that were not assumed (`ContainerBox.ScrollbarGuttersPass`/`AssumedScrollbars`, checked when the

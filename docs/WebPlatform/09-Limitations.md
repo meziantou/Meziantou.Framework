@@ -34,6 +34,12 @@ fails.
   previous ones (e.g. in a document with anchor-positioned boxes, or when printing). Once the nested containers were
   laid out again 10,000 times in a layout, the next nested containers are not clamped: their content after the clamp
   point is shown. The limit only matters for line-clamp containers nested many levels deep.
+- **Nested scroll containers.** With classic scrollbars, a scroll container whose content overflows is laid out again
+  with the scrollbars it needs, and this layout lays out the scroll containers nested in it again. A nested scroll
+  container starts with the scrollbars of its previous layout, so it is usually laid out once by each of these layouts.
+  Once the nested scroll containers were laid out again 10,000 times in a layout to change their scrollbars, the next
+  ones keep the scrollbars of their first layout: their content may overflow without a scrollbar, or a scrollbar
+  that they do not need takes space. The limit only matters for scroll containers nested many levels deep.
 - **Grid lanes track sizing.** To size the tracks of a grid lanes container, each item with an automatic position is
   placed at every track it could start at. These positions, each counted as many times as the item spans tracks, are
   limited to 262,144 per container. Beyond the limit, each item is placed at a single position, the next one in turn,

@@ -51,6 +51,25 @@ internal sealed class LayoutContext
     /// <summary>The number of layouts of the line-clamp containers nested in another one, after their first layout (see <see cref="LineClamp.Layout"/>).</summary>
     internal int NestedLineClampRelayoutCount { get; set; }
 
+    /// <summary>The number of scroll containers being laid out again with the scrollbars that their overflow needs (see <see cref="FormattingContext.Layout"/>).</summary>
+    internal int ScrollbarRelayoutDepth { get; set; }
+
+    /// <summary>The number of layouts of the scroll containers nested in another one laid out again for its scrollbars, after their first layout (see <see cref="FormattingContext.Layout"/>).</summary>
+    internal int NestedScrollbarRelayoutCount { get; set; }
+
+    /// <summary>The scrollbars of the last layout of the scroll containers in the pass: the first guess of their next layout in the pass (see <see cref="FormattingContext.Layout"/>).</summary>
+    private Dictionary<ContainerBox, Scrollbars>? _lastScrollbars;
+
+    /// <summary>Records the scrollbars of the last layout of a scroll container in the pass (see <see cref="TryGetLastScrollbars"/>).</summary>
+    internal void SetLastScrollbars(ContainerBox box, Scrollbars scrollbars) => (_lastScrollbars ??= [])[box] = scrollbars;
+
+    /// <summary>Returns the scrollbars of the last layout of a scroll container in the pass, when it was laid out in the pass.</summary>
+    internal bool TryGetLastScrollbars(ContainerBox box, out Scrollbars scrollbars)
+    {
+        scrollbars = Scrollbars.None;
+        return _lastScrollbars is not null && _lastScrollbars.TryGetValue(box, out scrollbars);
+    }
+
     /// <summary>
     /// Whether the layout that measures the remaining space of the line boxes of a group (<c>text-group-align</c>, see
     /// <see cref="TextGroupAlignment"/>) is in progress: the groups of its contents are measured, but not aligned.
@@ -353,6 +372,11 @@ internal sealed class LayoutContext
             box.LastLayoutFragment = cached;
             cached.LayoutPass = Pass;
             cached.LayoutUse = CurrentLayoutUse;
+            if (cached.IsScrollContainer && ScrollbarThickness > 0)
+            {
+                SetLastScrollbars(box, cached.ScrollbarsDisplayed);
+            }
+
             return cached;
         }
 

@@ -219,6 +219,23 @@ public sealed class ScrollingTests : IDisposable
         Assert.Equal(45, GetRect(document, "b").Width);
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task Scrollbars_NestedScrollContainers_LaidOutInPolynomialTime()
+    {
+        await Task.Yield();
+
+        // Each scroll container is 1px taller than the content box of its parent, which needs a vertical scrollbar: the parent is
+        // laid out again with the scrollbar, which lays out the nested scroll containers again in a narrower space
+        const int Depth = 40;
+        var html = "<style>.s { overflow: auto; height: 100%; padding-bottom: 1px }</style><div style='height: 500px'>"
+            + string.Concat(Enumerable.Repeat("<div class=s>", Depth)) + "<div id=last class=s></div>" + string.Concat(Enumerable.Repeat("</div>", Depth + 1));
+        var document = Parse(html);
+
+        var rect = GetRect(document, "last");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(800 - (15 * Depth), rect.Width);
+    }
+
     [Fact]
     public void Scrollbars_RightToLeft_VerticalScrollbarOnTheLeft()
     {

@@ -2998,6 +2998,38 @@ public sealed class ConvolutionTests
     }
     #endregion
 
+    [Fact]
+    public void TheCandidateCornersCountTowardTheLiveAllocations()
+    {
+        // Isolated bright pixels every 4 pixels on a dark frame of 128 by 128 are as many corners, but those within 3 pixels
+        // of the edges: 900 candidates. The planes of the detector (16 bytes per pixel) fit in the limit, the first block
+        // of 4,096 candidates does not; a flat frame has none.
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxLiveAllocationBytes = (16 * 128 * 128) + (64 * 1024) } };
+        var options = new CornerDetectionOptions { Method = CornerDetectionMethod.Fast, MinDistance = 1, MaxCorners = 10_000 };
+        using var flat = new Image<Gray8>(128, 128, new Gray8(128), configuration);
+        Assert.Empty(flat.Frames[0].DetectCorners(options, Ct));
+
+        using var dots = CreateDots(ImageConfiguration.Default);
+        Assert.HasCount(900, dots.Frames[0].DetectCorners(options, Ct));
+        using var limited = CreateDots(configuration);
+        var exception = Assert.Throws<ImageResourceLimitException>(() => limited.Frames[0].DetectCorners(options, Ct));
+        Assert.Equal(ImageResourceLimitKind.LiveAllocationBytes, exception.Kind);
+
+        static Image<Gray8> CreateDots(ImageConfiguration configuration)
+        {
+            var image = new Image<Gray8>(128, 128, new Gray8(0), configuration);
+            for (var y = 2; y < 128; y += 4)
+            {
+                for (var x = 2; x < 128; x += 4)
+                {
+                    image.Frames[0][x, y] = new Gray8(255);
+                }
+            }
+
+            return image;
+        }
+    }
+
     [Theory]
     [InlineData(CornerDetectionMethod.Harris)]
     [InlineData(CornerDetectionMethod.ShiTomasi)]

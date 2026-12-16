@@ -84,8 +84,9 @@ public partial class SvgAnimationElement
                 var name = GetAttributeValue("attributeName");
                 if (name is not null)
                 {
-                    // A qualified name: the only animatable attribute with a namespace is xlink:href, an alias of href
-                    name = name.Trim(' ', '\t', '\n', '\f', '\r');
+                    // A qualified name: the only animatable attribute with a namespace is xlink:href, an alias of href. As in
+                    // Chromium, the whitespace around the name is not removed (" href" names no attribute): the sanitizer
+                    // removes the attributeName of the href attribute by its exact value
                     var colon = name.IndexOf(':', StringComparison.Ordinal);
                     if (colon >= 0)
                     {

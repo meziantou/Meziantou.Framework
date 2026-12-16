@@ -1155,6 +1155,95 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Render_DrawsTheTriangleStripsOfManyVertices()
+    {
+        // The draws are long enough for the vertices to be processed in several parts: a quad at the end of a strip keeps its winding
+        var result = Run(CreateDevice + Render + """
+            async function drawStrip(quadStart, count, indices) {
+                const module = await createModule(`
+                    const corners = array(vec2f(-1, -1), vec2f(1, -1), vec2f(-1, 1), vec2f(1, 1));
+
+                    @vertex
+                    fn vs(@builtin(vertex_index) vertex: u32) -> @builtin(position) vec4f {
+                        if (vertex < ${quadStart}u) { return vec4f(-1, -1, 0, 1); }
+                        return vec4f(corners[min(vertex - ${quadStart}u, 3u)], 0, 1);
+                    }
+
+                    @fragment
+                    fn fs(@builtin(front_facing) front: bool) -> @location(0) vec4f {
+                        return select(vec4f(0, 1, 0, 1), vec4f(1, 0, 0, 1), front);
+                    }`);
+                const pipeline = device.createRenderPipeline({
+                    layout: 'auto',
+                    vertex: { module },
+                    fragment: { module, targets: [{ format: 'rgba8unorm' }] },
+                    primitive: { topology: 'triangle-strip', stripIndexFormat: indices ? 'uint32' : undefined },
+                });
+                const target = createTarget(2);
+                const encoder = device.createCommandEncoder();
+                const pass = encoder.beginRenderPass({ colorAttachments: [attachment(target.createView())] });
+                pass.setPipeline(pipeline);
+                if (indices) {
+                    const buffer = device.createBuffer({ size: indices.byteLength, usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST });
+                    device.queue.writeBuffer(buffer, 0, indices);
+                    pass.setIndexBuffer(buffer, 'uint32');
+                    pass.drawIndexed(indices.length);
+                } else {
+                    pass.draw(count);
+                }
+
+                pass.end();
+                await submit(encoder);
+                const pixel = await readPixels(target);
+                return [pixel(1, 0), pixel(0, 1)].map(p => p === '255 0 0 255' ? 'front' : p === '0 255 0 255' ? 'back' : p).join(' ');
+            }
+
+            const length = 49152;
+            const results = [];
+            for (let quadStart = length - 4; quadStart <= length; quadStart++) {
+                results.push(await drawStrip(quadStart, quadStart + 4));
+            }
+
+            // A restart starts a new strip: its first triangle is front-facing
+            const indices = new Uint32Array(length + 1).map((_, i) => i);
+            indices[length - 4] = 0xFFFFFFFF;
+            results.push(await drawStrip(length - 3, 0, indices));
+            document.title = results.join();
+            """);
+
+        Assert.Equal("front front,back back,front front,back back,front front,front front", result);
+    }
+
+    [Fact]
+    public void Render_LosesTheDeviceWhenADrawOfManyVerticesRunsTooLong()
+    {
+        var result = Run(CreateDevice + Render + """
+            const module = await createModule(`
+                @vertex
+                fn vs() -> @builtin(position) vec4f {
+                    return vec4f(0, 0, 0, 1);
+                }
+
+                @fragment
+                fn fs() -> @location(0) vec4f {
+                    return vec4f(1);
+                }`);
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+            const target = createTarget(2);
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [attachment(target.createView())] });
+            pass.setPipeline(pipeline);
+            pass.draw(0xFFFFFFFF);
+            pass.end();
+            device.queue.submit([encoder.finish()]);
+            const info = await device.lost;
+            document.title = info.reason;
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 2_000 } });
+
+        Assert.Equal("unknown", result);
+    }
+
+    [Fact]
     public void Render_SamplesTheTextures()
     {
         var result = Run(CreateDevice + Render + """

@@ -105,7 +105,8 @@ Assert.Equal((210, 155), input.MapFromVisualViewport(20, 10));
 
 For a pinch of the touch screen, create a touch pointer for each finger and move them. Each finger in contact is a
 pointer with its own `pointerId` (the first one is the primary pointer), and the `touches` of the touch events are the
-fingers in contact. When the fingers start to pinch, their pointers get `pointercancel`; the `scrollend` event of the
+fingers in contact in the document of the event: as in Blink, a finger that started in another document (an iframe, or
+the parent of an iframe) is not exposed. When the fingers start to pinch, their pointers get `pointercancel`; the `scrollend` event of the
 visual viewport is fired when the last finger is released.
 
 <!-- ref:../../../tests/Meziantou.Framework.WebPlatform.Tests/Html/UserInputTests.cs;region=WebPlatform_TwoFingers;format=md-fenced-code-block;dedent=true -->

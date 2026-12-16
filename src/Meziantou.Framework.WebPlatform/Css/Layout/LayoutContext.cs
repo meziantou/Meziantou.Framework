@@ -39,6 +39,12 @@ internal sealed class LayoutContext
     /// <summary>The number of multi-column containers whose strip is being laid out: a multi-column container laid out in a strip is nested (see <see cref="NestedColumns"/>).</summary>
     internal int MultiColumnDepth { get; set; }
 
+    /// <summary>
+    /// The number of block containers whose children are being laid out to trim the margins adjacent to their block-end edge:
+    /// each of them may lay out its children twice (see <see cref="BlockFormattingContext.MaxNestedBlockEndMarginTrimDepth"/>).
+    /// </summary>
+    internal int BlockEndMarginTrimDepth { get; set; }
+
     /// <summary>The states of the nested multi-column containers laid out in the strip of the outermost one: they keep the layout pass until it is fragmented.</summary>
     internal List<MultiColumnState> NestedColumnStates { get; } = [];
 

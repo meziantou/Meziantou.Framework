@@ -24,7 +24,10 @@ fails.
   stack. A multi-column container nested in more than 4 fragmentation contexts (the columns of other multi-column
   containers, and the pages when printing) is not fragmented by them: its columns are laid out as if it was not nested,
   and it is monolithic for the outer columns. Each fragmentation context lays out the containers nested in it again to
-  fragment them, so the time of the layout grows exponentially with the depth.
+  fragment them, so the time of the layout grows exponentially with the depth. A block container nested in 8 or more
+  block containers that trim the margins at their block-end edge (`margin-trim: block-end`, or a block-end margin that
+  an ancestor trims) does not trim the margins of its own children at that edge: each of these containers can lay out
+  its children twice to find these margins, so the time of the layout grows exponentially with the depth.
 - **Grid lanes track sizing.** To size the tracks of a grid lanes container, each item with an automatic position is
   placed at every track it could start at. These positions, each counted as many times as the item spans tracks, are
   limited to 262,144 per container. Beyond the limit, each item is placed at a single position, the next one in turn,

@@ -1241,7 +1241,8 @@ not implemented yet (the grid lanes): their children are stacked without collaps
     all their margins. These margins are only known once the children are laid out: when some of them are not zero
     (`MarginCollapsing.HasEndMargins`), `BlockFormattingContext.LayoutContents` restores the state of the context and lays
     the children out again with the index of that last child (the margins after the clamp point of a line-clamp container
-    are not trimmed);
+    are not trimmed). A container nested in `MaxNestedBlockEndMarginTrimDepth` (8) such containers lays out its children
+    once and does not trim them (`LayoutContext.BlockEndMarginTrimDepth`): each level may double the layout work;
   - the child gets `ConstraintSpace.TrimsBlockStartMargin`/`TrimsBlockEndMargin`: `FormattingContext.Layout` sets these
     margins to zero (so does `BoxFragment.TrimMargins` for the layouts that create their fragment themselves, e.g. the table
     wrapper boxes) and passes the trimming to its own children when the margin collapses with theirs

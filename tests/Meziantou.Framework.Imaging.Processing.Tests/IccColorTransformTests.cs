@@ -2119,10 +2119,12 @@ public sealed class IccColorTransformTests
             Assert.Equal(k, Evaluate(element, (k + 0.5) / 1024)[0]);
         }
 
-        // The 10 steps of the binary search are part of the cost: a curve repeated by many positions exceeds the work per color
+        // The 10 steps of the binary search are part of the cost: a curve repeated by many positions exceeds the work per
+        // color, 65,536 operations (4,369 evaluations of 15 operations)
         Assert.Equal(4 + 10 + 1, ParseElement(element).Cost);
-        IccMpeParser.CreateStage(Stage(element, [.. Enumerable.Repeat(element.Length, 1000)]), 1, 1, new IccMpeParseContext("source", 0x41324231));
-        Assert.Throws<UnsupportedImageFeatureException>(() => IccMpeParser.CreateStage(Stage(element, [.. Enumerable.Repeat(element.Length, 100_000)]), 1, 1, new IccMpeParseContext("source", 0x41324231)));
+        IccMpeParser.CreateStage(Stage(element, [.. Enumerable.Repeat(element.Length, 4369)]), 1, 1, new IccMpeParseContext("source", 0x41324231));
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => IccMpeParser.CreateStage(Stage(element, [.. Enumerable.Repeat(element.Length, 4370)]), 1, 1, new IccMpeParseContext("source", 0x41324231)));
+        Assert.Contains("65550 operations per color, more than the 65536 supported", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -8,8 +8,12 @@ internal sealed class IccMpeParseContext
     /// <summary>The largest nesting of calculator elements: a sub-element is smaller than its calculator, so cycles are impossible, but deep nesting would exhaust the call stack.</summary>
     public const int MaxDepth = 16;
 
-    /// <summary>The largest number of operations of one evaluation of a tag (see <see cref="IccMpeElement.Cost"/>).</summary>
-    public const long MaxCost = 1 << 20;
+    /// <summary>
+    /// The largest number of operations of one evaluation of a tag (see <see cref="IccMpeElement.Cost"/>): each color of an
+    /// image is evaluated, so the work of a conversion is this cost times the number of distinct colors. Real profiles need
+    /// a few hundred operations, or a few thousand for a lookup table of many inputs.
+    /// </summary>
+    public const long MaxCost = 1 << 16;
 
     /// <summary>The largest number of channels between two elements and of scratch values of a tag.</summary>
     public const int MaxChannels = 65_535;

@@ -1300,6 +1300,11 @@ var options = new BrowsingContextOptions
   locked (the port stays open, as in Chromium). `Connect` and `Disconnect` fire the `connect` and `disconnect` events of
   the ports, which bubble to `navigator.serial`; a disconnection errors the streams of an open port. Unloading a page or
   terminating a worker closes its ports.
+- Once the permission is revoked (by `forget()` in any window or worker of the origin, or by
+  [Revoke](cref:Meziantou.Framework.WebPlatform.Dom.SerialProvider.Revoke)), the ports of the origin are closed in a task,
+  as in Chromium: their streams fail with a `NetworkError`. Until then, the reads and the writes fail with a
+  `NetworkError`, and so do `setSignals()` and `getSignals()`. `open()` fails with a `NetworkError` until the origin is
+  allowed to use the port again.
 - A prerendered page gets the ports, and asks the user, once it is shown.
 
 ## HID devices

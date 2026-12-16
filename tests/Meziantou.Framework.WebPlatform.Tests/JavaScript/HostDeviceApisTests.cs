@@ -2313,6 +2313,75 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task Serial_RevokedPermission_ClosesThePort()
+    {
+        var serial = new SerialProvider();
+        var port = new LoopbackSerialPort();
+        serial.Connect(port);
+        serial.Allow(port, "https://example.com");
+        var document = Load("<script></script>", new BrowsingContextOptions { Serial = new WebSerialOptions { Provider = serial } });
+        Assert.Equal("true", await RunAsync(document, """
+            (async () => {
+              const [port] = await navigator.serial.getPorts();
+              window.port = port;
+              await port.open({ baudRate: 9600 });
+              window.writer = port.writable.getWriter();
+              window.reading = port.readable.getReader().read().then(() => 'read', e => e.name);
+              document.title = port.readable !== null;
+            })()
+            """));
+
+        // The port is closed in a task: until then, the operations fail, and the device does not get the bytes
+        serial.Revoke(port, "https://example.com");
+        Assert.Equal("NetworkError,NetworkError|NetworkError|NetworkError|null|NetworkError", await RunAsync(document, """
+            (async () => {
+              const signals = await Promise.allSettled([port.setSignals({ dataTerminalReady: true }), port.getSignals()]);
+              const write = await writer.write(new Uint8Array([1, 2, 3])).then(() => 'written', e => e.name);
+              const read = await reading;
+              await new Promise(resolve => setTimeout(resolve, 0));
+              const readable = String(port.readable);
+              const open = await port.open({ baudRate: 9600 }).then(() => 'opened', e => e.name);
+              document.title = [signals.map(r => r.reason?.name ?? r.status).join(), write, read, readable, open].join('|');
+            })()
+            """));
+
+        serial.Allow(port, "https://example.com");
+        Assert.Equal("true", await RunAsync(document, "port.open({ baudRate: 9600 }).then(() => document.title = port.readable !== null)"));
+    }
+
+    [Fact]
+    public async Task Serial_ForgetInAnotherWindow_ClosesThePortsOfTheOrigin()
+    {
+        var serial = new SerialProvider();
+        var port = new LoopbackSerialPort();
+        serial.Connect(port);
+        serial.Allow(port, "https://example.com");
+        serial.Allow(port, "https://other.example");
+        var options = new BrowsingContextOptions { Serial = new WebSerialOptions { Provider = serial } };
+        const string OpenScript = """
+            navigator.serial.getPorts().then(async ([port]) => {
+              window.port = port;
+              await port.open({ baudRate: 9600 });
+              document.title = port.readable !== null;
+            })
+            """;
+        const string OpenedScript = "setTimeout(() => document.title = port.readable !== null, 0)";
+
+        // Each window has its own event loop: RunAsync runs the one of the last window
+        var document = Load("<script></script>", options);
+        Assert.Equal("true", await RunAsync(document, OpenScript));
+        var other = Load("<script></script>", options, "https://other.example/");
+        Assert.Equal("true", await RunAsync(other, OpenScript));
+        var forgetting = Load("<script></script>", options);
+        Assert.Equal("true", await RunAsync(forgetting, OpenScript));
+
+        Assert.Equal("false", await RunBothAsync(forgetting, document, "port.forget().then(() => document.title = port.readable !== null)"));
+        Assert.Equal("false", await RunBothAsync(document, other, OpenedScript));
+        Assert.Equal("true", await RunBothAsync(other, document, OpenedScript));
+        Assert.False(serial.IsAllowed(port, "https://example.com"));
+    }
+
+    [Fact]
     public void Serial_IsOnlyExposedToTheSecureContexts()
     {
         Assert.Equal("false,true", Run(Load("<script>document.title = ['serial' in navigator, typeof SerialPort === 'undefined'].join();</script>", url: "http://example.com/")));

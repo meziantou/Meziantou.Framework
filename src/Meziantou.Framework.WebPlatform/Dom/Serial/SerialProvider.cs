@@ -123,7 +123,11 @@ public class SerialProvider
         }
     }
 
-    /// <summary>Revokes the permission of an origin to use a port, as <c>SerialPort.forget()</c> does.</summary>
+    /// <summary>
+    /// Revokes the permission of an origin to use a port, as <c>SerialPort.forget()</c> does: the <c>SerialPort</c> objects
+    /// of the port in the windows and the workers of the origin are closed (in a task of each one), so their streams fail
+    /// with a <c>NetworkError</c>, and they cannot open it again.
+    /// </summary>
     /// <param name="port">The port.</param>
     /// <param name="origin">The serialization of the origin.</param>
     public void Revoke(SerialHostPort port, string origin)
@@ -132,9 +136,16 @@ public class SerialProvider
         ArgumentNullException.ThrowIfNull(origin);
         lock (_lock)
         {
-            if (_allowedPorts.TryGetValue(origin, out var ports))
+            if (!_allowedPorts.TryGetValue(origin, out var ports) || !ports.Remove(port))
+                return;
+        }
+
+        // As Chromium does when a permission is revoked, the connections of the origin to the port are closed
+        foreach (var global in GetGlobals())
+        {
+            if (global.Origin == origin)
             {
-                ports.Remove(port);
+                global.OnPermissionRevoked(port);
             }
         }
     }

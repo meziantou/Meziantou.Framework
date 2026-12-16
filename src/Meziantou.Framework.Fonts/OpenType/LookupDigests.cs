@@ -25,9 +25,10 @@ namespace Meziantou.Framework.Fonts;
 /// thousands of lookups at one lookup of thousands of subtables, or thousands of subtables at coverage tables of every
 /// glyph. The lookups at one offset share their digests, and so do the subtables of one large coverage table. The
 /// entries of the tables they read are charged to a work in proportion with the size of the table, and what they keep
-/// (the digests of the subtables, the pages of the coverage caches) to a memory: once either is spent, a lookup gets the
-/// digest of every glyph, a subtable is tried at every glyph, and a glyph is looked up in its coverage table, which
-/// gives the same glyphs as before at the cost of the lookups of the font.
+/// (the digests of the subtables and of the shared coverage tables, the pages of the coverage caches) to a memory: once
+/// either is spent, a lookup gets the digest of every glyph, a subtable is tried at every glyph, and a glyph is looked
+/// up in its coverage table, which gives the same glyphs as before at the cost of the lookups of the font. The offsets
+/// read from the table are hashed with a random seed (<see cref="RandomizedEqualityComparer{T}"/>).
 /// </para>
 /// </remarks>
 internal sealed class LookupDigests
@@ -47,6 +48,9 @@ internal sealed class LookupDigests
     // The memory of the digest of a subtable of a lookup that has several: its digest and its bits in the sets of
     // SubtableDigests.
     private const int SubtableDigestSize = 48;
+
+    // The memory of the digest of a large coverage table that the subtables share: the digest and its entry in the dictionary.
+    private const int SharedCoverageSize = 48;
 
     private const int SubstitutionContext = 5;
     private const int SubstitutionChainedContext = 6;
@@ -135,7 +139,7 @@ internal sealed class LookupDigests
         {
             // The lookups at one offset of the table are one lookup.
             var lookup = _table.GetLookup(_data.Span, index);
-            _lookupsByOffset ??= [];
+            _lookupsByOffset ??= new(RandomizedEqualityComparer<int>.Instance);
             if (_lookupsByOffset.TryGetValue(lookup.Offset, out var same))
             {
                 _digests[index] = _digests[same];
@@ -167,7 +171,7 @@ internal sealed class LookupDigests
     /// <returns>The cache, or <see langword="null"/> when the memory of a new one is refused: the glyphs are looked up in the table.</returns>
     public CoverageCache? GetCoverage(int offset)
     {
-        _coverages ??= [];
+        _coverages ??= new(RandomizedEqualityComparer<int>.Instance);
         if (!_coverages.TryGetValue(offset, out var coverage))
         {
             if (!TryReserve(CoverageCache.Size))
@@ -355,9 +359,10 @@ internal sealed class LookupDigests
             }
         }
 
-        if (isShared)
+        // The digest of a large coverage table is kept while the memory allows it; past that, the table is read again for each subtable that refers to it.
+        if (isShared && TryReserve(SharedCoverageSize))
         {
-            (_coverageDigests ??= [])[offset] = coverage;
+            (_coverageDigests ??= new(RandomizedEqualityComparer<long>.Instance))[offset] = coverage;
         }
 
         digest.Add(coverage);

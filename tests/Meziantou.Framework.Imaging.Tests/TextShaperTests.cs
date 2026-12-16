@@ -2693,6 +2693,22 @@ public sealed class TextShaperTests
     }
 
     [Fact]
+    public void TheDigestOfASharedCoverageIsKeptOnlyWhileTheMemoryAllowsIt()
+    {
+        // Once the memory is spent, the digest of the coverage the subtables share is not kept: the coverage is read
+        // for each subtable, and the digest is the same.
+        var font = FontTestSupport.Load(CreateFontWithSubtables(lookupCount: 1, subtableCount: 1000, coverageCount: 100));
+        var expected = ShapingCache.Create(font.Face, isPositioning: false).Get(0, out _);
+        var digests = ShapingCache.Create(font.Face, isPositioning: false);
+        Assert.True(digests.TryReserve(digests.RemainingMemory));
+        var work = digests.RemainingWork;
+        Assert.Equal(expected, digests.Get(0, out var subtables));
+        Assert.Null(subtables);
+        Assert.Equal(work - 1000 - (1000 * 100), digests.RemainingWork);
+        Assert.Equal(0, digests.RemainingMemory);
+    }
+
+    [Fact]
     public void ALookupWhoseDigestIsRefusedTheWorkIsTriedAtEveryGlyph()
     {
         var builder = FontSamples.Boxes();

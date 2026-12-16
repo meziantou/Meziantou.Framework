@@ -79,6 +79,7 @@ internal sealed class ExrDwaEncoder : IDisposable
     private readonly ushort[] _coefficients = new ushort[3 * 64];
     private readonly List<ChannelState> _channels = [];
     private readonly List<int> _rules = [];
+    private readonly List<ChannelState[]> _units = [];
     private ExrHuffman? _huffman;
     private PooledBuffer? _planes;
     private PooledBuffer? _ac;
@@ -196,7 +197,7 @@ internal sealed class ExrDwaEncoder : IDisposable
         var dc = unsafe(MemoryMarshal.Cast<byte, ushort>(dcBytes[..(int)(2 * lossyBlocks)]));
         var acCount = 0;
         var dcCount = 0;
-        foreach (var unit in GetUnits())
+        foreach (var unit in _units)
         {
             EncodeUnit(unit, planes, ac, ref acCount, dc, ref dcCount);
         }
@@ -404,7 +405,8 @@ internal sealed class ExrDwaEncoder : IDisposable
         _channels.Clear();
         _rules.Clear();
         var channels = layout.Channels;
-        var groups = new List<(string Prefix, int[] Slots)>();
+        var groups = new List<int[]>();
+        var groupIndex = new Dictionary<string, int>(StringComparer.Ordinal);
         var offset = 0;
         for (var c = 0; c < channels.Count; c++)
         {
@@ -429,16 +431,16 @@ internal sealed class ExrDwaEncoder : IDisposable
                 }
             }
 
-            var group = groups.FindIndex(item => string.Equals(item.Prefix, prefix, StringComparison.Ordinal));
-            if (group < 0)
+            if (!groupIndex.TryGetValue(prefix, out var group))
             {
-                groups.Add((prefix, [-1, -1, -1]));
-                group = groups.Count - 1;
+                group = groups.Count;
+                groups.Add([-1, -1, -1]);
+                groupIndex.Add(prefix, group);
             }
 
             if (csc >= 0)
             {
-                groups[group].Slots[csc] = c;
+                groups[group][csc] = c;
             }
 
             _channels.Add(state);
@@ -447,8 +449,9 @@ internal sealed class ExrDwaEncoder : IDisposable
         _rules.Sort();
 
         // A group of three channels of the same sampling is a colour set
+        _units.Clear();
         var set = 0;
-        foreach (var (_, slots) in groups)
+        foreach (var slots in groups)
         {
             if (slots[0] < 0 || slots[1] < 0 || slots[2] < 0)
                 continue;
@@ -464,7 +467,17 @@ internal sealed class ExrDwaEncoder : IDisposable
                 _channels[slots[component]].Component = component;
             }
 
+            _units.Add([_channels[slots[0]], _channels[slots[1]], _channels[slots[2]]]);
             set++;
+        }
+
+        // The lossy units in their coding order: the colour sets, then the other lossy channels (section 8.5)
+        foreach (var state in _channels)
+        {
+            if (state.Scheme == 1 && state.Set < 0)
+            {
+                _units.Add([state]);
+            }
         }
     }
 
@@ -490,30 +503,6 @@ internal sealed class ExrDwaEncoder : IDisposable
 
         BinaryPrimitives.WriteUInt16LittleEndian(destination, (ushort)length);
         return length;
-    }
-
-    /// <summary>Gets the lossy units in their coding order: the colour sets, then the other lossy channels (section 8.5).</summary>
-    private List<ChannelState[]> GetUnits()
-    {
-        var units = new List<ChannelState[]>();
-        for (var set = 0; ; set++)
-        {
-            var members = _channels.Where(state => state.Set == set).OrderBy(state => state.Component).ToArray();
-            if (members.Length == 0)
-                break;
-
-            units.Add(members);
-        }
-
-        foreach (var state in _channels)
-        {
-            if (state.Scheme == 1 && state.Set < 0)
-            {
-                units.Add([state]);
-            }
-        }
-
-        return units;
     }
 
     /// <summary>Codes the blocks of a unit: its DC values, component by component, and its AC symbols, block by block.</summary>

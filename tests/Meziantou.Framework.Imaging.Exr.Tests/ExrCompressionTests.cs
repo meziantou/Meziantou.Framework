@@ -918,6 +918,47 @@ public sealed class ExrCompressionTests
     }
 
     [Fact]
+    public void DwaChunksOfManyLayersFormAColourSetForEachLayer()
+    {
+        // 10,000 layers of blue, green and red, in that order, and a lossless alpha: each layer is a colour set, and the
+        // work of the chunk grows with its channels, not with their square
+        const int Layers = 10_000;
+        var channels = new ExrChannel[Layers * 4];
+        for (var layer = 0; layer < Layers; layer++)
+        {
+            var prefix = string.Create(CultureInfo.InvariantCulture, $"L{layer}.");
+            channels[(layer * 4) + 0] = new ExrChannel(prefix + "B", ExrPixelType.Half, false, 1, 1);
+            channels[(layer * 4) + 1] = new ExrChannel(prefix + "G", ExrPixelType.Half, false, 1, 1);
+            channels[(layer * 4) + 2] = new ExrChannel(prefix + "R", ExrPixelType.Half, false, 1, 1);
+            channels[(layer * 4) + 3] = new ExrChannel(prefix + "A", ExrPixelType.Half, false, 1, 1);
+        }
+
+        var layout = new ExrChunkLayout(channels, 1, 0, 1);
+        var data = new byte[layout.GetDataLength()];
+        for (var c = 0; c < channels.Length; c++)
+        {
+            BinaryPrimitives.WriteHalfLittleEndian(data.AsSpan(2 * c), (Half)(0.25 * (c % 4)));
+        }
+
+        var scope = AllocationScope.Create(ImageConfiguration.Default, "exr dwa");
+        using var encoder = new ExrDwaEncoder(scope, 45, data.Length + 4096, 1, 1, channels.Length, huffman: true);
+        var stored = new byte[(data.Length * 4) + 4096];
+        var length = encoder.Compress(data, stored, layout, huffman: true);
+        using var decoder = new ExrDwa(scope);
+        var decoded = new byte[data.Length];
+        decoder.Decompress(stored.AsSpan(0, length), decoded, layout);
+        for (var c = 0; c < channels.Length; c++)
+        {
+            var expected = (double)BinaryPrimitives.ReadHalfLittleEndian(data.AsSpan(2 * c));
+            var actual = (double)BinaryPrimitives.ReadHalfLittleEndian(decoded.AsSpan(2 * c));
+            Assert.True(Math.Abs(expected - actual) <= (c % 4 == 3 ? 0 : 0.01), $"{channels[c].Name}: {expected} {actual}");
+        }
+
+        // A DC value for each colour set, which codes its three components
+        Assert.Equal(3 * Layers, BinaryPrimitives.ReadInt64LittleEndian(stored.AsSpan(8 * 9)));
+    }
+
+    [Fact]
     public void AConstantDwaBlockIsExact()
     {
         // A block of one value has only a DC coefficient, which the inverse of the DC-only block gives back

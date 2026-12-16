@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using SpecGen.Idl;
 
 namespace Meziantou.Framework.WebPlatform.Wpt;
@@ -12,7 +13,7 @@ namespace Meziantou.Framework.WebPlatform.Wpt;
 /// The attributes are conditional: they are read from the build of the library that emits them (idl-metadata/, see the
 /// project file), loaded in its own context, so their types are compared by name.
 /// </summary>
-public sealed class IdlCoverageTests
+public sealed partial class IdlCoverageTests
 {
     /// <summary>The webref files (specifications) whose IDL must be fully implemented.</summary>
     private static readonly string[] Specifications = ["dom", "html", "SVG2", "filter-effects-1", "css-masking-1", "geometry-1", "mathml-core", "svg-animations", "svg-paths", "wai-aria-1.3",
@@ -37,6 +38,54 @@ public sealed class IdlCoverageTests
             loadContext.Unload();
         }
     }
+
+    /// <summary>
+    /// Each event handler attribute (<c>onbeforeprint</c>...) names an event that the library fires: the name of the event is in
+    /// the code written by hand, not only in the generated bindings (a handler that is never called, as <c>onbeforeprint</c> was
+    /// before https://github.com/meziantou/Meziantou.Framework/issues/6567).
+    /// </summary>
+    [Fact]
+    public void EventHandlerAttributesNameEventsThatTheLibraryFires()
+    {
+        HashSet<string> events;
+        var loadContext = new AssemblyLoadContext(nameof(IdlCoverageTests), isCollectible: true);
+        try
+        {
+            var assembly = loadContext.LoadFromAssemblyPath(Path.Combine(AppContext.BaseDirectory, "idl-metadata", "Meziantou.Framework.WebPlatform.dll"));
+            events = assembly.GetTypes()
+                .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                .Where(property => typeof(Delegate).IsAssignableFrom(property.PropertyType))
+                .SelectMany(property => GetIdlNames(property, typeof(IdlMemberAttribute)))
+                .Where(name => name.StartsWith("on", StringComparison.Ordinal))
+                .Select(name => name[2..])
+                .ToHashSet(StringComparer.Ordinal);
+        }
+        finally
+        {
+            loadContext.Unload();
+        }
+
+        Assert.NotEmpty(events);
+        var literals = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var directory in Directory.EnumerateDirectories(Path.Combine(WptPaths.Root, "src"), "Meziantou.Framework.WebPlatform*"))
+        {
+            foreach (var file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".g.cs", StringComparison.Ordinal))
+                    continue;
+
+                foreach (Match match in StringLiteralRegex().Matches(File.ReadAllText(file)))
+                {
+                    literals.Add(match.Groups["value"].Value);
+                }
+            }
+        }
+
+        Assert.Empty(events.Where(name => !literals.Contains(name)).Order(StringComparer.Ordinal));
+    }
+
+    [GeneratedRegex("\"(?<value>[a-z]+)\"", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 10_000)]
+    private static partial Regex StringLiteralRegex();
 
     private static void CheckCoverage(IdlModel idl, Dictionary<string, string> exclusions, Assembly assembly)
     {

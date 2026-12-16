@@ -129,6 +129,28 @@ public sealed class MediaElementTests : IDisposable
             if (test._files.TryGetValue(url.AbsolutePath, out var file))
                 return new DocumentResource(file) { Headers = [new("Content-Type", "application/octet-stream")] };
 
+            // A server that answers the first range request with the metadata, and redirects the next ones to the entire
+            // resource on another origin (/redirected-ranges?other) or on the same origin (/redirected-ranges?same)
+            if (url.AbsolutePath == "/redirected-ranges")
+            {
+                var body = Encoding.UTF8.GetBytes("MEDIA duration=6 width=12 height=8\n0123456789");
+                var range = request.Headers.First(header => header.Key == "Range").Value;
+                if (range == "bytes=0-")
+                {
+                    return new DocumentResource(body.AsMemory(0, 40))
+                    {
+                        StatusCode = 206,
+                        Headers = [new("Content-Range", string.Create(CultureInfo.InvariantCulture, $"bytes 0-39/{body.Length}"))],
+                    };
+                }
+
+                var location = url.Query == "?other" ? "https://other.example/entire" : "https://example.com/entire";
+                return new DocumentResource("") { StatusCode = 302, Headers = [new("Location", location)] };
+            }
+
+            if (url.AbsolutePath == "/entire")
+                return new DocumentResource(Encoding.UTF8.GetBytes("MEDIA duration=6 width=12 height=8\n0123456789")) { Headers = [new("Content-Type", "application/octet-stream")] };
+
             // A server that answers the range requests with 16 bytes of the resource at a time
             if (url.AbsolutePath.StartsWith("/ranged", StringComparison.Ordinal))
             {
@@ -954,6 +976,21 @@ public sealed class MediaElementTests : IDisposable
         Assert.Null(video.Error);
     }
 
+
+    [Theory]
+    [InlineData("same", true)]
+    [InlineData("other", false)]
+    public void PartialResponses_RedirectedToAnotherOrigin_AreNotCorsSameOrigin(string target, bool corsSameOrigin)
+    {
+        var document = Load($"<video src='/redirected-ranges?{target}'></video>");
+        var video = Media<HtmlVideoElement>(document);
+        Advance(0.1);
+        Assert.Contains($"Video https://example.com/redirected-ranges?{target}", _requests);
+        Assert.Equal((6d, 12u), (video.Duration, video.VideoWidth));
+
+        // The player of the resource receives the bytes of the response of another origin: the canvases are tainted by the video
+        Assert.Equal(corsSameOrigin, video.IsMediaDataCorsSameOrigin);
+    }
     [Fact]
     public void MediaDocument_ContainsAVideoElementThatUsesTheResponseOfTheNavigation()
     {

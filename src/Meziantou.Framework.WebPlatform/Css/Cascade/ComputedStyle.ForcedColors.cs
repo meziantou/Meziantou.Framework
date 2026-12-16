@@ -225,7 +225,7 @@ internal sealed partial class ComputedStyle
     internal string GetUsedValue(string property)
     {
         var value = GetResolvedValue(property, forceColors: Environment.ForcedColors);
-        if (VisitedLink is null || UnvisitedStyle is not null)
+        if (!PaintsVisitedColors)
             return value;
 
         var physical = LogicalProperties.GetPhysicalProperty(property, this) ?? property;

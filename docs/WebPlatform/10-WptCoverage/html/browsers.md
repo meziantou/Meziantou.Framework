@@ -9,17 +9,17 @@ description: "The results of the web-platform-tests of html/browsers, and why th
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 3,221 | 3,275 | 0 | 98% |
+| [Stable](#stable-tests) | 3,222 | 3,275 | 0 | 98% |
 | [Tentative](#tentative-tests) | 40 | 65 | 0 | 62% |
 | [Reftests](#reftests) | 4 | 4 | 0 | 100% |
 | [Crash tests](#crash-tests) | 5 | 5 | 0 | 100% |
-| **All** | **3,270** | **3,349** | **0** | **98%** |
+| **All** | **3,271** | **3,349** | **0** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
-- **TEST BUG**: 29 (1 passed by two browsers or more)
+- **TEST BUG**: 28 (0 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 6 (1 passed by two browsers or more)
 - **TEST RUNNER**: 2 (1 passed by two browsers or more)
 - **OUT OF SCOPE**: 4 (0 passed by two browsers or more)
@@ -51,7 +51,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`browsing-the-web/back-forward-cache/weblocks-worker.https.window.js`](https://wpt.fyi/results/html/browsers/browsing-the-web/back-forward-cache/weblocks-worker.https.window.js) | Fail | 0 / 1 | CS | NOT IMPLEMENTED | the dedicated workers of a document in the back/forward cache are not suspended (only the tasks and timers of its window are): the lock released by the test window is granted to the worker of the cached page, whose callback runs and posts `granted` to the `BroadcastChannel` before the page is restored |
 | [`browsing-the-web/history-traversal/001.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/001.html) | Pass | 1 / 1 | CFS |  |  |
 | [`browsing-the-web/history-traversal/PopStateEvent.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/PopStateEvent.html) | Pass | 5 / 5 | CFS |  |  |
-| [`browsing-the-web/history-traversal/api-availability.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/api-availability.html) | Fail | 0 / 1 | CF | TEST BUG | the opener navigates the popup's `location` while the popup's first document is not completely loaded and without user activation, so the navigation is a replace (https://html.spec.whatwg.org/multipage/nav-history-apis.html#location-object-navigate, step 3). There is then no entry to go back to: `history.back()` does nothing, and when the checks run the replaced first document has been destroyed (its window has no browsing context, so `window.opener` is null). Chrome and Firefox pass because they keep an entry for the first document here, so going back reloads it and its script ends the test; Safari fails |
+| [`browsing-the-web/history-traversal/api-availability.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/api-availability.html) | Pass | 1 / 1 | CF |  |  |
 | [`browsing-the-web/history-traversal/browsing_context_name.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/browsing_context_name.html) | Pass | 1 / 1 | CF |  |  |
 | [`browsing-the-web/history-traversal/browsing_context_name_cross_origin.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/browsing_context_name_cross_origin.html) | Fail | 0 / 1 | none | OUT OF SCOPE | the navigable target name is kept on traversals, as in the browsers and as `browsing_context_name.html` expects (a same-origin traversal keeps the name set by the later document). The HTML Standard makes the target name that of the document state of the active session history entry (https://html.spec.whatwg.org/multipage/document-sequences.html#nav-target), which this test expects. The two tests cannot both pass; this one fails in every browser |
 | [`browsing-the-web/history-traversal/browsing_context_name_cross_origin_2.html`](https://wpt.fyi/results/html/browsers/browsing-the-web/history-traversal/browsing_context_name_cross_origin_2.html) | Fail | 0 / 1 | none | TEST BUG | the step log stringifies the cross-origin `contentWindow.location`, which throws a SecurityError (as in browsers); restoring the target name on traversal is not implemented either |

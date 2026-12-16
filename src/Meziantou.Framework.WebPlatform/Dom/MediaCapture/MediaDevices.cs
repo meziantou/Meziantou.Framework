@@ -343,10 +343,12 @@ public sealed partial class MediaDevices : EventTarget
     // ----------------------------------------------------------------------------------------------------------------
 
     /// <summary>https://w3c.github.io/mediacapture-main/#dfn-camera-information-can-be-exposed</summary>
-    private bool CanExposeCameraInfo => _canExposeCameraInfo || _sources.Exists(s => s.Device.Kind == MediaDeviceKind.VideoInput && !s.IsStopped);
+    /// <remarks>A screen capture (<c>getDisplayMedia()</c>) is not a camera: it does not expose the information of the cameras.</remarks>
+    private bool CanExposeCameraInfo => _canExposeCameraInfo || _sources.Exists(s => s.Device.Kind == MediaDeviceKind.VideoInput && !s.IsStopped && !s.IsDisplayCapture);
 
     /// <summary>https://w3c.github.io/mediacapture-main/#dfn-microphone-information-can-be-exposed</summary>
-    private bool CanExposeMicrophoneInfo => _canExposeMicrophoneInfo || _sources.Exists(s => s.Device.Kind == MediaDeviceKind.AudioInput && !s.IsStopped);
+    /// <remarks>The audio of a screen capture is not a microphone: it does not expose the information of the microphones.</remarks>
+    private bool CanExposeMicrophoneInfo => _canExposeMicrophoneInfo || _sources.Exists(s => s.Device.Kind == MediaDeviceKind.AudioInput && !s.IsStopped && !s.IsDisplayCapture);
 
     /// <summary>https://w3c.github.io/mediacapture-main/#dfn-set-device-information-exposure</summary>
     private void SetDeviceInformationExposure(bool video, bool audio)
@@ -588,10 +590,11 @@ public sealed partial class MediaDevices : EventTarget
             selected.Add(best);
         }
 
-        // The permissions are requested; the devices of the live tracks of the document are already granted
+        // The permissions are requested; the devices of the live tracks of the document are already granted (the tracks of a
+        // screen capture are granted by the display-capture permission, not by the camera nor the microphone permission)
         foreach (var (kind, _, permissionName) in requests)
         {
-            var hasLiveTrack = _sources.Exists(s => GetKind(s.Device) == kind && !s.IsStopped);
+            var hasLiveTrack = _sources.Exists(s => GetKind(s.Device) == kind && !s.IsStopped && !s.IsDisplayCapture);
             if (!hasLiveTrack && Permissions.RequestPermissionToUse(_window, permissionName) != PermissionState.Granted)
             {
                 Fail(PermissionFailure());
@@ -635,7 +638,7 @@ public sealed partial class MediaDevices : EventTarget
     }
 
     /// <summary>Starts a device and creates its track, or returns null when the backend cannot start it.</summary>
-    private MediaStreamTrack? StartCapture(DeviceCandidate candidate, MediaTrackConstraints constraints)
+    private MediaStreamTrack? StartCapture(DeviceCandidate candidate, MediaTrackConstraints constraints, bool isDisplayCapture = false)
     {
         if (Backend is not { } backend)
             return null;
@@ -653,7 +656,7 @@ public sealed partial class MediaDevices : EventTarget
             return null;
         }
 
-        var source = new CaptureDeviceTrackSource(this, candidate.Device, capture, candidate.Model, candidate.Settings, candidate.FixedValues, clock);
+        var source = new CaptureDeviceTrackSource(this, candidate.Device, capture, candidate.Model, candidate.Settings, candidate.FixedValues, clock) { IsDisplayCapture = isDisplayCapture };
         _sources.Add(source);
         return new MediaStreamTrack(_window, source, constraints, new Dictionary<string, object>(candidate.Settings, StringComparer.Ordinal))
         {

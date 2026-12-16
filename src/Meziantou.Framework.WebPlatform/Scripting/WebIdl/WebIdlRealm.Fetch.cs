@@ -279,8 +279,11 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         // The data of the request of a fetch event, kept by the host (see IServiceWorkerFetchOperations.CreateRequest): the
         // origin, the mode "navigate" and the destination of a request are only accepted from it. A page cannot create such
         // a request (the Request constructor rejects the mode "navigate", and its origin is the client), and the values of a
-        // request of a page would make a request to another origin same-origin (its response readable, with credentials).
-        var fetchEvent = Adapter.Get(serialized, Key("fetchEvent")) is var token && Adapter.IsObject(token) && FetchEventRequests.TryGetValue(token, out var context) ? context : null;
+        // request of a page would make a request to another origin same-origin (its response readable, with credentials). The
+        // token is only valid for the URL of the request of the fetch event: the URL list of a Request object is in the realm of
+        // the scripts.
+        var fetchEvent = Adapter.Get(serialized, Key("fetchEvent")) is var token && Adapter.IsObject(token) && FetchEventRequests.TryGetValue(token, out var context)
+            && urlList.Count == 1 && urlList[0].Serialize() == context.Url ? context : null;
 
         var body = Adapter.Get(serialized, Key("body"));
         var request = new FetchRequest(urlList[0])

@@ -398,4 +398,47 @@ public sealed class ScrollMarkerTests : IDisposable
         Click(document, 10, 110);
         Assert.Equal(0, scroller.ScrollLeft);
     }
+
+    [Fact]
+    public void MarkerThatDependsOnItsOwnState_DoesNotLayOutWithoutEnd()
+    {
+        // The marker of b is removed while it is after the active marker, which it is not anymore without a marker: the
+        // markers of the group alternate between [a, b] and [a] at each snapshot. The end of a layout pass only takes the
+        // snapshot of the new groups: the changes of the others are left to the rendering steps, which limit them.
+        var document = Parse("""
+            <style>
+              #scroller { width: 200px; height: 100px; overflow: hidden; scroll-marker-group: before; }
+              #scroller::scroll-marker-group { display: flex; height: 20px; width: 200px; }
+              #scroller > div { height: 100px; }
+              #scroller > div::scroll-marker { content: ""; width: 20px; height: 20px; }
+              #b::scroll-marker:target-after { content: none; }
+            </style>
+            <div id=scroller><div id=a></div><div id=b></div></div>
+            """);
+        RunFrames();
+        Assert.Equal(new PhysicalRect(0, 0, 200, 20), GetRect(document, "scroller", "scroll-marker-group"));
+        Assert.Equal(new PhysicalRect(0, 0, 20, 20), GetRect(document, "a", "scroll-marker"));
+    }
+
+    [Fact]
+    public void GroupThatDependsOnItsOwnState_DoesNotLayOutWithoutEnd()
+    {
+        // The container is not a scroll marker group anymore once a link is current, and becomes one again without a current
+        // link: the snapshots of the end of the layout passes alternate, and the layout is not laid out again more than a few times
+        var document = Parse("""
+            <style>
+              nav { scroll-target-group: auto; }
+              nav:has(a:target-current) { scroll-target-group: none; }
+              #scroller { width: 200px; height: 100px; overflow: hidden; }
+              #scroller > div { height: 100px; }
+            </style>
+            <nav id=nav><a id=l1 href="#a">a</a><a id=l2 href="#b">b</a></nav>
+            <div id=scroller><div id=a></div><div id=b></div></div>
+            """);
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        RunFrames();
+        engine.EnsureLayout();
+        Assert.NotNull(engine.GetBorderBoxRect(Get(document, "nav")));
+    }
 }

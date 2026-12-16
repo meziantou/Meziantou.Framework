@@ -141,9 +141,10 @@ internal sealed partial class InlineLayoutAlgorithm
             offsets.Add(offset);
         }
 
-        void Collect(ContainerBox container)
+        // (a walk without recursion: the inline boxes may be nested deeper than the stack allows)
+        void Collect(ContainerBox root)
         {
-            foreach (var child in container.Children)
+            for (var child = root.FirstChild; child is not null;)
             {
                 switch (child)
                 {
@@ -163,7 +164,12 @@ internal sealed partial class InlineLayoutAlgorithm
                         break;
 
                     case ContainerBox { IsInlineBox: true } box when box.Display.Inside != DisplayInside.Ruby || box.Display.IsInternalRubyBox:
-                        Collect(box);
+                        if (box.FirstChild is { } first)
+                        {
+                            child = first;
+                            continue;
+                        }
+
                         break;
 
                     default:
@@ -171,6 +177,14 @@ internal sealed partial class InlineLayoutAlgorithm
                         Append(BidiControls.ObjectReplacementCharacter);
                         break;
                 }
+
+                // (the next child, after the inline boxes that the child ends)
+                while (child.NextSibling is null && child.Parent is { } parent && !ReferenceEquals(parent, root))
+                {
+                    child = parent;
+                }
+
+                child = child.NextSibling;
             }
         }
 

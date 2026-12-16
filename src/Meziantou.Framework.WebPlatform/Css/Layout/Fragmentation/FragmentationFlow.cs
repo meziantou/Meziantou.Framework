@@ -1,5 +1,6 @@
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -1999,8 +2000,21 @@ internal sealed class FragmentationFlow
     }
 
     /// <param name="isFlowRoot">Whether the box is the root of a parallel flow: its block-end edge is placed by the flow of its container.</param>
+    private void VisitBoxOnNewStack(BoxFragment box, double top, double bottom, VisitContext context, bool isInFlow, bool isFlowRoot) => StackGuard.RunOnNewStack(() =>
+    {
+        VisitBox(box, top, bottom, context, isInFlow, isFlowRoot);
+        return true;
+    });
+
     private void VisitBox(BoxFragment box, double top, double bottom, VisitContext context, bool isInFlow, bool isFlowRoot = false)
     {
+        // (the recursion over the nested boxes continues on a new stack when they are deeply nested)
+        if (!StackGuard.HasSufficientStack)
+        {
+            VisitBoxOnNewStack(box, top, bottom, context, isInFlow, isFlowRoot);
+            return;
+        }
+
         var layout = box.Box.Style.Layout;
         var fragmentation = layout.Fragmentation;
         var edges = _writingDirection.ToLogical(box.Border.Add(box.Padding).Add(box.Scrollbars));

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Svg;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
@@ -327,6 +328,10 @@ internal sealed class LayoutShiftTracker
         if (_visualOverflows.TryGetValue(fragment, out var result))
             return result;
 
+        // (the recursion over the descendants continues on a new stack in a deep tree)
+        if (!StackGuard.HasSufficientStack)
+            return GetVisualOverflowOnNewStack(fragment);
+
         var contents = PhysicalRect.Empty;
         if (!fragment.Box.SkipsContents)
         {
@@ -347,6 +352,8 @@ internal sealed class LayoutShiftTracker
         _visualOverflows[fragment] = result;
         return result;
     }
+
+    private PhysicalRect GetVisualOverflowOnNewStack(BoxFragment fragment) => StackGuard.RunOnNewStack(() => GetVisualOverflow(fragment));
 
     private void AddContentsVisualOverflow(Fragment parent, PhysicalOffset parentOffset, ref PhysicalRect contents)
     {

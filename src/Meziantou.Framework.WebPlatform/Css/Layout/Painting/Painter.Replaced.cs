@@ -324,6 +324,18 @@ internal sealed partial class Painter
         if (content.IsEmpty)
             return;
 
+        // A snapshot leaves out a nested document of another origin; the content of a nested document that displays content of
+        // another origin, or the colors of visited links (painted in its display list), cannot be read (see PaintCanvasDrawable)
+        var sameOrigin = Document.IsSameOrigin(document, _document);
+        if (_skipsCanvasDrawables && !sameOrigin)
+            return;
+
+        var nestedEngine = document.GetLayoutEngine();
+        if (!sameOrigin || nestedEngine.PaintsCrossOriginContent || (_skipsCanvasDrawables && ContainsVisitedLink(document)))
+        {
+            _paintsCrossOriginContent = true;
+        }
+
         var viewport = fragment.ReplacedContentRect is { } objectRect ? SnapToDevicePixels(objectRect.Translate(offset)) : content;
         _builder.Save();
 
@@ -441,7 +453,7 @@ internal sealed partial class Painter
     {
         var unsnappedDestination = (fragment.ReplacedContentRect ?? fragment.ContentBoxRect).Translate(offset);
         var destination = SnapToDevicePixels(unsnappedDestination);
-        if (destination.IsEmpty)
+        if (destination.IsEmpty || OmitsImage(image))
             return;
 
         // The SVG images are painted by their document, laid out in the rectangle of the concrete object size

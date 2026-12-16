@@ -1207,10 +1207,40 @@ internal static class MediaQueryEvaluator
 
     private sealed class CalcBinary(char op, CalcNode left, CalcNode right) : CalcNode
     {
-        /// <summary>https://drafts.csswg.org/css-values-4/#calc-type-checking</summary>
+        private CalcNode Left { get; } = left;
+
+        /// <summary>
+        /// Evaluates the operators from the leftmost one: a sequence of operators (<c>1px * 1 * 1...</c>) is a tree whose
+        /// depth is their number, which a recursion would follow until the stack overflows.
+        /// </summary>
         public override CalcValue? Evaluate(MediaEnvironment environment)
         {
-            if (left.Evaluate(environment) is not { } l || right.Evaluate(environment) is not { } r)
+            var chain = new List<CalcBinary>();
+            CalcNode node = this;
+            while (node is CalcBinary binary)
+            {
+                chain.Add(binary);
+                node = binary.Left;
+            }
+
+            if (node.Evaluate(environment) is not { } result)
+                return null;
+
+            for (var i = chain.Count - 1; i >= 0; i--)
+            {
+                if (chain[i].Apply(result, environment) is not { } next)
+                    return null;
+
+                result = next;
+            }
+
+            return result;
+        }
+
+        /// <summary>https://drafts.csswg.org/css-values-4/#calc-type-checking</summary>
+        private CalcValue? Apply(CalcValue l, MediaEnvironment environment)
+        {
+            if (right.Evaluate(environment) is not { } r)
                 return null;
 
             return op switch

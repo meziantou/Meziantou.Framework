@@ -32,6 +32,12 @@ internal sealed partial class LayoutEngine
     private bool _needsLayout = true;
     private bool _inLayout;
     private bool _updatedByRendering;
+
+    /// <summary>The number of times the current layout was computed again for the first snapshots of the new scroll-state containers and scroll navigation controls.</summary>
+    private int _snapshotRelayoutCount;
+
+    /// <summary>The number of times a layout is computed again for the first snapshots (see <see cref="UpdateLayout"/>).</summary>
+    private const int MaxSnapshotRelayouts = 3;
     private int _fragmentIndexVersion;
 
     /// <summary>The version of the last index of the fragment tree that visited all the fragments (see <see cref="IndexFragments"/>).</summary>
@@ -394,11 +400,28 @@ internal sealed partial class LayoutEngine
         RunPendingScrollsIntoView();
 
         // The styles are computed again with the first snapshots of the new scroll-state query containers, of the new scroll
-        // marker groups and of the new scroll buttons
+        // marker groups and of the new scroll buttons, a few times at most: a style may depend on its own snapshot (e.g. a
+        // container whose scroll-target-group depends on the :target-current state of its links), and each snapshot may make
+        // new containers (a chain of nested scroll-state containers), which would lay out the document again without end. The
+        // next snapshots are left to the rendering steps, as a browser takes them once per rendering update.
+        if (_snapshotRelayoutCount >= MaxSnapshotRelayouts)
+        {
+            _document.EventLoop?.RequestRenderingUpdate();
+            return;
+        }
+
         var scrollStateChanged = TakeInitialScrollStateSnapshots();
         if (UpdateScrollMarkerSnapshots(onlyNew: true) || scrollStateChanged)
         {
-            UpdateLayout();
+            _snapshotRelayoutCount++;
+            try
+            {
+                UpdateLayout();
+            }
+            finally
+            {
+                _snapshotRelayoutCount--;
+            }
         }
     }
 

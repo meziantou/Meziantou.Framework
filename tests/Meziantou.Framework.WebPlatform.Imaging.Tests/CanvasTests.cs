@@ -1753,6 +1753,121 @@ public sealed class CanvasTests : IDisposable
 #pragma warning restore WEBPLATEXP0021
 
 #pragma warning disable WEBPLATEXP0023
+    [Theory]
+    [InlineData("<img src='/a.png' style='display: block'>", "painted")]
+    [InlineData("<img src='https://other.example/a.png' style='display: block'>", "omitted")]
+    [InlineData("<div style='width: 1px; height: 1px; background: url(https://other.example/a.png)'></div>", "omitted")]
+    [InlineData("<div style='width: 1px; height: 1px; background: url(/redirect.png)'></div>", "omitted")]
+    [InlineData("<svg width=1 height=1 style='display: block'><image href='https://other.example/a.png' width=1 height=1 /></svg>", "omitted")]
+    [InlineData("<iframe src='https://other.example/a.html' style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "omitted")]
+    [InlineData("<iframe src='/a.html' style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "painted")]
+    [InlineData("<iframe srcdoc=\"<body style='margin: 0'><img src='https://other.example/a.png'>\" style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "tainted")]
+    [InlineData("<div style='width: 1px; height: 1px; filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='/a.png' preserveAspectRatio=none /></filter></svg>", "painted")]
+    [InlineData("<div style='width: 1px; height: 1px; filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='https://other.example/a.png' preserveAspectRatio=none /></filter></svg>", "omitted")]
+    [InlineData("<div style='width: 1px; height: 1px; backdrop-filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='/a.png' preserveAspectRatio=none /></filter></svg>", "painted")]
+    [InlineData("<div style='width: 1px; height: 1px; backdrop-filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='https://other.example/a.png' preserveAspectRatio=none /></filter></svg>", "omitted")]
+    public void DrawElementImage_SnapshotLeavesOutTheContentOfOtherOrigins(string content, string expected)
+    {
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(1, 1, Colors.Red), "image/png");
+        _pages.Resources["/a.html"] = ("<body style='margin: 0; background: red'>"u8.ToArray(), "text/html");
+        _pages.Redirects["/redirect.png"] = "https://other.example/a.png";
+        var page = _pages.Load($"""
+            <canvas id=c width=20 height=20 content=drawable>
+              <div drawable id=d style="width: 20px; height: 20px">{content}</div>
+            </canvas>
+            """, scriptingEnabled: true);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var element = page.Document.GetElementById("d")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d")!;
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+        page.EventLoop.RunUntilIdle();
+
+        // The images that are not CORS-same-origin and the documents of other origins are not painted in the snapshot (as in the
+        // proposal); the content that cannot be left out (painted by a nested document) taints the canvas
+        context.DrawElementImage(element, 0, 0);
+        AssertSnapshot();
+
+        // An element image keeps the content and the taint of its snapshot
+        var image = canvas.CaptureElementImage(element);
+        canvas.Width = 20;
+        context.DrawElementImage(image, 0, 0);
+        AssertSnapshot();
+
+        void AssertSnapshot()
+        {
+            switch (expected)
+            {
+                case "tainted":
+                    Assert.Equal("SecurityError", Assert.Throws<DomException>(() => context.GetImageData(0, 0, 1, 1)).Name);
+                    break;
+                case "painted":
+                    Assert.Equal([255, 0, 0, 255], GetPixel(context, 0, 0));
+                    break;
+                default:
+                    Assert.Equal([0, 0, 0, 0], GetPixel(context, 0, 0));
+                    break;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false, "painted")]
+    [InlineData(true, "tainted")]
+    public void DrawElementImage_VisitedLinkInADeeplyNestedDocumentTaintsTheCanvas(bool visited, string expected)
+    {
+        // The display lists of the nested documents keep the visited colors: a visited link at any depth taints the canvas
+        _pages.Resources["/a.html"] = ("<body style='margin: 0'><iframe src='/b.html' style='display: block; border: 0; width: 10px; height: 10px'></iframe>"u8.ToArray(), "text/html");
+        _pages.Resources["/b.html"] = ("<style>body { margin: 0 } a { display: block; width: 10px; height: 10px } a:link { background: rgb(255, 0, 0) } a:visited { background: rgb(0, 0, 255) }</style><a href=''></a>"u8.ToArray(), "text/html");
+        var page = _pages.Load("""
+            <canvas id=c width=20 height=20 content=drawable>
+              <div drawable id=d style="width: 20px; height: 20px"><iframe src='/a.html' style='display: block; border: 0; width: 10px; height: 10px'></iframe></div>
+            </canvas>
+            """, scriptingEnabled: true, visitedLinks: visited ? new InMemoryVisitedLinkStore() : null);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var element = page.Document.GetElementById("d")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d")!;
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+        page.EventLoop.RunUntilIdle();
+
+        context.DrawElementImage(element, 0, 0);
+        if (expected == "tainted")
+        {
+            Assert.Equal("SecurityError", Assert.Throws<DomException>(() => context.GetImageData(0, 0, 1, 1)).Name);
+        }
+        else
+        {
+            Assert.Equal([255, 0, 0, 255], GetPixel(context, 5, 5));
+        }
+    }
+
+    [Theory]
+    [InlineData("/a.png", true)]
+    [InlineData("https://other.example/a.png", false)]
+    public void Filter_FeImage_TaintsTheCanvasWithAnImageOfAnotherOrigin(string url, bool originClean)
+    {
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(1, 1, Colors.Red), "image/png");
+        var page = _pages.Load($"""
+            <canvas id=c width=20 height=20></canvas>
+            <svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='{url}' preserveAspectRatio=none /></filter></svg>
+            """, scriptingEnabled: true);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d")!;
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+        page.EventLoop.RunUntilIdle();
+
+        context.Filter = "url(#f)";
+        context.FillRect(0, 0, 20, 20);
+
+        if (originClean)
+        {
+            Assert.Equal([255, 0, 0, 255], GetPixel(context, 10, 10));
+        }
+        else
+        {
+            Assert.Equal("SecurityError", Assert.Throws<DomException>(() => context.GetImageData(0, 0, 1, 1)).Name);
+        }
+    }
+
     [Fact]
     public void DrawElementImage_DrawsTheCurrentBitmapOfTheNestedCanvases()
     {

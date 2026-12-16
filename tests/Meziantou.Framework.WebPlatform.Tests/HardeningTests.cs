@@ -46,6 +46,17 @@ public sealed class HardeningTests
     }
 
     [Theory]
+    [InlineData("(width > calc(1px", " * 1", "))")]
+    [InlineData("(width < calc(1px", " + 1px", "))")]
+    [InlineData("(width > calc(1px", " - 1px", " + 1px * 1 * 1))")]
+    public void MediaQuery_LongCalcExpression_DoesNotOverflowTheStack(string start, string operation, string end)
+    {
+        // Each operator is a level of the tree of the expression
+        var query = start + string.Concat(Enumerable.Repeat(operation, Depth)) + end;
+        Assert.True(MediaQueryEvaluator.Matches(query, MediaEnvironment.Default));
+    }
+
+    [Theory]
     [InlineData(":is(")]
     [InlineData(":not(")]
     [InlineData(":has(")]
@@ -55,6 +66,23 @@ public sealed class HardeningTests
         var document = HtmlDocumentParser.ParseDocument("<p>a</p>");
         var exception = Record.Exception(() => document.QuerySelectorAll(string.Concat(Enumerable.Repeat(pseudoClass, Depth)) + "p"));
         Assert.True(exception is null or DomException, exception?.ToString());
+    }
+
+    [Fact]
+    public void Selectors_LongChainOfCompounds_DoNotOverflowTheStack()
+    {
+        var siblings = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<i></i>", Depth)));
+        Assert.True(siblings.Body!.LastElementChild!.Matches(string.Join('+', Enumerable.Repeat("i", Depth))));
+        Assert.True(siblings.Body.LastElementChild.Matches(string.Join('~', Enumerable.Repeat("i", Depth))));
+        Assert.False(siblings.Body.LastElementChild.Matches(string.Join('+', Enumerable.Repeat("i", Depth + 1))));
+        Assert.True(siblings.Body.FirstElementChild!.Matches(":has(" + string.Concat(Enumerable.Repeat("+ i", Depth - 1)) + ")"));
+
+        var nested = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<div>", Depth)) + "<p>");
+        var leaf = nested.QuerySelector("p")!;
+        Assert.True(leaf.Matches(string.Concat(Enumerable.Repeat("div > ", Depth)) + "p"));
+        Assert.False(leaf.Matches(string.Concat(Enumerable.Repeat("div > ", Depth + 1)) + "p"));
+        Assert.True(nested.Body!.Matches(":has(" + string.Concat(Enumerable.Repeat("> div ", Depth)) + "> p)"));
+        Assert.False(nested.Body.Matches(":has(" + string.Concat(Enumerable.Repeat("> div ", Depth + 1)) + "> p)"));
     }
 
     [Fact]

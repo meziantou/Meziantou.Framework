@@ -258,9 +258,6 @@ internal static class CssImageFetching
 
                 var request = SubresourceFetching.CreateRequest(document, parsedUrl, RequestDestination.Image, cors, modifiers.ReferrerPolicy, initiator: element, useCredentials: modifiers.UsesCredentials, integrity: modifiers.IntegrityMetadata);
                 referrer?.Apply(request, modifiers.ReferrerPolicy);
-                // https://drafts.csswg.org/css-images-3/#valdef-image-orientation-none: the orientation of the images that are not
-                // CORS-same-origin is always applied (a CORS request fails when the response is not shared)
-                var corsSameOrigin = cors || parsedUrl.Scheme == "data" || (!document.Origin.IsOpaque && OriginRecord.IsSameOrigin(document.Origin, OriginRecord.FromUrl(parsedUrl)));
 
                 // The fetches started before the load event delay it (see Document.CssImagesDelayingTheLoadEvent)
                 var delaysLoadEvent = document.ReadyState != DocumentReadyState.Complete;
@@ -278,7 +275,7 @@ internal static class CssImageFetching
                         (document.SvgResourceDocuments ??= new SvgResourceDocumentCache()).AddFetchedForProperty(parsedUrl, modifiers, resource);
                     }
 
-                    OnImageFetched(document, key, modifiers, resource, corsSameOrigin);
+                    OnImageFetched(document, key, modifiers, resource);
                     if (delaysLoadEvent)
                     {
                         document.CssImagesDelayingTheLoadEvent--;
@@ -307,12 +304,16 @@ internal static class CssImageFetching
     /// recorded by URL and request modifiers, as they are fetched: the image of a <c>url()</c> whose <c>integrity()</c> does not
     /// match the response is not the image of the URL without modifier.
     /// </summary>
-    private static void OnImageFetched(Document document, string url, CssRequestModifiers modifiers, DocumentResource? resource, bool corsSameOrigin)
+    private static void OnImageFetched(Document document, string url, CssRequestModifiers modifiers, DocumentResource? resource)
     {
         ImageNaturalSize? naturalSize = null;
         if (resource is not null && ImageHeaders.TryGetImageInfo(EmbeddedResources.GetBytes(resource), resource.MimeType?.Essence ?? "", out var size))
         {
             size = size.WithContentDpr(resource);
+
+            // https://drafts.csswg.org/css-images-3/#valdef-image-orientation-none: whether the image is CORS-same-origin comes from
+            // the response (a same-origin URL may redirect to an image of another origin, fetched without CORS)
+            var corsSameOrigin = resource.IsCorsSameOrigin;
 
             // The natural size of an image that is not CORS-same-origin keeps its EXIF orientation with image-orientation: none
             naturalSize = corsSameOrigin ? size : size with { OrientationSwapsAxes = false };

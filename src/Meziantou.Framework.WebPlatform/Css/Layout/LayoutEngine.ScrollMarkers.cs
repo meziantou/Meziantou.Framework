@@ -270,7 +270,16 @@ internal sealed partial class LayoutEngine
         if (controls is null && _scrollMarkerGroups is null && _scrollButtonStates is null)
             return false;
 
+        // The changes of the groups of the previous snapshot found by the end of a layout pass are reported by the snapshot of
+        // the rendering steps: a style that depends on the markers of its group (e.g. a marker removed by :target-after, which
+        // then does not match anymore) would otherwise make each layout pass lay out the document again, without end
         var changed = false;
+        if (!onlyNew)
+        {
+            changed = _scrollMarkerSnapshotChangePending;
+            _scrollMarkerSnapshotChangePending = false;
+        }
+
         var pass = ++_scrollMarkerSnapshotPass;
         if (controls is not null)
         {
@@ -301,7 +310,7 @@ internal sealed partial class LayoutEngine
                 if (group.SnapshotPass != pass)
                 {
                     (removed ??= []).Add(key);
-                    changed |= group.Active is not null;
+                    ReportScrollMarkerGroupChange(ref changed, group.Active is not null, onlyNew);
                 }
             }
 
@@ -337,6 +346,25 @@ internal sealed partial class LayoutEngine
         return true;
     }
 
+    /// <summary>Whether a change of a group of the previous snapshot, found by the end of a layout pass, is reported by the next snapshot of the rendering steps.</summary>
+    private bool _scrollMarkerSnapshotChangePending;
+
+    /// <summary>Reports a change of a scroll marker group, or leaves the change of a group of the previous snapshot found by the end of a layout pass to the next snapshot.</summary>
+    private void ReportScrollMarkerGroupChange(ref bool changed, bool stateChanged, bool isExistingGroupAfterLayout)
+    {
+        if (!stateChanged)
+            return;
+
+        if (isExistingGroupAfterLayout)
+        {
+            _scrollMarkerSnapshotChangePending = true;
+        }
+        else
+        {
+            changed = true;
+        }
+    }
+
     private bool UpdateScrollMarkerGroup(Element container, bool isPseudoElement, bool isTabs, List<ScrollMarkerReference> markers, int pass, bool onlyNew)
     {
         var groups = _scrollMarkerGroups ??= [];
@@ -353,7 +381,7 @@ internal sealed partial class LayoutEngine
         if (!group.Markers.SequenceEqual(markers))
         {
             // :target-before and :target-after depend on the order of the markers
-            changed = group.Active is not null;
+            ReportScrollMarkerGroupChange(ref changed, group.Active is not null, onlyNew && !isNew);
             group.Markers.Clear();
             group.Markers.AddRange(markers);
         }

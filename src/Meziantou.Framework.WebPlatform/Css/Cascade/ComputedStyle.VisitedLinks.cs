@@ -47,6 +47,16 @@ internal sealed partial class ComputedStyle
     internal bool IsVisitedStyle => UnvisitedStyle is not null;
 
     /// <summary>
+    /// Whether the painting on the current thread uses the unvisited colors of the visited links: the snapshot of a drawable
+    /// element of a canvas, whose pixels the scripts can read (see <see cref="Layout.Painter.PaintCanvasDrawable"/>).
+    /// </summary>
+    [field: ThreadStatic]
+    internal static bool PaintsUnvisitedColors { get; set; }
+
+    /// <summary>Whether the colors of the style are painted from its visited style (see <see cref="VisitedOrSelf"/>).</summary>
+    private bool PaintsVisitedColors => VisitedLink is not null && UnvisitedStyle is null && !PaintsUnvisitedColors;
+
+    /// <summary>
     /// Whether the cascaded values of the style are the result of the cascade of the rules for its element and its
     /// pseudo-element (a style computed by <see cref="StyleEngine"/>): the cascaded values of its visited style are the result of
     /// the same cascade where the link matches <c>:visited</c>. The other styles (e.g. of the anonymous boxes) have the same
@@ -82,7 +92,7 @@ internal sealed partial class ComputedStyle
     /// The style that the painting reads the declarations of the colors from: the visited style of an element in a visited
     /// link, else the style itself. The colors themselves are returned by <see cref="GetUsedValue"/>.
     /// </summary>
-    internal ComputedStyle VisitedOrSelf => VisitedLink is null || UnvisitedStyle is not null ? this : Rare.VisitedStyle ??= CreateVisitedStyle();
+    internal ComputedStyle VisitedOrSelf => !PaintsVisitedColors ? this : Rare.VisitedStyle ??= CreateVisitedStyle();
 
     private ComputedStyle CreateVisitedStyle()
     {

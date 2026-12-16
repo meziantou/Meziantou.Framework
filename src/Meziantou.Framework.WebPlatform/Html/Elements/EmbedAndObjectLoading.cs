@@ -187,7 +187,12 @@ internal static class EmbeddedResources
 
         ReadOnlyMemory<byte> bytes = response.ContentBytes ?? System.Text.Encoding.UTF8.GetBytes(response.Content ?? "");
         var imageUrl = response.Url ?? url.Serialize();
-        image = element.NodeDocument.CreatePaintImage(imageUrl, naturalSize, bytes, MimeType.Parse(type)?.Essence);
+
+        // The resource is fetched without CORS (as a navigation): the image of another origin is not CORS-same-origin
+        var document = element.NodeDocument;
+        var responseUrl = UrlParser.Parse(imageUrl, baseUrl: null) ?? url;
+        var corsSameOrigin = responseUrl.Scheme == "data" || (!document.Origin.IsOpaque && OriginRecord.IsSameOrigin(document.Origin, OriginRecord.FromUrl(responseUrl)));
+        image = document.CreatePaintImage(imageUrl, naturalSize, bytes, MimeType.Parse(type)?.Essence, corsSameOrigin);
 
         // The image is a candidate of the element timing and of the largest contentful paint, as the image of an img element
         // (https://w3c.github.io/paint-timing/#process-image-that-finished-loading)

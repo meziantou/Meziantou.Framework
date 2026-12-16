@@ -22,6 +22,9 @@ internal sealed record FilterGraph(FilterPrimitive[] Primitives, PhysicalRect Re
 {
     /// <summary>Whether the result of the filter is tainted (https://drafts.fxtf.org/filter-effects/#tainted-filter-primitives), e.g. it uses <c>currentcolor</c>, which may be the color of a visited link.</summary>
     public bool IsTainted { get; init; }
+
+    /// <summary>Whether a feImage primitive of the filter draws an image that is not CORS-same-origin: the result cannot be read by the scripts.</summary>
+    public bool ContainsCrossOriginImage { get; init; }
 }
 
 /// <summary>The special inputs of a filter primitive (https://drafts.fxtf.org/filter-effects/#element-attrdef-filter-primitive-in); a non-negative input is the index of the result of a previous primitive.</summary>

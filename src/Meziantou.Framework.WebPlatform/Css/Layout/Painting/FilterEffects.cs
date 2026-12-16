@@ -23,7 +23,8 @@ internal static class FilterEffects
     /// <param name="space">The resource space of the element.</param>
     /// <param name="property">The filter property.</param>
     /// <param name="renderElement">Paints an element referenced by a feImage primitive in the coordinates of the painting given by a transform of its user space, or null.</param>
-    public static DisplayFilter[]? Get(ComputedStyle style, SvgResourceSpace space, string property = "filter", Func<Element, Svg.SvgAffine, DisplayList?>? renderElement = null)
+    /// <param name="omitsCrossOriginImages">Whether the feImage primitives leave out the images that are not CORS-same-origin (see <see cref="SvgFilterBuilder.Build"/>).</param>
+    public static DisplayFilter[]? Get(ComputedStyle style, SvgResourceSpace space, string property = "filter", Func<Element, Svg.SvgAffine, DisplayList?>? renderElement = null, bool omitsCrossOriginImages = false)
     {
         var value = style.GetComputedValue(property);
         if (value is "none" or "")
@@ -31,7 +32,7 @@ internal static class FilterEffects
 
         // https://drafts.fxtf.org/filter-effects-2/#BackdropFilterProperty: the backdrop (the source graphic of the filters) is
         // tainted: it is what is painted below the element, e.g. cross-origin content
-        return Get(ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value)), style, space, renderElement, taintedSource: property == "backdrop-filter");
+        return Get(ValueMatcher.RemoveWhitespace(CssParser.ParseListOfComponentValues(value)), style, space, renderElement, taintedSource: property == "backdrop-filter", omitsCrossOriginImages);
     }
 
     /// <summary>
@@ -44,7 +45,8 @@ internal static class FilterEffects
     /// <param name="space">The resource space of the element, or null.</param>
     /// <param name="renderElement">Paints an element referenced by a feImage primitive, or null.</param>
     /// <param name="taintedSource">Whether the source graphic is tainted (e.g. the drawing of a canvas that is not origin-clean).</param>
-    public static DisplayFilter[]? Get(List<CssComponentValue> components, ComputedStyle style, SvgResourceSpace? space, Func<Element, Svg.SvgAffine, DisplayList?>? renderElement = null, bool taintedSource = false)
+    /// <param name="omitsCrossOriginImages">Whether the feImage primitives leave out the images that are not CORS-same-origin (see <see cref="SvgFilterBuilder.Build"/>).</param>
+    public static DisplayFilter[]? Get(List<CssComponentValue> components, ComputedStyle style, SvgResourceSpace? space, Func<Element, Svg.SvgAffine, DisplayList?>? renderElement = null, bool taintedSource = false, bool omitsCrossOriginImages = false)
     {
         var zoom = style.Layout.EffectiveZoom;
         var filters = new List<DisplayFilter>();
@@ -57,7 +59,7 @@ internal static class FilterEffects
                 if (space is not { } resourceSpace || style.Element is not { } element || GetReferencedFilter(element, component) is not { } filterElement)
                     return null;
 
-                filters.Add(SvgFilterBuilder.Build(filterElement, resourceSpace, tainted, renderElement));
+                filters.Add(SvgFilterBuilder.Build(filterElement, resourceSpace, tainted, renderElement, omitsCrossOriginImages));
                 continue;
             }
 

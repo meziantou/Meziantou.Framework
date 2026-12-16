@@ -1048,6 +1048,18 @@ internal sealed partial class InlineLayoutAlgorithm
         }
         else
         {
+            // (the styles of the ancestors first, from the outermost one: a recursion up deeply nested inline boxes would overflow the stack)
+            List<ContainerBox>? ancestors = null;
+            for (var ancestor = box.Parent; ancestor is not null && !ReferenceEquals(ancestor, _block) && !_firstLineStyles.ContainsKey(ancestor); ancestor = ancestor.Parent)
+            {
+                (ancestors ??= []).Add(ancestor);
+            }
+
+            for (var i = (ancestors?.Count ?? 0) - 1; i >= 0; i--)
+            {
+                GetFirstLineStyle(ancestors![i]);
+            }
+
             style = box.Parent is { } parent ? box.Style.WithParent(GetFirstLineStyle(parent)) : box.Style;
         }
 

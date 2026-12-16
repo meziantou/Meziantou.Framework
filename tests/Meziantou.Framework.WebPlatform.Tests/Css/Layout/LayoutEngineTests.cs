@@ -61,11 +61,166 @@ public sealed class LayoutEngineTests : IDisposable
             var document = context.Navigate("https://example.com/", _ => html);
             contexts.EventLoop.RunUntilIdle();
             leafWidth = document.GetLayoutEngine().GetBorderBoxRect(document.GetElementById("leaf")!.ParentElement!)?.Width;
-            _ = document.DocumentElement!.ScrollWidth;
+            Assert.True(document.DocumentElement!.ScrollWidth > 0);
         }, 1024 * 1024);
         thread.Start();
         thread.Join();
         Assert.Equal(400 - Depth + 1, leafWidth);
+    }
+
+    /// <summary>
+    /// Loads a document whose body contains <paramref name="depth"/> nested elements around a leaf (<c>id=leaf</c>), and runs an
+    /// action on it, on a thread whose stack is 1 MB (the default stack on Windows): a recursion over the tree that does not
+    /// continue on a new stack overflows the stack and kills the process.
+    /// </summary>
+    private static void RunOnDeepTree(int depth, string style, string element, string leaf, Action<Document, BrowsingContextScope> action)
+    {
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var contexts = new BrowsingContextScope();
+                var context = contexts.Create(new BrowsingContextOptions { Viewport = new ViewportOptions { Width = 800, Height = 600 } });
+                var html = "<!DOCTYPE html><style>body { margin: 0 }" + style + "</style>"
+                    + string.Concat(Enumerable.Repeat("<" + element + ">", depth)) + leaf;
+                var document = context.Navigate("https://example.com/", _ => html);
+                contexts.EventLoop.RunUntilIdle();
+                action(document, contexts);
+            }
+#pragma warning disable CA1031 // The exception is rethrown by the test thread
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                exception = ex;
+            }
+        }, 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        if (exception is not null)
+            throw new InvalidOperationException("The action failed", exception);
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_IncrementalPatchWithContentVisibility_DoesNotOverflowTheStack()
+    {
+        // After a change of the DOM, the patched box tree collects its content-visibility: auto boxes again
+        RunOnDeepTree(10_000, "#leaf { content-visibility: auto }", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            Assert.NotNull(engine.EnsureLayout());
+            document.GetElementById("leaf")!.AppendChild(document.CreateTextNode("y"));
+            Assert.NotNull(engine.EnsureLayout());
+            Assert.Equal(1, engine.BoxTreePatchCount);
+            Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedText_DoesNotOverflowTheStack()
+    {
+        // The estimate of the size of the text, before the first layout, reads the font size of the deep text first: the
+        // inherited font sizes of its ancestors are not known yet
+        RunOnDeepTree(10_000, "", "div", "<span id=leaf>x</span>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            Assert.NotNull(engine.EnsureLayout());
+            Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_ScrollMarkerGroup_DoesNotOverflowTheStack()
+    {
+        // The scroll markers are collected in the tree order of their element, from the viewport
+        RunOnDeepTree(10_000, "body > div { width: 200px; height: 100px; overflow: hidden; scroll-marker-group: after } body > div::scroll-marker-group { display: flex; height: 20px } #leaf::scroll-marker { content: ''; width: 20px; height: 20px }", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            Assert.NotNull(engine.EnsureLayout());
+            Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+            Assert.NotEmpty(engine.GetFragments(document.Body!.FirstElementChild!, "scroll-marker-group"));
+            Assert.NotEmpty(engine.GetFragments(document.GetElementById("leaf")!, "scroll-marker"));
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_LayoutShiftTracking_DoesNotOverflowTheStack()
+    {
+        // The tracking of the layout shifts starts with the visual overflow of the outermost box that paints something, which
+        // contains the visual overflow of its descendants
+        RunOnDeepTree(10_000, "body > div { background: blue }", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var entries = new List<PerformanceEntry>();
+            var observer = new PerformanceObserver(document.DefaultView!, (list, _, _) => entries.AddRange(list.GetEntries()));
+            observer.Observe(new PerformanceObserverInit { Type = "layout-shift" });
+            Assert.True(document.GetLayoutEngine().LayoutCount > 0);
+            Assert.Empty(entries);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedInlineBoxes_DoNotOverflowTheStack()
+    {
+        // The items of the inline formatting context are collected from the nested inline boxes (with their styles on the first
+        // line and the phrases of their Japanese text), and the line boxes contain their fragments, truncated by the ellipsis
+        const string Style = "body { width: 50px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; word-space-transform: auto-phrase } body::first-line { color: green }";
+        RunOnDeepTree(10_000, Style, "span lang=ja", "<span id=leaf>日本語のテキストです</span>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            Assert.NotNull(engine.EnsureLayout());
+            Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+            Assert.True(document.DocumentElement!.ScrollWidth > 0);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_PagesOfAnotherInlineSize_DoNotOverflowTheStack()
+    {
+        // The second page is narrower than the first one: the content after the break, found in the fragments that the break
+        // crosses, is laid out again in its inline size
+        RunOnDeepTree(10_000, "@page { size: 400px 300px; margin: 0 } @page :first { size: 500px 300px }", "div", "<div id=leaf style='height: 500px'></div>", (document, _) =>
+        {
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 300 });
+            var pages = session.GetPages();
+            Assert.Equal(2, pages.Count);
+            Assert.Equal(500, pages[0].Geometry.PageSize.Width);
+            Assert.Equal(400, pages[1].Geometry.PageSize.Width);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_ScrollAnchoring_DoesNotOverflowTheStack()
+    {
+        // The anchor is searched in the partially visible boxes, from the viewport: the deepest one is selected
+        RunOnDeepTree(10_000, "", "div", "<div id=top style='height: 100px'></div><div style='height: 4000px'></div>", (document, _) =>
+        {
+            var scroller = document.ScrollingElement!;
+            scroller.ScrollTop = 150;
+            ((HtmlElement)document.GetElementById("top")!).Style.SetProperty("height", "200px");
+            Assert.Equal(250, scroller.ScrollTop);
+        });
+    }
+
+    [Fact]
+    public void ChainOfScrollStateContainers_DoesNotLayOutWithoutEnd()
+    {
+        // Each element becomes a scroll-state container once the snapshot of its parent is taken, at the end of a layout pass:
+        // the document is not laid out again for each of them
+        var document = Parse("<style>div { overflow: auto; height: 100px; margin-top: 50px } #root { container-type: scroll-state } @container scroll-state(scrollable: bottom) { div { container-type: scroll-state } }</style><div id=root>"
+            + string.Concat(Enumerable.Repeat("<div>", 8)) + "<div id=leaf style='height: 1000px'></div>");
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        Assert.True(engine.LayoutCount <= 4, $"Layout count: {engine.LayoutCount}");
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_TextDecorationInset_DoesNotOverflowTheStack()
+    {
+        // The inset of the decoration is measured from the ends of the text of the decorating box, found in its descendants
+        RunOnDeepTree(10_000, "body > div { text-decoration: underline rgb(255, 0, 0) 1px; text-decoration-inset: 2px; text-decoration-skip-ink: none }", "div", "x", (document, _) =>
+        {
+            Assert.Contains("fill #ff0000", document.GetDisplayList()!.Dump(), StringComparison.Ordinal);
+        });
     }
 
     [Fact]

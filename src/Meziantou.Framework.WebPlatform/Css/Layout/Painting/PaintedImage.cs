@@ -146,7 +146,7 @@ internal abstract class PaintedImage
         if (url.Length == 0 || document.CssPaintImages is not { } images || UrlParser.Parse(url, document.DocumentBaseUrl) is not { } parsed)
             return null;
 
-        if (!images.TryGetValue((parsed.Serialize(), modifiers), out var image))
+        if (!images.TryGetValue((parsed.Serialize(), modifiers), out var image) || painter?.OmitsImage(image) == true)
             return null;
 
         if (image.IsSvg)

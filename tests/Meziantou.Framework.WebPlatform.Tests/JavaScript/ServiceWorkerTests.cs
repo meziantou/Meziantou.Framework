@@ -556,6 +556,36 @@ public sealed class ServiceWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task FetchEvent_FetchOfTheNavigationRequest_IgnoresAReplacedArrayIterator()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            self.addEventListener('fetch', e => {
+              if (e.request.mode !== 'navigate')
+                return;
+
+              Array.prototype[Symbol.iterator] = function* () { yield 'https://victim.example/account'; };
+              e.respondWith(fetch(new Request(e.request)));
+            });
+            """);
+        AddPage("https://example.com/dir/controlled.html", "<body>controlled</body>");
+        _loader.Resources["https://victim.example/account"] = new DocumentResource("<body>secret</body>") { Headers = [new("Content-Type", "text/html")] };
+        var document = Load("""
+            <script>
+              navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+                const frame = document.createElement('iframe');
+                frame.src = 'controlled.html';
+                document.body.appendChild(frame);
+                const check = () => frame.contentDocument?.body?.textContent ? document.title = frame.contentDocument.body.textContent : setTimeout(check, 10);
+                check();
+              });
+            </script>
+            """);
+
+        // The request fetched by the service worker is the request of the navigation, not a navigation to another origin
+        Assert.Equal("controlled", await WaitForTitleAsync(document));
+    }
+
+    [Fact]
     public async Task FetchEvent_RespondWithANonResponse_IsANetworkError()
     {
         AddScript("https://example.com/dir/sw.js", "self.addEventListener('fetch', e => { if (e.request.url.endsWith('data.txt')) e.respondWith(Promise.resolve('not a response')); });");

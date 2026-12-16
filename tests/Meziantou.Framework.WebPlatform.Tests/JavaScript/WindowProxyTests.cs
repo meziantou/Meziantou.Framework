@@ -99,6 +99,67 @@ public sealed class WindowProxyTests : IDisposable
     }
 
     [Fact]
+    public void CrossOriginWindow_OfANavigatedAwayDocument_IsItsWindowProxy()
+    {
+        // The source of a message is read after its document was replaced by a navigation: it is the WindowProxy of the frame,
+        // not the global object of the destroyed document (whose global variables would be readable)
+        var document = Load(
+            """
+            <iframe src="https://other.example/a"></iframe>
+            <script>
+              let kept;
+              window.onmessage = e => {
+                kept = e;
+                const frame = document.querySelector('iframe');
+                frame.onload = () => {
+                  const result = [];
+                  try { result.push(kept.source.secret); } catch (e) { result.push(e.name); }
+                  try { result.push(typeof kept.source.Function); } catch (e) { result.push(e.name); }
+                  result.push(kept.source === frames[0]);
+                  document.title = result.join();
+                };
+                frame.src = 'https://other.example/b';
+              };
+            </script>
+            """,
+            url => url.Pathname == "/a" ? "<script>var secret = 's3cr3t'; parent.postMessage('hi', '*');</script>" : "<p>b</p>");
+
+        Assert.Equal("SecurityError,SecurityError,true", document.Title);
+    }
+
+    [Fact]
+    public void ObjectsOfSharedValues_AreCreatedInTheRealmThatReadsThem()
+    {
+        // The two realms convert the same .NET values (the brands of the browsing context, an empty byte array): each one gets
+        // objects of its own realm, never the objects of the other realm (whose Function would run code in the other realm)
+        var document = Load(
+            """
+            <iframe src="https://example.com/a"></iframe>
+            <script>
+              const read = (win) => new Promise(resolve => {
+                const reader = new win.FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.readAsArrayBuffer(new win.Blob([]));
+              });
+              window.onload = async () => {
+                const win = frames[0];
+                const brands = navigator.userAgentData.brands;
+                const frameBrands = win.navigator.userAgentData.brands;
+                const frameBuffer = await read(win);
+                const buffer = await read(window);
+                document.title = [
+                  brands === navigator.userAgentData.brands, brands.constructor === Array, frameBrands.constructor === win.Array, brands !== frameBrands,
+                  buffer instanceof ArrayBuffer, frameBuffer instanceof win.ArrayBuffer, buffer !== frameBuffer,
+                ].join();
+              };
+            </script>
+            """,
+            _ => "<p>frame</p>");
+
+        Assert.Equal("true,true,true,true,true,true,true", document.Title);
+    }
+
+    [Fact]
     public void ThisValueOfTheScripts_IsTheWindow()
     {
         var document = Load(

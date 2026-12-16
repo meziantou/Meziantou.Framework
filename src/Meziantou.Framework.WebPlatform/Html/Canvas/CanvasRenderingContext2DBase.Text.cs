@@ -1035,9 +1035,9 @@ public abstract partial class CanvasRenderingContext2DBase
             if ((IsUrl(component) ? FilterEffects.Get([component], canvasStyle, space, taintedSource: !Bitmap.IsOriginClean) : FilterEffects.Get([computedComponent], filterStyle, space: null)) is not { } filter)
                 return null;
 
-            // The drawing depends on the color of a link, whose visited state must not be readable: the canvas is not
-            // origin-clean, whether the link is visited or not
-            if (Array.Exists(filter, static item => item is FilterGraph { IsTainted: true }))
+            // The drawing depends on the color of a link, whose visited state must not be readable, or on an image of feImage
+            // that is not CORS-same-origin: the canvas is not origin-clean (whether the link is visited or not)
+            if (Array.Exists(filter, static item => item is FilterGraph { IsTainted: true } or FilterGraph { ContainsCrossOriginImage: true }))
             {
                 Bitmap.IsOriginClean = false;
             }

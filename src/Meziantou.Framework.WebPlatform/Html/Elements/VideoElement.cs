@@ -84,7 +84,7 @@ public partial class HtmlVideoElement
                     naturalSize = naturalSize.WithContentDpr(resource);
                     PosterNaturalSize = naturalSize;
                     var bytes = resource.ContentBytes ?? System.Text.Encoding.UTF8.GetBytes(resource.Content ?? "");
-                    PosterImage = NodeDocument.CreatePaintImage(url.Serialize(), naturalSize, bytes, resource.MimeType?.Essence);
+                    PosterImage = NodeDocument.CreatePaintImage(url.Serialize(), naturalSize, bytes, resource.MimeType?.Essence, resource.IsCorsSameOrigin);
 
                     // https://w3c.github.io/paint-timing/#sec-modifications-HTML: the poster frame is the associated image request
                     NodeDocument.ProcessImageThatFinishedLoading(this, url.Serialize(), naturalSize, bytes.Length);
@@ -194,7 +194,7 @@ public partial class HtmlVideoElement
         if (!HasVideoData || Player?.GetVideoFrame() is not { } frame || NodeDocument.RenderingBackend is not { } backend)
             return null;
 
-        if (frame.PaintImage is null || !ReferenceEquals(frame.PaintImageBackend, backend))
+        if (frame.PaintImage is null || !ReferenceEquals(frame.PaintImageBackend, backend) || frame.PaintImage.IsCorsSameOrigin != IsMediaDataCorsSameOrigin)
         {
             frame.PaintImageBackend = backend;
             frame.PaintImage = backend.CreateImage(frame.Width, frame.Height, frame.Pixels.Span) is { } image

@@ -264,6 +264,13 @@ internal sealed partial class ComputedStyle
     /// </summary>
     private double GetFontSize()
     {
+        // The font size inherited from the parent is its font size: the font sizes of the ancestors that are not known yet are
+        // computed first, from the topmost one, as a recursion up a deep tree would overflow the stack
+        if (double.IsNaN(UnroundedFontSize) && Parent is { _fontSize: double.NaN })
+        {
+            ComputeAncestorFontSizes();
+        }
+
         var value = GetComputedValue("font-size");
         var rounded = CssValueComputer.ParsePixels(value) ?? CssValueComputer.MediumFontSize;
         var unrounded = !double.IsNaN(UnroundedFontSize) ? UnroundedFontSize : Parent?.FontSize ?? rounded;
@@ -271,6 +278,24 @@ internal sealed partial class ComputedStyle
         // A difference that small is a rounding error (1.5875cm is 60.00000000000001px); a larger one than the precision of the
         // serialization is another value (e.g. of an animation)
         return Math.Abs(unrounded - rounded) > 1e-9 && CssValueComputer.FormatPixels(unrounded) == value ? unrounded : rounded;
+    }
+
+    private void ComputeAncestorFontSizes()
+    {
+        var ancestors = new List<ComputedStyle>();
+        for (var ancestor = Parent; ancestor is not null && double.IsNaN(ancestor._fontSize); ancestor = ancestor.Parent)
+        {
+            ancestors.Add(ancestor);
+
+            // (its font size does not depend on the one of its parent)
+            if (!double.IsNaN(ancestor.UnroundedFontSize))
+                break;
+        }
+
+        for (var i = ancestors.Count - 1; i >= 0; i--)
+        {
+            _ = ancestors[i].FontSize;
+        }
     }
 
     /// <summary>The font size of the parent (the initial font size for the root).</summary>

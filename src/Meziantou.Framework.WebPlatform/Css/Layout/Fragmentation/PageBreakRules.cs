@@ -77,9 +77,33 @@ internal sealed class PageBreakRules
         if (_usedNames.TryGetValue(box, out var name))
             return name;
 
-        var value = box.IsAnonymous ? "auto" : box.Style.GetComputedValue("page");
-        name = value is "auto" or "" ? box.Parent is { } parent ? GetUsedPageValue(parent) : "" : value;
-        _usedNames[box] = name;
+        // (the ancestors are walked with a loop: a recursion up a deep tree would overflow the stack)
+        var boxes = new List<ContainerBox>();
+        for (ContainerBox? current = box; ; current = current.Parent)
+        {
+            if (current is null)
+            {
+                name = "";
+                break;
+            }
+
+            if (_usedNames.TryGetValue(current, out name))
+                break;
+
+            boxes.Add(current);
+            var value = current.IsAnonymous ? "auto" : current.Style.GetComputedValue("page");
+            if (value is not ("auto" or ""))
+            {
+                name = value;
+                break;
+            }
+        }
+
+        foreach (var current in boxes)
+        {
+            _usedNames[current] = name;
+        }
+
         return name;
     }
 

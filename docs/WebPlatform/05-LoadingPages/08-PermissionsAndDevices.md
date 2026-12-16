@@ -230,6 +230,8 @@ private sealed class SolidColorCamera : MediaCaptureBackend
 - Override [SelectDisplaySurface](cref:Meziantou.Framework.WebPlatform.Media.MediaCaptureBackend.SelectDisplaySurface)
   to support `getDisplayMedia()`: it plays the role of the picker of the browser, and returns the device of the screen,
   the window or the tab to capture (and its audio), or null when the user cancels. The page needs a user activation.
+  A screen capture is not a camera nor a microphone: `getUserMedia()` still asks for the `camera` and `microphone`
+  permissions, and `enumerateDevices()` does not list their identifiers and labels.
 - Call [NotifyDevicesChanged](cref:Meziantou.Framework.WebPlatform.Media.MediaCaptureBackend.NotifyDevicesChanged) when
   a device is plugged in or removed: the pages that can see the change get a `devicechange` event. A source calls
   `SetMuted` while it cannot produce media, and `End` when its device is removed: its tracks fire `mute`, `unmute` and

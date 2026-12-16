@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
@@ -42,6 +43,7 @@ internal static class StackGuard
         var currentWorkerGlobal = GlobalScope.CurrentWorkerGlobal;
         var pageBreakRules = PageBreakRules.Current;
         var gamutScope = DisplayColor.CurrentGamutScope;
+        var paintsUnvisitedColors = ComputedStyle.PaintsUnvisitedColors;
 
         T result = default!;
         ExceptionDispatchInfo? exception = null;
@@ -52,6 +54,7 @@ internal static class StackGuard
             GlobalScope.CurrentWorkerGlobal = currentWorkerGlobal;
             PageBreakRules.Current = pageBreakRules;
             DisplayColor.CurrentGamutScope = gamutScope;
+            ComputedStyle.PaintsUnvisitedColors = paintsUnvisitedColors;
             try
             {
                 result = function();

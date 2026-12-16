@@ -229,6 +229,9 @@ internal sealed class CaptureDeviceTrackSource : MediaStreamTrackSource
 
     public override MediaCaptureDevice Device { get; }
 
+    /// <summary>Whether the device is a display surface captured by <c>getDisplayMedia()</c>, rather than a camera or a microphone.</summary>
+    public bool IsDisplayCapture { get; init; }
+
     public override MediaTrackSourceModel Model => _model;
 
     public override IReadOnlyDictionary<string, object> FixedValues => _fixedValues;

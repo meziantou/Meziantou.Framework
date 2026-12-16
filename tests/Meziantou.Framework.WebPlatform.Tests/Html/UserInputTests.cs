@@ -213,6 +213,32 @@ public sealed class UserInputTests : IDisposable
         Assert.Equal(new (EventTarget?, EventTarget, bool)[] { (host, host, true), (inner, inner, true), (host, host, true) }, targets);
     }
 
+    [Fact]
+    public void Touch_TouchPointsOfAnotherDocumentAreNotExposed()
+    {
+        var document = Load("<div id=a></div><iframe id=frame srcdoc='<style>body { margin: 0 }</style><p id=inner style=\"margin: 0; height: 100px\">x</p>' style='display: block; border: 0; width: 100px; height: 100px'></iframe>");
+        var frameDocument = ((HtmlIFrameElement)document.GetElementById("frame")!).ContentDocument!;
+        var touches = new List<string>();
+        void Listener(Event e)
+        {
+            var touchEvent = (TouchEvent)e;
+            touches.Add($"{e.Type}@{((Element)e.Target!).Id}: {string.Join(',', Enumerable.Range(0, (int)touchEvent.Touches.Length).Select(i => ((Element)touchEvent.Touches[i]!.Target).Id))}");
+        }
+
+        document.AddEventListener("touchstart", Listener, new AddEventListenerOptions { Capture = true });
+        frameDocument.AddEventListener("touchstart", Listener, new AddEventListenerOptions { Capture = true });
+
+        var first = document.BrowsingContext!.Input.CreatePointer("touch");
+        first.Move(10, 10);
+        first.Down();
+        var second = document.BrowsingContext.Input.CreatePointer("touch");
+        second.Move(10, 150);
+        second.Down();
+
+        // Each document sees only its own touch points (the touch point in the iframe is not exposed to the parent, and the reverse)
+        Assert.Equal(["touchstart@a: a", "touchstart@inner: inner"], touches);
+    }
+
     [Theory]
     [InlineData("auto", true)]
     [InlineData("pan-y", true)]

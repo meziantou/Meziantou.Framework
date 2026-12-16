@@ -100,7 +100,7 @@ internal sealed partial class Painter
             filterSpace = filterSpace.InSvgViewport(svgViewport.Translate(offset));
         }
 
-        var filters = hasFilter ? FilterEffects.Get(style, filterSpace, renderElement: RenderSvgElementForFilter) : null;
+        var filters = hasFilter ? GetFilters(style, filterSpace) : null;
         if (filters is not null && Array.Exists(filters, filter => filter is FilterGraph) && style.Element is { } filtered && ContainsCrossOriginContent(filtered, _document, depth: 0))
         {
             // As in the browsers, a filter with SVG filters (whose duration could reveal the pixels) is not applied to cross-origin
@@ -108,7 +108,7 @@ internal sealed partial class Painter
             filters = null;
         }
 
-        var backdropFilters = hasBackdropFilter ? FilterEffects.Get(style, space, "backdrop-filter") : null;
+        var backdropFilters = hasBackdropFilter ? GetFilters(style, space, "backdrop-filter") : null;
 
         // https://drafts.fxtf.org/css-masking/#the-clip-path
         SvgClipPathElement? clipPathElement = null;
@@ -323,7 +323,7 @@ internal sealed partial class Painter
         var box = bbox is { } b ? new PhysicalRect(b.MinX, b.MinY, b.MaxX - b.MinX, b.MaxY - b.MinY) : PhysicalRect.Empty;
         var viewportSize = SvgUserSpace.GetViewportSize(element, viewport);
         var space = new SvgResourceSpace(box, new PhysicalSize(viewportSize.Width, viewportSize.Height), PhysicalOffset.Zero, 1);
-        var filters = hasFilter ? FilterEffects.Get(style, space, renderElement: RenderSvgElementForFilter) : null;
+        var filters = hasFilter ? GetFilters(style, space) : null;
 
         // https://drafts.fxtf.org/css-masking/#the-clip-path
         SvgClipPathElement? clipPathElement = null;

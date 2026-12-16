@@ -61,6 +61,21 @@ public sealed class SvgAnimationTests : IDisposable
         Assert.Equal("10px", GetComputedValue(rect, "width"));
     }
 
+
+    [Theory]
+    [InlineData("href", "https://example.com/b")]
+    [InlineData(" href", "https://example.com/a")]
+    [InlineData("href ", "https://example.com/a")]
+    public void Set_TheAttributeNameIsNotTrimmed(string attributeName, string expected)
+    {
+        // As in Chromium, the whitespace around attributeName is part of the name: the sanitizer removes the attributeName of
+        // the href attributes by its exact value, which must be the name that the animation uses
+        var (document, svg) = LoadPaused($"<a id=target href='https://example.com/a'><set attributeName='{attributeName}' to='https://example.com/b' dur=4s /></a>");
+        var link = (SvgAElement)document.GetElementById("target")!;
+
+        svg.SetCurrentTime(1);
+        Assert.Equal(expected, link.Href.AnimVal);
+    }
     [Fact]
     public void Animate_FreezesTheLastValue()
     {

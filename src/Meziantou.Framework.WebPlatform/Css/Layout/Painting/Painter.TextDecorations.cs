@@ -692,46 +692,56 @@ internal sealed partial class Painter
 
         return _decoratedRuns[(decoratingBox, blockContainer)];
 
-        void Visit(Fragment parent, LineBoxFragment? lineBox, double x, double y, bool isRoot)
+        // (in tree order, with a stack of the fragments to visit instead of a recursion: the fragments of the decorating box may
+        // be nested deeper than the stack allows)
+        void Visit(Fragment root, LineBoxFragment? rootLine, double rootX, double rootY, bool isRoot)
         {
-            if (parent is TextFragment text)
+            var pending = new Stack<(Fragment Fragment, LineBoxFragment? LineBox, double X, double Y, bool IsRoot)>();
+            pending.Push((root, rootLine, rootX, rootY, isRoot));
+            while (pending.TryPop(out var item))
             {
-                if (lineBox is null || text.Style.Layout.Visibility == Visibility.Collapse)
-                    return;
+                var (parent, lineBox, x, y, isParentRoot) = item;
+                if (parent is TextFragment text)
+                {
+                    if (lineBox is null || text.Style.Layout.Visibility == Visibility.Collapse)
+                        continue;
 
-                var horizontal = text.WritingDirection.IsHorizontal;
-                var low = horizontal ? x : y;
-                var high = low + (horizontal ? text.Size.Width : text.Size.Height);
-                if (segments.Count > 0 && ReferenceEquals(segments[^1].Line, lineBox))
-                {
-                    var last = segments[^1];
-                    segments[^1] = last with { Low = Math.Min(last.Low, low), High = Math.Max(last.High, high) };
-                }
-                else
-                {
-                    segments.Add(new DecoratedSegment(lineBox, text.WritingDirection.WritingMode, low, high, 0));
+                    var horizontal = text.WritingDirection.IsHorizontal;
+                    var low = horizontal ? x : y;
+                    var high = low + (horizontal ? text.Size.Width : text.Size.Height);
+                    if (segments.Count > 0 && ReferenceEquals(segments[^1].Line, lineBox))
+                    {
+                        var last = segments[^1];
+                        segments[^1] = last with { Low = Math.Min(last.Low, low), High = Math.Max(last.High, high) };
+                    }
+                    else
+                    {
+                        segments.Add(new DecoratedSegment(lineBox, text.WritingDirection.WritingMode, low, high, 0));
+                    }
+
+                    continue;
                 }
 
-                return;
-            }
+                // The decorations do not propagate to the atomic inlines, to the floats and to the out-of-flow boxes
+                if (!isParentRoot && parent is BoxFragment { Box: { } box } && StopsDecorationPropagation(box))
+                    continue;
 
-            // The decorations do not propagate to the atomic inlines, to the floats and to the out-of-flow boxes
-            if (!isRoot && parent is BoxFragment { Box: { } box } && StopsDecorationPropagation(box))
-                return;
-
-            foreach (var child in parent.ChildrenSpan)
-            {
-                if (child is LineBoxFragment childLine)
+                var children = parent.ChildrenSpan;
+                for (var i = children.Length - 1; i >= 0; i--)
                 {
-                    Visit(child, childLine, 0, 0, isRoot: false);
-                }
-                else if (lineBox is null)
-                {
-                    Visit(child, null, 0, 0, isRoot: false);
-                }
-                else
-                {
-                    Visit(child, lineBox, x + child.Offset.X, y + child.Offset.Y, isRoot: false);
+                    var child = children[i];
+                    if (child is LineBoxFragment childLine)
+                    {
+                        pending.Push((child, childLine, 0, 0, false));
+                    }
+                    else if (lineBox is null)
+                    {
+                        pending.Push((child, null, 0, 0, false));
+                    }
+                    else
+                    {
+                        pending.Push((child, lineBox, x + child.Offset.X, y + child.Offset.Y, false));
+                    }
                 }
             }
         }

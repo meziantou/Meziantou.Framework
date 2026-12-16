@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 
@@ -158,6 +159,29 @@ public sealed class CssImportTests : IDisposable
 
         Assert.Equal(["https://example.com/dir/a.css", "https://example.com/dir/b.css"], loader.Requests.Select(r => r.Url));
         Assert.Equal("rgb(0, 128, 0)", GetStyle(document, "color"));
+    }
+
+    [Fact]
+    public void Import_DeepChain_IsNotFetchedBeyondTheDepthLimit()
+    {
+        // Each style sheet imports the next one: a loader that completes synchronously (as the data: URLs) fetches the whole
+        // chain during the fetch of the first one
+        var loader = new FileLoader();
+        for (var i = 0; i < 10_000; i++)
+        {
+            loader["https://example.com/dir/" + i.ToString(CultureInfo.InvariantCulture) + ".css"] = "@import '" + (i + 1).ToString(CultureInfo.InvariantCulture) + ".css';";
+        }
+
+        var html = "<style>@import '0.css';</style>";
+        var document = Parse(html, loader);
+
+        var depth = 0;
+        for (var sheet = GetImportRule(document).StyleSheet; sheet is not null; sheet = (sheet.CssRules[0] as CssImportRule)?.StyleSheet)
+        {
+            depth++;
+        }
+
+        Assert.Equal(64, depth);
     }
 
     [Fact]

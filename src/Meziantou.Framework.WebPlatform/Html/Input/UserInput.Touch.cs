@@ -534,7 +534,9 @@ public sealed partial class UserInput
         var targetTouches = new List<Touch>();
         foreach (var other in _pointers)
         {
-            if (!other.IsTouch || !other.IsActive || other.TouchTarget is null)
+            // As in Blink, the touch points of a document are not exposed to the other documents (another frame, possibly of
+            // another origin): their targets and coordinates belong to the document they started in
+            if (!other.IsTouch || !other.IsActive || other.TouchTarget is null || !ReferenceEquals(other.TouchTarget.NodeDocument, document))
                 continue;
 
             var touch = ReferenceEquals(other, pointer) ? changed : CreateTouch(other);

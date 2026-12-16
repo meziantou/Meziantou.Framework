@@ -22,7 +22,11 @@ internal static class SvgFilterBuilder
     /// <param name="space">The resource space of the filtered element.</param>
     /// <param name="taintedSource">Whether the source graphic is tainted.</param>
     /// <param name="renderElement">Paints an element referenced by a feImage primitive (in the coordinates given by a transform of its user space), or null: the element references are transparent.</param>
-    public static FilterGraph Build(Element filter, SvgResourceSpace space, bool taintedSource = false, Func<Element, SvgAffine, DisplayList?>? renderElement = null)
+    /// <param name="omitsCrossOriginImages">
+    /// Whether the feImage primitives leave out the images that are not CORS-same-origin (transparent), as in the snapshots of the
+    /// drawable elements of a canvas; else they are drawn, and <see cref="FilterGraph.ContainsCrossOriginImage"/> is set.
+    /// </param>
+    public static FilterGraph Build(Element filter, SvgResourceSpace space, bool taintedSource = false, Func<Element, SvgAffine, DisplayList?>? renderElement = null, bool omitsCrossOriginImages = false)
     {
         // https://drafts.fxtf.org/filter-effects/#element-attrdef-filter-filterunits
         var filterUnitsBox = SvgResourceSpace.IsObjectBoundingBox(filter, "filterUnits", defaultIsObjectBoundingBox: true);
@@ -33,7 +37,7 @@ internal static class SvgFilterBuilder
         if (region.Width <= 0 || region.Height <= 0 || (filterUnitsBox && (space.BoundingBox.Width <= 0 || space.BoundingBox.Height <= 0)))
             return new FilterGraph([], space.ToPainting(region));
 
-        var context = new BuildContext(space, region, primitiveUnitsBox) { TaintedSource = taintedSource, RenderElement = renderElement };
+        var context = new BuildContext(space, region, primitiveUnitsBox) { TaintedSource = taintedSource, RenderElement = renderElement, OmitsCrossOriginImages = omitsCrossOriginImages };
         foreach (var child in filter.Children)
         {
             if (child is not SvgElement)
@@ -49,7 +53,7 @@ internal static class SvgFilterBuilder
             return new FilterGraph([new FloodPrimitive(DisplayColor.Transparent) { Inputs = [], Subregion = result }], result);
         }
 
-        return new FilterGraph([.. context.Primitives], space.ToPainting(region)) { IsTainted = context.Tainted[^1] };
+        return new FilterGraph([.. context.Primitives], space.ToPainting(region)) { IsTainted = context.Tainted[^1], ContainsCrossOriginImage = context.ContainsCrossOriginImage };
     }
 
     private sealed class BuildContext(SvgResourceSpace space, PhysicalRect region, bool primitiveUnitsBox)
@@ -69,6 +73,12 @@ internal static class SvgFilterBuilder
         public Dictionary<string, int> Results { get; } = new(StringComparer.Ordinal);
 
         public bool TaintedSource { get; init; }
+
+        /// <summary>Whether the feImage primitives leave out the images that are not CORS-same-origin.</summary>
+        public bool OmitsCrossOriginImages { get; init; }
+
+        /// <summary>Whether a feImage primitive draws an image that is not CORS-same-origin.</summary>
+        public bool ContainsCrossOriginImage { get; set; }
 
         /// <summary>Paints an element referenced by feImage, or null.</summary>
         public Func<Element, SvgAffine, DisplayList?>? RenderElement { get; init; }
@@ -285,6 +295,15 @@ internal static class SvgFilterBuilder
         else
         {
             return null;
+        }
+
+        // An image that is not CORS-same-origin must not be readable by the scripts: it is left out, or the result is marked
+        if (!image.IsCorsSameOrigin)
+        {
+            if (context.OmitsCrossOriginImages)
+                return null;
+
+            context.ContainsCrossOriginImage = true;
         }
 
         var subregion = context.Space.ToPainting(userSubregion);

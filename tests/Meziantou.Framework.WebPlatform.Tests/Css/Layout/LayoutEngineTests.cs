@@ -321,6 +321,20 @@ public sealed class LayoutEngineTests : IDisposable
         });
     }
 
+    [Theory]
+    [InlineData("<div id=leaf style='height: 50px'></div>", 1)]
+    [InlineData("<div style='height: 50px'></div><div id=leaf style='break-before: page; height: 50px'></div>", 2)]
+    public void DeeplyNestedBoxes_InAbsolutelyPositionedBox_Pages_DoNotOverflowTheStack(string leaf, int pageCount)
+    {
+        // An absolutely positioned box of the initial containing block stays unbroken on its page when its descendants fit in
+        // the rest of the page and have no forced page break: the pages search the end and the breaks of all its descendants
+        RunOnDeepTree(10_000, "@page { size: 400px 300px; margin: 0 } body > div { position: absolute; top: 0; left: 0; width: 400px }", "div", leaf, (document, _) =>
+        {
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 300 });
+            Assert.Equal(pageCount, session.GetPages().Count);
+        });
+    }
+
     [Fact]
     public void DeeplyNestedBoxesWithBlockSize_Pages_DoNotOverflowTheStack()
     {

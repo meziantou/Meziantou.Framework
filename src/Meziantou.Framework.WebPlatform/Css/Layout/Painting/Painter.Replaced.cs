@@ -331,7 +331,7 @@ internal sealed partial class Painter
             return;
 
         var nestedEngine = document.GetLayoutEngine();
-        if (!sameOrigin || nestedEngine.PaintsCrossOriginContent || (_skipsCanvasDrawables && nestedEngine.BoxTree?.Viewport is { } nestedViewport && ContainsVisitedLink(nestedViewport)))
+        if (!sameOrigin || nestedEngine.PaintsCrossOriginContent || (_skipsCanvasDrawables && ContainsVisitedLink(document)))
         {
             _paintsCrossOriginContent = true;
         }

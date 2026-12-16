@@ -367,9 +367,10 @@ using var screenshot = canvas.TakeScreenshot();
   CORS-same-origin (also the CSS images, the video posters and the images of `embed` and `object` elements), the iframes
   of other origins and the canvases tainted by cross-origin data, and the links are painted with their unvisited colors.
   The content the library cannot leave out taints the canvas that draws the snapshot instead (`getImageData()` and
-  `toDataURL()` then throw a `SecurityError`): an iframe of the same origin that displays images of other origins. The
-  SVG resources referenced from outside the drawable subtree are still used. A filter whose `feImage` primitives draw an
-  image that is not CORS-same-origin is not applied in a snapshot. The methods of the proposal for WebGL and WebGPU,
+  `toDataURL()` then throw a `SecurityError`): an iframe of the same origin that displays images of other origins, or a
+  visited link in its document or in one of its nested documents. The SVG resources referenced from outside the drawable
+  subtree are still used. A filter (or a backdrop filter) whose `feImage` primitives draw an image that is not
+  CORS-same-origin is not applied in a snapshot. The methods of the proposal for WebGL and WebGPU,
   `texElementSubImage2D()` and `drawElementImageToTexture()`, are not implemented.
 - The API is experimental (`WEBPLATEXP0023`, see [Experimental APIs](../09-Limitations.md#experimental-apis)); the scripts of the page use
   it without restriction.

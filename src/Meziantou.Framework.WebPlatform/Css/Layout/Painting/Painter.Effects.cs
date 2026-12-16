@@ -108,7 +108,7 @@ internal sealed partial class Painter
             filters = null;
         }
 
-        var backdropFilters = hasBackdropFilter ? FilterEffects.Get(style, space, "backdrop-filter") : null;
+        var backdropFilters = hasBackdropFilter ? GetFilters(style, space, "backdrop-filter") : null;
 
         // https://drafts.fxtf.org/css-masking/#the-clip-path
         SvgClipPathElement? clipPathElement = null;

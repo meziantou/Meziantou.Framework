@@ -1764,6 +1764,8 @@ public sealed class CanvasTests : IDisposable
     [InlineData("<iframe srcdoc=\"<body style='margin: 0'><img src='https://other.example/a.png'>\" style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "tainted")]
     [InlineData("<div style='width: 1px; height: 1px; filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='/a.png' preserveAspectRatio=none /></filter></svg>", "painted")]
     [InlineData("<div style='width: 1px; height: 1px; filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='https://other.example/a.png' preserveAspectRatio=none /></filter></svg>", "omitted")]
+    [InlineData("<div style='width: 1px; height: 1px; backdrop-filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='/a.png' preserveAspectRatio=none /></filter></svg>", "painted")]
+    [InlineData("<div style='width: 1px; height: 1px; backdrop-filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='https://other.example/a.png' preserveAspectRatio=none /></filter></svg>", "omitted")]
     public void DrawElementImage_SnapshotLeavesOutTheContentOfOtherOrigins(string content, string expected)
     {
         _pages.Resources["/a.png"] = (TestPages.CreatePng(1, 1, Colors.Red), "image/png");
@@ -1805,6 +1807,36 @@ public sealed class CanvasTests : IDisposable
                     Assert.Equal([0, 0, 0, 0], GetPixel(context, 0, 0));
                     break;
             }
+        }
+    }
+
+    [Theory]
+    [InlineData(false, "painted")]
+    [InlineData(true, "tainted")]
+    public void DrawElementImage_VisitedLinkInADeeplyNestedDocumentTaintsTheCanvas(bool visited, string expected)
+    {
+        // The display lists of the nested documents keep the visited colors: a visited link at any depth taints the canvas
+        _pages.Resources["/a.html"] = ("<body style='margin: 0'><iframe src='/b.html' style='display: block; border: 0; width: 10px; height: 10px'></iframe>"u8.ToArray(), "text/html");
+        _pages.Resources["/b.html"] = ("<style>body { margin: 0 } a { display: block; width: 10px; height: 10px } a:link { background: rgb(255, 0, 0) } a:visited { background: rgb(0, 0, 255) }</style><a href=''></a>"u8.ToArray(), "text/html");
+        var page = _pages.Load("""
+            <canvas id=c width=20 height=20 content=drawable>
+              <div drawable id=d style="width: 20px; height: 20px"><iframe src='/a.html' style='display: block; border: 0; width: 10px; height: 10px'></iframe></div>
+            </canvas>
+            """, scriptingEnabled: true, visitedLinks: visited ? new InMemoryVisitedLinkStore() : null);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var element = page.Document.GetElementById("d")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d")!;
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+        page.EventLoop.RunUntilIdle();
+
+        context.DrawElementImage(element, 0, 0);
+        if (expected == "tainted")
+        {
+            Assert.Equal("SecurityError", Assert.Throws<DomException>(() => context.GetImageData(0, 0, 1, 1)).Name);
+        }
+        else
+        {
+            Assert.Equal([255, 0, 0, 255], GetPixel(context, 5, 5));
         }
     }
 

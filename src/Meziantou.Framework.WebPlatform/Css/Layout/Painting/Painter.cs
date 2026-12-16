@@ -441,6 +441,36 @@ internal sealed partial class Painter
         }
     }
 
+    /// <summary>
+    /// Whether a document or one of its nested documents (at any depth) has a visited link, whose colors are painted from its
+    /// visited style in the display lists of the documents. A tree of nested documents deeper than the limit is assumed to have one.
+    /// </summary>
+    internal static bool ContainsVisitedLink(Document document)
+    {
+        const int MaxNestedDocumentDepth = 64;
+        var documents = new Stack<(Document Document, int Depth)>();
+        documents.Push((document, 0));
+        while (documents.TryPop(out var item))
+        {
+            if (item.Depth > MaxNestedDocumentDepth)
+                return true;
+
+            if (item.Document.GetLayoutEngine().BoxTree?.Viewport is { } viewport && ContainsVisitedLink(viewport))
+                return true;
+
+            for (Node? node = item.Document; node is not null; node = node.GetNextInTreeOrder(item.Document))
+            {
+                if (node is HtmlIFrameElement or HtmlFrameElement or HtmlEmbedElement or HtmlObjectElement
+                    && NavigableContainers.GetContentNavigable((Element)node)?.Document is { } nested && !ReferenceEquals(nested, item.Document))
+                {
+                    documents.Push((nested, item.Depth + 1));
+                }
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Whether a box or one of its descendants is in a visited link, whose colors are painted from its visited style.</summary>
     internal static bool ContainsVisitedLink(LayoutBox box)
     {

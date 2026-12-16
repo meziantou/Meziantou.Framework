@@ -2427,6 +2427,39 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task Hid_BlockedReports_IncludeTheReportsThatTheDescriptorDoesNotDeclare()
+    {
+        // The reports that no collection declares are checked against every top-level collection: the keyboards stay protected,
+        // and the undeclared reports of a vendor-defined device are still sent
+        var hid = new HidProvider();
+        var keyboard = new EchoHidDeviceWithDescriptor([0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x75, 0x08, 0x95, 0x01, 0x91, 0x02, 0xC0]);
+        var keyboardWithReportIds = new EchoHidDeviceWithDescriptor([0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x01, 0x75, 0x08, 0x95, 0x01, 0x91, 0x02, 0xC0]);
+        var vendorDevice = new EchoHidDeviceWithDescriptor([0x06, 0x00, 0xFF, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x01, 0x75, 0x08, 0x95, 0x01, 0x91, 0x02, 0xC0]);
+        foreach (var device in new[] { keyboard, keyboardWithReportIds, vendorDevice })
+        {
+            hid.Connect(device);
+            hid.Allow(device, "https://example.com");
+        }
+
+        var document = Load("<script></script>", new BrowsingContextOptions { Hid = new HidOptions { Provider = hid } });
+
+        Assert.Equal("NotAllowedError,NotAllowedError,NotAllowedError,NotAllowedError,ok,ok", await RunAsync(document, """
+            navigator.hid.getDevices().then(async ([keyboard, keyboardWithReportIds, vendorDevice]) => {
+              const results = [];
+              const run = promise => promise.then(() => results.push('ok'), e => results.push(e.name));
+              await Promise.all([keyboard.open(), keyboardWithReportIds.open(), vendorDevice.open()]);
+              await run(keyboard.sendFeatureReport(0, new Uint8Array([1])));
+              await run(keyboard.receiveFeatureReport(0));
+              await run(keyboardWithReportIds.sendReport(0x42, new Uint8Array([1])));
+              await run(keyboardWithReportIds.sendFeatureReport(0x42, new Uint8Array([1])));
+              await run(vendorDevice.sendReport(0x42, new Uint8Array([1])));
+              await run(vendorDevice.sendFeatureReport(0x42, new Uint8Array([1])));
+              document.title = results.join();
+            })
+            """));
+    }
+
+    [Fact]
     public async Task Hid_RevokedPermission_ClosesTheDeviceAndRejectsTheReports()
     {
         var hid = new HidProvider();

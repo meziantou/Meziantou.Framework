@@ -1367,7 +1367,8 @@ var options = new BrowsingContextOptions
 - [OnInputReport](cref:Meziantou.Framework.WebPlatform.Dom.HidDeviceSession.OnInputReport) fires the `inputreport` event
   of the page. The report IDs are checked (0 when the descriptor has no Report ID item), and the reports of the
   [HID blocklist](https://github.com/whatwg/hid/blob/main/blocklist.txt) (FIDO keys, mice, keyboards, system controls)
-  are blocked: the page gets a `NotAllowedError`, and no input report.
+  are blocked: the page gets a `NotAllowedError`, and no input report. A report that no collection of the descriptor
+  declares is checked against every top-level collection of the device.
 - `close()` and `forget()` reject the pending reports with an `AbortError`; a disconnection closes the device. As in
   Chromium, the logical and physical limits of the report items are signed.
 - Once the permission is revoked (by `forget()` in any window or worker of the origin, or by

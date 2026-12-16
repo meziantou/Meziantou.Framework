@@ -585,7 +585,9 @@ internal sealed class HidReportDescriptor
     /// </summary>
     public bool IsBlocked(HidHostDevice device, HidReportType type, byte reportId)
     {
-        var containing = ReportCollections.TryGetValue((type, reportId), out var collections) ? collections : null;
+        // A report that no collection declares (a report ID or a report type that the descriptor does not use) is matched
+        // against every top-level collection, so that the usage rules still protect the device
+        IReadOnlyList<HidCollectionInfo> containing = ReportCollections.TryGetValue((type, reportId), out var collections) ? collections : Collections;
         foreach (var rule in HidBlocklist.Rules)
         {
             if (rule.Vendor is { } vendor && vendor != device.VendorId)
@@ -603,8 +605,11 @@ internal sealed class HidReportDescriptor
             if (rule.UsagePage is null && rule.Usage is null)
                 return true;
 
-            if (containing is not null && containing.Exists(collection => (rule.UsagePage is null || rule.UsagePage == collection.UsagePage) && (rule.Usage is null || rule.Usage == collection.Usage)))
-                return true;
+            foreach (var collection in containing)
+            {
+                if ((rule.UsagePage is null || rule.UsagePage == collection.UsagePage) && (rule.Usage is null || rule.Usage == collection.Usage))
+                    return true;
+            }
         }
 
         return false;

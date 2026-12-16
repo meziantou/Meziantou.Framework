@@ -47,7 +47,7 @@ internal sealed partial class PageSession
                 return new JsonObject { ["postData"] = Encoding.UTF8.GetString(postData) };
 
             case "Network.getCookies":
-                var urls = parameters.GetArray("urls").Select(url => url.GetString() ?? "").ToList();
+                var urls = parameters.GetArray("urls").Select(url => url.GetStringValue() ?? "").ToList();
                 if (urls.Count == 0)
                 {
                     urls = [.. Target.GetFrames().Select(frame => frame.Url)];

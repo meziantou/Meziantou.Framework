@@ -64,8 +64,12 @@ public static partial class VectorGraphicsFuzzTargets
         {
             foreach (XmlAttribute attribute in element.Attributes)
             {
-                // The links of the scene (the a elements) are addresses, and the images embed their bytes: not references
-                if (attribute.Name is "href" && element.LocalName is not "a" && !(element.LocalName is "image" && attribute.Value.StartsWith("data:image/", StringComparison.Ordinal)))
+                // The links of the scene (the a elements) are addresses, and the images embed their bytes: not references. An
+                // address is any text of the input, which can contain "url(#...)"
+                if (attribute.Name is "href" && (element.LocalName is "a" || (element.LocalName is "image" && attribute.Value.StartsWith("data:image/", StringComparison.Ordinal))))
+                    continue;
+
+                if (attribute.Name is "href")
                 {
                     FuzzAssert.True(attribute.Value.StartsWith('#', StringComparison.Ordinal) && ids.Contains(attribute.Value[1..]), $"The {element.LocalName} refers to '{attribute.Value}', which is not an identifier of the SVG");
                 }

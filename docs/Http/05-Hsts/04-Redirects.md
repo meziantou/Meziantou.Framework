@@ -30,6 +30,13 @@ The redirects are followed with the rules of `SocketsHttpHandler`:
   answered, not for the one it points to.
 - The fragment of the original URL carries over to a `Location` that has none.
 
+A `Location` comes from the server, so one that does not give a valid request URI is not followed: the redirect
+response is returned, as for a `Location` header that does not parse. That is the case of a value that does not resolve
+against the URI of the request, of a URI with an empty host, and of a host that IDNA cannot convert to ASCII (such as
+one that contains U+2028), which cannot be checked against the policies. `SocketsHttpHandler` throws a
+`UriFormatException` for most of them instead. A redirect to a host that has a policy is not followed either when `System.Uri` cannot write its URI with
+the `https` scheme.
+
 ## Redirects and credentials
 
 An inner `SocketsHttpHandler` or `HttpClientHandler` that has `Credentials`, or `UseDefaultCredentials` set, answers

@@ -1,5 +1,6 @@
 #pragma warning disable CA2000 // Dispose objects before losing scope
 using System.Net;
+using Meziantou.Xunit;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
@@ -880,6 +881,148 @@ public sealed class HstsClientHandlerTests
 
         Assert.Equal(HttpStatusCode.Found, response.StatusCode);
         Assert.Single(inner.Requests);
+    }
+
+    [Theory]
+    [InlineData("//q\u0000")]
+    [InlineData("//a\uFFFF\uFFFF\uFFFF\u007Fb/")]
+    [InlineData("https:\uFFFF\uFFFF//other.example/")]
+    [InlineData("http://\u202E/final")]
+    public async Task Redirect_ToALocationThatIsNotAValidRequestUri_IsNotFollowed(string location)
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var inner = new RecordingHttpMessageHandler(Redirect(HttpStatusCode.Found, location));
+        using var client = new HttpClient(new HstsClientHandler(inner, hsts, maxAutomaticRedirections: 50), disposeHandler: true);
+
+        // The Location comes from the server: one that does not resolve or has an empty host gives the redirect
+        // response back instead of failing the request
+        using var response = await client.GetAsync("http://example.com/start#section", XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(inner.Requests);
+    }
+
+    // Without ICU, IdnMapping skips the UTS #46 checks and converts these hosts to Punycode instead of rejecting them
+    [Theory]
+    [InlineData("http://examp\u2028le.com/final")]
+    [InlineData("http://i\uFFFD/final")]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public async Task Redirect_ToALocationWhoseHostIdnaCannotConvert_IsNotFollowed(string location)
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var inner = new RecordingHttpMessageHandler(Redirect(HttpStatusCode.Found, location));
+        using var client = new HttpClient(new HstsClientHandler(inner, hsts, maxAutomaticRedirections: 50), disposeHandler: true);
+
+        using var response = await client.GetAsync("http://example.com/start#section", XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(inner.Requests);
+    }
+
+    [Fact]
+    public async Task Redirect_ToALocationThatSystemUriFailsToParse_IsNotFollowed()
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+
+        // System.Uri of .NET 10 throws an IndexOutOfRangeException when the header is parsed, on the first read
+        redirect.Headers.TryAddWithoutValidation("Location", new string('\\', 30) + "//\u202E");
+        var inner = new RecordingHttpMessageHandler(redirect);
+        using var client = new HttpClient(new HstsClientHandler(inner, hsts, maxAutomaticRedirections: 50), disposeHandler: true);
+
+        using var response = await client.GetAsync("http://example.com/start", XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(inner.Requests);
+    }
+
+    [Fact]
+    public async Task Redirect_ToAnHstsHostWhoseUriCannotBeUpgraded_IsNotFollowed()
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        hsts.Add("hsts.example", DateTimeOffset.UtcNow.AddYears(1), includeSubdomains: true);
+        var inner = new RecordingHttpMessageHandler(Redirect(HttpStatusCode.Found, "http://\u202E.hsts.example/final"));
+        using var client = new HttpClient(new HstsClientHandler(inner, hsts, maxAutomaticRedirections: 50), disposeHandler: true);
+
+        // System.Uri drops the control character and writes http://.hsts.example/, which it does not parse again
+        using var response = await client.GetAsync("http://example.com/start", XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(inner.Requests);
+    }
+
+    [Fact]
+    public async Task Request_ToAnHstsHostWhoseUriCannotBeUpgraded_IsNotSent()
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        hsts.Add("hsts.example", DateTimeOffset.UtcNow.AddYears(1), includeSubdomains: true);
+        var inner = new RecordingHttpMessageHandler();
+        using var client = new HttpClient(new HstsClientHandler(inner, hsts), disposeHandler: true);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(new Uri("http://\u202E.hsts.example/start"), XunitCancellationToken));
+        Assert.Empty(inner.Requests);
+    }
+
+    [Fact]
+    public async Task Request_ToAHostThatIdnaCannotConvert_IsSentUnchanged()
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: true);
+        var inner = new RecordingHttpMessageHandler();
+        using var client = new HttpClient(new HstsClientHandler(inner, hsts), disposeHandler: true);
+
+        // The host has no ASCII form, so no policy matches it: the inner handler decides what to do with it
+        using var response = await client.GetAsync(new Uri("http://examp\u2028le.com/start"), XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(Uri.UriSchemeHttp, Assert.Single(inner.Requests).Uri.Scheme);
+    }
+
+    [Fact]
+    public async Task RedirectTakeOver_DoesNotFollowARedirectFromAHostThatIdnaCannotConvertWhenTheInnerHandlerHasCredentials()
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var primary = new SocketsHttpHandler { Credentials = new NetworkCredential("user", "password") };
+        var pipeline = new ShortCircuitHandler(Redirect(HttpStatusCode.Found, "https://example.com/final")) { InnerHandler = primary };
+        using var client = new HttpClient(new HstsClientHandler(pipeline, hsts), disposeHandler: true);
+
+        // A host that has no ASCII form is not the same origin as another host
+        using var response = await client.GetAsync(new Uri("https://\u20285/start"), XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Single(pipeline.Requests);
+    }
+
+    [Theory]
+    [InlineData("//j:8", "http://j:8/")]
+    [InlineData("http://8:8080", "http://0.0.0.8:8080/")]
+    [InlineData("http://[::1]:80/", "http://[::1]/")]
+    public async Task Redirect_ToALocationThatIsOnlyAScheme_IsTheUriOfTheRequest(string firstLocation, string expected)
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        var inner = new RecordingHttpMessageHandler(Redirect(HttpStatusCode.Found, firstLocation), Redirect(HttpStatusCode.Found, "http:"));
+        using var client = new HttpClient(new HstsClientHandler(inner, hsts, maxAutomaticRedirections: 50), disposeHandler: true);
+
+        // System.Uri resolves "http:" against a base whose host and port only were computed from a partial state
+        using var response = await client.GetAsync("http://example.com/start", XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.HasCount(3, inner.Requests);
+        Assert.Equal(expected, inner.Requests[1].Uri.AbsoluteUri);
+        Assert.Equal(expected, inner.Requests[2].Uri.AbsoluteUri);
+    }
+
+    // Without ICU, IdnMapping converts this host to Punycode instead of rejecting it
+    [Fact]
+    [RunIf(globalizationMode: TestGlobalizationMode.NotInvariant)]
+    public async Task Header_IsIgnoredForAHostThatIdnaCannotConvert()
+    {
+        var hsts = new HstsDomainPolicyCollection(includePreloadDomains: false);
+        using var client = new HttpClient(new HstsClientHandler(new MockHttpMessageHandler("max-age=31536000"), hsts), disposeHandler: true);
+
+        using var response = await client.GetAsync(new Uri("https://examp\u2028le.com/"), XunitCancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(hsts);
     }
 
     [Fact]

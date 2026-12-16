@@ -1020,8 +1020,10 @@ internal sealed class CsvParser<T> : IDisposable, IAsyncDisposable
                     ScanPlainRecords(data);
                 }
 
-                // Without a quote character, the trimmed values are only read differently, not scanned differently
-                if (_trimOuter && _hasQuote)
+                // Without a quote character, the trimmed values are only read differently, not scanned differently. When the separator or the quote is a
+                // space, no space can be around a quoted value: the scan of the spaces would take the separators or the quotes for the runs of spaces
+                // around the values, and the default scan reads the records as ScanAny does
+                if (_trimOuter && _hasQuote && _separator != Space && _quote != Space)
                 {
                     ScanRecords<TrimQuotesScanMode>(data);
                 }

@@ -1906,6 +1906,35 @@ public class CsvSerializerTests
     }
 
     [Fact]
+    public void ByteArrayWithUnusedBitsSet()
+    {
+        // The last character before the padding has bits that are not in the bytes: "AQ4=" is [1, 14], "AQ5=" is not valid Base64, with every runtime
+        // and whether the data is UTF-16 or UTF-8
+        foreach (var (csv, valid) in (ReadOnlySpan<(string, bool)>)[("Bytes\nAQ4=", true), ("Bytes\nAQ5=", false), ("Bytes\nAR==", false), ("Bytes\nA Q 4 =", true)])
+        {
+            Func<List<AllTypes>>[] deserializers =
+            [
+                () => CsvSerializer.Deserialize<AllTypes>(csv),
+                () => CsvSerializer.Deserialize<AllTypes>(Encoding.UTF8.GetBytes(csv)),
+                () => CsvSerializer.Deserialize(csv, TestCsvContext.Default.AllTypes),
+                () => CsvSerializer.Deserialize(Encoding.UTF8.GetBytes(csv), TestCsvContext.Default.AllTypes),
+            ];
+
+            foreach (var deserialize in deserializers)
+            {
+                if (valid)
+                {
+                    Assert.Equal((byte[])[1, 14], Assert.Single(deserialize()).Bytes!);
+                }
+                else
+                {
+                    Assert.Throws<CsvException>(() => deserialize());
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void CommentCharacter()
     {
         var options = new CsvSerializerOptions { CommentCharacter = '#' };

@@ -809,6 +809,28 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
     }
 
     [Fact]
+    public async Task Protocol_LoneSurrogates()
+    {
+        // The strings of the pages can have lone surrogates: JSON.stringify writes them escaped, and the clients send them
+        // escaped. The server reads them as JSON.parse does, and writes them as U+FFFD, as it does for any string.
+        using var client = await CdpClient.ConnectAsync(fixture.Server.WebSocketEndpoint);
+
+        var created = await client.SendAsync("""{"id":1,"method":"Target.createTarget","params":{"url":"about:blank"}}""");
+        var targetId = created.GetProperty("result").GetProperty("targetId").GetString();
+        var attached = await client.SendAsync("{\"id\":2,\"method\":\"Target.attachToTarget\",\"params\":{\"targetId\":\"" + targetId + "\",\"flatten\":true}}");
+        var sessionId = attached.GetProperty("result").GetProperty("sessionId").GetString();
+        var byValue = await client.SendAsync("{\"id\":3,\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":\"[String.fromCharCode(0xDFFD), {[String.fromCharCode(0xD800)]: 1}]\",\"returnByValue\":true},\"sessionId\":\"" + sessionId + "\"}");
+        var escapedExpression = await client.SendAsync("{\"id\":4,\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":\"'\\uDFFD'.charCodeAt(0)\",\"returnByValue\":true},\"sessionId\":\"" + sessionId + "\"}");
+        var unknownMethod = await client.SendAsync("""{"id":5,"method":"\uDFFD"}""");
+        var unknownSession = await client.SendAsync("""{"id":6,"method":"Browser.getVersion","sessionId":"\uDFFD"}""");
+
+        Assert.Equal("""["\uFFFD",{"\uFFFD":1}]""", byValue.GetProperty("result").GetProperty("result").GetProperty("value").GetRawText());
+        Assert.Equal(0xDFFD, escapedExpression.GetProperty("result").GetProperty("result").GetProperty("value").GetInt32());
+        Assert.Equal(-32601, unknownMethod.GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Equal("Session with given id not found.", unknownSession.GetProperty("error").GetProperty("message").GetString());
+    }
+
+    [Fact]
     public async Task Protocol_PausedTargetNavigatesOnceResumed()
     {
         // A command can create the browsing context of a paused target: the target still navigates to its URL when it is resumed
@@ -1150,6 +1172,33 @@ public sealed class DevToolsServerTests(DevToolsServerFixture fixture) : IClassF
             using var buffer = Protocol.CdpConnection.Serialize(message);
             Assert.Equal(Encoding.UTF8.GetBytes(message.ToJsonString()), buffer.WrittenMemory.ToArray());
         }
+    }
+
+    [Fact]
+    public void Protocol_ParseMessage_LoneSurrogates()
+    {
+        var message = """{"id":1,"method":"A\ud800","sessionId":"\udc00\\ud800 \ud83d\ude00","params":{"expression":"\udfff","\ud800":1},"\udfff":0}""";
+
+        var result = Protocol.CdpMessage.TryParse(Encoding.UTF8.GetBytes(message), out var parsed, out _, out _, out _);
+
+        Assert.True(result);
+        Assert.Equal("A" + (char)0xD800, parsed.Method);
+        Assert.Equal((char)0xDC00 + "\\ud800 " + char.ConvertFromUtf32(0x1F600), parsed.SessionId);
+        Assert.Equal(((char)0xDFFF).ToString(), Protocol.JsonExtensions.GetString(parsed.Parameters, "expression"));
+    }
+
+    [Fact]
+    public void Protocol_SerializeMessage_ParsedValueWithLoneSurrogates()
+    {
+        // The result of JSON.stringify escapes the lone surrogates: a node parsed from it with JsonNode.Parse throws when it is written
+        var value = Protocol.JsonExtensions.ParseNode("""["\udffd",{"\ud800":"\ud83d\ude00 \\ud800 \ud83d"},""" + "\"" + (char)0xDC00 + "\"]");
+        var message = new System.Text.Json.Nodes.JsonObject { ["id"] = 1, ["result"] = new System.Text.Json.Nodes.JsonObject { ["value"] = value } };
+
+        using var buffer = Protocol.CdpConnection.Serialize(message);
+
+        Assert.Equal("\"\\" + (char)0xFFFD + "\"", Protocol.JsonExtensions.ReplaceLoneSurrogates("\"\\" + (char)0xD800 + "\""));
+        Assert.Equal(Encoding.UTF8.GetBytes(message.ToJsonString()), buffer.WrittenMemory.ToArray());
+        Assert.Equal("""{"id":1,"result":{"value":["\uFFFD",{"\uFFFD":"\uD83D\uDE00 \\ud800 \uFFFD"},"\uFFFD"]}}""", Encoding.UTF8.GetString(buffer.WrittenMemory.Span));
     }
 
     [Fact]

@@ -264,7 +264,7 @@ internal sealed partial class PageSession
         var type = parameters.GetRequiredString("type");
         if (type is "dragEnter" or "dragOver" or "drop" && mouse.DragOperation is null)
         {
-            if (!parameters.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+            if (!parameters.TryGetPropertyValue("data", out var data) || data.ValueKind != JsonValueKind.Object)
                 throw ProtocolException.InvalidParameters("data: the drag data is required when no drag is in progress");
 
             input.BeginDragAt(mouse, x, y, ReadDragData(data, static (dragData, path) => dragData.AddFromDisk(path)));
@@ -318,7 +318,7 @@ internal sealed partial class PageSession
 
         foreach (var file in data.GetArray("files"))
         {
-            var path = file.ValueKind == JsonValueKind.String ? file.GetString()! : throw ProtocolException.InvalidParameters("files: a path is not a string");
+            var path = file.ValueKind == JsonValueKind.String ? file.GetStringValue()! : throw ProtocolException.InvalidParameters("files: a path is not a string");
             try
             {
                 addFile(result, path);

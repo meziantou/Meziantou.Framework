@@ -5016,6 +5016,29 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void TheOutlinesOfALayoutHoldAFewCoordinatesForEachOperationOfAGlyph()
+    {
+        // The outlines of the distinct glyphs of a layout are recorded once, in font units: B is a rectangle of 10
+        // coordinates (a move and four lines) and the glyphs of each size are distinct. The budget of a glyph of 10
+        // operations allows the outlines of a layout 160 coordinates: B at 16 sizes, not at 17.
+        var font = Font.Load(FontSamples.Boxes().Build(), new FontLoadOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxGlyphComplexity = 10 } } });
+        static RichText Sizes(Font font, int count)
+        {
+            var builder = new RichTextBuilder();
+            for (var i = 0; i < count; i++)
+            {
+                builder.Append("B", new TextStyle(font, 10 + i));
+            }
+
+            return builder.Build();
+        }
+
+        Assert.NotEqual(0, TextLayout.Create(Sizes(font, 16)).Width);
+        var exception = Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create(Sizes(font, 17)));
+        Assert.Equal(ImageResourceLimitKind.GlyphComplexity, exception.Kind);
+    }
+
+    [Fact]
     public void TheInstructionsOfAGlyphMoveItsPointsToTheGrid()
     {
         // At 12 pixels per em, B is (0.75, 0)-(5.25, 6): MDAP[1] rounds its four points along the x axis.

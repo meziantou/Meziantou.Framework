@@ -462,6 +462,59 @@ public sealed class MediaQueryEvaluatorTests
         Assert.False(MediaQueryEvaluator.Matches("(color-gamut: srgb)", environment));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task Matches_CustomMediaReferencedManyTimesIsEvaluatedOnce()
+    {
+        await Task.Yield();
+
+        // Each level references the previous one twice: 2^40 evaluations when each reference is evaluated again
+        var css = new System.Text.StringBuilder("@custom-media --level0 (width > 0);");
+        for (var i = 1; i <= 40; i++)
+        {
+            css.Append(System.Globalization.CultureInfo.InvariantCulture, $"@custom-media --level{i} (--level{i - 1}) and (--level{i - 1});");
+        }
+
+        var environment = CreateEnvironmentWithCustomMedia(css.ToString());
+        Assert.True(MediaQueryEvaluator.Matches("(--level40)", environment));
+        Assert.False(MediaQueryEvaluator.Matches("not (--level40)", environment));
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+    }
+
+    [Fact]
+    public void Matches_CustomMediaLoopIsNotDefined()
+    {
+        var environment = CreateEnvironmentWithCustomMedia("""
+            @custom-media --a (--b) or (width > 0);
+            @custom-media --b (--a);
+            @custom-media --c (--a) or (width > 0);
+            @custom-media --d (--d);
+            @custom-media --e (--f) and (--f);
+            @custom-media --f (width > 0);
+            """);
+
+        Assert.False(MediaQueryEvaluator.Matches("(--a)", environment));
+        Assert.False(MediaQueryEvaluator.Matches("(--b)", environment));
+        Assert.True(MediaQueryEvaluator.Matches("(--c)", environment));
+        Assert.False(MediaQueryEvaluator.Matches("(--d)", environment));
+        Assert.True(MediaQueryEvaluator.Matches("(--e)", environment));
+        Assert.True(MediaQueryEvaluator.Matches("(--e) and (--f)", environment));
+        Assert.False(MediaQueryEvaluator.Matches("(--undefined)", environment));
+    }
+
+    private static MediaEnvironment CreateEnvironmentWithCustomMedia(string css)
+    {
+        var sheet = new CssStyleSheet();
+        sheet.ReplaceSync(css);
+        var customMedia = new Dictionary<string, CssCustomMediaRule>(StringComparer.Ordinal);
+        for (var i = 0u; i < sheet.CssRules.Length; i++)
+        {
+            var rule = Assert.IsType<CssCustomMediaRule>(sheet.CssRules[i]);
+            customMedia[rule.Name] = rule;
+        }
+
+        return MediaEnvironment.Default with { CustomMedia = customMedia };
+    }
+
     [Fact]
     public void Matches_ZeroSizedViewport()
     {

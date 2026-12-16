@@ -979,12 +979,21 @@ internal static class MediaQueryEvaluator
 
     /// <summary>
     /// A reference to a custom media query (https://drafts.csswg.org/mediaqueries-5/#custom-mq): the value of its @custom-media
-    /// rule; false when it is not defined or when it references itself.
+    /// rule; false when it is not defined or when it is part of a loop of references (the custom media queries of a loop are not
+    /// defined).
     /// </summary>
     private sealed class CustomMediaCondition(string name) : Condition
     {
+        /// <summary>
+        /// The state of the custom media queries met during the outermost evaluation of a reference: each one is evaluated once,
+        /// however many times it is referenced (nested references would otherwise take an exponential time).
+        /// </summary>
         [ThreadStatic]
-        private static HashSet<string>? s_evaluating;
+        private static Dictionary<string, CustomMediaState>? s_states;
+
+        /// <summary>The names of the custom media queries being evaluated, from the outermost one.</summary>
+        [ThreadStatic]
+        private static List<string>? s_evaluating;
 
         public override bool? Evaluate(MediaEnvironment environment)
         {
@@ -994,19 +1003,50 @@ internal static class MediaQueryEvaluator
             if (rule.Query.BooleanValue is { } value)
                 return value;
 
-            var evaluating = s_evaluating ??= new(StringComparer.Ordinal);
-            if (rule.Query.MediaList is not { } list || !evaluating.Add(name))
+            if (rule.Query.MediaList is not { } list)
                 return false;
 
+            var states = s_states ??= new(StringComparer.Ordinal);
+            var evaluating = s_evaluating ??= [];
+            if (states.TryGetValue(name, out var state))
+            {
+                if (state is CustomMediaState.True or CustomMediaState.False)
+                    return state is CustomMediaState.True;
+
+                // A reference to a custom media query being evaluated: every custom media query of the loop is not defined
+                for (var i = evaluating.LastIndexOf(name); i < evaluating.Count; i++)
+                {
+                    states[evaluating[i]] = CustomMediaState.InLoop;
+                }
+
+                return false;
+            }
+
+            states[name] = CustomMediaState.Evaluating;
+            evaluating.Add(name);
             try
             {
-                return Matches(list.MediaText, environment);
+                var result = Matches(list.MediaText, environment) && states[name] is not CustomMediaState.InLoop;
+                states[name] = result ? CustomMediaState.True : CustomMediaState.False;
+                return result;
             }
             finally
             {
-                evaluating.Remove(name);
+                evaluating.RemoveAt(evaluating.Count - 1);
+                if (evaluating.Count == 0)
+                {
+                    states.Clear();
+                }
             }
         }
+    }
+
+    private enum CustomMediaState
+    {
+        Evaluating,
+        InLoop,
+        True,
+        False,
     }
 
     private sealed class NotCondition(Condition condition) : Condition

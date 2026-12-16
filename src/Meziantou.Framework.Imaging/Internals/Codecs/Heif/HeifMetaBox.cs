@@ -7,6 +7,10 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 internal sealed class HeifMetaBox
 {
+    // The largest number of items and of item references of a file: a grid has at most 65,535 tiles. Each item and each
+    // reference is an object of a few hundred bytes, which a few bytes of the box describe
+    public const int MaxItems = 131_072;
+
     private readonly Dictionary<uint, HeifItem> _items = [];
     private readonly List<HeifItemReference> _references = [];
     private readonly List<(uint Type, int Offset, int Length)> _properties = [];
@@ -92,10 +96,13 @@ internal sealed class HeifMetaBox
             throw binding.Invalid($"the 'meta' box has two '{HeifFormat.ToText(type)}' boxes.");
     }
 
-    private HeifItem GetOrAddItem(uint id)
+    private HeifItem GetOrAddItem(HeifCodecBinding binding, uint id)
     {
         if (!_items.TryGetValue(id, out var item))
         {
+            if (_items.Count is MaxItems)
+                throw binding.Unsupported($"The {binding.Name} file has more than {MaxItems} items.", "item count");
+
             item = new HeifItem(id);
             _items.Add(id, item);
         }
@@ -125,7 +132,7 @@ internal sealed class HeifMetaBox
         {
             cancellationToken.ThrowIfCancellationRequested();
             var id = version < 2 ? box.ReadUInt16() : box.ReadUInt32();
-            var item = GetOrAddItem(id);
+            var item = GetOrAddItem(binding, id);
             if (item.HasLocation)
                 throw binding.Invalid("an item has two locations.");
 
@@ -190,7 +197,7 @@ internal sealed class HeifMetaBox
 
             var id = entryVersion is 2 ? entry.ReadUInt16() : entry.ReadUInt32();
             var protectionIndex = entry.ReadUInt16();
-            var item = GetOrAddItem(id);
+            var item = GetOrAddItem(binding, id);
             if (!typed.Add(id))
                 throw binding.Invalid("an item has two 'infe' entries.");
 
@@ -215,6 +222,9 @@ internal sealed class HeifMetaBox
 
         while (box.TryReadBox(out var type, out _, out var reference))
         {
+            if (_references.Count is MaxItems)
+                throw binding.Unsupported($"The {binding.Name} file has more than {MaxItems} item references.", "item reference count");
+
             var from = version is 0 ? reference.ReadUInt16() : reference.ReadUInt32();
             var count = reference.ReadUInt16();
             var to = new List<uint>();
@@ -253,7 +263,7 @@ internal sealed class HeifMetaBox
                 for (uint i = 0; i < entryCount; i++)
                 {
                     var id = version < 1 ? child.ReadUInt16() : child.ReadUInt32();
-                    var item = GetOrAddItem(id);
+                    var item = GetOrAddItem(binding, id);
                     if (item.Properties.Count > 0)
                         throw binding.Invalid("an item has two property associations.");
 

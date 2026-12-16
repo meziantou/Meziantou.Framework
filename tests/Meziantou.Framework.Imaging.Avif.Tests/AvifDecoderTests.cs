@@ -1975,6 +1975,28 @@ public sealed class AvifDecoderTests
         Assert.Equal((512, 256), (info.Width, info.Height));
     }
 
+    [Fact]
+    public void AFileHasAtMost131072ItemsAndItemReferences()
+    {
+        // Item locations of version 2 without data (an item identifier of 32 bits, no construction method, no data
+        // reference, no extent), and empty references of the primary item
+        static byte[] Locations(int count) => HeifFileBuilder.FullBox("iloc", 2, 0, [0, 0], HeifFileBuilder.U32((uint)count), HeifFileBuilder.Concat([.. Enumerable.Range(0, count).Select(i => HeifFileBuilder.Concat(HeifFileBuilder.U32((uint)i + 100), new byte[6]))]));
+        static byte[] References(int count) => HeifFileBuilder.FullBox("iref", 0, 0, HeifFileBuilder.Concat([.. Enumerable.Repeat(HeifFileBuilder.Box("cdsc", HeifFileBuilder.U16(1), HeifFileBuilder.U16(0)), count)]));
+
+        var builder = Still();
+        builder.OmittedBoxes.Add("iloc");
+        builder.ExtraMetaBoxes.Add(Locations(131_073));
+        var items = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(builder.Build()));
+        Assert.Equal("item count", items.Feature);
+
+        builder = Still();
+        builder.ExtraMetaBoxes.Add(References(131_072));
+        Assert.Equal(8, Image.Identify(builder.Build()).Width);
+        builder.ExtraMetaBoxes[0] = References(131_073);
+        var references = Assert.Throws<UnsupportedImageFeatureException>(() => Image.Identify(builder.Build()));
+        Assert.Equal("item reference count", references.Feature);
+    }
+
     private static byte[] EncodeSmoothImage()
     {
         using var source = HeifEncoderTestImages.CreateSmoothImage(8, 4, transparent: false);

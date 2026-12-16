@@ -1773,6 +1773,7 @@ internal sealed partial class LayoutEngine
     private static BreakAnchor? FindBreakAnchor(ReadOnlySpan<Fragment> children, PhysicalSize parentSize, WritingDirection writingDirection, double position, double parentTop, BoxFragment? parent = null, bool isParallelFlow = false)
     {
         var inFlowCount = parent is null ? children.Length : Math.Min(parent.InFlowChildCount, children.Length);
+        (BoxFragment Box, double Top)? overflowingBox = null;
         for (var i = 0; i < inFlowCount; i++)
         {
             var child = children[i];
@@ -1807,9 +1808,19 @@ internal sealed partial class LayoutEngine
 
                 return child is BoxFragment container ? FindBreakAnchorIn(container, writingDirection, position, top, isParallelFlow) : null;
             }
+
+            // (a box that ends before the break, but whose in-flow content overflows it past the break, such as a root element whose
+            // height is the one of the page area of the first page: the break is in that content, unless a box after it is at
+            // the break)
+            if (child is BoxFragment overflowing && !overflowing.IsScrollContainer && !(writingDirection.IsHorizontal ? overflowing.ClipsOverflowY : overflowing.ClipsOverflowX)
+                && !FragmentationFlow.IsMonolithic(overflowing, writingDirection, scrollContainersAreMonolithic: false)
+                && GetContentBlockEnd(overflowing, writingDirection, top) > position + BreakAnchorEpsilon)
+            {
+                overflowingBox = (overflowing, top);
+            }
         }
 
-        return null;
+        return overflowingBox is var (overflowed, overflowedTop) ? FindBreakAnchorIn(overflowed, writingDirection, position, overflowedTop, isParallelFlow) : null;
     }
 
     private const double BreakAnchorEpsilon = 0.01;

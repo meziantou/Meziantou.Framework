@@ -6,6 +6,9 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 
 public partial class Document
 {
+    /// <summary>Whether <see cref="RunPrintingSteps"/> is running (its print events included).</summary>
+    private bool _isRunningPrintingSteps;
+
     /// <summary>The printing of the document in progress (see <see cref="BeginPrint"/>), or null.</summary>
     internal PrintSession? PrintSession { get; private set; }
 
@@ -32,6 +35,71 @@ public partial class Document
         PrintSession = session;
         session.Start();
         return session;
+    }
+
+    /// <summary>
+    /// Runs the printing steps of the document (https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#printing-steps):
+    /// the <c>beforeprint</c> event is fired at the window of the document and of its descendant navigables, then the document
+    /// is printed by <paramref name="print"/>, then the <c>afterprint</c> event is fired at the same windows, even when the
+    /// printing fails. A listener of these events cannot print the document again.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The document is already being printed, or a <c>beforeprint</c> event listener made it inactive.</exception>
+    internal T RunPrintingSteps<T>(Func<T> print)
+    {
+        if (_isRunningPrintingSteps)
+            throw new InvalidOperationException("The document is already being printed.");
+
+        _isRunningPrintingSteps = true;
+        try
+        {
+            var windows = GetPrintEventTargets();
+            FirePrintEvents(windows, "beforeprint");
+            try
+            {
+                // (a listener may have navigated away: the document may be kept in the back/forward cache, inactive)
+                if (BrowsingContext is null || !IsFullyActive)
+                    throw new InvalidOperationException("The document is not rendered: it is no longer the active document of a browsing context.");
+
+                return print();
+            }
+            finally
+            {
+                FirePrintEvents(windows, "afterprint");
+            }
+        }
+        finally
+        {
+            _isRunningPrintingSteps = false;
+        }
+
+        static void FirePrintEvents(List<Window> windows, string type)
+        {
+            foreach (var window in windows)
+            {
+                if (window.Document.IsFullyActive)
+                {
+                    window.FireEvent(new Event(type));
+                }
+            }
+        }
+    }
+
+    /// <summary>The windows of the document and of its descendant navigables, in tree order, which the print events are fired at.</summary>
+    private List<Window> GetPrintEventTargets()
+    {
+        var result = new List<Window>();
+        if (BrowsingContext is { } browsingContext && IsFullyActive)
+        {
+            foreach (var navigable in browsingContext.GetInclusiveDescendantNavigables())
+            {
+                if (navigable.Document.RelevantWindow is { } window)
+                {
+                    result.Add(window);
+                }
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Replaces the style and layout engines of the document (the ones of the printing, or the screen ones when it ends).</summary>

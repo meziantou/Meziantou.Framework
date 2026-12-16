@@ -1241,10 +1241,10 @@ internal sealed partial class Painter
                 }
 
                 var clip = SnapToDevicePixels(line.GetBand(top - amplitude - thickness, top + (3 * amplitude) + thickness));
-                _builder.Add(new SaveItem { Source = source });
+                _builder.Save();
                 _builder.Add(new ClipRectItem(clip) { Source = source });
                 _builder.Add(new DrawPathItem(path, paint with { Style = PaintStyle.Stroke, Stroke = new StrokeStyle(thickness) }) { Source = source });
-                _builder.Add(new RestoreItem { Source = source });
+                _builder.Restore();
                 break;
             }
 

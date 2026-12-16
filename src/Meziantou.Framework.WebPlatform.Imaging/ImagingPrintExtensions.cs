@@ -12,8 +12,10 @@ namespace Meziantou.Framework.WebPlatform.Imaging;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The printing does not change the document: its styles and its layout are computed by other engines while it prints, so
-/// the screen is neither styled nor laid out again afterwards (no transition starts, no event is fired). As for the
+/// As in the browsers, the <c>beforeprint</c> event is fired at the window (and at the windows of the descendant navigables)
+/// before the document is printed, and the <c>afterprint</c> event after it: the listeners can change the document to prepare
+/// it for printing. The printing itself does not change the document: its styles and its layout are computed by other engines
+/// while it prints, so the screen is neither styled nor laid out again afterwards (no transition starts). As for the
 /// screenshots, call it from the thread of the <see cref="DomEventLoop"/> of the browsing context, after the resources are
 /// loaded. The images and the fonts that only the print styles use (e.g. in <c>@media print</c>) are fetched by the printing,
 /// but they are not drawn by it when they were not loaded before: print the document again once they are.
@@ -85,9 +87,12 @@ public static class ImagingPrintExtensions
         if (document.BrowsingContext is null)
             throw new InvalidOperationException("The document is not rendered: it is not the active document of a browsing context.");
 
-        using var session = document.BeginPrint(printOptions ?? PrintOptions.Default);
-        session.FetchResources();
-        return RenderPages(document, session, options);
+        return document.RunPrintingSteps(() =>
+        {
+            using var session = document.BeginPrint(printOptions ?? PrintOptions.Default);
+            session.FetchResources();
+            return RenderPages(document, session, options);
+        });
     }
 
     /// <summary>Renders the pages of a document being printed (the pages are laid out when the layout is out of date).</summary>

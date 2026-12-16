@@ -402,6 +402,46 @@ public sealed class JsEngineTests
     }
 
     [Fact]
+    public void TemplateObjectsOfASharedScriptDoNotKeepTheRealmAlive()
+    {
+        // The prepared script outlives the realms that ran it (as in a cache of the scripts shared by the engines): the
+        // template object of its tagged template, created once per realm, references the realm
+        // (https://github.com/meziantou/Meziantou.Framework/issues/6566)
+        var script = JsPreparedScript.Parse("""
+            function tag(strings) { return strings; }
+            function get() { return tag`a${1}b`; }
+            get() === get() ? get().raw.join() : 'different'
+            """);
+        var removedRealm = RunInDisposedEngine(script);
+        for (var i = 0; i < 10 && removedRealm.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(removedRealm.IsAlive);
+
+        // Each realm has its own template object
+        using var engine = new JsEngine();
+        var realm1 = engine.CreateRealm();
+        var realm2 = engine.CreateRealm();
+        Assert.Equal("a,b", JsOperations.ToString(realm1.Execute(script)));
+        Assert.Equal("a,b", JsOperations.ToString(realm2.Execute(script)));
+        using var scope = engine.Enter();
+        realm2.GlobalObject.SetProperty("other", realm1.Execute("get()"));
+        Assert.True(realm2.Execute("other !== get() && Object.isFrozen(other) && Object.isFrozen(get())").AsBoolean());
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference RunInDisposedEngine(JsPreparedScript script)
+        {
+            using var engine = new JsEngine();
+            var realm = engine.CreateRealm();
+            Assert.Equal("a,b", JsOperations.ToString(realm.Execute(script)));
+            return new WeakReference(realm);
+        }
+    }
+
+    [Fact]
     public void BuiltinMethodTablesAreSharedByTheRealms()
     {
         // The realms share the static tables of the built-in methods, and the sizes they learn: each realm still gets its own

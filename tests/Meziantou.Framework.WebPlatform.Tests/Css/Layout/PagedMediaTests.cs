@@ -433,6 +433,35 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("html { height: 100% }")]
+    [InlineData("html, body { height: 100% }")]
+    [InlineData("html { min-height: 100% }")]
+    public void Pages_ContentOverflowingTheRootIsLaidOutInTheWidthOfTheNextPages(string style)
+    {
+        // The first page has no margin (its page area is 400px wide), the next ones have 50px margins (300px wide): the
+        // paragraphs that overflow a root element as tall as the first page area are laid out again in the page areas of the
+        // next pages (https://github.com/meziantou/Meziantou.Framework/issues/6565)
+        var words = string.Join(' ', Enumerable.Repeat("XXXXXXXXX", 80));
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 50px } @page :first { margin: 0 } {{style}}</style>
+            <p id=p0 style='margin: 0'>{{words}}</p><p id=p1 style='margin: 0'>{{words}}</p><p id=p2 style='margin: 0'>{{words}}</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.True(pages.Count > 1);
+        foreach (var id in (string[])["p0", "p1", "p2"])
+        {
+            foreach (var (page, rect) in GetPageRects(pages, document.GetElementById(id)!))
+            {
+                Assert.Equal(page == 0 ? 400 : 300, rect.Width);
+            }
+        }
+
+        Assert.Equal(240, pages.Sum(page => CountWords(page.Content)));
+    }
+
+    [Theory]
     [InlineData("<table id=c style='width: 100%; border-spacing: 0'><tr id=r0 style='height: 100px'><td></td></tr><tr id=r1 style='height: 100px'><td></td></tr><tr id=r2 style='height: 100px'><td></td></tr><tr id=r3 style='height: 100px'><td></td></tr><tr id=r4 style='height: 100px'><td></td></tr></table>")]
     [InlineData("<div id=c style='display: flex; flex-direction: column'><div id=r0 style='height: 100px'></div><div id=r1 style='height: 100px'></div><div id=r2 style='height: 100px'></div><div id=r3 style='height: 100px'></div><div id=r4 style='height: 100px'></div></div>")]
     [InlineData("<div id=c style='display: grid; grid-auto-rows: 100px'><div id=r0></div><div id=r1></div><div id=r2></div><div id=r3></div><div id=r4></div></div>")]

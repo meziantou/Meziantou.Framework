@@ -579,6 +579,27 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("body { min-height: 100vh }")]
+    [InlineData("body { min-height: 100% } html { height: 100% }")]
+    [InlineData("body { min-height: 300px }")]
+    [InlineData("html { min-height: 100vh }")]
+    public void Pages_BoxBeforeAForcedBreakAfterThePageAreaStaysInThePage(string style)
+    {
+        // The second box ends 2px before the end of the page area, its block-end margin after it: the forced break before the
+        // third box is the break between them, where the margin is truncated. The body is as tall as the page area (or taller,
+        // with its margins): the second box stays in the first page, the third one starts the second page
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 } body { margin: 8px 0 } div { margin: 0 0 10px } {{style}}</style>
+            <div id=a style='height: 200px'></div><div id=b style='height: 80px'></div><div id=c style='height: 20px; break-before: page'></div>
+            """);
+        using var session = document.BeginPrint(Options with { MarginTop = 0, MarginRight = 0, MarginBottom = 0, MarginLeft = 0 });
+        var pages = session.GetPages();
+        Assert.Equal([(0, new PhysicalRect(0, 218, 400, 80))], GetPageRects(pages, document.GetElementById("b")!));
+        Assert.Equal(1, GetPageRects(pages, document.GetElementById("c")!).Single().Page);
+    }
+
+    [Theory]
     [InlineData("<table id=c style='width: 100%; border-spacing: 0'><tr id=r0 style='height: 100px'><td></td></tr><tr id=r1 style='height: 100px'><td></td></tr><tr id=r2 style='height: 100px'><td></td></tr><tr id=r3 style='height: 100px'><td></td></tr><tr id=r4 style='height: 100px'><td></td></tr></table>")]
     [InlineData("<div id=c style='display: flex; flex-direction: column'><div id=r0 style='height: 100px'></div><div id=r1 style='height: 100px'></div><div id=r2 style='height: 100px'></div><div id=r3 style='height: 100px'></div><div id=r4 style='height: 100px'></div></div>")]
     [InlineData("<div id=c style='display: grid; grid-auto-rows: 100px'><div id=r0></div><div id=r1></div><div id=r2></div><div id=r3></div><div id=r4></div></div>")]

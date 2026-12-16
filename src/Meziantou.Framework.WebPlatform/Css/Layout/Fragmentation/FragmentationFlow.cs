@@ -2595,8 +2595,12 @@ internal sealed class FragmentationFlow
 
             // https://drafts.csswg.org/css-break-3/#break-margins: "When a forced break occurs there, adjoining margins before the break
             // are truncated, but margins after the break are preserved"
+            // (the space before the break is the margin of the box before it, truncated: the fragmentainer may end in it, also when
+            // it ends before the break)
             var marginStart = next is BoxFragment nextBox ? GetCollapsedBlockStartMargin(nextBox) : 0;
-            AddCandidate(new BreakCandidate(Math.Max(previousBottom, nextTop - marginStart), previousBottom, BreakAppeal.Forced) { EndsWithContent = endsWithContent }, context);
+            var forcedPosition = Math.Max(previousBottom, nextTop - marginStart);
+            var marginEnd = previous is BoxFragment marginBox ? Math.Max(0, GetCollapsedBlockEndMargin(marginBox, _writingDirection)) : 0;
+            AddCandidate(new BreakCandidate(forcedPosition, previousBottom, BreakAppeal.Forced) { EndsWithContent = endsWithContent, IsBetweenMargins = forcedPosition - previousBottom <= marginEnd + Epsilon }, context);
             return;
         }
 

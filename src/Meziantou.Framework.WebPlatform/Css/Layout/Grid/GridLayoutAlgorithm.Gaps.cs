@@ -6,6 +6,13 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 internal sealed partial class GridLayoutAlgorithm
 {
     /// <summary>
+    /// The maximum number of cells (visible rows x visible columns) of a grid whose gap decorations are painted: every gap of an
+    /// axis intersects every gap of the other axis, so the geometry of the gaps grows with the number of cells (Chromium has no
+    /// limit, it generates the intersections of each gap when it paints it).
+    /// </summary>
+    private const int MaxGapCells = 1_000_000;
+
+    /// <summary>
     /// Returns the gaps of the grid (https://drafts.csswg.org/css-gaps-1/#gap-grid: "the gutters between grid rows and grid
     /// columns"), or null when the container paints no gap decoration. The gutters of the collapsed tracks coincide: "collapsed
     /// gutters are treated as a single gap for decoration purposes" (https://drafts.csswg.org/css-gaps-1/#assigning). Each gap
@@ -20,6 +27,9 @@ internal sealed partial class GridLayoutAlgorithm
         var columns = GetVisibleTracks(_columns);
         var rows = GetVisibleTracks(_rows);
         if (columns.Length < 2 && rows.Length < 2)
+            return null;
+
+        if ((long)columns.Length * rows.Length > MaxGapCells)
             return null;
 
         var rowStates = ComputeGapStates(GridAxis.Rows, rows, columns);
@@ -71,50 +81,50 @@ internal sealed partial class GridLayoutAlgorithm
         if (gapCount == 0 || crossTracks.Length == 0)
             return states;
 
-        // The end line (in the axis) of the item that extends the furthest among the items that cover each cell: 0 for an empty cell
+        // The number of items that cover each cell of the visible tracks, and the number of items that cover it and the next track
+        // of the axis (they span across the gap after the cell), from the sums of the corners of the areas of the items: the time
+        // is linear in the number of items and of cells, whatever the size of the areas. The areas are in the indices of the
+        // visible tracks: a visible track is in the lines [start, end) of an area when it is in the visible tracks of [start, end).
         var crossAxis = axis == GridAxis.Columns ? GridAxis.Rows : GridAxis.Columns;
-        var trackCount = GetTracks(axis).Length;
-        var crossTrackCount = GetTracks(crossAxis).Length;
-        var endLines = new int[trackCount][];
-        for (var track = 0; track < trackCount; track++)
-        {
-            endLines[track] = new int[crossTrackCount];
-        }
-
+        var visibleBefore = CountVisibleTracksBefore(GetTracks(axis));
+        var crossVisibleBefore = CountVisibleTracksBefore(GetTracks(crossAxis));
+        var trackCount = visibleBefore.Length - 1;
+        var crossTrackCount = crossVisibleBefore.Length - 1;
+        var width = crossTracks.Length + 1;
+        var covering = new int[(tracks.Length + 1) * width];
+        var spanning = new int[(tracks.Length + 1) * width];
         foreach (var item in _items)
         {
+            var start = Math.Max(0, item.GetStart(axis));
             var end = Math.Min(item.GetEnd(axis), trackCount);
+            var crossStart = Math.Max(0, item.GetStart(crossAxis));
             var crossEnd = Math.Min(item.GetEnd(crossAxis), crossTrackCount);
-            for (var track = Math.Max(0, item.GetStart(axis)); track < end; track++)
-            {
-                for (var cross = Math.Max(0, item.GetStart(crossAxis)); cross < crossEnd; cross++)
-                {
-                    endLines[track][cross] = Math.Max(endLines[track][cross], end);
-                }
-            }
+            if (start >= end || crossStart >= crossEnd)
+                continue;
+
+            AddArea(covering, width, visibleBefore[start], visibleBefore[end], crossVisibleBefore[crossStart], crossVisibleBefore[crossEnd]);
+            AddArea(spanning, width, visibleBefore[start], visibleBefore[end - 1], crossVisibleBefore[crossStart], crossVisibleBefore[crossEnd]);
         }
 
+        SumAreas(covering, width);
+        SumAreas(spanning, width);
         for (var gap = 0; gap < gapCount; gap++)
         {
-            var before = tracks[gap];
-            var after = tracks[gap + 1];
             for (var cell = 0; cell < crossTracks.Length; cell++)
             {
-                var cross = crossTracks[cell];
-                var beforeEnd = endLines[before][cross];
-                if (beforeEnd > before + 1)
+                if (spanning[(gap * width) + cell] > 0)
                 {
                     states[gap][cell] = GapSegmentState.Blocked;
                     continue;
                 }
 
                 var state = GapSegmentState.None;
-                if (beforeEnd == 0)
+                if (covering[(gap * width) + cell] == 0)
                 {
                     state |= GapSegmentState.EmptyBefore;
                 }
 
-                if (endLines[after][cross] == 0)
+                if (covering[((gap + 1) * width) + cell] == 0)
                 {
                     state |= GapSegmentState.EmptyAfter;
                 }
@@ -124,6 +134,52 @@ internal sealed partial class GridLayoutAlgorithm
         }
 
         return states;
+
+        // Adds the corners of an area: once summed, each cell of the area is incremented
+        static void AddArea(int[] counts, int width, int start, int end, int crossStart, int crossEnd)
+        {
+            if (start >= end || crossStart >= crossEnd)
+                return;
+
+            counts[(start * width) + crossStart]++;
+            counts[(start * width) + crossEnd]--;
+            counts[(end * width) + crossStart]--;
+            counts[(end * width) + crossEnd]++;
+        }
+
+        // Replaces each count by the sum of the counts before it in the two axes (inclusive)
+        static void SumAreas(int[] counts, int width)
+        {
+            for (var index = 0; index < counts.Length; index++)
+            {
+                var cross = index % width;
+                if (cross > 0)
+                {
+                    counts[index] += counts[index - 1];
+                }
+
+                if (index >= width)
+                {
+                    counts[index] += counts[index - width];
+                    if (cross > 0)
+                    {
+                        counts[index] -= counts[index - width - 1];
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Returns, for each line of an axis (0 to the number of tracks), the number of tracks before it that are not collapsed.</summary>
+    private static int[] CountVisibleTracksBefore(GridTrack[] tracks)
+    {
+        var result = new int[tracks.Length + 1];
+        for (var i = 0; i < tracks.Length; i++)
+        {
+            result[i + 1] = result[i] + (tracks[i].IsCollapsed ? 0 : 1);
+        }
+
+        return result;
     }
 
     /// <summary>Creates the gaps between the tracks of an axis, which intersect the gaps between the tracks of the other axis.</summary>

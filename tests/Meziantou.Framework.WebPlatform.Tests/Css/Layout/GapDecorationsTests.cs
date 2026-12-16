@@ -82,6 +82,30 @@ public sealed class GapDecorationsTests : IDisposable
     }
 
     [Fact]
+    public void Grid_CollapsedTracksAndSpanningItems()
+    {
+        // The third column is empty: auto-fit collapses it and its gutters coincide with the ones of the fourth column
+        var document = Parse("""
+            <div id=c style='display: grid; grid-template-columns: repeat(auto-fit, 50px); grid-template-rows: 50px 50px 50px; gap: 10px; width: 290px; rule: 2px solid; rule-break: intersection; rule-visibility-items: between'>
+              <div style='grid-area: 1 / 1 / 2 / 3'></div><div style='grid-area: 1 / 4 / 3 / 5'></div><div style='grid-area: 1 / 5'></div>
+              <div style='grid-area: 2 / 2 / 3 / 5'></div><div style='grid-area: 3 / 1'></div><div style='grid-area: 3 / 4 / 4 / 6'></div>
+            </div>
+            """);
+        Assert.Equal([Rect(234, 0, 2, 50), Rect(60, 54, 50, 2), Rect(180, 114, 50, 2)], GetDecorations(document)[0]);
+    }
+
+    [Fact]
+    public void Grid_OverlargeGridsHaveNoDecorations()
+    {
+        // Every gap of an axis intersects every gap of the other axis: the decorations of a grid of more than a million cells are not painted
+        var document = Parse("<div id=c style='display: grid; grid-template: repeat(2000, 1px) / repeat(2000, 1px); gap: 1px; rule: 1px solid; rule-visibility-items: all'><div></div></div>");
+        Assert.Equal([], GetDecorations(document)[0]);
+
+        document = Parse("<div id=c style='display: grid; grid-template: repeat(5000, 1px) / 1px; gap: 1px; rule: 1px solid; rule-visibility-items: all'><div></div></div>");
+        Assert.Equal(4999, GetDecorations(document)[0].Count);
+    }
+
+    [Fact]
     public void Lists_AreAssignedToTheGaps()
     {
         // The leading value, the values of the auto repeater, then the trailing value

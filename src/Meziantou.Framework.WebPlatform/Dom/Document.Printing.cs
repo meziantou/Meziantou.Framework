@@ -6,6 +6,9 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 
 public partial class Document
 {
+    /// <summary>Whether <see cref="RunPrintingSteps"/> is running (its print events included).</summary>
+    private bool _isRunningPrintingSteps;
+
     /// <summary>The printing of the document in progress (see <see cref="BeginPrint"/>), or null.</summary>
     internal PrintSession? PrintSession { get; private set; }
 
@@ -38,23 +41,35 @@ public partial class Document
     /// Runs the printing steps of the document (https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#printing-steps):
     /// the <c>beforeprint</c> event is fired at the window of the document and of its descendant navigables, then the document
     /// is printed by <paramref name="print"/>, then the <c>afterprint</c> event is fired at the same windows, even when the
-    /// printing fails.
+    /// printing fails. A listener of these events cannot print the document again.
     /// </summary>
-    /// <exception cref="InvalidOperationException">A <c>beforeprint</c> event listener made the document inactive.</exception>
+    /// <exception cref="InvalidOperationException">The document is already being printed, or a <c>beforeprint</c> event listener made it inactive.</exception>
     internal T RunPrintingSteps<T>(Func<T> print)
     {
-        var windows = GetPrintEventTargets();
-        FirePrintEvents(windows, "beforeprint");
+        if (_isRunningPrintingSteps)
+            throw new InvalidOperationException("The document is already being printed.");
+
+        _isRunningPrintingSteps = true;
         try
         {
-            if (BrowsingContext is null)
-                throw new InvalidOperationException("The document is not rendered: it is no longer the active document of a browsing context.");
+            var windows = GetPrintEventTargets();
+            FirePrintEvents(windows, "beforeprint");
+            try
+            {
+                // (a listener may have navigated away: the document may be kept in the back/forward cache, inactive)
+                if (BrowsingContext is null || !IsFullyActive)
+                    throw new InvalidOperationException("The document is not rendered: it is no longer the active document of a browsing context.");
 
-            return print();
+                return print();
+            }
+            finally
+            {
+                FirePrintEvents(windows, "afterprint");
+            }
         }
         finally
         {
-            FirePrintEvents(windows, "afterprint");
+            _isRunningPrintingSteps = false;
         }
 
         static void FirePrintEvents(List<Window> windows, string type)

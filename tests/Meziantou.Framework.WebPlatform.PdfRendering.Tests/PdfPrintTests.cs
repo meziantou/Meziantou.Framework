@@ -856,6 +856,24 @@ public sealed class PdfPrintTests : IDisposable
     }
 
     [Fact]
+    public void PrintToPdf_ListenersOfThePrintEventsCannotPrintAgain()
+    {
+        var context = _pages.Load(PageStyle + "<p>Text</p>");
+        var exceptions = new List<Exception>();
+        context.Window.AddEventListener("beforeprint", _ => exceptions.Add(Assert.Throws<InvalidOperationException>(() => context.PrintToPdf())));
+        context.Window.AddEventListener("afterprint", _ => exceptions.Add(Assert.Throws<InvalidOperationException>(() => context.PrintToPdf())));
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(2, exceptions.Count);
+        Assert.Single(pdf.Pages);
+
+        // (the document can be printed again once the printing ends)
+        Assert.Single(Reopen(context.PrintToPdf()).Pages);
+        Assert.Equal(4, exceptions.Count);
+    }
+
+    [Fact]
     public void PrintToPdf_NestedDocumentSplitBetweenPagesIsReadOnce()
     {
         var context = _pages.Load(PageStyle + "<iframe width=200 height=500 srcdoc='<p>A</p><p style=\"margin-top: 350px\">B</p>'></iframe>");

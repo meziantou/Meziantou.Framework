@@ -214,6 +214,16 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_TextDecorationInset_DoesNotOverflowTheStack()
+    {
+        // The inset of the decoration is measured from the ends of the text of the decorating box, found in its descendants
+        RunOnDeepTree(10_000, "body > div { text-decoration: underline rgb(255, 0, 0) 1px; text-decoration-inset: 2px; text-decoration-skip-ink: none }", "div", "x", (document, _) =>
+        {
+            Assert.Contains("fill #ff0000", document.GetDisplayList()!.Dump(), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public void EnsureLayout_IsCachedUntilAChange()
     {
         var document = Parse("<div id=target style='height: 10px'></div>");

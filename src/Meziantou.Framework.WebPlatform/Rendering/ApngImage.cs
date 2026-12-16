@@ -27,10 +27,14 @@ internal enum ApngBlendOp : byte
 }
 
 /// <summary>
-/// A frame of an animated PNG image: its region, its timing, its disposal and blending operations, and its pixels as a
-/// standalone PNG image (the chunks of the image with the size of the frame and the data of the frame).
+/// A frame of an animated PNG image: its region, its timing, its disposal and blending operations, and the positions of its
+/// data in the image (see <see cref="ApngImage.CreateFramePng"/>).
 /// </summary>
-internal sealed record ApngFrame(int X, int Y, int Width, int Height, double Duration, ApngDisposeOp DisposeOp, ApngBlendOp BlendOp, byte[] Png);
+internal sealed record ApngFrame(int X, int Y, int Width, int Height, double Duration, ApngDisposeOp DisposeOp, ApngBlendOp BlendOp)
+{
+    /// <summary>The offsets and lengths of the data of the frame in the image (the data of its IDAT or fdAT chunks).</summary>
+    internal required (int Offset, int Length)[] Data { get; init; }
+}
 
 /// <summary>
 /// An animated PNG image (https://w3c.github.io/png/#apng-frame-based-animation), split into its frames: a decoder of still PNG
@@ -40,8 +44,15 @@ internal sealed record ApngFrame(int X, int Y, int Width, int Height, double Dur
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "MA0182:Avoid unused internal types", Justification = "Used by the rendering backends (InternalsVisibleTo)")]
 internal sealed class ApngImage
 {
-    private ApngImage(List<ApngFrame> frames, int repetitionCount)
+    private readonly ReadOnlyMemory<byte> _bytes;
+    private readonly byte[] _header;
+    private readonly (int Offset, int Length)[] _sharedChunks;
+
+    private ApngImage(ReadOnlyMemory<byte> bytes, byte[] header, (int Offset, int Length)[] sharedChunks, List<ApngFrame> frames, int repetitionCount)
     {
+        _bytes = bytes;
+        _header = header;
+        _sharedChunks = sharedChunks;
         Frames = frames;
         RepetitionCount = repetitionCount;
     }
@@ -55,9 +66,13 @@ internal sealed class ApngImage
     /// <summary>
     /// Parses an animated PNG image. Returns null for a PNG image that is not animated, or whose animation chunks are invalid
     /// (missing, out of order, inconsistent): as in the browsers, the image is then displayed as a still image (its default image).
+    /// The PNG images of the frames are not created by the parsing: each one copies the chunks of the image before its image data,
+    /// so creating all of them would take the size of these chunks times the number of frames.
     /// </summary>
-    public static ApngImage? TryParse(ReadOnlySpan<byte> bytes)
+    /// <param name="image">The bytes of the image, which the animation references: they must not change while it is used.</param>
+    public static ApngImage? TryParse(ReadOnlyMemory<byte> image)
     {
+        var bytes = image.Span;
         if (!bytes.StartsWith(ImageMetadata.PngSignature))
             return null;
 
@@ -106,7 +121,11 @@ internal sealed class ApngImage
                 if (length != 26 || header.IsEmpty || BinaryPrimitives.ReadUInt32BigEndian(data) != expectedSequence++)
                     return null;
 
-                if (pending is { } previous && !TryAddFrame(frames, bytes, header, sharedChunks, previous))
+                if (pending is { } previous && !TryAddFrame(frames, header, previous))
+                    return null;
+
+                // The number of frames must be the one of the animation control chunk
+                if (hasAnimationControl && (uint)frames.Count >= frameCount)
                     return null;
 
                 pending = new PendingFrame(data);
@@ -123,7 +142,7 @@ internal sealed class ApngImage
                 seenImageData = true;
                 if (defaultImageIsFrame && pending is not null)
                 {
-                    pending.Data.Add(data.ToArray());
+                    pending.Data.Add((offset + 8, (int)length));
                 }
             }
             else if (type.SequenceEqual("fdAT"u8))
@@ -131,7 +150,7 @@ internal sealed class ApngImage
                 if (pending is null || length < 4 || BinaryPrimitives.ReadUInt32BigEndian(data) != expectedSequence++ || !seenImageData)
                     return null;
 
-                pending.Data.Add(data[4..].ToArray());
+                pending.Data.Add((offset + 12, (int)length - 4));
             }
             else if (type.SequenceEqual("IEND"u8))
             {
@@ -148,46 +167,51 @@ internal sealed class ApngImage
         if (!hasAnimationControl || !seenImageData || header.IsEmpty)
             return null;
 
-        if (pending is { } last && !TryAddFrame(frames, bytes, header, sharedChunks, last))
+        if (pending is { } last && !TryAddFrame(frames, header, last))
             return null;
 
         // The number of frames must be the one of the animation control chunk
         if (frames.Count != frameCount)
             return null;
 
-        return new ApngImage(frames, plays == 0 ? -1 : (int)Math.Min(plays - 1, int.MaxValue));
+        return new ApngImage(image, header.ToArray(), [.. sharedChunks], frames, plays == 0 ? -1 : (int)Math.Min(plays - 1, int.MaxValue));
     }
 
     /// <summary>Adds a frame whose region is in the image, or returns false when the frame is invalid.</summary>
-    private static bool TryAddFrame(List<ApngFrame> frames, ReadOnlySpan<byte> bytes, ReadOnlySpan<byte> header, List<(int Offset, int Length)> sharedChunks, PendingFrame frame)
+    private static bool TryAddFrame(List<ApngFrame> frames, ReadOnlySpan<byte> header, PendingFrame frame)
     {
         var canvasWidth = BinaryPrimitives.ReadUInt32BigEndian(header);
         var canvasHeight = BinaryPrimitives.ReadUInt32BigEndian(header[4..]);
         if (frame.Width == 0 || frame.Height == 0 || frame.Data.Count == 0 || (ulong)frame.X + frame.Width > canvasWidth || (ulong)frame.Y + frame.Height > canvasHeight)
             return false;
 
-        frames.Add(new ApngFrame((int)frame.X, (int)frame.Y, (int)frame.Width, (int)frame.Height, frame.Duration, frame.DisposeOp, frame.BlendOp, CreateFramePng(bytes, header, sharedChunks, frame)));
+        frames.Add(new ApngFrame((int)frame.X, (int)frame.Y, (int)frame.Width, (int)frame.Height, frame.Duration, frame.DisposeOp, frame.BlendOp) { Data = [.. frame.Data] });
         return true;
     }
 
-    /// <summary>Creates the PNG image of a frame: the signature, the header with the size of the frame, the shared chunks, the data, the end.</summary>
-    private static byte[] CreateFramePng(ReadOnlySpan<byte> bytes, ReadOnlySpan<byte> header, List<(int Offset, int Length)> sharedChunks, PendingFrame frame)
+    /// <summary>
+    /// Creates the PNG image of a frame, for a decoder of still PNG images: the signature, the header with the size of the frame,
+    /// the chunks of the image before its image data, the data of the frame, the end.
+    /// </summary>
+    public byte[] CreateFramePng(int index)
     {
+        var frame = Frames[index];
+        var bytes = _bytes.Span;
         using var output = new MemoryStream();
         output.Write(ImageMetadata.PngSignature);
         Span<byte> frameHeader = stackalloc byte[13];
-        header.CopyTo(frameHeader);
-        BinaryPrimitives.WriteUInt32BigEndian(frameHeader, frame.Width);
-        BinaryPrimitives.WriteUInt32BigEndian(frameHeader[4..], frame.Height);
+        _header.CopyTo(frameHeader);
+        BinaryPrimitives.WriteUInt32BigEndian(frameHeader, (uint)frame.Width);
+        BinaryPrimitives.WriteUInt32BigEndian(frameHeader[4..], (uint)frame.Height);
         WriteChunk(output, "IHDR"u8, frameHeader);
-        foreach (var (chunkOffset, chunkLength) in sharedChunks)
+        foreach (var (chunkOffset, chunkLength) in _sharedChunks)
         {
             output.Write(bytes.Slice(chunkOffset, chunkLength));
         }
 
-        foreach (var data in frame.Data)
+        foreach (var (dataOffset, dataLength) in frame.Data)
         {
-            WriteChunk(output, "IDAT"u8, data);
+            WriteChunk(output, "IDAT"u8, bytes.Slice(dataOffset, dataLength));
         }
 
         WriteChunk(output, "IEND"u8, []);
@@ -240,6 +264,6 @@ internal sealed class ApngImage
 
         public ApngBlendOp BlendOp { get; }
 
-        public List<byte[]> Data { get; } = [];
+        public List<(int Offset, int Length)> Data { get; } = [];
     }
 }

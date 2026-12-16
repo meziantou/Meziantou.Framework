@@ -299,16 +299,51 @@ public sealed class ImageBitmapTests : IDisposable
         Assert.Equal((1, 0, 1, 1, 50.0), (image.Frames[1].X, image.Frames[1].Y, image.Frames[1].Width, image.Frames[1].Height, image.Frames[1].Duration));
 
         // The PNG image of a frame: its header has the size of the frame, its data the one of the fdAT chunk
-        var frame = image.Frames[1].Png;
+        var frame = image.CreateFramePng(1);
         Assert.Equal([0, 0, 0, 1, 0, 0, 0, 1], frame[16..24]);
         Assert.Equal([0, 0, 0, 2, .. "IDAT"u8, 4, 5], frame[33..43]);
 
         // A still PNG image and an animation whose sequence numbers are wrong are not animated
-        Assert.Null(ApngImage.TryParse([.. ImageMetadata.PngSignature, .. header, .. Chunk("IDAT", [1]), .. Chunk("IEND", [])]));
+        Assert.Null(ApngImage.TryParse((byte[])[.. ImageMetadata.PngSignature, .. header, .. Chunk("IDAT", [1]), .. Chunk("IEND", [])]));
         apng[^19] = 9;
         Assert.Null(ApngImage.TryParse(apng));
 
         static byte[] FrameControl(byte sequence, byte width, byte height, byte x, byte y) => [0, 0, 0, sequence, 0, 0, 0, width, 0, 0, 0, height, 0, 0, 0, x, 0, 0, 0, y, 0, 1, 0, 20, 0, 0];
+    }
+
+    [Fact]
+    public void Apng_ManyFramesAfterLargeChunks_AreNotCopiedWhenParsed()
+    {
+        const int FrameCount = 4000;
+        var chunks = new List<byte>();
+        chunks.AddRange(ImageMetadata.PngSignature);
+        chunks.AddRange(Chunk("IHDR", [0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]));
+        chunks.AddRange(Chunk("acTL", [0, 0, FrameCount >> 8, FrameCount & 0xFF, 0, 0, 0, 0]));
+        chunks.AddRange(Chunk("tEXt", new byte[1_000_000]));
+        var sequence = 0;
+        for (var i = 0; i < FrameCount; i++)
+        {
+            chunks.AddRange(Chunk("fcTL", [.. Sequence(sequence++), 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 20, 0, 0]));
+            chunks.AddRange(i == 0 ? Chunk("IDAT", [1]) : Chunk("fdAT", [.. Sequence(sequence++), 1]));
+        }
+
+        chunks.AddRange(Chunk("IEND", []));
+        var apng = chunks.ToArray();
+
+        // Each frame would copy the 1 MB chunk: 4 GB in all
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var image = ApngImage.TryParse(apng);
+        Assert.NotNull(image);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 10_000_000);
+        Assert.Equal(FrameCount, image.Frames.Count);
+        Assert.Equal(1_000_000 + 70, image.CreateFramePng(FrameCount - 1).Length);
+
+        // More frames than the animation control chunk tells
+        apng[33 + 10] = (FrameCount - 1) & 0xFF;
+        apng[33 + 9] = (FrameCount - 1) >> 8;
+        Assert.Null(ApngImage.TryParse(apng));
+
+        static byte[] Sequence(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
     }
 
     private static byte[] Chunk(string type, byte[] data)

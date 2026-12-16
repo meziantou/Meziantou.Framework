@@ -1459,7 +1459,7 @@ internal sealed class ImagingImageDecoder : RenderingImageDecoder
 
         if (animationChunks is not null)
         {
-            animation = ApngImage.TryParse(data);
+            animation = ApngImage.TryParse(image);
             if (animation is null)
             {
                 foreach (var (chunkOffset, chunkLength) in animationChunks)

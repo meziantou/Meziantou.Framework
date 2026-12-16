@@ -284,6 +284,20 @@ public static partial class WebPlatformFuzzTargets
                 FuzzAssert.True(!isAnimated, $"The first {length} bytes are a still image, but the whole input is an animated image");
             }
         }
+
+        // An animated PNG image split into frames: each frame is in the image, and its PNG image has the size of the frame
+        if (ApngImage.TryParse(data.ToArray()) is { } animation)
+        {
+            FuzzAssert.True(animation.Frames.Count > 0, "The animation has no frame");
+            for (var i = 0; i < Math.Min(animation.Frames.Count, 4); i++)
+            {
+                var frame = animation.Frames[i];
+                var png = animation.CreateFramePng(i);
+                FuzzAssert.True(
+                    png.AsSpan().StartsWith(ImageMetadata.PngSignature) && BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(16)) == (uint)frame.Width && BinaryPrimitives.ReadUInt32BigEndian(png.AsSpan(20)) == (uint)frame.Height,
+                    $"The PNG image of the frame {i} does not have the size of the frame");
+            }
+        }
     }
 
     /// <summary>
@@ -296,6 +310,7 @@ public static partial class WebPlatformFuzzTargets
         yield return ("gif-still", CreateGif(frames: 1));
         yield return ("apng-animated", CreatePng(animationFrames: 2));
         yield return ("apng-one-frame", CreatePng(animationFrames: 1));
+        yield return ("apng-frames", CreatePng(animationFrames: 2, frameControls: true));
         yield return ("png-still", CreatePng(animationFrames: null));
         yield return ("webp-animated", CreateWebP(animated: true));
         yield return ("webp-still", CreateWebP(animated: false));
@@ -317,7 +332,7 @@ public static partial class WebPlatformFuzzTargets
             return [.. bytes];
         }
 
-        static byte[] CreatePng(int? animationFrames)
+        static byte[] CreatePng(int? animationFrames, bool frameControls = false)
         {
             List<byte> bytes = [.. ImageMetadata.PngSignature];
             AddChunk(bytes, "IHDR"u8, [0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
@@ -326,7 +341,21 @@ public static partial class WebPlatformFuzzTargets
                 AddChunk(bytes, "acTL"u8, [0, 0, 0, (byte)frames, 0, 0, 0, 0]);
             }
 
+            // The frame control chunks (fcTL) of 1x1 frames: the default image is the first frame, the next frames are fdAT chunks
+            byte[] FrameControl(byte sequence) => [0, 0, 0, sequence, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 20, 0, 0];
+            if (frameControls)
+            {
+                AddChunk(bytes, "tEXt"u8, "Comment\0shared"u8);
+                AddChunk(bytes, "fcTL"u8, FrameControl(0));
+            }
+
             AddChunk(bytes, "IDAT"u8, [0x78, 0x9C, 0x63, 0x60, 0, 0, 0, 2, 0, 1]);
+            for (var i = 1; frameControls && i < animationFrames; i++)
+            {
+                AddChunk(bytes, "fcTL"u8, FrameControl((byte)((i * 2) - 1)));
+                AddChunk(bytes, "fdAT"u8, [0, 0, 0, (byte)(i * 2), 0x78, 0x9C, 0x63, 0x60, 0, 0, 0, 2, 0, 1]);
+            }
+
             AddChunk(bytes, "IEND"u8, []);
             return [.. bytes];
 

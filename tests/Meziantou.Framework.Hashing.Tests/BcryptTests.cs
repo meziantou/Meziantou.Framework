@@ -78,6 +78,19 @@ public sealed class BcryptTests
         #endregion
     }
 
+    [Fact]
+    public void Documentation_VerifyUntrustedHash()
+    {
+        #region Bcrypt_VerifyUntrustedHash
+        // A hash imported from another system: its work factor (31) would take hours to compute
+        var importedHash = "$2b$31$" + Bcrypt.HashPassword("my password", workFactor: 4)[7..];
+
+        // Verify rejects a hash whose work factor exceeds the limit without computing it
+        var ok = Bcrypt.Verify("my password", importedHash, maxWorkFactor: 14);
+        Assert.False(ok);
+        #endregion
+    }
+
     [Theory]
     [InlineData("", "$2a$06$DCq7YPn5Rq63x1Lad4cll.", "$2a$06$DCq7YPn5Rq63x1Lad4cll.TV4S6ytwfsfvkgY8jIucDrjc8deX1s.")]
     [InlineData("abc", "$2a$10$WvvTPHKwdBJ3uk0Z37EMR.", "$2a$10$WvvTPHKwdBJ3uk0Z37EMR.hLA2W6N9AEBhEgrAOljy2Ae5MtaSIUi")]
@@ -295,6 +308,38 @@ public sealed class BcryptTests
         Assert.False(Bcrypt.Verify("dEe6XfVGrrfSH", Hash[..^10]));
     }
 
+    [Fact]
+    public void Verify_MaxWorkFactor_RejectsHashesAboveTheLimit()
+    {
+        const string Hash = "$2b$04$2Siw3Nv3Q/gTOIPetAyPr.GNj3aO0lb1E5E9UumYGKjP9BYqlNWJe";
+
+        Assert.True(Bcrypt.Verify("dEe6XfVGrrfSH", Hash, maxWorkFactor: Bcrypt.MinWorkFactor));
+        Assert.True(Bcrypt.Verify("dEe6XfVGrrfSH".AsSpan(), Hash.AsSpan(), maxWorkFactor: Bcrypt.MaxWorkFactor));
+        Assert.False(Bcrypt.Verify("wrong", Hash, maxWorkFactor: Bcrypt.MaxWorkFactor));
+        Assert.False(Bcrypt.Verify("dEe6XfVGrrfSH", Hash[..^10], maxWorkFactor: Bcrypt.MaxWorkFactor));
+
+        // Computing these hashes would take hours: they must be rejected without being computed
+        foreach (var revision in new[] { "$2$", "$2a$", "$2b$", "$2x$", "$2y$" })
+        {
+            var hash = revision + "31" + Hash[6..];
+            Assert.True(Bcrypt.TryParseHash(hash, out _));
+            Assert.False(Bcrypt.Verify("dEe6XfVGrrfSH", hash, maxWorkFactor: 30));
+            Assert.False(Bcrypt.Verify("dEe6XfVGrrfSH".AsSpan(), hash.AsSpan(), maxWorkFactor: Bcrypt.MinWorkFactor));
+        }
+    }
+
+    [Theory]
+    [InlineData(Bcrypt.MinWorkFactor - 1)]
+    [InlineData(Bcrypt.MaxWorkFactor + 1)]
+    [InlineData(-1)]
+    public void Verify_MaxWorkFactorOutOfRange_Throws(int maxWorkFactor)
+    {
+        const string Hash = "$2b$04$2Siw3Nv3Q/gTOIPetAyPr.GNj3aO0lb1E5E9UumYGKjP9BYqlNWJe";
+
+        Assert.Equal("maxWorkFactor", Assert.Throws<ArgumentOutOfRangeException>(() => Bcrypt.Verify("dEe6XfVGrrfSH", Hash, maxWorkFactor)).ParamName);
+        Assert.Equal("maxWorkFactor", Assert.Throws<ArgumentOutOfRangeException>(() => Bcrypt.Verify("dEe6XfVGrrfSH".AsSpan(), Hash.AsSpan(), maxWorkFactor)).ParamName);
+    }
+
     [Theory]
     [InlineData("$2b$00$DCq7YPn5Rq63x1Lad4cll.")]
     [InlineData("$2b$01$DCq7YPn5Rq63x1Lad4cll.")]
@@ -456,6 +501,8 @@ public sealed class BcryptTests
         Assert.Throws<ArgumentNullException>(() => Bcrypt.HashPassword(password: "a", salt: null!));
         Assert.Throws<ArgumentNullException>(() => Bcrypt.Verify(password: null!, hash: Hash));
         Assert.Throws<ArgumentNullException>(() => Bcrypt.Verify(password: "a", hash: null!));
+        Assert.Throws<ArgumentNullException>(() => Bcrypt.Verify(password: null!, hash: Hash, maxWorkFactor: Bcrypt.MaxWorkFactor));
+        Assert.Throws<ArgumentNullException>(() => Bcrypt.Verify(password: "a", hash: null!, maxWorkFactor: Bcrypt.MaxWorkFactor));
         Assert.Throws<ArgumentNullException>(() => Bcrypt.ParseHash(hash: null!));
         Assert.Throws<ArgumentNullException>(() => Bcrypt.NeedsRehash(hash: null!));
 

@@ -129,6 +129,26 @@ public sealed class GridFormattingContextTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitGrid_RepetitionsStopAtTheLimitOfTheGrid()
+    {
+        // The first repeat() fills the explicit grid (https://drafts.csswg.org/css-grid-2/#overlarge-grids): the names of its
+        // last line are kept, and the following segments are not expanded
+        var columns = "repeat(10000, [a] 1px) [b] 1px [c] " + string.Join(' ', Enumerable.Repeat("repeat(10000, 1px)", 200));
+        var document = Parse($"<div id=g style='display: grid; grid-template-columns: {columns}'></div>");
+        var grid = document.GetStyleEngine().GetStyle(document.GetElementById("g")!).Layout.Grid;
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var axis = GridExplicitAxis.Create(grid, GridAxis.Columns, size: null, maxSize: null, minSize: null, gap: 0);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.Equal(GridExplicitAxis.MaxLine, axis.TrackCount);
+        Assert.Equal(GridExplicitAxis.MaxLine, axis.TemplateTracks.Length);
+        Assert.Equal(GridExplicitAxis.MaxLine, Assert.Single(axis.GetLines("b")!));
+        Assert.Null(axis.GetLines("c"));
+        Assert.True(allocated < 10_000_000, $"Allocated {allocated} bytes");
+    }
+
+    [Fact]
     public void SelfAlignment_AndAutoMargins()
     {
         var document = Parse("""

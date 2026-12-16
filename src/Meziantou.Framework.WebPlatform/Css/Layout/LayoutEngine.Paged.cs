@@ -1127,8 +1127,11 @@ internal sealed partial class LayoutEngine
             // tall as the page area of the first page overflowed by the content of several pages. The contents of the item may
             // be parallel flows too, e.g. a body as tall as the root element, whose margins make it overflow the root: their
             // contents break before)
+            // The item may also break after the break of the flow of the container, at the end of a truncated margin that contains it
+            // (a forced break after a block whose block-end margin ends after the end of the fragmentainer)
             var start = breakItem.Map?.GetRange(index) is { Start: var rangeStart } && rangeStart > breakItem.Start + BreakAnchorEpsilon
-                && (rangeStart < position - BreakAnchorEpsilon || (breakItem.IsDefiniteBox && breakItem.End <= position + BreakAnchorEpsilon)) ? rangeStart : position;
+                && (rangeStart < position - BreakAnchorEpsilon || (breakItem.IsDefiniteBox && breakItem.End <= position + BreakAnchorEpsilon)
+                    || (rangeStart > position && breakItem.Flow.GetGapStart(rangeStart) <= position + BreakAnchorEpsilon)) ? rangeStart : position;
             var inner = GetInnerBreakPosition(breakItem.Flow, start, index);
             if (Math.Abs(inner - position) > BreakAnchorEpsilon)
                 return inner;

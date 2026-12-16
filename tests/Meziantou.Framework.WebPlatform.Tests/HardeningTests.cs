@@ -454,5 +454,27 @@ public sealed class HardeningTests
         Assert.Equal("127.0.0.1", WebPlatform.Urls.UrlParser.Parse("http://0x" + new string('0', 1_000_000) + "7f000001/", baseUrl: null)?.Host?.Serialized);
         Assert.Equal("1.2.3.4", WebPlatform.Urls.UrlParser.Parse("http://1.2." + new string('0', 1_000_000) + "3.4/", baseUrl: null)?.Host?.Serialized);
     }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Url_ManyAtSignsInAuthority_AreParsedInLinearTime()
+    {
+        await Task.Yield();
+
+        // Each '@' after the first one adds "%40" to the userinfo: copying the whole username and password at each '@' was quadratic
+        const int Count = 200_000;
+        var url = WebPlatform.Urls.UrlParser.Parse("http://" + new string('@', Count) + "x/", baseUrl: null);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.NotNull(url);
+        Assert.Equal(string.Concat(Enumerable.Repeat("%40", Count - 1)), url.Username);
+        Assert.Equal("", url.Password);
+        Assert.Equal("x", url.Host?.Serialized);
+
+        url = WebPlatform.Urls.UrlParser.Parse("http://a:b" + new string('@', Count) + "x/", baseUrl: null);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.NotNull(url);
+        Assert.Equal("a", url.Username);
+        Assert.Equal("b" + string.Concat(Enumerable.Repeat("%40", Count - 1)), url.Password);
+        Assert.Equal("x", url.Host?.Serialized);
+    }
 }
 

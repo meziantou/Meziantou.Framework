@@ -30,8 +30,16 @@ internal sealed class BorderShapeGeometry
     // The miter limit of the shapes made of straight segments: their sharp corners are not cut into bevels
     private const double PolygonMiterLimit = 1e10;
 
+    // The work of all the operations that move the shapes of a geometry (the stroke, the spread of each shadow, the outline,
+    // the overflow clip): each one is also limited to PathOperations.MaxCombineWork
+    private const long MaxWork = 4 * PathOperations.MaxCombineWork;
+
     private readonly ComputedStyle _style;
     private readonly PhysicalSize _size;
+
+    // The shapes moved by a distance, and the work left to move them (see Offset)
+    private readonly Dictionary<(bool IsShape, double Distance), DisplayPath> _offsets = [];
+    private long _remainingWork = MaxWork;
     private DisplayPath? _outerPath;
     private DisplayPath? _innerPath;
     private bool _isTooComplex;
@@ -90,12 +98,30 @@ internal sealed class BorderShapeGeometry
 
     /// <summary>
     /// Returns a shape moved outwards by a distance, or inwards when it is negative, or the shape itself when its edges cross
-    /// each other too many times to be moved (see <see cref="PathOperations.Combine"/>): the next ones are then not tried.
+    /// each other too many times to be moved (see <see cref="PathOperations.Combine(DisplayPath, DisplayPath, PathOperation)"/>): the next ones are then not tried. The
+    /// shapes moved by each distance (one per shadow spread) are cached, and their work is counted together, so that many
+    /// shadows of a complex shape do not repeat the work of each one.
     /// </summary>
     private DisplayPath Offset(DisplayPath path, double distance)
     {
-        if ((path.RoundedRect is not null || !_isTooComplex) && PathOperations.Offset(path, distance, Stroke) is { } result)
+        if (path.RoundedRect is not null)
+            return PathOperations.Offset(path, distance, Stroke) ?? path;
+
+        var key = (ReferenceEquals(path, Shape), distance);
+        if (_offsets.TryGetValue(key, out var cached))
+            return cached;
+
+        if (_isTooComplex)
+            return path;
+
+        var work = Math.Min(PathOperations.MaxCombineWork, _remainingWork);
+        var initialWork = work;
+        if (PathOperations.Offset(path, distance, Stroke, ref work) is { } result)
+        {
+            _remainingWork -= initialWork - work;
+            _offsets.Add(key, result);
             return result;
+        }
 
         _isTooComplex = true;
         return path;

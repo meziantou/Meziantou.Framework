@@ -324,6 +324,50 @@ public sealed class BorderShapeTests : IDisposable
         Assert.Contains("stroke #0000ff width=10", document.GetDisplayList()!.Dump(), StringComparison.Ordinal);
     }
 
+    // Each large curve is flattened in 512 segments: the edges of the stroke of 300 curves are not created
+    [Fact]
+    public void Offset_GivesUpWhenThePathHasTooManyPoints()
+    {
+        var path = new DisplayPath();
+        path.MoveTo(0, 0);
+        for (var i = 0; i < 300; i++)
+        {
+            path.CubicTo(0, 30000, 30000, 30000, 30000 * ((i + 1) % 2), 0);
+        }
+
+        path.Close();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(PathOperations.Offset(path, 5, new StrokeStyle(0, Join: LineJoin.Miter, MiterLimit: 1e10)));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 50_000_000);
+    }
+
+    // The shapes moved by the spread of many shadows share the work of the operations: when it is spent, the next shapes are
+    // the shape itself, and the ones already computed are kept
+    [Fact]
+    public void Geometry_WorkOfTheShadowSpreadsIsShared()
+    {
+        var points = string.Join(", ", CreateStarPoints(41, 100).Select(point => string.Create(CultureInfo.InvariantCulture, $"{point.X:0.###}% {point.Y:0.###}%")));
+        var geometry = GetGeometry("width: 200px; height: 200px; border: 10px solid blue; border-shape: polygon(" + points + ")");
+        var work = PathOperations.MaxCombineWork;
+        Assert.NotNull(PathOperations.Offset(geometry.Shape, 6, geometry.Stroke, ref work));
+        var workPerSpread = PathOperations.MaxCombineWork - work;
+        Assert.InRange(workPerSpread, 100_000, PathOperations.MaxCombineWork / 4);
+
+        var first = geometry.GetOuterPath(1);
+        Assert.NotSame(geometry.Shape, first);
+        Assert.Same(first, geometry.GetOuterPath(1));
+
+        var maxCount = (8 * PathOperations.MaxCombineWork / workPerSpread) + 2;
+        var count = 1;
+        while (!ReferenceEquals(geometry.Shape, geometry.GetOuterPath(1 + (count * 0.01))))
+        {
+            count++;
+            Assert.True(count <= maxCount, "The work of the spreads is not shared");
+        }
+
+        Assert.Same(first, geometry.GetOuterPath(1));
+    }
+
     [Fact]
     public void Painting_StrokedCircleIsAStrokedPath()
     {

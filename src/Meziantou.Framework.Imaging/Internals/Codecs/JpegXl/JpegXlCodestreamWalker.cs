@@ -116,7 +116,7 @@ internal sealed class JpegXlCodestreamWalker : IDisposable
     /// <summary>Gives bytes of the codestream to the walker.</summary>
     /// <param name="data">The next bytes of the codestream; may be empty to continue with the bytes already received.</param>
     /// <param name="consumed">The number of bytes of <paramref name="data"/> the walker took.</param>
-    /// <param name="isEndOfCodestream">Whether <paramref name="data"/> ends the codestream: no byte follows them.</param>
+    /// <param name="isEndOfCodestream">Whether <paramref name="data"/> ends the codestream: no byte follows them, or none can within the limits.</param>
     /// <returns>What the walker reached, or <see cref="JpegXlCodestreamEvent.None"/> when it needs more bytes.</returns>
     public JpegXlCodestreamEvent Feed(ReadOnlySpan<byte> data, out int consumed, bool isEndOfCodestream = false)
     {

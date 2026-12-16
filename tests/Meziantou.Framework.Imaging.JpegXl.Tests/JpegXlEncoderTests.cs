@@ -401,7 +401,17 @@ public sealed class JpegXlEncoderTests
             using var decoded = Image.Load(stream);
             Assert.Equal(expected.Metadata.IccProfile?.Data.ToArray(), decoded.Metadata.IccProfile?.Data.ToArray());
             Assert.Equal(GetBytes(expected, PixelFormat.Gray8), GetBytes(decoded, PixelFormat.Gray8));
+
+            // A limit of encoded bytes equal to the length of the file is reached by its last byte, which ends the input
+            Assert.Equal(GetBytes(expected, PixelFormat.Gray8), DecodeByteByByte(data, maxEncodedBytes: data.Length));
         }
+    }
+
+    private static byte[] DecodeByteByByte(byte[] data, long maxEncodedBytes)
+    {
+        using var stream = new Meziantou.Framework.Imaging.TestHarness.Streams.TestInputStream(data) { Seekable = false, MaxBytesPerRead = 1 };
+        using var decoded = Image.Load(stream, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxEncodedBytes = maxEncodedBytes } } });
+        return GetBytes(decoded, PixelFormat.Gray8);
     }
 
     [Fact]

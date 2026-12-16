@@ -33,6 +33,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
 {
     private readonly ImageCodecContext _context;
+
+    // The number of bytes of the input consumed by the calls of Parse that returned
+    private long _position;
     private readonly StructureWalk _walk;
     private readonly JpegXlDecodeObserver? _observer;
     private readonly DecodedMetadataBuilder _metadata;
@@ -159,11 +162,15 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
                     break;
 
                 default:
+                    _position += consumed;
                     return ParseStatus.Complete;
             }
 
             if (status is { } result)
+            {
+                _position += consumed;
                 return result;
+            }
         }
     }
 
@@ -539,8 +546,12 @@ internal sealed class JpegXlStructureParser : ImageParser<ImageInfo>
             }
         }
 
-        // The walker parses the headers again when the bytes it has doubled, or when no byte of the codestream follows
-        var isEndOfCodestream = (isEndOfInput && piece.Length == remaining.Length) || (!_boxExtendsToEnd && _codestreamEndsWithBox && piece.Length == _boxRemaining);
+        // The walker parses the headers again when the bytes it has doubled, or when no byte of the codestream follows: the
+        // end of the input, the end of the last box of the codestream, or the limit of encoded bytes, which the next byte
+        // would exceed
+        var isEndOfCodestream = (isEndOfInput && piece.Length == remaining.Length)
+            || (!_boxExtendsToEnd && _codestreamEndsWithBox && piece.Length == _boxRemaining)
+            || _position + consumed + remaining.Length >= _context.Limits.MaxEncodedBytes;
         var streamEvent = _walker.Feed(piece, out var taken, isEndOfCodestream);
         consumed += taken;
         if (!_boxExtendsToEnd)

@@ -1753,6 +1753,57 @@ public sealed class CanvasTests : IDisposable
 #pragma warning restore WEBPLATEXP0021
 
 #pragma warning disable WEBPLATEXP0023
+    [Theory]
+    [InlineData("<img src='/a.png' style='display: block'>", "painted")]
+    [InlineData("<img src='https://other.example/a.png' style='display: block'>", "omitted")]
+    [InlineData("<div style='width: 1px; height: 1px; background: url(https://other.example/a.png)'></div>", "omitted")]
+    [InlineData("<svg width=1 height=1 style='display: block'><image href='https://other.example/a.png' width=1 height=1 /></svg>", "omitted")]
+    [InlineData("<iframe src='https://other.example/a.html' style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "omitted")]
+    [InlineData("<iframe src='/a.html' style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "painted")]
+    [InlineData("<iframe srcdoc=\"<body style='margin: 0'><img src='https://other.example/a.png'>\" style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "tainted")]
+    public void DrawElementImage_SnapshotLeavesOutTheContentOfOtherOrigins(string content, string expected)
+    {
+        _pages.Resources["/a.png"] = (TestPages.CreatePng(1, 1, Colors.Red), "image/png");
+        _pages.Resources["/a.html"] = ("<body style='margin: 0; background: red'>"u8.ToArray(), "text/html");
+        var page = _pages.Load($"""
+            <canvas id=c width=20 height=20 content=drawable>
+              <div drawable id=d style="width: 20px; height: 20px">{content}</div>
+            </canvas>
+            """, scriptingEnabled: true);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var element = page.Document.GetElementById("d")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d")!;
+        _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+        page.EventLoop.RunUntilIdle();
+
+        // The images that are not CORS-same-origin and the documents of other origins are not painted in the snapshot (as in the
+        // proposal); the content that cannot be left out (painted by a nested document) taints the canvas
+        context.DrawElementImage(element, 0, 0);
+        AssertSnapshot();
+
+        // An element image keeps the content and the taint of its snapshot
+        var image = canvas.CaptureElementImage(element);
+        canvas.Width = 20;
+        context.DrawElementImage(image, 0, 0);
+        AssertSnapshot();
+
+        void AssertSnapshot()
+        {
+            switch (expected)
+            {
+                case "tainted":
+                    Assert.Equal("SecurityError", Assert.Throws<DomException>(() => context.GetImageData(0, 0, 1, 1)).Name);
+                    break;
+                case "painted":
+                    Assert.Equal([255, 0, 0, 255], GetPixel(context, 0, 0));
+                    break;
+                default:
+                    Assert.Equal([0, 0, 0, 0], GetPixel(context, 0, 0));
+                    break;
+            }
+        }
+    }
+
     [Fact]
     public void DrawElementImage_DrawsTheCurrentBitmapOfTheNestedCanvases()
     {

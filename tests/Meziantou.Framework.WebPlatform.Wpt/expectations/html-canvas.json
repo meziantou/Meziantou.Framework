@@ -2551,16 +2551,10 @@
     }
   },
   "html/canvas/element/manual/draw-element-image/privacy/background-png-images-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/background-svg-images-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/border-png-images-ignored.tentative.https.sub.html": {
     "total": 1
@@ -2593,16 +2587,10 @@
     }
   },
   "html/canvas/element/manual/draw-element-image/privacy/canvas-in-custom-element-images-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "Canvas in a custom element image privacy test": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/embed-image-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin embed element content": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/filtered-div-drawable-added-ignored.tentative.https.sub.html": {
     "total": 1,
@@ -2668,22 +2656,13 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/html-images-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin HTML images": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/iframe-sandbox-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage should ignore sandboxed same-origin iframes": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/iframes-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin iframes": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/nested-tainted-canvas-ignored.tentative.https.sub.html": {
     "total": 1
@@ -2695,10 +2674,7 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/picture-images-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin picture element images": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/popover-show-hide-background-image-ignored.tentative.https.sub.html": {
     "total": 1,
@@ -2707,22 +2683,13 @@
     }
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/before-after-images-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin images for before/after": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/before-after-images-moved-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin images for before/after": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/before-after-visited-color-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw visited colors for before/after": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/before-background-image-iframe-ignored.tentative.https.sub.html": {
     "total": 1,
@@ -2758,76 +2725,40 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/details-content-visited-link-currentcolor-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors in ::details-content": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/details-content-visited-link-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors in ::details-content": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/first-letter-background-images-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images for first-letter": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/first-letter-visited-link-color-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors in first-letter": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/first-letter-visited-link-currentcolor-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors first first-letter": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/first-line-background-images-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images for first-line": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/first-line-background-images-moved-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin background images for first-line": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/first-line-visited-link-color-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors in first-line": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/first-line-visited-link-color-moved-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors in first-line": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/first-line-visited-link-currentcolor-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors first-line": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/marker-images-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin images for ::marker": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/pseudos/marker-visited-link-currentcolor-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors in ::marker": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/scrollbar-thumb-images-ignored.tentative.https.sub.html": {
     "total": 1
@@ -2848,28 +2779,16 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/subframe-cross-origin-background-image.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "subframe loading background images": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/subframe-cross-origin-frame.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "subframe loaded cross-origin that itself loads iframes": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/subframe-cross-origin-html-images.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "subframe that draws HTML images": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-images-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin SVG images": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-linear-gradient-href-outside-subtree-ignored.tentative.html": {
     "total": 1,
@@ -2905,16 +2824,10 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-mask-visited.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited links in external SVG masks": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-pattern-cross-origin-image.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin images in SVG patterns": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-pattern-filter-transformed-text.tentative.https.sub.html": {
     "total": 1,
@@ -2959,28 +2872,19 @@
     }
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-use-chained-outside-subtree-images-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin SVG use content from outside the subtree": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-use-ignored.tentative.https.sub.html": {
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/svg/svg-use-outside-subtree-images-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not use cross-origin SVG use content from outside the subtree": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/target-text-ignored-overlay-path.tentative.html": {
     "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/privacy/video-ignored.tentative.https.sub.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not draw cross-origin images": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/image-map-area-visited-color-ignored.tentative.html": {
     "total": 1,
@@ -2989,22 +2893,16 @@
     }
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/visited-link-color-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/visited-link-currentcolor-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors through currentColor": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/visited-link-custom-selection-color-ignored.tentative.html": {
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/visited-link-decorating-box.tentative.html": {
-    "reftest": "FAIL"
+    "reftest": "PASS"
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/visited-link-decoration-color-ignored.tentative.html": {
     "total": 1,
@@ -3016,46 +2914,25 @@
     "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/visited-link-slotted-color-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/visited-link-svg-fill-stroke-color-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/visited-link-svg-linear-gradiant-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/visited-link-svg-pattern-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/visited-link-svg-radiant-gradiant-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not reveal visited link colors": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/visited-link-svg-use-chained-outside-subtree-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not leak visited colors in SVG use content from outside the subtree": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/privacy/visited-link/visited-link-svg-use-outside-subtree-ignored.tentative.html": {
-    "total": 1,
-    "failures": {
-      "drawElementImage does not leak visited colors in SVG use content from outside the subtree": "FAIL"
-    }
+    "total": 1
   },
   "html/canvas/element/manual/draw-element-image/requestPaint.tentative.html": {
     "total": 3

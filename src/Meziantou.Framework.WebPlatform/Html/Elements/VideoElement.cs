@@ -84,7 +84,7 @@ public partial class HtmlVideoElement
                     naturalSize = naturalSize.WithContentDpr(resource);
                     PosterNaturalSize = naturalSize;
                     var bytes = resource.ContentBytes ?? System.Text.Encoding.UTF8.GetBytes(resource.Content ?? "");
-                    PosterImage = NodeDocument.CreatePaintImage(url.Serialize(), naturalSize, bytes, resource.MimeType?.Essence);
+                    PosterImage = NodeDocument.CreatePaintImage(url.Serialize(), naturalSize, bytes, resource.MimeType?.Essence, resource.IsCorsSameOrigin);
 
                     // https://w3c.github.io/paint-timing/#sec-modifications-HTML: the poster frame is the associated image request
                     NodeDocument.ProcessImageThatFinishedLoading(this, url.Serialize(), naturalSize, bytes.Length);

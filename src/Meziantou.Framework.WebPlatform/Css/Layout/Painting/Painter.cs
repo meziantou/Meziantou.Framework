@@ -64,6 +64,12 @@ internal sealed partial class Painter
     /// <summary>The canvases of the snapshot of a drawable element, whose bitmap is drawn when the snapshot is drawn (see <see cref="PaintCanvas"/>), or null.</summary>
     private List<LiveCanvasImage>? _liveCanvasImages;
 
+    /// <summary>
+    /// Whether the painting contains content that a script must not read: an image that is not CORS-same-origin, or a nested
+    /// document of another origin or that contains such content (see <see cref="PaintCanvasDrawable"/>).
+    /// </summary>
+    private bool _paintsCrossOriginContent;
+
     /// <summary>Whether the bitmaps of all the canvases are drawn when the display list is (see <see cref="PaintFrame"/>).</summary>
     private bool _refersToCanvases;
 
@@ -413,13 +419,50 @@ internal sealed partial class Painter
     /// </param>
     /// <param name="nextFrameDelay">The time in milliseconds after which the snapshot changes (the next frame of an animated image), or null.</param>
     /// <param name="canvases">The canvases whose bitmap is drawn when the snapshot is drawn, or null.</param>
-    public static DisplayList PaintCanvasDrawable(LayoutEngine engine, Document document, BoxFragment fragment, PhysicalOffset origin, PhysicalSize size, List<PaintItem>? order, out double? nextFrameDelay, out List<LiveCanvasImage>? canvases)
-        => PaintCapture(engine, document, fragment, origin, order, canvasDrawable: true, out nextFrameDelay, out canvases, size);
+    /// <param name="isOriginClean">
+    /// Whether the snapshot can be read by the scripts. The snapshots leave out the content of other origins and the colors of
+    /// the visited links (read-back-allowed rendering): the images that are not CORS-same-origin and the nested documents of other
+    /// origins are not painted, and the links are painted with their unvisited colors. The content that cannot be left out (a
+    /// nested document of the same origin that displays such content) is painted, and taints the canvas that draws the snapshot.
+    /// </param>
+    public static DisplayList PaintCanvasDrawable(LayoutEngine engine, Document document, BoxFragment fragment, PhysicalOffset origin, PhysicalSize size, List<PaintItem>? order, out double? nextFrameDelay, out List<LiveCanvasImage>? canvases, out bool isOriginClean)
+    {
+        var paintsUnvisitedColors = ComputedStyle.PaintsUnvisitedColors;
+        ComputedStyle.PaintsUnvisitedColors = true;
+        try
+        {
+            var list = PaintCapture(engine, document, fragment, origin, order, canvasDrawable: true, out nextFrameDelay, out canvases, out var paintsCrossOriginContent, size);
+            isOriginClean = !paintsCrossOriginContent;
+            return list;
+        }
+        finally
+        {
+            ComputedStyle.PaintsUnvisitedColors = paintsUnvisitedColors;
+        }
+    }
+
+    /// <summary>Whether a box or one of its descendants is in a visited link, whose colors are painted from its visited style.</summary>
+    internal static bool ContainsVisitedLink(LayoutBox box)
+    {
+        if (box.Style.VisitedLink is not null)
+            return true;
+
+        if (box is not ContainerBox container)
+            return false;
+
+        for (var current = ContainerBox.GetNextContainerInTreeOrder(container, container); current is not null; current = ContainerBox.GetNextContainerInTreeOrder(current, container))
+        {
+            if (current.Style.VisitedLink is not null)
+                return true;
+        }
+
+        return false;
+    }
 
     private static DisplayList PaintCapture(LayoutEngine engine, Document document, BoxFragment fragment, PhysicalOffset snapOrigin, List<PaintItem>? order, bool canvasDrawable, PhysicalSize? size = null)
-        => PaintCapture(engine, document, fragment, snapOrigin, order, canvasDrawable, out _, out _, size);
+        => PaintCapture(engine, document, fragment, snapOrigin, order, canvasDrawable, out _, out _, out _, size);
 
-    private static DisplayList PaintCapture(LayoutEngine engine, Document document, BoxFragment fragment, PhysicalOffset snapOrigin, List<PaintItem>? order, bool canvasDrawable, out double? nextFrameDelay, out List<LiveCanvasImage>? canvases, PhysicalSize? size = null)
+    private static DisplayList PaintCapture(LayoutEngine engine, Document document, BoxFragment fragment, PhysicalOffset snapOrigin, List<PaintItem>? order, bool canvasDrawable, out double? nextFrameDelay, out List<LiveCanvasImage>? canvases, out bool paintsCrossOriginContent, PhysicalSize? size = null)
     {
         var root = fragment;
         while (root.Parent is BoxFragment parent)
@@ -486,6 +529,7 @@ internal sealed partial class Painter
         painter.PaintOutlines(painter._group);
         nextFrameDelay = painter._nextFrameDelay;
         canvases = painter._liveCanvasImages;
+        paintsCrossOriginContent = painter._paintsCrossOriginContent;
         return builder.ToDisplayList(size ?? fragment.Size);
     }
 
@@ -594,6 +638,11 @@ internal sealed partial class Painter
 
         nextFrameDelay = painter._nextFrameDelay;
         hasAnimatedCaret = painter._hasAnimatedCaret;
+        if (!capture && fullPageSize is null)
+        {
+            engine.PaintsCrossOriginContent = painter._paintsCrossOriginContent;
+        }
+
         return builder.ToDisplayList(viewportSize);
     }
 
@@ -705,6 +754,7 @@ internal sealed partial class Painter
     /// <param name="style">The style of the element (or the pseudo-element) that displays the image.</param>
     internal PaintImage GetDisplayedFrame(PaintImage image, ComputedStyle style)
     {
+        NotePaintedImage(image);
         if (_document.RenderingBackend is not { } backend)
             return image;
 
@@ -722,9 +772,22 @@ internal sealed partial class Painter
     /// <param name="style">The style of the element (or the pseudo-element) that displays the image.</param>
     internal void AnimateSvgImage(SvgImage svgImage, PaintImage image, ComputedStyle style)
     {
+        NotePaintedImage(image);
         if (_document.RenderingBackend is not null)
         {
             RequestNextFrame(svgImage.Animate(_document.ImageAnimationTimelines?.GetPlayback(_imageAnimationStyle ?? style, image)));
+        }
+    }
+
+    /// <summary>Whether an image is left out of the painting: an image that is not CORS-same-origin in a snapshot (see <see cref="PaintCanvasDrawable"/>).</summary>
+    internal bool OmitsImage(PaintImage image) => _skipsCanvasDrawables && !image.IsCorsSameOrigin;
+
+    /// <summary>Records that an image is painted: an image that is not CORS-same-origin cannot be read by the scripts.</summary>
+    internal void NotePaintedImage(PaintImage image)
+    {
+        if (!image.IsCorsSameOrigin)
+        {
+            _paintsCrossOriginContent = true;
         }
     }
 

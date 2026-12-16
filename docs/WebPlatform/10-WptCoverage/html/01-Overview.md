@@ -12,10 +12,10 @@ description: "The pass rate of the web-platform-tests of html, per section."
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [Stable](#stable-tests) | 153,546 | 154,103 | 1 | 99.6% |
-| [Tentative](#tentative-tests) | 3,223 | 6,173 | 0 | 52% |
-| [Reftests](#reftests) | 1,493 | 1,573 | 0 | 95% |
+| [Tentative](#tentative-tests) | 3,264 | 6,173 | 0 | 53% |
+| [Reftests](#reftests) | 1,494 | 1,573 | 0 | 95% |
 | [Crash tests](#crash-tests) | 220 | 220 | 0 | 100% |
-| **All** | **158,482** | **162,069** | **1** | **98%** |
+| **All** | **158,524** | **162,069** | **1** | **98%** |
 
 ## Failure reasons
 
@@ -23,7 +23,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 - **BUG**: 2 (1 passed by two browsers or more)
 - **TEST BUG**: 129 (5 passed by two browsers or more)
-- **NOT IMPLEMENTED**: 529 (3 passed by two browsers or more)
+- **NOT IMPLEMENTED**: 487 (3 passed by two browsers or more)
 - **REQUIRES**: 119 (2 passed by two browsers or more)
   - `media`: 9
   - `user-input`: 110
@@ -59,7 +59,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 |---|--:|--:|--:|--:|
 | [`anonymous-iframe`](anonymous-iframe.md#tentative-tests) | 56 | 57 | 0 | 98% |
 | [`browsers`](browsers.md#tentative-tests) | 40 | 65 | 0 | 62% |
-| [`canvas`](canvas.md#tentative-tests) | 621 | 792 | 0 | 78% |
+| [`canvas`](canvas.md#tentative-tests) | 662 | 792 | 0 | 84% |
 | [`capability-delegation`](capability-delegation.md#tentative-tests) | 9 | 17 | 0 | 53% |
 | [`cross-origin-embedder-policy`](cross-origin-embedder-policy.md#tentative-tests) | 0 | 12 | 0 | 0% |
 | [`cross-origin-opener-policy`](cross-origin-opener-policy.md#tentative-tests) | 5 | 6 | 0 | 83% |
@@ -72,14 +72,14 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`syntax`](syntax.md#tentative-tests) | 125 | 130 | 0 | 96% |
 | [`user-activation`](user-activation.md#tentative-tests) | 2 | 5 | 0 | 40% |
 | [`webappapis`](webappapis.md#tentative-tests) | 3 | 30 | 0 | 10% |
-| **Total (15 directories)** | **3,223** | **6,173** | **0** | **52%** |
+| **Total (15 directories)** | **3,264** | **6,173** | **0** | **53%** |
 
 ## Reftests
 
 | Directory | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
 | [`browsers`](browsers.md#reftests) | 4 | 4 | 0 | 100% |
-| [`canvas`](canvas.md#reftests) | 584 | 591 | 0 | 99% |
+| [`canvas`](canvas.md#reftests) | 585 | 591 | 0 | 99% |
 | [`dom`](dom.md#reftests) | 127 | 127 | 0 | 100% |
 | [`editing`](editing.md#reftests) | 26 | 26 | 0 | 100% |
 | [`infrastructure`](infrastructure.md#reftests) | 1 | 1 | 0 | 100% |
@@ -89,7 +89,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`semantics`](semantics.md#reftests) | 377 | 441 | 0 | 85% |
 | [`syntax`](syntax.md#reftests) | 22 | 22 | 0 | 100% |
 | [`the-xhtml-syntax`](the-xhtml-syntax.md#reftests) | 2 | 2 | 0 | 100% |
-| **Total (11 directories)** | **1,493** | **1,573** | **0** | **95%** |
+| **Total (11 directories)** | **1,494** | **1,573** | **0** | **95%** |
 
 ## Crash tests
 

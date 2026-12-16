@@ -88,6 +88,14 @@ public abstract partial class CanvasRenderingContext2DBase
         var offscreen = (this as OffscreenCanvasRenderingContext2D)?.Canvas;
         var canvas = CanvasElement ?? offscreen?.Placeholder;
         var (snapshot, target, (scaleX, scaleY)) = HtmlCanvasElement.GetDrawableSnapshot(element, canvas, (Bitmap.Width, Bitmap.Height));
+
+        // As drawImage() with a source of another origin: a snapshot that contains content of another origin taints the canvas,
+        // even when nothing is drawn
+        if (!snapshot.IsOriginClean)
+        {
+            Bitmap.IsOriginClean = false;
+        }
+
         var imageWidth = snapshot.Size.Width * scaleX;
         var imageHeight = snapshot.Size.Height * scaleY;
         var (sx, sy, sw, sh) = source ?? (0, 0, imageWidth, imageHeight);

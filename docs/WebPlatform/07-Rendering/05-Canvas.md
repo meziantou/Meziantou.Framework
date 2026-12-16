@@ -361,9 +361,14 @@ using var screenshot = canvas.TakeScreenshot();
   snapshot as an [ElementImage](cref:Meziantou.Framework.WebPlatform.Dom.ElementImage), which can be drawn later, also by the
   [OffscreenCanvas](cref:Meziantou.Framework.WebPlatform.Dom.OffscreenCanvas) of the canvas in a worker (it is transferable): the
   geometry updates of an `OffscreenCanvas` are applied in the event loop of the canvas, which fires an `elementgeometryupdate` event.
-- The snapshots paint the cross-origin images and iframes and the colors of the visited links: the proposal excludes them
-  (read-back-allowed rendering), the library does not yet (it only excludes the canvases tainted by cross-origin data). The methods of
-  the proposal for WebGL and WebGPU, `texElementSubImage2D()` and `drawElementImageToTexture()`, are not implemented.
+- The snapshots leave out the content that the scripts must not read (read-back-allowed rendering): the images that are not
+  CORS-same-origin (also the CSS images, the video posters and the images of `embed` and `object` elements), the iframes
+  of other origins and the canvases tainted by cross-origin data, and the links are painted with their unvisited colors.
+  The content the library cannot leave out taints the canvas that draws the snapshot instead (`getImageData()` and
+  `toDataURL()` then throw a `SecurityError`): an iframe of the same origin that displays images of other origins. The
+  SVG resources referenced from outside the drawable subtree are still used, and the `feImage` primitives of the SVG
+  filters still paint the images of other origins. The methods of the proposal for WebGL and
+  WebGPU, `texElementSubImage2D()` and `drawElementImageToTexture()`, are not implemented.
 - The API is experimental (`WEBPLATEXP0023`, see [Experimental APIs](../09-Limitations.md#experimental-apis)); the scripts of the page use
   it without restriction.
 

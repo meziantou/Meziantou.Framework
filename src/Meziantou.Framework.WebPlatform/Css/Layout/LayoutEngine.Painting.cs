@@ -22,6 +22,12 @@ internal sealed partial class LayoutEngine
     public int PaintCount { get; private set; }
 
     /// <summary>
+    /// Whether the last painting of the viewport of the document contains content that a script of another document must not read:
+    /// an image that is not CORS-same-origin, or a nested document that does (see <see cref="Painter.PaintCanvasDrawable"/>).
+    /// </summary>
+    internal bool PaintsCrossOriginContent { get; set; }
+
+    /// <summary>
     /// The number of items of the painting order of the last painting of the document, the initial capacity of the list of the next
     /// one: a repaint usually has about as many items, so the list does not grow by copies. The list is not kept between paintings,
     /// so a document that shrinks only allocates a list larger than needed for one painting.

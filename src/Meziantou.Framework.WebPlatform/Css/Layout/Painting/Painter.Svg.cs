@@ -813,7 +813,7 @@ internal sealed partial class Painter
     /// </summary>
     private void PaintSvgImage(SvgImageElement element, ComputedStyle style, SvgAffine toGroup, SvgPaintContext context, Element source)
     {
-        if (style.Layout.Visibility != Visibility.Visible || element.Image is not { } image)
+        if (style.Layout.Visibility != Visibility.Visible || element.Image is not { } image || OmitsImage(image))
             return;
 
         if (GetSvgImageViewport(element, style, context.Viewport) is not { } viewport)
@@ -842,6 +842,7 @@ internal sealed partial class Painter
         }
         else if (image.Width > 0 && image.Height > 0)
         {
+            NotePaintedImage(image);
             var fit = GetPreserveAspectRatioTransform(element.GetAnimatedAttributeValue("preserveAspectRatio"), image.Width, image.Height, width, height);
             var destination = new PhysicalRect(x + fit.E, y + fit.F, image.Width * fit.A, image.Height * fit.D);
             _builder.Add(new DrawImageItem(image, new PhysicalRect(0, 0, image.Width, image.Height), destination, PaintedImage.GetSampling(style.GetComputedValue("image-rendering")), opacity < 1 ? new DisplayPaint(DisplayColor.Black.MultiplyAlpha(opacity)) : null) { Source = source });

@@ -1757,6 +1757,7 @@ public sealed class CanvasTests : IDisposable
     [InlineData("<img src='/a.png' style='display: block'>", "painted")]
     [InlineData("<img src='https://other.example/a.png' style='display: block'>", "omitted")]
     [InlineData("<div style='width: 1px; height: 1px; background: url(https://other.example/a.png)'></div>", "omitted")]
+    [InlineData("<div style='width: 1px; height: 1px; background: url(/redirect.png)'></div>", "omitted")]
     [InlineData("<svg width=1 height=1 style='display: block'><image href='https://other.example/a.png' width=1 height=1 /></svg>", "omitted")]
     [InlineData("<iframe src='https://other.example/a.html' style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "omitted")]
     [InlineData("<iframe src='/a.html' style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "painted")]
@@ -1767,6 +1768,7 @@ public sealed class CanvasTests : IDisposable
     {
         _pages.Resources["/a.png"] = (TestPages.CreatePng(1, 1, Colors.Red), "image/png");
         _pages.Resources["/a.html"] = ("<body style='margin: 0; background: red'>"u8.ToArray(), "text/html");
+        _pages.Redirects["/redirect.png"] = "https://other.example/a.png";
         var page = _pages.Load($"""
             <canvas id=c width=20 height=20 content=drawable>
               <div drawable id=d style="width: 20px; height: 20px">{content}</div>

@@ -16,6 +16,9 @@ internal sealed class TestPages : IDisposable
     /// <summary>The resources served to the documents by URL path (e.g. <c>/a.png</c>).</summary>
     public Dictionary<string, (byte[] Content, string ContentType)> Resources { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The paths answered with a redirect to a URL.</summary>
+    public Dictionary<string, string> Redirects { get; } = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Loads a no-quirks document whose body has no margin and the 10px/1 Ahem font (the glyphs of Ahem are squares: the text is
     /// rendered the same way on every platform). The scripts run when a script engine is given.
@@ -71,6 +74,9 @@ internal sealed class TestPages : IDisposable
             // The fragment of the URL is not sent to the server
             var url = request.Url.Split('#')[0];
             var path = url[url.IndexOf('/', "https://".Length, StringComparison.Ordinal)..];
+            if (pages.Redirects.TryGetValue(path, out var location))
+                return ValueTask.FromResult<DocumentResource?>(new DocumentResource("") { StatusCode = 302, Headers = [new("Location", location)] });
+
             if (pages.Resources.TryGetValue(path, out var resource))
                 return ValueTask.FromResult<DocumentResource?>(new DocumentResource(resource.Content) { Headers = [new("Content-Type", resource.ContentType)] });
 

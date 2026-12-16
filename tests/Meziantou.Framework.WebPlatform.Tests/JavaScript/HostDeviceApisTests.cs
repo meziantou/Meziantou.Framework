@@ -1935,7 +1935,8 @@ public sealed class HostDeviceApisTests : IDisposable
             })()
             """));
 
-        // The page still holds the objects of the connection: the operations check the permission of the origin
+        // The window is disconnected in a task: until then, the operations on the objects of the connection check the
+        // permission of the origin
         Assert.True(bluetooth.Revoke(device, "https://example.com"));
         Assert.Equal("SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError", await RunAsync(document, """
             Promise.allSettled([
@@ -1950,6 +1951,52 @@ public sealed class HostDeviceApisTests : IDisposable
             ]).then(results => document.title = results.map(r => r.status === 'rejected' ? r.reason.name : 'fulfilled').join())
             """));
         Assert.Equal(new byte[] { 1 }, device.Services[0].Characteristics[1].Value.ToArray());
+        Assert.Equal("false", await RunAsync(document, "document.title = service.device.gatt.connected"));
+        Assert.False(device.IsConnected);
+    }
+
+    [Fact]
+    public async Task Bluetooth_RevokedPermission_DisconnectsTheWindowsOfTheOrigin()
+    {
+        var bluetooth = new BluetoothProvider();
+        var device = CreateHeartRateMonitor();
+        bluetooth.AddDevice(device);
+        bluetooth.Allow(device, "https://example.com", services: null);
+        bluetooth.Allow(device, "https://other.example", services: null);
+        var options = new BrowsingContextOptions { Bluetooth = new BluetoothOptions { Provider = bluetooth } };
+        const string ConnectScript = """
+            (async () => {
+              const [device] = await navigator.bluetooth.getDevices();
+              device.ongattserverdisconnected = () => log.push('disconnected');
+              await device.gatt.connect();
+              const service = await device.gatt.getPrimaryService('heart_rate');
+              const measurement = await service.getCharacteristic('heart_rate_measurement');
+              measurement.oncharacteristicvaluechanged = e => log.push(e.target.value.getUint8(1));
+              await measurement.startNotifications();
+              window.gatt = device.gatt;
+              document.title = device.gatt.connected;
+            })()
+            """;
+        const string LogScript = "setTimeout(() => document.title = [...log, gatt.connected].join('|'), 0)";
+
+        // Each window has its own event loop: RunAsync runs the one of the last window
+        var document = Load("<script>" + BluetoothScript + "</script>", options);
+        Assert.Equal("true", await RunAsync(document, ConnectScript));
+        var other = Load("<script>" + BluetoothScript + "</script>", options, "https://other.example/");
+        Assert.Equal("true", await RunAsync(other, ConnectScript));
+
+        // The notification sent before the permission is revoked is delivered after it: the window does not get it
+        var measurement = device.Services[0].Characteristics[0];
+        measurement.NotifyValueChanged(new byte[] { 0, 72 });
+        Assert.True(bluetooth.Revoke(device, "https://example.com"));
+        measurement.NotifyValueChanged(new byte[] { 0, 73 });
+        Assert.Equal("disconnected|false", await RunBothAsync(document, other, LogScript));
+        Assert.Equal("72|73|true", await RunAsync(other, LogScript));
+        Assert.True(device.IsConnected);
+
+        Assert.True(bluetooth.Revoke(device, "https://other.example"));
+        Assert.Equal("72|73|disconnected|false", await RunAsync(other, LogScript));
+        Assert.False(device.IsConnected);
     }
 
     [Fact]

@@ -276,10 +276,14 @@ public sealed class BluetoothRemoteGattServer
         Device.FireEvent(new Event("gattserverdisconnected", new EventInit { Bubbles = true }));
     }
 
-    /// <summary>A notification of a characteristic (https://bluetooth.spec.whatwg.org/#notification-events): the object of the characteristic gets the value and a <c>characteristicvaluechanged</c> event.</summary>
+    /// <summary>
+    /// A notification of a characteristic (https://bluetooth.spec.whatwg.org/#notification-events): the object of the
+    /// characteristic gets the value and a <c>characteristicvaluechanged</c> event. The value is dropped when the origin is
+    /// not allowed to use the device or the service anymore (the window is disconnected in a task).
+    /// </summary>
     internal void OnCharacteristicValueChanged(BluetoothHostCharacteristic characteristic, byte[] value)
     {
-        if (Connected && _characteristics.TryGetValue(characteristic, out var characteristicObject))
+        if (Connected && _characteristics.TryGetValue(characteristic, out var characteristicObject) && GetPermissionError(characteristicObject.Service.HostService) is null)
         {
             characteristicObject.SetValueAndFireEvent(value);
         }

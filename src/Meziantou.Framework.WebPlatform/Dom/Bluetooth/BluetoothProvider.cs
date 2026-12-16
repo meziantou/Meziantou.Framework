@@ -191,7 +191,11 @@ public class BluetoothProvider
         }
     }
 
-    /// <summary>Revokes the permission of an origin to use a device (https://bluetooth.spec.whatwg.org/#remove-an-allowed-bluetooth-device), as <c>BluetoothDevice.forget()</c> does.</summary>
+    /// <summary>
+    /// Revokes the permission of an origin to use a device (https://bluetooth.spec.whatwg.org/#remove-an-allowed-bluetooth-device),
+    /// as <c>BluetoothDevice.forget()</c> does: the windows of the origin that are connected to the device are disconnected
+    /// (in a task of each window), so they stop getting its notifications and get a <c>gattserverdisconnected</c> event.
+    /// </summary>
     /// <param name="device">The device.</param>
     /// <param name="origin">The serialization of the origin.</param>
     /// <returns>Whether the origin was allowed to use the device.</returns>
@@ -201,8 +205,20 @@ public class BluetoothProvider
         ArgumentNullException.ThrowIfNull(origin);
         lock (_lock)
         {
-            return _allowedDevices.TryGetValue(origin, out var devices) && devices.RemoveAll(allowed => allowed.Device == device) > 0;
+            if (!_allowedDevices.TryGetValue(origin, out var devices) || devices.RemoveAll(allowed => allowed.Device == device) == 0)
+                return false;
         }
+
+        // As Chromium does when a permission is revoked, the connections of the origin to the device are closed
+        foreach (var global in GetGlobals())
+        {
+            if (global.Origin == origin)
+            {
+                global.OnPermissionRevoked(device);
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

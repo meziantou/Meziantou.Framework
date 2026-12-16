@@ -454,6 +454,18 @@ internal sealed class GlobalBluetooth
         }
     });
 
+    /// <summary>
+    /// The permission of the origin to use a device was revoked (https://bluetooth.spec.whatwg.org/#remove-an-allowed-bluetooth-device):
+    /// the window is disconnected from the device, unless the origin was allowed to use it again. Called from any thread.
+    /// </summary>
+    public void OnPermissionRevoked(BluetoothHostDevice device) => Global.QueueGlobalTask(() =>
+    {
+        if (_devices.TryGetValue(device, out var deviceObject) && GetAllowedDevice(device) is null)
+        {
+            deviceObject.Gatt!.Disconnect();
+        }
+    });
+
     /// <summary>A notification or an indication of a characteristic (https://bluetooth.spec.whatwg.org/#notification-events). Called from any thread.</summary>
     public void OnCharacteristicValueChanged(BluetoothHostCharacteristic characteristic, byte[] value) => Global.QueueGlobalTask(() =>
     {

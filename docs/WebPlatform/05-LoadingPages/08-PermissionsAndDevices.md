@@ -1183,8 +1183,10 @@ var options = new BrowsingContextOptions
   `getDevices()` returns the devices the origin can use, in range or not, and `device.forget()` revokes the permission.
   Both methods fail with a `SecurityError` when the `bluetooth` permissions policy does not allow the frame, or when the
   top-level page has an opaque origin. Once the permission is revoked (by `forget()` in any window of the origin, or by
-  [Revoke](cref:Meziantou.Framework.WebPlatform.Dom.BluetoothProvider.Revoke)), the operations on the services, the
-  characteristics and the descriptors that a page still holds fail with a `SecurityError`.
+  [Revoke](cref:Meziantou.Framework.WebPlatform.Dom.BluetoothProvider.Revoke)), the windows of the origin are
+  disconnected from the device in a task, as in Chromium: they get a `gattserverdisconnected` event and no more
+  notifications. Until then, the operations on the services, the characteristics and the descriptors that a page still
+  holds fail with a `SecurityError`.
 - The pages share the connection of a device: `device.gatt.connect()` calls `ConnectAsync` when the device is not
   connected, and the connection is released when no page uses it. Call
   [Disconnect](cref:Meziantou.Framework.WebPlatform.Dom.BluetoothHostDevice.Disconnect) when the connection is lost: the

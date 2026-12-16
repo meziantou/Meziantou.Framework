@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -20,6 +21,9 @@ namespace Meziantou.Framework.WebPlatform.Css.Cascade;
 /// </remarks>
 internal sealed class CssCounters
 {
+    /// <summary>The number of counters of a set above which the values are looked up in a dictionary instead of a linear scan.</summary>
+    private const int MaxLinearSearchCount = 16;
+
     /// <summary>The counters set of the boxes that have no counter in scope (the stored sets are not changed).</summary>
     private static readonly List<Counter> NoCounters = [];
 
@@ -32,6 +36,10 @@ internal sealed class CssCounters
     /// <summary>The style containment scope of the current box (0 outside of any element with style containment).</summary>
     private int _scope;
     private int _lastScope;
+
+    /// <summary>The index of the innermost counter of each name and originator of <see cref="_previousIndexesSet"/>, when it has many counters (see <see cref="FindPreviousValue"/>).</summary>
+    private Dictionary<(string Name, CounterOriginator Originator), int>? _previousIndexes;
+    private List<Counter>? _previousIndexesSet;
 
     private CssCounters(StyleEngine engine)
     {
@@ -345,6 +353,9 @@ internal sealed class CssCounters
     private List<Counter> Inherit(List<Counter>? source)
     {
         var set = source is null ? [] : new List<Counter>(source);
+        if (ReferenceEquals(source, _previous))
+            return set;
+
         for (var i = 0; i < set.Count; i++)
         {
             var index = FindPreviousValue(set[i]);
@@ -360,7 +371,8 @@ internal sealed class CssCounters
     /// <summary>Returns whether the box that precedes in tree order has a value of a counter of the set that differs from the one of the set (see <see cref="Inherit"/>).</summary>
     private bool HasNewerValues(List<Counter>? source)
     {
-        if (source is null)
+        // The box that precedes inherited the set as is (a set has one counter per name and originator)
+        if (source is null || ReferenceEquals(source, _previous))
             return false;
 
         foreach (var counter in source)
@@ -377,6 +389,24 @@ internal sealed class CssCounters
     private int FindPreviousValue(Counter counter)
     {
         var previous = _previous;
+        if (previous.Count > MaxLinearSearchCount)
+        {
+            // Many counters in scope: the indexes of the counters of the set are computed once, so that a box takes linear time
+            var indexes = _previousIndexes ??= new Dictionary<(string Name, CounterOriginator Originator), int>(CounterKeyComparer.Instance);
+            if (!ReferenceEquals(_previousIndexesSet, previous))
+            {
+                indexes.Clear();
+                for (var i = 0; i < previous.Count; i++)
+                {
+                    indexes[(previous[i].Name, previous[i].Originator)] = i;
+                }
+
+                _previousIndexesSet = previous;
+            }
+
+            return indexes.TryGetValue((counter.Name, counter.Originator), out var index) ? index : -1;
+        }
+
         for (var i = previous.Count - 1; i >= 0; i--)
         {
             if (previous[i].Name == counter.Name && ReferenceEquals(previous[i].Originator, counter.Originator))
@@ -669,6 +699,18 @@ internal sealed class CssCounters
 
     /// <summary>An item of the value of counter-reset, counter-increment or counter-set: a name, whether it is reversed, and its integer (or the default integer when it has none).</summary>
     internal readonly record struct CounterValue(string Name, int Value, bool Reversed, bool HasValue);
+
+    /// <summary>Compares the names of the counters as strings and their originators by reference (as <see cref="FindPreviousValue"/> does).</summary>
+    private sealed class CounterKeyComparer : IEqualityComparer<(string Name, CounterOriginator Originator)>
+    {
+        public static CounterKeyComparer Instance { get; } = new();
+
+        public bool Equals((string Name, CounterOriginator Originator) x, (string Name, CounterOriginator Originator) y)
+            => x.Name == y.Name && ReferenceEquals(x.Originator, y.Originator);
+
+        public int GetHashCode((string Name, CounterOriginator Originator) obj)
+            => HashCode.Combine(StringComparer.Ordinal.GetHashCode(obj.Name), RuntimeHelpers.GetHashCode(obj.Originator));
+    }
 
     /// <summary>The state of the computation of the initial value of a reversed counter.</summary>
     private sealed class ReversedCounterState(string name)

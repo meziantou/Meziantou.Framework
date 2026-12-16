@@ -311,6 +311,21 @@ public sealed partial class CounterStyleTests : IDisposable
             """));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task Counters_ManyCountersInScope()
+    {
+        await Task.Yield();
+
+        // Each sibling instantiates a counter of a distinct name: the following boxes have all of them in scope. The child of
+        // each sibling changes a counter, so the next sibling inherits the values of the child.
+        const int Count = 3000;
+        var resets = string.Concat(Enumerable.Range(0, Count).Select(i => $"<p style='counter-reset: c{i} {i}'><i></i></p>"));
+        var plain = string.Concat(Enumerable.Repeat("<p></p>", Count));
+        var document = Parse($"<style>p {{ margin: 0 }} i {{ counter-increment: c0 }} #last::before {{ content: counter(c0) '-' counter(c{Count - 1}) '-' counter(c1) }} #last {{ counter-increment: c1 5 }}</style><div>{resets}{plain}<p id=last></p></div>");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal($"{Count}-{Count - 1}-6", Texts(document));
+    }
+
     [Fact]
     public void TreeScopedNames()
     {

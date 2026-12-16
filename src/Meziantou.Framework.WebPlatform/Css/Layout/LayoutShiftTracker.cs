@@ -63,6 +63,7 @@ internal sealed class LayoutShiftTracker
     private readonly LayoutEngine _engine;
     private readonly Stack<(Fragment Fragment, FragmentContext Context)> _stack = new();
     private readonly Dictionary<ContainerBox, bool> _zeroOpacity = new(ReferenceEqualityComparer.Instance);
+    private readonly List<ContainerBox> _zeroOpacityChain = [];
     private readonly Dictionary<BoxFragment, PhysicalRect> _visualOverflows = new(ReferenceEqualityComparer.Instance);
     private readonly List<PhysicalRect> _impactRects = [];
     private Dictionary<NodeKey, NodeState> _previous = [];
@@ -456,8 +457,30 @@ internal sealed class LayoutShiftTracker
         if (_zeroOpacity.TryGetValue(box, out var result))
             return result;
 
-        result = box.Style.GetComputedValue("opacity") == "0" || (box.Parent is { } parent && HasZeroOpacity(parent));
-        _zeroOpacity[box] = result;
+        // The ancestors are walked in a loop, as the untracked boxes (such as the nested inline boxes) are not memoized before
+        // the text they contain is recorded
+        var chain = _zeroOpacityChain;
+        chain.Clear();
+        result = false;
+        for (ContainerBox? current = box; current is not null; current = current.Parent)
+        {
+            if (_zeroOpacity.TryGetValue(current, out result))
+                break;
+
+            chain.Add(current);
+            if (current.Style.GetComputedValue("opacity") == "0")
+            {
+                result = true;
+                break;
+            }
+        }
+
+        foreach (var item in chain)
+        {
+            _zeroOpacity[item] = result;
+        }
+
+        chain.Clear();
         return result;
     }
 

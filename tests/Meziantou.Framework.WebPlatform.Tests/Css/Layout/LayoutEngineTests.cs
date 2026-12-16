@@ -176,6 +176,20 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedInlineBoxes_LayoutShiftTracking_DoesNotOverflowTheStack()
+    {
+        // The inline boxes are not tracked, so the opacity of the text is computed from all of its nested inline ancestors
+        RunOnDeepTree(10_000, "", "span", "<span id=leaf>x</span>", (document, _) =>
+        {
+            var entries = new List<PerformanceEntry>();
+            var observer = new PerformanceObserver(document.DefaultView!, (list, _, _) => entries.AddRange(list.GetEntries()));
+            observer.Observe(new PerformanceObserverInit { Type = "layout-shift" });
+            Assert.True(document.GetLayoutEngine().LayoutCount > 0);
+            Assert.Empty(entries);
+        });
+    }
+
+    [Fact]
     public void DeeplyNestedInlineBoxes_DoNotOverflowTheStack()
     {
         // The items of the inline formatting context are collected from the nested inline boxes (with their styles on the first

@@ -50,18 +50,18 @@ The features of `REQUIRES`:
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 2,282,041 | 2,296,118 | 45 | 99% |
+| [Stable](#stable-tests) | 2,282,042 | 2,296,118 | 45 | 99% |
 | [Tentative](#tentative-tests) | 34,149 | 40,971 | 1 | 83% |
 | [Reftests](#reftests) | 29,728 | 30,360 | 1 | 98% |
 | [Crash tests](#crash-tests) | 2,195 | 2,201 | 0 | 99.7% |
-| **All** | **2,348,113** | **2,369,650** | **47** | **99%** |
+| **All** | **2,348,114** | **2,369,650** | **47** | **99%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 33 (13 passed by two browsers or more)
-- **TEST BUG**: 985 (73 passed by two browsers or more)
+- **TEST BUG**: 984 (72 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 2,131 (41 passed by two browsers or more)
 - **REQUIRES**: 124 (5 passed by two browsers or more)
   - `media`: 14
@@ -155,7 +155,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`graphics-aria`](graphics-aria.md) | 3 | 3 | 0 | 100% |
 | [`gyroscope`](gyroscope.md) | 55 | 55 | 0 | 100% |
 | [`hr-time`](hr-time.md) | 129 | 133 | 0 | 97% |
-| [`html`](html/01-Overview.md) | 153,546 | 154,103 | 1 | 99.6% |
+| [`html`](html/01-Overview.md) | 153,547 | 154,103 | 1 | 99.6% |
 | [`html-aam`](html-aam.md) | 773 | 776 | 0 | 99.6% |
 | [`html-media-capture`](html-media-capture.md) | 22 | 22 | 0 | 100% |
 | [`idle-detection`](idle-detection.md) | 76 | 78 | 0 | 97% |
@@ -320,7 +320,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`x-frame-options`](x-frame-options.md) | 157 | 157 | 0 | 100% |
 | [`xhr`](xhr.md) | 2,364 | 2,366 | 0 | 99.9% |
 | [`xml`](xml.md) | 73 | 75 | 0 | 97% |
-| **Total (246 directories)** | **2,282,041** | **2,296,118** | **45** | **99%** |
+| **Total (246 directories)** | **2,282,042** | **2,296,118** | **45** | **99%** |
 
 ## Tentative tests
 

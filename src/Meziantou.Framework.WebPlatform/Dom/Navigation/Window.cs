@@ -72,6 +72,12 @@ public sealed partial class Window : GlobalScope
     /// </summary>
     internal BrowsingContextInstance? DiscardedBrowsingContext { get; set; }
 
+    /// <summary>
+    /// The browsing context of the window when its document was destroyed (e.g. replaced by a navigation): the window is
+    /// given to the scripts as the WindowProxy of the browsing context, never as its global object.
+    /// </summary>
+    internal BrowsingContextInstance? FormerBrowsingContext { get; set; }
+
     internal override bool IsWindow => true;
 
     internal override GlobalScope? RelevantGlobal => this;

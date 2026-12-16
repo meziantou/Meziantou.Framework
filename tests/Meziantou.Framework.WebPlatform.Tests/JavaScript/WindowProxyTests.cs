@@ -99,6 +99,35 @@ public sealed class WindowProxyTests : IDisposable
     }
 
     [Fact]
+    public void CrossOriginWindow_OfANavigatedAwayDocument_IsItsWindowProxy()
+    {
+        // The source of a message is read after its document was replaced by a navigation: it is the WindowProxy of the frame,
+        // not the global object of the destroyed document (whose global variables would be readable)
+        var document = Load(
+            """
+            <iframe src="https://other.example/a"></iframe>
+            <script>
+              let kept;
+              window.onmessage = e => {
+                kept = e;
+                const frame = document.querySelector('iframe');
+                frame.onload = () => {
+                  const result = [];
+                  try { result.push(kept.source.secret); } catch (e) { result.push(e.name); }
+                  try { result.push(typeof kept.source.Function); } catch (e) { result.push(e.name); }
+                  result.push(kept.source === frames[0]);
+                  document.title = result.join();
+                };
+                frame.src = 'https://other.example/b';
+              };
+            </script>
+            """,
+            url => url.Pathname == "/a" ? "<script>var secret = 's3cr3t'; parent.postMessage('hi', '*');</script>" : "<p>b</p>");
+
+        Assert.Equal("SecurityError,SecurityError,true", document.Title);
+    }
+
+    [Fact]
     public void ThisValueOfTheScripts_IsTheWindow()
     {
         var document = Load(

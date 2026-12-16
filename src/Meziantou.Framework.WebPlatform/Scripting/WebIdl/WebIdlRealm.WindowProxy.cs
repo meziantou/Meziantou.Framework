@@ -55,7 +55,8 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
     /// When the window is not same origin-domain with the realm of the caller, the internal methods are the ones of the
     /// cross-origin objects (only the cross-origin properties are visible, the others throw a "SecurityError" DOMException).
     /// A window that never had a browsing context (e.g. the window of a document created by DOMParser) has no WindowProxy:
-    /// its global object is returned, as when the engine does not support the WindowProxy objects.
+    /// its global object is returned, as when the engine does not support the WindowProxy objects. A window whose document
+    /// was destroyed (e.g. replaced by a navigation) is the WindowProxy of its former browsing context.
     /// </remarks>
     public TValue GetWindowProxy(Window window)
     {
@@ -69,6 +70,13 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         {
             // The last window of a discarded browsing context (e.g. a removed iframe) keeps its WindowProxy
             instance = discarded;
+        }
+        else if (window.FormerBrowsingContext is { } former)
+        {
+            // A window whose document was destroyed (e.g. replaced by a navigation) is the WindowProxy of its browsing context,
+            // whose internal methods check the access to the active window: its global object would give access to its
+            // global variables and its intrinsics without the cross-origin checks
+            instance = former;
         }
         else
         {

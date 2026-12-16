@@ -11,18 +11,18 @@ description: "The pass rate of the web-platform-tests of html, per section."
 
 | Group | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [Stable](#stable-tests) | 153,546 | 154,103 | 1 | 99.6% |
+| [Stable](#stable-tests) | 153,547 | 154,103 | 1 | 99.6% |
 | [Tentative](#tentative-tests) | 3,274 | 6,173 | 0 | 53% |
 | [Reftests](#reftests) | 1,494 | 1,573 | 0 | 95% |
 | [Crash tests](#crash-tests) | 220 | 220 | 0 | 100% |
-| **All** | **158,534** | **162,069** | **1** | **98%** |
+| **All** | **158,535** | **162,069** | **1** | **98%** |
 
 ## Failure reasons
 
 The tests that do not pass (failing or disabled), by kind of reason. A test with several reasons counts once per kind.
 
 - **BUG**: 2 (1 passed by two browsers or more)
-- **TEST BUG**: 129 (5 passed by two browsers or more)
+- **TEST BUG**: 128 (4 passed by two browsers or more)
 - **NOT IMPLEMENTED**: 477 (3 passed by two browsers or more)
 - **REQUIRES**: 119 (2 passed by two browsers or more)
   - `media`: 9
@@ -34,7 +34,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 
 | Directory | Passing subtests | Subtests | Disabled tests | Pass rate |
 |---|--:|--:|--:|--:|
-| [`browsers`](browsers.md) | 3,221 | 3,275 | 0 | 98% |
+| [`browsers`](browsers.md) | 3,222 | 3,275 | 0 | 98% |
 | [`canvas`](canvas.md) | 5,537 | 5,642 | 0 | 98% |
 | [`cross-origin-embedder-policy`](cross-origin-embedder-policy.md) | 571 | 585 | 0 | 98% |
 | [`cross-origin-opener-policy`](cross-origin-opener-policy.md) | 652 | 652 | 0 | 100% |
@@ -51,7 +51,7 @@ The tests that do not pass (failing or disabled), by kind of reason. A test with
 | [`the-xhtml-syntax`](the-xhtml-syntax.md) | 25,607 | 25,607 | 0 | 100% |
 | [`user-activation`](user-activation.md) | 101 | 110 | 0 | 92% |
 | [`webappapis`](webappapis.md) | 3,652 | 3,654 | 1 | 99.9% |
-| **Total (17 directories)** | **153,546** | **154,103** | **1** | **99.6%** |
+| **Total (17 directories)** | **153,547** | **154,103** | **1** | **99.6%** |
 
 ## Tentative tests
 

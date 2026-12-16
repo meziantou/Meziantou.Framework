@@ -81,10 +81,7 @@
     "total": 5
   },
   "html/browsers/browsing-the-web/history-traversal/api-availability.html": {
-    "total": 1,
-    "failures": {
-      "API availability following history traversal": "FAIL"
-    }
+    "total": 1
   },
   "html/browsers/browsing-the-web/history-traversal/browsing_context_name.html": {
     "total": 1

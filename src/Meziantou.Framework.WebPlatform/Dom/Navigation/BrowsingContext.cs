@@ -4136,6 +4136,13 @@ public sealed partial class BrowsingContext : IDisposable
             context.Options.ScriptEngine?.DestroyRealm(realmWindow);
         }
 
+        // The WindowProxy of the browsing context still stands for the window of a document replaced by a navigation (e.g.
+        // the source of a message event kept by a script): its internal methods check the access to the active window
+        if (document.BrowsingContext is { } formerContext && document.RelevantWindow is { } formerWindow && ReferenceEquals(formerWindow.Document, document))
+        {
+            formerWindow.FormerBrowsingContext ??= formerContext.ActiveBrowsingContext;
+        }
+
         document.BrowsingContext = null;
     }
 

@@ -1466,6 +1466,19 @@ public sealed class AvifDecoderTests
     }
 
     [Fact]
+    public void TrackExtendsBoxesFindTheirTrackByItsIdentifier()
+    {
+        // 20,000 empty tracks and 20,000 track extends boxes of tracks that do not exist: each box finds its track, or
+        // none, without comparing it with every track
+        var builder = Sequence();
+        builder.ExtraMovieBoxes.Add(HeifFileBuilder.Concat([.. Enumerable.Repeat(HeifFileBuilder.Box("trak"), 20_000)]));
+        builder.ExtraMovieBoxes.Add(HeifFileBuilder.Box("mvex", [.. Enumerable.Range(0, 20_000).Select(id => HeifFileBuilder.FullBox("trex", 0, 0, HeifFileBuilder.U32((uint)id + 100), HeifFileBuilder.U32(1), HeifFileBuilder.U32(0), HeifFileBuilder.U32(0), HeifFileBuilder.U32(0)))]));
+
+        var info = Image.Identify(builder.Build());
+        Assert.Equal((8, 6), (info.Width, info.Height));
+    }
+
+    [Fact]
     public void AlphaTrackIsTheAuxiliaryTrackOfTheColorTrack()
     {
         HeifFileBuilder WithAlpha(Action<HeifFileBuilder.Track, HeifFileBuilder.Track>? change = null)

@@ -254,6 +254,9 @@ public sealed class HeifFileBuilder
     /// <summary>Gets or sets a value indicating whether the <c>moov</c> box has an <c>mvex</c> box although the file has no fragment.</summary>
     public bool HasMovieExtends { get; set; }
 
+    /// <summary>Gets complete boxes that are written at the end of the <c>moov</c> box, after the tracks.</summary>
+    public IList<byte[]> ExtraMovieBoxes { get; } = [];
+
     /// <summary>Writes the file.</summary>
     /// <returns>The file.</returns>
     public byte[] Build()
@@ -782,6 +785,8 @@ public sealed class HeifFileBuilder
             boxes.Add(Box("mdia", MediaPayload(track, sampleOffsets[track], mediaStart)));
             parts.Add(Box("trak", [.. boxes]));
         }
+
+        parts.AddRange(ExtraMovieBoxes);
 
         return Concat([.. parts]);
     }

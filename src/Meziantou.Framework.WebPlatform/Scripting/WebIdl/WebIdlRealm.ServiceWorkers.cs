@@ -32,11 +32,12 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IServiceWorkerFetchO
         SetMember(serialized, "method", Adapter.FromString(request.Method));
         // The URL of the Request object is the current URL of the request; the URLs of the redirects of a navigation and
         // the context of its cookies are kept with it (see FetchRequest.NavigationRedirectUrls)
-        SetMember(serialized, "urlList", CreateArray([Adapter.FromString(request.CurrentUrl.Serialize())]));
+        var url = request.CurrentUrl.Serialize();
+        SetMember(serialized, "urlList", CreateArray([Adapter.FromString(url)]));
         // The data that a script cannot set is kept by the host: the token of the request is given back by Fetch.js when the
         // service worker fetches the request again (see CreateFetchRequest)
         var token = CreateObject();
-        FetchEventRequests.AddOrUpdate(token, new FetchEventRequestContext(request.Origin, request.Mode == RequestMode.Navigate, [.. request.UrlList.Take(request.UrlList.Count - 1)], request.CookieContext, request.Destination));
+        FetchEventRequests.AddOrUpdate(token, new FetchEventRequestContext(url, request.Origin, request.Mode == RequestMode.Navigate, [.. request.UrlList.Take(request.UrlList.Count - 1)], request.CookieContext, request.Destination));
         SetMember(serialized, "fetchEvent", token);
         SetMember(serialized, "headers", FromHeaderList(request.HeaderList));
         SetMember(serialized, "mode", Adapter.FromString(request.Mode switch

@@ -276,6 +276,29 @@ public sealed class WebAudioTests : IDisposable
     }
 
     [Fact]
+    public void DelayNode_InACycleWithAMaxDelayTimeBelowARenderQuantumDelaysByARenderQuantum()
+    {
+        var context = new OfflineAudioContext(1, 512, 8000);
+        var buffer = new AudioBuffer(new AudioBufferOptions { Length = 1, SampleRate = 8000 });
+        buffer.GetChannelData(0)[0] = 1;
+        var source = new AudioBufferSourceNode(context, new AudioBufferSourceOptions { Buffer = buffer });
+        var gain = new GainNode(context, new GainOptions { Gain = 0.5f });
+        var delay = new DelayNode(context, new DelayOptions { MaxDelayTime = 0.001, DelayTime = 0.001 });
+        delay.DelayTime.SetValueAtTime(0, 0.02);
+        source.Connect(gain);
+        gain.Connect(delay).Connect(gain);
+        gain.Connect(context.Destination);
+        source.Start();
+
+        var samples = Render(context).GetChannelData(0);
+
+        Assert.Equal(0.5f, samples[0]);
+        Assert.Equal(0.25f, samples[128]);
+        Assert.Equal(0.125f, samples[256]);
+        Assert.Equal(0.0625f, samples[384]);
+    }
+
+    [Fact]
     public void ChannelSplitterAndMerger_SwapTheChannels()
     {
         var context = new OfflineAudioContext(2, 128, 8000);

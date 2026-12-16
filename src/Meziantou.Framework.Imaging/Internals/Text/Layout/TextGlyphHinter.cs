@@ -73,7 +73,7 @@ internal sealed class TextGlyphHinter(TextHinting hinting) : IDisposable
         {
             var hinter = GetHinter(font, size);
             var budget = new GlyphBudget(font.Face.Data.Limits);
-            _recorder.Begin();
+            _recorder.Begin(font.Face.Data.Limits.MaxGlyphComplexity);
             var advance = hinter.DecodeOutline(glyph, _recorder, GetScratch(font), ref budget);
             value = (advance, _recorder.End());
             _glyphs.Add((font, glyph, size), value);

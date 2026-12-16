@@ -1311,7 +1311,7 @@ public sealed class TextLayout
             {
                 if (!outlines.TryGetValue((run.Font, _glyphs[i], run.Size), out var recorded))
                 {
-                    recorder.Begin();
+                    recorder.Begin(long.MaxValue);
                     if (hintedOutlines is null || !hintedOutlines.TryReplay(_fonts[run.Font], _glyphs[i], run.Size, recorder))
                     {
                         var budget = new GlyphBudget(face.Data.Limits);

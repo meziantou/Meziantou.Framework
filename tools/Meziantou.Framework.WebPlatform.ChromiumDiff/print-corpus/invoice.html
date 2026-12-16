@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Invoice</title>
+<style>
+  @page { size: A4; margin: 15mm }
+  body { margin: 0; font-size: 12px }
+  header { display: flex; justify-content: space-between; gap: 24px; margin-bottom: 16px }
+  header address { font-style: normal }
+  h1 { font-size: 24px; margin: 0 0 4px }
+  table { width: 100%; border-collapse: collapse }
+  th, td { border-bottom: 1px solid #ccc; padding: 3px 4px; text-align: left }
+  td.amount, th.amount { text-align: right }
+  thead { display: table-header-group; background: #eee }
+  tfoot { display: table-footer-group; font-weight: bold }
+  tr { break-inside: avoid }
+  .totals { break-inside: avoid; margin-top: 16px; margin-left: auto; width: 50% }
+  .notes { margin-top: 24px }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Invoice 2026-1042</h1>
+    <div>Issued on December 1, 2026</div>
+    <div>Due on December 31, 2026</div>
+  </div>
+  <address>Example Supplies<br>12 Harbor Street<br>Springfield</address>
+  <address>Bill to: Sample Retail<br>48 Market Square<br>Riverton</address>
+</header>
+<table>
+  <thead><tr><th>Item</th><th>Description</th><th class="amount">Quantity</th><th class="amount">Unit price</th><th class="amount">Amount</th></tr></thead>
+  <tfoot><tr><td colspan="4">Subtotal</td><td class="amount">12,457.40</td></tr></tfoot>
+  <tbody id="items"></tbody>
+</table>
+<div class="totals">
+  <table>
+    <tr><td>Subtotal</td><td class="amount">12,457.40</td></tr>
+    <tr><td>Tax</td><td class="amount">2,491.48</td></tr>
+    <tr><td>Total</td><td class="amount">14,948.88</td></tr>
+  </table>
+</div>
+<div class="notes">
+  <p>Payment by bank transfer within thirty days. Please write the number of the invoice in the reference of the transfer. A late payment adds a fixed fee and interest at the legal rate.</p>
+</div>
+<script>
+  // The rows of the invoice, as an application renders them from its data
+  const products = ['Cardboard box, large', 'Cardboard box, small', 'Packing tape', 'Bubble wrap roll', 'Shipping labels', 'Stretch film', 'Pallet', 'Corner protector', 'Strapping band', 'Void fill paper'];
+  const rows = [];
+  for (let i = 0; i < 70; i++) {
+    const quantity = (i * 7) % 23 + 1;
+    const price = ((i * 13) % 40 + 1) * 1.25;
+    rows.push(`<tr><td>${1000 + i}</td><td>${products[i % products.length]}</td><td class="amount">${quantity}</td><td class="amount">${price.toFixed(2)}</td><td class="amount">${(quantity * price).toFixed(2)}</td></tr>`);
+  }
+  document.getElementById('items').innerHTML = rows.join('');
+</script>
+</body>
+</html>

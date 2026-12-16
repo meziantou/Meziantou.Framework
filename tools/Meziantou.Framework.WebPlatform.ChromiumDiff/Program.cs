@@ -31,6 +31,12 @@ using ChromiumDiff;
 //                [--record] [--out <dir>]             RenderComparison.cs); the images and report.html are written in --out
 //                [--rasterizer pdftoppm|meziantou]    (artifacts/chromium-diff/render by default), --summary writes the
 //                [--summary <file>] [--no-fail]       summary in Markdown (render-parity.md)
+//   ChromiumDiff --print [--filter <text>]            compares the text of the documents printed to PDF by Playwright
+//                [--scenario <name>]...               (page.pdf) and by the library (PrintToPdf), with the scripts
+//                [--corpus <dir>]...                  enabled: the pages, the lines and their positions (see
+//                [--generate <count>] [--seed <n>]    PrintComparison.cs), of the documents of print-corpus, of the --corpus
+//                [--out <dir>] [--no-fail]            directories and <count> generated documents; the documents that
+//                                                     differ are written in --out (artifacts/chromium-diff/print by default)
 var root = FindRoot();
 if (args is ["install", .. var installOptions])
     return Microsoft.Playwright.Program.Main(["install", .. installOptions, "chromium"]);
@@ -59,6 +65,7 @@ var browser = "chromium";
 var minimize = false;
 var corpusDirectories = new List<string>();
 var render = false;
+var print = false;
 HashSet<string>? scenarios = null;
 string? outputDirectory = null;
 string? rasterizer = null;
@@ -91,6 +98,9 @@ for (var i = 0; i < args.Length; i++)
             break;
         case "--render":
             render = true;
+            break;
+        case "--print":
+            print = true;
             break;
         case "--scenario":
             (scenarios ??= new HashSet<string>(StringComparer.Ordinal)).Add(args[++i]);
@@ -161,6 +171,22 @@ for (var i = 0; i < args.Length; i++)
             Console.Error.WriteLine($"Unknown argument '{args[i]}'");
             return 1;
     }
+}
+
+if (print)
+{
+    var printOptions = new PrintOptionsSet
+    {
+        Filter = filter,
+        Scenarios = scenarios,
+        Generate = generate,
+        Seed = seed,
+        OutputDirectory = Path.GetFullPath(outputDirectory ?? Path.Combine(root, "artifacts", "chromium-diff", "print")),
+        NoFail = noFail,
+    };
+
+    printOptions.CorpusDirectories.AddRange(corpusDirectories);
+    return await PrintComparison.RunAsync(root, printOptions);
 }
 
 if (render)

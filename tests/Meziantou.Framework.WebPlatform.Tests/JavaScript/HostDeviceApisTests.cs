@@ -6064,6 +6064,64 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task GetUserMedia_AfterScreenCapture_StillAsksForTheCameraAndMicrophonePermissions()
+    {
+        var requested = new List<string>();
+        var permissions = GrantedPermissions("display-capture");
+        var document = Load(
+            "<script>window.list = () => navigator.mediaDevices.enumerateDevices().then(d => document.title = d.map(x => x.kind + ':' + x.label + ':' + x.deviceId.length).join(';'));</script>",
+            new BrowsingContextOptions
+            {
+                MediaCapture = new ScreenAndDevices(),
+                Permissions = permissions,
+                RequestPermission = (_, name) =>
+                {
+                    requested.Add(name);
+                    return PermissionState.Denied;
+                },
+            });
+
+        Activate(document);
+        Assert.Equal("video,audio", await RunAsync(document, "navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }).then(s => document.title = s.getTracks().map(t => t.kind).join(), e => document.title = e.name);"));
+
+        // The screen capture does not expose the labels and the identifiers of the cameras and the microphones
+        Assert.Equal("audioinput::0;videoinput::0", await RunAsync(document, "list()"));
+
+        Assert.Equal("NotAllowedError", await RunAsync(document, "navigator.mediaDevices.getUserMedia({ video: true }).then(() => document.title = 'started', e => document.title = e.name);"));
+        Assert.Equal("NotAllowedError", await RunAsync(document, "navigator.mediaDevices.getUserMedia({ audio: true }).then(() => document.title = 'started', e => document.title = e.name);"));
+        Assert.Equal(["camera", "microphone"], requested);
+    }
+
+    // A camera, a microphone, and a screen with audio for getDisplayMedia()
+    private sealed class ScreenAndDevices : MediaCaptureBackend
+    {
+        private static readonly MediaCaptureDevice Camera = new() { Id = "camera-1", Kind = MediaDeviceKind.VideoInput, Label = "Camera", DefaultSettings = new MediaTrackSettings { Width = 640, Height = 480 } };
+
+        private static readonly MediaCaptureDevice Microphone = new() { Id = "microphone-1", Kind = MediaDeviceKind.AudioInput, Label = "Microphone" };
+
+        private static readonly MediaCaptureDevice Screen = new()
+        {
+            Id = "screen-1",
+            Kind = MediaDeviceKind.VideoInput,
+            Label = "screen:0:0",
+            Capabilities = new MediaTrackCapabilities { DisplaySurface = "monitor" },
+            DefaultSettings = new MediaTrackSettings { DisplaySurface = "monitor", Width = 1920, Height = 1080 },
+        };
+
+        private static readonly MediaCaptureDevice ScreenAudio = new() { Id = "screen-audio-1", Kind = MediaDeviceKind.AudioInput, Label = "System audio" };
+
+        public override IReadOnlyList<MediaCaptureDevice> GetDevices() => [Microphone, Camera];
+
+        public override DisplayCaptureSelection? SelectDisplaySurface(DisplayCaptureRequest request) => new(Screen, request.Audio ? ScreenAudio : null);
+
+        public override MediaCaptureSource StartCapture(MediaCaptureRequest request) => new Source(request);
+
+        private sealed class Source(MediaCaptureRequest request) : MediaCaptureSource(request)
+        {
+        }
+    }
+
+    [Fact]
     public void SelectSettings_ManyAdvancedConstraintSetsStayBounded()
     {
         // Hundreds of advanced sets with distinct sizes, aspect ratios and frame rates: the candidates of the video modes

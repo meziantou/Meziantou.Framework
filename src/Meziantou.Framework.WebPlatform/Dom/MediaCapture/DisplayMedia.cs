@@ -356,7 +356,7 @@ public sealed partial class MediaDevices
                 return;
             }
 
-            if (StartCapture(new DeviceCandidate(device, model, settings, fixedValues, selected.FitnessDistance), kindConstraints) is not { } track)
+            if (StartCapture(new DeviceCandidate(device, model, settings, fixedValues, selected.FitnessDistance), kindConstraints, isDisplayCapture: true) is not { } track)
             {
                 StopAll();
                 Fail(new DomException("The display surface cannot be captured", "NotReadableError"));

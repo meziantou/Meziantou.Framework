@@ -371,6 +371,17 @@ internal static partial class ColumnBreaker
             if (_flow.Groups is not { } groups)
                 return;
 
+            // (a group that ends before the start, whose box does not follow its contents that overflow it after the start, e.g. a
+            // root element as tall as the page area of the first page: the contents continue from the start, see Resume)
+            for (var i = 0; i < _groupIndex; i++)
+            {
+                if (groups[i].Items.Exists(item => item.IsDefiniteBox && item.Nested is null && item.End <= start + Epsilon && item.GetContentEnd() > start + Epsilon))
+                {
+                    _groupIndex = i;
+                    break;
+                }
+            }
+
             for (var i = _groupIndex; i < groups.Count && groups[i].Start < start - Epsilon; i++)
             {
                 var group = groups[i];
@@ -380,13 +391,21 @@ internal static partial class ColumnBreaker
                 {
                     foreach (var item in group.StartingItems[track])
                     {
-                        if (item.End <= start + Epsilon)
+                        if (item.End <= start + Epsilon && !(item.IsDefiniteBox && item.Nested is null && item.GetContentEnd() > start + Epsilon))
                         {
                             PlaceBefore(item);
                         }
                         else if (item.Nested is null)
                         {
                             Resume(item, start);
+                            if (item.End <= start + Epsilon)
+                            {
+                                // (the contents that overflow a box whose block size does not follow them, e.g. a root element as tall as
+                                // the page area of the first page, continue after its block-end edge, placed in the previous pages)
+                                item.IsBoxDone = true;
+                                item.EndIndex = _index - 1;
+                                item.EndOffset = item.End;
+                            }
                         }
                         else if (item.Nested.ResumeStart is { } nestedStart)
                         {

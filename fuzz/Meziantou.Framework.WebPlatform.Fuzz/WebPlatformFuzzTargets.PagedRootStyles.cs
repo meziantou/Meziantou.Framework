@@ -217,7 +217,7 @@ public static partial class WebPlatformFuzzTargets
         }
 
         // Left and right pages of other widths, with a forced break
-        yield return ("paged-root-styles-sides", [100, 100, 10, 10, 10, 10, 0, 0, 1, 40, 0, 7, 3, 0, 60, 4, 60, 0, 60]);
+        yield return ("paged-root-styles-sides", [100, 100, 10, 10, 10, 10, 0, 0, 1, 40, 2, 7, 3, 0, 60, 4, 60, 0, 60]);
         yield return ("paged-root-styles-first-size", [50, 50, 0, 20, 0, 20, 2, 30, 2, 5, 1, 20, 2, 0, 60, 0, 60]);
     }
 }

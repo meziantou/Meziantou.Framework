@@ -3688,6 +3688,31 @@ internal sealed class ParallelItem(FragmentationFlow flow)
     /// <summary>Whether the flow is the contents of a box of the flow of its container whose block size does not follow them (see <see cref="FragmentationFlow.GetDefiniteBox"/>): the flow of the container breaks beside the contents that overflow the box.</summary>
     public bool IsDefiniteBox { get; init; }
 
+    /// <summary>
+    /// Returns the end of the contents of the item, with the contents that overflow the boxes of its flow whose block size does not
+    /// follow them (see <see cref="IsDefiniteBox"/>, e.g. a body as tall as the root element, both as tall as the page area of the
+    /// first page): the contents continue after the block-end edges of these boxes.
+    /// </summary>
+    public double GetContentEnd()
+    {
+        var end = Flow.ContentEnd;
+        if (Flow.Groups is { } groups)
+        {
+            foreach (var group in groups)
+            {
+                foreach (var item in group.Items)
+                {
+                    if (item.IsDefiniteBox)
+                    {
+                        end = Math.Max(end, item.GetContentEnd());
+                    }
+                }
+            }
+        }
+
+        return end;
+    }
+
     /// <summary>The block-end edge of the first content of the box when it is monolithic and nothing precedes it, else NaN: it is placed with the box when the box fits in the fragmentainer.</summary>
     public double LeadingMonolithicEnd { get; set; } = double.NaN;
 

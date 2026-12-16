@@ -746,8 +746,9 @@ internal sealed partial class LayoutEngine
             // The content after the break of a content page that can be found in a strip of its inline size, or null
             BreakAnchor? FindPageAnchor(int pageIndex)
             {
-                var position = breaks[pageIndex - 1].Position;
-                return rejectedBreaks?.Contains(position) != true && unresolvedBreaks?.Contains(position) != true
+                var breakPosition = breaks[pageIndex - 1].Position;
+                var position = GetInnerBreakPosition(flow, breakPosition, baseIndex + pageIndex);
+                return rejectedBreaks?.Contains(breakPosition) != true && unresolvedBreaks?.Contains(breakPosition) != true
                     && !ContinuesBeforeBreak(flow, position, baseIndex + pageIndex)
                     && FindSegmentAnchor(children, stripSize, writingDirection, position) is { } found
                     && (found.IsInColumns ? ResolveColumnAnchor(found, flow, children, stripSize, writingDirection, baseIndex + pageIndex) : found) is { } anchor
@@ -1086,6 +1087,53 @@ internal sealed partial class LayoutEngine
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Returns the position of the strip where the content of a page starts, when its break is after the end of the content of a
+    /// parallel flow that contains it (see <see cref="ParallelItem"/>): the flow of the container breaks at the end of the
+    /// fragmentainer, the flow of the item before it (e.g. at a forced break, or between two lines), and the page starts with
+    /// the content of the item after that break. This is the case of the contents of a box whose block size does not follow
+    /// them (e.g. a root element as tall as the page area of the first page), and of an item of a column flex container. The
+    /// items of a row (table cells, grid items, items of a flex line) keep the layout of the strip: the break of a track with
+    /// several items is kept. Else the position of the break.
+    /// </summary>
+    private static double GetInnerBreakPosition(FragmentationFlow flow, double position, int index)
+    {
+        if (flow.Groups is not { } groups)
+            return position;
+
+        foreach (var group in groups)
+        {
+            ParallelItem? breakItem = null;
+            var count = 0;
+            foreach (var item in group.Items)
+            {
+                // (also a box whose block size does not follow its contents that ends before the break while its contents continue
+                // after it, e.g. a body as tall as the page area of the first page followed by its block-end margin)
+                if (item.Start < position - BreakAnchorEpsilon && (item.End >= position - BreakAnchorEpsilon || (item.IsDefiniteBox && item.GetContentEnd() > position + BreakAnchorEpsilon)))
+                {
+                    breakItem = item;
+                    count++;
+                }
+            }
+
+            // (an item alone in its track: the items of a row keep the layout of the strip, even after the end of the other ones)
+            if (count != 1 || breakItem!.StartTrack != breakItem.EndTrack || group.StartingItems is not { } starting || breakItem.StartTrack >= starting.Length || starting[breakItem.StartTrack].Count != 1)
+                continue;
+
+            // (the contents that overflow the box break after its end, where the flow of the container breaks: a root element as
+            // tall as the page area of the first page overflowed by the content of several pages. The contents of the item may
+            // be parallel flows too, e.g. a body as tall as the root element, whose margins make it overflow the root: their
+            // contents break before)
+            var start = breakItem.Map?.GetRange(index) is { Start: var rangeStart } && rangeStart > breakItem.Start + BreakAnchorEpsilon
+                && (rangeStart < position - BreakAnchorEpsilon || (breakItem.IsDefiniteBox && breakItem.End <= position + BreakAnchorEpsilon)) ? rangeStart : position;
+            var inner = GetInnerBreakPosition(breakItem.Flow, start, index);
+            if (Math.Abs(inner - position) > BreakAnchorEpsilon)
+                return inner;
+        }
+
+        return position;
     }
 
     /// <summary>The number of layouts of a strip that move the content after the break of the items of a broken row to the same position (see <see cref="MeasureRowBreak"/>).</summary>

@@ -523,9 +523,8 @@ internal sealed class CounterStyle
         CounterStyleSystem algorithm;
         switch (keyword)
         {
-            // "If a @counter-style uses the extends system, it must not contain a symbols or additive-symbols descriptor"
-            case "extends" when system is [_, CssPreservedToken { Type: CssTokenType.Ident } extendedName] && symbols.Length == 0 && additiveSymbols.Length == 0:
-                extended = resolveExtended(new CounterStyleReference(predefined ? extendedName.Value : NormalizeName(extendedName.Value), scope, predefined));
+            case "extends" when GetExtendedReference(rule, scope, predefined) is { } extendedReference:
+                extended = resolveExtended(extendedReference);
                 algorithm = extended.System;
                 break;
 
@@ -576,6 +575,27 @@ internal sealed class CounterStyle
             PadSymbol = pad?.Symbol ?? extended?.PadSymbol ?? "",
             Fallback = fallback ?? extended?.Fallback ?? new CounterStyleReference("decimal", Scope: null, Predefined: true),
         };
+    }
+
+    /// <summary>
+    /// Returns the counter style that a @counter-style rule extends (https://drafts.csswg.org/css-counter-styles-3/#extends-system),
+    /// or null when the rule does not use the extends system or does not define a counter style.
+    /// </summary>
+    /// <param name="rule">The rule.</param>
+    /// <param name="scope">The tree of the rule, the name of the extended style is looked up from.</param>
+    /// <param name="predefined">The rule is a predefined counter style: its names reference predefined counter styles.</param>
+    public static CounterStyleReference? GetExtendedReference(CssCounterStyleRule rule, Node? scope, bool predefined)
+    {
+        // "If a @counter-style uses the extends system, it must not contain a symbols or additive-symbols descriptor"
+        if (rule.GetDescriptorValue("system") is [CssPreservedToken { Type: CssTokenType.Ident } keyword, CssPreservedToken { Type: CssTokenType.Ident } extendedName]
+            && InfraAscii.EqualsIgnoreAsciiCase(keyword.Value, "extends")
+            && ParseSymbols(rule.GetDescriptorValue("symbols")) is { Length: 0 }
+            && ParseAdditiveSymbols(rule.GetDescriptorValue("additive-symbols")) is { Length: 0 })
+        {
+            return new CounterStyleReference(predefined ? extendedName.Value : NormalizeName(extendedName.Value), scope, predefined);
+        }
+
+        return null;
     }
 
     /// <summary>

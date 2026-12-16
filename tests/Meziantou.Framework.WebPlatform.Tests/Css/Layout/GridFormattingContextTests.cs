@@ -223,6 +223,21 @@ public sealed class GridFormattingContextTests : IDisposable
     }
 
     [Fact]
+    public void ExplicitGrid_RepeatCountIsClampedToTheLimitOfTheGrid()
+    {
+        // The count of repeat() is clamped so that its tracks stay below the limit of the grid (as Chromium does), so the size
+        // of the other tracks is computed from at most 10000 tracks when computing the number of auto-fill repetitions
+        var document = Parse("<div id=g style='display: grid; grid-template-columns: repeat(auto-fill, 10px) repeat(2147483647, 0px 0px)'></div>");
+        var grid = document.GetStyleEngine().GetStyle(document.GetElementById("g")!).Layout.Grid;
+        Assert.Equal(GridExplicitAxis.MaxLine / 2, grid.TemplateColumns.Segments[1].Count);
+
+        var axis = GridExplicitAxis.Create(grid, GridAxis.Columns, size: 100, maxSize: null, minSize: null, gap: 0);
+
+        Assert.Equal(10, axis.AutoRepeatCount);
+        Assert.Equal(GridExplicitAxis.MaxLine, axis.TrackCount);
+    }
+
+    [Fact]
     public void SelfAlignment_AndAutoMargins()
     {
         var document = Parse("""

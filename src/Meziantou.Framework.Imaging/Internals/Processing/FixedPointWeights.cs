@@ -125,6 +125,9 @@ internal sealed class FixedPointWeights : IDisposable
         }
     }
 
+    /// <summary>The largest residue given out one unit at a time, each one by a scan of the window.</summary>
+    private const int MaxResiduePerScan = 8;
+
     /// <summary>
     /// Quantizes one window of weights into <paramref name="destination"/> (see the remarks of the class).
     /// </summary>
@@ -142,26 +145,60 @@ internal sealed class FixedPointWeights : IDisposable
             sum += (long)rounded;
         }
 
-        for (var residue = One - sum; residue != 0; residue -= Math.Sign(residue))
+        var residue = One - sum;
+        if (Math.Abs(residue) <= MaxResiduePerScan)
         {
-            // The weight whose rounding lost the most in the direction of the residue (ties: the lowest index)
-            var best = -1;
-            var bestRemainder = 0d;
-            for (var i = 0; i < weights.Length; i++)
+            for (; residue != 0; residue -= Math.Sign(residue))
             {
-                var remainder = (weights[i] * One) - destination[i];
-                if (best < 0 || (residue > 0 ? remainder > bestRemainder : remainder < bestRemainder))
+                // The weight whose rounding lost the most in the direction of the residue (ties: the lowest index)
+                var best = -1;
+                var bestRemainder = 0d;
+                for (var i = 0; i < weights.Length; i++)
                 {
-                    best = i;
-                    bestRemainder = remainder;
+                    var remainder = (weights[i] * One) - destination[i];
+                    if (best < 0 || (residue > 0 ? remainder > bestRemainder : remainder < bestRemainder))
+                    {
+                        best = i;
+                        bestRemainder = remainder;
+                    }
                 }
+
+                var adjusted = destination[best] + Math.Sign(residue);
+                if (adjusted is > short.MaxValue or < short.MinValue + 1)
+                    return false;
+
+                destination[best] = (short)adjusted;
             }
 
-            var adjusted = destination[best] + Math.Sign(residue);
+            return true;
+        }
+
+        // The same units given out at once: a weight given a unit loses more than any other remainder, so the units go to
+        // the weights in the order of their remainders (ties: the lowest index), one each, and again in that order when
+        // there are more units than weights. A window of thousands of equal weights can have thousands of units to give.
+        var remainders = new double[weights.Length];
+        var order = new int[weights.Length];
+        for (var i = 0; i < weights.Length; i++)
+        {
+            remainders[i] = (weights[i] * One) - destination[i];
+            order[i] = i;
+        }
+
+        var sign = Math.Sign(residue);
+        order.AsSpan().Sort((a, b) =>
+        {
+            var byRemainder = sign > 0 ? remainders[b].CompareTo(remainders[a]) : remainders[a].CompareTo(remainders[b]);
+            return byRemainder != 0 ? byRemainder : a.CompareTo(b);
+        });
+
+        for (var unit = 0L; unit < Math.Abs(residue); unit++)
+        {
+            var index = order[(int)(unit % order.Length)];
+            var adjusted = destination[index] + sign;
             if (adjusted is > short.MaxValue or < short.MinValue + 1)
                 return false;
 
-            destination[best] = (short)adjusted;
+            destination[index] = (short)adjusted;
         }
 
         return true;

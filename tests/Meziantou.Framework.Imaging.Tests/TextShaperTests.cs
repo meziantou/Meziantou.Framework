@@ -532,6 +532,24 @@ public sealed class TextShaperTests
     }
 
     [Fact]
+    public void ALongRunOfModifierMarksIsReorderedAsAShortOne()
+    {
+        // A letter with thousands of fathas, then as many hamzas below and hamzas above: the hamzas below (7), then the
+        // hamzas above (6), come before the fathas (3), each run moved at once.
+        const int Count = 20_000;
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x0628] = FontSamples.BoxA;
+        builder.CharacterMap[0x064E] = FontSamples.BoxB;
+        builder.CharacterMap[0x0654] = FontSamples.FrameE;
+        builder.CharacterMap[0x0655] = FontSamples.OverlapF;
+        var font = FontTestSupport.Load(builder);
+
+        var text = "\u0628" + new string('\u064E', Count) + new string('\u0655', Count) + new string('\u0654', Count);
+        string[] expected = ["2", .. Enumerable.Repeat("7", Count), .. Enumerable.Repeat("6", Count), .. Enumerable.Repeat("3", Count)];
+        Assert.Equal(string.Join(' ', expected), Glyphs(font, text, UnicodeScript.Arabic));
+    }
+
+    [Fact]
     public void HebrewPointsAreOrderedAndComposedForAFontThatCannotPlaceThem()
     {
         var builder = FontSamples.Boxes();
@@ -625,6 +643,41 @@ public sealed class TextShaperTests
         buffer = Create(letters: 0);
         ArabicShaper.ApplyStretching(buffer, Boxes.Face);
         Assert.Equal("3=0@-2304,0+0|4=0@-1792,0+0|3=0@-1024,0+0", Format(buffer));
+    }
+
+    [Fact]
+    public void ManyStretchingGlyphsAreEachStretchedAsIfAlone()
+    {
+        // Thousands of the words of five letters of the test above, each with its stretching glyph: the glyphs grow
+        // once, and each word gets the six copies of the repeating part it gets alone.
+        const int Count = 5_000;
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        for (var word = 0; word < Count; word++)
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                buffer.Add(0x0712, 0);
+                buffer.Info[^1].Glyph = FontSamples.BoxA;
+                buffer.Info[^1].Category = UnicodeCategory.OtherLetter;
+            }
+
+            foreach (var (glyph, data) in new[] { (FontSamples.BoxB, ArabicShaper.StretchFixed), (FontSamples.BoxC, ArabicShaper.StretchRepeating), (FontSamples.BoxB, ArabicShaper.StretchFixed) })
+            {
+                buffer.Add(0x070F, 0);
+                buffer.Info[^1].Glyph = glyph;
+                buffer.Info[^1].ShaperData = data;
+            }
+        }
+
+        buffer.CreatePositions();
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            buffer.Positions[i].XAdvance = buffer.Info[i].CodePoint == 0x0712 ? 1024 : 0;
+        }
+
+        ArabicShaper.ApplyStretching(buffer, Boxes.Face);
+        const string Word = "2=0+1024|2=0+1024|2=0+1024|2=0+1024|2=0+1024|3=0@-5122,0+0|4=0@-4610,0+0|4=0@-3944,0+0|4=0@-3278,0+0|4=0@-2612,0+0|4=0@-1946,0+0|4=0@-1280,0+0|3=0@-512,0+0";
+        Assert.Equal(string.Join('|', Enumerable.Repeat(Word, Count)), Format(buffer));
     }
 
     [Fact]
@@ -1248,6 +1301,35 @@ public sealed class TextShaperTests
         font = FontTestSupport.Load(builder);
         Assert.Equal($"{Glyph(0xFE90)} {Glyph(0x0628)} {Glyph(0xFE91)}", Shaped("\u0628\u0628\u0628"));
         Assert.Equal($"{Glyph(0xFE8E)} {Glyph(0xFEDF)}", Shaped("\u0644\u0627"));
+    }
+
+    [Fact]
+    public void LongTextsOfLigaturesAndJoinersTakeTheFormsOfShortOnes()
+    {
+        // Thousands of lams and alefs, with a mark between them or not, and runs of thousands of joiners: the alefs of
+        // the ligatures are removed together once the forms are found, and a run of joiners is passed over once, from
+        // the lam before it. The glyphs are given from right to left.
+        const int Count = 20_000;
+        var font = FontTestSupport.Load(FontSamples.ArabicForms());
+        int Glyph(int character) => font.Face.MapCodePoint(character);
+        string Shaped(string text)
+        {
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            TextShaper.AddText(buffer, text);
+            TextShaper.Shape(buffer, font.Face, UnicodeScript.Arabic, languages: [], isRightToLeft: true, []);
+            return string.Join(' ', buffer.Info.ToArray().Select(glyph => string.Create(CultureInfo.InvariantCulture, $"{glyph.Glyph}={glyph.Cluster}")));
+        }
+
+        string Repeated(int count, Func<int, string> glyphs) => string.Join(' ', Enumerable.Range(0, count).Reverse().Select(glyphs));
+
+        Assert.Equal(Repeated(Count, i => $"{Glyph(0xFEFB)}={2 * i}"), Shaped(string.Concat(Enumerable.Repeat("\u0644\u0627", Count))));
+        Assert.Equal(Repeated(Count, i => $"{Glyph(0x064E)}={3 * i} {Glyph(0xFEFB)}={3 * i}"), Shaped(string.Concat(Enumerable.Repeat("\u0644\u064E\u0627", Count))));
+        Assert.Equal(
+            $"{Repeated(Count, _ => $"{Glyph(' ')}=0")} {Glyph(0xFEFB)}=0",
+            Shaped("\u0644" + new string('\u200D', Count) + "\u0627"));
+        Assert.Equal(
+            $"{Glyph(0xFE90)}={Count + 1} {Repeated(Count, _ => $"{Glyph(' ')}=0")} {Glyph(0xFE91)}=0",
+            Shaped("\u0628" + new string('\u200D', Count) + "\u0628"));
     }
 
     [Theory]

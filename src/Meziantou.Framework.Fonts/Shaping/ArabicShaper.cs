@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>The shaping model of the scripts whose letters join: Arabic and Syriac.</summary>
@@ -241,15 +243,24 @@ internal static partial class ArabicShaper
     /// </remarks>
     public static void ApplyPresentationForms(GlyphBuffer buffer, FontFace face, int firstBit)
     {
-        for (var i = 0; i < buffer.Length; i++)
+        // The alefs of the ligatures are removed together once every glyph is visited: removing each one when its
+        // ligature is made would move every glyph after it.
+        var info = buffer.Info;
+        int[]? removed = null;
+        var removedCount = 0;
+        for (var i = 0; i < info.Length; i++)
         {
-            var info = buffer.Info;
+            // The alef of the ligature made at the lam before it.
+            if (removedCount > 0 && removed![removedCount - 1] == i)
+                continue;
+
             var form = GetPresentationForm(info[i].Mask, firstBit);
             if (form < 0 || info[i].CodePoint > 0xFFFF)
                 continue;
 
-            // The ligature of a letter that joins the next one, with that letter.
-            if (form is PresentationInitial or PresentationMedial)
+            // The ligature of a letter that joins the next one, with that letter. Only a letter that starts a ligature
+            // looks for it: a run of joiners, which have forms, is not walked again from each of them.
+            if (form is PresentationInitial or PresentationMedial && IsLigatureStart(info[i].CodePoint))
             {
                 // The marks between the two letters are passed over, and so is a zero width joiner: the letters it
                 // joins are still a lam and an alef that join.
@@ -275,8 +286,23 @@ internal static partial class ArabicShaper
                     info[i].Props = (byte)((info[i].Props & ~GlyphInfo.ClassMask) | GlyphInfo.LigatureGlyph | GlyphInfo.Ligated | GlyphInfo.LigatureWithComponents);
                     info[i].LigatureId = id;
                     info[i].LigatureComponent = 2;
+
+                    // Once the clusters are merged, the alef is in the cluster of the glyph before it: GlyphBuffer.Delete
+                    // would change no cluster to remove it, and neither does GlyphBuffer.Remove.
                     buffer.MergeClusters(i, next + 1);
-                    buffer.Delete(next);
+                    if (removed is null || removedCount == removed.Length)
+                    {
+                        var larger = ArrayPool<int>.Shared.Rent(removed is null ? 16 : removed.Length * 2);
+                        if (removed is not null)
+                        {
+                            removed.AsSpan(0, removedCount).CopyTo(larger);
+                            ArrayPool<int>.Shared.Return(removed);
+                        }
+
+                        removed = larger;
+                    }
+
+                    removed[removedCount++] = next;
                     continue;
                 }
             }
@@ -285,6 +311,12 @@ internal static partial class ArabicShaper
             {
                 info[i].Glyph = glyph;
             }
+        }
+
+        if (removed is not null)
+        {
+            buffer.Remove(removed.AsSpan(0, removedCount));
+            ArrayPool<int>.Shared.Return(removed);
         }
     }
 
@@ -355,6 +387,18 @@ internal static partial class ArabicShaper
         return false;
     }
 
+    private static bool IsLigatureStart(int letter)
+    {
+        var table = PresentationLigatures;
+        for (var i = 0; i < table.Length; i += 7)
+        {
+            if (((table[i] << 8) | table[i + 1]) == letter)
+                return true;
+        }
+
+        return false;
+    }
+
     private static bool JoinsNext(UnicodeJoiningType type) => type is UnicodeJoiningType.DualJoining or UnicodeJoiningType.LeftJoining or UnicodeJoiningType.JoinCausing;
 
     private static bool JoinsPrevious(UnicodeJoiningType type) => type is UnicodeJoiningType.DualJoining or UnicodeJoiningType.RightJoining or UnicodeJoiningType.JoinCausing;
@@ -389,15 +433,22 @@ internal static partial class ArabicShaper
             if (end == first)
                 continue;
 
-            for (var i = first; i < end; i++)
+            // The modifier marks go before the other marks of the letter that are not in front yet, in one rotation of
+            // the range: moving them one at a time would move those marks once for each of them.
+            foreach (ref var mark in marks[first..end])
             {
-                var mark = marks[i];
                 mark.CombiningClass = (byte)(pass == 0 ? ShapingCombiningClass.FrontBelow : ShapingCombiningClass.FrontAbove);
-                marks[front..i].CopyTo(marks[(front + 1)..]);
-                marks[front] = mark;
-                moved |= i != front;
-                front++;
             }
+
+            if (first != front)
+            {
+                marks[front..first].Reverse();
+                marks[first..end].Reverse();
+                marks[front..end].Reverse();
+                moved = true;
+            }
+
+            front += end - first;
         }
 
         return moved;
@@ -434,6 +485,9 @@ internal static partial class ArabicShaper
     /// <exception cref="FontResourceLimitException">The glyphs exceed <see cref="FontResourceLimits.MaxTextGlyphs"/>.</exception>
     public static void ApplyStretching(GlyphBuffer buffer, FontFace face)
     {
+        // The copies of the parts that repeat are counted first: the glyphs then grow once, and each glyph is moved to
+        // its place once, from the end, rather than every glyph after a part being moved for each part.
+        long added = 0;
         var index = buffer.Length;
         while (index > 0)
         {
@@ -443,73 +497,127 @@ internal static partial class ArabicShaper
                 continue;
             }
 
-            var end = index;
-            var start = end;
-            long fixedWidth = 0;
-            long repeatingWidth = 0;
-            var repeatingCount = 0;
-            while (start > 0 && IsStretching(buffer.Info[start - 1]))
+            var stretching = MeasureStretching(buffer, face, index);
+            added += stretching.RepeatingCount * Math.Min(stretching.Copies, int.MaxValue - 1);
+            index = stretching.Start;
+        }
+
+        var length = buffer.Length;
+        if (added > 0)
+        {
+            buffer.Repeat(length - 1, (int)Math.Min(added, int.MaxValue));
+        }
+
+        // The end of the glyphs that are in place: the glyphs before it, from the index, are moved by the copies of the
+        // parts before them.
+        var info = buffer.Info;
+        var positions = buffer.Positions;
+        var placed = info.Length;
+        index = length;
+        while (index > 0)
+        {
+            if (!IsStretching(info[index - 1]))
             {
-                start--;
-                var width = face.GetAdvanceWidth(buffer.Info[start].Glyph);
-                if (buffer.Info[start].ShaperData == StretchRepeating)
+                var start = index - 1;
+                while (start > 0 && !IsStretching(info[start - 1]))
                 {
-                    repeatingWidth += width;
-                    repeatingCount++;
+                    start--;
                 }
-                else
+
+                placed -= index - start;
+                if (placed != start)
                 {
-                    fixedWidth += width;
+                    info[start..index].CopyTo(info[placed..]);
+                    positions[start..index].CopyTo(positions[placed..]);
                 }
+
+                index = start;
+                continue;
             }
 
-            // The text the glyph encloses: the word that follows it in the text, which is before it in this order.
-            long textWidth = 0;
-            for (var i = start; i > 0 && !IsStretching(buffer.Info[i - 1]) && IsEnclosed(buffer.Info[i - 1]); i--)
-            {
-                textWidth += buffer.Positions[i - 1].XAdvance;
-            }
-
-            // The room the repeating parts have, and the number of times they fill it. When they do not fill it
-            // exactly, they are drawn once more and overlap, each copy by the same amount.
-            var remaining = textWidth - fixedWidth;
-            long copies = 0;
-            long overlap = 0;
-            if (repeatingWidth > 0 && remaining > repeatingWidth)
-            {
-                copies = (remaining / repeatingWidth) - 1;
-                if (remaining % repeatingWidth != 0)
-                {
-                    copies++;
-                    overlap = (((copies + 1) * repeatingWidth) - remaining) / (copies * repeatingCount);
-                    remaining = 0;
-                }
-            }
+            var stretching = MeasureStretching(buffer, face, index);
 
             // From the end of the word to its start: each part is placed before the one that follows it in this order.
-            var x = remaining / 2;
-            for (var k = end - 1; k >= start; k--)
+            var x = stretching.Remaining / 2;
+            for (var k = index - 1; k >= stretching.Start; k--)
             {
-                var width = face.GetAdvanceWidth(buffer.Info[k].Glyph);
-                var count = buffer.Info[k].ShaperData == StretchRepeating ? (int)Math.Min(copies, int.MaxValue - 1) + 1 : 1;
-                buffer.Repeat(k, count - 1);
+                var glyph = info[k];
+                var glyphPosition = positions[k];
+                var width = face.GetAdvanceWidth(glyph.Glyph);
+                var count = glyph.ShaperData == StretchRepeating ? (int)Math.Min(stretching.Copies, int.MaxValue - 1) + 1 : 1;
                 for (var n = 0; n < count; n++)
                 {
                     x -= width;
                     if (n > 0)
                     {
-                        x += overlap;
+                        x += stretching.Overlap;
                     }
 
                     // The parts are drawn over the word: they do not move the pen.
-                    ref var position = ref buffer.Positions[k + count - 1 - n];
+                    info[placed - 1 - n] = glyph;
+                    ref var position = ref positions[placed - 1 - n];
+                    position = glyphPosition;
                     position.XOffset = (int)Math.Clamp(x, int.MinValue, int.MaxValue);
                     position.XAdvance = 0;
                 }
+
+                placed -= count;
             }
 
-            index = start;
+            index = stretching.Start;
         }
+    }
+
+    /// <summary>Measures the stretching glyph whose parts end at an index, and the word it encloses, before it in this order.</summary>
+    /// <returns>
+    /// The start of the parts, the number of parts that repeat, the number of copies of each of them, the amount each
+    /// copy overlaps the one before it, and the room that is left around the parts.
+    /// </returns>
+    private static (int Start, int RepeatingCount, long Copies, long Overlap, long Remaining) MeasureStretching(GlyphBuffer buffer, FontFace face, int end)
+    {
+        var start = end;
+        long fixedWidth = 0;
+        long repeatingWidth = 0;
+        var repeatingCount = 0;
+        while (start > 0 && IsStretching(buffer.Info[start - 1]))
+        {
+            start--;
+            var width = face.GetAdvanceWidth(buffer.Info[start].Glyph);
+            if (buffer.Info[start].ShaperData == StretchRepeating)
+            {
+                repeatingWidth += width;
+                repeatingCount++;
+            }
+            else
+            {
+                fixedWidth += width;
+            }
+        }
+
+        // The text the glyph encloses: the word that follows it in the text, which is before it in this order.
+        long textWidth = 0;
+        for (var i = start; i > 0 && !IsStretching(buffer.Info[i - 1]) && IsEnclosed(buffer.Info[i - 1]); i--)
+        {
+            textWidth += buffer.Positions[i - 1].XAdvance;
+        }
+
+        // The room the repeating parts have, and the number of times they fill it. When they do not fill it exactly,
+        // they are drawn once more and overlap, each copy by the same amount.
+        var remaining = textWidth - fixedWidth;
+        long copies = 0;
+        long overlap = 0;
+        if (repeatingWidth > 0 && remaining > repeatingWidth)
+        {
+            copies = (remaining / repeatingWidth) - 1;
+            if (remaining % repeatingWidth != 0)
+            {
+                copies++;
+                overlap = (((copies + 1) * repeatingWidth) - remaining) / (copies * repeatingCount);
+                remaining = 0;
+            }
+        }
+
+        return (start, repeatingCount, copies, overlap, remaining);
     }
 
     private static bool IsStretching(in GlyphInfo info) => info.ShaperData is StretchFixed or StretchRepeating;

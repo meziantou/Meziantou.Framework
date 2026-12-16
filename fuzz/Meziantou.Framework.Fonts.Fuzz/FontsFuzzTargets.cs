@@ -1954,6 +1954,104 @@ public static class FontsFuzzTargets
         {
             yield return ($"arabic-{name}", [0x01, 2, 0x00, 0x00, 0, (byte)characters.Length, .. characters, .. arabic]);
         }
+
+        // Characters, marks of two classes, selectors and characters without visible form, which the shaper composes,
+        // sorts and removes in passes that change the number of glyphs
+        var boxes = GetFontSeeds().First(seed => seed.Name == "boxes.ttf").Data;
+        byte[] marks = [.. Enumerable.Range(0, MaxShapedCharacters / 8).SelectMany(i => new byte[] { (byte)i, 0xF4, 0xF5, 0xF4, 0xF8, 0xFA, 0xF7, 0xF9 })];
+        yield return ("marks-boxes.ttf", [0x00, 1, 0x00, 0x00, 0, (byte)marks.Length, .. marks, .. boxes]);
+
+        // A substitution without context makes 64 glyphs of each A, and a contextual lookup doubles each of them in
+        // place: the glyphs it moves are charged to the budget of the run
+        var tables = CopyTables(FontLoader.Load(boxes, SharedEnvironment)[0]);
+        tables[FontTags.Gsub] = CreateMultiplyingSubstitutions(glyph: 2, copies: 64);
+        yield return ("multiplying-boxes.ttf", [0x00, 1, 0x00, 0x00, 0, (byte)text.Length, .. text, .. FontSubsetter.WriteSfnt(FontTags.TrueType, tables)]);
+    }
+
+    /// <summary>
+    /// Creates a GSUB table whose <c>ccmp</c> feature has two lookups: a multiple substitution that replaces a glyph by
+    /// copies of it, then a contextual lookup that applies a third lookup, which doubles the glyph, at each copy.
+    /// </summary>
+    private static byte[] CreateMultiplyingSubstitutions(int glyph, int copies)
+    {
+        var table = new List<byte>();
+        void UInt16(int value)
+        {
+            table.Add((byte)(value >> 8));
+            table.Add((byte)value);
+        }
+
+        void MultipleSubstitution(int count)
+        {
+            // The lookup, its subtable at 8, the sequence at 8 from the subtable, then the coverage table
+            UInt16(2);
+            UInt16(0);
+            UInt16(1);
+            UInt16(8);
+            UInt16(1);
+            UInt16(8 + 2 + (count * 2));
+            UInt16(1);
+            UInt16(8);
+            UInt16(count);
+            for (var i = 0; i < count; i++)
+            {
+                UInt16(glyph);
+            }
+
+            UInt16(1);
+            UInt16(1);
+            UInt16(glyph);
+        }
+
+        // The header, the script list (the default script, whose default language system has the feature 0) at 10,
+        // the feature list at 30, the lookup list at 46
+        UInt16(1);
+        UInt16(0);
+        UInt16(10);
+        UInt16(30);
+        UInt16(46);
+        UInt16(1);
+        table.AddRange("DFLT"u8.ToArray());
+        UInt16(8);
+        UInt16(4);
+        UInt16(0);
+        UInt16(0);
+        UInt16(0xFFFF);
+        UInt16(1);
+        UInt16(0);
+        UInt16(1);
+        table.AddRange("ccmp"u8.ToArray());
+        UInt16(8);
+        UInt16(0);
+        UInt16(2);
+        UInt16(0);
+        UInt16(1);
+
+        // The lookup list: the multiple substitution of the copies, the contextual lookup (26 bytes), the doubling
+        var first = 8;
+        var second = first + 24 + (copies * 2);
+        UInt16(3);
+        UInt16(first);
+        UInt16(second);
+        UInt16(second + 26);
+        MultipleSubstitution(copies);
+
+        // The contextual lookup, format 3: one glyph, one lookup record, the coverage table at 12 from the subtable
+        UInt16(5);
+        UInt16(0);
+        UInt16(1);
+        UInt16(8);
+        UInt16(3);
+        UInt16(1);
+        UInt16(1);
+        UInt16(12);
+        UInt16(0);
+        UInt16(2);
+        UInt16(1);
+        UInt16(1);
+        UInt16(glyph);
+        MultipleSubstitution(2);
+        return [.. table];
     }
 
     // The seeds of the split target: the texts of the unit tests, in each direction

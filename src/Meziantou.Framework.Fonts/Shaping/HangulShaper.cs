@@ -63,13 +63,30 @@ internal static class HangulShaper
     /// <exception cref="FontResourceLimitException">The glyphs exceed <see cref="FontResourceLimits.MaxTextGlyphs"/>.</exception>
     public static void ComposeSyllables(GlyphBuffer buffer, FontFace face)
     {
-        // The syllable before the current character: [start, end).
+        // The glyphs are written to an output, which a pass fills once whatever the number of syllables it composes or
+        // decomposes: the indexes are those of the characters as they were.
+        buffer.BeginOutput();
+        try
+        {
+            ComposeSyllables(buffer, face, buffer.Info);
+        }
+        finally
+        {
+            buffer.EndOutput();
+        }
+    }
+
+    private static void ComposeSyllables(GlyphBuffer buffer, FontFace face, Span<GlyphInfo> characters)
+    {
+        // The syllable before the current character: [start, end) of the characters, and the first of its glyphs in
+        // the output.
         var start = 0;
         var end = 0;
+        var syllable = 0;
         var i = 0;
-        while (i < buffer.Length)
+        while (i < characters.Length)
         {
-            var codePoint = buffer.Info[i].CodePoint;
+            var codePoint = characters[i].CodePoint;
             if (codePoint is 0x302E or 0x302F)
             {
                 var hasWidth = !(face.MapCodePoint(codePoint) is not 0 and var glyph && face.GetAdvanceWidth(glyph) == 0);
@@ -77,11 +94,13 @@ internal static class HangulShaper
                 {
                     if (hasWidth)
                     {
-                        var mark = buffer.Info[i];
-                        buffer.MergeClusters(start, i + 1);
-                        mark.Cluster = buffer.Info[start].Cluster;
-                        buffer.Info[start..i].CopyTo(buffer.Info[(start + 1)..]);
-                        buffer.Info[start] = mark;
+                        // The mark goes before the glyphs of its syllable, in the output.
+                        buffer.MergeOutputClusters(syllable, i, i + 1);
+                        var output = buffer.GetOutputGlyphs(i + 1);
+                        var mark = output[^1];
+                        mark.Cluster = output[syllable].Cluster;
+                        output[syllable..^1].CopyTo(output[(syllable + 1)..]);
+                        output[syllable] = mark;
                     }
                 }
                 else if (face.MapCodePoint(DottedCircle) != 0)
@@ -89,14 +108,12 @@ internal static class HangulShaper
                     // The circle is the base of the mark: after a mark that has a width, as a syllable would be;
                     // before a mark without width. It stays with its mark: for the order of the marks around them,
                     // it is a mark of the same class.
-                    var mark = buffer.Info[i];
-                    buffer.Resize(i, 1, 2);
-                    ref var circle = ref buffer.Info[hasWidth ? i + 1 : i];
-                    buffer.Info[hasWidth ? i : i + 1] = mark;
+                    var glyphs = buffer.OutputSequence(i, 2);
+                    var mark = glyphs[0];
+                    ref var circle = ref glyphs[hasWidth ? 1 : 0];
                     TextShaper.SetCharacterProperties(ref circle, DottedCircle);
                     circle.Category = mark.Category;
                     circle.CombiningClass = mark.CombiningClass;
-                    i++;
                 }
 
                 i++;
@@ -105,18 +122,19 @@ internal static class HangulShaper
             }
 
             start = i;
-            if (IsLeading(codePoint) && i + 1 < buffer.Length && IsVowel(buffer.Info[i + 1].CodePoint))
+            syllable = buffer.GetOutputLength(i);
+            if (IsLeading(codePoint) && i + 1 < characters.Length && IsVowel(characters[i + 1].CodePoint))
             {
-                var vowel = buffer.Info[i + 1].CodePoint;
-                var trailing = i + 2 < buffer.Length && IsTrailing(buffer.Info[i + 2].CodePoint) ? buffer.Info[i + 2].CodePoint : 0;
+                var vowel = characters[i + 1].CodePoint;
+                var trailing = i + 2 < characters.Length && IsTrailing(characters[i + 2].CodePoint) ? characters[i + 2].CodePoint : 0;
                 var length = trailing != 0 ? 3 : 2;
                 if (IsModernLeading(codePoint) && IsModernVowel(vowel) && (trailing == 0 || IsModernTrailing(trailing)))
                 {
-                    var syllable = SyllableBase + ((((codePoint - LeadingBase) * VowelCount) + (vowel - VowelBase)) * TrailingCount) + (trailing != 0 ? trailing - TrailingBase : 0);
-                    if (face.MapCodePoint(syllable) != 0)
+                    var composed = SyllableBase + ((((codePoint - LeadingBase) * VowelCount) + (vowel - VowelBase)) * TrailingCount) + (trailing != 0 ? trailing - TrailingBase : 0);
+                    if (face.MapCodePoint(composed) != 0)
                     {
-                        Replace(buffer, i, length, syllable);
-                        i++;
+                        Replace(buffer, i, length, composed);
+                        i += length;
                         end = i;
                         continue;
                     }
@@ -132,12 +150,12 @@ internal static class HangulShaper
             {
                 var index = codePoint - SyllableBase;
                 var hasTrailing = index % TrailingCount != 0;
-                var next = i + 1 < buffer.Length ? buffer.Info[i + 1].CodePoint : 0;
+                var next = i + 1 < characters.Length ? characters[i + 1].CodePoint : 0;
                 var hasGlyph = face.MapCodePoint(codePoint) != 0;
                 if (!hasTrailing && IsModernTrailing(next) && face.MapCodePoint(codePoint + (next - TrailingBase)) != 0)
                 {
                     Replace(buffer, i, 2, codePoint + (next - TrailingBase));
-                    i++;
+                    i += 2;
                     end = i;
                     continue;
                 }
@@ -152,24 +170,28 @@ internal static class HangulShaper
                     var trailing = TrailingBase + (index % TrailingCount);
                     if (face.MapCodePoint(leading) != 0 && face.MapCodePoint(vowel) != 0 && (!hasTrailing || face.MapCodePoint(trailing) != 0))
                     {
-                        var count = hasTrailing ? 3 : 2;
-                        buffer.Resize(i, 1, count);
-                        TextShaper.SetCharacterProperties(ref buffer.Info[i], leading);
-                        TextShaper.SetCharacterProperties(ref buffer.Info[i + 1], vowel);
+                        // The trailing consonant that follows a block the font has is part of it; one that follows a
+                        // block the font does not have is left alone. The letters of the block have the cluster of its
+                        // character, which takes the one of the trailing consonant first.
+                        var isJoined = hasGlyph && isFollowed;
+                        if (isJoined)
+                        {
+                            buffer.MergeOutputClusters(i, i + 2);
+                            characters[i + 1].ShaperData = Trailing;
+                        }
+
+                        var letters = buffer.OutputSequence(i, hasTrailing ? 3 : 2);
+                        TextShaper.SetCharacterProperties(ref letters[0], leading);
+                        TextShaper.SetCharacterProperties(ref letters[1], vowel);
+                        letters[0].ShaperData = Leading;
+                        letters[1].ShaperData = Vowel;
                         if (hasTrailing)
                         {
-                            TextShaper.SetCharacterProperties(ref buffer.Info[i + 2], trailing);
+                            TextShaper.SetCharacterProperties(ref letters[2], trailing);
+                            letters[2].ShaperData = Trailing;
                         }
 
-                        // The trailing consonant that follows a block the font has is part of it; one that follows a
-                        // block the font does not have is left alone.
-                        if (hasGlyph && isFollowed)
-                        {
-                            count++;
-                        }
-
-                        MarkLetters(buffer, i, count);
-                        i += count;
+                        i += isJoined ? 2 : 1;
                         end = i;
                         continue;
                     }
@@ -209,6 +231,7 @@ internal static class HangulShaper
         }
     }
 
+    /// <summary>Marks the letters of a block at the cursor of the output, which then stay as they are.</summary>
     private static void MarkLetters(GlyphBuffer buffer, int index, int count)
     {
         buffer.Info[index].ShaperData = Leading;
@@ -218,14 +241,16 @@ internal static class HangulShaper
             buffer.Info[index + 2].ShaperData = Trailing;
         }
 
-        buffer.MergeClusters(index, index + count);
+        buffer.MergeOutputClusters(index, index + count);
     }
 
+    /// <summary>Replaces the letters of a block at the cursor of the output by a syllable.</summary>
     private static void Replace(GlyphBuffer buffer, int index, int count, int codePoint)
     {
-        buffer.MergeClusters(index, index + count);
-        buffer.Resize(index, count, 1);
+        buffer.MergeOutputClusters(index, index + count);
         TextShaper.SetCharacterProperties(ref buffer.Info[index], codePoint);
+        Span<int> letters = [index, index + 1, index + 2];
+        buffer.OutputLigature(letters[..count]);
     }
 
     private static bool IsLeading(int codePoint) => codePoint is (>= 0x1100 and <= 0x115F) or (>= 0xA960 and <= 0xA97C);

@@ -238,6 +238,12 @@ public sealed class GlyphBuffer
             largest = Math.Max(largest, _info[i].Cluster);
         }
 
+        // A range of one cluster is one already: the glyphs the range would extend to share its cluster, and would keep
+        // it. They are not walked over, which a model that merges at each character of a long cluster would do again
+        // and again.
+        if (cluster == largest)
+            return;
+
         // The glyphs of a cluster stay together: the neighbors that share the cluster of an end join the range, and so
         // do those of the largest cluster of the range. The glyphs of a range are merged once they changed places: the
         // glyph that had the largest cluster may no longer be at the end, and the glyphs after the range would then have
@@ -256,6 +262,131 @@ public sealed class GlyphBuffer
         {
             _info[i].Cluster = cluster;
         }
+    }
+
+    /// <summary>
+    /// Gives a range of glyphs one cluster as <see cref="MergeClusters"/> does, when no glyph before the range has a
+    /// cluster larger than the smallest of the range, as when the clusters do not decrease along the glyphs: the glyphs
+    /// before the range that <see cref="MergeClusters"/> would extend it to then have that cluster already, and are not
+    /// walked over.
+    /// </summary>
+    internal void MergeClustersForward(int start, int end)
+    {
+        if (end - start < 2)
+            return;
+
+        var cluster = _info[start].Cluster;
+        var largest = cluster;
+        for (var i = start + 1; i < end; i++)
+        {
+            cluster = Math.Min(cluster, _info[i].Cluster);
+            largest = Math.Max(largest, _info[i].Cluster);
+        }
+
+        if (cluster == largest)
+            return;
+
+        while (end < Length && (_info[end - 1].Cluster == _info[end].Cluster || _info[end].Cluster == largest))
+        {
+            end++;
+        }
+
+        for (var i = start; i < end; i++)
+        {
+            _info[i].Cluster = cluster;
+        }
+    }
+
+    /// <summary>Determines whether the clusters of the glyphs do not decrease from the first glyph to the last one.</summary>
+    internal bool HasIncreasingClusters()
+    {
+        for (var i = 1; i < Length; i++)
+        {
+            if (_info[i].Cluster < _info[i - 1].Cluster)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Removes the glyphs at increasing indexes, and their positions when the positions exist, as <see cref="Delete"/>
+    /// called on each of them from the last one to the first one does: the glyphs that stay move once.
+    /// </summary>
+    internal void DeleteBackward(ReadOnlySpan<int> indexes)
+    {
+        if (indexes.IsEmpty)
+            return;
+
+        var hasPositions = _positionCount == Length;
+        var info = _info;
+        var positions = _positionStorage;
+
+        // The glyphs that stay are written from the end, from the last one: when a glyph is deleted, the glyphs after it
+        // are [write, Length), and the glyphs before it are where they were, as the deletions from the end leave them.
+        var write = Length;
+        var next = indexes.Length - 1;
+        for (var i = Length - 1; i >= indexes[0]; i--)
+        {
+            if (next < 0 || indexes[next] != i)
+            {
+                write--;
+                info[write] = info[i];
+                if (hasPositions)
+                {
+                    positions[write] = positions[i];
+                }
+
+                continue;
+            }
+
+            next--;
+            var cluster = info[i].Cluster;
+            if (write < Length && info[write].Cluster == cluster)
+            {
+                // The cluster continues after the glyph.
+            }
+            else if (i > 0)
+            {
+                // The glyph ends its cluster: the cluster before takes its characters when it starts later.
+                if (info[i - 1].Cluster > cluster)
+                {
+                    var previous = info[i - 1].Cluster;
+                    for (var j = i - 1; j >= 0 && info[j].Cluster == previous; j--)
+                    {
+                        info[j].Cluster = cluster;
+                    }
+                }
+            }
+            else if (write < Length)
+            {
+                // The first glyph: the clusters of the glyph and of the one after it are merged (MergeClusters).
+                var merged = Math.Min(cluster, info[write].Cluster);
+                var largest = Math.Max(cluster, info[write].Cluster);
+                var end = write + 1;
+                while (end < Length && (info[end - 1].Cluster == info[end].Cluster || info[end].Cluster == largest))
+                {
+                    end++;
+                }
+
+                for (var j = write; j < end; j++)
+                {
+                    info[j].Cluster = merged;
+                }
+            }
+        }
+
+        // The glyphs before the first one deleted did not move.
+        var first = indexes[0];
+        var count = Length - write;
+        Array.Copy(info, write, info, first, count);
+        if (hasPositions)
+        {
+            Array.Copy(positions, write, positions, first, count);
+            _positionCount = first + count;
+        }
+
+        Length = first + count;
     }
 
     /// <summary>Removes a glyph, and its position when the positions exist; its characters join the cluster of a neighbor, so that no character is lost.</summary>
@@ -368,7 +499,7 @@ public sealed class GlyphBuffer
     /// <see cref="EndOutput"/>, <see cref="Info"/> and <see cref="Length"/> are the glyphs as they were at the start of
     /// the pass from its cursor on, the glyphs before the cursor are in the output, and the pass changes the number of
     /// glyphs only with <see cref="OutputSequence"/>, <see cref="OutputLigature"/> and <see cref="OutputDelete"/>, and
-    /// merges clusters with <see cref="MergeOutputClusters"/>. The cursor only moves forward.
+    /// merges clusters with <see cref="MergeOutputClusters(int, int)"/>. The cursor only moves forward.
     /// </summary>
     internal void BeginOutput()
     {
@@ -482,6 +613,10 @@ public sealed class GlyphBuffer
             largest = Math.Max(largest, _info[i].Cluster);
         }
 
+        // A range of one cluster is one already (MergeClusters).
+        if (cluster == largest)
+            return;
+
         while (end < Length && (_info[end - 1].Cluster == _info[end].Cluster || _info[end].Cluster == largest))
         {
             end++;
@@ -507,6 +642,79 @@ public sealed class GlyphBuffer
         {
             _info[i].Cluster = cluster;
         }
+    }
+
+    /// <summary>
+    /// Merges the clusters of the glyphs of the output from an index, and of the glyphs from the cursor to a glyph after
+    /// it, as <see cref="MergeClusters"/> does for the glyphs they are once the pass ends.
+    /// </summary>
+    /// <param name="outputStart">The first glyph of the range, in the output.</param>
+    /// <param name="cursor">The cursor.</param>
+    /// <param name="end">The end of the range, in the glyphs from the cursor on.</param>
+    internal void MergeOutputClusters(int outputStart, int cursor, int end)
+    {
+        Flush(cursor);
+        var (output, outputLength) = GetOutput(cursor);
+        if (outputStart >= outputLength)
+        {
+            MergeOutputClusters(cursor, end);
+            return;
+        }
+
+        if (outputLength - outputStart + end - cursor < 2)
+            return;
+
+        var cluster = output[outputStart].Cluster;
+        var largest = cluster;
+        for (var i = outputStart + 1; i < outputLength; i++)
+        {
+            cluster = Math.Min(cluster, output[i].Cluster);
+            largest = Math.Max(largest, output[i].Cluster);
+        }
+
+        for (var i = cursor; i < end; i++)
+        {
+            cluster = Math.Min(cluster, _info[i].Cluster);
+            largest = Math.Max(largest, _info[i].Cluster);
+        }
+
+        if (cluster == largest)
+            return;
+
+        // The glyph before the end is the last one of the output when the range has no glyph from the cursor on.
+        var last = end > cursor ? _info[end - 1].Cluster : output[outputLength - 1].Cluster;
+        while (end < Length && (last == _info[end].Cluster || _info[end].Cluster == largest))
+        {
+            last = _info[end].Cluster;
+            end++;
+        }
+
+        var start = outputStart;
+        while (start > 0 && (output[start - 1].Cluster == output[start].Cluster || output[start - 1].Cluster == largest))
+        {
+            start--;
+        }
+
+        for (var i = start; i < outputLength; i++)
+        {
+            output[i].Cluster = cluster;
+        }
+
+        for (var i = cursor; i < end; i++)
+        {
+            _info[i].Cluster = cluster;
+        }
+    }
+
+    /// <summary>Gets the number of glyphs of the output: the glyphs before the cursor once the pass ends.</summary>
+    internal int GetOutputLength(int cursor) => _hasSeparateOutput ? _outputLength + cursor - _copied : cursor;
+
+    /// <summary>Gets the glyphs of the output, which a pass can change: the glyphs before the cursor once the pass ends.</summary>
+    internal Span<GlyphInfo> GetOutputGlyphs(int cursor)
+    {
+        Flush(cursor);
+        var (output, outputLength) = GetOutput(cursor);
+        return output.AsSpan(0, outputLength);
     }
 
     /// <summary>Gets the glyphs before the cursor once they are all in one array (<see cref="Flush"/>): the input itself until the output is separate.</summary>

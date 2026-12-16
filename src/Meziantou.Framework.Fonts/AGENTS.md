@@ -354,12 +354,24 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
   reverse chained lookup, the passes once the positions exist, and everything a shaping model does between the stages
   change the glyphs in place. `DisablesOutput` makes every pass change them in place: the tests
   (`APassThatWritesItsGlyphsToAnOutputGivesTheGlyphsOfAPassInPlace`) and the `fonts-shaping` fuzz target compare the
-  two ways, which must give every field of every glyph alike. A shaping model that inserts or removes glyphs between
-  the stages does it in one pass too: it counts the glyphs it inserts, grows the buffer once at its end (`Resize`, or
-  `Repeat` once the positions exist) and moves each glyph to its place from the end (`DottedCircles`, the vowel
-  sequences of the Indic scripts, the stretching glyphs of Syriac), or removes the glyphs together with
-  `GlyphBuffer.Remove` (the lam-alef ligatures of the presentation forms). `Resize` or `Delete` called for each glyph
-  moves every glyph after it: a text of many broken syllables would be quadratic.
+  two ways, which must give every field of every glyph alike. The glyphs that a contextual lookup (or a lookup its rules
+  apply) inserts or removes in place move the glyphs after them: they are charged to the operation budget, one
+  operation per 64 glyphs moved (`LayoutApplier.ChargeMove`), and a pass of a substitution without context made in
+  place only because of `DisablesOutput` is not charged, so that both ways fail alike. A shaping model that inserts or
+  removes glyphs between the stages does it in one pass too: it counts the glyphs it inserts, grows the buffer once at
+  its end (`Resize`, or `Repeat` once the positions exist) and moves each glyph to its place from the end
+  (`DottedCircles`, the vowel sequences of the Indic scripts, the stretching glyphs of Syriac), or removes the glyphs
+  together with `GlyphBuffer.Remove` (the lam-alef ligatures of the presentation forms). `Resize` or `Delete` called
+  for each glyph moves every glyph after it: a text of many broken syllables would be quadratic.
+- **The passes of the shaper are linear too.** The text alone decides how many glyphs they insert or remove, so they
+  never change the number of glyphs one at a time in place: the normalization, the variation selectors and the
+  syllables of Hangul write to the output of the buffer; the sara am of Thai grow the buffer once and are decomposed
+  from the end; the compositions of the normalization and the characters without visible form are removed in one pass
+  (`GlyphBuffer.DeleteBackward` gives the clusters of `Delete` from the last one). A long run of marks of one cluster is
+  sorted with a stable sort. `MergeClusters` returns at once for a range of one cluster, and
+  `MergeClustersForward` does not walk back over the glyphs before a range when the clusters do not decrease, which a
+  long cluster would make quadratic. The tests shape a text repeated ten thousand times
+  (`AssertShapesEachRepetitionAlike`).
 - A feature value lives in bits of the mask of each glyph, so a feature can differ along a run without splitting it.
 - **Languages** (`OpenTypeLanguage`). `TextStyle.Language` is a BCP 47 language tag; the shaper takes the tags of the
   language systems it can use, by order of preference, and uses the first one the font has for the script. The table

@@ -349,7 +349,7 @@ internal sealed class Vp8Decoder : IDisposable
     }
 
     /// <summary>Parses the frame header and the partitions, and rents the per-frame state (not the planes).</summary>
-    /// <returns>The number of macroblock rows; 0 when the headers were not received.</returns>
+    /// <returns>The number of macroblock rows; 0 when the headers or the sizes of the token partitions were not received.</returns>
     private int Start(int offset, int length, int receivedLength)
     {
         var isPartial = receivedLength < length;
@@ -366,6 +366,11 @@ internal sealed class Vp8Decoder : IDisposable
         _mbHeight = (_height + 15) >> 4;
         _header = new Vp8BoolDecoder(_data, offset + FrameHeaderLength, frame.FirstPartitionSize);
         ParseFrameHeader();
+
+        // The sizes of the token partitions follow the first partition: none is read before it is received
+        if (isPartial && receivedLength < FrameHeaderLength + frame.FirstPartitionSize + (3 * (_partitions.Length - 1)))
+            return 0;
+
         SetupPartitions(offset + FrameHeaderLength + frame.FirstPartitionSize, length - FrameHeaderLength - frame.FirstPartitionSize, offset + receivedLength);
         _aboveModes = new byte[_mbWidth * 4];
         _aboveNonZero = new byte[_mbWidth * 9];

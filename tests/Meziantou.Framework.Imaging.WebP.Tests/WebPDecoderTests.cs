@@ -562,6 +562,26 @@ public sealed class WebPDecoderTests
         }
     }
 
+    [Fact]
+    public void APartialFrameIsNotDecodedBeforeTheSizesOfItsTokenPartitions()
+    {
+        // The frame header and the first partition take 67 bytes, the sizes of the partitions 9 more: the bytes that
+        // follow what was received are not read, whatever they are, and no row is decoded until the sizes are received
+        var payload = Convert.FromBase64String(MultiPartitionVp8)[20..];
+        const int Table = 10 + 57;
+        var scope = new AllocationScope(new ImageResourceLimits());
+        for (var received = Table; received < Table + 9; received++)
+        {
+            byte[] data = [.. payload[..received], .. Enumerable.Repeat((byte)0xFF, payload.Length - received)];
+            Assert.Null(Vp8Decoder.DecodePartial(scope, data, 0, received, payload.Length, XunitCancellationToken, out var rows));
+            Assert.Equal(0, rows);
+        }
+
+        using var planes = Vp8Decoder.DecodePartial(scope, payload, 0, Table + 9 + 70, payload.Length, XunitCancellationToken, out var decodedRows);
+        Assert.NotNull(planes);
+        Assert.True(decodedRows > 0);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]

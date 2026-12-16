@@ -50,7 +50,7 @@ public sealed record XsltOptions
 
     /// <summary>
     /// Gets or sets the maximum duration of a transformation, or null for no limit. The default is 10 seconds. The duration is
-    /// checked between the steps of the transformation.
+    /// checked between the steps of the transformation, and while its expressions navigate the trees.
     /// </summary>
     public TimeSpan? Timeout
     {

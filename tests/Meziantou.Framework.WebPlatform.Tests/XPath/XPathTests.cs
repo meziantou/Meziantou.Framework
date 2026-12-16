@@ -1366,6 +1366,35 @@ public sealed class XPathTests
     }
 
     [Fact]
+    public void Xslt_Limits_StopTheEvaluationOfAnExpression()
+    {
+        // A single expression with nested predicates visits the nodes a cubic number of times: the duration is checked
+        // while the expression navigates the trees (the source tree and the trees of the parameters)
+        const string Nested = "count(//*[count(//*[count(//*) &gt; 0]) &gt; 0])";
+        var stylesheet = Stylesheet($"""
+            <xsl:output method="text"/>
+            <xsl:param name="p" select="/.."/>
+            <xsl:template match="/"><xsl:value-of select="{Nested}"/>|<xsl:value-of select="count($p/descendant-or-self::*[count($p//*[count($p//*) &gt; 0]) &gt; 0])"/></xsl:template>
+            """);
+        var content = "<root>" + string.Concat(Enumerable.Repeat("<a/>", 50)) + "</root>";
+        var page = HtmlDocumentParser.ParseDocument("<!DOCTYPE html>");
+
+        var processor = CreateProcessor(stylesheet);
+        processor.SetParameter("", "p", XmlDocumentParser.ParseDocument(content).DocumentElement);
+        Assert.Equal("51|51", processor.TransformToFragment(XmlDocumentParser.ParseDocument(content), page).TextContent);
+
+        var timeout = new XsltLimits { MaxSteps = long.MaxValue, Timeout = TimeSpan.Zero };
+        var sourceProcessor = new XsltProcessor { Limits = timeout };
+        sourceProcessor.ImportStylesheet(XmlDocumentParser.ParseDocument(stylesheet));
+        Assert.Equal("OperationError", Assert.Throws<DomException>(() => sourceProcessor.TransformToFragment(XmlDocumentParser.ParseDocument(content), page)).Name);
+
+        var parameterProcessor = new XsltProcessor { Limits = timeout };
+        parameterProcessor.ImportStylesheet(XmlDocumentParser.ParseDocument(stylesheet));
+        parameterProcessor.SetParameter("", "p", XmlDocumentParser.ParseDocument(content).DocumentElement);
+        Assert.Equal("OperationError", Assert.Throws<DomException>(() => parameterProcessor.TransformToFragment(XmlDocumentParser.ParseDocument("<root/>"), page)).Name);
+    }
+
+    [Fact]
     public void Xslt_InfiniteRecursion_IsAnError()
     {
         var processor = CreateProcessor(Stylesheet("""<xsl:template match="/"><xsl:apply-templates select="."/></xsl:template>"""));

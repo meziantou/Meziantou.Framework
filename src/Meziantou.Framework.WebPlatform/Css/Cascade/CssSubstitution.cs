@@ -916,6 +916,7 @@ internal static class CssSubstitution
         if (context.Style.Parent is not { } parent)
             return context.Style.GetRegisteredInitialValue(context.Style.RegisteredProperties.GetValueOrDefault(name));
 
+        parent.ComputeAncestorCustomProperty(name);
         var value = parent.GetCustomPropertyValue(name);
         tainted = parent.IsCustomPropertyTainted(name);
         return value;

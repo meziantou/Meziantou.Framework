@@ -31,6 +31,9 @@ internal sealed partial class ComputedStyle
 
     private const int MaxUnitDependencyDepth = 32;
 
+    /// <summary>The number of ancestors whose value of a custom property can be computed by recursion (see <see cref="ComputeAncestorCustomProperty"/>).</summary>
+    private const int MaxCustomPropertyInheritanceDepth = 32;
+
     /// <summary>The result of <see cref="GetUnitCycle"/> when there is no cycle (never modified).</summary>
     private static readonly HashSet<string> NoUnitCycle = new(StringComparer.Ordinal);
 
@@ -1613,6 +1616,15 @@ internal sealed partial class ComputedStyle
             return null;
         }
 
+        // A long chain of references (e.g. --a0: var(--a1); --a1: var(--a2); ...) recurses once per reference: the value is
+        // invalid at computed-value time when the stack is nearly exhausted. It is not kept, a later computation from a
+        // shallower stack can resolve it.
+        if (!StackGuard.HasSufficientStack)
+        {
+            var registration = RegisteredProperties.GetValueOrDefault(name);
+            return registration is null || registration.Syntax.IsUniversal ? null : GetRegisteredInitialValue(registration);
+        }
+
         customPropertyStack.Add(name);
         var outerTainted = rareData.CustomPropertyTainted;
         bool tainted;
@@ -1711,6 +1723,7 @@ internal sealed partial class ComputedStyle
     /// <summary>Returns the computed value of a custom property of the parent, which the value inherits along with its attr()-taint.</summary>
     private string? InheritCustomPropertyValue(ComputedStyle parent, string name)
     {
+        parent.ComputeAncestorCustomProperty(name);
         var value = parent.GetCustomPropertyValue(name);
         if (parent.IsCustomPropertyTainted(name))
         {
@@ -1718,6 +1731,70 @@ internal sealed partial class ComputedStyle
         }
         return value;
     }
+
+    /// <summary>
+    /// Computes the value of a custom property for the ancestors of the style, from the topmost one, when many of them compute
+    /// it (e.g. --x: inherit on every element): computing the value of the style then needs the value of its parent only, so
+    /// the recursion does not go as deep as the tree. The value of the style itself is computed by the caller.
+    /// </summary>
+    internal void ComputeAncestorCustomProperty(string name)
+    {
+        var style = GetCustomPropertyComputingStyle(name);
+        if (style.IsCustomPropertyComputedOrComputing(name))
+            return;
+
+        // The ancestors are pushed on a list shared by the styles of the engine: a nested computation pushes its ancestors
+        // after them, and removes them before it returns
+        var ancestors = Engine.PendingAncestors;
+        var start = ancestors.Count;
+        try
+        {
+            while (style.Parent is { } parent)
+            {
+                style = parent.GetCustomPropertyComputingStyle(name);
+                if (style.IsCustomPropertyComputedOrComputing(name))
+                    break;
+
+                ancestors.Add(style);
+            }
+
+            if (ancestors.Count - start > MaxCustomPropertyInheritanceDepth)
+            {
+                for (var i = ancestors.Count - 1; i >= start; i--)
+                {
+                    ancestors[i].GetCustomPropertyValue(name);
+                }
+            }
+        }
+        finally
+        {
+            ancestors.RemoveRange(start, ancestors.Count - start);
+        }
+    }
+
+    /// <summary>Returns the style that computes the value of a custom property for this style (see <see cref="GetCustomPropertyValue"/>).</summary>
+    private ComputedStyle GetCustomPropertyComputingStyle(string name)
+    {
+        var style = this;
+        while (true)
+        {
+            if (style.UnvisitedStyle is { } unvisited)
+            {
+                style = unvisited;
+                continue;
+            }
+
+            var source = style.GetCustomPropertySource(name);
+            if (ReferenceEquals(source, style))
+                return style;
+
+            style = source;
+        }
+    }
+
+    /// <summary>Whether the value of a custom property is computed, or is being computed (a dependency cycle when it is needed again).</summary>
+    private bool IsCustomPropertyComputedOrComputing(string name) =>
+        _rareData is { } rareData && (rareData.CustomProperties?.ContainsKey(name) is true || rareData.CustomPropertyStack?.Contains(name) is true);
 
     private string? ComputeCustomProperty(string name)
     {

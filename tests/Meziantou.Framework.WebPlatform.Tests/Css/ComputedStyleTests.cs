@@ -814,6 +814,42 @@ public sealed class ComputedStyleTests : IDisposable
         }
     }
 
+    // A long chain of var() references: the custom properties that cannot be resolved without exhausting the stack are invalid
+    [Fact]
+    public void CustomProperties_LongChainOfReferences()
+    {
+        const int Count = 10_000;
+        var css = new StringBuilder("#target { ");
+        for (var i = 0; i < Count; i++)
+        {
+            css.Append(CultureInfo.InvariantCulture, $"--a{i}: var(--a{i + 1}); ");
+        }
+
+        css.Append(CultureInfo.InvariantCulture, $"--a{Count}: end; }}");
+        var document = Parse("<style>" + css + "</style><div id=target></div>");
+        var style = GetStyle(document, "#target");
+
+        Assert.Equal("", style.GetPropertyValue("--a0"));
+        Assert.Equal("end", style.GetPropertyValue($"--a{Count - 10}"));
+    }
+
+    // Each element inherits the custom property of its parent: the ancestors are computed first, from the topmost one
+    [Theory]
+    [InlineData("inherit")]
+    [InlineData("inherit(--x)")]
+    public void CustomProperties_InheritedInDeeplyNestedElements(string value)
+    {
+        const int Depth = 20_000;
+        var document = Parse($"<style>div {{ --x: {value} }}</style><body style='--x: green'></body>");
+        Node parent = document.Body!;
+        for (var i = 0; i < Depth; i++)
+        {
+            parent = parent.AppendChild(document.CreateElement("div"));
+        }
+
+        Assert.Equal("green", document.GetStyleEngine().GetStyle((Element)parent).GetCustomPropertyValue("--x"));
+    }
+
     // The styles share the computed values (see ComputedValueTable): the values that are not shared (e.g. long values) are kept by the style
     [Fact]
     public void ComputedValues_SharedBetweenStyles()

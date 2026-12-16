@@ -896,6 +896,22 @@ public sealed class ComputedStyleTests : IDisposable
     }
 
     [Theory]
+    [InlineData(8, "1")]
+    [InlineData(40, "")] // About 2^40 calls: the value is invalid once the number of calls exceeds the limit
+    public void CustomFunctions_ExponentialCalls(int depth, string expected)
+    {
+        // Each function calls the next one twice
+        var css = new StringBuilder();
+        for (var i = 0; i < depth; i++)
+        {
+            css.Append(CultureInfo.InvariantCulture, $"@function --f{i}() {{ --a: --f{i + 1}(); --b: --f{i + 1}(); result: 1; }} ");
+        }
+
+        css.Append(CultureInfo.InvariantCulture, $"@function --f{depth}() {{ result: 1; }} #target {{ --x: --f0(); }}");
+        Assert.Equal(expected, Get("<style>" + css + "</style><div id=target></div>", "--x"));
+    }
+
+    [Theory]
     [InlineData("random(property-index-scoped, 1, 1000000000)", true)] // The caching key of a typed result is the function and the result descriptor
     [InlineData("random(element-scoped, 1, 1000000000)", false)] // Each invocation is a distinct "hypothetical element"
     public void CustomFunctions_RandomInTypedResult(string random, bool shared)

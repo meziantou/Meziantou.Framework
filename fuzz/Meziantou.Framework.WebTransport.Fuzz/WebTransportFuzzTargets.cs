@@ -278,7 +278,7 @@ public static partial class WebTransportFuzzTargets
         List<QPackField> fields;
         try
         {
-            fields = Http3Connection.ReadHeadersAsync(reader, firstFrameType: null, CancellationToken.None).GetAwaiter().GetResult();
+            fields = Http3Connection.ReadHeadersAsync(reader, firstFrameType: null, firstFrameTypeLength: 0, CancellationToken.None).GetAwaiter().GetResult();
         }
         catch (Http3ProtocolException ex)
         {

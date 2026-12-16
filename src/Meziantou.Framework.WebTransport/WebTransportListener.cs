@@ -13,6 +13,8 @@ namespace Meziantou.Framework.WebTransport;
 /// </remarks>
 public sealed class WebTransportListener : IAsyncDisposable
 {
+    private static readonly TimeSpan MaxRequestHeadersTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
     private readonly MsQuicListener _listener;
     private readonly WebTransportListenerOptions _options;
     private readonly int? _maxConnections;
@@ -52,8 +54,9 @@ public sealed class WebTransportListener : IAsyncDisposable
         if (options.MaxConnections < 1)
             throw new ArgumentException($"{nameof(WebTransportListenerOptions.MaxConnections)} must be at least 1.", nameof(options));
 
-        if (options.RequestHeadersTimeout <= TimeSpan.Zero && options.RequestHeadersTimeout != Timeout.InfiniteTimeSpan)
-            throw new ArgumentException($"{nameof(WebTransportListenerOptions.RequestHeadersTimeout)} must be positive, or Timeout.InfiniteTimeSpan.", nameof(options));
+        // CancellationTokenSource.CancelAfter accepts at most uint.MaxValue - 1 milliseconds
+        if (options.RequestHeadersTimeout != Timeout.InfiniteTimeSpan && (options.RequestHeadersTimeout <= TimeSpan.Zero || options.RequestHeadersTimeout > MaxRequestHeadersTimeout))
+            throw new ArgumentException($"{nameof(WebTransportListenerOptions.RequestHeadersTimeout)} must be positive and at most uint.MaxValue - 1 milliseconds, or Timeout.InfiniteTimeSpan.", nameof(options));
 
         var connectionOptions = new MsQuicServerConnectionOptions
         {

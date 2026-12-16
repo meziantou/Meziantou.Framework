@@ -124,9 +124,11 @@ internal sealed class Http3Connection : IAsyncDisposable
 
     // Reads the frames of a request or response up to its HEADERS frame (RFC 9114, section 4.1). A malformed field
     // section is an H3_MESSAGE_ERROR, and too many frames of unknown types before it an H3_EXCESSIVE_LOAD.
-    public static async Task<List<QPackField>> ReadHeadersAsync(Http3FrameReader reader, long? firstFrameType, CancellationToken cancellationToken)
+    // firstFrameTypeLength is the number of bytes of firstFrameType, which the caller read from the stream.
+    public static async Task<List<QPackField>> ReadHeadersAsync(Http3FrameReader reader, long? firstFrameType, int firstFrameTypeLength, CancellationToken cancellationToken)
     {
-        var skippedBytes = 0L;
+        // The bytes are counted as the peer encoded them: a variable-length integer can be longer than its shortest encoding
+        var start = reader.Consumed - firstFrameTypeLength;
         while (true)
         {
             long type;
@@ -168,8 +170,7 @@ internal sealed class Http3Connection : IAsyncDisposable
 
                     // Unknown frame types are ignored (RFC 9114, section 9), up to a limit: the frame headers count, so
                     // that empty frames do too
-                    skippedBytes += VariableLengthInteger.GetEncodedLength(type) + VariableLengthInteger.GetEncodedLength(length) + length;
-                    if (skippedBytes > MaxSkippedBytesBeforeHeaders)
+                    if (reader.Consumed - start + length > MaxSkippedBytesBeforeHeaders)
                         throw new Http3ProtocolException(Http3ErrorCode.ExcessiveLoad, "Too many unknown frames before the HEADERS frame.");
 
                     await reader.SkipAsync(length, cancellationToken).ConfigureAwait(false);
@@ -258,7 +259,8 @@ internal sealed class Http3Connection : IAsyncDisposable
             if (first is not { } type)
                 return;
 
-            var typeLength = VariableLengthInteger.GetEncodedLength(type);
+            // The bytes read so far are the type, which can be longer than its shortest encoding
+            var typeLength = (int)stream.BytesRead;
             if (stream.Type is MsQuicStreamType.Unidirectional)
             {
                 switch (type)
@@ -285,7 +287,7 @@ internal sealed class Http3Connection : IAsyncDisposable
                     case Http3StreamType.WebTransport:
                         {
                             var sessionId = await ReadSessionIdAsync(stream, headerCancellationToken).ConfigureAwait(false);
-                            keepStream = RouteStream(sessionId, stream, typeLength + VariableLengthInteger.GetEncodedLength(sessionId));
+                            keepStream = RouteStream(sessionId, stream, (int)stream.BytesRead);
                             return;
                         }
 
@@ -303,7 +305,7 @@ internal sealed class Http3Connection : IAsyncDisposable
             if (type == Http3FrameType.WebTransportStream)
             {
                 var sessionId = await ReadSessionIdAsync(stream, headerCancellationToken).ConfigureAwait(false);
-                keepStream = RouteStream(sessionId, stream, typeLength + VariableLengthInteger.GetEncodedLength(sessionId));
+                keepStream = RouteStream(sessionId, stream, (int)stream.BytesRead);
                 return;
             }
 
@@ -315,7 +317,7 @@ internal sealed class Http3Connection : IAsyncDisposable
             List<QPackField> fields;
             try
             {
-                fields = await ReadHeadersAsync(reader, type, headerCancellationToken).ConfigureAwait(false);
+                fields = await ReadHeadersAsync(reader, type, typeLength, headerCancellationToken).ConfigureAwait(false);
             }
             catch (Http3ProtocolException ex) when (ex.ErrorCode is Http3ErrorCode.RequestIncomplete or Http3ErrorCode.MessageError or Http3ErrorCode.ExcessiveLoad)
             {

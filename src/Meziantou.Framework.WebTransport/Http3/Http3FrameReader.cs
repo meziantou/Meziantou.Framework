@@ -7,10 +7,14 @@ internal sealed class Http3FrameReader
     private readonly byte[] _buffer = new byte[16 * 1024];
     private int _start;
     private int _end;
+    private long _consumed;
 
     public Http3FrameReader(Stream stream) => _stream = stream;
 
     public int Buffered => _end - _start;
+
+    // The number of bytes of the stream the reader returned or skipped, as they were encoded
+    public long Consumed => _consumed;
 
     // Returns null at the end of the stream, when it ends between two frames
     public async ValueTask<(long Type, long Length)?> ReadFrameHeaderAsync(CancellationToken cancellationToken)
@@ -39,6 +43,7 @@ internal sealed class Http3FrameReader
 
         VariableLengthInteger.TryRead(_buffer.AsSpan(_start, length), out var value, out _);
         _start += length;
+        _consumed += length;
         return value;
     }
 
@@ -66,6 +71,7 @@ internal sealed class Http3FrameReader
         var count = Math.Min(Buffered, destination.Length);
         _buffer.AsSpan(_start, count).CopyTo(destination.Span);
         _start += count;
+        _consumed += count;
         return count;
     }
 
@@ -78,6 +84,7 @@ internal sealed class Http3FrameReader
 
             var count = (int)Math.Min(Buffered, length);
             _start += count;
+            _consumed += count;
             length -= count;
         }
     }

@@ -238,6 +238,8 @@ public sealed class WebTransportSessionTests
         await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, MaxPendingSessionRequests = 0 }));
         await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, MaxConnections = 0 }));
         await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, RequestHeadersTimeout = TimeSpan.Zero }));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, RequestHeadersTimeout = TimeSpan.MaxValue }));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, RequestHeadersTimeout = TimeSpan.FromMilliseconds(uint.MaxValue) }));
     }
 
     [Fact]

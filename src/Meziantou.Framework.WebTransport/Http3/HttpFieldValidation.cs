@@ -66,7 +66,7 @@ internal static class HttpFieldValidation
     public static bool IsConnectionSpecific(string lowercaseName, string value)
     {
         return lowercaseName is "connection" or "keep-alive" or "proxy-connection" or "transfer-encoding" or "upgrade"
-            || (lowercaseName == "te" && value != "trailers");
+            || (lowercaseName == "te" && !string.Equals(value, "trailers", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool IsLowercaseToken(ReadOnlySpan<char> value)

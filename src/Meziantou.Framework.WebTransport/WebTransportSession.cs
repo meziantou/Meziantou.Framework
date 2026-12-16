@@ -186,7 +186,7 @@ public sealed class WebTransportSession : IAsyncDisposable
             int status;
             while (true)
             {
-                response = await Http3Connection.ReadHeadersAsync(reader, firstFrameType: null, cancellationToken).ConfigureAwait(false);
+                response = await Http3Connection.ReadHeadersAsync(reader, firstFrameType: null, firstFrameTypeLength: 0, cancellationToken).ConfigureAwait(false);
                 var statusValue = response.FirstOrDefault(field => field.Name == ":status").Value;
                 if (!int.TryParse(statusValue, NumberStyles.None, CultureInfo.InvariantCulture, out status) || status is < 100 or > 999)
                     throw new WebTransportException(WebTransportError.ProtocolError, "The response has no valid :status.");

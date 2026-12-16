@@ -41,7 +41,8 @@ public sealed class WebTransportListenerOptions
     /// <summary>
     /// Gets or sets the time a client has, once it opens a stream, to send the header of the stream and, for a request, its
     /// HEADERS frame. The listener then resets the stream with <c>H3_REQUEST_REJECTED</c>.
-    /// <see cref="Timeout.InfiniteTimeSpan"/> disables the limit. The default is 10 seconds.
+    /// <see cref="Timeout.InfiniteTimeSpan"/> disables the limit. The default is 10 seconds; the maximum is
+    /// <see cref="uint.MaxValue"/> - 1 milliseconds.
     /// </summary>
     public TimeSpan RequestHeadersTimeout { get; set; } = TimeSpan.FromSeconds(10);
 }

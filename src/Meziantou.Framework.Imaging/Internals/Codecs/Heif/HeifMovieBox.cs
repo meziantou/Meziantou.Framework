@@ -12,6 +12,10 @@ internal sealed class HeifMovieBox : IDisposable
     // The fields of a visual sample entry that precede its boxes: 8 bytes of sample entry, then 70 bytes
     private const int VisualSampleEntryLength = 78;
 
+    // An image sequence has a color track, and maybe an alpha track and a few others; each track costs a few hundred bytes
+    // even when its box is empty, so a moov box cannot hold millions of them
+    private const int MaxTracks = 1024;
+
     private readonly List<HeifTrack> _tracks = [];
 
     // The first track of each identifier: the track extends boxes and the track fragments find their track by its
@@ -151,6 +155,9 @@ internal sealed class HeifMovieBox : IDisposable
 
                 if (type is not HeifFormat.Trak)
                     continue;
+
+                if (movie._tracks.Count is MaxTracks)
+                    throw binding.Unsupported($"The {binding.Name} image sequence has more than {MaxTracks} tracks.", "track count");
 
                 var track = new HeifTrack();
                 movie._tracks.Add(track);

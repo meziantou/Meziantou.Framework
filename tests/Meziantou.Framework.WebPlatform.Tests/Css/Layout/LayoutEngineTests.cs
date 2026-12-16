@@ -311,6 +311,38 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_InMonolithicBox_Pages_DoNotOverflowTheStack()
+    {
+        // The pages search the end of the content that overflows a monolithic box in all its descendants
+        RunOnDeepTree(10_000, "@page { size: 400px 300px; margin: 0 } body > div { contain: size; height: 100px }", "div", "<div id=leaf style='height: 50px'></div>", (document, _) =>
+        {
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 300 });
+            Assert.Single(session.GetPages());
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxesWithBlockSize_Pages_DoNotOverflowTheStack()
+    {
+        // The contents of a box whose block size does not follow them are a parallel flow: each box adds a nested flow to break
+        RunOnDeepTree(10_000, "@page { size: 400px 300px; margin: 0 } div { height: 500px }", "div", "<div id=leaf></div>", (document, _) =>
+        {
+            using var session = document.BeginPrint(new PrintOptions { PageWidth = 400, PageHeight = 300 });
+            Assert.Equal(2, session.GetPages().Count);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_MultiColumnWithSpanner_DoNotOverflowTheStack()
+    {
+        // The boxes of a multi-column container with a column spanner are searched for the spanners they contain
+        RunOnDeepTree(10_000, "body { columns: 2; column-fill: auto; height: 300px } body::before { content: ''; display: block; height: 10px; column-span: all } body > div { height: 100px }", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            Assert.NotNull(document.GetLayoutEngine().GetBorderBoxRect(document.GetElementById("leaf")!));
+        });
+    }
+
+    [Fact]
     public void DeeplyNestedBoxes_ScrollAnchoring_DoesNotOverflowTheStack()
     {
         // The anchor is searched in the partially visible boxes, from the viewport: the deepest one is selected

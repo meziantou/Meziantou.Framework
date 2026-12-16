@@ -366,7 +366,7 @@ internal sealed class FragmentSlicer
 
             // A box whose content starts with a column spanner has nothing before it: as in the browsers (a position at the end of
             // the columns before a spanner is at the start of the columns after it), its first fragment is after the spanner
-            if (spannerBoxes is not null && ReferenceEquals(map, _map) && ContainsSpanner((BoxFragment)fragment, spannerBoxes))
+            if (spannerBoxes is not null && ReferenceEquals(map, _map) && FragmentationFlow.ContainsSpanner((BoxFragment)fragment, spannerBoxes))
             {
                 top = SkipSpannersAt(top);
                 bottom = Math.Max(top, bottom);
@@ -418,7 +418,7 @@ internal sealed class FragmentSlicer
 
         // A fragment in a single fragmentainer is kept, unless it contains a column spanner (placed by the multi-column container)
         // or parallel flows (which have their own breaks)
-        if (!hasGroup && !isTruncated && (spannerBoxes is null || !ContainsSpanner(box, spannerBoxes)))
+        if (!hasGroup && !isTruncated && (spannerBoxes is null || !FragmentationFlow.ContainsSpanner(box, spannerBoxes)))
         {
             var last = Math.Clamp(Math.Max(borderBoxLast, map.MapEnd(ClampToColumns(_flow.GetSubtreeEnd(fragment, bottom), isEnd: true), top).Index), first, Math.Max(first, cap));
             if (first == last)
@@ -677,7 +677,7 @@ internal sealed class FragmentSlicer
         var headerSize = 0;
         var footerSize = 0;
         var result = new (Fragment Fragment, double BlockOffset)[lastIndex - firstIndex + 1];
-        if (result.Length == 1 && !isTruncated && (spannerBoxes is null || !ContainsSpanner(box, spannerBoxes)))
+        if (result.Length == 1 && !isTruncated && (spannerBoxes is null || !FragmentationFlow.ContainsSpanner(box, spannerBoxes)))
             return new Slices(first, [(fragment, topOffset)]);
 
         for (var index = firstIndex; index <= lastIndex; index++)
@@ -1327,17 +1327,5 @@ internal sealed class FragmentSlicer
         }
 
         return position;
-    }
-
-    /// <summary>Returns whether the in-flow descendants of a fragment include a column spanner.</summary>
-    private static bool ContainsSpanner(BoxFragment fragment, HashSet<ContainerBox> spannerBoxes)
-    {
-        foreach (var child in fragment.ChildrenSpan)
-        {
-            if (child is BoxFragment childBox && (spannerBoxes.Contains(childBox.Box) || ContainsSpanner(childBox, spannerBoxes)))
-                return true;
-        }
-
-        return false;
     }
 }

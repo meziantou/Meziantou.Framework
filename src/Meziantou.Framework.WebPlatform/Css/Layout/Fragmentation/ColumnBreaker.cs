@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -514,6 +515,8 @@ internal static partial class ColumnBreaker
             _map.AddCloneRestart(_index, new CloneRestart(candidate.Position, end, contentStart));
         }
 
+        private AdvanceResult AdvanceOnNewStack(double blockSize) => StackGuard.RunOnNewStack(() => Advance(blockSize));
+
         /// <summary>
         /// Places the content of the flow in the next fragmentainer (https://drafts.csswg.org/css-break-3/#best-breaks): it ends at
         /// the forced break it contains, else at the latest possible break that keeps its content in it, preferring the breaks that
@@ -522,6 +525,10 @@ internal static partial class ColumnBreaker
         /// </summary>
         public AdvanceResult Advance(double blockSize)
         {
+            // (the recursion over the nested parallel flows continues on a new stack when they are deeply nested)
+            if (!StackGuard.HasSufficientStack)
+                return AdvanceOnNewStack(blockSize);
+
             _pieces.Clear();
             _pieces.Add((double.NegativeInfinity, _position - _displayOffset));
             if (!double.IsNaN(_leadingEnd))

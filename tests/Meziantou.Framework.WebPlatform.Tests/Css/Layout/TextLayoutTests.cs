@@ -696,6 +696,38 @@ public sealed class TextLayoutTests : IDisposable
         Assert.Equal("XXXXXXXX", GetText(texts[2]));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task TextWrapStyle_BalanceManyGroupsOfLines()
+    {
+        await Task.Yield();
+
+        // Each inline size tried for a group breaks only the lines of the group again, not the 8000 lines of the content
+        var content = string.Concat(Enumerable.Repeat("XX XX XX XX<br>", 4000));
+        var document = Parse($"<div id=d style='width: 80px; text-wrap-style: balance'>{content}</div>");
+        var texts = GetTextFragments(document, "d");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(8000, texts.Count);
+        Assert.Equal("XX XX", GetText(texts[0]));
+        Assert.Equal("XX XX", GetText(texts[1]));
+        Assert.Equal("XX XX", GetText(texts[^2]));
+        Assert.Equal("XX XX", GetText(texts[^1]));
+    }
+
+    [Fact]
+    public void TextWrapStyle_BalanceManyGroupsOfLinesNextToAFloat()
+    {
+        // The lines are laid out again for each reduction tried for a group: the groups after a number of laid out lines are
+        // broken greedily ("XX XX XX" and "XX")
+        var content = string.Concat(Enumerable.Repeat("XX XX XX XX<br>", 4000));
+        var document = Parse($"<div style='float: left; width: 10px; height: 10px'></div><div id=d style='width: 90px; text-wrap-style: balance'>{content}</div>");
+        var texts = GetTextFragments(document, "d");
+        Assert.Equal(8000, texts.Count);
+        Assert.Equal("XX XX", GetText(texts[0]));
+        Assert.Equal("XX XX", GetText(texts[1]));
+        Assert.Equal("XX XX XX", GetText(texts[^2]));
+        Assert.Equal("XX", GetText(texts[^1]));
+    }
+
     [Fact]
     public void TextAutospace_UprightCharacterOfAnotherElement()
     {

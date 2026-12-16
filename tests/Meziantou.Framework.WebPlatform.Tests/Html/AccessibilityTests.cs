@@ -34,6 +34,10 @@ public sealed class AccessibilityTests : IDisposable
     [InlineData("<main><footer id=target>x</footer></main>", "sectionfooter")]
     [InlineData("<ul><li id=target>x</li></ul>", "listitem")]
     [InlineData("<ul role=none><li id=target>x</li></ul>", "none")]
+    [InlineData("<li><section><li id=target>x</li></section></li>", "generic")]
+    [InlineData("<ul><li><section><li id=target>x</li></section></li></ul>", "generic")]
+    [InlineData("<ul><li role=generic><section><li id=target>x</li></section></li></ul>", "listitem")]
+    [InlineData("<ul><li role=list><section><li id=target>x</li></section></li></ul>", "listitem")]
     [InlineData("<select id=target><option>x</select>", "combobox")]
     [InlineData("<select id=target multiple><option>x</select>", "listbox")]
     [InlineData("<input id=target type=search>", "searchbox")]
@@ -62,6 +66,18 @@ public sealed class AccessibilityTests : IDisposable
     [InlineData("<button id=target aria-hidden=true>x</button>", "button")]
     [InlineData("<div style='display:contents'><button id=target>x</button></div>", "button")]
     public void ComputedRole(string html, string expected) => Assert.Equal(expected, Get(html).ComputedRole);
+
+    [Fact(Timeout = 60_000)]
+    public async Task ComputedRole_DeeplyNestedListItemsNotInAList()
+    {
+        await Task.Yield();
+        var html = string.Concat(Enumerable.Repeat("<li><section>", 2_000)) + "<li id=target>x";
+        var target = Get(html);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        Assert.Equal("generic", target.ComputedRole);
+        Assert.Equal("generic", target.OwnerDocument!.QuerySelector("li")!.ComputedRole);
+    }
 
     [Fact]
     public void AriaNotify_SendsTheNotificationsToTheHost()

@@ -431,6 +431,48 @@ public sealed class ImageSaveTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APathSaveKeepsThePermissionsOfTheFileItReplaces(bool asynchronous)
+    {
+        // The file is replaced by a new one: on Unix, it is created with the mode of the file it replaces, readable by its
+        // owner only, and not with the default mode of a new file
+        var directory = TestFiles.CreateDirectory();
+        try
+        {
+            var path = directory / "private.png";
+            using var image = new Image<Rgba32>(2, 2, new Rgba32(1, 2, 3));
+            image.Save(path);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+
+            using var other = new Image<Rgba32>(3, 1, new Rgba32(4, 5, 6));
+            if (asynchronous)
+            {
+                await other.SaveAsync(path, cancellationToken: XunitCancellationToken);
+            }
+            else
+            {
+                other.Save(path);
+            }
+
+            using var saved = Image.Load(path);
+            Assert.Equal(3, saved.Width);
+            Assert.Equal([path], Directory.GetFiles(directory));
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(path));
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task PreCanceledSavesCreateNoOutput()
     {

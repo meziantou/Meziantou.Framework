@@ -60,19 +60,34 @@ internal static class PrintComparison
         var styleSheet = ComparisonCommon.CreateStyleSheet(root);
         var ahemStyleSheet = CreateAhemStyleSheet(root);
 
-        var inputs = new List<(string Name, byte[] Content, ResourceCache Cache, string StyleSheet)>();
+        // (each input has its own output directory: the files of several corpus directories may have the same name)
+        var inputs = new List<(string Name, string OutputName, byte[] Content, ResourceCache Cache, string StyleSheet)>();
+        var outputNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var directory in (IEnumerable<string>)[Path.Combine(toolDirectory, "print-corpus"), .. options.CorpusDirectories])
         {
             var cache = ResourceCache.FromDirectory(directory, BaseUrl);
             foreach (var file in Directory.EnumerateFiles(directory, "*.html", SearchOption.TopDirectoryOnly).Order(StringComparer.Ordinal))
             {
-                inputs.Add((Path.GetFileName(file), File.ReadAllBytes(file), cache, styleSheet));
+                var name = Path.GetFileName(file);
+                inputs.Add((name, GetOutputName(name), File.ReadAllBytes(file), cache, styleSheet));
             }
         }
 
         foreach (var (name, html) in PrintDocumentGenerator.Generate(options.Generate, options.Seed))
         {
-            inputs.Add((name, Encoding.UTF8.GetBytes(html), ResourceCache.Empty, ahemStyleSheet));
+            inputs.Add((name, GetOutputName(name), Encoding.UTF8.GetBytes(html), ResourceCache.Empty, ahemStyleSheet));
+        }
+
+        string GetOutputName(string name)
+        {
+            var baseName = Path.GetFileNameWithoutExtension(name);
+            var outputName = baseName;
+            for (var i = 2; !outputNames.Add(outputName); i++)
+            {
+                outputName = baseName + "-" + i.ToString(CultureInfo.InvariantCulture);
+            }
+
+            return outputName;
         }
 
         inputs = [.. inputs.Where(input => options.Filter is null || input.Name.Contains(options.Filter, StringComparison.Ordinal))];
@@ -93,9 +108,9 @@ internal static class PrintComparison
         {
             var device = ResolvedDevice.Resolve(playwright, scenario);
             var mapping = RenderScenarios.Map(scenario, device);
-            foreach (var (name, content, cache, inputStyleSheet) in inputs)
+            foreach (var (name, outputName, content, cache, inputStyleSheet) in inputs)
             {
-                var directory = Path.Combine(options.OutputDirectory, scenario.Name, Path.GetFileNameWithoutExtension(name));
+                var directory = Path.Combine(options.OutputDirectory, scenario.Name, outputName);
                 Directory.CreateDirectory(directory);
                 List<string> differences;
                 RenderStatus status;

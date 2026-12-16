@@ -78,6 +78,8 @@ internal sealed class ResourceCache
         ".SVG" => "image/svg+xml",
         ".XHTML" => "application/xhtml+xml",
         ".CSS" => "text/css; charset=utf-8",
+        ".JS" or ".MJS" => "text/javascript; charset=utf-8",
+        ".JSON" => "application/json",
         ".PNG" => "image/png",
         ".JPG" or ".JPEG" => "image/jpeg",
         ".GIF" => "image/gif",

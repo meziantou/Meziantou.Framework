@@ -1182,7 +1182,9 @@ var options = new BrowsingContextOptions
   ([AddDevice](cref:Meziantou.Framework.WebPlatform.Dom.BluetoothProvider.AddDevice)) that match the filters of the page.
   `getDevices()` returns the devices the origin can use, in range or not, and `device.forget()` revokes the permission.
   Both methods fail with a `SecurityError` when the `bluetooth` permissions policy does not allow the frame, or when the
-  top-level page has an opaque origin.
+  top-level page has an opaque origin. Once the permission is revoked (by `forget()` in any window of the origin, or by
+  [Revoke](cref:Meziantou.Framework.WebPlatform.Dom.BluetoothProvider.Revoke)), the operations on the services, the
+  characteristics and the descriptors that a page still holds fail with a `SecurityError`.
 - The pages share the connection of a device: `device.gatt.connect()` calls `ConnectAsync` when the device is not
   connected, and the connection is released when no page uses it. Call
   [Disconnect](cref:Meziantou.Framework.WebPlatform.Dom.BluetoothHostDevice.Disconnect) when the connection is lost: the

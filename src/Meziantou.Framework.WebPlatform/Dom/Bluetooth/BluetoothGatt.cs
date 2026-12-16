@@ -16,6 +16,7 @@ public sealed class BluetoothRemoteGattServer
     private const string ServicesDisconnectedMessage = "GATT Server is disconnected. Cannot retrieve services. (Re)connect first with `device.gatt.connect`.";
     private const string NotAllowedToAccessAnyServiceMessage = "Origin is not allowed to access any service. Tip: Add the service UUID to 'optionalServices' in requestDevice() options. https://goo.gl/HxfxSQ";
     private const string NotAllowedToAccessServiceMessage = "Origin is not allowed to access the service. Tip: Add the service UUID to 'optionalServices' in requestDevice() options. https://goo.gl/HxfxSQ";
+    private const string NotAllowedToAccessDeviceMessage = "Origin is not allowed to access the device. It was forgotten, or its permission was revoked.";
 
     // [[attributeInstanceMap]] of the connection: the objects are created once per connection
     private readonly Dictionary<BluetoothHostService, BluetoothRemoteGattService> _services = [];
@@ -60,7 +61,7 @@ public sealed class BluetoothRemoteGattServer
     {
         var device = Device.HostDevice;
         if (State.GetAllowedDevice(device) is null)
-            return Task.FromException<BluetoothRemoteGattServer>(new DomException("Origin is not allowed to access the device. It was forgotten, or its permission was revoked.", "SecurityError"));
+            return Task.FromException<BluetoothRemoteGattServer>(new DomException(NotAllowedToAccessDeviceMessage, "SecurityError"));
 
         if (device.Provider is null || device.Provider != State.Provider)
             return Task.FromException<BluetoothRemoteGattServer>(new DomException("Bluetooth Device is no longer in range.", "NetworkError"));
@@ -243,6 +244,19 @@ public sealed class BluetoothRemoteGattServer
         => !BluetoothBlocklist.IsBlocklisted(service.Uuid) && State.GetAllowedDevice(Device.HostDevice) is { } allowed && allowed.IsServiceAllowed(service.Uuid);
 
     /// <summary>
+    /// The error of an operation on a service, or on its characteristics and descriptors, when the origin is not allowed to
+    /// use the device anymore (it was forgotten in another window, or the host revoked the permission) or the service, or null.
+    /// </summary>
+    internal DomException? GetPermissionError(BluetoothHostService service)
+    {
+        var allowed = State.GetAllowedDevice(Device.HostDevice);
+        if (allowed is null)
+            return new DomException(NotAllowedToAccessDeviceMessage, "SecurityError");
+
+        return allowed.IsServiceAllowed(service.Uuid) ? null : new DomException(NotAllowedToAccessServiceMessage, "SecurityError");
+    }
+
+    /// <summary>
     /// Clean up the disconnected device (https://bluetooth.spec.whatwg.org/#clean-up-the-disconnected-device): the attributes
     /// of the connection are invalid, the notifications stop, and the device gets a <c>gattserverdisconnected</c> event.
     /// </summary>
@@ -400,8 +414,9 @@ public sealed class BluetoothRemoteGattService : EventTarget
     /// <summary>
     /// Returns the first characteristic with a UUID (https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattservice-getcharacteristic).
     /// The task fails with a <see cref="TypeErrorException"/> for an invalid UUID, a <c>SecurityError</c> for a blocklisted
-    /// UUID, a <c>NetworkError</c> when the window is not connected, an <c>InvalidStateError</c> when the service was removed
-    /// or belongs to a previous connection, and a <c>NotFoundError</c> when the service has no such characteristic.
+    /// UUID or when the origin is not allowed to use the device anymore, a <c>NetworkError</c> when the window is not
+    /// connected, an <c>InvalidStateError</c> when the service was removed or belongs to a previous connection, and a
+    /// <c>NotFoundError</c> when the service has no such characteristic.
     /// </summary>
     /// <param name="characteristic">The UUID, the alias (a number) or the name of the characteristic.</param>
     /// <seealso href="https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattservice-getcharacteristic"/>
@@ -465,6 +480,9 @@ public sealed class BluetoothRemoteGattService : EventTarget
         if (!Server.Connected)
             return Task.FromException<TResult>(new DomException(CharacteristicsDisconnectedMessage, "NetworkError"));
 
+        if (Server.GetPermissionError(HostService) is { } permissionError)
+            return Task.FromException<TResult>(permissionError);
+
         if (_generation != Server.Generation)
             return Task.FromException<TResult>(GetStateError()!);
 
@@ -502,6 +520,9 @@ public sealed class BluetoothRemoteGattService : EventTarget
 
         if (!Server.Connected)
             return Task.FromException<TResult>(new DomException(IncludedServicesDisconnectedMessage, "NetworkError"));
+
+        if (Server.GetPermissionError(HostService) is { } permissionError)
+            return Task.FromException<TResult>(permissionError);
 
         if (_generation != Server.Generation)
             return Task.FromException<TResult>(GetStateError()!);
@@ -649,8 +670,9 @@ public sealed class BluetoothRemoteGattCharacteristic : EventTarget
     /// <summary>
     /// Returns the first descriptor with a UUID (https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattcharacteristic-getdescriptor).
     /// The task fails with a <see cref="TypeErrorException"/> for an invalid UUID, a <c>SecurityError</c> for a blocklisted
-    /// UUID, a <c>NetworkError</c> when the window is not connected, an <c>InvalidStateError</c> when the characteristic was
-    /// removed or belongs to a previous connection, and a <c>NotFoundError</c> when it has no such descriptor.
+    /// UUID or when the origin is not allowed to use the device anymore, a <c>NetworkError</c> when the window is not
+    /// connected, an <c>InvalidStateError</c> when the characteristic was removed or belongs to a previous connection, and a
+    /// <c>NotFoundError</c> when it has no such descriptor.
     /// </summary>
     /// <param name="descriptor">The UUID, the alias (a number) or the name of the descriptor.</param>
     /// <seealso href="https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattcharacteristic-getdescriptor"/>
@@ -671,9 +693,9 @@ public sealed class BluetoothRemoteGattCharacteristic : EventTarget
     /// Reads the value (https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattcharacteristic-readvalue) with
     /// <see cref="BluetoothHostCharacteristic"/>: <see cref="ValueView"/> is the new value, and the characteristic gets a
     /// <c>characteristicvaluechanged</c> event before the task completes. The task (whose result is the <c>DataView</c> of
-    /// the value) fails with a <c>SecurityError</c> for a blocklisted characteristic, a <c>NetworkError</c> when the window is
-    /// not connected, an <c>InvalidStateError</c> when the characteristic was removed, and a <c>NotSupportedError</c> when it
-    /// cannot be read.
+    /// the value) fails with a <c>SecurityError</c> for a blocklisted characteristic or when the origin is not allowed to use
+    /// the device anymore, a <c>NetworkError</c> when the window is not connected, an <c>InvalidStateError</c> when the
+    /// characteristic was removed, and a <c>NotSupportedError</c> when it cannot be read.
     /// </summary>
     /// <seealso href="https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattcharacteristic-readvalue"/>
     [IdlMember("readValue", "https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattcharacteristic-readvalue")]
@@ -703,10 +725,10 @@ public sealed class BluetoothRemoteGattCharacteristic : EventTarget
 
     /// <summary>
     /// Writes the value with the Write Characteristic Value procedure (https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattcharacteristic-writevaluewithresponse):
-    /// <see cref="ValueView"/> is the new value. The task fails with a <c>SecurityError</c> for a blocklisted characteristic,
-    /// an <c>InvalidModificationError</c> for a value longer than 512 bytes, a <c>NetworkError</c> when the window is not
-    /// connected, an <c>InvalidStateError</c> when the characteristic was removed, and a <c>NotSupportedError</c> when it
-    /// cannot be written.
+    /// <see cref="ValueView"/> is the new value. The task fails with a <c>SecurityError</c> for a blocklisted characteristic
+    /// or when the origin is not allowed to use the device anymore, an <c>InvalidModificationError</c> for a value longer
+    /// than 512 bytes, a <c>NetworkError</c> when the window is not connected, an <c>InvalidStateError</c> when the
+    /// characteristic was removed, and a <c>NotSupportedError</c> when it cannot be written.
     /// </summary>
     /// <param name="value">The value (at most 512 bytes).</param>
     /// <seealso href="https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattcharacteristic-writevaluewithresponse"/>
@@ -820,8 +842,14 @@ public sealed class BluetoothRemoteGattCharacteristic : EventTarget
     // https://bluetooth.spec.whatwg.org/#bluetooth-tree: the parent of a characteristic is its service
     internal override EventTarget? GetTheParent(Event @event) => Service;
 
-    /// <summary>The errors of the operations on the value: the window is not connected, or the characteristic is not valid.</summary>
-    private DomException? GetOperationError() => Server.Connected ? GetStateError() : new DomException(OperationsDisconnectedMessage, "NetworkError");
+    /// <summary>The errors of the operations on the value: the window is not connected, the origin is not allowed to use the device or the service anymore, or the characteristic is not valid.</summary>
+    private DomException? GetOperationError()
+    {
+        if (!Server.Connected)
+            return new DomException(OperationsDisconnectedMessage, "NetworkError");
+
+        return Server.GetPermissionError(Service.HostService) ?? GetStateError();
+    }
 
     // WriteCharacteristicValue (https://bluetooth.spec.whatwg.org/#writecharacteristicvalue)
     private Task WriteCharacteristicValue(ReadOnlyMemory<byte> value, BluetoothWriteType writeType)
@@ -872,6 +900,9 @@ public sealed class BluetoothRemoteGattCharacteristic : EventTarget
 
         if (!Server.Connected)
             return Task.FromException<TResult>(new DomException(DescriptorsDisconnectedMessage, "NetworkError"));
+
+        if (Server.GetPermissionError(Service.HostService) is { } permissionError)
+            return Task.FromException<TResult>(permissionError);
 
         if (_generation != Server.Generation)
             return Task.FromException<TResult>(GetStateError()!);
@@ -942,8 +973,8 @@ public sealed class BluetoothRemoteGattDescriptor
     /// <summary>
     /// Reads the value (https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattdescriptor-readvalue) with
     /// <see cref="BluetoothHostDescriptor"/>. The task (whose result is the <c>DataView</c> of the value) fails with a
-    /// <c>SecurityError</c> for a blocklisted descriptor, a <c>NetworkError</c> when the window is not connected, and an
-    /// <c>InvalidStateError</c> when the descriptor was removed.
+    /// <c>SecurityError</c> for a blocklisted descriptor or when the origin is not allowed to use the device anymore, a
+    /// <c>NetworkError</c> when the window is not connected, and an <c>InvalidStateError</c> when the descriptor was removed.
     /// </summary>
     /// <seealso href="https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattdescriptor-readvalue"/>
     [IdlMember("readValue", "https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattdescriptor-readvalue")]
@@ -969,9 +1000,9 @@ public sealed class BluetoothRemoteGattDescriptor
 
     /// <summary>
     /// Writes the value (https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattdescriptor-writevalue). The task fails
-    /// with a <c>SecurityError</c> for a blocklisted descriptor, an <c>InvalidModificationError</c> for a value longer than
-    /// 512 bytes, a <c>NetworkError</c> when the window is not connected, and an <c>InvalidStateError</c> when the descriptor
-    /// was removed.
+    /// with a <c>SecurityError</c> for a blocklisted descriptor or when the origin is not allowed to use the device anymore,
+    /// an <c>InvalidModificationError</c> for a value longer than 512 bytes, a <c>NetworkError</c> when the window is not
+    /// connected, and an <c>InvalidStateError</c> when the descriptor was removed.
     /// </summary>
     /// <param name="value">The value (at most 512 bytes).</param>
     /// <seealso href="https://bluetooth.spec.whatwg.org/#dom-bluetoothremotegattdescriptor-writevalue"/>
@@ -1012,5 +1043,12 @@ public sealed class BluetoothRemoteGattDescriptor
         return HostDescriptor.Characteristic == Characteristic.HostCharacteristic ? null : DomException.InvalidState("GATT Descriptor no longer exists.");
     }
 
-    private DomException? GetOperationError() => Server.Connected ? GetStateError() : new DomException(BluetoothRemoteGattCharacteristic.OperationsDisconnectedMessage, "NetworkError");
+    /// <summary>The errors of the operations on the value: the window is not connected, the origin is not allowed to use the device or the service anymore, or the descriptor is not valid.</summary>
+    private DomException? GetOperationError()
+    {
+        if (!Server.Connected)
+            return new DomException(BluetoothRemoteGattCharacteristic.OperationsDisconnectedMessage, "NetworkError");
+
+        return Server.GetPermissionError(Characteristic.Service.HostService) ?? GetStateError();
+    }
 }

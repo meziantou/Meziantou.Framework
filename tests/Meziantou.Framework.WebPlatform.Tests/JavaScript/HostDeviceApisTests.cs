@@ -1912,6 +1912,47 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task Bluetooth_RevokedPermission_FailsTheOperationsOfTheConnection()
+    {
+        var bluetooth = new BluetoothProvider();
+        var device = CreateHeartRateMonitor();
+        var included = device.AddService(new BluetoothHostService(BluetoothUuid.GetService("battery_service"), isPrimary: false));
+        device.Services[0].AddIncludedService(included);
+        device.Services[0].Characteristics[1].AddDescriptor(new BluetoothHostDescriptor(BluetoothUuid.GetDescriptor("gatt.characteristic_user_description")));
+        bluetooth.AddDevice(device);
+        bluetooth.Allow(device, "https://example.com", services: null);
+        var document = Load("<script>" + BluetoothScript + "</script>", new BrowsingContextOptions { Bluetooth = new BluetoothOptions { Provider = bluetooth } });
+
+        Assert.Equal("true", await RunAsync(document, """
+            (async () => {
+              const [device] = await navigator.bluetooth.getDevices();
+              await device.gatt.connect();
+              window.service = await device.gatt.getPrimaryService('heart_rate');
+              window.bodyLocation = await service.getCharacteristic('body_sensor_location');
+              window.measurement = await service.getCharacteristic('heart_rate_measurement');
+              window.descriptor = await bodyLocation.getDescriptor('gatt.characteristic_user_description');
+              document.title = device.gatt.connected;
+            })()
+            """));
+
+        // The page still holds the objects of the connection: the operations check the permission of the origin
+        Assert.True(bluetooth.Revoke(device, "https://example.com"));
+        Assert.Equal("SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError,SecurityError", await RunAsync(document, """
+            Promise.allSettled([
+              bodyLocation.readValue(),
+              bodyLocation.writeValueWithResponse(new Uint8Array([2])),
+              measurement.startNotifications(),
+              bodyLocation.getDescriptors(),
+              descriptor.readValue(),
+              descriptor.writeValue(new Uint8Array([2])),
+              service.getCharacteristics(),
+              service.getIncludedServices(),
+            ]).then(results => document.title = results.map(r => r.status === 'rejected' ? r.reason.name : 'fulfilled').join())
+            """));
+        Assert.Equal(new byte[] { 1 }, device.Services[0].Characteristics[1].Value.ToArray());
+    }
+
+    [Fact]
     public async Task Bluetooth_Blocklist()
     {
         var bluetooth = new FirstBluetoothDeviceChooser();

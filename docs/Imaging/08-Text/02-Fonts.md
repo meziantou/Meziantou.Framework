@@ -230,7 +230,8 @@ that describe an outline far larger than the file. Loading and using a font is b
 | [MaxGlyphComplexity](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxGlyphComplexity) | 1,000,000 | The points, components and charstring operators needed to produce one glyph, and the instructions run to hint it; for an SVG glyph, its elements, its path data, the pixels of its images (one for every 16), the dashes of its strokes and the pairs of segments the union of a clipping path compares; for a bitmap glyph, the pixels of its PNG, JPEG or TIFF image (one for every 16). The outlines a text layout records, once for each distinct glyph and size, hold at most 16 coordinates for each of these operations in all, and the images of its SVG and bitmap glyphs at most 64 pixels |
 
 The limits of text layouts ([MaxTextLength](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTextLength), [MaxTextGlyphs](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTextGlyphs), [MaxTextLines](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTextLines)) come from the configuration of the
-font too. See [Resource limits](../05-LoadingAndSaving/07-ResourceLimits.md).
+font too. The annotations of the rubies of a text count toward them: their text with the text of the layout, and
+their glyphs in all, before each annotation is laid out. See [Resource limits](../05-LoadingAndSaving/07-ResourceLimits.md).
 
 A font fails with the exceptions of images, with [ImageFormat.Unknown](cref:Meziantou.Framework.Imaging.ImageFormat.Unknown): [UnknownImageFormatException](cref:Meziantou.Framework.Imaging.UnknownImageFormatException) when the data is
 not a font, [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException) for a malformed font, [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException) for a feature the

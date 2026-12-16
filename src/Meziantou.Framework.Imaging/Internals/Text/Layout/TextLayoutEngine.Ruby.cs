@@ -20,14 +20,24 @@ internal sealed partial class TextLayoutEngine
 {
     /// <summary>Lays out the annotations of the rubies of the text, and measures their bases.</summary>
     /// <returns>The annotation of each span that is the base of a ruby, or <see langword="null"/> when the text has none.</returns>
+    /// <exception cref="ImageResourceLimitException">
+    /// The text and the annotations exceed <see cref="ImageResourceLimits.MaxTextLength"/>, or the glyphs of the annotations
+    /// <see cref="ImageResourceLimits.MaxTextGlyphs"/>: the annotations are text of the layout, checked before each one is laid out.
+    /// </exception>
     private RubyAnnotation?[]? CreateRubies()
     {
         RubyAnnotation?[]? rubies = null;
+        long textLength = _text.Length;
+        long annotationGlyphs = 0;
         for (var i = 0; i < _spans.Length; i++)
         {
             var span = _spans[i];
             if (span.RubyText is null || span.Length == 0)
                 continue;
+
+            textLength += span.RubyText.Length;
+            if (textLength > _limits.MaxTextLength)
+                throw new ImageResourceLimitException(ImageResourceLimitKind.TextLength, _limits.MaxTextLength, textLength);
 
             var options = new TextLayoutOptions
             {
@@ -41,6 +51,10 @@ internal sealed partial class TextLayoutEngine
                 ? null
                 : Create(span.RubyText, [new TextSpan(0, span.RubyText.Length, span.RubyStyle!)], options, _scale, double.PositiveInfinity, double.PositiveInfinity);
             var baseText = Create(_text.Substring(span.Start, span.Length), [new TextSpan(0, span.Length, span.Style)], options, _scale, double.PositiveInfinity, double.PositiveInfinity);
+            annotationGlyphs += annotation?.Glyphs.Length ?? 0;
+            if (annotationGlyphs > _limits.MaxTextGlyphs)
+                throw new ImageResourceLimitException(ImageResourceLimitKind.TextGlyphs, _limits.MaxTextGlyphs, annotationGlyphs);
+
             var along = annotation is null ? 0 : GetAlong(annotation);
             var size = GetSize(span.Style);
             rubies ??= new RubyAnnotation?[_spans.Length];

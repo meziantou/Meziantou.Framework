@@ -2285,6 +2285,31 @@ public sealed class TextLayoutTests
     }
 
     [Fact]
+    public void TheAnnotationsOfRubiesCountTowardTheLimitsOfTheText()
+    {
+        // 30 rubies of one character, each with an annotation of 10: 330 characters of text, and 300 glyphs of annotations
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x4E00] = FontSamples.BoxA;
+        Font Load(ImageResourceLimits limits) => FontTestSupport.Load(builder, new FontLoadOptions { Configuration = new ImageConfiguration { Limits = limits } });
+        static RichText Rubies(Font font)
+        {
+            var style = new TextStyle(font, 16);
+            var annotationStyle = new TextStyle(font, 8);
+            var text = new RichTextBuilder();
+            for (var i = 0; i < 30; i++)
+            {
+                text.AppendRuby("\u4E00", style, new string('\u4E00', 10), annotationStyle);
+            }
+
+            return text.Build();
+        }
+
+        Assert.Equal(ImageResourceLimitKind.TextLength, Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create(Rubies(Load(new ImageResourceLimits { MaxTextLength = 329 })))).Kind);
+        Assert.Equal(ImageResourceLimitKind.TextGlyphs, Assert.Throws<ImageResourceLimitException>(() => TextLayout.Create(Rubies(Load(new ImageResourceLimits { MaxTextGlyphs = 299 })))).Kind);
+        Assert.Equal(1, TextLayout.Create(Rubies(Load(new ImageResourceLimits { MaxTextLength = 330, MaxTextGlyphs = 330 }))).LineCount);
+    }
+
+    [Fact]
     public void ARubyAnnotationIsCenteredAboveItsBase()
     {
         // The base, one (A, 16 pixels) and three (C, 12 pixels), is 28 pixels long; its annotation, four ones at 8

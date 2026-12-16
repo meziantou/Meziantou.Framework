@@ -202,6 +202,18 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void ChainOfScrollStateContainers_DoesNotLayOutWithoutEnd()
+    {
+        // Each element becomes a scroll-state container once the snapshot of its parent is taken, at the end of a layout pass:
+        // the document is not laid out again for each of them
+        var document = Parse("<style>div { overflow: auto; height: 100px; margin-top: 50px } #root { container-type: scroll-state } @container scroll-state(scrollable: bottom) { div { container-type: scroll-state } }</style><div id=root>"
+            + string.Concat(Enumerable.Repeat("<div>", 8)) + "<div id=leaf style='height: 1000px'></div>");
+        var engine = document.GetLayoutEngine();
+        engine.EnsureLayout();
+        Assert.True(engine.LayoutCount <= 4, $"Layout count: {engine.LayoutCount}");
+    }
+
+    [Fact]
     public void EnsureLayout_IsCachedUntilAChange()
     {
         var document = Parse("<div id=target style='height: 10px'></div>");

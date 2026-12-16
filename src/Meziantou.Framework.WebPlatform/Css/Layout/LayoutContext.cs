@@ -45,6 +45,12 @@ internal sealed class LayoutContext
     /// </summary>
     internal int BlockEndMarginTrimDepth { get; set; }
 
+    /// <summary>The number of line-clamp containers whose contents are being laid out (see <see cref="LineClamp.Layout"/>).</summary>
+    internal int LineClampDepth { get; set; }
+
+    /// <summary>The number of layouts of the line-clamp containers nested in another one, after their first layout (see <see cref="LineClamp.Layout"/>).</summary>
+    internal int NestedLineClampRelayoutCount { get; set; }
+
     /// <summary>The states of the nested multi-column containers laid out in the strip of the outermost one: they keep the layout pass until it is fragmented.</summary>
     internal List<MultiColumnState> NestedColumnStates { get; } = [];
 

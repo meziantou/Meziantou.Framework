@@ -28,6 +28,12 @@ fails.
   block containers that trim the margins at their block-end edge (`margin-trim: block-end`, or a block-end margin that
   an ancestor trims) does not trim the margins of its own children at that edge: each of these containers can lay out
   its children twice to find these margins, so the time of the layout grows exponentially with the depth.
+- **Nested line-clamp containers.** A line-clamp container (`line-clamp`, `-webkit-line-clamp`) is laid out several
+  times to find its clamp point, and each of these layouts lays out the line-clamp containers nested in it. The engine
+  usually reuses the layouts of the nested containers, but not in the layouts that do not use the results of the
+  previous ones (e.g. in a document with anchor-positioned boxes, or when printing). Once the nested containers were
+  laid out again 10,000 times in a layout, the next nested containers are not clamped: their content after the clamp
+  point is shown. The limit only matters for line-clamp containers nested many levels deep.
 - **Grid lanes track sizing.** To size the tracks of a grid lanes container, each item with an automatic position is
   placed at every track it could start at. These positions, each counted as many times as the item spans tracks, are
   limited to 262,144 per container. Beyond the limit, each item is placed at a single position, the next one in turn,

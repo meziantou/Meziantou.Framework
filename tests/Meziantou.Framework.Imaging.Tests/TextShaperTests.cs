@@ -1976,11 +1976,25 @@ public sealed class TextShaperTests
             BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(2 + (i * 2)), (ushort)words[i]);
         }
 
-        var cache = new CoverageCache(offset: 2);
+        var cache = new CoverageCache(CreateDigests(), offset: 2);
+
+        // A cache whose digests have no memory left for its pages, and one whose digests have no work left to check
+        // the order of the table, look the glyphs up in the table.
+        var withoutMemory = CreateDigests();
+        Assert.True(withoutMemory.TryReserve(withoutMemory.RemainingMemory));
+        var withoutPages = new CoverageCache(withoutMemory, offset: 2);
+        var withoutWork = CreateDigests();
+        Assert.True(withoutWork.TryCharge(withoutWork.RemainingWork));
+        var withoutOrder = new CoverageCache(withoutWork, offset: 2);
         for (var glyph = 0; glyph < 1100; glyph++)
         {
-            Assert.Equal(Find(() => LayoutCommon.GetCoverage(table, 2, glyph)), Find(() => cache.Get(table, glyph)));
+            var expected = Find(() => LayoutCommon.GetCoverage(table, 2, glyph));
+            Assert.Equal(expected, Find(() => cache.Get(table, glyph)));
+            Assert.Equal(expected, Find(() => withoutPages.Get(table, glyph)));
+            Assert.Equal(expected, Find(() => withoutOrder.Get(table, glyph)));
         }
+
+        Assert.Equal(0, withoutMemory.RemainingMemory);
 
         static string Find(Func<int> lookup)
         {
@@ -1995,11 +2009,86 @@ public sealed class TextShaperTests
         }
     }
 
+    [Fact]
+    public void TheCoverageCachesKeepTheMemoryOfThePagesThatCoverGlyphs()
+    {
+        // A coverage table of the glyphs 1 to 3, at the offset 2 of a table.
+        byte[] table = [0, 0, 0, 1, 0, 3, 0, 1, 0, 2, 0, 3];
+        var digests = CreateDigests();
+        var memory = digests.RemainingMemory;
+        var cache = digests.GetCoverage(2);
+        Assert.NotNull(cache);
+        Assert.Equal(memory - CoverageCache.Size, digests.RemainingMemory);
+
+        // A page without glyph of the table is the shared empty page: only the directory up to it is kept.
+        var directory = ((60_000 >> 8) + 1) * IntPtr.Size;
+        Assert.Equal(LayoutCommon.NotCovered, cache.Get(table, 60_000));
+        Assert.Equal(memory - CoverageCache.Size - directory, digests.RemainingMemory);
+        Assert.Equal(2, cache.Get(table, 3));
+        Assert.Equal(memory - CoverageCache.Size - directory - CoverageCache.PageSize, digests.RemainingMemory);
+
+        // Once the memory is spent, no other cache is made: the glyphs are looked up in their table.
+        Assert.True(digests.TryReserve(digests.RemainingMemory));
+        Assert.Null(digests.GetCoverage(4));
+        Assert.Same(cache, digests.GetCoverage(2));
+        Assert.Equal(1, cache.Get(table, 2));
+    }
+
+    [Fact]
+    public void TheLookupsAtOneOffsetShareTheirDigests()
+    {
+        // Two thousand lookups that are one lookup of a thousand subtables, which are one subtable whose coverage has
+        // a hundred glyphs: the subtables are read once, and the coverage once.
+        var font = FontTestSupport.Load(CreateFontWithSubtables(lookupCount: 2000, subtableCount: 1000, coverageCount: 100));
+        var digests = ShapingCache.Create(font.Face, isPositioning: false);
+        var work = digests.RemainingWork;
+        var digest = digests.Get(0, out var subtables);
+        Assert.True(digest.MayContain(FontSamples.BoxB));
+        Assert.NotNull(subtables);
+        Assert.True(digests.IsSimpleSubstitution(0));
+        Assert.Equal(work - 1000 - 100, digests.RemainingWork);
+        for (var i = 1; i < 2000; i++)
+        {
+            Assert.Equal(digest, digests.Get(i, out var others));
+            Assert.Same(subtables, others);
+            Assert.True(digests.IsSimpleSubstitution(i));
+        }
+
+        Assert.Equal(work - 1000 - 100, digests.RemainingWork);
+    }
+
+    [Fact]
+    public void ALookupWhoseDigestIsRefusedTheWorkIsTriedAtEveryGlyph()
+    {
+        var builder = FontSamples.Boxes();
+        builder.KerningPairs.Clear();
+        builder.RawTables["GSUB"] = FontTestSupport.BuildSingleSubstitutions(("ccmp", FontSamples.BoxA, FontSamples.BoxC));
+        var font = FontTestSupport.Load(builder);
+
+        var digests = ShapingCache.Create(font.Face, isPositioning: false);
+        Assert.True(digests.TryCharge(digests.RemainingWork));
+        Assert.Equal(GlyphDigest.All, digests.Get(0, out var subtables));
+        Assert.Null(subtables);
+        Assert.True(digests.IsSimpleSubstitution(0));
+
+        // The digests of a cache whose work is spent give the glyphs the other digests give.
+        var cache = new ShapingCache();
+        var exhausted = cache.GetDigests(font.Face, isPositioning: false);
+        Assert.True(exhausted.TryCharge(exhausted.RemainingWork));
+        Assert.True(exhausted.TryReserve(exhausted.RemainingMemory));
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, "ABAB");
+        TextShaper.Shape(buffer, font.Face, UnicodeScript.Latin, languages: [], isRightToLeft: false, [], cache: cache);
+        Assert.Equal(Format(Shape(font, "ABAB")), Format(buffer));
+        Assert.Equal(FontSamples.BoxC, buffer.Info[0].Glyph);
+    }
+
     /// <summary>
     /// Creates a font whose <c>ccmp</c> feature has lookups that all are the same table, which has subtables that all
-    /// are the same single substitution: it replaces the box B by itself.
+    /// are the same single substitution: it replaces the box B, and the glyphs after it up to the size of its coverage,
+    /// by themselves.
     /// </summary>
-    private static FontBuilder CreateFontWithSubtables(int lookupCount, int subtableCount)
+    private static FontBuilder CreateFontWithSubtables(int lookupCount, int subtableCount, int coverageCount = 1)
     {
         var table = new List<byte>();
         void UInt16(int value)
@@ -2057,13 +2146,19 @@ public sealed class TextShaperTests
         UInt16(6);
         UInt16(0);
         UInt16(1);
-        UInt16(1);
-        UInt16(FontSamples.BoxB);
+        UInt16(coverageCount);
+        for (var i = 0; i < coverageCount; i++)
+        {
+            UInt16(FontSamples.BoxB + i);
+        }
 
         var builder = FontSamples.Boxes();
         builder.RawTables["GSUB"] = [.. table];
         return builder;
     }
+
+    /// <summary>Creates the digests of the lookups of the GSUB table of a font.</summary>
+    private static LookupDigests CreateDigests() => ShapingCache.Create(FontTestSupport.Load(CreateFontWithSubtables(lookupCount: 1, subtableCount: 1)).Face, isPositioning: false);
 
     private static GlyphInfo[] ParseCodePoints(string text)
     {

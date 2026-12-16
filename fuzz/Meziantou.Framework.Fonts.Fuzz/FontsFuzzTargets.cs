@@ -1888,6 +1888,78 @@ public static class FontsFuzzTargets
 
             index++;
         }
+
+        // boxes.ttf with layout tables that make the digests and the coverage caches work: many lookups that are
+        // one lookup of many subtables with one large coverage table.
+        var boxes = CopyTables(FontLoader.Load(GetFontSeeds().Single(seed => seed.Name == "boxes.ttf").Data, SharedEnvironment)[0]);
+        var shared = new SortedDictionary<uint, byte[]>(boxes) { [FontTags.Gsub] = WriteSharedLookups(lookupCount: 300, subtableCount: 200, coverageCount: 2000) };
+        shared.Remove(FontTags.Gpos);
+        yield return ("shared-lookups", [0x00, 1, 0x00, 0x00, 0, (byte)text.Length, .. text, .. FontSubsetter.WriteSfnt(FontTags.TrueType, shared)]);
+    }
+
+    /// <summary>
+    /// Writes a GSUB table whose <c>ccmp</c> feature has lookups that all are one lookup, whose subtables all are one
+    /// single substitution of the glyphs from 1: they replace each glyph by itself.
+    /// </summary>
+    private static byte[] WriteSharedLookups(int lookupCount, int subtableCount, int coverageCount)
+    {
+        var table = new FontWriter();
+        var featureList = 10 + 20;
+        var lookupList = featureList + 12 + (lookupCount * 2);
+        WriteLayoutHeader(table, featureList, lookupList, "ccmp", lookupCount);
+        table.UInt16(lookupCount);
+        for (var i = 0; i < lookupCount; i++)
+        {
+            table.UInt16(2 + (lookupCount * 2));
+        }
+
+        table.UInt16(1);
+        table.UInt16(0);
+        table.UInt16(subtableCount);
+        for (var i = 0; i < subtableCount; i++)
+        {
+            table.UInt16(6 + (subtableCount * 2));
+        }
+
+        table.UInt16(1);
+        table.UInt16(6);
+        table.UInt16(0);
+        table.UInt16(1);
+        table.UInt16(coverageCount);
+        for (var i = 0; i < coverageCount; i++)
+        {
+            table.UInt16(1 + i);
+        }
+
+        return table.ToArray();
+    }
+
+    /// <summary>Writes the header of a layout table, its script list (the default script) and a feature of lookups from 0.</summary>
+    private static void WriteLayoutHeader(FontWriter table, int featureList, int lookupList, string feature, int lookupCount)
+    {
+        table.UInt16(1);
+        table.UInt16(0);
+        table.UInt16(10);
+        table.UInt16(featureList);
+        table.UInt16(lookupList);
+        table.UInt16(1);
+        table.Bytes("DFLT"u8);
+        table.UInt16(8);
+        table.UInt16(4);
+        table.UInt16(0);
+        table.UInt16(0);
+        table.UInt16(0xFFFF);
+        table.UInt16(1);
+        table.UInt16(0);
+        table.UInt16(1);
+        table.Bytes(System.Text.Encoding.ASCII.GetBytes(feature));
+        table.UInt16(8);
+        table.UInt16(0);
+        table.UInt16(lookupCount);
+        for (var i = 0; i < lookupCount; i++)
+        {
+            table.UInt16(i);
+        }
     }
 
     // The seeds of the split target: the texts of the unit tests, in each direction

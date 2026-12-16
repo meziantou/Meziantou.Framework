@@ -330,7 +330,12 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
   `StopTrackingGlyphs` only the lookups of the applier may change the glyphs, and every glyph a substitution writes goes
   through `SetGlyph`, which adds it to the digest: code that changes glyphs in between (a model of a script, a new
   kind of substitution) stops the tracking first or adds its glyphs. Nothing is passed over that could have thrown: a
-  lookup that reads the mark glyph sets of the GDEF table to skip glyphs is still walked.
+  lookup that reads the mark glyph sets of the GDEF table to skip glyphs is still walked. The digests and the coverage
+  caches (`CoverageCache`) depend on the font alone and live as long as the `ShapingCache`: the lookups at one offset
+  share their digests, and so do the subtables of one large coverage table; the entries they read are charged to a
+  work in proportion with the size of the table (`LookupDigests.TryCharge`) and what they keep to 8 MiB per table
+  (`TryReserve`, the pages that cover no glyph are one shared page). Once either is spent, a lookup gets the digest of
+  every glyph and a glyph is looked up in its coverage table: the same results, at the cost of the lookups of the font.
 - **A pass is linear in the glyphs.** A lookup whose subtables are all substitutions without context (GSUB types 1
   to 4, `LookupDigests.IsSimpleSubstitution`) writes its pass to a second array (`GlyphBuffer.BeginOutput`), as the
   output buffer of HarfBuzz does: a ligature or a sequence no longer moves every glyph after it, which made a long

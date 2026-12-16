@@ -325,7 +325,11 @@ internal sealed partial class LayoutApplier
         var coverage = _coverage;
         if (coverage is null || coverage.Offset != offset)
         {
+            // A font can have more coverage tables than the digests keep.
             coverage = _digests.GetCoverage(offset);
+            if (coverage is null)
+                return LayoutCommon.GetCoverage(data, offset, glyph);
+
             _coverage = coverage;
         }
 

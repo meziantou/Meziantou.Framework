@@ -455,8 +455,22 @@ public sealed class NestingSelector : SimpleSelector
     {
     }
 
+    private SelectorList? _parent;
+    private Specificity _specificity;
+
     /// <summary>The selector of the parent style rule, or null outside of a style rule (bound when the style sheet is applied).</summary>
-    public SelectorList? Parent { get; internal set; }
+    public SelectorList? Parent
+    {
+        get => _parent;
+        internal set
+        {
+            _parent = value;
+
+            // The parent rules are bound before their nested rules, so the nesting selectors of the parent selector already
+            // have their specificity: computing it once per binding keeps deeply nested rules linear
+            _specificity = ComputeSpecificity(value);
+        }
+    }
 
     /// <summary>
     /// Whether the nesting selector is implied by a relative selector of a nested or scoped style rule, or of a &lt;scope-end&gt;
@@ -469,24 +483,23 @@ public sealed class NestingSelector : SimpleSelector
     /// pseudo-element is contextually invalid in the :is() the nesting selector stands for: it never matches and has no
     /// specificity (https://drafts.csswg.org/css-nesting/#nest-selector).
     /// </summary>
-    public override Specificity Specificity
+    public override Specificity Specificity => _specificity;
+
+    private static Specificity ComputeSpecificity(SelectorList? parent)
     {
-        get
+        var result = default(Specificity);
+        if (parent is not null)
         {
-            var result = default(Specificity);
-            if (Parent is { } parent)
+            foreach (var selector in parent.Selectors)
             {
-                foreach (var selector in parent.Selectors)
+                if (!selector.HasPseudoElement)
                 {
-                    if (!selector.HasPseudoElement)
-                    {
-                        result = Specificity.Max(result, selector.Specificity);
-                    }
+                    result = Specificity.Max(result, selector.Specificity);
                 }
             }
-
-            return result;
         }
+
+        return result;
     }
 }
 

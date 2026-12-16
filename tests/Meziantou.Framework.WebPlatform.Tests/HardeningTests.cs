@@ -1,4 +1,6 @@
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Om;
+using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Css.Syntax;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Formatting;
@@ -66,6 +68,31 @@ public sealed class HardeningTests
         var document = HtmlDocumentParser.ParseDocument("<p>a</p>");
         var exception = Record.Exception(() => document.QuerySelectorAll(string.Concat(Enumerable.Repeat(pseudoClass, Depth)) + "p"));
         Assert.True(exception is null or DomException, exception?.ToString());
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Css_DeeplyNestedRulesWithSeveralNestingSelectors_HaveTheirSpecificityComputedInLinearTime()
+    {
+        await Task.Yield();
+
+        // Each nesting selector stands for the two selectors of its parent rule: the specificity is computed once per rule
+        const int NestingDepth = 40;
+        var sheet = new CssStyleSheet();
+        sheet.ReplaceSync(".a {" + string.Concat(Enumerable.Repeat("& b, & {", NestingDepth)) + "color: red" + new string('}', NestingDepth + 1));
+
+        var collector = new CascadeRuleCollector(new MediaEnvironment(), CascadeOrigin.Author, treeRoot: null);
+        collector.AddStyleSheet(sheet, baseUrl: null);
+        collector.Complete();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        var rule = (CssStyleRule)sheet.CssRules[0]!;
+        for (var i = 0; i < NestingDepth; i++)
+        {
+            rule = (CssStyleRule)rule.CssRules[0]!;
+        }
+
+        Assert.Equal(new Specificity(0, 1, NestingDepth), rule.Selectors.Selectors[0].Specificity);
+        Assert.Equal(new Specificity(0, 1, NestingDepth - 1), rule.Selectors.Selectors[1].Specificity);
     }
 
     [Fact]

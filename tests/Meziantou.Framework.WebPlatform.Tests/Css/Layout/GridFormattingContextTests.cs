@@ -113,15 +113,16 @@ public sealed class GridFormattingContextTests : IDisposable
     {
         await Task.Yield();
 
-        // The first item fills the rows of the limited grid: each auto-placed item skips its cells, not one cell at a time
+        // The first item fills the rows of the limited grid but the last one: each auto-placed item skips its cells, not one cell
+        // at a time
         const int Max = GridExplicitAxis.MaxLine;
         const int Count = 300;
         var columns = new GridAxisPlacement[Count + 2];
         var rows = new GridAxisPlacement[Count + 2];
         columns[0] = GridAxisPlacement.Definite(-Max, Max);
-        rows[0] = GridAxisPlacement.Definite(0, Max);
+        rows[0] = GridAxisPlacement.Definite(0, Max - 1);
         columns[1] = GridAxisPlacement.Definite(-Max, 0);
-        rows[1] = GridAxisPlacement.Definite(Max, Max + 1);
+        rows[1] = GridAxisPlacement.Definite(Max - 1, Max);
         for (var i = 2; i < columns.Length; i++)
         {
             columns[i] = GridAxisPlacement.Auto(2);
@@ -134,8 +135,51 @@ public sealed class GridFormattingContextTests : IDisposable
         {
             TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
             Assert.Equal(GridAxisPlacement.Definite(2 * (i - 2), 2 * (i - 1)), columns[i]);
-            Assert.Equal(GridAxisPlacement.Definite(Max, Max + 1), rows[i]);
+            Assert.Equal(GridAxisPlacement.Definite(Max - 1, Max), rows[i]);
         }
+    }
+
+    [Theory(Timeout = 60_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AutoPlacement_ItemsAfterTheLimitedGrid_AreClampedToItsLastTrack(bool dense)
+    {
+        await Task.Yield();
+
+        // https://drafts.csswg.org/css-grid-2/#overlarge-grids: the items placed after the end of the limited grid overlap in its
+        // last track, in the axis of the auto-placement (definite column) and in the other axis (definite row)
+        const int Max = GridExplicitAxis.MaxLine;
+        const int Count = 500;
+        var columns = new GridAxisPlacement[2 * Count];
+        var rows = new GridAxisPlacement[2 * Count];
+        for (var i = 0; i < Count; i++)
+        {
+            columns[i] = GridAxisPlacement.Definite(0, 1);
+            rows[i] = GridAxisPlacement.Auto(Max);
+            columns[Count + i] = GridAxisPlacement.Auto(Max);
+            rows[Count + i] = GridAxisPlacement.Definite(-1, 0);
+        }
+
+        GridPlacement.PlaceItems(columns, rows, explicitColumns: 1, explicitRows: 1, new GridAutoFlow(IsColumn: false, IsDense: dense));
+
+        for (var i = 0; i < Count; i++)
+        {
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            Assert.Equal(GridAxisPlacement.Definite(0, 1), columns[i]);
+            Assert.Equal(i is 0 ? GridAxisPlacement.Definite(0, Max) : GridAxisPlacement.Definite(Max - 1, Max), rows[i]);
+            Assert.Equal(i is 0 ? GridAxisPlacement.Definite(0, Max) : GridAxisPlacement.Definite(Max - 1, Max), columns[Count + i]);
+            Assert.Equal(GridAxisPlacement.Definite(-1, 0), rows[Count + i]);
+        }
+    }
+
+    [Fact]
+    public void AutoPlacement_ItemsAfterTheLimitedGrid_OverlapInItsLastTrack()
+    {
+        // The implicit grid does not grow past the limited grid (https://drafts.csswg.org/css-grid-2/#overlarge-grids)
+        const string Item = "<div style='grid-column: 1; grid-row: span 10000'></div>";
+        var document = Parse("<div id=g style='display: grid; width: 10px; grid-auto-rows: 1px'>" + Item + Item + "<div id=c style='grid-column: 1; grid-row: span 10000'></div></div>");
+        Assert.Equal(Rect(0, 9999, 10, 1), GetRect(document, "c"));
+        Assert.Equal(GridExplicitAxis.MaxLine, GetComputed(document, "g", "grid-template-rows").Split(' ').Length);
     }
 
     [Fact]

@@ -221,6 +221,7 @@ internal static class GridPlacement
     /// The grid item placement algorithm (https://drafts.csswg.org/css-grid-2/#auto-placement-algo): resolves the automatic
     /// positions of the items into definite positions, creating the implicit tracks. The items are given in order-modified
     /// document order; their placements are resolved against the explicit grid (lines numbered from 0, the first explicit line).
+    /// As the definite positions, the positions found are clamped to the limited grid (https://drafts.csswg.org/css-grid-2/#overlarge-grids).
     /// </summary>
     /// <param name="columns">The placement of each item in the columns (updated with the definite positions).</param>
     /// <param name="rows">The placement of each item in the rows (updated with the definite positions).</param>
@@ -303,11 +304,12 @@ internal static class GridPlacement
                 start = freeFrom;
             }
 
-            minor[i] = GridAxisPlacement.Definite(start, start + span);
-            occupancy.Occupy(start, start + span, major[i].Start, major[i].End);
+            // (the area is clamped to the limited grid, see Clamp: the items placed after its end overlap in its last track)
+            minor[i] = Clamp(start, start + span);
+            occupancy.Occupy(minor[i].Start, minor[i].End, major[i].Start, major[i].End);
             if (rowCursors is not null)
             {
-                rowCursors[major[i].Start] = start + span;
+                rowCursors[major[i].Start] = minor[i].End;
             }
         }
 
@@ -397,12 +399,13 @@ internal static class GridPlacement
                 }
 
                 cursorMinor = minor[i].Start;
-                while (occupancy.IsOccupied(minor[i].Start, minor[i].End, cursorMajor, cursorMajor + majorSpan))
+                while (occupancy.IsOccupiedInRows(minor[i].Start, minor[i].End, cursorMajor, cursorMajor + majorSpan, out var freeFrom))
                 {
-                    cursorMajor++;
+                    // (the positions before freeFrom overlap the same occupied cells)
+                    cursorMajor = freeFrom;
                 }
 
-                major[i] = GridAxisPlacement.Definite(cursorMajor, cursorMajor + majorSpan);
+                major[i] = Clamp(cursorMajor, cursorMajor + majorSpan);
             }
             else
             {
@@ -451,18 +454,20 @@ internal static class GridPlacement
                         break;
                 }
 
-                minor[i] = GridAxisPlacement.Definite(cursorMinor, cursorMinor + minorSpan);
-                major[i] = GridAxisPlacement.Definite(cursorMajor, cursorMajor + majorSpan);
+                minor[i] = Clamp(cursorMinor, cursorMinor + minorSpan);
+                major[i] = Clamp(cursorMajor, cursorMajor + majorSpan);
             }
 
+            // (the area is clamped to the limited grid, see Clamp: the items placed after its end overlap in its last track, where
+            // the cursor stays)
             occupancy.Occupy(minor[i].Start, minor[i].End, major[i].Start, major[i].End);
             if (!flow.IsDense)
             {
                 // The cursor moves past the item
                 cursorMinor = minor[i].End;
+                cursorMajor = major[i].Start;
             }
         }
-
     }
 
     /// <summary>The occupied grid cells of the auto-placement algorithm, indexed by the lines of the explicit grid (possibly negative, from the given offsets).</summary>
@@ -487,7 +492,26 @@ internal static class GridPlacement
             }
         }
 
-        public bool IsOccupied(int minorStart, int minorEnd, int majorStart, int majorEnd) => IsOccupied(minorStart, minorEnd, majorStart, majorEnd, out _);
+        /// <summary>
+        /// Returns whether the area overlaps an occupied cell. When it does, <paramref name="freeFrom"/> is the line after the last
+        /// row of the area with an occupied cell: an area of the same size that starts before this line in the major axis overlaps
+        /// this cell too.
+        /// </summary>
+        public bool IsOccupiedInRows(int minorStart, int minorEnd, int majorStart, int majorEnd, out int freeFrom)
+        {
+            // (the rows after the last row with occupied cells are free)
+            for (var row = Math.Min(majorEnd, _rows.Count - majorOffset) - 1; row >= majorStart; row--)
+            {
+                if (IsOccupied(minorStart, minorEnd, row, row + 1, out _))
+                {
+                    freeFrom = row + 1;
+                    return true;
+                }
+            }
+
+            freeFrom = majorStart;
+            return false;
+        }
 
         /// <summary>
         /// Returns whether the area overlaps an occupied cell. When it does, <paramref name="freeFrom"/> is the end line of the

@@ -835,6 +835,27 @@ public sealed class PdfPrintTests : IDisposable
     }
 
     [Fact]
+    public void PrintToPdf_FiresBeforePrintAndAfterPrint()
+    {
+        var context = _pages.Load(PageStyle + "<p id=a hidden>Shown</p><iframe srcdoc='<p>Frame</p>'></iframe>");
+        var frameWindow = Assert.Single(context.Children).Window;
+        var events = new List<string>();
+        context.Window.AddEventListener("beforeprint", e =>
+        {
+            context.Document.GetElementById("a")!.RemoveAttribute("hidden");
+            events.Add("top:" + e.Type);
+        });
+        context.Window.AddEventListener("afterprint", e => events.Add("top:" + e.Type));
+        frameWindow.AddEventListener("beforeprint", e => events.Add("frame:" + e.Type));
+        frameWindow.AddEventListener("afterprint", e => events.Add("frame:" + e.Type));
+
+        var pdf = Reopen(context.PrintToPdf());
+
+        Assert.Equal(["top:beforeprint", "frame:beforeprint", "top:afterprint", "frame:afterprint"], events);
+        Assert.Contains("Shown", pdf.Pages[0].ExtractText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PrintToPdf_NestedDocumentSplitBetweenPagesIsReadOnce()
     {
         var context = _pages.Load(PageStyle + "<iframe width=200 height=500 srcdoc='<p>A</p><p style=\"margin-top: 350px\">B</p>'></iframe>");

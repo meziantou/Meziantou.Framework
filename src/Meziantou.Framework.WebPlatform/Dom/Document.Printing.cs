@@ -34,6 +34,59 @@ public partial class Document
         return session;
     }
 
+    /// <summary>
+    /// Runs the printing steps of the document (https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#printing-steps):
+    /// the <c>beforeprint</c> event is fired at the window of the document and of its descendant navigables, then the document
+    /// is printed by <paramref name="print"/>, then the <c>afterprint</c> event is fired at the same windows, even when the
+    /// printing fails.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">A <c>beforeprint</c> event listener made the document inactive.</exception>
+    internal T RunPrintingSteps<T>(Func<T> print)
+    {
+        var windows = GetPrintEventTargets();
+        FirePrintEvents(windows, "beforeprint");
+        try
+        {
+            if (BrowsingContext is null)
+                throw new InvalidOperationException("The document is not rendered: it is no longer the active document of a browsing context.");
+
+            return print();
+        }
+        finally
+        {
+            FirePrintEvents(windows, "afterprint");
+        }
+
+        static void FirePrintEvents(List<Window> windows, string type)
+        {
+            foreach (var window in windows)
+            {
+                if (window.Document.IsFullyActive)
+                {
+                    window.FireEvent(new Event(type));
+                }
+            }
+        }
+    }
+
+    /// <summary>The windows of the document and of its descendant navigables, in tree order, which the print events are fired at.</summary>
+    private List<Window> GetPrintEventTargets()
+    {
+        var result = new List<Window>();
+        if (BrowsingContext is { } browsingContext && IsFullyActive)
+        {
+            foreach (var navigable in browsingContext.GetInclusiveDescendantNavigables())
+            {
+                if (navigable.Document.RelevantWindow is { } window)
+                {
+                    result.Add(window);
+                }
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>Replaces the style and layout engines of the document (the ones of the printing, or the screen ones when it ends).</summary>
     internal void SetEngines(StyleEngine? styleEngine, LayoutEngine? layoutEngine)
     {

@@ -25,6 +25,11 @@ fails.
   containers, and the pages when printing) is not fragmented by them: its columns are laid out as if it was not nested,
   and it is monolithic for the outer columns. Each fragmentation context lays out the containers nested in it again to
   fragment them, so the time of the layout grows exponentially with the depth.
+- **Grid lanes track sizing.** To size the tracks of a grid lanes container, each item with an automatic position is
+  placed at every track it could start at. These positions, each counted as many times as the item spans tracks, are
+  limited to 262,144 per container. Beyond the limit, each item is placed at a single position, the next one in turn,
+  as when the items are spread over the tracks. The limit only matters for containers with thousands of tracks and
+  items.
 - **Layout.** The layout engine is internal: it runs when a web API reads the geometry, and its results are read through
   the web APIs only (CSSOM View, the computed styles, the observers; see [Layout and geometry](05-LoadingPages/05-LayoutAndGeometry.md)).
   It does not implement:

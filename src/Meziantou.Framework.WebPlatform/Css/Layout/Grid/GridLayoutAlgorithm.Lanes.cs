@@ -440,9 +440,10 @@ internal sealed partial class GridLayoutAlgorithm
     /// <summary>
     /// Adds the sizing items of an item with an automatic position in the grid axis: "In the case of spanning items with an automatic
     /// grid position, they are assumed to be placed at every possible start position, and contribute accordingly" (the collapsed
-    /// tracks of <c>auto-fit</c> cannot accept them).
+    /// tracks of <c>auto-fit</c> cannot accept them). The number of these positions is limited (see
+    /// <see cref="GridSizingItemCollection"/>).
     /// </summary>
-    private void AddLanesSizingItems(GridItem item, GridAxis axis, List<GridSizingItem> output)
+    private void AddLanesSizingItems(GridItem item, GridAxis axis, GridSizingItemCollection output)
     {
         var tracks = GetTracks(axis);
         var span = item.GetSpan(axis);
@@ -452,11 +453,19 @@ internal sealed partial class GridLayoutAlgorithm
         // the subgrid (ignoring any explicit placement of the item)" (with the extra margins of its placement in the subgrid)
         if (item.Subgrid is { } subgrid && subgrid.IsSubgriddedIn(axis, out var subgridAxis, out var reversed))
         {
-            var hoisted = new List<GridSizingItem>();
+            var hoisted = new GridSizingItemCollection();
+            hoisted.CopyLanesWork(output);
             subgrid.CollectHoistedItems(hoisted, subgridAxis, axis, 0, span, reversed, item, everyTrack: true);
+            output.CopyLanesWork(hoisted);
             foreach (var hoistedItem in hoisted)
             {
-                for (var start = 0; start + hoistedItem.Span <= tracks.Length; start++)
+                var hoistedCount = tracks.Length - hoistedItem.Span + 1;
+                if (hoistedCount <= 0)
+                    continue;
+
+                var hoistedPosition = output.GetLanesPosition(hoistedCount, hoistedItem.Span);
+                var (first, last) = hoistedPosition < 0 ? (0, hoistedCount) : (hoistedPosition, hoistedPosition + 1);
+                for (var start = first; start < last; start++)
                 {
                     if (!SpansCollapsedTrack(tracks, start, start + hoistedItem.Span))
                     {
@@ -476,7 +485,13 @@ internal sealed partial class GridLayoutAlgorithm
             return;
         }
 
-        for (var start = 0; start + span <= tracks.Length; start++)
+        var count = tracks.Length - span + 1;
+        if (count <= 0)
+            return;
+
+        var position = output.GetLanesPosition(count, span);
+        var (firstStart, lastStart) = position < 0 ? (0, count) : (position, position + 1);
+        for (var start = firstStart; start < lastStart; start++)
         {
             if (SpansCollapsedTrack(tracks, start, start + span))
                 continue;

@@ -318,3 +318,52 @@ internal sealed class GridSizingItem(GridItem item, GridLayoutAlgorithm owner, G
     /// </summary>
     public bool IsHypothetical { get; init; }
 }
+
+/// <summary>
+/// The items that participate in the sizing of the tracks of an axis of a grid (see <see cref="GridSizingItem"/>). An item with an
+/// automatic position in the grid axis of a grid lanes container is placed at every possible start position
+/// (https://drafts.csswg.org/css-grid-3/#track-sizing): each position costs its span in the track sizing algorithm, so the
+/// positions of all these items, weighted by their spans, are limited to <see cref="MaxLanesWork"/>. Beyond the limit, an item
+/// is placed at a single position, the next one in turn, as the items are spread over the tracks when they are placed.
+/// </summary>
+internal sealed class GridSizingItemCollection : List<GridSizingItem>
+{
+    /// <summary>The maximum number of positions of the items with an automatic position, weighted by their spans.</summary>
+    internal const long MaxLanesWork = 1 << 18;
+
+    private long _lanesWork;
+    private int _lanesFallbacks;
+
+    /// <summary>Removes the items and resets the number of positions.</summary>
+    public void Reset()
+    {
+        Clear();
+        _lanesWork = 0;
+        _lanesFallbacks = 0;
+    }
+
+    /// <summary>Continues the count of the positions of another collection (the items of a subgrid, which are added to this one).</summary>
+    public void CopyLanesWork(GridSizingItemCollection other)
+    {
+        _lanesWork = other._lanesWork;
+        _lanesFallbacks = other._lanesFallbacks;
+    }
+
+    /// <summary>
+    /// Returns the start position at which an item with an automatic position is placed, or -1 when it is placed at every one of
+    /// the <paramref name="count"/> start positions (they are then counted, with the cost <paramref name="weight"/> of each one).
+    /// </summary>
+    public int GetLanesPosition(int count, long weight)
+    {
+        var work = count * weight;
+        if (_lanesWork + work <= MaxLanesWork)
+        {
+            _lanesWork += work;
+            return -1;
+        }
+
+        var position = _lanesFallbacks % count;
+        _lanesFallbacks++;
+        return position;
+    }
+}

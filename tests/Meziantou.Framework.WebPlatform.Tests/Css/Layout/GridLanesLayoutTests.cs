@@ -83,6 +83,28 @@ public sealed class GridLanesLayoutTests : IDisposable
     }
 
     [Fact]
+    public void AutoPlacedItems_ThePositionsInManyTracksAreLimited()
+    {
+        // Each auto-placed item contributes to every track it could be placed in: the first items are placed at each of the 2000
+        // positions, the next ones at a single position each, which gives the same tracks here (each one is 5px)
+        var items = string.Concat(Enumerable.Repeat("<div style='width: 5px; height: 1px'></div>", 999));
+        var document = Parse($"""
+            <div style="display: grid-lanes; grid-template-columns: repeat(2000, auto); justify-content: start">
+              {items}<div id=last style="width: 5px; height: 1px"></div>
+              <div id=wide style="grid-column: span 1000; height: 1px"></div>
+            </div>
+            """);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var last = GetRect(document, "last");
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.Equal(Rect(4995, 0, 5, 1), last);
+        Assert.Equal(Rect(5000, 0, 5000, 1), GetRect(document, "wide"));
+        Assert.True(allocated < 200_000_000, $"Allocated {allocated} bytes");
+    }
+
+    [Fact]
     public void SpanningItem_IsPlacedAtTheLargestRunningPosition()
     {
         var document = Parse("""

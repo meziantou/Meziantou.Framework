@@ -262,6 +262,36 @@ public sealed class ZstdDecoderTests
         Assert.Throws<InvalidDataException>(() => decoder.DecompressWithRawDictionary(compressed, [], content.Length));
     }
 
+    [Fact]
+    public void DecompressWithRawDictionary_UsesOneBufferForAllTheFrames()
+    {
+        // 10,000 frames of no content: magic number, single segment with a content size of 0, last raw block of 0 bytes
+        byte[] emptyFrame = [0x28, 0xB5, 0x2F, 0xFD, 0x20, 0x00, 0x01, 0x00, 0x00];
+        var source = new byte[emptyFrame.Length * 10_000];
+        for (var i = 0; i < source.Length; i += emptyFrame.Length)
+        {
+            emptyFrame.CopyTo(source, i);
+        }
+
+        byte[] dictionary = [1, 2, 3, 4];
+        var decoder = new ZstdDecoder();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Empty(decoder.DecompressWithRawDictionary(source, dictionary, 16 * 1024 * 1024));
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.True(allocated < 4 * 1024 * 1024, $"{allocated} bytes allocated");
+
+        // A frame whose content does not fit in the first buffer makes it grow, and the next frames reuse it
+        var content = new byte[1024 * 1024];
+        for (var i = 0; i < content.Length; i++)
+        {
+            content[i] = (byte)(i % 251);
+        }
+
+        var compressed = CompressWithPrefix(content, dictionary, 1);
+        Assert.Equal([.. content, .. content, .. content], decoder.DecompressWithRawDictionary([.. compressed, .. emptyFrame, .. compressed, .. compressed], dictionary, 3 * content.Length));
+    }
+
     private static byte[] CreateGuardedBuffer(int length)
     {
         var buffer = new byte[length + (2 * GuardLength)];

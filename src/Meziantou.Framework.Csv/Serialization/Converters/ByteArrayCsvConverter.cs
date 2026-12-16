@@ -17,6 +17,13 @@ internal sealed class ByteArrayCsvConverter : CsvConverter<byte[]?>
         if (!Convert.TryFromBase64Chars(value, result, out var written))
             throw new FormatException("The value is not valid Base64.");
 
+#if !NET11_0_OR_GREATER
+        // Before .NET 11, Convert ignores the bits of the last character before the padding that are not in the bytes. Base64.DecodeFromUtf8 rejects
+        // a value where they are not zero, as Convert does from .NET 11: the value is checked, so that UTF-16 and UTF-8 data read the same values
+        if (written % 3 != 0 && !Base64.IsValid(value))
+            throw new FormatException("The value is not valid Base64.");
+#endif
+
         return written == result.Length ? result : result.AsSpan(0, written).ToArray();
     }
 

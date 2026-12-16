@@ -139,14 +139,16 @@ public sealed class ColorFontTests
     [Fact]
     public void ThePalettesReadTheirColorsFromTheFont()
     {
-        // 65,535 palettes of 65,535 entries that all start at the only color of the font
+        // 65,535 palettes of 65,535 entries that all start at the first of the 65,535 colors of the font: the palettes that
+        // go beyond 1,048,576 colors in all are ignored, which leaves 16 of them, and their colors are read when they are used
         const int Count = 65535;
-        var cpal = new byte[12 + (Count * 2) + 4];
+        const int PaletteCount = 16;
+        var cpal = new byte[12 + (Count * 2) + (Count * 4)];
         BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(2), Count);
         BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(4), Count);
-        BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(6), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(6), Count);
         BinaryPrimitives.WriteUInt32BigEndian(cpal.AsSpan(8), 12 + (Count * 2));
-        ((ReadOnlySpan<byte>)[0x30, 0x20, 0x10, 0xFF]).CopyTo(cpal.AsSpan(^4));
+        ((ReadOnlySpan<byte>)[0x30, 0x20, 0x10, 0xFF]).CopyTo(cpal.AsSpan(12 + (Count * 2)));
         var builder = FontSamples.Boxes();
         builder.RawTables["CPAL"] = cpal;
         var font = FontTestSupport.Load(builder);
@@ -156,8 +158,8 @@ public sealed class ColorFontTests
         allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
         Assert.True(allocated < 16 * 1024 * 1024, $"{allocated} bytes allocated");
 
-        Assert.HasCount(Count, palettes);
-        var last = palettes[Count - 1];
+        Assert.HasCount(PaletteCount, palettes);
+        var last = palettes[PaletteCount - 1];
         Assert.HasCount(Count, last.Colors);
         Assert.Equal(new Rgba32(0x10, 0x20, 0x30), last.Colors[0]);
         Assert.Equal(default, last.Colors[1]);

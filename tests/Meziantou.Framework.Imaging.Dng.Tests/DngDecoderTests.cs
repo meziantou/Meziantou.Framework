@@ -723,6 +723,32 @@ public sealed class DngDecoderTests
         Assert.Equal(ImageFormat.Dng, Assert.Throws<UnsupportedImageFeatureException>(() => DngRawImage.Load(data)).Format);
     }
 
+    [Fact]
+    public void AJpegXlBlockLargerThanTheBlockIsNotDecoded()
+    {
+        // A codestream of 512x512 pixels cut after its header: the size of the header is enough to reject it
+        using var source = new Image<Rgb24>(512, 512);
+        using var stream = new MemoryStream();
+        source.Save(stream, new JpegXlEncoder());
+        Assert.True(stream.Length > 32);
+        var codestream = stream.ToArray()[..32];
+        var data = new DngFileBuilder
+        {
+            Width = 8,
+            Height = 8,
+            Photometric = 34892,
+            SamplesPerPixel = 3,
+            BitsPerSample = 8,
+            Samples = new double[8 * 8 * 3],
+            Compression = 52546,
+            EncodedBlocks = [codestream],
+            WhiteLevel = [255, 255, 255],
+            ColorMatrix1 = DngScenes.CameraMatrixD65,
+        }.Build();
+        var exception = Assert.Throws<InvalidImageContentException>(() => Image.Load(data));
+        Assert.Contains("is 512x512; the block is 8x8", exception.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

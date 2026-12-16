@@ -126,13 +126,21 @@ internal static class DngSampleReader
 
                 using var bytes = source.ReadToBuffer((long)offset, (long)length);
                 var embedded = context.ForEmbeddedDatastream();
+                var top = blockRow * page.BlockHeight;
+                var left = blockColumn * page.BlockWidth;
+                var rows = Math.Min(page.BlockHeight, page.Size.Height - top);
+                var columns = Math.Min(page.BlockWidth, page.Size.Width - left);
                 int bits;
                 Image decoded;
                 try
                 {
                     using (var identify = JpegXlCodec.Instance.CreateIdentifyParser(ImageIdentifyMode.Header, embedded))
                     {
-                        bits = ImageInputPump.Run(bytes.Span, identify, embedded).BitsPerComponent;
+                        var info = ImageInputPump.Run(bytes.Span, identify, embedded);
+                        bits = info.BitsPerComponent;
+
+                        // A block that is not of the size of the block is not decoded
+                        CheckJpegXlBlockSize(page, index, info.Width, info.Height, columns, rows);
                     }
 
                     using var parser = JpegXlCodec.Instance.CreateDecodeParser(ImageDecodeRequest.Create(options, pixelFormat), embedded);
@@ -153,17 +161,17 @@ internal static class DngSampleReader
 
                 using (decoded)
                 {
-                    var top = blockRow * page.BlockHeight;
-                    var left = blockColumn * page.BlockWidth;
-                    var rows = Math.Min(page.BlockHeight, page.Size.Height - top);
-                    var columns = Math.Min(page.BlockWidth, page.Size.Width - left);
-                    if (decoded.Width < columns || decoded.Height < rows || decoded.Width > page.BlockWidth || decoded.Height > page.BlockHeight)
-                        throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The JPEG XL block {index} of the raw image of the DNG file is {decoded.Width}x{decoded.Height}; the block is {page.BlockWidth}x{page.BlockHeight}."));
-
+                    CheckJpegXlBlockSize(page, index, decoded.Width, decoded.Height, columns, rows);
                     CopyDecodedBlock(decoded, image, left, top, columns, rows, samples, page.IsFloatingPoint, bits);
                 }
             }
         }
+    }
+
+    private static void CheckJpegXlBlockSize(TiffPage page, int index, int width, int height, int columns, int rows)
+    {
+        if (width < columns || height < rows || width > page.BlockWidth || height > page.BlockHeight)
+            throw DngFormat.Invalid(string.Create(CultureInfo.InvariantCulture, $"The JPEG XL block {index} of the raw image of the DNG file is {width}x{height}; the block is {page.BlockWidth}x{page.BlockHeight}."));
     }
 
     private static void CopyDecodedBlock(Image decoded, DngPlanes image, int left, int top, int columns, int rows, int samples, bool isFloatingPoint, int bits)

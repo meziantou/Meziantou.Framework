@@ -1818,6 +1818,38 @@ public sealed class DrawingPathTests
     }
 
     [Fact]
+    public void PathsWhoseSegmentsCrossTooManyTimesAreNotCombined()
+    {
+        // Two zigzags of 1,500 long segments each, one across the other: 2,250,000 crossings, more than the 2,097,152
+        // and 16 for each of the 6,000 segments that are kept
+        static VectorPath Zigzag(int count, bool isVertical)
+        {
+            var builder = new VectorPathBuilder();
+            for (var i = 0; i < count; i++)
+            {
+                var (from, to) = i % 2 == 0 ? (0.0, 2000.0) : (2000.0, 0.0);
+                var position = 1 + i;
+                if (i == 0)
+                {
+                    builder = isVertical ? builder.MoveTo(position, from) : builder.MoveTo(from, position);
+                }
+                else
+                {
+                    builder = isVertical ? builder.LineTo(position, from) : builder.LineTo(from, position);
+                }
+
+                builder = isVertical ? builder.LineTo(position, to) : builder.LineTo(to, position);
+            }
+
+            return builder.Close().Build();
+        }
+
+        var exception = Assert.Throws<InvalidOperationException>(() => Zigzag(1500, isVertical: false).Combine(Zigzag(1500, isVertical: true), PathCombineMode.Union));
+        Assert.Contains("cross each other too many times", exception.Message, StringComparison.Ordinal);
+        Assert.False(Zigzag(100, isVertical: false).Combine(Zigzag(100, isVertical: true), PathCombineMode.Union).IsEmpty);
+    }
+
+    [Fact]
     public void TwoPathsAreCombinedIntoTheOutlineOfWhatIsKeptOfTheirAreas()
     {
         var first = new VectorPathBuilder().AddRectangle(new RectangleD(0, 0, 10, 10)).Build();

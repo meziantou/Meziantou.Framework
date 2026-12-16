@@ -44,7 +44,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </list>
 /// <para>
 /// The first step compares every segment with the ones whose horizontal extents overlap its own: its cost grows with
-/// the square of the number of segments for paths that are stacked on each other.
+/// the square of the number of segments for paths that are stacked on each other. The points where the segments cross
+/// are kept until they are cut there: at most <see cref="MaxCrossings"/> of them, and <see cref="MaxCrossingsPerSegment"/>
+/// for each segment, beyond which the outline is not computed.
 /// </para>
 /// </remarks>
 internal static class PathCombiner
@@ -54,6 +56,14 @@ internal static class PathCombiner
 
     /// <summary>The number of times the segments are cut before they are snapped; more than paths that are not built against the method need.</summary>
     public const int DefaultMaxPasses = 8;
+
+    /// <summary>The points where the segments cross that are kept, beyond <see cref="MaxCrossingsPerSegment"/> for each segment.</summary>
+    public const int MaxCrossings = 1 << 21;
+
+    /// <summary>The points where the segments cross that are kept for each segment, beyond <see cref="MaxCrossings"/>.</summary>
+    public const int MaxCrossingsPerSegment = 16;
+
+    private const string TooManyCrossingsMessage = "The outline cannot be computed: the segments of the paths cross each other too many times.";
 
     /// <summary>Computes the outline of what a path fills, or of what two paths fill, combined.</summary>
     /// <param name="first">The first path.</param>
@@ -173,12 +183,17 @@ internal static class PathCombiner
         // than the one before. Segments that are almost on the same line are not: each cut turns a piece across its
         // neighbors, the cuts make new meetings faster than they remove them, and the segments are snapped instead.
         var limit = long.MaxValue;
-        var previous = int.MaxValue;
+        var maxCuts = GetMaxCrossings(segments.Count) * 2;
+        var previous = maxCuts;
         for (var pass = 0; ; pass++)
         {
             var isComplete = FindCuts(segments, cuts, previous, budget, cancellationToken);
             if (cuts.Count == 0)
                 return segments;
+
+            // Each crossing cuts two segments: the first pass stops at the largest number of crossings
+            if (!isComplete && pass == 0)
+                throw new InvalidOperationException(TooManyCrossingsMessage);
 
             if (!isComplete || pass == maxPasses || segments.Count > limit)
                 break;
@@ -211,6 +226,9 @@ internal static class PathCombiner
 
         return segments;
     }
+
+    /// <summary>Gets the number of points where a number of segments cross that are kept.</summary>
+    private static int GetMaxCrossings(int segmentCount) => (int)Math.Min(MaxCrossings + ((long)MaxCrossingsPerSegment * segmentCount), int.MaxValue / 2);
 
     /// <summary>Finds where the segments meet elsewhere than at their ends, sorted by segment and by position along it.</summary>
     /// <returns><see langword="false"/> when the search stopped at the largest number of cuts, which leaves them unsorted.</returns>
@@ -300,8 +318,10 @@ internal static class PathCombiner
             hot.Add((segment.X1, segment.Y1));
         }
 
-        var collector = new CrossingCollector(hot);
-        Sweep(span, reach: 0, ref collector, budget, cancellationToken);
+        var collector = new CrossingCollector(hot, hot.Count + GetMaxCrossings(span.Length));
+        if (!Sweep(span, reach: 0, ref collector, budget, cancellationToken))
+            throw new InvalidOperationException(TooManyCrossingsMessage);
+
         var points = new (long X, long Y)[hot.Count];
         hot.CopyTo(points);
         Array.Sort(points);
@@ -954,7 +974,7 @@ internal static class PathCombiner
 
     /// <summary>Records the points of the grid nearest to where two segments cross.</summary>
     [StructLayout(LayoutKind.Auto)]
-    private readonly struct CrossingCollector(HashSet<(long X, long Y)> points) : IPairVisitor
+    private readonly struct CrossingCollector(HashSet<(long X, long Y)> points, int maxPoints) : IPairVisitor
     {
         public bool Visit(int firstIndex, in Segment first, int secondIndex, in Segment second)
         {
@@ -963,7 +983,7 @@ internal static class PathCombiner
                 points.Add((x, y));
             }
 
-            return true;
+            return points.Count <= maxPoints;
         }
     }
 

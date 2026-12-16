@@ -301,7 +301,9 @@ the boundary of its area. The result of both is made of closed contours that do 
 clockwise on the image and the holes the other way, so both fill rules paint the same pixels.
 
 The result is made of straight segments, so combine paths at the size they are drawn at. The time grows with the number
-of segments and of their crossings: pass a `CancellationToken` for paths that come from untrusted input.
+of segments and of their crossings: pass a `CancellationToken` for paths that come from untrusted input. Paths whose
+segments cross each other more than 2,097,152 times, plus 16 times for each segment, are not combined: the methods
+throw an `InvalidOperationException`.
 
 ## Grow, shrink and round a shape
 

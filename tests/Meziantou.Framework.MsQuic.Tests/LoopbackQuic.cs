@@ -21,7 +21,9 @@ internal sealed class LoopbackQuic : IAsyncDisposable
 
     public X509Certificate2 Certificate { get; }
 
-    public static async Task<LoopbackQuic> StartAsync(Action<MsQuicServerConnectionOptions>? configureServer = null)
+    // configureListener receives the options of the listener and the options of the server connections, which its
+    // ConnectionOptionsCallback returns by default
+    public static async Task<LoopbackQuic> StartAsync(Action<MsQuicServerConnectionOptions>? configureServer = null, Action<MsQuicListenerOptions, MsQuicServerConnectionOptions>? configureListener = null)
     {
         QuicTestHelpers.SkipIfServerTriggersFirewallPrompt();
         global::Xunit.Assert.SkipUnless(MsQuicLibrary.IsSupported, "MsQuic is not available: " + MsQuicLibrary.NotSupportedReason);
@@ -45,6 +47,7 @@ internal sealed class LoopbackQuic : IAsyncDisposable
             ConnectionOptionsCallback = (_, _) => ValueTask.FromResult(serverOptions),
         };
         listenerOptions.ApplicationProtocols.Add(Protocol);
+        configureListener?.Invoke(listenerOptions, serverOptions);
         var listener = await MsQuicListener.ListenAsync(listenerOptions);
         return new LoopbackQuic(listener, certificate);
     }

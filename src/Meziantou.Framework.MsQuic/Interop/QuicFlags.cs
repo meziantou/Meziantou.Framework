@@ -16,6 +16,7 @@ internal static class QuicFlags
     public const int ConnectionShutdownNone = 0;
 
     public const int StreamOpenUnidirectional = 0x1;
+    public const int StreamOpenDelayIdFcUpdates = 0x4;
     public const int StreamStartImmediate = 0x1;
     public const int StreamStartFailBlocked = 0x2;
     public const int StreamStartShutdownOnFail = 0x4;

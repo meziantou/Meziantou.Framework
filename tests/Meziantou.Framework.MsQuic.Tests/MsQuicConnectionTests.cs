@@ -23,19 +23,21 @@ public sealed class MsQuicConnectionTests
         using var certificate = X509CertificateLoader.LoadPkcs12(ephemeralCertificate.Export(X509ContentType.Pkcs12), password: null, X509KeyStorageFlags.Exportable);
         var protocol = new SslApplicationProtocol("example");
 
-        // The server accepts datagrams and echoes them
+        // The server accepts datagrams and echoes them. The callback returns the same options for every connection: the
+        // listener creates their TLS configuration once.
+        var serverOptions = new MsQuicServerConnectionOptions
+        {
+            EnableDatagrams = true,
+            ServerAuthenticationOptions = new SslServerAuthenticationOptions
+            {
+                ServerCertificate = certificate,
+                ApplicationProtocols = [protocol],
+            },
+        };
         var listenerOptions = new MsQuicListenerOptions
         {
             ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
-            ConnectionOptionsCallback = (clientHello, cancellationToken) => ValueTask.FromResult(new MsQuicServerConnectionOptions
-            {
-                EnableDatagrams = true,
-                ServerAuthenticationOptions = new SslServerAuthenticationOptions
-                {
-                    ServerCertificate = certificate,
-                    ApplicationProtocols = [protocol],
-                },
-            }),
+            ConnectionOptionsCallback = (clientHello, cancellationToken) => ValueTask.FromResult(serverOptions),
         };
         listenerOptions.ApplicationProtocols.Add(protocol);
         await using var listener = await MsQuicListener.ListenAsync(listenerOptions);
@@ -285,6 +287,271 @@ public sealed class MsQuicConnectionTests
     }
 
     [Fact]
+    public async Task Stream_UnacceptedPeerStreamsCountAgainstTheLimit()
+    {
+        await using var quic = await LoopbackQuic.StartAsync(options => options.MaxInboundUnidirectionalStreams = 2);
+        var (client, server) = await quic.ConnectAsync();
+        await using var clientConnection = client;
+        await using var serverConnection = server;
+
+        // The streams are complete, but the server did not accept them: the peer cannot open more
+        for (var i = 0; i < 2; i++)
+        {
+            await using var stream = await client.OpenOutboundStreamAsync(MsQuicStreamType.Unidirectional, waitUntilAvailable: false);
+            await stream.WriteAsync("x"u8.ToArray(), completeWrites: true);
+            await stream.WritesClosed.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        var exception = await Assert.ThrowsAsync<MsQuicException>(async () => await client.OpenOutboundStreamAsync(MsQuicStreamType.Unidirectional, waitUntilAvailable: false));
+        Assert.Equal(MsQuicError.StreamLimitReached, exception.Error);
+
+        // Disposing an accepted stream gives the peer a new one
+        var accepted = await server.AcceptInboundStreamAsync();
+        Assert.Equal("x", await ReadToEndAsync(accepted));
+        await accepted.DisposeAsync();
+        await using var third = await client.OpenOutboundStreamAsync(MsQuicStreamType.Unidirectional).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Stream_DisposeAbortsTheStreamWhenThePeerDoesNotAcknowledgeTheData()
+    {
+        await using var quic = await LoopbackQuic.StartAsync();
+        var options = quic.CreateClientOptions();
+        options.StreamDisposeTimeout = TimeSpan.FromMilliseconds(500);
+        options.DefaultStreamErrorCode = 12;
+        var (client, server) = await quic.ConnectAsync(options);
+        await using var clientConnection = client;
+        await using var serverConnection = server;
+
+        var stream = await client.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional);
+        await stream.WriteAsync("x"u8.ToArray());
+        await using var serverStream = await server.AcceptInboundStreamAsync();
+
+        // The server does not read: once its buffer and the flow control window are full, the data is not acknowledged
+        var writeTask = stream.WriteAsync(new byte[16 * 1024 * 1024]).AsTask();
+        await stream.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+        await Task.WhenAny(writeTask);
+
+        var serverException = await Assert.ThrowsAsync<MsQuicException>(async () =>
+        {
+            var buffer = new byte[64 * 1024];
+            while (await serverStream.ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(10)) > 0)
+            {
+            }
+        });
+        Assert.Equal(MsQuicError.StreamAborted, serverException.Error);
+        Assert.Equal(12, serverException.ApplicationErrorCode);
+    }
+
+    [Fact]
+    public async Task Stream_SmallReceivesShareTheirSegments()
+    {
+        await using var quic = await LoopbackQuic.StartAsync();
+        var (client, server) = await quic.ConnectAsync();
+        await using var clientConnection = client;
+        await using var serverConnection = server;
+
+        await using var stream = await client.OpenOutboundStreamAsync(MsQuicStreamType.Unidirectional);
+        for (var i = 0; i < 200; i++)
+        {
+            await stream.WriteAsync(new[] { (byte)i });
+        }
+
+        stream.CompleteWrites();
+        await using var serverStream = await server.AcceptInboundStreamAsync();
+        using var received = new MemoryStream();
+        await serverStream.CopyToAsync(received).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(Enumerable.Range(0, 200).Select(i => (byte)i), received.ToArray());
+    }
+
+    [Fact]
+    public void ReceiveBuffer_SmallAppendsAreCopiedToTheSameSegment()
+    {
+        var buffer = new MsQuicReceiveBuffer();
+        for (var i = 0; i < 1000; i++)
+        {
+            buffer.Append([(byte)i]);
+        }
+
+        Assert.Equal(1000, buffer.Count);
+        Assert.Equal(MsQuicReceiveBuffer.MinSegmentSize, buffer.AllocatedBytes);
+
+        var destination = new byte[1000];
+        Assert.Equal(600, buffer.Read(destination.AsSpan(0, 600)));
+        Assert.Equal(400, buffer.Read(destination.AsSpan(600)));
+        Assert.Equal(Enumerable.Range(0, 1000).Select(i => (byte)i), destination);
+        Assert.Equal(0, buffer.Count);
+        Assert.Equal(0, buffer.AllocatedBytes);
+        Assert.Equal(0, buffer.Read(destination));
+    }
+
+    [Fact]
+    public void ReceiveBuffer_LargeAppendsAreSplitInSegments()
+    {
+        var buffer = new MsQuicReceiveBuffer();
+        var data = RandomNumberGenerator.GetBytes(200_000);
+        buffer.Append(data.AsSpan(0, 3));
+        buffer.Append(data.AsSpan(3));
+        Assert.Equal(data.Length, buffer.Count);
+        Assert.True(buffer.AllocatedBytes < data.Length + 2 * MsQuicReceiveBuffer.MaxSegmentSize);
+
+        var destination = new byte[data.Length];
+        var read = 0;
+        while (read < destination.Length)
+        {
+            read += buffer.Read(destination.AsSpan(read, Math.Min(10_000, destination.Length - read)));
+            Assert.True(buffer.AllocatedBytes < buffer.Count + 2 * MsQuicReceiveBuffer.MaxSegmentSize);
+        }
+
+        Assert.Equal(data, destination);
+        Assert.Equal(0, buffer.AllocatedBytes);
+
+        buffer.Append(data.AsSpan(0, 10));
+        buffer.Clear();
+        Assert.Equal(0, buffer.Count);
+        Assert.Equal(0, buffer.Read(destination));
+    }
+
+    [Fact]
+    public async Task Listener_HandshakesInProgressDoNotUseTheBacklog()
+    {
+        var handshakeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var quic = await LoopbackQuic.StartAsync(configureListener: (listenerOptions, serverOptions) =>
+        {
+            listenerOptions.ListenBacklog = 1;
+            listenerOptions.ConnectionOptionsCallback = async (clientHello, cancellationToken) =>
+            {
+                if (clientHello.ServerName == "slow")
+                {
+                    handshakeStarted.TrySetResult();
+                    await gate.Task.WaitAsync(cancellationToken);
+                }
+
+                return serverOptions;
+            };
+        });
+
+        var slowOptions = quic.CreateClientOptions();
+        slowOptions.ClientAuthenticationOptions.TargetHost = "slow";
+        var slowConnectTask = MsQuicConnection.ConnectAsync(slowOptions).AsTask();
+        await handshakeStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var (client, server) = await quic.ConnectAsync();
+        await using var clientConnection = client;
+        await using var serverConnection = server;
+        Assert.Equal("localhost", server.TargetHostName);
+
+        gate.SetResult();
+        await using var slowClient = await slowConnectTask.WaitAsync(TimeSpan.FromSeconds(30));
+        await using var slowServer = await quic.Listener.AcceptConnectionAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal("slow", slowServer.TargetHostName);
+    }
+
+    [Fact]
+    public async Task Listener_TheOptionsCallbackIsCanceledWhenTheConnectionCloses()
+    {
+        var callbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callbackCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var quic = await LoopbackQuic.StartAsync(configureListener: (listenerOptions, serverOptions) =>
+            listenerOptions.ConnectionOptionsCallback = async (_, cancellationToken) =>
+            {
+                callbackStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    callbackCanceled.TrySetResult();
+                    throw;
+                }
+
+                return serverOptions;
+            });
+
+        using var cancellation = new CancellationTokenSource();
+        var connectTask = MsQuicConnection.ConnectAsync(quic.CreateClientOptions(), cancellation.Token).AsTask();
+        await callbackStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // The client leaves during the handshake
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAny<OperationCanceledException>(() => connectTask);
+        await callbackCanceled.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
+    public async Task Listener_FullBacklogRefusesTheConnections()
+    {
+        await using var quic = await LoopbackQuic.StartAsync(configureListener: (listenerOptions, _) => listenerOptions.ListenBacklog = 1);
+
+        await using var queued = await MsQuicConnection.ConnectAsync(quic.CreateClientOptions());
+        await WaitUntilAsync(() => quic.Listener.QueuedConnectionCount == 1);
+
+        var exception = await Assert.ThrowsAsync<MsQuicException>(async () => await MsQuicConnection.ConnectAsync(quic.CreateClientOptions()));
+        Assert.Equal(MsQuicError.ConnectionRefused, exception.Error);
+
+        await using var server = await quic.Listener.AcceptConnectionAsync();
+        Assert.Equal(0, quic.Listener.QueuedConnectionCount);
+        var (client2, server2) = await quic.ConnectAsync();
+        await using var clientConnection2 = client2;
+        await using var serverConnection2 = server2;
+    }
+
+    [Fact]
+    public async Task Listener_TheConfigurationOfTheSameOptionsIsCreatedOnce()
+    {
+        await using var quic = await LoopbackQuic.StartAsync();
+        for (var i = 0; i < 3; i++)
+        {
+            var (client, server) = await quic.ConnectAsync();
+            await client.DisposeAsync();
+            await server.DisposeAsync();
+        }
+
+        Assert.Equal(1, quic.Listener.CachedConfigurationCount);
+    }
+
+    [Fact]
+    public async Task Listener_TheConfigurationOfANewOptionsInstanceIsReleased()
+    {
+        await using var quic = await LoopbackQuic.StartAsync(configureListener: (listenerOptions, serverOptions) =>
+            listenerOptions.ConnectionOptionsCallback = (_, _) => ValueTask.FromResult(new MsQuicServerConnectionOptions
+            {
+                IdleTimeout = serverOptions.IdleTimeout,
+                ServerAuthenticationOptions = serverOptions.ServerAuthenticationOptions,
+            }));
+
+        await ConnectAndDisposeAsync(quic, count: 5);
+
+        // The configurations are released once their options are collected. The runtime can keep the last completed
+        // operation, and so the options of the last connection, alive (seen on .NET 10): the others must be released.
+        var timeout = DateTime.UtcNow.AddSeconds(30);
+        while (quic.Listener.CachedConfigurationCount > 1)
+        {
+            if (DateTime.UtcNow > timeout)
+            {
+                Assert.True(quic.Listener.CachedConfigurationCount <= 1);
+            }
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            await Task.Delay(50);
+        }
+
+        static async Task ConnectAndDisposeAsync(LoopbackQuic quic, int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var (client, server) = await quic.ConnectAsync();
+                await client.DisposeAsync();
+                await server.DisposeAsync();
+            }
+        }
+    }
+
+    [Fact]
     public async Task Close_ThePeerReceivesTheErrorCode()
     {
         await using var quic = await LoopbackQuic.StartAsync();
@@ -372,6 +639,12 @@ public sealed class MsQuicConnectionTests
         {
             RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 1),
             MaxInboundBidirectionalStreams = 100_000,
+            ClientAuthenticationOptions = new SslClientAuthenticationOptions { ApplicationProtocols = [LoopbackQuic.Protocol] },
+        }));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await MsQuicConnection.ConnectAsync(new MsQuicClientConnectionOptions
+        {
+            RemoteEndPoint = new IPEndPoint(IPAddress.Loopback, 1),
+            StreamDisposeTimeout = TimeSpan.FromSeconds(-2),
             ClientAuthenticationOptions = new SslClientAuthenticationOptions { ApplicationProtocols = [LoopbackQuic.Protocol] },
         }));
     }

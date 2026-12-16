@@ -896,6 +896,7 @@
     <Project Path="fuzz/Meziantou.Framework.Language.Fuzz/Meziantou.Framework.Language.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Markdown.Fuzz/Meziantou.Framework.Markdown.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.MediaTags.Fuzz/Meziantou.Framework.MediaTags.Fuzz.csproj" />
+    <Project Path="fuzz/Meziantou.Framework.MsQuic.Fuzz/Meziantou.Framework.MsQuic.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Ntp.Fuzz/Meziantou.Framework.Ntp.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.OpenTelemetryCollector.Fuzz/Meziantou.Framework.OpenTelemetryCollector.Fuzz.csproj" />
     <Project Path="fuzz/Meziantou.Framework.Pdf.Fuzz/Meziantou.Framework.Pdf.Fuzz.csproj" />

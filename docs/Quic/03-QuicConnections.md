@@ -19,7 +19,14 @@ description: Connect and listen with MsQuic, and use datagrams, streams, priorit
 - [MsQuicListener.ListenAsync](cref:Meziantou.Framework.MsQuic.MsQuicListener.ListenAsync) takes the address and the
   application protocols, and a callback that returns the options of each connection, from its server name. Return the
   same [MsQuicServerConnectionOptions](cref:Meziantou.Framework.MsQuic.MsQuicServerConnectionOptions) instance for the
-  same options: the listener caches the configuration of each instance.
+  same options: the listener creates the TLS configuration of an instance once, and keeps it as long as the instance is
+  alive.
+- [ListenBacklog](cref:Meziantou.Framework.MsQuic.MsQuicListenerOptions.ListenBacklog) is the number of connections
+  whose handshake completed and that wait for
+  [AcceptConnectionAsync](cref:Meziantou.Framework.MsQuic.MsQuicListener.AcceptConnectionAsync). While it is full, the
+  listener refuses the new connections, and closes the ones whose handshake completes. The connections still in the
+  handshake do not count, so a client that never completes its handshake does not keep the others out: MsQuic closes
+  them after the handshake timeout.
 
 ## Datagrams
 
@@ -43,7 +50,18 @@ Datagrams are unreliable and unordered. Both sides must set
 - [OpenOutboundStreamAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.OpenOutboundStreamAsync) waits until the
   peer allows one more stream, or fails with `StreamLimitReached` when `waitUntilAvailable` is `false`.
 - [AcceptInboundStreamAsync](cref:Meziantou.Framework.MsQuic.MsQuicConnection.AcceptInboundStreamAsync) returns the
-  streams the peer opens.
+  streams the peer opens. A stream counts against
+  [MaxInboundBidirectionalStreams](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.MaxInboundBidirectionalStreams)
+  or [MaxInboundUnidirectionalStreams](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.MaxInboundUnidirectionalStreams)
+  until it is disposed, even once the peer completed it: the peer cannot open more streams than the application
+  accepts and disposes.
+- A stream keeps at most 256 KiB of the data the application did not read yet. Beyond it, the peer waits for flow
+  control credit.
+- Disposing a stream completes its writes and waits for the peer to acknowledge the data, at most
+  [StreamDisposeTimeout](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.StreamDisposeTimeout) (10 seconds by
+  default). Past it, the stream is aborted with
+  [DefaultStreamErrorCode](cref:Meziantou.Framework.MsQuic.MsQuicConnectionOptions.DefaultStreamErrorCode), so a peer
+  that does not read the stream cannot block the disposal.
 - `WriteAsync` with `completeWrites: true` sends the data and the end of the stream in the same packet.
   [Abort](cref:Meziantou.Framework.MsQuic.MsQuicStream.Abort) sends RESET_STREAM or STOP_SENDING with an application
   error code, which the peer reads in [MsQuicException.ApplicationErrorCode](cref:Meziantou.Framework.MsQuic.MsQuicException.ApplicationErrorCode).

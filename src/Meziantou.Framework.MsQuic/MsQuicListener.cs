@@ -20,8 +20,15 @@ public sealed class MsQuicListener : IAsyncDisposable
     private readonly TaskCompletionSource _stopComplete = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _disposeCancellation = new();
     private readonly Lock _configurationsLock = new();
-    private readonly Dictionary<MsQuicServerConnectionOptions, MsQuicSafeHandle> _configurations = new(ReferenceEqualityComparer.Instance);
-    private int _pendingConnections;
+
+    // The configuration of each options instance the callback returned, as long as the instance is alive: a callback that
+    // returns a new instance for each connection does not keep a configuration per connection until the listener is
+    // disposed. MsQuic keeps its own reference on the configuration of each connection, so the handle can be closed (by
+    // its finalizer, once the instance is collected) while connections use it.
+    private readonly ConditionalWeakTable<MsQuicServerConnectionOptions, MsQuicSafeHandle> _configurations = new();
+
+    // The connections whose handshake completed and that wait for AcceptConnectionAsync
+    private int _queuedConnections;
     private int _disposed;
 
     private MsQuicListener(MsQuicApi api, MsQuicListenerOptions options)
@@ -96,7 +103,7 @@ public sealed class MsQuicListener : IAsyncDisposable
         try
         {
             var connection = await _acceptedConnections.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
-            Interlocked.Decrement(ref _pendingConnections);
+            Interlocked.Decrement(ref _queuedConnections);
             return connection;
         }
         catch (ChannelClosedException ex)
@@ -130,7 +137,7 @@ public sealed class MsQuicListener : IAsyncDisposable
         lock (_configurationsLock)
         {
             // MsQuic keeps a reference on the configuration of each connection
-            foreach (var configuration in _configurations.Values)
+            foreach (var (_, configuration) in _configurations)
             {
                 configuration.Dispose();
             }
@@ -186,11 +193,11 @@ public sealed class MsQuicListener : IAsyncDisposable
     {
         unsafe
         {
-            if (_disposed != 0 || Interlocked.Increment(ref _pendingConnections) > _options.ListenBacklog)
-            {
-                Interlocked.Decrement(ref _pendingConnections);
+            // The connections still in the handshake do not count: a client that never completes its handshake would
+            // keep the other clients out. MsQuic bounds them with the handshake timeout, and makes the clients prove their
+            // address (Retry) once the handshakes use too much memory.
+            if (_disposed != 0 || Volatile.Read(ref _queuedConnections) >= _options.ListenBacklog)
                 return MsQuicStatus.ConnectionRefused;
-            }
 
             var serverName = MsQuicApi.GetAsciiString(info->ServerName, info->ServerNameLength);
     #pragma warning disable CA2000 // Dispose objects before losing scope: HandshakeAsync disposes it or hands it to AcceptConnectionAsync
@@ -207,25 +214,33 @@ public sealed class MsQuicListener : IAsyncDisposable
     {
         try
         {
-            var cancellationToken = _disposeCancellation.Token;
+            // The work started for a connection stops when the connection closes: the client left, or the handshake
+            // timed out. So a callback is pending at most until MsQuic closes its connection, and it does not wait for a
+            // callback that ignores the token.
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_disposeCancellation.Token, connection.ClosedToken);
+            var cancellationToken = cancellation.Token;
 #pragma warning disable CA5398 // Avoid hardcoded SslProtocols values: QUIC always uses TLS 1.3 (RFC 9001)
             var clientHello = new SslClientHelloInfo(serverName, SslProtocols.Tls13);
 #pragma warning restore CA5398
-            var options = await _options.ConnectionOptionsCallback!(clientHello, cancellationToken).ConfigureAwait(false);
+            var options = await _options.ConnectionOptionsCallback!(clientHello, cancellationToken).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
             if (options is null)
                 throw new InvalidOperationException($"{nameof(MsQuicListenerOptions.ConnectionOptionsCallback)} returned null.");
 
             MsQuicServerConnectionOptions.Validate(options);
+#pragma warning disable CA2000 // Dispose objects before losing scope: the listener owns the configurations it caches
             var configuration = GetConfiguration(options);
+#pragma warning restore CA2000
             await connection.StartServerAsync(options, configuration, cancellationToken).ConfigureAwait(false);
-            if (!_acceptedConnections.Writer.TryWrite(connection))
+
+            // The queue may have filled during the handshake
+            if (Interlocked.Increment(ref _queuedConnections) > _options.ListenBacklog || !_acceptedConnections.Writer.TryWrite(connection))
             {
+                Interlocked.Decrement(ref _queuedConnections);
                 await connection.DisposeAsync().ConfigureAwait(false);
             }
         }
         catch
         {
-            Interlocked.Decrement(ref _pendingConnections);
             await connection.DisposeAsync().ConfigureAwait(false);
         }
     }
@@ -244,4 +259,17 @@ public sealed class MsQuicListener : IAsyncDisposable
             return configuration;
         }
     }
+
+    internal int CachedConfigurationCount
+    {
+        get
+        {
+            lock (_configurationsLock)
+            {
+                return _configurations.Count();
+            }
+        }
+    }
+
+    internal int QueuedConnectionCount => Volatile.Read(ref _queuedConnections);
 }

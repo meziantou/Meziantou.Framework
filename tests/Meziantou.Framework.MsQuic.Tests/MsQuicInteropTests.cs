@@ -1,5 +1,6 @@
 using System.Net;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Meziantou.Framework.MsQuic.Interop;
 
 namespace Meziantou.Framework.MsQuic.Tests;
@@ -38,6 +39,29 @@ public sealed class MsQuicInteropTests
         // The port is in network order at offset 2 on every platform
         Assert.Equal((byte)(port >> 8), buffer[2]);
         Assert.Equal((byte)port, buffer[3]);
+    }
+
+    // LoadLibrary (Windows) and dlopen (macOS) look for a file name alone in the current directory
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void LibraryCandidates_AreNotLoadedFromTheCurrentDirectory(bool isWindows, bool isMacOS)
+    {
+        var candidates = MsQuicApi.GetLibraryCandidates(isWindows, isMacOS, runtimeDirectory: "/runtime", applicationDirectory: "/app").ToList();
+        Assert.NotEmpty(candidates);
+        foreach (var (name, searchPath) in candidates)
+        {
+            var isFileName = Path.GetFileName(name) == name;
+            Assert.True(!isFileName || (isWindows && searchPath is { } path && path.HasFlag(DllImportSearchPath.System32)), name);
+        }
+    }
+
+    [Fact]
+    public void LibraryCandidates_MacOSLoadsTheHomebrewLibrary()
+    {
+        var candidates = MsQuicApi.GetLibraryCandidates(isWindows: false, isMacOS: true, runtimeDirectory: "/runtime", applicationDirectory: "/app").Select(candidate => candidate.Name.Replace('\\', '/')).ToList();
+        Assert.Contains("/opt/homebrew/lib/libmsquic.2.dylib", candidates);
+        Assert.Contains("/usr/local/lib/libmsquic.2.dylib", candidates);
     }
 
     [Fact]

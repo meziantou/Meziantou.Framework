@@ -32,6 +32,9 @@ public sealed class MsQuicConnection : IAsyncDisposable
     private readonly TaskCompletionSource _connected = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _shutdownComplete = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<MsQuicException> _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // Canceled when the connection is closed, to stop the work started for it (the options callback of a listener)
+    private readonly CancellationTokenSource _closedCancellation = new();
     private readonly Channel<MsQuicStream> _inboundStreams = Channel.CreateUnbounded<MsQuicStream>(new UnboundedChannelOptions { SingleWriter = true });
     private Channel<byte[]> _receivedDatagrams = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(1024) { FullMode = BoundedChannelFullMode.DropOldest, SingleWriter = true });
     private MsQuicConnectionOptions? _options;
@@ -118,6 +121,8 @@ public sealed class MsQuicConnection : IAsyncDisposable
     public Task<MsQuicException> Closed => _closed.Task;
 
     internal MsQuicException? CloseException => _closeException;
+
+    internal CancellationToken ClosedToken => _closedCancellation.Token;
 
     /// <summary>Connects to a QUIC server.</summary>
     /// <exception cref="PlatformNotSupportedException">MsQuic is not available.</exception>
@@ -290,7 +295,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed != 0, this);
         ThrowIfClosed();
-        var stream = new MsQuicStream(_api, this, _handle, type, _options!.DefaultStreamErrorCode);
+        var stream = new MsQuicStream(_api, this, _handle, type, _options!.DefaultStreamErrorCode, _options.StreamDisposeTimeout);
         try
         {
             await stream.StartAsync(waitUntilAvailable, cancellationToken).ConfigureAwait(false);
@@ -449,6 +454,8 @@ public sealed class MsQuicConnection : IAsyncDisposable
         _configuration?.Dispose();
         _remoteCertificate?.Dispose();
         _closed.TrySetResult(_closeException ?? new MsQuicException(MsQuicError.OperationAborted, applicationErrorCode: null, transportErrorCode: null, "The connection was disposed."));
+        await _closedCancellation.CancelAsync().ConfigureAwait(false);
+        _closedCancellation.Dispose();
     }
 
     internal static void ReportCallbackException(Exception exception)
@@ -546,6 +553,10 @@ public sealed class MsQuicConnection : IAsyncDisposable
                         _inboundStreams.Writer.TryComplete();
                         _receivedDatagrams.Writer.TryComplete();
                         _closed.TrySetResult(exception);
+
+                        // Before _shutdownComplete, after which DisposeAsync disposes it. CancelAsync runs the callbacks
+                        // of the token on the thread pool, not on the thread of MsQuic.
+                        _ = _closedCancellation.CancelAsync();
                         _shutdownComplete.TrySetResult();
                     FreeContext();
                         break;
@@ -553,8 +564,12 @@ public sealed class MsQuicConnection : IAsyncDisposable
 
                 case QuicConnectionEvent.PeerStreamStarted:
                     {
+                        // MsQuic gives the peer a new stream once the stream is closed (StreamClose), not when its
+                        // shutdown completes: the streams the application did not accept count against the limits of
+                        // the connection, so the peer cannot queue more of them (System.Net.Quic sets it too)
+                        connectionEvent->PeerStreamStartedFlags |= QuicFlags.StreamOpenDelayIdFcUpdates;
     #pragma warning disable CA2000 // Dispose objects before losing scope: AcceptInboundStreamAsync or DisposeAsync returns it
-                        var stream = new MsQuicStream(_api, this, _handle, connectionEvent->PeerStreamStartedStream, connectionEvent->PeerStreamStartedFlags, _options?.DefaultStreamErrorCode ?? 0);
+                        var stream = new MsQuicStream(_api, this, _handle, connectionEvent->PeerStreamStartedStream, connectionEvent->PeerStreamStartedFlags, _options?.DefaultStreamErrorCode ?? 0, _options?.StreamDisposeTimeout ?? MsQuicConnectionOptions.DefaultStreamDisposeTimeout);
     #pragma warning restore CA2000
                         if (!_inboundStreams.Writer.TryWrite(stream))
                         {

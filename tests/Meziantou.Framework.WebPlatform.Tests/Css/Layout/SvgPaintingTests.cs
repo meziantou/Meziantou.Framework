@@ -355,6 +355,44 @@ public sealed class SvgPaintingTests : IDisposable
         Assert.InRange(count, 10_000, 100_001);
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task FeImage_ElementsPaintedByAFanOutAreLimited()
+    {
+        await Task.Yield();
+
+        // Each of the 200 feImage primitives of the filter paints a rect filtered by the same filter: 200^4 nested images under
+        // the depth limit of feImage. The primitives of the filters built for the painted rects are counted.
+        var images = new StringBuilder();
+        for (var i = 0; i < 200; i++)
+        {
+            images.Append("<feImage href='#r'/>");
+        }
+
+        var document = Parse($"<svg width=100 height=100 style='display: block'><filter id=f>{images}</filter><defs><rect id=r width=10 height=10 filter='url(#f)'/></defs><rect width=10 height=10 filter='url(#f)'/></svg>");
+        var count = 0L;
+        var lists = new Stack<DisplayList>([document.GetDisplayList()!]);
+        while (lists.TryPop(out var list))
+        {
+            foreach (var item in list.Items)
+            {
+                if (item is not SaveLayerItem { Filters: { } filters })
+                    continue;
+
+                foreach (var primitive in filters.OfType<FilterGraph>().SelectMany(graph => graph.Primitives))
+                {
+                    count++;
+                    if (primitive is ImagePrimitive image)
+                    {
+                        lists.Push(image.Content);
+                    }
+                }
+            }
+        }
+
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.InRange(count, 1_000, 200_000);
+    }
+
     [Fact]
     public void NestedSvg_ClipsToItsViewport()
     {

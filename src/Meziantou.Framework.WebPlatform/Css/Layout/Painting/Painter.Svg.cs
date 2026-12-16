@@ -19,14 +19,15 @@ internal sealed partial class Painter
     private const int MaxSvgDepth = 16;
 
     /// <summary>
-    /// The maximum number of elements painted in one paint as the content of the use elements, the markers and the patterns (as
-    /// librsvg limits the instantiated elements): the nesting depth alone does not bound the work of a fan-out (k use elements
-    /// or k marker vertices per level give k^depth instances). The elements over the limit are not painted. The hit testing
-    /// limits the elements it hit tests as the content of the use elements the same way.
+    /// The maximum number of elements painted in one paint as the content of the use elements, the markers, the patterns and the
+    /// feImage primitives, with the element references of the feImage primitives (as librsvg limits the instantiated elements):
+    /// the nesting depth alone does not bound the work of a fan-out (k use elements, k marker vertices or k feImage primitives
+    /// per level give k^depth instances). The elements over the limit are not painted (a feImage primitive is transparent). The
+    /// hit testing limits the elements it hit tests as the content of the use elements the same way.
     /// </summary>
     internal const int MaxSvgElementInstances = 100_000;
 
-    /// <summary>The number of elements painted as the content of the use elements, the markers and the patterns.</summary>
+    /// <summary>The number of elements painted as the content of the use elements, the markers, the patterns and the feImage primitives, and of the element references of the feImage primitives.</summary>
     private int _svgElementInstanceCount;
 
     /// <summary>

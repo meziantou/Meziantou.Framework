@@ -5815,7 +5815,8 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   scaled to the snapped rectangle (an image whose size has the ratio of its `viewBox` is not letterboxed). `PaintedImage.SvgPaintedImage` draws it (clipped, `AddList`) or makes
   a `DisplayListShader` (a picture shader of the backend).
 - **Filters**: `feImage` (`ImagePrimitive`): an element of the document painted as by a `use` element in the user space of
-  the filtered element, at the origin of the primitive subregion (`RenderSvgElementForFilter`, a limited nesting), or an
+  the filtered element, at the origin of the primitive subregion (`RenderSvgElementForFilter`, a limited nesting; the element
+  references count in `MaxSvgElementInstances`, and a reference over the limit is transparent), or an
   image drawn in the subregion with its `preserveAspectRatio`: a `data:` image, or the image fetched by the element
   (`SvgFEImageElement.Image`, fetched as the image of an SVG `image` element: it delays the load event and the filter is
   transparent until it is loaded).

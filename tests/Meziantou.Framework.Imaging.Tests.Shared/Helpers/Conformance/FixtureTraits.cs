@@ -1,3 +1,4 @@
+using Meziantou.Framework.Imaging.TestHarness.Gif;
 using Meziantou.Framework.Imaging.TestHarness.Heif;
 using Meziantou.Framework.Imaging.TestHarness.Golden;
 
@@ -146,13 +147,31 @@ internal static class FixtureTraits
         // frame has beyond the image, as the corpus generator summed them from the frame headers (jxl.hiddenPixels)
         // The coded images of an image that is built from other images are decoded without being the image that is
         // returned: the generator sums their pixels (avif.derived.inputPixels)
-        return GetFeatureValue(fixture, "avif.derived.inputPixels=") + GetDerivedCanvasPixels(fixture) + (hiddenFrames * fixture.Expected.Width * fixture.Expected.Height) + GetFeatureValue(fixture, "avif.layers.hiddenPixels=") + GetFeatureValue(fixture, "jxl.hiddenPixels=");
+        return GetFeatureValue(fixture, "avif.derived.inputPixels=") + GetDerivedCanvasPixels(fixture) + GetGifPixelsOutsideCanvas(fixture) + (hiddenFrames * fixture.Expected.Width * fixture.Expected.Height) + GetFeatureValue(fixture, "avif.layers.hiddenPixels=") + GetFeatureValue(fixture, "jxl.hiddenPixels=");
 
         static long GetFeatureValue(GoldenFixture fixture, string prefix)
         {
             var feature = fixture.Entry.Features?.SingleOrDefault(candidate => candidate.StartsWith(prefix, StringComparison.Ordinal));
             return feature is null ? 0 : long.Parse(feature[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture);
         }
+    }
+
+    /// <summary>Gets the pixels of the images of a GIF file that are outside the canvas: the decoder decodes them too.</summary>
+    private static long GetGifPixelsOutsideCanvas(GoldenFixture fixture)
+    {
+        if (fixture.Entry.Format != "gif")
+            return 0;
+
+        var file = ReferenceGif.Parse(fixture.ReadInput());
+        long pixels = 0;
+        foreach (var image in file.Images)
+        {
+            var visibleWidth = Math.Max(0, Math.Min(image.Left + image.Width, file.Width) - Math.Min(image.Left, file.Width));
+            var visibleHeight = Math.Max(0, Math.Min(image.Top + image.Height, file.Height) - Math.Min(image.Top, file.Height));
+            pixels += ((long)image.Width * image.Height) - ((long)visibleWidth * visibleHeight);
+        }
+
+        return pixels;
     }
 
     /// <summary>

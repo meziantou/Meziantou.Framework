@@ -116,6 +116,15 @@ internal sealed class GifDecoder : GifDecodeObserver, IPartialFrameRenderer
         _visibleTop = Math.Min(_top, structure.Height);
         _visibleBottom = Math.Min(_top + _height, structure.Height);
         _visible = _visibleRight > _visibleLeft && _visibleBottom > _visibleTop;
+
+        // The indices of the image outside the canvas are decoded too, and dropped
+        var visiblePixels = _visible ? (long)(_visibleRight - _visibleLeft) * (_visibleBottom - _visibleTop) : 0;
+        var hiddenPixels = ((long)_width * _height) - visiblePixels;
+        if (hiddenPixels > 0)
+        {
+            _context.Tracker.ChargeHiddenPixels(hiddenPixels);
+        }
+
         _rowFill = 0;
         _rowsDone = 0;
         _pass = 0;

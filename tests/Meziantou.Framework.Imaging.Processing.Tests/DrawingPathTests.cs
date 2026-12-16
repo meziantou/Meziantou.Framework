@@ -1478,16 +1478,24 @@ public sealed class DrawingPathTests
         Assert.InRange(largeBytes, 0, smallBytes + 256);
         Assert.InRange(largeBytes * 100, 0, widenBytes);
 
+        // The lowest of several rounds: a one-time allocation of the runtime in a round (the JIT compiling a method again,
+        // for example) does not count
         static long MeasureAllocations(Func<bool> action)
         {
             _ = action();
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < 10; i++)
+            var result = long.MaxValue;
+            for (var round = 0; round < 5; round++)
             {
-                _ = action();
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < 10; i++)
+                {
+                    _ = action();
+                }
+
+                result = Math.Min(result, (GC.GetAllocatedBytesForCurrentThread() - before) / 10);
             }
 
-            return (GC.GetAllocatedBytesForCurrentThread() - before) / 10;
+            return result;
         }
     }
 

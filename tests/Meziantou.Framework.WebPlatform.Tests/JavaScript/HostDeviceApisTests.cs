@@ -3095,11 +3095,13 @@ public sealed class HostDeviceApisTests : IDisposable
         authenticators.AddAuthenticator(new VirtualAuthenticatorOptions { Protocol = VirtualAuthenticatorProtocol.Ctap21, Extensions = ["minPinLength"] });
         var document = Load("<script>" + WebAuthnScript + "</script>", new BrowsingContextOptions { WebAuthentication = new WebAuthenticationOptions { Authenticators = authenticators } });
 
-        // The flags have the extension data flag when the output is at the end of the authenticator data
+        // The flags have the extension data flag when the output is at the end of the authenticator data. Without the
+        // output, the data ends with the public key, whose last byte is random: the value is checked only after the key
         var script = """
             create({ extensions: EXTENSIONS }).then(c => {
               const data = new Uint8Array(c.response.getAuthenticatorData());
-              document.title = [(data[32] & 0x80) !== 0, new TextDecoder().decode(data.slice(-13, -1)) === 'minPinLength', data.at(-1) === 4].join();
+              const hasKey = new TextDecoder().decode(data.slice(-13, -1)) === 'minPinLength';
+              document.title = [(data[32] & 0x80) !== 0, hasKey, hasKey && data.at(-1) === 4].join();
             }, e => document.title = e.name)
             """;
         Assert.Equal("true,true,true", Run(document, script.Replace("EXTENSIONS", "{ minPinLength: true }", StringComparison.Ordinal)));

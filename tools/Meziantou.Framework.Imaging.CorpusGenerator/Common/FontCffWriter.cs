@@ -26,6 +26,15 @@ internal sealed class FontCffWriter
     /// <summary>Gets or sets the size of the offsets of the INDEX structures, from 1 to 4 bytes.</summary>
     public int OffsetSize { get; set; } = 1;
 
+    /// <summary>Gets the custom strings of a font that is not CID-keyed: the string identifiers 391, 392...</summary>
+    public List<byte[]> Strings { get; } = [];
+
+    /// <summary>
+    /// Gets or sets the string identifier (or the CID) of each glyph after .notdef, written as a charset of format 0. By
+    /// default, the glyphs have the identifiers 1, 2, 3...
+    /// </summary>
+    public int[]? Charset { get; set; }
+
     /// <summary>Gets or sets the type of the charstrings the Top DICT declares, when it is not the default one (2).</summary>
     public int? CharstringType { get; set; }
 
@@ -51,17 +60,28 @@ internal sealed class FontCffWriter
     {
         var isCidKeyed = FontDictOfGlyphs is not null;
         var names = WriteIndex([Encoding.ASCII.GetBytes(name)]);
-        var strings = WriteIndex(isCidKeyed ? ["Adobe"u8.ToArray(), "Identity"u8.ToArray()] : []);
+        var strings = WriteIndex(isCidKeyed ? ["Adobe"u8.ToArray(), "Identity"u8.ToArray(), .. Strings] : Strings);
         var globalSubroutines = WriteIndex(GlobalSubroutines);
         var charStrings = WriteIndex(CharStrings);
 
-        // The charset: one range that gives the glyphs after .notdef the identifiers 1, 2, 3...
+        // The charset: the given identifiers, or one range that gives the glyphs after .notdef the identifiers 1, 2, 3...
         var charset = new FontWriter();
-        charset.Byte(2);
-        if (CharStrings.Count > 1)
+        if (Charset is not null)
         {
-            charset.UInt16(1);
-            charset.UInt16(CharStrings.Count - 2);
+            charset.Byte(0);
+            foreach (var identifier in Charset)
+            {
+                charset.UInt16(identifier);
+            }
+        }
+        else
+        {
+            charset.Byte(2);
+            if (CharStrings.Count > 1)
+            {
+                charset.UInt16(1);
+                charset.UInt16(CharStrings.Count - 2);
+            }
         }
 
         // Each private DICT is followed by its local subroutines, which it places relative to its own start.

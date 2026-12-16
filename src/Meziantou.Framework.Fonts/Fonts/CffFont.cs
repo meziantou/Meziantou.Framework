@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>
@@ -90,13 +92,17 @@ public sealed class CffFont
         // The charset: the name (or the CID) of each glyph after .notdef (section 13)
         _cids = ReadCharset(table, charsetOffset, GlyphCount);
         _glyphNames = new string?[GlyphCount];
+
+        // The charset can give the same identifier to many glyphs: each string is decoded once, so that a long string is
+        // not copied for each of its glyphs
+        var decodedStrings = new Dictionary<int, string>();
         for (var glyph = 0; glyph < _cids.Length; glyph++)
         {
             if (IsCidKeyed)
             {
                 _glyphsByCid.TryAdd(_cids[glyph], glyph);
             }
-            else if (GetString(table, strings, _cids[glyph]) is { } name)
+            else if (GetString(table, strings, decodedStrings, _cids[glyph]) is { } name)
             {
                 _glyphNames[glyph] = name;
                 _glyphsByName.TryAdd(name, glyph);
@@ -105,7 +111,7 @@ public sealed class CffFont
 
         if (!IsCidKeyed)
         {
-            ReadEncoding(table, encodingOffset, strings);
+            ReadEncoding(table, encodingOffset, strings, decodedStrings);
         }
     }
 
@@ -237,7 +243,7 @@ public sealed class CffFont
         return null;
     }
 
-    private static string? GetString(byte[] table, CffIndex strings, int sid)
+    private static string? GetString(byte[] table, CffIndex strings, Dictionary<int, string> decodedStrings, int sid)
     {
         if (sid < CffStandardStrings.Names.Length)
             return CffStandardStrings.Names[sid];
@@ -246,7 +252,13 @@ public sealed class CffFont
         if (index >= strings.Count)
             return null;
 
-        return System.Text.Encoding.Latin1.GetString(strings.Get(table, index));
+        ref var value = ref CollectionsMarshal.GetValueRefOrAddDefault(decodedStrings, index, out var exists);
+        if (!exists)
+        {
+            value = System.Text.Encoding.Latin1.GetString(strings.Get(table, index));
+        }
+
+        return value;
     }
 
     /// <summary>Reads the charset (section 13): the identifier of each glyph, 0 for .notdef.</summary>
@@ -299,7 +311,7 @@ public sealed class CffFont
     }
 
     /// <summary>Reads the encoding (section 12): the code of each glyph, and the supplements.</summary>
-    private void ReadEncoding(byte[] table, long offset, CffIndex strings)
+    private void ReadEncoding(byte[] table, long offset, CffIndex strings, Dictionary<int, string> decodedStrings)
     {
         if (offset is 0 or 1)
         {
@@ -359,7 +371,7 @@ public sealed class CffFont
                 var code = FontBinary.UInt8(table, position);
                 var sid = FontBinary.UInt16(table, position + 1);
                 position += 3;
-                if (GetString(table, strings, sid) is { } name)
+                if (GetString(table, strings, decodedStrings, sid) is { } name)
                 {
                     _builtinEncoding[code] = _glyphsByName.GetValueOrDefault(name);
                 }

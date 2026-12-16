@@ -3340,6 +3340,32 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void CffFontDecodesEachCustomStringOnceWhenTheCharsetGivesItToManyGlyphs()
+    {
+        // All the glyphs after .notdef have the first custom string (391), a long one: they share one decoded name
+        var cff = new FontCffWriter();
+        for (var i = 0; i < 1000; i++)
+        {
+            cff.CharStrings.Add(new FontCharstring().Op(FontCharstring.EndChar).ToArray());
+        }
+
+        cff.Strings.Add(Enumerable.Repeat((byte)'a', 100_000).ToArray());
+        cff.Charset = Enumerable.Repeat(391, cff.CharStrings.Count - 1).ToArray();
+
+        var font = CffFont.Load(cff.Write("Font"));
+
+        var name = font.GetGlyphName(1);
+        Assert.NotNull(name);
+        Assert.Equal(new string('a', 100_000), name);
+        for (var glyph = 2; glyph < font.GlyphCount; glyph++)
+        {
+            Assert.Same(name, font.GetGlyphName(glyph));
+        }
+
+        Assert.Equal(1, font.GetGlyphByName(name));
+    }
+
+    [Fact]
     public void TheHintsOfACffGlyphAreThoseOfItsCharstring()
     {
         // fontTools reads the same stems and masks (subroutines included): a stem is its first edge and its width, a

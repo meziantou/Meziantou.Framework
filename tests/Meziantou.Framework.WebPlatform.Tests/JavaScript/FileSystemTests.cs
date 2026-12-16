@@ -267,6 +267,44 @@ public sealed class FileSystemTests : IDisposable
     }
 
     [Fact]
+    public async Task Quota_IsSharedByTheFileSystemsOfTheStorageBuckets()
+    {
+        var document = Load("", scripting: false, storage: new StorageOptions { Quota = 10_000 });
+        var buckets = document.DefaultView!.Navigator.StorageBuckets;
+
+        // The quota of a bucket does not extend the quota of the origin
+        var large = await Run(buckets.Open("large", new StorageBucketOptions { Quota = (1UL << 53) - 1 }));
+        Assert.Equal(10_000ul, (await Run(large.Estimate())).Quota);
+        var largeFile = await Run((await Run(large.GetDirectory())).GetFileHandle("file", new FileSystemGetFileOptions { Create = true }));
+        var largeStream = await Run(largeFile.CreateWritable());
+        Assert.Throws<QuotaExceededError>(() => largeStream.Write(new byte[20_000]));
+        largeStream.Write(new byte[4000]);
+        largeStream.Close();
+
+        // The file systems of the buckets and of the origin share the quota of the origin
+        var other = await Run(buckets.Open("other"));
+        var otherFile = await Run((await Run(other.GetDirectory())).GetFileHandle("file", new FileSystemGetFileOptions { Create = true }));
+        var otherStream = await Run(otherFile.CreateWritable());
+        otherStream.Write(new byte[4000]);
+        Assert.Throws<QuotaExceededError>(() => otherStream.Write(new byte[2000]));
+        otherStream.Close();
+
+        var originRoot = await Run(Storage(document).GetDirectory());
+        var originFile = await Run(originRoot.GetFileHandle("file", new FileSystemGetFileOptions { Create = true }));
+        var originStream = await Run(originFile.CreateWritable());
+        Assert.Throws<QuotaExceededError>(() => originStream.Write(new byte[2000]));
+        originStream.Write(new byte[1000]);
+        originStream.Close();
+
+        // The storage of a deleted bucket is freed
+        await Run(buckets.Delete("large"));
+        var newFile = await Run(originRoot.GetFileHandle("new", new FileSystemGetFileOptions { Create = true }));
+        var newStream = await Run(newFile.CreateWritable());
+        newStream.Write(new byte[4000]);
+        newStream.Close();
+    }
+
+    [Fact]
     public async Task StorageBuckets_KeepTheirFilesApartAndAreDeleted()
     {
         var document = Load("", scripting: false);

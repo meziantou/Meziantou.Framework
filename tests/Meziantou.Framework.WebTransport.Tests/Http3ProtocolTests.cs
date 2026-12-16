@@ -116,6 +116,144 @@ public sealed class Http3ProtocolTests
         Assert.Throws<Http3ProtocolException>(() => QPackDecoder.Decode(Convert.FromHexString(hex), 1024));
     }
 
+    [Theory]
+    [InlineData("", "value")] // empty name
+    [InlineData("X-Custom", "value")] // uppercase
+    [InlineData("x custom", "value")] // space in the name
+    [InlineData("x:custom", "value")] // ':' in the name
+    [InlineData("é", "value")] // not ASCII
+    [InlineData(":", "value")] // pseudo-header without a name
+    [InlineData(":Path", "/")] // uppercase pseudo-header
+    [InlineData("x-custom", "a\r\nx-injected: 1")]
+    [InlineData("x-custom", "a\nb")]
+    [InlineData("x-custom", "a\0b")]
+    [InlineData("x-custom", " value")]
+    [InlineData("x-custom", "value\t")]
+    public void QPack_EncodeInvalidField(string name, string value)
+    {
+        Assert.Throws<ArgumentException>(() => QPackEncoder.Encode([new QPackField(name, value)]));
+    }
+
+    [Theory]
+    [InlineData("x-custom", "value with spaces and \t tabs")]
+    [InlineData("!#$%&'*+-.^_`|~09az", "")]
+    [InlineData(":status", "200")]
+    public void QPack_EncodeValidField(string name, string value)
+    {
+        var encoded = QPackEncoder.Encode([new QPackField(name, value)]);
+        Assert.Equal([new QPackField(name, value)], QPackDecoder.Decode(encoded, 1024));
+    }
+
+    [Fact]
+    public async Task ReadHeaders_SkipsUnknownFrames()
+    {
+        var unknownFrame = Http3FrameReader.EncodeFrame(0x21, new byte[100]); // reserved frame type 0x1f * N + 0x21
+        var headersFrame = Http3FrameReader.EncodeFrame(Http3FrameType.Headers, QPackEncoder.Encode([new QPackField(":status", "200")]));
+        var reader = new Http3FrameReader(new MemoryStream([.. unknownFrame, .. unknownFrame, .. headersFrame]));
+
+        var fields = await Http3Connection.ReadHeadersAsync(reader, firstFrameType: null, firstFrameTypeLength: 0, CancellationToken.None);
+        Assert.Equal([new QPackField(":status", "200")], fields);
+    }
+
+    [Theory]
+    [InlineData(1, 100_000)] // one large frame
+    [InlineData(40_000, 0)] // many empty frames
+    public async Task ReadHeaders_TooManyUnknownFrames(int frameCount, int frameLength)
+    {
+        var unknownFrame = Http3FrameReader.EncodeFrame(0x21, new byte[frameLength]);
+        var headersFrame = Http3FrameReader.EncodeFrame(Http3FrameType.Headers, QPackEncoder.Encode([new QPackField(":status", "200")]));
+        var stream = new MemoryStream();
+        for (var i = 0; i < frameCount; i++)
+        {
+            stream.Write(unknownFrame);
+        }
+
+        stream.Write(headersFrame);
+        stream.Position = 0;
+
+        var exception = await Assert.ThrowsAsync<Http3ProtocolException>(() => Http3Connection.ReadHeadersAsync(new Http3FrameReader(stream), firstFrameType: null, firstFrameTypeLength: 0, CancellationToken.None));
+        Assert.Equal(Http3ErrorCode.ExcessiveLoad, exception.ErrorCode);
+    }
+
+    [Fact]
+    public async Task ReadHeaders_UnknownFramesCountAsEncoded()
+    {
+        // An empty frame of a reserved type whose type and length use 8 bytes each: 5,000 of them are 80,000 bytes, but
+        // only 10,000 bytes in their shortest encoding
+        byte[] unknownFrame = [0xC0, 0, 0, 0, 0, 0, 0, 0x21, 0xC0, 0, 0, 0, 0, 0, 0, 0];
+        var headersFrame = Http3FrameReader.EncodeFrame(Http3FrameType.Headers, QPackEncoder.Encode([new QPackField(":status", "200")]));
+        var stream = new MemoryStream();
+        for (var i = 0; i < 5_000; i++)
+        {
+            stream.Write(unknownFrame);
+        }
+
+        stream.Write(headersFrame);
+        stream.Position = 0;
+
+        var exception = await Assert.ThrowsAsync<Http3ProtocolException>(() => Http3Connection.ReadHeadersAsync(new Http3FrameReader(stream), firstFrameType: null, firstFrameTypeLength: 0, CancellationToken.None));
+        Assert.Equal(Http3ErrorCode.ExcessiveLoad, exception.ErrorCode);
+    }
+
+    [Fact]
+    public async Task ReadHeaders_FirstFrameTypeCounts()
+    {
+        // The caller read the type of the first frame: its length counts toward the limit
+        var payload = new byte[Http3Connection.MaxSkippedBytesBeforeHeaders - 1 - 4];
+        var frame = Http3FrameReader.EncodeFrame(0x21, payload).AsSpan(1).ToArray(); // without the type (1 byte); the length takes 4 bytes
+        var headersFrame = Http3FrameReader.EncodeFrame(Http3FrameType.Headers, QPackEncoder.Encode([new QPackField(":status", "200")]));
+
+        var fields = await Http3Connection.ReadHeadersAsync(new Http3FrameReader(new MemoryStream([.. frame, .. headersFrame])), firstFrameType: 0x21, firstFrameTypeLength: 1, CancellationToken.None);
+        Assert.Equal([new QPackField(":status", "200")], fields);
+
+        var exception = await Assert.ThrowsAsync<Http3ProtocolException>(() => Http3Connection.ReadHeadersAsync(new Http3FrameReader(new MemoryStream([.. frame, .. headersFrame])), firstFrameType: 0x21, firstFrameTypeLength: 2, CancellationToken.None));
+        Assert.Equal(Http3ErrorCode.ExcessiveLoad, exception.ErrorCode);
+    }
+
+    [Theory]
+    [InlineData("x custom", "value")]
+    [InlineData("X-Custom", "value")]
+    [InlineData("x-custom", "a\r\nb")]
+    [InlineData("x-custom", "a\0b")]
+    [InlineData("connection", "close")]
+    [InlineData("transfer-encoding", "chunked")]
+    [InlineData("te", "gzip")]
+    public async Task ReadHeaders_MalformedField(string name, string value)
+    {
+        // The encoder does not write these fields: the field line is written by hand (literal name, no Huffman encoding)
+        var headersFrame = Http3FrameReader.EncodeFrame(Http3FrameType.Headers, EncodeRawField(name, value));
+        var reader = new Http3FrameReader(new MemoryStream(headersFrame));
+
+        var exception = await Assert.ThrowsAsync<Http3ProtocolException>(() => Http3Connection.ReadHeadersAsync(reader, firstFrameType: null, firstFrameTypeLength: 0, CancellationToken.None));
+        Assert.Equal(Http3ErrorCode.MessageError, exception.ErrorCode);
+    }
+
+    [Theory]
+    [InlineData("x-custom", " value with whitespace ")] // the received values are only checked for NUL, CR and LF
+    [InlineData("te", "trailers")]
+    [InlineData("te", "Trailers")] // the token is case-insensitive
+    public async Task ReadHeaders_ValidField(string name, string value)
+    {
+        var headersFrame = Http3FrameReader.EncodeFrame(Http3FrameType.Headers, EncodeRawField(name, value));
+        var reader = new Http3FrameReader(new MemoryStream(headersFrame));
+
+        var fields = await Http3Connection.ReadHeadersAsync(reader, firstFrameType: null, firstFrameTypeLength: 0, CancellationToken.None);
+        Assert.Equal([new QPackField(name, value)], fields);
+    }
+
+    // A field section with one literal field line with a literal name (RFC 9204, section 4.5.6), without validation
+    internal static byte[] EncodeRawField(string name, string value)
+    {
+        var result = new List<byte> { 0, 0 };
+        var nameBytes = Encoding.Latin1.GetBytes(name);
+        var valueBytes = Encoding.Latin1.GetBytes(value);
+        QPackEncoder.WritePrefixedInteger(result, 0x20, prefixBits: 3, nameBytes.Length);
+        result.AddRange(nameBytes);
+        QPackEncoder.WritePrefixedInteger(result, 0, prefixBits: 7, valueBytes.Length);
+        result.AddRange(valueBytes);
+        return [.. result];
+    }
+
     [Fact]
     public void QPack_FieldSectionTooLarge()
     {

@@ -68,8 +68,11 @@ namespace Meziantou.Framework.WebTransport
         public Meziantou.Framework.MsQuic.MsQuicCongestionControlAlgorithm CongestionControlAlgorithm { get => throw null; set { } }
         public System.TimeSpan IdleTimeout { get => throw null; set { } }
         public System.Net.IPEndPoint ListenEndPoint { get => throw null; set { } }
+        public int? MaxConnections { get => throw null; set { } }
         public int MaxIncomingStreams { get => throw null; set { } }
+        public int MaxPendingSessionRequests { get => throw null; set { } }
         public int ReceivedDatagramQueueCapacity { get => throw null; set { } }
+        public System.TimeSpan RequestHeadersTimeout { get => throw null; set { } }
         public System.Security.Cryptography.X509Certificates.X509Certificate2? ServerCertificate { get => throw null; set { } }
     }
 

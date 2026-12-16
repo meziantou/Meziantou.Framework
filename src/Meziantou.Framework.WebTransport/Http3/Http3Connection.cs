@@ -9,6 +9,9 @@ internal sealed class Http3Connection : IAsyncDisposable
 {
     public const int MaxFieldSectionSize = 64 * 1024;
 
+    // The bytes of the frames of unknown types a request or a response can have before its HEADERS frame
+    public const int MaxSkippedBytesBeforeHeaders = 64 * 1024;
+
     // The streams that reference a session this endpoint does not know yet (the CONNECT request is not processed yet)
     private const int MaxBufferedStreams = 32;
 
@@ -31,14 +34,18 @@ internal sealed class Http3Connection : IAsyncDisposable
     private MsQuicStream? _controlStream;
     private Exception? _closeException;
     private readonly int _maxSessions;
+    private readonly TimeSpan _requestHeadersTimeout;
     private int _disposed;
 
-    // maxSessions is the number of sessions the peer can open on the connection (SETTINGS_WEBTRANSPORT_MAX_SESSIONS)
-    public Http3Connection(MsQuicConnection connection, Action<Http3Connection, MsQuicStream, Http3FrameReader, List<QPackField>>? onRequest, int maxSessions)
+    // maxSessions is the number of sessions the peer can open on the connection (SETTINGS_WEBTRANSPORT_MAX_SESSIONS).
+    // requestHeadersTimeout is the time the peer has, once it opens a stream, to send the header of the stream and, for a
+    // request, its HEADERS frame (Timeout.InfiniteTimeSpan: no limit).
+    public Http3Connection(MsQuicConnection connection, Action<Http3Connection, MsQuicStream, Http3FrameReader, List<QPackField>>? onRequest, int maxSessions, TimeSpan requestHeadersTimeout)
     {
         Quic = connection;
         _onRequest = onRequest;
         _maxSessions = maxSessions;
+        _requestHeadersTimeout = requestHeadersTimeout;
     }
 
     public MsQuicConnection Quic { get; }
@@ -115,9 +122,13 @@ internal sealed class Http3Connection : IAsyncDisposable
         await stream.WriteAsync(frame, completeWrites, cancellationToken).ConfigureAwait(false);
     }
 
-    // Reads the frames of a request or response up to its HEADERS frame (RFC 9114, section 4.1)
-    public static async Task<List<QPackField>> ReadHeadersAsync(Http3FrameReader reader, long? firstFrameType, CancellationToken cancellationToken)
+    // Reads the frames of a request or response up to its HEADERS frame (RFC 9114, section 4.1). A malformed field
+    // section is an H3_MESSAGE_ERROR, and too many frames of unknown types before it an H3_EXCESSIVE_LOAD.
+    // firstFrameTypeLength is the number of bytes of firstFrameType, which the caller read from the stream.
+    public static async Task<List<QPackField>> ReadHeadersAsync(Http3FrameReader reader, long? firstFrameType, int firstFrameTypeLength, CancellationToken cancellationToken)
     {
+        // The bytes are counted as the peer encoded them: a variable-length integer can be longer than its shortest encoding
+        var start = reader.Consumed - firstFrameTypeLength;
         while (true)
         {
             long type;
@@ -141,7 +152,9 @@ internal sealed class Http3Connection : IAsyncDisposable
             {
                 case Http3FrameType.Headers:
                     var payload = await reader.ReadPayloadAsync(length, MaxFieldSectionSize, cancellationToken).ConfigureAwait(false);
-                    return QPackDecoder.Decode(payload, MaxFieldSectionSize);
+                    var fields = QPackDecoder.Decode(payload, MaxFieldSectionSize);
+                    HttpFieldValidation.ValidateReceivedFields(fields);
+                    return fields;
 
                 case Http3FrameType.Data:
                 case Http3FrameType.Settings:
@@ -155,7 +168,11 @@ internal sealed class Http3Connection : IAsyncDisposable
                     if (Http3FrameType.IsReservedHttp2Type(type))
                         throw new Http3ProtocolException(Http3ErrorCode.FrameUnexpected, $"Unexpected frame 0x{type:X}.");
 
-                    // Unknown frame types are ignored (RFC 9114, section 9)
+                    // Unknown frame types are ignored (RFC 9114, section 9), up to a limit: the frame headers count, so
+                    // that empty frames do too
+                    if (reader.Consumed - start + length > MaxSkippedBytesBeforeHeaders)
+                        throw new Http3ProtocolException(Http3ErrorCode.ExcessiveLoad, "Too many unknown frames before the HEADERS frame.");
+
                     await reader.SkipAsync(length, cancellationToken).ConfigureAwait(false);
                     break;
             }
@@ -230,13 +247,20 @@ internal sealed class Http3Connection : IAsyncDisposable
     {
         var cancellationToken = _disposeCancellation.Token;
         var keepStream = false;
+
+        // On the server, the client has a limited time to send the header of the stream and, for a request, its HEADERS
+        // frame: a stream that does not identify itself does not hold its resources longer
+        using var headerCancellation = IsServer && _requestHeadersTimeout != Timeout.InfiniteTimeSpan ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken) : null;
+        headerCancellation?.CancelAfter(_requestHeadersTimeout);
+        var headerCancellationToken = headerCancellation?.Token ?? cancellationToken;
         try
         {
-            var first = await VariableLengthInteger.ReadAsync(stream, cancellationToken).ConfigureAwait(false);
+            var first = await VariableLengthInteger.ReadAsync(stream, headerCancellationToken).ConfigureAwait(false);
             if (first is not { } type)
                 return;
 
-            var typeLength = VariableLengthInteger.GetEncodedLength(type);
+            // The bytes read so far are the type, which can be longer than its shortest encoding
+            var typeLength = (int)stream.BytesRead;
             if (stream.Type is MsQuicStreamType.Unidirectional)
             {
                 switch (type)
@@ -246,6 +270,8 @@ internal sealed class Http3Connection : IAsyncDisposable
                             throw new Http3ProtocolException(Http3ErrorCode.StreamCreationError, "The peer opened a second control stream.");
 
                         keepStream = true;
+                        // The stream is identified: the header timeout no longer applies
+                        headerCancellation?.Dispose();
                         await ReadControlStreamAsync(stream, cancellationToken).ConfigureAwait(false);
                         return;
 
@@ -254,13 +280,14 @@ internal sealed class Http3Connection : IAsyncDisposable
                         // The dynamic table has capacity 0: the instructions of these streams are ignored, but the
                         // streams are critical, so they are read until the connection ends
                         keepStream = true;
+                        headerCancellation?.Dispose();
                         await stream.CopyToAsync(Stream.Null, cancellationToken).ConfigureAwait(false);
                         return;
 
                     case Http3StreamType.WebTransport:
                         {
-                            var sessionId = await ReadSessionIdAsync(stream, cancellationToken).ConfigureAwait(false);
-                            keepStream = RouteStream(sessionId, stream, typeLength + VariableLengthInteger.GetEncodedLength(sessionId));
+                            var sessionId = await ReadSessionIdAsync(stream, headerCancellationToken).ConfigureAwait(false);
+                            keepStream = RouteStream(sessionId, stream, (int)stream.BytesRead);
                             return;
                         }
 
@@ -277,8 +304,8 @@ internal sealed class Http3Connection : IAsyncDisposable
 
             if (type == Http3FrameType.WebTransportStream)
             {
-                var sessionId = await ReadSessionIdAsync(stream, cancellationToken).ConfigureAwait(false);
-                keepStream = RouteStream(sessionId, stream, typeLength + VariableLengthInteger.GetEncodedLength(sessionId));
+                var sessionId = await ReadSessionIdAsync(stream, headerCancellationToken).ConfigureAwait(false);
+                keepStream = RouteStream(sessionId, stream, (int)stream.BytesRead);
                 return;
             }
 
@@ -290,9 +317,9 @@ internal sealed class Http3Connection : IAsyncDisposable
             List<QPackField> fields;
             try
             {
-                fields = await ReadHeadersAsync(reader, type, cancellationToken).ConfigureAwait(false);
+                fields = await ReadHeadersAsync(reader, type, typeLength, headerCancellationToken).ConfigureAwait(false);
             }
-            catch (Http3ProtocolException ex) when (ex.ErrorCode is Http3ErrorCode.RequestIncomplete or Http3ErrorCode.MessageError)
+            catch (Http3ProtocolException ex) when (ex.ErrorCode is Http3ErrorCode.RequestIncomplete or Http3ErrorCode.MessageError or Http3ErrorCode.ExcessiveLoad)
             {
                 stream.Abort(MsQuicAbortDirection.Both, ex.ErrorCode);
                 CloseSessionId(stream.Id);
@@ -305,6 +332,19 @@ internal sealed class Http3Connection : IAsyncDisposable
         catch (Http3ProtocolException ex)
         {
             CloseOnProtocolError(ex);
+        }
+        catch (OperationCanceledException) when (headerCancellation is { IsCancellationRequested: true } && !cancellationToken.IsCancellationRequested)
+        {
+            // The header of the stream did not arrive in time: the request is rejected without being processed
+            if (stream.Type is MsQuicStreamType.Bidirectional)
+            {
+                stream.Abort(MsQuicAbortDirection.Both, Http3ErrorCode.RequestRejected);
+                CloseSessionId(stream.Id);
+            }
+            else
+            {
+                stream.Abort(MsQuicAbortDirection.Read, Http3ErrorCode.RequestRejected);
+            }
         }
         catch (Exception ex) when (ex is MsQuicException or OperationCanceledException or ObjectDisposedException or EndOfStreamException)
         {

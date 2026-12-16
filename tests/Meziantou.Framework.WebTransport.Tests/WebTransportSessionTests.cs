@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Meziantou.Framework.MsQuic;
+using Meziantou.Framework.WebTransport.Http3;
 using TestUtilities;
 
 namespace Meziantou.Framework.WebTransport.Tests;
@@ -106,6 +107,139 @@ public sealed class WebTransportSessionTests
 
         var exception = await Assert.ThrowsAsync<WebTransportException>(() => connectTask);
         Assert.Equal(400, exception.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("x custom", "value")]
+    [InlineData(":path", "/other")]
+    [InlineData("", "value")]
+    [InlineData("x-custom", "a\r\nx-injected: 1")]
+    [InlineData("x-custom", "a\0b")]
+    [InlineData("x-custom", "value ")]
+    [InlineData("connection", "close")]
+    public async Task Connect_InvalidHeader(string name, string value)
+    {
+        // The headers are checked before connecting: no server is needed
+        var options = new WebTransportClientOptions();
+        options.Headers.Add(KeyValuePair.Create(name, value));
+
+        await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportSession.ConnectAsync(new Uri("https://localhost:1/"), options));
+    }
+
+    [Fact]
+    public async Task Accept_InvalidHeaderCanStillBeRejected()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync();
+        var connectTask = WebTransportSession.ConnectAsync(server.GetUri("/"), server.CreateClientOptions()).AsTask();
+        var request = await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+
+        await Assert.ThrowsAsync<ArgumentException>(async () => await request.AcceptAsync(headers: [KeyValuePair.Create("x-custom", "a\r\nb")]));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await request.AcceptAsync(headers: [KeyValuePair.Create(":status", "500")]));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await request.RejectAsync(403, [KeyValuePair.Create("x custom", "value")]));
+        await request.RejectAsync(403, [KeyValuePair.Create("X-Reason", "denied")]);
+
+        var exception = await Assert.ThrowsAsync<WebTransportException>(() => connectTask);
+        Assert.Equal(403, exception.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("x custom", "value")]
+    [InlineData("X-Custom", "value")]
+    [InlineData("x-custom", "a\r\nx-injected: 1")]
+    [InlineData("x-custom", "a\0b")]
+    [InlineData("upgrade", "websocket")]
+    public async Task Listener_RejectsMalformedRequest(string name, string value)
+    {
+        await using var server = await LoopbackWebTransport.StartAsync();
+        await using var quic = await server.ConnectQuicAsync();
+        await using var stream = await quic.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional);
+
+        var fields = QPackEncoder.Encode([new(":method", "CONNECT"), new(":protocol", "webtransport"), new(":scheme", "https"), new(":authority", "localhost"), new(":path", "/")]);
+        var malformedField = Http3ProtocolTests.EncodeRawField(name, value).AsSpan(2); // without the prefix of the field section
+        await stream.WriteAsync(Http3FrameReader.EncodeFrame(Http3FrameType.Headers, [.. fields, .. malformedField]));
+
+        var exception = await Assert.ThrowsAsync<MsQuicException>(async () => await stream.ReadAsync(new byte[10]).AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(MsQuicError.StreamAborted, exception.Error);
+        Assert.Equal(Http3ErrorCode.MessageError, exception.ApplicationErrorCode);
+    }
+
+    [Fact]
+    public async Task Listener_RequestHeadersTimeout()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync(options => options.RequestHeadersTimeout = TimeSpan.FromMilliseconds(200));
+        await using var quic = await server.ConnectQuicAsync();
+        await using var stream = await quic.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional);
+
+        // The type of the HEADERS frame, and nothing else
+        await stream.WriteAsync(new byte[] { (byte)Http3FrameType.Headers });
+
+        var exception = await Assert.ThrowsAsync<MsQuicException>(async () => await stream.ReadAsync(new byte[10]).AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(MsQuicError.StreamAborted, exception.Error);
+        Assert.Equal(Http3ErrorCode.RequestRejected, exception.ApplicationErrorCode);
+    }
+
+    [Fact]
+    public async Task Listener_TooManyUnknownFramesBeforeHeaders()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync();
+        await using var quic = await server.ConnectQuicAsync();
+        await using var stream = await quic.OpenOutboundStreamAsync(MsQuicStreamType.Bidirectional);
+
+        // A frame of a reserved type (0x1f * N + 0x21), larger than what the listener skips before the HEADERS frame
+        await stream.WriteAsync(Http3FrameReader.EncodeFrame(0x21, new byte[100_000]));
+
+        var exception = await Assert.ThrowsAsync<MsQuicException>(async () => await stream.ReadAsync(new byte[10]).AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(MsQuicError.StreamAborted, exception.Error);
+        Assert.Equal(Http3ErrorCode.ExcessiveLoad, exception.ApplicationErrorCode);
+    }
+
+    [Fact]
+    public async Task Listener_PendingRequestQueueFull()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync(options => options.MaxPendingSessionRequests = 1);
+        Task<WebTransportSession>[] connectTasks =
+        [
+            WebTransportSession.ConnectAsync(server.GetUri("/first"), server.CreateClientOptions()).AsTask(),
+            WebTransportSession.ConnectAsync(server.GetUri("/second"), server.CreateClientOptions()).AsTask(),
+        ];
+
+        // The request that arrives first waits in the queue until the application accepts it: the other one does not fit
+        var rejectedTask = await Task.WhenAny(connectTasks).WaitAsync(TimeSpan.FromSeconds(10));
+        var exception = await Assert.ThrowsAsync<WebTransportException>(() => rejectedTask);
+        Assert.Equal(WebTransportError.SessionRejected, exception.Error);
+        Assert.Equal(503, exception.StatusCode);
+
+        var queuedTask = connectTasks.Single(task => task != rejectedTask);
+        var request = await server.Listener.AcceptAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(queuedTask == connectTasks[0] ? "/first" : "/second", request.Path);
+        await using var serverSession = await request.AcceptAsync();
+        await using var session = await queuedTask.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public async Task Listener_MaxConnections()
+    {
+        await using var server = await LoopbackWebTransport.StartAsync(options => options.MaxConnections = 1);
+        var (client, serverSession) = await server.ConnectAsync();
+        await using var clientSession = client;
+        await using var acceptedSession = serverSession;
+
+        var exception = await Assert.ThrowsAsync<WebTransportException>(async () => await WebTransportSession.ConnectAsync(server.GetUri("/"), server.CreateClientOptions()).AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(WebTransportError.ConnectionFailed, exception.Error);
+    }
+
+    [Fact]
+    public async Task Listener_InvalidOptions()
+    {
+        // The options are checked before listening: MsQuic is not needed
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var certificate = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256).CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(10));
+
+        await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, MaxPendingSessionRequests = 0 }));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, MaxConnections = 0 }));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, RequestHeadersTimeout = TimeSpan.Zero }));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, RequestHeadersTimeout = TimeSpan.MaxValue }));
+        await Assert.ThrowsAsync<ArgumentException>(async () => await WebTransportListener.ListenAsync(new WebTransportListenerOptions { ServerCertificate = certificate, RequestHeadersTimeout = TimeSpan.FromMilliseconds(uint.MaxValue) }));
     }
 
     [Fact]

@@ -13,9 +13,13 @@ namespace Meziantou.Framework.WebTransport;
 /// </remarks>
 public sealed class WebTransportListener : IAsyncDisposable
 {
+    private static readonly TimeSpan MaxRequestHeadersTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+
     private readonly MsQuicListener _listener;
     private readonly WebTransportListenerOptions _options;
-    private readonly Channel<WebTransportSessionRequest> _requests = Channel.CreateUnbounded<WebTransportSessionRequest>();
+    private readonly int? _maxConnections;
+    private readonly TimeSpan _requestHeadersTimeout;
+    private readonly Channel<WebTransportSessionRequest> _requests;
     private readonly CancellationTokenSource _disposeCancellation = new();
     private readonly Lock _lock = new();
     private readonly List<Http3Connection> _connections = [];
@@ -25,6 +29,11 @@ public sealed class WebTransportListener : IAsyncDisposable
     {
         _listener = listener;
         _options = options;
+        _maxConnections = options.MaxConnections;
+        _requestHeadersTimeout = options.RequestHeadersTimeout;
+
+        // The requests the application did not accept yet: when the queue is full, the next requests get a 503 response
+        _requests = Channel.CreateBounded<WebTransportSessionRequest>(new BoundedChannelOptions(options.MaxPendingSessionRequests) { FullMode = BoundedChannelFullMode.Wait });
         _ = AcceptConnectionsAsync();
     }
 
@@ -38,6 +47,16 @@ public sealed class WebTransportListener : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(options);
         if (options.ServerCertificate is null)
             throw new ArgumentException($"{nameof(WebTransportListenerOptions.ServerCertificate)} is required.", nameof(options));
+
+        if (options.MaxPendingSessionRequests < 1)
+            throw new ArgumentException($"{nameof(WebTransportListenerOptions.MaxPendingSessionRequests)} must be at least 1.", nameof(options));
+
+        if (options.MaxConnections < 1)
+            throw new ArgumentException($"{nameof(WebTransportListenerOptions.MaxConnections)} must be at least 1.", nameof(options));
+
+        // CancellationTokenSource.CancelAfter accepts at most uint.MaxValue - 1 milliseconds
+        if (options.RequestHeadersTimeout != Timeout.InfiniteTimeSpan && (options.RequestHeadersTimeout <= TimeSpan.Zero || options.RequestHeadersTimeout > MaxRequestHeadersTimeout))
+            throw new ArgumentException($"{nameof(WebTransportListenerOptions.RequestHeadersTimeout)} must be positive and at most uint.MaxValue - 1 milliseconds, or Timeout.InfiniteTimeSpan.", nameof(options));
 
         var connectionOptions = new MsQuicServerConnectionOptions
         {
@@ -99,16 +118,23 @@ public sealed class WebTransportListener : IAsyncDisposable
     private async Task StartConnectionAsync(MsQuicConnection quic)
     {
         // Each session is a request stream: the limit of the bidirectional streams bounds the sessions of a connection
-        var connection = new Http3Connection(quic, OnRequest, _options.MaxIncomingStreams);
+        var connection = new Http3Connection(quic, OnRequest, _options.MaxIncomingStreams, _requestHeadersTimeout);
+        bool accepted;
         lock (_lock)
         {
-            if (_disposed != 0)
+            accepted = _disposed == 0 && (_maxConnections is not { } maxConnections || _connections.Count < maxConnections);
+            if (accepted)
             {
-                _ = connection.DisposeAsync().AsTask();
-                return;
+                _connections.Add(connection);
             }
+        }
 
-            _connections.Add(connection);
+        if (!accepted)
+        {
+            // The listener is disposed, or it has as many connections as it keeps open
+            await connection.CloseAsync(_disposed != 0 ? Http3ErrorCode.NoError : Http3ErrorCode.ExcessiveLoad).ConfigureAwait(false);
+            await connection.DisposeAsync().ConfigureAwait(false);
+            return;
         }
 
         try
@@ -145,13 +171,8 @@ public sealed class WebTransportListener : IAsyncDisposable
         var pseudoHeadersEnded = false;
         foreach (var field in fields)
         {
-            // Field names are lowercase in HTTP/3, and the pseudo-headers come first (RFC 9114, section 4.3)
-            if (field.Name.Length == 0 || field.Name.Any(char.IsAsciiLetterUpper))
-            {
-                valid = false;
-                break;
-            }
-
+            // The names and values are valid (Http3Connection.ReadHeadersAsync checks them), and the pseudo-headers come first
+            // (RFC 9114, section 4.3)
             if (field.Name is [':', ..])
             {
                 if (pseudoHeadersEnded)

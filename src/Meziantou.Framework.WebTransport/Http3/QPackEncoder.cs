@@ -5,12 +5,20 @@ namespace Meziantou.Framework.WebTransport.Http3;
 // Encodes a field section with the static table only, and Huffman-encoded strings when they are shorter
 internal static class QPackEncoder
 {
+    // Throws an ArgumentException for a field HTTP/3 does not allow: a name that is not a lowercase token (or a ':'
+    // followed by one, for the pseudo-headers), or a value with NUL, CR or LF, or with whitespace around it
     public static byte[] Encode(IEnumerable<QPackField> fields)
     {
         // Required Insert Count 0, Delta Base 0
         var result = new List<byte> { 0, 0 };
         foreach (var field in fields)
         {
+            if (!HttpFieldValidation.IsValidName(field.Name, allowPseudoHeader: true))
+                throw new ArgumentException($"The field name '{field.Name}' is not a valid HTTP/3 field name.", nameof(fields));
+
+            if (!HttpFieldValidation.IsValidValue(field.Value))
+                throw new ArgumentException($"The value of the field '{field.Name}' contains NUL, CR or LF, or starts or ends with whitespace.", nameof(fields));
+
             var nameIndex = -1;
             var exactIndex = -1;
             for (var i = 0; i < QPackStaticTable.Entries.Length; i++)

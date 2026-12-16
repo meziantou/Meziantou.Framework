@@ -1007,6 +1007,19 @@ public sealed class DrawingGradientTests
     private static int RoundPaint(double value) => (int)Math.Floor(value + 0.5 + (1.0 / 1048576));
 
     [Fact]
+    public void AMeshOfPatchesStackedOnEachOtherIsNotPainted()
+    {
+        // 20,000 copies of a flat patch: each one would be listed in each of the 20,000 buckets of the mesh, and each
+        // pixel would test all of them. A few copies are painted: the last one covers the others.
+        var patch = MeshGradientPatch.CreateCoons(SquareBoundary(0, 0, 8), [new Rgba32(10, 20, 30)]);
+        using var image = new Image<Rgba32>(8, 8);
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => image.Draw(canvas => canvas.Fill(new MeshGradientBrush([.. Enumerable.Repeat(patch, 20_000)])), Ct));
+        Assert.Equal("Overlapping mesh gradient patches", exception.Feature);
+        image.Draw(canvas => canvas.Fill(new MeshGradientBrush([.. Enumerable.Repeat(patch, 16)])), Ct);
+        Assert.Equal(new Rgba32(10, 20, 30), image.Frames[0][4, 4]);
+    }
+
+    [Fact]
     public void AMeshGradientPatchWithStraightSidesMixesItsCornerColorsBilinearly()
     {
         // The parameters of a square patch with evenly spaced control points are the position: u = x / 8, v = y / 8. The

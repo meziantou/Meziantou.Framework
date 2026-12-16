@@ -24,7 +24,9 @@ namespace Meziantou.Framework.Imaging.Drawing;
 /// enough that they are less than a tenth of a pixel away from the surface on the canvas (at most 512 by 512 of them per
 /// patch), and the parameters of a position are interpolated linearly across the two triangles of its quadrilateral. The
 /// memory of the grids is charged to the allocation limit of the image. Each pixel then tests the quadrilaterals that a
-/// uniform grid of buckets says may contain it, so the cost of a pixel does not grow with the number of patches. The
+/// uniform grid of buckets says may contain it, so the cost of a pixel does not grow with the number of patches. Patches
+/// stacked on each other would list each quadrilateral in many buckets: a mesh whose buckets hold more than 64 entries
+/// for each quadrilateral and each bucket is not painted (<see cref="UnsupportedImageFeatureException"/>). The
 /// arithmetic uses <c>+ - * /</c> and square roots only: the pixels are the same on every platform.
 /// </para>
 /// </remarks>

@@ -31,6 +31,12 @@ internal sealed class MeshGradientEvaluator : PaintEvaluator, IDisposable
     /// <summary>The largest number of buckets of the grid.</summary>
     private const int MaxBuckets = 1 << 20;
 
+    /// <summary>
+    /// The most quadrilaterals the buckets list, for each quadrilateral and each bucket: patches that do not overlap list
+    /// each quadrilateral in a few buckets. More would make each pixel test that many quadrilaterals.
+    /// </summary>
+    private const int MaxBucketEntriesPerItem = 64;
+
     /// <summary>The values kept for each corner of a patch: alpha, then the three samples multiplied by alpha.</summary>
     private const int ValuesPerCorner = 4;
 
@@ -131,6 +137,7 @@ internal sealed class MeshGradientEvaluator : PaintEvaluator, IDisposable
 
     /// <summary>Converts the colors of a brush to the pixel format of a frame, cuts its patches and rents the scratch of the evaluation.</summary>
     /// <exception cref="ImageResourceLimitException">The scratch exceeds the allocation limit.</exception>
+    /// <exception cref="UnsupportedImageFeatureException">The patches overlap too much: the buckets would list each quadrilateral more than <see cref="MaxBucketEntriesPerItem"/> times.</exception>
     /// <param name="brush">The brush.</param>
     /// <param name="transform">The transformation that places the brush on the canvas: the one of the brush, then the one of the canvas.</param>
     /// <param name="frame">A frame that is drawn on.</param>
@@ -350,11 +357,22 @@ internal sealed class MeshGradientEvaluator : PaintEvaluator, IDisposable
         _bucketScaleX = width > 0 ? _bucketsX / width : 0;
         _bucketScaleY = height > 0 ? _bucketsY / height : 0;
 
+        // The entries of the buckets, counted from the range of buckets of each quadrilateral before any is listed
+        long total = 0;
+        for (var cell = 0; cell < _cellCount; cell++)
+        {
+            GetCellBounds(cell, out var left, out var top, out var right, out var bottom);
+            total += (long)(GetBucketX(right) - GetBucketX(left) + 1) * (GetBucketY(bottom) - GetBucketY(top) + 1);
+        }
+
+        if (total > MaxBucketEntriesPerItem * ((long)_cellCount + ((long)_bucketsX * _bucketsY)))
+            throw new UnsupportedImageFeatureException("The patches of the mesh gradient overlap too much: each position would test too many of them.", ImageFormat.Unknown, "Overlapping mesh gradient patches");
+
         _bucketStarts = ResampleWeights.Rent<int>(_scope, ((long)_bucketsX * _bucketsY) + 1);
         var starts = BucketStarts;
 
         // Counted in a first pass, then written in a second one at the start of each bucket
-        long total = 0;
+        total = 0;
         for (var pass = 0; pass < 2; pass++)
         {
             var bucketCells = pass == 0 ? default : BucketCells;

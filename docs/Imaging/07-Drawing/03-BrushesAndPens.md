@@ -136,7 +136,9 @@ public static void DrawMeshGradient(string outputPath)
   mesh. A pixel takes the color of its center, so the outline of the mesh is not antialiased; fill a path that follows
   it, or a shape inside it, for smooth edges. [Transform](cref:Meziantou.Framework.Imaging.Drawing.MeshGradientBrush.Transform) places the mesh on the canvas.
 - Each patch is cut into small triangles, less than a tenth of a pixel away from its surface, before the shape is
-  painted; their memory is charged to the allocation limit of the image.
+  painted; their memory is charged to the allocation limit of the image. A mesh of many patches stacked on each other,
+  where each pixel would test too many of them, is not painted: the draw call throws an
+  `UnsupportedImageFeatureException`.
 
 ## Choose how the colors of a gradient mix
 

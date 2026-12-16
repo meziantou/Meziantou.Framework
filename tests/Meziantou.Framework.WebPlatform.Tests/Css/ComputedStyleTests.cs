@@ -155,6 +155,35 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("<style>@import url(a.css) layer(b) print; @import url(b.css) layer(a); @layer a { div { color: red } } @layer b { div { color: green } }</style><div id=target></div>", "rgb(0, 128, 0)")]
     public void Cascade_Layers(string html, string expected) => Assert.Equal(expected, Get(html, "color"));
 
+    [Fact]
+    public void Cascade_LayerNameWithManyParts_DoesNotOverflowTheStack()
+    {
+        // Each part of a dotted name nests a sublayer: the ranks of the layers are assigned without a recursion per level,
+        // on a thread whose stack is 1 MB (the default stack on Windows)
+        var name = string.Join('.', Enumerable.Repeat("a", 100_000));
+        string? color = null;
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var contexts = new BrowsingContextScope();
+                var document = contexts.Create(new BrowsingContextOptions()).Navigate(_ => "<style>@layer " + name + " { div { color: red } } @layer a { div { color: green } }</style><div id=target></div>");
+                color = GetStyle(document, "#target").GetPropertyValue("color");
+            }
+#pragma warning disable CA1031 // The exception is rethrown by the test thread
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                exception = ex;
+            }
+        }, 1024 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Null(exception);
+        Assert.Equal("rgb(0, 128, 0)", color);
+    }
+
     [Theory]
     [InlineData("<style>@namespace url(http://www.w3.org/1999/xhtml); [title] { color: red }</style><svg><g id=target title=a></g></svg>", "rgb(0, 0, 0)")]
     [InlineData("<style>@namespace url(http://www.w3.org/1999/xhtml); .a { color: green }</style><div id=target class=a></div>", "rgb(0, 128, 0)")]

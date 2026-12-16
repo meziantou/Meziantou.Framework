@@ -1927,6 +1927,9 @@ internal sealed partial class BoxTreeBuilder
     /// </summary>
     private static bool ScanFirstLetterText(ContainerBox box, FirstLetterScanner scanner)
     {
+        if (!StackGuard.HasSufficientStack)
+            return ScanFirstLetterTextOnNewStack(box, scanner);
+
         if (box.SkipsContents)
             return false;
 
@@ -1973,6 +1976,10 @@ internal sealed partial class BoxTreeBuilder
 
         return true;
     }
+
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private static bool ScanFirstLetterTextOnNewStack(ContainerBox box, FirstLetterScanner scanner)
+        => StackGuard.RunOnNewStack(() => ScanFirstLetterText(box, scanner));
 
     /// <summary>Whether a box is an anonymous block that only contains the inside marker of its list item.</summary>
     private static bool IsMarkerBlock(ContainerBox box)

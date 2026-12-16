@@ -173,6 +173,21 @@ public sealed class LayoutEngineTests : IDisposable
         });
     }
 
+    [Theory]
+    [InlineData("span")]
+    [InlineData("div")]
+    public void DeeplyNestedBoxes_FirstLetter_DoesNotOverflowTheStack(string element)
+    {
+        // The first letter of the body is searched in its nested inline boxes, or in its first block child
+        RunOnDeepTree(10_000, "body::first-letter { color: rgb(255, 0, 0) }", element, "<span id=leaf>xy</span>", (document, _) =>
+        {
+            var leaf = document.GetElementById("leaf")!;
+            Assert.NotNull(document.GetLayoutEngine().EnsureLayout());
+            var tree = BoxTree.Build(document);
+            Assert.Contains("::first-letter", BoxTree.Dump(tree.GetPrincipalBox(leaf)!), StringComparison.Ordinal);
+        });
+    }
+
     [Fact]
     public void DeeplyNestedBoxes_PagesOfAnotherInlineSize_DoNotOverflowTheStack()
     {

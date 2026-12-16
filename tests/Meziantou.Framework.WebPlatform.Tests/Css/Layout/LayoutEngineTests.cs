@@ -261,6 +261,27 @@ public sealed class LayoutEngineTests : IDisposable
         });
     }
 
+    [Theory]
+    [InlineData("<span id=leaf><span id=expected>x</span></span>")]
+    [InlineData("<span id=leaf><div id=expected>x</div></span>")]
+    public void DeeplyNestedInlineBoxes_AnchorBox_DoesNotOverflowTheStack(string leaf)
+    {
+        // The anchor box of an inline anchor (or of an inline anchor split around a block, which spans the block) is searched in
+        // the fragments of its block container, through the fragments of its nested inline ancestors
+        RunOnDeepTree(10_000, "#leaf { anchor-name: --a } #positioned { position: absolute; position-anchor: --a; top: anchor(bottom); left: anchor(right); width: 10px; height: 10px }", "span", leaf, (document, _) =>
+        {
+            var positioned = document.CreateElement("div");
+            positioned.Id = "positioned";
+            document.Body!.AppendChild(positioned);
+            var engine = document.GetLayoutEngine();
+            var anchorRect = engine.GetBorderBoxRect(document.GetElementById("expected")!)!.Value;
+            var positionedRect = engine.GetBorderBoxRect(positioned)!.Value;
+            Assert.True(anchorRect.Bottom > 0);
+            Assert.Equal(anchorRect.Bottom, positionedRect.Y);
+            Assert.Equal(anchorRect.Right, positionedRect.X);
+        });
+    }
+
     [Fact]
     public void DeeplyNestedInlineBoxesAroundBlockInRuby_DoNotOverflowTheStack()
     {

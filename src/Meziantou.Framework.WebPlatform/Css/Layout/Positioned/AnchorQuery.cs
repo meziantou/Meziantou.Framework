@@ -2,6 +2,7 @@ using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Html;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -654,6 +655,17 @@ internal sealed class AnchorQuery
 
         void Collect(Fragment fragment, PhysicalOffset offset)
         {
+            // The fragments of deeply nested inline boxes: the search continues on a new stack instead of overflowing the stack
+            if (!StackGuard.HasSufficientStack)
+            {
+                StackGuard.RunOnNewStack(() =>
+                {
+                    Collect(fragment, offset);
+                    return true;
+                });
+                return;
+            }
+
             foreach (var child in fragment.ChildrenSpan)
             {
                 var childOffset = offset + child.Offset;
@@ -710,6 +722,19 @@ internal sealed class AnchorQuery
 
     private static PhysicalRect? FindFragments(Fragment fragment, ContainerBox box, bool includeSelf, PhysicalOffset offset, ref List<ContainerBox>? scrollContainers)
     {
+        // The fragments of deeply nested boxes (e.g. the inline boxes of a line): the search continues on a new stack instead of
+        // overflowing the stack
+        if (!StackGuard.HasSufficientStack)
+        {
+            var containers = scrollContainers;
+            (var rect, scrollContainers) = StackGuard.RunOnNewStack(() =>
+            {
+                var nested = FindFragments(fragment, box, includeSelf, offset, ref containers);
+                return (nested, containers);
+            });
+            return rect;
+        }
+
         PhysicalRect? result = null;
         if (includeSelf && fragment is BoxFragment self && IsFragmentOf(self, box))
             return GetTransformedRect(self).Translate(offset);

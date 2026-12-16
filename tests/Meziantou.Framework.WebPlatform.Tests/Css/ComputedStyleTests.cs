@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Dom;
 
@@ -1027,6 +1029,20 @@ public sealed class ComputedStyleTests : IDisposable
     [InlineData("@function --f() { result: var(--c); } @mixin --m(--c) { color: --f(); } #target { color: green; @apply --m(red); }", "color", "rgb(0, 0, 0)")] // A function does not see the variables of a mixin
     [InlineData("@mixin --a { --a: a; @apply --b; } @mixin --b { --a: b; @apply --a; } #target { @apply --a; }", "--a", "b")] // Cycle
     public void Mixins(string css, string property, string expected) => Assert.Equal(expected, Get("<style>" + css + "</style><div><b id=s></b><div id=target class=a></div></div>", property));
+
+    [Fact]
+    public void Mixins_ExponentialExpansion()
+    {
+        // Each mixin applies the next one twice: the expansion of the chain is limited, so the style is computed in a short time
+        var css = new StringBuilder();
+        for (var i = 0; i < 31; i++)
+        {
+            css.Append(CultureInfo.InvariantCulture, $"@mixin --m{i} {{ @apply --m{i + 1}; @apply --m{i + 1}; }} ");
+        }
+
+        css.Append("@mixin --m31 { color: green; } #target { color: red; @apply --m0; }");
+        Assert.Equal("rgb(0, 128, 0)", Get("<style>" + css + "</style><div><div id=target></div></div>", "color"));
+    }
 
     [Theory]
     [InlineData("#target { @private { --c: green; } color: var(--c, red); }", "color", "rgb(0, 128, 0)")]

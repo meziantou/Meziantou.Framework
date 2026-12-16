@@ -479,6 +479,7 @@ public static (byte[] Rgb, IReadOnlyList<double> Inks) SpotColor(string swatchBo
   device.
 - An iccMAX (version 5) named color profile stores several tints of each color: the collection holds the color at full
   tint.
+- A profile of more than 65,536 colors is an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException): swatch books have a few thousand.
 
 ## Supported profiles
 

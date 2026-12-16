@@ -1862,6 +1862,19 @@ public sealed class IccColorTransformTests
     }
 
     [Fact]
+    public void ANamedColorProfileHasAtMost65536Colors()
+    {
+        // A tag of 65,537 colors is refused; the same bytes, declaring 65,536 colors, are read
+        var color = ("Red", new ushort[] { 1, 2, 3 }, Array.Empty<ushort>());
+        var tag = IccProfileBuilder.NamedColor2("", "", 0, [.. Enumerable.Repeat(color, IccNamedColorReader.MaxColors + 1)]);
+        var largest = tag.ToArray();
+        BinaryPrimitives.WriteUInt32BigEndian(largest.AsSpan(12), IccNamedColorReader.MaxColors);
+        Assert.HasCount(IccNamedColorReader.MaxColors, IccNamedColorCollection.Create(new IccProfile(new MetadataBlob(NamedProfile("Lab ", largest)))));
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => IccNamedColorCollection.Create(new IccProfile(new MetadataBlob(NamedProfile("Lab ", tag)))));
+        Assert.Equal("ICC named color profile of more than 65,536 colors", exception.Feature);
+    }
+
+    [Fact]
     public void MalformedNamedColorTagsAreInvalid()
     {
         var tag = IccProfileBuilder.NamedColor2("", "", 0, ("Red", [1, 2, 3], []));

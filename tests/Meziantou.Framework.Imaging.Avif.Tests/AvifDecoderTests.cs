@@ -1440,6 +1440,32 @@ public sealed class AvifDecoderTests
     }
 
     [Fact]
+    public void ImagesOfNoDurationAreCountedOnceAgainstTheEditsThatEndBeforeThem()
+    {
+        // An image of 100,000 units shown by 20,000 edits of 1 unit, once, then 20,000 runs of one image of no duration,
+        // which no edit shows: each run passes the edits that end before it once
+        const int Count = 20_000;
+        var data = Sequence(frames: 1, track =>
+        {
+            track.Samples[0] = (Payload, 100_000);
+            track.Duration = 100_000;
+            track.HasDurationEntryPerSample = true;
+            for (var i = 0; i < Count; i++)
+            {
+                track.Samples.Add((Payload, 0));
+            }
+
+            track.EditList = Edits(repeating: false, 1, mediaTime: 0);
+            for (var i = 1; i < Count; i++)
+            {
+                track.EditList.Entries.Add((1, 2 * i, 1, 0));
+            }
+        }).Build();
+
+        Assert.Equal(1, Image.Identify(data).FrameCount);
+    }
+
+    [Fact]
     public void AlphaTrackIsTheAuxiliaryTrackOfTheColorTrack()
     {
         HeifFileBuilder WithAlpha(Action<HeifFileBuilder.Track, HeifFileBuilder.Track>? change = null)

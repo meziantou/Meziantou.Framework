@@ -807,7 +807,7 @@ public sealed class HeifFileBuilder
             var runs = new List<(uint Count, uint Delta)>();
             foreach (var sample in track.Samples)
             {
-                if (runs.Count > 0 && runs[^1].Delta == sample.Duration)
+                if (runs.Count > 0 && runs[^1].Delta == sample.Duration && !track.HasDurationEntryPerSample)
                 {
                     runs[^1] = (runs[^1].Count + 1, sample.Duration);
                 }
@@ -1082,6 +1082,9 @@ public sealed class HeifFileBuilder
 
         /// <summary>Gets the samples: their data and their duration in units of <see cref="Timescale"/>.</summary>
         public IList<(byte[] Data, uint Duration)> Samples { get; } = [];
+
+        /// <summary>Gets or sets a value indicating whether the time-to-sample box has an entry for each sample, instead of one for each run of samples of the same duration.</summary>
+        public bool HasDurationEntryPerSample { get; set; }
 
         /// <summary>
         /// Gets or sets the composition offset of each sample, in units of <see cref="Timescale"/> (<c>ctts</c> box, ISO/IEC

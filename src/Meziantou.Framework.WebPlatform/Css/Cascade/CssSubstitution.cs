@@ -1037,6 +1037,26 @@ internal static class CssSubstitution
     [ThreadStatic]
     private static List<AttributeGuard>? s_attributeGuards;
 
+    /// <summary>
+    /// The maximum number of nested attr() functions whose attribute value is substituted (an attribute whose value references
+    /// another attribute, ...): a deeper attr() uses its fallback, so long chains of attributes do not exhaust the stack.
+    /// </summary>
+    private const int MaxAttrSubstitutionDepth = 32;
+
+    /// <summary>
+    /// The maximum number of attribute values substituted from an outermost attr() function: a value that uses the same
+    /// attribute several times (e.g. in the condition of an if()) can need a number of substitutions exponential in the number
+    /// of attributes. Once it is reached, the following attr() functions use their fallback.
+    /// </summary>
+    private const int MaxAttrSubstitutions = 4096;
+
+    /// <summary>
+    /// The nesting depth of the attr() functions whose attribute value is being substituted, and the number of attribute values
+    /// substituted since the outermost one started (see <see cref="MaxAttrSubstitutionDepth"/> and <see cref="MaxAttrSubstitutions"/>).
+    /// </summary>
+    [ThreadStatic]
+    private static (int Depth, int Count) s_attrSubstitutions;
+
     internal sealed class AttributeGuard(Element element, string name)
     {
         public Element Element { get; } = element;
@@ -1108,17 +1128,18 @@ internal static class CssSubstitution
     /// </summary>
     internal static PropertyComputationScope BeginPropertyComputation(string property)
     {
-        var scope = new PropertyComputationScope(s_attributeGuards is { Count: > 0 } guards ? guards : null, s_computedProperty);
+        var scope = new PropertyComputationScope(s_attributeGuards is { Count: > 0 } guards ? guards : null, s_computedProperty, s_attrSubstitutions);
         if (scope.SavedGuards is not null)
         {
             s_attributeGuards = null;
         }
 
         s_computedProperty = (property, 0, property, 0);
+        s_attrSubstitutions = default;
         return scope;
     }
 
-    internal readonly struct PropertyComputationScope(List<AttributeGuard>? savedGuards, (string Property, int Invocations, string RandomProperty, int Randoms) savedProperty) : IDisposable
+    internal readonly struct PropertyComputationScope(List<AttributeGuard>? savedGuards, (string Property, int Invocations, string RandomProperty, int Randoms) savedProperty, (int Depth, int Count) savedAttrSubstitutions) : IDisposable
     {
         public List<AttributeGuard>? SavedGuards { get; } = savedGuards;
 
@@ -1130,6 +1151,7 @@ internal static class CssSubstitution
             }
 
             s_computedProperty = savedProperty;
+            s_attrSubstitutions = savedAttrSubstitutions;
         }
     }
 
@@ -1335,6 +1357,21 @@ internal static class CssSubstitution
                 if (DetectAttributeCycle(element, name))
                     return null;
 
+                // The substitutions of the attribute values are limited (see MaxAttrSubstitutionDepth and MaxAttrSubstitutions):
+                // they are counted from the outermost attr() function
+                var (depth, count) = s_attrSubstitutions;
+                if (depth == 0)
+                {
+                    count = 0;
+                }
+
+                if (depth >= MaxAttrSubstitutionDepth || count >= MaxAttrSubstitutions)
+                {
+                    s_attrSubstitutions = (depth, count);
+                    return null;
+                }
+
+                s_attrSubstitutions = (depth + 1, count + 1);
                 var guard = new AttributeGuard(element, name);
                 var guards = s_attributeGuards ??= [];
                 guards.Add(guard);
@@ -1346,6 +1383,7 @@ internal static class CssSubstitution
                 finally
                 {
                     guards.Remove(guard);
+                    s_attrSubstitutions.Depth--;
                 }
 
                 if (substituted is null || guard.Cyclic)

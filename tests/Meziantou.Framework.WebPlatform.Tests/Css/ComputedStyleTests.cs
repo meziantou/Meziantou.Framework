@@ -833,6 +833,42 @@ public sealed class ComputedStyleTests : IDisposable
         Assert.Equal("end", style.GetPropertyValue($"--a{Count - 10}"));
     }
 
+    // A chain of attributes whose values reference the next attribute: at most 32 attr() functions are substituted in each other
+    [Theory]
+    [InlineData(31, "end")]
+    [InlineData(32, "")]
+    [InlineData(10_000, "")]
+    public void Attr_LongChainOfAttributes(int count, string expected)
+    {
+        var html = new StringBuilder("<div id=target style='--x: attr(data-a0 type(*))'");
+        for (var i = 0; i < count; i++)
+        {
+            html.Append(CultureInfo.InvariantCulture, $" data-a{i}='attr(data-a{i + 1} type(*))'");
+        }
+
+        html.Append(CultureInfo.InvariantCulture, $" data-a{count}='end'></div>");
+
+        Assert.Equal(expected, Get(html.ToString(), "--x"));
+    }
+
+    // Each attribute uses the next one twice: the number of substituted attribute values is limited instead of growing exponentially
+    [Fact(Timeout = 60_000)]
+    public async Task Attr_AttributesUsedSeveralTimes()
+    {
+        await Task.Yield();
+        const int Count = 40;
+        var html = new StringBuilder("<div id=target style='--x: attr(data-a0 type(<custom-ident>))'");
+        for (var i = 0; i < Count; i++)
+        {
+            html.Append(CultureInfo.InvariantCulture, $" data-a{i}='if(attr(data-a{i + 1} type(<custom-ident>)) attr(data-a{i + 1} type(<custom-ident>)): b; else: a)'");
+        }
+
+        html.Append(CultureInfo.InvariantCulture, $" data-a{Count}='a'></div>");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        Assert.Equal("a", Get(html.ToString(), "--x"));
+    }
+
     // Each element inherits the custom property of its parent: the ancestors are computed first, from the topmost one
     [Theory]
     [InlineData("inherit")]

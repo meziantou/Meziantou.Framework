@@ -1046,12 +1046,14 @@ public sealed class FontFace
     /// </summary>
     /// <returns><see langword="false"/> when the font has no image for the glyph.</returns>
     /// <exception cref="InvalidFontException">The data of the glyph is malformed.</exception>
+    /// <exception cref="FontResourceLimitException">Finding the glyph in the bitmap tables exceeds the complexity limit.</exception>
     public bool TryGetBitmapGlyph(int glyphId, double size, out BitmapGlyph glyph)
     {
-        if (TryGetColorBitmap(glyphId, size, out glyph))
+        var budget = new GlyphBudget(Data.Limits);
+        if (TryGetColorBitmap(glyphId, size, out glyph, ref budget))
             return true;
 
-        if (_useMonochromeBitmaps && (uint)glyphId < (uint)GlyphCount && TryGetMonochromeBitmap(glyphId, size, isExactSize: !_isBitmapOnly, out glyph) && glyph.BitDepth != 1)
+        if (_useMonochromeBitmaps && (uint)glyphId < (uint)GlyphCount && TryGetMonochromeBitmap(glyphId, size, isExactSize: !_isBitmapOnly, out glyph, ref budget) && glyph.BitDepth != 1)
             return true;
 
         glyph = default;
@@ -1065,35 +1067,37 @@ public sealed class FontFace
     /// </summary>
     /// <returns><see langword="false"/> when the font has no image for the glyph.</returns>
     /// <exception cref="InvalidFontException">The data of the glyph is malformed.</exception>
+    /// <exception cref="FontResourceLimitException">Finding the glyph in the bitmap tables exceeds the complexity limit.</exception>
     public bool TryGetAnyBitmapGlyph(int glyphId, double size, out BitmapGlyph glyph)
     {
-        if (TryGetColorBitmap(glyphId, size, out glyph))
+        var budget = new GlyphBudget(Data.Limits);
+        if (TryGetColorBitmap(glyphId, size, out glyph, ref budget))
             return true;
 
-        if (_eblc is not null && (uint)glyphId < (uint)GlyphCount && TryGetMonochromeBitmap(glyphId, size, isExactSize: false, out glyph))
+        if (_eblc is not null && (uint)glyphId < (uint)GlyphCount && TryGetMonochromeBitmap(glyphId, size, isExactSize: false, out glyph, ref budget))
             return true;
 
         glyph = default;
         return false;
     }
 
-    private bool TryGetColorBitmap(int glyphId, double size, out BitmapGlyph glyph)
+    private bool TryGetColorBitmap(int glyphId, double size, out BitmapGlyph glyph, ref GlyphBudget budget)
     {
         var bytes = Data.RawBytes.AsSpan();
         if (_sbix is not null && _sbix.TryGetGlyph(bytes.Slice(_sbixOffset, _sbixLength), _sbixOffset, glyphId, size, out glyph))
             return true;
 
         if (_cblc is not null && (uint)glyphId < (uint)GlyphCount)
-            return _cblc.TryGetGlyph(bytes.Slice(_cblcOffset, _cblcLength), bytes.Slice(_cbdtOffset, _cbdtLength), _cbdtOffset, glyphId, size, isExactSize: false, isMonochromeTable: false, out glyph);
+            return _cblc.TryGetGlyph(bytes.Slice(_cblcOffset, _cblcLength), bytes.Slice(_cbdtOffset, _cbdtLength), _cbdtOffset, glyphId, size, isExactSize: false, isMonochromeTable: false, out glyph, ref budget);
 
         glyph = default;
         return false;
     }
 
-    private bool TryGetMonochromeBitmap(int glyphId, double size, bool isExactSize, out BitmapGlyph glyph)
+    private bool TryGetMonochromeBitmap(int glyphId, double size, bool isExactSize, out BitmapGlyph glyph, ref GlyphBudget budget)
     {
         var bytes = Data.RawBytes.AsSpan();
-        return _eblc!.TryGetGlyph(bytes.Slice(_eblcOffset, _eblcLength), bytes.Slice(_ebdtOffset, _ebdtLength), _ebdtOffset, glyphId, size, isExactSize, isMonochromeTable: true, out glyph);
+        return _eblc!.TryGetGlyph(bytes.Slice(_eblcOffset, _eblcLength), bytes.Slice(_ebdtOffset, _ebdtLength), _ebdtOffset, glyphId, size, isExactSize, isMonochromeTable: true, out glyph, ref budget);
     }
 
     /// <summary>
@@ -1600,8 +1604,11 @@ public sealed class FontFace
     /// Gets the hinting values of the private DICT a glyph of a font with CFF or CFF2 outlines uses (for an instance,
     /// blended), or <see langword="null"/> for a font with other outlines.
     /// </summary>
+    /// <param name="glyphId">The glyph.</param>
+    /// <param name="budget">The budget of the glyph, which each byte of the private DICT is charged to.</param>
     /// <exception cref="InvalidFontException">The private DICT is malformed.</exception>
-    internal CffHintValues? GetCffHintValues(int glyphId) => _cff?.GetHintValues(Data.RawBytes.AsSpan(_cffOffset, _cffLength), glyphId, _instance is null ? default : _instance.OutlineScalars);
+    /// <exception cref="FontResourceLimitException">The private DICT exceeds the complexity limit of the glyph.</exception>
+    internal CffHintValues? GetCffHintValues(int glyphId, ref GlyphBudget budget) => _cff?.GetHintValues(Data.RawBytes.AsSpan(_cffOffset, _cffLength), glyphId, ref budget, _instance is null ? default : _instance.OutlineScalars);
 
     /// <summary>
     /// Decodes the outline of a glyph as it is drawn at a size: the outline of the glyph, or the squares of the pixels of
@@ -1632,7 +1639,7 @@ public sealed class FontFace
     /// <returns><see langword="true"/> when the glyph is drawn with a bitmap.</returns>
     internal bool TryDecodeMonochromeBitmap(int glyphId, double size, OutlineSink sink, GlyphScratch scratch, ref GlyphBudget budget)
     {
-        if (!_useMonochromeBitmaps || (uint)glyphId >= (uint)GlyphCount || !TryGetMonochromeBitmap(glyphId, size, isExactSize: !_isBitmapOnly, out var bitmap) || bitmap.BitDepth != 1)
+        if (!_useMonochromeBitmaps || (uint)glyphId >= (uint)GlyphCount || !TryGetMonochromeBitmap(glyphId, size, isExactSize: !_isBitmapOnly, out var bitmap, ref budget) || bitmap.BitDepth != 1)
             return false;
 
         // A pixel of the strike is a fraction of the em.

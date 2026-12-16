@@ -150,7 +150,10 @@ internal sealed class CffTable
             throw FontErrors.InvalidTable(FontTags.Cff, "has no charstring.");
 
         if (!isCidKeyed)
-            return new CffTable(charStrings, globalSubroutines, [ReadLocalSubroutines(table, privateOffset, privateLength)], [(privateOffset, privateLength)], fdSelect: -1, fdSelectFormat: 0);
+        {
+            var privateBudget = (long)table.Length;
+            return new CffTable(charStrings, globalSubroutines, [ReadLocalSubroutines(table, privateOffset, privateLength, ref privateBudget)], [(privateOffset, privateLength)], fdSelect: -1, fdSelectFormat: 0);
+        }
 
         // A CID-keyed font: an array of font DICTs, each with its private DICT, and the font DICT of each glyph.
         if (fdArrayOffset < 0 || fdSelectOffset < 0)
@@ -160,8 +163,12 @@ internal sealed class CffTable
         if (fontDicts.Count == 0)
             throw FontErrors.InvalidTable(FontTags.Cff, "has an empty font DICT array.");
 
+        // Font DICTs may share a private DICT, which is read once. Private DICTs that overlap are read each: what they
+        // read is not much longer than the table, as for the subsets (CffSubsetWriter).
         var localSubroutines = new CffIndex[fontDicts.Count];
         var privateDicts = new (long Offset, long Length)[fontDicts.Count];
+        var budget = GetPrivateDictBudget(table, fontDicts.Count);
+        var readDicts = new Dictionary<(long Offset, long Length), int>();
         for (var i = 0; i < localSubroutines.Length; i++)
         {
             privateOffset = -1;
@@ -176,8 +183,15 @@ internal sealed class CffTable
                 }
             }
 
-            localSubroutines[i] = ReadLocalSubroutines(table, privateOffset, privateLength);
             privateDicts[i] = (privateOffset, privateLength);
+            if (readDicts.TryGetValue(privateDicts[i], out var same))
+            {
+                localSubroutines[i] = localSubroutines[same];
+                continue;
+            }
+
+            localSubroutines[i] = ReadLocalSubroutines(table, privateOffset, privateLength, ref budget);
+            readDicts.Add(privateDicts[i], i);
         }
 
         return new CffTable(charStrings, globalSubroutines, localSubroutines, privateDicts, (int)fdSelectOffset, ReadFontDictSelectorFormat(table, fdSelectOffset, charStrings.Count));
@@ -235,9 +249,12 @@ internal sealed class CffTable
         if (fontDicts.Count == 0)
             throw FontErrors.InvalidTable(FontTags.Cff2, "has an empty font DICT array.");
 
+        // As in a CFF table, a private DICT that font DICTs share is read once, and those that overlap are each charged.
         var localSubroutines = new CffIndex[fontDicts.Count];
         var privateDicts = new (long Offset, long Length)[fontDicts.Count];
         var variationStoreIndexes = new int[fontDicts.Count];
+        var budget = GetPrivateDictBudget(table, fontDicts.Count);
+        var readDicts = new Dictionary<(long Offset, long Length), int>();
         for (var i = 0; i < localSubroutines.Length; i++)
         {
             long privateOffset = -1;
@@ -256,8 +273,18 @@ internal sealed class CffTable
             if (privateOffset < 0 || privateLength == 0)
                 continue;
 
+            if (readDicts.TryGetValue(privateDicts[i], out var same))
+            {
+                localSubroutines[i] = localSubroutines[same];
+                variationStoreIndexes[i] = variationStoreIndexes[same];
+                continue;
+            }
+
+            readDicts.Add(privateDicts[i], i);
             long subroutinesOffset = -1;
-            reader = new CffDictReader(FontBinary.Slice(table, privateOffset, privateLength), isCff2: true);
+            var privateDict = FontBinary.Slice(table, privateOffset, privateLength);
+            ChargePrivateDict(ref budget, privateDict.Length);
+            reader = new CffDictReader(privateDict, isCff2: true);
             while (reader.TryRead(operands, out var count, out var @operator))
             {
                 switch (@operator)
@@ -399,9 +426,14 @@ internal sealed class CffTable
     /// </summary>
     /// <param name="table">The table.</param>
     /// <param name="glyphId">The glyph.</param>
+    /// <param name="budget">
+    /// The complexity budget of the glyph: the private DICT is read again for each glyph, and each of its bytes costs one
+    /// operation.
+    /// </param>
     /// <param name="scalars">The scalars of the regions of the variation store of a CFF2 table for an instance; empty for the default instance.</param>
     /// <exception cref="InvalidFontException">The private DICT is malformed.</exception>
-    public CffHintValues GetHintValues(ReadOnlySpan<byte> table, int glyphId, ReadOnlySpan<double> scalars = default)
+    /// <exception cref="FontResourceLimitException">The private DICT exceeds the complexity limit of the glyph.</exception>
+    public CffHintValues GetHintValues(ReadOnlySpan<byte> table, int glyphId, ref GlyphBudget budget, ReadOnlySpan<double> scalars = default)
     {
         if ((uint)glyphId >= (uint)_charStrings.Count)
             return CffHintValues.Empty;
@@ -415,6 +447,7 @@ internal sealed class CffTable
             return CffHintValues.Empty;
 
         var data = FontBinary.Slice(table, offset, length);
+        budget.Charge(data.Length);
         if (_variationStoreIndexes is null)
             return ReadHintValues(data, isCff2: false, blendScalars: default);
 
@@ -579,15 +612,35 @@ internal sealed class CffTable
         return result;
     }
 
+    /// <summary>
+    /// Gets the number of bytes of private DICTs the font DICTs of a table may read together: the length of the table,
+    /// and a few bytes per font DICT, as for the subsets (CffSubsetWriter). Font DICTs whose private DICTs are parts of
+    /// one large private DICT would otherwise read it again and again.
+    /// </summary>
+    private static long GetPrivateDictBudget(ReadOnlySpan<byte> table, int fontDictCount) => table.Length + (64L * fontDictCount);
+
+    private static void ChargePrivateDict(ref long budget, int length)
+    {
+        budget -= length;
+        if (budget < 0)
+            throw FontErrors.InvalidTable(FontTags.Cff, "has font DICTs that share their private DICTs too many times.");
+    }
+
     /// <summary>Reads the private DICT of a font and gives its local subroutines, which the DICT places relative to itself.</summary>
-    private static CffIndex ReadLocalSubroutines(ReadOnlySpan<byte> table, long privateOffset, long privateLength)
+    /// <param name="table">The table.</param>
+    /// <param name="privateOffset">The position of the private DICT; -1 when there is none.</param>
+    /// <param name="privateLength">The length of the private DICT.</param>
+    /// <param name="budget">The number of bytes of private DICTs that may still be read, which the private DICT is charged to.</param>
+    private static CffIndex ReadLocalSubroutines(ReadOnlySpan<byte> table, long privateOffset, long privateLength, ref long budget)
     {
         if (privateOffset < 0 || privateLength == 0)
             return default;
 
         long subroutinesOffset = -1;
         Span<double> operands = stackalloc double[CffDictReader.MaxOperands];
-        var reader = new CffDictReader(FontBinary.Slice(table, privateOffset, privateLength));
+        var privateDict = FontBinary.Slice(table, privateOffset, privateLength);
+        ChargePrivateDict(ref budget, privateDict.Length);
+        var reader = new CffDictReader(privateDict);
         while (reader.TryRead(operands, out var count, out var @operator))
         {
             if (@operator == SubrsOperator && count >= 1)

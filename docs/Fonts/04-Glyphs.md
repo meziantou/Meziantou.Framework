@@ -184,6 +184,8 @@ layout tables are read like those of any font; a font of Apple without outlines 
   smallest one that is at least as large, else the largest one): the images of `sbix` and `CBDT`, and the bitmaps of
   several bits per pixel of `EBDT` when the font uses them. [HasBitmapGlyphs](cref:Meziantou.Framework.Fonts.FontFace.HasBitmapGlyphs) tells whether a font has some.
 - [TryGetAnyBitmapGlyph](cref:Meziantou.Framework.Fonts.FontFace.TryGetAnyBitmapGlyph) finds the image of a glyph in any of these tables, the bitmaps of one bit per pixel included.
+  Both count the records of the tables they search against [MaxGlyphComplexity](cref:Meziantou.Framework.Fonts.FontResourceLimits.MaxGlyphComplexity), and throw
+  [FontResourceLimitException](cref:Meziantou.Framework.Fonts.FontResourceLimitException) beyond it.
 - A [BitmapGlyph](cref:Meziantou.Framework.Fonts.BitmapGlyph) gives the strike, the placement of the image and its format ([BitmapGlyph.Format](cref:Meziantou.Framework.Fonts.BitmapGlyph.Format)). The PNG, JPEG
   and TIFF images are encoded data in the font, at [Offset](cref:Meziantou.Framework.Fonts.BitmapGlyph.Offset): decoding them is up to you ([Font.DecodeBitmapGlyph](../Imaging/08-Text/02-Fonts.md#bitmap-glyphs)
   of Meziantou.Framework.Imaging does it).

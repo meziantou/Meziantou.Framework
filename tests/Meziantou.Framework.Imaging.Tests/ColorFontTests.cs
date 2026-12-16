@@ -474,6 +474,89 @@ public sealed class ColorFontTests
         AssertGlyph(unknown, "A", Black, 0, (Black, Outer));
     }
 
+    [Fact]
+    public void TheStopsOfAColorLineAreSortedAndThoseAtTheSameOffsetKeepTheirOrder()
+    {
+        // The stops in the opposite order, two of them at the middle: the one of a quarter opacity, then the one of
+        // three quarters.
+        var glyph = BuildGradient([(1, 1, 1), (0.5, 0, 0.25), (0.5, 1, 0.75), (0, 0, 1)]);
+        Assert.Equal([0, 0.5, 0.5, 1], ToArray(glyph.Stops, static stop => stop.Offset));
+        Assert.Equal([1, 0.25, 0.75, 1], ToArray(glyph.Stops, static stop => stop.Alpha));
+
+        // A long color line in the opposite order, each stop with its own opacity: they are sorted at once, not one at
+        // a time.
+        var count = 4096;
+        var stops = new (double Offset, int PaletteIndex, double Alpha)[count];
+        for (var i = 0; i < count; i++)
+        {
+            stops[i] = ((count - 1 - i) / (double)count, 0, i / (double)count);
+        }
+
+        glyph = BuildGradient(stops);
+        Assert.HasCount(count, glyph.Stops.ToArray());
+        for (var i = 0; i < count; i++)
+        {
+            Assert.Equal((i / (double)(count - 1), (count - 1 - i) / (double)count), (glyph.Stops[i].Offset, glyph.Stops[i].Alpha));
+        }
+
+        static ColorGlyph BuildGradient((double Offset, int PaletteIndex, double Alpha)[] stops)
+        {
+            var face = FontTestSupport.Load(FontSamples.ColorPaints(('D', new FontColorPaint.Glyph(3, new FontColorPaint.Linear(new FontColorLine(0, stops), 0, 0, 1024, 0, 0, 1024))))).Face;
+            using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+            var budget = new GlyphBudget(face.Data.Limits);
+            return face.BuildColorGlyph(face.MapCodePoint('D'), 0, scratch, ref budget)!;
+        }
+
+        static double[] ToArray(ReadOnlySpan<ColorStop> stops, Func<ColorStop, double> selector)
+        {
+            var result = new double[stops.Length];
+            for (var i = 0; i < stops.Length; i++)
+            {
+                result[i] = selector(stops[i]);
+            }
+
+            return result;
+        }
+    }
+
+    [Fact]
+    public void TheDeltasOfAColorPaintAreChargedForEachRegionOfTheirItem()
+    {
+        // A PaintVarSolid at half opacity whose item has deltas for 1,000 regions: only the first one applies, at the
+        // heaviest weight, where the opacity is full. Each region of the item costs an operation of the budget of the
+        // glyph; the default instance reads no delta.
+        var store = new FontVariationStore();
+        store.Regions.Add(new FontVariationRegion((0, 1, 1), (0, 0, 0)));
+        var subtable = new FontVariationSubtable { Regions = new int[1000] };
+        var deltas = new int[1000];
+        deltas[0] = 8192;
+        subtable.Items.Add(deltas);
+        store.Subtables.Add(subtable);
+
+        var colr = new List<byte>();
+        colr.AddRange([0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 34, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 53]);
+        colr.AddRange([0, 0, 0, 1, 0, 1, 0, 0, 0, 10]);
+        colr.AddRange([3, 0, 0, 0x20, 0x00, 0, 0, 0, 0]);
+        colr.AddRange(FontVariationWriter.WriteStore(store, axisCount: 2));
+        var builder = FontSamples.Variable();
+        builder.RawTables["COLR"] = [.. colr];
+        var face = FontTestSupport.Load(builder).Face;
+        var heaviest = face.WithCoordinates([900 << 16, 100 << 16]);
+
+        using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+        var limits = new FontResourceLimits { MaxGlyphComplexity = 500 };
+        var budget = new GlyphBudget(limits);
+        Assert.Equal(0.5, face.BuildColorGlyph(1, 0, scratch, ref budget)!.Stops[0].Alpha);
+        Assert.Throws<FontResourceLimitException>(() =>
+        {
+            var small = new GlyphBudget(limits);
+            heaviest.BuildColorGlyph(1, 0, scratch, ref small);
+        });
+
+        budget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 2000 });
+        Assert.Equal(1, heaviest.BuildColorGlyph(1, 0, scratch, ref budget)!.Stops[0].Alpha);
+    }
+
     [Theory]
     [InlineData(false, 1, 17)]
     [InlineData(true, 1, 17)]
@@ -649,6 +732,21 @@ public sealed class ColorFontTests
         var builder = FontSamples.BitmapBoxes();
         builder.BitmapStrikes[0].Glyphs[0] = builder.BitmapStrikes[0].Glyphs[0] with { Data = builder.BitmapStrikes[0].Glyphs[0].Data[..40] };
         Assert.Throws<InvalidImageContentException>(() => FontTestSupport.Load(builder).DecodeBitmapGlyph(new Rune('A'), 16));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void TheSearchOfABitmapGlyphIsChargedToTheComplexityBudget(int indexFormat)
+    {
+        // The strike of 16 pixels per em has one index subtable whose list has A, then B: finding B reads the record of
+        // the subtable and the two glyphs of the list, three operations. The strikes of a size and the glyphs made of
+        // other glyphs can search long lists again and again: the search is bounded by the budget of the glyph.
+        Assert.True(Load(3).TryGetAnyBitmapGlyph(FontSamples.BoxB, 16, out var glyph));
+        Assert.Equal((16, FontSamples.BoxB), (glyph.PixelsPerEmY, glyph.GlyphId));
+        Assert.Throws<FontResourceLimitException>(() => Load(2).TryGetAnyBitmapGlyph(FontSamples.BoxB, 16, out _));
+
+        FontFace Load(long complexity) => FontTestSupport.Load(FontSamples.MonochromeBoxes(indexFormat), new FontLoadOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxGlyphComplexity = complexity } } }).Face;
     }
 
     // The image of A of the bitmap boxes font, without its blue row: 12 by 12 red pixels with a green square of 4

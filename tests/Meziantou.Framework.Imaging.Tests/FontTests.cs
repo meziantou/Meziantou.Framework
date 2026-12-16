@@ -3389,14 +3389,15 @@ public sealed class FontTests
         }
 
         // The private DICT of the font DICT of each glyph.
-        var latin = face.GetCffHintValues(2)!;
+        var hintBudget = new GlyphBudget(FontResourceLimits.Default);
+        var latin = face.GetCffHintValues(2, ref hintBudget)!;
         Assert.Equal([-13.0, 0, 543, 557, 733, 747], latin.BlueValues);
         Assert.Equal([-250.0, -229], latin.OtherBlues);
         Assert.Empty(latin.FamilyBlues);
         Assert.Equal((0.039625, 7.0, 1.0, 69.0, 85.0), (latin.BlueScale, latin.BlueShift, latin.BlueFuzz, latin.StdHW, latin.StdVW));
         Assert.Equal([69.0, 79, 88], latin.StemSnapH);
         Assert.Equal([85.0, 95, 111], latin.StemSnapV);
-        var ideographs = face.GetCffHintValues(200)!;
+        var ideographs = face.GetCffHintValues(200, ref hintBudget)!;
         Assert.Equal([-250.0, -250, 1100, 1100], ideographs.BlueValues);
         Assert.Empty(ideographs.OtherBlues);
         Assert.Equal((65.0, 75.0), (ideographs.StdHW, ideographs.StdVW));
@@ -3410,13 +3411,14 @@ public sealed class FontTests
         // default instance and, for each one, a delta per region. At wght=0 (-1), only the second region applies, with
         // the scalar 1.
         var face = Font.Load(FixtureRoot.GetDirectory() / "fonts/text-rendering-tests/AdobeVFPrototype-Subset.otf").Face;
-        var values = face.GetCffHintValues(1)!;
+        var budget = new GlyphBudget(FontResourceLimits.Default);
+        var values = face.GetCffHintValues(1, ref budget)!;
         Assert.Equal([-20.0, 0, 487, 503, 515, 531, 536, 552, 624, 640, 652, 672, 711, 731], values.BlueValues);
         Assert.Equal([-232.0, -222], values.OtherBlues);
         Assert.Equal((0.0375, 7.0, 0.0, 74.0, 190.0), (values.BlueScale, values.BlueShift, values.BlueFuzz, values.StdHW, values.StdVW));
         Assert.Equal([60.0, 74], values.StemSnapH);
 
-        var light = face.WithCoordinates([0, 0]).GetCffHintValues(1)!;
+        var light = face.WithCoordinates([0, 0]).GetCffHintValues(1, ref budget)!;
         Assert.Equal([-13.0, 0, 470, 483, 534, 547, 556, 569, 654, 667, 677, 690, 738, 758], light.BlueValues);
         Assert.Equal([-255.0, -245], light.OtherBlues);
         Assert.Equal((26.0, 28.0), (light.StdHW, light.StdVW));
@@ -3435,10 +3437,122 @@ public sealed class FontTests
             var budget = new GlyphBudget(FontResourceLimits.Default);
             cff.Decode(table, glyph, recorder, ref budget);
             Assert.Equal(GetHints(face, glyph), recorder.Hints);
-            var original = face.GetCffHintValues(glyph)!;
-            var subset = cff.GetHintValues(table, glyph);
+            var original = face.GetCffHintValues(glyph, ref budget)!;
+            var subset = cff.GetHintValues(table, glyph, ref budget);
             Assert.Equal((original.BlueValues, original.OtherBlues, original.StemSnapH, original.StdHW), (subset.BlueValues, subset.OtherBlues, subset.StemSnapH, subset.StdHW));
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FontDictsThatShareAPrivateDictReadItOnce(bool isCff2)
+    {
+        // Every font DICT of the table refers to the same private DICT of 10,000 bytes: it is read once, the table
+        // loads. Font DICTs that each refer to a different part of a large private DICT read much more than the
+        // table: an error, not a load whose work grows as the number of font DICTs times the length of the DICT.
+        var shared = CffTable.Read(WriteCffWithLargePrivateDict(isCff2, privateLength: 10_000, fontDictCount: 2_000, overlaps: false), isCff2);
+        Assert.Equal(1, shared.GlyphCount);
+        Assert.Equal(1, CffTable.Read(WriteCffWithLargePrivateDict(isCff2, privateLength: 10_000, fontDictCount: 1, overlaps: true), isCff2).GlyphCount);
+        var exception = Assert.Throws<InvalidFontException>(() => CffTable.Read(WriteCffWithLargePrivateDict(isCff2, privateLength: 10_000, fontDictCount: 2_000, overlaps: true), isCff2));
+        Assert.Contains("share their private DICTs too many times", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheHintingValuesOfAGlyphAreChargedToItsBudget(bool isCff2)
+    {
+        // The private DICT is read again for each glyph a hinter hints: each of its bytes costs an operation of the
+        // budget of the glyph, so a private DICT as large as the table does not make every glyph read it for free.
+        var table = WriteCffWithLargePrivateDict(isCff2, privateLength: 10_000, fontDictCount: 1, overlaps: false);
+        var cff = CffTable.Read(table, isCff2);
+        var budget = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 10_000 });
+        Assert.Equal(CffHintValues.DefaultBlueScale, cff.GetHintValues(table, 0, ref budget).BlueScale);
+        Assert.Throws<FontResourceLimitException>(() =>
+        {
+            var small = new GlyphBudget(new FontResourceLimits { MaxGlyphComplexity = 9_999 });
+            cff.GetHintValues(table, 0, ref small);
+        });
+    }
+
+    /// <summary>
+    /// Writes a CID-keyed CFF table, or a CFF2 table, of one empty glyph whose font DICTs all refer to one private DICT
+    /// of entries the reader ignores (<c>StdHW</c> without operand): all of it, or, when they overlap, the part of it
+    /// that starts at the index of the font DICT.
+    /// </summary>
+    private static byte[] WriteCffWithLargePrivateDict(bool isCff2, int privateLength, int fontDictCount, bool overlaps)
+    {
+        // The offsets are written in five bytes: the layout does not depend on their values. CFF: the header, the
+        // names, the Top DICT (ROS, CharStrings, FDArray, FDSelect), the strings, the global subroutines and a
+        // charstring (endchar). CFF2: the header, the Top DICT (CharStrings, FDArray), the global subroutines and an
+        // empty charstring.
+        var topDictLength = isCff2 ? 13 : 25;
+        var privateOffset = isCff2 ? 5 + topDictLength + 4 + 7 : 4 + 6 + (5 + topDictLength) + 2 + 2 + 6;
+        var fdArrayOffset = privateOffset + privateLength;
+        var fdSelectOffset = fdArrayOffset + (isCff2 ? 4 : 2) + 1 + ((fontDictCount + 1) * 4) + (fontDictCount * 11);
+        var data = new List<byte>();
+        if (isCff2)
+        {
+            data.AddRange([2, 0, 5, 0, (byte)topDictLength]);
+            AddInteger(data, 5 + topDictLength + 4);
+            data.Add(17);
+        }
+        else
+        {
+            data.AddRange([1, 0, 4, 4, 0, 1, 1, 1, 2, (byte)'A', 0, 1, 1, 1, (byte)(1 + topDictLength), 139, 139, 139, 12, 30]);
+            AddInteger(data, 44);
+            data.Add(17);
+        }
+
+        AddInteger(data, fdArrayOffset);
+        data.AddRange([12, 36]);
+        if (isCff2)
+        {
+            data.AddRange([0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]);
+        }
+        else
+        {
+            AddInteger(data, fdSelectOffset);
+            data.AddRange([12, 37, 0, 0, 0, 0, 0, 1, 1, 1, 2, 14]);
+        }
+
+        Assert.HasCount(privateOffset, data);
+        data.AddRange(Enumerable.Repeat((byte)10, privateLength));
+        if (isCff2)
+        {
+            data.AddRange([(byte)(fontDictCount >> 24), (byte)(fontDictCount >> 16), (byte)(fontDictCount >> 8), (byte)fontDictCount]);
+        }
+        else
+        {
+            data.AddRange([(byte)(fontDictCount >> 8), (byte)fontDictCount]);
+        }
+
+        data.Add(4);
+        for (var i = 0; i <= fontDictCount; i++)
+        {
+            var offset = 1 + (i * 11);
+            data.AddRange([(byte)(offset >> 24), (byte)(offset >> 16), (byte)(offset >> 8), (byte)offset]);
+        }
+
+        for (var i = 0; i < fontDictCount; i++)
+        {
+            var start = overlaps ? i : 0;
+            AddInteger(data, privateLength - start);
+            AddInteger(data, privateOffset + start);
+            data.Add(18);
+        }
+
+        if (!isCff2)
+        {
+            // FDSelect, format 3: one range of the glyph 0 with the font DICT 0, and the number of glyphs.
+            Assert.HasCount(fdSelectOffset, data);
+            data.AddRange([3, 0, 1, 0, 0, 0, 0, 1]);
+        }
+
+        return [.. data];
+
+        static void AddInteger(List<byte> data, int value) => data.AddRange([29, (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value]);
     }
 
     [Fact]

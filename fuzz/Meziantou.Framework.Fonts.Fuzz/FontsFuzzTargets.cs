@@ -336,6 +336,28 @@ public static class FontsFuzzTargets
             yield return ($"masks-{bitDepth}-{imageFormat}", [1, 10, .. FontSubsetter.WriteSfnt(FontTags.TrueType, withMasks)]);
         }
 
+        // Index subtables that list their glyphs (formats 4 and 5), which a lookup searches one by one, in three strikes
+        // of the same size, and a glyph made of glyphs of the lists.
+        foreach (var indexFormat in (int[])[4, 5])
+        {
+            var strikes = new List<FontBitmapStrike>();
+            for (var i = 0; i < 3; i++)
+            {
+                var strike = new FontBitmapStrike { PixelsPerEm = 16, IndexFormat = indexFormat, ImageFormat = 1 };
+                foreach (var glyph in (int[])[2, 3, 5])
+                {
+                    strike.Glyphs.Add(new FontBitmapGlyph(glyph, 1, 0, 4, 4, FontBitmapWriter.PackBits(4, 4, isByteAligned: true, (x, y) => ((x + y + glyph) & 1) == 0)));
+                }
+
+                strike.Glyphs.Add(new FontBitmapGlyph(6, 0, 0, 4, 4, []) { ImageFormat = 8, Components = [(2, 0, 0), (5, 0, 0), (3, 1, 1)] });
+                strikes.Add(strike);
+            }
+
+            var withLists = new SortedDictionary<uint, byte[]>(tables);
+            (withLists[FontTags.Eblc], withLists[FontTags.Ebdt]) = FontBitmapWriter.WriteMonochromeBitmaps(strikes);
+            yield return ($"lists-{indexFormat}", [1, 10, .. FontSubsetter.WriteSfnt(FontTags.TrueType, withLists)]);
+        }
+
         var colors = new FontBitmapStrike { PixelsPerEm = 16, IndexFormat = 3, ImageFormat = 1, BitDepth = 32 };
         colors.Glyphs.Add(new FontBitmapGlyph(2, 2, 0, 4, 4, FontBitmapWriter.PackBgra(4, 4, (x, y) => (x * 60, y * 60, 255, (x + y) * 30))));
         colors.Glyphs.Add(new FontBitmapGlyph(6, 0, 0, 6, 6, []) { ImageFormat = 8, Components = [(2, 0, 0), (2, 2, 2)] });
@@ -625,9 +647,10 @@ public static class FontsFuzzTargets
             CffHintValues? values;
             try
             {
-                values = face.GetCffHintValues(glyph);
+                var budget = new GlyphBudget(face.Data.Limits);
+                values = face.GetCffHintValues(glyph, ref budget);
             }
-            catch (InvalidFontException)
+            catch (Exception ex) when (ex is InvalidFontException or FontResourceLimitException)
             {
                 return;
             }

@@ -2732,6 +2732,61 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void TheFacesOfACollectionThatShareTheirTablesAreReadOnce()
+    {
+        // A collection whose faces are the tables of one font, followed by 1 MiB of padding: one directory for every
+        // face, or a directory per face, each one with a name table longer by a step than the one of the face before.
+        static byte[] WriteCollection(int count, bool sharedDirectory, int nameStep)
+        {
+            var font = FontSamples.Boxes().Build();
+            var directoryLength = 12 + (BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4)) * 16);
+            var directories = sharedDirectory ? 1 : count;
+            var start = 12 + (count * 4) + (directories * directoryLength);
+            var file = new byte[start + font.Length + (1024 * 1024)];
+            "ttcf"u8.CopyTo(file);
+            BinaryPrimitives.WriteUInt16BigEndian(file.AsSpan(4), 1);
+            BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(8), (uint)count);
+            for (var i = 0; i < count; i++)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(file.AsSpan(12 + (i * 4)), (uint)(12 + (count * 4) + ((sharedDirectory ? 0 : i) * directoryLength)));
+            }
+
+            for (var i = 0; i < directories; i++)
+            {
+                var directory = file.AsSpan(12 + (count * 4) + (i * directoryLength), directoryLength);
+                font.AsSpan(0, directoryLength).CopyTo(directory);
+                for (var record = directory[12..]; !record.IsEmpty; record = record[16..])
+                {
+                    BinaryPrimitives.WriteUInt32BigEndian(record[8..], BinaryPrimitives.ReadUInt32BigEndian(record[8..]) + (uint)start);
+                    if (record[..4].SequenceEqual("name"u8))
+                    {
+                        BinaryPrimitives.WriteUInt32BigEndian(record[12..], BinaryPrimitives.ReadUInt32BigEndian(record[12..]) + (uint)(i * nameStep));
+                    }
+                }
+            }
+
+            font.CopyTo(file.AsSpan(start));
+            return file;
+        }
+
+        using var directory = new TemporaryFontDirectory();
+
+        // 1,024 faces of one directory, and 1,024 directories of the same tables: one face, read once, shared.
+        foreach (var sharedDirectory in new[] { true, false })
+        {
+            var faces = SystemFontCollection.Create([directory.Write(sharedDirectory ? "directory.ttc" : "tables.ttc", WriteCollection(1024, sharedDirectory, nameStep: 0))]).Fonts;
+            Assert.HasCount(1024, faces);
+            Assert.Equal(Enumerable.Range(0, 1024), faces.Select(face => face.FaceIndex).Order());
+            Assert.All(faces, face => Assert.Equal(("Meziantou Boxes", "Regular"), (face.FamilyName, face.SubfamilyName)));
+            Assert.All(faces, face => Assert.Same(faces[0].FamilyNames, face.FamilyNames));
+        }
+
+        // Name tables that overlap: 4 of them are read, 64 of them would read 30 MiB of a file of 1 MiB, which is left out.
+        Assert.HasCount(4, SystemFontCollection.Create([directory.Write("four.ttc", WriteCollection(4, sharedDirectory: false, nameStep: 16 * 1024))]).Fonts);
+        Assert.Empty(SystemFontCollection.Create([directory.Write("overlapping.ttc", WriteCollection(64, sharedDirectory: false, nameStep: 16 * 1024))]).Fonts);
+    }
+
+    [Fact]
     public void AnInstalledFontIsLoadedInOneCall()
     {
         using var directory = new TemporaryFontDirectory();

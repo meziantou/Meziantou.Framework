@@ -281,7 +281,9 @@ installed fonts with `FontStack.WithInstalledFallback`; WebPlatform wraps the co
   (`PingFangUI.ttc`) are not scanned: their outlines are in a format the reader does not support.
 - **A scan reads no font.** `SystemFontScanner` reads the table directories and the `head`, `OS/2`, `post`, `name` and
   `fvar` tables with `RandomAccess` (a few kilobytes per file, 786 faces in about 30 ms on macOS). Only a WOFF or WOFF2
-  file is loaded whole. The names and the style come from `FaceStyle`, which `FontFace` uses too: the index and a loaded
+  file is loaded whole. A file reads each range once and at most twice its length (`FileSource`): the faces of a
+  collection that share a directory or the tables of a face are read and parsed once, and a face keeps at most 256
+  family names. The names and the style come from `FaceStyle`, which `FontFace` uses too: the index and a loaded
   face always agree (`FontTests.SystemFontsAreIndexedWithoutLoadingThem` compares them).
 - **The characters of a face are read lazily** (`SystemFontDescriptor.Covers`, `SystemFontCoverage`): the first
   request reads the table directory, `maxp` and `cmap` of that face only (`SystemFontScanner.ReadCoverage`), and

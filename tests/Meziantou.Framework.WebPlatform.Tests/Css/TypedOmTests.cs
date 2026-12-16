@@ -191,6 +191,31 @@ public sealed class TypedOmTests : IDisposable
     }
 
     [Fact]
+    public void UnparsedValue_NestedFallbacks()
+    {
+        var value = new CssUnparsedValue(["calc(", new CssVariableReferenceValue("--a", new CssUnparsedValue(["1px + ", new CssVariableReferenceValue("--b", new CssUnparsedValue(["2px"])), " + 3px"])), ")"]);
+        Assert.Equal("calc(var(--a,1px + var(--b,2px) + 3px))", value.ToString());
+        Assert.Equal("var(--c,calc(var(--a,1px + var(--b,2px) + 3px)))", new CssVariableReferenceValue("--c", value).ToString());
+    }
+
+    [Fact]
+    public void UnparsedValue_DeeplyNestedFallbacks_DoesNotOverflowTheStack()
+    {
+        const int Depth = 200_000;
+        var value = new CssUnparsedValue(["1px"]);
+        for (var i = 0; i < Depth; i++)
+        {
+            value = new CssUnparsedValue([new CssVariableReferenceValue("--a", value)]);
+        }
+
+        var text = value.ToString();
+        Assert.Equal((Depth * "var(--a,)".Length) + "1px".Length, text.Length);
+        Assert.StartsWith("var(--a,var(--a,", text, StringComparison.Ordinal);
+        Assert.Contains("var(--a,1px))", text, StringComparison.Ordinal);
+        Assert.EndsWith(")))", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Parse_Image() => Assert.IsType<CssImageValue>(CssStyleValue.Parse("background-image", "linear-gradient(red, blue)"));
 
     [Fact]

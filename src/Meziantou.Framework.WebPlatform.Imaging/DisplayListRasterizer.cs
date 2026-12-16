@@ -566,7 +566,7 @@ internal sealed partial class DisplayListRasterizer
         if (CreateBrush(paint) is not { } brush)
             return;
 
-        var pen = CreatePen(brush, stroke ?? paint.Stroke ?? new StrokeStyle(1));
+        var pen = CreatePen(brush, stroke ?? paint.Stroke ?? new StrokeStyle(1), path);
         Paint(canvas, paint, (pen, path), static (c, state) => c.Stroke(state.pen, state.path));
     }
 

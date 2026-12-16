@@ -316,8 +316,14 @@ internal sealed partial class DisplayListRasterizer
     /// <summary>The shortest pattern of dashes of the drawing API.</summary>
     private const double MinDashPatternLength = 1d / 1024;
 
-    /// <summary>Creates the pen of a stroke.</summary>
-    private static D.Pen CreatePen(D.Brush brush, StrokeStyle stroke)
+    /// <summary>
+    /// Creates the pen of a stroke. The stroke of a path is not dashed when its pattern gives more than
+    /// <see cref="StrokeStyle.MaxDashCount"/> dashes along the path, as in Chromium.
+    /// </summary>
+    /// <param name="brush">The brush of the pen.</param>
+    /// <param name="stroke">The properties of the stroke.</param>
+    /// <param name="path">The path that is stroked, whose length bounds the number of dashes, or <see langword="null"/> for the outlines of glyphs.</param>
+    private static D.Pen CreatePen(D.Brush brush, StrokeStyle stroke, D.VectorPath? path)
     {
         var width = double.IsFinite(stroke.Width) && stroke.Width >= 0 ? Math.Min(stroke.Width, PathConversions.MaxCoordinate) : 1;
         double[] dashes = [];
@@ -329,7 +335,8 @@ internal sealed partial class DisplayListRasterizer
                 length += value;
             }
 
-            if (length >= MinDashPatternLength && double.IsFinite(length))
+            // A pattern much shorter than the path gives too many dashes: the dasher cuts each dash of the visible part of the path
+            if (length >= MinDashPatternLength && double.IsFinite(length) && (path is null || path.GetLength() * values.Length / 2 / length <= StrokeStyle.MaxDashCount))
             {
                 dashes = values;
             }

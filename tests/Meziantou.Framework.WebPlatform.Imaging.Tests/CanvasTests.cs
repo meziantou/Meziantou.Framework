@@ -436,6 +436,29 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void Paths_Stroke_TooManyDashesAreSolid()
+    {
+        var (_, _, context) = Create();
+
+        // A pattern much shorter than the path (most of it outside the canvas) gives more than 1 million dashes: the stroke is
+        // not dashed, as in Chromium. Dashed, a tenth of each pixel of the line would be covered.
+        context.LineWidth = 10;
+        context.SetLineDash([0.001, 0.009]);
+        context.MoveTo(0, 25);
+        context.LineTo(100, 25);
+        context.LineTo(100, 100_000);
+        context.Stroke();
+        Assert.Equal([0, 0, 0, 255], GetPixel(context, 50, 25));
+
+        // A pattern with fewer dashes is still dashed
+        context.ClearRect(0, 0, 100, 50);
+        context.SetLineDash([10, 10]);
+        context.Stroke();
+        Assert.Equal([0, 0, 0, 255], GetPixel(context, 5, 25));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 15, 25));
+    }
+
+    [Fact]
     public void Styles_GradientsPatternsAndShadows()
     {
         var (_, _, context) = Create();

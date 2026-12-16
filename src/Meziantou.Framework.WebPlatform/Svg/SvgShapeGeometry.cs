@@ -1,6 +1,7 @@
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using System.Globalization;
 using Meziantou.Framework.WebPlatform.Dom;
+using Meziantou.Framework.WebPlatform.Rendering;
 using static Meziantou.Framework.WebPlatform.Svg.SvgPathData;
 
 namespace Meziantou.Framework.WebPlatform.Svg;
@@ -18,11 +19,8 @@ internal sealed class SvgShapeGeometry
     private const double FlatnessTolerance = 0.002;
     private const int MaxSegmentsPerCurve = 4096;
 
-    /// <summary>
-    /// The maximum number of dashes of a stroke: beyond, the stroke is not dashed, as in Chromium (Skia gives up dashing a path
-    /// beyond 1 million dashes).
-    /// </summary>
-    private const double MaxDashCount = 1_000_000;
+    /// <summary>The maximum number of dashes of a stroke: beyond, the stroke is not dashed (see <see cref="StrokeStyle.MaxDashCount"/>).</summary>
+    private const double MaxDashCount = StrokeStyle.MaxDashCount;
 
     private readonly List<SvgPathCommand> _commands;
     private List<Polyline>? _polylines;

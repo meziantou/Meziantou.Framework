@@ -16,6 +16,12 @@ internal sealed class SvgTable
     private const int HeaderLength = 10;
     private const int RecordLength = 12;
 
+    /// <summary>
+    /// The bytes of the text of a document that cost an operation of the budget of a glyph, charged before the document
+    /// is expanded and read: the default budget reads documents of 16 MiB.
+    /// </summary>
+    internal const int BytesPerOperation = 16;
+
     private readonly int _listOffset;
     private readonly int _count;
 
@@ -109,16 +115,22 @@ internal sealed class SvgTable
     /// <summary>Tells whether a document is compressed: "the first three bytes of the gzip-encoded document header must be 0x1F, 0x8B, 0x08".</summary>
     private static bool IsCompressed(ReadOnlySpan<byte> document) => document is [0x1F, 0x8B, 0x08, ..];
 
+    private static long GetCost(long length) => (length + BytesPerOperation - 1) / BytesPerOperation;
+
     /// <summary>Gets the text of a document, expanded when it is compressed.</summary>
     /// <param name="document">The bytes of the document in the font.</param>
     /// <param name="documentMemory">The same bytes, returned as they are when the document is not compressed.</param>
     /// <param name="limits">The limits whose <see cref="FontResourceLimits.MaxFontBytes"/> bounds the expanded document.</param>
+    /// <param name="budget">The budget of the glyph the document is read for, charged an operation per <see cref="BytesPerOperation"/> bytes of its text before it is expanded.</param>
     /// <exception cref="InvalidFontException">The compressed document is malformed.</exception>
-    /// <exception cref="FontResourceLimitException">The expanded document is larger than the limit.</exception>
-    public static ReadOnlyMemory<byte> Decode(ReadOnlySpan<byte> document, ReadOnlyMemory<byte> documentMemory, FontResourceLimits limits)
+    /// <exception cref="FontResourceLimitException">The expanded document is larger than the limit, or its text than the budget.</exception>
+    public static ReadOnlyMemory<byte> Decode(ReadOnlySpan<byte> document, ReadOnlyMemory<byte> documentMemory, FontResourceLimits limits, ref GlyphBudget budget)
     {
         if (!IsCompressed(document))
+        {
+            budget.Charge(GetCost(document.Length));
             return documentMemory;
+        }
 
         // RFC 1952: a member ends with the CRC-32 and the length (modulo 2^32) of the original data, little-endian. The
         // length sizes the destination, which the stream must then fill exactly.
@@ -130,6 +142,10 @@ internal sealed class SvgTable
         if (length > limits.MaxFontBytes || length > Array.MaxLength)
             throw new FontResourceLimitException(FontResourceLimitKind.FontBytes, limits.MaxFontBytes, length);
 
+        // A font has no cache: a document is expanded each time a glyph asks for it, and several records, or a record
+        // of many glyphs, can share one document. The text is charged as the work of a glyph before it is allocated, so
+        // that a document of a few kilobytes cannot expand to hundreds of megabytes for every glyph that asks for it.
+        budget.Charge(GetCost(length));
         var destination = new byte[length];
         try
         {

@@ -89,6 +89,8 @@ directory and the fixed-size tables, `CmapTable` maps characters, `GlyfOutlineRe
   when the table is read, and those that overlap are charged against the length of the table (as `CffSubsetWriter`).
   Outline coordinates are bounded (`FontErrors.MaxCoordinate`)
   so that no value that is not a number leaves a reader. Only the documented exceptions may escape (`FontFuzzTests`).
+  A dictionary or a set keyed by integers read from a file uses `RandomizedEqualityComparer`: the default comparer
+  hashes an integer to itself, so that chosen keys would all fall in one bucket.
 - **Validate eagerly what every use needs** (directory, required tables, headers, the structure of `cmap` and of the CFF
   INDEX and DICT structures) and lazily what one glyph needs (its data, its charstring).
 - A compressed container is expanded to an sfnt in memory, then read as one. The temporary storage of the expansion is
@@ -143,8 +145,13 @@ directory and the fixed-size tables, `CmapTable` maps characters, `GlyfOutlineRe
 - **SVG glyphs** (`SvgTable`). The document records are validated when the face is created (sorted, not overlapping,
   inside the table): a malformed list leaves the table out. `GetSvgDocument` returns the bytes of the font for a
   document that is not compressed, and expands a gzip one into an array sized from its trailer, bounded by
-  `MaxFontBytes` before it is allocated, then checks its CRC-32. Reading and drawing the XML is the caller's:
-  Imaging draws it with `SvgGlyphRenderer`.
+  `MaxFontBytes` before it is allocated, then checks its CRC-32. Nothing is cached: a document is read again for each
+  glyph that asks for it (several records, or a record of many glyphs, can share one), so its text is bounded as the
+  work of a glyph, an operation of `MaxGlyphComplexity` per 16 bytes (`SvgTable.BytesPerOperation`), before it is
+  expanded. Reading and drawing the XML is the caller's: Imaging draws it with `SvgGlyphRenderer`.
+- **Palettes** (`CpalTable`). A table whose palettes have more colors than its color records is left out, and the
+  palettes after `CpalTable.MaxPaletteColors` colors of all the palettes together are ignored: palettes can share
+  their records, and Imaging and WebPlatform expand every palette into an array when they load the font.
 - Tests have three sources: literals computed by hand on fonts built in memory (`FontTests`, with `Common/FontBuilder.cs`,
   `FontCffWriter.cs`, `FontCharstring.cs` and `FontWoff2Writer.cs` of the corpus generator, linked into the tests), the
   values HarfBuzz and FreeType both give for the fonts of the corpus (`Conformance/FontConformanceTests`: names,
@@ -283,7 +290,9 @@ installed fonts with `FontStack.WithInstalledFallback`; WebPlatform wraps the co
   (`PingFangUI.ttc`) are not scanned: their outlines are in a format the reader does not support.
 - **A scan reads no font.** `SystemFontScanner` reads the table directories and the `head`, `OS/2`, `post`, `name` and
   `fvar` tables with `RandomAccess` (a few kilobytes per file, 786 faces in about 30 ms on macOS). Only a WOFF or WOFF2
-  file is loaded whole. The names and the style come from `FaceStyle`, which `FontFace` uses too: the index and a loaded
+  file is loaded whole. A file reads each range once and at most twice its length (`FileSource`): the faces of a
+  collection that share a directory or the tables of a face are read and parsed once, and a face keeps at most 256
+  family names. The names and the style come from `FaceStyle`, which `FontFace` uses too: the index and a loaded
   face always agree (`FontTests.SystemFontsAreIndexedWithoutLoadingThem` compares them).
 - **The characters of a face are read lazily** (`SystemFontDescriptor.Covers`, `SystemFontCoverage`): the first
   request reads the table directory, `maxp` and `cmap` of that face only (`SystemFontScanner.ReadCoverage`), and

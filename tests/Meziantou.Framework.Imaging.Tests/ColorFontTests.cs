@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.CorpusGenerator.Common;
 using Meziantou.Framework.Imaging.Drawing;
@@ -175,6 +176,47 @@ public sealed class ColorFontTests
         Assert.Empty(withoutPalette.ColorPalettes);
         actual = Draw(20, 16, canvas => canvas.FillText(new Rgba32(0, 0, 255), "A", withoutPalette, 16, new PointD(0, 0)));
         Assert.Equal((new Rgba32(0, 0, 255), new Rgba32(0, 0, 255), new Rgba32(255, 255, 255)), (GetPixel(actual, 20, 2, 1), GetPixel(actual, 20, 6, 5), GetPixel(actual, 20, 1, 1)));
+    }
+
+    [Fact]
+    public void ThePalettesOfAFontAreTheColorRecordsOfItsTable()
+    {
+        static Font Load(int entryCount, int paletteCount, int colorCount)
+        {
+            // Every palette starts at the first record: palettes can share their records.
+            var cpal = new byte[12 + (paletteCount * 2) + (colorCount * 4)];
+            BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(2), (ushort)entryCount);
+            BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(4), (ushort)paletteCount);
+            BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(6), (ushort)colorCount);
+            BinaryPrimitives.WriteUInt32BigEndian(cpal.AsSpan(8), (uint)(12 + (paletteCount * 2)));
+            for (var i = 0; i < colorCount; i++)
+            {
+                // Blue, green, red, alpha: opaque red.
+                cpal[12 + (paletteCount * 2) + (i * 4) + 2] = 255;
+                cpal[12 + (paletteCount * 2) + (i * 4) + 3] = 255;
+            }
+
+            var tables = FontSamples.ColorBoxes().BuildTables();
+            return Font.Load(FontBuilder.WriteSfnt(new SortedDictionary<string, byte[]>(tables, StringComparer.Ordinal) { ["CPAL"] = cpal }));
+        }
+
+        var exact = Load(entryCount: 4, paletteCount: 2, colorCount: 4);
+        Assert.HasCount(2, exact.ColorPalettes);
+        Assert.All(exact.ColorPalettes, palette => Assert.Equal([Red, Red, Red, Red], palette.Colors));
+
+        // "numColorRecords must be greater than or equal to max(colorRecordIndices) + numPaletteEntries": a table whose
+        // palettes have more colors than it has records is left out, and the layers have the color of the text.
+        var missingColors = Load(entryCount: 4, paletteCount: 2, colorCount: 3);
+        Assert.Empty(missingColors.ColorPalettes);
+        var actual = Draw(20, 16, canvas => canvas.FillText(new Rgba32(0, 0, 255), "A", missingColors, 16, new PointD(0, 0)));
+        Assert.Equal(new Rgba32(0, 0, 255), GetPixel(actual, 20, 2, 1));
+        Assert.Empty(Load(entryCount: 65535, paletteCount: 65535, colorCount: 0).ColorPalettes);
+
+        // 65,535 palettes of 65,535 colors in 400 kilobytes: the palettes beyond 2^20 colors are ignored.
+        var shared = Load(entryCount: 65535, paletteCount: 65535, colorCount: 65535);
+        Assert.HasCount((1 << 20) / 65535, shared.ColorPalettes);
+        Assert.Equal(65535, shared.ColorPalettes[0].Colors.Count);
+        Assert.Equal(Red, shared.ColorPalettes[^1].Colors[^1]);
     }
 
     [Fact]
@@ -1190,7 +1232,7 @@ public sealed class ColorFontTests
         {
             "<image width='256' height='256' href='data:image/png;base64," + new string('A', 100_000) + "'/>",
             "<polygon points='" + string.Concat(Enumerable.Repeat("1 ", 50_000)) + "'/>",
-            "<rect width='1' height='1' transform='" + string.Concat(Enumerable.Repeat("scale(1)", 20_000)) + "'/>",
+            "<rect width='1' height='1' transform='" + string.Concat(Enumerable.Repeat("scale(1)", 12_000)) + "'/>",
         })
         {
             font.RawTables["SVG "] = FontSamples.WriteSvgTable([(FontSamples.BoxA, FontSamples.BoxA, System.Text.Encoding.UTF8.GetBytes(

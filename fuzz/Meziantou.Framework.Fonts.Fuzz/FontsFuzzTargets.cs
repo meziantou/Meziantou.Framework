@@ -13,7 +13,9 @@ namespace Meziantou.Framework.Fonts.Fuzz;
 /// <see cref="FontException"/>, give glyph identifiers and clusters that are characters of the text in the order of the
 /// run, and give the same glyphs with the plan a <see cref="ShapingCache"/> keeps. A bitmap glyph must be inside the
 /// font, decode to the pixels of the box it declares, and draw an outline of rectangles of whole pixels. The documents
-/// of an <c>SVG </c> table must be in the table, and a compressed one must expand to what was compressed.
+/// of an <c>SVG </c> table must be in the table, and a compressed one must expand to what was compressed. The colors of
+/// the palettes must be the color records of the <c>CPAL</c> table, and the values of a name must be distinct and no
+/// longer, together, than the <c>name</c> table.
 /// </summary>
 public static class FontsFuzzTargets
 {
@@ -106,6 +108,18 @@ public static class FontsFuzzTargets
     FuzzDictionary.Binary([
         "\x1F\x8B\x08", "\x1F\x8B\x08\x00\x00\x00\x00\x00\x00\xFF", "\0\0", "\0\x01", "\xFF\xFF", "\0\0\0\x0A",
         "<svg", "</svg>", "xmlns=\"http://www.w3.org/2000/svg\"", "id=\"glyph", "<g", "<use", "<path", "<rect", "d=\"", "fill=\"",
+    ]);
+
+    // The header of the CPAL table, versions 0 and 1, and counts of palettes and of entries
+    private static readonly byte[][] PaletteTokens =
+    FuzzDictionary.Binary([
+        "\0\0", "\0\x01", "\0\x04", "\xFF\xFF", "\0\0\0\x0C", "\0\0\0\x10", "\xFF\0\0\xFF", "\0\0\0\x01",
+    ]);
+
+    // The platforms, encodings and languages of the name records, the identifiers of the family names, and a string
+    private static readonly byte[][] NameTokens =
+    FuzzDictionary.Binary([
+        "\0\x03\0\x01\x04\x09\0\x01", "\0\x03\0\x01\x04\x0C\0\x10", "\0\0\0\x03\0\0\0\x01", "\0\x01\0\0\0\0\0\x01", "\0\x01", "\0\x10", "\xFF\xFF", "\0A\0r\0i\0a\0l",
     ]);
 
     private static readonly Lazy<SortedDictionary<uint, byte[]>> SvgBaseTables = new(() =>
@@ -1952,6 +1966,7 @@ public static class FontsFuzzTargets
                 }
 
                 FuzzAssert.True(document.Length <= Limits.MaxFontBytes, $"The document of the glyph {glyphId} is larger than the limit");
+                FuzzAssert.True(document.Length <= Limits.MaxGlyphComplexity * SvgTable.BytesPerOperation, $"The document of the glyph {glyphId} costs more than the complexity of a glyph");
             }
             catch (FontException)
             {
@@ -1986,10 +2001,10 @@ public static class FontsFuzzTargets
         }
     }
 
-    private static byte[] Gzip(ReadOnlySpan<byte> data)
+    private static byte[] Gzip(ReadOnlySpan<byte> data, CompressionLevel level = CompressionLevel.Fastest)
     {
         using var output = new MemoryStream();
-        using (var gzip = new System.IO.Compression.GZipStream(output, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+        using (var gzip = new GZipStream(output, level, leaveOpen: true))
         {
             gzip.Write(data);
         }
@@ -2032,10 +2047,192 @@ public static class FontsFuzzTargets
         var documents = SvgDocuments.Select(System.Text.Encoding.UTF8.GetBytes).ToArray();
         yield return ("svg-boxes", WriteSvgTable([(1, 1, documents[1]), (2, 3, documents[0]), (4, 4, Gzip(documents[1])), (5, 5, documents[2])]));
         yield return ("svg-shared", WriteSvgTable([(1, 1, Gzip(documents[0])), (2, 2, documents[2])]));
+
+        // A few kilobytes that expand to 3.5 MiB, more than the complexity of a glyph allows, for every glyph of a range
+        yield return ("svg-expansion", WriteSvgTable([(1, 5, Gzip(new byte[7 * 512 * 1024], CompressionLevel.Optimal))]));
     }
 
     private static IEnumerable<(string Name, byte[] Data)> GetSvgDocumentSeeds()
         => SvgDocuments.Select((document, index) => ("svg-document-" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), System.Text.Encoding.UTF8.GetBytes(document)));
+
+    /// <summary>
+    /// Puts the input as the <c>CPAL</c> table of a font: its palettes hold at most
+    /// <see cref="CpalTable.MaxPaletteColors"/> colors together, and every entry of a palette is a color record of the
+    /// table, the one its first record and the entry give.
+    /// </summary>
+    [FuzzTarget("fonts-palettes", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetPaletteSeeds))]
+    [FuzzDictionary(nameof(PaletteTokens))]
+    internal static void ReadPalettes(ReadOnlySpan<byte> data)
+    {
+        var tables = new SortedDictionary<uint, byte[]>(SvgBaseTables.Value) { [FontTags.Cpal] = data.ToArray() };
+        FontFace face;
+        try
+        {
+            face = FontLoader.Load(FontSubsetter.WriteSfnt(FontTags.TrueType, tables), SharedEnvironment)[0];
+        }
+        catch (FontException)
+        {
+            // The index of the palettes or the color records are outside the table.
+            return;
+        }
+
+        FuzzAssert.True((long)face.PaletteCount * face.PaletteEntryCount <= CpalTable.MaxPaletteColors, $"The font has {face.PaletteCount} palettes of {face.PaletteEntryCount} colors");
+        if (face.PaletteCount == 0)
+        {
+            FuzzAssert.Equal(0, face.PaletteEntryCount, "A font without palette has colors");
+            return;
+        }
+
+        FuzzAssert.True(face.PaletteCount <= BinaryPrimitives.ReadUInt16BigEndian(data[4..]), "The font has more palettes than its table");
+        FuzzAssert.Equal(BinaryPrimitives.ReadUInt16BigEndian(data[2..]), face.PaletteEntryCount, "The palettes do not have the number of colors of the table");
+        var colors = BinaryPrimitives.ReadInt32BigEndian(data[8..]);
+        for (var palette = 0; palette < Math.Min(face.PaletteCount, 8); palette++)
+        {
+            var first = BinaryPrimitives.ReadUInt16BigEndian(data[(12 + (palette * 2))..]);
+            for (var entry = 0; entry < face.PaletteEntryCount; entry++)
+            {
+                FuzzAssert.True(face.TryGetPaletteColor(palette, entry, out var red, out var green, out var blue, out var alpha), $"The entry {entry} of the palette {palette} has no color");
+                var record = data.Slice(colors + ((first + entry) * 4), 4);
+                FuzzAssert.True((blue, green, red, alpha) == (record[0], record[1], record[2], record[3]), $"The entry {entry} of the palette {palette} is not its color record");
+            }
+
+            FuzzAssert.False(face.TryGetPaletteColor(palette, face.PaletteEntryCount, out _, out _, out _, out _), $"The palette {palette} has a color after its last entry");
+        }
+
+        FuzzAssert.False(face.TryGetPaletteColor(face.PaletteCount, 0, out _, out _, out _, out _), "The font has a palette after its last one");
+    }
+
+    /// <summary>
+    /// Reads the values of names of the input as a <c>name</c> table, two names into one list as the scan of the system
+    /// fonts does: each value is there once, is not empty, and the values of a name are no longer, together, than the
+    /// table.
+    /// </summary>
+    [FuzzTarget("fonts-names", MaxLength = 16 * 1024)]
+    [FuzzSeedSource(nameof(GetNameSeeds))]
+    [FuzzDictionary(nameof(NameTokens))]
+    internal static void ReadNames(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 6)
+            return;
+
+        var names = new List<string>();
+        try
+        {
+            NameTable.FindAll(data, NameTable.TypographicFamilyName, names);
+            var typographic = names.Count;
+            FuzzAssert.True(names.Sum(name => (long)name.Length) <= data.Length, "The values of a name are longer than the table");
+            NameTable.FindAll(data, NameTable.FamilyName, names);
+            FuzzAssert.True(names.Skip(typographic).Sum(name => (long)name.Length) <= data.Length, "The values of a name are longer than the table");
+        }
+        catch (InvalidFontException)
+        {
+            // The records are outside the table.
+            return;
+        }
+
+        FuzzAssert.True(names.TrueForAll(name => name.Length > 0), "A name has an empty value");
+        FuzzAssert.Equal(names.Count, names.Distinct(StringComparer.Ordinal).Count(), "A name has a value twice");
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetPaletteSeeds()
+    {
+        // Version 0: two palettes of two colors. Version 1: the backgrounds of the palettes, and palettes that share
+        // their colors.
+        yield return ("cpal-palettes", WritePaletteTable(entryCount: 2, [0, 2], colorCount: 4, types: null));
+        yield return ("cpal-types", WritePaletteTable(entryCount: 2, [0, 1, 2], colorCount: 4, types: [1, 2, 3]));
+
+        // Palettes with more colors than the table has records: the table is left out.
+        yield return ("cpal-missing-colors", WritePaletteTable(entryCount: 4, [0, 2], colorCount: 4, types: null));
+
+        // 800 palettes of 1,500 colors that share their records: the palettes beyond 2^20 colors are ignored.
+        yield return ("cpal-shared", WritePaletteTable(entryCount: 1500, new int[800], colorCount: 1500, types: null));
+    }
+
+    private static byte[] WritePaletteTable(int entryCount, int[] firstRecords, int colorCount, int[]? types)
+    {
+        var headerLength = 12 + (firstRecords.Length * 2) + (types is null ? 0 : 12);
+        var table = new byte[headerLength + (colorCount * 4) + (firstRecords.Length * 4)];
+        BinaryPrimitives.WriteUInt16BigEndian(table, (ushort)(types is null ? 0 : 1));
+        BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(2), (ushort)entryCount);
+        BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(4), (ushort)firstRecords.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(6), (ushort)colorCount);
+        BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(8), (uint)headerLength);
+        for (var i = 0; i < firstRecords.Length; i++)
+        {
+            BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(12 + (i * 2)), (ushort)firstRecords[i]);
+        }
+
+        for (var i = 0; i < colorCount * 4; i++)
+        {
+            table[headerLength + i] = (byte)(i * 37);
+        }
+
+        if (types is not null)
+        {
+            var typesOffset = headerLength + (colorCount * 4);
+            BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(12 + (firstRecords.Length * 2)), (uint)typesOffset);
+            for (var i = 0; i < types.Length; i++)
+            {
+                BinaryPrimitives.WriteUInt32BigEndian(table.AsSpan(typesOffset + (i * 4)), (uint)types[i]);
+            }
+        }
+
+        return table;
+    }
+
+    private static IEnumerable<(string Name, byte[] Data)> GetNameSeeds()
+    {
+        // The family names of the unit tests: the platforms Unicode, Windows (two languages, one value twice) and Macintosh.
+        yield return ("names-platforms", WriteNameTable(
+            [(0, 3, 0, 1, "Unicode"), (3, 1, 0x0409, 1, "Windows"), (3, 1, 0x040C, 1, "Windows"), (3, 1, 0x0409, 16, "Typographic"), (1, 0, 0, 1, "Mac")],
+            overlapping: false));
+
+        // Records whose strings overlap in the storage: each one a different value.
+        yield return ("names-overlapping", WriteNameTable([.. Enumerable.Range(0, 200).Select(i => (3, 1, i, 1, "Overlapping family name"))], overlapping: true));
+    }
+
+    private static byte[] WriteNameTable((int Platform, int Encoding, int Language, int NameId, string Value)[] records, bool overlapping)
+    {
+        var storage = new List<byte>();
+        var strings = new List<(int Offset, int Length)>();
+        for (var i = 0; i < records.Length; i++)
+        {
+            var bytes = records[i].Platform == 1 ? System.Text.Encoding.Latin1.GetBytes(records[i].Value) : System.Text.Encoding.BigEndianUnicode.GetBytes(records[i].Value);
+            if (overlapping)
+            {
+                // The strings start two bytes apart in one string: a window of the storage for each record.
+                if (i == 0)
+                {
+                    storage.AddRange(System.Text.Encoding.BigEndianUnicode.GetBytes(string.Concat(Enumerable.Repeat(records[i].Value, 20))));
+                }
+
+                strings.Add((i * 2, bytes.Length));
+                continue;
+            }
+
+            strings.Add((storage.Count, bytes.Length));
+            storage.AddRange(bytes);
+        }
+
+        var storageOffset = 6 + (records.Length * 12);
+        var table = new byte[storageOffset + storage.Count];
+        BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(2), (ushort)records.Length);
+        BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(4), (ushort)storageOffset);
+        for (var i = 0; i < records.Length; i++)
+        {
+            var record = table.AsSpan(6 + (i * 12), 12);
+            BinaryPrimitives.WriteUInt16BigEndian(record, (ushort)records[i].Platform);
+            BinaryPrimitives.WriteUInt16BigEndian(record[2..], (ushort)records[i].Encoding);
+            BinaryPrimitives.WriteUInt16BigEndian(record[4..], (ushort)records[i].Language);
+            BinaryPrimitives.WriteUInt16BigEndian(record[6..], (ushort)records[i].NameId);
+            BinaryPrimitives.WriteUInt16BigEndian(record[8..], (ushort)strings[i].Length);
+            BinaryPrimitives.WriteUInt16BigEndian(record[10..], (ushort)strings[i].Offset);
+        }
+
+        storage.CopyTo(table, storageOffset);
+        return table;
+    }
 
     private static IEnumerable<(string Name, byte[] Data)> GetFontSeeds(string prefix = "Seeds/fonts/")
     {

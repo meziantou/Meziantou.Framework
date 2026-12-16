@@ -43,6 +43,12 @@ internal enum ExifOrientation : byte
 /// </summary>
 internal static class ImageMetadata
 {
+    /// <summary>
+    /// The decompressed bytes of the text chunks of a PNG image read for an EXIF raw profile. The EXIF data of a JPEG image is
+    /// at most 64 KB, about 130 KB of hexadecimal text: a longer text is ignored.
+    /// </summary>
+    private const int MaxInflatedRawProfileLength = 1024 * 1024;
+
     /// <summary>Returns the EXIF orientation of an encoded image, <see cref="ExifOrientation.TopLeft"/> when it has none.</summary>
     public static ExifOrientation GetExifOrientation(ReadOnlySpan<byte> bytes)
     {
@@ -667,6 +673,7 @@ internal static class ImageMetadata
     /// </summary>
     private static int GetPngOrientation(ReadOnlySpan<byte> bytes)
     {
+        var inflateBudget = MaxInflatedRawProfileLength;
         var offset = PngSignature.Length;
         while (offset + 8 <= bytes.Length)
         {
@@ -679,7 +686,7 @@ internal static class ImageMetadata
             if (type.SequenceEqual("eXIf"u8))
                 return GetTiffOrientation(data);
 
-            if ((type.SequenceEqual("tEXt"u8) || type.SequenceEqual("zTXt"u8) || type.SequenceEqual("iTXt"u8)) && GetRawProfileExif(type, data) is { } exif)
+            if ((type.SequenceEqual("tEXt"u8) || type.SequenceEqual("zTXt"u8) || type.SequenceEqual("iTXt"u8)) && GetRawProfileExif(type, data, ref inflateBudget) is { } exif)
             {
                 var orientation = GetTiffOrientation(exif.AsSpan().StartsWith("Exif\0\0"u8) ? exif.AsSpan(6) : exif);
                 if (orientation != 0)
@@ -694,9 +701,10 @@ internal static class ImageMetadata
 
     /// <summary>
     /// Returns the EXIF data of a text chunk whose keyword is <c>Raw profile type exif</c> or <c>Raw profile type APP1</c>: the
-    /// text is a line feed, the profile name, its length, then the bytes in hexadecimal.
+    /// text is a line feed, the profile name, its length, then the bytes in hexadecimal. A compressed text is ignored when
+    /// it does not fit in <paramref name="inflateBudget"/>, the decompressed bytes left for the text chunks of the image.
     /// </summary>
-    private static byte[]? GetRawProfileExif(ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
+    private static byte[]? GetRawProfileExif(ReadOnlySpan<byte> type, ReadOnlySpan<byte> data, ref int inflateBudget)
     {
         var separator = data.IndexOf((byte)0);
         if (separator < 0)
@@ -719,7 +727,10 @@ internal static class ImageMetadata
                 if (separator + 2 > data.Length || data[separator + 1] != 0)
                     return null;
 
-                text = Inflate(data[(separator + 2)..]);
+                if (Inflate(data[(separator + 2)..], ref inflateBudget) is not { } inflated)
+                    return null;
+
+                text = inflated;
             }
             else
             {
@@ -738,7 +749,18 @@ internal static class ImageMetadata
                     rest = rest[(end + 1)..];
                 }
 
-                text = compressed ? Inflate(rest) : rest.ToArray();
+                if (!compressed)
+                {
+                    text = rest.ToArray();
+                }
+                else if (Inflate(rest, ref inflateBudget) is { } inflated)
+                {
+                    text = inflated;
+                }
+                else
+                {
+                    return null;
+                }
             }
         }
         catch (InvalidDataException)
@@ -789,12 +811,29 @@ internal static class ImageMetadata
         };
     }
 
-    private static byte[] Inflate(ReadOnlySpan<byte> data)
+    /// <summary>
+    /// Decompresses zlib data, or returns <see langword="null"/> when it is longer than <paramref name="budget"/>, which is
+    /// reduced by the length of the decompressed data.
+    /// </summary>
+    private static byte[]? Inflate(ReadOnlySpan<byte> data, ref int budget)
     {
         using var input = new MemoryStream(data.ToArray());
         using var zlib = new ZLibStream(input, CompressionMode.Decompress);
         using var output = new MemoryStream();
-        zlib.CopyTo(output);
+        Span<byte> buffer = stackalloc byte[4096];
+        int read;
+        while ((read = zlib.Read(buffer)) > 0)
+        {
+            if (read > budget)
+            {
+                budget = 0;
+                return null;
+            }
+
+            budget -= read;
+            output.Write(buffer[..read]);
+        }
+
         return output.ToArray();
     }
 

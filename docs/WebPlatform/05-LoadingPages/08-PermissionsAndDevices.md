@@ -1370,6 +1370,10 @@ var options = new BrowsingContextOptions
   are blocked: the page gets a `NotAllowedError`, and no input report.
 - `close()` and `forget()` reject the pending reports with an `AbortError`; a disconnection closes the device. As in
   Chromium, the logical and physical limits of the report items are signed.
+- Once the permission is revoked (by `forget()` in any window or worker of the origin, or by
+  [Revoke](cref:Meziantou.Framework.WebPlatform.Dom.HidProvider.Revoke)), the devices of the origin are closed in a task,
+  as in Chromium. Until then, the page gets no input report, and the reports fail with a `NotAllowedError`. `open()`
+  fails with a `NotAllowedError` until the origin is allowed to use the device again.
 - A prerendered page gets the devices, and asks the user, once it is shown.
 
 ## MIDI ports

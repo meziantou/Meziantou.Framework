@@ -116,7 +116,11 @@ public class HidProvider
         }
     }
 
-    /// <summary>Revokes the permission of an origin to use a device, as <c>HIDDevice.forget()</c> does.</summary>
+    /// <summary>
+    /// Revokes the permission of an origin to use a device, as <c>HIDDevice.forget()</c> does: the <c>HIDDevice</c> objects
+    /// of the device in the windows and the workers of the origin are closed (in a task of each one), so they stop getting
+    /// its input reports, and cannot open it again.
+    /// </summary>
     /// <param name="device">The device.</param>
     /// <param name="origin">The serialization of the origin.</param>
     public void Revoke(HidHostDevice device, string origin)
@@ -125,9 +129,16 @@ public class HidProvider
         ArgumentNullException.ThrowIfNull(origin);
         lock (_lock)
         {
-            if (_allowedDevices.TryGetValue(origin, out var devices))
+            if (!_allowedDevices.TryGetValue(origin, out var devices) || !devices.Remove(device))
+                return;
+        }
+
+        // As Chromium does when a permission is revoked, the connections of the origin to the device are closed
+        foreach (var global in GetGlobals())
+        {
+            if (global.Origin == origin)
             {
-                devices.Remove(device);
+                global.OnPermissionRevoked(device);
             }
         }
     }

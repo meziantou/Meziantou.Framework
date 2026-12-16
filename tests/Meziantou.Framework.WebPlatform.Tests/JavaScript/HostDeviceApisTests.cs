@@ -2426,6 +2426,77 @@ public sealed class HostDeviceApisTests : IDisposable
             """));
     }
 
+    [Fact]
+    public async Task Hid_RevokedPermission_ClosesTheDeviceAndRejectsTheReports()
+    {
+        var hid = new HidProvider();
+        var device = new EchoHidDevice();
+        hid.Connect(device);
+        hid.Allow(device, "https://example.com");
+        var document = Load("<script>window.log = [];</script>", new BrowsingContextOptions { Hid = new HidOptions { Provider = hid } });
+        Assert.Equal("true", await RunAsync(document, """
+            navigator.hid.getDevices().then(async ([device]) => {
+              window.device = device;
+              device.oninputreport = e => log.push('input');
+              await device.open();
+              document.title = device.opened;
+            })
+            """));
+
+        // The input report of the device (the echo of the output report) is delivered after the permission is revoked: the
+        // page does not get it. The device is closed in a task: until then, the reports fail.
+        TestScriptEngines.Evaluate(_engine, document.DefaultView!, "device.sendReport(1, new Uint8Array([7]))");
+        hid.Revoke(device, "https://example.com");
+        Assert.Equal("NotAllowedError,NotAllowedError,NotAllowedError|false|NotAllowedError|", await RunAsync(document, """
+            (async () => {
+              const results = await Promise.allSettled([
+                device.sendReport(1, new Uint8Array([1])),
+                device.sendFeatureReport(2, new Uint8Array([1])),
+                device.receiveFeatureReport(2),
+              ]);
+              await new Promise(resolve => setTimeout(resolve, 0));
+              const opened = device.opened;
+              const open = await device.open().then(() => 'opened', e => e.name);
+              document.title = [results.map(r => r.reason?.name ?? r.status).join(), opened, open, log.join()].join('|');
+            })()
+            """));
+
+        hid.Allow(device, "https://example.com");
+        Assert.Equal("true", await RunAsync(document, "device.open().then(() => document.title = device.opened)"));
+    }
+
+    [Fact]
+    public async Task Hid_ForgetInAnotherWindow_ClosesTheDevicesOfTheOrigin()
+    {
+        var hid = new HidProvider();
+        var device = new EchoHidDevice();
+        hid.Connect(device);
+        hid.Allow(device, "https://example.com");
+        hid.Allow(device, "https://other.example");
+        var options = new BrowsingContextOptions { Hid = new HidOptions { Provider = hid } };
+        const string OpenScript = """
+            navigator.hid.getDevices().then(async ([device]) => {
+              window.device = device;
+              await device.open();
+              document.title = device.opened;
+            })
+            """;
+        const string OpenedScript = "setTimeout(() => document.title = device.opened, 0)";
+
+        // Each window has its own event loop: RunAsync runs the one of the last window
+        var document = Load("<script></script>", options);
+        Assert.Equal("true", await RunAsync(document, OpenScript));
+        var other = Load("<script></script>", options, "https://other.example/");
+        Assert.Equal("true", await RunAsync(other, OpenScript));
+        var forgetting = Load("<script></script>", options);
+        Assert.Equal("true", await RunAsync(forgetting, OpenScript));
+
+        Assert.Equal("false", await RunBothAsync(forgetting, document, "device.forget().then(() => document.title = device.opened)"));
+        Assert.Equal("false", await RunBothAsync(document, other, OpenedScript));
+        Assert.Equal("true", await RunBothAsync(other, document, OpenedScript));
+        Assert.False(hid.IsAllowed(device, "https://example.com"));
+    }
+
     private sealed class EchoHidDeviceWithDescriptor(byte[] descriptor) : HidHostDevice(0x1111, 0x2222, "Device", descriptor)
     {
         public override Task<HidDeviceSession> OpenAsync(CancellationToken cancellationToken) => Task.FromResult<HidDeviceSession>(new NullSession());

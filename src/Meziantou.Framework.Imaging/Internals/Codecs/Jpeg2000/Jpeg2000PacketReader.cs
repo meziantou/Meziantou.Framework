@@ -19,6 +19,12 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// so each precinct counts its packets and a POC progression never reads a packet twice (B.12.1.1).
 /// </description></item>
 /// <item><description>
+/// Once the data of the tile ends, no packet is visited. Every packet holds at least one byte, so the packets visited are
+/// bounded by the data; the precincts visited without reading a packet (those a progression change already read) are
+/// bounded too, by <see cref="VisitsPerByte"/> for each byte of the tile and of its precincts: a tile that would visit
+/// more ends there, as a tile whose data ends.
+/// </description></item>
+/// <item><description>
 /// The three progressions that follow the position visit each precinct at one point of the reference grid: its top-left
 /// corner, or the corner of the tile for the precincts the tile cuts (B.12.1.3 to B.12.1.5). These points are computed
 /// and sorted, rather than found by walking the reference grid.
@@ -28,6 +34,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 internal sealed class Jpeg2000PacketReader : IDisposable
 {
     private const int InitialContributionCapacity = 256;
+
+    /// <summary>The precincts a tile may visit for each byte of its data and each of its precincts.</summary>
+    private const int VisitsPerByte = 64;
     private const int MaxLengthBits = 31;
 
     private readonly AllocationScope _scope;
@@ -40,9 +49,11 @@ internal sealed class Jpeg2000PacketReader : IDisposable
     private readonly int _packedHeadersLength;
     private readonly CancellationToken _cancellationToken;
     private readonly int _layerLimit;
+    private readonly long _maxVisits;
     private int _bodyPosition;
     private int _headerPosition;
     private int _packetCount;
+    private long _visitCount;
     private bool _isExhausted;
     private bool _hasSkippedLayers;
     private Av1PooledArray<Jpeg2000Contribution>? _contributions;
@@ -76,10 +87,17 @@ internal sealed class Jpeg2000PacketReader : IDisposable
 
         _layerLimit = layerLimit;
         _cancellationToken = cancellationToken;
+        _maxVisits = VisitsPerByte * ((long)_bodyLength + _packedHeadersLength + geometry.PrecinctCount + 1);
     }
 
     /// <summary>Gets the features the packets used.</summary>
     public Jpeg2000Tools Tools { get; private set; }
+
+    /// <summary>Gets the number of packets visited.</summary>
+    public int PacketCount => _packetCount;
+
+    /// <summary>Gets the number of times a precinct was visited.</summary>
+    public long VisitCount => _visitCount;
 
     /// <summary>Gets the contributions of the packets to the code-blocks.</summary>
     public ReadOnlySpan<Jpeg2000Contribution> Contributions => _contributions is null ? [] : _contributions.Span[.._contributionCount];
@@ -100,6 +118,9 @@ internal sealed class Jpeg2000PacketReader : IDisposable
         {
             foreach (var progression in progressions)
             {
+                if (_isExhausted)
+                    break;
+
                 ReadProgression(progression with
                 {
                     LayerEnd = Math.Min(progression.LayerEnd, defaults.Layers),
@@ -139,9 +160,9 @@ internal sealed class Jpeg2000PacketReader : IDisposable
         switch (progression.Progression)
         {
             case Jpeg2000CodingDefaults.ProgressionLrcp:
-                for (var layer = 0; layer < progression.LayerEnd; layer++)
+                for (var layer = 0; layer < progression.LayerEnd && !_isExhausted; layer++)
                 {
-                    for (var r = progression.ResolutionStart; r < progression.ResolutionEnd; r++)
+                    for (var r = progression.ResolutionStart; r < progression.ResolutionEnd && !_isExhausted; r++)
                     {
                         ReadResolutionLayer(progression, r, layer);
                     }
@@ -150,9 +171,9 @@ internal sealed class Jpeg2000PacketReader : IDisposable
                 break;
 
             case Jpeg2000CodingDefaults.ProgressionRlcp:
-                for (var r = progression.ResolutionStart; r < progression.ResolutionEnd; r++)
+                for (var r = progression.ResolutionStart; r < progression.ResolutionEnd && !_isExhausted; r++)
                 {
-                    for (var layer = 0; layer < progression.LayerEnd; layer++)
+                    for (var layer = 0; layer < progression.LayerEnd && !_isExhausted; layer++)
                     {
                         ReadResolutionLayer(progression, r, layer);
                     }
@@ -165,12 +186,15 @@ internal sealed class Jpeg2000PacketReader : IDisposable
                 var nextLayers = _geometry.NextLayers;
                 foreach (ref readonly var position in GetPositions(progression.Progression))
                 {
+                    if (_isExhausted || !Visit())
+                        break;
+
                     if (position.Component < progression.ComponentStart || position.Component >= progression.ComponentEnd || position.Resolution < progression.ResolutionStart || position.Resolution >= progression.ResolutionEnd)
                         continue;
 
                     var resolutionIndex = components[position.Component].FirstResolution + position.Resolution;
                     ref readonly var resolution = ref resolutions[resolutionIndex];
-                    for (int layer = nextLayers[resolution.FirstPrecinct + position.Precinct]; layer < progression.LayerEnd; layer++)
+                    for (int layer = nextLayers[resolution.FirstPrecinct + position.Precinct]; layer < progression.LayerEnd && !_isExhausted; layer++)
                     {
                         ReadPacket(position.Component, resolutionIndex, position.Precinct, layer);
                     }
@@ -196,6 +220,9 @@ internal sealed class Jpeg2000PacketReader : IDisposable
             var firstPrecinct = _geometry.Resolutions[resolutionIndex].FirstPrecinct;
             for (var precinct = 0; precinct < precinctCount; precinct++)
             {
+                if (_isExhausted || !Visit())
+                    return;
+
                 // The layers of a precinct come in order: this one is read unless an earlier progression read it
                 if (nextLayers[firstPrecinct + precinct] == layer)
                 {
@@ -203,6 +230,18 @@ internal sealed class Jpeg2000PacketReader : IDisposable
                 }
             }
         }
+    }
+
+    /// <summary>Counts a visit of a precinct; when the tile has made all the visits its data allows, it ends there.</summary>
+    /// <returns><see langword="false"/> when the tile ends.</returns>
+    private bool Visit()
+    {
+        if (++_visitCount <= _maxVisits)
+            return true;
+
+        _isExhausted = true;
+        Tools |= Jpeg2000Tools.MissingPackets;
+        return false;
     }
 
     /// <summary>Gets the precincts of the tile in the order one of the position progressions visits them.</summary>

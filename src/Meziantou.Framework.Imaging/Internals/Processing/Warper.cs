@@ -25,6 +25,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal static class Warper
 {
+    /// <summary>The number of pixels outside the source, on each side of a kernel, whose weights are computed one by one.</summary>
+    private const int MaxOutsideWeights = 4096;
+
     public static void Warp<TPixel>(scoped in PixelLease source, scoped in PixelLease destination, WarpPlan plan, CancellationToken cancellationToken)
         where TPixel : unmanaged
     {
@@ -389,23 +392,60 @@ internal static class Warper
     private static void AddWeights<TKernel>(ResamplingFilter filter, double center, double scale, long low, long high, long start, long stop, Span<double> weights, ref double total, ref double inside)
         where TKernel : struct
     {
-        // A division by 1 is exact: the common unscaled kernels skip it
-        var unscaled = scale == 1;
-        for (var i = low; i <= high; i++)
+        AddOutsideWeights<TKernel>(filter, center, scale, low, start - 1, ref total);
+        for (var i = start; i <= stop; i++)
         {
-            // Every pixel of the footprint of a box counts the same: rounding must not move its boundaries
-            var x = unscaled ? i - center : (i - center) / scale;
-            var weight = typeof(TKernel) == typeof(CatmullRomKernel) ? ResamplingKernels.CatmullRom(x)
-                : typeof(TKernel) == typeof(TriangleKernel) ? ResamplingKernels.Triangle(x)
-                : filter is ResamplingFilter.Box ? 1 : ResamplingKernels.Evaluate(filter, x);
+            var weight = GetWeight<TKernel>(filter, center, scale, i);
             total += weight;
-            if (i >= start && i <= stop)
+            weights[(int)(i - start)] = weight;
+            inside += weight;
+        }
+
+        AddOutsideWeights<TKernel>(filter, center, scale, stop + 1, high, ref total);
+    }
+
+    // The weights of the pixels outside the source only count in the total. Past MaxOutsideWeights pixels on a side (a
+    // kernel widened far beyond the source), each run of pixels counts as many times the weight of its middle: the sum of
+    // the weights of a box is exact, the others are close, and the work does not grow with the widening
+    private static void AddOutsideWeights<TKernel>(ResamplingFilter filter, double center, double scale, long first, long last, ref double total)
+        where TKernel : struct
+    {
+        var count = last - first + 1;
+        if (count <= MaxOutsideWeights)
+        {
+            for (var i = first; i <= last; i++)
             {
-                weights[(int)(i - start)] = weight;
-                inside += weight;
+                total += GetWeight<TKernel>(filter, center, scale, i);
             }
+
+            return;
+        }
+
+        var step = (count + MaxOutsideWeights - 1) / MaxOutsideWeights;
+        for (var i = first; i <= last; i += step)
+        {
+            var length = Math.Min(step, last - i + 1);
+            var x = (i + ((length - 1) / 2.0) - center) / scale;
+            total += length * GetKernel<TKernel>(filter, x);
         }
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static double GetWeight<TKernel>(ResamplingFilter filter, double center, double scale, long i)
+        where TKernel : struct
+    {
+        // A division by 1 is exact: the common unscaled kernels skip it. Every pixel of the footprint of a box counts the
+        // same: rounding must not move its boundaries
+        var x = scale == 1 ? i - center : (i - center) / scale;
+        return GetKernel<TKernel>(filter, x);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static double GetKernel<TKernel>(ResamplingFilter filter, double x)
+        where TKernel : struct
+        => typeof(TKernel) == typeof(CatmullRomKernel) ? ResamplingKernels.CatmullRom(x)
+            : typeof(TKernel) == typeof(TriangleKernel) ? ResamplingKernels.Triangle(x)
+            : filter is ResamplingFilter.Box ? 1 : ResamplingKernels.Evaluate(filter, x);
 
     private struct CatmullRomKernel;
 

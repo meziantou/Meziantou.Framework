@@ -762,6 +762,26 @@ public sealed class ProcessingTests
     }
 
     [Fact]
+    public void AnAffineReductionFarBelowOnePixelReadsTheSourceOnce()
+    {
+        // A kernel widened 1e11 times covers the source and a hundred billion pixels of background on each side: its work
+        // does not grow with the widening
+        foreach (var filter in (ResamplingFilter[])[ResamplingFilter.Bicubic, ResamplingFilter.Bilinear, ResamplingFilter.Box, ResamplingFilter.Lanczos3])
+        {
+            using var image = new Image<Rgba32>(8, 8, new Rgba32(255, 0, 0, 255));
+            image.Transform(AffineTransform.CreateScale(1e-11, 1e-11), new TransformOptions { Filter = filter }, Ct);
+            Assert.Equal(new Size(1, 1), image.Size);
+            Assert.Equal(default, image.Frames[0][0, 0]);
+        }
+
+        // A reduction whose kernel covers a few thousand pixels of background shows the source in proportion
+        using var reduced = new Image<Rgba32>(100, 100, new Rgba32(255, 0, 0, 255));
+        reduced.Transform(AffineTransform.CreateScale(0.001, 0.001), new TransformOptions { Filter = ResamplingFilter.Box }, Ct);
+        Assert.Equal(new Size(1, 1), reduced.Size);
+        Assert.Equal(new Rgba32(255, 0, 0, 3), reduced.Frames[0][0, 0]);
+    }
+
+    [Fact]
     public void AFormatWithoutAlphaNeedsAnOpaqueBackgroundWhenTheBackgroundShows()
     {
         using var image = Build<Rgb24>(Source3X2);

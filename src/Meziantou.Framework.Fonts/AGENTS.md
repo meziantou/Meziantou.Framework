@@ -141,8 +141,13 @@ directory and the fixed-size tables, `CmapTable` maps characters, `GlyfOutlineRe
 - **SVG glyphs** (`SvgTable`). The document records are validated when the face is created (sorted, not overlapping,
   inside the table): a malformed list leaves the table out. `GetSvgDocument` returns the bytes of the font for a
   document that is not compressed, and expands a gzip one into an array sized from its trailer, bounded by
-  `MaxFontBytes` before it is allocated, then checks its CRC-32. Reading and drawing the XML is the caller's:
-  Imaging draws it with `SvgGlyphRenderer`.
+  `MaxFontBytes` before it is allocated, then checks its CRC-32. Nothing is cached: a document is read again for each
+  glyph that asks for it (several records, or a record of many glyphs, can share one), so its text is bounded as the
+  work of a glyph, an operation of `MaxGlyphComplexity` per 16 bytes (`SvgTable.BytesPerOperation`), before it is
+  expanded. Reading and drawing the XML is the caller's: Imaging draws it with `SvgGlyphRenderer`.
+- **Palettes** (`CpalTable`). A table whose palettes have more colors than its color records is left out, and the
+  palettes after `CpalTable.MaxPaletteColors` colors of all the palettes together are ignored: palettes can share
+  their records, and Imaging and WebPlatform expand every palette into an array when they load the font.
 - Tests have three sources: literals computed by hand on fonts built in memory (`FontTests`, with `Common/FontBuilder.cs`,
   `FontCffWriter.cs`, `FontCharstring.cs` and `FontWoff2Writer.cs` of the corpus generator, linked into the tests), the
   values HarfBuzz and FreeType both give for the fonts of the corpus (`Conformance/FontConformanceTests`: names,

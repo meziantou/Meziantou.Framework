@@ -1014,16 +1014,23 @@ public sealed class FontFace
     /// <summary>Gets the text of the SVG document of a glyph, in UTF-8, expanded when the font compresses it.</summary>
     /// <param name="glyph">The glyph, from <see cref="TryGetSvgGlyph"/>.</param>
     /// <returns>The bytes of the document: those of the font when it is not compressed.</returns>
+    /// <remarks>
+    /// The font keeps nothing: a compressed document is expanded at each call, and several glyphs can share a document.
+    /// A document is bounded as the work of one glyph is: its text costs an operation of
+    /// <see cref="FontResourceLimits.MaxGlyphComplexity"/> per 16 bytes (16 MiB by default), checked before it is
+    /// expanded.
+    /// </remarks>
     /// <exception cref="ArgumentException">The document is not in the bytes of the font.</exception>
     /// <exception cref="InvalidFontException">The compressed document is malformed.</exception>
-    /// <exception cref="FontResourceLimitException">The expanded document is larger than <see cref="FontResourceLimits.MaxFontBytes"/>.</exception>
+    /// <exception cref="FontResourceLimitException">The expanded document is larger than <see cref="FontResourceLimits.MaxFontBytes"/>, or its text costs more than <see cref="FontResourceLimits.MaxGlyphComplexity"/>.</exception>
     public ReadOnlyMemory<byte> GetSvgDocument(in SvgGlyph glyph)
     {
         var bytes = Data.RawBytes;
         if (glyph.Offset < _svgOffset || glyph.Length <= 0 || (long)glyph.Offset + glyph.Length > (long)_svgOffset + _svgLength)
             throw new ArgumentException("The document is not a document of the SVG table of the font.", nameof(glyph));
 
-        return SvgTable.Decode(bytes.AsSpan(glyph.Offset, glyph.Length), bytes.AsMemory(glyph.Offset, glyph.Length), Data.Limits);
+        var budget = new GlyphBudget(Data.Limits);
+        return SvgTable.Decode(bytes.AsSpan(glyph.Offset, glyph.Length), bytes.AsMemory(glyph.Offset, glyph.Length), Data.Limits, ref budget);
     }
 
     /// <summary>

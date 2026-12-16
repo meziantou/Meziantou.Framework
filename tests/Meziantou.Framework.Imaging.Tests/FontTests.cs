@@ -4900,6 +4900,38 @@ public sealed class FontTests
     }
 
     [Fact]
+    public void AnSvgDocumentIsBoundedByTheComplexityOfAGlyphBeforeItIsExpanded()
+    {
+        // The text of a document costs an operation per 16 bytes, compressed or not: with a limit of 1,000 operations, a
+        // document of 16,000 bytes is read, at each call (the font keeps no expanded document), and one of 16,001 bytes
+        // is refused before it is expanded. Several records can share the document.
+        const string Start = "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect id=\"glyph1\" width=\"10\" height=\"10\"/>";
+        var text = Encoding.UTF8.GetBytes(Start + new string(' ', 16_000 - Start.Length - 6) + "</svg>");
+        var limits = new FontResourceLimits { MaxGlyphComplexity = 1000 };
+        foreach (var compress in new[] { false, true })
+        {
+            var font = FontSamples.Boxes();
+            font.RawTables["SVG "] = FontSamples.WriteSvgTable([(1, 1, Encode(text, compress)), (2, 3, Encode(text, compress))]);
+            var face = FontLoader.Load(font.Build(), new PooledFontEnvironment(limits, 64 * 1024 * 1024))[0];
+            Assert.True(face.TryGetSvgGlyph(1, out var first));
+            Assert.True(face.TryGetSvgGlyph(3, out var last));
+            Assert.Equal(compress, first.IsCompressed);
+            Assert.Equal(text, face.GetSvgDocument(first).ToArray());
+            Assert.Equal(text, face.GetSvgDocument(last).ToArray());
+            Assert.Equal(text, face.GetSvgDocument(last).ToArray());
+
+            font.RawTables["SVG "] = FontSamples.WriteSvgTable([(1, 1, Encode([.. text, (byte)' '], compress))]);
+            face = FontLoader.Load(font.Build(), new PooledFontEnvironment(limits, 64 * 1024 * 1024))[0];
+            Assert.True(face.TryGetSvgGlyph(1, out first));
+            var exception = Assert.Throws<FontResourceLimitException>(() => face.GetSvgDocument(first));
+            Assert.Equal(FontResourceLimitKind.GlyphComplexity, exception.Kind);
+            Assert.Equal(1001, exception.Requested);
+        }
+
+        static byte[] Encode(byte[] text, bool compress) => compress ? FontSamples.Gzip(text) : text;
+    }
+
+    [Fact]
     public void Documentation_VariableFont()
     {
         var path = FixtureRoot.GetDirectory() / "fonts" / "noto-sans-variable" / "NotoSans-Variable.subset.ttf";

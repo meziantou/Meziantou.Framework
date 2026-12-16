@@ -891,6 +891,15 @@ public sealed class PaintingTests : IDisposable
     }
 
     [Fact]
+    public void EmphasisMarks_StringTruncatedToItsFirstGraphemeCluster()
+    {
+        // One mark per character: the first grapheme cluster of the string (e and its combining acute accent), not the whole string
+        var document = Parse($"<div style='text-emphasis: \"e\u0301{new string('x', 1000)}\"; line-height: 3'>abcd</div>");
+        var dump = Dump(document);
+        Assert.Contains("draw-glyphs \"\" Ahem 5px at (2.5, 9) glyphs=4 fill #000000", dump, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TextDecorations_OverlineGrowsAwayFromTheText()
     {
         // The text is from 10 to 20: the overline is above its ascent

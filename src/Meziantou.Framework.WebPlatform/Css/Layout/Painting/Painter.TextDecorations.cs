@@ -6,6 +6,7 @@ using Meziantou.Framework.WebPlatform.Css.Values;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Rendering;
+using Meziantou.Framework.WebPlatform.Unicode;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -1874,11 +1875,21 @@ internal sealed partial class Painter
         return edge;
     }
 
-    /// <summary>Returns the string of an emphasis mark (https://drafts.csswg.org/css-text-decor-3/#text-emphasis-style-property).</summary>
+    /// <summary>
+    /// Returns the string of an emphasis mark (https://drafts.csswg.org/css-text-decor-3/#text-emphasis-style-property). A string of
+    /// more than one grapheme cluster is truncated to its first one, as the specification allows and as Firefox does (the mark is
+    /// drawn for each character of the text).
+    /// </summary>
     private static string GetEmphasisMark(string value, bool horizontal)
     {
         if (value.Length >= 2 && value[0] is '"' or '\'')
-            return CssParser.ParseListOfComponentValues(value) is [CssPreservedToken { Type: CssTokenType.String } text, ..] ? text.Value : "";
+        {
+            if (CssParser.ParseListOfComponentValues(value) is not [CssPreservedToken { Type: CssTokenType.String } text, ..])
+                return "";
+
+            var mark = text.Value;
+            return mark[..GraphemeClusters.GetNextBoundary(mark, 0)];
+        }
 
         var open = value.Contains("open", StringComparison.Ordinal);
         var shape = value.Replace("filled", "", StringComparison.Ordinal).Replace("open", "", StringComparison.Ordinal).Trim();

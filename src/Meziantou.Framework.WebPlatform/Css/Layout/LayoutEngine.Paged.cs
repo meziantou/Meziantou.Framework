@@ -2336,11 +2336,19 @@ internal sealed partial class LayoutEngine
             return false;
         }
 
-        foreach (var child in box.ChildrenSpan)
+        // (the descendants are visited with a stack, not recursively: the boxes may be deeply nested)
+        var pending = new Stack<(Fragment Fragment, double Top)>();
+        pending.Push((box, top));
+        while (pending.TryPop(out var current))
         {
-            var (childTop, childBottom, _) = FragmentationFlow.GetBlockRange(child, box.Size, writingDirection, top);
-            if (GetSubtreeBlockEnd(child, writingDirection, childTop, childBottom) > position + BreakAnchorEpsilon)
-                return false;
+            foreach (var child in current.Fragment.ChildrenSpan)
+            {
+                var (childTop, childBottom, _) = FragmentationFlow.GetBlockRange(child, current.Fragment.Size, writingDirection, current.Top);
+                if (childBottom > position + BreakAnchorEpsilon)
+                    return false;
+
+                pending.Push((child, childTop));
+            }
         }
 
         return true;

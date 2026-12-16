@@ -33,6 +33,9 @@ public static class DevToolsFuzzTargets
         """[1]""",
         """{"id":""",
         """{"id":4,"method":"Target.attachToTarget","params":{"targetId":"0BC005978161A72847928A31E4237124","flatten":true}}""",
+        """{"id":5,"method":"\uDFFD"}""",
+        """{"id":7,"\udfff":1,"method":"A","metho\ud800d":"B"}""",
+        """{"id":6,"method":"A\"\\\/\b\f\n\r\t\u0041","sessionId":"\ud800\\ud800\ud83d\ude00"}""",
     ];
 
     /// <summary>The <c>data</c> parameters of <c>Input.dispatchDragEvent</c>.</summary>
@@ -44,6 +47,8 @@ public static class DevToolsFuzzTargets
         """{"items":[{"mimeType":1,"data":"x"}],"dragOperationsMask":0}""",
         """{"files":["a/b", "", ".."],"dragOperationsMask":-1}""",
         """{"items":[1]}""",
+        """{"items":[{"mimeType":"text/\ud800","data":"\udc00\\ud800"}],"files":["\udfff"]}""",
+        """{"\ud800":1,"items":[{"\udc00":"","mimeType":"a","data":"b"}],"files":[]}""",
     ];
 
     /// <summary>The messages of the server, and the strings they contain.</summary>
@@ -53,6 +58,7 @@ public static class DevToolsFuzzTargets
         """{"method":"Runtime.consoleAPICalled","params":{"type":"log","args":[{"type":"string","value":"<a href=\"x\">&amp;</a>"}],"executionContextId":1,"timestamp":1733650000000.5}}""",
         """{"id":2,"error":{"code":-32601,"message":"'Foo.bar' wasn't found"}}""",
         """{"raw":"é 中文 😀","escaped":"\u00e9 \u003c \ud83d\ude00 \u0000 \t \u2028","n":[1.50e3,-0.0,1e400,null,true]}""",
+        """["\udffd",{"\ud800":"\ud83d\ude00 \\ud800 \ud83d"},"\udc00\ud800\udc00"]""",
         "plain text",
         "<script>alert('x' & \"y\")</script>",
         "\u00e9 \u4e2d\u6587 \u00a0 \u2028 \u2029 \ufeff \U0001F600",
@@ -108,9 +114,10 @@ public static class DevToolsFuzzTargets
 
 
     /// <summary>
-    /// Writes a message of the server: the bytes sent to the client are the ones of <c>Encoding.UTF8.GetBytes(message.ToJsonString())</c>.
-    /// The input is the text of a string of the message (any UTF-16, unpaired surrogates included, as the strings of the pages),
-    /// and, when it is JSON, the message itself (as the values that the server copies from the commands of the clients).
+    /// Writes a message of the server: the bytes sent to the client are the ones of <c>Encoding.UTF8.GetBytes(message.ToJsonString())</c>,
+    /// and a JSON reader reads them back as the same message. The input is the text of a string of the message (any UTF-16,
+    /// unpaired surrogates included, as the strings of the pages), and, when it is JSON, a value of the message, parsed as the
+    /// server parses the result of <c>JSON.stringify</c> (whose strings can have escaped lone surrogates).
     /// </summary>
     [FuzzTarget("devtools-outgoing-message")]
     [FuzzSeedSource(nameof(GetOutgoingMessageSeeds))]
@@ -125,29 +132,31 @@ public static class DevToolsFuzzTargets
             ["sessionId"] = text,
         });
 
-        // The server rejects a message of a client that is not valid UTF-8 before reading it, so its values are valid UTF-8
-        if (!System.Text.Unicode.Utf8.IsValid(data))
-            return;
-
-        JsonNode? node;
+        JsonNode? value;
         try
         {
-            node = JsonNode.Parse(data);
+            value = JsonExtensions.ParseNode(text);
         }
         catch (JsonException)
         {
             return;
         }
 
-        if (node is not null)
-        {
-            AssertSerializedAsToJsonString(node);
-        }
+        // A lone surrogate (one character) is replaced with U+FFFD, and an escaped one (6 characters) with \uFFFD
+        var replaced = JsonExtensions.ReplaceLoneSurrogates(text);
+        FuzzAssert.Equal(text.Length, replaced.Length, "the replacement of the lone surrogates changes the length of the text");
+        FuzzAssert.True(System.Text.Unicode.Utf8.FromUtf16(replaced, new byte[replaced.Length * 3], out _, out _, replaceInvalidSequences: false) == System.Buffers.OperationStatus.Done, "the text has a lone surrogate after their replacement");
+        FuzzAssert.True(ReferenceEquals(replaced, JsonExtensions.ReplaceLoneSurrogates(replaced)), "the replacement of the lone surrogates changes a text that has none");
+        AssertSerializedAsToJsonString(new JsonObject { ["id"] = 1, ["result"] = new JsonObject { ["value"] = value } });
 
         static void AssertSerializedAsToJsonString(JsonNode message)
         {
             using var buffer = CdpConnection.Serialize(message);
-            FuzzAssert.True(buffer.WrittenMemory.Span.SequenceEqual(Encoding.UTF8.GetBytes(message.ToJsonString())), "the bytes of the message differ from the ones of ToJsonString");
+            var json = message.ToJsonString();
+            FuzzAssert.True(buffer.WrittenMemory.Span.SequenceEqual(Encoding.UTF8.GetBytes(json)), "the bytes of the message differ from the ones of ToJsonString");
+
+            // The client reads every string of the message (a lone surrogate written as an escape would make it throw)
+            FuzzAssert.True(JsonNode.Parse(buffer.WrittenMemory.Span, documentOptions: new JsonDocumentOptions { MaxDepth = 256 })!.ToJsonString() == json, "the message does not read back as the same message");
         }
     }
     /// <summary>The input is a message of a client: it is a command exactly when a JSON reader sees an object with an integer id and a string method.</summary>
@@ -195,10 +204,10 @@ public static class DevToolsFuzzTargets
                 return;
             }
 
-            var items = document.RootElement.TryGetProperty("items", out var itemsElement) && itemsElement.ValueKind == JsonValueKind.Array ? itemsElement.GetArrayLength() : 0;
+            var items = TryGetExpectedProperty(document.RootElement, "items", out var itemsElement) && itemsElement.ValueKind == JsonValueKind.Array ? itemsElement.GetArrayLength() : 0;
             FuzzAssert.True(dragData.Strings.Count <= items, "the drag data has more strings than items");
             FuzzAssert.True(dragData.EffectAllowed is "none" or "copy" or "copyLink" or "copyMove" or "link" or "linkMove" or "move" or "all", "the effectAllowed is not valid");
-            var fileCount = document.RootElement.TryGetProperty("files", out var filesElement) && filesElement.ValueKind == JsonValueKind.Array ? filesElement.GetArrayLength() : 0;
+            var fileCount = TryGetExpectedProperty(document.RootElement, "files", out var filesElement) && filesElement.ValueKind == JsonValueKind.Array ? filesElement.GetArrayLength() : 0;
             FuzzAssert.Equal(fileCount, files.Count, "every file of the parameter is read");
         }
     }
@@ -252,26 +261,53 @@ public static class DevToolsFuzzTargets
             if (root.ValueKind != JsonValueKind.Object)
                 return (CdpMessage.ParseError, null, null, null);
 
-            if (!root.TryGetProperty("id", out var idElement) || idElement.ValueKind != JsonValueKind.Number || !idElement.TryGetInt64(out var id))
+            if (!TryGetExpectedProperty(root, "id", out var idElement) || idElement.ValueKind != JsonValueKind.Number || !idElement.TryGetInt64(out var id))
                 return (CdpMessage.InvalidRequest, null, null, null);
 
-            if (!root.TryGetProperty("method", out var method) || method.ValueKind != JsonValueKind.String)
+            if (!TryGetExpectedProperty(root, "method", out var method) || method.ValueKind != JsonValueKind.String)
                 return (CdpMessage.InvalidRequest, id, null, null);
 
             string? sessionId = null;
-            if (root.TryGetProperty("sessionId", out var session))
+            if (TryGetExpectedProperty(root, "sessionId", out var session))
             {
                 if (session.ValueKind != JsonValueKind.String)
                     return (CdpMessage.InvalidRequest, id, null, null);
 
-                sessionId = session.GetString();
+                sessionId = GetExpectedString(session.GetRawText());
             }
 
-            if (root.TryGetProperty("params", out var parameters) && parameters.ValueKind is not (JsonValueKind.Null or JsonValueKind.Object))
+            if (TryGetExpectedProperty(root, "params", out var parameters) && parameters.ValueKind is not (JsonValueKind.Null or JsonValueKind.Object))
                 return (CdpMessage.InvalidRequest, id, null, null);
 
-            return (0, id, method.GetString(), sessionId);
+            return (0, id, GetExpectedString(method.GetRawText()), sessionId);
         }
+    }
+
+    /// <summary>
+    /// Reads a JSON string (with its quotes) as JSON.parse does: an escaped lone surrogate is kept, where JsonElement.GetString
+    /// throws. The escape sequences of JSON are ones of the regular expressions, with the same meaning.
+    /// </summary>
+    private static string GetExpectedString(string quoted) => Regex.Unescape(quoted[1..^1]);
+
+    /// <summary>
+    /// Finds the last property of a name, as JSON.parse does, where JsonElement.TryGetProperty throws when a name of the
+    /// object has an escaped lone surrogate.
+    /// </summary>
+    private static bool TryGetExpectedProperty(JsonElement element, string name, out JsonElement value)
+    {
+        var found = false;
+        value = default;
+        foreach (var property in element.EnumerateObject())
+        {
+            var rawName = Encoding.UTF8.GetString(System.Runtime.InteropServices.JsonMarshal.GetRawUtf8PropertyName(property));
+            if (string.Equals(Regex.Unescape(rawName), name, StringComparison.Ordinal))
+            {
+                value = property.Value;
+                found = true;
+            }
+        }
+
+        return found;
     }
 
     /// <summary>The input is a pattern and a URL separated by a zero byte: the pattern matches as the reference regular expression does.</summary>

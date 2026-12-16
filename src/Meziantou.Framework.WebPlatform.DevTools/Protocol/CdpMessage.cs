@@ -56,7 +56,7 @@ internal readonly record struct CdpMessage(long Id, string Method, JsonElement P
                 return false;
             }
 
-            if (!root.TryGetProperty("id", out var idElement) || idElement.ValueKind != JsonValueKind.Number || !idElement.TryGetInt64(out var messageId))
+            if (!root.TryGetPropertyValue("id", out var idElement) || idElement.ValueKind != JsonValueKind.Number || !idElement.TryGetInt64(out var messageId))
             {
                 errorCode = InvalidRequest;
                 errorMessage = "Message must have integer 'id' property";
@@ -64,7 +64,7 @@ internal readonly record struct CdpMessage(long Id, string Method, JsonElement P
             }
 
             id = messageId;
-            if (!root.TryGetProperty("method", out var methodElement) || methodElement.ValueKind != JsonValueKind.String)
+            if (!root.TryGetPropertyValue("method", out var methodElement) || methodElement.ValueKind != JsonValueKind.String)
             {
                 errorCode = InvalidRequest;
                 errorMessage = "Message must have string 'method' property";
@@ -72,7 +72,7 @@ internal readonly record struct CdpMessage(long Id, string Method, JsonElement P
             }
 
             string? sessionId = null;
-            if (root.TryGetProperty("sessionId", out var sessionElement))
+            if (root.TryGetPropertyValue("sessionId", out var sessionElement))
             {
                 if (sessionElement.ValueKind != JsonValueKind.String)
                 {
@@ -81,11 +81,11 @@ internal readonly record struct CdpMessage(long Id, string Method, JsonElement P
                     return false;
                 }
 
-                sessionId = sessionElement.GetString();
+                sessionId = sessionElement.GetStringValue();
             }
 
             var parameters = default(JsonElement);
-            if (root.TryGetProperty("params", out var parametersElement) && parametersElement.ValueKind is not JsonValueKind.Null)
+            if (root.TryGetPropertyValue("params", out var parametersElement) && parametersElement.ValueKind is not JsonValueKind.Null)
             {
                 if (parametersElement.ValueKind != JsonValueKind.Object)
                 {
@@ -97,7 +97,7 @@ internal readonly record struct CdpMessage(long Id, string Method, JsonElement P
                 parameters = parametersElement.Clone();
             }
 
-            message = new CdpMessage(messageId, methodElement.GetString()!, parameters, sessionId);
+            message = new CdpMessage(messageId, methodElement.GetStringValue()!, parameters, sessionId);
             return true;
         }
     }

@@ -35,6 +35,9 @@ internal sealed record StyleSheetFetch(FetchRequest Request, Task<FetchResponse>
 /// <summary>Fetches the style sheets of the @import rules with the fetch algorithm (<see cref="Fetching"/>).</summary>
 internal static class CssImportFetching
 {
+    /// <summary>The number of levels of nested @import rules whose style sheets are fetched (as the font faces of the imported style sheets, see <see cref="FontFaceSet"/>).</summary>
+    internal const int MaxImportDepth = 64;
+
     /// <summary>Fetches the style sheets of the @import rules of a style sheet.</summary>
     public static void FetchImports(CssStyleSheet sheet)
     {
@@ -75,12 +78,20 @@ internal static class CssImportFetching
 
         var url = parsedUrl.Serialize();
 
-        // A style sheet that imports itself (directly or not) is not fetched again
+        // A style sheet that imports itself (directly or not) is not fetched again, nor a style sheet imported more than
+        // MaxImportDepth levels deep: a fetch that completes synchronously (a data: URL) parses the style sheet and fetches
+        // its imports before it returns, so a long chain of imports would overflow the stack
+        var depth = 0;
         for (var sheet = parent; sheet is not null; sheet = sheet.ParentStyleSheet)
         {
             if (sheet.Href == url)
                 return;
+
+            depth++;
         }
+
+        if (depth > MaxImportDepth)
+            return;
 
         var loadState = root.ImportLoadState ??= new CssImportLoadState(document);
         var modifiers = rule.RequestModifiers;

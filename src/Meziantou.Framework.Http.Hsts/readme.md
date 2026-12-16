@@ -101,7 +101,7 @@ using var client = new HttpClient(new HstsClientHandler(inner, policies), dispos
 ```
 <!-- endref -->
 
-The rules match `SocketsHttpHandler`: a redirect from HTTPS to HTTP is never followed, `300`, `301` and `302` turn a POST into a GET, `303` turns any method other than GET and HEAD into a GET, `307` and `308` keep the method and the body, the `Authorization` and `Proxy-Authorization` headers are cleared, and the fragment of the original request carries over to a `Location` that has none.
+The rules match `SocketsHttpHandler`: a redirect from HTTPS to HTTP is never followed, `300`, `301` and `302` turn a POST into a GET, `303` turns any method other than GET and HEAD into a GET, `307` and `308` keep the method and the body, the `Authorization` and `Proxy-Authorization` headers are cleared, and the fragment of the original request carries over to a `Location` that has none. A `Location` that does not give a valid request URI (it does not resolve, its host is empty, or IDNA cannot convert its host to ASCII) is not followed: the redirect response is returned.
 
 ### Redirects and credentials
 

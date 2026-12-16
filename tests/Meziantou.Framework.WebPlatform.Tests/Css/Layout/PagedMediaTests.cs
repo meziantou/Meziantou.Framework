@@ -579,6 +579,50 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("", "<div style='height: 290px; flex: none'></div>", "")]
+    [InlineData("html, body { height: 100% }", "<div style='height: 290px; flex: none'></div>", "")]
+    [InlineData("html { height: 100% } body { min-height: 100% }", "<div style='height: 290px; flex: none'></div>", "")]
+    [InlineData("html, body { height: 100vh }", "<div style='height: 290px; flex: none'></div>", "")]
+    [InlineData("", "<div style='height: 50px; flex: none'></div>", "break-before: page")]
+    [InlineData("html, body { height: 100% }", "<div style='height: 50px; flex: none'></div>", "break-before: page")]
+    [InlineData("", "<div style='flex: none'><p style='margin: 0; height: 290px'></p></div>", "")]
+    [InlineData("html, body { height: 100% }", "<div style='flex: none'><p style='margin: 0; height: 290px'></p></div>", "")]
+    [InlineData("html, body { height: 100% } body { margin: 8px 0 }", "<div style='height: 290px; flex: none'></div>", "")]
+    [InlineData("html, body { height: 100% } body { margin: 8px 0 }", "<div style='height: 280px; flex: none'></div>", "")]
+    [InlineData("html, body { height: 100% } body { margin: 8px 0 }", "<div style='height: 296px; flex: none'></div>", "")]
+    [InlineData("body { margin: 8px 0 }", "<div style='height: 296px; flex: none'></div>", "")]
+    [InlineData("html { height: 100% } body { margin: 8px 0 }", "<div style='height: 296px; flex: none'></div>", "")]
+    [InlineData("body { margin: 8px 0; height: 300px }", "<div style='height: 296px; flex: none'></div>", "")]
+    [InlineData("body { margin: 8px 0; display: block }", "<div style='height: 296px'></div>", "")]
+    [InlineData("html, body { height: 100% } body { margin: 8px 0; display: block }", "<div style='height: 296px'></div>", "")]
+    [InlineData("body { margin: 8px 0; display: block }", "<div style='display: flow-root'><p style='margin: 0 0 10px; height: 288px'></p></div>", "")]
+    [InlineData("html, body { height: 100% } body { margin: 8px 0 }", "<div style='flex: none'><p style='margin: 0 0 10px; height: 280px'></p></div>", "")]
+    [InlineData("html { height: 100% } body { margin: 8px 0; height: 100% }", "<div style='height: 290px; flex: none'></div>", "")]
+    public void Pages_ParagraphAfterTheBreakOfAPageIsLaidOutInTheWidthOfTheNextPages(string style, string before, string paragraphStyle)
+    {
+        // The body is a column flex container (or a block container), and the page breaks between two of its items, or in the
+        // empty rest of the item before the paragraph (a box taller than its content, or that contains the block-end margin of its
+        // last child): the paragraph after the break is laid out in the page areas of the next pages (300px wide, the first page
+        // is 400px wide), without repeating or skipping a word, and its lines stay in the page areas
+        var words = string.Join(' ', Enumerable.Repeat("XXXXXXXXX", 160));
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 50px } @page :first { margin: 0 } body { margin: 0; display: flex; flex-direction: column } {{style}}</style>
+            {{before}}<p id=p style='margin: 0; flex: none; {{paragraphStyle}}'>{{words}}</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        var rects = GetPageRects(pages, document.GetElementById("p")!);
+        Assert.True(rects.Count > 1);
+        foreach (var (page, rect) in rects)
+        {
+            Assert.Equal(page == 0 ? 400 : 300, rect.Width);
+            Assert.True(rect.Bottom <= (page == 0 ? 300 : 200) + 0.01, $"The paragraph overflows the page {page}: {rect}");
+        }
+
+        Assert.Equal(160, pages.Sum(page => CountWords(page.Content)));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("body { min-height: 100vh }")]
     [InlineData("body { min-height: 100% } html { height: 100% }")]

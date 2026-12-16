@@ -114,13 +114,19 @@ public sealed class HstsClientHandler : DelegatingHandler
     /// <param name="request">The HTTP request message to send.</param>
     /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
     /// <returns>The HTTP response message.</returns>
+    /// <exception cref="HttpRequestException">The request must be upgraded to HTTPS, but <see cref="Uri"/> cannot represent its URI with the <c>https</c> scheme.</exception>
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var remainingRedirections = GetMaxAutomaticRedirections();
 
         // Each hop is upgraded once, before its origin is checked, so a policy learned concurrently by another
         // request cannot change the destination after the check
-        UpgradeRequest(request);
+        if (request.RequestUri is { } requestUri)
+        {
+            // Sent unchanged, the request would reach a Known HSTS Host in cleartext
+            request.RequestUri = GetUpgradedUri(requestUri) ?? throw new HttpRequestException($"The request to '{requestUri}' must be sent over HTTPS because of an HSTS policy, but its URI cannot be rewritten with the https scheme.");
+        }
+
         while (true)
         {
             var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
@@ -129,12 +135,10 @@ public sealed class HstsClientHandler : DelegatingHandler
             if (remainingRedirections <= 0)
                 return response;
 
-            var location = GetUriForRedirect(request, response);
+            // The URI the next hop is sent to: it is not upgraded again
+            var location = GetNextHopUri(request, response);
             if (location is null)
                 return response;
-
-            // The URI the next hop is sent to: it is not upgraded again
-            location = GetUpgradedUri(location);
 
             // A SocketsHttpHandler that follows redirects itself does not authenticate the redirected requests,
             // unless its credentials are a CredentialCache, whose credentials are tied to URIs. The inner handler
@@ -254,24 +258,34 @@ public sealed class HstsClientHandler : DelegatingHandler
     }
 
     // https://datatracker.ietf.org/doc/html/rfc6454#section-4
-    // Uri.Port is the default port of the scheme when the URI has none, so http://host and http://host:80 match
+    // Uri.Port is the default port of the scheme when the URI has none, so http://host and http://host:80 match.
+    // A host that IDNA cannot convert has no ASCII form to compare, so its URI is not the same origin as any other.
     private static bool IsSameOrigin(Uri left, Uri right)
         => string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
-        && string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase)
+        && GetIdnHost(left) is { } leftHost
+        && string.Equals(leftHost, GetIdnHost(right), StringComparison.OrdinalIgnoreCase)
         && left.Port == right.Port;
 
-    private void UpgradeRequest(HttpRequestMessage request)
+    // System.Uri accepts host names that IDNA cannot convert to ASCII, such as one that contains U+2028 or U+FFFD,
+    // and Uri.IdnHost throws for them
+    private static string? GetIdnHost(Uri uri)
     {
-        if (request.RequestUri is { } uri)
+        try
         {
-            request.RequestUri = GetUpgradedUri(uri);
+            return uri.IdnHost;
+        }
+        catch (UriFormatException)
+        {
+            return null;
         }
     }
 
-    private Uri GetUpgradedUri(Uri uri)
+    // Returns null when the URI must be upgraded but cannot be
+    private Uri? GetUpgradedUri(Uri uri)
     {
-        // Use IdnHost: the preload list stores internationalized domains in their Punycode form
-        if (uri.Scheme != Uri.UriSchemeHttp || !_configuration.MustUpgradeRequest(uri.IdnHost))
+        // Use IdnHost: the preload list stores internationalized domains in their Punycode form. A host that IDNA
+        // cannot convert matches no policy: the policies are stored in ASCII, and the host cannot be resolved either.
+        if (uri.Scheme != Uri.UriSchemeHttp || GetIdnHost(uri) is not { } host || !_configuration.MustUpgradeRequest(host))
             return uri;
 
         // https://datatracker.ietf.org/doc/html/rfc6797#section-8.3
@@ -279,8 +293,10 @@ public sealed class HstsClientHandler : DelegatingHandler
         // HTTP port, so swapping the scheme covers both cases.
         // A textual edit rather than UriBuilder, which cannot rebuild every URI System.Uri accepts: an empty
         // user name in the userinfo component, as in http://:password@host/, makes it throw.
+        // System.Uri does not parse every AbsoluteUri it writes: it drops a bidirectional control character from the
+        // host, so http://\u202E.hsts.example/ is written http://.hsts.example/, which it rejects.
         var absoluteUri = uri.AbsoluteUri;
-        return new Uri(string.Concat("https://", absoluteUri.AsSpan(HttpPrefix.Length)), UriKind.Absolute);
+        return Uri.TryCreate(string.Concat("https://", absoluteUri.AsSpan(HttpPrefix.Length)), UriKind.Absolute, out var upgradedUri) ? upgradedUri : null;
     }
 
     private void ProcessStrictTransportSecurityHeader(HttpRequestMessage request, HttpResponseMessage response)
@@ -292,7 +308,9 @@ public sealed class HstsClientHandler : DelegatingHandler
         // The response URI is the one the request ended on; an inner handler that does not set RequestMessage
         // leaves the request itself as the best available source
         var responseUri = response.RequestMessage?.RequestUri ?? request.RequestUri;
-        if (responseUri?.Scheme == Uri.UriSchemeHttps && !IsIPAddress(responseUri) && response.Headers.TryGetValues("Strict-Transport-Security", out var headers))
+
+        // A host that IDNA cannot convert cannot be noted: the policies are stored in ASCII
+        if (responseUri?.Scheme == Uri.UriSchemeHttps && !IsIPAddress(responseUri) && GetIdnHost(responseUri) is { } host && response.Headers.TryGetValues("Strict-Transport-Security", out var headers))
         {
             // https://datatracker.ietf.org/doc/html/rfc6797#section-8.1
             // Only the first header field is processed when the response contains more than one
@@ -301,45 +319,71 @@ public sealed class HstsClientHandler : DelegatingHandler
             {
                 if (maxAge > TimeSpan.Zero)
                 {
-                    _configuration.Add(responseUri.IdnHost, maxAge, includeSubdomains);
+                    _configuration.Add(host, maxAge, includeSubdomains);
                 }
                 else
                 {
                     // max-age=0 signals the host is no longer a Known HSTS Host
-                    _configuration.RemoveLearnedPolicy(responseUri.IdnHost);
+                    _configuration.RemoveLearnedPolicy(host);
                 }
             }
         }
     }
 
+    // The Location header comes from the server, so a value that does not give a valid request URI is not followed:
+    // the redirect response is returned, as for a value the header parser rejects. SocketsHttpHandler throws a
+    // UriFormatException for some of them instead. A hop that must be upgraded but cannot be is not followed either.
+    private Uri? GetNextHopUri(HttpRequestMessage request, HttpResponseMessage response)
+    {
+        try
+        {
+            var location = GetUriForRedirect(request, response);
+            return location is null ? null : GetUpgradedUri(location);
+        }
+        catch (IndexOutOfRangeException)
+        {
+            // System.Uri throws this exception for some strings instead of rejecting them, such as "\\//\u202E" on
+            // .NET 10. The Location header is parsed when it is first read, so its value can make it throw.
+            return null;
+        }
+    }
+
     private static Uri? GetUriForRedirect(HttpRequestMessage request, HttpResponseMessage response)
     {
-        if (request.RequestUri is null || !IsRedirect(response.StatusCode))
+        if (request.RequestUri is not { } requestUri || !IsRedirect(response.StatusCode))
             return null;
 
         var location = response.Headers.Location;
         if (location is null)
             return null;
 
+        // Read before the Location is resolved: reading the fragment computes every component of the request URI.
+        // System.Uri copies a base URI of which only the host and the port were computed (by the HSTS and origin
+        // checks of the previous hop) from a partial state. With a Location that is only a scheme, such as "http:",
+        // the copy throws an IndexOutOfRangeException when the base has an explicit port (http://host:8/), or keeps
+        // an explicit default port (http://[::1]:80/) that the base leaves out once fully parsed.
+        var fragment = requestUri.Fragment;
+
         // A relative Location is resolved against the URI of the request that produced the response
-        if (!location.IsAbsoluteUri)
-        {
-            location = new Uri(request.RequestUri, location);
-        }
+        if (!location.IsAbsoluteUri && !Uri.TryCreate(requestUri, location, out location))
+            return null;
 
         if (location.Scheme != Uri.UriSchemeHttp && location.Scheme != Uri.UriSchemeHttps)
             return null;
 
         // An established secure connection is never downgraded, matching SocketsHttpHandler
-        if (request.RequestUri.Scheme == Uri.UriSchemeHttps && location.Scheme != Uri.UriSchemeHttps)
+        if (requestUri.Scheme == Uri.UriSchemeHttps && location.Scheme != Uri.UriSchemeHttps)
+            return null;
+
+        // https://www.rfc-editor.org/rfc/rfc9110#section-4.2.1
+        // An http URI with an empty host is invalid. A host that IDNA cannot convert cannot be checked against the
+        // policies, which are stored in ASCII.
+        if (GetIdnHost(location) is not { Length: > 0 })
             return null;
 
         // The fragment of the original request carries over to a Location that has none, matching SocketsHttpHandler
-        var fragment = request.RequestUri.Fragment;
-        if (fragment.Length > 0 && location.Fragment.Length == 0)
-        {
-            location = new Uri(location.AbsoluteUri + fragment, UriKind.Absolute);
-        }
+        if (fragment.Length > 0 && location.Fragment.Length == 0 && !Uri.TryCreate(location.AbsoluteUri + fragment, UriKind.Absolute, out location))
+            return null;
 
         return location;
     }

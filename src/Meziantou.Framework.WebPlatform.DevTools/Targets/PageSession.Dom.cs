@@ -294,7 +294,7 @@ internal sealed partial class PageSession
         var files = new List<Dom.FileApi.File>();
         foreach (var path in parameters.GetArray("files"))
         {
-            var fullPath = path.GetString() ?? "";
+            var fullPath = path.GetStringValue() ?? "";
             byte[] content;
             try
             {

@@ -155,7 +155,7 @@ internal static class RemoteObjects
             }
 
             var type = value.IsCallable ? "function" : "object";
-            return new JsonObject { ["type"] = type, ["value"] = JsonNode.Parse(json) };
+            return new JsonObject { ["type"] = type, ["value"] = JsonExtensions.ParseNode(json) };
         }
 
         var result = new JsonObject();
@@ -255,7 +255,7 @@ internal static class RemoteObjects
         if (argument.GetString("unserializableValue") is { } unserializable)
             return ParseUnserializableValue(unserializable);
 
-        if (argument.ValueKind == JsonValueKind.Object && argument.TryGetProperty("value", out var json))
+        if (argument.ValueKind == JsonValueKind.Object && argument.TryGetPropertyValue("value", out var json))
         {
             return json.ValueKind switch
             {
@@ -263,7 +263,7 @@ internal static class RemoteObjects
                 JsonValueKind.True => JsValue.FromBoolean(true),
                 JsonValueKind.False => JsValue.FromBoolean(false),
                 JsonValueKind.Number => JsValue.FromNumber(json.GetDouble()),
-                JsonValueKind.String => JsValue.FromString(json.GetString()!),
+                JsonValueKind.String => JsValue.FromString(json.GetStringValue()!),
                 _ => context.ParseJson(json.GetRawText()),
             };
         }

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -104,7 +105,7 @@ public static class HttpFuzzTargets
     /// URI of the request), once with an inner handler that has no credentials and once with one that has. Credentials
     /// that are not a <see cref="CredentialCache"/> must stop the chain at the first hop to another origin, and the
     /// redirect response must be returned; a <see cref="CredentialCache"/> must not change the chain. No hop may carry
-    /// the authorization headers of the request.
+    /// the authorization headers of the request, nor be sent over HTTP to a host that has an HSTS policy.
     /// </summary>
     [FuzzTarget("http-hsts-redirect")]
     [FuzzSeedSource(nameof(GetHstsRedirectSeeds))]
@@ -114,7 +115,7 @@ public static class HttpFuzzTargets
         var credentials = (RedirectCredentials)(credentialsByte % 4);
         var statusCode = FuzzReader.Pick(RedirectStatusCodes, statusCodeIndex);
         var lines = text.Split('\n');
-        if (!Uri.TryCreate(lines[0], UriKind.Absolute, out var start) || (start.Scheme != Uri.UriSchemeHttp && start.Scheme != Uri.UriSchemeHttps))
+        if (!TryCreateStartUri(lines[0], out var start) || (start.Scheme != Uri.UriSchemeHttp && start.Scheme != Uri.UriSchemeHttps))
         {
             start = new Uri("http://example.com/start");
         }
@@ -122,6 +123,11 @@ public static class HttpFuzzTargets
         var locations = lines[1..Math.Min(lines.Length, MaxRedirectHops + 1)];
         var reference = FollowRedirectsAsync(start, statusCode, locations, credentials: null).GetAwaiter().GetResult();
         var actual = FollowRedirectsAsync(start, statusCode, locations, credentials).GetAwaiter().GetResult();
+
+        // A request that must be upgraded, but whose URI cannot be written with the https scheme, is not sent at all
+        FuzzAssert.Equal(reference.IsRefused, actual.IsRefused, $"The request to '{start}' is refused with the {credentials} credentials and not without, or the reverse");
+        if (reference.IsRefused)
+            return;
 
         foreach (var run in (ReadOnlySpan<RedirectRun>)[reference, actual])
         {
@@ -155,6 +161,21 @@ public static class HttpFuzzTargets
         FuzzAssert.Equal(expectedStatusCode, actual.StatusCode, $"The redirects from '{start}' with the {credentials} credentials end with another status code");
     }
 
+    // System.Uri of .NET 10 throws an IndexOutOfRangeException for some inputs, such as "//\u202E", instead of
+    // returning false. The start URI is the setup of the target, not an input of the library.
+    private static bool TryCreateStartUri(string value, [NotNullWhen(true)] out Uri? uri)
+    {
+        try
+        {
+            return Uri.TryCreate(value, UriKind.Absolute, out uri);
+        }
+        catch (IndexOutOfRangeException)
+        {
+            uri = null;
+            return false;
+        }
+    }
+
     /// <summary>Sends a request to <paramref name="start"/> whose responses redirect to the locations, and records the requests the inner handler receives.</summary>
     private static async Task<RedirectRun> FollowRedirectsAsync(Uri start, HttpStatusCode statusCode, string[] locations, RedirectCredentials? credentials)
     {
@@ -180,17 +201,52 @@ public static class HttpFuzzTargets
         using var request = new HttpRequestMessage(HttpMethod.Get, start);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "secret");
         request.Headers.ProxyAuthorization = new AuthenticationHeaderValue("Basic", "proxy-secret");
-        using var response = await invoker.SendAsync(request, CancellationToken.None).ConfigureAwait(false);
-        return new RedirectRun(recorder.Requests, response.StatusCode);
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await invoker.SendAsync(request, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (HttpRequestException)
+        {
+            // The handler refuses a request it must upgrade but cannot: it must not have sent it in cleartext
+            FuzzAssert.Equal(0, recorder.Requests.Count, $"The request to '{start}' is refused after {recorder.Requests.Count} requests");
+            return new RedirectRun(recorder.Requests, StatusCode: default, IsRefused: true);
+        }
+
+        using (response)
+        {
+            foreach (var (uri, _) in recorder.Requests)
+            {
+                FuzzAssert.False(uri.Scheme == Uri.UriSchemeHttp && GetIdnHost(uri) is { } host && policies.MustUpgradeRequest(host), $"The request to '{uri}' is sent over HTTP, but its host has an HSTS policy");
+            }
+
+            return new RedirectRun(recorder.Requests, response.StatusCode, IsRefused: false);
+        }
     }
 
     // https://datatracker.ietf.org/doc/html/rfc6454#section-4
+    // A host that IDNA cannot convert is not the same origin as any other, as in the handler
     private static bool IsSameOrigin(Uri left, Uri right)
         => string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
-#pragma warning disable MFGS0001 // Both hosts go through the same IDNA mapping, as in the handler, so the comparison does not depend on ICU
-        && string.Equals(left.IdnHost, right.IdnHost, StringComparison.OrdinalIgnoreCase)
-#pragma warning restore MFGS0001
+        && GetIdnHost(left) is { } leftHost
+        && string.Equals(leftHost, GetIdnHost(right), StringComparison.OrdinalIgnoreCase)
         && left.Port == right.Port;
+
+    // Uri.IdnHost throws for a host that IDNA cannot convert, such as one that contains U+2028
+    private static string? GetIdnHost(Uri uri)
+    {
+        try
+        {
+#pragma warning disable MFGS0001 // The handler converts the hosts with the same IDNA mapping, so the checks agree with it whatever the ICU version
+            return uri.IdnHost;
+#pragma warning restore MFGS0001
+        }
+        catch (UriFormatException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// Runs a script of operations (add, remove, look up, move the clock forward, clear) on collections of policies, and
@@ -750,7 +806,7 @@ public static class HttpFuzzTargets
         ExplicitRedirections,
     }
 
-    private sealed record RedirectRun(List<(Uri Uri, bool HasAuthorization)> Requests, HttpStatusCode StatusCode);
+    private sealed record RedirectRun(List<(Uri Uri, bool HasAuthorization)> Requests, HttpStatusCode StatusCode, bool IsRefused);
 
     /// <summary>Answers the requests with redirects to the locations, in order, then with 200, and records them.</summary>
     private sealed class RedirectRecorder(HttpStatusCode statusCode, string[] locations) : DelegatingHandler

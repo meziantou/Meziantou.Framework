@@ -63,7 +63,10 @@ var pages = context.RenderPages();
   make them (`html, body { height: 100% }`, `height: 100vh`): the content after the first page continues in the pages
   that follow, in their widths, also after a forced break (`break-before: page`) and when the first page is shorter or
   wider than the next ones. A page of another width may also start in the middle of an item of a column flex container,
-  such as a body with `display: flex; flex-direction: column`: its lines continue in the width of the new page.
+  such as a body with `display: flex; flex-direction: column`: its lines continue in the width of the new page. When the
+  page starts in the empty rest of a box (a box taller than its content, or a flex item that contains the bottom margin of
+  its last child) that has no background, border, outline or shadow, the box after it is laid out in the width of the new
+  page; that empty rest is not kept in the page.
 - A page of another width may also start in the middle of a table row, of a flex line or of a grid row: the content of
   each cell or item continues in the width of the new page, from the line or the box where its own break is, and the
   content of all of them starts at the top of the page. As in Chromium, the cells of such a row are not aligned

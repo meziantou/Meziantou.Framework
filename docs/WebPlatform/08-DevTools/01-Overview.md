@@ -89,6 +89,9 @@ client, use the [telemetry](../11-Telemetry.md).
 - The requests of `APIRequestContext` (`context.APIRequest`) are sent by the Playwright driver, not by the server.
 - Playwright enumerates `localStorage` with `Object.keys()` to save the storage state: as in Chromium, a key named as a
   method of `Storage` (e.g. `key`) is not saved.
+- The messages of the server replace the lone surrogates of their strings (a JavaScript string can have them, e.g. a
+  value returned with `returnByValue`) with U+FFFD, where Chromium keeps them. The lone surrogates of the messages of the
+  clients are kept, as `JSON.parse` does.
 
 See also the [limitations of the engine](../09-Limitations.md).
 

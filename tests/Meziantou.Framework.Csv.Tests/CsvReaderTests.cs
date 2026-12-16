@@ -1519,6 +1519,37 @@ public class CsvReaderTests
 
     [Theory]
     [MemberData(nameof(ReaderKinds))]
+    public void TrimmedRecordsWithSpaceSeparatorOrQuoteReadAsWithoutSimd(ReaderKind kind, int vectorSize)
+    {
+        // When the separator is a space, the spaces before a quote are separators: the quote after "y" does not open a quoted value, and the quoted
+        // value of the 6th column continues after the line feed
+        const string Text = " \"a\" , \"b,s\" ,     d\n y\"  ,  \"\"\"\n\"a\" b,,            ";
+        var options = new CsvReaderOptions { HasHeaderRow = false, Separator = ' ', Trim = CsvTrimOptions.Outer };
+        var records = ReadAll(Text, kind, options with { VectorSize = vectorSize });
+        Assert.HasCount(2, records);
+        Assert.HasCount(19, records[1]);
+        Assert.Equal("\"\na\"", records[1][5]);
+
+        CsvReaderOptions[] optionsList =
+        [
+            options,
+            options with { Strict = true },
+            options with { BadDataHandler = _ => CsvBadDataAction.Skip },
+            new() { HasHeaderRow = false, Quote = ' ', Trim = CsvTrimOptions.Outer },
+            new() { HasHeaderRow = false, Quote = ' ', Trim = CsvTrimOptions.Outer, Strict = true },
+        ];
+
+        foreach (var text in (string[])[Text, new string(' ', 40) + "\n a  b ,\"c\" , d ,  \n" + new string(' ', 70)])
+        {
+            foreach (var current in optionsList)
+            {
+                Assert.Equal(ReadSnapshot(text, kind, current with { VectorSize = 0 }), ReadSnapshot(text, kind, current with { VectorSize = vectorSize }), $"Input: {text.ReplaceLineEndings("\\n")}");
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ReaderKinds))]
     public void Utf8StringsOfAsciiAndOtherRecords(ReaderKind kind, int vectorSize)
     {
         // The values of the records whose blocks are ASCII become strings without validation: a character from U+0080 anywhere, in a record or in a

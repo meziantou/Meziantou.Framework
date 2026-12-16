@@ -25,7 +25,13 @@ of a parent domain that includes the subdomains. The handler then replaces the s
 - The path, the query, the fragment and the user information are kept as they are.
 - An internationalized host name matches the policies in its Unicode and its Punycode forms.
 
-The other requests, including `https` ones, are sent unchanged.
+The other requests, including `https` ones, are sent unchanged. So is a request to a host that IDNA cannot convert to
+ASCII, such as one that contains U+2028: the policies hold ASCII names, so no policy matches it, and the inner handler
+decides what to do with it (`SocketsHttpHandler` throws a `UriFormatException`).
+
+When the host has a policy, but `System.Uri` cannot write the URI with the `https` scheme, the request is not sent:
+it throws an `HttpRequestException`. `System.Uri` drops a bidirectional control character from a host, for
+example, so `http://\u202E.example.com/` becomes `http://.example.com/`, which it rejects.
 
 The constructors that take no collection use [HstsDomainPolicyCollection.Default](cref:Meziantou.Framework.Http.HstsDomainPolicyCollection.Default), a collection shared by the whole
 process. See [The shared collection](03-ManagingPolicies.md#the-shared-collection).
@@ -64,6 +70,7 @@ The header is processed as RFC 6797 describes:
   [The preload list is a floor](03-ManagingPolicies.md#the-preload-list-is-a-floor)).
 - A header received over plaintext HTTP is ignored, so a network attacker cannot add or remove a policy.
 - A header received from an IP address is ignored: only host names get a policy.
+- A header received from a host that IDNA cannot convert to ASCII is ignored.
 - When a response has several `Strict-Transport-Security` headers, only the first one is read.
 - A `max-age` larger than 100 years is reduced to 100 years.
 

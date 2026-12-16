@@ -109,6 +109,18 @@ internal abstract class HeifCodecBinding
     /// </returns>
     public abstract bool? TryLocateBitstreamHeader(ReadOnlySpan<byte> configuration, ReadOnlySpan<byte> data, out int end);
 
+    /// <summary>
+    /// Locates the header of the bitstream in the first bytes of the data, for a configuration record that
+    /// <see cref="TryLocateBitstreamHeader"/> found without it: a header walk calls it each time more data are received, and
+    /// the record, whose size is not bounded by the size of the data, is not searched again.
+    /// </summary>
+    /// <param name="configuration">The payload of the configuration box of the image or of the track.</param>
+    /// <param name="data">The first bytes of the data.</param>
+    /// <param name="end">The number of bytes of <paramref name="data"/> that hold the header.</param>
+    /// <returns>The value of <see cref="TryLocateBitstreamHeader"/>.</returns>
+    public virtual bool? TryLocateBitstreamHeaderInData(ReadOnlySpan<byte> configuration, ReadOnlySpan<byte> data, out int end)
+        => TryLocateBitstreamHeader(configuration, data, out end);
+
     /// <summary>Reads the sample format and the color description of the bitstream of a coded item or of a sample.</summary>
     /// <param name="scope">The allocation scope of the operation.</param>
     /// <param name="configuration">The payload of the configuration box of the image or of the track.</param>

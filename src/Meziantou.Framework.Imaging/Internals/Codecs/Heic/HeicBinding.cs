@@ -89,6 +89,15 @@ internal sealed class HeicBinding : HeifCodecBinding
         if (TryFindSequenceParameterSet(configuration, out _))
             return true;
 
+        return TryLocateBitstreamHeaderInData(configuration, data, out end);
+    }
+
+    public override bool? TryLocateBitstreamHeaderInData(ReadOnlySpan<byte> configuration, ReadOnlySpan<byte> data, out int end)
+    {
+        end = 0;
+        if (configuration.IsEmpty)
+            return false;
+
         var lengthSize = HeicConfigurationRecord.GetNalUnitLengthSize(configuration);
         var position = 0;
         while (true)

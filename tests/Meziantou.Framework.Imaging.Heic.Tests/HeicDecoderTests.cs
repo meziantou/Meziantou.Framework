@@ -229,6 +229,20 @@ public sealed class HeicDecoderTests
     }
 
     [Fact]
+    public void AHeaderWalkSearchesALargeRecordWithoutParameterSetOnce()
+    {
+        // A record of 20,000 NAL units without sequence parameter set, then 50,000 empty boxes before the data: the walk
+        // looks for the header of the bitstream in the data, and the record is not searched again at each box
+        var builder = Still(configuration: HeifFileBuilder.HevcConfiguration(1, 8, 8, [(39, [.. Enumerable.Repeat(new byte[] { 0x4E, 0x01 }, 20_000)])]));
+        builder.ExtraBoxes["free"] = [.. Enumerable.Range(0, 50_000).SelectMany(_ => HeifFileBuilder.Box("free", []))];
+        builder.Layout.Insert(builder.Layout.IndexOf(HeifFileBuilder.MediaDataBox), "free");
+
+        var info = Image.Identify(builder.Build());
+        Assert.Equal((8, 6), (info.Width, info.Height));
+        Assert.Equal(ImageColorModel.Unknown, info.ColorModel);
+    }
+
+    [Fact]
     public void AnImageWithoutConfigurationRecordIsInvalid()
     {
         var builder = new HeifFileBuilder { PrimaryItemId = 1, MajorBrand = "heic" };

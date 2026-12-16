@@ -79,6 +79,7 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
     private bool _isSequenceEnded;
     private readonly List<Capture> _fedSamples = [];
     private bool _isProbingHeader;
+    private long _probedLength = -1;
     private HeifItem? _sequenceExif;
     private HeifItem? _sequenceXmp;
     private bool _hasPendingSequenceMetadata;
@@ -279,7 +280,7 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
                         // A header walk stops after the sequence header of the bitstream: the bytes that follow are not consumed
                         var probe = _captures[0];
                         Feed(_position, piece);
-                        if (_binding.TryLocateBitstreamHeader(ColorConfiguration, probe.Buffer.Span, out var end) is true && probe.Offset + end - _position < piece.Length)
+                        if (_binding.TryLocateBitstreamHeaderInData(ColorConfiguration, probe.Buffer.Span, out var end) is true && probe.Offset + end - _position < piece.Length)
                             piece = piece[..(int)Math.Max(probe.Offset + end - _position, 0)];
                     }
                     else if (IsResolved)
@@ -742,9 +743,21 @@ internal sealed class HeifStructureParser : ImageParser<ImageInfo>
     {
         if (_walk is StructureWalk.Header)
         {
-            // The walk goes on until the sequence header is whole, cannot be found, or the probe is full
-            if (!_isProbingHeader || (_binding.TryLocateBitstreamHeader(ColorConfiguration, _captures[0].Buffer.Span, out _) is null && !_captures[0].IsComplete))
+            // The walk goes on until the sequence header is whole, cannot be found, or the probe is full. The probe is searched
+            // again only when it has received bytes: the walk comes here at every box header
+            if (!_isProbingHeader)
                 return false;
+
+            var probe = _captures[0];
+            if (!probe.IsComplete)
+            {
+                if (probe.ReceivedLength == _probedLength)
+                    return false;
+
+                _probedLength = probe.ReceivedLength;
+                if (_binding.TryLocateBitstreamHeaderInData(ColorConfiguration, probe.Buffer.Span, out _) is null)
+                    return false;
+            }
 
             FinishHeaderWalk();
             return true;

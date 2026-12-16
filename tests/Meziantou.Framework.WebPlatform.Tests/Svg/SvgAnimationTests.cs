@@ -177,6 +177,17 @@ public sealed class SvgAnimationTests : IDisposable
     }
 
     [Fact]
+    public void Set_TheValueIsOneValueOfTheProperty()
+    {
+        var (document, svg) = LoadPaused("<rect id=target width=10 height=10 fill=blue><set attributeName=fill to='red; position: fixed' dur=4s /></rect>");
+        var rect = document.GetElementById("target")!;
+
+        svg.SetCurrentTime(1);
+        Assert.Equal("static", GetComputedValue(rect, "position"));
+        Assert.NotEqual("rgb(255, 0, 0)", GetComputedValue(rect, "fill"));
+    }
+
+    [Fact]
     public void AnimateTransform_AnimatesTheTransformList()
     {
         var (document, svg) = LoadPaused("""

@@ -214,6 +214,54 @@ public sealed class HardeningTests
     }
 
     [Fact]
+    public void Dom_DeeplyNestedElements_AreClonedAndCompared()
+    {
+        var document = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<div>", Depth)) + "<p>a</p>");
+        var root = document.Body!.FirstChild!;
+
+        var clone = root.CloneNode(subtree: true);
+        Assert.True(root.IsEqualNode(clone));
+        Assert.Equal("a", clone.TextContent);
+
+        ((Element)document.QuerySelector("p")!).SetAttribute("class", "b");
+        Assert.False(root.IsEqualNode(clone));
+        Assert.False(clone.IsEqualNode(root));
+    }
+
+    [Fact]
+    public void Dom_DeeplyNestedTemplatesAndShadowRoots_AreCloned()
+    {
+        var templates = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<template>", Depth)) + "a");
+        var template = templates.QuerySelector("template")!;
+        var templateClone = (HtmlTemplateElement)template.CloneNode(subtree: true);
+        Assert.True(template.IsEqualNode(templateClone));
+
+        var depth = 1;
+        var innermost = templateClone;
+        while (innermost.Content.FirstChild is HtmlTemplateElement child)
+        {
+            innermost = child;
+            depth++;
+        }
+
+        Assert.Equal(Depth, depth);
+        Assert.Equal("a", innermost.Content.TextContent);
+
+        var shadowRoots = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<div><template shadowrootmode=open shadowrootclonable>", Depth)) + "a");
+        var host = (Element)shadowRoots.Body!.FirstChild!;
+        var hostClone = (Element)host.CloneNode();
+        depth = 1;
+        while (hostClone.ShadowRoot?.FirstChild is Element child)
+        {
+            hostClone = child;
+            depth++;
+        }
+
+        Assert.Equal(Depth, depth);
+        Assert.Equal("a", hostClone.ShadowRoot!.TextContent);
+    }
+
+    [Fact]
     public void HtmlPrettyFormatter_MaxIndentationDepth()
     {
         var document = HtmlDocumentParser.ParseDocument("<div><div><div><p>a</p></div></div></div>");

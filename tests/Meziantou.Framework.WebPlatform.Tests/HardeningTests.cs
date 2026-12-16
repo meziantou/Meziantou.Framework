@@ -169,6 +169,32 @@ public sealed class HardeningTests
         Assert.Equal("4", second.GetAttribute("a79999"));
     }
 
+    [Theory(Timeout = 60_000)]
+    [InlineData("", "")]
+    [InlineData("<textarea>", "")]
+    [InlineData("<style>", "")]
+    [InlineData("<script>", "")]
+    [InlineData("<plaintext>", "")]
+    [InlineData("<p a", ">")]
+    [InlineData("<p a=\"", "\">")]
+    [InlineData("<p a='", "'>")]
+    [InlineData("<p a=", ">")]
+    [InlineData("<!--", "-->")]
+    [InlineData("<p", ">")]
+    public async Task Html_ManyCharactersWithInputStreamErrors_AreTokenizedInLinearTime(string prefix, string suffix)
+    {
+        await Task.Yield();
+
+        // When errors are reported, the fast path of the tokenizer stops at each character that produces an error: the
+        // search for these characters must not scan the rest of the input each time, and the line and column of each error
+        // must not be computed from the start of the input
+        const int Count = 4_000_000;
+        var errors = 0;
+        HtmlDocumentParser.ParseDocument(prefix + new string('\u0001', Count) + suffix, new HtmlParserOptions { ParseErrorHandler = error => errors += error.Code is "control-character-in-input-stream" ? 1 : 0 });
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(Count, errors);
+    }
+
     [Fact]
     public void Html_ManyOptions_AreParsed()
     {

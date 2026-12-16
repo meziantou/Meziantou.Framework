@@ -71,7 +71,8 @@ public sealed class Html5libTokenizerTests
         Assert.SkipWhen(upstreamTestBug is not null, upstreamTestBug ?? "");
 
         var errors = new List<HtmlParseError>();
-        var tokenizer = new HtmlTokenizer(input, error => errors.Add(error.ToParseError()), new NameTable())
+        var locator = new HtmlParseErrorLocator();
+        var tokenizer = new HtmlTokenizer(input, error => errors.Add(error.ToParseError(locator)), new NameTable())
         {
             State = initialState switch
             {

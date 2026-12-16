@@ -40,6 +40,11 @@ fails.
   Once the nested scroll containers were laid out again 10,000 times in a layout to change their scrollbars, the next
   ones keep the scrollbars of their first layout: their content may overflow without a scrollbar, or a scrollbar
   that they do not need takes space. The limit only matters for scroll containers nested many levels deep.
+- **Nested exclusion boxes.** A containing block whose exclusion boxes (`wrap-flow`) moved during its layout is laid
+  out again with their new exclusion areas, at most twice, and this layout lays out the containing blocks nested in it
+  again. Once the nested containing blocks were laid out again 10,000 times in a layout because their exclusion areas
+  changed, the next ones keep their first layout: their content wraps around the exclusion areas of their previous
+  layout. The limit only matters for containing blocks of exclusion boxes nested many levels deep.
 - **Grid lanes track sizing.** To size the tracks of a grid lanes container, each item with an automatic position is
   placed at every track it could start at. These positions, each counted as many times as the item spans tracks (and,
   for a nested subgrid, as many times as the items it contains at any depth), are limited to 262,144 per container.

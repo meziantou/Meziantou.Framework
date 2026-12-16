@@ -704,9 +704,11 @@ internal sealed partial class LayoutEngine
         // https://drafts.csswg.org/css-exclusions/#exclusions-processing-model: the viewport is laid out again when the exclusion
         // areas of the absolutely positioned boxes of the initial containing block changed (see WrappingContext)
         var root = LayoutViewportOnce(context, viewport, scrollbarSides, scrollbars);
-        for (var relayout = 0; relayout < WrappingContext.MaxRelayouts && context.TakeWrapRelayout(viewport); relayout++)
+        for (var relayout = 0; relayout < WrappingContext.MaxRelayouts && context.TakeAllowedWrapRelayout(viewport); relayout++)
         {
+            context.WrapRelayoutDepth++;
             root = LayoutViewportOnce(context, viewport, scrollbarSides, scrollbars);
+            context.WrapRelayoutDepth--;
         }
 
         return root;

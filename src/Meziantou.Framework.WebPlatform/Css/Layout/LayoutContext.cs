@@ -363,6 +363,37 @@ internal sealed class LayoutContext
     /// <summary>Returns whether a new layout of a containing block was requested, and removes the request.</summary>
     internal bool TakeWrapRelayout(ContainerBox box) => _wrapRelayouts is not null && _wrapRelayouts.Remove(box);
 
+    /// <summary>The number of containing blocks being laid out again because their exclusion areas changed (see <see cref="LayoutBox"/>).</summary>
+    internal int WrapRelayoutDepth { get; set; }
+
+    /// <summary>
+    /// The number of layouts of the containing blocks laid out again because their exclusion areas changed, during the layout of
+    /// a containing block laid out again for the same reason, in the pass (see <see cref="WrappingContext.MaxNestedRelayouts"/>).
+    /// </summary>
+    internal int NestedWrapRelayoutCount { get; set; }
+
+    /// <summary>
+    /// Returns whether a containing block whose exclusion areas changed during its layout is laid out again, and removes the
+    /// request: a containing block nested in one laid out again for its exclusion areas is laid out again by each of these
+    /// layouts, so once these nested containing blocks were laid out again <see cref="WrappingContext.MaxNestedRelayouts"/>
+    /// times in the pass, the next ones keep their layout (with the areas of their previous layout).
+    /// </summary>
+    internal bool TakeAllowedWrapRelayout(ContainerBox box)
+    {
+        if (!TakeWrapRelayout(box))
+            return false;
+
+        if (WrapRelayoutDepth > 0)
+        {
+            if (NestedWrapRelayoutCount >= WrappingContext.MaxNestedRelayouts)
+                return false;
+
+            NestedWrapRelayoutCount++;
+        }
+
+        return true;
+    }
+
     /// <summary>Lays out a box with the layout algorithm of its formatting context (see <see cref="FormattingContext.For"/>).</summary>
     public BoxFragment LayoutBox(ContainerBox box, in ConstraintSpace space)
     {
@@ -389,8 +420,9 @@ internal sealed class LayoutContext
         var fragment = FormattingContext.For(box).Layout(this, box, space);
 
         // https://drafts.csswg.org/css-exclusions/#exclusions-processing-model: the box is laid out again when the exclusion
-        // areas of its absolutely positioned boxes changed (see WrappingContext)
-        for (var relayout = 0; relayout < WrappingContext.MaxRelayouts && TakeWrapRelayout(box); relayout++)
+        // areas of its absolutely positioned boxes changed (see WrappingContext), unless the budget of the nested relayouts of the
+        // pass is used up (see TakeAllowedWrapRelayout)
+        for (var relayout = 0; relayout < WrappingContext.MaxRelayouts && TakeAllowedWrapRelayout(box); relayout++)
         {
             if (stateBeforeBox is { } snapshot)
             {
@@ -402,9 +434,10 @@ internal sealed class LayoutContext
                 outsideMarker.IsPlaced = false;
             }
 
+            WrapRelayoutDepth++;
             fragment = FormattingContext.For(box).Layout(this, box, space);
+            WrapRelayoutDepth--;
         }
-
 
         // The anchor queries find the fragment of an anchor box from its box (the last layout of the box in the pass)
         box.LastLayoutFragment = fragment;

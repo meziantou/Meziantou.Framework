@@ -1498,6 +1498,9 @@ whose `wrap-flow` is not `auto` is an exclusion box, and the inline content of t
   the content box of the root element). When they changed, `LayoutContext.LayoutBox` restores the block formatting context
   and lays the containing block out again (`LayoutEngine.LayoutViewport` the viewport), at most `MaxRelayouts` times. The
   next layout passes start with the stored areas, so a document whose exclusions do not move is laid out once per pass.
+  Once the containing blocks nested in one laid out again for its areas were laid out again `MaxNestedRelayouts` (10,000)
+  times in a pass (`LayoutContext.TakeAllowedWrapRelayout`, `NestedWrapRelayoutCount`), the next ones keep their first
+  layout (nested containing blocks whose areas change at each layout would otherwise take time exponential in their depth).
 - **Block formatting context.** `WrappingContext.AddToContext` adds the areas to the block formatting context of the
   content of the containing block (`BlockFormattingContextState.WrapExclusions`, part of its `Save`/`Restore` snapshot):
   when the box is its root (with the ones of the initial containing block for the root element), or when it participates

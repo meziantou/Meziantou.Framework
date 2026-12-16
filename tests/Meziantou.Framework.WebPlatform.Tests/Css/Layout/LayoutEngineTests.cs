@@ -205,6 +205,22 @@ public sealed class LayoutEngineTests : IDisposable
         });
     }
 
+    [Theory]
+    [InlineData("span")]
+    [InlineData("div")]
+    public void DeeplyNestedBoxes_CaretLines_DoNotOverflowTheStack(string element)
+    {
+        // The lines of the caret navigation are collected from the nested block boxes of the document, or from the nested inline
+        // boxes of the line (with the logical order of the boxes of the block container)
+        RunOnDeepTree(10_000, "", element, "<span id=leaf>abc</span>", (document, _) =>
+        {
+            var text = document.GetElementById("leaf")!.FirstChild!;
+            var line = Assert.Single(CaretLineCollector.Collect(document.GetLayoutEngine(), document, editingHost: null));
+            Assert.Equal(["a", "b", "c"], line.Units.Select(unit => unit.Text));
+            Assert.All(line.Units, unit => Assert.Same(text, unit.Node));
+        });
+    }
+
     [Fact]
     public void DeeplyNestedInlineBoxesAroundBlock_DoNotOverflowTheStack()
     {

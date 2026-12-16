@@ -45,6 +45,12 @@ internal sealed class LayoutContext
     /// </summary>
     internal int BlockEndMarginTrimDepth { get; set; }
 
+    /// <summary>
+    /// The number of munder, mover and munderover elements whose children all stretch along the inline axis and are being laid out:
+    /// each of them lays out its children twice (see <see cref="MathFormattingContext.MaxNestedInlineStretchDepth"/>).
+    /// </summary>
+    internal int MathInlineStretchDepth { get; set; }
+
     /// <summary>The number of line-clamp containers whose contents are being laid out (see <see cref="LineClamp.Layout"/>).</summary>
     internal int LineClampDepth { get; set; }
 

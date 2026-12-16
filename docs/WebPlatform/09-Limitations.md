@@ -27,7 +27,10 @@ fails.
   fragment them, so the time of the layout grows exponentially with the depth. A block container nested in 8 or more
   block containers that trim the margins at their block-end edge (`margin-trim: block-end`, or a block-end margin that
   an ancestor trims) does not trim the margins of its own children at that edge: each of these containers can lay out
-  its children twice to find these margins, so the time of the layout grows exponentially with the depth.
+  its children twice to find these margins, so the time of the layout grows exponentially with the depth. A `munder`,
+  `mover` or `munderover` element whose children are all stretchy operators along the inline axis, nested in 8 or more
+  such elements, does not stretch its children to the widest of them: each of these elements lays out its children
+  twice to find this width, so the time of the layout grows exponentially with the depth.
 - **Nested line-clamp containers.** A line-clamp container (`line-clamp`, `-webkit-line-clamp`) is laid out several
   times to find its clamp point, and each of these layouts lays out the line-clamp containers nested in it. The engine
   usually reuses the layouts of the nested containers, but not in the layouts that do not use the results of the

@@ -3715,7 +3715,9 @@ Bidi_Mirroring_Glyph (a radical without mirrored form keeps its glyph).
 
 **Stretching.** The rows stretch their stretchy operators along the block axis to the ink extent of the other children
 (first laid out with the constraint (0, 0) when all the children stretch), the under/over scripts stretch theirs along the
-inline axis to the widest other child; the embellished operators (`MathLayoutBoxes.GetCoreOperator`: scripts and fractions
+inline axis to the widest other child (first laid out with the constraint 0 when all the children stretch; an element nested in
+`MaxNestedInlineStretchDepth` (8) such elements keeps this first layout, `LayoutContext.MathInlineStretchDepth`: each level
+lays out its children twice); the embellished operators (`MathLayoutBoxes.GetCoreOperator`: scripts and fractions
 through their first child, rows and mpadded with one embellished operator and space-like children) pass the constraint to
 their core operator. The glyph assemblies are valid with connectors shorter than `MinConnectorOverlap` (they limit the
 overlap; the outer connectors of the first and last parts are ignored), as in the browsers.

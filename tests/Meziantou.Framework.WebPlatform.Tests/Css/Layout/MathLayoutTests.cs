@@ -582,4 +582,34 @@ public sealed class MathLayoutTests : IDisposable
 
         Assert.True(GetRect(document, "m").Bottom >= GetRect(document, "s7").Bottom);
     }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(MathFormattingContext.MaxNestedInlineStretchDepth, true)]
+    [InlineData(MathFormattingContext.MaxNestedInlineStretchDepth + 1, false)] // The innermost munder is laid out once, with the constraint 0
+    public void Stretching_NestedInlineStretchyScripts(int depth, bool stretched)
+    {
+        var document = Parse(GetNestedInlineStretchyScripts(depth), style: "");
+        Assert.Equal(stretched, GetRect(document, "arrow").Width >= 99);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Stretching_DeeplyNestedInlineStretchyScripts()
+    {
+        await Task.Yield();
+
+        // Each munder whose children all stretch lays them out twice: the ones nested too deeply lay them out once
+        var document = Parse(GetNestedInlineStretchyScripts(40), style: "");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.True(GetRect(document, "arrow").Width < 99);
+    }
+
+    /// <summary>
+    /// Returns munder elements whose children are a stretchy arrow and the next munder, nested <paramref name="depth"/> times; the
+    /// innermost one has the arrow <c>arrow</c>, stretched to the 100px of its mspace when its parent stretches its children.
+    /// </summary>
+    private static string GetNestedInlineStretchyScripts(int depth)
+        => "<math>" + string.Concat(Enumerable.Repeat("<munder><mo>&#x2192;</mo>", depth))
+            + "<munder><mo id=arrow>&#x2192;</mo><mspace width=100px height=10px></mspace></munder>"
+            + string.Concat(Enumerable.Repeat("</munder>", depth)) + "</math>";
 }

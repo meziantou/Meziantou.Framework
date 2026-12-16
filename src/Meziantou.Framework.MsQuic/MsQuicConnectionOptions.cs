@@ -43,6 +43,16 @@ public abstract class MsQuicConnectionOptions
     /// <summary>Gets or sets the error code sent to the peer when the connection is disposed without being closed.</summary>
     public long DefaultCloseErrorCode { get; set; }
 
+    /// <summary>
+    /// Gets or sets the time disposing a stream waits for the peer to acknowledge the data written to it. Past this time,
+    /// the stream is aborted with <see cref="DefaultStreamErrorCode"/>: a peer that does not read the stream or does not
+    /// acknowledge its data cannot block the disposal. The default is 10 seconds; <see cref="Timeout.InfiniteTimeSpan"/>
+    /// waits without limit.
+    /// </summary>
+    public TimeSpan StreamDisposeTimeout { get; set; } = DefaultStreamDisposeTimeout;
+
+    internal static TimeSpan DefaultStreamDisposeTimeout => TimeSpan.FromSeconds(10);
+
     internal static void Validate(MsQuicConnectionOptions options)
     {
         if (options.MaxInboundBidirectionalStreams is < 0 or > ushort.MaxValue)
@@ -56,6 +66,10 @@ public abstract class MsQuicConnectionOptions
 
         if (options.IdleTimeout < TimeSpan.Zero || options.HandshakeTimeout < TimeSpan.Zero || options.KeepAliveInterval < TimeSpan.Zero)
             throw new ArgumentException("The timeouts must not be negative.", nameof(options));
+
+        // The limit of Task.WaitAsync
+        if (options.StreamDisposeTimeout != Timeout.InfiniteTimeSpan && (options.StreamDisposeTimeout < TimeSpan.Zero || options.StreamDisposeTimeout.TotalMilliseconds > uint.MaxValue - 1))
+            throw new ArgumentException($"{nameof(StreamDisposeTimeout)} must be between 0 and {uint.MaxValue - 1} milliseconds, or {nameof(Timeout)}.{nameof(Timeout.InfiniteTimeSpan)}.", nameof(options));
 
         if (!IsValidErrorCode(options.DefaultStreamErrorCode) || !IsValidErrorCode(options.DefaultCloseErrorCode))
             throw new ArgumentException("The error codes must be between 0 and 2^62-1.", nameof(options));

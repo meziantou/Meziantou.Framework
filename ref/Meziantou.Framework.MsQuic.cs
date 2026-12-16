@@ -59,6 +59,7 @@ namespace Meziantou.Framework.MsQuic
         public int MaxInboundBidirectionalStreams { get => throw null; set { } }
         public int MaxInboundUnidirectionalStreams { get => throw null; set { } }
         public int ReceivedDatagramQueueCapacity { get => throw null; set { } }
+        public System.TimeSpan StreamDisposeTimeout { get => throw null; set { } }
     }
 
     public readonly struct MsQuicConnectionStatistics : System.IEquatable<Meziantou.Framework.MsQuic.MsQuicConnectionStatistics>

@@ -11,7 +11,8 @@ namespace Meziantou.Framework.MsQuic;
 /// One read and one write can be pending at the same time. <see cref="Stream.ReadAsync(Memory{byte}, CancellationToken)"/>
 /// returns 0 once the peer completed its writes. Canceling a read or a write aborts that side of the stream with
 /// <see cref="MsQuicConnectionOptions.DefaultStreamErrorCode"/>. Disposing the stream completes the writes and aborts the
-/// reads that are not finished.
+/// reads that are not finished, then waits for the peer to acknowledge the data, at most
+/// <see cref="MsQuicConnectionOptions.StreamDisposeTimeout"/>: past it, the stream is aborted.
 /// </remarks>
 public sealed class MsQuicStream : Stream
 {
@@ -27,11 +28,10 @@ public sealed class MsQuicStream : Stream
     private readonly bool _canRead;
     private readonly bool _canWrite;
     private readonly long _defaultErrorCode;
+    private readonly TimeSpan _disposeTimeout;
 
     private readonly Lock _receiveLock = new();
-    private readonly Queue<byte[]> _receivedSegments = new();
-    private int _receivedSegmentOffset;
-    private int _bufferedBytes;
+    private readonly MsQuicReceiveBuffer _receiveBuffer = new();
     private bool _receiveNeedsEnable;
     private bool _readFinished;
     private Exception? _readException;
@@ -54,7 +54,7 @@ public sealed class MsQuicStream : Stream
     private int _disposed;
 
     // An outbound stream, started by StartAsync
-    internal MsQuicStream(MsQuicApi api, MsQuicConnection connection, MsQuicSafeHandle connectionHandle, MsQuicStreamType type, long defaultErrorCode)
+    internal MsQuicStream(MsQuicApi api, MsQuicConnection connection, MsQuicSafeHandle connectionHandle, MsQuicStreamType type, long defaultErrorCode, TimeSpan disposeTimeout)
     {
         _api = api;
         _connection = connection;
@@ -62,6 +62,7 @@ public sealed class MsQuicStream : Stream
         _canRead = type is MsQuicStreamType.Bidirectional;
         _canWrite = true;
         _defaultErrorCode = defaultErrorCode;
+        _disposeTimeout = disposeTimeout;
         if (!_canRead)
         {
             _readsClosed.TrySetResult();
@@ -84,7 +85,7 @@ public sealed class MsQuicStream : Stream
     }
 
     // An inbound stream, from QUIC_CONNECTION_EVENT_PEER_STREAM_STARTED
-    internal MsQuicStream(MsQuicApi api, MsQuicConnection connection, MsQuicSafeHandle connectionHandle, nint handle, int flags, long defaultErrorCode)
+    internal MsQuicStream(MsQuicApi api, MsQuicConnection connection, MsQuicSafeHandle connectionHandle, nint handle, int flags, long defaultErrorCode, TimeSpan disposeTimeout)
     {
         _api = api;
         _connection = connection;
@@ -92,6 +93,7 @@ public sealed class MsQuicStream : Stream
         _canRead = true;
         _canWrite = Type is MsQuicStreamType.Bidirectional;
         _defaultErrorCode = defaultErrorCode;
+        _disposeTimeout = disposeTimeout;
         _started = true;
         _startCompletion.TrySetResult();
         if (!_canWrite)
@@ -235,16 +237,16 @@ public sealed class MsQuicStream : Stream
                 var read = 0;
                 lock (_receiveLock)
                 {
-                    if (_bufferedBytes > 0)
+                    if (_receiveBuffer.Count > 0)
                     {
-                        read = CopyReceivedData(buffer.Span);
+                        read = _receiveBuffer.Read(buffer.Span);
                         if (_receiveNeedsEnable)
                         {
                             _receiveNeedsEnable = false;
                             enableReceive = true;
                         }
 
-                        if (_readFinished && _bufferedBytes == 0)
+                        if (_readFinished && _receiveBuffer.Count == 0)
                         {
                             _readsClosed.TrySetResult();
                         }
@@ -277,7 +279,7 @@ public sealed class MsQuicStream : Stream
 
                 lock (_receiveLock)
                 {
-                    if (_bufferedBytes > 0 || _readException is not null || _readFinished)
+                    if (_receiveBuffer.Count > 0 || _readException is not null || _readFinished)
                         continue;
 
                     _readWaiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -299,29 +301,6 @@ public sealed class MsQuicStream : Stream
         {
             Volatile.Write(ref _reading, 0);
         }
-    }
-
-    // Called under _receiveLock
-    private int CopyReceivedData(Span<byte> destination)
-    {
-        var total = 0;
-        while (!destination.IsEmpty && _receivedSegments.TryPeek(out var segment))
-        {
-            var available = segment.AsSpan(_receivedSegmentOffset);
-            var count = Math.Min(available.Length, destination.Length);
-            available[..count].CopyTo(destination);
-            destination = destination[count..];
-            total += count;
-            _receivedSegmentOffset += count;
-            if (_receivedSegmentOffset == segment.Length)
-            {
-                _receivedSegments.Dequeue();
-                _receivedSegmentOffset = 0;
-            }
-        }
-
-        _bufferedBytes -= total;
-        return total;
     }
 
     /// <inheritdoc />
@@ -423,11 +402,11 @@ public sealed class MsQuicStream : Stream
         }
     }
 
-    private void Shutdown(int flags, long errorCode)
+    private int Shutdown(int flags, long errorCode)
     {
         unsafe
         {
-            _ = _api.Table->StreamShutdown(_handle.DangerousGetHandle(), flags, (ulong)errorCode);
+            return _api.Table->StreamShutdown(_handle.DangerousGetHandle(), flags, (ulong)errorCode);
         }
     }
 
@@ -441,7 +420,7 @@ public sealed class MsQuicStream : Stream
         _writesCompleted = true;
         if (_started)
         {
-            Shutdown(QuicFlags.StreamShutdownGraceful, 0);
+            _ = Shutdown(QuicFlags.StreamShutdownGraceful, 0);
         }
     }
 
@@ -461,7 +440,7 @@ public sealed class MsQuicStream : Stream
             TaskCompletionSource? waiter;
             lock (_receiveLock)
             {
-                if (_readFinished && _bufferedBytes == 0)
+                if (_readFinished && _receiveBuffer.Count == 0)
                 {
                     waiter = null;
                 }
@@ -469,8 +448,7 @@ public sealed class MsQuicStream : Stream
                 {
                     flags |= QuicFlags.StreamShutdownAbortReceive;
                     _readException ??= exception;
-                    _receivedSegments.Clear();
-                    _bufferedBytes = 0;
+                    _receiveBuffer.Clear();
                     waiter = _readWaiter;
                     _readWaiter = null;
                 }
@@ -492,7 +470,7 @@ public sealed class MsQuicStream : Stream
 
         if (flags != 0 && _started)
         {
-            Shutdown(flags, errorCode);
+            _ = Shutdown(flags, errorCode);
         }
     }
 
@@ -597,15 +575,15 @@ public sealed class MsQuicStream : Stream
 
             if ((flags & QuicFlags.StreamShutdownGraceful) != 0)
             {
-                Shutdown(QuicFlags.StreamShutdownGraceful, 0);
+                _ = Shutdown(QuicFlags.StreamShutdownGraceful, 0);
             }
 
             if ((flags & QuicFlags.StreamShutdownAbortReceive) != 0)
             {
-                Shutdown(QuicFlags.StreamShutdownAbortReceive, _defaultErrorCode);
+                _ = Shutdown(QuicFlags.StreamShutdownAbortReceive, _defaultErrorCode);
             }
 
-            await _shutdownComplete.Task.ConfigureAwait(false);
+            await WaitForShutdownAsync().ConfigureAwait(false);
         }
 
         _handle.Dispose();
@@ -615,6 +593,35 @@ public sealed class MsQuicStream : Stream
         _ = _readsClosed.Task.Exception;
         _ = _writesClosed.Task.Exception;
         await base.DisposeAsync().ConfigureAwait(false);
+    }
+
+    // The shutdown completes once the peer acknowledged the data and the end of the stream, which a peer can delay as long
+    // as it keeps the connection alive. Past the timeout, the stream is aborted: IMMEDIATE completes the shutdown without
+    // waiting for the peer.
+    private async ValueTask WaitForShutdownAsync()
+    {
+        if (_disposeTimeout == Timeout.InfiniteTimeSpan)
+        {
+            await _shutdownComplete.Task.ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await _shutdownComplete.Task.WaitAsync(_disposeTimeout).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            var exception = new MsQuicException(MsQuicError.OperationAborted, applicationErrorCode: null, transportErrorCode: null, "The stream was aborted: the peer did not acknowledge its data before the stream dispose timeout.");
+            Interlocked.CompareExchange(ref _writeException, exception, null);
+            var status = Shutdown(QuicFlags.StreamShutdownAbortSend | QuicFlags.StreamShutdownAbortReceive | QuicFlags.StreamShutdownImmediate, _defaultErrorCode);
+
+            // When the call fails, closing the handle aborts the stream
+            if (!MsQuicStatus.IsFailure(status))
+            {
+                await _shutdownComplete.Task.ConfigureAwait(false);
+            }
+        }
     }
 
     // MsQuic calls no callback after the last event of the handle, nor after its close function returns
@@ -704,7 +711,7 @@ public sealed class MsQuicStream : Stream
                         lock (_receiveLock)
                         {
                             _readFinished = true;
-                            if (_bufferedBytes == 0 && _readException is null)
+                            if (_receiveBuffer.Count == 0 && _readException is null)
                             {
                                 _readsClosed.TrySetResult();
                             }
@@ -724,8 +731,7 @@ public sealed class MsQuicStream : Stream
                         lock (_receiveLock)
                         {
                             _readException ??= exception;
-                            _receivedSegments.Clear();
-                            _bufferedBytes = 0;
+                            _receiveBuffer.Clear();
                             waiter = _readWaiter;
                             _readWaiter = null;
                         }
@@ -742,7 +748,7 @@ public sealed class MsQuicStream : Stream
                         if (Interlocked.CompareExchange(ref _writeException, exception, null) is null)
                         {
                             _writesClosed.TrySetException(exception);
-                            Shutdown(QuicFlags.StreamShutdownAbortSend, (long)streamEvent->AbortedErrorCode);
+                            _ = Shutdown(QuicFlags.StreamShutdownAbortSend, (long)streamEvent->AbortedErrorCode);
                         }
 
                         break;
@@ -813,22 +819,15 @@ public sealed class MsQuicStream : Stream
                     return MsQuicStatus.Success;
                 }
 
-                var available = (ulong)(MaxBufferedBytes - _bufferedBytes);
+                var available = (ulong)(MaxBufferedBytes - _receiveBuffer.Count);
                 var toCopy = (int)Math.Min(total, available);
-                if (toCopy > 0)
+                var remaining = toCopy;
+                for (var i = 0; i < streamEvent->ReceiveBufferCount && remaining > 0; i++)
                 {
-                    var segment = new byte[toCopy];
-                    var destination = segment.AsSpan();
-                    for (var i = 0; i < streamEvent->ReceiveBufferCount && !destination.IsEmpty; i++)
-                    {
-                        var buffer = streamEvent->ReceiveBuffers[i];
-                        var count = (int)Math.Min(buffer.Length, (uint)destination.Length);
-                        new ReadOnlySpan<byte>(buffer.Buffer, count).CopyTo(destination);
-                        destination = destination[count..];
-                    }
-
-                    _receivedSegments.Enqueue(segment);
-                    _bufferedBytes += toCopy;
+                    var buffer = streamEvent->ReceiveBuffers[i];
+                    var count = (int)Math.Min(buffer.Length, (uint)remaining);
+                    _receiveBuffer.Append(new ReadOnlySpan<byte>(buffer.Buffer, count));
+                    remaining -= count;
                 }
 
                 if ((ulong)toCopy < total)

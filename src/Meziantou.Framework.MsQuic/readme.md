@@ -23,19 +23,21 @@ using var ephemeralCertificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.
 using var certificate = X509CertificateLoader.LoadPkcs12(ephemeralCertificate.Export(X509ContentType.Pkcs12), password: null, X509KeyStorageFlags.Exportable);
 var protocol = new SslApplicationProtocol("example");
 
-// The server accepts datagrams and echoes them
+// The server accepts datagrams and echoes them. The callback returns the same options for every connection: the
+// listener creates their TLS configuration once.
+var serverOptions = new MsQuicServerConnectionOptions
+{
+    EnableDatagrams = true,
+    ServerAuthenticationOptions = new SslServerAuthenticationOptions
+    {
+        ServerCertificate = certificate,
+        ApplicationProtocols = [protocol],
+    },
+};
 var listenerOptions = new MsQuicListenerOptions
 {
     ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
-    ConnectionOptionsCallback = (clientHello, cancellationToken) => ValueTask.FromResult(new MsQuicServerConnectionOptions
-    {
-        EnableDatagrams = true,
-        ServerAuthenticationOptions = new SslServerAuthenticationOptions
-        {
-            ServerCertificate = certificate,
-            ApplicationProtocols = [protocol],
-        },
-    }),
+    ConnectionOptionsCallback = (clientHello, cancellationToken) => ValueTask.FromResult(serverOptions),
 };
 listenerOptions.ApplicationProtocols.Add(protocol);
 await using var listener = await MsQuicListener.ListenAsync(listenerOptions);

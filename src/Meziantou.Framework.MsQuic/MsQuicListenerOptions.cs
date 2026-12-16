@@ -12,12 +12,18 @@ public sealed class MsQuicListenerOptions
     /// <summary>Gets the application protocols (ALPN) the listener accepts.</summary>
     public IList<SslApplicationProtocol> ApplicationProtocols { get; } = [];
 
-    /// <summary>Gets or sets the number of connections that can wait for <see cref="MsQuicListener.AcceptConnectionAsync"/>. The default is 512.</summary>
+    /// <summary>
+    /// Gets or sets the number of connections whose handshake completed that can wait for
+    /// <see cref="MsQuicListener.AcceptConnectionAsync"/>. The default is 512. While it is full, the listener refuses the new
+    /// connections, and closes the ones whose handshake completes. The connections still in the handshake do not count:
+    /// MsQuic closes them after the handshake timeout.
+    /// </summary>
     public int ListenBacklog { get; set; } = 512;
 
     /// <summary>
     /// Gets or sets the function that returns the options of a new connection, from the TLS client hello (server name).
-    /// The configuration of each returned instance is cached: return the same instance for the same options.
+    /// The listener creates the TLS configuration of each returned instance once, and keeps it as long as the instance is
+    /// alive: return the same instance for the same options, instead of creating a configuration for each connection.
     /// </summary>
     public Func<SslClientHelloInfo, CancellationToken, ValueTask<MsQuicServerConnectionOptions>>? ConnectionOptionsCallback { get; set; }
 

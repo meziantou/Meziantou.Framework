@@ -290,7 +290,7 @@ public sealed class MsQuicConnection : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed != 0, this);
         ThrowIfClosed();
-        var stream = new MsQuicStream(_api, this, _handle, type, _options!.DefaultStreamErrorCode);
+        var stream = new MsQuicStream(_api, this, _handle, type, _options!.DefaultStreamErrorCode, _options.StreamDisposeTimeout);
         try
         {
             await stream.StartAsync(waitUntilAvailable, cancellationToken).ConfigureAwait(false);
@@ -553,8 +553,12 @@ public sealed class MsQuicConnection : IAsyncDisposable
 
                 case QuicConnectionEvent.PeerStreamStarted:
                     {
+                        // MsQuic gives the peer a new stream once the stream is closed (StreamClose), not when its
+                        // shutdown completes: the streams the application did not accept count against the limits of
+                        // the connection, so the peer cannot queue more of them (System.Net.Quic sets it too)
+                        connectionEvent->PeerStreamStartedFlags |= QuicFlags.StreamOpenDelayIdFcUpdates;
     #pragma warning disable CA2000 // Dispose objects before losing scope: AcceptInboundStreamAsync or DisposeAsync returns it
-                        var stream = new MsQuicStream(_api, this, _handle, connectionEvent->PeerStreamStartedStream, connectionEvent->PeerStreamStartedFlags, _options?.DefaultStreamErrorCode ?? 0);
+                        var stream = new MsQuicStream(_api, this, _handle, connectionEvent->PeerStreamStartedStream, connectionEvent->PeerStreamStartedFlags, _options?.DefaultStreamErrorCode ?? 0, _options?.StreamDisposeTimeout ?? MsQuicConnectionOptions.DefaultStreamDisposeTimeout);
     #pragma warning restore CA2000
                         if (!_inboundStreams.Writer.TryWrite(stream))
                         {

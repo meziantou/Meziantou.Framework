@@ -125,26 +125,50 @@ internal sealed class MsQuicApi
 
     private static bool TryLoadLibrary(out nint library)
     {
-        if (OperatingSystem.IsWindows())
+        foreach (var (name, searchPath) in GetLibraryCandidates(OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), RuntimeEnvironment.GetRuntimeDirectory(), AppContext.BaseDirectory))
         {
-            // .NET ships msquic.dll in the shared framework, next to System.Net.Quic.dll. A self-contained application
-            // has it in its own folder.
-            return NativeLibrary.TryLoad(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "msquic.dll"), out library)
-                || NativeLibrary.TryLoad(Path.Combine(AppContext.BaseDirectory, "msquic.dll"), out library)
-                || NativeLibrary.TryLoad("msquic.dll", typeof(MsQuicApi).Assembly, searchPath: null, out library);
-        }
-
-        string[] names = OperatingSystem.IsMacOS()
-            ? ["libmsquic.2.dylib", "libmsquic.dylib", "/opt/homebrew/lib/libmsquic.2.dylib", "/opt/homebrew/lib/libmsquic.dylib", "/usr/local/lib/libmsquic.2.dylib", "/usr/local/lib/libmsquic.dylib"]
-            : ["libmsquic.so.2", "libmsquic.so"];
-        foreach (var name in names)
-        {
-            if (NativeLibrary.TryLoad(name, typeof(MsQuicApi).Assembly, searchPath: null, out library))
+            var loaded = searchPath is { } path
+                ? NativeLibrary.TryLoad(name, typeof(MsQuicApi).Assembly, path, out library)
+                : NativeLibrary.TryLoad(name, out library);
+            if (loaded)
                 return true;
         }
 
         library = 0;
         return false;
+    }
+
+    // The paths MsQuic is loaded from, in order. A file name alone (no search path) is never loaded: LoadLibrary on Windows
+    // and dlopen on macOS look for it in the current directory, where anyone who can write a file would choose the code
+    // the process runs. The file names come with a search path that excludes it: the folder of the application, the
+    // folder of the assembly, System32 on Windows, and the default paths of the dynamic linker on Linux (which does not
+    // search the current directory).
+    internal static IEnumerable<(string Name, DllImportSearchPath? SearchPath)> GetLibraryCandidates(bool isWindows, bool isMacOS, string runtimeDirectory, string applicationDirectory)
+    {
+        if (isWindows)
+        {
+            // .NET ships msquic.dll in the shared framework, next to System.Net.Quic.dll. A self-contained application
+            // has it in its own folder.
+            yield return (Path.Combine(runtimeDirectory, "msquic.dll"), null);
+            yield return (Path.Combine(applicationDirectory, "msquic.dll"), null);
+            yield return ("msquic.dll", DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32);
+        }
+        else if (isMacOS)
+        {
+            // An application can ship its own build; "brew install libmsquic" installs it in /opt/homebrew/lib (Apple
+            // silicon) or /usr/local/lib (Intel)
+            string[] directories = [applicationDirectory, "/opt/homebrew/lib", "/usr/local/lib"];
+            foreach (var directory in directories)
+            {
+                yield return (Path.Combine(directory, "libmsquic.2.dylib"), null);
+                yield return (Path.Combine(directory, "libmsquic.dylib"), null);
+            }
+        }
+        else
+        {
+            yield return ("libmsquic.so.2", DllImportSearchPath.AssemblyDirectory);
+            yield return ("libmsquic.so", DllImportSearchPath.AssemblyDirectory);
+        }
     }
 
     public static string GetAsciiString(byte* value, int length)

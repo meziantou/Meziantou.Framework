@@ -11,6 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Meziantou.Framework.MsQuic.Fuzz" />
     <InternalsVisibleTo Include="Meziantou.Framework.MsQuic.Tests" />
   </ItemGroup>
 

@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>The shaping model of Khmer.</summary>
@@ -106,8 +108,12 @@ internal static class KhmerShaper
         ["broken_cluster"] = "Robatic? (H cn)* (H | syllable_tail)",
     };
 
-    private static readonly SyllablePattern ConsonantPattern = SyllablePattern.Compile("(cn | PLACEHOLDER | DOTTEDCIRCLE) broken_cluster", PatternCategories, PatternParts);
-    private static readonly SyllablePattern BrokenPattern = SyllablePattern.Compile("broken_cluster", PatternCategories, PatternParts);
+    // The patterns of the kinds of syllables, in their order.
+    private static readonly SyllablePattern[] Patterns =
+    [
+        SyllablePattern.Compile("(cn | PLACEHOLDER | DOTTEDCIRCLE) broken_cluster", PatternCategories, PatternParts),
+        SyllablePattern.Compile("broken_cluster", PatternCategories, PatternParts),
+    ];
 
     /// <summary>Gets the two characters a vowel with two parts is drawn with: the pre-base vowel, and itself.</summary>
     public static bool TryDecompose(int codePoint, out int first, out int second)
@@ -159,23 +165,42 @@ internal static class KhmerShaper
     }
 
     /// <summary>Gives each character its category and cuts the text into syllables.</summary>
-    public static void FindSyllables(Span<GlyphInfo> info)
+    /// <param name="info">The characters.</param>
+    /// <param name="maxSteps">The steps of the matches before the syllables are found from the end of the text (<see cref="SyllablePattern.FindSyllables{TChooser}"/>).</param>
+    public static void FindSyllables(Span<GlyphInfo> info, long maxSteps = -1)
     {
-        foreach (ref var glyph in info)
+        var buffer = ArrayPool<byte>.Shared.Rent(2 * info.Length);
+        try
         {
-            glyph.SyllableCategory = GetCategory(glyph.CodePoint);
-        }
-
-        var serial = 0;
-        var start = 0;
-        while (start < info.Length)
-        {
-            var length = ConsonantPattern.Match(info, start);
-            var kind = ConsonantSyllable;
-            var broken = BrokenPattern.Match(info, start);
-            if (broken > length)
+            var categories = buffer.AsSpan(0, info.Length);
+            var syllables = buffer.AsSpan(info.Length, info.Length);
+            for (var i = 0; i < info.Length; i++)
             {
-                length = broken;
+                info[i].SyllableCategory = GetCategory(info[i].CodePoint);
+                categories[i] = info[i].SyllableCategory;
+            }
+
+            SyllablePattern.FindSyllables<SyllableChooser>(Patterns, categories, syllables, maxSteps);
+            for (var i = 0; i < info.Length; i++)
+            {
+                info[i].Syllable = syllables[i];
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private readonly struct SyllableChooser : SyllablePattern.IChooser
+    {
+        public static int Choose(ReadOnlySpan<int> lengths, byte category, out int kind)
+        {
+            var length = lengths[ConsonantSyllable];
+            kind = ConsonantSyllable;
+            if (lengths[BrokenCluster] > length)
+            {
+                length = lengths[BrokenCluster];
                 kind = BrokenCluster;
             }
 
@@ -185,13 +210,7 @@ internal static class KhmerShaper
                 kind = NonKhmerCluster;
             }
 
-            serial = serial == 15 ? 1 : serial + 1;
-            for (var i = start; i < start + length; i++)
-            {
-                info[i].Syllable = (byte)((serial << 4) | kind);
-            }
-
-            start += length;
+            return length;
         }
     }
 
@@ -229,31 +248,13 @@ internal static class KhmerShaper
         if (circle == 0)
             return;
 
-        var lastSyllable = 0;
-        for (var i = 0; i < buffer.Length; i++)
+        DottedCircles.Insert(buffer, new GlyphInfo
         {
-            var syllable = buffer.Info[i].Syllable;
-            // A syllable is told from the one before it: the numbers of the syllables come back after fifteen.
-            if (syllable == lastSyllable || (syllable & 0x0F) != BrokenCluster)
-            {
-                lastSyllable = syllable;
-                continue;
-            }
-
-            lastSyllable = syllable;
-            var template = buffer.Info[i];
-            buffer.Resize(i, 0, 1);
-            buffer.Info[i] = new GlyphInfo
-            {
-                Glyph = circle,
-                CodePoint = 0x25CC,
-                Cluster = template.Cluster,
-                Mask = template.Mask,
-                Syllable = syllable,
-                SyllableCategory = DottedCircle,
-                Category = UnicodeCategory.OtherSymbol,
-            };
-        }
+            Glyph = circle,
+            CodePoint = 0x25CC,
+            SyllableCategory = DottedCircle,
+            Category = UnicodeCategory.OtherSymbol,
+        }, BrokenCluster, skippedCategory: -1);
     }
 
     private static void ReorderSyllable(GlyphBuffer buffer, int start, int end, int firstBit, bool hasCfar)

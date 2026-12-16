@@ -67,11 +67,12 @@ internal sealed class CffHinter
     public void Decode(FontFace face, int glyphId, OutlineSink sink, GlyphScratch scratch, ref GlyphBudget budget)
     {
         // A hinting value the private DICT cannot have leaves the glyph without alignment zones: the outline does not
-        // depend on it.
+        // depend on it. The private DICT is read for each glyph, charged to its budget: the hinter keeps nothing of a
+        // glyph for the next one.
         CffHintValues values;
         try
         {
-            values = face.GetCffHintValues(glyphId) ?? CffHintValues.Empty;
+            values = face.GetCffHintValues(glyphId, ref budget) ?? CffHintValues.Empty;
         }
         catch (InvalidFontException)
         {

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 
 namespace Meziantou.Framework.Fonts;
@@ -18,6 +19,14 @@ namespace Meziantou.Framework.Fonts;
 /// all its states at once (the subset construction): a match reads one entry of a table per character, and is the
 /// longest one.
 /// </para>
+/// <para>
+/// A text is cut into syllables from its start (<see cref="FindSyllables{TChooser}"/>): the longest match of each pattern from
+/// the start of a syllable gives its end, which is the start of the next one. A match reads past its end until the
+/// automaton has no state left, so a pattern that loops on characters without matching (a run of joiners or of
+/// brackets) reads to the end of the run from each of its characters, which is quadratic. Once the matches have read
+/// a few times the text, the longest matches from every character left are found in one pass from the end of the
+/// text: the same syllables, in a time linear in the text.
+/// </para>
 /// </remarks>
 internal sealed class SyllablePattern
 {
@@ -30,6 +39,10 @@ internal sealed class SyllablePattern
 
     // State 0 has no state of the nondeterministic automaton: a match that enters it is over. State 1 is the start.
     private const int StartState = 1;
+
+    // The categories the matches that cut a text may read, per category and per pattern, before the syllables are
+    // found from the end of the text: a match reads its syllable and the few categories that end it.
+    private const int StepsPerCategory = 8;
 
     // The state a state and a category lead to, at (state << CategoryBits) | category.
     private readonly byte[] _transitions;
@@ -90,11 +103,149 @@ internal sealed class SyllablePattern
     /// <returns>The number of categories of the match; 0 when the pattern does not match, or matches nothing.</returns>
     public int Match(ReadOnlySpan<byte> categories, int start)
     {
+        var steps = long.MaxValue;
+        return Match(categories, start, ref steps);
+    }
+
+    /// <summary>
+    /// Cuts a text into syllables: from the start of each syllable, the longest match of each pattern, and the
+    /// syllable the model chooses from them.
+    /// </summary>
+    /// <typeparam name="TChooser">The choice of the model.</typeparam>
+    /// <param name="patterns">The patterns, in the order the model chooses from.</param>
+    /// <param name="categories">The syllable categories of the characters.</param>
+    /// <param name="syllables">
+    /// Receives the syllable of each character: in the high bits its number, from 1 to 15 and again from 1, and in the
+    /// low bits its kind.
+    /// </param>
+    /// <param name="maxSteps">
+    /// The categories the matches from the start of each syllable may read before the syllables are found from the end
+    /// of the text; negative for a few times the text. Both ways give the same syllables.
+    /// </param>
+    public static void FindSyllables<TChooser>(ReadOnlySpan<SyllablePattern> patterns, ReadOnlySpan<byte> categories, Span<byte> syllables, long maxSteps = -1)
+        where TChooser : IChooser
+    {
+        var steps = maxSteps >= 0 ? maxSteps : (categories.Length + 64L) * patterns.Length * StepsPerCategory;
+        Span<int> lengths = stackalloc int[patterns.Length];
+        int[]? lengthsFromEnd = null;
+        var from = 0;
+        try
+        {
+            var serial = 0;
+            var start = 0;
+            while (start < categories.Length)
+            {
+                int length;
+                int kind;
+                if (lengthsFromEnd is null)
+                {
+                    for (var i = 0; i < patterns.Length; i++)
+                    {
+                        lengths[i] = patterns[i].Match(categories, start, ref steps);
+                    }
+
+                    if (steps < 0)
+                    {
+                        from = start;
+                        lengthsFromEnd = ArrayPool<int>.Shared.Rent(categories.Length - start);
+                        ChooseFromEnd<TChooser>(patterns, categories, start, lengthsFromEnd, syllables);
+                        continue;
+                    }
+
+                    length = TChooser.Choose(lengths, categories[start], out kind);
+                }
+                else
+                {
+                    // The kind of the syllable that would start at a character waits in the byte of the character.
+                    length = lengthsFromEnd[start - from];
+                    kind = syllables[start];
+                }
+
+                serial = serial == 15 ? 1 : serial + 1;
+                syllables.Slice(start, length).Fill((byte)((serial << 4) | kind));
+                start += length;
+            }
+        }
+        finally
+        {
+            if (lengthsFromEnd is not null)
+            {
+                ArrayPool<int>.Shared.Return(lengthsFromEnd);
+            }
+        }
+    }
+
+    // The syllable the model chooses at each character from a position to the end of the text: its length, and its
+    // kind in the byte of the character. The longest match of each pattern from each character is found from the end
+    // of the text: for each state of an automaton, the last character a match reaches from that state.
+    private static void ChooseFromEnd<TChooser>(ReadOnlySpan<SyllablePattern> patterns, ReadOnlySpan<byte> categories, int from, Span<int> lengthsFromEnd, Span<byte> kinds)
+        where TChooser : IChooser
+    {
+        var stateCount = 0;
+        foreach (var pattern in patterns)
+        {
+            stateCount += pattern._isAccepting.Length;
+        }
+
+        // The ends from the character after the current one, then from the current one, for each automaton in turn.
+        var buffer = ArrayPool<int>.Shared.Rent(2 * stateCount);
+        try
+        {
+            var ends = buffer.AsSpan(0, 2 * stateCount);
+            ends.Fill(-1);
+            Span<int> lengths = stackalloc int[patterns.Length];
+            var next = 0;
+            for (var i = categories.Length - 1; i >= from; i--)
+            {
+                var offset = 0;
+                for (var p = 0; p < patterns.Length; p++)
+                {
+                    var count = patterns[p]._isAccepting.Length;
+                    lengths[p] = patterns[p].MatchFromEnd(categories[i], i, ends.Slice(next + offset, count), ends.Slice(stateCount - next + offset, count));
+                    offset += count;
+                }
+
+                next = stateCount - next;
+                lengthsFromEnd[i - from] = TChooser.Choose(lengths, categories[i], out var kind);
+                kinds[i] = (byte)kind;
+            }
+        }
+        finally
+        {
+            ArrayPool<int>.Shared.Return(buffer);
+        }
+    }
+
+    // The last character a match reaches from each state before a character (-1: none), from those it reaches from
+    // each state after it; the length of the longest match from the character.
+    private int MatchFromEnd(byte category, int position, ReadOnlySpan<int> next, Span<int> current)
+    {
+        var transitions = _transitions;
+        var isAccepting = _isAccepting;
+        var column = category & (CategoryCount - 1);
+
+        // State 0 matches nothing, and is the target of every category that ends a match.
+        current[0] = -1;
+        for (var state = 1; state < current.Length; state++)
+        {
+            var target = transitions[(state << CategoryBits) | column];
+            var end = next[target];
+            current[state] = end < 0 && isAccepting[target] ? position : end;
+        }
+
+        var last = current[StartState];
+        return last < 0 ? 0 : last - position + 1;
+    }
+
+    // A match that counts the categories it reads, the one that ends it included.
+    private int Match(ReadOnlySpan<byte> categories, int start, ref long steps)
+    {
         var transitions = _transitions;
         var isAccepting = _isAccepting;
         var state = StartState;
         var longest = 0;
-        for (var i = start; i < categories.Length; i++)
+        var i = start;
+        for (; i < categories.Length; i++)
         {
             state = transitions[(state << CategoryBits) | (categories[i] & (CategoryCount - 1))];
             if (state == 0)
@@ -106,7 +257,19 @@ internal sealed class SyllablePattern
             }
         }
 
+        steps -= i - start + 1;
         return longest;
+    }
+
+    /// <summary>Chooses the syllable that starts at a character from the longest match of each pattern there.</summary>
+    internal interface IChooser
+    {
+        /// <summary>Chooses the syllable that starts at a character.</summary>
+        /// <param name="lengths">The longest match of each pattern from the character, in the order of the patterns; 0 when a pattern does not match.</param>
+        /// <param name="category">The category of the character.</param>
+        /// <param name="kind">Receives the kind of the syllable, from 0 to 15.</param>
+        /// <returns>The number of characters of the syllable: at least 1, and no more than the longest match when there is one.</returns>
+        static abstract int Choose(ReadOnlySpan<int> lengths, byte category, out int kind);
     }
 
     private sealed class Builder(IReadOnlyDictionary<string, ulong> categories, IReadOnlyDictionary<string, string> patterns)

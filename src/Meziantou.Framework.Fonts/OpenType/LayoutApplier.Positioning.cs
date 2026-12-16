@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 
 namespace Meziantou.Framework.Fonts;
@@ -18,7 +19,33 @@ internal sealed partial class LayoutApplier
     private const int YAdvanceDevice = 0x0080;
     private const int VariationIndexFormat = 0x8000;
 
+    // The glyphs between a mark and the glyph that carries it whose advances FinishPositions adds one by one; beyond, it
+    // takes the difference of the sums of the advances before them.
+    private const int MaxSummedAdvances = 32;
+
+    // The last search of a base for a mark (PreviousBase), as the last_base of HarfBuzz: the glyphs from
+    // _baseSearchResult + 1 to _baseSearchFrom - 1 are passed over by the search, and _baseSearchResult is the glyph
+    // before them that is not, or -1. _baseSearchFrom is -1 when there is none.
+    private int _baseSearchFrom = -1;
+    private int _baseSearchResult;
+
+    // The range of the last attachment marked unsafe to break, and its smallest cluster: the marks that follow a base
+    // extend the range of the marks before them. _attachmentStart is -1 when there is none.
+    private int _attachmentStart = -1;
+    private int _attachmentEnd;
+    private int _attachmentCluster;
+
     private static int GetValueRecordLength(int format) => BitOperations.PopCount((uint)(format & 0xFF)) * 2;
+
+    /// <summary>
+    /// Forgets what the attachments of marks remember from a mark to the next one: the glyphs change between two
+    /// lookups, and so does what the search passes over.
+    /// </summary>
+    private void ResetMarkSearch()
+    {
+        _baseSearchFrom = -1;
+        _attachmentStart = -1;
+    }
 
     /// <summary>Adds a value record to the position of a glyph.</summary>
     /// <param name="data">The table.</param>
@@ -364,17 +391,19 @@ internal sealed partial class LayoutApplier
         // the first one carries the marks: the others are passed over, unless the font makes one of them a base of
         // the mark (a letter a substitution put a spacing glyph before).
         var baseCoverage = subtable + FontBinary.UInt16(data, subtable + 4);
-        var target = index;
-        int baseIndex;
-        do
+        var target = PreviousBase(index);
+        if (target < 0)
+            return false;
+
+        var baseIndex = LayoutCommon.GetCoverage(data, baseCoverage, info[target].Glyph);
+        while (baseIndex < 0 && (info[target].Props & GlyphInfo.Multiplied) != 0 && GetSequenceRank(info[target]) > 0 && !IsFirstOfItsSequence(target))
         {
-            target = PreviousGlyph(target, LayoutLookup.IgnoreMarks);
+            target = PreviousGlyphOfSequence(target);
             if (target < 0)
                 return false;
 
             baseIndex = LayoutCommon.GetCoverage(data, baseCoverage, info[target].Glyph);
         }
-        while (baseIndex < 0 && (info[target].Props & GlyphInfo.Multiplied) != 0 && GetSequenceRank(info[target]) > 0 && !IsFirstOfItsSequence(target));
 
         if (baseIndex < 0)
             return false;
@@ -401,6 +430,120 @@ internal sealed partial class LayoutApplier
             || info[index - 1].LigatureId != info[index].LigatureId || GetSequenceRank(info[index - 1]) + 1 != GetSequenceRank(info[index]);
     }
 
+    /// <summary>
+    /// Finds the glyph before a mark that is not a mark, as <see cref="PreviousGlyph"/> does with
+    /// <see cref="LayoutLookup.IgnoreMarks"/>: the marks that follow a base find it from the search of the mark before them,
+    /// without passing over the marks between them again, as HarfBuzz does, so that a base followed by many marks costs
+    /// one walk over them.
+    /// </summary>
+    /// <remarks>
+    /// The glyphs do not change while the positioning lookups are applied: what the search passes over only depends on
+    /// the classes of the glyphs and on the flags of the feature, which are the same for the lookup.
+    /// </remarks>
+    private int PreviousBase(int index)
+    {
+        // The glyphs between the base and the glyph the last search started from are passed over: only the glyphs after
+        // them are read.
+        if (_baseSearchFrom >= 0 && index > _baseSearchResult)
+        {
+            var info = _buffer.Info;
+            var result = _baseSearchResult;
+            for (var i = index - 1; i >= _baseSearchFrom; i--)
+            {
+                if (!IsSkipped(info[i], LayoutLookup.IgnoreMarks) && !IsTransparent(info[i], isContext: false))
+                {
+                    result = i;
+                    break;
+                }
+            }
+
+            if (index > _baseSearchFrom)
+            {
+                _baseSearchFrom = index;
+                _baseSearchResult = result;
+            }
+
+            return result;
+        }
+
+        // A search at a glyph before the last base, which a lookup of a context can ask for, starts again: it is charged.
+        var found = PreviousGlyph(index, LayoutLookup.IgnoreMarks);
+        _buffer.Charge(index - found);
+        _baseSearchFrom = index;
+        _baseSearchResult = found;
+        return found;
+    }
+
+    /// <summary>
+    /// Finds the glyph before a glyph of a sequence that one glyph was replaced by, among those the marks skip: the
+    /// number of glyphs of a sequence is the font's, so the walk is charged.
+    /// </summary>
+    private int PreviousGlyphOfSequence(int index)
+    {
+        var previous = PreviousGlyph(index, LayoutLookup.IgnoreMarks);
+        _buffer.Charge(index - previous);
+        return previous;
+    }
+
+    /// <summary>
+    /// Marks the glyphs from the glyph a mark is attached to up to the mark as unsafe to break, as
+    /// <see cref="GlyphBuffer.MarkUnsafeToBreak"/> does: the marks that follow one glyph extend the range of the mark
+    /// before them, whose glyphs are marked already, so that a base followed by many marks costs one walk over them.
+    /// </summary>
+    private void MarkAttachmentUnsafeToBreak(int start, int end)
+    {
+        var info = _buffer.Info;
+        end = Math.Min(end, info.Length);
+        if (end - start < 2)
+            return;
+
+        var from = start;
+        var cluster = info[start].Cluster;
+        if (start == _attachmentStart && end >= _attachmentEnd)
+        {
+            // The glyphs of the range of the last attachment have their flags: only the glyphs after them are read,
+            // unless one of them has a smaller cluster than the range had.
+            from = _attachmentEnd;
+            cluster = _attachmentCluster;
+            for (var i = from; i < end; i++)
+            {
+                cluster = Math.Min(cluster, info[i].Cluster);
+            }
+
+            if (cluster != _attachmentCluster)
+            {
+                from = start;
+                _buffer.Charge(end - start);
+            }
+        }
+        else
+        {
+            // Another range: it is read in full, which a lookup of a context that attaches marks elsewhere pays for.
+            _buffer.Charge(end - start);
+            for (var i = start + 1; i < end; i++)
+            {
+                cluster = Math.Min(cluster, info[i].Cluster);
+            }
+        }
+
+        for (var i = from; i < end; i++)
+        {
+            if (info[i].Cluster != cluster)
+            {
+                info[i].Flags |= GlyphInfo.UnsafeToBreak;
+            }
+        }
+
+        // A short range costs no more than reading it again: it does not replace a longer one, which the marks of a
+        // base extend.
+        if (start == _attachmentStart || end - start > 3)
+        {
+            _attachmentStart = start;
+            _attachmentEnd = end;
+            _attachmentCluster = cluster;
+        }
+    }
+
     /// <summary>Gets the rank of a glyph in the sequence that replaced one glyph, from 0; the glyphs of a ligature that was replaced have no rank.</summary>
     private static int GetSequenceRank(in GlyphInfo info) => IsLigatureItself(info) ? 0 : Math.Max(info.LigatureComponent - 1, 0);
 
@@ -415,14 +558,16 @@ internal sealed partial class LayoutApplier
         // The ligature is the nearest glyph before the mark that is not a mark. A glyph a substitution put after
         // another one (a spacing vowel sign a font moves after the marks of its consonant) is passed over: the first
         // glyph of a sequence carries the marks.
-        var target = index;
-        do
+        var target = PreviousBase(index);
+        if (target < 0)
+            return false;
+
+        while ((info[target].Props & GlyphInfo.Multiplied) != 0 && GetSequenceRank(info[target]) > 0)
         {
-            target = PreviousGlyph(target, LayoutLookup.IgnoreMarks);
+            target = PreviousGlyphOfSequence(target);
             if (target < 0)
                 return false;
         }
-        while ((info[target].Props & GlyphInfo.Multiplied) != 0 && GetSequenceRank(info[target]) > 0);
 
         var ligatureIndex = LayoutCommon.GetCoverage(data, subtable + FontBinary.UInt16(data, subtable + 4), info[target].Glyph);
         var ligatures = subtable + FontBinary.UInt16(data, subtable + 10);
@@ -519,7 +664,7 @@ internal sealed partial class LayoutApplier
         position.AttachmentChain = target - index;
 
         // The mark is placed from the glyph it is attached to: a break between them would place it elsewhere.
-        _buffer.MarkUnsafeToBreak(target, index + 1);
+        MarkAttachmentUnsafeToBreak(target, index + 1);
         index++;
         return true;
     }
@@ -584,12 +729,25 @@ internal sealed partial class LayoutApplier
         if (!hasAttachments)
             return;
 
-        for (var i = 0; i < positions.Length; i++)
+        // The sums of the advances of the glyphs before each glyph, made the first time a mark is far from the glyph that
+        // carries it: a base followed by many marks would otherwise cost the advances between the base and each mark.
+        int[]? sums = null;
+        try
         {
-            Resolve(positions, i, depth: 0, isRightToLeft);
+            for (var i = 0; i < positions.Length; i++)
+            {
+                Resolve(positions, i, depth: 0, isRightToLeft, ref sums);
+            }
+        }
+        finally
+        {
+            if (sums is not null)
+            {
+                ArrayPool<int>.Shared.Return(sums);
+            }
         }
 
-        static void Resolve(Span<GlyphPosition> positions, int index, int depth, bool isRightToLeft)
+        static void Resolve(Span<GlyphPosition> positions, int index, int depth, bool isRightToLeft, ref int[]? sums)
         {
             ref var position = ref positions[index];
             var chain = position.AttachmentChain;
@@ -603,7 +761,7 @@ internal sealed partial class LayoutApplier
             if ((uint)parent >= (uint)positions.Length || depth > MaxSequenceLength)
                 return;
 
-            Resolve(positions, parent, depth + 1, isRightToLeft);
+            Resolve(positions, parent, depth + 1, isRightToLeft, ref sums);
             if (type == GlyphPosition.CursiveAttachment)
             {
                 position.YOffset += positions[parent].YOffset;
@@ -615,22 +773,54 @@ internal sealed partial class LayoutApplier
             // The pen has moved from the origin of the parent to the mark: by the advances of the glyphs from the
             // parent to the mark in a left-to-right run, where the parent is before the mark; back by the advances of
             // the glyphs from the mark to the parent in a right-to-left run, where the glyphs are reversed afterward.
+            var (first, end) = isRightToLeft ? (parent + 1, index + 1) : (parent, index);
+            if (end - first <= MaxSummedAdvances)
+            {
+                int x = 0, y = 0;
+                for (var i = first; i < end; i++)
+                {
+                    x += positions[i].XAdvance;
+                    y += positions[i].YAdvance;
+                }
+
+                AddAdvances(ref position, x, y, isRightToLeft);
+                return;
+            }
+
+            // The sums wrap around as the additions one by one do: the difference of two of them is the sum between.
+            sums ??= SumAdvances(positions);
+            AddAdvances(ref position, unchecked(sums[2 * end] - sums[2 * first]), unchecked(sums[(2 * end) + 1] - sums[(2 * first) + 1]), isRightToLeft);
+        }
+
+        static void AddAdvances(ref GlyphPosition position, int x, int y, bool isRightToLeft)
+        {
             if (isRightToLeft)
             {
-                for (var i = parent + 1; i <= index; i++)
-                {
-                    position.XOffset += positions[i].XAdvance;
-                    position.YOffset += positions[i].YAdvance;
-                }
+                position.XOffset += x;
+                position.YOffset += y;
             }
             else
             {
-                for (var i = parent; i < index; i++)
-                {
-                    position.XOffset -= positions[i].XAdvance;
-                    position.YOffset -= positions[i].YAdvance;
-                }
+                position.XOffset -= x;
+                position.YOffset -= y;
             }
+        }
+
+        static int[] SumAdvances(Span<GlyphPosition> positions)
+        {
+            var sums = ArrayPool<int>.Shared.Rent(2 * (positions.Length + 1));
+            int x = 0, y = 0;
+            sums[0] = 0;
+            sums[1] = 0;
+            for (var i = 0; i < positions.Length; i++)
+            {
+                x = unchecked(x + positions[i].XAdvance);
+                y = unchecked(y + positions[i].YAdvance);
+                sums[(2 * i) + 2] = x;
+                sums[(2 * i) + 3] = y;
+            }
+
+            return sums;
         }
     }
 }

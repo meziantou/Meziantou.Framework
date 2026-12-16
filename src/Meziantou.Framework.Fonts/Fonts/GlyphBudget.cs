@@ -23,6 +23,9 @@ public struct GlyphBudget
         _limit = limits.MaxGlyphComplexity;
     }
 
+    /// <summary>Gets the operations spent so far.</summary>
+    internal readonly long Used => _used;
+
     /// <summary>Spends operations.</summary>
     /// <exception cref="FontResourceLimitException">The glyph exceeds the limit.</exception>
     public void Charge(long count)

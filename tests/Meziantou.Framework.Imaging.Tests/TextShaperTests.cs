@@ -328,6 +328,83 @@ public sealed class TextShaperTests
     }
 
     [Fact]
+    public void AnAatRearrangementIsChargedTheGlyphsItMoves()
+    {
+        // A rearrangement subtable that marks the first A, goes to the B at the end, and rearranges the whole text there
+        // without advancing, whatever glyph comes there: each visit moves every glyph, which the budget of the run is
+        // charged for (it was charged one operation, so that the text took hours).
+        var classes = new Dictionary<int, int> { [FontSamples.BoxA] = 4, [FontSamples.BoxB] = 5 };
+        int[] start = [0, 0, 0, 0, 1, 0];
+        int[] marked = [0, 0, 0, 0, 2, 3];
+        int[] looping = [0, 0, 0, 0, 3, 3];
+        int[][] entries = [[0, 0], [2, 0x8000], [2, 0], [3, 0x2000 | 0x4000 | 1]];
+        var font = LoadWithMorx(new FontMorxSubtable(0x20000000, 1, FontAatWriter.WriteStateTable(classes, 6, [start, start, marked, looping], entries, [])));
+
+        Assert.Throws<InvalidFontException>(() => { _ = Shape(font, new string('A', 10_000) + "B"); });
+    }
+
+    [Fact]
+    public void AnAatRearrangementOfEachPairOfALongTextIsApplied()
+    {
+        // Each A is marked first and the B after it last, and the pair is rearranged: the rearrangements of a long text
+        // cost what its pairs cost.
+        var classes = new Dictionary<int, int> { [FontSamples.BoxA] = 4, [FontSamples.BoxB] = 5 };
+        int[] start = [0, 0, 0, 0, 1, 0];
+        int[] marked = [0, 0, 0, 0, 1, 2];
+        int[][] entries = [[0, 0], [2, 0x8000], [0, 0x2000 | 1]];
+        var font = LoadWithMorx(new FontMorxSubtable(0x20000000, 1, FontAatWriter.WriteStateTable(classes, 6, [start, start, marked], entries, [])));
+
+        var buffer = Shape(font, string.Concat(Enumerable.Repeat("AB", 20_000)));
+        Assert.Equal(40_000, buffer.Length);
+        for (var i = 0; i < buffer.Length; i += 2)
+        {
+            Assert.Equal(FontSamples.BoxB, buffer.Info[i].Glyph);
+            Assert.Equal(FontSamples.BoxA, buffer.Info[i + 1].Glyph);
+            Assert.Equal(i, buffer.Info[i].Cluster);
+            Assert.Equal(i, buffer.Info[i + 1].Cluster);
+        }
+    }
+
+    [Fact]
+    public void AatInsertionsAfterEachGlyphOfALongTextAreApplied()
+    {
+        // Three glyphs inserted after every A: the glyphs after an insertion are not moved at each one.
+        var classes = new Dictionary<int, int> { [FontSamples.BoxA] = 4 };
+        int[] state = [0, 0, 0, 0, 1];
+        int[][] entries = [[0, 0, 0xFFFF, 0xFFFF], [0, 3 << 5, 0, 0xFFFF]];
+        var list = FontAatWriter.WriteUInt16Array([FontSamples.BoxB, FontSamples.BoxC, FontSamples.BoxB]);
+        var font = LoadWithMorx(new FontMorxSubtable(0x20000005, 1, FontAatWriter.WriteStateTable(classes, 5, [state, state], entries, [list])));
+
+        var buffer = Shape(font, new string('A', 20_000));
+        Assert.Equal(80_000, buffer.Length);
+        int[] expected = [FontSamples.BoxA, FontSamples.BoxB, FontSamples.BoxC, FontSamples.BoxB];
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            Assert.Equal(expected[i % 4], buffer.Info[i].Glyph);
+            Assert.Equal(i / 4, buffer.Info[i].Cluster);
+        }
+    }
+
+    [Fact]
+    public void AatInsertionsAtAMarkBehindTheCurrentGlyphAreChargedTheGlyphsBetween()
+    {
+        // The first A is marked; at each A after it, a C is inserted before the mark and a B after the A.
+        var classes = new Dictionary<int, int> { [FontSamples.BoxA] = 4 };
+        int[] start = [0, 0, 0, 0, 1];
+        int[] marked = [3, 3, 3, 3, 2];
+        int[][] entries = [[0, 0, 0xFFFF, 0xFFFF], [2, 0x8000, 0xFFFF, 0xFFFF], [2, 0x0400 | 1 | (1 << 5), 1, 0], [2, 0, 0xFFFF, 0xFFFF]];
+        var list = FontAatWriter.WriteUInt16Array([FontSamples.BoxC, FontSamples.BoxB]);
+        var font = LoadWithMorx(new FontMorxSubtable(0x20000005, 1, FontAatWriter.WriteStateTable(classes, 5, [start, start, marked], entries, [list])));
+
+        var buffer = Shape(font, "AAA");
+        Assert.Equal("4 4 2 2 3 2 3", string.Join(' ', buffer.Info.ToArray().Select(glyph => glyph.Glyph)));
+        Assert.Equal("0 0 0 1 1 2 2", string.Join(' ', buffer.Info.ToArray().Select(glyph => glyph.Cluster)));
+
+        // The insertions go back to the mark and forward to the current glyph: the distance is the font's to choose.
+        Assert.Throws<InvalidFontException>(() => { _ = Shape(font, new string('A', 10_000)); });
+    }
+
+    [Fact]
     public void AMorxTableWhoseHeaderIsNotUnderstoodIsLeftOut()
     {
         var builder = FontSamples.Boxes();
@@ -532,6 +609,24 @@ public sealed class TextShaperTests
     }
 
     [Fact]
+    public void ALongRunOfModifierMarksIsReorderedAsAShortOne()
+    {
+        // A letter with thousands of fathas, then as many hamzas below and hamzas above: the hamzas below (7), then the
+        // hamzas above (6), come before the fathas (3), each run moved at once.
+        const int Count = 20_000;
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x0628] = FontSamples.BoxA;
+        builder.CharacterMap[0x064E] = FontSamples.BoxB;
+        builder.CharacterMap[0x0654] = FontSamples.FrameE;
+        builder.CharacterMap[0x0655] = FontSamples.OverlapF;
+        var font = FontTestSupport.Load(builder);
+
+        var text = "\u0628" + new string('\u064E', Count) + new string('\u0655', Count) + new string('\u0654', Count);
+        string[] expected = ["2", .. Enumerable.Repeat("7", Count), .. Enumerable.Repeat("6", Count), .. Enumerable.Repeat("3", Count)];
+        Assert.Equal(string.Join(' ', expected), Glyphs(font, text, UnicodeScript.Arabic));
+    }
+
+    [Fact]
     public void HebrewPointsAreOrderedAndComposedForAFontThatCannotPlaceThem()
     {
         var builder = FontSamples.Boxes();
@@ -625,6 +720,41 @@ public sealed class TextShaperTests
         buffer = Create(letters: 0);
         ArabicShaper.ApplyStretching(buffer, Boxes.Face);
         Assert.Equal("3=0@-2304,0+0|4=0@-1792,0+0|3=0@-1024,0+0", Format(buffer));
+    }
+
+    [Fact]
+    public void ManyStretchingGlyphsAreEachStretchedAsIfAlone()
+    {
+        // Thousands of the words of five letters of the test above, each with its stretching glyph: the glyphs grow
+        // once, and each word gets the six copies of the repeating part it gets alone.
+        const int Count = 5_000;
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        for (var word = 0; word < Count; word++)
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                buffer.Add(0x0712, 0);
+                buffer.Info[^1].Glyph = FontSamples.BoxA;
+                buffer.Info[^1].Category = UnicodeCategory.OtherLetter;
+            }
+
+            foreach (var (glyph, data) in new[] { (FontSamples.BoxB, ArabicShaper.StretchFixed), (FontSamples.BoxC, ArabicShaper.StretchRepeating), (FontSamples.BoxB, ArabicShaper.StretchFixed) })
+            {
+                buffer.Add(0x070F, 0);
+                buffer.Info[^1].Glyph = glyph;
+                buffer.Info[^1].ShaperData = data;
+            }
+        }
+
+        buffer.CreatePositions();
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            buffer.Positions[i].XAdvance = buffer.Info[i].CodePoint == 0x0712 ? 1024 : 0;
+        }
+
+        ArabicShaper.ApplyStretching(buffer, Boxes.Face);
+        const string Word = "2=0+1024|2=0+1024|2=0+1024|2=0+1024|2=0+1024|3=0@-5122,0+0|4=0@-4610,0+0|4=0@-3944,0+0|4=0@-3278,0+0|4=0@-2612,0+0|4=0@-1946,0+0|4=0@-1280,0+0|3=0@-512,0+0";
+        Assert.Equal(string.Join('|', Enumerable.Repeat(Word, Count)), Format(buffer));
     }
 
     [Fact]
@@ -1032,6 +1162,303 @@ public sealed class TextShaperTests
     }
 
     [Theory]
+    [InlineData(UnicodeScript.Devanagari, "0915 0902 0941")]
+    [InlineData(UnicodeScript.Devanagari, "0915 093F 093C 0902 0941")]
+    [InlineData(UnicodeScript.Malayalam, "0D15 0D4E 0D3F")]
+    [InlineData(UnicodeScript.Khmer, "1780 17C1 17C1")]
+    [InlineData(UnicodeScript.Myanmar, "1000 1036 102F")]
+    [InlineData(UnicodeScript.Javanese, "A98F A9B6 A9BA")]
+    [InlineData(UnicodeScript.Kawi, "11F12 11F02 11F36")]
+    public void ManyBrokenSyllablesGetTheDottedCirclesOfOne(UnicodeScript script, string text)
+    {
+        // Thousands of copies of a text with a syllable without base: the circles are counted, the glyphs grow once
+        // and each syllable is moved once. Each copy gets the glyphs it gets alone, with its clusters, the masks of
+        // its glyphs and the numbers of its syllables, which come back after fifteen.
+        const int Count = 5_000;
+        var unit = ReorderSyllables(script, text, count: 1);
+        var unitLength = ParseCodePoints(text).Length;
+        var syllables = 1;
+        for (var i = 1; i < unit.Length; i++)
+        {
+            syllables += unit[i].Syllable != unit[i - 1].Syllable ? 1 : 0;
+        }
+
+        Assert.Contains(unit, glyph => glyph.CodePoint == 0x25CC);
+        var expected = new List<GlyphInfo>();
+        for (var copy = 0; copy < Count; copy++)
+        {
+            foreach (var glyph in unit)
+            {
+                var serial = ((((copy * syllables) + (glyph.Syllable >> 4) - 1) % 15) + 1) << 4;
+                expected.Add(glyph with { Cluster = glyph.Cluster + (copy * unitLength), Syllable = (byte)(serial | (glyph.Syllable & 0x0F)) });
+            }
+        }
+
+        Assert.Equal(FormatSyllableGlyphs(expected), FormatSyllableGlyphs(ReorderSyllables(script, text, Count)));
+    }
+
+    [Theory]
+    [InlineData(UnicodeScript.Devanagari, "0905 093E", "0905 25CC 093E")]
+    [InlineData(UnicodeScript.Devanagari, "0930 094D 0907", "0930 094D 25CC 0907")]
+    [InlineData(UnicodeScript.Gujarati, "0A85 0AC5 0ABE", "0A85 25CC 0AC5 0ABE")]
+    public void ManyVowelSequencesAreSeparatedAsOne(UnicodeScript script, string text, string expected)
+    {
+        // Thousands of copies of a sequence of vowels that looks like another vowel: the circles are counted, the
+        // glyphs grow once and each glyph is moved once. A circle is in the cluster of the glyph after it, and the
+        // character after it does not start another sequence (Gujarati).
+        const int Count = 20_000;
+        var codePoints = ParseCodePoints(text);
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        for (var copy = 0; copy < Count; copy++)
+        {
+            foreach (var item in codePoints)
+            {
+                buffer.Add(item.CodePoint, buffer.Length);
+            }
+        }
+
+        IndicShaper.SeparateVowelSequences(buffer, script);
+
+        var expectedGlyphs = new List<string>();
+        var cluster = 0;
+        for (var copy = 0; copy < Count; copy++)
+        {
+            foreach (var item in ParseCodePoints(expected))
+            {
+                expectedGlyphs.Add(string.Create(CultureInfo.InvariantCulture, $"{item.CodePoint:X4}={(item.CodePoint == 0x25CC ? cluster : cluster++)}"));
+            }
+        }
+
+        Assert.Equal(string.Join(' ', expectedGlyphs), string.Join(' ', buffer.Info.ToArray().Select(glyph => string.Create(CultureInfo.InvariantCulture, $"{glyph.CodePoint:X4}={glyph.Cluster}"))));
+    }
+
+    [Theory]
+    [InlineData("Indic", "0915", "200D")]
+    [InlineData("Indic", "0915", "200C")]
+    [InlineData("Indic", "0915", "094D 200D")]
+    [InlineData("Indic", "", "200C 093F")]
+    [InlineData("Khmer", "1780", "200C")]
+    [InlineData("Khmer", "1780", "17D2 200D")]
+    [InlineData("Myanmar", "1000", "200D")]
+    [InlineData("Myanmar", "1000", "1039 1000 103A")]
+    [InlineData("Universal", "", "13437")]
+    [InlineData("Universal", "A98F", "005B")]
+    [InlineData("Universal", "A98F", "200C 034F")]
+    [InlineData("Universal", "0D9A", "0DD9")]
+    public void ALongRunIsCutIntoTheSyllablesTheMatchesFromEachSyllableFind(string model, string prefix, string repeated)
+    {
+        // A pattern that loops on characters without matching (joiners after a consonant, the format controls of the
+        // hieroglyphs before a hieroglyph) reads from each character to the end of the run; once the matches have read
+        // a few times the text, the matches are found from its end instead, and give the same syllables.
+        var text = ParseCodePoints(string.Join(' ', Enumerable.Repeat(repeated, 3000).Prepend(prefix).Where(part => part.Length > 0)));
+        var expected = FindSyllables(model, text, maxSteps: long.MaxValue);
+        Assert.Equal(expected, FindSyllables(model, text, maxSteps: -1));
+        Assert.Equal(expected, FindSyllables(model, text, maxSteps: 0));
+        Assert.Equal(expected, FindSyllables(model, text, maxSteps: 5000));
+    }
+
+    [Theory]
+    [InlineData("Indic", "0915 0930 0905 093F 0940 094D 093C 0902 0903 0951 200C 200D 00A0 25CC 093D 0964 0041 0A15 0A02 0D4E")]
+    [InlineData("Khmer", "1780 179A 17A5 17D2 17C1 17B6 17B7 17BB 17C6 17C7 17CA 200C 200D 25CC 00A0 17D4 0041 17D9")]
+    [InlineData("Myanmar", "1000 1004 1019 1031 102D 102F 1036 1037 1038 1039 103A 103B 103C 103D 103E 102C 1040 FE00 200C 200D 25CC 0041")]
+    [InlineData("Universal", "A98F A9C0 A9BF A9BA A9B6 A981 A983 200C 200D 034F 0020 0041 2060 11052 1107F 0D9A 0DD9 0DCA 1A60 13000 13430 13437 005B 00B2")]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void ARandomTextIsCutIntoTheSyllablesTheMatchesFromEachSyllableFind(string model, string characters)
+    {
+        var alphabet = ParseCodePoints(characters);
+        var random = new Random(model.Length);
+        for (var iteration = 0; iteration < 100; iteration++)
+        {
+            var text = Enumerable.Range(0, random.Next(1, 200)).Select(_ => alphabet[random.Next(alphabet.Length)]).ToArray();
+            var expected = FindSyllables(model, text, maxSteps: long.MaxValue);
+            Assert.Equal(expected, FindSyllables(model, text, maxSteps: -1));
+            Assert.Equal(expected, FindSyllables(model, text, maxSteps: 0));
+            Assert.Equal(expected, FindSyllables(model, text, maxSteps: random.Next(400)));
+        }
+    }
+
+    [Fact]
+    public void AVeryLongRunThatNoSyllableMatchesIsCutIntoSyllables()
+    {
+        // A consonant and its joiner, then joiners that are not of a syllable; brackets that are each a cluster.
+        var indic = ParseCodePoints("0915 " + string.Join(' ', Enumerable.Repeat("200D", 200_000)));
+        IndicShaper.FindSyllables(indic);
+        Assert.Equal("C2 " + string.Join(' ', Enumerable.Repeat("O1", 199_999)), FormatSyllables(indic, "CVSYBO"));
+
+        var universal = ParseCodePoints(string.Join(' ', Enumerable.Repeat("13437", 200_000)));
+        UniversalShaper.FindSyllables(universal);
+        Assert.Equal(string.Join(' ', Enumerable.Repeat("Y1", 200_000)), FormatSyllables(universal, "VKSJNYHBO"));
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheGlyphsDrawnBeforeTheBaseOfAUniversalClusterMoveAsWhenTheyMoveOneAtATime()
+    {
+        // The base, a vowel drawn before it (or the second glyph a substitution made for one, which does not move), a
+        // vowel drawn after it; the clusters of a run do not decrease, the others are in any order, or in runs of a
+        // cluster that a merge takes beyond the range.
+        var vowel = ParseCodePoints("0DD9");
+        UniversalShaper.FindSyllables(vowel);
+        var preBase = vowel[0].SyllableCategory;
+        var random = new Random(20261215);
+        for (var iteration = 0; iteration < 1000; iteration++)
+        {
+            var length = iteration == 0 ? 4000 : random.Next(1, 40);
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            var cluster = 0;
+            for (var i = 0; i < length; i++)
+            {
+                cluster = (iteration % 4) switch { 1 => random.Next(6), 2 => random.Next(4) == 0 ? random.Next(4) : cluster, _ => cluster + random.Next(2) };
+                buffer.Add(random.Next(3) switch { 0 => 0x0D9A, 1 => 0x0DD9, _ => 0x0DCF }, cluster);
+            }
+
+            UniversalShaper.FindSyllables(buffer.Info);
+            foreach (ref var glyph in buffer.Info)
+            {
+                glyph.LigatureComponent = (byte)(random.Next(5) == 0 ? 1 : 0);
+            }
+
+            var first = iteration == 0 ? 0 : random.Next(length);
+            var end = iteration == 0 ? length : random.Next(first, length + 1);
+            var expected = Copy(buffer);
+            for (var i = first + 1; i < end; i++)
+            {
+                if (expected.Info[i].SyllableCategory == preBase && expected.Info[i].LigatureComponent == 0)
+                {
+                    expected.MergeClusters(first, i + 1);
+                    var moved = expected.Info[i];
+                    expected.Info[first..i].CopyTo(expected.Info[(first + 1)..]);
+                    expected.Info[first] = moved;
+                }
+            }
+
+            UniversalShaper.MovePreBaseGlyphs(buffer, first, end);
+            Assert.Equal(FormatGlyphs(expected), FormatGlyphs(buffer));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheGlyphsOfAMyanmarSyllableAreSortedAsWhenTheyMoveOneAtATime()
+    {
+        // Each glyph in its turn goes before the glyphs that have a later place, and merges their clusters first; the
+        // clusters of a run do not decrease, the others are in any order, or in runs of a cluster that a merge takes
+        // beyond the range.
+        var random = new Random(20261216);
+        for (var iteration = 0; iteration < 1000; iteration++)
+        {
+            var length = iteration == 0 ? 4000 : random.Next(1, 40);
+            var places = random.Next(1, 15);
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            var cluster = 0;
+            for (var i = 0; i < length; i++)
+            {
+                cluster = (iteration % 4) switch { 1 => random.Next(6), 2 => random.Next(4) == 0 ? random.Next(4) : cluster, _ => cluster + random.Next(2) };
+                buffer.Add(0x1000 + i, cluster);
+                buffer.Info[i].SyllablePosition = (byte)random.Next(places);
+            }
+
+            var start = iteration == 0 ? 0 : random.Next(length);
+            var end = iteration == 0 ? length : random.Next(start, length + 1);
+            var expected = Copy(buffer);
+            var info = expected.Info;
+            for (var i = start + 1; i < end; i++)
+            {
+                var j = i;
+                while (j > start && info[j - 1].SyllablePosition > info[i].SyllablePosition)
+                {
+                    j--;
+                }
+
+                if (j == i)
+                    continue;
+
+                expected.MergeClusters(j, i + 1);
+                var moved = info[i];
+                info[j..i].CopyTo(info[(j + 1)..]);
+                info[j] = moved;
+            }
+
+            MyanmarShaper.SortByPosition(buffer, start, end);
+            Assert.Equal(FormatGlyphs(expected), FormatGlyphs(buffer));
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheMatrasOfAnIndicSyllableMoveAsWhenTheyMoveOneAtATime()
+    {
+        // The last matra drawn before the syllable goes to the new position and each one before it to the place before,
+        // and each one merges what follows it up to the base. The glyph at the new position, a halant, has a cluster
+        // before those of the matras and of the base; otherwise, the matras are moved one at a time.
+        var random = new Random(20261217);
+        for (var iteration = 0; iteration < 1000; iteration++)
+        {
+            var length = iteration == 0 ? 4000 : random.Next(3, 40);
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            for (var i = 0; i < length; i++)
+            {
+                buffer.Add(0x0900 + i, (iteration % 4) switch { 0 => i, 2 => (i / 5 % 3) + 1, 3 => 1, _ => random.Next(8) + 1 });
+                buffer.Info[i].SyllablePosition = random.Next(2) == 0 ? IndicCategories.PreMatra : (byte)random.Next(IndicCategories.End);
+            }
+
+            var start = iteration == 0 ? 0 : random.Next(length - 2);
+            var newPosition = iteration == 0 ? length / 2 : random.Next(start + 1, length - 1);
+            var limit = iteration == 0 ? length : random.Next(newPosition + 2, length + 1);
+            buffer.Info[newPosition].SyllablePosition = IndicCategories.PreConsonant;
+            if (iteration % 4 == 1)
+            {
+                buffer.Info[newPosition].Cluster = 0;
+            }
+
+            var expected = Copy(buffer);
+            var info = expected.Info;
+            for (int i = newPosition, position = newPosition; i > start; i--)
+            {
+                if (info[i - 1].SyllablePosition != IndicCategories.PreMatra)
+                    continue;
+
+                var matra = info[i - 1];
+                info[i..(position + 1)].CopyTo(info[(i - 1)..]);
+                info[position] = matra;
+                expected.MergeClusters(position, limit);
+                position--;
+            }
+
+            IndicShaper.MovePreBaseMatras(buffer, start, newPosition, limit);
+            Assert.Equal(FormatGlyphs(expected), FormatGlyphs(buffer));
+        }
+    }
+
+    [Fact]
+    public void ALongSyllableIsReordered()
+    {
+        // A consonant followed by many vowels drawn before it, or by many consonants joined by halants and then such
+        // vowels: the vowels go before the base, or after the last halant.
+        var sinhala = CreateBuffer("0D9A " + string.Join(' ', Enumerable.Repeat("0DD9", 50_000)), out var font);
+        foreach (ref var glyph in sinhala.Info)
+        {
+            glyph.Category = UnicodeProperties.GetGeneralCategory(glyph.CodePoint);
+        }
+
+        UniversalShaper.FindSyllables(sinhala.Info);
+        UniversalShaper.Reorder(sinhala, font.Face);
+        Assert.Equal(string.Join(' ', Enumerable.Repeat("0DD9", 50_000).Append("0D9A")), FormatCodePoints(sinhala));
+
+        var myanmar = CreateBuffer("1000 " + string.Join(' ', Enumerable.Repeat("1039 1000", 10_000)) + " " + string.Join(' ', Enumerable.Repeat("1031", 10_000)), out font);
+        MyanmarShaper.FindSyllables(myanmar.Info);
+        MyanmarShaper.Reorder(myanmar, font.Face);
+        Assert.Equal(string.Join(' ', Enumerable.Repeat("1031", 10_000).Append("1000").Concat(Enumerable.Repeat("1039 1000", 10_000))), FormatCodePoints(myanmar));
+
+        var devanagari = CreateBuffer("0915 " + string.Join(' ', Enumerable.Repeat("094D 0915", 10_000)) + " " + string.Join(' ', Enumerable.Repeat("093F", 10_000)), out font);
+        IndicShaper.FindSyllables(devanagari.Info);
+        var shaper = new IndicShaper(font.Face, UnicodeScript.Devanagari, ShapingFeature.ToTag("dev2"), firstBit: 5, _ => []);
+        shaper.ReorderBeforeBasicForms(devanagari);
+        shaper.ReorderAfterBasicForms(devanagari);
+        Assert.Equal("0915 " + string.Join(' ', Enumerable.Repeat("094D 0915", 9_999)) + " 094D " + string.Join(' ', Enumerable.Repeat("093F", 10_000)) + " 0915", FormatCodePoints(devanagari));
+    }
+
+    [Theory]
 
     // A language has the tag the registry of OpenType gives for its ISO 639 code, whatever the case of the subtags and
     // the form of the code; the region and the script say nothing of most languages.
@@ -1250,6 +1677,35 @@ public sealed class TextShaperTests
         Assert.Equal($"{Glyph(0xFE8E)} {Glyph(0xFEDF)}", Shaped("\u0644\u0627"));
     }
 
+    [Fact]
+    public void LongTextsOfLigaturesAndJoinersTakeTheFormsOfShortOnes()
+    {
+        // Thousands of lams and alefs, with a mark between them or not, and runs of thousands of joiners: the alefs of
+        // the ligatures are removed together once the forms are found, and a run of joiners is passed over once, from
+        // the lam before it. The glyphs are given from right to left.
+        const int Count = 20_000;
+        var font = FontTestSupport.Load(FontSamples.ArabicForms());
+        int Glyph(int character) => font.Face.MapCodePoint(character);
+        string Shaped(string text)
+        {
+            var buffer = new GlyphBuffer(FontResourceLimits.Default);
+            TextShaper.AddText(buffer, text);
+            TextShaper.Shape(buffer, font.Face, UnicodeScript.Arabic, languages: [], isRightToLeft: true, []);
+            return string.Join(' ', buffer.Info.ToArray().Select(glyph => string.Create(CultureInfo.InvariantCulture, $"{glyph.Glyph}={glyph.Cluster}")));
+        }
+
+        string Repeated(int count, Func<int, string> glyphs) => string.Join(' ', Enumerable.Range(0, count).Reverse().Select(glyphs));
+
+        Assert.Equal(Repeated(Count, i => $"{Glyph(0xFEFB)}={2 * i}"), Shaped(string.Concat(Enumerable.Repeat("\u0644\u0627", Count))));
+        Assert.Equal(Repeated(Count, i => $"{Glyph(0x064E)}={3 * i} {Glyph(0xFEFB)}={3 * i}"), Shaped(string.Concat(Enumerable.Repeat("\u0644\u064E\u0627", Count))));
+        Assert.Equal(
+            $"{Repeated(Count, _ => $"{Glyph(' ')}=0")} {Glyph(0xFEFB)}=0",
+            Shaped("\u0644" + new string('\u200D', Count) + "\u0627"));
+        Assert.Equal(
+            $"{Glyph(0xFE90)}={Count + 1} {Repeated(Count, _ => $"{Glyph(' ')}=0")} {Glyph(0xFE91)}=0",
+            Shaped("\u0628" + new string('\u200D', Count) + "\u0628"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1376,6 +1832,262 @@ public sealed class TextShaperTests
         var buffer = Shape(font, new string('A', 500));
         Assert.Equal(500, buffer.Length);
         Assert.Equal(FontSamples.BoxA, buffer.Info[^1].Glyph);
+    }
+
+    [Fact]
+    public void AContextualLookupThatMultipliesTheGlyphsInPlaceIsChargedForTheGlyphsItMoves()
+    {
+        // A contextual lookup changes the glyphs in place: each sequence its rule applies moves the glyphs after it. A
+        // text gets the work of its length: the rule doubles each A of three thousand.
+        var builder = FontSamples.Boxes();
+        builder.RawTables["GSUB"] = CreateSubstitutions([1], MultipleSubstitution(FontSamples.BoxA, 6000), ContextualSubstitution(FontSamples.BoxA, 2), MultipleSubstitution(FontSamples.BoxA, 2));
+        var buffer = Shape(FontTestSupport.Load(builder), new string('A', 3000));
+        Assert.Equal(6000, buffer.Length);
+        Assert.Equal([0, 0, 1, 1], buffer.Info[..4].ToArray().Select(info => info.Cluster));
+        Assert.Equal(2999, buffer.Info[^1].Cluster);
+
+        // A font that multiplies one character into six thousand glyphs first does not get the work of six thousand
+        // characters to move them, whether the substitution without context changes the glyphs in place or not.
+        builder.RawTables["GSUB"] = CreateSubstitutions([0, 1], MultipleSubstitution(FontSamples.BoxA, 6000), ContextualSubstitution(FontSamples.BoxA, 2), MultipleSubstitution(FontSamples.BoxA, 2));
+        var font = FontTestSupport.Load(builder);
+        Assert.Throws<InvalidFontException>(() => { _ = Shape(font, "A"); });
+        var inPlace = new GlyphBuffer(FontResourceLimits.Default) { DisablesOutput = true };
+        TextShaper.AddText(inPlace, "A");
+        Assert.Throws<InvalidFontException>(() => TextShaper.Shape(inPlace, font.Face, UnicodeScript.Latin, languages: [], isRightToLeft: false, features: []));
+
+        // The same glyphs from a substitution without context, which writes them to an output, are not charged.
+        builder.RawTables["GSUB"] = CreateSubstitutions([0, 1], MultipleSubstitution(FontSamples.BoxA, 6000), MultipleSubstitution(FontSamples.BoxA, 2));
+        Assert.Equal(12000, Shape(FontTestSupport.Load(builder), "A").Length);
+    }
+
+    [Fact]
+    public void TheSelectorsAndTheCharactersWithoutVisibleFormOfALongTextLeaveItInOnePass()
+    {
+        // Each selector or character removed would move the glyphs after it: a long text would take a time in
+        // proportion with its square. The glyphs and clusters are those of each part of the text alone.
+        var builder = FontSamples.Boxes();
+        builder.CmapFormats = FontCmapFormats.Format4 | FontCmapFormats.Format14;
+        builder.VariationSequences[(0xFE00, 'A')] = FontSamples.BoxB;
+        builder.VariationSequences[(0xFE01, 'A')] = -1;
+        var font = FontTestSupport.Load(builder);
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Latin, "A\uFE00C", "3=0 4=2");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Latin, "A\uFE01C\uFE02", "2=0 4=2 1=2");
+
+        // A font without space: the characters without visible form are removed.
+        builder.CharacterMap.Remove(' ');
+        builder.CharacterMap.Remove(0xA0);
+        font = FontTestSupport.Load(builder);
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Latin, "A\u200BB", "2=0 3=2");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Latin, "A\u00AD\u2060\u200B", "2=0");
+    }
+
+    [Fact]
+    public void TheCharactersOfALongTextAreComposedAndDecomposedInOnePass()
+    {
+        // The font has U+00C1: a character and its mark are composed, each composition removing a glyph.
+        AssertShapesEachRepetitionAlike(Boxes, UnicodeScript.Latin, "A\u0301B", "10=0 3=2");
+
+        // A font without U+00C1: the character is decomposed, each decomposition inserting a glyph.
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap.Remove(0x00C1);
+        var font = FontTestSupport.Load(builder);
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Latin, "\u00C1B", "2=0 9=0 3=1");
+    }
+
+    [Fact]
+    public void ALongRunOfMarksIsSortedByClassKeepingTheOrderOfTheMarksOfAClass()
+    {
+        // The marks of A, by class: the grave below (220), then the acute and the diaeresis above (230), in the order
+        // of the text. They are one cluster.
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap.Remove(0x00C1);
+        builder.CharacterMap[0x0316] = FontSamples.Boxa;
+        builder.CharacterMap[0x0308] = FontSamples.ScaledH;
+        var font = FontTestSupport.Load(builder);
+        var buffer = Shape(font, "A" + string.Concat(Enumerable.Repeat("\u0301\u0316\u0308", 1000)));
+        int[] expected = [FontSamples.BoxA, .. Enumerable.Repeat(FontSamples.Boxa, 1000), .. Enumerable.Repeat(new[] { FontSamples.AcuteMark, FontSamples.ScaledH }, 1000).SelectMany(glyphs => glyphs)];
+        Assert.Equal(expected, buffer.Info.ToArray().Select(info => info.Glyph));
+        Assert.All(buffer.Info.ToArray(), info => Assert.Equal(0, info.Cluster));
+        Assert.Equal("2=0 8=0 9=0 11=0", Clusters(font, "A\u0301\u0316\u0308", UnicodeScript.Latin));
+    }
+
+    [Fact]
+    public void TheSaraAmOfALongTextAreDecomposedInOnePass()
+    {
+        // Thai: ko kai (2), mai ek (3), nikhahit (4), sara aa (5).
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x0E01] = FontSamples.BoxA;
+        builder.CharacterMap[0x0E48] = FontSamples.BoxB;
+        builder.CharacterMap[0x0E4D] = FontSamples.BoxC;
+        builder.CharacterMap[0x0E32] = FontSamples.TriangleD;
+        var font = FontTestSupport.Load(builder);
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Thai, "\u0E01\u0E48\u0E33", "2=0 4=0 3=0 5=0");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Thai, "\u0E01\u0E33\u0E4D\u0E32", "2=0 4=0 5=0 4=0 5=3");
+
+        // A sara am after a sara am joins its cluster: the cluster of a text of sara am is the whole text.
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, "\u0E01" + new string('\u0E33', 20000));
+        TextShaper.Shape(buffer, font.Face, UnicodeScript.Thai, languages: [], isRightToLeft: false, features: []);
+        Assert.Equal(40001, buffer.Length);
+        Assert.Equal([FontSamples.BoxA, FontSamples.BoxC, FontSamples.TriangleD, FontSamples.BoxC], buffer.Info[..4].ToArray().Select(info => info.Glyph));
+        Assert.All(buffer.Info.ToArray(), info => Assert.Equal(0, info.Cluster));
+    }
+
+    [Fact]
+    public void TheSyllablesOfALongHangulTextAreComposedInOnePass()
+    {
+        // A leading consonant (2), a vowel (3), a trailing consonant (4), the syllables they make without (5) and with
+        // (6) the trailing consonant, a tone mark (7, with a width) and the dotted circle (8).
+        var builder = FontSamples.Boxes();
+        builder.CharacterMap[0x1100] = FontSamples.BoxA;
+        builder.CharacterMap[0x1161] = FontSamples.BoxB;
+        builder.CharacterMap[0x11A8] = FontSamples.BoxC;
+        builder.CharacterMap[0xAC00] = FontSamples.TriangleD;
+        builder.CharacterMap[0xAC01] = FontSamples.FrameE;
+        builder.CharacterMap[0x302E] = FontSamples.OverlapF;
+        builder.CharacterMap[0x25CC] = FontSamples.Boxa;
+        var font = FontTestSupport.Load(builder);
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Hangul, "\u1100\u1161", "5=0");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Hangul, "\u1100\u1161\u11A8\u302E", "7=0 6=0");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Hangul, "\uAC00\u11A8\uAC00\u302E", "6=0 7=2 5=2");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Hangul, "\u1100\u302E", "2=0 7=0 8=0");
+
+        // A font without the syllable of a block draws it with its letters.
+        builder.CharacterMap.Remove(0xAC01);
+        font = FontTestSupport.Load(builder);
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Hangul, "\uAC01", "2=0 3=0 4=0");
+        AssertShapesEachRepetitionAlike(font, UnicodeScript.Hangul, "\uAC00\u11A8\u302E", "7=0 2=0 3=0 4=0");
+    }
+
+    /// <summary>
+    /// Shapes a text and the text repeated many times: the glyphs of each repetition are the glyphs of the text, with
+    /// the clusters of its characters.
+    /// </summary>
+    private static void AssertShapesEachRepetitionAlike(Font font, UnicodeScript script, string text, string expected)
+    {
+        const int Count = 10_000;
+        Assert.Equal(expected, Clusters(font, text, script));
+        var glyphs = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(glyphs, text);
+        TextShaper.Shape(glyphs, font.Face, script, languages: [], isRightToLeft: false, features: []);
+        var once = glyphs.Info.ToArray();
+
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, string.Concat(Enumerable.Repeat(text, Count)));
+        TextShaper.Shape(buffer, font.Face, script, languages: [], isRightToLeft: false, features: []);
+        var expectedGlyphs = Enumerable.Range(0, Count).SelectMany(repetition => once.Select(info => (info.Glyph, info.Cluster + (repetition * text.Length)))).ToArray();
+        Assert.Equal(expectedGlyphs, buffer.Info.ToArray().Select(info => (info.Glyph, info.Cluster)).ToArray());
+    }
+
+    /// <summary>Creates a GSUB table whose <c>ccmp</c> feature has some of the lookups, given as tables.</summary>
+    private static byte[] CreateSubstitutions(int[] featureLookups, params byte[][] lookups)
+    {
+        var table = new List<byte>();
+        void UInt16(int value)
+        {
+            table.Add((byte)(value >> 8));
+            table.Add((byte)value);
+        }
+
+        // The header, the script list (the default script, whose default language system has the feature 0) at 10,
+        // the feature list at 30, then the lookup list.
+        UInt16(1);
+        UInt16(0);
+        UInt16(10);
+        UInt16(30);
+        UInt16(30 + 12 + (featureLookups.Length * 2));
+        UInt16(1);
+        table.AddRange("DFLT"u8.ToArray());
+        UInt16(8);
+        UInt16(4);
+        UInt16(0);
+        UInt16(0);
+        UInt16(0xFFFF);
+        UInt16(1);
+        UInt16(0);
+
+        UInt16(1);
+        table.AddRange("ccmp"u8.ToArray());
+        UInt16(8);
+        UInt16(0);
+        UInt16(featureLookups.Length);
+        foreach (var lookup in featureLookups)
+        {
+            UInt16(lookup);
+        }
+
+        UInt16(lookups.Length);
+        var offset = 2 + (lookups.Length * 2);
+        foreach (var lookup in lookups)
+        {
+            UInt16(offset);
+            offset += lookup.Length;
+        }
+
+        foreach (var lookup in lookups)
+        {
+            table.AddRange(lookup);
+        }
+
+        return [.. table];
+    }
+
+    /// <summary>Creates a lookup that replaces a glyph by a number of copies of it (GSUB type 2).</summary>
+    private static byte[] MultipleSubstitution(int glyph, int count)
+    {
+        var table = new List<byte>();
+        void UInt16(int value)
+        {
+            table.Add((byte)(value >> 8));
+            table.Add((byte)value);
+        }
+
+        // The lookup, its subtable at 8, the sequence at 8 from the subtable, then the coverage table.
+        UInt16(2);
+        UInt16(0);
+        UInt16(1);
+        UInt16(8);
+        UInt16(1);
+        UInt16(8 + 2 + (count * 2));
+        UInt16(1);
+        UInt16(8);
+        UInt16(count);
+        for (var i = 0; i < count; i++)
+        {
+            UInt16(glyph);
+        }
+
+        UInt16(1);
+        UInt16(1);
+        UInt16(glyph);
+        return [.. table];
+    }
+
+    /// <summary>Creates a lookup that applies another lookup at each glyph of a kind (GSUB type 5, format 3).</summary>
+    private static byte[] ContextualSubstitution(int glyph, int lookup)
+    {
+        var table = new List<byte>();
+        void UInt16(int value)
+        {
+            table.Add((byte)(value >> 8));
+            table.Add((byte)value);
+        }
+
+        // The lookup, its subtable at 8: one glyph, one lookup record, the coverage table at 12 from the subtable.
+        UInt16(5);
+        UInt16(0);
+        UInt16(1);
+        UInt16(8);
+        UInt16(3);
+        UInt16(1);
+        UInt16(1);
+        UInt16(12);
+        UInt16(0);
+        UInt16(lookup);
+        UInt16(1);
+        UInt16(1);
+        UInt16(glyph);
+        return [.. table];
     }
 
     [Fact]
@@ -1899,11 +2611,25 @@ public sealed class TextShaperTests
             BinaryPrimitives.WriteUInt16BigEndian(table.AsSpan(2 + (i * 2)), (ushort)words[i]);
         }
 
-        var cache = new CoverageCache(offset: 2);
+        var cache = new CoverageCache(CreateDigests(), offset: 2);
+
+        // A cache whose digests have no memory left for its pages, and one whose digests have no work left to check
+        // the order of the table, look the glyphs up in the table.
+        var withoutMemory = CreateDigests();
+        Assert.True(withoutMemory.TryReserve(withoutMemory.RemainingMemory));
+        var withoutPages = new CoverageCache(withoutMemory, offset: 2);
+        var withoutWork = CreateDigests();
+        Assert.True(withoutWork.TryCharge(withoutWork.RemainingWork));
+        var withoutOrder = new CoverageCache(withoutWork, offset: 2);
         for (var glyph = 0; glyph < 1100; glyph++)
         {
-            Assert.Equal(Find(() => LayoutCommon.GetCoverage(table, 2, glyph)), Find(() => cache.Get(table, glyph)));
+            var expected = Find(() => LayoutCommon.GetCoverage(table, 2, glyph));
+            Assert.Equal(expected, Find(() => cache.Get(table, glyph)));
+            Assert.Equal(expected, Find(() => withoutPages.Get(table, glyph)));
+            Assert.Equal(expected, Find(() => withoutOrder.Get(table, glyph)));
         }
+
+        Assert.Equal(0, withoutMemory.RemainingMemory);
 
         static string Find(Func<int> lookup)
         {
@@ -1918,11 +2644,294 @@ public sealed class TextShaperTests
         }
     }
 
+    [Fact]
+    public void TheCoverageCachesKeepTheMemoryOfThePagesThatCoverGlyphs()
+    {
+        // A coverage table of the glyphs 1 to 3, at the offset 2 of a table.
+        byte[] table = [0, 0, 0, 1, 0, 3, 0, 1, 0, 2, 0, 3];
+        var digests = CreateDigests();
+        var memory = digests.RemainingMemory;
+        var cache = digests.GetCoverage(2);
+        Assert.NotNull(cache);
+        Assert.Equal(memory - CoverageCache.Size, digests.RemainingMemory);
+
+        // A page without glyph of the table is the shared empty page: only the directory up to it is kept.
+        var directory = ((60_000 >> 8) + 1) * IntPtr.Size;
+        Assert.Equal(LayoutCommon.NotCovered, cache.Get(table, 60_000));
+        Assert.Equal(memory - CoverageCache.Size - directory, digests.RemainingMemory);
+        Assert.Equal(2, cache.Get(table, 3));
+        Assert.Equal(memory - CoverageCache.Size - directory - CoverageCache.PageSize, digests.RemainingMemory);
+
+        // Once the memory is spent, no other cache is made: the glyphs are looked up in their table.
+        Assert.True(digests.TryReserve(digests.RemainingMemory));
+        Assert.Null(digests.GetCoverage(4));
+        Assert.Same(cache, digests.GetCoverage(2));
+        Assert.Equal(1, cache.Get(table, 2));
+    }
+
+    [Fact]
+    public void TheLookupsAtOneOffsetShareTheirDigests()
+    {
+        // Two thousand lookups that are one lookup of a thousand subtables, which are one subtable whose coverage has
+        // a hundred glyphs: the subtables are read once, and the coverage once.
+        var font = FontTestSupport.Load(CreateFontWithSubtables(lookupCount: 2000, subtableCount: 1000, coverageCount: 100));
+        var digests = ShapingCache.Create(font.Face, isPositioning: false);
+        var work = digests.RemainingWork;
+        var digest = digests.Get(0, out var subtables);
+        Assert.True(digest.MayContain(FontSamples.BoxB));
+        Assert.NotNull(subtables);
+        Assert.True(digests.IsSimpleSubstitution(0));
+        Assert.Equal(work - 1000 - 100, digests.RemainingWork);
+        for (var i = 1; i < 2000; i++)
+        {
+            Assert.Equal(digest, digests.Get(i, out var others));
+            Assert.Same(subtables, others);
+            Assert.True(digests.IsSimpleSubstitution(i));
+        }
+
+        Assert.Equal(work - 1000 - 100, digests.RemainingWork);
+    }
+
+    [Fact]
+    public void TheDigestOfASharedCoverageIsKeptOnlyWhileTheMemoryAllowsIt()
+    {
+        // Once the memory is spent, the digest of the coverage the subtables share is not kept: the coverage is read
+        // for each subtable, and the digest is the same.
+        var font = FontTestSupport.Load(CreateFontWithSubtables(lookupCount: 1, subtableCount: 1000, coverageCount: 100));
+        var expected = ShapingCache.Create(font.Face, isPositioning: false).Get(0, out _);
+        var digests = ShapingCache.Create(font.Face, isPositioning: false);
+        Assert.True(digests.TryReserve(digests.RemainingMemory));
+        var work = digests.RemainingWork;
+        Assert.Equal(expected, digests.Get(0, out var subtables));
+        Assert.Null(subtables);
+        Assert.Equal(work - 1000 - (1000 * 100), digests.RemainingWork);
+        Assert.Equal(0, digests.RemainingMemory);
+    }
+
+    [Fact]
+    public void ALookupWhoseDigestIsRefusedTheWorkIsTriedAtEveryGlyph()
+    {
+        var builder = FontSamples.Boxes();
+        builder.KerningPairs.Clear();
+        builder.RawTables["GSUB"] = FontTestSupport.BuildSingleSubstitutions(("ccmp", FontSamples.BoxA, FontSamples.BoxC));
+        var font = FontTestSupport.Load(builder);
+
+        var digests = ShapingCache.Create(font.Face, isPositioning: false);
+        Assert.True(digests.TryCharge(digests.RemainingWork));
+        Assert.Equal(GlyphDigest.All, digests.Get(0, out var subtables));
+        Assert.Null(subtables);
+        Assert.True(digests.IsSimpleSubstitution(0));
+
+        // The digests of a cache whose work is spent give the glyphs the other digests give.
+        var cache = new ShapingCache();
+        var exhausted = cache.GetDigests(font.Face, isPositioning: false);
+        Assert.True(exhausted.TryCharge(exhausted.RemainingWork));
+        Assert.True(exhausted.TryReserve(exhausted.RemainingMemory));
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        TextShaper.AddText(buffer, "ABAB");
+        TextShaper.Shape(buffer, font.Face, UnicodeScript.Latin, languages: [], isRightToLeft: false, [], cache: cache);
+        Assert.Equal(Format(Shape(font, "ABAB")), Format(buffer));
+        Assert.Equal(FontSamples.BoxC, buffer.Info[0].Glyph);
+    }
+
+    [Fact]
+    public void AShapingCacheKeepsABoundedNumberOfPlansOfAFont()
+    {
+        var cache = new ShapingCache();
+        var face = Boxes.Face;
+        var first = cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]);
+        Assert.Same(first, cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]));
+        for (var value = 1; value < ShapingCache.MaxPlans; value++)
+        {
+            _ = cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", value)]);
+        }
+
+        Assert.Same(first, cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]));
+
+        // One more setting starts again from no plan.
+        _ = cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", ShapingCache.MaxPlans)]);
+        Assert.NotSame(first, cache.GetPlan(face, UnicodeScript.Latin, [], isRightToLeft: false, isVertical: false, [new ShapingFeature("ss01", 0)]));
+    }
+
+    [Fact]
+    public void TheMarksThatFollowABaseAreEachPlacedOnIt()
+    {
+        var font = FontTestSupport.Load(CreateMarkToBaseFont());
+        var single = Shape(font, "B́");
+        Assert.Equal(2, single.Length);
+        Assert.NotEqual(0, single.Positions[1].XOffset);
+
+        // Thousands of marks after one base: each is placed as the only one would be, without walking back over the
+        // marks before it.
+        var buffer = Shape(font, "B" + string.Concat(Enumerable.Repeat("́", 20_000)) + "B́");
+        Assert.Equal(20_003, buffer.Length);
+        for (var i = 1; i < buffer.Length; i++)
+        {
+            var expected = i == 20_001 ? single.Positions[0] : single.Positions[1];
+            Assert.Equal(expected.XOffset, buffer.Positions[i].XOffset);
+            Assert.Equal(expected.YOffset, buffer.Positions[i].YOffset);
+            Assert.Equal(expected.XAdvance, buffer.Positions[i].XAdvance);
+        }
+    }
+
+    [Fact]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheMarksOfABaseAreAttachedAsEachOneAlone()
+    {
+        // Bases followed by runs of marks, in clusters of any order: the positions and the glyphs that are unsafe to break
+        // are the ones of each mark attached on its own, as GlyphBuffer.MarkUnsafeToBreak marks them.
+        var font = FontTestSupport.Load(CreateMarkToBaseFont());
+        var face = font.Face;
+        var random = new Random(42);
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        var marks = new List<bool>();
+        for (var run = 0; run < 40; run++)
+        {
+            var count = random.Next(0, 3) == 0 ? random.Next(30, 120) : random.Next(0, 6);
+            for (var i = 0; i <= count; i++)
+            {
+                marks.Add(i > 0);
+            }
+        }
+
+        foreach (var isMark in marks)
+        {
+            buffer.Add(isMark ? 0x0301 : 'B', random.Next(0, marks.Count));
+            ref var info = ref buffer.Info[^1];
+            info.Glyph = isMark ? FontSamples.AcuteMark : FontSamples.BoxB;
+            info.Mask = uint.MaxValue;
+            info.Category = isMark ? UnicodeCategory.NonSpacingMark : UnicodeCategory.UppercaseLetter;
+        }
+
+        buffer.StartShaping();
+        buffer.CreatePositions();
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            buffer.Positions[i].XAdvance = marks[i] ? 7 : 512;
+            buffer.Positions[i].YAdvance = marks[i] ? 3 : 0;
+        }
+
+        var clusters = buffer.Info.ToArray().Select(info => info.Cluster).ToArray();
+        var advances = buffer.Positions.ToArray();
+        var applier = new LayoutApplier(buffer, face);
+        applier.SetGlyphClasses();
+        applier.Begin(face.Gpos!, face.GposData, isPositioning: true, isRightToLeft: false, digests: ShapingCache.Create(face, isPositioning: true));
+        applier.ApplyLookup(0, uint.MaxValue);
+        LayoutApplier.FinishPositions(buffer.Positions, isRightToLeft: false);
+
+        var unsafeToBreak = new bool[marks.Count];
+        var lastBase = -1;
+        for (var i = 0; i < marks.Count; i++)
+        {
+            if (!marks[i])
+            {
+                lastBase = i;
+                Assert.Equal(0, buffer.Positions[i].XOffset);
+                continue;
+            }
+
+            if (lastBase < 0)
+                continue;
+
+            var minimum = clusters.AsSpan(lastBase, i + 1 - lastBase).ToArray().Min();
+            for (var j = lastBase; j <= i; j++)
+            {
+                unsafeToBreak[j] |= clusters[j] != minimum;
+            }
+
+            int x = 0, y = 0;
+            for (var j = lastBase; j < i; j++)
+            {
+                x += advances[j].XAdvance;
+                y += advances[j].YAdvance;
+            }
+
+            Assert.Equal(200 - (-50) - x, buffer.Positions[i].XOffset);
+            Assert.Equal(700 - 10 - y, buffer.Positions[i].YOffset);
+        }
+
+        for (var i = 0; i < marks.Count; i++)
+        {
+            Assert.Equal(unsafeToBreak[i], buffer.Info[i].IsUnsafeToBreak);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Deterministic seeded test inputs.")]
+    public void TheOffsetsOfAttachedGlyphsAreCompletedFromTheGlyphTheyAreAttachedTo(bool isRightToLeft)
+    {
+        // Marks attached to glyphs near and far before them, some to other marks, and glyphs attached by their exits: the
+        // positions are the ones of adding the advances between each glyph and the glyph it is attached to.
+        var random = new Random(7);
+        var positions = new GlyphPosition[2000];
+        for (var i = 0; i < positions.Length; i++)
+        {
+            positions[i] = new GlyphPosition { XAdvance = random.Next(-100, 1000), YAdvance = random.Next(-50, 50), XOffset = random.Next(-300, 300), YOffset = random.Next(-300, 300) };
+            if (i > 0 && random.Next(0, 3) > 0)
+            {
+                positions[i].AttachmentType = random.Next(0, 5) == 0 ? GlyphPosition.CursiveAttachment : GlyphPosition.MarkAttachment;
+                positions[i].AttachmentChain = -(random.Next(0, 4) == 0 ? random.Next(1, Math.Min(i, 300) + 1) : random.Next(1, Math.Min(i, 3) + 1));
+            }
+        }
+
+        // The completion of the positions as it was written first, one advance at a time.
+        var expected = positions.ToArray();
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Resolve(expected, i, 0, isRightToLeft);
+        }
+
+        LayoutApplier.FinishPositions(positions, isRightToLeft);
+        Assert.Equal(expected, positions);
+
+        static void Resolve(GlyphPosition[] positions, int index, int depth, bool isRightToLeft)
+        {
+            ref var position = ref positions[index];
+            var chain = position.AttachmentChain;
+            if (chain == 0)
+                return;
+
+            var type = position.AttachmentType;
+            position.AttachmentChain = 0;
+            var parent = index + chain;
+            if ((uint)parent >= (uint)positions.Length || depth > 64)
+                return;
+
+            Resolve(positions, parent, depth + 1, isRightToLeft);
+            if (type == GlyphPosition.CursiveAttachment)
+            {
+                position.YOffset += positions[parent].YOffset;
+                return;
+            }
+
+            position.XOffset += positions[parent].XOffset;
+            if (isRightToLeft)
+            {
+                for (var i = parent + 1; i <= index; i++)
+                {
+                    position.XOffset += positions[i].XAdvance;
+                    position.YOffset += positions[i].YAdvance;
+                }
+            }
+            else
+            {
+                for (var i = parent; i < index; i++)
+                {
+                    position.XOffset -= positions[i].XAdvance;
+                    position.YOffset -= positions[i].YAdvance;
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// Creates a font whose <c>ccmp</c> feature has lookups that all are the same table, which has subtables that all
-    /// are the same single substitution: it replaces the box B by itself.
+    /// are the same single substitution: it replaces the box B, and the glyphs after it up to the size of its coverage,
+    /// by themselves.
     /// </summary>
-    private static FontBuilder CreateFontWithSubtables(int lookupCount, int subtableCount)
+    private static FontBuilder CreateFontWithSubtables(int lookupCount, int subtableCount, int coverageCount = 1)
     {
         var table = new List<byte>();
         void UInt16(int value)
@@ -1980,11 +2989,92 @@ public sealed class TextShaperTests
         UInt16(6);
         UInt16(0);
         UInt16(1);
-        UInt16(1);
-        UInt16(FontSamples.BoxB);
+        UInt16(coverageCount);
+        for (var i = 0; i < coverageCount; i++)
+        {
+            UInt16(FontSamples.BoxB + i);
+        }
 
         var builder = FontSamples.Boxes();
         builder.RawTables["GSUB"] = [.. table];
+        return builder;
+    }
+
+    /// <summary>Creates the digests of the lookups of the GSUB table of a font.</summary>
+    private static LookupDigests CreateDigests() => ShapingCache.Create(FontTestSupport.Load(CreateFontWithSubtables(lookupCount: 1, subtableCount: 1)).Face, isPositioning: false);
+
+    /// <summary>
+    /// Creates a font whose <c>mark</c> feature places the acute accent on the box B: the anchor of the B is at
+    /// (200, 700), the one of the accent at (-50, 10).
+    /// </summary>
+    private static FontBuilder CreateMarkToBaseFont()
+    {
+        var table = new List<byte>();
+        void UInt16(int value)
+        {
+            table.Add((byte)(value >> 8));
+            table.Add((byte)value);
+        }
+
+        // The header, the script list (the default script, whose default language system has one feature), the feature
+        // list (mark, with one lookup) and the lookup list.
+        UInt16(1);
+        UInt16(0);
+        UInt16(10);
+        UInt16(30);
+        UInt16(44);
+        UInt16(1);
+        table.AddRange("DFLT"u8.ToArray());
+        UInt16(8);
+        UInt16(4);
+        UInt16(0);
+        UInt16(0);
+        UInt16(0xFFFF);
+        UInt16(1);
+        UInt16(0);
+        UInt16(1);
+        table.AddRange("mark"u8.ToArray());
+        UInt16(8);
+        UInt16(0);
+        UInt16(1);
+        UInt16(0);
+        UInt16(1);
+        UInt16(4);
+
+        // The lookup: one mark-to-base subtable at 56.
+        UInt16(4);
+        UInt16(0);
+        UInt16(1);
+        UInt16(8);
+
+        // The subtable: its coverage tables, one class of marks, the mark array and the base array.
+        UInt16(1);
+        UInt16(12);
+        UInt16(18);
+        UInt16(1);
+        UInt16(24);
+        UInt16(36);
+        UInt16(1);
+        UInt16(1);
+        UInt16(FontSamples.AcuteMark);
+        UInt16(1);
+        UInt16(1);
+        UInt16(FontSamples.BoxB);
+        UInt16(1);
+        UInt16(0);
+        UInt16(6);
+        UInt16(1);
+        UInt16(-50 & 0xFFFF);
+        UInt16(10);
+        UInt16(1);
+        UInt16(4);
+        UInt16(1);
+        UInt16(200);
+        UInt16(700);
+
+        var builder = FontSamples.Boxes();
+        builder.KerningPairs.Clear();
+        builder.RawTables["GPOS"] = [.. table];
         return builder;
     }
 
@@ -2034,9 +3124,108 @@ public sealed class TextShaperTests
         return buffer;
     }
 
+    /// <summary>
+    /// Cuts copies of a text given as code points into syllables and reorders them with the model of its script, with a
+    /// font that has a box for each character and for the dotted circle. Each glyph is in a cluster of its own, with a
+    /// mask that tells its place in the text.
+    /// </summary>
+    private static GlyphInfo[] ReorderSyllables(UnicodeScript script, string text, int count)
+    {
+        var codePoints = ParseCodePoints(text);
+        var builder = FontSamples.Boxes();
+        foreach (var item in codePoints)
+        {
+            builder.CharacterMap[item.CodePoint] = FontSamples.BoxA;
+        }
+
+        builder.CharacterMap[0x25CC] = FontSamples.BoxA;
+        var font = FontTestSupport.Load(builder);
+        var buffer = new GlyphBuffer(FontResourceLimits.Default);
+        for (var copy = 0; copy < count; copy++)
+        {
+            for (var i = 0; i < codePoints.Length; i++)
+            {
+                buffer.Add(codePoints[i].CodePoint, buffer.Length);
+                buffer.Info[^1].Mask = 1u << i;
+                buffer.Info[^1].Category = UnicodeProperties.GetGeneralCategory(codePoints[i].CodePoint);
+            }
+        }
+
+        switch (script)
+        {
+            case UnicodeScript.Devanagari or UnicodeScript.Malayalam:
+                IndicShaper.FindSyllables(buffer.Info);
+                new IndicShaper(font.Face, script, ShapingFeature.ToTag("xxx2"), firstBit: 5, _ => []).ReorderBeforeBasicForms(buffer);
+                break;
+            case UnicodeScript.Khmer:
+                KhmerShaper.FindSyllables(buffer.Info);
+                KhmerShaper.Reorder(buffer, font.Face, firstBit: 5, hasCfar: false);
+                break;
+            case UnicodeScript.Myanmar:
+                MyanmarShaper.FindSyllables(buffer.Info);
+                MyanmarShaper.Reorder(buffer, font.Face);
+                break;
+            default:
+                UniversalShaper.FindSyllables(buffer.Info);
+                UniversalShaper.Reorder(buffer, font.Face);
+                break;
+        }
+
+        return buffer.Info.ToArray();
+    }
+
+    private static string FormatSyllableGlyphs(IEnumerable<GlyphInfo> glyphs)
+    {
+        return string.Join(' ', glyphs.Select(glyph => string.Create(CultureInfo.InvariantCulture, $"{glyph.CodePoint:X4}={glyph.Cluster}/{glyph.Syllable:X2}/{glyph.Mask}/{glyph.SyllableCategory}")));
+    }
+
     private static string FormatCodePoints(GlyphBuffer buffer)
     {
         return string.Join(' ', buffer.Info.ToArray().Select(glyph => glyph.CodePoint.ToString("X4", CultureInfo.InvariantCulture)));
+    }
+
+    /// <summary>Gives the code point, the component and the cluster of each glyph.</summary>
+    private static string FormatGlyphs(GlyphBuffer buffer)
+    {
+        return string.Join(' ', buffer.Info.ToArray().Select(glyph => string.Create(CultureInfo.InvariantCulture, $"{glyph.CodePoint:X4}/{glyph.LigatureComponent}={glyph.Cluster}")));
+    }
+
+    private static GlyphBuffer Copy(GlyphBuffer buffer)
+    {
+        var copy = new GlyphBuffer(FontResourceLimits.Default);
+        foreach (var glyph in buffer.Info)
+        {
+            copy.Add(glyph.CodePoint, glyph.Cluster);
+            copy.Info[^1] = glyph;
+        }
+
+        return copy;
+    }
+
+    /// <summary>Cuts a text into the syllables of a model of complex scripts and gives the syllable of each character.</summary>
+    private static byte[] FindSyllables(string model, GlyphInfo[] text, long maxSteps)
+    {
+        var info = text.Select(glyph => new GlyphInfo { CodePoint = glyph.CodePoint, Category = UnicodeProperties.GetGeneralCategory(glyph.CodePoint) }).ToArray();
+        switch (model)
+        {
+            case "Indic":
+                IndicShaper.FindSyllables(info, maxSteps);
+                break;
+
+            case "Khmer":
+                KhmerShaper.FindSyllables(info, maxSteps);
+                break;
+
+            case "Myanmar":
+                MyanmarShaper.FindSyllables(info, maxSteps);
+                break;
+
+            default:
+                UniversalShaper.FindSyllables(info, maxSteps);
+                break;
+        }
+
+        return [.. info.Select(glyph => glyph.Syllable)];
     }
 
     /// <summary>Shapes a text in the order of its characters and gives the glyphs with their clusters.</summary>

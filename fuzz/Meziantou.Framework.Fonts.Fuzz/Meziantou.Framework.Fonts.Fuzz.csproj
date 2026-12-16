@@ -1,5 +1,5 @@
 <Project Sdk="Meziantou.NET.Sdk.Test">
-  <!-- Fuzz targets of Meziantou.Framework.Fonts (the TrueType hinting interpreter, the cvar table, the hints of CFF outlines, the subsetter, the shaper, the bitmap glyphs, the blocks of WOFF files, the SVG table, the Type 1 reader and the reader of the compressed resources). See fuzz/README.md. -->
+  <!-- Fuzz targets of Meziantou.Framework.Fonts (the TrueType hinting interpreter, the cvar table, the hints of CFF outlines, the subsetter, the shaper, the bitmap glyphs, the blocks of WOFF files, the SVG table, the palettes, the names, the Type 1 reader and the reader of the compressed resources). See fuzz/README.md. -->
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
     <IncludeDefaultTestReferences>false</IncludeDefaultTestReferences>

@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>
@@ -23,6 +25,10 @@ namespace Meziantou.Framework.Fonts;
 /// function through the edges that moved (in increasing order, never crossing), and shifted like the nearest edge
 /// beyond the first and the last one.
 /// </para>
+/// <para>
+/// The work is linear in the outline, up to the logarithm of a sort or of a search: the edges are found in buckets of
+/// their heights, the stems in the top edges sorted by height, and the coordinates are mapped by a binary search.
+/// </para>
 /// </remarks>
 internal sealed class LightHinter
 {
@@ -36,6 +42,14 @@ internal sealed class LightHinter
     private readonly double _upem;
     private readonly List<Zone> _zones = [];
     private readonly List<Edge> _edges = [];
+
+    // The edges by bucket of heights, one bucket per tolerance: the last edge added to each bucket, then the edge added
+    // before each edge to its bucket.
+    private readonly Dictionary<long, int> _edgeBuckets = [];
+    private readonly List<int> _previousEdgeInBucket = [];
+
+    // The top edges, by increasing height then index.
+    private readonly List<(double Y, int Index)> _topEdges = [];
     private readonly List<(double Original, double Hinted, int Priority)> _constraints = [];
     private readonly Recorder _recorder = new();
 
@@ -127,6 +141,8 @@ internal sealed class LightHinter
     private void FindEdges(List<byte> commands, Span<double> coordinates)
     {
         _edges.Clear();
+        _edgeBuckets.Clear();
+        _previousEdgeInBucket.Clear();
 
         // The direction of the contours: the sign of the area of the outline (the curves count as their control polygon).
         var area = 0.0;
@@ -238,18 +254,44 @@ internal sealed class LightHinter
         var minX = Math.Min(fromX, toX);
         var maxX = Math.Max(fromX, toX);
         var tolerance = 0.5 + (_upem / 500);
-        for (var i = 0; i < _edges.Count; i++)
+
+        // The edge it joins is the first one added within the tolerance, on its side. Such an edge is in one of the
+        // buckets around the one of the height (two on each side cover the rounding of the divisions), and a bucket
+        // holds one or two edges of a side: two edges of a side are never within the tolerance, or they would be one.
+        var bucket = GetBucket(y, tolerance);
+        var match = -1;
+        for (var candidateBucket = bucket - 2; candidateBucket <= bucket + 2; candidateBucket++)
         {
-            var edge = _edges[i];
-            if (edge.IsTop == isTop && Math.Abs(edge.Y - y) <= tolerance)
+            if (!_edgeBuckets.TryGetValue(GetBucketKey(candidateBucket, isTop), out var index))
+                continue;
+
+            for (; index >= 0; index = _previousEdgeInBucket[index])
             {
-                _edges[i] = edge with { MinX = Math.Min(edge.MinX, minX), MaxX = Math.Max(edge.MaxX, maxX) };
-                return;
+                var edge = _edges[index];
+                if (edge.IsTop == isTop && Math.Abs(edge.Y - y) <= tolerance && (match < 0 || index < match))
+                {
+                    match = index;
+                }
             }
         }
 
+        if (match >= 0)
+        {
+            var edge = _edges[match];
+            _edges[match] = edge with { MinX = Math.Min(edge.MinX, minX), MaxX = Math.Max(edge.MaxX, maxX) };
+            return;
+        }
+
+        var key = GetBucketKey(bucket, isTop);
+        _previousEdgeInBucket.Add(_edgeBuckets.TryGetValue(key, out var last) ? last : -1);
+        _edgeBuckets[key] = _edges.Count;
         _edges.Add(new Edge(y, minX, maxX, isTop));
     }
+
+    // The heights are bounded (FontErrors.MaxCoordinate): the clamp only keeps a bucket and its neighbors in range.
+    private static long GetBucket(double y, double tolerance) => (long)Math.Floor(Math.Clamp(y / tolerance, -1e15, 1e15));
+
+    private static long GetBucketKey(long bucket, bool isTop) => (bucket * 2) + (isTop ? 1 : 0);
 
     // ---- Constraints -------------------------------------------------------------------------------------------
 
@@ -275,7 +317,21 @@ internal sealed class LightHinter
             }
         }
 
-        // The stems: a bottom edge and the nearest top edge above it that overlaps it.
+        // The stems: a bottom edge and the nearest top edge above it that overlaps it, the first one added of those at
+        // that height. In the top edges sorted by height then index, it is the first one above the bottom edge that
+        // overlaps it. The top edges are more than the tolerance apart: about a hundred at most are within the
+        // thickness of a stem.
+        _topEdges.Clear();
+        for (var i = 0; i < _edges.Count; i++)
+        {
+            if (_edges[i].IsTop)
+            {
+                _topEdges.Add((_edges[i].Y, i));
+            }
+        }
+
+        _topEdges.Sort();
+        var topEdges = CollectionsMarshal.AsSpan(_topEdges);
         var maximumStem = _upem / 5;
         var overlap = _upem / 50;
         for (var i = 0; i < _edges.Count; i++)
@@ -285,19 +341,14 @@ internal sealed class LightHinter
                 continue;
 
             var best = -1;
-            for (var j = 0; j < _edges.Count; j++)
+            for (var k = FindFirstAbove(topEdges, bottom.Y); k < topEdges.Length && topEdges[k].Y - bottom.Y <= maximumStem; k++)
             {
-                var top = _edges[j];
-                if (!top.IsTop || top.Y <= bottom.Y || top.Y - bottom.Y > maximumStem)
-                    continue;
-
+                var top = _edges[topEdges[k].Index];
                 if (top.MaxX + overlap < bottom.MinX || bottom.MaxX + overlap < top.MinX)
                     continue;
 
-                if (best < 0 || top.Y < _edges[best].Y)
-                {
-                    best = j;
-                }
+                best = topEdges[k].Index;
+                break;
             }
 
             if (best < 0)
@@ -341,19 +392,28 @@ internal sealed class LightHinter
         _constraints.Sort((a, b) => a.Original != b.Original ? a.Original.CompareTo(b.Original) : b.Priority.CompareTo(a.Priority));
 
         // A gap of three quarters of a pixel or more between two edges keeps a pixel: the dot of an i does not touch
-        // its stem. The edges of stems above the gap move up with it, up to the next edge of an alignment zone.
-        for (var i = 1; i < _constraints.Count; i++)
+        // its stem. The edges of stems above the gap move up with it, up to the next edge of an alignment zone: the
+        // shifts of a run of stem edges add up as the run is walked. The hinted heights are whole numbers of pixels,
+        // so their sums are exact in any order.
+        var constraints = CollectionsMarshal.AsSpan(_constraints);
+        var runShift = 0.0;
+        for (var i = 1; i < constraints.Length; i++)
         {
-            var previous = _constraints[i - 1];
-            var current = _constraints[i];
-            if (current.Priority != 1 || current.Original - previous.Original < 0.75 || current.Hinted - previous.Hinted >= 1)
+            ref var current = ref constraints[i];
+            if (current.Priority != 1)
+            {
+                runShift = 0;
+                continue;
+            }
+
+            current.Hinted += runShift;
+            var previous = constraints[i - 1];
+            if (current.Original - previous.Original < 0.75 || current.Hinted - previous.Hinted >= 1)
                 continue;
 
             var shift = 1 - (current.Hinted - previous.Hinted);
-            for (var j = i; j < _constraints.Count && _constraints[j].Priority == 1; j++)
-            {
-                _constraints[j] = _constraints[j] with { Hinted = _constraints[j].Hinted + shift };
-            }
+            current.Hinted += shift;
+            runShift += shift;
         }
 
         var kept = 0;
@@ -380,23 +440,58 @@ internal sealed class LightHinter
             return y;
 
         var pixels = y * _scale;
-        var first = _constraints[0];
+        var constraints = CollectionsMarshal.AsSpan(_constraints);
+        var first = constraints[0];
         if (pixels <= first.Original)
             return (pixels + first.Hinted - first.Original) / _scale;
 
-        for (var i = 1; i < _constraints.Count; i++)
+        // The first constraint at or above the coordinate: the constraints are in strictly increasing order.
+        var low = 1;
+        var high = constraints.Length;
+        while (low < high)
         {
-            var next = _constraints[i];
-            if (pixels <= next.Original)
+            var middle = low + ((high - low) / 2);
+            if (pixels <= constraints[middle].Original)
             {
-                var previous = _constraints[i - 1];
-                var t = (pixels - previous.Original) / (next.Original - previous.Original);
-                return (previous.Hinted + ((next.Hinted - previous.Hinted) * t)) / _scale;
+                high = middle;
+            }
+            else
+            {
+                low = middle + 1;
             }
         }
 
-        var last = _constraints[^1];
+        if (low < constraints.Length)
+        {
+            var next = constraints[low];
+            var previous = constraints[low - 1];
+            var t = (pixels - previous.Original) / (next.Original - previous.Original);
+            return (previous.Hinted + ((next.Hinted - previous.Hinted) * t)) / _scale;
+        }
+
+        var last = constraints[^1];
         return (pixels + last.Hinted - last.Original) / _scale;
+    }
+
+    /// <summary>Gets the index of the first edge strictly above a height, in edges sorted by height.</summary>
+    private static int FindFirstAbove(ReadOnlySpan<(double Y, int Index)> edges, double y)
+    {
+        var low = 0;
+        var high = edges.Length;
+        while (low < high)
+        {
+            var middle = low + ((high - low) / 2);
+            if (edges[middle].Y <= y)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
     }
 
     private void Emit(List<byte> commands, Span<double> coordinates, OutlineSink sink)

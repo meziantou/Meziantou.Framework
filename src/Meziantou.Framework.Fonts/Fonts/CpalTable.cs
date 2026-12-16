@@ -13,6 +13,10 @@ internal sealed class CpalTable
     private const int UsableWithLightBackground = 0x0001;
     private const int UsableWithDarkBackground = 0x0002;
 
+    // The most colors of all the palettes together (PaletteCount * EntryCount), which Imaging and WebPlatform expand
+    // into arrays when the font is loaded. A font has a few palettes of at most a few thousand colors.
+    internal const int MaxPaletteColors = 1 << 20;
+
     private readonly int _colors;
     private readonly int _colorCount;
     private readonly int _types;
@@ -31,7 +35,7 @@ internal sealed class CpalTable
 
     public int PaletteCount { get; }
 
-    /// <summary>Reads the header of the table, or returns <see langword="null"/> when it has no palette or a version that is not known.</summary>
+    /// <summary>Reads the header of the table, or returns <see langword="null"/> when it has no palette, a version that is not known, or palettes whose colors are not all records of the table.</summary>
     public static CpalTable? Read(ReadOnlySpan<byte> table)
     {
         if (table.Length < 12)
@@ -48,6 +52,17 @@ internal sealed class CpalTable
         FontBinary.EnsureRange(table, 12, paletteCount * 2L);
         FontBinary.EnsureRange(table, colors, colorCount * 4L);
 
+        // "The number of color records in the color records array (numColorRecords) must be greater than or equal to
+        // max(colorRecordIndices) + numPaletteEntries": the colors of every palette are records of the table.
+        var maxFirstRecord = 0;
+        for (var i = 0; i < paletteCount; i++)
+        {
+            maxFirstRecord = Math.Max(maxFirstRecord, FontBinary.UInt16(table, 12 + (i * 2)));
+        }
+
+        if (maxFirstRecord + entryCount > colorCount)
+            return null;
+
         // Version 1 says, for each palette, the backgrounds it is made for.
         var types = 0;
         if (version == 1 && table.Length >= 16 + (paletteCount * 2))
@@ -57,6 +72,14 @@ internal sealed class CpalTable
             {
                 FontBinary.EnsureRange(table, types, paletteCount * 4L);
             }
+        }
+
+        // Palettes can share their records: a table of a few hundred kilobytes can declare 65,535 palettes of 65,535
+        // colors, which the users of the palettes would expand into billions of colors. The palettes beyond the limit
+        // are ignored; the first one, the default palette, is always kept.
+        if ((long)paletteCount * entryCount > MaxPaletteColors)
+        {
+            paletteCount = Math.Max(1, MaxPaletteColors / entryCount);
         }
 
         return new CpalTable(entryCount, paletteCount, colors, colorCount, types);

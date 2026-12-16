@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 
 namespace Meziantou.Framework.Fonts;
@@ -836,21 +837,20 @@ internal sealed class ColrTable
             _budget.Charge(count);
             var stopLength = isVariable ? 10 : 6;
             var first = _stops.Count;
+            var isSorted = true;
             for (var i = 0; i < count; i++)
             {
                 var stop = line + 3 + (i * stopLength);
                 var variation = isVariable ? FontBinary.UInt32(table, stop + 6) : NoVariation;
                 var offset = ReadF2Dot14(stop, variation, 0);
-                var color = GetColor(offset, FontBinary.UInt16(table, stop + 2), Math.Clamp(ReadF2Dot14(stop + 4, variation, 1), 0, 1));
+                isSorted &= i == 0 || _stops[^1].Offset <= offset;
+                _stops.Add(GetColor(offset, FontBinary.UInt16(table, stop + 2), Math.Clamp(ReadF2Dot14(stop + 4, variation, 1), 0, 1)));
+            }
 
-                // An insertion sort, which keeps the order of the stops at the same offset.
-                var position = _stops.Count;
-                while (position > first && _stops[position - 1].Offset > offset)
-                {
-                    position--;
-                }
-
-                _stops.Insert(position, color);
+            // The stops are sorted by offset, those at the same offset in their order. The stops of a font usually are.
+            if (!isSorted)
+            {
+                SortStops(CollectionsMarshal.AsSpan(_stops).Slice(first, count));
             }
 
             // "Color lines": when every stop is at the same offset, or when a sweep starts and ends at the same angle, a
@@ -874,6 +874,29 @@ internal sealed class ColrTable
             return _paints.Count - 1;
         }
 
+        /// <summary>
+        /// Sorts stops by offset, and keeps the order of the stops at the same offset: the index of each stop breaks the
+        /// ties of an unstable sort, which is not quadratic as an insertion sort would be for a long color line.
+        /// </summary>
+        private static void SortStops(Span<ColorStop> stops)
+        {
+            var keys = ArrayPool<(double Offset, int Index)>.Shared.Rent(stops.Length);
+            try
+            {
+                var span = keys.AsSpan(0, stops.Length);
+                for (var i = 0; i < span.Length; i++)
+                {
+                    span[i] = (stops[i].Offset, i);
+                }
+
+                span.Sort(stops);
+            }
+            finally
+            {
+                ArrayPool<(double Offset, int Index)>.Shared.Return(keys);
+            }
+        }
+
         /// <summary>Gets a color of the palette with an opacity; an entry the palette does not have is the color of the text.</summary>
         private readonly ColorStop GetColor(double offset, int paletteIndex, double alpha)
         {
@@ -886,7 +909,10 @@ internal sealed class ColrTable
         private readonly double ReadF2Dot14(int position, uint variation, int index)
             => (FontBinary.Int16(_table, position) + Delta(variation, index)) / 16384;
 
-        /// <summary>Gets the delta of a field of a paint for the instance of a variable font: it is not rounded.</summary>
+        /// <summary>
+        /// Gets the delta of a field of a paint for the instance of a variable font: it is not rounded. Each region of the
+        /// item costs an operation of the budget, since a paint or a stop can have many.
+        /// </summary>
         private readonly double Delta(uint variation, int index)
         {
             var scalars = _face.Instance is null ? default : _face.Instance.ColorScalars.AsSpan();
@@ -901,6 +927,7 @@ internal sealed class ColrTable
                 ItemVariationStore.ReadIndexMap(_table, _colr._variationMap, (int)Math.Min(item, int.MaxValue), out outer, out inner);
             }
 
+            _budget.Charge(ItemVariationStore.GetRegionCount(_table, _colr.VariationStore, outer));
             return ItemVariationStore.GetDelta(_table, _colr.VariationStore, outer, inner, scalars);
         }
     }

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
 namespace Meziantou.Framework.Fonts;
@@ -30,6 +31,14 @@ internal static class SystemFontScanner
     private const int MaxOs2Length = 128;
 
     private const int MaxRecursionDepth = 16;
+
+    // The bytes a scan reads from a file beyond twice its length: the headers of the faces of a collection are read
+    // with their directories.
+    private const int ReadSlack = 64 * 1024;
+
+    // The family names a face keeps: a font names its family in a few dozen languages at most, and the collection
+    // indexes every name of every face.
+    private const int MaxFamilyNames = 256;
 
     private static readonly PooledFontEnvironment CompressedFontEnvironment = new(FontResourceLimits.Default, maxLiveAllocationBytes: 256L * 1024 * 1024);
 
@@ -201,13 +210,26 @@ internal static class SystemFontScanner
     }
 
     /// <summary>Reads the faces of a font collection: OpenType specification, "Font Collections".</summary>
+    /// <remarks>
+    /// The faces of a collection share tables, and can share their table directory: a directory, and a set of the
+    /// tables that describe a face, are read and parsed once per file, whatever the number of faces that refer to them.
+    /// </remarks>
     private static SystemFontDescriptor[] ReadCollection(FileSource source, string path, ReadOnlySpan<byte> header)
     {
         var offsets = ReadCollectionOffsets(source, header, out var count);
         var faces = new SystemFontDescriptor[count];
+        var facesByDirectory = new Dictionary<uint, SystemFontDescriptor>();
+        var facesByTables = new Dictionary<FaceTables, SystemFontDescriptor>();
         for (var i = 0; i < count; i++)
         {
-            faces[i] = ReadFace(source, path, FontBinary.UInt32(offsets, i * 4), i);
+            var offset = FontBinary.UInt32(offsets, i * 4);
+            if (!facesByDirectory.TryGetValue(offset, out var face))
+            {
+                face = ReadFace(source, path, offset, i, facesByTables);
+                facesByDirectory.Add(offset, face);
+            }
+
+            faces[i] = face.WithFaceIndex(i);
         }
 
         return faces;
@@ -304,7 +326,12 @@ internal static class SystemFontScanner
     }
 
     /// <summary>Reads the names and the style of a face, and checks what the font code checks of the tables that are read.</summary>
-    private static SystemFontDescriptor ReadFace(FileSource source, string path, long offset, int faceIndex)
+    /// <param name="source">The bytes of the file.</param>
+    /// <param name="path">The path of the file.</param>
+    /// <param name="offset">The position of the table directory of the face.</param>
+    /// <param name="faceIndex">The index of the face in the file.</param>
+    /// <param name="facesByTables">The faces of the file already read, by the tables that describe them, or <see langword="null"/> for a file of one face.</param>
+    private static SystemFontDescriptor ReadFace(FileSource source, string path, long offset, int faceIndex, Dictionary<FaceTables, SystemFontDescriptor>? facesByTables = null)
     {
         var directoryLength = SfntDirectory.GetLength(source.Read(offset, HeaderLength));
         var directory = SfntDirectory.ReadDirectory(source.Read(offset, directoryLength), source.Length);
@@ -323,6 +350,19 @@ internal static class SystemFontScanner
             throw FontErrors.Invalid("a face has no outlines nor bitmaps.");
         }
 
+        // The descriptor depends only on the tables read below: another face of the file that has the same ones is the
+        // same face.
+        var tables = new FaceTables(GetWindow(directory, headTag), GetWindow(directory, FontTags.Os2), GetWindow(directory, FontTags.Post), GetWindow(directory, FontTags.Name), GetWindow(directory, FontTags.Fvar));
+        if (facesByTables is not null && facesByTables.TryGetValue(tables, out var sameFace))
+            return sameFace.WithFaceIndex(faceIndex);
+
+        var face = ReadFace(source, path, directory, headTag, faceIndex);
+        facesByTables?.Add(tables, face);
+        return face;
+    }
+
+    private static SystemFontDescriptor ReadFace(FileSource source, string path, SfntDirectory directory, uint headTag, int faceIndex)
+    {
         // head: OpenType specification, "head - Font Header Table".
         var head = ReadTable(source, directory, headTag, maxLength: 54);
         if (head.Length < 54 || FontBinary.UInt32(head, 12) != 0x5F0F3CF5)
@@ -349,10 +389,12 @@ internal static class SystemFontScanner
         }
 
         var axes = FvarTable.Read(fvar)?.Axes ?? [];
-        return new SystemFontDescriptor(path, faceIndex, style, [.. familyNames.Distinct(StringComparer.OrdinalIgnoreCase)], fullName, macStyle, axes);
+        return new SystemFontDescriptor(path, faceIndex, style, [.. familyNames.Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxFamilyNames)], fullName, macStyle, axes);
     }
 
     private static bool Has(SfntDirectory directory, uint tag) => directory.TryFind(tag, out _, out _);
+
+    private static (int Offset, int Length) GetWindow(SfntDirectory directory, uint tag) => directory.TryFind(tag, out var offset, out var length) ? (offset, length) : (-1, 0);
 
     /// <summary>
     /// Reads the first <paramref name="maxLength"/> bytes of a table, or returns an empty table when the face does not
@@ -387,36 +429,65 @@ internal static class SystemFontScanner
         }
     }
 
+    /// <summary>The tables a descriptor is made from: the place of each one in the file, or -1 when the face does not have it.</summary>
+    [StructLayout(LayoutKind.Auto)]
+    private readonly record struct FaceTables((int Offset, int Length) Head, (int Offset, int Length) Os2, (int Offset, int Length) Post, (int Offset, int Length) Name, (int Offset, int Length) Fvar);
+
     /// <summary>The bytes of a font: a file read on demand, or the font a WOFF or WOFF2 file held.</summary>
-    private readonly struct FileSource
+    /// <remarks>
+    /// A range of the file is read once, and the ranges read are bounded by twice the length of the file (plus
+    /// <see cref="ReadSlack"/>): the structures of a font do not overlap, except the ones its faces share, so that only
+    /// a file whose faces point at overlapping tables reads more.
+    /// </remarks>
+    private sealed class FileSource
     {
         private readonly SafeFileHandle? _handle;
         private readonly byte[]? _bytes;
+        private readonly Dictionary<(long Offset, int Length), byte[]> _reads = [];
+        private readonly long _maxReadBytes;
+        private long _readBytes;
 
         public FileSource(SafeFileHandle handle, long length)
         {
             _handle = handle;
             Length = length;
+            _maxReadBytes = (2 * length) + ReadSlack;
         }
 
         public FileSource(byte[] bytes)
         {
             _bytes = bytes;
             Length = bytes.Length;
+            _maxReadBytes = (2L * bytes.Length) + ReadSlack;
         }
 
         public long Length { get; }
 
+        /// <summary>Reads a range of the file. The array is shared by the reads of the same range: do not modify it.</summary>
+        /// <exception cref="FontResourceLimitException">The file reads more than twice its length.</exception>
         public byte[] Read(long offset, int length)
         {
             if (offset < 0 || offset + length > Length)
                 throw FontErrors.Invalid("a structure lies outside the file.");
 
-            if (_bytes is not null)
-                return _bytes.AsSpan((int)offset, length).ToArray();
+            if (_reads.TryGetValue((offset, length), out var buffer))
+                return buffer;
 
-            var buffer = new byte[length];
-            ReadExactly(_handle!, buffer, offset);
+            _readBytes += length;
+            if (_readBytes > _maxReadBytes)
+                throw new FontResourceLimitException(FontResourceLimitKind.EncodedBytes, _maxReadBytes, _readBytes);
+
+            if (_bytes is not null)
+            {
+                buffer = _bytes.AsSpan((int)offset, length).ToArray();
+            }
+            else
+            {
+                buffer = new byte[length];
+                ReadExactly(_handle!, buffer, offset);
+            }
+
+            _reads.Add((offset, length), buffer);
             return buffer;
         }
     }

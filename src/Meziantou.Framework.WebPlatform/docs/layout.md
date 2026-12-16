@@ -3957,7 +3957,9 @@ its user space to CSS px), by the classes of `Svg/`:
   As in Chromium, a `use` whose referenced element is an ancestor of its element instance (the `use` itself, or a `use` whose
   referenced content is being tested) is a reference cycle and has no content (`SvgBoundingBox.UseChain.IsCycle`, also for
   `getBBox()`): the expansion stops at the first element referenced again, so the groups that reference each other through
-  many `use` elements are not expanded in every order of their `use` elements.
+  many `use` elements are not expanded in every order of their `use` elements. As in the painting, a hit test tests at most
+  `MaxSvgElementInstances` (100,000) elements as the content of the `use` elements: k references per level would otherwise
+  test k^depth instances. The elements over the limit are not hit.
 - **foreignObject** (`Css/Layout/Replaced/SvgForeignObjectLayout.cs`): after the sizing of the replaced box of an outermost
   `svg`, its `foreignObject` boxes are laid out as block formatting context roots with the fixed size of their `width` and
   `height` (zoomed); their fragments are children of the `svg` fragment at its content box, with

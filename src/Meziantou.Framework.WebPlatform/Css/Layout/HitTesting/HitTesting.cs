@@ -481,6 +481,16 @@ internal static class HitTesting
         if (element is not SvgElement svgElement || !element.IsConnected)
             return false;
 
+        // The elements hit tested as the content of a use element are counted: k use elements per level referencing the previous
+        // level would otherwise hit test k^depth instances
+        if (useElement is not null)
+        {
+            if (context.Parent.SvgElementInstanceCount >= Painter.MaxSvgElementInstances)
+                return false;
+
+            context.Parent.SvgElementInstanceCount++;
+        }
+
         var style = element.NodeDocument.GetStyleEngine().GetStyle(element);
         var generation = BoxGeneration.Get(style);
 
@@ -715,6 +725,9 @@ internal static class HitTesting
         public BoxFragment? ShapedClipper { get; set; }
 
         public bool IsOutsideShapedClip { get; set; }
+
+        /// <summary>Gets or sets the number of elements hit tested as the content of the use elements (see <see cref="Painter.MaxSvgElementInstances"/>).</summary>
+        public int SvgElementInstanceCount { get; set; }
     }
 
     /// <summary>The state of the hit testing of an SVG document fragment: the point in the coordinates of the content box of the outermost svg element.</summary>

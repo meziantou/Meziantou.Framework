@@ -361,6 +361,20 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Same(document.GetElementById("u1"), document.ElementFromPoint(55, 5));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task HitTesting_ElementsTestedByAUseFanOutAreLimited()
+    {
+        await Task.Yield();
+
+        // Each group references the previous one 10 times: a point that misses the rect would test its 10^8 instances
+        var groups = "<g id=g0><rect width=10 height=10 /></g>" + string.Concat(Enumerable.Range(1, 8).Select(i =>
+            string.Create(CultureInfo.InvariantCulture, $"<g id=g{i}>") + string.Concat(Enumerable.Repeat(string.Create(CultureInfo.InvariantCulture, $"<use href='#g{i - 1}' />"), 10)) + "</g>"));
+        var document = Parse("<svg id=s width=200 height=200 style='display: block'><defs>" + groups + "</defs><use id=u href='#g8' /></svg>");
+        Assert.Equal("s", document.ElementFromPoint(150, 150)!.Id);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal("u", document.ElementFromPoint(5, 5)!.Id);
+    }
+
     [Fact]
     public void HitTesting_DeeplyNestedGroups()
     {

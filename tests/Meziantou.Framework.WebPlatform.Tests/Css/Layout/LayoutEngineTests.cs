@@ -247,6 +247,44 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_CloneSubtree_DoesNotOverflowTheStack()
+    {
+        // A subtree is copied in the next fragmentainers of a fragmentation context (a monolithic box that continues in the next
+        // pages, a repeated table header or footer): each copy keeps the structure of its fragment, with its own parents
+        RunOnDeepTree(10_000, "", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var root = document.GetLayoutEngine().EnsureLayout()!;
+            var copy = root.CloneSubtree(isRepeated: true);
+            Assert.Null(copy.Parent);
+            var leaf = document.GetElementById("leaf")!;
+            var count = 0;
+            var leafCopies = 0;
+            var pending = new Stack<(Fragment Fragment, Fragment Copy)>([(root, copy)]);
+            while (pending.TryPop(out var item))
+            {
+                count++;
+                Assert.NotSame(item.Fragment, item.Copy);
+                Assert.True(item.Copy.IsRepeated);
+                Assert.Equal(item.Fragment.Offset, item.Copy.Offset);
+                Assert.Equal(item.Fragment.ChildrenSpan.Length, item.Copy.ChildrenSpan.Length);
+                if (item.Copy is BoxFragment { Box: { Element: var owner, PseudoElement: null } } && ReferenceEquals(owner, leaf))
+                {
+                    leafCopies++;
+                }
+
+                for (var i = 0; i < item.Copy.ChildrenSpan.Length; i++)
+                {
+                    Assert.Same(item.Copy, item.Copy.ChildrenSpan[i].Parent);
+                    pending.Push((item.Fragment.ChildrenSpan[i], item.Copy.ChildrenSpan[i]));
+                }
+            }
+
+            Assert.True(count > 10_000);
+            Assert.Equal(1, leafCopies);
+        });
+    }
+
+    [Fact]
     public void DeeplyNestedBoxes_PagesOfAnotherInlineSize_DoNotOverflowTheStack()
     {
         // The second page is narrower than the first one: the content after the break, found in the fragments that the break

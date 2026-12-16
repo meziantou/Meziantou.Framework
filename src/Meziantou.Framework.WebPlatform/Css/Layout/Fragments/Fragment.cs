@@ -211,28 +211,46 @@ internal abstract class Fragment
     /// <param name="isRepeated">Whether the copy is painted in addition to the fragment, and not instead of it.</param>
     internal Fragment CloneSubtree(bool isRepeated = false)
     {
-        var clone = (Fragment)MemberwiseClone();
-        clone.IsRepeated |= isRepeated;
-        clone.Parent = null;
-        clone.IndexVersion = 0;
-        if (clone is BoxFragment box)
-        {
-            box.CloneRareData();
-        }
+        // The subtree is copied with a loop, not a recursion, so that a deeply nested subtree does not overflow the stack: a copy
+        // keeps the children of its fragment until they are replaced by their copies
+        var root = CloneFragment(this, isRepeated);
+        if (root._children.Length == 0)
+            return root;
 
-        if (_children.Length > 0)
+        var pending = new Stack<Fragment>();
+        pending.Push(root);
+        while (pending.TryPop(out var clone))
         {
-            var children = new Fragment[_children.Length];
+            var children = new Fragment[clone._children.Length];
             for (var i = 0; i < children.Length; i++)
             {
-                children[i] = _children[i].CloneSubtree(isRepeated);
-                children[i].Parent = clone;
+                var child = CloneFragment(clone._children[i], isRepeated);
+                child.Parent = clone;
+                children[i] = child;
+                if (child._children.Length > 0)
+                {
+                    pending.Push(child);
+                }
             }
 
             clone._children = children;
         }
 
-        return clone;
+        return root;
+
+        static Fragment CloneFragment(Fragment fragment, bool isRepeated)
+        {
+            var clone = (Fragment)fragment.MemberwiseClone();
+            clone.IsRepeated |= isRepeated;
+            clone.Parent = null;
+            clone.IndexVersion = 0;
+            if (clone is BoxFragment box)
+            {
+                box.CloneRareData();
+            }
+
+            return clone;
+        }
     }
 
     /// <summary>Appends child fragments (the absolutely positioned boxes laid out once the size of the fragment is known), whose offsets are set.</summary>

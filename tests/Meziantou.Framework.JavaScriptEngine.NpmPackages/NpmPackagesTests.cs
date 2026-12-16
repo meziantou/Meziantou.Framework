@@ -48,7 +48,7 @@ public sealed class NpmPackagesTests
     public async Task Run(string workload)
     {
         var expected = File.ReadAllText(ProjectDirectory / "expected" / (workload + ".txt"));
-        var (result, errors) = await RunWorkloadAsync(workload);
+        var (result, errors, engine, context) = await RunWorkloadAsync(workload);
         if (result != expected)
         {
             var resultPath = FullPath.GetTempPath() / "npm-packages" / (workload + ".txt");
@@ -56,9 +56,30 @@ public sealed class NpmPackagesTests
             File.WriteAllText(resultPath, result);
             Assert.Fail($"The result of '{workload}' differs from the result of Chromium. The result is in '{resultPath}'.{string.Concat(errors.Select(error => "\n" + error))}");
         }
+
+        // The page does not outlive its engine and its browsing context: a cache shared by the engines must not keep it alive
+        // (the template objects of the tagged templates kept their realm alive, see https://github.com/meziantou/Meziantou.Framework/issues/6566).
+        // (TryGetTarget is called after the collections only: the target it returns is in a local of the method, which keeps it
+        // alive until the end of the method in a debug build)
+        for (var i = 0; i < 2; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+
+        Assert.False(engine.TryGetTarget(out _), $"The engine of '{workload}' is alive after it is disposed");
+        Assert.False(context.TryGetTarget(out _), $"The browsing context of '{workload}' is alive after it is disposed");
     }
 
-    private static async Task<(string Result, List<string> Errors)> RunWorkloadAsync(string workload)
+    private static async Task<(string Result, List<string> Errors, WeakReference<JavaScriptScriptEngine> Engine, WeakReference<BrowsingContext> Context)> RunWorkloadAsync(string workload)
+    {
+        var (result, errors, engine, context) = await RunWorkloadCoreAsync(workload);
+        return (result, errors, new WeakReference<JavaScriptScriptEngine>(engine), new WeakReference<BrowsingContext>(context));
+    }
+
+    // (the engine and the context are disposed when it returns, and returned to be watched by weak references)
+    private static async Task<(string Result, List<string> Errors, JavaScriptScriptEngine Engine, BrowsingContext Context)> RunWorkloadCoreAsync(string workload)
     {
         var errors = new List<string>();
 
@@ -94,13 +115,13 @@ public sealed class NpmPackagesTests
             await eventLoop.RunUntilIdleAsync(cancellationToken);
             var document = context.Document;
             if (document.DocumentElement?.HasAttribute("data-done") is true)
-                return (document.GetElementById("result")?.TextContent ?? "", errors);
+                return (document.GetElementById("result")?.TextContent ?? "", errors, engine, context);
 
             var nextTimer = eventLoop.PromoteDueTimers();
             if (nextTimer is null)
             {
                 if (!eventLoop.HasPendingWork && !eventLoop.HasPendingOperations)
-                    return ("Error: the workload did not complete", errors);
+                    return ("Error: the workload did not complete", errors, engine, context);
             }
             else if (nextTimer.Value > TimeSpan.Zero)
             {

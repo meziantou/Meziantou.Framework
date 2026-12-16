@@ -3935,6 +3935,37 @@ public sealed class FontTests
     }
 
     /// <summary>Records the points of an outline, in order.</summary>
+    [Fact]
+    public void LightHintingFitsTheStemsOfAGlyphWithManyEdges()
+    {
+        // 2,000 bars 2 units thick, 2 units apart, from 1 to 8,003 units: 4,000 edges. At 8 pixels for 16 units, a
+        // bar is a pixel thick and starts half a pixel above a pixel: its stem is centered on whole pixels, which moves
+        // every point up by half a pixel (one unit). The edges, the stems and the coordinates are found by sorts and
+        // binary searches: a glyph of many edges is not quadratic.
+        var builder = new FontBuilder { UnitsPerEm = 16, XHeight = 0, CapHeight = 0, CmapFormats = FontCmapFormats.Format4 };
+        builder.AddGlyph(FontGlyph.Empty(16));
+        var bars = new (int X, int Y)[2000][];
+        for (var i = 0; i < bars.Length; i++)
+        {
+            var bottom = (4 * i) + 1;
+            bars[i] = [(0, bottom), (0, bottom + 2), (10, bottom + 2), (10, bottom)];
+        }
+
+        var glyph = builder.AddGlyph(FontGlyph.Polygons(16, bars));
+        var face = FontTestSupport.Load(builder).Face;
+        using var scratch = new GlyphScratch(face.Data.Environment.CreateAllocator("test"));
+        using var hinter = GlyphHinter.Create(face, 8, GlyphHinting.Light, scratch, face.Data.Environment.CreateAllocator("hinter"));
+        Assert.Equal(GlyphHinting.Light, hinter.Hinting);
+        var unhinted = new PointRecorder();
+        var budget = new GlyphBudget(FontResourceLimits.Default);
+        face.DecodeOutline(glyph, unhinted, scratch, ref budget);
+        var hinted = new PointRecorder();
+        budget = new GlyphBudget(FontResourceLimits.Default);
+        hinter.DecodeOutline(glyph, hinted, scratch, ref budget);
+        Assert.HasCount(unhinted.Points.Count, hinted.Points);
+        Assert.Equal(unhinted.Points.Select(point => (point.X, point.Y + 1)), hinted.Points);
+    }
+
     private sealed class PointRecorder : OutlineSink
     {
         public List<(double X, double Y)> Points { get; } = [];

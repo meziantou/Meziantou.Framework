@@ -3811,6 +3811,42 @@ public sealed class FontTests
         }
     }
 
+    [Fact]
+    public void TheGlyphsOfASubsetOfAnInstanceShareABudget()
+    {
+        // A square doubled ten times (1,024 squares), and 100 glyphs made of it: each glyph is within the limit of a
+        // glyph, but all of them together exceed the budget of the font, the limit of a glyph plus 64 operations per
+        // byte of the font.
+        var builder = FontSamples.Variable();
+        var previous = builder.AddGlyph(FontGlyph.Rectangle(500, 0, 0, 10, 10));
+        for (var level = 0; level < 10; level++)
+        {
+            var composite = FontGlyph.Composite(500, new FontComponent { GlyphId = previous }, new FontComponent { GlyphId = previous, Argument1 = 1 });
+            composite.BoundsOverride = new FontBounds(0, 0, 30, 10);
+            previous = builder.AddGlyph(composite);
+        }
+
+        var users = new List<int>();
+        for (var i = 0; i < 100; i++)
+        {
+            users.Add(builder.AddGlyph(FontGlyph.Composite(500, new FontComponent { GlyphId = previous, Argument2 = i })));
+        }
+
+        var environment = new PooledFontEnvironment(new FontResourceLimits { MaxGlyphComplexity = 50_000 }, 64 * 1024 * 1024);
+        var face = FontLoader.Load(builder.Build(), environment)[0];
+        face = face.WithCoordinates([700 << 16, 100 << 16]);
+        Assert.NotNull(face.Instance);
+
+        // One of them is written: 1,024 squares of 4 points, each a contour of 5 bytes of flags and coordinates at least.
+        var loca = GetSfntTable(FontSubsetter.SubsetTrueType(face, [users[0]]), FontTags.Loca);
+        var length = BinaryPrimitives.ReadInt32BigEndian(loca.AsSpan((users[0] + 1) * 4)) - BinaryPrimitives.ReadInt32BigEndian(loca.AsSpan(users[0] * 4));
+        Assert.True(length > 1024 * 5, $"{length} bytes");
+
+        var exception = Assert.Throws<FontResourceLimitException>(() => FontSubsetter.SubsetTrueType(face, users));
+        Assert.Equal(FontResourceLimitKind.GlyphComplexity, exception.Kind);
+        Assert.Equal(50_000 + (64L * face.Data.RawBytes.Length), exception.Limit);
+    }
+
     /// <summary>Gets a table of a font file from its directory.</summary>
     private static byte[] GetSfntTable(byte[] font, uint tag)
     {

@@ -1367,11 +1367,14 @@ public static class FontsFuzzTargets
         var subset = LoadSingle(FontSubsetter.WriteSfnt(isTrueType ? FontTags.TrueType : FontTags.OpenTypeCff, tables), "The subset of the instance");
         FuzzAssert.Equal(face.GlyphCount, subset.GlyphCount, "The subset of the instance does not have the glyphs of the font");
         using var scratch = new GlyphScratch(SharedEnvironment.CreateAllocator("fuzz"));
+
+        // The advances cost less than the subset did: they fit in the budget of the font
+        var fontBudget = GlyfInstanceWriter.CreateFontBudget(face);
         foreach (var glyph in closure)
         {
             if (isTrueType)
             {
-                FuzzAssert.Equal(GlyfInstanceWriter.GetAdvance(face, glyph), subset.GetAdvanceWidth(glyph), $"The subset of the instance changes the advance of the glyph {glyph}");
+                FuzzAssert.Equal(GlyfInstanceWriter.GetAdvance(face, glyph, ref fontBudget), subset.GetAdvanceWidth(glyph), $"The subset of the instance changes the advance of the glyph {glyph}");
             }
 
             GlyphBox? expected = null;

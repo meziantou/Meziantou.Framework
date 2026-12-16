@@ -728,6 +728,24 @@ public sealed class ColorFontTests
     }
 
     [Fact]
+    public void GlyphsThatAreTheSameImageOfTheFontShareItsPixels()
+    {
+        // D is a 'dupe' of A in the sbix table: one decode of the image, whose pixels both glyphs draw
+        var font = FontTestSupport.Load(FontSamples.BitmapBoxes());
+        var layout = TextLayout.Create("ADA", new TextStyle(font, 16));
+        var a = layout.GetColorGlyph(0);
+        var d = layout.GetColorGlyph(1);
+        Assert.NotNull(a?.Image);
+        Assert.NotSame(a, d);
+        Assert.Same(a.Image, d?.Image);
+        Assert.Same(a, layout.GetColorGlyph(2));
+
+        // At another size, the image is scaled down again
+        var smaller = TextLayout.Create(new RichTextBuilder().Append("A", new TextStyle(font, 16)).Append("D", new TextStyle(font, 8)).Build());
+        Assert.NotSame(smaller.GetColorGlyph(0)?.Image, smaller.GetColorGlyph(1)?.Image);
+    }
+
+    [Fact]
     public void AnImageOfAnSbixTableIsAPngAJpegOrATiffFile()
     {
         // A TIFF image: the pixels of the PNG image of the font, in one uncompressed strip.

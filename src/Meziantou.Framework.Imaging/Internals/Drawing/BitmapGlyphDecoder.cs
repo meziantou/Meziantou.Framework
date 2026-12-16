@@ -15,28 +15,54 @@ internal static class BitmapGlyphDecoder
     /// <param name="bitmap">The image of the glyph in the font data.</param>
     /// <param name="size">The size the glyph is drawn at, in pixels per em.</param>
     /// <param name="budget">The budget of the glyph, charged with the pixels of the image before it is decoded.</param>
+    /// <param name="images">
+    /// The encoded images already decoded, by their position in the font data and the size they are drawn at: glyphs
+    /// that are the same image of the font share one decode, and one copy of its pixels.
+    /// </param>
     /// <returns>The display list, or <see langword="null"/> for a bitmap without pixels, such as the one of a space, which draws nothing.</returns>
     /// <exception cref="InvalidImageContentException">The image is malformed.</exception>
     /// <exception cref="UnsupportedImageFeatureException">The image uses a feature of its format that is not supported.</exception>
     /// <exception cref="ImageResourceLimitException">The image exceeds a limit of the configuration of the font.</exception>
     /// <exception cref="InvalidFontException">The pixels of the glyph are malformed.</exception>
     /// <exception cref="FontResourceLimitException">The glyph exceeds the complexity limit.</exception>
-    public static ColorGlyph? CreateGlyph(FontFace face, in BitmapGlyph bitmap, double size, ref GlyphBudget budget)
+    public static ColorGlyph? CreateGlyph(FontFace face, in BitmapGlyph bitmap, double size, ref GlyphBudget budget, Dictionary<DecodedImageKey, DecodedImage>? images = null)
     {
         if (IsBlank(bitmap))
             return null;
 
-        using var image = Decode(face, bitmap, ref budget);
+        var isEncoded = bitmap.Format is not (BitmapGlyphFormat.Mask or BitmapGlyphFormat.Bgra);
+        var key = new DecodedImageKey(face, bitmap.Offset, bitmap.Length, bitmap.Format, bitmap.PixelsPerEmX, bitmap.PixelsPerEmY, size);
+        if (images is null || !isEncoded || !images.TryGetValue(key, out var decoded))
+        {
+            decoded = DecodeAtSize(face, bitmap, size, ref budget);
+            if (images is not null && isEncoded)
+            {
+                images.Add(key, decoded);
+            }
+        }
 
         // The image as the font places it, in font units: a pixel of the strike is a fraction of the em.
-        var sourceWidth = image.Width;
-        var sourceHeight = image.Height;
+        var sourceHeight = decoded.SourceHeight;
         var unitsPerPixelX = (double)face.UnitsPerEm / bitmap.PixelsPerEmX;
         var unitsPerPixelY = (double)face.UnitsPerEm / bitmap.PixelsPerEmY;
         var left = bitmap.Left * unitsPerPixelX;
         var top = bitmap.Bottom is { } bottom ? (bottom + sourceHeight) * unitsPerPixelY : bitmap.Top * unitsPerPixelY;
-        var width = sourceWidth * unitsPerPixelX;
+        var width = decoded.SourceWidth * unitsPerPixelX;
         var height = sourceHeight * unitsPerPixelY;
+        var colorImage = decoded.Image;
+
+        // A mask has the color of the text.
+        return bitmap.Format == BitmapGlyphFormat.Mask
+            ? ColorGlyph.FromMask(colorImage, left, top, width, height)
+            : ColorGlyph.FromImage(colorImage, left, top, width, height);
+    }
+
+    /// <summary>Decodes the image of a bitmap glyph, scaled down to the size it is drawn at.</summary>
+    private static DecodedImage DecodeAtSize(FontFace face, in BitmapGlyph bitmap, double size, ref GlyphBudget budget)
+    {
+        using var image = Decode(face, bitmap, ref budget);
+        var sourceWidth = image.Width;
+        var sourceHeight = image.Height;
 
         // An image larger than the glyph is drawn is scaled down once, with the filter of the library: sampling it
         // at a pixel in several would skip most of it. A smaller one is kept, and interpolated when it is drawn.
@@ -49,12 +75,7 @@ internal static class BitmapGlyphDecoder
 
         var pixels = new byte[targetWidth * targetHeight * 4];
         image.Frames[0].CopyPixelBytesTo(pixels);
-        var colorImage = new ColorImage(targetWidth, targetHeight, pixels);
-
-        // A mask has the color of the text.
-        return bitmap.Format == BitmapGlyphFormat.Mask
-            ? ColorGlyph.FromMask(colorImage, left, top, width, height)
-            : ColorGlyph.FromImage(colorImage, left, top, width, height);
+        return new DecodedImage(new ColorImage(targetWidth, targetHeight, pixels), sourceWidth, sourceHeight);
     }
 
     /// <summary>Decodes the image of a bitmap glyph, at the size of its strike.</summary>
@@ -141,4 +162,10 @@ internal static class BitmapGlyphDecoder
         BitmapGlyphFormat.Tiff => ImageFormat.Tiff,
         _ => ImageFormat.Unknown,
     };
+
+    /// <summary>The position of an encoded image in the data of a font, and the size it is drawn at.</summary>
+    internal readonly record struct DecodedImageKey(FontFace Face, int Offset, int Length, BitmapGlyphFormat Format, int PixelsPerEmX, int PixelsPerEmY, double Size);
+
+    /// <summary>An image of a bitmap glyph at the size it is drawn at, and its size in the strike.</summary>
+    internal sealed record DecodedImage(ColorImage Image, int SourceWidth, int SourceHeight);
 }

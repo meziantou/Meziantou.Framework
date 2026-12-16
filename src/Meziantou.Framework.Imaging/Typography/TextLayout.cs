@@ -1288,6 +1288,9 @@ public sealed class TextLayout
         // The display list of each distinct color glyph of a font and a palette.
         var colors = new List<ColorGlyph>();
         var colorKeys = new Dictionary<(int Font, int Glyph, int Palette, double Size), int>();
+
+        // The images of the bitmap glyphs, shared by the glyphs that are the same image of a font
+        Dictionary<BitmapGlyphDecoder.DecodedImageKey, BitmapGlyphDecoder.DecodedImage>? bitmapImages = null;
         colorIndexes = null;
         var left = double.PositiveInfinity;
         var top = double.PositiveInfinity;
@@ -1351,7 +1354,8 @@ public sealed class TextLayout
 
                             if (colorGlyph is null && face.TryGetBitmapGlyph(_glyphs[i], run.Size, out var bitmap))
                             {
-                                colorGlyph = BitmapGlyphDecoder.CreateGlyph(face, bitmap, run.Size, ref budget);
+                                bitmapImages ??= [];
+                                colorGlyph = BitmapGlyphDecoder.CreateGlyph(face, bitmap, run.Size, ref budget, bitmapImages);
                             }
                         }
 

@@ -391,8 +391,9 @@ starts in the meantime wins). The method, the action and the enctype are the one
 - `dialog`: the ancestor `dialog` is closed with the value of the submit button;
 - `mailto:` and the other schemes as specified.
 
-As for the hyperlinks, `_blank` and the unknown names open a new auxiliary browsing context. The forms of a sandboxed
-iframe without `allow-forms` are not submitted.
+As for the hyperlinks, `_blank` and the unknown names open a new auxiliary browsing context. The forms of a document
+sandboxed without `allow-forms` are not submitted: the sandbox attribute of its iframe, the flags inherited from its
+parent document or from the opener of its popup, and the `sandbox` directive of its Content Security Policy.
 
 ## Images
 

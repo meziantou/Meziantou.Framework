@@ -153,6 +153,30 @@ public sealed class FormSubmissionTests : IDisposable
         Assert.Equal(requests, _loader.Requests.Count);
     }
 
+    [Theory]
+    [InlineData("<iframe sandbox srcdoc=\"<iframe srcdoc='<form action=result.html><input name=a value=1></form>'></iframe>\"></iframe>", false)]
+    [InlineData("<iframe sandbox=allow-forms srcdoc=\"<iframe srcdoc='<form action=result.html><input name=a value=1></form>'></iframe>\"></iframe>", true)]
+    [InlineData("<iframe src=csp.html></iframe>", false)]
+    [InlineData("<iframe src=csp-allow-forms.html></iframe>", true)]
+    public void SandboxedFormsFlag_InheritedOrFromTheContentSecurityPolicy_PreventsTheSubmission(string html, bool submitted)
+    {
+        _loader.Resources["https://example.com/dir/csp.html"] = new DocumentResource("<form action=result.html><input name=a value=1></form>") { Headers = [new("Content-Security-Policy", "sandbox allow-scripts")] };
+        _loader.Resources["https://example.com/dir/csp-allow-forms.html"] = new DocumentResource("<form action=result.html><input name=a value=1></form>") { Headers = [new("Content-Security-Policy", "sandbox allow-scripts allow-forms")] };
+        var document = Load(html);
+
+        // The document of the form is the innermost one; its own iframe has no sandbox attribute
+        var context = document.BrowsingContext!;
+        while (context.Children.Count > 0)
+        {
+            context = context.Children[0];
+        }
+
+        ((HtmlFormElement)context.Document.QuerySelector("form")!).Submit();
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Equal(submitted, _loader.Requests.Exists(r => r.Url == "https://example.com/dir/result.html?a=1"));
+    }
+
     [Fact]
     public void PlannedNavigation_IsReplacedByTheNextSubmission()
     {

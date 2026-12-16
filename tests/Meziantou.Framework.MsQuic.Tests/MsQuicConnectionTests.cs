@@ -450,6 +450,38 @@ public sealed class MsQuicConnectionTests
     }
 
     [Fact]
+    public async Task Listener_TheOptionsCallbackIsCanceledWhenTheConnectionCloses()
+    {
+        var callbackStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callbackCanceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var quic = await LoopbackQuic.StartAsync(configureListener: (listenerOptions, serverOptions) =>
+            listenerOptions.ConnectionOptionsCallback = async (_, cancellationToken) =>
+            {
+                callbackStarted.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    callbackCanceled.TrySetResult();
+                    throw;
+                }
+
+                return serverOptions;
+            });
+
+        using var cancellation = new CancellationTokenSource();
+        var connectTask = MsQuicConnection.ConnectAsync(quic.CreateClientOptions(), cancellation.Token).AsTask();
+        await callbackStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // The client leaves during the handshake
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAny<OperationCanceledException>(() => connectTask);
+        await callbackCanceled.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
     public async Task Listener_FullBacklogRefusesTheConnections()
     {
         await using var quic = await LoopbackQuic.StartAsync(configureListener: (listenerOptions, _) => listenerOptions.ListenBacklog = 1);

@@ -214,11 +214,15 @@ public sealed class MsQuicListener : IAsyncDisposable
     {
         try
         {
-            var cancellationToken = _disposeCancellation.Token;
+            // The work started for a connection stops when the connection closes: the client left, or the handshake
+            // timed out. So a callback is pending at most until MsQuic closes its connection, and it does not wait for a
+            // callback that ignores the token.
+            using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_disposeCancellation.Token, connection.ClosedToken);
+            var cancellationToken = cancellation.Token;
 #pragma warning disable CA5398 // Avoid hardcoded SslProtocols values: QUIC always uses TLS 1.3 (RFC 9001)
             var clientHello = new SslClientHelloInfo(serverName, SslProtocols.Tls13);
 #pragma warning restore CA5398
-            var options = await _options.ConnectionOptionsCallback!(clientHello, cancellationToken).ConfigureAwait(false);
+            var options = await _options.ConnectionOptionsCallback!(clientHello, cancellationToken).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
             if (options is null)
                 throw new InvalidOperationException($"{nameof(MsQuicListenerOptions.ConnectionOptionsCallback)} returned null.");
 

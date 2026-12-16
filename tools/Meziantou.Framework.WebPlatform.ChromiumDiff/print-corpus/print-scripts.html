@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Print scripts</title>
+<style>
+  @page { size: A5; margin: 12mm }
+  body { margin: 0; font-size: 13px }
+  .screen-only { display: block }
+  @media print { .screen-only { display: none } }
+</style>
+</head>
+<body>
+<h1>Printing with scripts</h1>
+<p class="screen-only">This line is only on the screen.</p>
+<p id="added">The script added no line yet.</p>
+<details id="details">
+  <summary>Details of the order</summary>
+  <p>The details are collapsed on the screen, and the page opens them before it is printed so that they are in the document.</p>
+</details>
+<p id="hidden" hidden>This line is shown by a listener of beforeprint.</p>
+<p id="handler" hidden>This line is shown by the onbeforeprint event handler.</p>
+<ol id="list"></ol>
+<script>
+  // The applications prepare the document for printing in the listeners of beforeprint
+  addEventListener('beforeprint', () => {
+    document.getElementById('details').open = true;
+    document.getElementById('hidden').hidden = false;
+  });
+  window.onbeforeprint = () => document.getElementById('handler').hidden = false;
+
+  // A content generated when the page loads
+  const list = document.getElementById('list');
+  for (let i = 1; i <= 30; i++) {
+    const item = document.createElement('li');
+    item.textContent = `Generated item number ${i}, with enough words to wrap on a second line in the narrow pages of the document`;
+    list.append(item);
+  }
+
+  document.getElementById('added').textContent = 'The script replaced this line when the page loaded.';
+</script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Resume</title>
+<style>
+  @page { size: letter; margin: 0.5in }
+  body { margin: 0; font-size: 13px; line-height: 1.4 }
+  .layout { display: grid; grid-template-columns: 30% 1fr; gap: 24px }
+  aside { background: #f1f5f9; padding: 12px }
+  h1 { font-size: 28px; margin: 0 0 4px }
+  h2 { font-size: 16px; margin: 16px 0 4px; border-bottom: 1px solid #94a3b8; break-after: avoid }
+  h3 { font-size: 14px; margin: 8px 0 2px }
+  ul { margin: 4px 0; padding-left: 18px }
+  .job { break-inside: avoid; margin-bottom: 8px }
+</style>
+</head>
+<body>
+<h1>Alex Example</h1>
+<p>Logistics engineer, ten years of experience in the design of distribution networks</p>
+<div class="layout">
+  <aside>
+    <h2>Contact</h2>
+    <p>alex@example.com<br>Springfield</p>
+    <h2>Skills</h2>
+    <ul>
+      <li>Network design</li>
+      <li>Warehouse layout</li>
+      <li>Demand forecasting</li>
+      <li>Linear programming</li>
+      <li>Process mapping</li>
+      <li>Supplier negotiation</li>
+    </ul>
+    <h2>Languages</h2>
+    <ul>
+      <li>English</li>
+      <li>Spanish</li>
+      <li>German, intermediate</li>
+    </ul>
+  </aside>
+  <main>
+    <h2>Experience</h2>
+    <div class="job">
+      <h3>Lead logistics engineer, Example Supplies</h3>
+      <p>Designed the network of the distribution centers after the merger of two companies, and reduced the average delivery distance by a fifth. Led a team of six engineers and analysts.</p>
+      <ul>
+        <li>Planned the opening of three regional warehouses and the closure of two older sites.</li>
+        <li>Introduced a forecasting model that the purchasing teams use for the seasonal stock.</li>
+        <li>Negotiated the transport contracts of the regional carriers with the procurement team.</li>
+      </ul>
+    </div>
+    <div class="job">
+      <h3>Logistics engineer, Sample Retail</h3>
+      <p>Redesigned the layout of the main warehouse, which increased the picking rate and reduced the walking distance of the operators.</p>
+      <ul>
+        <li>Mapped the processes of the receiving, the storage and the shipping teams.</li>
+        <li>Specified the conveyors and the sorting system of the new extension.</li>
+        <li>Trained the supervisors on the new slotting rules.</li>
+      </ul>
+    </div>
+    <div class="job">
+      <h3>Supply chain analyst, Riverton Foods</h3>
+      <p>Built the reports of the service levels and of the stock coverage, and automated the weekly planning of the deliveries to the stores.</p>
+      <ul>
+        <li>Reduced the stock of slow-moving items by a third without lowering the service level.</li>
+        <li>Defined the indicators that the management reviews each month.</li>
+      </ul>
+    </div>
+    <h2>Education</h2>
+    <div class="job">
+      <h3>Master of industrial engineering</h3>
+      <p>Thesis on the location of the distribution centers under uncertain demand.</p>
+    </div>
+    <h2>Projects</h2>
+    <div class="job">
+      <h3>Open data on freight flows</h3>
+      <p>Published the cleaned data of the regional freight flows, and a set of notebooks that explain how to estimate the demand of a new site from them.</p>
+    </div>
+    <div class="job">
+      <h3>Warehouse simulation</h3>
+      <p>Wrote a simulation of the picking process that the students of the engineering school use in their course on warehouse design.</p>
+    </div>
+  </main>
+</div>
+</body>
+</html>

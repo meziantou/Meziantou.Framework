@@ -462,6 +462,123 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("", "", false)]
+    [InlineData("html { height: 100% }", "", false)]
+    [InlineData("html, body { height: 100% }", "", false)]
+    [InlineData("", "break-before: page", false)]
+    [InlineData("html { height: 100% }", "break-before: page", false)]
+    [InlineData("html, body { height: 100% }", "break-before: page", false)]
+    [InlineData("html { min-height: 100% }", "break-before: page", false)]
+    [InlineData("", "break-before: page", true)]
+    [InlineData("html { height: 100% }", "break-before: page", true)]
+    [InlineData("html, body { height: 100% }", "break-before: page", true)]
+    [InlineData("html, body { height: 100% } body { margin: 8px 0 }", "break-before: page", false)]
+    [InlineData("html, body { height: 100% } body { margin: 8px 0 }", "break-before: page", true)]
+    public void Pages_ContentOverflowingTheRootAfterAForcedBreakIsLaidOutInTheWidthOfItsPage(string style, string paragraphStyle, bool isInBlock)
+    {
+        // The left pages have a 100px left margin (their page areas are 250px wide), the right ones 50px margins (300px wide):
+        // the paragraph that starts the second page (a left page) is laid out in its page area, also when it overflows a root
+        // element as tall as the first page area and starts after a forced break
+        var words = string.Join(' ', Enumerable.Repeat("XXXXXXXXX", 40));
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 50px } @page :left { margin-left: 100px } {{style}}</style>
+            <p id=p0 style='margin: 0'>XXXXXXXXX</p>{{(isInBlock ? "<div>" : "")}}<p id=p1 style='margin: 0; {{paragraphStyle}}'>{{words}}</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        foreach (var (page, rect) in GetPageRects(pages, document.GetElementById("p1")!))
+        {
+            Assert.Equal(page % 2 == 0 ? 300 : 250, rect.Width);
+        }
+
+        Assert.Equal(41, pages.Sum(page => CountWords(page.Content)));
+    }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("html { height: 100% }", "")]
+    [InlineData("html, body { height: 100% }", "")]
+    [InlineData("html, body { height: 100% }", "break-after: page")]
+    [InlineData("html, body { height: 100% }", "height: 100vh")]
+    [InlineData("html, body { height: 100% }", "height: 100vh; break-after: page")]
+    public void Pages_ContentAfterACoverPageOfAnotherWidthIsPrinted(string style, string coverStyle)
+    {
+        // A cover page without margin (a page area of 400x300), then pages with 50px margins (300x200): the paragraphs that
+        // overflow a root as tall as the first page area are all printed, in the page areas of the next pages
+        var words = string.Join(' ', Enumerable.Repeat("XXXXXXXXX", 30));
+        var paragraphs = string.Concat(Enumerable.Range(0, 12).Select(i => $"<p id=p{i} style='margin: 0 0 10px'>{words}</p>"));
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 50px } @page :first { margin: 0 } {{style}}</style>
+            <section style='{{coverStyle}}'>XXXXXXXXX</section>{{paragraphs}}
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(361, pages.Sum(page => CountWords(page.Content)));
+        for (var i = 0; i < 12; i++)
+        {
+            foreach (var (page, rect) in GetPageRects(pages, document.GetElementById("p" + i.ToString(CultureInfo.InvariantCulture))!))
+            {
+                Assert.Equal(page == 0 ? 400 : 300, rect.Width);
+                Assert.True(rect.Bottom <= (page == 0 ? 300 : 200) + 0.01, $"The paragraph {i} overflows the page {page}: {rect}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("html { height: 100% }")]
+    [InlineData("html { height: 100vh }")]
+    [InlineData("html, body { height: 100% }")]
+    public void Pages_ContentOverflowingTheRootIsLaidOutInTheWidthOfEachPage(string style)
+    {
+        // The first page has no margin and is shorter than the next pages (its page area is 400x150), the left pages have a
+        // 100px left margin (250x200), the right ones 50px margins (300x200): the paragraph that overflows a root element as
+        // tall as the first page area is laid out again in the page area of each page (each page after the second one starts
+        // after the end of the root in the strip of the previous page)
+        var words = string.Join(' ', Enumerable.Repeat("XXXXXXXXX", 400));
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 50px } @page :first { size: 400px 150px; margin: 0 } @page :left { margin-left: 100px } {{style}}</style>
+            <p id=p style='margin: 0'>{{words}}</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        var rects = GetPageRects(pages, document.GetElementById("p")!);
+        Assert.True(rects.Count > 3);
+        foreach (var (page, rect) in rects)
+        {
+            Assert.Equal(page == 0 ? 400 : page % 2 == 1 ? 250 : 300, rect.Width);
+            Assert.True(rect.Bottom <= (page == 0 ? 150 : 200) + 0.01, $"The paragraph overflows the page {page}: {rect}");
+        }
+
+        Assert.Equal(400, pages.Sum(page => CountWords(page.Content)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("html, body { height: 100% }")]
+    public void Pages_ColumnFlexItemBrokenBeforeTheEndOfAPageIsLaidOutInTheWidthOfTheNextPages(string style)
+    {
+        // The paragraph is an item of a column flex container, after a box of 5px: its lines break 5px before the end of the
+        // first page (400px wide, without margin), and the lines after the break are laid out in the page areas of the next
+        // pages (300px wide), without repeating or skipping a word
+        var words = string.Join(' ', Enumerable.Repeat("XXXXXXXXX", 160));
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 50px } @page :first { margin: 0 } body { display: flex; flex-direction: column } {{style}}</style>
+            <div style='height: 5px; flex: none'></div><p id=p style='margin: 0; flex: none'>{{words}}</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        var rects = GetPageRects(pages, document.GetElementById("p")!);
+        Assert.True(rects.Count > 1);
+        foreach (var (page, rect) in rects)
+        {
+            Assert.Equal(page == 0 ? 400 : 300, rect.Width);
+        }
+
+        Assert.Equal(160, pages.Sum(page => CountWords(page.Content)));
+    }
+
+    [Theory]
     [InlineData("<table id=c style='width: 100%; border-spacing: 0'><tr id=r0 style='height: 100px'><td></td></tr><tr id=r1 style='height: 100px'><td></td></tr><tr id=r2 style='height: 100px'><td></td></tr><tr id=r3 style='height: 100px'><td></td></tr><tr id=r4 style='height: 100px'><td></td></tr></table>")]
     [InlineData("<div id=c style='display: flex; flex-direction: column'><div id=r0 style='height: 100px'></div><div id=r1 style='height: 100px'></div><div id=r2 style='height: 100px'></div><div id=r3 style='height: 100px'></div><div id=r4 style='height: 100px'></div></div>")]
     [InlineData("<div id=c style='display: grid; grid-auto-rows: 100px'><div id=r0></div><div id=r1></div><div id=r2></div><div id=r3></div><div id=r4></div></div>")]

@@ -880,6 +880,54 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         return new WeakReference<JavaScriptScriptEngine>(engine);
     }
 
+    // The features of the scripts of the libraries (mermaid uses tagged templates, see
+    // https://github.com/meziantou/Meziantou.Framework/issues/6566): a cache shared by the engines (the compiled scripts, the
+    // shapes, the regular expressions...) must not keep a page alive
+    [Theory]
+    [InlineData("const tag = (strings, ...values) => strings.raw.join('|') + values.join(); for (let i = 0; i < 3; i++) tag`a${i}b`;")]
+    [InlineData("class A { #x = 1; static #count = 0; get x() { A.#count++; return this.#x; } } new A().x;")]
+    [InlineData("Promise.resolve().then(() => queueMicrotask(() => {})); setTimeout(() => {}, 0);")]
+    [InlineData("addEventListener('load', () => {}); document.addEventListener('click', () => {}); new MutationObserver(() => {}).observe(document.body, { childList: true }); document.body.append(document.createElement('div'));")]
+    [InlineData("const registry = new FinalizationRegistry(() => {}); registry.register({}, 1); new WeakRef(document.body); new WeakMap([[document, 1]]);")]
+    [InlineData("async function* g() { yield 1; } (async () => { for await (const x of g()) {} })();")]
+    [InlineData("/a(?<n>b)/u.exec('ab'); 'a-b'.replace(/-/g, '+'); new Intl.NumberFormat('en-US').format(1234.5);")]
+    [InlineData("customElements.define('x-a', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<b>x</b>'; } }); document.body.append(document.createElement('x-a'));")]
+    [InlineData("const p = new Proxy({}, { get: () => 1 }); JSON.parse(JSON.stringify({ a: p.a })); structuredClone({ a: [1, 2] }); new Function('return 1')(); eval('1 + 1');")]
+    public void Pages_DoNotKeepTheEngineAndTheContextAlive(string script)
+    {
+        // (TryGetTarget is called after the collections only: the target it returns is in a local of the method, which keeps it
+        // alive until the end of the method in a debug build)
+        var (engine, context) = LoadPageAndDispose(script);
+        for (var i = 0; i < 2; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+
+        Assert.False(engine.TryGetTarget(out _), "The engine is alive after the page is disposed");
+        Assert.False(context.TryGetTarget(out _), "The browsing context is alive after the page is disposed");
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (WeakReference<JavaScriptScriptEngine> Engine, WeakReference<BrowsingContext> Context) LoadPageAndDispose(string script)
+    {
+        var errors = new List<string>();
+        var engine = new JavaScriptScriptEngine();
+        BrowsingContext context;
+        using (var contexts = new BrowsingContextScope())
+        {
+            context = contexts.Create(new BrowsingContextOptions { ScriptEngine = engine, UnhandledScriptError = (_, error) => errors.Add(error.ToString()) });
+            var document = context.Navigate("https://example.com/", _ => "<body><script>" + script + "\ndocument.title = 'done';</script>");
+            contexts.EventLoop.RunUntilIdle();
+            Assert.Equal("done", document.Title);
+            Assert.Empty(errors);
+        }
+
+        engine.Dispose();
+        return (new WeakReference<JavaScriptScriptEngine>(engine), new WeakReference<BrowsingContext>(context));
+    }
+
     [Fact]
     public void Bindings_FrozenArray_IsTheSameObjectAfterAGarbageCollectionWhileTheScriptHoldsIt()
     {

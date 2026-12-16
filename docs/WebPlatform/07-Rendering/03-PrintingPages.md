@@ -59,6 +59,11 @@ var pages = context.RenderPages();
   definite column is placed in it). The items after the break do not fill the holes of the rows before it. Otherwise
   (an item with a definite row after the break, `grid-auto-flow: column`, an item that `dense` places before the break),
   the rest of the grid keeps the layout of the previous page (see below).
+- This also applies to the content that overflows a root element or a body as tall as the first page, as many stylesheets
+  make them (`html, body { height: 100% }`, `height: 100vh`): the content after the first page continues in the pages
+  that follow, in their widths, also after a forced break (`break-before: page`) and when the first page is shorter or
+  wider than the next ones. A page of another width may also start in the middle of an item of a column flex container,
+  such as a body with `display: flex; flex-direction: column`: its lines continue in the width of the new page.
 - A page of another width may also start in the middle of a table row, of a flex line or of a grid row: the content of
   each cell or item continues in the width of the new page, from the line or the box where its own break is, and the
   content of all of them starts at the top of the page. As in Chromium, the cells of such a row are not aligned

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quarterly report</title>
+<style>
+  /* A reset as the CSS frameworks have, and a root as tall as the viewport (https://github.com/meziantou/Meziantou.Framework/issues/6565) */
+  *, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0 }
+  html, body { height: 100% }
+  html { line-height: 1.5; font-size: 14px }
+  @page { size: A4; margin: 20mm 15mm }
+  @page :first { margin: 0 }
+  .cover { height: 100vh; break-after: page; display: flex; flex-direction: column; justify-content: flex-end; padding: 24mm; background: #1e3a5f; color: white }
+  .cover h1 { font-size: 36px; line-height: 1.2 }
+  .cover p { font-size: 16px; margin-top: 8px }
+  h2 { font-size: 20px; margin: 24px 0 8px; break-after: avoid }
+  p { margin-bottom: 8px }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 }
+  th, td { border: 1px solid #94a3b8; padding: 4px 6px; text-align: left }
+  thead { background: #e2e8f0 }
+  figure { break-inside: avoid; border: 1px solid #cbd5e1; padding: 12px; margin: 12px 0 }
+  figcaption { font-style: italic; margin-top: 4px }
+</style>
+</head>
+<body>
+<section class="cover">
+  <h1>Quarterly operations report</h1>
+  <p>Prepared for the board of directors, third quarter</p>
+</section>
+<h2>Summary</h2>
+<p>The third quarter closed with stable volumes in every region and a moderate increase of the delivery costs. The teams completed the migration of the order system, which removed the manual steps of the weekly reconciliation and shortened the processing of the returns by two days on average.</p>
+<p>Three projects started during the quarter: the new warehouse in the north region, the replacement of the scanners of the distribution centers, and the review of the contracts with the regional carriers. Each project has a dedicated section below, with its budget, its schedule and the risks that the steering committee follows.</p>
+<h2>Volumes by region</h2>
+<table>
+  <thead><tr><th>Region</th><th>Orders</th><th>Returns</th><th>Delivery time</th></tr></thead>
+  <tbody>
+    <tr><td>North</td><td>48,210</td><td>1,904</td><td>2.1 days</td></tr>
+    <tr><td>South</td><td>39,877</td><td>1,511</td><td>2.4 days</td></tr>
+    <tr><td>East</td><td>52,003</td><td>2,240</td><td>1.9 days</td></tr>
+    <tr><td>West</td><td>44,516</td><td>1,733</td><td>2.2 days</td></tr>
+    <tr><td>Central</td><td>61,092</td><td>2,615</td><td>1.7 days</td></tr>
+    <tr><td>Overseas</td><td>12,348</td><td>702</td><td>6.8 days</td></tr>
+  </tbody>
+</table>
+<p>The overseas volumes grew faster than the other regions, from a lower base. The delivery time of that region depends on the customs clearance, which the carriers do not control; the new contracts set a separate target for the clearance and for the transport.</p>
+<figure>
+  <p>The share of the orders delivered on time rose from 91 percent in the first quarter to 94 percent in the third quarter, with the largest improvement in the central region after the opening of the second sorting line.</p>
+  <figcaption>Figure 1. Orders delivered on time, by quarter.</figcaption>
+</figure>
+<h2>New warehouse in the north region</h2>
+<p>The construction of the warehouse is on schedule. The building permit was granted in the second month of the quarter, and the foundations are complete. The installation of the racks and of the conveyors starts next quarter, and the first deliveries from the new site are planned for the spring.</p>
+<p>The budget of the project is unchanged. The contingency reserve covers the increase of the price of the steel, which the procurement team anticipated when it signed the contracts with the suppliers of the racks.</p>
+<p>The main risk of the project is the recruitment of the operators: the region has a low unemployment rate, and two other logistics companies open sites nearby. The human resources team started the recruitment campaign earlier than planned, with the local training centers.</p>
+<h2>Replacement of the scanners</h2>
+<p>The scanners of the distribution centers reach the end of their support next year. The pilot of the new model ran in two centers during the quarter: the operators adopted it quickly, and the error rate of the scans decreased. The deployment to the other centers follows a schedule that avoids the peak season.</p>
+<p>The integration of the new scanners with the order system required changes to the interfaces of the warehouse management software. The changes are tested, and they are deployed with the first wave of scanners.</p>
+<h2>Contracts with the regional carriers</h2>
+<p>The review of the contracts covers the eleven regional carriers. The new contracts introduce penalties for the late deliveries and bonuses for the deliveries in the first time slot. Seven carriers signed the new contracts during the quarter; the negotiations with the four others continue, and their current contracts remain in force until the end of the year.</p>
+<p>The procurement team compared the offers of the carriers on the cost per delivery, the reliability and the coverage of the rural areas. The comparison is in the appendix of the board pack.</p>
+<h2>Outlook</h2>
+<p>The fourth quarter is the peak of the year. The teams prepared the seasonal staffing plan, and the capacity of the sorting lines was tested at the expected volumes. The board will receive the results of the peak season in the next report.</p>
+</body>
+</html>

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shipment summary</title>
+<style>
+  /* The content is built by an external module (scripts/report.mjs), which imports another module: when the modules do not
+     run, the page prints only its heading */
+  @page { size: A5; margin: 15mm }
+  body { margin: 0; font-size: 12px; line-height: 1.4 }
+  h1 { font-size: 20px; margin: 0 0 8px }
+  table { width: 100%; border-collapse: collapse }
+  th, td { border: 1px solid #94a3b8; padding: 3px 5px; text-align: left }
+  section { break-inside: avoid; margin-top: 12px }
+</style>
+<script type="module" src="scripts/report.mjs"></script>
+</head>
+<body>
+<h1>Shipment summary</h1>
+<main id="report"></main>
+</body>
+</html>

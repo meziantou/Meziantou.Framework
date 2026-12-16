@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Article</title>
+<style>
+  @page { size: A4; margin: 25mm 20mm }
+  @page :left { margin-left: 30mm; margin-right: 15mm }
+  @page :right { margin-left: 15mm; margin-right: 30mm }
+  @page wide { size: A4 landscape; margin: 15mm }
+  body { margin: 0; font-size: 14px; line-height: 1.5; orphans: 3; widows: 3 }
+  h1 { font-size: 30px; margin: 0 0 16px }
+  h2 { font-size: 20px; margin: 20px 0 8px; break-after: avoid }
+  blockquote { margin: 12px 24px; padding-left: 12px; border-left: 3px solid #999 }
+  pre { white-space: pre-wrap; background: #f4f4f4; padding: 8px; break-inside: avoid }
+  .columns { columns: 2; column-gap: 24px }
+  .appendix { page: wide }
+  .appendix table { width: 100%; border-collapse: collapse }
+  .appendix th, .appendix td { border: 1px solid #999; padding: 2px 4px }
+</style>
+</head>
+<body>
+<h1>Designing documents for print</h1>
+<p>A document printed from a browser follows the rules of the paged media: the content flows from one page to the next, the page rules set the size and the margins of each page, and the break properties decide where a page may end. The applications combine these rules with the stylesheets they use on the screen, which were not written for pages.</p>
+<h2>Pages of different widths</h2>
+<p>The left and the right pages of a book have different inner and outer margins, so that the text stays away from the binding. When the margins differ, the page areas have different widths, and each line of a paragraph must be laid out in the width of the page it is printed on. A paragraph that starts on a right page and continues on a left page has lines of two widths.</p>
+<p>The first page of a report often has no margin at all, for a cover printed to the edge of the sheet. The following pages have the usual margins, and their content must not keep the width of the cover.</p>
+<blockquote>A page break is a place where the layout restarts with a new width, a new height, and sometimes a new page name, and every box that crosses it is split in two fragments.</blockquote>
+<h2>Breaks</h2>
+<p>The properties break-before and break-after force a page break before or after a box, and break-inside avoids a break inside it. A heading avoids a break after it, so that it is not alone at the bottom of a page. The orphans and widows properties set the minimum number of lines of a paragraph at the bottom and at the top of a page.</p>
+<pre>h2 { break-after: avoid }
+figure, pre { break-inside: avoid }
+.chapter { break-before: page }</pre>
+<div class="columns">
+  <p>Multi-column containers split their content in columns, and the columns of a page are balanced. When the content does not fit in the columns of a page, it continues in the columns of the next page, with the width of the columns of that page.</p>
+  <p>The column gap and the column rule are the same on every page. A box that avoids breaks inside it moves to the next column when it does not fit in the rest of the current one, and to the next page when it is in the last column.</p>
+  <p>Tables split between their rows, and the header and the footer of a table are repeated on each page. A row that avoids breaks moves to the next page with the header repeated before it.</p>
+</div>
+<h2>Named pages</h2>
+<p>A box with a page name starts a page with that name, and the page rules of that name apply to it: the appendix below is printed on landscape pages, between pages in portrait.</p>
+<div class="appendix">
+  <h2>Appendix: page sizes</h2>
+  <table>
+    <tr><th>Name</th><th>Width</th><th>Height</th><th>Usage</th></tr>
+    <tr><td>A3</td><td>297 mm</td><td>420 mm</td><td>Posters and drawings</td></tr>
+    <tr><td>A4</td><td>210 mm</td><td>297 mm</td><td>Letters and reports outside North America</td></tr>
+    <tr><td>A5</td><td>148 mm</td><td>210 mm</td><td>Booklets and notebooks</td></tr>
+    <tr><td>Letter</td><td>8.5 in</td><td>11 in</td><td>Letters and reports in North America</td></tr>
+    <tr><td>Legal</td><td>8.5 in</td><td>14 in</td><td>Contracts</td></tr>
+  </table>
+</div>
+<h2>Conclusion</h2>
+<p>A document that prints well uses the page rules for its pages, the break properties for its breaks, and stylesheets whose sizes do not depend on the height of the viewport. Each of these rules interacts with the others, which is why printed documents are tested on the pages they produce.</p>
+</body>
+</html>

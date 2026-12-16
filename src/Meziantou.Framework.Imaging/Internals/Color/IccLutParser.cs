@@ -238,7 +238,7 @@ internal static class IccLutParser
         for (var i = 0; i < count; i++)
         {
             if (position > data.Length || !IccCurve.TryParse(data[(int)position..], out var curve, out var length))
-                return string.Create(CultureInfo.InvariantCulture, $"curve {i} of the {name} curves is not a valid curveType or parametricCurveType inside the tag.");
+                return string.Create(CultureInfo.InvariantCulture, $"curve {i} of the {name} curves is not a valid curveType of at most 65,536 entries or parametricCurveType inside the tag.");
 
             curves[i] = curve;
             position += (length + 3) & ~3;

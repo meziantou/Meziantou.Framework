@@ -495,6 +495,7 @@ the specification defines them. A table of processing elements is evaluated for 
 colorimetric intent are used, and each colorimetric intent falls back on the tag of the other one. A spectral connection space, custom viewing conditions, the color appearance,
 emission and reflectance elements, and the material (BRDF) and multiplex connections are not supported.
 
-A malformed profile is an [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException). A valid profile of another kind (a named color profile where samples
+A malformed profile is an [InvalidImageContentException](cref:Meziantou.Framework.Imaging.InvalidImageContentException), and so is a sampled curve of more than 65,536 entries, which
+16-bit samples never need. A valid profile of another kind (a named color profile where samples
 are converted, other color spaces, a device link or abstract profile outside a sequence, the iccMAX features above),
 or one that cannot be a destination, is an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException).

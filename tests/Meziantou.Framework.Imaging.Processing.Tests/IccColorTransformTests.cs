@@ -487,6 +487,24 @@ public sealed class IccColorTransformTests
     }
 
     [Fact]
+    public void ASampledCurveHasAtMost65536Entries()
+    {
+        // A curve of 65,536 entries is the one of 16-bit samples; one more is refused
+        var entries = new ushort[IccCurve.MaxTableEntries + 1];
+        for (var i = 0; i < entries.Length; i++)
+        {
+            entries[i] = (ushort)Math.Min(i, 65535);
+        }
+
+        var largest = IccTestProfiles.Gray(IccTestProfiles.Curve(entries[..IccCurve.MaxTableEntries]));
+        var converted = new byte[2];
+        IccColorTransform.Create(largest, IccProfile.SrgbGray).Convert([0, 255], converted);
+        Assert.Equal([0, 255], converted);
+        var exception = Assert.Throws<InvalidImageContentException>(() => IccColorTransform.Create(IccTestProfiles.Gray(IccTestProfiles.Curve(entries)), IccProfile.SrgbGray));
+        Assert.Contains("is not a valid curveType of at most 65,536 entries or parametricCurveType.", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ConvertsMonochromeProfiles()
     {
         // curveType with one entry: y = x^(563/256), then the sRGB encoding

@@ -689,7 +689,7 @@ internal sealed class IccProfileModel
             throw Invalid($"the {IccReader.FormatSignature(signature)} tag is missing.");
 
         if (!IccCurve.TryParse(tag, out var curve, out _))
-            throw Invalid($"the {IccReader.FormatSignature(signature)} tag is not a valid curveType or parametricCurveType.");
+            throw Invalid($"the {IccReader.FormatSignature(signature)} tag is not a valid curveType of at most 65,536 entries or parametricCurveType.");
 
         return curve;
     }

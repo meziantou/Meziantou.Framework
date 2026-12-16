@@ -108,6 +108,36 @@ public sealed class GridFormattingContextTests : IDisposable
         Assert.Equal(Rect(20, 0, 10, 10), GetRect(dense, "c"));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task AutoPlacement_Dense_SkipsTheOccupiedCellsOfLargeItems()
+    {
+        await Task.Yield();
+
+        // The first item fills the rows of the limited grid: each auto-placed item skips its cells, not one cell at a time
+        const int Max = GridExplicitAxis.MaxLine;
+        const int Count = 300;
+        var columns = new GridAxisPlacement[Count + 2];
+        var rows = new GridAxisPlacement[Count + 2];
+        columns[0] = GridAxisPlacement.Definite(-Max, Max);
+        rows[0] = GridAxisPlacement.Definite(0, Max);
+        columns[1] = GridAxisPlacement.Definite(-Max, 0);
+        rows[1] = GridAxisPlacement.Definite(Max, Max + 1);
+        for (var i = 2; i < columns.Length; i++)
+        {
+            columns[i] = GridAxisPlacement.Auto(2);
+            rows[i] = GridAxisPlacement.Auto(1);
+        }
+
+        GridPlacement.PlaceItems(columns, rows, explicitColumns: 1, explicitRows: 1, new GridAutoFlow(IsColumn: false, IsDense: true));
+
+        for (var i = 2; i < columns.Length; i++)
+        {
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            Assert.Equal(GridAxisPlacement.Definite(2 * (i - 2), 2 * (i - 1)), columns[i]);
+            Assert.Equal(GridAxisPlacement.Definite(Max, Max + 1), rows[i]);
+        }
+    }
+
     [Fact]
     public void ImplicitTracks_BeforeTheExplicitGrid()
     {

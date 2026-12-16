@@ -239,7 +239,7 @@ internal sealed class CounterStyle
 
             // https://drafts.csswg.org/css-counter-styles-3/#fixed-system
             case CounterStyleSystem.Fixed:
-                return value >= FirstSymbolValue && value - FirstSymbolValue < symbols.Length ? symbols[value - FirstSymbolValue] : null;
+                return value >= FirstSymbolValue && (ulong)(value - FirstSymbolValue) < (ulong)symbols.Length ? symbols[value - FirstSymbolValue] : null;
 
             // https://drafts.csswg.org/css-counter-styles-3/#symbolic-system: the symbol is doubled, tripled... on each pass
             case CounterStyleSystem.Symbolic:
@@ -716,13 +716,16 @@ internal sealed class CounterStyle
         return TryGetInteger(length, out var lengthValue) && GetSymbol(symbol) is { } symbolValue ? (Math.Max(lengthValue, 0), symbolValue) : null;
     }
 
-    /// <summary>An &lt;integer&gt;: a number, or a math function, whose result is rounded to the nearest integer (https://drafts.csswg.org/css-values-4/#calc-range).</summary>
+    /// <summary>
+    /// An &lt;integer&gt;: a number, or a math function, whose result is rounded to the nearest integer (https://drafts.csswg.org/css-values-4/#calc-range).
+    /// As in the browsers, the value is clamped to the range of the 32-bit integers, the range of the counter values.
+    /// </summary>
     private static bool TryGetInteger(CssComponentValue value, out long result)
     {
         switch (value)
         {
             case CssPreservedToken { Type: CssTokenType.Number } number:
-                result = (long)number.NumericValue;
+                result = (long)Math.Clamp(number.NumericValue, int.MinValue, int.MaxValue);
                 return true;
 
             case CssFunction function when CssCalc.Evaluate(function, CalcContext) is { IsResolved: true, Unit: "" } calc && !double.IsNaN(calc.Value):

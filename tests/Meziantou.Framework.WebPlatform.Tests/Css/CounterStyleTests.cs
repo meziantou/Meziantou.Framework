@@ -162,6 +162,10 @@ public sealed partial class CounterStyleTests : IDisposable
     // The math functions of the integers
     [InlineData("system: fixed calc(1 + 1); symbols: A B C", "1. |A. |B. |C. |5. ")]
     [InlineData("system: extends decimal; pad: calc(1 + sign(1em)) '0'", "01. |02. |03. |04. |05. ")]
+
+    // The integers beyond the range of the 32-bit integers are clamped to it
+    [InlineData("system: extends decimal; pad: 4611686020574871552 'ab'", "1. |2. |3. |4. |5. ")]
+    [InlineData("system: fixed -9223372036854775808; symbols: A B C", "1. |2. |3. |4. |5. ")]
     public void CounterStyleRule(string descriptors, string expected)
         => Assert.Equal(expected, Texts("<style>@counter-style foo { " + descriptors + " } ol { list-style: foo inside }</style><ol><li><li><li><li><li></ol>"));
 

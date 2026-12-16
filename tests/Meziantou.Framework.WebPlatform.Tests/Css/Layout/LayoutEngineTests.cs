@@ -117,6 +117,23 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_IncrementalPatchOfDeepSubtree_DoesNotOverflowTheStack()
+    {
+        // The patch builds the boxes of the outermost element again, with all its descendants (the ancestors of the changed
+        // leaf), and compares the counter operations of the previous and new boxes of the subtree
+        RunOnDeepTree(10_000, "", "div", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            Assert.NotNull(engine.EnsureLayout());
+            document.Body!.FirstElementChild!.SetAttribute("style", "color: red");
+            document.GetElementById("leaf")!.AppendChild(document.CreateTextNode("y"));
+            Assert.NotNull(engine.EnsureLayout());
+            Assert.Equal(1, engine.BoxTreePatchCount);
+            Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+        });
+    }
+
+    [Fact]
     public void DeeplyNestedText_DoesNotOverflowTheStack()
     {
         // The estimate of the size of the text, before the first layout, reads the font size of the deep text first: the

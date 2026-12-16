@@ -224,6 +224,33 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedBoxes_Counters_DoNotOverflowTheStack()
+    {
+        // The counters are computed in the tree order of the boxes, from the root element, when the box of the ::before of the
+        // body needs them (before the box tree of the deep elements is built)
+        RunOnDeepTree(10_000, "div { counter-increment: c } body::before, #leaf::before { content: counter(c) }", "div", "<span id=leaf>x</span>", (document, _) =>
+        {
+            var leaf = document.GetElementById("leaf")!;
+            Assert.NotNull(document.GetLayoutEngine().EnsureLayout());
+            var tree = BoxTree.Build(document);
+            Assert.Contains("generated-text \"10000\"", BoxTree.Dump(tree.GetPrincipalBox(leaf)!), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedBoxes_ReversedCounter_DoesNotOverflowTheStack()
+    {
+        // The initial value of a reversed counter is computed from the increments of the boxes of its scope (the deep elements)
+        RunOnDeepTree(10_000, "body { counter-reset: reversed(c) } div { counter-increment: c -1 } body::before, #leaf::before { content: counter(c) }", "div", "<span id=leaf>x</span>", (document, _) =>
+        {
+            var leaf = document.GetElementById("leaf")!;
+            Assert.NotNull(document.GetLayoutEngine().EnsureLayout());
+            var tree = BoxTree.Build(document);
+            Assert.Contains("generated-text \"1\"", BoxTree.Dump(tree.GetPrincipalBox(leaf)!), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public void EnsureLayout_IsCachedUntilAChange()
     {
         var document = Parse("<div id=target style='height: 10px'></div>");

@@ -153,8 +153,16 @@ internal sealed class CssCounters
         return CounterStyles.GenerateMarker(counterStyle, GetCounterValue(element, pseudoElement, "list-item"), style.Layout.WritingMode, style.Layout.Direction);
     }
 
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private List<Counter>? ProcessOnNewStack(Element element, List<Counter>? parentSet, List<Counter>? siblingSet)
+        => StackGuard.RunOnNewStack(() => Process(element, parentSet, siblingSet));
+
     private List<Counter>? Process(Element element, List<Counter>? parentSet, List<Counter>? siblingSet)
     {
+        // The counters of a deeply nested tree are computed on a new stack instead of overflowing the stack of the thread
+        if (!StackGuard.HasSufficientStack)
+            return ProcessOnNewStack(element, parentSet, siblingSet);
+
         var style = _engine.GetStyle(element);
         var display = style.GetComputedValue("display");
         if (display == "none")
@@ -518,8 +526,14 @@ internal sealed class CssCounters
         return (int)Math.Clamp((long)state.Value + state.LastNonZeroIncrementNegated, int.MinValue, int.MaxValue);
     }
 
+    private ScopeWalk VisitReversedCounterScopeOnNewStack(Element element, string? pseudoElement, bool isOriginator, ReversedCounterState state)
+        => StackGuard.RunOnNewStack(() => VisitReversedCounterScope(element, pseudoElement, isOriginator, state));
+
     private ScopeWalk VisitReversedCounterScope(Element element, string? pseudoElement, bool isOriginator, ReversedCounterState state)
     {
+        if (!StackGuard.HasSufficientStack)
+            return VisitReversedCounterScopeOnNewStack(element, pseudoElement, isOriginator, state);
+
         var style = pseudoElement is null ? _engine.GetStyle(element) : _engine.GetStyle(element, pseudoElement);
         var display = style.GetComputedValue("display");
         if (display == "none")

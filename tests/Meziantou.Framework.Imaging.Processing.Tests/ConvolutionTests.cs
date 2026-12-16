@@ -1469,6 +1469,7 @@ public sealed class ConvolutionTests
     [InlineData(2, false)]
     [InlineData(3, false)]
     [InlineData(4, false)]
+    [InlineData(5, false)]
     [InlineData(0, true)]
     [InlineData(2, true)]
     [InlineData(3, true)]
@@ -1498,6 +1499,10 @@ public sealed class ConvolutionTests
 
                     // A few groups, with any low bits
                     3 => BitConverter.UInt32BitsToSingle((BitConverter.SingleToUInt32Bits(groups[random.Next(groups.Length)]) & 0xFFFF_0000u) | (uint)random.Next(65536)),
+
+                    // Keys that share the first slot of the hash table of the ranks: the inverse of the multiplier of the hash
+                    // gives them, and the samples are ordered without the table
+                    5 => FromKey(0x0E8B_2F51u * ((1u << 15) | (uint)random.Next(1 << 15))),
 
                     // The levels of 8-bit samples
                     _ => random.Next(256) / 255f,
@@ -1538,6 +1543,8 @@ public sealed class ConvolutionTests
             2 => pixel.B,
             _ => pixel.A,
         };
+
+        static float FromKey(uint key) => BitConverter.UInt32BitsToSingle((key & 0x8000_0000u) != 0 ? key & 0x7FFF_FFFFu : ~key);
 
         // The bits of the sample of rank (n - 1) / 2 of the window, in the order of numbers (-0 below +0, every sample
         // that is not a number above the infinities), a sample that is not a number coming back positive

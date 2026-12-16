@@ -121,15 +121,17 @@ internal sealed class IndicShaper
         ["complex_syllable_tail"] = "(halant_group cn)* CM? halant_or_matra_group syllable_tail",
     };
 
-    // In the order of preference when two patterns match the same sequence.
-    private static readonly (SyllablePattern Pattern, int Kind)[] Patterns =
+    // In the order of preference when two patterns match the same sequence, with the kinds of their syllables.
+    private static readonly SyllablePattern[] Patterns =
     [
-        (Compile("(Repha | CS)? cn complex_syllable_tail"), ConsonantSyllable),
-        (Compile("reph? V n (ZWJ | complex_syllable_tail)"), VowelSyllable),
-        (Compile("((Repha | CS)? PLACEHOLDER | reph? DOTTEDCIRCLE) n complex_syllable_tail"), StandaloneCluster),
-        (Compile("Symbol N? syllable_tail"), SymbolCluster),
-        (Compile("reph? n complex_syllable_tail"), BrokenCluster),
+        Compile("(Repha | CS)? cn complex_syllable_tail"),
+        Compile("reph? V n (ZWJ | complex_syllable_tail)"),
+        Compile("((Repha | CS)? PLACEHOLDER | reph? DOTTEDCIRCLE) n complex_syllable_tail"),
+        Compile("Symbol N? syllable_tail"),
+        Compile("reph? n complex_syllable_tail"),
     ];
+
+    private static readonly int[] PatternKinds = [ConsonantSyllable, VowelSyllable, StandaloneCluster, SymbolCluster, BrokenCluster];
 
     private readonly FontFace _face;
     private readonly UnicodeScript _script;
@@ -204,38 +206,50 @@ internal sealed class IndicShaper
     private static SyllablePattern Compile(string pattern) => SyllablePattern.Compile(pattern, PatternCategories, PatternParts);
 
     /// <summary>Gives each character its category and its place, and cuts the text into syllables.</summary>
-    public static void FindSyllables(Span<GlyphInfo> info)
+    /// <param name="info">The characters.</param>
+    /// <param name="maxSteps">The steps of the matches before the syllables are found from the end of the text (<see cref="SyllablePattern.FindSyllables{TChooser}"/>).</param>
+    public static void FindSyllables(Span<GlyphInfo> info, long maxSteps = -1)
     {
-        foreach (ref var glyph in info)
+        var buffer = ArrayPool<byte>.Shared.Rent(2 * info.Length);
+        try
         {
-            Get(glyph.CodePoint, out glyph.SyllableCategory, out glyph.SyllablePosition);
-        }
-
-        var serial = 0;
-        var start = 0;
-        while (start < info.Length)
-        {
-            // The longest match; the first pattern when several match it.
-            var length = 0;
-            var kind = NonIndicCluster;
-            foreach (var (pattern, patternKind) in Patterns)
+            var categories = buffer.AsSpan(0, info.Length);
+            var syllables = buffer.AsSpan(info.Length, info.Length);
+            for (var i = 0; i < info.Length; i++)
             {
-                var matched = pattern.Match(info, start);
-                if (matched > length)
+                Get(info[i].CodePoint, out info[i].SyllableCategory, out info[i].SyllablePosition);
+                categories[i] = info[i].SyllableCategory;
+            }
+
+            SyllablePattern.FindSyllables<SyllableChooser>(Patterns, categories, syllables, maxSteps);
+            for (var i = 0; i < info.Length; i++)
+            {
+                info[i].Syllable = syllables[i];
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    // The longest match; the first pattern when several match it.
+    private readonly struct SyllableChooser : SyllablePattern.IChooser
+    {
+        public static int Choose(ReadOnlySpan<int> lengths, byte category, out int kind)
+        {
+            var length = 0;
+            kind = NonIndicCluster;
+            for (var i = 0; i < lengths.Length; i++)
+            {
+                if (lengths[i] > length)
                 {
-                    length = matched;
-                    kind = patternKind;
+                    length = lengths[i];
+                    kind = PatternKinds[i];
                 }
             }
 
-            length = Math.Max(length, 1);
-            serial = serial == 15 ? 1 : serial + 1;
-            for (var i = start; i < start + length; i++)
-            {
-                info[i].Syllable = (byte)((serial << 4) | kind);
-            }
-
-            start += length;
+            return Math.Max(length, 1);
         }
     }
 
@@ -674,29 +688,7 @@ internal sealed class IndicShaper
             // The rank of each character in the text, to see what was moved.
             var count = end - start;
             Span<int> ranks = count <= 256 ? stackalloc int[count] : new int[count];
-            for (var i = 0; i < count; i++)
-            {
-                ranks[i] = i;
-            }
-
-            for (var i = start + 1; i < end; i++)
-            {
-                var j = i;
-                while (j > start && info[j - 1].SyllablePosition > info[i].SyllablePosition)
-                {
-                    j--;
-                }
-
-                if (j == i)
-                    continue;
-
-                var moved = info[i];
-                var rank = ranks[i - start];
-                info[j..i].CopyTo(info[(j + 1)..]);
-                ranks[(j - start)..(i - start)].CopyTo(ranks[(j - start + 1)..]);
-                info[j] = moved;
-                ranks[j - start] = rank;
-            }
+            SortByPosition(info[start..end], ranks);
 
             // The base, again. Several matras drawn before the syllable are drawn from the base outward: the first
             // one of the text is the nearest to the base, each with what follows it (its nukta).
@@ -823,23 +815,78 @@ internal sealed class IndicShaper
         }
 
         // "The shaping engine must take specific actions to prevent half forms for a sequence of consonant, halant
-        // and zero width non-joiner": the half-form feature is taken from the consonant before the non-joiner.
-        for (var i = start + 1; i < end; i++)
+        // and zero width non-joiner": the half-form feature is taken from the glyphs before the non-joiner, back to the
+        // consonant before it. The glyphs from that consonant to the last non-joiner have lost it already.
         {
-            if (!IsJoiner(info[i]))
-                continue;
-
-            var isNonJoiner = info[i].SyllableCategory == NonJoiner;
-            var j = i;
-            do
+            var consonant = start;
+            var cleared = start;
+            for (var i = start + 1; i < end; i++)
             {
-                j--;
-                if (isNonJoiner)
+                if (IsJoiner(info[i]) && info[i].SyllableCategory == NonJoiner)
                 {
-                    info[j].Mask &= ~Bit(Half);
+                    for (var j = Math.Max(consonant, cleared); j < i; j++)
+                    {
+                        info[j].Mask &= ~Bit(Half);
+                    }
+
+                    cleared = i;
+                }
+
+                if (IsConsonant(info[i]))
+                {
+                    consonant = i;
                 }
             }
-            while (j > start && !IsConsonant(info[j]));
+        }
+    }
+
+    // Puts the glyphs in the order of their places, those of one place in their order (a stable sort, in one pass):
+    // the rank each glyph had before.
+    private static void SortByPosition(Span<GlyphInfo> glyphs, Span<int> ranks)
+    {
+        var isSorted = true;
+        for (var i = 0; i < glyphs.Length; i++)
+        {
+            ranks[i] = i;
+            isSorted &= i == 0 || glyphs[i - 1].SyllablePosition <= glyphs[i].SyllablePosition;
+        }
+
+        if (isSorted)
+            return;
+
+        // Where the glyphs of each place start.
+        Span<int> places = stackalloc int[byte.MaxValue + 1];
+        places.Clear();
+        foreach (var glyph in glyphs)
+        {
+            places[glyph.SyllablePosition]++;
+        }
+
+        var next = 0;
+        for (var p = 0; p < places.Length; p++)
+        {
+            (places[p], next) = (next, next + places[p]);
+        }
+
+        var rented = glyphs.Length > 32 ? ArrayPool<GlyphInfo>.Shared.Rent(glyphs.Length) : null;
+        try
+        {
+            var sorted = rented is null ? stackalloc GlyphInfo[glyphs.Length] : rented.AsSpan(0, glyphs.Length);
+            for (var i = 0; i < glyphs.Length; i++)
+            {
+                var target = places[glyphs[i].SyllablePosition]++;
+                sorted[target] = glyphs[i];
+                ranks[target] = i;
+            }
+
+            sorted.CopyTo(glyphs);
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<GlyphInfo>.Shared.Return(rented);
+            }
         }
     }
 
@@ -1037,25 +1084,8 @@ internal sealed class IndicShaper
 
             if (start < newPosition && info[newPosition].SyllablePosition != PreMatra)
             {
-                for (var i = newPosition; i > start; i--)
-                {
-                    if (info[i - 1].SyllablePosition != PreMatra)
-                        continue;
-
-                    var oldPosition = i - 1;
-                    if (oldPosition < @base && @base <= newPosition)
-                    {
-                        @base--;
-                    }
-
-                    var matra = info[oldPosition];
-                    info[(oldPosition + 1)..(newPosition + 1)].CopyTo(info[oldPosition..]);
-                    info[newPosition] = matra;
-
-                    // The matra and what it passed, up to the base, are one cluster.
-                    buffer.MergeClusters(newPosition, Math.Min(end, @base + 1));
-                    newPosition--;
-                }
+                // The new position is before the base, which stays where it is.
+                MovePreBaseMatras(buffer, start, newPosition, Math.Min(end, @base + 1));
             }
             else
             {
@@ -1139,6 +1169,136 @@ internal sealed class IndicShaper
                 buffer.MarkUnsafeToBreak(start - 1, start + 1);
             }
         }
+    }
+
+    /// <summary>
+    /// Moves the matras drawn before the syllable to their new position, in their order: the last one goes to the new
+    /// position, then each one before it to the place before. After each move, the matra and what follows it up to the
+    /// base are one cluster.
+    /// </summary>
+    /// <param name="buffer">The glyphs.</param>
+    /// <param name="start">The first glyph of the syllable.</param>
+    /// <param name="newPosition">Where the last matra goes: a glyph that is not a matra drawn before the syllable.</param>
+    /// <param name="limit">The end of what is merged with each matra: the glyph after the base, or the end of the syllable.</param>
+    /// <remarks>
+    /// The matras are moved in one pass. Each merge adds to the cluster of the one before it the matra on its left, and
+    /// on its right the glyphs that share a cluster with its end: the clusters are found from that. The glyph at the
+    /// new position, which ends before the matras, does not join them when its cluster is before those of the matras
+    /// and of the glyphs up to the base, as the cluster of a halant before the base is, and nothing changes when these
+    /// have one cluster; otherwise, the matras are moved and merged one at a time.
+    /// </remarks>
+    internal static void MovePreBaseMatras(GlyphBuffer buffer, int start, int newPosition, int limit)
+    {
+        var info = buffer.Info;
+        var count = 0;
+        var smallest = int.MaxValue;
+        var largest = int.MinValue;
+        for (var i = start; i < newPosition; i++)
+        {
+            if (info[i].SyllablePosition == PreMatra)
+            {
+                count++;
+                smallest = Math.Min(smallest, info[i].Cluster);
+                largest = Math.Max(largest, info[i].Cluster);
+            }
+        }
+
+        if (count == 0)
+            return;
+
+        for (var i = newPosition + 1; i < limit; i++)
+        {
+            smallest = Math.Min(smallest, info[i].Cluster);
+            largest = Math.Max(largest, info[i].Cluster);
+        }
+
+        // When the matras and the glyphs up to the base have one cluster, the merges change nothing.
+        if (info[newPosition].Cluster >= smallest && smallest != largest)
+        {
+            for (var i = newPosition; i > start; i--)
+            {
+                if (info[i - 1].SyllablePosition != PreMatra)
+                    continue;
+
+                var matra = info[i - 1];
+                info[i..(newPosition + 1)].CopyTo(info[(i - 1)..]);
+                info[newPosition] = matra;
+                buffer.MergeClusters(newPosition, limit);
+                newPosition--;
+            }
+
+            return;
+        }
+
+        var rented = count > 32 ? ArrayPool<GlyphInfo>.Shared.Rent(count) : null;
+        try
+        {
+            // The glyphs that stay, in their order, then the matras, in theirs.
+            var matras = rented is null ? stackalloc GlyphInfo[count] : rented.AsSpan(0, count);
+            var write = start;
+            var moved = 0;
+            for (var i = start; i <= newPosition; i++)
+            {
+                if (i < newPosition && info[i].SyllablePosition == PreMatra)
+                {
+                    matras[moved++] = info[i];
+                }
+                else
+                {
+                    info[write++] = info[i];
+                }
+            }
+
+            matras.CopyTo(info[write..]);
+
+            // The first merge: the last matra and the glyphs up to the base. Then each matra joins the cluster, which
+            // takes the smallest of the two, and the glyphs after it that share a cluster with its end, the largest of
+            // the two, or the glyph before them.
+            var cluster = matras[count - 1].Cluster;
+            largest = cluster;
+            for (var i = newPosition + 1; i < limit; i++)
+            {
+                cluster = Math.Min(cluster, info[i].Cluster);
+                largest = Math.Max(largest, info[i].Cluster);
+            }
+
+            var mergeEnd = ExtendMerge(info, limit, info[limit - 1].Cluster, largest);
+            for (var i = count - 2; i >= 0; i--)
+            {
+                var matra = matras[i].Cluster;
+                if (matra == cluster)
+                    continue;
+
+                var merged = cluster;
+                cluster = Math.Min(matra, merged);
+                mergeEnd = ExtendMerge(info, mergeEnd, merged, Math.Max(matra, merged));
+            }
+
+            for (var i = write; i < mergeEnd; i++)
+            {
+                info[i].Cluster = cluster;
+            }
+        }
+        finally
+        {
+            if (rented is not null)
+            {
+                ArrayPool<GlyphInfo>.Shared.Return(rented);
+            }
+        }
+    }
+
+    // The end of a merge of clusters (GlyphBuffer.MergeClusters): the glyphs from an index that share the cluster of
+    // the glyph before them, or have the largest cluster of the merge.
+    private static int ExtendMerge(ReadOnlySpan<GlyphInfo> info, int end, int previous, int largest)
+    {
+        while (end < info.Length && (info[end].Cluster == previous || info[end].Cluster == largest))
+        {
+            previous = info[end].Cluster;
+            end++;
+        }
+
+        return end;
     }
 
     private int FindRephPosition(ReadOnlySpan<GlyphInfo> info, int start, int end, int @base)

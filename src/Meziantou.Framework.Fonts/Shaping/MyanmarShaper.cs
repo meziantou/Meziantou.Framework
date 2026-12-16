@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>The shaping model of Myanmar.</summary>
@@ -116,8 +118,12 @@ internal static class MyanmarShaper
         ["syllable_tail"] = "(H (c | IV) VS?)* (H | complex_syllable_tail)",
     };
 
-    private static readonly SyllablePattern ConsonantPattern = SyllablePattern.Compile("(k | CS)? (c | IV | GB | DOTTEDCIRCLE) VS? syllable_tail", PatternCategories, PatternParts);
-    private static readonly SyllablePattern BrokenPattern = SyllablePattern.Compile("k? VS? syllable_tail", PatternCategories, PatternParts);
+    // The patterns of the kinds of syllables, in their order.
+    private static readonly SyllablePattern[] Patterns =
+    [
+        SyllablePattern.Compile("(k | CS)? (c | IV | GB | DOTTEDCIRCLE) VS? syllable_tail", PatternCategories, PatternParts),
+        SyllablePattern.Compile("k? VS? syllable_tail", PatternCategories, PatternParts),
+    ];
 
     private static byte GetCategory(int codePoint)
     {
@@ -218,22 +224,42 @@ internal static class MyanmarShaper
     }
 
     /// <summary>Gives each character its category and cuts the text into syllables.</summary>
-    public static void FindSyllables(Span<GlyphInfo> info)
+    /// <param name="info">The characters.</param>
+    /// <param name="maxSteps">The steps of the matches before the syllables are found from the end of the text (<see cref="SyllablePattern.FindSyllables{TChooser}"/>).</param>
+    public static void FindSyllables(Span<GlyphInfo> info, long maxSteps = -1)
     {
-        foreach (ref var glyph in info)
+        var buffer = ArrayPool<byte>.Shared.Rent(2 * info.Length);
+        try
         {
-            glyph.SyllableCategory = GetCategory(glyph.CodePoint);
-        }
+            var categories = buffer.AsSpan(0, info.Length);
+            var syllables = buffer.AsSpan(info.Length, info.Length);
+            for (var i = 0; i < info.Length; i++)
+            {
+                info[i].SyllableCategory = GetCategory(info[i].CodePoint);
+                categories[i] = info[i].SyllableCategory;
+            }
 
-        var serial = 0;
-        var start = 0;
-        while (start < info.Length)
+            SyllablePattern.FindSyllables<SyllableChooser>(Patterns, categories, syllables, maxSteps);
+            for (var i = 0; i < info.Length; i++)
+            {
+                info[i].Syllable = syllables[i];
+            }
+        }
+        finally
         {
-            var length = ConsonantPattern.Match(info, start);
-            var kind = ConsonantSyllable;
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private readonly struct SyllableChooser : SyllablePattern.IChooser
+    {
+        public static int Choose(ReadOnlySpan<int> lengths, byte category, out int kind)
+        {
+            var length = lengths[ConsonantSyllable];
+            kind = ConsonantSyllable;
 
             // A joiner alone is not a syllable without its base.
-            var broken = info[start].SyllableCategory is Joiner or NonJoiner ? 0 : BrokenPattern.Match(info, start);
+            var broken = category is Joiner or NonJoiner ? 0 : lengths[BrokenCluster];
             if (broken > length)
             {
                 length = broken;
@@ -246,13 +272,7 @@ internal static class MyanmarShaper
                 kind = NonMyanmarCluster;
             }
 
-            serial = serial == 15 ? 1 : serial + 1;
-            for (var i = start; i < start + length; i++)
-            {
-                info[i].Syllable = (byte)((serial << 4) | kind);
-            }
-
-            start += length;
+            return length;
         }
     }
 
@@ -377,22 +397,7 @@ internal static class MyanmarShaper
 
         // The characters are put in the order of their places; a character that moves takes what it passes into its
         // cluster.
-        for (var i = start + 1; i < end; i++)
-        {
-            var j = i;
-            while (j > start && info[j - 1].SyllablePosition > info[i].SyllablePosition)
-            {
-                j--;
-            }
-
-            if (j == i)
-                continue;
-
-            buffer.MergeClusters(j, i + 1);
-            var moved = info[i];
-            info[j..i].CopyTo(info[(j + 1)..]);
-            info[j] = moved;
-        }
+        SortByPosition(buffer, start, end);
 
         // Several vowels drawn before the syllable are drawn from the base outward, each with its variation selector.
         var firstVowel = end;
@@ -417,6 +422,84 @@ internal static class MyanmarShaper
                     info[groupStart..(j + 1)].Reverse();
                     groupStart = j + 1;
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Puts the glyphs of a syllable in the order of their places, those of one place in their order: each glyph in
+    /// its turn goes before the glyphs it follows that have a later place, and takes them into its cluster first.
+    /// </summary>
+    /// <remarks>
+    /// The glyphs are sorted in one pass (a stable counting sort), and the merges of their clusters are emulated
+    /// (<see cref="ClusterMerges"/>): each glyph moves inside the range just merged, from where it was to where it goes,
+    /// after the glyphs before it that have its place or an earlier one.
+    /// </remarks>
+    internal static void SortByPosition(GlyphBuffer buffer, int start, int end)
+    {
+        var info = buffer.Info;
+        var isSorted = true;
+        for (var i = start + 1; i < end; i++)
+        {
+            isSorted &= info[i - 1].SyllablePosition <= info[i].SyllablePosition;
+        }
+
+        if (isSorted)
+            return;
+
+        var count = end - start;
+        var rentedRegions = count > 32 ? ArrayPool<int>.Shared.Rent(3 * count) : null;
+        var rentedGlyphs = count > 32 ? ArrayPool<GlyphInfo>.Shared.Rent(count) : null;
+        try
+        {
+            var merges = new ClusterMerges(info, rentedRegions is null ? stackalloc int[3 * count] : rentedRegions.AsSpan(0, 3 * count));
+            Span<int> places = stackalloc int[byte.MaxValue + 1];
+            places.Clear();
+            var largestPlace = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var place = info[start + i].SyllablePosition;
+                largestPlace = Math.Max(largestPlace, place);
+                var target = 0;
+                for (var p = 0; p <= place; p++)
+                {
+                    target += places[p];
+                }
+
+                if (target < i)
+                {
+                    merges.Merge(start + target, start + i + 1);
+                }
+
+                places[place]++;
+            }
+
+            // The glyphs in the order of their places.
+            var sorted = rentedGlyphs is null ? stackalloc GlyphInfo[count] : rentedGlyphs.AsSpan(0, count);
+            var next = 0;
+            for (var p = 0; p <= largestPlace; p++)
+            {
+                (places[p], next) = (next, next + places[p]);
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                sorted[places[info[start + i].SyllablePosition]++] = info[start + i];
+            }
+
+            sorted.CopyTo(info[start..]);
+            merges.Apply(info);
+        }
+        finally
+        {
+            if (rentedRegions is not null)
+            {
+                ArrayPool<int>.Shared.Return(rentedRegions);
+            }
+
+            if (rentedGlyphs is not null)
+            {
+                ArrayPool<GlyphInfo>.Shared.Return(rentedGlyphs);
             }
         }
     }

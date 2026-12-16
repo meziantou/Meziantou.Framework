@@ -416,7 +416,12 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
     specifications, with their names in the comments. `IndicCategories` derives what a character is from
     Indic_Syllabic_Category and Indic_Positional_Category, with a short list of exceptions, each one found by
     comparing with the reference shaper; `SyllablePattern` compiles the syllable grammar, written as text, into an
-    automaton (reuse it for the other syllabic models). The model has an instance per run (`IndicShaper` object):
+    automaton (reuse it for the other syllabic models), and cuts a text in a time linear in it
+    (`SyllablePattern.FindSyllables`: a pattern that loops on joiners would read to the end of the run from each of
+    them). A syllable has no bound on its length: the reorderings of the syllabic models move the glyphs in one pass (a
+    stable sort or partition) and give the clusters of the moves one at a time (`ClusterMerges` emulates the merges of
+    glyphs that move inside the range just merged), which the tests compare with them. The
+    model has an instance per run (`IndicShaper` object):
     what the font does with a consonant and a halant is asked with `LayoutApplier.WouldSubstitute` on a scratch
     buffer and remembered for the run. The reordering runs between stages (`InitialReorderingStage`,
     `FinalReorderingStage`), whether the font has lookups in them or not. The features of the model work inside a

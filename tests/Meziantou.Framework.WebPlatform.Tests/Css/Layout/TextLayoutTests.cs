@@ -98,6 +98,18 @@ public sealed class TextLayoutTests : IDisposable
         Assert.Equal(20, texts[^1].GetRectInRoot().X);
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task TabSize_Tiny()
+    {
+        await Task.Yield();
+
+        // The 500 million tab stops closer than 0.5ch (500px) are skipped in one step
+        var document = Parse("<div id=d style='white-space: pre; tab-size: 0.000001px; font-size: 1000px'>X\tX</div>");
+        var texts = GetTextFragments(document, "d");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(1500, texts[^1].GetRectInRoot().X, 0.01);
+    }
+
     [Fact]
     public void LetterSpacing_NotAppliedAtTheEndOfTheLine()
     {

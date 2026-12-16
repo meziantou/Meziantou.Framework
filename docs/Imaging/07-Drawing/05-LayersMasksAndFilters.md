@@ -254,6 +254,8 @@ public static void DrawGlowingRing(string outputPath)
 
 Each primitive computes in its [Subregion](cref:Meziantou.Framework.Imaging.Drawing.FilterPrimitive.Subregion), within the [Region](cref:Meziantou.Framework.Imaging.Drawing.FilterGraph.Region) of the filter (the canvas by default). Primitives
 compute in linear light by default, as `color-interpolation-filters` of SVG, or in sRGB with [ColorSpace](cref:Meziantou.Framework.Imaging.Drawing.FilterPrimitive.ColorSpace).
+The cost of a [ConvolveMatrixPrimitive](cref:Meziantou.Framework.Imaging.Drawing.ConvolveMatrixPrimitive) grows with its matrix: each pixel of its subregion times each weight counts as a
+pixel toward [MaxTotalPixels](cref:Meziantou.Framework.Imaging.ImageResourceLimits.MaxTotalPixels), with the convolutions drawn before it on the canvas.
 
 ## Blend modes
 

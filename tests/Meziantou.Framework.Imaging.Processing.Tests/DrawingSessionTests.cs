@@ -5773,6 +5773,21 @@ public sealed class DrawingSessionTests
     }
 
     /// <summary>Filters a white pixel at (1, 1) of a canvas of 6 by 6 pixels, or the whole canvas painted with a color.</summary>
+    [Fact]
+    public void TheWeightsOfAConvolutionCountTowardTheTotalPixels()
+    {
+        // A matrix of 255 by 255 weights on 64 by 64 pixels applies 266 million weights, more than the limit of a million;
+        // one of 3 by 3, 36,864
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxTotalPixels = 1_000_000 } };
+        using var image = new Image<Rgba32>(64, 64, configuration);
+        var large = new FilterGraph(new ConvolveMatrixPrimitive(255, 255, new double[255 * 255]) { Divisor = 1 });
+        var exception = Assert.Throws<ImageResourceLimitException>(() => image.Draw(canvas => canvas.Filter(large, layer => layer.FillRectangle(new Rgba32(255, 255, 255), new Rectangle(0, 0, 64, 64))), Ct));
+        Assert.Equal(ImageResourceLimitKind.TotalPixels, exception.Kind);
+        var small = new FilterGraph(new ConvolveMatrixPrimitive(3, 3, [1, 1, 1, 1, 1, 1, 1, 1, 1]));
+        image.Draw(canvas => canvas.Filter(small, layer => layer.FillRectangle(new Rgba32(255, 255, 255), new Rectangle(0, 0, 64, 64))), Ct);
+        Assert.Equal(new Rgba32(255, 255, 255), image.Frames[0][32, 32]);
+    }
+
     private static FilteredPixels DrawFiltered(Filter filter, Rgba32? color = null)
     {
         using var image = new Image<Rgba32>(6, 6);

@@ -49,10 +49,27 @@ internal sealed class FilterProcessor : IDisposable
     private double _offsetY;
     private CancellationToken _cancellationToken;
 
+    // The weights of the matrices of convolutions applied to pixels, by the filters of the session
+    private long _convolutionWeights;
+
     public FilterProcessor(AllocationScope scope, ImageConfiguration configuration)
     {
         _scope = scope;
         _configuration = configuration;
+    }
+
+    /// <summary>
+    /// Counts the weights a convolution applies (the pixels of its subregion times the weights of its matrix), with
+    /// those of the convolutions before it, toward <see cref="ImageResourceLimits.MaxTotalPixels"/>: a pixel read for
+    /// each weight. Its cost grows with the size of its matrix, which the filter chooses.
+    /// </summary>
+    /// <exception cref="ImageResourceLimitException">The weights exceed the limit.</exception>
+    public void ChargeConvolution(long weights)
+    {
+        var limit = _configuration.Limits.MaxTotalPixels;
+        var total = Interlocked.Add(ref _convolutionWeights, weights);
+        if (total > limit)
+            throw new ImageResourceLimitException(ImageResourceLimitKind.TotalPixels, limit, total);
     }
 
     /// <summary>Sets what the next filters read beyond the surface, and how their lengths become pixels.</summary>

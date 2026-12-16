@@ -297,6 +297,24 @@ public sealed class AnchorPositioningTests : IDisposable
         Assert.Equal(50, GetRect(document, "target").Y);
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task PositionTryFallbacks_NestedBoxesWhereNoOptionFitsAreLaidOutInLinearTime()
+    {
+        await Task.Yield();
+
+        // Each position option of a box lays out its subtree, and the anchor-positioned boxes of the subtree try all their options:
+        // once the nested boxes tried too many options in the layout, the next ones keep their current option
+        const int Depth = 6;
+        var fallbacks = string.Join(", ", Enumerable.Repeat("flip-block, flip-inline, flip-start", 21));
+        var html = $"<style>.a {{ position: absolute; inset: 0; width: 200%; height: 10px; position-try-fallbacks: {fallbacks}; }}</style>"
+            + "<div style='position: relative; width: 100px; height: 100px'>" + string.Concat(Enumerable.Repeat("<div class=a>", Depth)) + "<div class=a id=last></div>" + string.Concat(Enumerable.Repeat("</div>", Depth + 1));
+        var document = Parse(html);
+
+        var rect = GetRect(document, "last");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal((0, 0, 100 << (Depth + 1), 10), rect);
+    }
+
     [Fact]
     public void ScrollCompensation_TheBoxFollowsItsDefaultAnchorWithoutLayout()
     {

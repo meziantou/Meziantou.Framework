@@ -48,6 +48,11 @@ fails.
   again. Once the nested containing blocks were laid out again 10,000 times in a layout because their exclusion areas
   changed, the next ones keep their first layout: their content wraps around the exclusion areas of their previous
   layout. The limit only matters for containing blocks of exclusion boxes nested many levels deep.
+- **Nested position options.** An anchor-positioned box tries at most 64 position options (its base styles and the
+  first 63 entries of `position-try-fallbacks` that apply), and each option it tries lays out its subtree again, with
+  the anchor-positioned boxes nested in it, which try their own options. Once the nested boxes with position options
+  were laid out 10,000 times in a layout, the next ones keep their current option (the last successful one, or their
+  base styles) even when it overflows. The limit only matters for boxes with position options nested in each other.
 - **Grid lanes track sizing.** To size the tracks of a grid lanes container, each item with an automatic position is
   placed at every track it could start at. These positions, each counted as many times as the item spans tracks (and,
   for a nested subgrid, as many times as the items it contains at any depth), are limited to 262,144 per container.

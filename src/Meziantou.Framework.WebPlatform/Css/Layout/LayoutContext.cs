@@ -57,6 +57,12 @@ internal sealed class LayoutContext
     /// <summary>The number of layouts of the line-clamp containers nested in another one, after their first layout (see <see cref="LineClamp.Layout"/>).</summary>
     internal int NestedLineClampRelayoutCount { get; set; }
 
+    /// <summary>The number of boxes with position options being laid out with one of them (see <see cref="AnchorPositioning.Layout"/>).</summary>
+    internal int AnchorPositionOptionDepth { get; set; }
+
+    /// <summary>The number of layouts of the boxes with position options nested in another one (see <see cref="AnchorPositioning.Layout"/>).</summary>
+    internal int NestedAnchorPositionOptionCount { get; set; }
+
     /// <summary>The number of scroll containers being laid out again with the scrollbars that their overflow needs (see <see cref="FormattingContext.Layout"/>).</summary>
     internal int ScrollbarRelayoutDepth { get; set; }
 

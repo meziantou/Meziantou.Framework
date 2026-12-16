@@ -978,6 +978,48 @@ public sealed class WebAudioTests : IDisposable
         Assert.Equal("EncodingError", Assert.IsType<DomException>(task.Exception!.InnerException).Name);
     }
 
+    [Fact]
+    public void DecodeAudioData_RejectsAFlacStreamWhoseSamplesAreTooLarge()
+    {
+        // 100M frames of 8 channels: each channel fits in an AudioBuffer, but all the samples take 3.2 GB
+        var writer = new FlacBitWriter();
+        void Write(long value, int count) => writer.Write(value, count);
+        Write(0x664C6143, 32); // fLaC
+        Write(0x80, 8); // The last metadata block, STREAMINFO
+        Write(34, 24);
+        Write(4, 16);
+        Write(4, 16);
+        Write(0, 48);
+        Write(8000, 20);
+        Write(7, 3); // 8 channels
+        Write(15, 5); // 16 bits
+        Write(100_000_000, 36);
+        Write(0, 128);
+
+        Write(0xFFF8, 16); // The frame header
+        Write(6, 4); // The block size in 8 bits
+        Write(0, 4); // The sample rate of STREAMINFO
+        Write(7, 4); // 8 independent channels
+        Write(4, 3); // 16 bits
+        Write(0, 1);
+        Write(0, 8); // Frame 0
+        Write(3, 8); // Block size - 1
+        Write(0, 8); // CRC-8
+        for (var c = 0; c < 8; c++)
+        {
+            Write(0b0_000000_0, 8); // A constant subframe
+            Write(1000, 16);
+        }
+
+        writer.AlignToByte();
+        Write(0, 16); // CRC-16
+
+        var task = new OfflineAudioContext(1, 128, 8000).DecodeAudioData(writer.ToArray());
+
+        Assert.True(task.IsFaulted);
+        Assert.Equal("EncodingError", Assert.IsType<DomException>(task.Exception!.InnerException).Name);
+    }
+
     /// <summary>Writes the bits of a FLAC stream, most significant bit first.</summary>
     private sealed class FlacBitWriter
     {

@@ -864,6 +864,37 @@ public sealed class JpegXlTranscoderTests
         }
     }
 
+    [Fact]
+    public void AJpegFileOfTooManyScansIsNotRecompressed()
+    {
+        // A progressive block of gray: a scan of its DC coefficient, then scans of its first AC coefficient, each one an
+        // end-of-band symbol. Each scan visits every block of the frame: more than 1,000 are refused.
+        static byte[] Create(int acScans)
+        {
+            var file = new List<byte> { 0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x43, 0x00 };
+            file.AddRange(Enumerable.Repeat((byte)1, 64));
+            file.AddRange([0xFF, 0xC2, 0x00, 0x0B, 0x08, 0x00, 0x08, 0x00, 0x08, 0x01, 0x01, 0x11, 0x00]);
+            file.AddRange([0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01, .. new byte[15], 0x00]);
+            file.AddRange([0xFF, 0xC4, 0x00, 0x14, 0x10, 0x01, .. new byte[15], 0x00]);
+            file.AddRange([0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x7F]);
+            for (var i = 0; i < acScans; i++)
+            {
+                file.AddRange([0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x01, 0x01, 0x00, 0x7F]);
+            }
+
+            file.AddRange([0xFF, 0xD9]);
+            return [.. file];
+        }
+
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(AJpegFileOfTooManyScansIsNotRecompressed));
+        var model = JpegBitstreamReader.Read(Create(JpegBitstreamReader.MaxScans - 1), scope, CancellationToken.None, out var coefficients);
+        coefficients.Dispose();
+        Assert.HasCount(JpegBitstreamReader.MaxScans, model.Scans);
+
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => JpegBitstreamReader.Read(Create(JpegBitstreamReader.MaxScans), scope, CancellationToken.None, out _));
+        Assert.Equal("The JPEG file cannot be recompressed: it has more than 1000 scans.", exception.Message);
+    }
+
     private static void AssertRoundTrips(byte[] jpeg, string context)
     {
         using var recompressed = new MemoryStream();

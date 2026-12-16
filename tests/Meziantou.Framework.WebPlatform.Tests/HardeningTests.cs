@@ -69,6 +69,23 @@ public sealed class HardeningTests
     }
 
     [Fact]
+    public void Selectors_LongChainOfCompounds_DoNotOverflowTheStack()
+    {
+        var siblings = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<i></i>", Depth)));
+        Assert.True(siblings.Body!.LastElementChild!.Matches(string.Join('+', Enumerable.Repeat("i", Depth))));
+        Assert.True(siblings.Body.LastElementChild.Matches(string.Join('~', Enumerable.Repeat("i", Depth))));
+        Assert.False(siblings.Body.LastElementChild.Matches(string.Join('+', Enumerable.Repeat("i", Depth + 1))));
+        Assert.True(siblings.Body.FirstElementChild!.Matches(":has(" + string.Concat(Enumerable.Repeat("+ i", Depth - 1)) + ")"));
+
+        var nested = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<div>", Depth)) + "<p>");
+        var leaf = nested.QuerySelector("p")!;
+        Assert.True(leaf.Matches(string.Concat(Enumerable.Repeat("div > ", Depth)) + "p"));
+        Assert.False(leaf.Matches(string.Concat(Enumerable.Repeat("div > ", Depth + 1)) + "p"));
+        Assert.True(nested.Body!.Matches(":has(" + string.Concat(Enumerable.Repeat("> div ", Depth)) + "> p)"));
+        Assert.False(nested.Body.Matches(":has(" + string.Concat(Enumerable.Repeat("> div ", Depth + 1)) + "> p)"));
+    }
+
+    [Fact]
     public void Html_DeeplyNestedElements_AreSerializedAndFormatted()
     {
         var document = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<div>", Depth)));

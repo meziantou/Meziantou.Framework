@@ -168,6 +168,10 @@ internal static class SelectorMatcher
 
     private static MatchResult MatchFrom(ComplexSelector selector, int index, Node node, in SelectorContext context, Element? anchor)
     {
+        // Each compound selector on the left is matched by a nested call: a long chain (e.g. "a + a + ... + a") goes on a new stack
+        if (index >= StackCheckInterval && index % StackCheckInterval == 0 && !StackGuard.HasSufficientStack)
+            return MatchFromOnNewStack(selector, index, node, context, anchor);
+
         if (!MatchesCompound(selector.Compounds[index], node, context))
             return MatchResult.FailsLocally;
 
@@ -182,6 +186,11 @@ internal static class SelectorMatcher
 
         return MatchCombinator(selector, index, node, context, anchor);
     }
+
+    private const int StackCheckInterval = 32;
+
+    private static MatchResult MatchFromOnNewStack(ComplexSelector selector, int index, Node node, SelectorContext context, Element? anchor)
+        => StackGuard.RunOnNewStack(() => MatchFrom(selector, index, node, context, anchor));
 
     /// <summary>Returns the parent of a node for the combinators: the shadow host is the parent of its shadow root in the context of the shadow tree.</summary>
     private static Element? GetParentElement(Node node, in SelectorContext context)
@@ -1481,19 +1490,36 @@ internal static class SelectorMatcher
         return depth;
     }
 
-    /// <summary>Returns whether a descendant of the node, at most <paramref name="depth"/> levels below it, matches the relative selector.</summary>
-    private static bool MatchesHasDescendants(ComplexSelector selector, int last, Node parent, int depth, in SelectorContext context, Element anchor)
+    /// <summary>Returns whether a descendant of the node, at most <paramref name="maxDepth"/> levels below it, matches the relative selector.</summary>
+    private static bool MatchesHasDescendants(ComplexSelector selector, int last, Node root, int maxDepth, in SelectorContext context, Element anchor)
     {
-        for (var node = parent.FirstChild; node is not null; node = node.NextSibling)
+        // The descendants are walked in tree order without recursion: maxDepth is the number of compound selectors of the selector
+        var depth = 1;
+        var node = root.FirstChild;
+        while (node is not null)
         {
-            if (node.AsElement is not { } candidate)
-                continue;
+            if (node.AsElement is { } candidate)
+            {
+                if (MatchesFrom(selector, last, candidate, context, anchor))
+                    return true;
 
-            if (MatchesFrom(selector, last, candidate, context, anchor))
-                return true;
+                if (depth < maxDepth && candidate.FirstChild is { } child)
+                {
+                    node = child;
+                    depth++;
+                    continue;
+                }
+            }
 
-            if (depth > 1 && MatchesHasDescendants(selector, last, candidate, depth - 1, context, anchor))
-                return true;
+            while (node.NextSibling is null)
+            {
+                node = node.ParentNode;
+                depth--;
+                if (node is null || ReferenceEquals(node, root))
+                    return false;
+            }
+
+            node = node.NextSibling;
         }
 
         return false;

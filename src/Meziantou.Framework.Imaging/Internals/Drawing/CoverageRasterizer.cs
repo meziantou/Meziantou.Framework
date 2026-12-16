@@ -33,6 +33,13 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// to the right of everything that changes at one height stay what they were.
 /// </para>
 /// <para>
+/// The edges of a shape can cross each other a number of times that grows with the square of their number (a star of
+/// many points). Past <see cref="MinCrossings"/> crossings, plus <see cref="MaxCrossingsPerEdge"/> for each edge, the
+/// rows that remain (the current one included) are sampled instead (<see cref="ProcessSampledRow"/>): the coverage of a
+/// pixel is the part of <see cref="SampledLinesPerRow"/> lines across its row that is inside, within 1/16 of its area,
+/// in time that grows with the number of edges of the row only.
+/// </para>
+/// <para>
 /// <b>Precision.</b> Everything is computed in double precision with additions, multiplications and divisions only. The
 /// error on an area is a few units of the last place of the coordinates involved, far below the rounding step for the
 /// coordinates the API accepts; <see cref="QuantizationBias"/> makes exact ties round upward in spite of it. Crossing
@@ -64,6 +71,19 @@ internal sealed class CoverageRasterizer : IDisposable
 
     /// <summary>The number of events of the sweep processed between two cancellation checks.</summary>
     private const int EventsPerCancellationCheck = 4096;
+
+    /// <summary>
+    /// The crossings of edges a rasterization handles one by one before <see cref="MaxCrossingsPerEdge"/> crossings per
+    /// edge (see <see cref="ProcessSampledRow"/>): the edges of a shape cross in pairs, so that a few edges that cross
+    /// each other many times would otherwise cost the square of their number.
+    /// </summary>
+    private const int MinCrossings = 1 << 20;
+
+    /// <summary>The crossings of edges a rasterization handles one by one for each of its edges, beyond <see cref="MinCrossings"/>.</summary>
+    private const int MaxCrossingsPerEdge = 64;
+
+    /// <summary>The number of lines of a row at whose heights a row whose crossings are not handled is sampled.</summary>
+    internal const int SampledLinesPerRow = 16;
 
     /// <summary>The winding number of an edge that just entered the sweep line and was not walked yet.</summary>
     private const int UnknownWinding = int.MinValue;
@@ -171,6 +191,12 @@ internal sealed class CoverageRasterizer : IDisposable
     private int _dirtyMin;
     private int _dirtyMax;
     private int _events;
+
+    // The crossings handled one by one since the start of the rasterization, the most it handles, and whether the rows
+    // are sampled instead (ProcessSampledRow)
+    private long _crossings;
+    private long _maxCrossings;
+    private bool _isSampled;
     private CancellationToken _cancellationToken;
 
     /// <summary>Rents the scratch that only depends on the size of the frame.</summary>
@@ -261,6 +287,9 @@ internal sealed class CoverageRasterizer : IDisposable
     /// cannot change (see <see cref="Walk"/>): the coverages are the same, bit for bit, which the tests check.
     /// </summary>
     internal bool WalksEveryEdge { get; set; }
+
+    /// <summary>Gets or sets the number of crossings of edges handled one by one, for tests: <see langword="null"/> for <see cref="MinCrossings"/> and <see cref="MaxCrossingsPerEdge"/> for each edge.</summary>
+    internal long? CrossingLimit { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the edges that are all vertical, on whole columns and between whole rows, are
@@ -510,6 +539,9 @@ internal sealed class CoverageRasterizer : IDisposable
         _heapCount = 0;
         _nextEdge = 0;
         _events = 0;
+        _crossings = 0;
+        _maxCrossings = CrossingLimit ?? (MinCrossings + ((long)MaxCrossingsPerEdge * edges.Count));
+        _isSampled = false;
         Count = 0;
         var list = edges.Edges;
         var left = double.PositiveInfinity;
@@ -608,6 +640,14 @@ internal sealed class CoverageRasterizer : IDisposable
             if (_isAliased || _isWholePixelGrid)
             {
                 if (ProcessAliasedRow(row))
+                    return true;
+
+                continue;
+            }
+
+            if (_isSampled)
+            {
+                if (ProcessSampledRow(row))
                     return true;
 
                 continue;
@@ -892,50 +932,9 @@ internal sealed class CoverageRasterizer : IDisposable
     /// <summary>Covers the pixels of a row whose centers are inside, from the edges of the sweep line.</summary>
     private bool ComputeAliasedRow(int row, double center)
     {
-        var edges = EdgeList;
-        var active = SlotEdge;
+        var count = CollectCrossings(center);
         var positions = SinceY;
         var directions = SlotSign;
-        var count = 0;
-        var shiftsRemaining = _lineCount;
-        var needsSort = false;
-        for (var i = 0; i < _lineCount; i++)
-        {
-            ref readonly var edge = ref edges[active[i]];
-            if (edge.Y0 < center && center <= edge.Y1)
-            {
-                // The crossing is one rounded division: when it is exactly the center of a pixel, which decides
-                // whether that pixel is inside, it is found exactly.
-                var x = edge.X0 + (((center - edge.Y0) * (edge.X1 - edge.X0)) / (edge.Y1 - edge.Y0));
-                var position = count++;
-                if (!needsSort)
-                {
-                    while (position > 0 && positions[position - 1] > x)
-                    {
-                        if (shiftsRemaining == 0)
-                        {
-                            needsSort = true;
-                            break;
-                        }
-
-                        positions[position] = positions[position - 1];
-                        directions[position] = directions[position - 1];
-                        position--;
-                        shiftsRemaining--;
-                    }
-                }
-
-                positions[position] = x;
-                directions[position] = edge.Direction;
-            }
-        }
-
-        // Keep insertion sort linear for already ordered crossings, but bound its total shifts per row.
-        // Equal crossings may be ordered by direction: any spans between them have zero width.
-        if (needsSort)
-        {
-            SortEvents(positions[..count], directions[..count]);
-        }
 
         // The spans between the crossings where the region starts and ends
         var coverage = CoverageRow;
@@ -971,6 +970,160 @@ internal sealed class CoverageRasterizer : IDisposable
         X = first;
         Count = last - first;
         return true;
+    }
+
+    /// <summary>
+    /// Finds where the active edges (the first <c>_lineCount</c> entries of <see cref="SlotEdge"/>) cross a height, in
+    /// increasing order, with their directions: in <see cref="SinceY"/> and <see cref="SlotSign"/>. An edge crosses the
+    /// heights from its top excluded to its bottom included.
+    /// </summary>
+    /// <returns>The number of crossings.</returns>
+    private int CollectCrossings(double y)
+    {
+        var edges = EdgeList;
+        var active = SlotEdge;
+        var positions = SinceY;
+        var directions = SlotSign;
+        var count = 0;
+        var shiftsRemaining = _lineCount;
+        var needsSort = false;
+        for (var i = 0; i < _lineCount; i++)
+        {
+            ref readonly var edge = ref edges[active[i]];
+            if (edge.Y0 < y && y <= edge.Y1)
+            {
+                // The crossing is one rounded division: when it is exactly the center of a pixel, which decides
+                // whether that pixel is inside, it is found exactly.
+                var x = edge.X0 + (((y - edge.Y0) * (edge.X1 - edge.X0)) / (edge.Y1 - edge.Y0));
+                var position = count++;
+                if (!needsSort)
+                {
+                    while (position > 0 && positions[position - 1] > x)
+                    {
+                        if (shiftsRemaining == 0)
+                        {
+                            needsSort = true;
+                            break;
+                        }
+
+                        positions[position] = positions[position - 1];
+                        directions[position] = directions[position - 1];
+                        position--;
+                        shiftsRemaining--;
+                    }
+                }
+
+                positions[position] = x;
+                directions[position] = edge.Direction;
+            }
+        }
+
+        // Keep insertion sort linear for already ordered crossings, but bound its total shifts per row.
+        // Equal crossings may be ordered by direction: any spans between them have zero width.
+        if (needsSort)
+        {
+            SortEvents(positions[..count], directions[..count]);
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Stops handling the crossings of the edges one by one, in the middle of a row: what the row accumulated is dropped,
+    /// the edges of the sweep line become the active edges of <see cref="ProcessSampledRow"/>, which computes this row and
+    /// the next ones.
+    /// </summary>
+    private bool StartSampling(int row)
+    {
+        if (_dirtyMin <= _dirtyMax)
+        {
+            Accumulation[_dirtyMin..(_dirtyMax + 1)].Clear();
+            ResetDirtyRange();
+        }
+
+        _pieceCount = 0;
+        _recordsRow = false;
+        _isSampled = true;
+        _heapCount = 0;
+
+        // The edges that started (those of this row included) and go on below its top
+        var edges = EdgeList;
+        var order = Order;
+        var active = SlotEdge;
+        _lineCount = 0;
+        for (var i = 0; i < _nextEdge; i++)
+        {
+            if (edges[order[i]].Y1 > row)
+            {
+                active[_lineCount++] = order[i];
+            }
+        }
+
+        return ComputeSampledRow(row);
+    }
+
+    /// <summary>
+    /// Computes a row of a shape whose edges cross too many times to handle each crossing (<see cref="MaxCrossingsPerEdge"/>):
+    /// the coverage of a pixel is the mean of the parts of <see cref="SampledLinesPerRow"/> lines across it that are inside,
+    /// which takes time in proportion to the edges of the row, whatever their crossings.
+    /// </summary>
+    private bool ProcessSampledRow(int row)
+    {
+        var edges = EdgeList;
+        var active = SlotEdge;
+        for (var i = 0; i < _lineCount; i++)
+        {
+            if (edges[active[i]].Y1 <= row)
+            {
+                active[i--] = active[--_lineCount];
+            }
+        }
+
+        var order = Order;
+        while (_nextEdge < _edgeCount && GetFirstRow(edges[order[_nextEdge]]) <= row)
+        {
+            active[_lineCount++] = order[_nextEdge++];
+        }
+
+        return ComputeSampledRow(row);
+    }
+
+    private bool ComputeSampledRow(int row)
+    {
+        const double LineHeight = 1.0 / SampledLinesPerRow;
+        var accumulation = Accumulation;
+        var positions = SinceY;
+        var directions = SlotSign;
+        for (var line = 0; line < SampledLinesPerRow; line++)
+        {
+            var count = CollectCrossings(row + ((line + 0.5) * LineHeight));
+            var winding = 0;
+            double start = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var wasInside = IsInside(winding);
+                winding += directions[i];
+                var isInside = IsInside(winding);
+                if (!wasInside && isInside)
+                {
+                    start = positions[i];
+                }
+                else if (wasInside && !isInside)
+                {
+                    Accumulate(accumulation, _width, start, start, LineHeight, ref _dirtyMin, ref _dirtyMax);
+                    Accumulate(accumulation, _width, positions[i], positions[i], -LineHeight, ref _dirtyMin, ref _dirtyMax);
+                }
+            }
+
+            // What is inside after the last crossing is inside up to the right side
+            if (IsInside(winding))
+            {
+                Accumulate(accumulation, _width, start, start, LineHeight, ref _dirtyMin, ref _dirtyMax);
+            }
+        }
+
+        HasPieces = false;
+        return Flush(row);
     }
 
     /// <summary>Covers the pixels whose centers are between two crossings, and clears those between the previous span and this one.</summary>
@@ -1064,6 +1217,9 @@ internal sealed class CoverageRasterizer : IDisposable
             {
                 while (_heapCount > 0 && s.CrossingY[s.Heap[0]] <= y)
                 {
+                    if (++_crossings > _maxCrossings)
+                        return StartSampling(row);
+
                     Swap(ref s, s.Heap[0], y);
                 }
 

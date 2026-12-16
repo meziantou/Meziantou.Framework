@@ -5,7 +5,9 @@ description: Draw antialiased shapes, paths, gradients, images and effects on an
 
 The library draws vector graphics on images: shapes and paths filled with colors, gradients, images or patterns,
 outlines drawn with pens, transformations, clips, layers, shadows, masks and filters. Edges are antialiased with the
-exact area of each pixel a shape covers, and the result is the same on every platform. The drawing types are in the
+exact area of each pixel a shape covers, and the result is the same on every platform. The edges of a shape can cross
+each other many times (a star of thousands of points): past about a million crossings, plus 64 for each edge, the rows
+that remain are sampled at 16 heights across each row instead, so the time no longer grows with the number of crossings. The drawing types are in the
 [Meziantou.Framework.Imaging.Drawing](cref:Meziantou.Framework.Imaging.Drawing) namespace; text has its own section, [Text](../08-Text/01-Overview.md).
 
 ## Draw on an image

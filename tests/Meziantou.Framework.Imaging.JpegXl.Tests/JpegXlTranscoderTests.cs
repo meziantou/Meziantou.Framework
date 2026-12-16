@@ -674,6 +674,37 @@ public sealed class JpegXlTranscoderTests
         }
     }
 
+    [Fact]
+    public void AJpegFileOfTooManyScansIsNotRebuilt()
+    {
+        // The reconstruction data of a file, its scan repeated: 1,000 scans are read, 1,001 are refused
+        var jpeg = GoldenCorpus.Default.Get("jpeg/baseline-420").ReadInput();
+        using var recompressed = new MemoryStream();
+        JpegXlTranscoder.RecompressJpeg(jpeg, recompressed);
+        var boxes = SplitBoxes(recompressed.ToArray());
+        var payload = boxes.Find(box => box.Type == "jbrd").Bytes[8..];
+        var data = JpegXlJpegReconstructionData.Read(payload, payload.Length, new InputResourceTracker(ImageConfiguration.Default.Limits));
+        var scope = AllocationScope.Create(ImageConfiguration.Default, nameof(AJpegFileOfTooManyScansIsNotRebuilt));
+        Assert.HasCount(JpegBitstreamReader.MaxScans, Read(JpegBitstreamReader.MaxScans).Model.Scans);
+        var exception = Assert.Throws<UnsupportedImageFeatureException>(() => Read(JpegBitstreamReader.MaxScans + 1));
+        Assert.Equal("The JPEG file of the JPEG XL file cannot be rebuilt: it has more than 1000 scans.", exception.Message);
+
+        JpegXlJpegReconstructionData Read(int scans)
+        {
+            var model = data.Model;
+            var last = model.Scans[^1];
+            var position = model.MarkerOrder.LastIndexOf(0xDA) + 1;
+            while (model.Scans.Count < scans)
+            {
+                model.Scans.Add(last);
+                model.MarkerOrder.Insert(position, 0xDA);
+            }
+
+            var description = JpegXlJpegReconstructionData.Write(model, [.. data.ApplicationSegments.Select(segment => segment.Kind)], brotliQuality: 11, scope);
+            return JpegXlJpegReconstructionData.Read(description, description.Length, new InputResourceTracker(ImageConfiguration.Default.Limits));
+        }
+    }
+
     /// <summary>
     /// The data that rebuild the JPEG file may follow the codestream, which no encoder writes: the file is rebuilt all the
     /// same, from a stream that cannot seek as from memory, whether the codestream is in one box (the library) or in

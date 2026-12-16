@@ -2811,6 +2811,39 @@ public sealed class JpegDecoderTests
         Assert.Empty(images);
     }
 
+    [Fact]
+    public void TheImagesOfAJpegFileWhoseIndexListsTheSameBytesManyTimesAreReadOnce()
+    {
+        // An index of 4,000 images placed first, all but the primary on the gain map of a file: the gain map is listed
+        // once, and the entries that overlap it are skipped
+        var data = GainMapTestFiles.Read(GainMapDirectory + "ultrahdr-downscaled.jpg");
+        var (gainMapOffset, gainMapLength) = GetMultiPictureEntries(data)[1];
+        const int Count = 4_000;
+        var index = new List<byte>();
+        index.AddRange("MM\0*"u8.ToArray());
+        index.AddRange(BigEndian(8));
+        index.AddRange([0, 2]);
+        index.AddRange([0xB0, 0x01, 0, 4, 0, 0, 0, 1, .. BigEndian(Count)]);
+        index.AddRange([0xB0, 0x02, 0, 7, .. BigEndian(Count * 16), .. BigEndian(8 + 2 + 24 + 4)]);
+        index.AddRange(BigEndian(0));
+        var segmentLength = 2 + 4 + index.Count + (Count * 16);
+        var shift = 2 + segmentLength;
+        index.AddRange([0, 0, 0, 0, .. BigEndian(gainMapOffset + shift), 0, 0, 0, 0, 0, 0, 0, 0]);
+        for (var i = 1; i < Count; i++)
+        {
+            // The offsets are from the byte order mark, 10 bytes into the file
+            index.AddRange([0, 0, 0, 0, .. BigEndian(gainMapLength), .. BigEndian(gainMapOffset + shift - 10), 0, 0, 0, 0]);
+        }
+
+        byte[] segment = [0xFF, 0xE2, (byte)(segmentLength >> 8), (byte)segmentLength, .. "MPF\0"u8, .. index];
+        byte[] file = [.. data.AsSpan(0, 2), .. segment, .. data.AsSpan(2)];
+        var images = AuxiliaryImageCollection.Load(file);
+        var gainMap = Assert.Single(images);
+        Assert.Equal(AuxiliaryImageKind.GainMap, gainMap.Kind);
+
+        static byte[] BigEndian(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+    }
+
     // The entries of the Multi-Picture Format index of a file: offsets from the start of the file
     private static (int Offset, int Length)[] GetMultiPictureEntries(byte[] data)
     {

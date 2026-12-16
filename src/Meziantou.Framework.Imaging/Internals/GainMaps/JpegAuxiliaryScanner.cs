@@ -10,7 +10,9 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </summary>
 /// <remarks>
 /// The index is optional metadata: a file whose index cannot be read (a truncated segment, an image outside the file) lists
-/// no image, and its primary image decodes as usual.
+/// no image, and its primary image decodes as usual. The images of a file do not overlap: an entry whose bytes overlap
+/// those of an entry before it is skipped, so that the segments of the images are read once, in time that grows with
+/// the size of the file at most.
 /// </remarks>
 internal static class JpegAuxiliaryScanner
 {
@@ -147,13 +149,24 @@ internal static class JpegAuxiliaryScanner
                 continue;
 
             var start = headerOffset + (int)offset;
-            if (data[start] is not 0xFF || data[start + 1] is not 0xD8)
+            if (data[start] is not 0xFF || data[start + 1] is not 0xD8 || Overlaps(result, start, (int)length))
                 continue;
 
             result.Add(((int)(attributes & 0xFFFFFF), start, (int)length));
         }
 
         return result;
+    }
+
+    private static bool Overlaps(List<(int Type, int Offset, int Length)> entries, int start, int length)
+    {
+        foreach (var entry in entries)
+        {
+            if (start < entry.Offset + entry.Length && entry.Offset < start + length)
+                return true;
+        }
+
+        return false;
     }
 
     // The size of an image (its frame header), its ISO 21496-1 metadata and its XMP packet, from its segments

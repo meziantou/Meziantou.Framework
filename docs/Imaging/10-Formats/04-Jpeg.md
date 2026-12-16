@@ -212,6 +212,8 @@ public static void ExportFrameAsJpeg(string animatedPath, int frameIndex, string
 
 ## Pitfalls
 
+- The images [AuxiliaryImageCollection](cref:Meziantou.Framework.Imaging.AuxiliaryImageCollection) lists come from the Multi-Picture Format index of the file. The images of
+  a file do not overlap: an entry whose bytes overlap those of an entry before it is skipped.
 - CMYK and YCCK files (from print workflows) load as [Cmyk32](cref:Meziantou.Framework.Imaging.Cmyk32) or [Cmyk64](cref:Meziantou.Framework.Imaging.Cmyk64) pixels with
   `Image.Load<Cmyk32>`, or as RGB with [ImageDecodeOptions.CmykConversion](cref:Meziantou.Framework.Imaging.ImageDecodeOptions.CmykConversion), which converts them with ICC profiles; an untyped
   load without the option throws an [UnsupportedImageFeatureException](cref:Meziantou.Framework.Imaging.UnsupportedImageFeatureException). See

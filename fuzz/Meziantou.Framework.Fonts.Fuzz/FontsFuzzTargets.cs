@@ -1889,12 +1889,15 @@ public static class FontsFuzzTargets
             index++;
         }
 
-        // boxes.ttf with layout tables that make the digests and the coverage caches work: many lookups that are
-        // one lookup of many subtables with one large coverage table.
+        // boxes.ttf with layout tables that make the digests, the coverage caches and the search of the bases work: many
+        // lookups that are one lookup of many subtables with one large coverage table, and marks placed on a base.
         var boxes = CopyTables(FontLoader.Load(GetFontSeeds().Single(seed => seed.Name == "boxes.ttf").Data, SharedEnvironment)[0]);
         var shared = new SortedDictionary<uint, byte[]>(boxes) { [FontTags.Gsub] = WriteSharedLookups(lookupCount: 300, subtableCount: 200, coverageCount: 2000) };
         shared.Remove(FontTags.Gpos);
         yield return ("shared-lookups", [0x00, 1, 0x00, 0x00, 0, (byte)text.Length, .. text, .. FontSubsetter.WriteSfnt(FontTags.TrueType, shared)]);
+        var marks = new SortedDictionary<uint, byte[]>(boxes) { [FontTags.Gpos] = WriteMarkToBase(baseGlyph: 3, markGlyph: 9) };
+        marks.Remove(FontTags.Gsub);
+        yield return ("mark-to-base", [0x00, 1, 0x00, 0x00, 0, (byte)text.Length, .. text, .. FontSubsetter.WriteSfnt(FontTags.TrueType, marks)]);
     }
 
     /// <summary>
@@ -1929,6 +1932,22 @@ public static class FontsFuzzTargets
         for (var i = 0; i < coverageCount; i++)
         {
             table.UInt16(1 + i);
+        }
+
+        return table.ToArray();
+    }
+
+    /// <summary>Writes a GPOS table whose <c>mark</c> feature places a mark on a base.</summary>
+    private static byte[] WriteMarkToBase(int baseGlyph, int markGlyph)
+    {
+        var table = new FontWriter();
+        WriteLayoutHeader(table, featureList: 30, lookupList: 44, "mark", lookupCount: 1);
+
+        // The lookup list, the lookup, and its subtable: the coverage tables, one class of marks, the mark array and
+        // the base array.
+        foreach (var value in (int[])[1, 4, 4, 0, 1, 8, 1, 12, 18, 1, 24, 36, 1, 1, markGlyph, 1, 1, baseGlyph, 1, 0, 6, 1, -50, 10, 1, 4, 1, 200, 700])
+        {
+            table.Int16(value);
         }
 
         return table.ToArray();

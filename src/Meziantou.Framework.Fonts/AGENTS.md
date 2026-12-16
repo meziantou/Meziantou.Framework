@@ -336,6 +336,10 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
   work in proportion with the size of the table (`LookupDigests.TryCharge`) and what they keep to 8 MiB per table
   (`TryReserve`, the pages that cover no glyph are one shared page). Once either is spent, a lookup gets the digest of
   every glyph and a glyph is looked up in its coverage table: the same results, at the cost of the lookups of the font.
+- **Marks find their base once.** A mark-to-base or mark-to-ligature attachment starts from the base the mark before
+  it found (`PreviousBase`, the `last_base` of HarfBuzz), extends the range the mark before it marked unsafe to break,
+  and `FinishPositions` takes the advances between a far mark and its base from sums: a base followed by many marks
+  costs one walk over them.
 - **A pass is linear in the glyphs.** A lookup whose subtables are all substitutions without context (GSUB types 1
   to 4, `LookupDigests.IsSimpleSubstitution`) writes its pass to a second array (`GlyphBuffer.BeginOutput`), as the
   output buffer of HarfBuzz does: a ligature or a sequence no longer moves every glyph after it, which made a long

@@ -591,6 +591,8 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
                 outOfFlowFragmentainers.PortionStarts.Add(fragmentainers.Count);
                 if (rowBlockSize is { } fixedBlockSize)
                 {
+                    var maxBreaks = GetMaxBreaks(fragmentainers);
+
                     // The rows are at fixed positions (as in Blink): the content fills the block size that remains in the current row,
                     // then the next rows; the content of each row is balanced in its block size (the rows that are not full: the last
                     // one, the ones with forced breaks), unless the columns are filled sequentially
@@ -603,7 +605,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
                     var balancesLastRow = balancesRows || !isLastSet;
                     if (!isEmpty && balancesLastRow)
                     {
-                        ColumnBreaker.FindBreaks(flow, start, end, sizes, breaks, out _);
+                        ColumnBreaker.FindBreaks(flow, start, end, sizes, breaks, out _, out _, maxBreaks: maxBreaks);
                         var rowCount = wraps ? (breaks.Count / columnCount) + 1 : 1;
                         var rowSizes = new double[rowCount];
                         var rowBreaks = new List<FragmentainerBreak>(breaks);
@@ -625,7 +627,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
                         sizes = new FragmentainerSizes(rowSizes, columnsPerRow);
                     }
 
-                    ColumnBreaker.FindBreaks(flow, start, end, sizes, breaks, out _, out var lastExtent, map, fragmentainers.Count, set > 0 ? flow.Spanners[set - 1].Sequence : 0);
+                    ColumnBreaker.FindBreaks(flow, start, end, sizes, breaks, out _, out var lastExtent, map, fragmentainers.Count, set > 0 ? flow.Spanners[set - 1].Sequence : 0, maxBreaks);
                     var count = breaks.Count + 1;
                     var rows = wraps ? (count + columnCount - 1) / columnCount : 1;
                     var firstRowOffset = rowStart + rowUsed;
@@ -725,7 +727,8 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
                     if (discards && discard is null && (balances || !isLastRow) && double.IsFinite(columnHeight))
                     {
                         // The content after the region break is discarded: the columns are balanced without it
-                        ColumnBreaker.FindBreaks(flow, segmentStart, segmentEnd, columnHeight, breaks, out _);
+                        // (only the break of the last column of the row matters)
+                        ColumnBreaker.FindBreaks(flow, segmentStart, segmentEnd, new FragmentainerSizes([columnHeight], int.MaxValue), breaks, out _, out _, maxBreaks: columnCount);
                         if (breaks.Count >= columnCount)
                         {
                             var regionBreak = breaks[columnCount - 1].Position;
@@ -733,7 +736,7 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
                         }
                     }
 
-                    ColumnBreaker.FindBreaks(flow, segmentStart, segmentEnd, new FragmentainerSizes([columnHeight], int.MaxValue), breaks, out _, out var lastExtent, map, fragmentainers.Count, row == 0 && set > 0 ? flow.Spanners[set - 1].Sequence : 0);
+                    ColumnBreaker.FindBreaks(flow, segmentStart, segmentEnd, new FragmentainerSizes([columnHeight], int.MaxValue), breaks, out _, out var lastExtent, map, fragmentainers.Count, row == 0 && set > 0 ? flow.Spanners[set - 1].Sequence : 0, GetMaxBreaks(fragmentainers));
                     var columns = breaks.Count + 1;
                     if (double.IsPositiveInfinity(columnHeight))
                     {
@@ -1099,6 +1102,14 @@ internal sealed class MultiColumnFormattingContext : FormattingContext
 
     /// <summary>The smallest block size of a column for the fragmentation of its content, as in Blink: the content makes progress in a container without block size.</summary>
     private const double MinColumnBlockSize = 1;
+
+    /// <summary>
+    /// Returns the maximum number of breaks of the next row or set of columns: the container has at most
+    /// <see cref="ColumnBreaker.MaxFragmentainers"/> columns, as the other fragmentation contexts, then a single column for each row
+    /// or set after them, which has the rest of its content (a guard against degenerate inputs, e.g. many sets of columns of 1px
+    /// for a tall content).
+    /// </summary>
+    private static int GetMaxBreaks(List<Fragmentainer> fragmentainers) => Math.Max(0, ColumnBreaker.MaxFragmentainers - 1 - fragmentainers.Count);
 
     /// <summary>
     /// Returns the block size of a column, for the boxes that are broken at its end: they extend to the end of the column (as in

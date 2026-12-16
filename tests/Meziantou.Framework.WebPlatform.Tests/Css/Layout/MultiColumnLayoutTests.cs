@@ -732,6 +732,32 @@ public sealed class MultiColumnLayoutTests : IDisposable
         Assert.Equal([Rect(10_000, 0, 100, 20)], GetClientRects(document, "c"));
     }
 
+    [Theory(Timeout = 60_000)]
+    [InlineData("height: 1px")]
+    [InlineData("column-height: 1px")]
+    public async Task Spanners_TheNumberOfColumnsOfTheContainerIsLimited(string style)
+    {
+        await Task.Yield();
+
+        // Sets of columns of 1px for a tall content: the container has the maximum number of columns, then a single column for
+        // each set; the last column of a set has the rest of its content
+        var document = Parse($"""
+            <div style='width: 100px; columns: 1; column-gap: 0; row-gap: 0; {style}'>
+              <div id=a style='height: 20000px'></div>
+              <div style='column-span: all; height: 1px'></div>
+              <div id=b style='height: 20000px'></div>
+              <div style='column-span: all; height: 1px'></div>
+              <div id=c style='height: 20000px'></div>
+            </div>
+            """);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        var a = GetClientRects(document, "a");
+        Assert.Equal(ColumnBreaker.MaxFragmentainers, a.Count);
+        Assert.Equal(20_000 - (ColumnBreaker.MaxFragmentainers - 1), a[^1].Height);
+        Assert.Equal(20_000, Assert.Single(GetClientRects(document, "b")).Height);
+        Assert.Equal(20_000, Assert.Single(GetClientRects(document, "c")).Height);
+    }
+
     [Fact]
     public void NestedMulticol_AbsolutelyPositionedBoxesAreInTheSequenceOfTheInnerColumns()
     {

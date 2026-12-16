@@ -502,18 +502,7 @@ public sealed class Font
         var palettes = new FontColorPalette[face.PaletteCount];
         for (var i = 0; i < palettes.Length; i++)
         {
-            var colors = new Rgba32[face.PaletteEntryCount];
-            for (var entry = 0; entry < colors.Length; entry++)
-            {
-                // An entry outside the colors of the font is transparent black.
-                if (face.TryGetPaletteColor(i, entry, out var red, out var green, out var blue, out var alpha))
-                {
-                    colors[entry] = new Rgba32((byte)red, (byte)green, (byte)blue, (byte)alpha);
-                }
-            }
-
-            face.GetPaletteType(i, out var isForLightBackground, out var isForDarkBackground);
-            palettes[i] = new FontColorPalette(colors, isForLightBackground, isForDarkBackground);
+            palettes[i] = new FontColorPalette(face, i);
         }
 
         return palettes;

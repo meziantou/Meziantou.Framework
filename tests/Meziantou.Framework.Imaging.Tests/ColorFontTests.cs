@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using Meziantou.Framework.Imaging.CorpusGenerator.Common;
 using Meziantou.Framework.Imaging.Drawing;
@@ -133,6 +134,38 @@ public sealed class ColorFontTests
         });
         AssertClose(expected, actual, tolerance: 1);
         Assert.True(GetPixel(actual, 20, 6, 6).B < GetPixel(actual, 20, 9, 6).B);
+    }
+
+    [Fact]
+    public void ThePalettesReadTheirColorsFromTheFont()
+    {
+        // 65,535 palettes of 65,535 entries that all start at the only color of the font
+        const int Count = 65535;
+        var cpal = new byte[12 + (Count * 2) + 4];
+        BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(2), Count);
+        BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(4), Count);
+        BinaryPrimitives.WriteUInt16BigEndian(cpal.AsSpan(6), 1);
+        BinaryPrimitives.WriteUInt32BigEndian(cpal.AsSpan(8), 12 + (Count * 2));
+        ((ReadOnlySpan<byte>)[0x30, 0x20, 0x10, 0xFF]).CopyTo(cpal.AsSpan(^4));
+        var builder = FontSamples.Boxes();
+        builder.RawTables["CPAL"] = cpal;
+        var font = FontTestSupport.Load(builder);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var palettes = font.ColorPalettes;
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+        Assert.True(allocated < 16 * 1024 * 1024, $"{allocated} bytes allocated");
+
+        Assert.HasCount(Count, palettes);
+        var last = palettes[Count - 1];
+        Assert.HasCount(Count, last.Colors);
+        Assert.Equal(new Rgba32(0x10, 0x20, 0x30), last.Colors[0]);
+        Assert.Equal(default, last.Colors[1]);
+        Assert.Equal(default, last.Colors[Count - 1]);
+        Assert.Equal([new Rgba32(0x10, 0x20, 0x30), default], last.Colors.Take(2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => last.Colors[Count]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => last.Colors[-1]);
+        Assert.False(last.IsForLightBackground);
     }
 
     [Fact]

@@ -195,6 +195,35 @@ public sealed class HardeningTests
         Assert.Equal(Count, errors);
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task Html_RepeatedHtmlAndBodyTagsWithManyAttributes_AddTheMissingAttributesInLinearTime()
+    {
+        await Task.Yield();
+
+        // A repeated <html> or <body> tag adds its attributes that the element does not have: searching the attributes of the
+        // element for each attribute of the tag was quadratic
+        const int Count = 100_000;
+        static string Attributes(string prefix, string value) => string.Join(' ', Enumerable.Range(0, Count).Select(i => $"{prefix}{i}={value}"));
+        var html = $"<html {Attributes("a", "1")}><body {Attributes("c", "1")}><html a0=2 a99999=2 {Attributes("b", "2")}><body c0=2 {Attributes("d", "2")} c99999=2>";
+
+        var document = HtmlDocumentParser.ParseDocument(html);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        var root = document.DocumentElement!;
+        Assert.Equal(2 * Count, root.AttributeCount);
+        Assert.Equal("1", root.GetAttribute("a0"));
+        Assert.Equal("1", root.GetAttribute("a99999"));
+        Assert.Equal("2", root.GetAttribute("b0"));
+        Assert.Equal("2", root.GetAttribute("b99999"));
+
+        var body = document.Body!;
+        Assert.Equal(2 * Count, body.AttributeCount);
+        Assert.Equal("1", body.GetAttribute("c0"));
+        Assert.Equal("1", body.GetAttribute("c99999"));
+        Assert.Equal("2", body.GetAttribute("d0"));
+        Assert.Equal("2", body.GetAttribute("d99999"));
+    }
+
     [Fact]
     public void Html_ManyOptions_AreParsed()
     {

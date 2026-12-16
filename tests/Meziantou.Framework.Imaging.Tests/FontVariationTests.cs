@@ -92,6 +92,33 @@ public sealed class FontVariationTests
         static double[] Values(Font font) => [.. font.Variations.Select(setting => setting.Value)];
     }
 
+    [Fact]
+    public void AnInstanceOfAFontOfManyAxesFindsTheAxisOfEachSetting()
+    {
+        // 2,000 axes, and two more that have the same tag: the axes are found by their tag, not compared with each
+        // setting, and a setting gives its value to every axis of its tag.
+        var builder = FontSamples.Boxes();
+        for (var i = 0; i < 2000; i++)
+        {
+            builder.Axes.Add(new FontAxisDefinition("x" + i.ToString("x3", CultureInfo.InvariantCulture), 0, 0, 1000, ""));
+        }
+
+        builder.Axes.Add(new FontAxisDefinition("same", 0, 0, 1000, ""));
+        builder.Axes.Add(new FontAxisDefinition("same", 0, 0, 1000, ""));
+        var font = FontTestSupport.Load(builder);
+        var settings = Enumerable.Range(0, 2000).Select(i => new FontVariationSetting("x" + i.ToString("x3", CultureInfo.InvariantCulture), i % 1000)).Append(new FontVariationSetting("same", 7)).ToArray();
+        var instance = font.WithVariations(settings);
+        Assert.Equal(2002, instance.Variations.Count);
+        for (var i = 0; i < 2000; i++)
+        {
+            Assert.Equal(i % 1000, instance.Variations[i].Value);
+        }
+
+        Assert.Equal(7, instance.Variations[2000].Value);
+        Assert.Equal(7, instance.Variations[2001].Value);
+        Assert.Equal(0, font.WithVariations(new FontVariationSetting("x001", 5), new FontVariationSetting("x002", 6)).Variations[0].Value);
+    }
+
     [Theory]
     [InlineData("wght=900", "M80,0L80,700L560,700L560,0L80,0Z", 640)]
     [InlineData("wght=100", "M130,0L130,700L470,700L470,0L130,0Z", 560)]

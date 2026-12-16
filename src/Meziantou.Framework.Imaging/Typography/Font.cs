@@ -25,6 +25,9 @@ public sealed class Font
     /// <summary>The greatest font size, in pixels per em.</summary>
     internal const double MaxSize = 65536;
 
+    /// <summary>The most axes <see cref="WithVariations(ReadOnlySpan{FontVariationSetting})"/> searches for each setting; beyond, it indexes them by tag.</summary>
+    private const int MaxAxesSearched = 16;
+
     private readonly FontVariationAxis[] _axes;
     private readonly FontNamedInstance[] _namedInstances;
     private ReadOnlyCollection<FontColorPalette>? _palettes;
@@ -203,15 +206,42 @@ public sealed class Font
             coordinates[i] = axes[i].Default;
         }
 
+        // The axes of each tag, found in a table when there are many: a font can have thousands of axes, and a named
+        // instance a setting for each one. Several axes can have the same tag: each one links to the next.
+        Dictionary<uint, int>? firstAxes = null;
+        int[]? nextAxes = null;
+        if (coordinates.Length > MaxAxesSearched && settings.Length > 1)
+        {
+            firstAxes = new Dictionary<uint, int>(coordinates.Length);
+            nextAxes = new int[coordinates.Length];
+            for (var i = coordinates.Length - 1; i >= 0; i--)
+            {
+                nextAxes[i] = firstAxes.TryGetValue(axes[i].Tag, out var next) ? next : -1;
+                firstAxes[axes[i].Tag] = i;
+            }
+        }
+
         foreach (var setting in settings)
         {
             var tag = setting.TagValue;
+
+            // A 16.16 fixed-point number; the face brings it into the range of the axis.
+            var value = (int)Math.Clamp(Math.Round(setting.Value * 65536, MidpointRounding.AwayFromZero), int.MinValue, int.MaxValue);
+            if (firstAxes is not null)
+            {
+                for (var i = firstAxes.GetValueOrDefault(tag, -1); i >= 0; i = nextAxes![i])
+                {
+                    coordinates[i] = value;
+                }
+
+                continue;
+            }
+
             for (var i = 0; i < coordinates.Length; i++)
             {
                 if (axes[i].Tag == tag)
                 {
-                    // A 16.16 fixed-point number; the face brings it into the range of the axis.
-                    coordinates[i] = (int)Math.Clamp(Math.Round(setting.Value * 65536, MidpointRounding.AwayFromZero), int.MinValue, int.MaxValue);
+                    coordinates[i] = value;
                 }
             }
         }

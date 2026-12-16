@@ -454,6 +454,46 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void WebGL2_LimitsTheStorageOfTheTextures()
+    {
+        // The texels are stored in 16 bytes, when they are first written
+        var result = Run("""
+            const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+            const results = [];
+            const specify = texture => {
+                gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+                gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 4096, 4096, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+                results.push(gl.getError());
+            };
+
+            // An image of 64 GiB is not specified, so an upload of one texel does not store it
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+            gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 4096, 4096, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+            results.push(gl.getError() === gl.OUT_OF_MEMORY);
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+            results.push(gl.getError() === gl.INVALID_OPERATION);
+
+            // Four images of 1 GiB fill the storage of the context
+            const textures = [gl.createTexture(), gl.createTexture(), gl.createTexture(), gl.createTexture(), gl.createTexture()];
+            textures.forEach(specify);
+
+            // A replaced image and a deleted texture free their storage
+            specify(textures[0]);
+            gl.deleteTexture(textures[1]);
+            specify(textures[4]);
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, textures[2]);
+            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 4096, 4096, 4);
+            results.push(gl.getError());
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 4096, 4096, 1);
+            results.push(gl.getError() === gl.OUT_OF_MEMORY);
+            document.title = results.join();
+            """);
+
+        Assert.Equal("true,true,0,0,0,0,1285,0,0,0,true", result);
+    }
+
+    [Fact]
     public void WebGL_Example()
     {
         #region WebPlatform_WebGL

@@ -53,6 +53,10 @@ Assert.Equal([0, 128, 255, 255], pixel);
 
 - The renderer is slow: every vertex and every fragment runs in the interpreter. It suits tests and small canvases, not
   animations of large canvases.
+- A texel takes 16 bytes, whatever the format of the texture. An image of a texture larger than 1 GiB (as the
+  `webgl.max-size-per-texture-mib` preference of Firefox), or images of the textures of a context larger than 4 GiB in
+  total, give an `OUT_OF_MEMORY` error. The deleted textures, and the textures that the page no longer references once
+  the garbage collector has collected them, do not count.
 - There is no multisampling: `antialias` is ignored and the multisampled renderbuffers have one sample.
 - The derivatives of GLSL (`dFdx()`, `dFdy()`, `fwidth()`) return 0, and the texture lookups with gradients use the
   level of detail of the sampler.

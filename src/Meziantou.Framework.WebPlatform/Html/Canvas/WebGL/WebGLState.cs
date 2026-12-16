@@ -29,6 +29,15 @@ internal static class WebGLLimits
     public const int UniformBufferOffsetAlignment = 256;
     public const int MaxElementIndex = int.MaxValue;
     public const int MaxDrawingBufferPixels = 4096 * 4096;
+
+    /// <summary>
+    /// The largest storage of one image of a texture (1 GiB, as the <c>webgl.max-size-per-texture-mib</c> preference of
+    /// Firefox): a larger image is an <c>OUT_OF_MEMORY</c> error.
+    /// </summary>
+    public const long MaxTextureImageBytes = 1L << 30;
+
+    /// <summary>The largest storage of the images of the textures of a context (4 GiB): more is an <c>OUT_OF_MEMORY</c> error.</summary>
+    public const long MaxTextureStorageBytes = 4L << 30;
 }
 
 /// <summary>The extensions enabled by <c>getExtension</c>.</summary>
@@ -96,6 +105,9 @@ internal sealed class WebGLSamplerState
 /// </summary>
 internal sealed class WebGLImage
 {
+    /// <summary>The bytes of the storage of a texel, whatever its format: 4 components of 4 bytes.</summary>
+    public const int BytesPerTexel = 16;
+
     private float[]? _floats;
     private int[]? _ints;
     private float[]? _depth;
@@ -125,6 +137,9 @@ internal sealed class WebGLImage
     public byte[]? CompressedData { get; set; }
 
     public long TexelCount => (long)Width * Height * Depth;
+
+    /// <summary>The bytes of the storage of the texels, once they are written.</summary>
+    public long StorageBytes => TexelCount * BytesPerTexel;
 
     private int Index(int x, int y, int z) => (((z * Height) + y) * Width) + x;
 

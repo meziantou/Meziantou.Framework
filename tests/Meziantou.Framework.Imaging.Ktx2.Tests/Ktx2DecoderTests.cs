@@ -937,6 +937,20 @@ public sealed class Ktx2DecoderTests
         Assert.Equal(ImageResourceLimitKind.Width, width.Kind);
         var metadata = Assert.Throws<ImageResourceLimitException>(() => Image.Load(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = 100 } } }));
         Assert.Equal(ImageResourceLimitKind.MetadataBytes, metadata.Kind);
+
+        // Each pair also costs 64 bytes once read: 1,000 pairs of 8 bytes need more than 72,000 bytes of metadata, not 8,000
+        var pairs = Rgba8(3, 2, Pixels);
+        for (var i = 0; i < 1000; i++)
+        {
+            pairs.KeyValues.Add(new(i.ToString("x3", CultureInfo.InvariantCulture), []));
+        }
+
+        var manyPairs = pairs.Build();
+        metadata = Assert.Throws<ImageResourceLimitException>(() => Image.Load(manyPairs, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = 72_000 } } }));
+        Assert.Equal(ImageResourceLimitKind.MetadataBytes, metadata.Kind);
+        using (Image.Load(manyPairs, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxMetadataBytes = 73_000 } } }))
+        {
+        }
         using (Image.Load(data, new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxWidth = 3 } } }))
         {
         }

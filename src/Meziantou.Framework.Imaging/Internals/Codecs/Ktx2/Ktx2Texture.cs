@@ -24,6 +24,14 @@ namespace Meziantou.Framework.Imaging.Internals;
 /// </remarks>
 internal sealed class Ktx2Texture
 {
+    /// <summary>
+    /// What a key/value pair costs once read, on top of its bytes: its key, its value and the entries that hold them.
+    /// A pair takes 8 bytes of the file, so the bytes of the key/value data alone would not bound the objects it makes.
+    /// </summary>
+    internal const int BytesPerKeyValuePair = 64;
+
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     private Ktx2Texture()
     {
     }
@@ -286,7 +294,7 @@ internal sealed class Ktx2Texture
 
             context.Tracker.ChargeMetadataBytes(kvdLength);
             using var buffer = source.ReadToBuffer(kvdOffset, kvdLength);
-            keyValues = ReadKeyValues(buffer.Span);
+            keyValues = ReadKeyValues(buffer.Span, context.Tracker);
             metadataEnd = (long)kvdOffset + kvdLength;
         }
         else if (kvdOffset != 0)
@@ -695,7 +703,8 @@ internal sealed class Ktx2Texture
     // Key/value data (section 3.11 and section 5)
     // -----------------------------------------------------------------------------------------------------------------
 
-    private static List<KeyValuePair<string, byte[]>> ReadKeyValues(ReadOnlySpan<byte> data)
+    /// <summary>Reads the key/value pairs, charging the objects of each one to the metadata limit (<see cref="BytesPerKeyValuePair"/>) on top of its bytes.</summary>
+    private static List<KeyValuePair<string, byte[]>> ReadKeyValues(ReadOnlySpan<byte> data, InputResourceTracker tracker)
     {
         var pairs = new List<KeyValuePair<string, byte[]>>();
         var keys = new HashSet<string>(StringComparer.Ordinal);
@@ -718,7 +727,7 @@ internal sealed class Ktx2Texture
             string key;
             try
             {
-                key = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(pair[..terminator]);
+                key = StrictUtf8.GetString(pair[..terminator]);
             }
             catch (DecoderFallbackException)
             {
@@ -728,6 +737,7 @@ internal sealed class Ktx2Texture
             if (!keys.Add(key))
                 throw Ktx2Format.Invalid(string.Create(CultureInfo.InvariantCulture, $"the key '{key}' appears more than once in the key/value data."));
 
+            tracker.ChargeMetadataBytes(BytesPerKeyValuePair);
             pairs.Add(new KeyValuePair<string, byte[]>(key, pair[(terminator + 1)..].ToArray()));
 
             // The pairs are aligned on 4 bytes, padded with zeros counted in kvdByteLength (section 3.11.3)

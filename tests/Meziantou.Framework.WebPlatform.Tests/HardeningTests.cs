@@ -95,6 +95,25 @@ public sealed class HardeningTests
         Assert.Equal(new Specificity(0, 1, NestingDepth - 1), rule.Selectors.Selectors[1].Specificity);
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task Css_DeeplyNestedRulesWithSeveralNestingSelectors_HaveTheirInvalidationFeaturesCollectedInLinearTime()
+    {
+        await Task.Yield();
+
+        // Each nesting selector stands for the two selectors of its parent rule: the features of a parent selector list are
+        // collected once per scope
+        const int NestingDepth = 40;
+        var sheet = new CssStyleSheet();
+        sheet.ReplaceSync(".a {" + string.Concat(Enumerable.Repeat("& b, & {", NestingDepth)) + "color: red" + new string('}', NestingDepth + 1));
+
+        var collector = new CascadeRuleCollector(new MediaEnvironment(), CascadeOrigin.Author, treeRoot: null);
+        collector.AddStyleSheet(sheet, baseUrl: null);
+        var features = StyleInvalidationFeatures.Create(collector.Complete());
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        Assert.Equal(InvalidationScope.Self | InvalidationScope.Subtree, features.GetClassScope("a"));
+    }
+
     [Fact]
     public void Selectors_LongChainOfCompounds_DoNotOverflowTheStack()
     {

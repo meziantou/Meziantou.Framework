@@ -3133,6 +3133,36 @@ public sealed class DrawingSessionTests
     }
 
     [Fact]
+    public void TheTilesOfNestedPatternsCountTowardTheTotalPixels()
+    {
+        // Each pattern paints 6 squares, each at another scale, with the next one: a tile of each size is drawn, 6^levels
+        // tiles of at least 1,024 pixels each
+        static Brush Nest(int levels)
+        {
+            Brush brush = new SolidBrush(new Rgba32(200, 30, 30));
+            for (var level = 0; level < levels; level++)
+            {
+                var inner = brush;
+                brush = new PatternBrush(new RectangleD(0, 0, 8, 8), tile =>
+                {
+                    for (var i = 0; i < 6; i++)
+                    {
+                        tile.Transform(AffineTransform.CreateScale(1 + (i * 0.25), 1 + (i * 0.25)), scaled => scaled.FillRectangle(inner, new RectangleD(0, 0, 4, 4)));
+                    }
+                });
+            }
+
+            return brush;
+        }
+
+        var configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxTotalPixels = 100_000 } };
+        using var image = new Image<Rgba32>(16, 16, configuration);
+        image.Draw(canvas => canvas.FillRectangle(Nest(2), new RectangleD(0, 0, 16, 16)), Ct);
+        var exception = Assert.Throws<ImageResourceLimitException>(() => image.Draw(canvas => canvas.FillRectangle(Nest(7), new RectangleD(0, 0, 16, 16)), Ct));
+        Assert.Equal(ImageResourceLimitKind.TotalPixels, exception.Kind);
+    }
+
+    [Fact]
     public void ShadowsAndBlursInPerspectiveAreDrawnInThePlane()
     {
         // A transformation whose W changes by a billionth across the canvas: the shadow, the blur and the inner shadow

@@ -69,7 +69,8 @@ internal static partial class ColumnBreaker
     /// The order in the content of the column spanner that ends at <paramref name="start"/> (<see cref="ColumnSpannerPlacement.Sequence"/>),
     /// or 0: a box without block size at its position, before it in the content, is in the fragmentainers before the portion.
     /// </param>
-    public static bool FindBreaks(FragmentationFlow flow, double start, double end, in FragmentainerSizes sizes, List<FragmentainerBreak> breaks, out double minimalShortage, out double lastExtent, FlowMap? map = null, int baseIndex = 0, int startSequence = 0)
+    /// <param name="maxBreaks">The maximum number of breaks: the content after the last one is in the last fragmentainer.</param>
+    public static bool FindBreaks(FragmentationFlow flow, double start, double end, in FragmentainerSizes sizes, List<FragmentainerBreak> breaks, out double minimalShortage, out double lastExtent, FlowMap? map = null, int baseIndex = 0, int startSequence = 0, int maxBreaks = MaxFragmentainers)
     {
         breaks.Clear();
         flow.ClearMonolithicSlices();
@@ -107,7 +108,7 @@ internal static partial class ColumnBreaker
             cursor.ResumeAt(start);
         }
         var violating = false;
-        while (breaks.Count < MaxFragmentainers)
+        while (breaks.Count < Math.Min(maxBreaks, MaxFragmentainers))
         {
             var result = cursor.Advance(sizes.Get(breaks.Count));
             if (result.Shortage > Epsilon)
@@ -2063,7 +2064,10 @@ internal static partial class ColumnBreaker
             var count = 0;
             if (outOfFlow is null)
             {
-                violating = FindBreaks(flow, start, end, blockSize, breaks, out shortage);
+                // (only the breaks of the columns matter: whether the content fits in them and the shortage that changes one of
+                // them; the content that does not fit is in a single fragmentainer after them, so that a trial does not grow
+                // with it, e.g. columns of 1px for a tall content)
+                violating = FindBreaks(flow, start, end, new FragmentainerSizes([blockSize], int.MaxValue), breaks, out shortage, out _, maxBreaks: columnCount);
             }
             else
             {

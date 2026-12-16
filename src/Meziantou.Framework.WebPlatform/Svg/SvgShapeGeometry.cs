@@ -18,6 +18,12 @@ internal sealed class SvgShapeGeometry
     private const double FlatnessTolerance = 0.002;
     private const int MaxSegmentsPerCurve = 4096;
 
+    /// <summary>
+    /// The maximum number of dashes of a stroke: beyond, the stroke is not dashed, as in Chromium (Skia gives up dashing a path
+    /// beyond 1 million dashes).
+    /// </summary>
+    private const double MaxDashCount = 1_000_000;
+
     private readonly List<SvgPathCommand> _commands;
     private List<Polyline>? _polylines;
     private SvgPathGeometry? _pathGeometry;
@@ -300,8 +306,11 @@ internal sealed class SvgShapeGeometry
         return false;
     }
 
-    /// <summary>The polylines of the stroke: the subpaths, or their dashes (https://svgwg.org/svg2-draft/painting.html#StrokeDashing).</summary>
-    private List<Polyline> GetStrokedPolylines(SvgStrokeStyle stroke)
+    /// <summary>
+    /// The polylines of the stroke: the subpaths, or their dashes (https://svgwg.org/svg2-draft/painting.html#StrokeDashing). The
+    /// subpaths are not dashed when the pattern gives more than <see cref="MaxDashCount"/> dashes.
+    /// </summary>
+    private IEnumerable<Polyline> GetStrokedPolylines(SvgStrokeStyle stroke)
     {
         if (stroke.DashArray is not { Length: > 0 } dashes)
             return Polylines;
@@ -317,7 +326,39 @@ internal sealed class SvgShapeGeometry
         if (total <= 0)
             return Polylines;
 
-        var result = new List<Polyline>();
+        // A dash much shorter than the path gives too many dashes (and stops moving forward once it is below the precision of
+        // the position along a segment)
+        var length = 0d;
+        foreach (var polyline in Polylines)
+        {
+            length += GetLength(polyline);
+        }
+
+        if (!(length * dashes.Length / 2 / total <= MaxDashCount))
+            return Polylines;
+
+        return GetDashes(dashes, scale, total, stroke.DashOffset);
+    }
+
+    private static double GetLength(Polyline polyline)
+    {
+        var points = polyline.Points;
+        var length = 0d;
+        for (var i = 0; i + 1 < points.Count; i++)
+        {
+            length += (points[i + 1] - points[i]).Length;
+        }
+
+        if (polyline.Closed && points.Count > 1)
+        {
+            length += (points[0] - points[^1]).Length;
+        }
+
+        return length;
+    }
+
+    private IEnumerable<Polyline> GetDashes(double[] dashes, double scale, double total, double dashOffset)
+    {
         foreach (var polyline in Polylines)
         {
             var points = polyline.Points;
@@ -327,7 +368,7 @@ internal sealed class SvgShapeGeometry
             }
 
             // Each subpath starts the dash pattern at the dash offset
-            var offset = stroke.DashOffset * scale % total;
+            var offset = dashOffset * scale % total;
             if (offset < 0)
             {
                 offset += total;
@@ -356,7 +397,7 @@ internal sealed class SvgShapeGeometry
                     if (on)
                     {
                         current!.Add(split);
-                        result.Add(new Polyline(current, Closed: false));
+                        yield return new Polyline(current, Closed: false);
                         current = null;
                     }
                     else
@@ -375,11 +416,9 @@ internal sealed class SvgShapeGeometry
 
             if (current is { Count: > 0 })
             {
-                result.Add(new Polyline(current, Closed: false));
+                yield return new Polyline(current, Closed: false);
             }
         }
-
-        return result;
     }
 
     private static bool IsInStroke(List<SvgPoint> input, bool closed, SvgPoint point, double half, SvgStrokeStyle stroke)

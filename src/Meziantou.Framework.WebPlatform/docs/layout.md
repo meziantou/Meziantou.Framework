@@ -3891,10 +3891,10 @@ its user space to CSS px), by the classes of `Svg/`:
 - **Shapes** (`SvgShapeGeometry`): the path equivalent to each shape (SVG 2), flattened to polylines within 0.002 user
   units; `IsPointInFill` (nonzero/evenodd winding, the boundary included), `IsPointInStroke` (`SvgStrokeStyle`: the
   segments widened by half the width, the joins (miter with its limit, bevel, round), the caps, the zero-length subpaths,
-  the dashes restarted per subpath and scaled by `pathLength`, a transform for `vector-effect: non-scaling-stroke`) and
-  `Intersects` (for `getIntersectionList()`, `SvgIntersection`). `SvgPathGeometry` gives the lengths, the points and the
-  tangents along a path. `SvgClipping` tests the `clipPath` of an element (the fill of its shapes and texts, with
-  `clipPathUnits`).
+  the dashes restarted per subpath and scaled by `pathLength` (a solid stroke beyond 1 million dashes, as in Chromium), a
+  transform for `vector-effect: non-scaling-stroke`) and `Intersects` (for `getIntersectionList()`, `SvgIntersection`).
+  `SvgPathGeometry` gives the lengths, the points and the tangents along a path. `SvgClipping` tests the `clipPath` of an
+  element (the fill of its shapes and texts, with `clipPathUnits`).
 - **Bounding boxes** (`SvgBoundingBox`): see [Geometry](computed-style.md#geometry); `GetBoundingQuad` for
   `getClientRects()`. The `auto` size of an `image` is the default sizing of its natural size
   (`SvgImageElement.GetUsedSize`, once loaded).

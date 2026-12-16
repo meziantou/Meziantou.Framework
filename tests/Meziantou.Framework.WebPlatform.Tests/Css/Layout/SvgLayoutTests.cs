@@ -294,6 +294,23 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.False(polygon.IsPointInFill(new DomPointInit { X = 60, Y = 60 }));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task Shapes_PointInStroke_TinyDashesAreSolid()
+    {
+        await Task.Yield();
+
+        // A dash too short for the length of the path (here scaled down by a large pathLength) gives too many dashes: the stroke
+        // is not dashed, as in Chromium. The last line has few dashes: the point is in a dash.
+        var document = Parse("<svg><line id=a x2=1000 stroke-width=10 stroke-dasharray=0.00001 pathLength=1e30 /><line id=b x2=1000 stroke-width=10 stroke-dasharray=1 pathLength=1e30 /><line id=c x2=1000 stroke-width=10 stroke-dasharray=100 pathLength=10000 /></svg>");
+        foreach (var id in new[] { "a", "b", "c" })
+        {
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            var line = Get<SvgGeometryElement>(document, id);
+            Assert.True(line.IsPointInStroke(new DomPointInit { X = 500.5, Y = 3 }));
+            Assert.False(line.IsPointInStroke(new DomPointInit { X = 500.5, Y = 6 }));
+        }
+    }
+
     [Fact]
     public void Ctm_TransformsAndViewBox()
     {

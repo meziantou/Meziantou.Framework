@@ -414,6 +414,27 @@ public sealed class CanvasTests : IDisposable
         Assert.False(other.IsPointInPath(path, 10, 40));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task Paths_IsPointInStroke_TinyDashesAreSolid()
+    {
+        await Task.Yield();
+        var (_, _, context) = Create();
+
+        // A dash too short for the length of the path gives too many dashes: the stroke is not dashed, as in Chromium
+        context.LineWidth = 10;
+        context.SetLineDash([1e-300, 1e-300]);
+        context.MoveTo(0, 20);
+        context.LineTo(100, 20);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.True(context.IsPointInStroke(50.5, 23));
+        Assert.False(context.IsPointInStroke(50.5, 26));
+
+        // A pattern with fewer dashes is still dashed
+        context.SetLineDash([10, 10]);
+        Assert.True(context.IsPointInStroke(5, 23));
+        Assert.False(context.IsPointInStroke(15, 23));
+    }
+
     [Fact]
     public void Styles_GradientsPatternsAndShadows()
     {

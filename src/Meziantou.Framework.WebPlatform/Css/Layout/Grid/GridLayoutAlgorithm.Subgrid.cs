@@ -188,9 +188,11 @@ internal sealed partial class GridLayoutAlgorithm
             UpdateSubgridEdgeMargins(this, item, nested!, nestedAxis);
         }
 
-        // The positions are limited (see GridSizingItemCollection): a nested subgrid adds its items at each position
+        // The positions are limited (see GridSizingItemCollection): a nested subgrid adds its items at each position, including
+        // the items of its own nested subgrids
         var positions = count - span + 1;
-        var position = positions > 0 ? output.GetLanesPosition(positions, (long)span * Math.Max(1, nested?._items.Count ?? 1)) : 0;
+        var weight = nested is null ? span : (long)span * nested.GetHoistedItemCount(output, nestedAxis, span);
+        var position = positions > 0 ? output.GetLanesPosition(positions, weight) : 0;
         var (first, last) = position < 0 ? (0, positions) : (position, Math.Min(position + 1, positions));
         for (var start = first; start < last; start++)
         {
@@ -230,6 +232,38 @@ internal sealed partial class GridLayoutAlgorithm
                 item.ExtraRowEnd = end;
             }
         }
+    }
+
+    /// <summary>
+    /// Returns the number of sizing items <see cref="CollectHoistedItems"/> adds for the subgrid (this instance) when each of its
+    /// items with an automatic position is placed at a single position: its edge placeholders and its items, including the ones
+    /// of its nested subgrids. The positions of an item that is a nested subgrid are weighted by this number (see
+    /// <see cref="AddLanesHoistedItems"/>), so that the nested subgrids do not multiply the sizing items at each level.
+    /// </summary>
+    /// <param name="output">The sizing items of the ancestor, which keep the numbers computed during the sizing pass.</param>
+    /// <param name="ownAxis">The subgridded axis of the subgrid.</param>
+    /// <param name="count">The number of tracks the subgrid spans in its parent.</param>
+    private long GetHoistedItemCount(GridSizingItemCollection output, GridAxis ownAxis, int count)
+    {
+        if (output.TryGetHoistedItemCount(this, out var result))
+            return result;
+
+        result = Math.Max(2, count);
+        foreach (var item in _items)
+        {
+            if (item.Subgrid is { } nested && nested.IsSubgriddedIn(ownAxis, out var nestedAxis, out _))
+            {
+                var span = _isLanes && item.IsLanesAuto ? Math.Min(item.GetSpan(ownAxis), count) : item.GetEnd(ownAxis) - item.GetStart(ownAxis);
+                result += nested.GetHoistedItemCount(output, nestedAxis, span);
+            }
+            else
+            {
+                result++;
+            }
+        }
+
+        output.SetHoistedItemCount(this, result);
+        return result;
     }
 
     /// <summary>

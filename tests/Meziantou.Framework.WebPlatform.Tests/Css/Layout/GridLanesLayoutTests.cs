@@ -351,6 +351,34 @@ public sealed class GridLanesLayoutTests : IDisposable
         Assert.Equal(Rect(48, 0, 20, 10), GetRect(document, "b"));
     }
 
+    [Fact]
+    public void NestedGridLanesSubgrids_ThePositionsOfTheNestedItemsAreLimited()
+    {
+        // The nested subgrid has an automatic position in the grid lanes subgrid: the items of its own nested subgrid would be added
+        // at each of its 2000 positions. They are counted with the positions of the subgrid, which exceed the limit: the nested
+        // subgrid is placed at a single position, the first one (only the first column of the grid is sized by the items)
+        var items = string.Concat(Enumerable.Repeat("<div style='width: 5px; height: 1px'></div>", 999));
+        var document = Parse($"""
+            <div id=g style="display: inline-grid; grid-template-columns: repeat(2000, auto)">
+              <div style="display: grid-lanes; grid-template-columns: subgrid; grid-column: 1 / span 2000">
+                <div style="display: grid-lanes; grid-template-columns: subgrid; grid-column: span 1">
+                  <div style="display: grid-lanes; grid-template-columns: subgrid; grid-column: span 1">
+                    {items}<div id=last style="width: 5px; height: 1px"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            """);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var last = GetRect(document, "last");
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.True(allocated < 1_000_000_000, $"Allocated {allocated} bytes");
+        Assert.Equal(Rect(0, 999, 5, 1), last);
+        Assert.Equal(5, GetRect(document, "g").Width);
+    }
+
     [Theory]
     [InlineData("horizontal-tb", "grid-template-rows: subgrid", "", 100)]
     [InlineData("vertical-rl", "grid-template-columns: subgrid", "", 100)]

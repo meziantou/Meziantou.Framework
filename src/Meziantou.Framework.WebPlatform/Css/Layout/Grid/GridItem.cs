@@ -333,6 +333,7 @@ internal sealed class GridSizingItemCollection : List<GridSizingItem>
 
     private long _lanesWork;
     private int _lanesFallbacks;
+    private Dictionary<GridLayoutAlgorithm, long>? _hoistedItemCounts;
 
     /// <summary>Removes the items and resets the number of positions.</summary>
     public void Reset()
@@ -340,6 +341,7 @@ internal sealed class GridSizingItemCollection : List<GridSizingItem>
         Clear();
         _lanesWork = 0;
         _lanesFallbacks = 0;
+        _hoistedItemCounts = null;
     }
 
     /// <summary>Continues the count of the positions of another collection (the items of a subgrid, which are added to this one).</summary>
@@ -347,6 +349,24 @@ internal sealed class GridSizingItemCollection : List<GridSizingItem>
     {
         _lanesWork = other._lanesWork;
         _lanesFallbacks = other._lanesFallbacks;
+        _hoistedItemCounts = other._hoistedItemCounts;
+    }
+
+    /// <summary>Gets the number of sizing items a subgrid adds at a single position, when it was computed during this sizing pass.</summary>
+    public bool TryGetHoistedItemCount(GridLayoutAlgorithm subgrid, out long count)
+    {
+        if (_hoistedItemCounts is not null)
+            return _hoistedItemCounts.TryGetValue(subgrid, out count);
+
+        count = 0;
+        return false;
+    }
+
+    /// <summary>Stores the number of sizing items a subgrid adds at a single position, for the rest of this sizing pass.</summary>
+    public void SetHoistedItemCount(GridLayoutAlgorithm subgrid, long count)
+    {
+        _hoistedItemCounts ??= new(ReferenceEqualityComparer.Instance);
+        _hoistedItemCounts[subgrid] = count;
     }
 
     /// <summary>

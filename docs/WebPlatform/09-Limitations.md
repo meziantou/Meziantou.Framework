@@ -41,10 +41,10 @@ fails.
   ones keep the scrollbars of their first layout: their content may overflow without a scrollbar, or a scrollbar
   that they do not need takes space. The limit only matters for scroll containers nested many levels deep.
 - **Grid lanes track sizing.** To size the tracks of a grid lanes container, each item with an automatic position is
-  placed at every track it could start at. These positions, each counted as many times as the item spans tracks, are
-  limited to 262,144 per container. Beyond the limit, each item is placed at a single position, the next one in turn,
-  as when the items are spread over the tracks. The limit only matters for containers with thousands of tracks and
-  items.
+  placed at every track it could start at. These positions, each counted as many times as the item spans tracks (and,
+  for a nested subgrid, as many times as the items it contains at any depth), are limited to 262,144 per container.
+  Beyond the limit, each item is placed at a single position, the next one in turn, as when the items are spread over
+  the tracks. The limit only matters for containers with thousands of tracks and items.
 - **Grid lanes dense packing.** With dense packing (`grid-lanes-pack: dense`), each item is placed in the highest space
   left open by the previous items in which it fits. The search of these spaces tests the tracks of each position the
   item could start at, and the spaces of these tracks: this work is limited to 16,777,216 tracks and spaces per

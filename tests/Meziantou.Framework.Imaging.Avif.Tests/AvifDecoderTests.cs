@@ -883,6 +883,40 @@ public sealed class AvifDecoderTests
     }
 
     [Fact]
+    public void TheCanvasOfEachUseOfADerivationCountsTowardTheTotalPixels()
+    {
+        // An overlay of 8 x 4 pixels that uses an overlay of 512 x 512 pixels several times: each use builds a canvas of
+        // 262,144 pixels, although the coded image is 8 x 4 pixels
+        using var source = HeifEncoderTestImages.CreateSmoothImage(8, 4, transparent: false);
+        using var stream = new MemoryStream();
+        source.Save(stream, new AvifEncoder { Compression = AvifCompression.Lossy, Effort = 0 });
+        byte[] Overlays(int uses)
+        {
+            var builder = HeifFileBuilder.From(stream.ToArray());
+            var coded = builder.Items.Single(item => item.Type == "av01");
+            coded.IsHidden = true;
+            builder.AddItem(100, "iovl", OverlayDescriptor(8, 4, uses), builder.AddProperty(HeifFileBuilder.ImageSize(8, 4)));
+            builder.AddItem(101, "iovl", OverlayDescriptor(512, 512, 1), builder.AddProperty(HeifFileBuilder.ImageSize(512, 512))).IsHidden = true;
+            builder.References.Add(("dimg", 100, [.. Enumerable.Repeat(101u, uses)]));
+            builder.References.Add(("dimg", 101, [coded.Id]));
+            builder.PrimaryItemId = 100;
+            return builder.Build();
+        }
+
+        // The displayed image, the canvas of the primary overlay, and for each use the canvas of 512 x 512 pixels and the
+        // coded image
+        static long Required(int uses) => (2 * 8 * 4) + (uses * ((512 * 512) + (8 * 4)));
+        var options = new ImageDecodeOptions { Configuration = new ImageConfiguration { Limits = new ImageResourceLimits { MaxTotalPixels = Required(4) } } };
+        using (var image = Image.Load(Overlays(4), options))
+        {
+            Assert.Equal((8, 4), (image.Width, image.Height));
+        }
+
+        var exception = Assert.Throws<ImageResourceLimitException>(() => Image.Load(Overlays(5), options).Dispose());
+        Assert.Equal(ImageResourceLimitKind.TotalPixels, exception.Kind);
+    }
+
+    [Fact]
     public void AnOverlayInputAtTheSmallestOffsetIsOutsideTheCanvas()
     {
         // Version 0 and 32-bit fields (flags bit 0): an offset of -2^31, whose opposite is not a 32-bit integer, puts the

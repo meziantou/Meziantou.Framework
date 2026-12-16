@@ -135,6 +135,8 @@ internal static class FixtureTraits
     /// that is returned, for the color and the alpha bitstreams (<c>avif.layers.hiddenPixels</c>).
     /// </description></item>
     /// </list>
+    /// The canvas of each derivation of an AVIF image that is built from other images, and of each transformation of an
+    /// input image, count too (a documented rule): they are read from the structure of the file.
     /// </summary>
     public static long GetHiddenPixelCount(GoldenFixture fixture)
     {
@@ -144,12 +146,58 @@ internal static class FixtureTraits
         // frame has beyond the image, as the corpus generator summed them from the frame headers (jxl.hiddenPixels)
         // The coded images of an image that is built from other images are decoded without being the image that is
         // returned: the generator sums their pixels (avif.derived.inputPixels)
-        return GetFeatureValue(fixture, "avif.derived.inputPixels=") + (hiddenFrames * fixture.Expected.Width * fixture.Expected.Height) + GetFeatureValue(fixture, "avif.layers.hiddenPixels=") + GetFeatureValue(fixture, "jxl.hiddenPixels=");
+        return GetFeatureValue(fixture, "avif.derived.inputPixels=") + GetDerivedCanvasPixels(fixture) + (hiddenFrames * fixture.Expected.Width * fixture.Expected.Height) + GetFeatureValue(fixture, "avif.layers.hiddenPixels=") + GetFeatureValue(fixture, "jxl.hiddenPixels=");
 
         static long GetFeatureValue(GoldenFixture fixture, string prefix)
         {
             var feature = fixture.Entry.Features?.SingleOrDefault(candidate => candidate.StartsWith(prefix, StringComparison.Ordinal));
             return feature is null ? 0 : long.Parse(feature[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture);
+        }
+    }
+
+    /// <summary>
+    /// Gets the pixels of the canvases that the decoder builds for an AVIF image that is built from other images, for each
+    /// use of each image of its tree: the canvas of each overlay and of each grid of derived images, and the image that each
+    /// transformative property of an input image gives. The transformations of the image itself apply to the image that is
+    /// returned and count for nothing.
+    /// </summary>
+    private static long GetDerivedCanvasPixels(GoldenFixture fixture)
+    {
+        if (fixture.Entry.Format != "avif" || ReferenceHeif.Parse(fixture.ReadInput()) is not { PrimaryItem: { } root } file || !file.IsBuiltImage(root))
+            return 0;
+
+        return Count(root, isRoot: true);
+
+        long Count(ReferenceHeif.Item item, bool isRoot)
+        {
+            long pixels = 0;
+            var isBuilt = item.Type == "iovl" || (item.Type == "grid" && file.IsBuiltImage(item));
+            if (isBuilt)
+            {
+                var (width, height) = item.Size!.Value;
+                pixels += width * height;
+            }
+
+            if (isBuilt || item.Type == "iden")
+            {
+                foreach (var id in file.ItemReferences.Where(reference => reference.Type == "dimg" && reference.FromItemId == item.Id).SelectMany(reference => reference.ToItemIds))
+                {
+                    pixels += Count(file.FindItem(id)!, isRoot: false);
+                }
+            }
+
+            if (!isRoot)
+            {
+                var (width, height) = item.Size!.Value;
+                var transforms = item.Transforms;
+                for (var i = 0; i < transforms.Count; i++)
+                {
+                    var presented = ReferenceHeif.Item.Present(transforms.Take(i + 1), (int)width, (int)height)!.Value;
+                    pixels += (long)presented.Width * presented.Height;
+                }
+            }
+
+            return pixels;
         }
     }
 

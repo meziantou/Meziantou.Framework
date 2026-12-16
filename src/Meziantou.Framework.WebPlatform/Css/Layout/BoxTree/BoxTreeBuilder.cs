@@ -2490,6 +2490,12 @@ internal sealed partial class BoxTreeBuilder
     /// </summary>
     private void SplitInline(ContainerBox inline, List<LayoutBox> output)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            SplitInlineOnNewStack(inline, output);
+            return;
+        }
+
         var children = inline.DetachChildren();
         var last = inline;
         ContainerBox? current = inline;
@@ -2580,6 +2586,14 @@ internal sealed partial class BoxTreeBuilder
             }
         }
     }
+
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private void SplitInlineOnNewStack(ContainerBox inline, List<LayoutBox> output)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            SplitInline(inline, output);
+            return true;
+        });
 
     /// <summary>
     /// The run-in model of CSS 2.1 (https://www.w3.org/TR/2009/CR-CSS2-20090908/visuren.html#run-in): a run-in box followed by a
@@ -2948,6 +2962,12 @@ internal sealed partial class BoxTreeBuilder
     /// </summary>
     private void InlinifyChildren(ContainerBox box)
     {
+        if (!StackGuard.HasSufficientStack)
+        {
+            InlinifyChildrenOnNewStack(box);
+            return;
+        }
+
         foreach (var child in box.Children)
         {
             if (child is not ContainerBox container || container.IsOutOfFlow)
@@ -2983,6 +3003,14 @@ internal sealed partial class BoxTreeBuilder
             }
         }
     }
+
+    // (a lambda that captures the parameters of a method is allocated by each call of the method: it is in its own method)
+    private void InlinifyChildrenOnNewStack(ContainerBox box)
+        => StackGuard.RunOnNewStack(() =>
+        {
+            InlinifyChildren(box);
+            return true;
+        });
 
     /// <summary>Whether a box is a block-level ruby container (<c>display: block ruby</c>, or a blockified ruby container).</summary>
     private static bool IsBlockLevelRubyContainer(ContainerBox box)

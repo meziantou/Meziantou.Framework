@@ -206,6 +206,31 @@ public sealed class LayoutEngineTests : IDisposable
     }
 
     [Fact]
+    public void DeeplyNestedInlineBoxesAroundBlock_DoNotOverflowTheStack()
+    {
+        // The nested inline boxes are split around the block, from the block container of the outermost one
+        RunOnDeepTree(10_000, "", "span", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var engine = document.GetLayoutEngine();
+            Assert.NotNull(engine.EnsureLayout());
+            Assert.Single(engine.GetFragments(document.GetElementById("leaf")!));
+        });
+    }
+
+    [Fact]
+    public void DeeplyNestedInlineBoxesAroundBlockInRuby_DoNotOverflowTheStack()
+    {
+        // The nested inline boxes of a ruby container are inlinified recursively: the block becomes an inline-level box
+        RunOnDeepTree(10_000, "body { display: ruby }", "span", "<div id=leaf>x</div>", (document, _) =>
+        {
+            var leaf = document.GetElementById("leaf")!;
+            Assert.NotNull(document.GetLayoutEngine().EnsureLayout());
+            var tree = BoxTree.Build(document);
+            Assert.True(tree.GetPrincipalBox(leaf)!.IsInlineLevel);
+        });
+    }
+
+    [Fact]
     public void DeeplyNestedBoxes_PagesOfAnotherInlineSize_DoNotOverflowTheStack()
     {
         // The second page is narrower than the first one: the content after the break, found in the fragments that the break

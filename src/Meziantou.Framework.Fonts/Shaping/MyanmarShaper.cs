@@ -286,31 +286,13 @@ internal static class MyanmarShaper
         if (circle == 0)
             return;
 
-        var lastSyllable = 0;
-        for (var i = 0; i < buffer.Length; i++)
+        DottedCircles.Insert(buffer, new GlyphInfo
         {
-            var syllable = buffer.Info[i].Syllable;
-            // A syllable is told from the one before it: the numbers of the syllables come back after fifteen.
-            if (syllable == lastSyllable || (syllable & 0x0F) != BrokenCluster)
-            {
-                lastSyllable = syllable;
-                continue;
-            }
-
-            lastSyllable = syllable;
-            var template = buffer.Info[i];
-            buffer.Resize(i, 0, 1);
-            buffer.Info[i] = new GlyphInfo
-            {
-                Glyph = circle,
-                CodePoint = 0x25CC,
-                Cluster = template.Cluster,
-                Mask = template.Mask,
-                Syllable = syllable,
-                SyllableCategory = DottedCircle,
-                Category = UnicodeCategory.OtherSymbol,
-            };
-        }
+            Glyph = circle,
+            CodePoint = 0x25CC,
+            SyllableCategory = DottedCircle,
+            Category = UnicodeCategory.OtherSymbol,
+        }, BrokenCluster, skippedCategory: -1);
     }
 
     private static void ReorderSyllable(GlyphBuffer buffer, int start, int end)

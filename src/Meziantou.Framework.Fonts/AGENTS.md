@@ -343,7 +343,12 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
   reverse chained lookup, the passes once the positions exist, and everything a shaping model does between the stages
   change the glyphs in place. `DisablesOutput` makes every pass change them in place: the tests
   (`APassThatWritesItsGlyphsToAnOutputGivesTheGlyphsOfAPassInPlace`) and the `fonts-shaping` fuzz target compare the
-  two ways, which must give every field of every glyph alike.
+  two ways, which must give every field of every glyph alike. A shaping model that inserts or removes glyphs between
+  the stages does it in one pass too: it counts the glyphs it inserts, grows the buffer once at its end (`Resize`, or
+  `Repeat` once the positions exist) and moves each glyph to its place from the end (`DottedCircles`, the vowel
+  sequences of the Indic scripts, the stretching glyphs of Syriac), or removes the glyphs together with
+  `GlyphBuffer.Remove` (the lam-alef ligatures of the presentation forms). `Resize` or `Delete` called for each glyph
+  moves every glyph after it: a text of many broken syllables would be quadratic.
 - A feature value lives in bits of the mask of each glyph, so a feature can differ along a run without splitting it.
 - **Languages** (`OpenTypeLanguage`). `TextStyle.Language` is a BCP 47 language tag; the shaper takes the tags of the
   language systems it can use, by order of preference, and uses the first one the font has for the script. The table

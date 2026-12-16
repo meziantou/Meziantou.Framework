@@ -1911,6 +1911,28 @@ public static class FontsFuzzTargets
 
             index++;
         }
+
+        // The texts of the unit tests of the presentation forms of Arabic, as long as the target allows, with the font
+        // whose letters take them: many lams and alefs, with a mark between them or not, and runs of joiners after a
+        // lam and between two behs, in a right-to-left run.
+        var arabic = GetFontSeeds("Seeds/shaping/").First(seed => seed.Name == "arabic-forms.ttf").Data;
+        var mapped = GetMappedCharacters(FontLoader.Load(arabic, SharedEnvironment)[0]);
+        byte Character(int codePoint) => (byte)Array.IndexOf(mapped, codePoint);
+        const byte Joiner = 0xF1;
+        var lam = Character(0x0644);
+        var alef = Character(0x0627);
+        var beh = Character(0x0628);
+        (string Name, byte[] Text)[] texts =
+        [
+            ("lam-alef", [.. Enumerable.Repeat<byte[]>([lam, alef], MaxShapedCharacters / 2).SelectMany(pair => pair)]),
+            ("lam-fatha-alef", [.. Enumerable.Repeat<byte[]>([lam, Character(0x064E), alef], MaxShapedCharacters / 3).SelectMany(triple => triple)]),
+            ("lam-joiners-alef", [lam, .. Enumerable.Repeat(Joiner, MaxShapedCharacters - 2), alef]),
+            ("beh-joiners-beh", [beh, .. Enumerable.Repeat(Joiner, MaxShapedCharacters - 2), beh]),
+        ];
+        foreach (var (name, characters) in texts)
+        {
+            yield return ($"arabic-{name}", [0x01, 2, 0x00, 0x00, 0, (byte)characters.Length, .. characters, .. arabic]);
+        }
     }
 
     // The seeds of the split target: the texts of the unit tests, in each direction

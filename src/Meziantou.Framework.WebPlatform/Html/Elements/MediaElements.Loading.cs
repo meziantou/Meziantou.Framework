@@ -854,6 +854,14 @@ public partial class HtmlMediaElement
         }
 
         data.IsCorsSameOrigin &= resource.IsCorsSameOrigin;
+
+        // A later response of the resource that is not CORS-same-origin (e.g. a range request redirected to another origin)
+        // gives its bytes to the player of the resource: the media data is no longer CORS-same-origin
+        if (data.Player is { } player && ReferenceEquals(player, _player) && !data.IsCorsSameOrigin)
+        {
+            IsMediaDataCorsSameOrigin = false;
+        }
+
         if (range is var (first, last, total))
         {
             // A partial response: its bytes are the ones of its Content-Range (they must follow the bytes received so far);

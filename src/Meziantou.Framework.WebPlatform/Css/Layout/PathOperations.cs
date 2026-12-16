@@ -27,6 +27,14 @@ internal static class PathOperations
     private const double Tolerance = 0.05;
     private const double Epsilon = 1e-9;
 
+    /// <summary>
+    /// The maximum work of <see cref="Combine"/>: the number of pairs of edges tested for an intersection and of intersections,
+    /// plus the number of edges sorted in each slab. The slabs are cut at the intersections of the edges, so the time of the
+    /// paths whose edges cross each other many times (e.g. a star polygon of hundreds of vertices) grows with the cube of their
+    /// number of edges.
+    /// </summary>
+    private const long MaxCombineWork = 10_000_000;
+
     /// <summary>A subpath of a flattened path: its points, and whether it is closed (the last point is connected to the first one).</summary>
     private readonly record struct Contour(List<PhysicalOffset> Points, bool IsClosed);
 
@@ -169,9 +177,9 @@ internal static class PathOperations
     /// Returns the area of a path moved outwards by a distance (the union of the area and of its stroke of twice the
     /// distance, with the joins of <paramref name="stroke"/>), or inwards for a negative distance (the area without the
     /// stroke). A rounded rectangle (or an ellipse) stays one: its radii grow or shrink by the distance, a square corner
-    /// stays square.
+    /// stays square. Returns null when the path has too many edges that cross each other (see <see cref="Combine"/>).
     /// </summary>
-    public static DisplayPath Offset(DisplayPath path, double distance, StrokeStyle stroke)
+    public static DisplayPath? Offset(DisplayPath path, double distance, StrokeStyle stroke)
     {
         if (distance == 0 || path.IsEmpty)
             return path;
@@ -196,9 +204,10 @@ internal static class PathOperations
     /// Returns the result of a boolean operation on the areas of two paths (each with its fill rule), as a path of trapezoids
     /// that do not overlap. The plane is cut in horizontal slabs at the vertices and at the intersections of the edges: in a
     /// slab, the edges do not cross, so the areas are the spans between the edges where the winding numbers are in the result;
-    /// the spans between the same two edges in consecutive slabs are one trapezoid.
+    /// the spans between the same two edges in consecutive slabs are one trapezoid. Returns null when the operation needs more
+    /// than <see cref="MaxCombineWork"/> steps (the paths have too many edges that cross each other).
     /// </summary>
-    public static DisplayPath Combine(DisplayPath first, DisplayPath second, PathOperation operation)
+    public static DisplayPath? Combine(DisplayPath first, DisplayPath second, PathOperation operation)
     {
         var edges = new List<Edge>();
         AddEdges(edges, first, isSecond: false);
@@ -211,6 +220,7 @@ internal static class PathOperations
 
         // The boundaries of the slabs
         var boundaries = new List<double>((edges.Count * 2) + 16);
+        var work = 0L;
         for (var i = 0; i < edges.Count; i++)
         {
             var a = edges[i];
@@ -218,14 +228,21 @@ internal static class PathOperations
             boundaries.Add(a.Y1);
             for (var j = i + 1; j < edges.Count && edges[j].Y0 < a.Y1; j++)
             {
+                if (++work > MaxCombineWork)
+                    return null;
+
                 if (GetIntersection(a, edges[j]) is { } y)
                 {
+                    work++;
                     boundaries.Add(y);
                 }
             }
         }
 
         boundaries.Sort();
+        if (!IsWithinWork(edges, boundaries, work))
+            return null;
+
         var firstEvenOdd = first.FillRule == FillRule.EvenOdd;
         var secondEvenOdd = second.FillRule == FillRule.EvenOdd;
         var active = new List<int>();
@@ -305,6 +322,49 @@ internal static class PathOperations
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Whether the work of <see cref="Combine"/> stays within <see cref="MaxCombineWork"/>: the work already done, plus the
+    /// number of edges sorted in each slab, counted without sorting them (the edges that start above the middle of the slab
+    /// minus the ones that end above it).
+    /// </summary>
+    private static bool IsWithinWork(List<Edge> edges, List<double> boundaries, long work)
+    {
+        var ends = new double[edges.Count];
+        for (var i = 0; i < ends.Length; i++)
+        {
+            ends[i] = edges[i].Y1;
+        }
+
+        Array.Sort(ends);
+        var (started, ended) = (0, 0);
+        var top = boundaries[0];
+        for (var b = 1; b < boundaries.Count; b++)
+        {
+            var bottom = boundaries[b];
+            if (bottom - top < Epsilon)
+                continue;
+
+            var middle = (top + bottom) / 2;
+            while (started < edges.Count && edges[started].Y0 < middle)
+            {
+                started++;
+            }
+
+            while (ended < ends.Length && ends[ended] <= middle)
+            {
+                ended++;
+            }
+
+            work += started - ended;
+            if (work > MaxCombineWork)
+                return false;
+
+            top = bottom;
+        }
+
+        return true;
     }
 
     private static void AddTrapezoid(DisplayPath path, Edge left, Edge right, double top, double bottom)

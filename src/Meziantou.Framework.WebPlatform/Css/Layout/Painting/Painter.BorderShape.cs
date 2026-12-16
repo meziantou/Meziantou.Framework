@@ -411,7 +411,11 @@ internal sealed partial class Painter
         }
     }
 
-    /// <summary>Creates a path that fills the area of <paramref name="bounds"/> outside of a path.</summary>
+    /// <summary>
+    /// Creates a path that fills the area of <paramref name="bounds"/> outside of a path. When the edges of the path cross each
+    /// other too many times to compute the difference, it is the rectangle and the path with the even-odd rule (the same area
+    /// when the subpaths of the path do not overlap, as the paths of <see cref="PathOperations.Combine"/>).
+    /// </summary>
     private static DisplayPath CreateComplement(PhysicalRect bounds, DisplayPath path)
     {
         if (path.RoundedRect is { } rounded)
@@ -419,6 +423,14 @@ internal sealed partial class Painter
 
         var area = new DisplayPath();
         area.AddRect(bounds);
-        return path.IsEmpty ? area : PathOperations.Combine(area, path, PathOperation.Difference);
+        if (path.IsEmpty)
+            return area;
+
+        if (PathOperations.Combine(area, path, PathOperation.Difference) is { } difference)
+            return difference;
+
+        area.FillRule = FillRule.EvenOdd;
+        area.AddPath(path);
+        return area;
     }
 }

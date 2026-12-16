@@ -34,6 +34,7 @@ internal sealed class BorderShapeGeometry
     private readonly PhysicalSize _size;
     private DisplayPath? _outerPath;
     private DisplayPath? _innerPath;
+    private bool _isTooComplex;
 
     private BorderShapeGeometry(ComputedStyle style, PhysicalSize size, DisplayPath shape, bool isEllipse, DisplayPath? innerShape, PhysicalSide relevantSide, double strokeWidth)
     {
@@ -72,20 +73,33 @@ internal sealed class BorderShapeGeometry
     public DisplayPath BackgroundPath => InnerShape ?? Shape;
 
     /// <summary>The outer edge of the border: the first shape, with its stroke when it is stroked.</summary>
-    public DisplayPath OuterPath => _outerPath ??= InnerShape is null ? PathOperations.Offset(Shape, StrokeWidth / 2, Stroke) : Shape;
+    public DisplayPath OuterPath => _outerPath ??= InnerShape is null ? Offset(Shape, StrokeWidth / 2) : Shape;
 
     /// <summary>The inner edge of the border: the second shape, or the first shape without its stroke.</summary>
-    public DisplayPath InnerPath => _innerPath ??= InnerShape ?? PathOperations.Offset(Shape, -StrokeWidth / 2, Stroke);
+    public DisplayPath InnerPath => _innerPath ??= InnerShape ?? Offset(Shape, -StrokeWidth / 2);
 
     /// <summary>Returns the outer edge of the border moved outwards by a distance (the spread of a shadow, the outline), or inwards when it is negative.</summary>
     public DisplayPath GetOuterPath(double distance) => InnerShape is null
-        ? PathOperations.Offset(Shape, distance + (StrokeWidth / 2), Stroke)
-        : PathOperations.Offset(Shape, distance, Stroke);
+        ? Offset(Shape, distance + (StrokeWidth / 2))
+        : Offset(Shape, distance);
 
     /// <summary>Returns the inner edge of the border moved outwards by a distance, or inwards when it is negative (the spread of an inset shadow).</summary>
     public DisplayPath GetInnerPath(double distance) => InnerShape is null
-        ? PathOperations.Offset(Shape, distance - (StrokeWidth / 2), Stroke)
-        : PathOperations.Offset(InnerShape, distance, Stroke);
+        ? Offset(Shape, distance - (StrokeWidth / 2))
+        : Offset(InnerShape, distance);
+
+    /// <summary>
+    /// Returns a shape moved outwards by a distance, or inwards when it is negative, or the shape itself when its edges cross
+    /// each other too many times to be moved (see <see cref="PathOperations.Combine"/>): the next ones are then not tried.
+    /// </summary>
+    private DisplayPath Offset(DisplayPath path, double distance)
+    {
+        if ((path.RoundedRect is not null || !_isTooComplex) && PathOperations.Offset(path, distance, Stroke) is { } result)
+            return result;
+
+        _isTooComplex = true;
+        return path;
+    }
 
     /// <summary>
     /// Returns the path the contents of the box are clipped to when it clips its overflow

@@ -5503,7 +5503,10 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   are ellipses, an approximation of its stroke); the edges of the other shapes are computed by `PathOperations`: the
   stroke is the union of the quadrilaterals of its flattened segments and of its joins, and the unions and the differences
   of the areas are computed in horizontal slabs between the vertices and the intersections of the edges (the result is
-  a path of trapezoids, so the backends only fill and clip paths). Not done: the shaped borders of the fragments of a box
+  a path of trapezoids, so the backends only fill and clip paths). When the edges of a shape cross each other too many
+  times (the operations would take more than 10 million steps, e.g. a star polygon of hundreds of vertices), its edges are
+  the shape itself (not moved by the stroke or by the spread of the shadows), and the area outside of the shape that the
+  shadows are clipped to is a rectangle and the shape with the even-odd rule. Not done: the shaped borders of the fragments of a box
   split by a fragmentation break or over several lines (each fragment has the whole shape), and the shapes in the backdrop of `backdrop-filter` and in the box values of `clip-path`.
 - **Shadows** (`Painter.Shadows.cs`): the outer `box-shadow`s below the background (the border box offset and spread, the
   radii grown by the spread as the [outset-adjusted border radius](https://drafts.csswg.org/css-borders-4/#outset-adjusted-border-radius):

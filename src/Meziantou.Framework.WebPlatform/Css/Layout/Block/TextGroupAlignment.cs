@@ -72,14 +72,47 @@ internal sealed class TextGroupAlignment
     /// first layout measures the shortest remaining space of the line boxes; when it is not zero, the contents are laid out
     /// again with the padding.
     /// </summary>
+    /// <remarks>
+    /// The padding changes only the inline offsets of the contents of the line boxes (they are broken at the same positions), and
+    /// the line boxes of a group are not measured by the enclosing groups: in the layout that measures an enclosing group, the
+    /// contents are only measured, and the enclosing group lays out its contents again (see <see cref="LayoutContext.HasUnalignedTextGroup"/>);
+    /// the results of that layout are not kept by the layout result cache. Each group of the contents is then laid out once by
+    /// that layout instead of twice by each enclosing group: the layout of nested groups is quadratic in their depth, not exponential.
+    /// </remarks>
     public static ContentLayoutResult Layout(LayoutContext context, FormattingContext formattingContext, ContainerBox box, FragmentBuilder builder, in ContentArea content)
     {
         var align = box.Style.Layout.TextGroupAlign;
         var measure = new TextGroupAlignment(box, align, padding: null);
+        if (context.MeasuresTextGroup)
+        {
+            var measured = LayoutPass(context, formattingContext, box, builder, content, measure);
+            if (!double.IsInfinity(measure._remainingSpace) && measure._remainingSpace > 0)
+            {
+                context.HasUnalignedTextGroup = true;
+            }
+
+            return measured;
+        }
+
         var state = content.BlockFormattingContext?.Save();
         var markerWasPlaced = content.OutsideMarker?.IsPlaced;
-        var result = LayoutPass(context, formattingContext, box, builder, content, measure);
-        if (double.IsInfinity(measure._remainingSpace) || measure._remainingSpace <= 0)
+        var hadUnalignedGroup = context.HasUnalignedTextGroup;
+        context.HasUnalignedTextGroup = false;
+        context.MeasuresTextGroup = true;
+        ContentLayoutResult result;
+        bool hasUnalignedGroup;
+        try
+        {
+            result = LayoutPass(context, formattingContext, box, builder, content, measure);
+        }
+        finally
+        {
+            context.MeasuresTextGroup = false;
+            hasUnalignedGroup = context.HasUnalignedTextGroup;
+            context.HasUnalignedTextGroup = hadUnalignedGroup;
+        }
+
+        if ((double.IsInfinity(measure._remainingSpace) || measure._remainingSpace <= 0) && !hasUnalignedGroup)
             return result;
 
         if (state is { } snapshot)
@@ -93,7 +126,8 @@ internal sealed class TextGroupAlignment
         }
 
         builder.Reset(builder.WritingDirection);
-        return LayoutPass(context, formattingContext, box, builder, content, new TextGroupAlignment(box, align, measure._remainingSpace));
+        var padding = double.IsInfinity(measure._remainingSpace) ? 0 : measure._remainingSpace;
+        return LayoutPass(context, formattingContext, box, builder, content, new TextGroupAlignment(box, align, padding));
     }
 
     private static ContentLayoutResult LayoutPass(LayoutContext context, FormattingContext formattingContext, ContainerBox box, FragmentBuilder builder, in ContentArea content, TextGroupAlignment group)

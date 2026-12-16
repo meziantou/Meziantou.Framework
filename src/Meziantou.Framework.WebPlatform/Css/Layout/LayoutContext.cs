@@ -51,6 +51,15 @@ internal sealed class LayoutContext
     /// <summary>The number of layouts of the line-clamp containers nested in another one, after their first layout (see <see cref="LineClamp.Layout"/>).</summary>
     internal int NestedLineClampRelayoutCount { get; set; }
 
+    /// <summary>
+    /// Whether the layout that measures the remaining space of the line boxes of a group (<c>text-group-align</c>, see
+    /// <see cref="TextGroupAlignment"/>) is in progress: the groups of its contents are measured, but not aligned.
+    /// </summary>
+    internal bool MeasuresTextGroup { get; set; }
+
+    /// <summary>Whether a group laid out by the layout that measures an enclosing group (see <see cref="MeasuresTextGroup"/>) was not aligned: that layout is not kept.</summary>
+    internal bool HasUnalignedTextGroup { get; set; }
+
     /// <summary>The states of the nested multi-column containers laid out in the strip of the outermost one: they keep the layout pass until it is fragmented.</summary>
     internal List<MultiColumnState> NestedColumnStates { get; } = [];
 

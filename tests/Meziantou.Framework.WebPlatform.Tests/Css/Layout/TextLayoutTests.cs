@@ -674,6 +674,36 @@ public sealed class TextLayoutTests : IDisposable
     }
 
     [Fact]
+    public void TextGroupAlign_NestedGroupInAGroupWithoutRemainingSpace()
+    {
+        // The line of the outer group leaves no space: the inner group is aligned by itself
+        var document = Parse("""
+            <div id=d style='width: 100px; white-space: pre; text-group-align: end'>XXXXXXXXXX<div style='text-group-align: end'>XXXX
+            XX</div></div>
+            """);
+        var texts = GetTextFragments(document, "d");
+        Assert.Equal(3, texts.Count);
+        Assert.Equal(0, texts[0].GetRectInRoot().X);
+        Assert.Equal(60, texts[1].GetRectInRoot().X);
+        Assert.Equal(60, texts[2].GetRectInRoot().X);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task TextGroupAlign_DeeplyNestedGroups()
+    {
+        await Task.Yield();
+
+        // Each group is aligned by itself: the line of each one leaves 80px
+        const int Depth = 60;
+        var html = "<div id=d style='width: 100px'>" + string.Concat(Enumerable.Repeat("<div style='text-group-align: end'>XX", Depth)) + string.Concat(Enumerable.Repeat("</div>", Depth)) + "</div>";
+        var document = Parse(html);
+        var texts = GetTextFragments(document, "d");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(Depth, texts.Count);
+        Assert.All(texts, text => Assert.Equal(80, text.GetRectInRoot().X));
+    }
+
+    [Fact]
     public void LetterSpacing_RunOfAtomicInlines()
     {
         // A run of atomic inlines is a typographic character unit: the spacing is after the run, and not at the end of a line

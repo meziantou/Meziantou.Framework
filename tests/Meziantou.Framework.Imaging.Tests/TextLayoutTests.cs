@@ -516,6 +516,22 @@ public sealed class TextLayoutTests
     }
 
     [Fact]
+    public void WordsJoinedByNoBreakSpacesAreHyphenatedLineByLine()
+    {
+        // 5,000 words of six A joined by no-break spaces: no opportunity to break before the end of the paragraph. Each
+        // line is measured up to where it is full, not to the end of the paragraph, and each word is cut after its
+        // third A, as a word alone is.
+        const int Count = 5_000;
+        var hyphenator = Hyphenator.Parse("a1a", options: new HyphenatorOptions { LeftHyphenMin = 1, RightHyphenMin = 1 });
+        var style = new TextStyle(Boxes, 16) { Hyphenator = hyphenator };
+        var options = new TextLayoutOptions { MaxWidth = 60, Hyphenation = TextHyphenation.Automatic };
+        var layout = TextLayout.Create(string.Join('\u00A0', Enumerable.Repeat("AAAAAA", Count)), style, options);
+        Assert.Equal(new TextLine(0, 3, 0, 0, 56, 16, 13, false), layout.Lines[0]);
+        Assert.True(layout.LineCount >= 2 * Count, $"{layout.LineCount} lines");
+        Assert.All(layout.Lines, line => Assert.True(line.Width <= 60, $"{line.Start}: {line.Width}"));
+    }
+
+    [Fact]
     public void TextWithoutSpacesIsBrokenBetweenTheWordsOfADictionary()
     {
         // Six Thai consonants, each drawn as a box of 16 pixels: ko kai, kho khai, kho khuat, kho khwai, kho khon and

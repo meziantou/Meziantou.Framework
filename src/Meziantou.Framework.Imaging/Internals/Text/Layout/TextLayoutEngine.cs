@@ -1259,7 +1259,12 @@ internal sealed partial class TextLayoutEngine
             if (isSoftHyphen && !withHyphens)
                 continue;
 
-            Measure(paragraph, previous, candidate, ref pen, ref contentWidth);
+            // Once the line is wider than the room, no later opportunity fits: the rest of the paragraph is not measured
+            if (contentWidth <= available)
+            {
+                Measure(paragraph, previous, candidate, ref pen, ref contentWidth, available);
+            }
+
             previous = candidate;
             var lineWidth = contentWidth + (isSoftHyphen ? MeasureHyphen(paragraph, candidate) : 0);
             if (lineWidth <= available)
@@ -1586,6 +1591,22 @@ internal sealed partial class TextLayoutEngine
     }
 
     /// <summary>
+    /// Adds the advances of the characters of a range to the width of a line, as <see cref="Measure(Paragraph, int, int, ref LinePen, ref double)"/>
+    /// does, until the width of its content exceeds a limit.
+    /// </summary>
+    private void Measure(Paragraph paragraph, int from, int to, ref LinePen pen, ref double contentWidth, double limit)
+    {
+        for (var i = from; i < to && contentWidth <= limit; i++)
+        {
+            Measure(paragraph, i, i + 1, ref pen);
+            if (!IsBreakingSpace(_text[i]) || IsInsideCombined(paragraph, i))
+            {
+                contentWidth = pen.Width;
+            }
+        }
+    }
+
+    /// <summary>
     /// Moves the pen of a line to the next tabulation stop: the first stop of <see cref="TextLayoutOptions.TabStops"/>
     /// after it, else the next stop every <see cref="TextLayoutOptions.TabSize"/> spaces.
     /// </summary>
@@ -1671,21 +1692,41 @@ internal sealed partial class TextLayoutEngine
         var best = -1;
         var segment = _text.AsSpan(start, end - start);
         Span<int> positions = stackalloc int[64];
+
+        // The line is measured once, from its start to each word and each point in turn; the words that start beyond
+        // the room are not hyphenated
+        var pen = default(LinePen);
+        var measured = from;
         foreach (var range in Unicode.EnumerateWordBoundaries(segment))
         {
             var word = segment[range];
+            var wordStart = start + range.Start.GetOffset(segment.Length);
+            Measure(paragraph, measured, wordStart, ref pen);
+            measured = wordStart;
+            if (pen.Width > available)
+                break;
+
             if (word.Length < 2 || word.Length > positions.Length || !char.IsLetter(word[0]))
                 continue;
 
-            var wordStart = start + range.Start.GetOffset(segment.Length);
             if (_spans[FindSpan(wordStart)].Style.Hyphenator is not { } hyphenator)
                 continue;
 
             var count = hyphenator.Hyphenate(word, positions);
+            var wordPen = pen;
+            var wordMeasured = wordStart;
             for (var i = 0; i < count; i++)
             {
                 var position = wordStart + positions[i];
-                if (position > best && !IsInsideCombined(paragraph, position) && Measure(paragraph, from, position) + MeasureHyphen(paragraph, position) <= available)
+                if (position < wordMeasured)
+                {
+                    wordPen = pen;
+                    wordMeasured = wordStart;
+                }
+
+                Measure(paragraph, wordMeasured, position, ref wordPen);
+                wordMeasured = position;
+                if (position > best && !IsInsideCombined(paragraph, position) && wordPen.Width + MeasureHyphen(paragraph, position) <= available)
                 {
                     best = position;
                 }

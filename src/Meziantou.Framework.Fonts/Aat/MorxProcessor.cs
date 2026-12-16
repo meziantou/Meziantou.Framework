@@ -1,3 +1,5 @@
+using System.Buffers;
+
 namespace Meziantou.Framework.Fonts;
 
 /// <summary>
@@ -16,7 +18,10 @@ namespace Meziantou.Framework.Fonts;
 /// </para>
 /// <para>
 /// A state machine visits the glyphs once each, and once more each time an entry says not to advance. A font can say
-/// that without end: every visit is charged to the operation budget of the buffer.
+/// that without end: every visit is charged to the operation budget of the buffer, and so are the glyphs an action
+/// reads or moves (a rearranged range, a merged cluster, the glyphs between the mark and the current glyph). The glyphs
+/// an insertion subtable inserts go to a gap that moves with the state machine, so that an insertion does not move
+/// every glyph after it.
 /// </para>
 /// </remarks>
 internal static class MorxProcessor
@@ -186,7 +191,9 @@ internal static class MorxProcessor
         if (left + right > count)
             return;
 
-        buffer.MergeClusters(start, clusterEnd);
+        // The range is moved: a font can mark the whole text and rearrange it at each glyph.
+        buffer.Charge(count);
+        MergeClusters(buffer, start, clusterEnd);
         var info = buffer.Info.Slice(start, count);
         Span<GlyphInfo> first = stackalloc GlyphInfo[2];
         Span<GlyphInfo> last = stackalloc GlyphInfo[2];
@@ -206,6 +213,45 @@ internal static class MorxProcessor
         info.Slice(left, count - left - right).CopyTo(info[right..]);
         last[..right].CopyTo(info);
         first[..left].CopyTo(info[(count - left)..]);
+    }
+
+    /// <summary>
+    /// Merges the clusters of a range as <see cref="GlyphBuffer.MergeClusters"/> does, charging the glyphs it reads: the
+    /// range, and the glyphs of the clusters around it that join it. A range whose glyphs share one cluster changes nothing.
+    /// </summary>
+    private static void MergeClusters(GlyphBuffer buffer, int start, int end)
+    {
+        if (end - start < 2)
+            return;
+
+        buffer.Charge(end - start);
+        var info = buffer.Info;
+        var cluster = info[start].Cluster;
+        var largest = cluster;
+        for (var i = start + 1; i < end; i++)
+        {
+            cluster = Math.Min(cluster, info[i].Cluster);
+            largest = Math.Max(largest, info[i].Cluster);
+        }
+
+        // The merge would give the glyphs of the range and the glyphs that join them the cluster they have.
+        if (cluster == largest)
+            return;
+
+        // The glyphs the merge extends the range to, found as it finds them: a cluster can be as long as the text.
+        var extension = 0;
+        for (var i = end; i < info.Length && (info[i - 1].Cluster == info[i].Cluster || info[i].Cluster == largest); i++)
+        {
+            extension++;
+        }
+
+        for (var i = start; i > 0 && (info[i - 1].Cluster == info[i].Cluster || info[i - 1].Cluster == largest); i--)
+        {
+            extension++;
+        }
+
+        buffer.Charge(extension);
+        buffer.MergeClusters(start, end);
     }
 
     /// <summary>"Contextual glyph substitution": replaces the current glyph and the marked one through lookup tables.</summary>
@@ -237,6 +283,9 @@ internal static class MorxProcessor
                 if (markIndex != NoIndex && mark < length)
                 {
                     Substitute(table, substitutions, markIndex, ref info[mark], glyphCount);
+
+                    // The glyphs from the mark to the current one are read: the mark can stay far behind.
+                    buffer.Charge(Math.Max(Math.Min(i + 1, length) - mark, 0));
                     buffer.MarkUnsafeToBreak(mark, i + 1);
                 }
 
@@ -420,7 +469,8 @@ internal static class MorxProcessor
             stackCount = Math.Min(stackCount + 1, ComponentStackSize);
         }
 
-        buffer.MergeClusters(first, lastPosition + 1);
+        // The components can be far apart: the glyphs between them join the cluster.
+        MergeClusters(buffer, first, lastPosition + 1);
         return hasDeletions;
 
         static bool TryReadUInt16(ReadOnlySpan<byte> data, long position, out int value)
@@ -452,84 +502,205 @@ internal static class MorxProcessor
         const int MarkedInsertBefore = 0x0400;
 
         var states = new AatStateTable(table, 8, glyphCount);
-        var glyphs = FontBinary.Offset32(table, AatStateTable.HeaderLength);
+        var list = FontBinary.Offset32(table, AatStateTable.HeaderLength);
         var state = AatStateTable.StartOfText;
 
-        // The mark is on the first glyph until a glyph is marked, and a mark is the place the glyph had before the
-        // insertions of the entry that marks it: the behavior of CoreText, which the fonts are made for (and which the
-        // reference shaper reproduces).
-        var mark = 0;
-        for (var i = 0; ;)
+        // The glyphs, with a gap where the glyphs are inserted once the subtable inserts some.
+        var glyphs = new InsertionBuffer(buffer);
+        try
         {
-            buffer.Charge(1);
-            var isEnd = i >= buffer.Length;
-            var glyphClass = isEnd ? AatStateTable.EndOfText : states.GetClass(buffer.Info[i].Glyph);
-            var entry = states.GetEntry(state, glyphClass);
-            var flags = FontBinary.UInt16(entry, 2);
-            var currentInsert = FontBinary.UInt16(entry, 4);
-            var markedInsert = FontBinary.UInt16(entry, 6);
-
-            // The place of the current glyph, which moves when glyphs are inserted before it.
-            var current = i;
-            var markedCount = flags & 0x1F;
-            if (markedInsert != NoIndex && markedCount > 0 && mark < buffer.Length)
+            // The mark is on the first glyph until a glyph is marked, and a mark is the place the glyph had before the
+            // insertions of the entry that marks it: the behavior of CoreText, which the fonts are made for (and which
+            // the reference shaper reproduces).
+            var mark = 0;
+            for (var i = 0; ;)
             {
-                var at = (flags & MarkedInsertBefore) != 0 ? mark : mark + 1;
-                Insert(buffer, table, glyphs, markedInsert, markedCount, at, mark);
-                current += at <= current ? markedCount : 0;
-            }
+                buffer.Charge(1);
+                var isEnd = i >= buffer.Length;
+                var glyphClass = isEnd ? AatStateTable.EndOfText : states.GetClass(glyphs[i].Glyph);
+                var entry = states.GetEntry(state, glyphClass);
+                var flags = FontBinary.UInt16(entry, 2);
+                var currentInsert = FontBinary.UInt16(entry, 4);
+                var markedInsert = FontBinary.UInt16(entry, 6);
 
-            var next = current;
-            var currentCount = (flags >> 5) & 0x1F;
-            var isBefore = (flags & CurrentInsertBefore) != 0;
-            var inserted = 0;
-            if (currentInsert != NoIndex && currentCount > 0 && buffer.Length > 0)
-            {
-                var at = isBefore || isEnd ? current : current + 1;
-                Insert(buffer, table, glyphs, currentInsert, currentCount, at, Math.Min(current, buffer.Length - 1));
-                inserted = currentCount;
-                if (isBefore)
+                // The place of the current glyph, which moves when glyphs are inserted before it.
+                var current = i;
+                var markedCount = flags & 0x1F;
+                if (markedInsert != NoIndex && markedCount > 0 && mark < buffer.Length)
                 {
-                    // "If you've made insertions immediately downstream of the current glyph, the next glyph processed
-                    // would in fact be the first one inserted."
-                    next = at;
-                    current += currentCount;
+                    var at = (flags & MarkedInsertBefore) != 0 ? mark : mark + 1;
+                    Insert(ref glyphs, buffer, table, list, markedInsert, markedCount, at, mark);
+                    current += at <= current ? markedCount : 0;
                 }
 
+                var next = current;
+                var currentCount = (flags >> 5) & 0x1F;
+                var isBefore = (flags & CurrentInsertBefore) != 0;
+                var inserted = 0;
+                if (currentInsert != NoIndex && currentCount > 0 && buffer.Length > 0)
+                {
+                    var at = isBefore || isEnd ? current : current + 1;
+                    Insert(ref glyphs, buffer, table, list, currentInsert, currentCount, at, Math.Min(current, buffer.Length - 1));
+                    inserted = currentCount;
+                    if (isBefore)
+                    {
+                        // "If you've made insertions immediately downstream of the current glyph, the next glyph
+                        // processed would in fact be the first one inserted."
+                        next = at;
+                        current += currentCount;
+                    }
+                }
+
+                if ((flags & SetMark) != 0 && !isEnd)
+                {
+                    mark = i;
+                }
+
+                state = FontBinary.UInt16(entry, 0);
+                if (isEnd)
+                    break;
+
+                // The inserted glyphs are not visited when the current glyph advances.
+                i = (flags & DontAdvance) != 0 ? next : current + 1 + (isBefore ? 0 : inserted);
             }
-
-            if ((flags & SetMark) != 0 && !isEnd)
-            {
-                mark = i;
-            }
-
-            state = FontBinary.UInt16(entry, 0);
-            if (isEnd)
-                break;
-
-            // The inserted glyphs are not visited when the current glyph advances.
-            i = (flags & DontAdvance) != 0 ? next : current + 1 + (isBefore ? 0 : inserted);
+        }
+        finally
+        {
+            glyphs.Complete();
         }
     }
 
     /// <summary>Inserts glyphs of the insertion list, in the cluster of the glyph they are inserted at.</summary>
-    private static void Insert(GlyphBuffer buffer, ReadOnlySpan<byte> table, int glyphs, int index, int count, int at, int target)
+    private static void Insert(ref InsertionBuffer glyphs, GlyphBuffer buffer, ReadOnlySpan<byte> table, int list, int index, int count, int at, int target)
     {
         buffer.Charge(count);
-        var start = FontBinary.AddOffset(glyphs, index * 2);
+        var start = FontBinary.AddOffset(list, index * 2);
         FontBinary.EnsureRange(table, start, (long)count * 2);
-        var template = target >= 0 && target < buffer.Length ? buffer.Info[target] : default;
-        buffer.Resize(at, 0, count);
-        var info = buffer.Info;
+        var template = target >= 0 && target < buffer.Length ? glyphs[target] : default;
+        var inserted = glyphs.Insert(at, count);
         for (var i = 0; i < count; i++)
         {
-            ref var glyph = ref info[at + i];
+            ref var glyph = ref inserted[i];
             glyph = template;
             glyph.Glyph = FontBinary.UInt16(table, start + (i * 2));
             glyph.CodePoint = 0;
             glyph.Flags = (byte)(template.Flags & GlyphInfo.UnsafeToBreak);
             glyph.Props = GlyphInfo.BaseGlyph;
             glyph.Category = UnicodeCategory.OtherLetter;
+        }
+    }
+
+    /// <summary>
+    /// The glyphs of the buffer while an insertion subtable inserts glyphs: a gap buffer, whose gap moves to each place
+    /// glyphs are inserted at, so that an insertion moves the glyphs between it and the last one rather than every glyph
+    /// after it. The state machine inserts near the glyph it is at: the gap moves forward with it, and moving it back to a
+    /// mark behind is charged to the budget of the buffer.
+    /// </summary>
+    /// <remarks>
+    /// The buffer has the number of glyphs at every moment, so that it refuses a number beyond its limit; its glyphs are
+    /// in the storage of the gap buffer from the first insertion to <see cref="Complete"/>, which puts them back.
+    /// </remarks>
+    private struct InsertionBuffer
+    {
+        // The smallest gap of a new storage.
+        private const int MinimumGap = 64;
+
+        private readonly GlyphBuffer _buffer;
+        private GlyphInfo[]? _storage;
+        private int _gapStart;
+        private int _gapLength;
+
+        public InsertionBuffer(GlyphBuffer buffer)
+        {
+            _buffer = buffer;
+        }
+
+        /// <summary>Gets a glyph, by its place among the glyphs.</summary>
+        public readonly ref GlyphInfo this[int index]
+        {
+            get
+            {
+                if (_storage is null)
+                    return ref _buffer.Info[index];
+
+                return ref _storage[index < _gapStart ? index : index + _gapLength];
+            }
+        }
+
+        /// <summary>Inserts glyphs, copies of the glyph before them, which the caller sets.</summary>
+        /// <returns>The inserted glyphs, valid until the next insertion.</returns>
+        /// <exception cref="FontResourceLimitException">The glyphs exceed <see cref="FontResourceLimits.MaxTextGlyphs"/>.</exception>
+        public Span<GlyphInfo> Insert(int at, int count)
+        {
+            if (_storage is not null && at < _gapStart)
+            {
+                _buffer.Charge(_gapStart - at);
+            }
+
+            // The buffer grows at its end, where nothing moves: it holds the glyphs again once the subtable is applied.
+            var length = _buffer.Length;
+            _buffer.Resize(length, 0, count);
+            if (_storage is null)
+            {
+                _storage = ArrayPool<GlyphInfo>.Shared.Rent(Math.Max(length * 2, length + count + MinimumGap));
+                _gapStart = at;
+                _gapLength = _storage.Length - length;
+                var info = _buffer.Info;
+                info[..at].CopyTo(_storage);
+                info[at..length].CopyTo(_storage.AsSpan(at + _gapLength));
+            }
+            else
+            {
+                if (_gapLength < count)
+                {
+                    Grow(length, count);
+                }
+
+                MoveGap(at);
+            }
+
+            var inserted = _storage.AsSpan(_gapStart, count);
+            _gapStart += count;
+            _gapLength -= count;
+            return inserted;
+        }
+
+        /// <summary>Puts the glyphs back in the buffer.</summary>
+        public void Complete()
+        {
+            if (_storage is null)
+                return;
+
+            var info = _buffer.Info;
+            _storage.AsSpan(0, _gapStart).CopyTo(info);
+            _storage.AsSpan(_gapStart + _gapLength, info.Length - _gapStart).CopyTo(info[_gapStart..]);
+            ArrayPool<GlyphInfo>.Shared.Return(_storage);
+            _storage = null;
+        }
+
+        private void Grow(int length, int count)
+        {
+            var storage = ArrayPool<GlyphInfo>.Shared.Rent(Math.Max(_storage!.Length * 2, length + count + MinimumGap));
+            var gapLength = storage.Length - length;
+            _storage.AsSpan(0, _gapStart).CopyTo(storage);
+            _storage.AsSpan(_gapStart + _gapLength, length - _gapStart).CopyTo(storage.AsSpan(_gapStart + gapLength));
+            ArrayPool<GlyphInfo>.Shared.Return(_storage);
+            _storage = storage;
+            _gapLength = gapLength;
+        }
+
+        private void MoveGap(int at)
+        {
+            if (at < _gapStart)
+            {
+                Array.Copy(_storage!, at, _storage!, at + _gapLength, _gapStart - at);
+            }
+            else if (at > _gapStart)
+            {
+                Array.Copy(_storage!, _gapStart + _gapLength, _storage!, _gapStart, at - _gapStart);
+            }
+
+            _gapStart = at;
         }
     }
 

@@ -439,9 +439,11 @@ glyphs and positions in a `GlyphBuffer`; `LayoutApplier` (`OpenType/`) applies t
   4), `FeatTable`, `TrakTable`, and `AatLookup` and `AatStateTable` for the lookup tables and the extended state tables
   they share. Written from the Apple TrueType Reference Manual (chapter 6 and the Font Feature Registry); the headers are
   read when the face is created (a malformed one leaves the table out, `FontFace.ReadOptional`), the content when a
-  subtable is applied. Every visit of a state machine is charged to the budget of the buffer: the denials of service
-  of the text-rendering-tests (MORX-24, 34, 36) are an `InvalidFontException`, where the reference shaper gives up
-  silently (`TextShaperTests`).
+  subtable is applied. Every visit of a state machine is charged to the budget of the buffer, and so are the glyphs
+  an action reads or moves (a rearranged range, a merged cluster, the glyphs between the mark and the current glyph):
+  the denials of service of the text-rendering-tests (MORX-24, 34, 36) are an `InvalidFontException`, where the
+  reference shaper gives up silently (`TextShaperTests`). An insertion subtable inserts into a gap that moves with the
+  state machine (`MorxProcessor.InsertionBuffer`), not into the buffer, whose glyphs after the insertion would move.
   - **Which tables** (`AatShaping`, found by shaping fonts that have the tables in every combination): `morx` replaces
     `GSUB` whenever the font has it; `kerx` replaces `GPOS` when the font has no `GPOS`, is shaped with `morx`, or has
     no `GSUB` table (one without script counts); the legacy `kern` table is not applied with `kerx`. A `morx` font is

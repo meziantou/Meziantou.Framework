@@ -328,6 +328,83 @@ public sealed class TextShaperTests
     }
 
     [Fact]
+    public void AnAatRearrangementIsChargedTheGlyphsItMoves()
+    {
+        // A rearrangement subtable that marks the first A, goes to the B at the end, and rearranges the whole text there
+        // without advancing, whatever glyph comes there: each visit moves every glyph, which the budget of the run is
+        // charged for (it was charged one operation, so that the text took hours).
+        var classes = new Dictionary<int, int> { [FontSamples.BoxA] = 4, [FontSamples.BoxB] = 5 };
+        int[] start = [0, 0, 0, 0, 1, 0];
+        int[] marked = [0, 0, 0, 0, 2, 3];
+        int[] looping = [0, 0, 0, 0, 3, 3];
+        int[][] entries = [[0, 0], [2, 0x8000], [2, 0], [3, 0x2000 | 0x4000 | 1]];
+        var font = LoadWithMorx(new FontMorxSubtable(0x20000000, 1, FontAatWriter.WriteStateTable(classes, 6, [start, start, marked, looping], entries, [])));
+
+        Assert.Throws<InvalidFontException>(() => { _ = Shape(font, new string('A', 10_000) + "B"); });
+    }
+
+    [Fact]
+    public void AnAatRearrangementOfEachPairOfALongTextIsApplied()
+    {
+        // Each A is marked first and the B after it last, and the pair is rearranged: the rearrangements of a long text
+        // cost what its pairs cost.
+        var classes = new Dictionary<int, int> { [FontSamples.BoxA] = 4, [FontSamples.BoxB] = 5 };
+        int[] start = [0, 0, 0, 0, 1, 0];
+        int[] marked = [0, 0, 0, 0, 1, 2];
+        int[][] entries = [[0, 0], [2, 0x8000], [0, 0x2000 | 1]];
+        var font = LoadWithMorx(new FontMorxSubtable(0x20000000, 1, FontAatWriter.WriteStateTable(classes, 6, [start, start, marked], entries, [])));
+
+        var buffer = Shape(font, string.Concat(Enumerable.Repeat("AB", 20_000)));
+        Assert.Equal(40_000, buffer.Length);
+        for (var i = 0; i < buffer.Length; i += 2)
+        {
+            Assert.Equal(FontSamples.BoxB, buffer.Info[i].Glyph);
+            Assert.Equal(FontSamples.BoxA, buffer.Info[i + 1].Glyph);
+            Assert.Equal(i, buffer.Info[i].Cluster);
+            Assert.Equal(i, buffer.Info[i + 1].Cluster);
+        }
+    }
+
+    [Fact]
+    public void AatInsertionsAfterEachGlyphOfALongTextAreApplied()
+    {
+        // Three glyphs inserted after every A: the glyphs after an insertion are not moved at each one.
+        var classes = new Dictionary<int, int> { [FontSamples.BoxA] = 4 };
+        int[] state = [0, 0, 0, 0, 1];
+        int[][] entries = [[0, 0, 0xFFFF, 0xFFFF], [0, 3 << 5, 0, 0xFFFF]];
+        var list = FontAatWriter.WriteUInt16Array([FontSamples.BoxB, FontSamples.BoxC, FontSamples.BoxB]);
+        var font = LoadWithMorx(new FontMorxSubtable(0x20000005, 1, FontAatWriter.WriteStateTable(classes, 5, [state, state], entries, [list])));
+
+        var buffer = Shape(font, new string('A', 20_000));
+        Assert.Equal(80_000, buffer.Length);
+        int[] expected = [FontSamples.BoxA, FontSamples.BoxB, FontSamples.BoxC, FontSamples.BoxB];
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            Assert.Equal(expected[i % 4], buffer.Info[i].Glyph);
+            Assert.Equal(i / 4, buffer.Info[i].Cluster);
+        }
+    }
+
+    [Fact]
+    public void AatInsertionsAtAMarkBehindTheCurrentGlyphAreChargedTheGlyphsBetween()
+    {
+        // The first A is marked; at each A after it, a C is inserted before the mark and a B after the A.
+        var classes = new Dictionary<int, int> { [FontSamples.BoxA] = 4 };
+        int[] start = [0, 0, 0, 0, 1];
+        int[] marked = [3, 3, 3, 3, 2];
+        int[][] entries = [[0, 0, 0xFFFF, 0xFFFF], [2, 0x8000, 0xFFFF, 0xFFFF], [2, 0x0400 | 1 | (1 << 5), 1, 0], [2, 0, 0xFFFF, 0xFFFF]];
+        var list = FontAatWriter.WriteUInt16Array([FontSamples.BoxC, FontSamples.BoxB]);
+        var font = LoadWithMorx(new FontMorxSubtable(0x20000005, 1, FontAatWriter.WriteStateTable(classes, 5, [start, start, marked], entries, [list])));
+
+        var buffer = Shape(font, "AAA");
+        Assert.Equal("4 4 2 2 3 2 3", string.Join(' ', buffer.Info.ToArray().Select(glyph => glyph.Glyph)));
+        Assert.Equal("0 0 0 1 1 2 2", string.Join(' ', buffer.Info.ToArray().Select(glyph => glyph.Cluster)));
+
+        // The insertions go back to the mark and forward to the current glyph: the distance is the font's to choose.
+        Assert.Throws<InvalidFontException>(() => { _ = Shape(font, new string('A', 10_000)); });
+    }
+
+    [Fact]
     public void AMorxTableWhoseHeaderIsNotUnderstoodIsLeftOut()
     {
         var builder = FontSamples.Boxes();

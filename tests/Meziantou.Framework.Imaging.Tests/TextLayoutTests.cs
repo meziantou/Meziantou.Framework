@@ -516,6 +516,18 @@ public sealed class TextLayoutTests
     }
 
     [Fact]
+    public void AWordCutAnywhereIsMeasuredLineByLine()
+    {
+        // A word of 300,000 A without any opportunity to break, cut where a line is full: each line is measured up to
+        // where it is full, not to the end of the word, so the layout takes time in proportion to the text
+        const int Length = 300_000;
+        var layout = TextLayout.Create(new string('A', Length), Style, new TextLayoutOptions { MaxWidth = 160, OverflowWrap = TextOverflowWrap.Anywhere });
+        Assert.Equal(Length / 10, layout.LineCount);
+        Assert.Equal(new TextLine(0, 10, 0, 0, 160, 16, 13, false), layout.Lines[0]);
+        Assert.Equal(new TextLine(Length - 10, 10, 0, 16 * ((Length / 10) - 1), 160, 16, 13, false), layout.Lines[^1]);
+    }
+
+    [Fact]
     public void WordsJoinedByNoBreakSpacesAreHyphenatedLineByLine()
     {
         // 5,000 words of six A joined by no-break spaces: no opportunity to break before the end of the paragraph. Each

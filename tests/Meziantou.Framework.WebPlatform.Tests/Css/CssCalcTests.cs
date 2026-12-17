@@ -476,6 +476,20 @@ public sealed class CssCalcTests
         Assert.Equal("1px", Serialize(input, NoPercentage));
     }
 
+    // The children of a calculation are sorted in O(n log n) when it is serialized: their number is not limited
+    [Fact(DisableParallelization = true)]
+    public void SerializeSpecifiedValue_ManyFactors_SortedInLinearithmicTime()
+    {
+        const int Count = 300_000;
+        var input = "calc(1em" + string.Concat(Enumerable.Repeat(" * 1px / 1px", Count)) + ")";
+        var function = (CssFunction)CssParser.ParseListOfComponentValues(input).Single(value => value is CssFunction);
+        var serialized = CpuTimeBudget.Run("Serializing a calculation of many factors", TimeSpan.FromSeconds(10), () => CssCalc.SerializeSpecifiedValue(function));
+
+        Assert.NotNull(serialized);
+        Assert.StartsWith("calc(1em * 1px * 1px", serialized, StringComparison.Ordinal);
+        Assert.EndsWith(" / 1px)", serialized, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("calc(1px + 1px)", "px")]
     [InlineData("calc(1deg)", "deg")]

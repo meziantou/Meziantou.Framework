@@ -2058,39 +2058,26 @@ internal static class CssCalc
         }
     }
 
+    private static Comparer<CssCalcNode> ChildComparer => field ??= Comparer<CssCalcNode>.Create(CompareChildren);
+
     /// <summary>https://drafts.csswg.org/css-values-4/#sort-a-calculations-children: the number, the percentage, the dimensions ordered by unit, then the other nodes.</summary>
     private static CssCalcNode[] SortChildren(List<CssCalcNode> nodes)
     {
-        var result = nodes.ToArray();
+        // A stable sort (Order keeps the order of the equal children) in O(n log n): the number of children is not limited
+        return nodes.Count < 2 ? [.. nodes] : [.. nodes.Order(ChildComparer)];
+    }
 
-        // Stable insertion sort (there are only a few children)
-        for (var i = 1; i < result.Length; i++)
-        {
-            var node = result[i];
-            var j = i - 1;
-            while (j >= 0 && Compare(result[j], node) > 0)
-            {
-                result[j + 1] = result[j];
-                j--;
-            }
+    private static int CompareChildren(CssCalcNode left, CssCalcNode right)
+    {
+        var leftRank = GetRank(left);
+        var rightRank = GetRank(right);
+        if (leftRank != rightRank)
+            return leftRank.CompareTo(rightRank);
 
-            result[j + 1] = node;
-        }
+        if (leftRank == 2)
+            return string.CompareOrdinal(((CssCalcNumericNode)left).Unit, ((CssCalcNumericNode)right).Unit);
 
-        return result;
-
-        static int Compare(CssCalcNode left, CssCalcNode right)
-        {
-            var leftRank = GetRank(left);
-            var rightRank = GetRank(right);
-            if (leftRank != rightRank)
-                return leftRank.CompareTo(rightRank);
-
-            if (leftRank == 2)
-                return string.CompareOrdinal(((CssCalcNumericNode)left).Unit, ((CssCalcNumericNode)right).Unit);
-
-            return 0;
-        }
+        return 0;
 
         static int GetRank(CssCalcNode node) => node switch
         {

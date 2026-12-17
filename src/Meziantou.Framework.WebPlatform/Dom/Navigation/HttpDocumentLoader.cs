@@ -55,6 +55,10 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
 
         // The URL list of the request (https://fetch.spec.whatwg.org/#concept-request-url-list), for the Fetch Metadata headers
         var urlList = new List<UrlRecord>();
+
+        // https://fetch.spec.whatwg.org/#http-redirect-fetch, step 13: the CORS non-wildcard request-headers (Authorization) are
+        // removed from the request once it is redirected to another origin
+        var removeCorsNonWildcardRequestHeaders = false;
         for (var redirectCount = 0; url is { Scheme: "http" or "https" }; redirectCount++)
         {
             // https://fetch.spec.whatwg.org/#http-redirect-fetch, step 12: a 301, 302 or 303 redirect of a POST request is a GET request without body
@@ -73,6 +77,9 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
             foreach (var (name, value) in request.Headers)
             {
                 if (name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) || (redirectCount > 0 && name.Equals("Referer", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                if (removeCorsNonWildcardRequestHeaders && FetchHeaders.IsCorsNonWildcardRequestHeaderName(name))
                     continue;
 
                 if (name.StartsWith("Content-", StringComparison.OrdinalIgnoreCase))
@@ -151,7 +158,13 @@ internal sealed class HttpDocumentLoader(HttpClient httpClient, long maxResponse
                         redirectUrls.Add(url.Serialize());
                     }
 
-                    url = UrlParser.Parse(locations.First(), url);
+                    var locationUrl = UrlParser.Parse(locations.First(), url);
+                    if (locationUrl is not null && locationUrl.SerializeOrigin() != url.SerializeOrigin())
+                    {
+                        removeCorsNonWildcardRequestHeaders = true;
+                    }
+
+                    url = locationUrl;
                     continue;
                 }
 

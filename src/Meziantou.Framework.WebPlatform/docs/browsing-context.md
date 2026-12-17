@@ -1376,7 +1376,8 @@ HTTP requests (the other URLs are network errors): the method, the body and the 
 the navigations, any method for `fetch()` and `XMLHttpRequest`). It sends the cookies of `DocumentRequest.CookieJar`
 and stores the cookies of the responses when `DocumentRequest.IncludeCredentials` is true, sends the `Referer` header
 (determined again for each redirect, with the `Referrer-Policy` of the redirect), follows the redirects (up to 20, reported in `DocumentResource.RedirectUrls`) when
-the client does not and `DocumentRequest.FollowRedirects` is true, and returns the status, the status message, the
+the client does not and `DocumentRequest.FollowRedirects` is true (the `Authorization` header is not sent anymore once a
+redirect goes to another origin), and returns the status, the status message, the
 headers and the body of any response (e.g. a 404 page). The body of a `text/event-stream` response that is not the response
 of a navigation, and the body of the HTML response of a navigation (`text/html`, or no `Content-Type`; not a redirect nor a
 prefetch, whose request has a `Sec-Purpose` header), are read as they arrive (`DocumentResource.RemainingContentBytes`), so

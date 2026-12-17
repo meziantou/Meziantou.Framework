@@ -34,7 +34,8 @@ var document = context.Document;
   before the library checks them. For instance, the library cannot upgrade an `http:` redirect to an
   [HSTS host](#upgrade-the-requests-of-the-hsts-hosts), so its response is a network error.
 - The redirects are followed (up to 20), the `Referer` header is sent as a browser sends it, and the cookies of the
-  [CookieJar](cref:Meziantou.Framework.WebPlatform.Dom.CookieJar) are sent and stored.
+  [CookieJar](cref:Meziantou.Framework.WebPlatform.Dom.CookieJar) are sent and stored. As in a browser, the `Authorization`
+  header of the request is not sent anymore once a redirect goes to another origin.
 - Only the `http:` and `https:` URLs are requested. The `data:` and `blob:` URLs are handled by the library.
 - The body of a response is limited to 256 MB once decompressed
   ([DefaultMaxResponseBodyLength](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader.DefaultMaxResponseBodyLength)):

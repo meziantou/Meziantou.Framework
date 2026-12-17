@@ -84,6 +84,39 @@ public sealed class HttpDocumentLoaderTests
         Assert.Equal([expectedFirst, expectedSecond], referrers);
     }
 
+    [Theory]
+    [InlineData("https://example.com/second", "Bearer token;Bearer token;Bearer token")]
+    [InlineData("https://other.example/second", "Bearer token;;")]
+    [InlineData("http://example.com/second", "Bearer token;;")]
+    [InlineData("https://example.com:8443/second", "Bearer token;;")]
+    public async Task LoadAsync_DoesNotSendTheAuthorizationHeaderToAnotherOriginOfTheRedirectChain(string secondUrl, string expected)
+    {
+        // https://fetch.spec.whatwg.org/#http-redirect-fetch, step 13: the Authorization header is removed from the request
+        // redirected to another origin, including the next redirects (here, back to the first origin)
+        var authorizations = new List<string>();
+        using var handler = new StubHandler(request =>
+        {
+            authorizations.Add(request.Headers.TryGetValues("Authorization", out var values) ? values.Single() : "");
+            Assert.Equal("value", request.Headers.GetValues("X-Custom").Single());
+            if (authorizations.Count < 3)
+            {
+                var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+                redirect.Headers.Location = new Uri(authorizations.Count == 1 ? secondUrl : "https://example.com/final");
+                return redirect;
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("") };
+        });
+
+        using var client = new HttpClient(handler);
+        var request = new DocumentRequest("https://example.com/start") { Headers = [new("Authorization", "Bearer token"), new("X-Custom", "value")] };
+        var resource = await DocumentLoader.Create(client).LoadAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(resource);
+        Assert.Equal("https://example.com/final", resource.Url);
+        Assert.Equal(expected, string.Join(";", authorizations));
+    }
+
     [Fact]
     public async Task LoadAsync_OtherSchemes_AreNetworkErrors()
     {

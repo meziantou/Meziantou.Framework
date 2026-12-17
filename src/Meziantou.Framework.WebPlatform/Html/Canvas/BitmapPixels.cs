@@ -76,8 +76,11 @@ internal sealed class BitmapPixels
     /// </summary>
     public BitmapPixels? HdrRendition { get; init; }
 
-    /// <summary>Creates a transparent black bitmap.</summary>
-    public static BitmapPixels CreateTransparent(int width, int height) => new(width, height, new byte[(long)width * height * 4]);
+    /// <summary>Whether a bitmap of a size has more pixels than <see cref="MaxPixelCount"/>: a canvas of that size has no pixels.</summary>
+    public static bool IsTooLarge(double width, double height) => width * height > MaxPixelCount;
+
+    /// <summary>Creates a transparent black bitmap, or a bitmap without pixels when the size is larger than <see cref="MaxPixelCount"/>.</summary>
+    public static BitmapPixels CreateTransparent(int width, int height) => IsTooLarge(width, height) ? new(0, 0, []) : new(width, height, new byte[(long)width * height * 4]);
 
     /// <summary>Returns the image a backend draws for the bitmap (created the first time), or null when the backend cannot create it.</summary>
     public PaintImage? GetPaintImage(RenderingBackend backend)

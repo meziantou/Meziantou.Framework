@@ -70,6 +70,37 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void CanvasLargerThanTheLimit_HasNoPixels()
+    {
+        // A bitmap larger than the limit of the surfaces is not allocated: the canvas is serialized as a canvas without pixels
+        var result = Run("""
+            const canvas = document.getElementById('c');
+            canvas.width = 30000;
+            canvas.height = 30000;
+            const offscreen = new OffscreenCanvas(30000, 30000);
+            const renderer = new OffscreenCanvas(30000, 30000);
+            renderer.getContext('bitmaprenderer');
+            const results = [canvas.toDataURL()];
+            try {
+                renderer.transferToImageBitmap();
+            } catch (e) {
+                results.push(e.name);
+            }
+
+            canvas.toBlob(blob => {
+                results.push(blob);
+                offscreen.convertToBlob().catch(e => {
+                    results.push(e.name);
+                    document.title = results.join();
+                });
+            });
+            """);
+
+        Assert.Equal("data:,,UnknownError,,EncodingError", result);
+        Assert.Equal(0, BitmapPixels.CreateTransparent(30000, 30000).Width);
+    }
+
+    [Fact]
     public void Path2D_AddPathToItself_IsLimited()
     {
         // Each call doubles the path: the commands that would pass the limit of the implementation are not added

@@ -761,7 +761,8 @@ internal static class SqlFunctions
     {
         // SQL Server formats with .NET Framework, where the precision of a standard numeric format is at most 99, and
         // FORMAT returns NULL for an invalid format. .NET accepts up to 999,999,999 digits, which exhausts the memory.
-        if (value is null || HasTooLargePrecision(format))
+        // A format of a date, such as 'M100', is a custom format: its digits are literal text.
+        if (value is null || (IsNumber(value) && HasTooLargePrecision(format)))
         {
             return null;
         }
@@ -770,6 +771,8 @@ internal static class SqlFunctions
             ? formattable.ToString(format, CultureInfo.InvariantCulture)
             : Convert.ToString(value, CultureInfo.InvariantCulture);
     }
+
+    private static bool IsNumber(object value) => value is byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal;
 
     private static bool HasTooLargePrecision(string? format)
     {

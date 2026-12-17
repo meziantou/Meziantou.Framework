@@ -55,6 +55,10 @@ The engine follows the three-valued logic of SQL:
   `WHERE NOT (Name = 'a')` excludes the rows where `Name` is `NULL`, as SQL Server does.
 - `NOT IN` over a list that contains `NULL` matches no row.
 - `UPPER`, `LOWER`, `LEN`, `LTRIM`, `RTRIM`, `TRIM`, `LEFT`, `RIGHT` and `REPLACE` return `NULL` for a `NULL` argument.
+- `DATEADD` and `DATEDIFF` return `NULL` when a number or a date is `NULL`, such as a `NULL` parameter or
+  `TRY_CAST('x' AS datetime)`.
+- `FORMAT` returns `NULL` for a number formatted with a precision above 99, such as `FORMAT(Id, 'D100')`, as SQL Server
+  does. In the format of a date, digits are literal text: `FORMAT(CAST('2024-01-01' AS datetime), 'M100')` is `1100`.
 - `ROUND` rounds halfway values away from zero: `ROUND(2.5, 0)` is 3 and `ROUND(-2.5, 0)` is -3.
 - `JOIN … ON` never matches a `NULL` key, not even with another `NULL` key. An outer join keeps the row of its outer
   side with `NULL` columns for the other side.

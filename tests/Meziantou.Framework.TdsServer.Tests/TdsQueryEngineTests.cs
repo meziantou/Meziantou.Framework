@@ -2360,6 +2360,19 @@ public sealed class TdsQueryEngineTests
     }
 
     [Fact]
+    public async Task SqlClient_QueryEngine_FormatFunction_DateFormatDigitsAreLiteralText()
+    {
+        await ExecuteQuery(
+            CreateQueryEngineOptions(),
+            command => command.CommandText = "SELECT FORMAT(CAST('2024-01-01' AS datetime), 'M100') AS Value FROM customers WHERE Id = 1",
+            """
+            Value
+            1100
+            """,
+            expectedMaterializedQueries: null);
+    }
+
+    [Fact]
     public async Task SqlClient_QueryEngine_IsNullFunction_ReturnsFilteredRows()
     {
         var queryEngineOptions = CreateQueryEngineOptions();
@@ -2844,6 +2857,9 @@ public sealed class TdsQueryEngineTests
     [InlineData("SELECT Id FROM customers WHERE DATEDIFF(day, TRY_CAST('x' AS datetime), CAST('2024-01-03' AS datetime)) = 2", "Id")]
     [InlineData("SELECT DATEADD(day, 1, TRY_CAST('x' AS datetime)) AS Value FROM customers WHERE Id = 1", "Value\nNULL")]
     [InlineData("SELECT DATEADD(day, TRY_CAST('x' AS int), CAST('2024-01-01' AS datetime)) AS Value FROM customers WHERE Id = 1", "Value\nNULL")]
+    [InlineData("SELECT DATEADD(day, NULL, CAST('2024-01-01' AS datetime)) AS Value FROM customers WHERE Id = 1", "Value\nNULL")]
+    [InlineData("SELECT DATEADD(day, 1, NULL) AS Value FROM customers WHERE Id = 1", "Value\nNULL")]
+    [InlineData("SELECT DATEDIFF(day, NULL, CAST('2024-01-01' AS datetime)) AS Value FROM customers WHERE Id = 1", "Value\nNULL")]
     [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task SqlClient_QueryEngine_DateFunctions_NullArgument_ReturnsNull(string commandText, string expected)
     {
@@ -2851,6 +2867,24 @@ public sealed class TdsQueryEngineTests
             CreateQueryEngineOptions(),
             command => command.CommandText = commandText,
             expected,
+            expectedMaterializedQueries: null);
+    }
+
+    [Fact]
+    public async Task SqlClient_QueryEngine_DateFunctions_NullParameter_ReturnsNull()
+    {
+        await ExecuteQuery(
+            CreateQueryEngineOptions(),
+            command =>
+            {
+                command.CommandText = "SELECT DATEADD(day, @days, @date) AS AddDays, DATEADD(day, 1, @date) AS AddOne, DATEDIFF(day, @date, CAST('2024-01-01' AS datetime)) AS Diff FROM customers WHERE Id = 1";
+                _ = command.Parameters.Add(new SqlParameter("@days", SqlDbType.Int) { Value = DBNull.Value });
+                _ = command.Parameters.Add(new SqlParameter("@date", SqlDbType.DateTime) { Value = DBNull.Value });
+            },
+            """
+            AddDays AddOne Diff
+            NULL NULL NULL
+            """,
             expectedMaterializedQueries: null);
     }
 

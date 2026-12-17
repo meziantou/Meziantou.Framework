@@ -2403,8 +2403,9 @@ internal sealed partial class TdsQueryEngineExecutor
         }
 
         var datePart = Expression.Constant(ReadDatePartName(function.Arguments[0]), typeof(string));
-        var value = BuildScalar(function.Arguments[1], aliases, parameter, parameters, cteRoots, queryExecutionContext, targetType: typeof(int));
-        var dateValue = BuildScalar(function.Arguments[2], aliases, parameter, parameters, cteRoots, queryExecutionContext, targetType: typeof(DateTime));
+        // The arguments are nullable, so a NULL literal or parameter makes the result NULL
+        var value = BuildScalar(function.Arguments[1], aliases, parameter, parameters, cteRoots, queryExecutionContext, targetType: typeof(int?));
+        var dateValue = BuildScalar(function.Arguments[2], aliases, parameter, parameters, cteRoots, queryExecutionContext, targetType: typeof(DateTime?));
         return BuildNullPropagatingCall(
             typeof(TdsQueryEngineExecutor).GetMethod(nameof(DateAddCore), BindingFlags.NonPublic | BindingFlags.Static)!,
             datePart,
@@ -2420,8 +2421,9 @@ internal sealed partial class TdsQueryEngineExecutor
         }
 
         var datePart = Expression.Constant(ReadDatePartName(function.Arguments[0]), typeof(string));
-        var startDate = BuildScalar(function.Arguments[1], aliases, parameter, parameters, cteRoots, queryExecutionContext, targetType: typeof(DateTime));
-        var endDate = BuildScalar(function.Arguments[2], aliases, parameter, parameters, cteRoots, queryExecutionContext, targetType: typeof(DateTime));
+        // The arguments are nullable, so a NULL literal or parameter makes the result NULL
+        var startDate = BuildScalar(function.Arguments[1], aliases, parameter, parameters, cteRoots, queryExecutionContext, targetType: typeof(DateTime?));
+        var endDate = BuildScalar(function.Arguments[2], aliases, parameter, parameters, cteRoots, queryExecutionContext, targetType: typeof(DateTime?));
         return BuildNullPropagatingCall(
             typeof(TdsQueryEngineExecutor).GetMethod(nameof(DateDiffCore), BindingFlags.NonPublic | BindingFlags.Static)!,
             datePart,
@@ -2440,8 +2442,19 @@ internal sealed partial class TdsQueryEngineExecutor
             var argument = arguments[i];
             if (IsNullableValueType(argument.Type) && !IsNullableValueType(parameterInfos[i].ParameterType))
             {
-                nullChecks.Add(Expression.Equal(argument, Expression.Constant(null, argument.Type)));
-                argument = Expression.Property(argument, nameof(Nullable<>.Value));
+                // A value converted from its non-nullable type, or a constant, is not NULL: it needs no check
+                argument = argument switch
+                {
+                    UnaryExpression { NodeType: ExpressionType.Convert } conversion when conversion.Operand.Type == Nullable.GetUnderlyingType(argument.Type) => conversion.Operand,
+                    ConstantExpression { Value: not null } constant => Expression.Constant(constant.Value, Nullable.GetUnderlyingType(argument.Type)!),
+                    _ => argument,
+                };
+
+                if (IsNullableValueType(argument.Type))
+                {
+                    nullChecks.Add(Expression.Equal(argument, Expression.Constant(null, argument.Type)));
+                    argument = Expression.Property(argument, nameof(Nullable<>.Value));
+                }
             }
 
             callArguments[i] = EnsureExpressionType(argument, parameterInfos[i].ParameterType);

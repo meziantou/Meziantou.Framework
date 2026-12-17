@@ -117,31 +117,42 @@ internal static class Editing
     /// </summary>
     public static bool IsEditable(Node node)
     {
-        if (IsEditingHost(node) || node.ParentNode is not { } parent)
+        if (IsEditingHost(node))
             return false;
 
-        if (node is HtmlElement element)
+        // A loop over the ancestors, not one stack frame per level: the tree can be deeply nested
+        var current = node;
+        while (true)
         {
-            var table = EnumeratedAttributes.Contenteditable;
-            if (table.GetState(element.GetAttributeValue("contenteditable")) == table.Keywords["false"])
+            if (current.ParentNode is not { } parent)
                 return false;
 
-            // https://html.spec.whatwg.org/multipage/interaction.html#inert: an inert node that is editable behaves as if it
-            // were non-editable (the subtree of an element with the inert attribute is not editable)
-            if (element.HasAttributeWithLocalName("inert"))
-                return false;
-        }
-        else if (node is Element other)
-        {
-            if (!ReferenceEquals(other.NamespaceUri, Namespaces.Svg) && !ReferenceEquals(other.NamespaceUri, Namespaces.MathML))
-                return false;
-        }
-        else if (parent is not HtmlElement)
-        {
-            return false;
-        }
+            if (current is HtmlElement element)
+            {
+                var table = EnumeratedAttributes.Contenteditable;
+                if (table.GetState(element.GetAttributeValue("contenteditable")) == table.Keywords["false"])
+                    return false;
 
-        return IsEditingHost(parent) || IsEditable(parent);
+                // https://html.spec.whatwg.org/multipage/interaction.html#inert: an inert node that is editable behaves as if it
+                // were non-editable (the subtree of an element with the inert attribute is not editable)
+                if (element.HasAttributeWithLocalName("inert"))
+                    return false;
+            }
+            else if (current is Element other)
+            {
+                if (!ReferenceEquals(other.NamespaceUri, Namespaces.Svg) && !ReferenceEquals(other.NamespaceUri, Namespaces.MathML))
+                    return false;
+            }
+            else if (parent is not HtmlElement)
+            {
+                return false;
+            }
+
+            if (IsEditingHost(parent))
+                return true;
+
+            current = parent;
+        }
     }
 
     /// <summary>The editing host of a node (https://w3c.github.io/editing/docs/execCommand/#editing-host-of): the node when it is an editing host, the editing host of its parent when it is editable, else null.</summary>

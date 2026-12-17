@@ -2234,15 +2234,7 @@ if (_activeRange is null)
 
     /// <summary>Whether the node has a descendant that is rendered content (text that is not only white space, or an element deleted as a whole).</summary>
     private bool HasRenderedContent(Node node)
-    {
-        for (var child = node.FirstChild; child is not null; child = child.NextSibling)
-        {
-            if ((child is Text && !IsWhitespaceNode(child)) || IsAtomicElement(child) || HasRenderedContent(child))
-                return true;
-        }
-
-        return false;
-    }
+        => AnyDescendant(node, descendant => (descendant is Text && !IsWhitespaceNode(descendant)) || IsAtomicElement(descendant));
 
     private Node? GetNextVisibleSibling(Node node)
     {

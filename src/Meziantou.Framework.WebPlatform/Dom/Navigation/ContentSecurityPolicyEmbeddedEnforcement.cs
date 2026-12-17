@@ -22,6 +22,12 @@ internal sealed partial class ContentSecurityPolicy
     private static readonly string[] SubsumptionKeywords = ["'unsafe-eval'", "'wasm-unsafe-eval'", "'unsafe-hashes'", "'strict-dynamic'", "'inline-speculation-rules'", "'trusted-types-eval'"];
 
     /// <summary>
+    /// The keyword of <c>connect-src</c> that allows the WebTransport sessions whose server certificate is verified by its
+    /// hashes, whatever their URL: the subsumption compares it as the keywords of the script directives.
+    /// </summary>
+    private const string UnsafeWebTransportHashesKeyword = "'unsafe-webtransport-hashes'";
+
+    /// <summary>
     /// https://w3c.github.io/webappsec-cspee/#iframe-csp-valid-attribute-value: whether <paramref name="value"/> is a valid value of the
     /// <c>csp</c> attribute of an iframe element of <paramref name="containerDocument"/>: a non-empty serialized policy of at
     /// most 4096 characters, without <c>report-uri</c> nor <c>report-to</c> directive, that the required CSP of the
@@ -347,7 +353,8 @@ internal sealed partial class ContentSecurityPolicy
     /// The effective source list of a directive (https://w3c.github.io/webappsec-cspee/#effective-source-list): what a
     /// source list allows, with <c>'self'</c> and <c>*</c> expanded and the ineffective expressions removed (the nonces,
     /// the hashes and the keywords of the directives that are not script or style directives, <c>'unsafe-inline'</c> in the
-    /// presence of a nonce or a hash, the URL expressions of a script directive with <c>'strict-dynamic'</c>).
+    /// presence of a nonce or a hash, the URL expressions of a script directive with <c>'strict-dynamic'</c>). The
+    /// <c>'unsafe-webtransport-hashes'</c> keyword of <c>connect-src</c> is kept.
     /// </summary>
     private sealed class EffectiveSourceList
     {
@@ -418,6 +425,10 @@ internal sealed partial class ContentSecurityPolicy
                     {
                         result.UrlExpressions.Add(new UrlSourceExpression(InfraAscii.ToAsciiLowercase(hostSourceScheme), host, port, path));
                     }
+                }
+                else if (directive == "connect-src" && InfraAscii.EqualsIgnoreAsciiCase(expression, UnsafeWebTransportHashesKeyword))
+                {
+                    result.Keywords.Add(UnsafeWebTransportHashesKeyword);
                 }
                 else if (isScript || isStyle)
                 {

@@ -567,6 +567,19 @@ public sealed class SelectorTests
         Assert.Equal("SyntaxError", exception.Name);
     }
 
+    // The parsed selectors are cached for the process: the long ones are not kept
+    [Fact]
+    public void SelectorCache_LongSelectorsAreNotCached()
+    {
+        var document = Parse("<!DOCTYPE html><p id=a class=x></p>");
+        var shortSelector = "p.x:not(#x" + Guid.NewGuid().ToString("N") + ")";
+        var longSelector = "p.x:not(" + string.Join(", ", Enumerable.Range(0, SelectorCache.MaxCachedSelectorLength).Select(i => "#i" + i.ToString(CultureInfo.InvariantCulture))) + ")";
+        Assert.Equal("a", document.QuerySelector(shortSelector)!.Id);
+        Assert.Equal("a", document.QuerySelector(longSelector)!.Id);
+        Assert.True(SelectorCache.IsCached(shortSelector));
+        Assert.False(SelectorCache.IsCached(longSelector));
+    }
+
     [Fact]
     public void FormPseudoClasses()
     {

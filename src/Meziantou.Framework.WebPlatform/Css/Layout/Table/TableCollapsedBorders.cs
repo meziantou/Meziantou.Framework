@@ -18,6 +18,17 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// </remarks>
 internal sealed class TableCollapsedBorders
 {
+    /// <summary>
+    /// The number of slots of the grid (the rows plus one times the columns plus one) above which the borders are not resolved,
+    /// unless the table has a cell for each <see cref="SlotsPerCell"/> slots: the segments of the grid lines are stored for each
+    /// slot, and the rows and the spans of the columns and of the cells make grids much larger than their cells (the browsers have
+    /// no limit). The table and its cells then have no border.
+    /// </summary>
+    internal const int MaxSlots = 1 << 20;
+
+    /// <summary>The number of slots for each cell of a table whose borders are resolved when its grid has more than <see cref="MaxSlots"/> slots.</summary>
+    internal const int SlotsPerCell = 16;
+
     /// <summary>The segments between the columns: (rows) x (columns + 1).</summary>
     private readonly Edge[] _inlineEdges;
 
@@ -103,6 +114,8 @@ internal sealed class TableCollapsedBorders
     {
         var rows = model.Rows.Count;
         var columns = model.Columns.Count;
+        if ((long)(rows + 1) * (columns + 1) > Math.Max(MaxSlots, (long)model.Cells.Count * SlotsPerCell))
+            return new TableCollapsedBorders(0, 0, [0], [0]);
 
         // https://drafts.csswg.org/css-tables-3/#visible-track: the collapsed tracks are removed, the borders of their boxes are
         // not harmonized with the others, and the lines on both sides of them are one line (WPT

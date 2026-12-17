@@ -366,6 +366,72 @@ public sealed class HardeningTests
     }
 
     [Fact]
+    public void Dom_RangeBetweenDeeplyNestedBranches_IsClonedAndExtracted()
+    {
+        // The subrange of a partially contained child is cloned or extracted once per level between the common ancestor and
+        // the boundary points: on a small stack, the subranges of a few hundred levels overflow the stack when processed recursively
+        const int NestingDepth = 500;
+        Exception? exception = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var start = string.Concat(Enumerable.Repeat("<div>", NestingDepth));
+                var end = string.Concat(Enumerable.Repeat("</div>", NestingDepth));
+                var document = HtmlDocumentParser.ParseDocument(start + "ab" + end + start + "cd" + end);
+                var body = document.Body!;
+                var range = document.CreateRange();
+                range.SetStart(GetLeaf(body.FirstChild!), 1);
+                range.SetEnd(GetLeaf(body.LastChild!), 1);
+
+                var clone = range.CloneContents();
+                Assert.Equal("bc", clone.TextContent);
+                Assert.Equal(NestingDepth, GetDepth(clone.FirstChild!));
+                Assert.Equal(NestingDepth, GetDepth(clone.LastChild!));
+                Assert.Equal("abcd", body.TextContent);
+
+                var extracted = range.ExtractContents();
+                Assert.True(extracted.IsEqualNode(clone));
+                Assert.Equal("ad", body.TextContent);
+                Assert.True(range.Collapsed);
+                Assert.Same(body, range.StartContainer);
+                Assert.Equal(1u, range.StartOffset);
+            }
+#pragma warning disable CA1031 // The exception is rethrown by the test thread
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                exception = ex;
+            }
+        }, 128 * 1024);
+        thread.Start();
+        thread.Join();
+        if (exception is not null)
+            throw new InvalidOperationException("The range operation failed", exception);
+
+        static Node GetLeaf(Node node)
+        {
+            while (node.FirstChild is { } child)
+            {
+                node = child;
+            }
+
+            return node;
+        }
+
+        static int GetDepth(Node node)
+        {
+            var depth = 0;
+            for (; node is Element; node = node.FirstChild!)
+            {
+                depth++;
+            }
+
+            return depth;
+        }
+    }
+
+    [Fact]
     public void HtmlPrettyFormatter_MaxIndentationDepth()
     {
         var document = HtmlDocumentParser.ParseDocument("<div><div><div><p>a</p></div></div></div>");

@@ -26,6 +26,23 @@ public sealed class CookieJarTests
         Assert.NotNull(cookie.Expires);
     }
 
+    [Fact]
+    public void SetCookie_LimitsTheCookiesOfTheSubdomainsOfASite()
+    {
+        // As Chromium, the limit of 180 cookies applies to the registrable domain: the subdomains of a site share it
+        var jar = new CookieJar();
+        jar.SetCookie("https://other.example/", "kept=1");
+        for (var i = 0; i < 200; i++)
+        {
+            Assert.True(jar.SetCookie($"https://s{i}.example.com/", "a=" + i));
+        }
+
+        Assert.Equal(180, jar.GetCookies().Count(cookie => cookie.Domain.EndsWith("example.com", StringComparison.Ordinal)));
+        Assert.Equal("kept=1", GetCookieHeader(jar, "https://other.example/"));
+        Assert.Null(GetCookieHeader(jar, "https://s0.example.com/"));
+        Assert.Equal("a=199", GetCookieHeader(jar, "https://s199.example.com/"));
+    }
+
     [Theory]
     [InlineData("https://example.com/a/b/c", "/a/b")]
     [InlineData("https://example.com/a", "/")]

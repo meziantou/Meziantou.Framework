@@ -551,6 +551,28 @@ public sealed class ClipboardTests : IDisposable
         Assert.Equal("image/png,true,false,false,none,true,false,false", Run(document));
     }
 
+    [Theory]
+    [InlineData("", false, "clipboardchange")]
+    [InlineData("clipboard-read 'none'", false, "")]
+    [InlineData("clipboard-read 'none'", true, "clipboardchange")]
+    public void SystemClipboardChange_FrameNotAllowedToReadTheClipboard_RequiresStickyActivation(string allow, bool activated, string expected)
+    {
+        var clipboard = new SystemClipboard();
+        var document = Load($$"""
+            <iframe allow="{{allow}}" srcdoc="<script>navigator.clipboard.addEventListener('clipboardchange', e => parent.document.title += e.type);</script>"></iframe>
+            <script>window.onload = () => document.querySelector('iframe').contentWindow.focus();</script>
+            """, clipboard);
+        var frameDocument = ((HtmlIFrameElement)document.QuerySelector("iframe")!).ContentDocument!;
+        Assert.True(FocusModel.HasFocus(frameDocument));
+        if (activated)
+        {
+            Window.NotifyActivation(frameDocument);
+        }
+
+        clipboard.WriteText("x");
+        Assert.Equal(expected, Run(document));
+    }
+
     [Fact]
     public void ClipboardChangeEvent_Constructor()
     {

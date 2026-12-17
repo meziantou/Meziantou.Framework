@@ -537,6 +537,55 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void WebGL2_ValidatesThePixelStoreParametersOfTheUploads()
+    {
+        // The rows of the data, and the images of the data of a 3D upload, do not overlap
+        var result = Run("""
+            const gl = new OffscreenCanvas(1, 1).getContext('webgl2');
+            const results = [];
+            const data = new Uint8Array(4096);
+            const upload2D = (rowLength, skipPixels, skipRows, pixels) => {
+                gl.pixelStorei(gl.UNPACK_ROW_LENGTH, rowLength);
+                gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, skipPixels);
+                gl.pixelStorei(gl.UNPACK_SKIP_ROWS, skipRows);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 4, 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+                results.push(gl.getError());
+            };
+            const upload3D = (imageHeight, skipRows) => {
+                gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, imageHeight);
+                gl.pixelStorei(gl.UNPACK_SKIP_ROWS, skipRows);
+                gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, 4, 4, 2, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+                results.push(gl.getError());
+            };
+
+            gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+            upload2D(3, 0, 0, data);
+            upload2D(4, 1, 0, data);
+            upload2D(5, 1, 2, data);
+            upload2D(1, 0, 0, null);
+            gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+            gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+            upload3D(3, 0);
+            upload3D(4, 1);
+            upload3D(5, 1);
+
+            // A small array does not describe a large region with overlapping rows and images
+            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, 1024, 1024, 4);
+            gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 1);
+            gl.pixelStorei(gl.UNPACK_IMAGE_HEIGHT, 1);
+            gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+            gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+            gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1024, 1024, 4, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(4096));
+            results.push(gl.getError());
+            document.title = results.join();
+            """);
+
+        Assert.Equal("1282,1282,0,0,1282,1282,0,1282", result);
+    }
+
+    [Fact]
     public void WebGL_Example()
     {
         #region WebPlatform_WebGL

@@ -492,16 +492,25 @@ public abstract partial class WebGLRenderingContextBase
             return null;
         }
 
-        var data = bytes.Span[(int)start..];
-        var pixelSize = WebGLFormats.GetPixelSize(format, type);
         var rowLength = IsWebGL2 && UnpackRowLength > 0 ? UnpackRowLength : width;
         var imageHeight = IsWebGL2 && UnpackImageHeight > 0 && is3D ? UnpackImageHeight : height;
-        var alignment = UnpackAlignment;
-        long rowStride = ((((long)rowLength * pixelSize) + alignment - 1) / alignment) * alignment;
-        var imageStride = rowStride * imageHeight;
         var skipPixels = IsWebGL2 ? UnpackSkipPixels : 0;
         var skipRows = IsWebGL2 ? UnpackSkipRows : 0;
         var skipImages = IsWebGL2 && is3D ? UnpackSkipImages : 0;
+
+        // https://registry.khronos.org/webgl/specs/latest/2.0/#PIXEL_STORE_PARAM_CONSTRAINTS: the rows of the data (and the
+        // images of the data of a 3D upload) do not overlap
+        if ((long)skipPixels + width > rowLength || (is3D && (long)skipRows + height > imageHeight))
+        {
+            SynthesizeError(INVALID_OPERATION);
+            return null;
+        }
+
+        var data = bytes.Span[(int)start..];
+        var pixelSize = WebGLFormats.GetPixelSize(format, type);
+        var alignment = UnpackAlignment;
+        long rowStride = ((((long)rowLength * pixelSize) + alignment - 1) / alignment) * alignment;
+        var imageStride = rowStride * imageHeight;
         long offset = (skipImages * imageStride) + (skipRows * rowStride) + ((long)skipPixels * pixelSize);
         if (width > 0 && height > 0 && depth > 0)
         {

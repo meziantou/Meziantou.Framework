@@ -9764,6 +9764,7 @@ namespace Meziantou.Framework.WebPlatform.Dom
 
     public sealed class InMemoryCacheStorageBackend : Meziantou.Framework.WebPlatform.Dom.CacheStorageBackend
     {
+        public long Quota { get => throw null; init { } }
         public override void ApplyBatch(string origin, string name, System.Collections.Generic.IReadOnlyList<long> removedEntryIds, System.Collections.Generic.IReadOnlyList<Meziantou.Framework.WebPlatform.Dom.CacheEntry> addedEntries) { }
         public override bool CreateCache(string origin, string name) => throw null;
         public override bool DeleteCache(string origin, string name) => throw null;

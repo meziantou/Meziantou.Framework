@@ -139,6 +139,34 @@ public sealed class InMemoryCacheStorageBackendTests : CacheStorageBackendTests
 
     // The caches are kept by the instance
     protected override CacheStorageBackend Reopen() => Backend;
+
+    [Fact]
+    public void Quota_LimitsTheCachesOfAnOrigin()
+    {
+        var backend = new InMemoryCacheStorageBackend { Quota = 2000 };
+        Assert.True(backend.CreateCache("https://example.com", "v1"));
+        backend.ApplyBatch("https://example.com", "v1", [], [Entry("https://example.com/a", 1000)]);
+        var usage = backend.GetUsage("https://example.com");
+
+        // A batch that exceeds the quota changes nothing; the other origins have their own quota
+        Assert.Throws<QuotaExceededError>(() => backend.ApplyBatch("https://example.com", "v1", [], [Entry("https://example.com/b", 1000)]));
+        Assert.Single(backend.GetEntries("https://example.com", "v1", urlWithoutQuery: null));
+        Assert.Equal(usage, backend.GetUsage("https://example.com"));
+        Assert.True(backend.CreateCache("https://other.example", "v1"));
+        backend.ApplyBatch("https://other.example", "v1", [], [Entry("https://other.example/a", 1000)]);
+
+        // Replacing the entry frees its bytes, and so does deleting the cache
+        var id = backend.GetEntries("https://example.com", "v1", urlWithoutQuery: null)[0].Id;
+        backend.ApplyBatch("https://example.com", "v1", [id], [Entry("https://example.com/b", 1500)]);
+        Assert.True(backend.DeleteCache("https://example.com", "v1"));
+        Assert.Equal(0, backend.GetUsage("https://example.com"));
+
+        static CacheEntry Entry(string url, int length) => new()
+        {
+            Request = new CachedRequest { Url = url },
+            Response = new CachedResponse { Type = "basic", Status = 200, UrlList = [url], Body = new byte[length] },
+        };
+    }
 }
 
 public sealed class SqliteCacheStorageBackendTests : CacheStorageBackendTests

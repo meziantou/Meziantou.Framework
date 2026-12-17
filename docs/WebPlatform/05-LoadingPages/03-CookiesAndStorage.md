@@ -215,6 +215,10 @@ The other storage APIs of the browsers keep their data in backends that you can 
 
 These stores are used by the scripts of the pages: they need a [script engine](../06-Scripting/01-Overview.md).
 
+The default in-memory caches of the Cache API are limited per origin, by [InMemoryCacheStorageBackend.Quota](cref:Meziantou.Framework.WebPlatform.Dom.InMemoryCacheStorageBackend.Quota)
+(the default quota of the origins, [StorageOptions.DefaultQuota](cref:Meziantou.Framework.WebPlatform.Dom.StorageOptions.DefaultQuota)): a `put()` or an `add()` that would exceed it fails with a
+`QuotaExceededError`, and changes nothing.
+
 ### Storage buckets
 
 `navigator.storageBuckets` ([Storage Buckets](https://wicg.github.io/storage-buckets/), [Navigator.StorageBuckets](cref:Meziantou.Framework.WebPlatform.Dom.Navigator.StorageBuckets)

@@ -14,8 +14,8 @@ namespace Meziantou.Framework.WebPlatform.Cryptography;
 /// order, when S is not less than L, and it checks the cofactorless equation [S]B = R + [k]A (RFC 8032 section 5.1.7
 /// allows both the cofactored and the cofactorless equations; Web Cryptography requires the cofactorless one).
 /// <para>
-/// The multiplications of the points are a constant-time ladder, but the arithmetic modulo L of the signing (the scalars
-/// r and S = r + k * s) uses <see cref="BigInteger"/>, whose time depends on the values: the signing is not constant-time.
+/// The multiplications of the points are a constant-time ladder, and the arithmetic modulo L of the signing (the scalars
+/// r and S = r + k * s) uses <see cref="ScalarField"/>, whose time does not depend on the values.
 /// </para>
 /// </remarks>
 internal static class Ed25519
@@ -28,6 +28,8 @@ internal static class Ed25519
 
     // The order of the base point, L = 2^252 + 27742317777372353535851937790883648493 (RFC 8032 section 5.1)
     private static readonly BigInteger L = (BigInteger.One << 252) + BigInteger.Parse("27742317777372353535851937790883648493", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static readonly ScalarField Scalars = new(L, 32);
 
     /// <summary>Computes the public key of a private key (RFC 8032 section 5.1.5).</summary>
     public static byte[] GetPublicKey(ReadOnlySpan<byte> privateKey)
@@ -51,20 +53,20 @@ internal static class Ed25519
         var publicKey = Edwards25519Point.Multiply(Edwards25519Point.BasePoint, secretScalar).Encode();
 
         // r = SHA-512(prefix || M) mod L, R = [r]B
-        var r = Reduce(HashToScalar(prefix, [], message));
+        var nonce = HashToScalar(prefix, [], message);
         Span<byte> rBytes = stackalloc byte[32];
-        WriteScalar(r, rBytes);
+        Scalars.Reduce(nonce, rBytes);
         var encodedR = Edwards25519Point.Multiply(Edwards25519Point.BasePoint, rBytes).Encode();
 
         // k = SHA-512(R || A || M) mod L, S = (r + k * s) mod L
-        var k = Reduce(HashToScalar(encodedR, publicKey, message));
-        var s = new BigInteger(secretScalar, isUnsigned: true, isBigEndian: false);
-        var signatureS = (r + (k * s)) % L;
+        Span<byte> kBytes = stackalloc byte[32];
+        Scalars.Reduce(HashToScalar(encodedR, publicKey, message), kBytes);
 
         var signature = new byte[SignatureSize];
         encodedR.CopyTo(signature, 0);
-        WriteScalar(signatureS, signature.AsSpan(32));
+        Scalars.MultiplyAdd(kBytes, secretScalar, rBytes, signature.AsSpan(32));
         CryptographicOperations.ZeroMemory(hash);
+        CryptographicOperations.ZeroMemory(nonce);
         CryptographicOperations.ZeroMemory(rBytes);
         return signature;
     }
@@ -98,9 +100,8 @@ internal static class Ed25519
         }
 
         // k = SHA-512(R || A || M) mod L, computed on the encodings as received
-        var k = Reduce(HashToScalar(encodedR, publicKey, message));
         Span<byte> kBytes = stackalloc byte[32];
-        WriteScalar(k, kBytes);
+        Scalars.Reduce(HashToScalar(encodedR, publicKey, message), kBytes);
 
         // [S]B = R + [k]A (cofactorless)
         var left = Edwards25519Point.Multiply(Edwards25519Point.BasePoint, signature[32..]);
@@ -133,16 +134,5 @@ internal static class Ed25519
         hash.AppendData(second);
         hash.AppendData(message);
         return hash.GetHashAndReset();
-    }
-
-    private static BigInteger Reduce(ReadOnlySpan<byte> littleEndian) => new BigInteger(littleEndian, isUnsigned: true, isBigEndian: false) % L;
-
-    private static void WriteScalar(BigInteger value, Span<byte> destination)
-    {
-        destination.Clear();
-        if (!value.TryWriteBytes(destination, out _, isUnsigned: true, isBigEndian: false))
-        {
-            throw new InvalidOperationException("The scalar does not fit in the destination.");
-        }
     }
 }

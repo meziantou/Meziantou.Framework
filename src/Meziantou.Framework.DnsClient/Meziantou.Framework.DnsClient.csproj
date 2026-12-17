@@ -18,6 +18,7 @@
     <Compile Include="../Meziantou.Framework.WebPlatform/Cryptography/Edwards448Point.cs" Link="Internal/EdDsa/Edwards448Point.cs" />
     <Compile Include="../Meziantou.Framework.WebPlatform/Cryptography/Field25519.cs" Link="Internal/EdDsa/Field25519.cs" />
     <Compile Include="../Meziantou.Framework.WebPlatform/Cryptography/Field448.cs" Link="Internal/EdDsa/Field448.cs" />
+    <Compile Include="../Meziantou.Framework.WebPlatform/Cryptography/ScalarField.cs" Link="Internal/EdDsa/ScalarField.cs" />
     <Compile Include="../Meziantou.Framework.WebPlatform/Cryptography/X25519.cs" Link="Internal/EdDsa/X25519.cs" />
   </ItemGroup>
 

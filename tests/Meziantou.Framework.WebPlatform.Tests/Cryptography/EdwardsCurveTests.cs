@@ -123,6 +123,49 @@ public sealed class EdwardsCurveTests
         Assert.False(Ed25519.Verify(publicKey, message, signature));
     }
 
+    [Theory]
+    [InlineData("27742317777372353535851937790883648493", 252, 1, 32, 64)]
+    [InlineData("13818066809895115352007386748515426880336692474882178609894547503885", 446, -1, 57, 114)]
+    public void ScalarField_MatchesBigIntegerArithmetic(string offset, int exponent, int sign, int scalarSize, int hashSize)
+    {
+        var modulus = (BigInteger.One << exponent) + (sign * BigInteger.Parse(offset, System.Globalization.CultureInfo.InvariantCulture));
+        var field = new ScalarField(modulus, scalarSize);
+        var random = new Random(42);
+        var maxHash = (BigInteger.One << (hashSize * 8)) - 1;
+        BigInteger[] specialValues = [BigInteger.Zero, BigInteger.One, modulus - 1, modulus, modulus + 1, (modulus * 2) - 1, maxHash];
+        var destination = new byte[scalarSize];
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            var hash = iteration < specialValues.Length ? ToBytes(specialValues[iteration], hashSize) : RandomBytes(random, hashSize);
+            var hashValue = new BigInteger(hash, isUnsigned: true, isBigEndian: false);
+            field.Reduce(hash, destination);
+            Assert.Equal(hashValue % modulus, new BigInteger(destination, isUnsigned: true, isBigEndian: false));
+
+            // a < L, b is any scalar (the secret scalar is not reduced), c < L
+            var a = iteration < specialValues.Length ? modulus - 1 : new BigInteger(RandomBytes(random, hashSize), isUnsigned: true, isBigEndian: false) % modulus;
+            var b = iteration < specialValues.Length ? (BigInteger.One << ((scalarSize * 8) - 1)) - 1 : new BigInteger(RandomBytes(random, scalarSize - 1), isUnsigned: true, isBigEndian: false);
+            var c = hashValue % modulus;
+            field.MultiplyAdd(ToBytes(a, scalarSize), ToBytes(b, scalarSize), ToBytes(c, scalarSize), destination);
+            Assert.Equal(((a * b) + c) % modulus, new BigInteger(destination, isUnsigned: true, isBigEndian: false));
+        }
+
+        static byte[] RandomBytes(Random random, int length)
+        {
+            var bytes = new byte[length];
+#pragma warning disable CA5394 // The operands are reproducible (seeded), not secret
+            random.NextBytes(bytes);
+#pragma warning restore CA5394
+            return bytes;
+        }
+
+        static byte[] ToBytes(BigInteger value, int length)
+        {
+            var bytes = new byte[length];
+            Assert.True(value.TryWriteBytes(bytes, out _, isUnsigned: true, isBigEndian: false));
+            return bytes;
+        }
+    }
+
     [Fact]
     public void Ed25519_InvalidPrivateKey_Throws()
     {

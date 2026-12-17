@@ -1282,13 +1282,6 @@ internal static partial class ColumnBreaker
         private const double MinimumContentProgress = 1;
 
         /// <summary>
-        /// Returns whether the content at the start of the current fragmentainer is shifted by the tracks of parallel flows that end
-        /// in it: the items of a track pushed by their breaks end in fragmentainers after the one that the end of the track is in, so
-        /// the flow breaks at the end of the track in each of them. The content after the track follows the items in the last one:
-        /// it does not start that fragmentainer, so a break before it is a possible break, although it is at the position of the
-        /// previous break.
-        /// </summary>
-        /// <summary>
         /// Returns whether a break is between the block-end margin of the last content of the contents of a box in the pages (a
         /// body of a fixed block size) and the empty boxes after it (whose margins collapse through them), after the end of the
         /// page, when that content fits in it.
@@ -1298,6 +1291,13 @@ internal static partial class ColumnBreaker
             && candidate.IsBetweenMargins && candidate.Appeal != BreakAppeal.Forced && GetOffset(candidate.Position) > blockSize + Epsilon
             && candidate.Position > _position + Epsilon && GetOffset(_flow.GetContentEndBefore(candidate)) + candidate.CloneEndEdges <= blockSize + Epsilon;
 
+        /// <summary>
+        /// Returns whether the content at the start of the current fragmentainer is shifted by the tracks of parallel flows that end
+        /// in it: the items of a track pushed by their breaks end in fragmentainers after the one that the end of the track is in, so
+        /// the flow breaks at the end of the track in each of them. The content after the track follows the items in the last one:
+        /// it does not start that fragmentainer, so a break before it is a possible break, although it is at the position of the
+        /// previous break.
+        /// </summary>
         private bool IsStartShifted() => !_canBreakBefore && _shift <= Epsilon && GetOffset(_position) > _startOffset + Epsilon;
 
         private bool IsBesideOverflow(double position) => position > _overflowStart + Epsilon && position < _overflowEnd - Epsilon;

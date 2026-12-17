@@ -817,7 +817,11 @@ public sealed class MidiOutput : MidiPort
     private TimeSpan GetDelay(double timestamp)
     {
         var delay = timestamp - Global.GetCurrentHighResolutionTime();
-        return delay > 0 && double.IsFinite(delay) ? TimeSpan.FromMilliseconds(delay) : TimeSpan.Zero;
+        if (delay <= 0 || !double.IsFinite(delay))
+            return TimeSpan.Zero;
+
+        // A timestamp far in the future saturates
+        return delay >= TimeSpan.MaxValue.TotalMilliseconds ? TimeSpan.MaxValue : TimeSpan.FromMilliseconds(delay);
     }
 }
 

@@ -3024,6 +3024,26 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task Midi_Send_LargeTimestamp()
+    {
+        var synthesizer = new Synthesizer();
+        var midi = new MidiProvider();
+        midi.Connect(synthesizer);
+        var document = Load("", new BrowsingContextOptions { Midi = new WebMidiOptions { Provider = midi }, Permissions = GrantMidi() });
+        Assert.Equal("open", await RunAsync(document, """
+            (async () => {
+              const access = await navigator.requestMIDIAccess();
+              const output = access.outputs.get('synth-1');
+              output.send([0x90, 0x3C, 0x7F], 1e300);
+              await output.open();
+              output.send([0x80, 0x3C, 0x00], 1e300);
+              document.title = output.connection;
+            })()
+            """));
+        Assert.Equal(2, synthesizer.Messages.Count);
+    }
+
+    [Fact]
     public async Task Midi_RequestAccess_RequiresThePermission()
     {
         var document = Load("", new BrowsingContextOptions { Midi = new WebMidiOptions { Provider = new MidiProvider() } });

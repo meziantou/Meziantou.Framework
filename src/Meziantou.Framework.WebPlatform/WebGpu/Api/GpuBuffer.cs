@@ -63,7 +63,9 @@ public sealed class GpuBuffer : GpuObjectBase
             if (descriptor.Size % 4 != 0)
                 throw new RangeErrorException("The size of a buffer mapped at creation must be a multiple of 4.");
 
-            if (descriptor.Size > (ulong)Array.MaxLength)
+            // The mapping is allocated even for an invalid buffer: an implementation limit of its size, the maxBufferSize
+            // limit of the device (the allocation of a larger buffer fails, https://gpuweb.github.io/gpuweb/#initialize-an-active-buffer-mapping)
+            if (descriptor.Size > (ulong)Array.MaxLength || descriptor.Size > device.Limit(GpuLimit.MaxBufferSize))
                 throw new RangeErrorException("The buffer is too large to be mapped.");
         }
 

@@ -244,6 +244,24 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void CreateBuffer_MappedAtCreationLargerThanTheLimit_ThrowsWithoutAllocatingTheMapping()
+    {
+        // A buffer larger than maxBufferSize is invalid: its mapping is not allocated
+        var result = Run(CreateDevice + """
+            const results = [];
+            for (let i = 0; i < 4; i++) {
+                try { device.createBuffer({ size: device.limits.maxBufferSize + 4, usage: GPUBufferUsage.COPY_SRC, mappedAtCreation: true }); results.push('created'); } catch (e) { results.push(e.name); }
+            }
+
+            const buffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.COPY_SRC, mappedAtCreation: true });
+            results.push(buffer.getMappedRange().byteLength);
+            document.title = results.join();
+            """);
+
+        Assert.Equal("RangeError,RangeError,RangeError,RangeError,16", result);
+    }
+
+    [Fact]
     public void CreateTexture_LargerThanAnArray_ReportsAnOutOfMemoryErrorWithoutChangingTheMemoryBudget()
     {
         // 8192 x 8192 texels of 8 bytes and 4 samples: 2^31 bytes, which does not fit in an array nor in an int

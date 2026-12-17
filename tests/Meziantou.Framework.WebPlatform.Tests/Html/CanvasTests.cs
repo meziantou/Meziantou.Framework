@@ -162,6 +162,30 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal("50,block,static,isolate,10,40,60,100,80,0,fallback", document.Title);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void ContentDrawable_ManyDrawableElements_AreCollectedInLinearTime()
+    {
+        // The drawable elements are collected without searching the ones found before, and the snapshot of each one finds its
+        // stacking context in the painting order without scanning it
+        const int Count = 40_000;
+        var html = new System.Text.StringBuilder("<canvas id=c content=drawable style='width: 200px; height: 100px'>");
+        html.Insert(html.Length, "<div drawable style='width: 1px; height: 1px'></div>", Count);
+        html.Append("</canvas>");
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine });
+        var document = context.Navigate("https://example.com/", _ => html.ToString());
+        _contexts.EventLoop.RunUntilIdle();
+        document.GetLayoutEngine().EnsureLayout();
+        var canvasBox = document.GetLayoutEngine().BoxTree!.GetPrincipalBox(document.GetElementById("c")!)!;
+
+        var (boxCount, boxesWithoutStackingContext) = CpuTimeBudget.Run("Collecting many drawable elements", TimeSpan.FromSeconds(5), () =>
+        {
+            var boxes = Meziantou.Framework.WebPlatform.Css.Layout.CanvasDrawables.GetDrawableBoxes(canvasBox);
+            var order = Meziantou.Framework.WebPlatform.Css.Layout.CanvasDrawables.GetPaintOrder(canvasBox)!;
+            return (boxes.Count, boxes.Count(box => Meziantou.Framework.WebPlatform.Css.Layout.Painter.FindBeginOfStackingContext(order, (Meziantou.Framework.WebPlatform.Css.Layout.BoxFragment)box.FirstFragment!) < 0));
+        });
+        Assert.Equal((Count, 0), (boxCount, boxesWithoutStackingContext));
+    }
+
     [Fact]
     public void ContentDrawable_FixedPositionedDrawableElementIsPlacedByItsCanvasTransform()
     {

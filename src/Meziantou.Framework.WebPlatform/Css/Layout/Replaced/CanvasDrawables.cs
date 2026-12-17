@@ -49,11 +49,12 @@ internal static class CanvasDrawables
         if (FormControlContents.GetContentsBox(canvasBox) is not { } contents)
             return result;
 
+        var elements = new HashSet<Element>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<ContainerBox>();
         stack.Push(contents);
         while (stack.TryPop(out var box))
         {
-            if (box.IsCanvasDrawable && box.Element is not null && box.PreviousContinuation is null && !result.Exists(other => ReferenceEquals(other.Element, box.Element)))
+            if (box.IsCanvasDrawable && box.Element is not null && box.PreviousContinuation is null && elements.Add(box.Element))
             {
                 result.Add(box);
             }
@@ -120,6 +121,9 @@ internal static class CanvasDrawables
 
         var order = new List<PaintItem>();
         PaintOrder.Collect(contents, order, markers: true);
+
+        // (the snapshot of each drawable element finds its stacking context in the order)
+        Painter.IndexStackingContexts(order);
         return order;
     }
 

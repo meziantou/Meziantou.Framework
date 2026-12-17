@@ -91,6 +91,23 @@ public sealed class SvgAnimationTests : IDisposable
         Assert.InRange(width, 55, 65);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Seek_ManyElementsWhoseIntervalsChangeOften_AreUpdatedWithABudget()
+    {
+        // Each element begins again when it ends, every millisecond: the intervals of the 1,500 elements change 1,000 times
+        // before the target time. The dependents of an element are indexed, and the update stops at an intermediate time
+        // once it visited too many elements
+        var animations = string.Concat(Enumerable.Range(0, 1_500).Select(i => $"<animate id=a{i} attributeName=width from=10 to=110 dur=1ms begin='0s; a{i}.end' />"));
+        var (document, svg) = LoadPaused($"<rect id=target width=10 height=10>{animations}</rect>");
+        var width = CpuTimeBudget.Run("Seeking many elements whose intervals change often", TimeSpan.FromSeconds(15), () =>
+        {
+            svg.SetCurrentTime(1.0005f);
+            return ((SvgRectElement)document.GetElementById("target")!).Width.AnimVal.Value;
+        });
+
+        Assert.InRange(width, 55, 65);
+    }
+
     [Fact]
     public void Animate_FreezesTheLastValue()
     {

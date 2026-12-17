@@ -50,6 +50,45 @@ public sealed class MultiColumnLayoutTests : IDisposable
     }
 
     [Fact]
+    public void AlignContent_BrokenBoxes_AreLaidOutAgainALimitedNumberOfTimes()
+    {
+        // The contents of a broken box are not aligned: the strip is laid out again, which moves the boxes inside it. Here each
+        // box breaks only once its parent is not aligned, so each layout finds one more broken box: the number of these layouts is
+        // limited, the boxes found after it stay aligned
+        const int Depth = 24;
+        var x = new double[Depth + 1];
+        var heights = new double[Depth + 1];
+        var y = 90d;
+        for (var k = 0; k <= Depth; k++)
+        {
+            x[k] = 0.25 * (Depth + 1 - k);
+            heights[k] = k == 0 ? x[0] + y : y - 0.5;
+            if (k > 0)
+            {
+                y = heights[k] - x[k];
+            }
+        }
+
+        var html = new System.Text.StringBuilder(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"<div style='width: 400px; height: 100px; columns: 4; column-gap: 0; column-fill: auto'><div style='height: {100 - x[0]}px'></div>"));
+        for (var k = 0; k <= Depth; k++)
+        {
+            html.Append(System.Globalization.CultureInfo.InvariantCulture, $"<div id=b{k} style='height: {heights[k]}px; align-content: end'>");
+            if (k < Depth)
+            {
+                html.Append("<div style='height: 0.25px'></div>");
+            }
+        }
+
+        html.Insert(html.Length, "</div>", Depth + 2);
+        var document = Parse(html.ToString());
+        Assert.Equal(2, GetClientRects(document, "b0").Count);
+        Assert.Equal(2, GetClientRects(document, "b15").Count);
+        Assert.Equal(2, GetClientRects(document, "b16").Count);
+        var aligned = Assert.Single(GetClientRects(document, "b17"));
+        Assert.Equal(GetClientRects(document, "b16")[1].Bottom, aligned.Bottom, 2);
+    }
+
+    [Fact]
     public void ColumnCountAndWidth_PseudoAlgorithm()
     {
         // https://drafts.csswg.org/css-multicol-1/#pseudo-algorithm: N = floor((U + gap) / (column-width + gap)), W = (U + gap) / N - gap

@@ -79,6 +79,15 @@ internal sealed class StripRelayout
     /// <summary>The maximum number of layouts of the strip for <see cref="_nestedAnchorRects"/>.</summary>
     private const int MaxNestedAnchorUpdates = 4;
 
+    /// <summary>The number of times the strip was laid out again for the broken boxes (see <see cref="UpdateBrokenBoxes"/>).</summary>
+    private int _brokenBoxUpdates;
+
+    /// <summary>
+    /// The maximum number of layouts of the strip for the broken boxes: each one may find more of them, one at a time (the
+    /// following layouts keep the inputs found by the last one).
+    /// </summary>
+    internal const int MaxBrokenBoxUpdates = 16;
+
     /// <summary>The table cells of the strip.</summary>
     private HashSet<ContainerBox>? _tableCells;
 
@@ -320,7 +329,8 @@ internal sealed class StripRelayout
     /// <summary>
     /// Updates the inputs of the broken boxes whose layout does not depend on the floats (the alignment of their contents, their
     /// block-end margin) from the fragmentation of the strip. Returns whether the strip must be laid out again: these inputs
-    /// only grow, and the floats are then pushed again from the start (the breaks of the content may change).
+    /// only grow, and the floats are then pushed again from the start (the breaks of the content may change). The strip is laid
+    /// out again at most <see cref="MaxBrokenBoxUpdates"/> times.
     /// </summary>
     /// <param name="flow">The strip.</param>
     /// <param name="map">The breaks of the flow of the strip.</param>
@@ -329,7 +339,16 @@ internal sealed class StripRelayout
     /// <param name="writingDirection">The writing mode of the fragmentation context.</param>
     /// <param name="blockSizes">The block size of each fragmentainer.</param>
     public bool UpdateBrokenBoxes(FragmentationFlow flow, FlowMap map, ReadOnlySpan<Fragment> children, PhysicalSize stripSize, WritingDirection writingDirection, List<double> blockSizes)
-        => (_alignedBoxes is { Count: > 0 } || _collapsedEndMargins is { Count: > 0 } || _tableCells is { Count: > 0 }) && Update(flow, map, children, stripSize, writingDirection, blockSizes, floatAvoiders: false);
+    {
+        if (_brokenBoxUpdates >= MaxBrokenBoxUpdates || (_alignedBoxes is not { Count: > 0 } && _collapsedEndMargins is not { Count: > 0 } && _tableCells is not { Count: > 0 }))
+            return false;
+
+        if (!Update(flow, map, children, stripSize, writingDirection, blockSizes, floatAvoiders: false))
+            return false;
+
+        _brokenBoxUpdates++;
+        return true;
+    }
 
     /// <summary>
     /// Updates the breaks of the boxes that avoid the floats (see <see cref="GetFloatAvoiderBreaks"/>) from the fragmentation of

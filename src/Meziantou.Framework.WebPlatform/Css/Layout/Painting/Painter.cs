@@ -116,6 +116,13 @@ internal sealed partial class Painter
     /// </summary>
     private bool _skipsCanvasDrawables;
 
+    /// <summary>
+    /// Whether the content that the scripts must not read is left out of the painting (read-back-allowed rendering, see
+    /// <see cref="PaintCanvasDrawable"/>): the images that are not CORS-same-origin and the nested documents of other origins are
+    /// not painted, and the nested documents of the same origin are painted the same way.
+    /// </summary>
+    private bool _omitsCrossOriginContent;
+
     private Painter(LayoutEngine engine, Document document, PhysicalOffset rootOrigin)
     {
         _engine = engine;
@@ -335,7 +342,7 @@ internal sealed partial class Painter
     /// of an animated image, or null.
     /// </summary>
     public static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, out double? nextFrameDelay)
-        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret: false, out nextFrameDelay, out _);
+        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret: false, out nextFrameDelay, out _, out _);
 
     /// <summary>
     /// Paints the fragment tree of a document (see <see cref="Paint(LayoutEngine, Document, BoxFragment, PhysicalOffset, DisplayColor, out double?)"/>)
@@ -344,7 +351,7 @@ internal sealed partial class Painter
     /// <param name="hidesAnimatedCaret">Whether a caret that blinks is in its hidden phase: it is not painted.</param>
     /// <param name="hasAnimatedCaret">Whether the document displays a caret that blinks (painted or hidden).</param>
     public static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret)
-        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret);
+        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, out _);
 
     /// <summary>
     /// Paints the frame of a rendering update before its paint events are fired (https://github.com/WICG/html-in-canvas): the
@@ -358,7 +365,18 @@ internal sealed partial class Painter
     /// <param name="hidesAnimatedCaret">Whether a caret that blinks is in its hidden phase: it is not painted.</param>
     /// <param name="canvases">The list to which the canvases of the document are added.</param>
     internal static DisplayList PaintFrame(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool hidesAnimatedCaret, List<LiveCanvasImage> canvases)
-        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out _, out _, canvases: canvases);
+        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out _, out _, out _, canvases: canvases);
+
+    /// <summary>
+    /// Paints the fragment tree of a nested document drawn in the snapshot of a drawable element of a canvas (see
+    /// <see cref="PaintCanvasDrawable"/>) without the content that the scripts must not read: the images that are not
+    /// CORS-same-origin and the nested documents of other origins are left out, at any depth, and the links are painted with their
+    /// unvisited colors (<see cref="ComputedStyle.PaintsUnvisitedColors"/>), so that the snapshot, and the <c>paint</c> events
+    /// fired when it changes, do not depend on them.
+    /// </summary>
+    /// <param name="paintsCrossOriginContent">Whether the painting still contains content that the scripts must not read.</param>
+    internal static DisplayList PaintWithoutCrossOriginContent(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool hidesAnimatedCaret, out bool paintsCrossOriginContent)
+        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: false, hidesAnimatedCaret, out _, out _, out paintsCrossOriginContent, omitsCrossOriginContent: true);
 
     /// <summary>
     /// Paints the whole document (a full page screenshot): the fragment tree of the document from its origin (the fixed
@@ -366,7 +384,7 @@ internal sealed partial class Painter
     /// <paramref name="size"/> (the scrolling area of the viewport), without the scrollbars of the viewport.
     /// </summary>
     internal static DisplayList PaintFullPage(LayoutEngine engine, Document document, BoxFragment root, PhysicalSize size, DisplayColor baseColor, bool hidesAnimatedCaret)
-        => Paint(engine, document, root, PhysicalOffset.Zero, baseColor, capture: false, hidesAnimatedCaret, out _, out _, fullPageSize: size);
+        => Paint(engine, document, root, PhysicalOffset.Zero, baseColor, capture: false, hidesAnimatedCaret, out _, out _, out _, fullPageSize: size);
 
     /// <summary>
     /// Paints the fragment tree of a printed page (the content of its page area, see <see cref="LayoutPage"/>) in the coordinates of
@@ -378,7 +396,7 @@ internal sealed partial class Painter
     /// <param name="root">The fragment of the page area.</param>
     /// <param name="pageAreaOrigin">The position of the page area in the page box.</param>
     internal static DisplayList PaintPageContent(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset pageAreaOrigin)
-        => Paint(engine, document, root, PhysicalOffset.Zero, DisplayColor.Transparent, capture: false, hidesAnimatedCaret: false, out _, out _, -pageAreaOrigin);
+        => Paint(engine, document, root, PhysicalOffset.Zero, DisplayColor.Transparent, capture: false, hidesAnimatedCaret: false, out _, out _, out _, -pageAreaOrigin);
 
     /// <summary>
     /// Paints the image of the document element captured by a view transition (https://drafts.csswg.org/css-view-transitions-1/#capture-the-image):
@@ -388,7 +406,7 @@ internal sealed partial class Painter
     /// image of a top-level document is opaque.
     /// </summary>
     public static DisplayList PaintViewTransitionRootCapture(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor)
-        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: true, hidesAnimatedCaret: false, out _, out _);
+        => Paint(engine, document, root, viewportScrollOffset, baseColor, capture: true, hidesAnimatedCaret: false, out _, out _, out _);
 
     /// <summary>
     /// Paints the image of an element captured by a view transition (https://drafts.csswg.org/css-view-transitions-1/#capture-the-image),
@@ -422,8 +440,11 @@ internal sealed partial class Painter
     /// <param name="isOriginClean">
     /// Whether the snapshot can be read by the scripts. The snapshots leave out the content of other origins and the colors of
     /// the visited links (read-back-allowed rendering): the images that are not CORS-same-origin and the nested documents of other
-    /// origins are not painted, and the links are painted with their unvisited colors. The content that cannot be left out (a
-    /// nested document of the same origin that displays such content) is painted, and taints the canvas that draws the snapshot.
+    /// origins are not painted, and the links are painted with their unvisited colors, also in the nested documents of the same
+    /// origin, which are painted again for the snapshot (as in Chromium, where the whole frame tree is painted this way), so that
+    /// neither the snapshot nor the <c>paint</c> events fired when it changes depend on them. The content that cannot be left out
+    /// (the frozen display list of a nested document whose rendering is suppressed by a view transition) is painted, and taints
+    /// the canvas that draws the snapshot.
     /// </param>
     public static DisplayList PaintCanvasDrawable(LayoutEngine engine, Document document, BoxFragment fragment, PhysicalOffset origin, PhysicalSize size, List<PaintItem>? order, out double? nextFrameDelay, out List<LiveCanvasImage>? canvases, out bool isOriginClean)
     {
@@ -439,54 +460,6 @@ internal sealed partial class Painter
         {
             ComputedStyle.PaintsUnvisitedColors = paintsUnvisitedColors;
         }
-    }
-
-    /// <summary>
-    /// Whether a document or one of its nested documents (at any depth) has a visited link, whose colors are painted from its
-    /// visited style in the display lists of the documents. A tree of nested documents deeper than the limit is assumed to have one.
-    /// </summary>
-    internal static bool ContainsVisitedLink(Document document)
-    {
-        const int MaxNestedDocumentDepth = 64;
-        var documents = new Stack<(Document Document, int Depth)>();
-        documents.Push((document, 0));
-        while (documents.TryPop(out var item))
-        {
-            if (item.Depth > MaxNestedDocumentDepth)
-                return true;
-
-            if (item.Document.GetLayoutEngine().BoxTree?.Viewport is { } viewport && ContainsVisitedLink(viewport))
-                return true;
-
-            for (Node? node = item.Document; node is not null; node = node.GetNextInTreeOrder(item.Document))
-            {
-                if (node is HtmlIFrameElement or HtmlFrameElement or HtmlEmbedElement or HtmlObjectElement
-                    && NavigableContainers.GetContentNavigable((Element)node)?.Document is { } nested && !ReferenceEquals(nested, item.Document))
-                {
-                    documents.Push((nested, item.Depth + 1));
-                }
-            }
-        }
-
-        return false;
-    }
-
-    /// <summary>Whether a box or one of its descendants is in a visited link, whose colors are painted from its visited style.</summary>
-    internal static bool ContainsVisitedLink(LayoutBox box)
-    {
-        if (box.Style.VisitedLink is not null)
-            return true;
-
-        if (box is not ContainerBox container)
-            return false;
-
-        for (var current = ContainerBox.GetNextContainerInTreeOrder(container, container); current is not null; current = ContainerBox.GetNextContainerInTreeOrder(current, container))
-        {
-            if (current.Style.VisitedLink is not null)
-                return true;
-        }
-
-        return false;
     }
 
     private static DisplayList PaintCapture(LayoutEngine engine, Document document, BoxFragment fragment, PhysicalOffset snapOrigin, List<PaintItem>? order, bool canvasDrawable, PhysicalSize? size = null)
@@ -507,6 +480,7 @@ internal sealed partial class Painter
             _isViewTransitionCapture = !canvasDrawable,
             _skipsCapturedElements = !canvasDrawable,
             _skipsCanvasDrawables = canvasDrawable,
+            _omitsCrossOriginContent = canvasDrawable,
             _captureElement = fragment.Box.Element,
             _capturePseudoElement = fragment.Box.PseudoElement,
             _captureRoot = fragment,
@@ -563,14 +537,14 @@ internal sealed partial class Painter
         return builder.ToDisplayList(size ?? fragment.Size);
     }
 
-    private static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalOffset rootOrigin = default, PhysicalSize? fullPageSize = null, List<LiveCanvasImage>? canvases = null)
+    private static DisplayList Paint(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, out bool paintsCrossOriginContent, PhysicalOffset rootOrigin = default, PhysicalSize? fullPageSize = null, List<LiveCanvasImage>? canvases = null, bool omitsCrossOriginContent = false)
     {
         var kind = capture ? WebPlatformTelemetry.PaintKindCapture : fullPageSize is null ? WebPlatformTelemetry.PaintKindViewport : WebPlatformTelemetry.PaintKindFullPage;
         var measure = WebPlatformTelemetry.StartPaint(kind);
         DisplayList? displayList = null;
         try
         {
-            displayList = PaintCore(engine, document, root, viewportScrollOffset, baseColor, capture, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, rootOrigin, fullPageSize, canvases);
+            displayList = PaintCore(engine, document, root, viewportScrollOffset, baseColor, capture, hidesAnimatedCaret, out nextFrameDelay, out hasAnimatedCaret, out paintsCrossOriginContent, rootOrigin, fullPageSize, canvases, omitsCrossOriginContent);
             return displayList;
         }
         finally
@@ -579,7 +553,7 @@ internal sealed partial class Painter
         }
     }
 
-    private static DisplayList PaintCore(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, PhysicalOffset rootOrigin, PhysicalSize? fullPageSize, List<LiveCanvasImage>? canvases)
+    private static DisplayList PaintCore(LayoutEngine engine, Document document, BoxFragment root, PhysicalOffset viewportScrollOffset, DisplayColor baseColor, bool capture, bool hidesAnimatedCaret, out double? nextFrameDelay, out bool hasAnimatedCaret, out bool paintsCrossOriginContent, PhysicalOffset rootOrigin, PhysicalSize? fullPageSize, List<LiveCanvasImage>? canvases, bool omitsCrossOriginContent)
     {
         // The display list of a document is the one of its viewport, with the gutters of its classic scrollbars: the scrollport
         // (the root fragment) is at its place in the viewport, the canvas extends under the gutters, and the scrollbars are
@@ -589,7 +563,7 @@ internal sealed partial class Painter
         var viewportSize = fullPageSize ?? (capture ? root.Size : new PhysicalSize(Math.Max(root.Size.Width, environment.Width), Math.Max(root.Size.Height, environment.Height)));
         var origin = capture ? root.GetOffsetInRoot() : rootOrigin;
         var hasGutters = !capture && fullPageSize is null && (root.Offset != PhysicalOffset.Zero || root.Size != viewportSize);
-        var painter = new Painter(engine, document, origin) { _rootFragment = root, _refersToCanvases = canvases is not null, _liveCanvasImages = canvases };
+        var painter = new Painter(engine, document, origin) { _rootFragment = root, _refersToCanvases = canvases is not null, _liveCanvasImages = canvases, _omitsCrossOriginContent = omitsCrossOriginContent };
         var builder = painter._builder;
 
         // https://drafts.csswg.org/css-view-transitions-1/#view-transition-painting-order: "the boxes generated by any element with
@@ -668,7 +642,8 @@ internal sealed partial class Painter
 
         nextFrameDelay = painter._nextFrameDelay;
         hasAnimatedCaret = painter._hasAnimatedCaret;
-        if (!capture && fullPageSize is null)
+        paintsCrossOriginContent = painter._paintsCrossOriginContent;
+        if (!capture && fullPageSize is null && !omitsCrossOriginContent)
         {
             engine.PaintsCrossOriginContent = painter._paintsCrossOriginContent;
         }
@@ -810,7 +785,7 @@ internal sealed partial class Painter
     }
 
     /// <summary>Whether an image is left out of the painting: an image that is not CORS-same-origin in a snapshot (see <see cref="PaintCanvasDrawable"/>).</summary>
-    internal bool OmitsImage(PaintImage image) => _skipsCanvasDrawables && !image.IsCorsSameOrigin;
+    internal bool OmitsImage(PaintImage image) => _omitsCrossOriginContent && !image.IsCorsSameOrigin;
 
     /// <summary>Records that an image is painted: an image that is not CORS-same-origin cannot be read by the scripts.</summary>
     internal void NotePaintedImage(PaintImage image)

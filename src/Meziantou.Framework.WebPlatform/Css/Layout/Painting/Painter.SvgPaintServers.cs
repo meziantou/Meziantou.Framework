@@ -380,7 +380,7 @@ internal sealed partial class Painter
         var filters = FilterEffects.Get(style, space, property, renderElement: property == "filter" ? RenderSvgElementForFilter : null);
         if (filters is not null && Array.Exists(filters, static filter => filter is FilterGraph { ContainsCrossOriginImage: true }))
         {
-            if (_skipsCanvasDrawables)
+            if (_omitsCrossOriginContent)
                 return null;
 
             _paintsCrossOriginContent = true;

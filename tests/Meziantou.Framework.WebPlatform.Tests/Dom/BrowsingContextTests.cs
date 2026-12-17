@@ -496,6 +496,78 @@ public sealed class BrowsingContextTests
         Assert.Equal(DocumentReadyState.Complete, document.ReadyState);
     }
 
+    // The bytes are not prescanned again for each chunk while the XML declaration that starts them has not ended
+    [Fact(DisableParallelization = true)]
+    public void Navigate_StreamedResponse_LongXmlDeclaration_SniffedInLinearTime()
+    {
+        using var context = new BrowsingContext();
+        var chunks = System.Threading.Channels.Channel.CreateUnbounded<ReadOnlyMemory<byte>>();
+        var document = context.Navigate("https://example.com/", _ => new DocumentResource("<?xml"u8.ToArray())
+        {
+            Headers = [new("Content-Type", "text/html")],
+            RemainingContentBytes = chunks.Reader.ReadAllAsync(),
+        });
+
+        var chunk = new byte[100];
+        chunk.AsSpan().Fill((byte)'a');
+        for (var i = 0; i < 20_000; i++)
+        {
+            chunks.Writer.TryWrite(chunk);
+        }
+
+        chunks.Writer.TryWrite(" encoding='utf-8'?><p id=b>café"u8.ToArray());
+        chunks.Writer.Complete();
+
+        // The chunks are received by the tasks of the event loop: it runs on the thread whose CPU time is measured
+        var (text, characterSet) = CpuTimeBudget.Run("Sniffing a long XML declaration", TimeSpan.FromSeconds(5), () =>
+        {
+            RunUntilIdleOnCurrentThread(context.EventLoop);
+            return (document.GetElementById("b")!.TextContent, document.CharacterSet);
+        });
+        Assert.Equal(("café", "UTF-8"), (text, characterSet));
+
+        // Runs the tasks of the event loop on the current thread until no task is queued and no asynchronous operation is in progress
+        static void RunUntilIdleOnCurrentThread(DomEventLoop eventLoop)
+        {
+            var gate = new object();
+            var signaled = false;
+            eventLoop.WorkSignal = () =>
+            {
+                lock (gate)
+                {
+                    signaled = true;
+                    Monitor.Pulse(gate);
+                }
+            };
+
+            try
+            {
+                while (true)
+                {
+                    eventLoop.RunUntilIdle();
+
+                    // An operation queues its task before it ends: the operations are checked before the tasks
+                    if (!eventLoop.HasPendingOperations && !eventLoop.HasPendingWork)
+                        return;
+
+                    lock (gate)
+                    {
+                        while (!signaled)
+                        {
+                            Monitor.Wait(gate);
+                        }
+
+                        signaled = false;
+                    }
+                }
+            }
+            finally
+            {
+                eventLoop.WorkSignal = null;
+            }
+        }
+    }
+
     [Fact]
     public void Navigate_FiresLoadEvents()
     {

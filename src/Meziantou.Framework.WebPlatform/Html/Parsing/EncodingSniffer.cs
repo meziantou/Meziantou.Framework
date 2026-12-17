@@ -39,8 +39,10 @@ internal static class EncodingSniffer
     /// of the steps: the byte order mark is incomplete, or the prescan has not found a <c>meta</c> element and has not
     /// reached its end (the first 1024 bytes and the end of the head, see <see cref="Prescan"/>). When
     /// <paramref name="isComplete"/> is true, the bytes are the whole document and the method returns true.
+    /// <paramref name="isIncompleteXmlDeclaration"/> is the result of <see cref="IsIncompleteXmlDeclaration"/> for the bytes,
+    /// when the caller knows it: the prescan of such bytes waits for the end of the declaration, so it is skipped.
     /// </summary>
-    public static bool TrySniff(ReadOnlySpan<byte> bytes, bool isComplete, string? transportEncodingLabel, out (WebEncodingId? Encoding, EncodingConfidence Confidence) result, out (WebEncodingId Encoding, int End)? lateDeclaration)
+    public static bool TrySniff(ReadOnlySpan<byte> bytes, bool isComplete, string? transportEncodingLabel, out (WebEncodingId? Encoding, EncodingConfidence Confidence) result, out (WebEncodingId Encoding, int End)? lateDeclaration, bool isIncompleteXmlDeclaration = false)
     {
         lateDeclaration = null;
         result = (null, EncodingConfidence.Tentative);
@@ -59,6 +61,9 @@ internal static class EncodingSniffer
             result = (transportEncoding, EncodingConfidence.Certain);
             return true;
         }
+
+        if (!isComplete && isIncompleteXmlDeclaration)
+            return false;
 
         var prescanned = Prescan(bytes, isComplete, out var isFinal, out var declarationStart, out var declarationEnd);
         if (!isFinal)

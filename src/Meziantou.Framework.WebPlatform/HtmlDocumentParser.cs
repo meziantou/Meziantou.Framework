@@ -234,6 +234,9 @@ public sealed class HtmlDocumentParser
         // Whether the timeout of the wait for the bytes that determine the encoding has elapsed (during an XML declaration)
         private bool _sniffingTimeoutElapsed;
 
+        // The number of bytes that start an XML declaration that has not ended yet (see IsIncompleteXmlDeclaration), or 0
+        private int _incompleteXmlDeclarationLength;
+
         // The bytes received while a meta element of the head can change the encoding on the fly (see OnMetaElementInsertedInHead),
         // the position of the first one that does not have the same interpretation in all the encodings (-1 when there is none),
         // and the number of characters of the bytes inserted in the input stream
@@ -267,9 +270,10 @@ public sealed class HtmlDocumentParser
             if (_sniffedBytes is { } sniffedBytes)
             {
                 sniffedBytes.Write(chunk);
-                if (!EncodingSniffer.TrySniff(sniffedBytes.WrittenSpan, endOfFile, owner._options.TransportEncoding, out var result, out _))
+                var isIncompleteXmlDeclaration = IsIncompleteXmlDeclaration(sniffedBytes.WrittenSpan);
+                if (!EncodingSniffer.TrySniff(sniffedBytes.WrittenSpan, endOfFile, owner._options.TransportEncoding, out var result, out _, isIncompleteXmlDeclaration))
                 {
-                    if (!_sniffingTimeoutElapsed || EncodingSniffer.IsIncompleteXmlDeclaration(sniffedBytes.WrittenSpan))
+                    if (!_sniffingTimeoutElapsed || isIncompleteXmlDeclaration)
                     {
                         Speculate();
                         return;
@@ -294,6 +298,25 @@ public sealed class HtmlDocumentParser
             }
 
             Insert(text.ToString(), endOfFile);
+        }
+
+        /// <summary>
+        /// <see cref="EncodingSniffer.IsIncompleteXmlDeclaration"/>, where only the bytes received since the last call are
+        /// searched for the end of the declaration: the bytes of a declaration can arrive in many chunks.
+        /// </summary>
+        private bool IsIncompleteXmlDeclaration(ReadOnlySpan<byte> bytes)
+        {
+            if (_incompleteXmlDeclarationLength > 0 && bytes[_incompleteXmlDeclarationLength..].Contains((byte)'>'))
+            {
+                _incompleteXmlDeclarationLength = 0;
+                return false;
+            }
+
+            if (_incompleteXmlDeclarationLength == 0 && !EncodingSniffer.IsIncompleteXmlDeclaration(bytes))
+                return false;
+
+            _incompleteXmlDeclarationLength = bytes.Length;
+            return true;
         }
 
         private void Insert(string text, bool endOfFile)

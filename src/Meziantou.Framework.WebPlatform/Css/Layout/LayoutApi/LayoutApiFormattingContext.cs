@@ -33,6 +33,12 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// </remarks>
 internal sealed class LayoutApiFormattingContext : FormattingContext
 {
+    /// <summary>
+    /// The maximum number of times the work queue of a callback is run (each run lays out the children requested since the
+    /// previous one): a callback that awaits the children one after the other needs one run per child.
+    /// </summary>
+    internal const int MaxWorkQueueRounds = 10_000;
+
     public static LayoutApiFormattingContext Instance { get; } = new();
 
     private LayoutApiFormattingContext()
@@ -417,8 +423,22 @@ internal sealed class LayoutApiFormattingContext : FormattingContext
             }
 
             var workQueue = apiContext.WorkQueue;
+            var rounds = 0;
             while (workQueue.Count > 0 && !promise.IsSettled)
             {
+                // A callback whose microtasks queue new tasks forever would never return: the queue is run a limited number of
+                // times, and the host can interrupt it like the script that started the layout
+                if (++rounds > MaxWorkQueueRounds)
+                {
+                    worklet.ReportError($"The callback of the layout '{apiContext.Box.LayoutApi?.Name}' requested too many layouts of its children: the box falls back to the flow layout.");
+                    return false;
+                }
+
+                if (engine.IsScriptRunning)
+                {
+                    engine.CheckInterrupt();
+                }
+
                 // The promises of the tasks are resolved once all the tasks are run: the layout of a child may run the microtasks
                 // of the worklet (a child that is a layout API container)
                 var tasks = workQueue.ToArray();

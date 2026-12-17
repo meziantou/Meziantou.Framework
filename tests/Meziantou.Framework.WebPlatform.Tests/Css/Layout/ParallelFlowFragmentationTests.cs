@@ -334,6 +334,10 @@ public sealed class ParallelFlowFragmentationTests : IDisposable
         // ... but not before the first child of a box
         document = Parse("<div><div id=b style='height: 20px; break-before: column'></div></div>");
         Assert.Equal([Rect(0, 0, 50, 20)], GetClientRects(document, "b"));
+
+        // ... also in a box of a definite block size at the start of the column, whose contents are a parallel flow
+        document = Parse("<div style='height: 50px'><div style='break-after: column'></div><div id=b style='height: 20px'></div></div>");
+        Assert.Equal([Rect(50, 0, 50, 20)], GetClientRects(document, "b"));
     }
 
     [Fact]

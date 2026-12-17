@@ -1446,12 +1446,12 @@ internal static partial class ColumnBreaker
             for (var i = first; i < candidates.Count && candidates[i].Position <= _end + Epsilon; i++)
             {
                 // (also a forced break between tracks without block size at the end of the flow, at the start of the fragmentainer)
-                // (not a forced break between siblings at the start of a parallel flow at the start of the fragmentainer, which is not
-                // taken there, see GetForcedBreakBefore: e.g. the contents of a body after empty boxes and a forced break, laid out again
-                // in the page after that break)
+                // (in the pages, not a forced break between siblings at the start of a parallel flow at the start of the page, which is
+                // not taken there, see GetForcedBreakBefore: e.g. the contents of a body after empty boxes and a forced break, laid out
+                // again in the page after that break; in the columns, such a break makes an empty column)
                 var isAtStart = candidates[i].Position <= _position + Epsilon;
                 if (candidates[i].Appeal == BreakAppeal.Forced && candidates[i].Position >= _position - Epsilon
-                    && ((candidates[i].Position < _end - Epsilon && (!isAtStart || isStartShifted || !candidates[i].IsBetweenSiblings || _flow.OwnerItem is null))
+                    && ((candidates[i].Position < _end - Epsilon && (!isAtStart || isStartShifted || !candidates[i].IsBetweenSiblings || _flow.OwnerItem is null || !_flow.IsPaged))
                         || (isAtStart && IsTrackForcedBreak(candidates[i].Sequence))))
                 {
                     return true;

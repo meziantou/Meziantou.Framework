@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Report</title>
+<style>
+  /* A root that is a column flex container and a first page wider than the next ones: the chapter after the forced break is
+     laid out in the width of its page. Chromium lays out the body in the width of the first page and shrinks the document
+     (print-known-differences.json) */
+  @page { size: 400px 200px; margin: 30px }
+  @page :first { margin-right: 10px }
+  html { display: flex; flex-direction: column }
+  body { flex: 1; margin: 8px; font-size: 10px; line-height: 12px }
+  p { margin: 0 0 10px }
+  .chapter { break-before: page }
+</style>
+</head>
+<body>
+<p>Introduction</p>
+<p class="chapter">The second chapter starts on a new page, which is narrower than the first one: its lines wrap at the width of that page. The second chapter starts on a new page, which is narrower than the first one: its lines wrap at the width of that page.</p>
+</body>
+</html>

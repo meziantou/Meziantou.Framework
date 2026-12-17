@@ -1126,11 +1126,12 @@ internal sealed partial class LayoutEngine
             foreach (var item in group.Items)
             {
                 // (also a box whose block size does not follow its contents that ends before the break while its contents continue
-                // after it, e.g. a body as tall as the page area of the first page followed by its block-end margin, or whose contents
-                // break before it for the page, e.g. at a forced break, while the flow of the container breaks at its end: the
-                // contents of the page are shorter than the page)
+                // after it, e.g. a body as tall as the page area of the first page followed by its block-end margin; and an item whose
+                // contents break before its end for the page, e.g. at a forced break, while the flow of the container breaks at its
+                // end, after the item: the contents of the page are shorter than the page, e.g. the body of a root element that is a
+                // column flex container)
                 if (item.Start < position - BreakAnchorEpsilon && (item.End >= position - BreakAnchorEpsilon || (item.IsDefiniteBox && item.GetContentEnd() > position + BreakAnchorEpsilon)
-                    || (item.IsDefiniteBox && item.Map?.GetRange(index) is { Start: var itemStart } && itemStart > item.Start + BreakAnchorEpsilon && itemStart < position - BreakAnchorEpsilon)))
+                    || (item.Map?.GetRange(index) is { Start: var itemStart } && itemStart > item.Start + BreakAnchorEpsilon && itemStart < position - BreakAnchorEpsilon)))
                 {
                     breakItem = item;
                     count++;

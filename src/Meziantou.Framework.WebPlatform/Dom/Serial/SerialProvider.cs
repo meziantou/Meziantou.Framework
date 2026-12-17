@@ -93,7 +93,11 @@ public class SerialProvider
     /// was allowed with <see cref="Allow"/>, or chosen by the user with <see cref="RequestPort"/>, and not forgotten since.
     /// </summary>
     /// <param name="port">The port.</param>
-    /// <param name="origin">The serialization of the origin of the window or the worker (e.g. <c>https://example.com</c>).</param>
+    /// <param name="origin">
+    /// The serialization of the origin of the window or the worker (e.g. <c>https://example.com</c>). Every opaque origin
+    /// serializes to <c>null</c>, so an opaque origin (e.g. a sandboxed frame) is identified by a string unique to it, which
+    /// starts with <c>null#</c>: it does not share the ports of the other opaque origins.
+    /// </param>
     public virtual bool IsAllowed(SerialHostPort port, string origin)
     {
         ArgumentNullException.ThrowIfNull(port);
@@ -106,7 +110,7 @@ public class SerialProvider
 
     /// <summary>Allows an origin to use a port.</summary>
     /// <param name="port">The port.</param>
-    /// <param name="origin">The serialization of the origin.</param>
+    /// <param name="origin">The serialization of the origin, or the string that identifies an opaque origin (see <see cref="IsAllowed"/>).</param>
     public void Allow(SerialHostPort port, string origin)
     {
         ArgumentNullException.ThrowIfNull(port);
@@ -129,7 +133,7 @@ public class SerialProvider
     /// with a <c>NetworkError</c>, and they cannot open it again.
     /// </summary>
     /// <param name="port">The port.</param>
-    /// <param name="origin">The serialization of the origin.</param>
+    /// <param name="origin">The serialization of the origin, or the string that identifies an opaque origin (see <see cref="IsAllowed"/>).</param>
     public void Revoke(SerialHostPort port, string origin)
     {
         ArgumentNullException.ThrowIfNull(port);

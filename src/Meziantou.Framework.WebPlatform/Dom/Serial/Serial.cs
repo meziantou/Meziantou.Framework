@@ -979,7 +979,8 @@ internal sealed class GlobalSerial
 
     private SerialProvider? Provider => Global.Options.Serial?.Provider;
 
-    public string Origin => Global.OriginRecord.Serialize();
+    /// <summary>The key of the origin in the permission storage: each opaque origin has its own permissions.</summary>
+    public string Origin => Global.OriginRecord.GetPermissionKey();
 
     /// <summary>The documents of the window, or the documents that own the worker.</summary>
     private IEnumerable<Document> Documents => PressureObserver.GetOwningDocumentSet(Global);
@@ -1160,11 +1161,17 @@ internal sealed class GlobalSerial
         return portObject;
     }
 
-    /// <summary>The serial permissions policy feature (default allowlist 'self'), checked on the documents that own a worker.</summary>
+    /// <summary>
+    /// The serial permissions policy feature (default allowlist 'self'), checked on the documents that own a worker, and the
+    /// top-level origin, which must not be opaque (as in Chromium).
+    /// </summary>
     private DomException? GetSecurityError(string operation)
     {
         foreach (var document in Documents)
         {
+            if (document.TopLevelOrigin.IsOpaque)
+                return new DomException($"Failed to execute '{operation}' on 'Serial': Access to the Serial API is denied from contexts where the top-level document has an opaque origin.", "SecurityError");
+
             if (!PermissionsPolicyAlgorithms.IsAllowedToUse(document, PolicyControlledFeature.Serial))
                 return new DomException($"Failed to execute '{operation}' on 'Serial': Access to the feature \"serial\" is disallowed by permissions policy.", "SecurityError");
         }

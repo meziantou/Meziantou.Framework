@@ -2428,6 +2428,49 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public async Task Serial_EachOpaqueOriginHasItsOwnPorts()
+    {
+        var serial = new FirstSerialPortChooser();
+        var port = new LoopbackSerialPort();
+        serial.Connect(port);
+        var document = Load("""
+            <iframe sandbox="allow-scripts" allow="serial" srcdoc="<p>"></iframe>
+            <iframe sandbox="allow-scripts" allow="serial" srcdoc="<p>"></iframe>
+            """, new BrowsingContextOptions { Serial = new WebSerialOptions { Provider = serial } });
+        Document[] frames = [document.BrowsingContext!.Children[0].Document, document.BrowsingContext.Children[1].Document];
+        foreach (var frame in frames)
+        {
+            Assert.Equal("null", frame.DefaultView!.Origin);
+        }
+
+        const string CountScript = "navigator.serial.getPorts().then(p => document.title = p.length)";
+        Activate(frames[0]);
+        Assert.Equal("9025", await RunAsync(frames[0], "navigator.serial.requestPort().then(p => document.title = p.getInfo().usbVendorId)"));
+        Assert.Equal("1", await RunAsync(frames[0], CountScript));
+        Assert.Equal("0", await RunAsync(frames[1], CountScript));
+        Assert.False(serial.IsAllowed(port, "null"));
+    }
+
+    [Fact]
+    public async Task Serial_OpaqueTopLevelOrigin_IsASecurityError()
+    {
+        var serial = new FirstSerialPortChooser();
+        var port = new LoopbackSerialPort();
+        serial.Connect(port);
+        serial.Allow(port, "null");
+        var context = _contexts.Create(new BrowsingContextOptions { ScriptEngine = _engine, Serial = new WebSerialOptions { Provider = serial } });
+        var document = context.Navigate("https://example.com/", _ => new DocumentResource("<p>") { Headers = [new("Content-Security-Policy", "sandbox allow-scripts")] });
+        _contexts.EventLoop.RunUntilIdle();
+        Assert.Equal("null", document.DefaultView!.Origin);
+
+        Activate(document);
+        Assert.Equal("SecurityError,SecurityError", await RunAsync(document, """
+            Promise.allSettled([navigator.serial.getPorts(), navigator.serial.requestPort()])
+              .then(results => document.title = results.map(r => r.reason?.name ?? r.status).join())
+            """));
+    }
+
+    [Fact]
     public void Serial_IsOnlyExposedToTheSecureContexts()
     {
         Assert.Equal("false,true", Run(Load("<script>document.title = ['serial' in navigator, typeof SerialPort === 'undefined'].join();</script>", url: "http://example.com/")));

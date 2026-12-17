@@ -1294,10 +1294,14 @@ var options = new BrowsingContextOptions
 ```
 <!-- endref -->
 
+- An origin is identified by its serialization (`https://example.com`). Every opaque origin (a sandboxed frame, a
+  `data:` URL) serializes to `null`, so each one is identified by its own string that starts with `null#`: an opaque
+  origin does not get the ports allowed to the other opaque origins.
 - `requestPort()` needs a click of the user, and offers the available ports that match the filters of the page. The
   Bluetooth ports are offered when they use the Serial Port Profile or a custom service class of
   `allowedBluetoothServiceClassIds` (the other standard service classes are blocked). `getPorts()` and `requestPort()`
-  fail with a `SecurityError` when the `serial` permissions policy does not allow the frame.
+  fail with a `SecurityError` when the `serial` permissions policy does not allow the frame, or when the top-level
+  origin is opaque (as in Chromium).
 - A read completes when [ReadAsync](cref:Meziantou.Framework.WebPlatform.Dom.SerialConnection.ReadAsync) returns bytes. A
   [SerialException](cref:Meziantou.Framework.WebPlatform.Dom.SerialException) chooses the error of the stream
   (`BreakError`, `BufferOverrunError`, `FramingError`, `ParityError`, `UnknownError`): the next `readable` is a new

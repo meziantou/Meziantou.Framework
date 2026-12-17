@@ -976,6 +976,17 @@ public sealed class MediaElementTests : IDisposable
         Assert.Null(video.Error);
     }
 
+    [Fact]
+    public void PartialResponses_LongerThanTheLimitInterruptTheConnection()
+    {
+        var document = Load("<video></video>");
+        var video = Media<HtmlVideoElement>(document);
+        video.MaxMediaResourceLength = 40;
+        video.Src = "/ranged";
+        Advance(0.1);
+        Assert.Equal(["Video https://example.com/ranged bytes=0-", "Video https://example.com/ranged bytes=16-", "Video https://example.com/ranged bytes=32-"], _requests);
+        Assert.NotNull(video.Error);
+    }
 
     [Theory]
     [InlineData("same", true)]

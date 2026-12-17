@@ -1009,6 +1009,26 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void WakeLock_RevokedPermission_ReleasesTheLocks()
+    {
+        var acquired = 0;
+        var permissions = GrantedPermissions("screen-wake-lock");
+        var document = Load("<script>" + WakeLockScript + "</script>", new BrowsingContextOptions
+        {
+            Permissions = permissions,
+            WakeLock = new WakeLockOptions { Acquire = (_, _) => acquired++, Release = (_, _) => acquired-- },
+        });
+        Run(document, "request()");
+        Assert.Equal(1, acquired);
+
+        permissions.SetState("screen-wake-lock", PermissionState.Denied);
+        Run(document, "request()");
+
+        Assert.Equal(0, acquired);
+        Assert.Equal("locked screen|release true|NotAllowedError", Run(document, "done()"));
+    }
+
+    [Fact]
     public void WakeLock_RemovedIframe_ReleasesTheLocks()
     {
         var acquired = 0;

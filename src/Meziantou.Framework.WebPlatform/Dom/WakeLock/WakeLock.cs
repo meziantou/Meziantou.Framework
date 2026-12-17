@@ -56,6 +56,9 @@ public sealed class WakeLock
     /// <summary>The requests that are not settled yet.</summary>
     private readonly List<TaskCompletionSource<WakeLockSentinel>> _pendingRequests = [];
 
+    /// <summary>Releases the locks when the permission is revoked; registered in the permission store with the first lock.</summary>
+    private RevocationObserver? _revocationObserver;
+
     internal WakeLock(Window window) => _window = window;
 
     /// <summary>
@@ -112,6 +115,12 @@ public sealed class WakeLock
                 _window.Options.WakeLock?.Acquire?.Invoke(CallbackContext.For(_window), type);
             }
 
+            if (_revocationObserver is null)
+            {
+                _revocationObserver = new RevocationObserver(this);
+                _window.Options.EffectivePermissions.Register(_revocationObserver);
+            }
+
             var sentinel = new WakeLockSentinel(this, type);
             _activeLocks.Add(sentinel);
             promise.TrySetResult(sentinel);
@@ -161,6 +170,25 @@ public sealed class WakeLock
     private static DomException CreateAbortError() => new("The document stopped being fully active", "AbortError");
 
     internal Window Window => _window;
+
+    // https://w3c.github.io/screen-wake-lock/#dfn-permission-revocation-algorithm: the locks are released when the
+    // screen-wake-lock permission is no longer granted
+    private sealed class RevocationObserver(WakeLock wakeLock) : IPermissionObserver
+    {
+        public void OnPermissionChanged(string name)
+        {
+            if (name != PermissionName)
+                return;
+
+            wakeLock._window.QueueGlobalTask(() =>
+            {
+                if (Permissions.GetPermissionState(wakeLock._window, PermissionName) != PermissionState.Granted)
+                {
+                    wakeLock.ReleaseAll();
+                }
+            });
+        }
+    }
 }
 
 /// <summary>

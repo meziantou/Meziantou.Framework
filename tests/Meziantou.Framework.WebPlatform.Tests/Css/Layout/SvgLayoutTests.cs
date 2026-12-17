@@ -102,6 +102,16 @@ public sealed class SvgLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Text_TextLengthOfManyElements_IsApplied()
+    {
+        // Each tspan is stretched to twice its width: the characters after it are moved once, not once per element before them
+        const int Count = 40_000;
+        var document = Parse("<svg><text id=t x=0 y=20 style='font: 10px Ahem'>" + string.Concat(Enumerable.Repeat("<tspan textLength=20 lengthAdjust=spacingAndGlyphs>a</tspan>", Count)) + "</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        Assert.Equal(20 * (Count - 1), text.GetStartPositionOfChar(Count - 1).X);
+    }
+
+    [Fact]
     public void Text_LineRelativeBaselineShiftOfManyElements_IsLaidOut()
     {
         // Each tspan is an aligned subtree: the subtree of each character is found in constant time

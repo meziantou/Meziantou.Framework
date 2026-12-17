@@ -1493,6 +1493,10 @@ internal sealed class SvgTextLayout
         /// </summary>
         private void ApplyTextLengths(SvgTextCharacter[] characters, bool isVertical, int lineSign, int progressionSign)
         {
+            // The characters after an element are moved by the difference of its length: the elements are visited in post-order,
+            // so the ends of their ranges do not decrease, and the move is applied to the characters of the range of the next
+            // element that has a textLength (and to the others at the end), not to all the following characters for each element
+            var shifted = new TextLengthShift();
             var open = new Stack<(Element Element, Element? NextChild)>();
             open.Push((root, root.FirstElementChild));
             while (open.TryPop(out var entry))
@@ -1510,12 +1514,14 @@ internal sealed class SvgTextLayout
                     continue;
                 }
 
-                ApplyTextLength(entry.Element, characters, isVertical, lineSign, progressionSign);
+                ApplyTextLength(entry.Element, characters, isVertical, lineSign, progressionSign, shifted);
             }
+
+            shifted.ApplyUpTo(characters, characters.Length, isVertical);
         }
 
         /// <summary>Applies the textLength attribute of <paramref name="element"/>, after the ones of its descendants.</summary>
-        private void ApplyTextLength(Element element, SvgTextCharacter[] characters, bool isVertical, int lineSign, int progressionSign)
+        private void ApplyTextLength(Element element, SvgTextCharacter[] characters, bool isVertical, int lineSign, int progressionSign, TextLengthShift shifted)
         {
             if (!_ranges.TryGetValue(element, out var range) || range.End <= range.Start || element.GetAnimatedAttributeValue("textLength") is not { } textLengthValue)
                 return;
@@ -1523,6 +1529,8 @@ internal sealed class SvgTextLayout
             var (width, height) = SvgUserSpace.GetViewportSize(element, viewport);
             if (SvgUserSpace.ResolveLength(element, textLengthValue, isVertical ? height : width) is not { } textLength || textLength < 0)
                 return;
+
+            shifted.ApplyUpTo(characters, range.End, isVertical);
 
             // The text on a path progresses along the path, in the direction of the paragraph
             var sign = _items[range.Start].TextPath is null ? progressionSign : progressionSign * lineSign;
@@ -1611,10 +1619,33 @@ internal sealed class SvgTextLayout
                 }
             }
 
-            for (var i = range.End; i < characters.Length; i++)
+            // The characters after the element are moved when they are read next
+            shifted.Pending += difference * sign;
+        }
+
+        /// <summary>The move of the characters after the elements whose textLength is applied, applied up to a character.</summary>
+        private sealed class TextLengthShift
+        {
+            private int _appliedEnd;
+
+            /// <summary>The move of the characters from <see cref="_appliedEnd"/>.</summary>
+            public double Pending { get; set; }
+
+            public void ApplyUpTo(SvgTextCharacter[] characters, int end, bool isVertical)
             {
-                ref var character = ref characters[i];
-                character.Position = WithInline(character.Position, Inline(character.Position, isVertical) + (difference * sign), isVertical);
+                if (end <= _appliedEnd)
+                    return;
+
+                if (Pending != 0)
+                {
+                    for (var i = _appliedEnd; i < end; i++)
+                    {
+                        ref var character = ref characters[i];
+                        character.Position = WithInline(character.Position, Inline(character.Position, isVertical) + Pending, isVertical);
+                    }
+                }
+
+                _appliedEnd = end;
             }
         }
 

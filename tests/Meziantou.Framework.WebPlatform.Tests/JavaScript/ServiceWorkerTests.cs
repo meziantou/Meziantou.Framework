@@ -1574,6 +1574,43 @@ public sealed class ServiceWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task AddRoutes_RejectsTheDeeplyNestedOrCyclicConditions()
+    {
+        AddScript("https://example.com/dir/sw.js", """
+            const results = [];
+            self.addEventListener('install', e => {
+              const attempt = (name, rules) => e.addRoutes(rules).then(() => name + ':ok', error => name + ':' + error.name);
+              const nest = (count, wrap) => {
+                let condition = { requestMode: 'cors' };
+                for (let i = 1; i < count; i++) condition = wrap(condition);
+                return condition;
+              };
+              const cyclic = { or: [] };
+              cyclic.or.push(cyclic);
+              const cyclicNot = {};
+              cyclicNot.not = cyclicNot;
+              e.waitUntil(Promise.all([
+                attempt('not10', { condition: nest(10, c => ({ not: c })), source: 'fetch-event' }),
+                attempt('or10', { condition: nest(10, c => ({ or: [c] })), source: 'fetch-event' }),
+                attempt('not11', { condition: nest(11, c => ({ not: c })), source: 'fetch-event' }),
+                attempt('not1000', { condition: nest(1000, c => ({ not: c })), source: 'fetch-event' }),
+                attempt('or1000', { condition: nest(1000, c => ({ or: [c] })), source: 'fetch-event' }),
+                attempt('cyclicOr', { condition: cyclic, source: 'fetch-event' }),
+                attempt('cyclicNot', { condition: cyclicNot, source: 'fetch-event' }),
+              ]).then(r => results.push(...r)));
+            });
+            self.addEventListener('fetch', e => {
+              if (e.request.url.endsWith('results.txt'))
+                e.respondWith(new Response(results.join(' ')));
+            });
+            """);
+        AddPage("https://example.com/dir/controlled.html", "<script>fetch('results.txt').then(r => r.text()).then(t => parent.document.title = t);</script>");
+        var document = Load(RegisterAndOpenControlledFrame);
+
+        Assert.Equal("not10:ok or10:ok not11:TypeError not1000:TypeError or1000:TypeError cyclicOr:TypeError cyclicNot:TypeError", await WaitForTitleAsync(document));
+    }
+
+    [Fact]
     public async Task AddRoutes_RaceNetworkAndFetchHandler_UsesTheNetworkWhenTheFetchEventDoesNotRespond()
     {
         AddScript("https://example.com/dir/sw.js", """

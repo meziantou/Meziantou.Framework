@@ -423,7 +423,8 @@ internal sealed class GlobalBluetooth
 
     public BluetoothProvider? Provider => Global.Options.Bluetooth?.Provider;
 
-    public string Origin => Global.OriginRecord.Serialize();
+    /// <summary>The key of the origin in the permission storage: each opaque origin has its own permissions.</summary>
+    public string Origin => Global.OriginRecord.GetPermissionKey();
 
     // https://wicg.github.io/nav-speculation/prerendering.html#web-bluetooth-patch: a prerendering document waits for its activation
     public Task<bool> GetAvailability() => Document.DelayWhilePrerendering(Global, GetAvailabilityCore);

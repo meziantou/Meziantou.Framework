@@ -1181,6 +1181,9 @@ var options = new BrowsingContextOptions
   off ([AdapterState](cref:Meziantou.Framework.WebPlatform.Dom.BluetoothProvider.AdapterState)); a change fires the
   `availabilitychanged` event. Without an adapter, `requestDevice()` fails with a `NotFoundError`, and a turned off
   adapter finds no device.
+- An origin is identified by its serialization (`https://example.com`). Every opaque origin (a sandboxed frame, a
+  `data:` URL) serializes to `null`, so each one is identified by its own string that starts with `null#`: an opaque
+  origin does not get the devices allowed to the other opaque origins.
 - `requestDevice()` needs a click of the user (it does not consume it), and offers the devices in range
   ([AddDevice](cref:Meziantou.Framework.WebPlatform.Dom.BluetoothProvider.AddDevice)) that match the filters of the page.
   `getDevices()` returns the devices the origin can use, in range or not, and `device.forget()` revokes the permission.

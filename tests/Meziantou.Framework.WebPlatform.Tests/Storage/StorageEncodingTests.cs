@@ -189,4 +189,44 @@ public sealed class StorageEncodingTests
         Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([2, 0]));
         Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([1, 11, 5]));
     }
+
+    [Fact]
+    public void Values_InvalidLengthsAndNesting_ThrowFormatException()
+    {
+        // An array of int.MaxValue items, which the remaining bytes cannot hold
+        Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([1, 8, 0xFF, 0xFF, 0xFF, 0xFF, 0x07, 1]));
+
+        // A record of 1000 fields
+        Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode([1, 9, 0xE8, 0x07, 0, 1]));
+
+        // A file system handle whose path has -1, 1e9 or 0.5 names
+        foreach (var count in new[] { -1, 1e9, 0.5, double.NaN })
+        {
+            var bytes = new byte[] { 1, 10, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+            System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(bytes.AsSpan(6), count);
+            Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode(bytes));
+        }
+
+        // Arrays of one item nested a million times
+        var nested = new byte[1 + (2 * 1_000_000) + 1];
+        nested[0] = 1;
+        for (var i = 0; i < 1_000_000; i++)
+        {
+            nested[1 + (2 * i)] = 8;
+            nested[2 + (2 * i)] = 1;
+        }
+
+        nested[^1] = 1;
+        Assert.Throws<FormatException>(() => StructuredValueEncoding.Decode(nested));
+
+        // The arrays nested less deeply round-trip
+        object? value = null;
+        for (var i = 0; i < 1000; i++)
+        {
+            value = new object?[] { value };
+        }
+
+        var decoded = StructuredValueEncoding.Decode(StructuredValueEncoding.Encode(new AgentSerializedValue(value)));
+        Assert.IsType<object?[]>(decoded.Root);
+    }
 }

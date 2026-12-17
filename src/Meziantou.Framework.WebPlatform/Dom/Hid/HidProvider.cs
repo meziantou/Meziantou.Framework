@@ -430,13 +430,22 @@ internal sealed class HidReportDescriptor
                                 break;
                             }
 
-                            var usage = local.Usages.Count > 0 ? local.Usages[0] : 0;
+                            // The usage page of the collection is the page of its usage, which a 4-byte usage gives in its high
+                            // 16 bits (as in Chromium)
+                            var usagePage = global.UsagePage;
+                            var usage = 0u;
+                            if (local.Usages.Count > 0)
+                            {
+                                usage = local.Usages[0];
+                                usagePage = usage >> 16;
+                            }
+
                             if (local.Usages.Count > 1)
                             {
                                 local.Usages.RemoveAt(0);
                             }
 
-                            var newCollection = new MutableCollection((ushort)global.UsagePage, (ushort)usage, (byte)value);
+                            var newCollection = new MutableCollection((ushort)usagePage, (ushort)usage, (byte)value);
                             if (ancestors.Count == 0)
                             {
                                 collections.Add(newCollection.Info);

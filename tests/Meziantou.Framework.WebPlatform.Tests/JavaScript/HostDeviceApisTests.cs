@@ -2809,6 +2809,18 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void Hid_ReportDescriptor_CollectionUsesThePageOfAnExtendedUsage()
+    {
+        // A keyboard declared by a 4-byte usage (Generic Desktop, Keyboard) under a vendor-defined usage page
+        var keyboard = new EchoHidDeviceWithDescriptor([0x06, 0x00, 0xFF, 0x0B, 0x06, 0x00, 0x01, 0x00, 0xA1, 0x01, 0x75, 0x08, 0x95, 0x01, 0x81, 0x02, 0xC0]);
+
+        var collection = Assert.Single(keyboard.Collections);
+        Assert.Equal((ushort)1, collection.UsagePage);
+        Assert.Equal((ushort)6, collection.Usage);
+        Assert.True(keyboard.Descriptor.IsBlocked(keyboard, HidReportType.Input, 0));
+    }
+
+    [Fact]
     public void Hid_ReportDescriptor_LimitsTheStringLookups()
     {
         // 2000 input items, each with its own range of string indices (String Minimum 0, String Maximum 0xFFFFFFFF)

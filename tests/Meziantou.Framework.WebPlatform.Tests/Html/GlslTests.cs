@@ -537,6 +537,22 @@ public sealed class GlslTests
     }
 
     [Fact]
+    public void Robustness_InvocationsShareTheBudgetOfTheDraw()
+    {
+        var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(1); }", "#version 300 es\nprecision mediump float; out vec4 o; void main() { for (;;) { o = vec4(1); } }", WebGL2);
+        program.BeginDraw((2 * GlslMachine.LoopBudget) + (GlslMachine.LoopBudget / 2));
+        Assert.True(program.RunFragment([], default, new TestEnvironment()).Discarded);
+        Assert.True(program.RunFragment([], default, new TestEnvironment()).Discarded);
+        Assert.Throws<GlslDrawBudgetExceededException>(() => program.RunFragment([], default, new TestEnvironment()));
+
+        // A new draw has a new budget, and an invocation without loop costs 1
+        program.BeginDraw(2);
+        program.RunVertex([], 0, 0, new TestEnvironment());
+        program.RunVertex([], 0, 0, new TestEnvironment());
+        Assert.Throws<GlslDrawBudgetExceededException>(() => program.RunVertex([], 0, 0, new TestEnvironment()));
+    }
+
+    [Fact]
     public void Robustness_DeepNesting()
     {
         var parentheses = new string('(', 10_000) + "1.0" + new string(')', 10_000);

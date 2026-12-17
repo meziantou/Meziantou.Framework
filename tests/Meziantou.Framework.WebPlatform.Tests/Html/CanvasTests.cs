@@ -396,6 +396,49 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal("false,true,true,true,true,,InvalidStateError,lost", result);
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task WebGL_LosesTheContextWhenADrawCallRunsTooLong()
+    {
+        await Task.Yield();
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+
+        // Each vertex runs the loop until the budget of its invocation is spent: the instances share the budget of the draw call
+        var document = context.Navigate("https://example.com/", _ => """
+            <canvas id=c width=4 height=4></canvas>
+            <script>
+              const canvas = document.getElementById('c');
+              const gl = canvas.getContext('webgl2');
+              const vs = gl.createShader(gl.VERTEX_SHADER);
+              gl.shaderSource(vs, '#version 300 es\nvoid main() { gl_Position = vec4(0.0); while (true) { } }');
+              gl.compileShader(vs);
+              const fs = gl.createShader(gl.FRAGMENT_SHADER);
+              gl.shaderSource(fs, '#version 300 es\nprecision mediump float; out vec4 o; void main() { o = vec4(1.0); }');
+              gl.compileShader(fs);
+              const program = gl.createProgram();
+              gl.attachShader(program, vs);
+              gl.attachShader(program, fs);
+              gl.linkProgram(program);
+              gl.useProgram(program);
+              const results = [];
+              canvas.addEventListener('webglcontextlost', () => { results.push('lost'); document.title = results.join(); });
+              setTimeout(() => {
+                gl.drawArraysInstanced(gl.POINTS, 0, 1, 1000000);
+                results.push(gl.isContextLost(), gl.getError() === gl.CONTEXT_LOST_WEBGL);
+              });
+            </script>
+            """);
+        var gl = (WebGL2RenderingContext)((HtmlCanvasElement)document.GetElementById("c")!).GetContext("webgl2")!;
+        gl.DrawBudget = 10_000_000;
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Empty(_errors);
+        Assert.Equal("true,true,lost", document.Title);
+    }
+
     [Fact]
     public void WebGL2_RendersToATextureAndCapturesTheVertices()
     {

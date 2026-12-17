@@ -244,6 +244,30 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void CreateTexture_LargerThanAnArray_ReportsAnOutOfMemoryErrorWithoutChangingTheMemoryBudget()
+    {
+        // 8192 x 8192 texels of 8 bytes and 4 samples: 2^31 bytes, which does not fit in an array nor in an int
+        var result = Run(CreateDevice + """
+            async function check(action) {
+                device.pushErrorScope('out-of-memory');
+                device.pushErrorScope('validation');
+                action();
+                const validation = await device.popErrorScope();
+                const memory = await device.popErrorScope();
+                return validation?.constructor.name ?? memory?.constructor.name ?? 'ok';
+            }
+
+            const results = [];
+            results.push(await check(() => device.createTexture({ size: [8192, 8192], format: 'rgba16float', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT })));
+            results.push(await check(() => device.createBuffer({ size: 2 * 1024 * 1024, usage: GPUBufferUsage.COPY_DST })));
+            results.push(await check(() => device.createBuffer({ size: 1024, usage: GPUBufferUsage.COPY_DST })));
+            document.title = results.join();
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { MemoryBudget = 1024 * 1024 } });
+
+        Assert.Equal("GPUOutOfMemoryError,GPUOutOfMemoryError,ok", result);
+    }
+
+    [Fact]
     public void Validation_FollowsTheDetailsOfTheSpecification()
     {
         var result = Run(CreateDevice + """

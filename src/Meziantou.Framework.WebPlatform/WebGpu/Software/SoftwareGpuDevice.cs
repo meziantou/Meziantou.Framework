@@ -27,7 +27,7 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
         {
             foreach (var plane in texture.GetPlanes())
             {
-                if ((long)texture.GetSliceByteSize(plane, mip) * texture.GetSliceCount(mip) > Array.MaxLength)
+                if (texture.GetPlaneByteSize(plane, mip) > (ulong)Array.MaxLength)
                     return null;
             }
         }
@@ -49,7 +49,7 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
     {
         lock (_lock)
         {
-            if (_destroyed || size > Options.MemoryBudget - _allocated)
+            if (_destroyed || size < 0 || size > Options.MemoryBudget - _allocated)
                 return false;
 
             _allocated += size;

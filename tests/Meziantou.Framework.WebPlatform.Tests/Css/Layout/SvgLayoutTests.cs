@@ -301,6 +301,17 @@ public sealed class SvgLayoutTests : IDisposable
     }
 
     [Fact]
+    public void Path_ManyLargeCurves_FlattenedPointsAreLimited()
+    {
+        // Each arc of a huge radius is flattened to the largest number of points: the points of the whole path are limited
+        var document = Parse("<svg><path id=p d='M 0 0" + string.Concat(Enumerable.Repeat(" a9e9 9e9 0 1 1 1 0", 5000)) + "' /></svg>");
+        var path = Get<SvgGeometryElement>(document, "p");
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        path.IsPointInFill(new DomPointInit { X = 1000, Y = 5 });
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 128 * 1024 * 1024);
+    }
+
+    [Fact]
     public void Shapes_LengthAndPointInFillAndStroke()
     {
         var document = Parse("<svg><rect id=r x=10 y=10 width=100 height=50 stroke-width=10 stroke-dasharray=100 /><circle id=c cx=50 cy=50 r=10 /><polygon id=p points='0,0 100,0 0,100' fill-rule=evenodd /></svg>");

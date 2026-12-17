@@ -132,7 +132,7 @@ internal static class Sandboxing
         }
 
         // A top-level traversable: the one permitted sandboxed navigator of a popup (the sandboxed navigable that opened it) can navigate it.
-        // As in Gecko, the current opener does not count: window.open('', name) makes any familiar navigable the opener of a named window.
+        // As in the specification and Gecko, being its opener is not enough.
         if (target.Parent is null && ReferenceEquals(target.OnePermittedSandboxedNavigator, source))
             return true;
 

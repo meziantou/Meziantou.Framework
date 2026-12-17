@@ -1320,7 +1320,12 @@ public sealed partial class BrowsingContext : IDisposable
         if (!ReferenceEquals(Top, this) && Find(Top, name) is { } inPage)
             return inPage;
 
-        // The other top-level browsing contexts of the group, whose navigables this browsing context is familiar with
+        // The other top-level browsing contexts of the group, whose navigables this browsing context is familiar with and is
+        // allowed by sandboxing to navigate: as in Blink, a sandboxed document finds only the popups it opened (it is their one
+        // permitted sandboxed navigator), and a document sandboxed without allow-popups then gets no navigable
+        var currentDocument = Document;
+        var sandboxingFlags = currentDocument.ActiveSandboxingFlags;
+        var hasTransientActivation = currentDocument.RelevantWindow?.HasTransientActivation ?? false;
         foreach (var topLevel in GetGroupTopLevelBrowsingContexts())
         {
             if (ReferenceEquals(topLevel, Top) || topLevel.IsDestroyed || topLevel.IsClosing || IsInOtherGroup(topLevel))
@@ -1328,7 +1333,7 @@ public sealed partial class BrowsingContext : IDisposable
 
             foreach (var navigable in topLevel.GetInclusiveDescendantNavigables())
             {
-                if (navigable.Name == name && IsFamiliarWith(navigable))
+                if (navigable.Name == name && IsFamiliarWith(navigable) && Sandboxing.IsAllowedToNavigate(this, navigable, sandboxingFlags, hasTransientActivation))
                     return navigable;
             }
         }

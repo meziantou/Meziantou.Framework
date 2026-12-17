@@ -434,13 +434,8 @@ public sealed partial class Window : GlobalScope
             targetNavigable.Navigate(urlRecord, sourceDocument, NavigationHistoryBehavior.Auto, referrerPolicy: referrerPolicy, exceptionsEnabled: true, hasTransientActivation: hasTransientActivation);
         }
 
-        // The opener of a new popup is set when it is created (https://html.spec.whatwg.org/multipage/document-sequences.html#creating-a-new-top-level-traversable).
-        // An existing navigable gets the source navigable as opener, except (as in the browsers) an inclusive ancestor of the
-        // source navigable (_self, _parent, _top...), which keeps its opener: the source would be discarded by the navigation.
-        if (!noopener && windowType == WindowType.ExistingOrNone && !IsInclusiveAncestor(targetNavigable, sourceNavigable))
-        {
-            targetNavigable.Opener = sourceNavigable;
-        }
+        // Only a new popup gets an opener, when it is created (https://html.spec.whatwg.org/multipage/document-sequences.html#creating-a-new-top-level-traversable).
+        // As in the specification and Blink, an existing navigable chosen by its name keeps its opener.
 
         if (windowType == WindowType.NewWithNoOpener)
             return null;
@@ -449,17 +444,6 @@ public sealed partial class Window : GlobalScope
             return null;
 
         return targetNavigable.Window;
-    }
-
-    private static bool IsInclusiveAncestor(BrowsingContext ancestor, BrowsingContext navigable)
-    {
-        for (BrowsingContext? current = navigable; current is not null; current = current.Parent)
-        {
-            if (ReferenceEquals(current, ancestor))
-                return true;
-        }
-
-        return false;
     }
 
     /// <summary>https://html.spec.whatwg.org/multipage/nav-history-apis.html#dom-parent</summary>

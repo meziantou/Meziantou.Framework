@@ -88,6 +88,27 @@ internal sealed class OriginRecord
     private string? _serialized;
 
     /// <summary>
+    /// The key of the origin in the permission storages of the device APIs (e.g. <see cref="UsbProvider"/>): its
+    /// serialization, or for an opaque origin, which is only equal to itself while every opaque origin serializes to "null",
+    /// a string unique to the origin ("null#" and a number), so that opaque origins do not share their permissions.
+    /// </summary>
+    public string GetPermissionKey()
+    {
+        if (!IsOpaque)
+            return Serialize();
+
+        if (_opaquePermissionKey is { } key)
+            return key;
+
+        var newKey = "null#" + Interlocked.Increment(ref s_lastOpaquePermissionKeyId).ToString(CultureInfo.InvariantCulture);
+        return Interlocked.CompareExchange(ref _opaquePermissionKey, newKey, comparand: null) ?? newKey;
+    }
+
+    private static long s_lastOpaquePermissionKeyId;
+
+    private string? _opaquePermissionKey;
+
+    /// <summary>
     /// The serialization of the site of the origin (https://html.spec.whatwg.org/multipage/browsers.html#serialization-of-a-site):
     /// the scheme and the registrable domain of the host (or the host when it has none), or "null" for an opaque origin.
     /// </summary>

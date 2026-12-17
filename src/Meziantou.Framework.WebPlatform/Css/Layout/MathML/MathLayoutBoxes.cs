@@ -191,20 +191,50 @@ internal static class MathLayoutBoxes
     /// <summary>Whether a box is a space-like element (https://w3c.github.io/mathml-core/#dfn-space-like).</summary>
     public static bool IsSpaceLike(LayoutBox box)
     {
-        var kind = GetKind(box);
-        if (kind == MathBoxKind.Space || (kind == MathBoxKind.Token && box.Element?.LocalName == "mtext"))
-            return true;
-
-        if (!IsGroupingOrPadded(kind))
-            return false;
-
-        foreach (var child in ((ContainerBox)box).Children)
+        // A grouping element is space-like when all its in-flow children are: its in-flow descendants are walked without recursion
+        // (deeply nested rows)
+        var current = box;
+        while (true)
         {
-            if (IsInFlowChild(child) && !IsSpaceLike(child))
-                return false;
+            var kind = GetKind(current);
+            if (kind != MathBoxKind.Space && (kind != MathBoxKind.Token || current.Element?.LocalName != "mtext"))
+            {
+                if (!IsGroupingOrPadded(kind))
+                    return false;
+
+                if (GetFirstInFlowChild((ContainerBox)current) is { } firstChild)
+                {
+                    current = firstChild;
+                    continue;
+                }
+            }
+
+            // The next in-flow box of the walk: the next in-flow sibling of the box or of its nearest ancestor that has one
+            while (true)
+            {
+                if (ReferenceEquals(current, box))
+                    return true;
+
+                if (GetNextInFlowSibling(current) is { } sibling)
+                {
+                    current = sibling;
+                    break;
+                }
+
+                current = current.Parent!;
+            }
+        }
+    }
+
+    private static ContainerBox? GetNextInFlowSibling(LayoutBox box)
+    {
+        for (var sibling = box.NextSibling; sibling is not null; sibling = sibling.NextSibling)
+        {
+            if (IsInFlowChild(sibling))
+                return (ContainerBox)sibling;
         }
 
-        return true;
+        return null;
     }
 
     /// <summary>
@@ -213,37 +243,80 @@ internal static class MathLayoutBoxes
     /// </summary>
     public static ContainerBox? GetCoreOperator(LayoutBox? box)
     {
-        var kind = GetKind(box);
-        if (kind == MathBoxKind.None)
-            return null;
-
-        var container = (ContainerBox)box!;
-        if (kind == MathBoxKind.Operator)
-            return container;
-
-        if (IsScripted(kind) || kind == MathBoxKind.Fraction)
-            return GetCoreOperator(GetFirstInFlowChild(container));
-
-        if (!IsGroupingOrPadded(kind))
-            return null;
-
-        // One embellished operator and zero or more space-like elements
-        ContainerBox? core = null;
-        foreach (var child in container.Children)
+        // The descendants are walked without recursion (deeply nested rows)
+        while (true)
         {
-            if (!IsInFlowChild(child))
-                continue;
-
-            if (IsSpaceLike(child))
-                continue;
-
-            if (core is not null || GetCoreOperator(child) is not { } childCore)
+            var kind = GetKind(box);
+            if (kind == MathBoxKind.None)
                 return null;
 
-            core = childCore;
+            var container = (ContainerBox)box!;
+            if (kind == MathBoxKind.Operator)
+                return container;
+
+            if (IsScripted(kind) || kind == MathBoxKind.Fraction)
+            {
+                box = GetFirstInFlowChild(container);
+            }
+            else if (IsGroupingOrPadded(kind))
+            {
+                // One embellished operator and zero or more space-like elements
+                box = GetEmbellishedOperatorCandidate(container);
+            }
+            else
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns the in-flow child of a grouping element that can be an embellished operator: its only in-flow child that is not
+    /// space-like, or null when there is none or more than one. A space-like element is not an embellished operator: an only
+    /// in-flow child is returned without walking its descendants to check whether it is space-like.
+    /// </summary>
+    private static ContainerBox? GetEmbellishedOperatorCandidate(ContainerBox box)
+    {
+        if (CountInFlowChildren(box) == 1)
+            return GetFirstInFlowChild(box);
+
+        ContainerBox? candidate = null;
+        foreach (var child in box.Children)
+        {
+            if (!IsInFlowChild(child) || IsSpaceLike(child))
+                continue;
+
+            if (candidate is not null)
+                return null;
+
+            candidate = (ContainerBox)child;
         }
 
-        return core;
+        return candidate;
+    }
+
+    /// <summary>
+    /// Whether the core operator of a box is the one of its child <paramref name="child"/>, an embellished operator: the box is an
+    /// embellished operator because of this child. This does not walk the descendants of the child, as
+    /// <see cref="GetCoreOperator(LayoutBox?)"/> does.
+    /// </summary>
+    public static bool HasCoreOperatorOf(ContainerBox box, ContainerBox child)
+    {
+        var kind = GetKind(box);
+        if (IsScripted(kind) || kind == MathBoxKind.Fraction)
+            return ReferenceEquals(GetFirstInFlowChild(box), child);
+
+        if (!IsGroupingOrPadded(kind) || !IsInFlowChild(child))
+            return false;
+
+        // The other in-flow children are space-like (an embellished operator is not space-like)
+        foreach (var sibling in box.Children)
+        {
+            if (!ReferenceEquals(sibling, child) && IsInFlowChild(sibling) && !IsSpaceLike(sibling))
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>Returns the text content of a token element, without the white space around it.</summary>
@@ -342,13 +415,14 @@ internal static class MathLayoutBoxes
         var parentKind = GetKind(parent);
         if (parent is not null && (IsGroupingOrPadded(parentKind) || parentKind == MathBoxKind.SquareRoot))
         {
-            // The first or the last of more than one in-flow children, ignoring the space-like children
+            // The first or the last of more than one in-flow children, ignoring the space-like children (the embellished operator
+            // is not space-like: its descendants are not walked)
             LayoutBox? first = null;
             LayoutBox? last = null;
             var count = 0;
             foreach (var child in parent.Children)
             {
-                if (!IsInFlowChild(child) || IsSpaceLike(child))
+                if (!IsInFlowChild(child) || (!ReferenceEquals(child, embellished) && IsSpaceLike(child)))
                     continue;
 
                 first ??= child;

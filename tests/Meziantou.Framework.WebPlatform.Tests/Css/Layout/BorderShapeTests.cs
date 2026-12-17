@@ -1,3 +1,4 @@
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Rendering;
@@ -47,7 +48,11 @@ public sealed class BorderShapeTests : IDisposable
     private static DisplayPath CreateRect(double x, double y, double width, double height)
         => CreatePolygon((x, y), (x + width, y), (x + width, y + height), (x, y + height));
 
-    private static bool Contains(DisplayPath path, double x, double y) => PathOperations.Contains(path, new PhysicalOffset(x, y));
+    private static bool Contains(DisplayPath? path, double x, double y)
+    {
+        Assert.NotNull(path);
+        return PathOperations.Contains(path, new PhysicalOffset(x, y));
+    }
 
     [Fact]
     public void Combine_ComputesTheBooleanOperations()
@@ -56,6 +61,7 @@ public sealed class BorderShapeTests : IDisposable
         var second = CreateRect(50, 50, 100, 100);
 
         var union = PathOperations.Combine(first, second, PathOperation.Union);
+        Assert.NotNull(union);
         Assert.True(Contains(union, 25, 25));
         Assert.True(Contains(union, 75, 75));
         Assert.True(Contains(union, 125, 125));
@@ -69,6 +75,7 @@ public sealed class BorderShapeTests : IDisposable
         Assert.False(Contains(difference, 125, 125));
 
         var intersection = PathOperations.Combine(first, second, PathOperation.Intersection);
+        Assert.NotNull(intersection);
         Assert.True(Contains(intersection, 75, 75));
         Assert.False(Contains(intersection, 25, 25));
         Assert.Equal(new PhysicalRect(50, 50, 50, 50), intersection.GetBounds());
@@ -95,7 +102,7 @@ public sealed class BorderShapeTests : IDisposable
     {
         // The intersection of two rectangles is one trapezoid: the slabs cut at the vertices of the other rectangle are merged
         var intersection = PathOperations.Combine(CreateRect(0, 0, 100, 100), CreateRect(20, -50, 30, 200), PathOperation.Intersection);
-        Assert.Equal("M20 0L50 0L50 100L20 100Z", intersection.ToString());
+        Assert.Equal("M20 0L50 0L50 100L20 100Z", intersection?.ToString());
     }
 
     [Fact]
@@ -146,11 +153,11 @@ public sealed class BorderShapeTests : IDisposable
 
         // A rounded rectangle stays one
         var circle = DisplayPath.FromRoundedRect(new RoundedRect(new PhysicalRect(0, 0, 100, 100), new BorderRadii((50, 50), (50, 50), (50, 50), (50, 50))));
-        var grown = PathOperations.Offset(circle, 5, stroke).RoundedRect;
+        var grown = PathOperations.Offset(circle, 5, stroke)?.RoundedRect;
         Assert.NotNull(grown);
         Assert.Equal(new PhysicalRect(-5, -5, 110, 110), grown.Value.Rect);
         Assert.Equal((55d, 55d), grown.Value.Radii.TopLeft);
-        Assert.True(PathOperations.Offset(circle, -50, stroke).IsEmpty);
+        Assert.True(PathOperations.Offset(circle, -50, stroke)?.IsEmpty);
     }
 
     [Theory]
@@ -278,6 +285,87 @@ public sealed class BorderShapeTests : IDisposable
         var geometry = GetGeometry("width: 100px; height: 100px; border: 10px solid; border-shape: circle(0%)");
         Assert.True(geometry.OuterPath.IsEmpty);
         Assert.True(geometry.InnerPath.IsEmpty);
+    }
+
+    // A star polygon whose edges go from each vertex to the one that is almost opposite (n * (n - 3) / 2 crossings)
+    private static (double X, double Y)[] CreateStarPoints(int count, double size)
+    {
+        var points = new (double X, double Y)[count];
+        for (var i = 0; i < count; i++)
+        {
+            var angle = 2 * Math.PI * (i * ((count - 1) / 2) % count) / count;
+            points[i] = (size / 2 * (1 + Math.Cos(angle)), size / 2 * (1 + Math.Sin(angle)));
+        }
+
+        return points;
+    }
+
+    [Fact]
+    public void Combine_GivesUpWhenTooManyEdgesCross()
+    {
+        var star = CreatePolygon(CreateStarPoints(401, 100));
+        Assert.Null(PathOperations.Combine(star, CreateRect(0, 0, 50, 50), PathOperation.Union));
+        Assert.Null(PathOperations.Offset(star, 5, new StrokeStyle(0, Join: LineJoin.Miter, MiterLimit: 1e10)));
+    }
+
+    // The edges of a shape whose edges cross too many times are the shape itself
+    [Fact(Timeout = 60_000)]
+    public async Task Geometry_ShapeWithManyCrossingEdgesIsNotMoved()
+    {
+        await Task.Yield();
+        var points = string.Join(", ", CreateStarPoints(999, 100).Select(point => string.Create(CultureInfo.InvariantCulture, $"{point.X:0.###}% {point.Y:0.###}%")));
+        var document = Parse("<div id=box style='margin: 20px; width: 200px; height: 200px; border: 10px solid rgb(0, 0, 255); border-shape: polygon(" + points + "); box-shadow: 0 0 0 5px red, 0 0 0 8px red, inset 0 0 0 5px green; outline: 4px solid red; overflow: hidden'></div>");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        var fragment = Assert.IsType<BoxFragment>(document.GetLayoutEngine().GetFragments(document.GetElementById("box")!)[0]);
+        var geometry = BorderShapeGeometry.Get(fragment);
+        Assert.NotNull(geometry);
+        Assert.Same(geometry.Shape, geometry.OuterPath);
+        Assert.Same(geometry.Shape, geometry.InnerPath);
+        Assert.Contains("stroke #0000ff width=10", document.GetDisplayList()!.Dump(), StringComparison.Ordinal);
+    }
+
+    // Each large curve is flattened in 512 segments: the edges of the stroke of 300 curves are not created
+    [Fact]
+    public void Offset_GivesUpWhenThePathHasTooManyPoints()
+    {
+        var path = new DisplayPath();
+        path.MoveTo(0, 0);
+        for (var i = 0; i < 300; i++)
+        {
+            path.CubicTo(0, 30000, 30000, 30000, 30000 * ((i + 1) % 2), 0);
+        }
+
+        path.Close();
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Null(PathOperations.Offset(path, 5, new StrokeStyle(0, Join: LineJoin.Miter, MiterLimit: 1e10)));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 50_000_000);
+    }
+
+    // The shapes moved by the spread of many shadows share the work of the operations: when it is spent, the next shapes are
+    // the shape itself, and the ones already computed are kept
+    [Fact]
+    public void Geometry_WorkOfTheShadowSpreadsIsShared()
+    {
+        var points = string.Join(", ", CreateStarPoints(41, 100).Select(point => string.Create(CultureInfo.InvariantCulture, $"{point.X:0.###}% {point.Y:0.###}%")));
+        var geometry = GetGeometry("width: 200px; height: 200px; border: 10px solid blue; border-shape: polygon(" + points + ")");
+        var work = PathOperations.MaxCombineWork;
+        Assert.NotNull(PathOperations.Offset(geometry.Shape, 6, geometry.Stroke, ref work));
+        var workPerSpread = PathOperations.MaxCombineWork - work;
+        Assert.InRange(workPerSpread, 100_000, PathOperations.MaxCombineWork / 4);
+
+        var first = geometry.GetOuterPath(1);
+        Assert.NotSame(geometry.Shape, first);
+        Assert.Same(first, geometry.GetOuterPath(1));
+
+        var maxCount = (8 * PathOperations.MaxCombineWork / workPerSpread) + 2;
+        var count = 1;
+        while (!ReferenceEquals(geometry.Shape, geometry.GetOuterPath(1 + (count * 0.01))))
+        {
+            count++;
+            Assert.True(count <= maxCount, "The work of the spreads is not shared");
+        }
+
+        Assert.Same(first, geometry.GetOuterPath(1));
     }
 
     [Fact]

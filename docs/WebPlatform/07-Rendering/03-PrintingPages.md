@@ -137,9 +137,10 @@ var pages = context.RenderPages();
 - As in Chromium, a forced break after empty blocks (an empty paragraph at the start of the body) starts a new page, also
   with a body as tall as the page (`html, body { height: 100% }`): the first page holds only the empty blocks. When the
   next page has another width, its content is laid out again in that width and fills it, as in any other page. A forced
-  break before the first block of the document is ignored. Unlike Chromium, as in Gecko, a forced break at the start of a
-  page, after empty blocks that follow another forced break, starts no new page: the empty blocks and the content after
-  them are in the same page, laid out in its width, also in a column flex container.
+  break before the first block of the document is ignored.
+- As in Gecko, unlike Chromium, a forced break at the start of a page, after empty blocks that follow another forced
+  break, starts no new page: the empty blocks and the content after them stay in that page, laid out in its width (also in
+  a column flex container), and break only when they do not fit there.
 - The header (`thead`) and the footer (`tfoot`) of a table are repeated on each page where the table continues, as in
   Chromium, when they are not taller than a quarter of the page area (the page without its margins). A repeated header
   stays with the rows after it; a taller header is printed once, and the rows after it may start the next page (a row with

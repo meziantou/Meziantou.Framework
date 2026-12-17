@@ -15,8 +15,9 @@ public sealed class HtmlMinifyFormatterTests
     [InlineData("<a href='/' a='b'></a>", "<a href=/ a=b></a>")]
     [InlineData("<div class=\"=\"></div>", "<div class=\"=\"></div>")]
     [InlineData("<div class=\"`\"></div>", "<div class=\"`\"></div>")]
-    [InlineData("<div class=\"<\"></div>", "<div class=\"<\"></div>")]
-    [InlineData("<div class=\">\"></div>", "<div class=\">\"></div>")]
+    [InlineData("<div class=\"<\"></div>", "<div class=\"&lt;\"></div>")]
+    [InlineData("<div class=\">\"></div>", "<div class=\"&gt;\"></div>")]
+    [InlineData("<div title=\"</style><img src=x>\">a > b</div>", "<div title=\"&lt;/style&gt;&lt;img src=x&gt;\">a > b</div>")]
     [InlineData("<div class=\"'\"></div>", "<div class=\"'\"></div>")]
     [InlineData("<div class=\"&quot;\"></div>", "<div class='\"'></div>")]
     [InlineData("<div a=\"b\" b=\"&quot;1\" c=\"&quot;'\"></div>", "<div a=b b='\"1' c=\"&quot;'\"></div>")]
@@ -100,6 +101,19 @@ public sealed class HtmlMinifyFormatterTests
     public void Minify_ScriptType(string html, string expected)
     {
         Assert.Equal(expected, Minify(html));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Minify_AttributeValueEscapedLikeSerialization(bool removeAttributeQuotes)
+    {
+        var document = HtmlDocumentParser.ParseDocument("<div title=\"</style><b>c\"></div>");
+        var div = document.QuerySelector("div")!;
+        var expected = div.OuterHtml;
+
+        Assert.Equal("<div title=\"&lt;/style&gt;&lt;b&gt;c\"></div>", expected);
+        Assert.Equal(expected, div.ToHtml(new HtmlMinifyFormatter { RemoveAttributeQuotes = removeAttributeQuotes }));
     }
 
     [Fact]

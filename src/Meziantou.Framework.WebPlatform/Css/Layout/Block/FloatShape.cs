@@ -494,7 +494,9 @@ internal static class FloatShapes
     private static bool[]? Rasterize(ComputedStyle style, CssComponentValue image, int width, int height, double threshold)
     {
         var document = style.Element.NodeDocument;
-        if (document.RenderingBackend is not { } backend || PaintedImage.Resolve(document, style, image) is not { } painted)
+        // https://drafts.csswg.org/css-shapes/#shape-outside-property: the image must be CORS-same-origin. The image of a URL may
+        // have been fetched without CORS for another property (e.g. background-image): its alpha channel does not shape the float
+        if (document.RenderingBackend is not { } backend || PaintedImage.Resolve(document, style, image) is not { IsCorsSameOrigin: true } painted)
             return null;
 
         // A raster image is sampled without interpolation (as in Blink): the edges of the opaque areas of an image scaled to the

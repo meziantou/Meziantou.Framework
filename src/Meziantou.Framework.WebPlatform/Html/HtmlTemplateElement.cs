@@ -67,17 +67,6 @@ public partial class HtmlTemplateElement
         NodeDocument.GetAppropriateTemplateContentsOwnerDocument().Adopt(TemplateContents);
     }
 
-    /// <summary>https://html.spec.whatwg.org/#template-cloning-steps</summary>
-    internal override void CloningSteps(Node copy, bool subtree)
-    {
-        base.CloningSteps(copy, subtree);
-        if (!subtree)
-            return;
-
-        var copyContents = ((HtmlTemplateElement)copy).TemplateContents;
-        for (var child = TemplateContents.FirstChild; child is not null; child = child.NextSibling)
-        {
-            child.Clone(copyContents.NodeDocument, subtree: true, copyContents, fallbackRegistry: null);
-        }
-    }
+    // The template cloning steps (https://html.spec.whatwg.org/#template-cloning-steps) are run by Node.Clone, with the stack of
+    // the cloning of the descendants
 }

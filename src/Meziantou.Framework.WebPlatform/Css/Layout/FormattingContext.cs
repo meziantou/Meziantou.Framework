@@ -283,6 +283,12 @@ internal abstract class FormattingContext
     /// </summary>
     private const int MaxStartMarginRelayouts = 2;
 
+    /// <summary>
+    /// The number of layouts of the scroll containers nested in a scroll container laid out again for its scrollbars, after their
+    /// first layout, in a layout pass (see <see cref="Layout"/>).
+    /// </summary>
+    private const int MaxNestedScrollbarRelayouts = 10_000;
+
     /// <summary>The kind of the formatting context.</summary>
     public abstract FormattingContextKind Kind { get; }
 
@@ -381,29 +387,53 @@ internal abstract class FormattingContext
         // "To the extent that the presence of scrollbars can affect sizing, UAs must start with the assumption that no scrollbars
         // are needed, and recalculate sizes if it turns out they are": the scrollbars of the last layout are the first guess (a
         // relayout usually needs the same ones), then the box is laid out again with the scrollbars that its overflow needs. A
-        // scrollbar added by a second pass is never removed (the presence of the scrollbars could otherwise oscillate).
+        // scrollbar added by a second pass is never removed (the presence of the scrollbars could otherwise oscillate). A scroll
+        // container already laid out in this pass (e.g. by the first layout of an enclosing scroll container, without its
+        // scrollbars) starts with the scrollbars of that layout (the previous layout of the document is only the guess of its
+        // first layout in the pass): a nested scroll container usually lays out its contents once for each layout of the
+        // enclosing one, instead of once per combination of its scrollbars, which keeps the cost of nested scroll containers
+        // polynomial in their depth.
         var writingDirection = WritingDirection.FromStyle(layout);
         var gutter = layout.Overflow.ScrollbarGutter;
         var forced = ScrollContainers.GetForcedScrollbars(overflow);
         var scrollbars = forced;
-        if (box.ScrollingElement is { } element && context.Engine.TryGetScrollState(element) is { } previous)
+        if (context.TryGetLastScrollbars(box, out var last))
+        {
+            scrollbars |= last & GetAutoScrollbars(overflow);
+        }
+        else if (box.ScrollingElement is { } element && context.Engine.TryGetScrollState(element) is { } previous)
         {
             scrollbars |= previous.Scrollbars & GetAutoScrollbars(overflow);
         }
 
         var fragment = LayoutWithScrollbars(context, box, space, ScrollContainers.GetScrollbarSides(scrollbars, overflow, writingDirection, gutter, thickness), scrollbars);
-        var triedScrollbars = ScrollContainers.AddTriedScrollbars(0, scrollbars);
-        for (var pass = 0; pass < ScrollContainers.MaxScrollbarPasses; pass++)
-        {
-            var needed = ScrollContainers.GetNextScrollbars(ScrollContainers.GetNeededScrollbars(overflow, fragment.GetScrollingArea(), fragment.PaddingBoxRect), scrollbars, triedScrollbars);
-            if (needed == scrollbars)
-                break;
 
-            scrollbars = needed;
-            triedScrollbars = ScrollContainers.AddTriedScrollbars(triedScrollbars, scrollbars);
-            fragment = LayoutWithScrollbars(context, box, space, ScrollContainers.GetScrollbarSides(scrollbars, overflow, writingDirection, gutter, thickness), scrollbars);
+        // A scroll container nested in a scroll container laid out again for its scrollbars is laid out again by each of these
+        // layouts: once the nested scroll containers were laid out again MaxNestedScrollbarRelayouts times in the pass (their
+        // first guess was wrong), they keep the scrollbars of their first guess
+        if (context.ScrollbarRelayoutDepth == 0 || context.NestedScrollbarRelayoutCount < MaxNestedScrollbarRelayouts)
+        {
+            var triedScrollbars = ScrollContainers.AddTriedScrollbars(0, scrollbars);
+            for (var pass = 0; pass < ScrollContainers.MaxScrollbarPasses; pass++)
+            {
+                var needed = ScrollContainers.GetNextScrollbars(ScrollContainers.GetNeededScrollbars(overflow, fragment.GetScrollingArea(), fragment.PaddingBoxRect), scrollbars, triedScrollbars);
+                if (needed == scrollbars)
+                    break;
+
+                if (context.ScrollbarRelayoutDepth > 0)
+                {
+                    context.NestedScrollbarRelayoutCount++;
+                }
+
+                scrollbars = needed;
+                triedScrollbars = ScrollContainers.AddTriedScrollbars(triedScrollbars, scrollbars);
+                context.ScrollbarRelayoutDepth++;
+                fragment = LayoutWithScrollbars(context, box, space, ScrollContainers.GetScrollbarSides(scrollbars, overflow, writingDirection, gutter, thickness), scrollbars);
+                context.ScrollbarRelayoutDepth--;
+            }
         }
 
+        context.SetLastScrollbars(box, scrollbars);
         return fragment;
 
         static Scrollbars GetAutoScrollbars((OverflowKind X, OverflowKind Y) overflow)

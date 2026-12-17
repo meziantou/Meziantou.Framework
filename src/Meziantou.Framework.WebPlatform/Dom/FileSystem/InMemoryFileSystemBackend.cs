@@ -274,15 +274,29 @@ public sealed class InMemoryFileSystemBackend : FileSystemBackend
 
     private void AddUsage(string origin, long delta) => _usages[origin] = Math.Max(0, _usages.GetValueOrDefault(origin) + delta);
 
+    // Uses an explicit stack, so that deeply nested directories do not overflow the call stack
     private static long GetSize(Node node)
     {
         if (node is FileNode file)
             return EntryOverhead + file.Length;
 
-        long size = EntryOverhead;
-        foreach (var child in ((DirectoryNode)node).Entries.Values)
+        long size = 0;
+        var directories = new Stack<DirectoryNode>();
+        directories.Push((DirectoryNode)node);
+        while (directories.TryPop(out var directory))
         {
-            size += GetSize(child);
+            size += EntryOverhead;
+            foreach (var child in directory.Entries.Values)
+            {
+                if (child is DirectoryNode childDirectory)
+                {
+                    directories.Push(childDirectory);
+                }
+                else
+                {
+                    size += EntryOverhead + ((FileNode)child).Length;
+                }
+            }
         }
 
         return size;

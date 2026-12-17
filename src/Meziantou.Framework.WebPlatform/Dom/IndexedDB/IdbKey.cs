@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 
 namespace Meziantou.Framework.WebPlatform.Dom;
 
@@ -36,6 +37,11 @@ internal sealed class IdbKey : IComparable<IdbKey>, IEquatable<IdbKey>
     private const byte BinaryTag = 0x40;
     private const byte ArrayTag = 0x50;
     private const byte ArrayEnd = 0x01;
+
+    /// <summary>
+    /// The maximum number of nested arrays of a key, as in Chromium (Firefox allows 64): a deeper array is not a valid key.
+    /// </summary>
+    public const int MaximumDepth = 2000;
 
     private byte[]? _encoded;
 
@@ -123,16 +129,134 @@ internal sealed class IdbKey : IComparable<IdbKey>, IEquatable<IdbKey>
 
     public static bool operator >=(IdbKey? left, IdbKey? right) => left is null ? right is null : left.CompareTo(right) >= 0;
 
-    public override string ToString() => Type switch
+    public override string ToString()
     {
-        IdbKeyType.Number => Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        IdbKeyType.Date => "Date(" + Number.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")",
-        IdbKeyType.String => "\"" + String + "\"",
-        IdbKeyType.Binary => "Binary(" + Convert.ToHexString(Binary!) + ")",
-        _ => "[" + string.Join(", ", Items!.Select(item => item.ToString())) + "]",
-    };
+        // The items of the arrays being written and the index of their next item, without recursion (the arrays of a key
+        // can be nested deeply)
+        var result = new StringBuilder();
+        var stack = new Stack<(IdbKey[] Items, int Index)>();
+        var key = this;
+        while (true)
+        {
+            switch (key.Type)
+            {
+                case IdbKeyType.Number:
+                    result.Append(key.Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    break;
+                case IdbKeyType.Date:
+                    result.Append("Date(").Append(key.Number.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(')');
+                    break;
+                case IdbKeyType.String:
+                    result.Append('"').Append(key.String).Append('"');
+                    break;
+                case IdbKeyType.Binary:
+                    result.Append("Binary(").Append(System.Convert.ToHexString(key.Binary!)).Append(')');
+                    break;
+                default:
+                    result.Append('[');
+                    stack.Push((key.Items!, 0));
+                    break;
+            }
+
+            while (true)
+            {
+                if (!stack.TryPop(out var array))
+                    return result.ToString();
+
+                if (array.Index < array.Items.Length)
+                {
+                    if (array.Index > 0)
+                    {
+                        result.Append(", ");
+                    }
+
+                    stack.Push((array.Items, array.Index + 1));
+                    key = array.Items[array.Index];
+                    break;
+                }
+
+                result.Append(']');
+            }
+        }
+    }
+
+    /// <summary>
+    /// Converts the key from its innermost items, without recursion (the arrays of a key can be nested deeply):
+    /// <paramref name="convertItem"/> converts the keys that are not arrays, and <paramref name="convertArray"/> converts an
+    /// array from its converted items. The items are converted in order, each array after its items.
+    /// </summary>
+    public T Convert<T>(Func<IdbKey, T> convertItem, Func<T[], T> convertArray)
+    {
+        if (Type != IdbKeyType.Array)
+            return convertItem(this);
+
+        // The items of the arrays being converted, their converted items and the index of their next item
+        var stack = new Stack<(IdbKey[] Items, T[] Values, int Index)>();
+        stack.Push((Items!, new T[Items!.Length], 0));
+        while (true)
+        {
+            var (items, values, index) = stack.Pop();
+            if (index < items.Length)
+            {
+                stack.Push((items, values, index + 1));
+                var item = items[index];
+                if (item.Type == IdbKeyType.Array)
+                {
+                    stack.Push((item.Items!, new T[item.Items!.Length], 0));
+                }
+                else
+                {
+                    values[index] = convertItem(item);
+                }
+
+                continue;
+            }
+
+            var value = convertArray(values);
+            if (!stack.TryPeek(out var parent))
+                return value;
+
+            parent.Values[parent.Index - 1] = value;
+        }
+    }
 
     private void Write(List<byte> buffer)
+    {
+        // The items of the arrays being written and the index of their next item, without recursion (the arrays of a key
+        // can be nested deeply)
+        var stack = new Stack<(IdbKey[] Items, int Index)>();
+        var key = this;
+        while (true)
+        {
+            if (key.Type == IdbKeyType.Array)
+            {
+                buffer.Add(ArrayTag);
+                stack.Push((key.Items!, 0));
+            }
+            else
+            {
+                key.WriteItem(buffer);
+            }
+
+            while (true)
+            {
+                if (!stack.TryPop(out var array))
+                    return;
+
+                if (array.Index < array.Items.Length)
+                {
+                    stack.Push((array.Items, array.Index + 1));
+                    key = array.Items[array.Index];
+                    break;
+                }
+
+                buffer.Add(ArrayEnd);
+            }
+        }
+    }
+
+    // Writes a key that is not an array
+    private void WriteItem(List<byte> buffer)
     {
         switch (Type)
         {
@@ -155,7 +279,7 @@ internal sealed class IdbKey : IComparable<IdbKey>, IEquatable<IdbKey>
                 buffer.Add(0);
                 buffer.Add(0);
                 break;
-            case IdbKeyType.Binary:
+            default:
                 buffer.Add(BinaryTag);
                 foreach (var b in Binary!)
                 {
@@ -164,15 +288,6 @@ internal sealed class IdbKey : IComparable<IdbKey>, IEquatable<IdbKey>
 
                 buffer.Add(0);
                 buffer.Add(0);
-                break;
-            default:
-                buffer.Add(ArrayTag);
-                foreach (var item in Items!)
-                {
-                    item.Write(buffer);
-                }
-
-                buffer.Add(ArrayEnd);
                 break;
         }
 
@@ -211,9 +326,41 @@ internal sealed class IdbKey : IComparable<IdbKey>, IEquatable<IdbKey>
 
     private static IdbKey Read(ReadOnlySpan<byte> encoded, ref int position)
     {
-        if (position >= encoded.Length)
-            throw new FormatException("The key is truncated");
+        // The items read of the arrays being read, without recursion (the arrays of a key can be nested deeply)
+        var arrays = new List<List<IdbKey>>();
+        while (true)
+        {
+            if (position >= encoded.Length)
+                throw new FormatException(arrays.Count == 0 ? "The key is truncated" : "The array key is truncated");
 
+            IdbKey key;
+            if (arrays.Count > 0 && encoded[position] == ArrayEnd)
+            {
+                position++;
+                key = FromArray([.. arrays[^1]]);
+                arrays.RemoveAt(arrays.Count - 1);
+            }
+            else if (encoded[position] == ArrayTag)
+            {
+                position++;
+                arrays.Add([]);
+                continue;
+            }
+            else
+            {
+                key = ReadItem(encoded, ref position);
+            }
+
+            if (arrays.Count == 0)
+                return key;
+
+            arrays[^1].Add(key);
+        }
+    }
+
+    // Reads a key that is not an array
+    private static IdbKey ReadItem(ReadOnlySpan<byte> encoded, ref int position)
+    {
         switch (encoded[position++])
         {
             case NumberTag:
@@ -237,24 +384,6 @@ internal sealed class IdbKey : IComparable<IdbKey>, IEquatable<IdbKey>
 
             case BinaryTag:
                 return FromBinary([.. ReadEscaped(encoded, ref position)]);
-            case ArrayTag:
-            {
-                var items = new List<IdbKey>();
-                while (true)
-                {
-                    if (position >= encoded.Length)
-                        throw new FormatException("The array key is truncated");
-
-                    if (encoded[position] == ArrayEnd)
-                    {
-                        position++;
-                        return FromArray([.. items]);
-                    }
-
-                    items.Add(Read(encoded, ref position));
-                }
-            }
-
             default:
                 throw new FormatException("The key has an invalid type");
         }

@@ -18,13 +18,82 @@ fails.
 - **CSS values.** A value with more than 1,000 repetitions of a component of its grammar (e.g. more than 1,000 tracks
   listed in `grid-template-columns`, or 1,000 families in `font-family`) is invalid: the parser backtracks through the
   repetitions, and a fixed limit keeps the time it takes small and the same on every platform.
+- **CSS math values.** Converting a math value of the CSS Typed OM (`CSSMathSum`, `CSSMathNegate`...) to a string
+  throws a `RangeError` when the text is longer than 16,777,216 characters. A script can use the same value several
+  times in a math value (e.g. a sum of a value with itself, repeated), so the text can be exponentially longer than
+  the number of values the script created. Converting a math value to units (`to()`, `toSum()`) throws a `RangeError`
+  when it needs more than 1,048,576 values and terms: a product multiplies the numbers of terms of its values (e.g.
+  `calc((1px + 1em) * (1px + 1em))` has 4 terms), so a product of sums, repeated, has an exponential number of terms.
+- **Pattern attribute.** The regular expression of a `pattern` attribute matches in linear time when it has no
+  construct that needs backtracking (`.`, negated character classes, `\b`, lookarounds, backreferences...). Otherwise a match that takes more than 1 second fails, and the matches of all
+  the inputs of a document share a budget of 2 seconds: once it is spent, the values that need such a match do not
+  match the pattern (`patternMismatch`). An input matches its value again only when the value or the pattern changes.
+- **URL patterns.** A component of a URL pattern (`URLPattern`) rejects a URL that does not match in linear time, unless
+  one of its regexp groups has a construct that needs backtracking (lookarounds, backreferences...). The other URLs are
+  matched with backtracking, which also gives the groups (`exec()`): a match that takes more than 1 second fails, and
+  the URL does not match the pattern.
 - **Nesting limits.** A regular expression of a `pattern` attribute or of a URL pattern (`URLPattern`) whose groups or
   character classes are nested more than 256 levels deep is invalid, and the tags of the text of a WebVTT cue that are
   nested more than 256 levels deep are ignored: the parsers are recursive, and a limit keeps them from overflowing the
   stack. A multi-column container nested in more than 4 fragmentation contexts (the columns of other multi-column
   containers, and the pages when printing) is not fragmented by them: its columns are laid out as if it was not nested,
   and it is monolithic for the outer columns. Each fragmentation context lays out the containers nested in it again to
-  fragment them, so the time of the layout grows exponentially with the depth.
+  fragment them, so the time of the layout grows exponentially with the depth. A block container nested in 8 or more
+  block containers that trim the margins at their block-end edge (`margin-trim: block-end`, or a block-end margin that
+  an ancestor trims) does not trim the margins of its own children at that edge: each of these containers can lay out
+  its children twice to find these margins, so the time of the layout grows exponentially with the depth. A `munder`,
+  `mover` or `munderover` element whose children are all stretchy operators along the inline axis, nested in 8 or more
+  such elements, does not stretch its children to the widest of them: each of these elements lays out its children
+  twice to find this width, so the time of the layout grows exponentially with the depth. As in Chromium, an IndexedDB
+  key whose arrays are nested more than 2000 levels deep is not a valid key (a `DataError`); Firefox allows 64 levels.
+- **Deeply nested trees.** The recursions of the rendering (the layout and the painting of nested boxes...) continue on
+  a new thread with a 16 MB stack when the stack of the current thread is nearly exhausted, and the current thread
+  waits. A recursion chains at most 32 of these threads, which bounds its stack to 512 MB: a deeper recursion throws an
+  `InsufficientExecutionStackException`. The layout of a tree nested 10,000 levels deep uses about half of this limit.
+- **Nested line-clamp containers.** A line-clamp container (`line-clamp`, `-webkit-line-clamp`) is laid out several
+  times to find its clamp point, and each of these layouts lays out the line-clamp containers nested in it. The engine
+  usually reuses the layouts of the nested containers, but not in the layouts that do not use the results of the
+  previous ones (e.g. in a document with anchor-positioned boxes, or when printing). Once the nested containers were
+  laid out again 10,000 times in a layout, the next nested containers are not clamped: their content after the clamp
+  point is shown. The limit only matters for line-clamp containers nested many levels deep.
+- **Nested scroll containers.** With classic scrollbars, a scroll container whose content overflows is laid out again
+  with the scrollbars it needs, and this layout lays out the scroll containers nested in it again. A nested scroll
+  container starts with the scrollbars of its previous layout, so it is usually laid out once by each of these layouts.
+  Once the nested scroll containers were laid out again 10,000 times in a layout to change their scrollbars, the next
+  ones keep the scrollbars of their first layout: their content may overflow without a scrollbar, or a scrollbar
+  that they do not need takes space. The limit only matters for scroll containers nested many levels deep.
+- **Nested exclusion boxes.** A containing block whose exclusion boxes (`wrap-flow`) moved during its layout is laid
+  out again with their new exclusion areas, at most twice, and this layout lays out the containing blocks nested in it
+  again. Once the nested containing blocks were laid out again 10,000 times in a layout because their exclusion areas
+  changed, the next ones keep their first layout: their content wraps around the exclusion areas of their previous
+  layout. The limit only matters for containing blocks of exclusion boxes nested many levels deep.
+- **Nested position options.** An anchor-positioned box tries at most 64 position options (its base styles and the
+  first 63 entries of `position-try-fallbacks` that apply), and each option it tries lays out its subtree again, with
+  the anchor-positioned boxes nested in it, which try their own options. Once the nested boxes with position options
+  were laid out 10,000 times in a layout, the next ones keep their current option (the last successful one, or their
+  base styles) even when it overflows. The limit only matters for boxes with position options nested in each other.
+- **Grid lanes track sizing.** To size the tracks of a grid lanes container, each item with an automatic position is
+  placed at every track it could start at. These positions, each counted as many times as the item spans tracks (and,
+  for a nested subgrid, as many times as the items it contains at any depth), are limited to 262,144 per container.
+  Beyond the limit, each item is placed at a single position, the next one in turn, as when the items are spread over
+  the tracks. The limit only matters for containers with thousands of tracks and items.
+- **Grid lanes dense packing.** With dense packing (`grid-lanes-pack: dense`), each item is placed in the highest space
+  left open by the previous items in which it fits. The search of these spaces tests the tracks of each position the
+  item could start at, and the spaces of these tracks: this work is limited to 16,777,216 tracks and spaces per
+  placement of the items of a container. Beyond the limit, the next items are placed as without dense packing. The
+  limit only matters for containers with thousands of tracks and spanning items.
+- **Repeated content in pages and columns.** A monolithic box or a line taller than a page is copied in each next page it
+  continues in, and the header and the footer of a table are copied in each page or column where the table continues. The
+  copies of a fragmentation context (the pages of a document, the columns of a multi-column container) are limited to
+  1,000,000 fragments (boxes, lines and texts) in all. Beyond the limit, the monolithic content does not continue in the next
+  pages, and the header and the footer are not repeated there. The limit only matters for content with thousands of boxes
+  repeated on hundreds of pages.
+- **Grid and multi-column gap decorations.** Each gap between the rows of a grid crosses each gap between its columns,
+  so the size of the geometry of the gap decorations (`column-rule`, `row-rule`, `rule`) grows with the number of cells
+  of the grid. The gap decorations of a grid container with more than 1,000,000 cells (not counting the collapsed
+  tracks) are not painted. The same limit applies to a multi-column container, whose cells are its columns (those of
+  its widest row) times its rows of columns and column spanners. The limit only matters for grids with thousands of
+  rows and columns, and for multi-column containers with thousands of overflow columns and spanners.
 - **Layout.** The layout engine is internal: it runs when a web API reads the geometry, and its results are read through
   the web APIs only (CSSOM View, the computed styles, the observers; see [Layout and geometry](05-LoadingPages/05-LayoutAndGeometry.md)).
   It does not implement:

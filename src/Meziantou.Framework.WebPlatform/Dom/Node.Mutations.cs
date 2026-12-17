@@ -425,9 +425,9 @@ public abstract partial class Node
     /// </summary>
     private void ConnectedIdSteps()
     {
-        if (AsElement is { IdValue: not null } && NodeDocument.HasFormAttributeElements)
+        if (AsElement is { IdValue: { } id } && NodeDocument.HasFormAttributeElements)
         {
-            NodeDocument.OnIdChangedForFormAttributeElements();
+            NodeDocument.OnIdChangedForFormAttributeElements(id);
         }
     }
 
@@ -693,15 +693,31 @@ public abstract partial class Node
         var previousSibling = child._previousSibling;
         IReadOnlyList<Node> removedNodes = [];
         NodeDocument.Adopt(node);
-        if (child._parent is not null)
+        if (child._parent is { } childParent)
         {
             removedNodes = [child];
-            RemoveCore(child, suppressObservers: true);
+            childParent.RemoveCore(child, suppressObservers: true);
         }
 
         IReadOnlyList<Node> nodes = node is DocumentFragment ? [.. node.ChildNodesSnapshot()] : [node];
-        Insert(node, referenceChild, suppressObservers: true);
-        QueueTreeMutationRecord(this, nodes, removedNodes, previousSibling, referenceChild);
+        var inserted = false;
+        try
+        {
+            // The unload event handlers of the child navigables of the node, unloaded when it is removed from its parent, may
+            // have changed the tree (e.g. moved this node into the node, or the reference child to another parent): the
+            // checks are done again before the insertion, as in the browsers
+            EnsurePreInsertValidity(node, referenceChild);
+            Insert(node, referenceChild, suppressObservers: true);
+            inserted = true;
+        }
+        finally
+        {
+            if (inserted || removedNodes.Count > 0)
+            {
+                QueueTreeMutationRecord(this, inserted ? nodes : [], removedNodes, previousSibling, referenceChild);
+            }
+        }
+
         return child;
     }
 
@@ -749,15 +765,25 @@ public abstract partial class Node
             }
         }
 
-        if (node is not null)
+        var inserted = false;
+        try
         {
-            Insert(node, child: null, suppressObservers: true);
+            if (node is not null)
+            {
+                // The unload event handlers of the child navigables may have changed the tree (e.g. moved this node into the
+                // node): the checks are done again before the insertion, as in the browsers
+                EnsurePreInsertValidity(node, child: null);
+                Insert(node, child: null, suppressObservers: true);
+                inserted = true;
+            }
         }
-
-        var addedCount = addedNodes?.Count ?? (node is null ? 0 : 1);
-        if ((addedCount > 0 || removedNodes is { Count: > 0 }) && (NodeDocument.HasMutationObservers || NodeDocument.EditingRecorder is not null))
+        finally
         {
-            QueueTreeMutationRecord(this, addedNodes ?? (node is null ? [] : [node]), removedNodes ?? [], null, null);
+            var addedCount = inserted ? addedNodes?.Count ?? 1 : 0;
+            if ((addedCount > 0 || removedNodes is { Count: > 0 }) && (NodeDocument.HasMutationObservers || NodeDocument.EditingRecorder is not null))
+            {
+                QueueTreeMutationRecord(this, inserted ? addedNodes ?? [node!] : [], removedNodes ?? [], null, null);
+            }
         }
     }
 
@@ -901,9 +927,9 @@ public abstract partial class Node
         }
 
         // https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#reset-the-form-owner: an element with an ID is removed from the document
-        if (isParentConnected && document.HasFormAttributeElements && ContainsElementWithId(node))
+        if (isParentConnected && document.HasFormAttributeElements)
         {
-            document.OnIdChangedForFormAttributeElements();
+            OnElementsWithIdRemoved(document, node);
         }
 
         if (document.HasMutationObservers)
@@ -923,15 +949,16 @@ public abstract partial class Node
         ChildrenChangedSteps(childrenInserted: false);
     }
 
-    private static bool ContainsElementWithId(Node node)
+    /// <summary>Resets the form owner of the elements whose form attribute refers to the ID of an element of the removed subtree.</summary>
+    private static void OnElementsWithIdRemoved(Document document, Node node)
     {
         for (Node? current = node; current is not null; current = current.GetNextInTreeOrder(node))
         {
-            if (current is Element { IdValue: not null })
-                return true;
+            if (current is Element { IdValue: { } id })
+            {
+                document.OnIdChangedForFormAttributeElements(id);
+            }
         }
-
-        return false;
     }
 
     /// <summary>https://dom.spec.whatwg.org/#move</summary>

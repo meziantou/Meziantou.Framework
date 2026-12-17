@@ -537,6 +537,10 @@ internal sealed partial class HtmlTreeBuilder
         }
     }
 
+    // Above this number of attributes (of the element and of the token), the names of the attributes of the element are
+    // kept in a set: searching the attributes of the element for each attribute of the token is quadratic otherwise.
+    private const int AddMissingAttributesNameSetThreshold = 16;
+
     private void AddMissingAttributes(Element element, HtmlTagToken tag)
     {
         // Once the streaming parser is being aborted, the DOM is not mutated
@@ -544,9 +548,23 @@ internal sealed partial class HtmlTreeBuilder
             return;
 
         tag = GetSanitizedToken(tag, element.NamespaceUri!);
-        foreach (ref var attribute in tag.Attributes)
+        var attributes = tag.Attributes;
+        HashSet<(string? Namespace, string LocalName)>? existingNames = null;
+        if (element.AttributeCount + attributes.Length >= AddMissingAttributesNameSetThreshold)
         {
-            if (element.FindAttribute(attribute.Namespace, attribute.LocalName) < 0)
+            existingNames = new HashSet<(string? Namespace, string LocalName)>(element.AttributeCount + attributes.Length);
+            for (var i = 0; i < element.AttributeCount; i++)
+            {
+                existingNames.Add((element.GetAttributeNamespace(i), element.GetAttributeLocalName(i)));
+            }
+        }
+
+        foreach (ref var attribute in attributes)
+        {
+            var isMissing = existingNames is null
+                ? element.FindAttribute(attribute.Namespace, attribute.LocalName) < 0
+                : existingNames.Add((attribute.Namespace is { Length: 0 } ? null : attribute.Namespace, attribute.LocalName));
+            if (isMissing)
             {
                 element.AppendAttribute(attribute.LocalName, attribute.Namespace, attribute.Prefix, attribute.Value);
                 if (attribute.Namespace is null && attribute.LocalName == "nonce" && element.IsConnected)

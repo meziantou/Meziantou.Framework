@@ -532,11 +532,13 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
 
             case ExportedRecord exportedRecord:
             {
-                var record = CreateObject();
+                // The records have no prototype and their fields are data properties, as the records of this realm: the
+                // members of Object.prototype (e.g. a setter or a getter that the page defined) do not receive them
+                var record = adapter.CreateObject(adapter.Null);
                 memory[value] = record;
                 foreach (var (key, field) in exportedRecord.Fields)
                 {
-                    adapter.Set(record, Key(key), ImportRecord(field, memory));
+                    SetMember(record, key, ImportRecord(field, memory));
                 }
 
                 return record;

@@ -210,6 +210,23 @@ public sealed class GlslTests
     }
 
     [Fact]
+    public void Preprocessor_LargeArgumentUsedManyTimesFailsBeforeBuildingTheBody()
+    {
+        // B13 expands to 16,384 tokens and A uses its parameter 1,000 times: the substituted body would have 16 million tokens
+        var source = "#define B0 x x\n"
+            + string.Concat(Enumerable.Range(1, 13).Select(i => $"#define B{i} B{i - 1} B{i - 1}\n"))
+            + "#define A(x)" + string.Concat(Enumerable.Repeat(" x", 1000)) + "\n"
+            + "A(B13)\nvoid main() { }";
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var log = CompileError(source, GlslShaderStage.Vertex);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.Contains("macro expansion is too large", log, StringComparison.Ordinal);
+        Assert.True(allocated < 256L * 1024 * 1024, $"Allocated {allocated} bytes");
+    }
+
+    [Fact]
     public void Preprocessor_CommentsAndContinuations()
     {
         CompileOk("// comment é\n/* block\n comment ü */ void main() { gl_Position = vec4(0); }", GlslShaderStage.Vertex);
@@ -537,6 +554,22 @@ public sealed class GlslTests
     }
 
     [Fact]
+    public void Robustness_InvocationsShareTheBudgetOfTheDraw()
+    {
+        var program = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(1); }", "#version 300 es\nprecision mediump float; out vec4 o; void main() { for (;;) { o = vec4(1); } }", WebGL2);
+        program.BeginDraw((2 * GlslMachine.LoopBudget) + (GlslMachine.LoopBudget / 2));
+        Assert.True(program.RunFragment([], default, new TestEnvironment()).Discarded);
+        Assert.True(program.RunFragment([], default, new TestEnvironment()).Discarded);
+        Assert.Throws<GlslDrawBudgetExceededException>(() => program.RunFragment([], default, new TestEnvironment()));
+
+        // A new draw has a new budget, and an invocation without loop costs 1
+        program.BeginDraw(2);
+        program.RunVertex([], 0, 0, new TestEnvironment());
+        program.RunVertex([], 0, 0, new TestEnvironment());
+        Assert.Throws<GlslDrawBudgetExceededException>(() => program.RunVertex([], 0, 0, new TestEnvironment()));
+    }
+
+    [Fact]
     public void Robustness_DeepNesting()
     {
         var parentheses = new string('(', 10_000) + "1.0" + new string(')', 10_000);
@@ -549,6 +582,32 @@ public sealed class GlslTests
         CompileError("void main() { gl_Position = vec4(" + unary + "); }", GlslShaderStage.Vertex);
         var functions = string.Concat(Enumerable.Range(1, 3000).Select(i => $"float f{i}(float x) {{ return f{i - 1}(x) + 1.0; }}\n"));
         CompileError("float f0(float x) { return x; }\n" + functions + "void main() { gl_Position = vec4(f3000(1.0)); }", GlslShaderStage.Vertex, WebGL2);
+    }
+
+    [Fact]
+    public void Robustness_ManyDeclaratorsAndConstructorArguments()
+    {
+        var declarators = string.Join(", ", Enumerable.Range(0, 200_000).Select(i => $"a{i}"));
+        var declarations = LinkOk(SimpleVertex, "precision mediump float; void main() { float " + declarators + "; gl_FragColor = vec4(a0, a199999, 0, 1); }");
+        AssertColor(new Vector4(0, 0, 0, 1), RunFragmentColor(declarations));
+
+        var arguments = string.Join(", ", Enumerable.Repeat("u + 1.0", 65_536));
+        var constructor = LinkOk("#version 300 es\nvoid main() { gl_Position = vec4(0); }", "#version 300 es\nprecision mediump float; uniform float u; out vec4 o; void main() { float a[65536] = float[65536](" + arguments + "); o = vec4(a[0], a[65535], 0, 1); }", WebGL2);
+        AssertColor(new Vector4(1, 1, 0, 1), RunFragmentColor(constructor));
+    }
+
+    [Fact]
+    public void Robustness_LargeStructuresAndUniformBlocks()
+    {
+        const string SizeError = "Size of declared variable exceeds implementation-defined limit";
+
+        // 32768 fields of 65536 slots: the total does not fit in an int
+        var fields = string.Concat(Enumerable.Range(0, 32_768).Select(i => $"float m{i}[65536]; "));
+        Assert.Contains(SizeError, CompileError("#version 300 es\nlayout(std140) uniform Block { " + fields + "} b; void main() { gl_Position = vec4(b.m1[0]); }", GlslShaderStage.Vertex, WebGL2), StringComparison.Ordinal);
+        Assert.Contains(SizeError, CompileError("struct S { " + fields + "}; S s; void main() { gl_Position = vec4(s.m1[0]); }", GlslShaderStage.Vertex), StringComparison.Ordinal);
+
+        Assert.Contains(SizeError, CompileError("#version 300 es\nlayout(std140) uniform Block { float a[65536]; float b[1]; } b; void main() { gl_Position = vec4(b.a[0]); }", GlslShaderStage.Vertex, WebGL2), StringComparison.Ordinal);
+        CompileOk("#version 300 es\nlayout(std140) uniform Block { float a[65535]; float b[1]; } b[2]; void main() { gl_Position = vec4(b[1].b[0]); }", GlslShaderStage.Vertex, WebGL2);
     }
 
     [Fact]

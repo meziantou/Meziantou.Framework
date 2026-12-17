@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using Meziantou.Framework.WebPlatform.Css.Om;
 using Meziantou.Framework.WebPlatform.Css.Selectors;
 using Meziantou.Framework.WebPlatform.Dom;
@@ -37,6 +38,16 @@ internal sealed class CascadeRuleCollector
 
     /// <summary>The maximum depth of the nested applications of mixins.</summary>
     private const int MaxMixinDepth = 32;
+
+    /// <summary>
+    /// The maximum total length of the mixin bodies and contents blocks parsed for the applications of the mixins (each @apply
+    /// rule of a body applies the whole chain of nested mixins again, so the expansion grows exponentially with the depth):
+    /// the @apply and @contents rules are ignored once it is reached.
+    /// </summary>
+    private const int MaxMixinExpansionLength = 1024 * 1024;
+
+    /// <summary>The total length of the mixin bodies and contents blocks parsed for the applications of the mixins.</summary>
+    private long _mixinExpansionLength;
 
     /// <summary>The mixins being applied (a mixin applied by its own body is a cycle: the @apply rule is ignored).</summary>
     private readonly List<CssMixinRule> _appliedMixins = [];
@@ -431,7 +442,10 @@ internal sealed class CascadeRuleCollector
                     var bodyPrivateScope = _privateScope;
                     if (application.Contents is { } contents)
                     {
-                        var contentsRules = new CssRuleParser(application.ContentsSheet).ParseNestedRules(SerializeRules(contents), inMixinBody: true);
+                        if (!TryAddMixinExpansion(contents, out var contentsText))
+                            break;
+
+                        var contentsRules = new CssRuleParser(application.ContentsSheet).ParseNestedRules(contentsText, inMixinBody: true);
                         _currentMixin = application.Parent;
                         _privateScope = CssPrivateScope.Create(contentsRules, application.CallerPrivateScope);
                         try
@@ -530,6 +544,9 @@ internal sealed class CascadeRuleCollector
         if (prelude.Arguments.Count > mixin.Parameters.Count || _appliedMixins.Contains(mixin) || _appliedMixins.Count >= MaxMixinDepth)
             return;
 
+        if (!TryAddMixinExpansion(mixin.ChildRules, out var bodyText))
+            return;
+
         // The arguments (and the default values of the parameters) see the private properties of the @apply rule
         var application = new CssMixinApplication
         {
@@ -552,7 +569,7 @@ internal sealed class CascadeRuleCollector
         {
             // The rules are parsed again for each application, as their nesting selectors refer to the rule the mixin is applied in
             // The body of a mixin is a lexical scope of private properties, which does not see the ones of the @apply rule
-            var bodyRules = new CssRuleParser(mixin.ParentStyleSheet).ParseNestedRules(SerializeRules(mixin.ChildRules), inMixinBody: true);
+            var bodyRules = new CssRuleParser(mixin.ParentStyleSheet).ParseNestedRules(bodyText, inMixinBody: true);
             _privateScope = CssPrivateScope.Create(bodyRules, enclosing: null);
             AddRules(bodyRules, layer, scope, containers, parentSelectors, ownerParent, mixin.ParentStyleSheet?.BaseUrl ?? baseUrl);
         }
@@ -589,6 +606,26 @@ internal sealed class CascadeRuleCollector
     }
 
     private static string SerializeRules(List<CssRule> rules) => string.Join("\n", rules.Select(rule => rule.CssText));
+
+    /// <summary>Serializes the rules of a mixin body or a contents block to parse them again, unless the expansion budget is spent.</summary>
+    private bool TryAddMixinExpansion(List<CssRule> rules, [NotNullWhen(true)] out string? text)
+    {
+        if (_mixinExpansionLength >= MaxMixinExpansionLength)
+        {
+            text = null;
+            return false;
+        }
+
+        text = SerializeRules(rules);
+        _mixinExpansionLength += text.Length;
+        if (_mixinExpansionLength > MaxMixinExpansionLength)
+        {
+            text = null;
+            return false;
+        }
+
+        return true;
+    }
 
     private void AddRule(ComplexSelector selector, List<CssDeclarationEntry> declarations, CascadeLayer layer, CascadeScope? scope, CascadeContainerQuery? containers, string? baseUrl)
     {

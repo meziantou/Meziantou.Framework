@@ -120,8 +120,8 @@ event loop: run the event loop to get their callbacks (see [Time and the event l
 An observer created with `TrackVisibility` (Intersection Observer v2) also reports whether the target is visible
 (`IsVisible`): it is not when the target or an ancestor is transparent, filtered or transformed by more than a
 translation or an upscaling, or when content painted over the target covers a part of its intersection. The occluding
-content is what the page paints after the target: other boxes, text, images, the content of `svg` elements, and the
-parts of an element painted outside of its box, such as shadows (`box-shadow`, `text-shadow`), filters (`blur()`,
+content is what the page paints after the target: other boxes, text, images, the content of `svg` elements, the
+filtered backdrop of an element with a `backdrop-filter`, and the parts of an element painted outside of its box, such as shadows (`box-shadow`, `text-shadow`), filters (`blur()`,
 `drop-shadow()`, SVG filters) and outlines. The content of the SVG elements can be observed as well.
 
 ## Fonts and text

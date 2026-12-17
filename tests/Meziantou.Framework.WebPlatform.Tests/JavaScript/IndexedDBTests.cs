@@ -433,6 +433,56 @@ public sealed class IndexedDBTests : IDisposable
     }
 
     [Fact]
+    public void Key_ArraysNestedTooDeeplyAreNotValidKeys()
+    {
+        var document = Load("""
+            <script>
+              function nest(depth) {
+                let key = 1;
+                for (let i = 0; i < depth; i++)
+                  key = ['a', key];
+                return key;
+              }
+
+              function cmp(a, b) {
+                try { return String(indexedDB.cmp(a, b)); } catch (e) { return e.name; }
+              }
+
+              let depth = 0;
+              for (let key = IDBKeyRange.only(nest(2000)).lower; Array.isArray(key); key = key[1])
+                depth++;
+
+              document.title = [cmp(nest(2000), nest(2000)), cmp(nest(1999), nest(2000)), cmp(nest(2001), 1), cmp(nest(100000), 1), depth].join();
+            </script>
+            """);
+
+        Assert.Equal("0,-1,DataError,DataError,2000", document.Title);
+    }
+
+    [Fact]
+    public void Key_TheEntriesOfTheArraysAreReadInOrder()
+    {
+        var document = Load("""
+            <script>
+              const log = [];
+              function entry(name, value) {
+                const array = [];
+                Object.defineProperty(array, 0, { get() { log.push(name); return value; }, enumerable: true, configurable: true });
+                return array;
+              }
+
+              const key = [entry('a', 1), entry('b', entry('c', 2)), entry('d', 3)];
+              const thrower = [1, entry('e', entry('f', undefined)), entry('g', 4)];
+              const result = [indexedDB.cmp(key, [[1], [[2]], [3]])];
+              try { indexedDB.cmp(thrower, 1); } catch (e) { result.push(e.name); }
+              document.title = result.concat(log).join();
+            </script>
+            """);
+
+        Assert.Equal("0,DataError,a,b,c,d,e,f", document.Title);
+    }
+
+    [Fact]
     public void CreateIndex_IndexesTheExistingRecords()
     {
         var document = Load("""

@@ -50,6 +50,12 @@ internal sealed class ServiceWorkerRegistrationRecord
     /// <summary>Whether the registration was removed from the registration map (https://w3c.github.io/ServiceWorker/#dfn-service-worker-registration-unregistered).</summary>
     public bool IsUnregistered { get; set; }
 
+    /// <summary>
+    /// Whether the backend stores the registration (it was loaded from the backend, or saved with an installed or activated
+    /// worker): the groups that share the backend can have loaded it. Guarded by the backend write lock of the registry.
+    /// </summary>
+    public bool IsStored { get; set; }
+
     /// <summary>The push subscription of the registration (https://w3c.github.io/push-api/#dfn-push-subscription), or null.</summary>
     public PushSubscriptionRecord? PushSubscription { get; set; }
 

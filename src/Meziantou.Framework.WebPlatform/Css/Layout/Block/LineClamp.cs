@@ -23,7 +23,9 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 /// reserves the space of the block overflow ellipsis (<c>block-ellipsis</c>, see <see cref="InlineLayoutAlgorithm"/>), the content
 /// after the clamp point is laid out but hidden (<see cref="Fragment.IsHiddenForPaint"/>), and each block container whose
 /// content is clamped ends at the clamp point: its children restore the state of the block formatting context saved at the
-/// clamp point once they are laid out.
+/// clamp point once they are laid out. The fragments of each layout but the last are discarded (see
+/// <see cref="LayoutContext.BeginLayoutUse"/>): the next layout uses again the fragments of the boxes laid out in the same
+/// constraint space, such as a nested line-clamp container.
 /// </para>
 /// </remarks>
 internal sealed class LineClamp
@@ -33,6 +35,9 @@ internal sealed class LineClamp
 
     /// <summary>The ellipsis line of the layouts that look for the clamp point by the block size, which do not balance the lines.</summary>
     private const int NotBalanced = -2;
+
+    /// <summary>The number of layouts of the nested line-clamp containers, after their first layout, in a layout pass (see <see cref="Layout"/>).</summary>
+    private const int MaxNestedRelayouts = 10_000;
 
     private readonly int? _maxLines;
     private readonly int _clampPoint;
@@ -236,7 +241,15 @@ internal sealed class LineClamp
 
         var isLegacy = box.Style.Layout.Continue == ContinueKind.WebkitLegacy;
         var measure = new LineClamp(ellipsis, isLegacy, maxLines, int.MaxValue, -1, int.MaxValue, measures: true);
-        var result = LayoutPass(context, formattingContext, box, builder, content, measure, first: true);
+        var use = 0;
+        var result = LayoutPass(context, formattingContext, box, builder, content, measure, ref use, first: true);
+
+        // A container nested in another one is laid out by each layout of its parent, unless the layout result cache returns its
+        // fragment (it does not in the passes that do not use it, e.g. a document with anchor-positioned boxes): once the nested
+        // containers were laid out again MaxNestedRelayouts times in the pass, they are not clamped, which keeps the cost of deeply
+        // nested containers linear in their depth
+        if (context.LineClampDepth > 0 && context.NestedLineClampRelayoutCount >= MaxNestedRelayouts)
+            return Finish(result, measure, clamped: false);
 
         int? clampPoint = null;
         if (maxLines is not null && measure._maxLinesPoint >= 0 && measure._hasContentAfterMaxLines)
@@ -253,7 +266,7 @@ internal sealed class LineClamp
             {
                 var middle = low + ((high - low + 1) / 2);
                 var probe = new LineClamp(TextOverflowSide.Clip, isLegacy, maxLines: null, middle, NotBalanced, int.MaxValue, measures: false);
-                if (GetBlockSize(LayoutPass(context, formattingContext, box, builder, content, probe, first: false)) <= limit + Epsilon)
+                if (GetBlockSize(LayoutPass(context, formattingContext, box, builder, content, probe, ref use, first: false)) <= limit + Epsilon)
                 {
                     low = middle;
                 }
@@ -271,7 +284,7 @@ internal sealed class LineClamp
             if (clampPoint is not { } point)
                 return Finish(result, measure, clamped: false);
 
-            return Finish(LayoutPass(context, formattingContext, box, builder, content, measure.CreateClamp(point), first: false), measure, clamped: true);
+            return Finish(LayoutPass(context, formattingContext, box, builder, content, measure.CreateClamp(point), ref use, first: false), measure, clamped: true);
         }
 
         // The lines before the clamp point are balanced (text-wrap-style: balance); when the balanced lines do not fit in the block
@@ -280,7 +293,7 @@ internal sealed class LineClamp
         while (true)
         {
             var clamp = current == int.MaxValue ? new LineClamp(ellipsis, isLegacy, maxLines: null, int.MaxValue, -1, int.MaxValue, measures: false) : measure.CreateClamp(current);
-            result = LayoutPass(context, formattingContext, box, builder, content, clamp, first: false);
+            result = LayoutPass(context, formattingContext, box, builder, content, clamp, ref use, first: false);
             if (maxBlockSize is not { } maximum || current == -1 || GetBlockSize(result) <= maximum + Epsilon)
                 return Finish(result, measure, clamped: current != int.MaxValue);
 
@@ -312,7 +325,9 @@ internal sealed class LineClamp
         return new LineClamp(Ellipsis, IsLegacy, maxLines: null, point, ellipsisLine, lastVisibleLine, measures: false);
     }
 
-    private static ContentLayoutResult LayoutPass(LayoutContext context, FormattingContext formattingContext, ContainerBox box, FragmentBuilder builder, in ContentArea content, LineClamp clamp, bool first)
+    /// <summary>Lays out the contents of the container with a clamp state; the fragments of the previous pass are discarded.</summary>
+    /// <param name="use">The layout of the previous pass (see <see cref="LayoutContext.BeginLayoutUse"/>), replaced by the one of this pass.</param>
+    private static ContentLayoutResult LayoutPass(LayoutContext context, FormattingContext formattingContext, ContainerBox box, FragmentBuilder builder, in ContentArea content, LineClamp clamp, ref int use, bool first)
     {
         if (!first)
         {
@@ -323,6 +338,20 @@ internal sealed class LineClamp
             }
         }
 
-        return formattingContext.LayoutFlow(context, box, builder, content with { LineClamp = clamp });
+        if (!first && context.LineClampDepth > 0)
+        {
+            context.NestedLineClampRelayoutCount++;
+        }
+
+        // The fragments of the previous pass are discarded: the layout result cache returns again the fragments of the boxes laid
+        // out in the same constraint space (e.g. the independent formatting contexts, such as a nested line-clamp container), which
+        // keeps the cost of nested line-clamp containers linear in their depth
+        context.DiscardLayoutUse(use);
+        use = context.BeginLayoutUse(out var previous);
+        context.LineClampDepth++;
+        var result = formattingContext.LayoutFlow(context, box, builder, content with { LineClamp = clamp });
+        context.LineClampDepth--;
+        context.EndLayoutUse(previous);
+        return result;
     }
 }

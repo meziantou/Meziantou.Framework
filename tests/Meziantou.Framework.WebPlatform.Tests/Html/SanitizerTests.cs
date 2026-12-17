@@ -172,6 +172,89 @@ public sealed class SanitizerTests
     }
 
     [Fact]
+    public void SetHtml_DeeplyNestedElements()
+    {
+        const int Depth = 20_000;
+        var container = CreateContainer();
+        container.SetHtml(string.Concat(Enumerable.Repeat("<div title=t onclick=x><script></script>", Depth)) + "a<!--c-->b");
+
+        var depth = 0;
+        Element element = container;
+        while (element.FirstElementChild is { } child)
+        {
+            Assert.Equal("div", child.LocalName);
+            Assert.False(child.HasAttribute("onclick"));
+            Assert.Equal("t", child.GetAttribute("title"));
+            element = child;
+            depth++;
+        }
+
+        Assert.Equal(Depth, depth);
+        Assert.Equal("ab", Assert.IsType<Text>(Assert.Single(element.ChildNodes)).Data);
+    }
+
+    [Fact]
+    public void SetHtmlUnsafe_DeeplyNestedReplacedElements()
+    {
+        const int Depth = 20_000;
+        var container = CreateContainer();
+        container.SetHtmlUnsafe(string.Concat(Enumerable.Repeat("<div>a<b>b", Depth)), new SetHtmlUnsafeOptions
+        {
+            Sanitizer = new SanitizerConfig { ReplaceWithChildrenElements = ["b"] },
+        });
+
+        var depth = 0;
+        Element element = container;
+        while (element.FirstElementChild is { } child)
+        {
+            Assert.Equal("div", child.LocalName);
+            element = child;
+            depth++;
+            Assert.Equal("ab", Assert.IsType<Text>(element.FirstChild).Data);
+        }
+
+        Assert.Equal(Depth, depth);
+        Assert.Null(container.QuerySelector("b"));
+    }
+
+    [Fact]
+    public void SetHtmlUnsafe_DeeplyNestedTemplatesAndShadowRoots()
+    {
+        const int Depth = 20_000;
+        var sanitizer = new SanitizerConfig { RemoveAttributes = ["title"] };
+        var container = CreateContainer();
+        container.SetHtmlUnsafe(string.Concat(Enumerable.Repeat("<template title=t lang=en>", Depth)) + "a", new SetHtmlUnsafeOptions { Sanitizer = sanitizer });
+
+        var depth = 0;
+        Node node = container;
+        while (node.FirstChild is HtmlTemplateElement template)
+        {
+            Assert.False(template.HasAttribute("title"));
+            Assert.Equal("en", template.GetAttribute("lang"));
+            node = template.Content;
+            depth++;
+        }
+
+        Assert.Equal(Depth, depth);
+        Assert.Equal("a", node.TextContent);
+
+        container.SetHtmlUnsafe(string.Concat(Enumerable.Repeat("<div title=t lang=en><template shadowrootmode=open>", Depth)) + "a", new SetHtmlUnsafeOptions { Sanitizer = sanitizer });
+
+        depth = 0;
+        node = container;
+        while (node.FirstChild is Element host)
+        {
+            Assert.False(host.HasAttribute("title"));
+            Assert.Equal("en", host.GetAttribute("lang"));
+            node = host.ShadowRoot!;
+            depth++;
+        }
+
+        Assert.Equal(Depth, depth);
+        Assert.Equal("a", node.TextContent);
+    }
+
+    [Fact]
     public void ParseHtml()
     {
         var document = Document.ParseHtml("<p>x<script>y</script><style>z</style></p>");

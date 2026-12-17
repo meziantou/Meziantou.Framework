@@ -342,6 +342,9 @@ internal sealed class CaptureDeviceTrackSource : MediaStreamTrackSource
         }
     }
 
+    /// <summary>The user agent ends the source (e.g. the permission to use the device was revoked): its tracks end and fire <c>ended</c>.</summary>
+    internal void End() => EndAllTracks();
+
     private MediaCaptureVideoMode GetLargestMode() => _model.VideoModes.OrderByDescending(mode => (long)mode.Width * mode.Height).ThenByDescending(mode => mode.FrameRate).First();
 
     /// <summary>Whether a native mode can give its media to a track: its frames can be cropped and scaled down to the size of the track, and its frame rate decimated to the one of the track.</summary>

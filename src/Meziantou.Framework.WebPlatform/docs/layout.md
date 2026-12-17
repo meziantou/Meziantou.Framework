@@ -1241,7 +1241,8 @@ not implemented yet (the grid lanes): their children are stacked without collaps
     all their margins. These margins are only known once the children are laid out: when some of them are not zero
     (`MarginCollapsing.HasEndMargins`), `BlockFormattingContext.LayoutContents` restores the state of the context and lays
     the children out again with the index of that last child (the margins after the clamp point of a line-clamp container
-    are not trimmed);
+    are not trimmed). A container nested in `MaxNestedBlockEndMarginTrimDepth` (8) such containers lays out its children
+    once and does not trim them (`LayoutContext.BlockEndMarginTrimDepth`): each level may double the layout work;
   - the child gets `ConstraintSpace.TrimsBlockStartMargin`/`TrimsBlockEndMargin`: `FormattingContext.Layout` sets these
     margins to zero (so does `BoxFragment.TrimMargins` for the layouts that create their fragment themselves, e.g. the table
     wrapper boxes) and passes the trimming to its own children when the margin collapses with theirs
@@ -1497,6 +1498,9 @@ whose `wrap-flow` is not `auto` is an exclusion box, and the inline content of t
   the content box of the root element). When they changed, `LayoutContext.LayoutBox` restores the block formatting context
   and lays the containing block out again (`LayoutEngine.LayoutViewport` the viewport), at most `MaxRelayouts` times. The
   next layout passes start with the stored areas, so a document whose exclusions do not move is laid out once per pass.
+  Once the containing blocks nested in one laid out again for its areas were laid out again `MaxNestedRelayouts` (10,000)
+  times in a pass (`LayoutContext.TakeAllowedWrapRelayout`, `NestedWrapRelayoutCount`), the next ones keep their first
+  layout (nested containing blocks whose areas change at each layout would otherwise take time exponential in their depth).
 - **Block formatting context.** `WrappingContext.AddToContext` adds the areas to the block formatting context of the
   content of the containing block (`BlockFormattingContextState.WrapExclusions`, part of its `Save`/`Restore` snapshot):
   when the box is its root (with the ones of the initial containing block for the root element), or when it participates
@@ -3711,7 +3715,9 @@ Bidi_Mirroring_Glyph (a radical without mirrored form keeps its glyph).
 
 **Stretching.** The rows stretch their stretchy operators along the block axis to the ink extent of the other children
 (first laid out with the constraint (0, 0) when all the children stretch), the under/over scripts stretch theirs along the
-inline axis to the widest other child; the embellished operators (`MathLayoutBoxes.GetCoreOperator`: scripts and fractions
+inline axis to the widest other child (first laid out with the constraint 0 when all the children stretch; an element nested in
+`MaxNestedInlineStretchDepth` (8) such elements keeps this first layout, `LayoutContext.MathInlineStretchDepth`: each level
+lays out its children twice); the embellished operators (`MathLayoutBoxes.GetCoreOperator`: scripts and fractions
 through their first child, rows and mpadded with one embellished operator and space-like children) pass the constraint to
 their core operator. The glyph assemblies are valid with connectors shorter than `MinConnectorOverlap` (they limit the
 overlap; the outer connectors of the first and last parts are ignored), as in the browsers.
@@ -3891,10 +3897,10 @@ its user space to CSS px), by the classes of `Svg/`:
 - **Shapes** (`SvgShapeGeometry`): the path equivalent to each shape (SVG 2), flattened to polylines within 0.002 user
   units; `IsPointInFill` (nonzero/evenodd winding, the boundary included), `IsPointInStroke` (`SvgStrokeStyle`: the
   segments widened by half the width, the joins (miter with its limit, bevel, round), the caps, the zero-length subpaths,
-  the dashes restarted per subpath and scaled by `pathLength`, a transform for `vector-effect: non-scaling-stroke`) and
-  `Intersects` (for `getIntersectionList()`, `SvgIntersection`). `SvgPathGeometry` gives the lengths, the points and the
-  tangents along a path. `SvgClipping` tests the `clipPath` of an element (the fill of its shapes and texts, with
-  `clipPathUnits`).
+  the dashes restarted per subpath and scaled by `pathLength` (a solid stroke beyond 1 million dashes, as in Chromium), a
+  transform for `vector-effect: non-scaling-stroke`) and `Intersects` (for `getIntersectionList()`, `SvgIntersection`).
+  `SvgPathGeometry` gives the lengths, the points and the tangents along a path. `SvgClipping` tests the `clipPath` of an
+  element (the fill of its shapes and texts, with `clipPathUnits`).
 - **Bounding boxes** (`SvgBoundingBox`): see [Geometry](computed-style.md#geometry); `GetBoundingQuad` for
   `getClientRects()`. The `auto` size of an `image` is the default sizing of its natural size
   (`SvgImageElement.GetUsedSize`, once loaded).
@@ -3951,7 +3957,11 @@ its user space to CSS px), by the classes of `Svg/`:
   As in Chromium, a `use` whose referenced element is an ancestor of its element instance (the `use` itself, or a `use` whose
   referenced content is being tested) is a reference cycle and has no content (`SvgBoundingBox.UseChain.IsCycle`, also for
   `getBBox()`): the expansion stops at the first element referenced again, so the groups that reference each other through
-  many `use` elements are not expanded in every order of their `use` elements.
+  many `use` elements are not expanded in every order of their `use` elements. As in the painting, a hit test tests at most
+  `MaxSvgElementInstances` (100,000) elements as the content of the `use` elements: k references per level would otherwise
+  test k^depth instances. The elements over the limit are not hit. A bounding box (`SvgBoundingBox`: `getBBox()`, the object
+  bounding box units, the ResizeObserver sizes) measures at most as many elements as the content of the `use` elements, so
+  that the bounding boxes and the painting agree on the instances: the elements over the limit have no geometry.
 - **foreignObject** (`Css/Layout/Replaced/SvgForeignObjectLayout.cs`): after the sizing of the replaced box of an outermost
   `svg`, its `foreignObject` boxes are laid out as block formatting context roots with the fixed size of their `width` and
   `height` (zoomed); their fragments are children of the `svg` fragment at its content box, with
@@ -4312,10 +4322,15 @@ that are 0, the default alignment of `position-area`, the center of the default 
   `scrollbar-gutter: stable` reserves the gutter on the inline edges (the vertical scrollbar in a horizontal writing mode, the
   horizontal one in a vertical writing mode) when `overflow` is `hidden`, `scroll` or `auto`, `both-edges` on the opposite edge
   too (`GetScrollbarSides`). `FormattingContext.Layout` lays out a scroll container with its forced scrollbars (`scroll`) and the
-  `auto` scrollbars of its last layout (`ScrollState.Scrollbars`, the first guess), then again when its scrolling area needs
+  `auto` scrollbars of its last layout (the first guess: the ones of its last layout in the pass,
+  `LayoutContext.TryGetLastScrollbars`, e.g. by the first layout of an enclosing scroll container, else
+  `ScrollState.Scrollbars`), then again when its scrolling area needs
   other `auto` scrollbars (`ScrollContainers.GetNextScrollbars`: the needed scrollbars are laid out unless they were
   already tried, in which case the scrollbars of both layouts are kept, so the result cannot oscillate; a scrollbar of the
-  first guess that no layout needs is removed, as in a layout that starts without scrollbars). The
+  first guess that no layout needs is removed, as in a layout that starts without scrollbars). Once the scroll containers
+  nested in one laid out again for its scrollbars were laid out again 10,000 times in a pass
+  (`LayoutContext.NestedScrollbarRelayoutCount`), the next ones keep their first guess (nested scroll containers would
+  otherwise take time exponential in their depth). The
   boxes that are sized from the intrinsic sizes of a scroll container before its layout (a shrink-to-fit ancestor, the flex
   layout of its parent: `IntrinsicSizing.GetScrollbarGutters`) assume the scrollbars of its last layout too: when a layout
   pass displays scrollbars that were not assumed (`ContainerBox.ScrollbarGuttersPass`/`AssumedScrollbars`, checked when the
@@ -5502,7 +5517,12 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   are ellipses, an approximation of its stroke); the edges of the other shapes are computed by `PathOperations`: the
   stroke is the union of the quadrilaterals of its flattened segments and of its joins, and the unions and the differences
   of the areas are computed in horizontal slabs between the vertices and the intersections of the edges (the result is
-  a path of trapezoids, so the backends only fill and clip paths). Not done: the shaped borders of the fragments of a box
+  a path of trapezoids, so the backends only fill and clip paths). When the edges of a shape cross each other too many
+  times (an operation would take more than 10 million steps, e.g. a star polygon of hundreds of vertices), when its
+  flattened curves have more than 100,000 points (a curve has up to 512 segments), or when the operations of all its
+  shadows would take more than 40 million steps (the edges moved by each distance are cached), its next edges are the
+  shape itself (not moved by the stroke or by the spread of the shadows), and the area outside of the shape that the
+  shadows are clipped to is a rectangle and the shape with the even-odd rule. Not done: the shaped borders of the fragments of a box
   split by a fragmentation break or over several lines (each fragment has the whole shape), and the shapes in the backdrop of `backdrop-filter` and in the box values of `clip-path`.
 - **Shadows** (`Painter.Shadows.cs`): the outer `box-shadow`s below the background (the border box offset and spread, the
   radii grown by the spread as the [outset-adjusted border radius](https://drafts.csswg.org/css-borders-4/#outset-adjusted-border-radius):
@@ -5551,7 +5571,8 @@ something asks for the display list (`LayoutEngine.PaintCount` for the tests).
   the text for `under`, `left` and `right`), `text-decoration-thickness`
   (floored to device pixels as in Blink; the overline is outside of the ascent: a thick overline grows away from the text),
   the styles (dashes and waves anchored to the coordinates so the fragments are continuous,
-  wavy as quadratic curves), `text-decoration-skip-ink` (the glyph bounding boxes that cross the line, extended by its
+  wavy as quadratic curves; a wavy line of more than 100,000 half-periods, at least 200,000px, is painted solid so its path
+  stays bounded), `text-decoration-skip-ink` (the glyph bounding boxes that cross the line, extended by its
   thickness, at most 13px as in Chrome, are clipped out, their union snapped to the device pixels; also for the sideways
   glyphs of vertical text, not for the upright ones, as in the browsers; the value of the element of the text applies, not
   the one of the decorating box; the glyphs of the text fragments before and after the fragment on the line are skipped
@@ -5718,7 +5739,10 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   computed by `StyleEngine.GetUseInstanceStyle(element, parentStyle, instanceRoot)` (the rules of the document matched with the
   instance root as the root of the tree: `SelectorContext.UseInstanceRoot` stops the combinators, `:root` and the structural
   pseudo-classes there; the instance inherits from the `use` element; cached per style version). The referenced content
-  is painted whatever the display of its ancestors (e.g. `defs`); the depth of the references is limited (`MaxSvgDepth`).
+  is painted whatever the display of its ancestors (e.g. `defs`); the depth of the references is limited (`MaxSvgDepth`),
+  and so is the number of elements a paint paints as the content of the `use` elements, the markers and the patterns
+  (`MaxSvgElementInstances`, 100,000, as librsvg limits the instantiated elements): k references per level would otherwise
+  paint k^depth instances. The elements over the limit are not painted.
   The URL references of the `href` attributes (`SvgLinking`: `use`, the paint server templates, `textPath`, `mpath`,
   `filter`) are [processed as URLs](https://svgwg.org/svg2-draft/linking.html#processingURL): the leading and trailing white
   space is stripped, a URL that only differs from the URL of the document by its fragment is a same-document reference, and
@@ -5795,7 +5819,8 @@ in document order (the [painter's model](https://svgwg.org/svg2-draft/render.htm
   scaled to the snapped rectangle (an image whose size has the ratio of its `viewBox` is not letterboxed). `PaintedImage.SvgPaintedImage` draws it (clipped, `AddList`) or makes
   a `DisplayListShader` (a picture shader of the backend).
 - **Filters**: `feImage` (`ImagePrimitive`): an element of the document painted as by a `use` element in the user space of
-  the filtered element, at the origin of the primitive subregion (`RenderSvgElementForFilter`, a limited nesting), or an
+  the filtered element, at the origin of the primitive subregion (`RenderSvgElementForFilter`, a limited nesting; the element
+  references count in `MaxSvgElementInstances`, and a reference over the limit is transparent), or an
   image drawn in the subregion with its `preserveAspectRatio`: a `data:` image, or the image fetched by the element
   (`SvgFEImageElement.Image`, fetched as the image of an SVG `image` element: it delays the load event and the filter is
   transparent until it is loaded).

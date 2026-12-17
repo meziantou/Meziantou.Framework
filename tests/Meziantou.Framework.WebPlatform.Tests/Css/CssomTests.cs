@@ -692,6 +692,56 @@ public sealed class CssomTests
         Assert.Equal("HierarchyRequestError", exception.Name);
     }
 
+    [Fact]
+    public void GroupingRule_InsertRuleNestedDeeperThanTheParserNestsRules_ThrowsHierarchyRequestError()
+    {
+        using var context = new BrowsingContext();
+        var document = context.Navigate(_ => "<!DOCTYPE html><style></style><div></div>");
+        var sheet = (CssStyleSheet)document.StyleSheets[0];
+        sheet.InsertRule("@media all { }", 0);
+        var rule = (CssGroupingRule)sheet.CssRules[0]!;
+        var count = 1;
+        DomException? exception = null;
+        for (; count < 100_000; count++)
+        {
+            try
+            {
+                rule.InsertRule("@media all { }", 0);
+            }
+            catch (DomException ex)
+            {
+                exception = ex;
+                break;
+            }
+
+            rule = (CssGroupingRule)rule.CssRules[0]!;
+        }
+
+        Assert.Equal("HierarchyRequestError", exception?.Name);
+        Assert.Equal(257, count);
+
+        // The parser nests the rules as deeply
+        var parsed = new CssStyleSheet();
+        parsed.ReplaceSync(string.Concat(Enumerable.Repeat("@media all { ", 300)) + new string('}', 300));
+        var parsedCount = 0;
+        for (var parsedRule = parsed.CssRules.Item(0); parsedRule is not null; parsedRule = ((CssGroupingRule)parsedRule).CssRules.Item(0))
+        {
+            parsedCount++;
+        }
+
+        Assert.Equal(count, parsedCount);
+
+        // A rule whose own child rules would go deeper than the limit cannot be inserted either
+        var parent = (CssGroupingRule)rule.ParentRule!;
+        parent.DeleteRule(0);
+        Assert.Equal("HierarchyRequestError", Assert.Throws<DomException>(() => parent.InsertRule("@media all { div { color: red } }", 0)).Name);
+
+        // The rules at the deepest level apply
+        parent.InsertRule("div { color: green }", 0);
+        var div = document.QuerySelector("div")!;
+        Assert.Equal("rgb(0, 128, 0)", document.DefaultView!.GetComputedStyle(div).Color);
+    }
+
     [Theory]
     [InlineData("@function --f() { }", "@function --f() { }")]
     [InlineData("@function --f(--x, --y <length>: 1px) returns type(<length> | auto) { result: var(--x); }", "@function --f(--x, --y <length>: 1px) returns type(<length> | auto) { result: var(--x); }")]

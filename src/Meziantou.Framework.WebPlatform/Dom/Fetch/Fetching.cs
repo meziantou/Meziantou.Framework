@@ -622,8 +622,9 @@ internal static class Fetching
             // The file: URLs are left to the implementation: the loader gets the resources of the documents (but not the ones
             // of fetch() and XMLHttpRequest), without the HTTP semantics (no credentials, no redirect). As in the browsers, only
             // a local file can load the local files: the subresources of the other documents (of the web, of a data: URL...)
-            // are network errors (the navigations are checked by the navigation)
-            case "file" when request.Destination != RequestDestination.Empty && (request.Client is null || request.Mode == RequestMode.Navigate || BrowsingContext.IsLocalFileDocument(request.Client)):
+            // are network errors (the navigations are checked by the navigation). The resources of the embed and object
+            // elements have the "navigate" mode but are not navigations: they are checked as the subresources
+            case "file" when request.Destination != RequestDestination.Empty && (request.Client is null || (request.Mode == RequestMode.Navigate && request.Destination is not (RequestDestination.Embed or RequestDestination.Object)) || BrowsingContext.IsLocalFileDocument(request.Client)):
                 return await NetworkFetchAsync(request, [.. request.HeaderList], includeCredentials: false, dictionary: null, cancellationToken).ConfigureAwait(false);
 
             default:
@@ -1931,7 +1932,8 @@ internal static class Fetching
 
     /// <summary>
     /// Adds the URLs of the redirects followed by the loader to the URL list of a request. Returns false (a network error)
-    /// when one of them is blocked, or when the request of a "same-origin" mode is redirected to another origin. A redirect
+    /// when one of them is blocked, when one of them is the <c>http:</c> URL of a Known HSTS Host (it is not upgraded to
+    /// <c>https:</c>), or when the request of a "same-origin" mode is redirected to another origin. A redirect
     /// to another origin taints the response of a no-cors request (opaque) or of a CORS request (the CORS check applies).
     /// </summary>
     private static bool ApplyLoaderRedirects(FetchRequest request, IEnumerable<string> urls)
@@ -1955,6 +1957,11 @@ internal static class Fetching
             }
 
             if (IsBlocked(request))
+                return false;
+
+            // https://fetch.spec.whatwg.org/#main-fetch, step 11: the http: URL of a Known HSTS Host is fetched over https:. The
+            // loader already requested it over http: (it followed the redirect itself), so its response is a network error.
+            if (url.Scheme == "http" && StrictTransportSecurity.IsKnownHost(request, url))
                 return false;
 
             // https://fetch.spec.whatwg.org/#main-fetch, step 12: the response tainting of the URL

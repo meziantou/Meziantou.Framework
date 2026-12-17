@@ -392,7 +392,10 @@ internal static partial class ColumnBreaker
                     var lastStart = _columns.Position;
                     var lastDisplayOffset = _columns.DisplayOffset;
                     _columns.StartBreakAppeal = columns == 0 ? null : rowAppeal;
-                    var result = _columns.Advance(columnBlockSize);
+
+                    // (as the last fragmentainer of FindBreaks, the last column of the container has the rest of the content of the
+                    // row: a guard against degenerate inputs, e.g. rows of 1px for a tall content)
+                    var result = _columns.Advance(_nested.Columns.Count < MaxFragmentainers - 1 ? columnBlockSize : double.PositiveInfinity);
                     _columns.StartBreakAppeal = null;
                     rowAppeal = Worst(rowAppeal, result.Appeal == BreakAppeal.Forced ? BreakAppeal.Perfect : result.Appeal);
                     var column = new NestedColumn
@@ -472,7 +475,7 @@ internal static partial class ColumnBreaker
                 {
                     // As in Blink, the absolutely positioned boxes use all the columns of a row before they continue in the next
                     // row (after the column spanner): the columns without in-flow content
-                    for (; columns < columnCount; columns++)
+                    for (; columns < columnCount && _nested.Columns.Count < MaxFragmentainers; columns++)
                     {
                         _nested.Columns.Add(new NestedColumn { OuterIndex = index, Start = double.PositiveInfinity, IndexInRow = columns, BlockOffset = offset, BlockSize = columnBlockSize });
                         _nested.Fragmentainers.BlockSizes.Add(columnBlockSize);

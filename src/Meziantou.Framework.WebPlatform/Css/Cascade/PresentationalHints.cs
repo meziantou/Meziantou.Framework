@@ -29,6 +29,7 @@ internal static partial class PresentationalHints
 
         // Most elements have no presentational hint: the builder of the current thread is reused
         var css = StringBuilderCache.Acquire();
+        string? fontFamily = null;
         switch (element.LocalName)
         {
             case "body":
@@ -241,10 +242,8 @@ internal static partial class PresentationalHints
             case "font":
                 // https://html.spec.whatwg.org/multipage/rendering.html#phrasing-content-3
                 AppendColor(css, "color", element.GetAttributeValue("color"));
-                if (element.GetAttributeValue("face") is { Length: > 0 } face)
-                {
-                    css.Append("font-family: ").Append(face).Append(';');
-                }
+                // The face attribute is parsed as one value of font-family (see AddPropertyValue), not as declarations
+                fontFamily = element.GetAttributeValue("face") is { Length: > 0 } face ? face : null;
 
                 if (GetLegacyFontSize(element.GetAttributeValue("size")) is { } size)
                 {
@@ -254,7 +253,7 @@ internal static partial class PresentationalHints
                 break;
         }
 
-        if (css.Length == 0)
+        if (css.Length == 0 && fontFamily is null)
         {
             StringBuilderCache.Release(css);
             return null;
@@ -262,6 +261,11 @@ internal static partial class PresentationalHints
 
         var declarations = new List<CssDeclarationEntry>();
         CssStyleDeclaration.ParseDeclarationBlock(StringBuilderCache.GetStringAndRelease(css), declarations, atRule: null);
+        if (fontFamily is not null)
+        {
+            AddPropertyValue(declarations, "font-family", fontFamily);
+        }
+
         return declarations;
     }
 
@@ -495,18 +499,38 @@ internal static partial class PresentationalHints
         }
 
         declarations ??= [];
-        var count = declarations.Count;
-        CssStyleDeclaration.ParseDeclarationBlock(name + ":" + value, declarations, atRule: null);
-        if (declarations.Count == count && double.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+        if (AddPropertyValue(declarations, name, value))
+            return;
+
+        if (double.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _))
         {
-            CssStyleDeclaration.ParseDeclarationBlock(name + ":" + value.Trim() + "px", declarations, atRule: null);
+            AddPropertyValue(declarations, name, value.Trim() + "px");
         }
-        else if (declarations.Count == count && (name == "transform-origin" || (name == "clip-path" && !value.AsSpan().ContainsAny('"', '\''))))
+        else if (name == "transform-origin" || (name == "clip-path" && !value.AsSpan().ContainsAny('"', '\'')))
         {
             // A list of unitless numbers (e.g. transform-origin="170 150"), or the unitless lengths of a basic shape (e.g.
             // clip-path="inset(0 50 0 0)"; a string is the path data of path()): the numbers are user units
-            CssStyleDeclaration.ParseDeclarationBlock(name + ":" + UnitlessNumber().Replace(value, "${number}px"), declarations, atRule: null);
+            AddPropertyValue(declarations, name, UnitlessNumber().Replace(value, "${number}px"));
         }
+    }
+
+    /// <summary>
+    /// Adds the declarations of a presentation attribute, whose value is parsed as one value of its property
+    /// (https://drafts.csswg.org/cssom/#parse-a-css-value), like the browsers: a value that is not a value of the property, such
+    /// as a list of declarations ("red; display: none") or an important value ("red !important"), is invalid. Returns whether
+    /// the value is valid.
+    /// </summary>
+    private static bool AddPropertyValue(List<CssDeclarationEntry> declarations, string property, string value)
+    {
+        if (CssStyleDeclaration.ParsePropertyValue(atRule: null, property, value) is not { } longhands)
+            return false;
+
+        foreach (var longhand in longhands)
+        {
+            CssStyleDeclaration.AddDeclaration(declarations, new CssDeclarationEntry(longhand, important: false));
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -516,10 +540,9 @@ internal static partial class PresentationalHints
     public static List<CssDeclarationEntry> ParseSvgPresentationAttribute(string name, string value)
     {
         var declarations = new List<CssDeclarationEntry>();
-        CssStyleDeclaration.ParseDeclarationBlock(name + ":" + value, declarations, atRule: null);
-        if (declarations.Count == 0 && double.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+        if (!AddPropertyValue(declarations, name, value) && double.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _))
         {
-            CssStyleDeclaration.ParseDeclarationBlock(name + ":" + value.Trim() + "px", declarations, atRule: null);
+            AddPropertyValue(declarations, name, value.Trim() + "px");
         }
 
         return declarations;

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
@@ -162,6 +163,10 @@ public sealed partial class CounterStyleTests : IDisposable
     // The math functions of the integers
     [InlineData("system: fixed calc(1 + 1); symbols: A B C", "1. |A. |B. |C. |5. ")]
     [InlineData("system: extends decimal; pad: calc(1 + sign(1em)) '0'", "01. |02. |03. |04. |05. ")]
+
+    // The integers beyond the range of the 32-bit integers are clamped to it
+    [InlineData("system: extends decimal; pad: 4611686020574871552 'ab'", "1. |2. |3. |4. |5. ")]
+    [InlineData("system: fixed -9223372036854775808; symbols: A B C", "1. |2. |3. |4. |5. ")]
     public void CounterStyleRule(string descriptors, string expected)
         => Assert.Equal(expected, Texts("<style>@counter-style foo { " + descriptors + " } ol { list-style: foo inside }</style><ol><li><li><li><li><li></ol>"));
 
@@ -191,6 +196,25 @@ public sealed partial class CounterStyleTests : IDisposable
             </style>
             <ol><li style="list-style-type: a"></ol><ol><li style="list-style-type: b"></ol><ol><li style="list-style-type: d"></ol>
             """).Replace("! ", ". ", StringComparison.Ordinal));
+
+    // A long chain of extends: the counter styles are created without recursing once per link
+    [Fact]
+    public void CounterStyleRule_LongExtendsChain()
+    {
+        const int Length = 50_000;
+        var rules = new StringBuilder();
+        for (var i = 0; i < Length; i++)
+        {
+            rules.Append(CultureInfo.InvariantCulture, $"@counter-style a{i} {{ system: extends a{i + 1}; prefix: '{i % 10}' }}");
+        }
+
+        rules.Append(CultureInfo.InvariantCulture, $"@counter-style a{Length} {{ system: extends b }}");
+        rules.Append("@counter-style b { system: extends c; suffix: '! ' } @counter-style c { system: extends b } ol { list-style-position: inside }");
+        Assert.Equal("01! |11! |1! ", Texts($"""
+            <style>{rules}</style>
+            <ol style="list-style-type: a0"><li></ol><ol style="list-style-type: a1"><li></ol><ol style="list-style-type: a{Length}"><li></ol>
+            """));
+    }
 
     [Fact]
     public void CounterStyleRule_FallbackLoopIsDecimal()
@@ -309,6 +333,21 @@ public sealed partial class CounterStyleTests : IDisposable
             </style>
             <span class=b><span class=u></span><span class=r><span class=u></span></span></span>
             """));
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Counters_ManyCountersInScope()
+    {
+        await Task.Yield();
+
+        // Each sibling instantiates a counter of a distinct name: the following boxes have all of them in scope. The child of
+        // each sibling changes a counter, so the next sibling inherits the values of the child.
+        const int Count = 3000;
+        var resets = string.Concat(Enumerable.Range(0, Count).Select(i => $"<p style='counter-reset: c{i} {i}'><i></i></p>"));
+        var plain = string.Concat(Enumerable.Repeat("<p></p>", Count));
+        var document = Parse($"<style>p {{ margin: 0 }} i {{ counter-increment: c0 }} #last::before {{ content: counter(c0) '-' counter(c{Count - 1}) '-' counter(c1) }} #last {{ counter-increment: c1 5 }}</style><div>{resets}{plain}<p id=last></p></div>");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal($"{Count}-{Count - 1}-6", Texts(document));
     }
 
     [Fact]

@@ -131,13 +131,16 @@ public sealed class AudioBuffer
         return GetLiveChannel((int)channel);
     }
 
-    /// <summary>Gets the samples of a channel: the writes are visible to the scripts (until the content is acquired by a node).</summary>
+    /// <summary>
+    /// Gets the samples of a channel: the writes are visible to the scripts (until the content is acquired by a node). The
+    /// span is empty when the scripts detached the buffer of the array of the channel (e.g. transferred it to a worker).
+    /// </summary>
     /// <exception cref="DomException">The channel does not exist (an <c>IndexSizeError</c>).</exception>
     [NotInIdl("The samples for the .NET code: the getChannelData operation is GetChannelDataArray")]
     public Span<float> GetChannelData(int channel)
     {
         ValidateChannel((uint)channel);
-        return AsFloats(GetLiveChannel(channel).Bytes.Span);
+        return AsFloats(GetLiveChannel(channel).CurrentBytes.Span);
     }
 
     /// <summary>Copies the samples of a channel, from a frame, to an array.</summary>
@@ -149,6 +152,11 @@ public sealed class AudioBuffer
         ValidateChannel(channelNumber);
         var target = AsFloats(destination);
         if (bufferOffset >= Length)
+            return;
+
+        // Like Chromium and Firefox, nothing is copied from a channel whose array was detached by the scripts (e.g.
+        // transferred to a worker): its data block belongs to the new owner of the buffer
+        if (_channels[channelNumber] is { IsDetached: true })
             return;
 
         var source = GetChannelContent((int)channelNumber);
@@ -174,7 +182,11 @@ public sealed class AudioBuffer
         if (bufferOffset >= Length)
             return;
 
-        var target = AsFloats(GetLiveChannel((int)channelNumber).Bytes.Span);
+        // Like Chromium and Firefox, nothing is copied to a channel whose array was detached by the scripts
+        var target = AsFloats(GetLiveChannel((int)channelNumber).CurrentBytes.Span);
+        if (target.IsEmpty)
+            return;
+
         var count = (int)Math.Min(Length - bufferOffset, (uint)samples.Length);
         samples[..count].CopyTo(target[(int)bufferOffset..]);
     }
@@ -213,7 +225,7 @@ public sealed class AudioBuffer
     private ReadOnlySpan<float> GetChannelContent(int channel)
     {
         if (_channels[channel] is { } live)
-            return AsFloats(live.Bytes.Span);
+            return AsFloats(live.CurrentBytes.Span);
 
         return _acquired is { } acquired ? acquired[channel] : default;
     }
@@ -259,8 +271,11 @@ public sealed class AudioBuffer
         return acquired;
     }
 
-    /// <summary>Gets the samples of a channel for the .NET code that fills the buffer (e.g. the rendering of an offline context).</summary>
-    internal Span<float> GetWritableChannel(int channel) => AsFloats(GetLiveChannel(channel).Bytes.Span);
+    /// <summary>
+    /// Gets the samples of a channel for the .NET code that fills the buffer (e.g. the rendering of an offline context), or
+    /// an empty span when the scripts detached the buffer of the array of the channel.
+    /// </summary>
+    internal Span<float> GetWritableChannel(int channel) => AsFloats(GetLiveChannel(channel).CurrentBytes.Span);
 
     private static Span<float> AsFloats(Span<byte> bytes) => unsafe(MemoryMarshal.Cast<byte, float>(bytes));
 

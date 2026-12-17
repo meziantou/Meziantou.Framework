@@ -357,6 +357,13 @@ internal sealed class ElementRareData : NodeRareData
         set => GetFormControl(value is not null)?.ParserFormOwner = value;
     }
 
+    /// <summary>The registration of an element with a form attribute in the elements of its document indexed by this attribute.</summary>
+    public Document.FormAttributeRegistration? FormAttributeRegistration
+    {
+        get => _formControl?.FormAttributeRegistration;
+        set => GetFormControl(value is not null)?.FormAttributeRegistration = value;
+    }
+
     /// <summary>The labels of a labelable element.</summary>
     public NodeList? Labels
     {
@@ -507,6 +514,7 @@ internal sealed class ElementRareData : NodeRareData
     private sealed class FormControlData
     {
         public HtmlFormElement? ParserFormOwner;
+        public Document.FormAttributeRegistration? FormAttributeRegistration;
         public NodeList? Labels;
         public string? CustomValidityErrorMessage;
         public ValidityState? Validity;

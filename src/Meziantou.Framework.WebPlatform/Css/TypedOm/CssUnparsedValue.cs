@@ -141,18 +141,33 @@ public sealed class CssUnparsedValue : CssStyleValue, IReadOnlyList<CssUnparsedS
         return builder.ToString();
     }
 
-    internal void Serialize(StringBuilder builder) => Serialize(builder, path: null);
-
     /// <summary>
     /// Serializes the segments. A script can make a value contain itself (the fallback of one of its references, directly or
-    /// not): the fallback of a reference that is on the <paramref name="path"/> of the values being serialized is omitted,
-    /// so the serialization ends.
+    /// not): the fallback of a reference whose value is being serialized (the value or one of the values that contain it) is
+    /// omitted, so the serialization ends. A script can also nest fallbacks deeply, so the values being serialized are kept
+    /// on an explicit stack instead of the stack of the thread.
     /// </summary>
-    private void Serialize(StringBuilder builder, HashSet<CssUnparsedValue>? path)
+    internal void Serialize(StringBuilder builder)
     {
-        foreach (var token in _tokens)
+        Stack<(CssUnparsedValue Value, int Index)>? parents = null;
+        HashSet<CssUnparsedValue>? path = null; // The values on the parents stack
+        var current = this;
+        var index = 0;
+        while (true)
         {
-            switch (token.Value)
+            if (index == current._tokens.Count)
+            {
+                if (parents is null || !parents.TryPop(out var parent))
+                    break;
+
+                // The end of the var() whose fallback is complete
+                path!.Remove(parent.Value);
+                builder.Append(')');
+                (current, index) = parent;
+                continue;
+            }
+
+            switch (current._tokens[index++].Value)
             {
                 case string text:
                     CssSubstitution.AppendSeparated(builder, text);
@@ -161,16 +176,21 @@ public sealed class CssUnparsedValue : CssStyleValue, IReadOnlyList<CssUnparsedS
                 case CssVariableReferenceValue reference:
                     CssSubstitution.AppendSeparated(builder, "var(");
                     builder.Append(CssSerializer.SerializeIdentifier(reference.Variable));
-                    if (reference.Fallback is { } fallback && (path is null || !path.Contains(fallback)) && fallback != this)
+                    if (reference.Fallback is { } fallback && (path is null || !path.Contains(fallback)) && fallback != current)
                     {
                         path ??= new(ReferenceEqualityComparer.Instance);
-                        path.Add(this);
+                        path.Add(current);
+                        parents ??= new();
+                        parents.Push((current, index));
                         builder.Append(',');
-                        fallback.Serialize(builder, path);
-                        path.Remove(this);
+                        current = fallback;
+                        index = 0;
+                    }
+                    else
+                    {
+                        builder.Append(')');
                     }
 
-                    builder.Append(')');
                     break;
             }
         }

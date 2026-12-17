@@ -121,6 +121,43 @@ public sealed class CssParsingTests
         AssertJson(expected, ToJson(CssParser.ParseBlockContents(input, reportErrors: true), CssTokenizer.Preprocess(input)), input);
     }
 
+    // A {}-block is only allowed as the whole value of a declaration (with an optional !important) that is not a custom property
+    [Theory]
+    [InlineData("a:{}", true)]
+    [InlineData("a: {} ", true)]
+    [InlineData("a:{}!important", true)]
+    [InlineData("a: {} ! IMPORTANT ", true)]
+    [InlineData("--a:{} b {}", true)]
+    [InlineData("initial-value:b {}", true)]
+    [InlineData("a:b {}", false)]
+    [InlineData("a:{} b {}", false)]
+    [InlineData("a:{}{}", false)]
+    [InlineData("a:{} !", false)]
+    [InlineData("a:{} ! b {}", false)]
+    [InlineData("a:{} !important b {}", false)]
+    [InlineData("a:{} !important !important {}", false)]
+    public void BlockContents_DeclarationWithBlock(string input, bool isDeclaration)
+    {
+        var node = CssParser.ParseBlockContents(input, reportErrors: true)[0];
+        Assert.Equal(isDeclaration, node is CssDeclaration);
+    }
+
+    // The nested rules that are not separated by a semicolon are parsed in linear time
+    [Theory(Timeout = 60_000)]
+    [InlineData("div{}")]
+    [InlineData(".a{}")]
+    [InlineData("a:{}")]
+    [InlineData("a:{} b")]
+    public async Task BlockContents_ManyNestedRules(string rule)
+    {
+        await Task.Yield();
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        const int Count = 200_000;
+        var nodes = CssParser.ParseBlockContents(string.Concat(Enumerable.Repeat(rule + " ", Count)));
+        Assert.Equal(Count, nodes.Count);
+        Assert.All(nodes.Take(Count - 1), node => Assert.IsType<CssQualifiedRule>(node)); // The last "a:{}" is a declaration
+    }
+
     [Theory]
     [MemberData(nameof(OneDeclarationTests))]
     public void OneDeclaration(string file, int index)

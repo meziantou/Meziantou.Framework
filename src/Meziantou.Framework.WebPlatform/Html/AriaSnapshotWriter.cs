@@ -16,16 +16,23 @@ internal static class AriaSnapshotWriter
     public static string Write(AccessibilityNode root)
     {
         var builder = new StringBuilder();
-        if (root.Properties.Role is "" or "none" or "generic")
+        IReadOnlyList<AccessibilityNode> nodes = root.Properties.Role is "" or "none" or "generic" ? root.Children : [root];
+
+        // An explicit stack of the children being written at each level: a deep tree does not overflow the call stack
+        var stack = new Stack<(IReadOnlyList<AccessibilityNode> Children, int Index, int Depth)>();
+        stack.Push((nodes, 0, 0));
+        while (stack.TryPop(out var entry))
         {
-            foreach (var child in root.Children)
+            if (entry.Index >= entry.Children.Count)
+                continue;
+
+            // The next sibling is written after the descendants of the current node
+            stack.Push((entry.Children, entry.Index + 1, entry.Depth));
+            var node = entry.Children[entry.Index];
+            if (WriteNode(builder, node, entry.Depth))
             {
-                WriteNode(builder, child, 0);
+                stack.Push((node.Children, 0, entry.Depth + 1));
             }
-        }
-        else
-        {
-            WriteNode(builder, root, 0);
         }
 
         // The lines are separated by a line feed, without a final one
@@ -97,12 +104,13 @@ internal static class AriaSnapshotWriter
         return builder.ToString();
     }
 
-    private static void WriteNode(StringBuilder builder, AccessibilityNode node, int depth)
+    /// <summary>Writes the line of a node and its properties, and returns whether its children must be written below them.</summary>
+    private static bool WriteNode(StringBuilder builder, AccessibilityNode node, int depth)
     {
         if (node.Properties.Role == "text")
         {
             WriteText(builder, node.Properties.Name, depth);
-            return;
+            return false;
         }
 
         AppendIndent(builder, depth);
@@ -116,13 +124,13 @@ internal static class AriaSnapshotWriter
         if (!hasProps && node.Children.Count == 0)
         {
             builder.Append('\n');
-            return;
+            return false;
         }
 
         if (!hasProps && singleText is not null)
         {
             builder.Append(": ").Append(EscapeValueIfNeeded(singleText)).Append('\n');
-            return;
+            return false;
         }
 
         builder.Append(":\n");
@@ -136,10 +144,7 @@ internal static class AriaSnapshotWriter
             WriteProp(builder, "placeholder", placeholder, depth + 1);
         }
 
-        foreach (var child in node.Children)
-        {
-            WriteNode(builder, child, depth + 1);
-        }
+        return true;
     }
 
     private static void WriteText(StringBuilder builder, string text, int depth)

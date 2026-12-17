@@ -260,6 +260,47 @@ public sealed class WebTransportTests : IDisposable
     }
 
     [Fact]
+    public async Task WebTransport_IgnoresTheArrayIteratorReplacedAfterTheOptionsAreChecked()
+    {
+        // The requireUnreliable member is read after the headers and the protocols are checked: the iterator of the arrays
+        // replaced there must not change the request
+        var loader = new StubLoader();
+        var context = CreateContext(loader);
+        var document = Load(context, """
+            <script>
+              const original = Array.prototype[Symbol.iterator];
+              const wt = new WebTransport('https://example.com:4433/session', {
+                allowPooling: true,
+                headers: [['X-One', '1']],
+                protocols: ['a'],
+                get requireUnreliable() {
+                  Array.prototype[Symbol.iterator] = function () {
+                    if (this.length === 0) return original.call([{ algorithm: 'sha-256', value: new Uint8Array(32) }]);
+                    if (this[0] === 'a') return original.call(['a', 'a', 'b\n']);
+                    if (Array.isArray(this[0])) return original.call([['x-one', '1'], ['cookie', 'c'], ['origin', 'https://other.example'], [':authority', 'other.example'], ['wt-available-protocols', '"x"']]);
+                    return original.call(this);
+                  };
+                  return false;
+                },
+              });
+              Array.prototype[Symbol.iterator] = original;
+              wt.ready.catch(e => {
+                document.title = e.constructor.name;
+              });
+            </script>
+            """, "https://example.com/page");
+
+        await WaitForTitleAsync(document);
+
+        Assert.Equal("WebTransportError", document.Title);
+        var request = Assert.Single(loader.Requests);
+        Assert.Equal([KeyValuePair.Create("origin", "https://example.com"), KeyValuePair.Create("x-one", "1")], request.Headers);
+        Assert.Equal(["a"], request.Protocols);
+        Assert.Empty(request.ServerCertificateHashes);
+        Assert.True(request.AllowPooling);
+    }
+
+    [Fact]
     public void WebTransportError_StructuredCloneKeepsTheSourceAndTheErrorCode()
     {
         var context = CreateContext(new StubLoader());

@@ -108,6 +108,80 @@ public sealed class GridFormattingContextTests : IDisposable
         Assert.Equal(Rect(20, 0, 10, 10), GetRect(dense, "c"));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task AutoPlacement_Dense_SkipsTheOccupiedCellsOfLargeItems()
+    {
+        await Task.Yield();
+
+        // The first item fills the rows of the limited grid but the last one: each auto-placed item skips its cells, not one cell
+        // at a time
+        const int Max = GridExplicitAxis.MaxLine;
+        const int Count = 300;
+        var columns = new GridAxisPlacement[Count + 2];
+        var rows = new GridAxisPlacement[Count + 2];
+        columns[0] = GridAxisPlacement.Definite(-Max, Max);
+        rows[0] = GridAxisPlacement.Definite(0, Max - 1);
+        columns[1] = GridAxisPlacement.Definite(-Max, 0);
+        rows[1] = GridAxisPlacement.Definite(Max - 1, Max);
+        for (var i = 2; i < columns.Length; i++)
+        {
+            columns[i] = GridAxisPlacement.Auto(2);
+            rows[i] = GridAxisPlacement.Auto(1);
+        }
+
+        GridPlacement.PlaceItems(columns, rows, explicitColumns: 1, explicitRows: 1, new GridAutoFlow(IsColumn: false, IsDense: true));
+
+        for (var i = 2; i < columns.Length; i++)
+        {
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            Assert.Equal(GridAxisPlacement.Definite(2 * (i - 2), 2 * (i - 1)), columns[i]);
+            Assert.Equal(GridAxisPlacement.Definite(Max - 1, Max), rows[i]);
+        }
+    }
+
+    [Theory(Timeout = 60_000)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AutoPlacement_ItemsAfterTheLimitedGrid_AreClampedToItsLastTrack(bool dense)
+    {
+        await Task.Yield();
+
+        // https://drafts.csswg.org/css-grid-2/#overlarge-grids: the items placed after the end of the limited grid overlap in its
+        // last track, in the axis of the auto-placement (definite column) and in the other axis (definite row)
+        const int Max = GridExplicitAxis.MaxLine;
+        const int Count = 500;
+        var columns = new GridAxisPlacement[2 * Count];
+        var rows = new GridAxisPlacement[2 * Count];
+        for (var i = 0; i < Count; i++)
+        {
+            columns[i] = GridAxisPlacement.Definite(0, 1);
+            rows[i] = GridAxisPlacement.Auto(Max);
+            columns[Count + i] = GridAxisPlacement.Auto(Max);
+            rows[Count + i] = GridAxisPlacement.Definite(-1, 0);
+        }
+
+        GridPlacement.PlaceItems(columns, rows, explicitColumns: 1, explicitRows: 1, new GridAutoFlow(IsColumn: false, IsDense: dense));
+
+        for (var i = 0; i < Count; i++)
+        {
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            Assert.Equal(GridAxisPlacement.Definite(0, 1), columns[i]);
+            Assert.Equal(i is 0 ? GridAxisPlacement.Definite(0, Max) : GridAxisPlacement.Definite(Max - 1, Max), rows[i]);
+            Assert.Equal(i is 0 ? GridAxisPlacement.Definite(0, Max) : GridAxisPlacement.Definite(Max - 1, Max), columns[Count + i]);
+            Assert.Equal(GridAxisPlacement.Definite(-1, 0), rows[Count + i]);
+        }
+    }
+
+    [Fact]
+    public void AutoPlacement_ItemsAfterTheLimitedGrid_OverlapInItsLastTrack()
+    {
+        // The implicit grid does not grow past the limited grid (https://drafts.csswg.org/css-grid-2/#overlarge-grids)
+        const string Item = "<div style='grid-column: 1; grid-row: span 10000'></div>";
+        var document = Parse("<div id=g style='display: grid; width: 10px; grid-auto-rows: 1px'>" + Item + Item + "<div id=c style='grid-column: 1; grid-row: span 10000'></div></div>");
+        Assert.Equal(Rect(0, 9999, 10, 1), GetRect(document, "c"));
+        Assert.Equal(GridExplicitAxis.MaxLine, GetComputed(document, "g", "grid-template-rows").Split(' ').Length);
+    }
+
     [Fact]
     public void ImplicitTracks_BeforeTheExplicitGrid()
     {
@@ -126,6 +200,41 @@ public sealed class GridFormattingContextTests : IDisposable
 
         var fit = Parse("<div id=g style='display: grid; width: 230px; grid-template-columns: repeat(auto-fit, 50px); gap: 10px'><div></div></div>");
         Assert.Equal("50px 0px 0px 0px", GetComputed(fit, "g", "grid-template-columns"));
+    }
+
+    [Fact]
+    public void ExplicitGrid_RepetitionsStopAtTheLimitOfTheGrid()
+    {
+        // The first repeat() fills the explicit grid (https://drafts.csswg.org/css-grid-2/#overlarge-grids): the names of its
+        // last line are kept, and the following segments are not expanded
+        var columns = "repeat(10000, [a] 1px) [b] 1px [c] " + string.Join(' ', Enumerable.Repeat("repeat(10000, 1px)", 200));
+        var document = Parse($"<div id=g style='display: grid; grid-template-columns: {columns}'></div>");
+        var grid = document.GetStyleEngine().GetStyle(document.GetElementById("g")!).Layout.Grid;
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var axis = GridExplicitAxis.Create(grid, GridAxis.Columns, size: null, maxSize: null, minSize: null, gap: 0);
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        Assert.Equal(GridExplicitAxis.MaxLine, axis.TrackCount);
+        Assert.Equal(GridExplicitAxis.MaxLine, axis.TemplateTracks.Length);
+        Assert.Equal(GridExplicitAxis.MaxLine, Assert.Single(axis.GetLines("b")!));
+        Assert.Null(axis.GetLines("c"));
+        Assert.True(allocated < 10_000_000, $"Allocated {allocated} bytes");
+    }
+
+    [Fact]
+    public void ExplicitGrid_RepeatCountIsClampedToTheLimitOfTheGrid()
+    {
+        // The count of repeat() is clamped so that its tracks stay below the limit of the grid (as Chromium does), so the size
+        // of the other tracks is computed from at most 10000 tracks when computing the number of auto-fill repetitions
+        var document = Parse("<div id=g style='display: grid; grid-template-columns: repeat(auto-fill, 10px) repeat(2147483647, 0px 0px)'></div>");
+        var grid = document.GetStyleEngine().GetStyle(document.GetElementById("g")!).Layout.Grid;
+        Assert.Equal(GridExplicitAxis.MaxLine / 2, grid.TemplateColumns.Segments[1].Count);
+
+        var axis = GridExplicitAxis.Create(grid, GridAxis.Columns, size: 100, maxSize: null, minSize: null, gap: 0);
+
+        Assert.Equal(10, axis.AutoRepeatCount);
+        Assert.Equal(GridExplicitAxis.MaxLine, axis.TrackCount);
     }
 
     [Fact]

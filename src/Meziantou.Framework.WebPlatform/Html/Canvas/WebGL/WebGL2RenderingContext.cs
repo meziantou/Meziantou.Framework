@@ -598,8 +598,19 @@ public sealed partial class WebGL2RenderingContext : WebGLRenderingContextBase
             return;
         }
 
-        texture.Images.Clear();
+        // The storage of the levels, which replace the images of the texture
         var faces = target == TEXTURE_CUBE_MAP ? 6 : 1;
+        var largestBytes = (long)width * height * depth * WebGLImage.BytesPerTexel;
+        long bytes = 0;
+        for (var level = 0; level < levels; level++)
+        {
+            bytes += (long)Math.Max(1, width >> level) * Math.Max(1, height >> level) * (target == TEXTURE_3D ? Math.Max(1, depth >> level) : depth) * WebGLImage.BytesPerTexel * faces;
+        }
+
+        if (!ReserveTextureStorage(texture, largestBytes, bytes, texture.Images.Values.Sum(image => image.StorageBytes)))
+            return;
+
+        texture.Images.Clear();
         for (var level = 0; level < levels; level++)
         {
             var w = Math.Max(1, width >> level);

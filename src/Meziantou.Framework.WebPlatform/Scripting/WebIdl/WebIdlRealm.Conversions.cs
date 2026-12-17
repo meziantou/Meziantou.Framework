@@ -24,6 +24,9 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IJsBufferOwner
     // The keys of the members of the dictionaries (see GetDictionaryMember)
     private Dictionary<string, TValue>? _dictionaryMemberKeys;
 
+    // The number of nested dictionaries of a recursive type (e.g. RouterCondition) being converted (see EnterNestedDictionary)
+    private int _nestedDictionaryDepth;
+
     internal bool IsNullOrUndefined([NotNullWhen(false)] TValue? value) => value is null || Adapter.IsNull(value) || Adapter.IsUndefined(value);
 
     internal TValue Argument(ReadOnlySpan<TValue> arguments, int index) => index < arguments.Length ? arguments[index] : Adapter.Undefined;
@@ -449,6 +452,26 @@ public sealed partial class WebIdlRealm<TAdapter, TValue> : IJsBufferOwner
     {
         if (!IsNullOrUndefined(value) && !Adapter.IsObject(value))
             throw CreateTypeError($"The value is not of type '{dictionaryName}'");
+    }
+
+    /// <summary>
+    /// Enters the conversion of a dictionary whose members can contain the same dictionary (e.g. <c>RouterCondition</c>), and
+    /// throws a TypeError when more than <paramref name="maxDepth"/> of them are nested, so the conversion of a deeply nested
+    /// or cyclic object does not overflow the stack.
+    /// </summary>
+    internal NestedDictionaryScope EnterNestedDictionary(string dictionaryName, int maxDepth)
+    {
+        if (_nestedDictionaryDepth >= maxDepth)
+            throw CreateTypeError($"The '{dictionaryName}' dictionaries are nested more than {maxDepth} levels deep");
+
+        _nestedDictionaryDepth++;
+        return new NestedDictionaryScope(this);
+    }
+
+    /// <summary>Leaves the conversion of a nested dictionary entered by <see cref="EnterNestedDictionary"/>.</summary>
+    internal readonly ref struct NestedDictionaryScope(WebIdlRealm<TAdapter, TValue> realm)
+    {
+        public void Dispose() => realm._nestedDictionaryDepth--;
     }
 
     /// <summary>Returns the value of a member of a dictionary (undefined when the dictionary is null or undefined).</summary>

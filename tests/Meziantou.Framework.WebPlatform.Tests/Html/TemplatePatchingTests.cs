@@ -76,6 +76,47 @@ public sealed class TemplatePatchingTests : IDisposable
     }
 
     [Fact]
+    public void Src_StreamedBySafeMethod_SanitizesTheContentWithTheSanitizerOfTheStream()
+    {
+        var document = Load("");
+        var stream = document.Body!.StreamAppendHtml(new SetHtmlOptions { Sanitizer = new SanitizerConfig { RemoveElements = ["u"] } });
+        stream.Write("<template for=x src=patch.html></template>");
+        stream.Close();
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Equal("", document.Title);
+        Assert.Equal("<i>fetched</i>", Target(document));
+        Assert.Null(document.QuerySelector("template"));
+    }
+
+    [Fact]
+    public void Src_SanitizeStreamedBySafeMethod_SanitizesTheContentWithTheSanitizerOfTheStream()
+    {
+        var document = Load("");
+        var stream = document.Body!.StreamAppendHtml(new SetHtmlOptions { Sanitizer = new SanitizerConfig { RemoveElements = ["i"] } });
+        stream.Write("<template for=x src=patch.html sanitize></template>");
+        stream.Close();
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Equal("", document.Title);
+        Assert.Equal("", Target(document));
+        Assert.Null(document.QuerySelector("template"));
+    }
+
+    [Fact]
+    public void Src_StreamedWithoutScripts_DoesNotRunTheScriptsOfTheContent()
+    {
+        var document = Load("");
+        var stream = document.Body!.StreamAppendHtmlUnsafe();
+        stream.Write("<template for=x src=patch.html></template>");
+        stream.Close();
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Equal("", document.Title);
+        Assert.StartsWith("<i>fetched</i><script>", Target(document), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DisabledFeature_IgnoresTheTentativeAttributes()
     {
         var document = Load("<template for=x buffer sanitize><b>1</b><script>document.title = 'buffer' in HTMLTemplateElement.prototype</script></template>", new WebPlatformFeatures { DeclarativePartialUpdatesEnabled = false });

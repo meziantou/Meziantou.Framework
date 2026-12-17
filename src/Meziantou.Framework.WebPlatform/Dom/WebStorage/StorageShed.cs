@@ -232,6 +232,9 @@ public sealed class StorageShed
 /// </summary>
 internal readonly record struct StorageKey(string Origin, Guid? PartitionNonce, string? TopLevelSite = null, bool HasCrossSiteAncestor = false, string? Bucket = null)
 {
+    /// <summary>The separator of the identity of the bucket in a serialized storage key (an origin and a site have no <c>#</c>).</summary>
+    public const char BucketSeparator = '#';
+
     /// <summary>Whether the key is the one of a first-party environment (it has no top-level site).</summary>
     public bool IsFirstParty => TopLevelSite is null;
 
@@ -245,7 +248,14 @@ internal readonly record struct StorageKey(string Origin, Guid? PartitionNonce, 
     public string Serialize()
     {
         var key = TopLevelSite is null ? Origin : Origin + "^" + TopLevelSite + (HasCrossSiteAncestor ? "^1" : "^0");
-        return Bucket is null ? key : key + "#" + Bucket;
+        return Bucket is null ? key : key + BucketSeparator + Bucket;
+    }
+
+    /// <summary>The serialized storage key of the default bucket of a serialized storage key (see <see cref="Serialize"/>).</summary>
+    public static string GetDefaultBucketKey(string serializedKey)
+    {
+        var index = serializedKey.IndexOf(BucketSeparator, StringComparison.Ordinal);
+        return index < 0 ? serializedKey : serializedKey[..index];
     }
 
     /// <summary>

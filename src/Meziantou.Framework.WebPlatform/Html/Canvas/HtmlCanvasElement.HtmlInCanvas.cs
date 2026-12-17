@@ -722,10 +722,12 @@ public partial class HtmlCanvasElement
     /// The paint event of the canvas is about to be fired: the drawable element that contains the canvas changes, in its document, or
     /// in the nearest ancestor document where the container of the nested document is in a drawable element. The paint event of the
     /// canvas of that drawable element is fired later by the same paint step ("in reverse tree order", the nested documents first).
+    /// A document of another origin than the document of its container is not painted in the snapshots (see
+    /// <see cref="Painter.PaintCanvasDrawable"/>): its canvases change no drawable element of the documents that embed it.
     /// </summary>
     internal void MarkContainingDrawableChanged()
     {
-        for (Element? element = this; element is not null; element = element.NodeDocument.BrowsingContext?.Container)
+        for (Element? element = this; element is not null; element = element.NodeDocument.BrowsingContext?.Container is { } container && Document.IsSameOrigin(element.NodeDocument, container.NodeDocument) ? container : null)
         {
             if (GetDrawableCanvas(element, out var drawable) is not { IsContentDrawable: true } canvas)
                 continue;

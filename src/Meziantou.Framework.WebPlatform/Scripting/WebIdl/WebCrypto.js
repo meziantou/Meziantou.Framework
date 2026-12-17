@@ -20,7 +20,7 @@
   const {
     apply, ObjectCreate, defineProperty, getOwnPropertyDescriptor, getPrototypeOf, ownKeys, TypeError_, Promise_, weakMapGet, weakMapSet,
     SymbolIterator, SymbolToStringTag, ArrayBuffer_, Array_, Uint8Array_, arrayBufferByteLength, typedArrayName, typedArrayBuffer,
-    typedArrayByteOffset, typedArrayByteLength, typedArraySet, typedArraySlice, dataViewBuffer, dataViewByteOffset, dataViewByteLength,
+    typedArrayByteOffset, typedArrayByteLength, typedArrayLength, typedArraySet, dataViewBuffer, dataViewByteOffset, dataViewByteLength,
     arrayPush, arrayIncludes, JSONParse, JSONStringify, NumberIsNaN, MathTrunc, MathFloor, StringFromCharCode, stringCharCodeAt, BigInt_,
   } = hooks.intrinsics;
   const getter = (o, k) => getOwnPropertyDescriptor(o, k).get;
@@ -31,6 +31,16 @@
   const internals = hooks.internals;
   const isSecureContext = hooks.isSecureContext;
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
+
+  // A new array of this realm with the items of an array mapped by a function. The loop does not use the array iterator,
+  // and the items are defined as data properties (the setters of Array.prototype are not called): the page can replace
+  // them, and they would receive the internal arrays of a key (e.g. its usages) or change the items
+  function mapArray(array, map) {
+    const result = [];
+    const length = array.length;
+    for (let i = 0; i < length; i++) defineProperty(result, i, { __proto__: null, value: map(array[i]), writable: true, enumerable: true, configurable: true });
+    return result;
+  }
 
   // ------------------------------------------------------------------------------------------------------------------
   // Records and interfaces
@@ -146,12 +156,23 @@
     throw typeError(`The ${what} is not of type '(ArrayBuffer or ArrayBufferView)'`);
   }
 
+  // The bytes (the key material...) are Uint8Array objects of the realm of the page, which can redefine the members of their
+  // prototypes (length, slice, constructor, @@species...) and would receive the arrays: only the intrinsics are used.
+  const bytesLength = (bytes) => apply(typedArrayLength, bytes, []);
+
+  // A copy of length bytes of the buffer from offset
+  function copyBufferBytes(buffer, offset, length) {
+    const result = new Uint8Array_(length);
+    if (length !== 0) apply(typedArraySet, result, [new Uint8Array_(buffer, offset, length)]);
+    return result;
+  }
+
+  // A copy of the bytes from start to end
+  const sliceBytes = (bytes, start, end) => copyBufferBytes(apply(typedArrayBuffer, bytes, []), apply(typedArrayByteOffset, bytes, []) + start, end - start);
+
   // https://webidl.spec.whatwg.org/#dfn-get-buffer-source-copy (a detached buffer has no bytes)
   function copyBytes(source) {
-    if (isArrayBuffer(source)) {
-      const length = apply(arrayBufferByteLength, source, []);
-      return length === 0 ? new Uint8Array_(0) : new Uint8Array_(source).slice();
-    }
+    if (isArrayBuffer(source)) return copyBufferBytes(source, 0, apply(arrayBufferByteLength, source, []));
 
     // The view of a detached buffer has no bytes (some engines throw when its offset is read)
     let buffer, offset, length;
@@ -169,22 +190,20 @@
       return new Uint8Array_(0);
     }
 
-    if (length === 0) return new Uint8Array_(0);
-    return apply(typedArraySlice, new Uint8Array_(buffer, offset, length), []);
+    return copyBufferBytes(buffer, offset, length);
   }
 
   function bytesEqual(a, b) {
-    if (a.length !== b.length) return false;
+    const length = bytesLength(a);
+    if (length !== bytesLength(b)) return false;
     let diff = 0;
-    for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+    for (let i = 0; i < length; i++) diff |= a[i] ^ b[i];
     return diff === 0;
   }
 
-  const sliceBytes = (bytes, start, end) => apply(typedArraySlice, bytes, [start, end]);
-
   // An ArrayBuffer of this realm containing the bytes
   function toArrayBuffer(bytes) {
-    const buffer = new ArrayBuffer_(bytes.length);
+    const buffer = new ArrayBuffer_(bytesLength(bytes));
     apply(typedArraySet, new Uint8Array_(buffer), [bytes]);
     return buffer;
   }
@@ -195,17 +214,18 @@
   for (let i = 0; i < 64; i++) base64UrlValues[base64UrlAlphabet[i]] = i;
 
   function base64UrlEncode(bytes) {
+    const length = bytesLength(bytes);
     let result = '';
     let i = 0;
-    for (; i + 2 < bytes.length; i += 3) {
+    for (; i + 2 < length; i += 3) {
       const n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
       result += base64UrlAlphabet[n >> 18] + base64UrlAlphabet[(n >> 12) & 63] + base64UrlAlphabet[(n >> 6) & 63] + base64UrlAlphabet[n & 63];
     }
 
-    if (i + 1 === bytes.length) {
+    if (i + 1 === length) {
       const n = bytes[i] << 16;
       result += base64UrlAlphabet[n >> 18] + base64UrlAlphabet[(n >> 12) & 63];
-    } else if (i + 2 === bytes.length) {
+    } else if (i + 2 === length) {
       const n = (bytes[i] << 16) | (bytes[i + 1] << 8);
       result += base64UrlAlphabet[n >> 18] + base64UrlAlphabet[(n >> 12) & 63] + base64UrlAlphabet[(n >> 6) & 63];
     }
@@ -521,11 +541,7 @@
   // (https://webidl.spec.whatwg.org/#js-dictionary: the members are in the order of the dictionary)
   function toObject(value) {
     if (value instanceof Uint8Array_ || (isObject(value) && getTypedArrayName(value) === 'Uint8Array')) return new Uint8Array_(value);
-    if (Array_.isArray(value)) {
-      const array = [];
-      for (const item of value) apply(arrayPush, array, [toObject(item)]);
-      return array;
-    }
+    if (Array_.isArray(value)) return mapArray(value, toObject);
 
     if (isObject(value)) {
       const object = {};
@@ -549,15 +565,13 @@
       return record;
     }
 
-    if (Array_.isArray(value)) {
-      const array = [];
-      for (const item of value) apply(arrayPush, array, [serializeValue(item)]);
-      return array;
-    }
+    if (Array_.isArray(value)) return mapArray(value, serializeValue);
 
     if (isObject(value)) {
       const object = ObjectCreate(null);
-      for (const key of ownKeys(value)) {
+      const keys = ownKeys(value);
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
         if (typeof key === 'string') object[key] = serializeValue(value[key]);
       }
 
@@ -568,16 +582,14 @@
   }
 
   function deserializeValue(value) {
-    if (Array_.isArray(value)) {
-      const array = [];
-      for (const item of value) apply(arrayPush, array, [deserializeValue(item)]);
-      return array;
-    }
+    if (Array_.isArray(value)) return mapArray(value, deserializeValue);
 
     if (isObject(value)) {
-      if (isArrayBuffer(value.bytes)) return new Uint8Array_(value.bytes).slice();
+      if (isArrayBuffer(value.bytes)) return copyBufferBytes(value.bytes, 0, apply(arrayBufferByteLength, value.bytes, []));
       const object = ObjectCreate(null);
-      for (const key of ownKeys(value)) {
+      const keys = ownKeys(value);
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
         if (typeof key === 'string') object[key] = deserializeValue(value[key]);
       }
 
@@ -669,7 +681,7 @@
   function newJwk(kty, key) {
     const jwk = ObjectCreate(null);
     jwk.kty = kty;
-    jwk.key_ops = [...key.usages];
+    jwk.key_ops = mapArray(key.usages, (usage) => usage);
     jwk.ext = key.extractable;
     return jwk;
   }
@@ -790,7 +802,7 @@
       importKey(format, keyData, normalizedAlgorithm, extractable, keyUsages) {
         checkUsages(keyUsages, usages);
         const data = importSecretBytes(format, keyData, 'oct');
-        const length = data.length * 8;
+        const length = bytesLength(data) * 8;
         if (length !== 128 && length !== 192 && length !== 256) throw dataError('The AES key length must be 128, 192 or 256 bits');
         if (format === 'jwk') {
           if (keyData.alg !== undefined && keyData.alg !== `A${length}${algSuffix}`) throw dataError(`The alg member of the JSON Web Key must be 'A${length}${algSuffix}'`);
@@ -814,11 +826,11 @@
 
   // The CTR encryption and decryption are the same operation
   function aesCtr(normalizedAlgorithm, key, input) {
-    if (normalizedAlgorithm.counter.length !== 16) throw operationError('The counter must be 16 bytes');
+    if (bytesLength(normalizedAlgorithm.counter) !== 16) throw operationError('The counter must be 16 bytes');
     if (normalizedAlgorithm.length === 0 || normalizedAlgorithm.length > 128) throw operationError('The counter length must be between 1 and 128 bits');
 
     // As in the browsers, the input cannot use the same counter block twice (the counter would wrap around and reuse the key stream)
-    if (normalizedAlgorithm.length < 64 && Math.ceil(input.length / 16) > 2 ** normalizedAlgorithm.length) throw operationError('The input is too long for the counter length: the counter would wrap around');
+    if (normalizedAlgorithm.length < 64 && Math.ceil(bytesLength(input) / 16) > 2 ** normalizedAlgorithm.length) throw operationError('The input is too long for the counter length: the counter would wrap around');
     return hooks.aesCtr(key.handle.secret, normalizedAlgorithm.counter, normalizedAlgorithm.length, input);
   }
 
@@ -826,12 +838,12 @@
 
   defineAes('AES-CBC', encryptionUsages, { encrypt: 'AesCbcParams', decrypt: 'AesCbcParams' }, {
     encrypt(normalizedAlgorithm, key, plaintext) {
-      if (normalizedAlgorithm.iv.length !== 16) throw operationError('The iv must be 16 bytes');
+      if (bytesLength(normalizedAlgorithm.iv) !== 16) throw operationError('The iv must be 16 bytes');
       return hooks.aesCbc(true, key.handle.secret, normalizedAlgorithm.iv, plaintext);
     },
     decrypt(normalizedAlgorithm, key, ciphertext) {
-      if (normalizedAlgorithm.iv.length !== 16) throw operationError('The iv must be 16 bytes');
-      if (ciphertext.length === 0 || ciphertext.length % 16 !== 0) throw operationError('The ciphertext length must be a non-zero multiple of 16 bytes');
+      if (bytesLength(normalizedAlgorithm.iv) !== 16) throw operationError('The iv must be 16 bytes');
+      if (bytesLength(ciphertext) === 0 || bytesLength(ciphertext) % 16 !== 0) throw operationError('The ciphertext length must be a non-zero multiple of 16 bytes');
       const plaintext = hooks.aesCbc(false, key.handle.secret, normalizedAlgorithm.iv, ciphertext);
       if (plaintext === null) throw operationError('The padding of the plaintext is invalid');
       return plaintext;
@@ -852,7 +864,7 @@
     },
     decrypt(normalizedAlgorithm, key, ciphertext) {
       const tagLength = gcmTagLength(normalizedAlgorithm);
-      if (ciphertext.length * 8 < tagLength) throw operationError('The ciphertext is shorter than the tag');
+      if (bytesLength(ciphertext) * 8 < tagLength) throw operationError('The ciphertext is shorter than the tag');
       const plaintext = hooks.aesGcm(false, key.handle.secret, normalizedAlgorithm.iv, normalizedAlgorithm.additionalData ?? new Uint8Array_(0), tagLength / 8, ciphertext);
       if (plaintext === null) throw operationError('The authentication tag is invalid');
       return plaintext;
@@ -861,7 +873,7 @@
 
   defineAes('AES-KW', ['wrapKey', 'unwrapKey'], { wrapKey: 'Algorithm', unwrapKey: 'Algorithm' }, {
     wrapKey(normalizedAlgorithm, key, plaintext) {
-      if (plaintext.length % 8 !== 0) throw operationError('The data to wrap must be a multiple of 64 bits');
+      if (bytesLength(plaintext) % 8 !== 0) throw operationError('The data to wrap must be a multiple of 64 bits');
       return hooks.aesKeyWrap(true, key.handle.secret, plaintext);
     },
     unwrapKey(normalizedAlgorithm, key, ciphertext) {
@@ -880,7 +892,7 @@
   // The first length bits of the data (the other bits of the last byte are zero)
   function truncateBits(data, length) {
     const bytes = sliceBytes(data, 0, (length + 7) >> 3);
-    if (length % 8 !== 0) bytes[bytes.length - 1] &= (0xFF << (8 - (length % 8))) & 0xFF;
+    if (length % 8 !== 0) bytes[bytesLength(bytes) - 1] &= (0xFF << (8 - (length % 8))) & 0xFF;
     return bytes;
   }
 
@@ -909,7 +921,7 @@
         checkJwkCommon(keyData, keyUsages, extractable, 'sig');
       }
 
-      let length = data.length * 8;
+      let length = bytesLength(data) * 8;
       if (length === 0) throw dataError('The HMAC key must not be empty');
       if (normalizedAlgorithm.length !== undefined) {
         if (normalizedAlgorithm.length > length) throw dataError('The HMAC key length is greater than the length of the data');
@@ -987,10 +999,11 @@
   }
 
   function bitLength(bytes) {
+    const length = bytesLength(bytes);
     let start = 0;
-    while (start < bytes.length && bytes[start] === 0) start++;
-    if (start === bytes.length) return 0;
-    let bits = (bytes.length - start - 1) * 8;
+    while (start < length && bytes[start] === 0) start++;
+    if (start === length) return 0;
+    let bits = (length - start - 1) * 8;
     for (let b = bytes[start]; b !== 0; b >>= 1) bits++;
     return bits;
   }
@@ -998,7 +1011,7 @@
   // The derive bits result of a key agreement: the first length bits of the secret
   function truncateSecret(secret, length) {
     if (length === null) return secret;
-    if (secret.length * 8 < length) throw operationError('The length is greater than the length of the shared secret');
+    if (bytesLength(secret) * 8 < length) throw operationError('The length is greater than the length of the shared secret');
     return truncateBits(secret, length);
   }
 
@@ -1306,11 +1319,11 @@
           if (jwkAlgs !== null && keyData.alg !== undefined && !apply(arrayIncludes, jwkAlgs, [keyData.alg])) throw dataError('The alg member of the JSON Web Key is not supported');
           checkJwkCommon(keyData, keyUsages, extractable, expectedUse);
           const x = decodeJwkMember(keyData, 'x');
-          if (x.length !== okpKeyLengths[name]) throw dataError('The x member of the JSON Web Key does not have the length of the key');
+          if (bytesLength(x) !== okpKeyLengths[name]) throw dataError('The x member of the JSON Web Key does not have the length of the key');
           handle = ObjectCreate(null);
           if (keyData.d !== undefined) {
             const d = decodeJwkMember(keyData, 'd');
-            if (d.length !== okpKeyLengths[name]) throw dataError('The d member of the JSON Web Key does not have the length of the key');
+            if (bytesLength(d) !== okpKeyLengths[name]) throw dataError('The d member of the JSON Web Key does not have the length of the key');
             if (!bytesEqual(hooks.okpPublicKey(name, d), x)) throw dataError('The x member of the JSON Web Key does not match the private key');
             handle.priv = d;
             type = 'private';
@@ -1321,7 +1334,7 @@
           handle.pub = x;
         } else if (isPublicFormat(format)) {
           checkUsages(keyUsages, publicUsages);
-          if (keyData.length !== okpKeyLengths[name]) throw dataError(`The ${name} public key must be ${okpKeyLengths[name]} bytes`);
+          if (bytesLength(keyData) !== okpKeyLengths[name]) throw dataError(`The ${name} public key must be ${okpKeyLengths[name]} bytes`);
           handle = ObjectCreate(null);
           handle.pub = keyData;
           type = 'public';
@@ -1363,13 +1376,13 @@
       sign(normalizedAlgorithm, key, message) {
         requireKeyType(key, 'private');
         const context = normalizedAlgorithm.context ?? new Uint8Array_(0);
-        if (context.length > 255) throw operationError('The context must not be longer than 255 bytes');
+        if (bytesLength(context) > 255) throw operationError('The context must not be longer than 255 bytes');
         return hooks.okpSign(name, key.handle.priv, message, context);
       },
       verify(normalizedAlgorithm, key, message, signature) {
         requireKeyType(key, 'public');
         const context = normalizedAlgorithm.context ?? new Uint8Array_(0);
-        if (context.length > 255) throw operationError('The context must not be longer than 255 bytes');
+        if (bytesLength(context) > 255) throw operationError('The context must not be longer than 255 bytes');
         return hooks.okpVerify(name, key.handle.pub, message, signature, context);
       },
     });
@@ -1400,7 +1413,7 @@
   }
 
   function checkOcbIv(normalizedAlgorithm) {
-    if (normalizedAlgorithm.iv.length === 0 || normalizedAlgorithm.iv.length > 15) throw operationError('The iv must be between 1 and 15 bytes');
+    if (bytesLength(normalizedAlgorithm.iv) === 0 || bytesLength(normalizedAlgorithm.iv) > 15) throw operationError('The iv must be between 1 and 15 bytes');
   }
 
   defineAes('AES-OCB', encryptionUsages, { encrypt: 'AeadParams', decrypt: 'AeadParams' }, {
@@ -1412,7 +1425,7 @@
     decrypt(normalizedAlgorithm, key, ciphertext) {
       checkOcbIv(normalizedAlgorithm);
       const tagLength = ocbTagLength(normalizedAlgorithm);
-      if (ciphertext.length < tagLength) throw operationError('The ciphertext is shorter than the tag');
+      if (bytesLength(ciphertext) < tagLength) throw operationError('The ciphertext is shorter than the tag');
       const plaintext = hooks.aesOcb(false, key.handle.secret, normalizedAlgorithm.iv, normalizedAlgorithm.additionalData ?? new Uint8Array_(0), tagLength, ciphertext);
       if (plaintext === null) throw operationError('The authentication tag is invalid');
       return plaintext;
@@ -1543,7 +1556,7 @@
           throw notSupportedError(`The ${format} format is not supported`);
         }
 
-        let length = data.length * 8;
+        let length = bytesLength(data) * 8;
         if (normalizedAlgorithm.length !== undefined) {
           if (normalizedAlgorithm.length > length) throw dataError('The KMAC key length is greater than the length of the data');
           if (normalizedAlgorithm.length <= length - 8) throw dataError('The KMAC key length is too short for the data');
@@ -1567,7 +1580,7 @@
   // ------------------------------------------------------------------------------------------------------------------
 
   function checkChaChaParams(normalizedAlgorithm) {
-    if (normalizedAlgorithm.iv.length !== 12) throw operationError('The iv must be 12 bytes');
+    if (bytesLength(normalizedAlgorithm.iv) !== 12) throw operationError('The iv must be 12 bytes');
     if (normalizedAlgorithm.tagLength !== undefined && normalizedAlgorithm.tagLength !== 128) throw operationError('The tag length must be 128 bits');
   }
 
@@ -1578,7 +1591,7 @@
     },
     decrypt(normalizedAlgorithm, key, ciphertext) {
       checkChaChaParams(normalizedAlgorithm);
-      if (ciphertext.length < 16) throw operationError('The ciphertext is shorter than the tag');
+      if (bytesLength(ciphertext) < 16) throw operationError('The ciphertext is shorter than the tag');
       const plaintext = hooks.chacha20Poly1305(false, key.handle.secret, normalizedAlgorithm.iv, normalizedAlgorithm.additionalData ?? empty(), ciphertext);
       if (plaintext === null) throw operationError('The authentication tag is invalid');
       return plaintext;
@@ -1593,11 +1606,11 @@
       let data;
       if (format === 'raw-secret') {
         data = keyData;
-        if (data.length !== 32) throw dataError('The ChaCha20-Poly1305 key must be 256 bits');
+        if (bytesLength(data) !== 32) throw dataError('The ChaCha20-Poly1305 key must be 256 bits');
       } else if (format === 'jwk') {
         if (keyData.kty !== 'oct') throw dataError("The kty member of the JSON Web Key must be 'oct'");
         data = decodeJwkMember(keyData, 'k');
-        if (data.length !== 32) throw dataError('The ChaCha20-Poly1305 key must be 256 bits');
+        if (bytesLength(data) !== 32) throw dataError('The ChaCha20-Poly1305 key must be 256 bits');
         if (keyData.alg !== undefined && keyData.alg !== 'C20P') throw dataError("The alg member of the JSON Web Key must be 'C20P'");
         checkJwkCommon(keyData, keyUsages, extractable, 'enc');
       } else {
@@ -1644,13 +1657,13 @@
           type = format === 'spki' ? 'public' : 'private';
         } else if (format === 'raw-public') {
           checkUsages(keyUsages, publicUsages);
-          if (keyData.length !== keys.publicKeyLength(name)) throw dataError('The public key does not have the length of the algorithm');
+          if (bytesLength(keyData) !== keys.publicKeyLength(name)) throw dataError('The public key does not have the length of the algorithm');
           handle = ObjectCreate(null);
           handle.pub = keyData;
           type = 'public';
         } else if (format === 'raw-seed') {
           checkUsages(keyUsages, privateUsages);
-          if (keyData.length !== keys.seedLength(name)) throw dataError('The seed does not have the length of the algorithm');
+          if (bytesLength(keyData) !== keys.seedLength(name)) throw dataError('The seed does not have the length of the algorithm');
           handle = keys.fromSeed(name, keyData);
           type = 'private';
         } else if (format === 'jwk') {
@@ -1661,12 +1674,12 @@
           const pub = decodeJwkMember(keyData, 'pub');
           if (keyData.priv !== undefined) {
             const seed = decodeJwkMember(keyData, 'priv');
-            if (seed.length !== keys.seedLength(name)) throw dataError('The priv member of the JSON Web Key does not have the length of a seed');
+            if (bytesLength(seed) !== keys.seedLength(name)) throw dataError('The priv member of the JSON Web Key does not have the length of a seed');
             handle = keys.fromSeed(name, seed);
             if (!bytesEqual(handle.pub, pub)) throw dataError('The pub member of the JSON Web Key does not match the private key');
             type = 'private';
           } else {
-            if (pub.length !== keys.publicKeyLength(name)) throw dataError('The pub member of the JSON Web Key does not have the length of a public key');
+            if (bytesLength(pub) !== keys.publicKeyLength(name)) throw dataError('The pub member of the JSON Web Key does not have the length of a public key');
             handle = ObjectCreate(null);
             handle.pub = pub;
             type = 'public';
@@ -1732,7 +1745,7 @@
 
   function checkContext(normalizedAlgorithm) {
     const context = normalizedAlgorithm.context ?? empty();
-    if (context.length > 255) throw operationError('The context must not be longer than 255 bytes');
+    if (bytesLength(context) > 255) throw operationError('The context must not be longer than 255 bytes');
     return context;
   }
 
@@ -1871,13 +1884,13 @@
   });
   defineChecks(['AES-CTR'], {
     checkEncrypt(normalizedAlgorithm) {
-      if (normalizedAlgorithm.counter.length !== 16) throw operationError('The counter must be 16 bytes');
+      if (bytesLength(normalizedAlgorithm.counter) !== 16) throw operationError('The counter must be 16 bytes');
       if (normalizedAlgorithm.length === 0 || normalizedAlgorithm.length > 128) throw operationError('The counter length must be between 1 and 128 bits');
     },
   });
   defineChecks(['AES-CBC'], {
     checkEncrypt(normalizedAlgorithm) {
-      if (normalizedAlgorithm.iv.length !== 16) throw operationError('The iv must be 16 bytes');
+      if (bytesLength(normalizedAlgorithm.iv) !== 16) throw operationError('The iv must be 16 bytes');
     },
   });
   defineChecks(['AES-GCM'], { checkEncrypt: gcmTagLength });

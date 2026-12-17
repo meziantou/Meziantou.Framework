@@ -204,7 +204,9 @@ public sealed class DelayNode : AudioNode
     private void Read(AudioBus output, int length, int minimumDelayFrames)
     {
         var sampleRate = (double)Context.SampleRate;
-        var maxDelayFrames = MaxDelayTime * sampleRate;
+        // In a cycle, the minimum delay of one render quantum wins over a shorter maxDelayTime (the ring buffer holds an
+        // extra render quantum)
+        var maxDelayFrames = Math.Max(MaxDelayTime * sampleRate, minimumDelayFrames);
         var constant = DelayTime.IsConstant;
         var constantDelay = Math.Clamp(DelayTime.FinalValue * sampleRate, minimumDelayFrames, maxDelayFrames);
         var delays = DelayTime.Values;

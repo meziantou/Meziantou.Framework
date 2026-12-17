@@ -62,6 +62,44 @@ public sealed class FormSubmissionTests : IDisposable
         Assert.False(destination.Checked);
     }
 
+    [Fact]
+    public void RadioButton_FormAttributeChangedBackAndThenTheIdChanges_UnchecksItsNewGroup()
+    {
+        var document = Load("<form id=x><input type=radio name=g id=other></form><input type=radio name=g form=a id=moving>");
+        var other = (HtmlInputElement)document.GetElementById("other")!;
+        var moving = (HtmlInputElement)document.GetElementById("moving")!;
+        moving.SetAttribute("form", "b");
+        moving.SetAttribute("form", "a");
+        other.Checked = true;
+        moving.Checked = true;
+        Assert.True(other.Checked);
+
+        // The ID of the form becomes the value of the form attribute: the form owner of the radio button changes
+        document.GetElementById("x")!.Id = "a";
+        Assert.Same(document.GetElementById("a"), moving.Form);
+        Assert.True(moving.Checked);
+        Assert.False(other.Checked);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task ManyElementsWithAFormAttributeAndManyIds_ParsesInLinearTime()
+    {
+        await Task.Yield();
+        const int Count = 50_000;
+        var html = new StringBuilder();
+        html.Append("<form id=f></form>");
+        html.Insert(html.Length, "<input form=f>", Count);
+        for (var i = 0; i < Count; i++)
+        {
+            html.Append("<div id=d").Append(i).Append("></div>");
+        }
+
+        var document = Load(html.ToString());
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        var form = (HtmlFormElement)document.GetElementById("f")!;
+        Assert.Equal((uint)Count, form.Elements.Length);
+    }
+
     [Theory]
     [InlineData("application/x-www-form-urlencoded", "application/x-www-form-urlencoded", "a=1&b=x%0D%0Ay")]
     [InlineData("text/plain", "text/plain", "a=1\r\nb=x\r\ny\r\n")]
@@ -151,6 +189,30 @@ public sealed class FormSubmissionTests : IDisposable
         form.RequestSubmit();
         _contexts.EventLoop.RunUntilIdle();
         Assert.Equal(requests, _loader.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("<iframe sandbox srcdoc=\"<iframe srcdoc='<form action=result.html><input name=a value=1></form>'></iframe>\"></iframe>", false)]
+    [InlineData("<iframe sandbox=allow-forms srcdoc=\"<iframe srcdoc='<form action=result.html><input name=a value=1></form>'></iframe>\"></iframe>", true)]
+    [InlineData("<iframe src=csp.html></iframe>", false)]
+    [InlineData("<iframe src=csp-allow-forms.html></iframe>", true)]
+    public void SandboxedFormsFlag_InheritedOrFromTheContentSecurityPolicy_PreventsTheSubmission(string html, bool submitted)
+    {
+        _loader.Resources["https://example.com/dir/csp.html"] = new DocumentResource("<form action=result.html><input name=a value=1></form>") { Headers = [new("Content-Security-Policy", "sandbox allow-scripts")] };
+        _loader.Resources["https://example.com/dir/csp-allow-forms.html"] = new DocumentResource("<form action=result.html><input name=a value=1></form>") { Headers = [new("Content-Security-Policy", "sandbox allow-scripts allow-forms")] };
+        var document = Load(html);
+
+        // The document of the form is the innermost one; its own iframe has no sandbox attribute
+        var context = document.BrowsingContext!;
+        while (context.Children.Count > 0)
+        {
+            context = context.Children[0];
+        }
+
+        ((HtmlFormElement)context.Document.QuerySelector("form")!).Submit();
+        _contexts.EventLoop.RunUntilIdle();
+
+        Assert.Equal(submitted, _loader.Requests.Exists(r => r.Url == "https://example.com/dir/result.html?a=1"));
     }
 
     [Fact]

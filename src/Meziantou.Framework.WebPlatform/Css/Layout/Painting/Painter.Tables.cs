@@ -310,7 +310,8 @@ internal sealed partial class Painter
     /// </summary>
     private void PaintCollapsedBorders(BoxFragment grid)
     {
-        if (grid.Box.LayoutState is not TableState { CollapsedBorders: { } borders } state)
+        // (a table without slots, or whose grid is too large for its borders to be resolved, has no border)
+        if (grid.Box.LayoutState is not TableState { CollapsedBorders: { RowCount: > 0, ColumnCount: > 0 } borders } state)
             return;
 
         var model = state.Model;

@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Meziantou.Framework.WebPlatform.Infra;
 
 namespace Meziantou.Framework.WebPlatform.Css.Layout;
 
@@ -69,7 +70,8 @@ internal static partial class ColumnBreaker
     /// The order in the content of the column spanner that ends at <paramref name="start"/> (<see cref="ColumnSpannerPlacement.Sequence"/>),
     /// or 0: a box without block size at its position, before it in the content, is in the fragmentainers before the portion.
     /// </param>
-    public static bool FindBreaks(FragmentationFlow flow, double start, double end, in FragmentainerSizes sizes, List<FragmentainerBreak> breaks, out double minimalShortage, out double lastExtent, FlowMap? map = null, int baseIndex = 0, int startSequence = 0)
+    /// <param name="maxBreaks">The maximum number of breaks: the content after the last one is in the last fragmentainer.</param>
+    public static bool FindBreaks(FragmentationFlow flow, double start, double end, in FragmentainerSizes sizes, List<FragmentainerBreak> breaks, out double minimalShortage, out double lastExtent, FlowMap? map = null, int baseIndex = 0, int startSequence = 0, int maxBreaks = MaxFragmentainers)
     {
         breaks.Clear();
         flow.ClearMonolithicSlices();
@@ -107,7 +109,7 @@ internal static partial class ColumnBreaker
             cursor.ResumeAt(start);
         }
         var violating = false;
-        while (breaks.Count < MaxFragmentainers)
+        while (breaks.Count < Math.Min(maxBreaks, MaxFragmentainers))
         {
             var result = cursor.Advance(sizes.Get(breaks.Count));
             if (result.Shortage > Epsilon)
@@ -532,6 +534,8 @@ internal static partial class ColumnBreaker
             _map.AddCloneRestart(_index, new CloneRestart(candidate.Position, end, contentStart));
         }
 
+        private AdvanceResult AdvanceOnNewStack(double blockSize) => StackGuard.RunOnNewStack(() => Advance(blockSize));
+
         /// <summary>
         /// Places the content of the flow in the next fragmentainer (https://drafts.csswg.org/css-break-3/#best-breaks): it ends at
         /// the forced break it contains, else at the latest possible break that keeps its content in it, preferring the breaks that
@@ -540,6 +544,10 @@ internal static partial class ColumnBreaker
         /// </summary>
         public AdvanceResult Advance(double blockSize)
         {
+            // (the recursion over the nested parallel flows continues on a new stack when they are deeply nested)
+            if (!StackGuard.HasSufficientStack)
+                return AdvanceOnNewStack(blockSize);
+
             _pieces.Clear();
             _pieces.Add((double.NegativeInfinity, _position - _displayOffset));
             if (!double.IsNaN(_leadingEnd))
@@ -1445,6 +1453,11 @@ internal static partial class ColumnBreaker
             var first = isStartShifted ? _startCandidateIndex : _candidateIndex;
             for (var i = first; i < candidates.Count && candidates[i].Position <= _end + Epsilon; i++)
             {
+                // (not a forced break at the start of a page that does not start after a track, which is not taken (see Advance): the
+                // rest of the flow may fit in the page)
+                if (_flow.IsPaged && _shift <= Epsilon && first == _candidateIndex && candidates[i].Position <= _position + Epsilon && !IsTrackForcedBreak(candidates[i].Sequence))
+                    continue;
+
                 // (also a forced break between tracks without block size at the end of the flow, at the start of the fragmentainer)
                 // (in the pages, not a forced break between siblings at the start of a parallel flow at the start of the page, which is
                 // not taken there, see GetForcedBreakBefore: e.g. the contents of a body after empty boxes and a forced break, laid out
@@ -2096,7 +2109,10 @@ internal static partial class ColumnBreaker
             var count = 0;
             if (outOfFlow is null)
             {
-                violating = FindBreaks(flow, start, end, blockSize, breaks, out shortage);
+                // (only the breaks of the columns matter: whether the content fits in them and the shortage that changes one of
+                // them; the content that does not fit is in a single fragmentainer after them, so that a trial does not grow
+                // with it, e.g. columns of 1px for a tall content)
+                violating = FindBreaks(flow, start, end, new FragmentainerSizes([blockSize], int.MaxValue), breaks, out shortage, out _, maxBreaks: columnCount);
             }
             else
             {

@@ -376,6 +376,31 @@ public sealed class EditingDeletionTests : IDisposable
     public void ForwardDeleteBeforeInlineFlexContainerJoinsItsFirstItem()
         => Assert.Equal("012abc<div style=\"display:inline-flex\"><span>def</span></div>", Run("012[]<div style=\"display:inline-flex\"><span>abc</span><span>def</span></div>", "forwardDelete"));
 
+    // As in the browsers, an empty flex container that is followed by a block is removed: the deep chain of empty
+    // elements of its second item is not rendered content
+    [Fact]
+    public void ForwardDeleteRemovesEmptyFlexContainerWithDeepItem()
+    {
+        var (document, host) = Load("<div style=\"display:flex\"><span>[]</span><span id=deep></span></div><p>abc</p>");
+        var chain = document.CreateElement("span");
+        Node parent = chain;
+        for (var i = 0; i < 3_000; i++)
+        {
+            parent = parent.AppendChild(document.CreateElement("span"));
+        }
+
+        document.GetElementById("deep")!.AppendChild(chain);
+
+        // A small stack: the search of rendered content in the item does not use one stack frame per level of the tree
+        var result = false;
+        var thread = new Thread(() => result = document.ExecCommand("forwardDelete", showUI: false, ""), 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.True(result);
+        Assert.Equal("<p>abc</p>", host.InnerHtml);
+        Assert.Equal("P:0", DescribeSelection(document));
+    }
+
     [Fact]
     public void JoiningTwoBlocksKeepsTheAttributesOfTheFirstOne()
     {

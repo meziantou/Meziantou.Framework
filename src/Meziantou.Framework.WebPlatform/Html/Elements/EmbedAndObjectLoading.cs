@@ -384,9 +384,11 @@ public partial class HtmlEmbedElement
 
             // There is no plugin: the type of the content is always null, and the resource is displayed by the content
             // navigable (as in the browsers; the specification displays no plugin)
-            if (ContentNavigable is null)
+            // The element is nested too deeply to have a content navigable: nothing is displayed
+            if (ContentNavigable is null && !BrowsingContext.CreateChildNavigable(this))
             {
-                BrowsingContext.CreateChildNavigable(this);
+                SetDelayingTheLoadEvent(false);
+                return;
             }
 
             EmbeddedResources.Navigate(this, ContentNavigable!, url, response);
@@ -620,9 +622,11 @@ public partial class HtmlObjectElement
                     return;
                 }
 
-                if (ContentNavigable is null)
+                // The element is nested too deeply to have a content navigable: the fallback content is displayed
+                if (ContentNavigable is null && !BrowsingContext.CreateChildNavigable(this))
                 {
-                    BrowsingContext.CreateChildNavigable(this);
+                    Fallback();
+                    return;
                 }
 
                 SetRepresentation(ObjectElementRepresentation.ContentNavigable);

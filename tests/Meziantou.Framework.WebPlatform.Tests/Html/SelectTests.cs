@@ -40,6 +40,20 @@ public sealed class SelectTests
     }
 
     [Fact]
+    public void IndexedSetter_IndexGreaterThanTheLimit_DoesNothing()
+    {
+        var select = Parse("<select><option>a</select>");
+        select[uint.MaxValue - 1] = HtmlOptionElement.Create(select.OwnerDocument!, "b");
+        select.Options[100_001] = HtmlOptionElement.Create(select.OwnerDocument!, "c");
+        Assert.Equal(1u, select.Options.Length);
+
+        var option = HtmlOptionElement.Create(select.OwnerDocument!, "d");
+        select.Options[100_000] = option;
+        Assert.Equal(100_001u, select.Options.Length);
+        Assert.Same(option, select.Options[100_000]);
+    }
+
+    [Fact]
     public void InnerHtml_OptionInOption_IsNotAnOptionOfTheSelect()
     {
         // Same as Chromium: the nested option is not in the list of options, so it is not selected

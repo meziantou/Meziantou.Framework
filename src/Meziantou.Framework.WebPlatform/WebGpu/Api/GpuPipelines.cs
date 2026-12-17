@@ -219,7 +219,11 @@ public abstract class GpuPipelineBase : GpuObjectBase
         return null;
     }
 
-    /// <summary>Sets the sizes of the override-sized arrays and buffers of the workgroup variables, and returns the workgroup memory of the entry point.</summary>
+    /// <summary>
+    /// Returns the workgroup memory of the entry point, with the override-sized arrays and buffers of the workgroup variables
+    /// sized by the override values of the pipeline. The module is shared by the pipelines, so the sizes are not stored in its
+    /// types: the compiler of the backend evaluates them again with the values of its pipeline.
+    /// </summary>
     internal static long ResolveWorkgroupMemory(WgslFunctionDeclaration entryPoint, WgslOverrideValues overrides, bool f16)
     {
         long total = 0;
@@ -228,25 +232,29 @@ public abstract class GpuPipelineBase : GpuObjectBase
             if (declaration is not WgslVariableDeclaration { AddressSpace: WgslAddressSpace.Workgroup } variable)
                 continue;
 
+            long size;
             if (variable.StoreType is WgslArrayType { OverrideCount: { } countExpression } array)
             {
                 var count = (WgslScalarConst)overrides.Evaluate(countExpression);
                 if (count.Int <= 0)
                     throw new WgslConstEvalException($"the element count of the array '{variable.Name}' must be greater than 0");
 
-                array.ResolvedCount = (int)Math.Min(count.Int, int.MaxValue);
+                size = Math.Min(count.Int, int.MaxValue) * WgslLayout.StrideOf(array);
             }
-
-            if (variable.StoreType is WgslBufferType { OverrideSize: { } sizeExpression } buffer)
+            else if (variable.StoreType is WgslBufferType { OverrideSize: { } sizeExpression })
             {
-                var size = (WgslScalarConst)overrides.Evaluate(sizeExpression);
-                if (WgslChecker.CheckBufferSize(size.Int, f16) is { } error)
+                var bufferSize = (WgslScalarConst)overrides.Evaluate(sizeExpression);
+                if (WgslChecker.CheckBufferSize(bufferSize.Int, f16) is { } error)
                     throw new WgslConstEvalException($"{error} ('{variable.Name}')");
 
-                buffer.ResolvedSize = (int)Math.Min(size.Int, int.MaxValue);
+                size = Math.Min(bufferSize.Int, int.MaxValue);
+            }
+            else
+            {
+                size = WgslLayout.SizeOf(variable.StoreType!);
             }
 
-            total += WgslLayout.RoundUp(16, WgslLayout.SizeOf(variable.StoreType!));
+            total += (size + 15) / 16 * 16;
         }
 
         return total;

@@ -265,6 +265,15 @@ public sealed class HtmlInsertionTests
     }
 
     [Fact]
+    public void StreamHtml_IntoAScriptElementWithAnInvalidSanitizer_ThrowsNotSupportedErrorFirst()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><script></script>");
+        var script = document.QuerySelector("script")!;
+        var options = new SetHtmlOptions { Sanitizer = new SanitizerConfig { Elements = ["div"], RemoveElements = ["div"] } };
+        Assert.Equal("NotSupportedError", Assert.Throws<DomException>(() => script.StreamHtml(options)).Name);
+    }
+
+    [Fact]
     public void StreamAppendHtml_Abort_StopsParsing()
     {
         var container = CreateContainer("");

@@ -781,18 +781,23 @@ internal sealed class CascadeLayerTree
     /// <summary>Assigns the ranks: the sublayers of a layer precede its own rules, and the layers precede the unlayered rules.</summary>
     public void AssignRanks()
     {
+        // Post-order traversal with an explicit stack: a dotted name (@layer a.b.c...) nests one layer per part, so the
+        // depth of the tree is not bounded by the nesting of the rules
         var rank = 0;
-        Assign(Root, ref rank);
-    }
-
-    private static void Assign(CascadeLayer layer, ref int rank)
-    {
-        foreach (var child in layer.Children)
+        var stack = new Stack<(CascadeLayer Layer, int NextChild)>();
+        stack.Push((Root, 0));
+        while (stack.TryPop(out var entry))
         {
-            Assign(child, ref rank);
-        }
+            var (layer, nextChild) = entry;
+            if (nextChild < layer.Children.Count)
+            {
+                stack.Push((layer, nextChild + 1));
+                stack.Push((layer.Children[nextChild], 0));
+                continue;
+            }
 
-        layer.Rank = layer.Parent is null ? CascadeRule.Unlayered : rank++;
+            layer.Rank = layer.Parent is null ? CascadeRule.Unlayered : rank++;
+        }
     }
 }
 

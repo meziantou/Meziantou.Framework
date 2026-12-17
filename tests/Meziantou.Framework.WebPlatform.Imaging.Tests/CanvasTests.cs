@@ -414,6 +414,50 @@ public sealed class CanvasTests : IDisposable
         Assert.False(other.IsPointInPath(path, 10, 40));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task Paths_IsPointInStroke_TinyDashesAreSolid()
+    {
+        await Task.Yield();
+        var (_, _, context) = Create();
+
+        // A dash too short for the length of the path gives too many dashes: the stroke is not dashed, as in Chromium
+        context.LineWidth = 10;
+        context.SetLineDash([1e-300, 1e-300]);
+        context.MoveTo(0, 20);
+        context.LineTo(100, 20);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.True(context.IsPointInStroke(50.5, 23));
+        Assert.False(context.IsPointInStroke(50.5, 26));
+
+        // A pattern with fewer dashes is still dashed
+        context.SetLineDash([10, 10]);
+        Assert.True(context.IsPointInStroke(5, 23));
+        Assert.False(context.IsPointInStroke(15, 23));
+    }
+
+    [Fact]
+    public void Paths_Stroke_TooManyDashesAreSolid()
+    {
+        var (_, _, context) = Create();
+
+        // A pattern much shorter than the path (most of it outside the canvas) gives more than 1 million dashes: the stroke is
+        // not dashed, as in Chromium. Dashed, a tenth of each pixel of the line would be covered.
+        context.LineWidth = 10;
+        context.SetLineDash([0.001, 0.009]);
+        context.MoveTo(0, 25);
+        context.LineTo(100, 25);
+        context.LineTo(100, 100_000);
+        context.Stroke();
+        Assert.Equal([0, 0, 0, 255], GetPixel(context, 50, 25));
+
+        // A pattern with fewer dashes is still dashed
+        context.ClearRect(0, 0, 100, 50);
+        context.SetLineDash([10, 10]);
+        context.Stroke();
+        Assert.Equal([0, 0, 0, 255], GetPixel(context, 5, 25));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 15, 25));
+    }
+
     [Fact]
     public void Styles_GradientsPatternsAndShadows()
     {
@@ -1761,7 +1805,9 @@ public sealed class CanvasTests : IDisposable
     [InlineData("<svg width=1 height=1 style='display: block'><image href='https://other.example/a.png' width=1 height=1 /></svg>", "omitted")]
     [InlineData("<iframe src='https://other.example/a.html' style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "omitted")]
     [InlineData("<iframe src='/a.html' style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "painted")]
-    [InlineData("<iframe srcdoc=\"<body style='margin: 0'><img src='https://other.example/a.png'>\" style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "tainted")]
+    [InlineData("<iframe srcdoc=\"<body style='margin: 0'><img src='/a.png' style='display: block'>\" style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "painted")]
+    [InlineData("<iframe srcdoc=\"<body style='margin: 0'><img src='https://other.example/a.png' style='display: block'>\" style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "omitted")]
+    [InlineData("<iframe srcdoc=\"<body style='margin: 0'><iframe src='https://other.example/a.html' style='display: block; width: 10px; height: 10px; border: 0'></iframe>\" style='display: block; width: 10px; height: 10px; border: 0'></iframe>", "omitted")]
     [InlineData("<div style='width: 1px; height: 1px; filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='/a.png' preserveAspectRatio=none /></filter></svg>", "painted")]
     [InlineData("<div style='width: 1px; height: 1px; filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='https://other.example/a.png' preserveAspectRatio=none /></filter></svg>", "omitted")]
     [InlineData("<div style='width: 1px; height: 1px; backdrop-filter: url(#f)'></div><svg width=0 height=0><filter id=f x=0 y=0 width=1 height=1><feImage href='/a.png' preserveAspectRatio=none /></filter></svg>", "painted")]
@@ -1783,7 +1829,7 @@ public sealed class CanvasTests : IDisposable
         page.EventLoop.RunUntilIdle();
 
         // The images that are not CORS-same-origin and the documents of other origins are not painted in the snapshot (as in the
-        // proposal); the content that cannot be left out (painted by a nested document) taints the canvas
+        // proposal), also in the nested documents of the same origin
         context.DrawElementImage(element, 0, 0);
         AssertSnapshot();
 
@@ -1811,33 +1857,100 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, "painted")]
-    [InlineData(true, "tainted")]
-    public void DrawElementImage_VisitedLinkInADeeplyNestedDocumentTaintsTheCanvas(bool visited, string expected)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DrawElementImage_VisitedLinkInADeeplyNestedDocumentIsPaintedWithItsUnvisitedColors(bool visited)
     {
-        // The display lists of the nested documents keep the visited colors: a visited link at any depth taints the canvas
-        _pages.Resources["/a.html"] = ("<body style='margin: 0'><iframe src='/b.html' style='display: block; border: 0; width: 10px; height: 10px'></iframe>"u8.ToArray(), "text/html");
-        _pages.Resources["/b.html"] = ("<style>body { margin: 0 } a { display: block; width: 10px; height: 10px } a:link { background: rgb(255, 0, 0) } a:visited { background: rgb(0, 0, 255) }</style><a href=''></a>"u8.ToArray(), "text/html");
+        // The nested documents of the same origin are painted again for the snapshot, with the unvisited colors of their links
+        _pages.Resources["/a.html"] = ("<body style='margin: 0'><iframe id=g src='/b.html' style='display: block; border: 0; width: 10px; height: 10px'></iframe>"u8.ToArray(), "text/html");
+        _pages.Resources["/b.html"] = ("<style>body { margin: 0 } a { display: block; width: 10px; height: 10px } a:link { background: rgb(255, 0, 0) } a:visited { background: rgb(0, 0, 255) }</style><a id=l href=''></a>"u8.ToArray(), "text/html");
         var page = _pages.Load("""
             <canvas id=c width=20 height=20 content=drawable>
-              <div drawable id=d style="width: 20px; height: 20px"><iframe src='/a.html' style='display: block; border: 0; width: 10px; height: 10px'></iframe></div>
+              <div drawable id=d style="width: 20px; height: 20px"><iframe id=f src='/a.html' style='display: block; border: 0; width: 10px; height: 10px'></iframe></div>
             </canvas>
             """, scriptingEnabled: true, visitedLinks: visited ? new InMemoryVisitedLinkStore() : null);
         var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
         var element = page.Document.GetElementById("d")!;
         var context = (CanvasRenderingContext2D)canvas.GetContext("2d")!;
-        _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
-        page.EventLoop.RunUntilIdle();
 
+        void Render()
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+                page.EventLoop.RunUntilIdle();
+            }
+        }
+
+        Render();
         context.DrawElementImage(element, 0, 0);
-        if (expected == "tainted")
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, 5, 5));
+
+        // Whether the link is visited does not change the snapshot: no paint event is fired when its URL changes
+        var events = new List<string>();
+        canvas.OnPaint = e => events.Add(string.Join('+', ((CanvasPaintEvent)e).ChangedElements.Select(changed => changed.Id)));
+        var nested = ((HtmlIFrameElement)page.Document.GetElementById("f")!).ContentDocument!;
+        var link = ((HtmlIFrameElement)nested.GetElementById("g")!).ContentDocument!.GetElementById("l")!;
+        link.SetAttribute("href", "/unvisited.html");
+        Render();
+        link.SetAttribute("href", "");
+        Render();
+        Assert.Empty(events);
+        context.DrawElementImage(element, 0, 0);
+        Assert.Equal([255, 0, 0, 255], GetPixel(context, 5, 5));
+    }
+
+    [Fact]
+    public void PaintEvent_ChangesOfDocumentsOfAnotherOriginDoNotChangeTheSnapshot()
+    {
+        // The documents of other origins are left out of the snapshots, also when they are nested in a document of the same
+        // origin: their changes, and the paint events of their canvases, do not fire the paint event of the canvas
+        _pages.Resources["/a.html"] = ("<body style='margin: 0'><iframe id=x src='https://other.example/b.html' style='display: block; border: 0; width: 5px; height: 5px'></iframe>"u8.ToArray(), "text/html");
+        _pages.Resources["/b.html"] = ("<body style='margin: 0; background: red'><canvas id=n width=5 height=5></canvas>"u8.ToArray(), "text/html");
+        var page = _pages.Load("""
+            <canvas id=c width=20 height=20 content=drawable>
+              <div drawable id=d style="width: 20px; height: 20px"><iframe id=f src='/a.html' style='display: block; border: 0; width: 10px; height: 10px'></iframe><iframe id=g src='https://other.example/b.html' style='display: block; border: 0; width: 10px; height: 10px'></iframe></div>
+            </canvas>
+            """, scriptingEnabled: true);
+        var canvas = (HtmlCanvasElement)page.Document!.GetElementById("c")!;
+        var element = page.Document.GetElementById("d")!;
+        var context = (CanvasRenderingContext2D)canvas.GetContext("2d")!;
+
+        void Render()
         {
-            Assert.Equal("SecurityError", Assert.Throws<DomException>(() => context.GetImageData(0, 0, 1, 1)).Name);
+            for (var i = 0; i < 4; i++)
+            {
+                _pages.Clock.Advance(TimeSpan.FromMilliseconds(20));
+                page.EventLoop.RunUntilIdle();
+            }
         }
-        else
+
+        Render();
+        context.DrawElementImage(element, 0, 0);
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 2, 2));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 2, 12));
+
+        var events = new List<string>();
+        canvas.OnPaint = e => events.Add(string.Join('+', ((CanvasPaintEvent)e).ChangedElements.Select(changed => changed.Id)));
+        var sameOrigin = ((HtmlIFrameElement)page.Document.GetElementById("f")!).ContentDocument!;
+        Document[] otherOrigins = [NavigableContainers.GetContentNavigable(sameOrigin.GetElementById("x")!)!.Document!, NavigableContainers.GetContentNavigable(page.Document.GetElementById("g")!)!.Document!];
+        foreach (var other in otherOrigins)
         {
-            Assert.Equal([255, 0, 0, 255], GetPixel(context, 5, 5));
+            Assert.False(Document.IsSameOrigin(other, page.Document));
+            other.Body!.SetAttribute("style", "margin: 0; background: lime");
+            ((HtmlCanvasElement)other.GetElementById("n")!).RequestPaint();
+            Render();
         }
+
+        Assert.Empty(events);
+
+        // A change of the document of the same origin changes the snapshot
+        sameOrigin.Body!.SetAttribute("style", "margin: 0; background: blue");
+        Render();
+        Assert.Equal(["d"], events);
+        context.DrawElementImage(element, 0, 0);
+        Assert.Equal([0, 0, 255, 255], GetPixel(context, 7, 7));
+        Assert.Equal([0, 0, 0, 0], GetPixel(context, 2, 12));
     }
 
     [Theory]

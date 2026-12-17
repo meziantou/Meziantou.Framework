@@ -79,6 +79,11 @@ button { @apply --bordered(red) { color: red; } }
 - The parameters are computed on the elements of the rule that applies the mixin, and their descendants inherit them. A
   parameter used by another element (`& + .next`) is invalid: `var()` uses its fallback.
 - `@contents` inserts the block of the `@apply` rule, or its own fallback block when the `@apply` rule has none.
+- A mixin that applies itself, directly or through other mixins, is ignored. The mixins nest up to 32 levels, and the
+  applications of a tree insert up to about one million characters of mixin bodies and contents blocks: the `@apply` and
+  `@contents` rules beyond these limits are ignored.
+- The custom functions of the `@function` rules are evaluated too. A call to a custom function in a value evaluates up to
+  10,000 custom functions, counting the calls it makes: beyond this limit, the value is invalid at computed-value time.
 - The private properties are experimental, like their proposal: [CssPrivateRule](cref:Meziantou.Framework.WebPlatform.Css.Om.CssPrivateRule) is marked with the `WEBPLATEXP0004`
   diagnostic.
 

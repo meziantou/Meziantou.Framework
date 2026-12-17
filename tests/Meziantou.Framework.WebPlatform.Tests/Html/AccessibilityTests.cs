@@ -1,3 +1,4 @@
+using System.Text;
 using Meziantou.Framework.WebPlatform.Dom;
 
 namespace Meziantou.Framework.WebPlatform.Tests.Html;
@@ -34,6 +35,10 @@ public sealed class AccessibilityTests : IDisposable
     [InlineData("<main><footer id=target>x</footer></main>", "sectionfooter")]
     [InlineData("<ul><li id=target>x</li></ul>", "listitem")]
     [InlineData("<ul role=none><li id=target>x</li></ul>", "none")]
+    [InlineData("<li><section><li id=target>x</li></section></li>", "generic")]
+    [InlineData("<ul><li><section><li id=target>x</li></section></li></ul>", "generic")]
+    [InlineData("<ul><li role=generic><section><li id=target>x</li></section></li></ul>", "listitem")]
+    [InlineData("<ul><li role=list><section><li id=target>x</li></section></li></ul>", "listitem")]
     [InlineData("<select id=target><option>x</select>", "combobox")]
     [InlineData("<select id=target multiple><option>x</select>", "listbox")]
     [InlineData("<input id=target type=search>", "searchbox")]
@@ -62,6 +67,18 @@ public sealed class AccessibilityTests : IDisposable
     [InlineData("<button id=target aria-hidden=true>x</button>", "button")]
     [InlineData("<div style='display:contents'><button id=target>x</button></div>", "button")]
     public void ComputedRole(string html, string expected) => Assert.Equal(expected, Get(html).ComputedRole);
+
+    [Fact(Timeout = 60_000)]
+    public async Task ComputedRole_DeeplyNestedListItemsNotInAList()
+    {
+        await Task.Yield();
+        var html = string.Concat(Enumerable.Repeat("<li><section>", 2_000)) + "<li id=target>x";
+        var target = Get(html);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        Assert.Equal("generic", target.ComputedRole);
+        Assert.Equal("generic", target.OwnerDocument!.QuerySelector("li")!.ComputedRole);
+    }
 
     [Fact]
     public void AriaNotify_SendsTheNotificationsToTheHost()
@@ -513,6 +530,41 @@ public sealed class AccessibilityTests : IDisposable
         Assert.Equal("- text: deep", body.CaptureAccessibilityTree()!.ToAriaSnapshot());
     }
 
+    [Fact]
+    public void CaptureAccessibilityTree_DeepTreeOfRoles()
+    {
+        const int Depth = 3_000;
+        var body = GetBody("");
+        var parent = (Element)body;
+        for (var i = 0; i < Depth; i++)
+        {
+            var child = body.OwnerDocument!.CreateElement("div");
+            child.SetAttribute("role", "group");
+            parent.AppendChild(child);
+            parent = child;
+        }
+
+        parent.AppendChild(body.OwnerDocument!.CreateElement("button")).TextContent = "Deep";
+        parent.ParentNode!.AppendChild(body.OwnerDocument!.CreateElement("button")).TextContent = "Sibling";
+        var tree = body.CaptureAccessibilityTree()!;
+
+        // A small stack: the writer does not use one stack frame per level of the tree
+        string? snapshot = null;
+        var thread = new Thread(() => snapshot = tree.ToAriaSnapshot(), 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        var expected = new StringBuilder();
+        for (var i = 0; i < Depth; i++)
+        {
+            expected.Append(' ', i * 2).Append("- group:\n");
+        }
+
+        expected.Append(' ', Depth * 2).Append("- button \"Deep\"\n");
+        expected.Append(' ', (Depth - 1) * 2).Append("- button \"Sibling\"");
+        Assert.Equal(expected.ToString(), snapshot);
+    }
+
     [Theory]
     [InlineData("<p>a: b</p>", "- paragraph: \"a: b\"")]
     [InlineData("<p>a:b</p>", "- paragraph: a:b")]
@@ -585,5 +637,29 @@ public sealed class AccessibilityTests : IDisposable
 
         parent.TextContent = "Save";
         Assert.Equal("Save", button.ComputedName);
+    }
+
+    [Fact]
+    public void ComputedName_OfDialogWithDeepHeading()
+    {
+        // The dialog is named by its first heading in tree order: the one at the end of the deep chain comes before "Other"
+        var dialog = Get("<div id=target role=dialog><h2>Other</h2></div>");
+        var document = dialog.OwnerDocument!;
+        var chain = document.CreateElement("div");
+        Node parent = chain;
+        for (var i = 0; i < 5_000; i++)
+        {
+            parent = parent.AppendChild(document.CreateElement("div"));
+        }
+
+        parent.AppendChild(document.CreateElement("h2")).TextContent = "Deep";
+        dialog.InsertBefore(chain, dialog.FirstChild);
+
+        // A small stack: the search of the heading does not use one stack frame per level of the tree
+        string? name = null;
+        var thread = new Thread(() => name = dialog.ComputedName, 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.Equal("Deep", name);
     }
 }

@@ -1022,6 +1022,12 @@ internal static class MediaQueryEvaluator
                 return false;
             }
 
+            // A long chain of references (e.g. @custom-media --a0 (--a1); @custom-media --a1 (--a2); ...) recurses once
+            // per reference, so a reference is false when the stack is nearly exhausted. It is not kept, so a reference from a
+            // shallower stack can still evaluate it.
+            if (!StackGuard.HasSufficientStack)
+                return false;
+
             states[name] = CustomMediaState.Evaluating;
             evaluating.Add(name);
             try

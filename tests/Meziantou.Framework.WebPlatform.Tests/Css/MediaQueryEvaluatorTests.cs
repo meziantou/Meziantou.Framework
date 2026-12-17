@@ -481,6 +481,25 @@ public sealed class MediaQueryEvaluatorTests
     }
 
     [Fact]
+    public void Matches_LongChainOfCustomMediaReferences()
+    {
+        // Each custom media query references the next one: the evaluation recurses once per reference
+        const int Count = 100_000;
+        var css = new System.Text.StringBuilder();
+        for (var i = 0; i < Count; i++)
+        {
+            css.Append(System.Globalization.CultureInfo.InvariantCulture, $"@custom-media --a{i} (--a{i + 1});");
+        }
+
+        css.Append(System.Globalization.CultureInfo.InvariantCulture, $"@custom-media --a{Count} (width > 0);");
+        var environment = CreateEnvironmentWithCustomMedia(css.ToString());
+
+        // The references past the stack limit are false, without exhausting the stack
+        Assert.False(MediaQueryEvaluator.Matches("(--a0)", environment));
+        Assert.True(MediaQueryEvaluator.Matches($"(--a{Count - 200})", environment));
+    }
+
+    [Fact]
     public void Matches_CustomMediaLoopIsNotDefined()
     {
         var environment = CreateEnvironmentWithCustomMedia("""

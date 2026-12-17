@@ -78,7 +78,8 @@ to remove the API: `navigator.gpu` and the `GPU*` interfaces are not exposed, an
 - The whole API of the specification, in the windows and in the workers: the validation and its errors (error scopes,
   `uncapturederror` events), the loss of the devices, the mapping of the buffers (`mapAsync()`, `getMappedRange()`), the
   copies, `writeBuffer()` and `writeTexture()`, the render bundles, the indirect draws and dispatches, the occlusion
-  and timestamp queries, and the transient attachments (`TRANSIENT_ATTACHMENT`). The adapter has the default limits of
+  and timestamp queries (the nanoseconds since the creation of the device, quantized to 100 microseconds), and the
+  transient attachments (`TRANSIENT_ATTACHMENT`). The adapter has the default limits of
   the specification, except `maxColorAttachmentBytesPerSample`, which is 64: 8 color attachments of 8 bytes.
 - The immediate data: `setImmediates()` sets the bytes that the `var<immediate>` variable of the shaders reads (the
   `immediate_address_space` language feature of WGSL), up to the `maxImmediateSize` limit (64 bytes). A draw or a

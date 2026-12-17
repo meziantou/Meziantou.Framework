@@ -6,7 +6,10 @@ namespace Meziantou.Framework.WebPlatform.WebGpu;
 /// <summary>A device of the software backend: the resources are arrays, and the commands run on the CPU.</summary>
 internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) : GpuBackendDevice
 {
+    private const long TimestampResolution = 100_000;
+
     private readonly Lock _lock = new();
+    private readonly long _timestampOrigin = Stopwatch.GetTimestamp();
     private long _allocated;
     private bool _destroyed;
 
@@ -144,11 +147,17 @@ internal sealed partial class SoftwareGpuDevice(SoftwareWebGpuBackend backend) :
         }
     }
 
-    private static void WriteTimestamp(GpuQuerySet? querySet, uint? index)
+    /// <summary>
+    /// Writes the nanoseconds elapsed since the creation of the device, quantized to 100 microseconds as the high resolution
+    /// times of the pages that are not cross-origin isolated (https://gpuweb.github.io/gpuweb/#timestamp): the timestamps are
+    /// not a more precise timer, and they do not reveal the uptime of the machine.
+    /// </summary>
+    private void WriteTimestamp(GpuQuerySet? querySet, uint? index)
     {
         if (querySet is not null && index is { } queryIndex)
         {
-            GetStorage(querySet).Values[queryIndex] = (ulong)Stopwatch.GetElapsedTime(0).Ticks * 100;
+            var nanoseconds = Stopwatch.GetElapsedTime(_timestampOrigin).Ticks * 100;
+            GetStorage(querySet).Values[queryIndex] = (ulong)(nanoseconds - (nanoseconds % TimestampResolution));
         }
     }
 

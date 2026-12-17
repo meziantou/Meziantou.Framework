@@ -1716,6 +1716,33 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void TimestampQueries_AreQuantizedAndRelativeToTheDevice()
+    {
+        var result = Run("""
+            const adapter = await navigator.gpu.requestAdapter();
+            const device = await adapter.requestDevice({ requiredFeatures: ['timestamp-query'] });
+            const querySet = device.createQuerySet({ type: 'timestamp', count: 4 });
+            const queryBuffer = device.createBuffer({ size: 32, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+            const readback = device.createBuffer({ size: 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+            const encoder = device.createCommandEncoder();
+            encoder.beginComputePass({ timestampWrites: { querySet, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } }).end();
+            encoder.beginComputePass({ timestampWrites: { querySet, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 } }).end();
+            encoder.resolveQuerySet(querySet, 0, 4, queryBuffer, 0);
+            encoder.copyBufferToBuffer(queryBuffer, 0, readback, 0, 32);
+            device.queue.submit([encoder.finish()]);
+            await readback.mapAsync(GPUMapMode.READ);
+            const values = Array.from(new BigUint64Array(readback.getMappedRange()));
+            document.title = [
+                values.every(value => value % 100000n === 0n),
+                values.every((value, i) => i === 0 || value >= values[i - 1]),
+                values[3] < 60_000_000_000n,
+            ].join();
+            """);
+
+        Assert.Equal("true,true,true", result);
+    }
+
+    [Fact]
     public void WebGpu_CanBeDisabled()
     {
         var disabled = Run("""

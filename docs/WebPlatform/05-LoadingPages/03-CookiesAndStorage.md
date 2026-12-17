@@ -287,7 +287,8 @@ As in Chromium, the service worker registrations of the origin are cleared at on
 unload: their workers are terminated (their state becomes `redundant`), the requests whose `fetch` event waits for
 its `respondWith()` promise fail, and the pages they control lose their controller (`navigator.serviceWorker.controller`
 is null after a `controllerchange` event). A registration that `unregister()` already removed, but that still controls a
-page, is cleared too.
+page, is cleared too. The browser tabs that share the [ServiceWorkerBackend](cref:Meziantou.Framework.WebPlatform.Dom.ServiceWorkerBackend) share the registrations, as the
+tabs of a browser profile: the registrations are cleared in all of them, and removed from the backend.
 
 Some data is always kept:
 

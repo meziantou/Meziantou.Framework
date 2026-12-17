@@ -26,12 +26,18 @@ internal sealed partial class ServiceWorkerRegistry
 {
     private static readonly ConditionalWeakTable<BrowsingContext, ServiceWorkerRegistry> Registries = [];
 
+    // The registries of the browsing context groups that share a backend, and the lock of the writes to the backend
+    private static readonly ConditionalWeakTable<ServiceWorkerBackend, SharedBackend> SharedBackends = [];
+
     private readonly Lock _lock = new();
 
     // Orders the writes to the backend (see Persist): two algorithms that run in parallel (e.g. the end of the installation
     // and the activation started when the install event ends) save the registration in the order of their changes, so the
-    // last saved state is the latest one. It is acquired before _lock, and never while holding it.
-    private readonly Lock _backendWriteLock = new();
+    // last saved state is the latest one. It is shared by the groups that use the same backend (a registration removed by a
+    // group is removed from the other groups before they can save it again, see RemoveRegistration). It is acquired before
+    // _lock (of any group), and never while holding it.
+    private readonly Lock _backendWriteLock;
+    private readonly SharedBackend _sharedBackend;
     private readonly Dictionary<StorageKey, OrderedDictionary<string, ServiceWorkerRegistrationRecord>> _registrations = [];
     private readonly Dictionary<(StorageKey StorageKey, string Scope), List<ServiceWorkerJob>> _jobQueues = [];
     private readonly List<WeakReference<GlobalScope>> _objectHolders = [];
@@ -44,6 +50,41 @@ internal sealed partial class ServiceWorkerRegistry
     {
         GroupOwner = groupOwner;
         _parallelOperations = DomEventLoop.CreateOperationTracker(groupOwner.EventLoop);
+        _sharedBackend = SharedBackends.GetValue(groupOwner.ServiceWorkerBackend, static _ => new SharedBackend());
+        _backendWriteLock = _sharedBackend.WriteLock;
+        lock (_backendWriteLock)
+        {
+            _sharedBackend.Registries.Add(new WeakReference<ServiceWorkerRegistry>(this));
+        }
+    }
+
+    /// <summary>The state shared by the registries of the browsing context groups that use the same <see cref="ServiceWorkerBackend"/>.</summary>
+    private sealed class SharedBackend
+    {
+        public Lock WriteLock { get; } = new();
+
+        /// <summary>The registries that use the backend; guarded by <see cref="WriteLock"/>.</summary>
+        public List<WeakReference<ServiceWorkerRegistry>> Registries { get; } = [];
+    }
+
+    /// <summary>The registries of the groups that use the backend of this registry, this one included. Must be called while holding <see cref="_backendWriteLock"/>.</summary>
+    private List<ServiceWorkerRegistry> GetRegistriesSharingTheBackend()
+    {
+        var result = new List<ServiceWorkerRegistry>();
+        var registries = _sharedBackend.Registries;
+        for (var i = registries.Count - 1; i >= 0; i--)
+        {
+            if (registries[i].TryGetTarget(out var registry))
+            {
+                result.Add(registry);
+            }
+            else
+            {
+                registries.RemoveAt(i);
+            }
+        }
+
+        return result;
     }
 
     // The algorithms that run in parallel (the jobs, the dispatch of the fetch events): the event loop of the group is busy,
@@ -166,9 +207,15 @@ internal sealed partial class ServiceWorkerRegistry
         return registration;
     }
 
-    /// <summary>Removes a registration from the registration map: it is unregistered.</summary>
+    /// <summary>
+    /// Removes a registration from the registration map: it is unregistered. The registration map of a stored storage key is
+    /// shared by the groups that use the backend (https://w3c.github.io/ServiceWorker/#dfn-scope-to-registration-map): the
+    /// registrations of the scope that the other groups loaded are unregistered too, so that they do not use them anymore and
+    /// do not save them again.
+    /// </summary>
     private void RemoveRegistration(ServiceWorkerRegistrationRecord registration)
     {
+        List<ServiceWorkerRegistrationRecord>? removedFromOtherGroups = null;
         lock (_backendWriteLock)
         {
             lock (_lock)
@@ -179,30 +226,102 @@ internal sealed partial class ServiceWorkerRegistry
                     registrations.Remove(registration.Scope);
                 }
 
-                registration.IsUnregistered = true;
-                registration.CookieChangeListener = null;
+                MarkUnregisteredLocked(registration);
             }
 
-            try
+            if (IsPersisted(registration.StorageKey))
             {
-                if (IsPersisted(registration.StorageKey))
+                try
                 {
                     Backend.DeleteRegistration(registration.StorageKey.Origin, registration.Scope);
                 }
-            }
 #pragma warning disable CA1031 // The registration is removed from memory anyway
-            catch (Exception)
+                catch (Exception)
 #pragma warning restore CA1031
-            {
+                {
+                }
+
+                foreach (var registry in GetRegistriesSharingTheBackend())
+                {
+                    if (!ReferenceEquals(registry, this) && registry.DetachRegistration(registration.StorageKey, registration.Scope) is { } removed)
+                    {
+                        (removedFromOtherGroups ??= []).Add(removed);
+                    }
+                }
             }
         }
 
+        OnUnregistered(registration);
+        if (removedFromOtherGroups is not null)
+        {
+            foreach (var removed in removedFromOtherGroups)
+            {
+                removed.Registry.OnUnregisteredByAnotherGroup(removed);
+            }
+        }
+    }
+
+    private static void MarkUnregisteredLocked(ServiceWorkerRegistrationRecord registration)
+    {
+        registration.IsUnregistered = true;
+        registration.CookieChangeListener = null;
+    }
+
+    /// <summary>
+    /// Removes the registration of a scope from the registration map of this group, when the registrations of the storage key
+    /// were loaded, and returns it: it is unregistered. Must be called while holding <see cref="_backendWriteLock"/>.
+    /// </summary>
+    private ServiceWorkerRegistrationRecord? DetachRegistration(StorageKey storageKey, string scope)
+    {
+        lock (_lock)
+        {
+            if (!_registrations.TryGetValue(storageKey, out var registrations) || !registrations.Remove(scope, out var registration))
+                return null;
+
+            MarkUnregisteredLocked(registration);
+            return registration;
+        }
+    }
+
+    /// <summary>The steps that follow the removal of a registration from the registration map.</summary>
+    private void OnUnregistered(ServiceWorkerRegistrationRecord registration)
+    {
         // The persistent notifications of the registration are closed with it, as in the browsers
         Notification.CloseRegistrationNotifications(GroupOwner.Options, registration, EventLoop);
 
         // https://w3c.github.io/push-api/#dfn-deactivated: "when a service worker registration is unregistered, any associated
         // push subscription MUST be deactivated"
         PushManager.Deactivate(registration);
+    }
+
+    /// <summary>
+    /// The steps of https://w3c.github.io/ServiceWorker/#unregister-algorithm for a registration of this group that another
+    /// group unregistered: the controlled clients keep it until they unload, and it is cleared once it is not used.
+    /// </summary>
+    private void OnUnregisteredByAnotherGroup(ServiceWorkerRegistrationRecord registration)
+    {
+        OnUnregistered(registration);
+        EvictControlledClientsFromBackForwardCache(registration);
+        RunInParallel(() =>
+        {
+            TryClearRegistration(registration);
+            return Task.CompletedTask;
+        });
+    }
+
+    /// <summary>
+    /// The controlled clients whose document is in the back/forward cache are evicted ("serviceworker-unregistered"): they
+    /// stop using the registration when they are destroyed.
+    /// </summary>
+    private void EvictControlledClientsFromBackForwardCache(ServiceWorkerRegistrationRecord registration)
+    {
+        foreach (var client in GetClients())
+        {
+            if (client.Environment?.ActiveServiceWorker?.Registration == registration)
+            {
+                client.TryEvictFromBackForwardCache("serviceworker-unregistered");
+            }
+        }
     }
 
     /// <summary>
@@ -663,17 +782,7 @@ internal sealed partial class ServiceWorkerRegistry
 
         RemoveRegistration(registration);
         ResolveJobPromise(job, true);
-
-        // The controlled clients whose document is in the back/forward cache are evicted ("serviceworker-unregistered"): they
-        // stop using the registration when they are destroyed
-        foreach (var client in GetClients())
-        {
-            if (client.Environment?.ActiveServiceWorker?.Registration == registration)
-            {
-                client.TryEvictFromBackForwardCache("serviceworker-unregistered");
-            }
-        }
-
+        EvictControlledClientsFromBackForwardCache(registration);
         TryClearRegistration(registration);
         FinishJob(job);
     }
@@ -1074,11 +1183,87 @@ internal sealed partial class ServiceWorkerRegistry
     /// (https://w3c.github.io/webappsec-clear-site-data/#clear-dom-accessible-storage): the registrations, and the ones that
     /// are unregistered but still control clients, are removed from the registration map, their clients lose their
     /// controller (<c>controllerchange</c>), and they are cleared without waiting for the clients to unload or for the
-    /// extended events to end (their workers are terminated and become redundant).
+    /// extended events to end (their workers are terminated and become redundant). The registrations of a stored storage key
+    /// are removed from the backend and from every group that uses it.
     /// </summary>
     internal void UnregisterImmediately(StorageKey storageKey)
     {
-        var registrations = new HashSet<ServiceWorkerRegistrationRecord>(GetRegistrations(storageKey));
+        if (!IsPersisted(storageKey))
+        {
+            var registrations = GetRegistrations(storageKey);
+            foreach (var registration in registrations)
+            {
+                RemoveRegistration(registration);
+            }
+
+            ClearRegistrationsImmediately(storageKey, registrations);
+            return;
+        }
+
+        // The registrations are removed from the backend and from the registration maps of the groups in one step: a group
+        // that loads the registrations afterwards does not get them, and a group that loaded them cannot save them again
+        var removed = new List<(ServiceWorkerRegistry Registry, List<ServiceWorkerRegistrationRecord> Registrations)>();
+        lock (_backendWriteLock)
+        {
+            try
+            {
+                foreach (var stored in Backend.GetRegistrations(storageKey.Origin))
+                {
+                    Backend.DeleteRegistration(storageKey.Origin, stored.ScopeUrl);
+                }
+            }
+#pragma warning disable CA1031 // The registrations are removed from memory anyway
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+            }
+
+            foreach (var registry in GetRegistriesSharingTheBackend())
+            {
+                removed.Add((registry, registry.DetachRegistrations(storageKey)));
+            }
+        }
+
+        foreach (var (registry, registrations) in removed)
+        {
+            foreach (var registration in registrations)
+            {
+                registry.OnUnregistered(registration);
+            }
+
+            registry.ClearRegistrationsImmediately(storageKey, registrations);
+        }
+    }
+
+    /// <summary>
+    /// Removes the registrations of a storage key from the registration map of this group, when they were loaded, and returns
+    /// them: they are unregistered. Must be called while holding <see cref="_backendWriteLock"/>.
+    /// </summary>
+    private List<ServiceWorkerRegistrationRecord> DetachRegistrations(StorageKey storageKey)
+    {
+        lock (_lock)
+        {
+            if (!_registrations.TryGetValue(storageKey, out var registrations))
+                return [];
+
+            List<ServiceWorkerRegistrationRecord> result = [.. registrations.Values];
+            registrations.Clear();
+            foreach (var registration in result)
+            {
+                MarkUnregisteredLocked(registration);
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>
+    /// Clears unregistered registrations of a storage key at once (see <see cref="UnregisterImmediately"/>), and the
+    /// unregistered registrations of the storage key that still control clients of this group.
+    /// </summary>
+    private void ClearRegistrationsImmediately(StorageKey storageKey, List<ServiceWorkerRegistrationRecord> unregistered)
+    {
+        var registrations = new HashSet<ServiceWorkerRegistrationRecord>(unregistered);
         foreach (var client in GetClients())
         {
             if (client.Environment?.ActiveServiceWorker?.Registration is { } used && used.StorageKey == storageKey)
@@ -1089,8 +1274,6 @@ internal sealed partial class ServiceWorkerRegistry
 
         foreach (var registration in registrations)
         {
-            RemoveRegistration(registration);
-
             // The controllers are removed and the registration is cleared in one step: an activation that runs in parallel
             // (ActivateAsync) sees the cleared registration and does not give its worker to the clients again
             lock (_lock)

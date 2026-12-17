@@ -497,6 +497,12 @@ public partial class Document
         {
             devicePosture.RunChangeSteps();
         }
+
+        // https://w3c-cg.github.io/web-nfc/#dfn-nfc-is-suspended: the NFC operations of a hidden document start once it is visible
+        if (visible && RelevantWindow is { } nfcWindow && ReferenceEquals(nfcWindow.Document, this))
+        {
+            NdefReader.OnDocumentVisible(nfcWindow);
+        }
     }
 
     /// <summary>Does nothing; this obsolete method is kept for compatibility.</summary>

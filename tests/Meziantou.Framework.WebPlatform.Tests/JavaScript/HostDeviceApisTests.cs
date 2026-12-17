@@ -3662,6 +3662,62 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.True(provider.MakeReadOnlyToken.IsCancellationRequested);
     }
 
+    [Fact]
+    public void NdefReader_HiddenDocument_WritesWhenItBecomesVisible()
+    {
+        var provider = new ManualNfcProvider { CompleteWrites = true };
+        var document = Load("<script>window.reader = new NDEFReader();</script>", new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        document.BrowsingContext!.IsVisible = false;
+        Run(document, "reader.write('Hello').then(() => document.title = 'written', e => document.title = e.name)");
+        Assert.Empty(provider.Writes);
+
+        document.BrowsingContext.IsVisible = true;
+        Assert.Equal("written", Run(document));
+        Assert.Single(provider.Writes);
+    }
+
+    [Fact]
+    public void NdefReader_HiddenDocument_NewWriteReplacesTheWaitingWrite()
+    {
+        var provider = new ManualNfcProvider { CompleteWrites = true };
+        var document = Load("<script>window.reader = new NDEFReader();</script>", new BrowsingContextOptions { Permissions = GrantedPermissions("nfc"), Nfc = new WebNfcOptions { Provider = provider } });
+
+        document.BrowsingContext!.IsVisible = false;
+        Run(document, """
+            reader.write('First').then(() => document.title += '|first', e => document.title += '|first:' + e.name);
+            reader.write('Second').then(() => document.title += '|second', e => document.title += '|second:' + e.name);
+            """);
+        Assert.Equal("|first:AbortError", Run(document));
+
+        document.BrowsingContext.IsVisible = true;
+        Assert.Equal("|first:AbortError|second", Run(document));
+        Assert.Single(provider.Writes);
+    }
+
+    [Fact]
+    public void NdefReader_HiddenDocument_RevokedPermissionAbortsTheWaitingOperations()
+    {
+        var provider = new ManualNfcProvider { CompleteWrites = true };
+        var permissions = GrantedPermissions("nfc");
+        var document = Load("<script>window.reader = new NDEFReader();</script>", new BrowsingContextOptions { Permissions = permissions, Nfc = new WebNfcOptions { Provider = provider } });
+
+        document.BrowsingContext!.IsVisible = false;
+        Run(document, """
+            reader.write('Hello').then(() => document.title += '|write', e => document.title += '|write:' + e.name);
+            reader.makeReadOnly().then(() => document.title += '|makeReadOnly', e => document.title += '|makeReadOnly:' + e.name);
+            """);
+
+        permissions.SetState("nfc", PermissionState.Denied);
+        Assert.Equal("|write:NotAllowedError|makeReadOnly:NotAllowedError", Run(document));
+
+        permissions.SetState("nfc", PermissionState.Granted);
+        document.BrowsingContext.IsVisible = true;
+        Run(document);
+        Assert.Empty(provider.Writes);
+        Assert.False(provider.MakeReadOnlyToken.CanBeCanceled);
+    }
+
     private sealed class ManualNfcProvider : NfcProvider
     {
         public bool CompleteWrites { get; init; }

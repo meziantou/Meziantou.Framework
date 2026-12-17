@@ -57,6 +57,15 @@ internal sealed class LayoutContext
     /// <summary>The number of layouts of the line-clamp containers nested in another one, after their first layout (see <see cref="LineClamp.Layout"/>).</summary>
     internal int NestedLineClampRelayoutCount { get; set; }
 
+    /// <summary>The number of boxes that avoid the floats being laid out again in a layout opportunity beside the floats (see <see cref="BlockFormattingContext"/>).</summary>
+    internal int FloatAvoiderRelayoutDepth { get; set; }
+
+    /// <summary>
+    /// The number of layouts of the boxes that avoid the floats in a layout opportunity beside the floats, during the layout of
+    /// another one laid out again for the same reason, in the pass (see <see cref="BlockFormattingContext.MaxNestedFloatAvoiderRelayouts"/>).
+    /// </summary>
+    internal int NestedFloatAvoiderRelayoutCount { get; set; }
+
     /// <summary>The number of boxes with position options being laid out with one of them (see <see cref="AnchorPositioning.Layout"/>).</summary>
     internal int AnchorPositionOptionDepth { get; set; }
 

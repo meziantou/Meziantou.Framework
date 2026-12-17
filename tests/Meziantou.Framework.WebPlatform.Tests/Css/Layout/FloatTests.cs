@@ -118,6 +118,33 @@ public sealed class FloatTests : IDisposable
         Assert.Equal(55, GetRect(document, "root").Height);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void FormattingContextRoots_NestedBesideFloats_AreLaidOutInBoundedTime()
+    {
+        // Each formatting context root beside a float is laid out again in the space beside it, which lays out the nested ones
+        // again: the number of these nested layouts in a pass is limited
+        const int Depth = 40;
+        var html = new System.Text.StringBuilder("<div style='float: left; width: 1px; height: 1px'></div><div id=outer style='overflow: hidden'>");
+        for (var i = 1; i < Depth; i++)
+        {
+            html.Append("<div style='float: left; width: 1px; height: 1px'></div><div style='overflow: hidden'>");
+        }
+
+        html.Append("<div id=t>X</div>");
+        html.Insert(html.Length, "</div>", Depth);
+        var (document, rect) = CpuTimeBudget.Run("Laying out nested formatting context roots beside floats", TimeSpan.FromSeconds(10), () =>
+        {
+            var parsed = Parse(html.ToString());
+            return (parsed, GetRect(parsed, "t"));
+        });
+
+        Assert.Equal(10, rect.Height);
+
+        // (the outermost boxes are beside their float)
+        var outer = GetRect(document, "outer");
+        Assert.Equal((1d, 799d), (outer.X, outer.Width));
+    }
+
     [Fact]
     public void Clearance_MovesTheBoxBelowTheFloats()
     {

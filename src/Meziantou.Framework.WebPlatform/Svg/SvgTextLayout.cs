@@ -969,6 +969,34 @@ internal sealed class SvgTextLayout
             return _items.Count;
         }
 
+        /// <summary>
+        /// Returns the smallest inline size in which <see cref="BreakLine"/> (without overflow) places at least one character
+        /// from a position: the largest width of the characters before the first soft wrap opportunity or forced line break
+        /// (the spaces hang).
+        /// </summary>
+        private double GetMinimumLineWidth(SvgTextCharacter[] characters, LineBreakOpportunity[] opportunities, int start)
+        {
+            var width = 0d;
+            var minimum = double.NegativeInfinity;
+            for (var i = start; i < _items.Count; i++)
+            {
+                var item = _items[i];
+                if (item.Character == '\n')
+                    break;
+
+                if (i > start && characters[i].IsClusterStart && item.Style.Layout.TextWrapMode == TextWrapMode.Wrap && opportunities[i] is LineBreakOpportunity.Allowed or LineBreakOpportunity.Emergency)
+                    break;
+
+                width += characters[i].Advance;
+                if (item.Character != ' ')
+                {
+                    minimum = Math.Max(minimum, width);
+                }
+            }
+
+            return minimum;
+        }
+
         /// <summary>Returns the soft wrap opportunities of the text (https://drafts.csswg.org/css-text-4/#line-breaking), before each character.</summary>
         private LineBreakOpportunity[] GetLineBreakOpportunities()
         {
@@ -1153,6 +1181,8 @@ internal sealed class SvgTextLayout
             var strut = GetLineExtent(characters, 0, 0, rootStyle, isVertical);
             var segments = new List<Segment>();
             var index = 0;
+            var minimumWidthStart = -1;
+            var minimumWidth = 0d;
             foreach (var area in areas)
             {
                 var block = area.BlockStart;
@@ -1201,6 +1231,17 @@ internal sealed class SvgTextLayout
                 {
                     if (next >= _items.Count)
                         break;
+
+                    // The smallest inline size where a character fits is computed once per position in the text, so that the
+                    // positions where nothing fits do not scan the text again
+                    if (minimumWidthStart != next)
+                    {
+                        minimumWidthStart = next;
+                        minimumWidth = GetMinimumLineWidth(characters, opportunities, next);
+                    }
+
+                    if (minimumWidth > (end - start) + 0.001)
+                        continue;
 
                     var lineEnd = BreakLine(characters, opportunities, next, end - start, overflow: false);
                     if (lineEnd == next)

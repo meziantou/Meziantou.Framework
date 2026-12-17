@@ -112,6 +112,19 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Equal(text.GetStartPositionOfChar(0).Y, text.GetStartPositionOfChar(Count - 1).Y);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Text_ShapeInsideLongWordThatDoesNotFit_IsLaidOutInLinearTime()
+    {
+        // A word slightly wider than the shape: the width it needs is computed once, not at each position of the shape
+        var document = Parse("<svg><rect id=r width=199 height=20000 /><text id=t style='font: 0.001px/1px Ahem; shape-inside: url(#r)'>" + new string('a', 200_000) + " b</text></svg>");
+        var text = Get<SvgTextContentElement>(document, "t");
+        _ = CpuTimeBudget.Run("Laying out a long word that does not fit its shape", TimeSpan.FromSeconds(3), () =>
+        {
+            text.GetNumberOfChars();
+            return text.GetStartPositionOfChar(0);
+        });
+    }
+
     [Fact]
     public void Text_DeeplyNestedTextContentElements()
     {

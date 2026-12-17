@@ -362,21 +362,11 @@ internal sealed partial class MathFormattingContext : FormattingContext
     }
 
     /// <summary>Returns the core operator and the properties of a child when it is an embellished operator.</summary>
-    private static (ContainerBox? Core, MathOperatorProperties Properties) GetOperator(ContainerBox child)
-    {
-        if (MathLayoutBoxes.GetCoreOperator(child) is not { } core)
-            return (null, default);
-
-        // The form of the operator is the one of its outermost embellished operator: the child or one of its ancestors (they are
-        // checked one level at a time, without walking their descendants again)
-        var embellished = child;
-        while (embellished.Parent is { } parent && MathLayoutBoxes.HasCoreOperatorOf(parent, embellished))
-        {
-            embellished = parent;
-        }
-
-        return (core, MathLayoutBoxes.GetOperatorProperties(embellished, core));
-    }
+    /// <remarks>
+    /// The form of the operator is the one of its outermost embellished operator: the child or one of its ancestors. The core
+    /// operators and the outermost embellished operators are kept for the layout pass, so that the nested rows are walked once.
+    /// </remarks>
+    private static (ContainerBox? Core, MathOperatorProperties Properties) GetOperator(LayoutContext context, ContainerBox child) => context.MathOperators.GetOperator(child);
 
     /// <summary>
     /// Measures a child: lays it out (with a stretch size constraint) in the layout mode, or uses its min-content or max-content
@@ -384,7 +374,7 @@ internal sealed partial class MathFormattingContext : FormattingContext
     /// </summary>
     private static MathChild Measure(LayoutContext context, ContainerBox parent, ContainerBox child, MathStretchConstraint? stretch, MathMode mode, bool flattensAccent = false)
     {
-        var (core, properties) = GetOperator(child);
+        var (core, properties) = GetOperator(context, child);
         var writingDirection = WritingDirection.FromStyle(parent.Style.Layout);
         if (mode != MathMode.Layout)
         {
@@ -393,7 +383,7 @@ internal sealed partial class MathFormattingContext : FormattingContext
             {
                 Box = child,
                 InlineSize = mode == MathMode.MinContent ? contribution.MinContent : contribution.MaxContent,
-                ItalicCorrection = GetIntrinsicItalicCorrection(child),
+                ItalicCorrection = GetIntrinsicItalicCorrection(context, child),
                 Core = core,
                 Operator = properties,
             };
@@ -462,7 +452,7 @@ internal sealed partial class MathFormattingContext : FormattingContext
     }
 
     /// <summary>Returns the italic correction of a child used by the intrinsic sizes: the one of a token element made of a single glyph.</summary>
-    private static double GetIntrinsicItalicCorrection(ContainerBox child)
+    private static double GetIntrinsicItalicCorrection(LayoutContext context, ContainerBox child)
     {
         var kind = MathLayoutBoxes.GetKind(child);
         if (kind is not (MathBoxKind.Token or MathBoxKind.Operator))
@@ -470,7 +460,7 @@ internal sealed partial class MathFormattingContext : FormattingContext
 
         // A large operator is drawn with the glyph of its display size, which has its own italic correction
         if (kind == MathBoxKind.Operator && GetOperatorGlyph(child) is var (parameters, operatorGlyph, codePoint)
-            && GetOperator(child).Properties is { IsStretchy: false, IsLargeOp: true } && !IsCompact(child)
+            && GetOperator(context, child).Properties is { IsStretchy: false, IsLargeOp: true } && !IsCompact(child)
             && ShapeLargeOperator(parameters, operatorGlyph, codePoint) is { } largeOperator)
         {
             return largeOperator.ItalicCorrection;

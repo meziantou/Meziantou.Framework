@@ -181,7 +181,7 @@ internal sealed partial class MathFormattingContext
         if (GetOperatorGlyph(box) is not var (parameters, glyph, codePoint))
             return LayoutToken(context, box);
 
-        var (_, properties) = GetOperator(box);
+        var (_, properties) = GetOperator(context, box);
         var font = parameters.Font;
         var emSize = parameters.EmSize;
         MathShapedGlyph? shaped = null;
@@ -298,7 +298,7 @@ internal sealed partial class MathFormattingContext
     {
         if (GetOperatorGlyph(box) is var (parameters, glyph, codePoint))
         {
-            var (_, properties) = GetOperator(box);
+            var (_, properties) = GetOperator(context, box);
             var usesVariants = properties.IsStretchy
                 ? properties.StretchAxis == MathStretchAxis.Block
                 : properties.IsLargeOp && !IsCompact(box);

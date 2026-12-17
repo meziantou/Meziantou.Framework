@@ -29,13 +29,13 @@ internal sealed partial class MathFormattingContext
         // mathml/presentation-markup/mrow/no-spacing.html)
         var addSpace = (box.Element is { NamespaceUri: Namespaces.MathML, LocalName: "math" } && box.PseudoElement is null && !box.IsAnonymous)
             || (box.IsAnonymous && box.Parent?.Display.Internal == DisplayInternal.TableCell)
-            || MathLayoutBoxes.GetCoreOperator(box) is null;
-        if (MathLineBreaking.CanBreak(box) && mode switch
+            || MathLayoutBoxes.GetCoreOperator(box, context.MathOperators) is null;
+        if (MathLineBreaking.CanBreak(box, context.MathOperators) && mode switch
             {
                 MathMode.MinContent => 0,
                 MathMode.MaxContent => double.PositiveInfinity,
                 _ => (box.LayoutState as MathLayoutState)?.AvailableInlineSize ?? double.PositiveInfinity,
-            } is var available && TryLayoutLines(box, content, addSpace, available))
+            } is var available && TryLayoutLines(context, box, content, addSpace, available))
         {
             return content;
         }
@@ -81,7 +81,7 @@ internal sealed partial class MathFormattingContext
         {
             for (var i = 0; i < boxes.Count; i++)
             {
-                var constraint = stretch is not null && MathLayoutBoxes.GetCoreOperator(boxes[i]) is not null ? stretch : null;
+                var constraint = stretch is not null && MathLayoutBoxes.GetCoreOperator(boxes[i], context.MathOperators) is not null ? stretch : null;
                 children[i] = Measure(context, box, boxes[i], constraint, mode);
             }
 
@@ -95,7 +95,7 @@ internal sealed partial class MathFormattingContext
         double descent = 0;
         for (var i = 0; i < boxes.Count; i++)
         {
-            var (core, properties) = GetOperator(boxes[i]);
+            var (core, properties) = GetOperator(context, boxes[i]);
             if (core is not null && properties.IsStretchy && properties.StretchAxis == MathStretchAxis.Block)
             {
                 toStretch.Add(i);

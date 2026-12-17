@@ -11,10 +11,10 @@ namespace Meziantou.Framework.WebPlatform.Css.Layout;
 internal static class MathLineBreaking
 {
     /// <summary>Whether the lines of a row may be broken: the row of the <c>math</c> element, or an mrow that is its whole content.</summary>
-    public static bool CanBreak(ContainerBox box) => GetRoot(box) is not null;
+    public static bool CanBreak(ContainerBox box, MathOperatorCache cache) => GetRoot(box, cache) is not null;
 
     /// <summary>Whether the row is broken when it is wider than the available space.</summary>
-    public static bool IsAutomatic(ContainerBox box) => HasValue(GetRoot(box)!.Element!, "overflow", "linebreak");
+    public static bool IsAutomatic(ContainerBox box, MathOperatorCache cache) => HasValue(GetRoot(box, cache)!.Element!, "overflow", "linebreak");
 
     /// <summary>Whether a child of a row forces a line break.</summary>
     public static bool IsForced(ContainerBox child, ContainerBox? core) => GetOwner(child, core) is { } owner && HasValue(owner, "linebreak", "newline");
@@ -38,21 +38,37 @@ internal static class MathLineBreaking
 
     private static bool HasValue(Element element, string attribute, string value) => element.GetAttributeValue(attribute) is { } text && InfraAscii.EqualsIgnoreAsciiCase(text, value);
 
-    private static ContainerBox? GetRoot(ContainerBox box)
+    private static ContainerBox? GetRoot(ContainerBox box, MathOperatorCache cache)
     {
+        // The walked rows have the same root
+        var path = cache.LineBreakingRootPath;
+        path.Clear();
+        ContainerBox? root = null;
         while (MathLayoutBoxes.GetKind(box) == MathBoxKind.Row)
         {
+            if (cache.TryGetLineBreakingRoot(box, out root))
+                break;
+
+            path.Add(box);
             if (box is { IsAnonymous: false, Element.LocalName: "math" })
-                return box;
+            {
+                root = box;
+                break;
+            }
 
             // (an embellished operator is not broken: its layout depends on its stretch size constraint)
-            if (box.Parent is not { } parent || MathLayoutBoxes.CountInFlowChildren(parent) != 1 || MathLayoutBoxes.GetCoreOperator(box) is not null)
-                return null;
+            if (box.Parent is not { } parent || MathLayoutBoxes.CountInFlowChildren(parent) != 1 || MathLayoutBoxes.GetCoreOperator(box, cache) is not null)
+                break;
 
             box = parent;
         }
 
-        return null;
+        foreach (var item in path)
+        {
+            cache.SetLineBreakingRoot(item, root);
+        }
+
+        return root;
     }
 }
 
@@ -64,10 +80,10 @@ internal sealed partial class MathFormattingContext
     /// are separated by their line-ascents and line-descents and by the MathLeading of the font; the baseline of the row is
     /// the one of its first line. Returns false, without changing the content, when the row has a single line.
     /// </summary>
-    private static bool TryLayoutLines(ContainerBox box, MathContent content, bool addSpace, double available)
+    private static bool TryLayoutLines(LayoutContext context, ContainerBox box, MathContent content, bool addSpace, double available)
     {
         var children = content.Children;
-        var isAutomatic = MathLineBreaking.IsAutomatic(box) && !double.IsPositiveInfinity(available);
+        var isAutomatic = MathLineBreaking.IsAutomatic(box, context.MathOperators) && !double.IsPositiveInfinity(available);
         var lines = new List<(int Start, double InlineSize)>();
         var placements = new List<MathPlacement>(children.Length);
         var lineStart = 0;

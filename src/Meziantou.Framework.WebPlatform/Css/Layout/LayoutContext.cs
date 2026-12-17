@@ -237,6 +237,9 @@ internal sealed class LayoutContext
     /// </summary>
     internal Dictionary<string, List<ContainerBox>>? AnchorNameIndex { get; set; }
 
+    /// <summary>The embellished operators of the MathML boxes, found once during the pass (see <see cref="MathOperatorCache"/>).</summary>
+    internal MathOperatorCache MathOperators => field ??= new();
+
     private static bool IsBlockSizeQueryContainer(ContainerBox box)
         => box.Kind != ContainerBoxKind.Replaced && (box.Style.Layout.ContainerType & ContainerType.Size) != ContainerType.Normal && UsedContainment.CanApplySizeContainment(box);
 

@@ -189,27 +189,56 @@ internal static class MathLayoutBoxes
     private static bool IsScripted(MathBoxKind kind) => kind is MathBoxKind.Sub or MathBoxKind.Sup or MathBoxKind.SubSup or MathBoxKind.Under or MathBoxKind.Over or MathBoxKind.UnderOver or MathBoxKind.Multiscripts;
 
     /// <summary>Whether a box is a space-like element (https://w3c.github.io/mathml-core/#dfn-space-like).</summary>
-    public static bool IsSpaceLike(LayoutBox box)
+    /// <param name="box">The box.</param>
+    /// <param name="cache">The embellished operators of the layout pass, which keeps the result of the walked boxes, or null.</param>
+    public static bool IsSpaceLike(LayoutBox box, MathOperatorCache? cache = null)
     {
         // A grouping element is space-like when all its in-flow children are: its in-flow descendants are walked without recursion
         // (deeply nested rows)
         var current = box;
         while (true)
         {
-            var kind = GetKind(current);
-            if (kind != MathBoxKind.Space && (kind != MathBoxKind.Token || current.Element?.LocalName != "mtext"))
+            if (cache is null || !cache.TryGetSpaceLike(current, out var isSpaceLike))
             {
-                if (!IsGroupingOrPadded(kind))
-                    return false;
-
-                if (GetFirstInFlowChild((ContainerBox)current) is { } firstChild)
+                var kind = GetKind(current);
+                if (kind == MathBoxKind.Space || (kind == MathBoxKind.Token && current.Element?.LocalName == "mtext"))
+                {
+                    isSpaceLike = true;
+                }
+                else if (!IsGroupingOrPadded(kind))
+                {
+                    isSpaceLike = false;
+                }
+                else if (GetFirstInFlowChild((ContainerBox)current) is { } firstChild)
                 {
                     current = firstChild;
                     continue;
                 }
+                else
+                {
+                    isSpaceLike = true;
+                }
+
+                cache?.SetSpaceLike(current, isSpaceLike);
             }
 
-            // The next in-flow box of the walk: the next in-flow sibling of the box or of its nearest ancestor that has one
+            if (!isSpaceLike)
+            {
+                // The grouping elements that contain a box that is not space-like are not space-like
+                if (cache is not null)
+                {
+                    while (!ReferenceEquals(current, box))
+                    {
+                        current = current.Parent!;
+                        cache.SetSpaceLike(current, isSpaceLike: false);
+                    }
+                }
+
+                return false;
+            }
+
+            // The next in-flow box of the walk: the next in-flow sibling of the box or of its nearest ancestor that has one (all
+            // the in-flow children of the ancestor are space-like)
             while (true)
             {
                 if (ReferenceEquals(current, box))
@@ -222,6 +251,7 @@ internal static class MathLayoutBoxes
                 }
 
                 current = current.Parent!;
+                cache?.SetSpaceLike(current, isSpaceLike: true);
             }
         }
     }
@@ -241,18 +271,33 @@ internal static class MathLayoutBoxes
     /// Returns the core operator of a box when it is an embellished operator (https://w3c.github.io/mathml-core/#dfn-embellished-operator),
     /// else null.
     /// </summary>
-    public static ContainerBox? GetCoreOperator(LayoutBox? box)
+    /// <param name="box">The box.</param>
+    /// <param name="cache">The embellished operators of the layout pass, which keeps the core operator of the walked boxes, or null.</param>
+    public static ContainerBox? GetCoreOperator(LayoutBox? box, MathOperatorCache? cache = null)
     {
-        // The descendants are walked without recursion (deeply nested rows)
+        // The descendants are walked without recursion (deeply nested rows); the walked boxes have the same core operator
+        var path = cache?.CoreOperatorPath;
+        path?.Clear();
+        ContainerBox? core;
         while (true)
         {
             var kind = GetKind(box);
             if (kind == MathBoxKind.None)
-                return null;
+            {
+                core = null;
+                break;
+            }
 
             var container = (ContainerBox)box!;
+            if (cache is not null && cache.TryGetCoreOperator(container, out core))
+                break;
+
+            path?.Add(container);
             if (kind == MathBoxKind.Operator)
-                return container;
+            {
+                core = container;
+                break;
+            }
 
             if (IsScripted(kind) || kind == MathBoxKind.Fraction)
             {
@@ -261,13 +306,24 @@ internal static class MathLayoutBoxes
             else if (IsGroupingOrPadded(kind))
             {
                 // One embellished operator and zero or more space-like elements
-                box = GetEmbellishedOperatorCandidate(container);
+                box = GetEmbellishedOperatorCandidate(container, cache);
             }
             else
             {
-                return null;
+                core = null;
+                break;
             }
         }
+
+        if (path is not null)
+        {
+            foreach (var item in path)
+            {
+                cache!.SetCoreOperator(item, core);
+            }
+        }
+
+        return core;
     }
 
     /// <summary>
@@ -275,7 +331,7 @@ internal static class MathLayoutBoxes
     /// space-like, or null when there is none or more than one. A space-like element is not an embellished operator: an only
     /// in-flow child is returned without walking its descendants to check whether it is space-like.
     /// </summary>
-    private static ContainerBox? GetEmbellishedOperatorCandidate(ContainerBox box)
+    private static ContainerBox? GetEmbellishedOperatorCandidate(ContainerBox box, MathOperatorCache? cache)
     {
         if (CountInFlowChildren(box) == 1)
             return GetFirstInFlowChild(box);
@@ -283,7 +339,7 @@ internal static class MathLayoutBoxes
         ContainerBox? candidate = null;
         foreach (var child in box.Children)
         {
-            if (!IsInFlowChild(child) || IsSpaceLike(child))
+            if (!IsInFlowChild(child) || IsSpaceLike(child, cache))
                 continue;
 
             if (candidate is not null)
@@ -293,30 +349,6 @@ internal static class MathLayoutBoxes
         }
 
         return candidate;
-    }
-
-    /// <summary>
-    /// Whether the core operator of a box is the one of its child <paramref name="child"/>, an embellished operator: the box is an
-    /// embellished operator because of this child. This does not walk the descendants of the child, as
-    /// <see cref="GetCoreOperator(LayoutBox?)"/> does.
-    /// </summary>
-    public static bool HasCoreOperatorOf(ContainerBox box, ContainerBox child)
-    {
-        var kind = GetKind(box);
-        if (IsScripted(kind) || kind == MathBoxKind.Fraction)
-            return ReferenceEquals(GetFirstInFlowChild(box), child);
-
-        if (!IsGroupingOrPadded(kind) || !IsInFlowChild(child))
-            return false;
-
-        // The other in-flow children are space-like (an embellished operator is not space-like)
-        foreach (var sibling in box.Children)
-        {
-            if (!ReferenceEquals(sibling, child) && IsInFlowChild(sibling) && !IsSpaceLike(sibling))
-                return false;
-        }
-
-        return true;
     }
 
     /// <summary>Returns the text content of a token element, without the white space around it.</summary>
@@ -342,7 +374,8 @@ internal static class MathLayoutBoxes
     /// </summary>
     /// <param name="embellished">The embellished operator.</param>
     /// <param name="core">Its core operator.</param>
-    public static MathOperatorProperties GetOperatorProperties(ContainerBox embellished, ContainerBox core)
+    /// <param name="cache">The embellished operators of the layout pass, or null.</param>
+    public static MathOperatorProperties GetOperatorProperties(ContainerBox embellished, ContainerBox core, MathOperatorCache? cache = null)
     {
         var element = core.Element!;
         var style = core.Style;
@@ -358,7 +391,7 @@ internal static class MathLayoutBoxes
             "postfix" => MathOperatorForm.Postfix,
             _ => (MathOperatorForm?)null,
         } : null;
-        form = explicitForm ?? GetImplicitForm(embellished);
+        form = explicitForm ?? GetImplicitForm(embellished, cache);
 
         // "If the core operator contains only text content Content, then set Category to the result of the algorithm to determine
         // the category of an operator (Content, Form)": an operator with an element child has the default category
@@ -409,7 +442,7 @@ internal static class MathLayoutBoxes
     }
 
     /// <summary>The form of an embellished operator without form attribute (https://w3c.github.io/mathml-core/#dfn-form).</summary>
-    private static MathOperatorForm GetImplicitForm(ContainerBox embellished)
+    private static MathOperatorForm GetImplicitForm(ContainerBox embellished, MathOperatorCache? cache)
     {
         var parent = embellished.Parent;
         var parentKind = GetKind(parent);
@@ -422,7 +455,7 @@ internal static class MathLayoutBoxes
             var count = 0;
             foreach (var child in parent.Children)
             {
-                if (!IsInFlowChild(child) || (!ReferenceEquals(child, embellished) && IsSpaceLike(child)))
+                if (!IsInFlowChild(child) || (!ReferenceEquals(child, embellished) && IsSpaceLike(child, cache)))
                     continue;
 
                 first ??= child;

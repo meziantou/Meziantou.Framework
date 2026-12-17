@@ -1,0 +1,5 @@
+DELETE  products
+DELETE  products
+WHERE Id IN (SELECT Id
+ +(SELECT o.Id FROM orders o WHERE o.Id =  4)
+FROM orders)

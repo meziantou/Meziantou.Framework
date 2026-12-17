@@ -5378,6 +5378,9 @@ public sealed class TdsQueryEngineTests
     [Theory]
     [InlineData("SELECT Id FROM products WHERE Id IN (Stock, 2)", "Id\n2")]
     [InlineData("SELECT Id FROM products WHERE Id NOT IN (Stock, 3)", "Id\n1")]
+    [InlineData("SELECT Id FROM products WHERE Id IN (SELECT Stock - 3 FROM products)", "Id\n2")]
+    [InlineData("SELECT Id FROM products WHERE Id NOT IN (SELECT Stock FROM products)", "Id")]
+    [InlineData("SELECT Id FROM products WHERE Id NOT IN (SELECT Stock FROM products WHERE Stock IS NOT NULL)", "Id\n1\n2")]
     [SuppressMessage("Security", "CA2100:Review SQL queries for security vulnerabilities", Justification = "The SQL query comes from the test data and is not user-controlled.")]
     public async Task SqlClient_QueryEngine_InList_WithNullableColumn(string commandText, string expected)
     {

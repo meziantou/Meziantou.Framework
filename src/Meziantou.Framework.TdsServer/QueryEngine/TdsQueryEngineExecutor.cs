@@ -1466,6 +1466,7 @@ internal sealed partial class TdsQueryEngineExecutor
     private Expression BuildInSubqueryBoolean(SqlInBooleanExpressionQueryValue queryValue, Expression inExpression, IReadOnlyDictionary<string, AliasBinding> aliases, ParameterExpression parameter, IReadOnlyDictionary<string, TdsQueryParameter> parameters, IReadOnlyDictionary<string, TdsQueryRoot> cteRoots, QueryExecutionContext queryExecutionContext, bool hasNot)
     {
         var subquery = TranslateInSubquery(queryValue.Value, inExpression.Type, aliases, parameter, parameters, cteRoots, queryExecutionContext);
+        inExpression = EnsureExpressionType(inExpression, subquery.ElementType);
         Expression contains = Expression.Call(
             typeof(Queryable),
             nameof(Queryable.Contains),
@@ -1636,16 +1637,16 @@ internal sealed partial class TdsQueryEngineExecutor
             source = source with { Query = source.Query.Provider.CreateQuery(whereCall) };
         }
 
+        // Converting a nullable value to its non-nullable type throws on NULL: the subquery then returns nullable values,
+        // e.g. Id IN (SELECT Stock FROM products) with an int? Stock
         var value = BuildScalar(selectExpression.Expression, scopedAliases, parameter, parameters, cteRoots, queryExecutionContext, targetType);
-        if (value.Type != targetType)
-        {
-            value = ConvertExpression(value, targetType);
-        }
+        var elementType = value.Type != targetType && IsNullableValueType(value.Type) ? MakeNullableType(targetType) : targetType;
+        value = EnsureExpressionType(value, elementType);
 
         var call = Expression.Call(
             typeof(Queryable),
             nameof(Queryable.Select),
-            [source.RowType, targetType],
+            [source.RowType, elementType],
             source.Query.Expression,
             Expression.Quote(Expression.Lambda(value, parameter)));
 

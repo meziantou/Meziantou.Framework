@@ -1643,6 +1643,7 @@ internal sealed partial class StyleEngine
 
         _version++;
         TransitionInheritance = null;
+        FloatSiblings = null;
         _useInstanceStyles?.Clear();
         _usedBeforeChangeStyles?.Clear();
         CommitPendingCancellations();
@@ -1873,6 +1874,12 @@ internal sealed partial class StyleEngine
     internal Dictionary<(ComputedStyle Style, string Property), bool>? TransitionInheritance { get; set; }
 
     /// <summary>
+    /// Whether an element or one of its previous siblings contains a float in their block formatting context, computed once per
+    /// element in this generation (see <see cref="BoxSizes"/>).
+    /// </summary>
+    internal Dictionary<Element, bool>? FloatSiblings { get; set; }
+
+    /// <summary>
     /// The changes of the CSS animations by the computations of the styles in a size container since the styles were settled,
     /// undone when the styles are discarded (see <see cref="InvalidateQueryContainerDescendants"/>).
     /// </summary>
@@ -1932,6 +1939,7 @@ internal sealed partial class StyleEngine
     internal void InvalidateQueryContainerDescendants(Element container)
     {
         AddBoxTreeChange(container);
+        FloatSiblings = null;
         var subtree = new Dictionary<Element, bool>(ReferenceEqualityComparer.Instance) { [container] = true };
         var keys = new List<(Element Element, string? PseudoElement)>();
         foreach (var key in _styles.Keys)

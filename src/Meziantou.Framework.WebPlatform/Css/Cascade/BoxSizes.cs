@@ -248,11 +248,8 @@ internal static class BoxSizes
         var engine = style.Engine;
         for (var current = style.Element; ;)
         {
-            for (var sibling = current.PreviousElementSibling; sibling is not null; sibling = sibling.PreviousElementSibling)
-            {
-                if (ContainsFloat(engine, sibling))
-                    return true;
-            }
+            if (current.PreviousElementSibling is { } previous && ContainsFloatOrFollowsFloat(engine, previous))
+                return true;
 
             if (StyleEngine.GetInheritanceParent(current) is not { } parent)
                 return false;
@@ -263,6 +260,33 @@ internal static class BoxSizes
 
             current = parent;
         }
+    }
+
+    /// <summary>
+    /// Returns whether the element or one of its previous siblings, or one of their descendants in the same block formatting
+    /// context, is a float. The result is memoized for each element in the generation of the styles: the boxes of a parent do
+    /// not scan the same siblings again.
+    /// </summary>
+    private static bool ContainsFloatOrFollowsFloat(StyleEngine engine, Element element)
+    {
+        var memo = engine.FloatSiblings ??= new(ReferenceEqualityComparer.Instance);
+        var unknown = new List<Element>();
+        var result = false;
+        for (Element? sibling = element; sibling is not null; sibling = sibling.PreviousElementSibling)
+        {
+            if (memo.TryGetValue(sibling, out result))
+                break;
+
+            unknown.Add(sibling);
+        }
+
+        for (var i = unknown.Count - 1; i >= 0; i--)
+        {
+            result = result || ContainsFloat(engine, unknown[i]);
+            memo[unknown[i]] = result;
+        }
+
+        return result;
     }
 
     /// <summary>Returns whether the element, or one of its descendants in the same block formatting context, is a float.</summary>

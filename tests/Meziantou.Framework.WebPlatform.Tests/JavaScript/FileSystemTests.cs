@@ -267,6 +267,35 @@ public sealed class FileSystemTests : IDisposable
     }
 
     [Fact]
+    public void Backend_RemovesDeeplyNestedDirectories()
+    {
+        const string Origin = "https://example.com";
+        const int Depth = 100_000;
+        var backend = new InMemoryFileSystemBackend();
+        Assert.True(backend.CreateEntry(Origin, ["keep"], FileSystemHandleKind.File, modificationTime: 0));
+        Assert.True(backend.CreateEntry(Origin, ["chain"], FileSystemHandleKind.Directory, modificationTime: 0));
+        Assert.True(backend.CreateEntry(Origin, ["chain", "file"], FileSystemHandleKind.File, modificationTime: 0));
+        backend.WriteFile(Origin, ["chain", "file"], 0, "data"u8, modificationTime: 0);
+
+        // Moving the chain into a new directory adds a level without walking the chain
+        for (var i = 1; i < Depth; i++)
+        {
+            Assert.True(backend.CreateEntry(Origin, ["parent"], FileSystemHandleKind.Directory, modificationTime: 0));
+            Assert.True(backend.MoveDirectory(Origin, ["chain"], ["parent", "chain"]));
+            Assert.True(backend.MoveDirectory(Origin, ["parent"], ["chain"]));
+        }
+
+        Assert.Equal(64 * (Depth + 2) + 4, backend.GetUsage(Origin));
+
+        var removed = false;
+        var thread = new Thread(() => removed = backend.RemoveEntry(Origin, ["chain"]), 256 * 1024);
+        thread.Start();
+        thread.Join();
+        Assert.True(removed);
+        Assert.Equal(64, backend.GetUsage(Origin));
+    }
+
+    [Fact]
     public async Task Quota_IsSharedByTheFileSystemsOfTheStorageBuckets()
     {
         var document = Load("", scripting: false, storage: new StorageOptions { Quota = 10_000 });

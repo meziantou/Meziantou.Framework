@@ -242,6 +242,10 @@ private sealed class SolidColorCamera : MediaCaptureBackend
   can give together with the other live tracks of the device: constraints that only another mode satisfies reject the
   call with an `OverconstrainedError`, and neither the track nor the device change.
 - The capture stops when the last track of a device stops, or when the document is unloaded: the source is disposed.
+- Changing the `camera` or `microphone` permission of an origin to `Denied` or `Prompt` with
+  [SetState](cref:Meziantou.Framework.WebPlatform.Dom.PermissionStore.SetState) revokes it: in a task, the live tracks
+  of the cameras or the microphones that the documents of the origin captured end and fire `ended`, and the device
+  stops. The tracks of a screen capture do not end.
 - The library does not track the cursor over a captured surface: the `capturedmousechange` event of `CaptureController`
   (Captured Mouse Events) is never fired.
 - The `capture` attribute of a file input (`<input type=file accept="image/*" capture=user>`) only asks for a camera:

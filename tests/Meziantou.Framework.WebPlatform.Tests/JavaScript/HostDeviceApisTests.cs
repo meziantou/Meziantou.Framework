@@ -6507,6 +6507,57 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.Equal(["camera", "microphone"], requested);
     }
 
+    [Fact]
+    public async Task GetUserMedia_PermissionRevoked_EndsTheTracksOfTheKind()
+    {
+        var permissions = new PermissionStore();
+        permissions.SetState("camera", PermissionState.Granted);
+        permissions.SetState("microphone", PermissionState.Granted);
+        permissions.SetState("display-capture", PermissionState.Granted);
+        var document = Load(
+            """
+            <script>
+            window.log = [];
+            window.watch = (name, t) => t.onended = () => log.push(name + ' ended');
+            window.state = () => document.title = [camera.readyState, cameraClone.readyState, microphone.readyState, screen.readyState].join() + '|' + log.join();
+            </script>
+            """,
+            new BrowsingContextOptions { MediaCapture = new ScreenAndDevices(), Permissions = permissions });
+
+        Activate(document);
+        Assert.Equal("ok", await RunAsync(document, """
+            navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(s => {
+                window.camera = s.getVideoTracks()[0];
+                window.cameraClone = camera.clone();
+                window.microphone = s.getAudioTracks()[0];
+                watch('camera', camera);
+                watch('clone', cameraClone);
+                watch('microphone', microphone);
+                return navigator.mediaDevices.getDisplayMedia({ video: true });
+            }).then(s => {
+                window.screen = s.getVideoTracks()[0];
+                watch('screen', screen);
+                document.title = 'ok';
+            }, e => document.title = e.name);
+            """));
+
+        // Another origin, or a state that stays granted, does not end the tracks
+        permissions.SetState("camera", "https://other.example", PermissionState.Denied);
+        permissions.SetState("camera", "https://example.com", PermissionState.Granted);
+        await RunAsync(document);
+        Assert.Equal("live,live,live,live|", Run(document, "state()"));
+
+        // The camera permission is revoked: the tracks of the camera end, not the microphone nor the screen
+        permissions.SetState("camera", "https://example.com", PermissionState.Denied);
+        await RunAsync(document);
+        Assert.Equal("ended,ended,live,live|camera ended,clone ended", Run(document, "state()"));
+
+        // Resetting the permission to "prompt" revokes it too
+        permissions.SetState("microphone", PermissionState.Prompt);
+        await RunAsync(document);
+        Assert.Equal("ended,ended,ended,live|camera ended,clone ended,microphone ended", Run(document, "state()"));
+    }
+
     // A camera, a microphone, and a screen with audio for getDisplayMedia()
     private sealed class ScreenAndDevices : MediaCaptureBackend
     {

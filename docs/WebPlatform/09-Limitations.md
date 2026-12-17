@@ -94,6 +94,11 @@ fails.
   tracks) are not painted. The same limit applies to a multi-column container, whose cells are its columns (those of
   its widest row) times its rows of columns and column spanners. The limit only matters for grids with thousands of
   rows and columns, and for multi-column containers with thousands of overflow columns and spanners.
+- **Scroll snapping with many snap areas.** A snap area larger than the snapport can be snapped to the positions where it
+  covers the snapport between the other snap areas, and a relative scroll does not pass over a snap area that it would
+  skip. Both compare each snap area with all the others: in a scroll container with more than 1,024 snap areas, the
+  scrolls snap to the aligned positions of the snap areas only. The limit only matters for scroll containers with
+  thousands of snap areas.
 - **Overlapping text track cues.** The boxes of a cue are moved until they do not overlap the boxes of the cues already
   displayed over the video, line by line or to the closest free position. This search compares the boxes of the cues
   with each other: it is limited to 20,000,000 comparisons and steps per layout of the cues of a video. Beyond the

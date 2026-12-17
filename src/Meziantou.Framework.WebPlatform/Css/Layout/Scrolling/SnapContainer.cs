@@ -161,6 +161,13 @@ internal sealed class SnapContainer
     // A position within 1px of a snap position is snapped to it
     private const double SnappedToTolerance = 1;
 
+    /// <summary>
+    /// The maximum number of snap areas for which the positions where a snap area larger than the snapport covers it avoid the
+    /// other snap areas, and a relative scroll avoids passing over a snap area: both compare each snap area with all the
+    /// others. A snap container with more snap areas snaps to the aligned positions of its snap areas.
+    /// </summary>
+    internal const int MaxComparedAreas = 1024;
+
     private readonly List<SnapArea> _areas = [];
 
     public SnapContainer(ScrollSnapType type, PhysicalRect snapport, PhysicalOffset minPosition, PhysicalOffset maxPosition, PhysicalOffset proximityRange, bool hasHorizontalWritingMode)
@@ -392,7 +399,7 @@ internal sealed class SnapContainer
     private bool SkipsSnapArea(SnapSearchAxis axis, SnapSelectionStrategy strategy, double position)
     {
         var current = Get(strategy.CurrentPosition, axis);
-        if (position == current)
+        if (position == current || _areas.Count > MaxComparedAreas)
             return false;
 
         var snapport = GetRange(Snapport, axis);
@@ -572,6 +579,7 @@ internal sealed class SnapContainer
         var intendedPosition = Get(strategy.IntendedPosition, axis);
         var basePosition = Get(strategy.BasePosition, axis);
         var preferredCandidate = false;
+        considerCovering &= _areas.Count <= MaxComparedAreas;
         var proximityDistance = Get(ProximityRange, axis);
         var smallestDistance = proximityDistance;
 

@@ -277,7 +277,7 @@ internal sealed partial class ShaderCompiler
     private int AllocateWorkgroup(WgslType type)
     {
         var offset = WgslLayout.RoundUp(Math.Max(4, WgslLayout.AlignOf(type)), _program.WorkgroupMemorySize);
-        _program.WorkgroupMemorySize = offset + WgslLayout.RoundUp(4, WgslLayout.SizeOf(type));
+        _program.WorkgroupMemorySize = offset + WgslLayout.RoundUp(4, GetWorkgroupVariableSize(type));
         return offset;
     }
 

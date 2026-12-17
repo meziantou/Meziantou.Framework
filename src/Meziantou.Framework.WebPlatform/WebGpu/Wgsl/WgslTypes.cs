@@ -242,14 +242,11 @@ internal sealed class WgslArrayType : WgslType
     /// <summary>The override expression of the element count (https://gpuweb.github.io/gpuweb/wgsl/#fixed-size-array).</summary>
     public WgslExpression? OverrideCount { get; }
 
-    /// <summary>The element count resolved at pipeline creation (for an override-sized array).</summary>
-    public int? ResolvedCount { get; set; }
-
     public bool IsRuntimeSized => Count is null && OverrideCount is null;
 
     public override string Name => Count is { } count ? $"array<{Element.Name}, {count}>" : OverrideCount is not null ? $"array<{Element.Name}, override>" : $"array<{Element.Name}>";
 
-    public override int ComponentCount => (Count ?? ResolvedCount ?? 0) * Element.ComponentCount;
+    public override int ComponentCount => (Count ?? 0) * Element.ComponentCount;
 
     public override bool IsConstructible => Count is not null && Element.IsConstructible;
 
@@ -421,9 +418,6 @@ internal sealed class WgslBufferType(int? size, WgslExpression? overrideSize = n
 
     /// <summary>The override-expression of the size (https://gpuweb.github.io/gpuweb/wgsl/#fixed-size-buffer).</summary>
     public WgslExpression? OverrideSize { get; } = overrideSize;
-
-    /// <summary>The size resolved at pipeline creation (for a buffer sized by an override).</summary>
-    public int? ResolvedSize { get; set; }
 
     public bool IsRuntimeSized => Size is null && OverrideSize is null;
 

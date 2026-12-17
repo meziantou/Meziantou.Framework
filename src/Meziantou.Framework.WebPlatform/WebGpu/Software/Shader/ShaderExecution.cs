@@ -116,7 +116,7 @@ internal sealed class ShaderTypeLayout
             case WgslArrayType array:
             {
                 var stride = WgslLayout.StrideOf(array);
-                var count = array.Count ?? array.ResolvedCount ?? 0;
+                var count = array.Count ?? 0;
                 for (var i = 0; i < count; i++)
                 {
                     Add(array.Element, offset + (i * stride), offsets, kinds);

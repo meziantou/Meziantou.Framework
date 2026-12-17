@@ -846,6 +846,57 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Compute_SizesTheWorkgroupArraysWithTheOverridesOfEachPipeline()
+    {
+        // The pipelines share the module: each one sizes the workgroup array with its own constants, even when the other
+        // pipelines are created later (the last one exceeds the maxComputeWorkgroupStorageSize limit). The index 1000 is
+        // clamped to the last element, which the loop writes last.
+        var result = Run(CreateDevice + """
+            const module = device.createShaderModule({ code: `
+                override n: u32;
+                @group(0) @binding(0) var<storage, read_write> out: array<u32, 2>;
+                var<workgroup> a: array<u32, n>;
+
+                @compute @workgroup_size(1)
+                fn main() {
+                    for (var i = 100i; i >= 0i; i--) {
+                        a[i] = u32(i);
+                    }
+
+                    out[0] = a[1000u];
+                    out[1] = n;
+                }` });
+            const results = [];
+            const pipelines = [];
+            for (const n of [16, 8, 5000]) {
+                device.pushErrorScope('validation');
+                pipelines.push(device.createComputePipeline({ layout: 'auto', compute: { module, constants: { n } } }));
+                results.push((await device.popErrorScope()) ? 'error' : 'ok');
+            }
+
+            for (const pipeline of pipelines.slice(0, 2)) {
+                const storage = device.createBuffer({ size: 8, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+                const readback = device.createBuffer({ size: 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+                const bindGroup = device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: storage } }] });
+                const encoder = device.createCommandEncoder();
+                const pass = encoder.beginComputePass();
+                pass.setPipeline(pipeline);
+                pass.setBindGroup(0, bindGroup);
+                pass.dispatchWorkgroups(1);
+                pass.end();
+                encoder.copyBufferToBuffer(storage, 0, readback, 0, 8);
+                device.queue.submit([encoder.finish()]);
+                await readback.mapAsync(GPUMapMode.READ);
+                results.push(Array.from(new Uint32Array(readback.getMappedRange())).join(' '));
+            }
+
+            document.title = results.join();
+            """);
+
+        Assert.Equal("ok,ok,error,15 16,7 8", result);
+    }
+
+    [Fact]
     public void Compute_UsesTheLinearIndicesAndTheBufferViews()
     {
         var result = Run(CreateDevice + RunCompute + """

@@ -20,9 +20,9 @@ internal static class WgslLayout
         WgslAtomicType atomic => atomic.IsVector ? 8 : 4,
         WgslVectorType vector => vector.Element.ByteSize * vector.Size,
         WgslMatrixType matrix => matrix.Columns * RoundUp(AlignOf(matrix.ColumnType), SizeOf(matrix.ColumnType)),
-        WgslArrayType array => (int)Math.Min((long)(array.Count ?? array.ResolvedCount ?? 1) * StrideOf(array), int.MaxValue),
+        WgslArrayType array => (int)Math.Min((long)(array.Count ?? 1) * StrideOf(array), int.MaxValue),
         WgslStructType structure => structure.Size,
-        WgslBufferType buffer => buffer.Size ?? buffer.ResolvedSize ?? 0,
+        WgslBufferType buffer => buffer.Size ?? 0,
         _ => 0,
     };
 

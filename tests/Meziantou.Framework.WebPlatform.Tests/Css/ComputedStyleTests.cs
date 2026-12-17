@@ -578,6 +578,44 @@ public sealed class ComputedStyleTests : IDisposable
         Assert.Equal("2", slotted.ZIndex);
     }
 
+    // The siblings are not counted for each element
+    [Fact(DisableParallelization = true)]
+    public void TreeCountingFunctions_ManySiblings_ComputedInLinearTime()
+    {
+        const int Count = 150_000;
+        var document = Parse($"<style>p {{ z-index: sibling-index(); order: sibling-count() }}</style><div>{string.Concat(Enumerable.Repeat("<p></p>", Count))}</div>");
+        var values = CpuTimeBudget.Run("Computing sibling-index() and sibling-count() of many siblings", TimeSpan.FromSeconds(20), () => GetTreeCountingValues(document));
+
+        Assert.Equal(Enumerable.Range(1, Count).Select(i => (i.ToString(CultureInfo.InvariantCulture), Count.ToString(CultureInfo.InvariantCulture))), values);
+    }
+
+    // The nodes after the last element child are not walked for each element
+    [Fact(DisableParallelization = true)]
+    public void TreeCountingFunctions_ManySiblingsFollowedByManyComments_ComputedInLinearTime()
+    {
+        const int Count = 100_000;
+        var document = Parse($"<style>p {{ z-index: sibling-index(); order: sibling-count() }}</style><div>{string.Concat(Enumerable.Repeat("<p></p>", Count))}{string.Concat(Enumerable.Repeat("<!---->", Count))}</div>");
+        var (values, nthLastChild) = CpuTimeBudget.Run("Computing sibling-index() and sibling-count() of many siblings followed by many comments", TimeSpan.FromSeconds(20), () =>
+            (GetTreeCountingValues(document), document.QuerySelectorAll($"p:nth-last-child({Count})").ToArray()));
+
+        Assert.Equal(Enumerable.Range(1, Count).Select(i => (i.ToString(CultureInfo.InvariantCulture), Count.ToString(CultureInfo.InvariantCulture))), values);
+        Assert.Same(document.QuerySelector("div")!.FirstElementChild, Assert.Single(nthLastChild));
+    }
+
+    // The z-index (sibling-index()) and the order (sibling-count()) of the children of the first div
+    private static List<(string ZIndex, string Order)> GetTreeCountingValues(Document document)
+    {
+        var window = document.DefaultView!;
+        var values = new List<(string ZIndex, string Order)>();
+        for (var child = document.QuerySelector("div")!.FirstElementChild; child is not null; child = child.NextElementSibling)
+        {
+            var style = window.GetComputedStyle(child);
+            values.Add((style.ZIndex, style.Order));
+        }
+
+        return values;
+    }
+
     [Fact]
     public void Shadow_Part_Exportparts()
     {

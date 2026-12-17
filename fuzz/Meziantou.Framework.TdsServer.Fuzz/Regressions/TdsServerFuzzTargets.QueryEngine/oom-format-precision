@@ -1,0 +1,3 @@
+SELECT *
+FROM products
+WHERE FORMAT(Id, 'D815191102') = '2' AND Id = 1

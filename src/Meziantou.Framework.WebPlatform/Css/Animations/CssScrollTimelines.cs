@@ -141,6 +141,9 @@ internal sealed class CssScrollTimelines
     private readonly Document _document;
     private Dictionary<TimelineOwner, ElementTimelines> _declarations = [];
     private List<TimelineOwner> _order = [];
+
+    /// <summary>For each name, the owners that declare a timeline with the name grouped by the owner that limits their scope (computed on demand after each update).</summary>
+    private Dictionary<string, Dictionary<TimelineOwner, List<TimelineOwner>>>? _candidatesByScope;
     private ScrollTimeline? _inactiveTimeline;
 
     public CssScrollTimelines(Document document)
@@ -234,30 +237,75 @@ internal sealed class CssScrollTimelines
         if (root.PseudoElement is not null)
             return null;
 
-        for (var i = _order.Count - 1; i >= 0; i--)
+        _candidatesByScope ??= new(StringComparer.Ordinal);
+        if (!_candidatesByScope.TryGetValue(name, out var candidatesByScope))
         {
-            var candidate = _order[i];
-            if (candidate == root || !_declarations[candidate].TryGetTimeline(name, referenceScope, out var timeline))
-                continue;
+            candidatesByScope = GetCandidatesByScope(name);
+            _candidatesByScope.Add(name, candidatesByScope);
+        }
 
-            var inScope = false;
-            for (TimelineOwner? current = candidate; current is { } owner; current = owner.Parent)
+        // The root limits the scope of the name (or is the document element): the candidates in its scope are the ones whose
+        // nearest inclusive ancestor that limits the scope of the name is the root
+        if (candidatesByScope.TryGetValue(root, out var candidates))
+        {
+            for (var i = candidates.Count - 1; i >= 0; i--)
             {
-                if (owner == root)
-                {
-                    inScope = true;
-                    break;
-                }
-
-                if (_declarations.GetValueOrDefault(owner)?.IsScoped(name) == true)
-                    break;
+                var candidate = candidates[i];
+                if (candidate != root && _declarations[candidate].TryGetTimeline(name, referenceScope, out var timeline))
+                    return timeline;
             }
-
-            if (inScope)
-                return timeline;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Groups the owners that declare a timeline with a name, in flat tree order, by their nearest inclusive ancestor that limits
+    /// the scope of the name or is the document element. The scope of each ancestor is computed once.
+    /// </summary>
+    private Dictionary<TimelineOwner, List<TimelineOwner>> GetCandidatesByScope(string name)
+    {
+        var result = new Dictionary<TimelineOwner, List<TimelineOwner>>();
+        var scopes = new Dictionary<TimelineOwner, TimelineOwner?>();
+        var path = new List<TimelineOwner>();
+        foreach (var candidate in _order)
+        {
+            if (!_declarations[candidate].Timelines.ContainsKey(name))
+                continue;
+
+            TimelineOwner? scope = null;
+            path.Clear();
+            for (TimelineOwner? current = candidate; current is { } owner; current = owner.Parent)
+            {
+                if (scopes.TryGetValue(owner, out scope))
+                    break;
+
+                path.Add(owner);
+                if (_declarations.GetValueOrDefault(owner)?.IsScoped(name) == true || (owner.PseudoElement is null && ReferenceEquals(owner.Element, _document.DocumentElement)))
+                {
+                    scope = owner;
+                    break;
+                }
+            }
+
+            foreach (var owner in path)
+            {
+                scopes[owner] = scope;
+            }
+
+            if (scope is { } scopeOwner)
+            {
+                if (!result.TryGetValue(scopeOwner, out var candidates))
+                {
+                    candidates = [];
+                    result.Add(scopeOwner, candidates);
+                }
+
+                candidates.Add(candidate);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -278,6 +326,7 @@ internal sealed class CssScrollTimelines
 
         _declarations = declarations;
         _order = order;
+        _candidatesByScope = null;
     }
 
     private static void Collect(StyleEngine engine, Element root, Dictionary<TimelineOwner, ElementTimelines> previous, Dictionary<TimelineOwner, ElementTimelines> declarations, List<TimelineOwner> order)

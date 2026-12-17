@@ -311,6 +311,52 @@ public sealed class ScrollTimelineTests : IDisposable
         Assert.Equal("10px", view.GetComputedStyle(document.GetElementById("scoped")!, "::before").GetPropertyValue("width"));
     }
 
+    // The scope of each declaration of the name is computed once, not for each animation that references the name
+    [Fact(DisableParallelization = true)]
+    public void CssAnimation_ManyReferencesToADeeplyScopedName_InLinearTime()
+    {
+        var document = Parse("""
+            <style>
+              @keyframes grow { from { width: 0px } to { width: 100px } }
+              #scope { timeline-scope: --t }
+              #scope div { scroll-timeline: --t }
+              .target { width: 10px; animation: grow linear; animation-timeline: --t }
+            </style>
+            <div id=scope></div>
+            <div id=targets></div>
+            """);
+        var scope = document.GetElementById("scope")!;
+        var parent = scope;
+        for (var i = 0; i < 1000; i++)
+        {
+            var div = document.CreateElement("div");
+            parent.AppendChild(div);
+            parent = div;
+        }
+
+        var inside = document.CreateElement("p");
+        inside.ClassName = "target";
+        scope.AppendChild(inside);
+        var targets = document.GetElementById("targets")!;
+        for (var i = 0; i < 2000; i++)
+        {
+            var target = document.CreateElement("div");
+            target.ClassName = "target";
+            targets.AppendChild(target);
+        }
+
+        var (animations, width) = CpuTimeBudget.Run("Resolving many references to a deeply scoped timeline name", TimeSpan.FromSeconds(10), () =>
+        {
+            RunFrames(2);
+            return (inside.GetAnimations(), document.DefaultView!.GetComputedStyle(targets.LastElementChild!).GetPropertyValue("width"));
+        });
+
+        // The last timeline of the scope, in flat tree order, is the one of the deepest element; it is not visible outside the scope
+        var timeline = Assert.IsType<ScrollTimeline>(Assert.Single(animations).Timeline);
+        Assert.Same(parent, timeline.Source);
+        Assert.Equal("10px", width);
+    }
+
     [Fact]
     public void CssAnimation_NamedViewTimelineOfAPseudoElement()
     {

@@ -408,6 +408,30 @@ public sealed class MediaSourceTests : IDisposable
     }
 
     [Fact]
+    public void QuotaExceededError_CountsTheFramesOfTheSegmentsWithFewBytes()
+    {
+        var document = Load("""
+            await open();
+            const buffer = source.addSourceBuffer('audio/fake; codecs="f1"');
+            buffer.mode = 'sequence';
+            await append(buffer, 'init a=1\n');
+
+            // 250 frames in about 2 KiB: each frame counts 64 bytes, more than the capacity of 12 KiB
+            await append(buffer, 'media' + Array.from({ length: 250 }, (_, i) => ' 1:' + i + ':1').join('') + '\n');
+            try {
+              await append(buffer, 'media 1:0:1\n');
+              log.push('appended');
+            } catch (e) {
+              log.push(e.name);
+            }
+
+            done();
+            """);
+
+        Assert.Equal("QuotaExceededError", WithoutMediaEvents(document.Title));
+    }
+
+    [Fact]
     public void QuotaExceededError_IsThrownWhenTheIncompleteSegmentExceedsTheCapacity()
     {
         var document = Load("""

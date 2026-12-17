@@ -65,6 +65,9 @@ public class SourceBuffer : EventTarget
     private const long VideoCapacity = 150 * 1024 * 1024;
     private const long AudioCapacity = 12 * 1024 * 1024;
 
+    // The minimum number of bytes counted for a frame: about the memory of its record (BufferedFrame)
+    private const int MinFrameByteCount = 64;
+
     private enum AppendState
     {
         WaitingForSegment,
@@ -954,7 +957,8 @@ public class SourceBuffer : EventTarget
                 return false;
         }
 
-        var frameByteCount = frames.Count == 0 ? 0 : byteCount / frames.Count;
+        // A frame counts at least the memory of its record: the buffer of a segment with many frames and few bytes gets full
+        var frameByteCount = frames.Count == 0 ? 0 : Math.Max(byteCount / frames.Count, MinFrameByteCount);
         foreach (var frame in frames)
         {
             var trackBuffer = FindTrackBuffer(frame.TrackId)!;

@@ -451,6 +451,14 @@ internal sealed class GlslProgram
     /// </summary>
     public void BeginDraw(long budget) => _drawBudget = budget;
 
+    /// <summary>Charges work of the draw call that runs no shader (e.g. an instance whose primitives are discarded) to its budget.</summary>
+    public void ChargeDraw(long work)
+    {
+        _drawBudget -= work;
+        if (_drawBudget < 0)
+            throw new GlslDrawBudgetExceededException();
+    }
+
     private int GetInvocationLoopBudget() => (int)Math.Clamp(_drawBudget - 1, 0, GlslMachine.LoopBudget);
 
     /// <summary>Charges an invocation and its loop iterations to the budget of the draw call.</summary>

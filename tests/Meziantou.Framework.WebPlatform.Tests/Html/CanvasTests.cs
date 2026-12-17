@@ -519,6 +519,53 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal("true,true,lost", document.Title);
     }
 
+    [Theory(DisableParallelization = true)]
+    [InlineData("gl.drawArrays(gl.POINTS, 0, 0x7FFFFFFF)")]
+    [InlineData("gl.enable(gl.RASTERIZER_DISCARD); gl.drawArraysInstanced(gl.POINTS, 0, 1, 0x7FFFFFFF)")]
+    public void WebGL_DrawWithMoreVerticesThanTheBudget_LosesTheContext(string draw)
+    {
+        // A program without attributes: no buffer limits the count of vertices or of instances, the budget of the draw does
+        var context = _contexts.Create(new BrowsingContextOptions
+        {
+            ScriptEngine = _engine,
+            UnhandledScriptError = (_, error) => _errors.Add(error),
+        });
+        var document = context.Navigate("https://example.com/", _ => """
+            <canvas id=c width=4 height=4></canvas>
+            <script>
+              const canvas = document.getElementById('c');
+              const gl = canvas.getContext('webgl2');
+              const vs = gl.createShader(gl.VERTEX_SHADER);
+              gl.shaderSource(vs, '#version 300 es\nvoid main() { gl_Position = vec4(0.0); gl_PointSize = 1.0; }');
+              gl.compileShader(vs);
+              const fs = gl.createShader(gl.FRAGMENT_SHADER);
+              gl.shaderSource(fs, '#version 300 es\nprecision mediump float; out vec4 o; void main() { o = vec4(1.0); }');
+              gl.compileShader(fs);
+              const program = gl.createProgram();
+              gl.attachShader(program, vs);
+              gl.attachShader(program, fs);
+              gl.linkProgram(program);
+              gl.useProgram(program);
+              const results = [];
+              canvas.addEventListener('webglcontextlost', () => { results.push('lost'); document.title = results.join(); });
+              setTimeout(() => {
+                DRAW;
+                results.push(gl.isContextLost());
+              });
+            </script>
+            """.Replace("DRAW", draw, StringComparison.Ordinal));
+        var gl = (WebGL2RenderingContext)((HtmlCanvasElement)document.GetElementById("c")!).GetContext("webgl2")!;
+        gl.DrawBudget = 1_000_000;
+        var title = CpuTimeBudget.Run("Drawing more vertices than the budget", TimeSpan.FromSeconds(10), () =>
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            return document.Title;
+        });
+
+        Assert.Empty(_errors);
+        Assert.Equal("true,lost", title);
+    }
+
     [Fact]
     public void WebGL2_RendersToATextureAndCapturesTheVertices()
     {

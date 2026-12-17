@@ -1187,10 +1187,13 @@ public partial class SvgUseElement
 /// another document (<c>fill: url(other.svg#gradient)</c>, see <see cref="LoadForProperty"/>). A resource is fetched once per
 /// URL without fragment (and per request of a property: its request URL modifiers). The resource of a use element is parsed
 /// once per URL (the URL of a resource document has the fragment of the reference, so that the referenced element matches
-/// <c>:target</c>); the resource of a property is parsed once.
+/// <c>:target</c>, for up to <see cref="MaxDocumentsPerResource"/> fragments); the resource of a property is parsed once.
 /// </summary>
 internal sealed class SvgResourceDocumentCache
 {
+    /// <summary>The maximum number of resource documents parsed from a resource for the fragments of the use elements.</summary>
+    internal const int MaxDocumentsPerResource = 16;
+
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
 
     private sealed class Entry
@@ -1234,7 +1237,18 @@ internal sealed class SvgResourceDocumentCache
         (entry.Waiters ??= []).Add(Complete);
         return true;
 
-        void Complete() => onComplete(GetDocument(host, entry, url.Serialize(), depth));
+        void Complete()
+        {
+            // The resource is parsed once per fragment, so that the referenced element matches :target, up to a limit: the
+            // other references share the document of the URL without fragment (the element is found by the fragment of the reference)
+            var documentUrl = url.Serialize();
+            if (!entry.Documents.ContainsKey(documentUrl) && entry.Documents.Count >= MaxDocumentsPerResource)
+            {
+                documentUrl = url.Serialize(excludeFragment: true);
+            }
+
+            onComplete(GetDocument(host, entry, documentUrl, depth));
+        }
     }
 
     /// <summary>

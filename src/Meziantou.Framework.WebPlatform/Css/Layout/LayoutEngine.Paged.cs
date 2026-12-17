@@ -1082,7 +1082,22 @@ internal sealed partial class LayoutEngine
 
             foreach (var item in group.Items)
             {
-                if (item.End <= position + BreakAnchorEpsilon && (item.EndIndex >= index || ContinuesBeforeBreak(item.Flow, position, index)))
+                if (item.End > position + BreakAnchorEpsilon)
+                    continue;
+
+                // (not a box whose block size does not follow its contents, alone in its track, whose contents continue after the
+                // position: they break there, see GetInnerBreakPosition, e.g. a body as tall as the page area of the first page
+                // whose content overflows it; its own parallel flows are checked)
+                if (item.IsDefiniteBox && item.GetContentEnd() > position + BreakAnchorEpsilon && item.StartTrack == item.EndTrack
+                    && group.StartingItems is { } starting && item.StartTrack < starting.Length && starting[item.StartTrack].Count == 1)
+                {
+                    if (ContinuesBeforeBreak(item.Flow, position, index))
+                        return true;
+
+                    continue;
+                }
+
+                if (item.EndIndex >= index || ContinuesBeforeBreak(item.Flow, position, index))
                     return true;
             }
         }

@@ -2795,10 +2795,13 @@ internal sealed class FragmentationFlow
         var gapEnd = Math.Max(gapStart, nextTop - marginBefore);
         if (IsForcedBreak(after) || IsForcedBreak(before))
         {
-            AddCandidate(new BreakCandidate(gapEnd, previousBottom, BreakAppeal.Forced), context);
-            if (gapEnd > gapStart + Epsilon)
+            // https://drafts.csswg.org/css-break-3/#break-margins: "When a forced break occurs there, adjoining margins before the break
+            // are truncated", as in Blink: the space before the break (the block-end margin of the item and the gap) is truncated,
+            // and the fragmentainer may end in it, also when it ends before the break
+            AddCandidate(new BreakCandidate(gapEnd, previousBottom, BreakAppeal.Forced) { IsBetweenMargins = true }, context);
+            if (gapEnd > previousBottom + Epsilon)
             {
-                (_gaps ??= []).Add((gapStart, gapEnd));
+                (_gaps ??= []).Add((previousBottom, gapEnd));
             }
 
             if (nextTop > gapEnd + Epsilon)

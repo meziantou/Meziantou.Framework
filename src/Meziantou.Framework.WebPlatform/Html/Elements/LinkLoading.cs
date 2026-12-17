@@ -435,8 +435,10 @@ public partial class HtmlLinkElement
         // without fetching it again
         var request = SubresourceFetching.CreateRequest(document, linkResource.Url, linkResource.Destination, linkResource.Cors, ReferrerPolicy, this, useCredentials: SubresourceFetching.UsesCredentials(this), integrity: GetAttributeValue("integrity") ?? "");
         request.RenderBlocking = document.IsRenderBlocking(this);
-        var preloadKey = Document.GetPreloadKey(request);
-        if (document.TryGetCachedStyleSheet(preloadKey, out var cachedResponse))
+        // As in Chromium, a style sheet of the memory cache is not reused by a request with other integrity metadata: the
+        // request is fetched, so that the integrity and the other checks of the fetch apply
+        var memoryCacheKey = Document.GetPreloadKey(request) + " " + request.Integrity;
+        if (document.TryGetCachedStyleSheet(memoryCacheKey, out var cachedResponse))
         {
             // As in the browsers (memory cache), a style sheet already fetched by the document is not fetched again: it is
             // processed synchronously below, and the events are fired by a task
@@ -486,7 +488,7 @@ public partial class HtmlLinkElement
             CssImportFetching.FetchImports(sheet);
             if (success && !synchronous)
             {
-                document.AddCachedStyleSheet(preloadKey, response!);
+                document.AddCachedStyleSheet(memoryCacheKey, response!);
             }
 
             if (synchronous)

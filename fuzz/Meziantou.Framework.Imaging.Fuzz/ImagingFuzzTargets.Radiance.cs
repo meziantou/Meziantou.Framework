@@ -33,6 +33,8 @@ public static partial class ImagingFuzzTargets
     [FuzzDictionary(nameof(RadianceTokens))]
     internal static void RadianceTarget(ReadOnlySpan<byte> data)
     {
+        // The properties of every decoder (DecoderChecks), then those of the format
+        DecoderChecks.Check(data, [ImageFormat.Radiance]);
         var input = data.ToArray();
         var identified = Catch(() => Image.Identify(input, new ImageIdentifyOptions { Configuration = RadianceConfiguration, Mode = ImageIdentifyMode.FullScan }));
         Image<RgbaFloat>? image = null;

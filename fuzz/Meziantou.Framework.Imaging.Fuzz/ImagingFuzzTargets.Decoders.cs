@@ -92,6 +92,7 @@ public static partial class ImagingFuzzTargets
     private static ImageFormat[] HeifFormats => [ImageFormat.Avif, ImageFormat.Heic];
 
     [FuzzTarget("imaging-png")]
+    [FuzzMutator(typeof(PngMutator))]
     [FuzzSeedSource(nameof(GetPngFileSeeds))]
     [FuzzSeedSource(nameof(GetPngDecoderSeeds))]
     [FuzzDictionary(nameof(PngDecoderTokens))]
@@ -157,7 +158,8 @@ public static partial class ImagingFuzzTargets
     [FuzzDictionary(nameof(IconDecoderTokens))]
     internal static void AniDecoder(ReadOnlySpan<byte> data) => DecoderChecks.Check(data, [ImageFormat.Ani]);
 
-    [FuzzTarget("imaging-avif")]
+    [FuzzTarget("imaging-avif", MaxLength = 40 * 1024)]
+    [FuzzMutator(typeof(HeifFileMutator))]
     [FuzzSeedSource(nameof(GetAvifFileSeeds))]
     [FuzzDictionary(nameof(HeifDecoderTokens))]
     internal static void AvifDecoder(ReadOnlySpan<byte> data) => DecoderChecks.Check(data, HeifFormats);
@@ -165,6 +167,7 @@ public static partial class ImagingFuzzTargets
     private static IEnumerable<(string Name, byte[] Data)> GetAvifFileSeeds() => GetEmbeddedSeeds("Seeds/decoders/avif/");
 
     [FuzzTarget("imaging-heic", MaxLength = 32 * 1024)]
+    [FuzzMutator(typeof(HeifFileMutator))]
     [FuzzSeedSource(nameof(GetHeicFileSeeds))]
     [FuzzDictionary(nameof(HeifDecoderTokens))]
     internal static void HeicDecoder(ReadOnlySpan<byte> data) => DecoderChecks.Check(data, HeifFormats);

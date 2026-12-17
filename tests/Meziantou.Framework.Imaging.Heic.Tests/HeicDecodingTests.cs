@@ -739,7 +739,7 @@ public sealed class HeicDecodingTests
         // The configuration record has the sequence parameter set of another file (gray samples), and the data of the item
         // start with the parameter set of the picture, which replaces the one of the record for the decoder. The file is
         // described by the parameter set of its record: the identification rejects it, and so do the loads, which found
-        // their picture decodable (a fuzzing finding: FuzzRegressions, heic/record-sps-differs-from-item-sps)
+        // their picture decodable (a fuzzing finding: the regression heic-record-sps-differs-from-item-sps of imaging-heic)
         var file = ReferenceHeif.Parse(HeicTestFiles.Rgb);
         var item = file.PrimaryItem!;
         var configuration = item.HevcConfiguration!;

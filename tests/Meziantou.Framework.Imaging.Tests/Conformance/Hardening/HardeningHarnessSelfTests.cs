@@ -4,8 +4,8 @@ namespace Meziantou.Framework.Imaging.Tests.Conformance.Hardening;
 
 /// <summary>
 /// Self-tests of the hardening harness with deliberate defects: the pool audit must report leaks, writes after return and
-/// live scopes, and inject failures at the requested rental. The fuzz harness has its own self-tests
-/// (fuzz/Meziantou.Framework.Imaging.FuzzTests/FuzzHarnessSelfTests).
+/// live scopes, and inject failures at the requested rental. The fuzz targets audit the pool with their own copy
+/// (fuzz/Meziantou.Framework.Imaging.Fuzz/PoolAudit.cs).
 /// </summary>
 public sealed class HardeningHarnessSelfTests
 {

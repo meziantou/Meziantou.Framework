@@ -1,7 +1,8 @@
 <Project Sdk="Meziantou.NET.Sdk.Test">
   <!--
     Fuzz targets of Meziantou.Framework.Imaging: the Radiance HDR, PSD, DDS, DPX, Cineon, Netpbm and KTX 2.0 codecs, the DNG decoder, the BC1 to BC7 block decoders, the image data of PNG files, the lossy GIF compression, the separate planes of the TIFF encoder, the JPEG 2000 encoder, the AV1 encoder, the processing operations, the strokes, the optimal line breaking, the texts drawn from glyph masks, the text watermarks, the ICC profiles of color conversion, the CSS colors, the edits of EXIF blocks, and the layers and optimized animations of JPEG XL; and the decoders of the PNG, GIF, JPEG, WebP, QOI, BMP, TGA, TIFF, ICO, ANI, AVIF, HEIC, JPEG XL,
-    JPEG 2000 and OpenEXR files, their decoding options, the auxiliary images of a file and the .cube color lookup tables. Meziantou.Framework.Imaging.FuzzTests also fuzzes the codecs, with mutations of the golden corpus. See fuzz/README.md.
+    JPEG 2000 and OpenEXR files, their decoding options, the decoded images (lossless re-encoding, processing), the buffer pool, the auxiliary images of a file and the .cube color lookup tables; the raw AV1
+    and HEVC streams of the golden corpus, wrapped into AVIF and HEIC files. Structure-aware mutators change the PNG chunks, the files of the HEIF family and the units of the streams. See fuzz/README.md.
   -->
   <PropertyGroup>
     <TargetFrameworks>$(LatestTargetFrameworks)</TargetFrameworks>
@@ -40,6 +41,12 @@
     <!-- The seeds of imaging-jxl-layers-load, after the layered files it generates: the JPEG XL files of the golden corpus -->
     <JpegXlSeed Include="..\..\tests\Meziantou.Framework.Imaging.Fixtures\jxl\*.jxl" />
     <EmbeddedResource Include="@(JpegXlSeed)" LogicalName="Seeds/jxl/%(Filename)%(Extension)" Link="Seeds\jxl\%(Filename)%(Extension)" />
+
+    <!-- The seeds of imaging-av1-stream and imaging-hevc-stream: the AV1 and HEVC elementary streams of the golden corpus, which the targets wrap in AVIF and HEIC files -->
+    <SeedAv1Stream Include="$(DecoderFixtures)av1\*.obu" />
+    <EmbeddedResource Include="@(SeedAv1Stream)" LogicalName="Seeds/av1/%(Filename)%(Extension)" Link="Seeds\av1\%(Filename)%(Extension)" />
+    <SeedHevcStream Include="$(DecoderFixtures)hevc\*.hevc" />
+    <EmbeddedResource Include="@(SeedHevcStream)" LogicalName="Seeds/hevc/%(Filename)%(Extension)" Link="Seeds\hevc\%(Filename)%(Extension)" />
 
     <!-- The seeds of imaging-auxiliary-images that have a gain map: the AVIF files with a tone map item and the Ultra HDR JPEG files of the decoder tests -->
     <SeedGainMap Include="..\..\tests\Meziantou.Framework.Imaging.Avif.Tests\GainMaps\*.avif;..\..\tests\Meziantou.Framework.Imaging.Jpeg.Tests\GainMaps\*.jpg" />

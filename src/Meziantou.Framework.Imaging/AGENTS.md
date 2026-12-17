@@ -2272,7 +2272,7 @@ thin public types over its `FontFace`.
 | `tests/Meziantou.Framework.Imaging.TestHarness` | Shared, test-framework-agnostic support: corpus manifest, raw-buffer comparison, independent reference readers, tool helpers |
 | `tests/Meziantou.Framework.Imaging.AotSmoke` | Console app exercising every format; published with NativeAOT |
 | `tests/Meziantou.Framework.Imaging.Fixtures` | Golden corpus, manifest, provenance and licenses ([README](../../tests/Meziantou.Framework.Imaging.Fixtures/README.md)) |
-| `fuzz/Meziantou.Framework.Imaging.FuzzTests` | Mutation fuzz tests over the corpus and the committed regressions (`FuzzRegressions/`) |
+| `fuzz/Meziantou.Framework.Imaging.Fuzz` | Coverage-guided fuzz targets seeded with the corpus, with their structure-aware mutators and the committed regressions (`Regressions/`) |
 | `tools/Meziantou.Framework.Imaging.CorpusGenerator` | The reviewed recipe of every fixture; never run by the tests |
 | `tools/Meziantou.Framework.Imaging.Av1TableExtractor` | Generates the constant tables of the AV1 decoder from the AV1 specification |
 | `samples/Meziantou.Framework.Imaging.Samples` | Usage examples: the source of every C# block of the documentation |
@@ -2499,16 +2499,18 @@ dotnet publish tests/Meziantou.Framework.Imaging.AotSmoke -c Release -f net11.0 
 
   The coverage tables of the fixtures README are checked against the manifest (`FixtureCoverageMatrixTests`): update them
   when fixtures or feature tags change.
-- **Fuzzing.** The default budget is small and deterministic. Longer campaigns are opt-in through
-  `MEZIANTOU_FRAMEWORK_IMAGING_FUZZ_ITERATIONS`, `_FUZZ_DURATION_SECONDS`, `_FUZZ_SEED`, `_FUZZ_CASE_TIMEOUT_SECONDS`
-  and, for the font fuzzer, `_FUZZ_SEED_FILTER` (a text the identifier of the seeds contains, such as `variable`);
-  `_FUZZ_GROUPS` (a comma-separated list, such as `hevc-intra,heic-sequence`) limits a campaign to some groups of
-  seeds. A failure is minimized and committed to `FuzzRegressions/` with an entry in `regressions.json`; a file of the
-  HEIF family is committed as it was found, since removing bytes breaks the offsets of its container.
-  - The AV1 and HEVC vectors are fuzzed inside a container that the harness builder writes (`FuzzAvifContainer`,
-    `FuzzHeicContainer`): the mutations of `FuzzHevcMutator` keep the lengths of the NAL units and their headers, so
-    that they reach the parameter sets, the slice headers and the slice data and not only the container.
-  - The oracle requires that an identification and a load agree: a file is described by the parameter sets that its
+- **Fuzzing.** `fuzz/Meziantou.Framework.Imaging.Fuzz` holds coverage-guided targets (see `fuzz/README.md`); the
+  weekly campaign of `.github/workflows/fuzz-coverage-guided.yml` runs them, and every CI build replays their seeds and
+  regressions. A failure is committed to `Regressions/<type>.<method>/` of its target; a file of the HEIF family is
+  committed as it was found, since removing bytes breaks the offsets of its container.
+  - The decoder targets (`imaging-png`, `imaging-heic`, ...) share `DecoderChecks`: identification against loads, the
+    reader, the collection, the options, interrupted decoding, a lossless re-encoding of the decoded image, the
+    processing operations, and an audit of the buffer pool (`PoolAudit`: leaks, writes after return, live scopes).
+  - The AV1 and HEVC vectors are fuzzed as raw streams (`imaging-av1-stream`, `imaging-hevc-stream`) that the targets
+    wrap into a container (`FuzzHeifContainer`): their mutators (`Av1StreamMutator`, `HevcStreamMutator`) change units
+    and NAL units, and `HeifFileMutator` changes the NAL units and the tables of a whole file in place, so that the
+    mutations reach the parameter sets, the slice headers and the slice data and not only the container.
+  - The checks require that an identification and a load agree: a file is described by the parameter sets that its
     pictures use. `Image.DetectFormat` is the exception inside the HEIF family, since it only sees the brands.
 - Failed golden comparisons write expected/actual/difference previews to `MEZIANTOU_FRAMEWORK_IMAGING_TEST_ARTIFACTS`
   (default: `TestArtifacts` next to the test assembly). Interop outputs go to

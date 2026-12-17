@@ -17,7 +17,8 @@ namespace Meziantou.Framework.Imaging.Fuzz;
 /// <item><description>a JPEG file recompressed as a JPEG XL file comes back byte for byte, and the reconstruction of a JPEG XL
 /// file writes nothing when it fails;</description></item>
 /// <item><description>the OpenEXR options that reach what the default options reject (a part, deep data, other layers, a
-/// data window outside the display window) decode the same as the default options.</description></item>
+/// data window outside the display window) decode the same as the default options, and the reader with these options agrees
+/// with the load.</description></item>
 /// </list>
 /// The bytes of the input choose the area, the scale and the target.
 /// </summary>
@@ -237,8 +238,10 @@ internal static partial class DecoderChecks
                 using var image = Image.Load<Rgba64>(input, options);
                 return DecodedSummary.Capture(image);
             });
+            var readerOptions = new ImageReaderOptions { Configuration = configuration, Conversion = DecodeOptions.Conversion };
+            var sequential = Run(() => ReadAll(input, readerOptions).GetAwaiter().GetResult());
 
-            FuzzAssert.False(header.Exception is not null && (full.Succeeded || eager.Succeeded), $"The header identification {context} fails ({Describe(header.Exception)}) but the full identification or the load succeeds");
+            FuzzAssert.False(header.Exception is not null && (full.Succeeded || eager.Succeeded || sequential.Succeeded), $"The header identification {context} fails ({Describe(header.Exception)}) but the full identification, the load or the reader succeeds");
             if (eager.Succeeded)
             {
                 var decoded = eager.Value!;
@@ -248,6 +251,14 @@ internal static partial class DecoderChecks
 
             var rejectsFloatingPointSamples = eager.Succeeded && typed.Exception is UnsupportedImageFeatureException { Feature: "Not-a-number samples" or "Out-of-range samples" };
             FuzzAssert.True(eager.Succeeded == typed.Succeeded || rejectsFloatingPointSamples || IsLiveAllocationLimit(eager.Exception) || IsLiveAllocationLimit(typed.Exception), $"The load {context} {Describe(eager.Exception)}, the Rgba64 load {Describe(typed.Exception)}");
+            if (typed.Succeeded && sequential.Succeeded)
+            {
+                FuzzAssert.True(typed.Value!.Matches(sequential.Value!), $"The Rgba64 load {context} ({typed.Value}) differs from the reader ({sequential.Value})");
+            }
+            else if (typed.Succeeded || sequential.Succeeded)
+            {
+                FuzzAssert.True(IsLiveAllocationLimit(typed.Exception) || IsLiveAllocationLimit(sequential.Exception), $"The Rgba64 load {context} {Describe(typed.Exception)} but the reader {Describe(sequential.Exception)}");
+            }
         }
     }
 

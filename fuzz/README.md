@@ -2,8 +2,6 @@
 
 The fuzz projects live apart from `tests/` because their campaigns run at a different cadence.
 
-- `Meziantou.Framework.Imaging.FuzzTests`: deterministic mutation fuzz tests over the Imaging golden corpus, with their own
-  harness.
 - `Meziantou.Framework.Pdf.FuzzTests`: deterministic mutation fuzz tests over the Pdf fixtures, and the replay of their
   regressions.
 - `*.Fuzz`: coverage-guided fuzzing with [Meziantou.FuzzTesting](https://github.com/meziantou/Meziantou.fuzztesting)
@@ -13,8 +11,7 @@ The fuzz projects live apart from `tests/` because their campaigns run at a diff
 
 They run weekly, on x64 and on arm64. `.github/workflows/fuzz-coverage-guided.yml` fuzzes the `*.Fuzz` projects: its
 `FUZZ_PROJECTS` table gives the component label of each project and the night of its campaign, and a manual run fuzzes
-one component or all of them. `.github/workflows/fuzz-imaging.yml` and `.github/workflows/fuzz-pdf.yml` run the Imaging
-and the Pdf fuzz tests. Several campaigns run each night at 3:00 (Toronto time): a new project gets a row on a night
+one component or all of them. `.github/workflows/fuzz-pdf.yml` runs the Pdf fuzz tests. Several campaigns run each night at 3:00 (Toronto time): a new project gets a row on a night
 with the fewest, and an option of the `component` input (`Meziantou.Framework.Fuzzing.Tests` checks both). A project with
 more than 30 targets sets `shards` in its row, so that each job fits in its time limit (a test of the project checks it).
 `eng/run-fuzz.ps1` (`*.Fuzz` projects) and `eng/run-fuzz-tests.ps1` (`*.FuzzTests` projects) write a `result.json` and a
@@ -90,6 +87,13 @@ private static readonly string[] Tokens = [":", "- ", "---"];
 - `MaxLength` is the maximum length of the inputs, 4096 bytes by default. The fuzzer truncates the longer inputs without an
   error, the seeds and the regressions included: set it when one is longer (a test checks it). Set a
   lower one when the cost of the target grows with its input, instead of truncating the input in the target.
+- A format that random mutations rarely keep valid (checksums, compressed data, nested containers with offsets and sizes)
+  gets a structure-aware mutator: a class that implements `IFuzzMutator`, which `[FuzzMutator(typeof(...))]` attaches to the
+  target. The fuzzer calls it on half of the mutations (`Probability`), and makes the others itself. `Mutate` changes the
+  input as the format sees it (units of a stream, chunks with their checksums recomputed, fields of a container) and
+  returns the new length; `CrossOver` combines two inputs, or returns -1 to leave it to the fuzzer. Use the `Random` it is
+  given for every choice, so that a run is reproducible. `Meziantou.Framework.Imaging.Fuzz` has examples (`PngMutator`,
+  `HeifFileMutator`, `Av1StreamMutator`, `HevcStreamMutator`).
 - Target names are unique in the project: they name the directories of the corpus, and the issues. The directories of the
   regressions have the names of the type and of the method: renaming the method means renaming its directory (a test checks
   that each one matches a target).
@@ -182,30 +186,9 @@ dotnet test --project fuzz/Meziantou.Framework.Yaml.Fuzz
 The tests of the project run every target on its seeds and on its regressions, in the CI build of every pull request that
 affects the library. A campaign does not report the regressions that still fail: these tests do.
 
-## Imaging fuzz tests
-
-`Meziantou.Framework.Imaging.FuzzTests` is a test project: every CI build runs it with a small, deterministic budget, and
-the `MEZIANTOU_FRAMEWORK_IMAGING_FUZZ_*` environment variables (`FuzzSettings`) set a longer campaign. `eng/run-fuzz-tests.ps1`
-builds and runs it, then writes a result for each failed test and one for the campaign (any OS):
-
-```bash
-export MEZIANTOU_FRAMEWORK_IMAGING_FUZZ_SEED=1234
-export MEZIANTOU_FRAMEWORK_IMAGING_FUZZ_ITERATIONS=2000000000
-export MEZIANTOU_FRAMEWORK_IMAGING_FUZZ_DURATION_SECONDS=60
-pwsh eng/run-fuzz-tests.ps1 -Filter '--filter-class Meziantou.Framework.Imaging.FuzzTests.MutationFuzzTests'
-```
-
-Each test of the campaign runs for the whole time budget. `dotnet test` kills a test still running after 10 minutes
-(hang dump), so `eng/run-fuzz-tests.ps1` moves the hang dump to 10 minutes after the budget (`FuzzHangDumpTimeout`,
-`fuzz/Directory.Build.targets`). Pass `-p:FuzzHangDumpTimeout=30m` when running a campaign longer than about 8 minutes
-with `dotnet test` directly.
-
-The minimized failing inputs are written to `artifacts/fuzz/inputs`. Once a failure is fixed, commit the minimized input
-under `fuzz/Meziantou.Framework.Imaging.FuzzTests/FuzzRegressions` (see `regressions.json`).
-
 ## Pdf fuzz tests
 
-`Meziantou.Framework.Pdf.FuzzTests` is a test project too: every CI build runs it with a small, deterministic budget, and
+`Meziantou.Framework.Pdf.FuzzTests` is a test project: every CI build runs it with a small, deterministic budget, and
 the `MEZIANTOU_FRAMEWORK_PDF_FUZZ_*` environment variables (`PdfFuzzSettings`: seed, mutated inputs per seed, timeout of a
 case) set a longer campaign. `.github/workflows/fuzz-pdf.yml` runs it weekly with `eng/run-fuzz-tests.ps1`:
 
@@ -214,5 +197,10 @@ export MEZIANTOU_FRAMEWORK_PDF_FUZZ_SEED=1234
 export MEZIANTOU_FRAMEWORK_PDF_FUZZ_ITERATIONS=50000
 pwsh eng/run-fuzz-tests.ps1 -Project fuzz/Meziantou.Framework.Pdf.FuzzTests -SettingsPrefix MEZIANTOU_FRAMEWORK_PDF_FUZZ -ArtifactsVariable ''
 ```
+
+Each test of the campaign runs for the whole time budget. `dotnet test` kills a test still running after 10 minutes
+(hang dump), so `eng/run-fuzz-tests.ps1` moves the hang dump to 10 minutes after the budget (`FuzzHangDumpTimeout`,
+`fuzz/Directory.Build.targets`). Pass `-p:FuzzHangDumpTimeout=30m` when running a campaign longer than about 8 minutes
+with `dotnet test` directly.
 
 Once a failure is fixed, commit its input under `fuzz/Meziantou.Framework.Pdf.FuzzTests/FuzzRegressions`.

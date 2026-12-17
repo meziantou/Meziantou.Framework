@@ -95,8 +95,10 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             });
             Define("storageOpen", 2, (_, args) =>
             {
+                // The handle is an object that wraps the CacheHandle: the handle of a deleted cache, and its entries, are
+                // released when the Cache objects that use it are collected
                 var (coordinator, origin) = ObtainCacheStorage(args[0]);
-                return Adapter.FromNumber(coordinator.Open(origin, Adapter.ToString(args[1])));
+                return CreatePlatformObject(Adapter.Null, coordinator.Open(origin, Adapter.ToString(args[1])), handler: null);
             });
             Define("storageDelete", 2, (_, args) =>
             {
@@ -113,7 +115,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 IEnumerable<string> names = Adapter.IsUndefined(args[2]) ? coordinator.Keys(origin) : coordinator.Has(origin, Adapter.ToString(args[2])) ? [Adapter.ToString(args[2])] : [];
                 foreach (var name in names)
                 {
-                    var handle = coordinator.GetHandle(coordinator.Open(origin, name));
+                    var handle = coordinator.Open(origin, name);
                     if (CacheStorageCoordinator.QueryCache(handle, query, options) is [var entry, ..])
                     {
                         CheckCrossOriginResourcePolicy(entry);
@@ -124,7 +126,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
                 return Adapter.Null;
             });
 
-            // Cache (https://w3c.github.io/ServiceWorker/#cache-interface): the handle is the id of a CacheHandle
+            // Cache (https://w3c.github.io/ServiceWorker/#cache-interface): the handle wraps a CacheHandle
             Define("queryResponses", 6, (_, args) =>
             {
                 var entries = QueryEntries(args[0], args[1], ToCacheQueryOptions(args[2], args[3], args[4]));
@@ -161,9 +163,6 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             return result;
         });
     }
-
-    // https://w3c.github.io/ServiceWorker/#cache-storage: the caches of the storage key of the global object
-    private (CacheStorageCoordinator Coordinator, string Origin) ObtainCacheStorage() => ObtainCacheStorage(storageKey: null);
 
     /// <summary>The caches of the partition of a CacheStorage object of CacheStorage.js: undefined for the caches of the global object, else a token of <see cref="_cacheStoragePartitions"/>.</summary>
     private (CacheStorageCoordinator Coordinator, string Origin) ObtainCacheStorage(TValue partition)
@@ -238,7 +237,7 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
             throw new TypeErrorException("The response is blocked by the cross-origin resource policy");
     }
 
-    private CacheHandle GetCacheHandle(TValue handle) => ObtainCacheStorage().Coordinator.GetHandle((long)Adapter.ToNumber(handle));
+    private CacheHandle GetCacheHandle(TValue handle) => Adapter.TryGetPlatformObject(handle, out var target) && target is CacheHandle cacheHandle ? cacheHandle : throw new InvalidOperationException("The value is not a cache handle");
 
     // https://w3c.github.io/ServiceWorker/#query-cache, or all the entries without request
     private IReadOnlyList<CacheEntry> QueryEntries(TValue handleValue, TValue request, CacheQueryOptions options)

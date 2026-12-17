@@ -105,6 +105,30 @@ public abstract class CacheStorageBackendTests : IDisposable
         Assert.Equal(["https://example.com/a"], entry.Response.UrlList);
         Assert.Equal("body", System.Text.Encoding.UTF8.GetString(entry.Response.Body!.Value.Span));
     }
+
+    [Fact]
+    public void Coordinator_DoesNotKeepTheHandlesOfDeletedCaches()
+    {
+        var handle = OpenPutAndDelete(Backend.Coordinator);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(handle.TryGetTarget(out _));
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static WeakReference<CacheHandle> OpenPutAndDelete(CacheStorageCoordinator coordinator)
+        {
+            var handle = coordinator.Open(Origin, "v1");
+            var entry = Entry("https://example.com/a", "body");
+            CacheStorageCoordinator.BatchCacheOperations(handle, [new CacheOperation(entry.Request, entry.Response, default)]);
+            Assert.True(coordinator.Delete(Origin, "v1"));
+
+            // The Cache objects that use the handle keep the entries of the deleted cache
+            Assert.Single(handle.GetEntries(urlWithoutQuery: null));
+            Assert.NotSame(handle, coordinator.Open(Origin, "v1"));
+            return new WeakReference<CacheHandle>(handle);
+        }
+    }
 }
 
 public sealed class InMemoryCacheStorageBackendTests : CacheStorageBackendTests

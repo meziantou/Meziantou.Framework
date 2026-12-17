@@ -285,11 +285,43 @@ internal sealed class HtmlScriptingParser(Document document, HtmlTreeBuilder bui
 
     protected override void AbortTreeConstruction() => TreeBuilder.Abort();
 
+    /// <summary>
+    /// The number of characters that the speculative parsers can parse, in addition to <see cref="MaxSpeculativeLengthPerInputCharacter"/>
+    /// times the length of the input (see <see cref="OnWaitingForParsingBlockingScript"/>).
+    /// </summary>
+    internal const int MaxSpeculativeLength = 1 << 20;
+
+    /// <summary>The number of times the speculative parsers can parse the input (see <see cref="MaxSpeculativeLength"/>).</summary>
+    internal const int MaxSpeculativeLengthPerInputCharacter = 8;
+
     // The speculative parser that runs while the parser waits for the pending parsing-blocking script
     private SpeculativeHtmlParser? _speculativeParser;
 
-    /// <summary>https://html.spec.whatwg.org/multipage/parsing.html#speculative-html-parsing</summary>
-    protected override void OnWaitingForParsingBlockingScript() => _speculativeParser ??= SpeculativeHtmlParser.Start(Document, TreeBuilder);
+    // The number of characters of the input given to the speculative parsers when they start
+    private long _speculativeLength;
+
+    /// <summary>
+    /// https://html.spec.whatwg.org/multipage/parsing.html#speculative-html-parsing: a speculative parser parses the rest of the
+    /// input each time the parser waits for a parsing-blocking script, so a document that has many of them would be parsed
+    /// again for each one. The speculation is optional ("may"): past a number of characters proportional to the length of the
+    /// input, the parser waits without speculating (the resources are fetched when the parser reaches their elements).
+    /// </summary>
+    protected override void OnWaitingForParsingBlockingScript()
+    {
+        if (_speculativeParser is not null)
+            return;
+
+        var tokenizer = TreeBuilder.Tokenizer;
+        var remainingLength = tokenizer.PositionFromEnd;
+        if (_speculativeLength + remainingLength > MaxSpeculativeLength + ((long)MaxSpeculativeLengthPerInputCharacter * tokenizer.Input.Length))
+            return;
+
+        _speculativeParser = SpeculativeHtmlParser.Start(Document, TreeBuilder);
+        if (_speculativeParser is not null)
+        {
+            _speculativeLength += remainingLength;
+        }
+    }
 
     /// <summary>Gives the characters appended to the input stream (or the end of the file) to the speculative parser, if any.</summary>
     public void AppendSpeculativeInput(string text, bool endOfFile) => _speculativeParser?.Append(text, endOfFile);

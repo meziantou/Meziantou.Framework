@@ -94,6 +94,11 @@ fails.
   tracks) are not painted. The same limit applies to a multi-column container, whose cells are its columns (those of
   its widest row) times its rows of columns and column spanners. The limit only matters for grids with thousands of
   rows and columns, and for multi-column containers with thousands of overflow columns and spanners.
+- **Overlapping text track cues.** The boxes of a cue are moved until they do not overlap the boxes of the cues already
+  displayed over the video, line by line or to the closest free position. This search compares the boxes of the cues
+  with each other: it is limited to 20,000,000 comparisons and steps per layout of the cues of a video. Beyond the
+  limit, the boxes of the next cues stay at the position given by their settings, and may overlap the other cues. The
+  limit only matters for videos with hundreds of cues displayed at the same time.
 - **Layout.** The layout engine is internal: it runs when a web API reads the geometry, and its results are read through
   the web APIs only (CSSOM View, the computed styles, the observers; see [Layout and geometry](05-LoadingPages/05-LayoutAndGeometry.md)).
   It does not implement:

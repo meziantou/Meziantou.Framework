@@ -28,6 +28,14 @@ internal static class WebVttCueLayout
 {
     private const double Epsilon = 0.001;
 
+    /// <summary>
+    /// The maximum number of comparisons of a box with the boxes of the output (and of steps of the boxes of a cue that snaps to
+    /// lines) when the cues are placed by a layout: the search of a position where the boxes of a cue do not overlap is cubic in
+    /// the number of cues. Once it is reached, the boxes of the next cues stay at the position given by their settings (they
+    /// may overlap the boxes of the other cues).
+    /// </summary>
+    internal const long MaxPlacementWork = 20_000_000;
+
     public static void Layout(LayoutContext context, HtmlVideoElement video, ContainerBox box, BoxFragment fragment)
     {
         // (the boxes of the cues are built by the layout)
@@ -59,6 +67,7 @@ internal static class WebVttCueLayout
 
         // The output: the rectangles of the boxes that are placed, in the video viewport
         var output = new List<PhysicalRect>();
+        var placementWork = MaxPlacementWork;
         List<BoxFragment>? fragments = null;
         var child = box.FirstChild;
         foreach (var item in display.Items)
@@ -69,7 +78,7 @@ internal static class WebVttCueLayout
             child = child.NextSibling;
             var itemFragment = item.Region is { } region
                 ? LayoutRegion(context, region, itemBox, area.Size, output)
-                : LayoutCue(context, item.Cue!, itemBox, area.Size, output);
+                : LayoutCue(context, item.Cue!, itemBox, area.Size, output, ref placementWork);
 
             // The boxes of the cues are in the output: they are the text track cue display state of the cues
             item.Cue?.DisplayState?.IsDisplayed = true;
@@ -132,7 +141,7 @@ internal static class WebVttCueLayout
     /// Applies the WebVTT cue settings to obtain the boxes of a cue (https://w3c.github.io/webvtt/#apply-webvtt-cue-settings),
     /// and returns the fragment of the root of the cue at its position in the video viewport, or null when the cue is not displayed.
     /// </summary>
-    private static BoxFragment? LayoutCue(LayoutContext context, VttCue cue, ContainerBox box, PhysicalSize area, List<PhysicalRect> output)
+    private static BoxFragment? LayoutCue(LayoutContext context, VttCue cue, ContainerBox box, PhysicalSize area, List<PhysicalRect> output, ref long placementWork)
     {
         if (cue.DisplayState is not { IsIgnored: false } state)
             return null;
@@ -169,8 +178,8 @@ internal static class WebVttCueLayout
         var x = isHorizontal ? positionOffset : lineOffset;
         var y = isHorizontal ? lineOffset : positionOffset;
         var isPlaced = cue.SnapToLines
-            ? SnapToLines(cue, line, firstLine, size, area, output, ref x, ref y)
-            : PlaceWithoutSnapToLines(cue, size, area, output, ref x, ref y);
+            ? SnapToLines(cue, line, firstLine, size, area, output, ref placementWork, ref x, ref y)
+            : PlaceWithoutSnapToLines(cue, size, area, output, ref placementWork, ref x, ref y);
 
         if (!isPlaced)
         {
@@ -191,7 +200,7 @@ internal static class WebVttCueLayout
     /// line until they do not overlap the boxes of the output and are within the video viewport; in the other direction when
     /// they reach the edge of the viewport. Returns false when the boxes are removed.
     /// </summary>
-    private static bool SnapToLines(VttCue cue, double computedLine, PhysicalRect firstLine, PhysicalSize size, PhysicalSize area, List<PhysicalRect> output, ref double x, ref double y)
+    private static bool SnapToLines(VttCue cue, double computedLine, PhysicalRect firstLine, PhysicalSize size, PhysicalSize area, List<PhysicalRect> output, ref long placementWork, ref double x, ref double y)
     {
         var isHorizontal = cue.Vertical == DirectionSetting.Horizontal;
         var fullDimension = isHorizontal ? area.Height : area.Width;
@@ -235,6 +244,15 @@ internal static class WebVttCueLayout
         var maximumSteps = (int)Math.Min(100_000, (2 * Math.Ceiling((fullDimension + (isHorizontal ? size.Height : size.Width)) / Math.Abs(step))) + 4);
         for (var i = 0; i < 2 * maximumSteps; i++)
         {
+            // (once the work of the placement is used up, the boxes stay at the line of the cue)
+            placementWork -= output.Count + 1;
+            if (placementWork < 0)
+            {
+                x = specifiedX;
+                y = specifiedY;
+                return true;
+            }
+
             var rect = new PhysicalRect(x, y, size.Width, size.Height);
             if (!Overlaps(rect, output) && IsWithin(rect, area))
                 return true;
@@ -276,7 +294,7 @@ internal static class WebVttCueLayout
     /// output and are within the video viewport (the highest one, then the leftmost one, among the positions at the same
     /// distance), if any.
     /// </summary>
-    private static bool PlaceWithoutSnapToLines(VttCue cue, PhysicalSize size, PhysicalSize area, List<PhysicalRect> output, ref double x, ref double y)
+    private static bool PlaceWithoutSnapToLines(VttCue cue, PhysicalSize size, PhysicalSize area, List<PhysicalRect> output, ref long placementWork, ref double x, ref double y)
     {
         var isHorizontal = cue.Vertical == DirectionSetting.Horizontal;
         var factor = cue.LineAlign switch
@@ -317,6 +335,11 @@ internal static class WebVttCueLayout
             AddCandidate(ys, other.Top - size.Height, maximumY);
             AddCandidate(ys, other.Bottom, maximumY);
         }
+
+        // (once the work of the placement is used up, the boxes stay at the line of the cue)
+        placementWork -= (long)xs.Count * ys.Count * output.Count;
+        if (placementWork < 0)
+            return true;
 
         var found = false;
         var bestDistance = double.PositiveInfinity;

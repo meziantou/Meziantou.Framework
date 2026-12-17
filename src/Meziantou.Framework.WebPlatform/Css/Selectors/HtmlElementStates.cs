@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Unicode;
@@ -405,7 +406,29 @@ internal static class HtmlElementStates
         if (string.IsNullOrEmpty(fragment))
             return null;
 
-        return GetIndicatedElement(document, fragment);
+        // The indicated element only depends on the fragment and on the tree: it is found once, not for each matched element
+        // (the tree is walked when no element has the identifier)
+        var cache = IndicatedElements.GetOrCreateValue(document);
+        if (cache.DomVersion != document.DomVersion || !string.Equals(cache.Fragment, fragment, StringComparison.Ordinal))
+        {
+            cache.Element = GetIndicatedElement(document, fragment);
+            cache.Fragment = fragment;
+            cache.DomVersion = document.DomVersion;
+        }
+
+        return cache.Element;
+    }
+
+    private static readonly ConditionalWeakTable<Document, IndicatedElementCache> IndicatedElements = [];
+
+    /// <summary>The element indicated by the fragment of the document URL, for a version of the tree.</summary>
+    private sealed class IndicatedElementCache
+    {
+        public string? Fragment { get; set; }
+
+        public int DomVersion { get; set; } = -1;
+
+        public Element? Element { get; set; }
     }
 
     /// <summary>Returns the element of a document indicated by a URL fragment (https://html.spec.whatwg.org/multipage/browsing-the-web.html#select-the-indicated-part), or null.</summary>

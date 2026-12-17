@@ -1225,6 +1225,28 @@ public sealed class BrowsingContextTests
         Assert.Null(document.QuerySelector(":target"));
     }
 
+    // The element indicated by the fragment is found once: the tree is not walked again for each matched element
+    [Fact(DisableParallelization = true)]
+    public void Target_FragmentThatIndicatesNoElement_MatchedInLinearTime()
+    {
+        using var context = new BrowsingContext();
+        var html = string.Concat(Enumerable.Repeat("<p></p>", 100_000)) + "<a name=last></a>";
+        var (document, targets) = CpuTimeBudget.Run("Matching :target with a fragment that indicates no element", TimeSpan.FromSeconds(30), () =>
+        {
+            var loaded = Load(context, html, "https://example.com/dir/page.html#missing");
+            return (loaded, loaded.QuerySelectorAll(":target, :target-within"));
+        });
+        Assert.Empty(targets);
+
+        // The cached element follows the changes of the tree and of the fragment
+        context.Window.Location.Hash = "last";
+        Assert.Equal("a", document.QuerySelector(":target")!.LocalName);
+        document.QuerySelector("a")!.SetAttribute("name", "other");
+        Assert.Null(document.QuerySelector(":target"));
+        document.Body!.FirstElementChild!.Id = "last";
+        Assert.Same(document.Body.FirstElementChild, document.QuerySelector(":target"));
+    }
+
     [Fact]
     public void Location_HashNavigation_InvalidatesTargetStyles()
     {

@@ -2191,6 +2191,18 @@ public sealed class ComputedStyleTests : IDisposable
         Assert.Equal(computed, GetStyle(document, "#target").GetPropertyValue(property));
     }
 
+    // The parsed link parameters are cached for the process: the long values are not kept
+    [Fact]
+    public void LinkParameters_LongValuesAreNotCached()
+    {
+        var shortValue = "param(--a: " + Guid.NewGuid().ToString("N") + ")";
+        var longValue = "param(--a: " + new string('a', Meziantou.Framework.WebPlatform.Css.Values.CssLinkParameters.MaxCachedListLength) + ")";
+        Assert.Single(Meziantou.Framework.WebPlatform.Css.Values.CssLinkParameters.ParseList(shortValue));
+        Assert.Single(Meziantou.Framework.WebPlatform.Css.Values.CssLinkParameters.ParseList(longValue));
+        Assert.True(Meziantou.Framework.WebPlatform.Css.Values.CssLinkParameters.IsListCached(shortValue));
+        Assert.False(Meziantou.Framework.WebPlatform.Css.Values.CssLinkParameters.IsListCached(longValue));
+    }
+
     // https://drafts.csswg.org/css-backgrounds-4/#background: border-area and text imply background-origin: border-box
     [Theory]
     [InlineData("background: url(a.png) 0% 0% / 10px", "url(\"a.png\") 0% 0% / 10px auto")]

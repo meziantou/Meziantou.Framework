@@ -113,17 +113,19 @@ public sealed partial class WebIdlRealm<TAdapter, TValue>
         var (offsets, easings, composites, properties) = ProcessKeyframeLikeObject(value, allowLists: true);
 
         // The keyframes of each property, spaced evenly, merged by offset
+        // (the keyframe of each offset is found in a dictionary, so that the merge is linear)
         var keyframes = new List<(double ComputedOffset, Dictionary<string, string> Properties)>();
+        var keyframeIndexes = new Dictionary<double, int>();
         foreach (var (property, values) in properties)
         {
             for (var i = 0; i < values.Count; i++)
             {
                 var computedOffset = values.Count == 1 ? 1 : (double)i / (values.Count - 1);
-                var index = keyframes.FindIndex(k => k.ComputedOffset == computedOffset);
-                if (index < 0)
+                if (!keyframeIndexes.TryGetValue(computedOffset, out var index))
                 {
+                    index = keyframes.Count;
                     keyframes.Add((computedOffset, new Dictionary<string, string>(StringComparer.Ordinal)));
-                    index = keyframes.Count - 1;
+                    keyframeIndexes.Add(computedOffset, index);
                 }
 
                 keyframes[index].Properties[property] = values[i];

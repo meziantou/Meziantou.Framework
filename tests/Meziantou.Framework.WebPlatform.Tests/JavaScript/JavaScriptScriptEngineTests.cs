@@ -494,6 +494,24 @@ public sealed class JavaScriptScriptEngineTests : IDisposable
         Assert.NotEmpty(_errors);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void Bindings_PropertyIndexedKeyframesAreMergedInLinearTime()
+    {
+        // Each value has its own offset: a keyframe is created for each of them
+        // The script has no time limit: it is wall-clock time, which a loaded CI runner exceeds
+        using var engine = new JavaScriptScriptEngine(new JavaScriptScriptEngineOptions { Timeout = null });
+        var document = CpuTimeBudget.Run("Merging property-indexed keyframes", TimeSpan.FromSeconds(15), () => Load("""
+            <div id=target></div>
+            <script>
+              const values = Array.from({ length: 300000 }, (_, i) => i % 2 ? '0' : '1');
+              const effect = new KeyframeEffect(document.getElementById('target'), { opacity: values, color: ['red', 'blue'] });
+              document.title = 'done';
+            </script>
+            """, engine));
+        Assert.Empty(_errors);
+        Assert.Equal("done", document.Title);
+    }
+
     [Fact]
     public void MaxStatements_StopsTheScript()
     {

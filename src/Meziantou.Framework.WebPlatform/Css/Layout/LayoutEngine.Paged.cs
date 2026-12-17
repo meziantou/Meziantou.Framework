@@ -1097,6 +1097,11 @@ internal sealed partial class LayoutEngine
                     continue;
                 }
 
+                // (not an empty item without contents, e.g. an empty paragraph in a column flex container between two forced breaks,
+                // placed in the page after the second one, see ColumnBreaker: there is nothing of it to lay out again)
+                if (item.End - item.Start <= BreakAnchorEpsilon && item.Flow.ContentEnd <= item.End + BreakAnchorEpsilon && item.Flow.Candidates.Count == 0 && item.Flow.Groups is null)
+                    continue;
+
                 if (item.EndIndex >= index || ContinuesBeforeBreak(item.Flow, position, index))
                     return true;
             }
@@ -2033,9 +2038,12 @@ internal sealed partial class LayoutEngine
                 crossedCount++;
                 (crossedItems ??= []).Add((child, childTop));
             }
-            else if (child.Box.Display.Internal is not (DisplayInternal.TableHeaderGroup or DisplayInternal.TableFooterGroup))
+            else if (child.Box.Display.Internal is not (DisplayInternal.TableHeaderGroup or DisplayInternal.TableFooterGroup)
+                && !(childBottom - childTop <= BreakAnchorEpsilon && child.ChildrenSpan.IsEmpty))
             {
                 // (the header and the footer of a table are repeated in the pages)
+                // (not an empty item, e.g. an empty paragraph between two forced breaks in a column flex container, placed in the page
+                // after the second one, see ContinuesBeforeBreak: it has nothing to show in either page)
                 (preceding ??= []).Add(child.Box);
             }
         }

@@ -2716,23 +2716,39 @@ internal sealed class FragmentationFlow
             return;
         }
 
-        var siblings = parent.ChildrenSpan;
-        for (var i = 0; i < parent.InFlowChildCount && i < siblings.Length; i++)
+        // (the values of the rows are combined once for all the breaks between the items of the container, in the order of the items)
+        _lanesRowBreaks ??= new(ReferenceEqualityComparer.Instance);
+        if (!_lanesRowBreaks.TryGetValue(parent, out var rowBreaks))
         {
-            if (siblings[i] is not BoxFragment item || !itemRows.TryGetValue(item.Box, out var rows))
-                continue;
-
-            if (rows.Start == nextRows.Start)
+            rowBreaks = (new Dictionary<int, BreakBetween>(), new Dictionary<int, BreakBetween>());
+            var siblings = parent.ChildrenSpan;
+            for (var i = 0; i < parent.InFlowChildCount && i < siblings.Length; i++)
             {
-                before = Combine(before, GetBreakBefore(item));
+                if (siblings[i] is not BoxFragment item || !itemRows.TryGetValue(item.Box, out var rows))
+                    continue;
+
+                var itemBefore = GetBreakBefore(item);
+                rowBreaks.BeforeByStart[rows.Start] = rowBreaks.BeforeByStart.TryGetValue(rows.Start, out var startValue) ? Combine(startValue, itemBefore) : itemBefore;
+                var itemAfter = GetBreakAfter(item);
+                rowBreaks.AfterByEnd[rows.End] = rowBreaks.AfterByEnd.TryGetValue(rows.End, out var endValue) ? Combine(endValue, itemAfter) : itemAfter;
             }
 
-            if (rows.End == nextRows.Start)
-            {
-                after = Combine(after, GetBreakAfter(item));
-            }
+            _lanesRowBreaks[parent] = rowBreaks;
+        }
+
+        if (rowBreaks.BeforeByStart.TryGetValue(nextRows.Start, out var combinedBefore))
+        {
+            before = Combine(before, combinedBefore);
+        }
+
+        if (rowBreaks.AfterByEnd.TryGetValue(nextRows.Start, out var combinedAfter))
+        {
+            after = Combine(after, combinedAfter);
         }
     }
+
+    /// <summary>The break values of the items of the grid lanes containers whose lanes are rows, combined per row (see <see cref="CombineLanesRowBreaks"/>).</summary>
+    private Dictionary<BoxFragment, (Dictionary<int, BreakBetween> BeforeByStart, Dictionary<int, BreakBetween> AfterByEnd)>? _lanesRowBreaks;
 
     /// <summary>
     /// Returns the positive block-start margin of a box after a forced break, collapsed with the block-start margins of its first

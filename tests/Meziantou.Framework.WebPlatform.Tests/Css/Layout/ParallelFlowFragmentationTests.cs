@@ -670,6 +670,22 @@ public sealed class ParallelFlowFragmentationTests : IDisposable
         Assert.Equal([Rect(70, 0, 20, 20)], GetClientRects(document, "c"));
     }
 
+    [Fact(DisableParallelization = true)]
+    public void RowGridLanes_ManyItems_AreFragmentedInLinearTime()
+    {
+        // The break values of the items are combined per row once, not for each break between two items of different rows
+        const int Count = 6_000;
+        var html = new System.Text.StringBuilder($"<div style='display: grid-lanes; grid-template-rows: repeat({Count}, 0px) 20px'>");
+        for (var i = 1; i <= Count; i++)
+        {
+            html.Append("<div style='width: 10px; grid-row: ").Append(i).Append("'></div>");
+        }
+
+        html.Append("<div id=c style='width: 20px; break-before: column; grid-row: ").Append(Count + 1).Append("'></div></div>");
+        var rects = CpuTimeBudget.Run("Fragmenting a row grid-lanes container with many items", TimeSpan.FromSeconds(10), () => GetClientRects(Parse(html.ToString()), "c"));
+        Assert.Equal([Rect(50, 0, 20, 20)], rects);
+    }
+
     [Fact]
     public void GridLanes_ForcedBreakInContainerThatFits()
     {

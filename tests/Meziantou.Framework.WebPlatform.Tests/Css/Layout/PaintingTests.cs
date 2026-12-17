@@ -660,6 +660,27 @@ public sealed class PaintingTests : IDisposable
     }
 
     [Fact]
+    public void Gradients_ManyStopsFarOutsideTheLine_AreNotSampledWithoutBound()
+    {
+        // Each segment interpolated in another color space is sampled into more stops: once a gradient has many of them, the next
+        // segments are interpolated in sRGB
+        const int Count = 5_000;
+        var colors = new Meziantou.Framework.WebPlatform.Css.Cascade.CssColorComponents?[Count];
+        var positions = new double?[Count];
+        for (var i = 0; i < Count; i++)
+        {
+            colors[i] = new Meziantou.Framework.WebPlatform.Css.Cascade.CssColorComponents("srgb", i % 2 == 0 ? [1d, 0d, 0d] : [0d, 0d, 1d], 1);
+            positions[i] = i * 1000d;
+        }
+
+        var (offsets, stops) = CssGradient.InterpolateStops(colors, positions, "oklch", Meziantou.Framework.WebPlatform.Css.Cascade.CssColorMix.HueMethod.Longer, extent: 1000);
+        Assert.InRange(offsets.Count, Count, 70_000);
+        Assert.Equal(offsets.Count, stops.Count);
+        Assert.Equal((Count - 1) * 1000d, offsets[^1]);
+        Assert.Equal("#0000ff", stops[^1].ToString());
+    }
+
+    [Fact]
     public void Gradients_InterpolationColorSpaceIsExpandedIntoSrgbStops()
     {
         var document = Parse("<div style='width: 10px; height: 10px; background: linear-gradient(in oklch, rgb(255, 0, 0), rgb(0, 0, 255))'></div>");

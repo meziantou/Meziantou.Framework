@@ -43,6 +43,12 @@ internal sealed class CssGradient
     /// <summary>The maximum number of stops of an expanded repeating conic gradient.</summary>
     private const int MaxRepeatedStops = 8192;
 
+    /// <summary>
+    /// The number of stops after which the segments of a gradient are not sampled anymore (see <see cref="SegmentSamples"/>): the
+    /// colors of the next segments are interpolated in sRGB, so that a gradient with many stops does not make millions of them.
+    /// </summary>
+    private const int MaxInterpolatedStops = 65536;
+
     private enum GradientKind
     {
         Linear,
@@ -1077,7 +1083,7 @@ internal sealed class CssGradient
                 }
             }
 
-            if (previous is { } from && (sample || hint is not null) && position > previousPosition)
+            if (previous is { } from && (sample || hint is not null) && position > previousPosition && offsets.Count < MaxInterpolatedStops)
             {
                 // https://drafts.csswg.org/css-images-4/#coloring-gradient-line: the transition hint sets the position of the
                 // half-way color
@@ -1120,7 +1126,7 @@ internal sealed class CssGradient
                 // Adds the stops between two samples where the interpolation in sRGB is not close enough to the gradient
                 void Refine(double t0, DisplayColor color0, double t1, DisplayColor color1, int depth)
                 {
-                    if (depth == 0 || !((t1 - t0) * segmentExtent > MinSampleDistance))
+                    if (depth == 0 || !((t1 - t0) * segmentExtent > MinSampleDistance) || offsets.Count >= MaxInterpolatedStops)
                         return;
 
                     var middle = (t0 + t1) / 2;

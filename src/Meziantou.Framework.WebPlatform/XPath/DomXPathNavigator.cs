@@ -490,11 +490,20 @@ internal sealed class DomXPathNavigator : XPathNavigator
     // ----------------------------------------------------------------------------------------------------------------
 
     /// <summary>Returns the in-scope namespaces of an element (prefix "" is the default namespace), excluding "xml".</summary>
-    private static List<(string Prefix, string Namespace)> GetInScopeNamespaces(Element element)
+    private static List<(string Prefix, string Namespace)> GetInScopeNamespaces(Element element) => GetNamespaces(element, inherited: true);
+
+    /// <summary>
+    /// Returns the namespaces that an element binds itself, by its name, its namespace declarations and the prefixes of its
+    /// attributes (excluding "xml"), in the order of <see cref="MoveToFirstNamespace"/>: the in-scope namespaces that the
+    /// element does not inherit from its parent, and the ones it binds to the same namespace as its parent.
+    /// </summary>
+    internal static List<(string Prefix, string Namespace)> GetBoundNamespaces(Element element) => GetNamespaces(element, inherited: false);
+
+    private static List<(string Prefix, string Namespace)> GetNamespaces(Element element, bool inherited)
     {
         var result = new List<(string Prefix, string Namespace)>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (var current = element; current is not null; current = current.ParentElement)
+        for (var current = element; current is not null; current = inherited ? current.ParentElement : null)
         {
             Add(current.Prefix ?? "", current.NamespaceUri);
             for (var i = 0; i < current.AttributeCount; i++)
@@ -537,7 +546,7 @@ internal sealed class DomXPathNavigator : XPathNavigator
         else if (namespaceScope == XPathNamespaceScope.Local && element.ParentElement is { } parent)
         {
             // The namespaces declared by the element: the ones that are not in scope with the same value on the parent
-            var inherited = GetInScopeNamespaces(parent);
+            var inherited = new HashSet<(string Prefix, string Namespace)>(GetInScopeNamespaces(parent));
             namespaces.RemoveAll(inherited.Contains);
         }
 

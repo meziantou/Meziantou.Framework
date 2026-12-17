@@ -1519,6 +1519,63 @@ public sealed class XPathTests
     }
 
     [Fact]
+    public void Xslt_CopyingElements_UnderManyNamespaceDeclarations()
+    {
+        const string CopyOf = """<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"><xsl:template match="/"><xsl:copy-of select="/"/></xsl:template></xsl:stylesheet>""";
+        const string Copy = """
+            <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+              <xsl:template match="@*|node()"><xsl:copy><xsl:apply-templates select="@*|node()"/></xsl:copy></xsl:template>
+            </xsl:stylesheet>
+            """;
+
+        // The declarations that are already in scope in the result are not repeated, and the ones that change are
+        const string Source = """<a xmlns="urn:d" xmlns:p="urn:p"><b xmlns:p="urn:q" p:x="1"><p:c xmlns=""><d/></p:c></b><p:c/><e xmlns:p="urn:p"/></a>""";
+        const string Expected = """<a xmlns="urn:d" xmlns:p="urn:p"><b xmlns:p="urn:q" p:x="1"><p:c><d xmlns=""/></p:c></b><p:c/><e/></a>""";
+        Assert.Equal(Expected, TransformToXml(CopyOf, Source));
+        Assert.Equal(Expected, TransformToXml(Copy, Source));
+
+        // A namespace node with a prefix that the element already declares replaces the declaration
+        const string NamespaceNodes = """
+            <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+              <xsl:template match="/"><r><xsl:copy-of select="a/namespace::p"/><xsl:copy-of select="a/b/namespace::p"/><c/></r></xsl:template>
+            </xsl:stylesheet>
+            """;
+        Assert.Equal("""<r xmlns:p="urn:q"><c/></r>""", TransformToXml(NamespaceNodes, """<a xmlns:p="urn:p"><b xmlns:p="urn:q"/></a>"""));
+
+        // The copied element has all the namespaces in scope of the source, and its descendants inherit them
+        const string CopyOfElement = """
+            <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+              <xsl:template match="/"><r xmlns:p="urn:other"><xsl:copy-of select="a/b"/></r></xsl:template>
+            </xsl:stylesheet>
+            """;
+        Assert.Equal("""<r xmlns:p="urn:other"><b xmlns:p="urn:p" xmlns:q="urn:q"><p:c q:x="1"><p:d/></p:c></b></r>""", TransformToXml(CopyOfElement, """<a xmlns:p="urn:p" xmlns:q="urn:q"><b><p:c q:x="1"><p:d/></p:c></b></a>"""));
+
+        // The namespaces in scope of a copied element are looked up in a constant time: the copy of 500 children of an element
+        // with 5,000 namespace declarations takes a linear time for each child, not a quadratic one
+        const int NamespaceCount = 5_000;
+        const int ChildCount = 500;
+        var source = new StringBuilder("<root");
+        for (var i = 0; i < NamespaceCount; i++)
+        {
+            source.Append(CultureInfo.InvariantCulture, $" xmlns:p{i}='urn:{i}'");
+        }
+
+        source.Append('>').Insert(source.Length, "<c/>", ChildCount).Append("</root>");
+        foreach (var stylesheet in new[] { CopyOf, Copy })
+        {
+            var result = CreateProcessor(stylesheet).TransformToDocument(XmlDocumentParser.ParseDocument(source.ToString()));
+            var root = result.DocumentElement!;
+            Assert.Equal((uint)NamespaceCount, root.Attributes.Length);
+            Assert.Equal("urn:4999", root.LookupNamespaceUri("p4999"));
+            Assert.Equal((uint)ChildCount, root.ChildElementCount);
+            for (var child = root.FirstElementChild; child is not null; child = child.NextElementSibling)
+            {
+                Assert.Equal(0u, child.Attributes.Length);
+            }
+        }
+    }
+
+    [Fact]
     public void Xslt_FunctionsAndNumbering()
     {
         const string Templates = """

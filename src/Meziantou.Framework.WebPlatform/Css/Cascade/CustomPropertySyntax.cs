@@ -51,8 +51,33 @@ internal sealed class CustomPropertySyntax
     /// <summary>The components of the syntax, in order (empty for the universal syntax definition).</summary>
     public IReadOnlyList<CustomPropertySyntaxComponent> Components { get; }
 
+    /// <summary>The number of syntax definitions after which the cache of the definitions is cleared: the cache is shared by the documents of the process.</summary>
+    internal const int MaxCachedDefinitionCount = 4096;
+
+    /// <summary>The longer syntax definitions are not cached: they are rarely repeated.</summary>
+    private const int MaxCachedDefinitionLength = 256;
+
+    internal static int CachedDefinitionCount => Definitions.Count;
+
     /// <summary>Consumes a syntax definition (https://drafts.css-houdini.org/css-properties-values-api/#consume-a-syntax-definition); returns null on failure.</summary>
-    public static CustomPropertySyntax? Parse(string syntax) => Definitions.GetOrAdd(syntax, static syntax => ParseCore(syntax));
+    public static CustomPropertySyntax? Parse(string syntax)
+    {
+        if (Definitions.TryGetValue(syntax, out var definition))
+            return definition;
+
+        definition = ParseCore(syntax);
+        if (syntax.Length <= MaxCachedDefinitionLength)
+        {
+            if (Definitions.Count >= MaxCachedDefinitionCount)
+            {
+                Definitions.Clear();
+            }
+
+            Definitions.TryAdd(syntax, definition);
+        }
+
+        return definition;
+    }
 
     private static CustomPropertySyntax? ParseCore(string syntax)
     {

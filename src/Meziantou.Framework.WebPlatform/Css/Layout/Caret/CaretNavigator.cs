@@ -547,13 +547,23 @@ internal sealed class CaretNavigator
         if (!_textIndexes!.TryGetValue(stop, out var index))
             return null;
 
+        // (the end of the run of the punctuation after a position, and the end of the spaces after it, are shared by the positions
+        // of the run: they are computed once, so that a long run of punctuation is not scanned again from each of its positions)
+        var spaces = (RunEnd: -1, Next: -1);
         int target;
         if (forward)
         {
             target = text.Length;
             for (var i = index; i < text.Length; i++)
             {
-                if (IsSentenceEnd(text, i, out var next) && next > index)
+                if (!IsSentenceEnd(text, i, IsTerminal(text[i]) ? GetRunEnd(text, i + 1) : i + 1, ref spaces, out var next))
+                {
+                    // (the positions of the run of punctuation after a terminal punctuation that does not end a sentence do not either)
+                    i = next - 1;
+                    continue;
+                }
+
+                if (next > index)
                 {
                     target = boundary ? i : next;
                     if (target > index)
@@ -564,42 +574,63 @@ internal sealed class CaretNavigator
         else
         {
             target = 0;
-            for (var i = Math.Min(index, text.Length) - 1; i >= 0; i--)
+            var start = Math.Min(index, text.Length) - 1;
+            var runEnd = start >= 0 ? GetRunEnd(text, start + 1) : 0;
+            for (var i = start; i >= 0; i--)
             {
-                if (IsSentenceEnd(text, i, out var next) && (boundary ? next <= index : next < index))
+                if (IsSentenceEnd(text, i, runEnd, ref spaces, out var next) && (boundary ? next <= index : next < index))
                 {
                     target = next;
                     break;
                 }
+
+                // (the run of punctuation after the previous position)
+                runEnd = IsTrailingPunctuation(text[i]) ? runEnd : i;
             }
         }
 
         return MoveToTextIndex(stop, target, forward);
 
-        // A sentence ends at a terminal punctuation followed by spaces (the next sentence starts after them), or at a paragraph separator
-        static bool IsSentenceEnd(string text, int i, out int next)
+        // A sentence ends at a terminal punctuation followed by spaces (the next sentence starts after them), or at a paragraph
+        // separator. runEnd is the end of the run of trailing punctuation after the position
+        static bool IsSentenceEnd(string text, int i, int runEnd, ref (int RunEnd, int Next) spaces, out int next)
         {
             next = i + 1;
             if (text[i] == '\n')
                 return true;
 
-            if (text[i] is not ('.' or '!' or '?' or '。' or '！' or '？'))
+            if (!IsTerminal(text[i]))
                 return false;
 
-            while (next < text.Length && text[next] is '.' or '!' or '?' or '"' or '\'' or ')' or '”' or '’')
-            {
-                next++;
-            }
-
+            next = runEnd;
             if (next < text.Length && text[next] is not (' ' or '\t' or '\n'))
                 return text[i] is '。' or '！' or '？';
 
-            while (next < text.Length && text[next] is ' ' or '\t')
+            if (spaces.RunEnd != runEnd)
             {
-                next++;
+                spaces = (runEnd, runEnd);
+                while (spaces.Next < text.Length && text[spaces.Next] is ' ' or '\t')
+                {
+                    spaces.Next++;
+                }
             }
 
+            next = spaces.Next;
             return true;
+        }
+
+        static bool IsTerminal(char c) => c is '.' or '!' or '?' or '。' or '！' or '？';
+
+        static bool IsTrailingPunctuation(char c) => c is '.' or '!' or '?' or '"' or '\'' or ')' or '”' or '’';
+
+        static int GetRunEnd(string text, int position)
+        {
+            while (position < text.Length && IsTrailingPunctuation(text[position]))
+            {
+                position++;
+            }
+
+            return position;
         }
     }
 

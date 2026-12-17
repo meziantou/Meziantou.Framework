@@ -45,6 +45,38 @@ public sealed class SelectionModifyTests : IDisposable
         Assert.Equal((text, 2u), Modify(selection, "move", "backward", "character", 3));
     }
 
+    [Theory]
+    [InlineData(0, "forward", "sentence", 6)]
+    [InlineData(0, "forward", "sentenceboundary", 3)]
+    [InlineData(6, "forward", "sentence", 12)]
+    [InlineData(18, "backward", "sentence", 12)]
+    [InlineData(20, "backward", "sentence", 18)]
+    [InlineData(20, "backward", "sentenceboundary", 18)]
+    [InlineData(11, "backward", "sentence", 6)]
+    public void Sentence_ForwardAndBackward(int start, string direction, string granularity, int expected)
+    {
+        var document = Parse("<p id=p style='width: 600px'>One?! Two.. a!.b. Three.</p>");
+        var text = TextOf(document, "p");
+        var selection = document.GetSelection()!;
+        selection.Collapse(text, (uint)start);
+        Assert.Equal((text, (uint)expected), Modify(selection, "move", direction, granularity));
+    }
+
+    [Theory(DisableParallelization = true)]
+    [InlineData("forward")]
+    [InlineData("backward")]
+    public void Sentence_LongRunOfPunctuation_IsCrossedInLinearTime(string direction)
+    {
+        // The run of punctuation after a position is not scanned again from each of its positions
+        const int Count = 200_000;
+        var document = Parse("<p id=p style='width: 600px; word-break: break-all'>a" + new string('.', Count) + "b</p>");
+        var text = TextOf(document, "p");
+        var selection = document.GetSelection()!;
+        selection.Collapse(text, direction == "forward" ? 0u : Count + 2);
+        var focus = CpuTimeBudget.Run("Moving by sentence across a long run of punctuation", TimeSpan.FromSeconds(5), () => Modify(selection, "move", direction, "sentence"));
+        Assert.Equal((text, direction == "forward" ? Count + 2u : 0u), focus);
+    }
+
     [Fact]
     public void Character_StaysInTheTextNodeOfTheCrossedCharacter()
     {

@@ -780,14 +780,15 @@ internal sealed partial class TdsQueryEngineExecutor
     private static Expression BuildCarrierAliasAccess(AliasBinding alias, ParameterExpression row, bool canBeNull)
     {
         var access = alias.Access(row);
-        if (!canBeNull || access == row || row.Type.IsValueType || access.Type.IsValueType)
+        if (!canBeNull || access == row || row.Type.IsValueType)
         {
             return access;
         }
 
+        // A struct row of a query root cannot be NULL: it gets its default value, as it does on the outer side of a join
         return Expression.Condition(
             Expression.Equal(row, Expression.Constant(null, row.Type)),
-            Expression.Constant(null, access.Type),
+            Expression.Default(access.Type),
             access);
     }
 

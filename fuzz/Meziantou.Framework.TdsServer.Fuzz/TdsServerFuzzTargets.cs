@@ -1559,7 +1559,7 @@ public static partial class TdsServerFuzzTargets
     /// Checks the SMP packets that follow the response of a MARS login, and the responses that each session sends. A
     /// session stops when the client closes it, or when the input ends, so its last response may be incomplete.
     /// </summary>
-    private static List<(byte Type, byte[] Payload)> CheckSmpResponses(ReadOnlySpan<byte> output, int packetSize, TdsClientProtocol protocol)
+    internal static List<(byte Type, byte[] Payload)> CheckSmpResponses(ReadOnlySpan<byte> output, int packetSize, TdsClientProtocol protocol)
     {
         const int SmpHeaderLength = 16;
         var sessionOutputs = new List<List<byte>>();
@@ -1577,21 +1577,25 @@ public static partial class TdsServerFuzzTargets
             if (flags != 0x08)
             {
                 FuzzAssert.Equal((uint)SmpHeaderLength, length, "An SMP control packet must have no payload");
+                if (flags == 0x04)
+                {
+                    // A client may open a session again with the identifier of a closed one, which numbers its DATA
+                    // packets from 1 again
+                    currentSessionOutputs.Remove(sessionId);
+                }
             }
             else
             {
-                // Each DATA packet carries one TDS packet. The first DATA packet of a session is number 1: a client may
-                // open a session again with the identifier of a closed one.
+                // Each DATA packet carries one TDS packet. The DATA packets of a session are numbered from 1.
                 var data = output[SmpHeaderLength..(int)length];
                 FuzzAssert.True(data.Length >= 8 && BinaryPrimitives.ReadUInt16BigEndian(data[2..]) == data.Length, "An SMP DATA packet must carry one TDS packet");
-                if (sequenceNumber == 1 || !currentSessionOutputs.TryGetValue(sessionId, out var session))
+                if (!currentSessionOutputs.TryGetValue(sessionId, out var session))
                 {
-                    FuzzAssert.Equal(1u, sequenceNumber, "The first DATA packet of a session must have the sequence number 1");
                     session = ([], 0);
                     sessionOutputs.Add(session.Output);
                 }
 
-                FuzzAssert.Equal(session.SequenceNumber + 1, sequenceNumber, "The DATA packets of a session must be numbered in sequence");
+                FuzzAssert.Equal(session.SequenceNumber + 1, sequenceNumber, "The DATA packets of a session must be numbered in sequence from 1");
                 session.Output.AddRange(data);
                 currentSessionOutputs[sessionId] = (session.Output, sequenceNumber);
             }

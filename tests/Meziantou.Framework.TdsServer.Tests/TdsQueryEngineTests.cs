@@ -339,6 +339,23 @@ public sealed class TdsQueryEngineTests
     }
 
     [Fact]
+    public async Task SqlClient_QueryEngine_OuterJoin_WithJoinOfStructRowsOnItsNullableSide()
+    {
+        var queryEngineOptions = CreateQueryEngineOptions();
+        queryEngineOptions.AddQueryRoot("struct_rows", _ => new[] { new StructRow(1), new StructRow(2) }.AsQueryable());
+        await ExecuteQuery(
+            queryEngineOptions,
+            command => command.CommandText = "SELECT c.Id, o.Id AS OrderId FROM struct_rows s INNER JOIN customers c ON s.Id = c.Id RIGHT JOIN orders o ON c.Id = o.Id ORDER BY o.Id",
+            """
+            Id OrderId
+            1 1
+            2 2
+            NULL 3
+            """,
+            expectedMaterializedQueries: null);
+    }
+
+    [Fact]
     public async Task SqlClient_QueryEngine_RightJoin_CorrelatedSubqueryReadsNullableLeftSource()
     {
         await ExecuteQuery(
@@ -6051,6 +6068,8 @@ public sealed class TdsQueryEngineTests
     private sealed record Customer(int Id, string Name);
 
     private sealed record Order(int Id, string Region, int Amount);
+
+    private readonly record struct StructRow(int Id);
 
     private sealed record NullableCustomer(int Id, string? Name, int? Score);
 

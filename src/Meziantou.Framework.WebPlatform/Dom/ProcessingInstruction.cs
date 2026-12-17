@@ -221,6 +221,7 @@ internal static class PseudoAttributes
     public static List<KeyValuePair<string, string>>? Parse(string value)
     {
         var result = new List<KeyValuePair<string, string>>();
+        HashSet<string>? names = null;
         var position = 0;
         SkipWhitespace(value, ref position);
         while (position < value.Length)
@@ -305,7 +306,7 @@ internal static class PseudoAttributes
 
             // A name cannot appear twice (https://www.w3.org/TR/xml-stylesheet/#dt-parsing: it is an error, so there is no
             // attribute at all)
-            if (result.Exists(a => a.Key == name))
+            if (!(names ??= new(StringComparer.Ordinal)).Add(name))
                 return null;
 
             result.Add(new(name, attributeValue.ToString()));

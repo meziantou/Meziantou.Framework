@@ -96,6 +96,7 @@ public static partial class WebPlatformFuzzTargets
             "attr=\"&unknown;\"",
             "blabla=\"\"",
             "href=\"a.css\" alternate=\"yes\" title=\"t\" media=\"print\"",
+            "a1=\"\" a2=\"\" a3=\"\" a4=\"\" a2=\"\"",
         ];
 
         for (var i = 0; i < inputs.Length; i++)

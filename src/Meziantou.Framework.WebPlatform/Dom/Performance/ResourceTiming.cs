@@ -197,11 +197,15 @@ internal sealed class ResourceTiming
         }
 
         // The body info and the status of the filtered response: an opaque filtered response (a cross-origin no-cors
-        // response) and a network error have no status and no body (https://fetch.spec.whatwg.org/#concept-filtered-response-opaque)
+        // response) and a network error have no status and no body (https://fetch.spec.whatwg.org/#concept-filtered-response-opaque).
+        // The response of a navigation (e.g. of an object or embed element) is not filtered, but its body is not readable by
+        // the container: as for the iframes (https://html.spec.whatwg.org/multipage/browsing-the-web.html#create-navigation-params-by-fetching)
+        // and the CORS-cross-origin responses (https://w3c.github.io/resource-timing/#sec-cross-origin-resources), its sizes and
+        // its content encoding are only exposed when the timing allow check passed.
         var isOpaque = response.IsNetworkError || response.Type is FetchResponseType.Opaque or FetchResponseType.OpaqueRedirect;
         var bodyInfo = default(ResponseBodyInfo);
         var contentEncoding = "";
-        if (!isOpaque)
+        if (!isOpaque && (timingAllowPassed || _request.Mode != RequestMode.Navigate))
         {
             var decodedBodySize = (ulong)(_bodyLength ?? internalResponse.BodyLength);
             bodyInfo = new ResponseBodyInfo(GetEncodedBodySize(internalResponse.HeaderList, decodedBodySize, _request.IsAnsweredByServiceWorker), decodedBodySize, MinimizeSupportedMimeType(HeaderList.ExtractMimeType(internalResponse.HeaderList)));

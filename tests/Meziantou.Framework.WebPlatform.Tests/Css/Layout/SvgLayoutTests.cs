@@ -453,6 +453,39 @@ public sealed class SvgLayoutTests : IDisposable
     }
 
     [Fact]
+    public void SvgLength_DeeplyNestedSvgElementsWithoutViewBox()
+    {
+        var document = Parse("<svg id=root width=400 height=200></svg>");
+        Node parent = Get<SvgSvgElement>(document, "root");
+        for (var i = 0; i < 10_000; i++)
+        {
+            parent = parent.AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "svg"));
+        }
+
+        var innermost = (Element)parent;
+        innermost.SetAttribute("width", "50%");
+        innermost.SetAttribute("height", "25%");
+        var rect = (SvgRectElement)innermost.AppendChild(document.CreateElementNS("http://www.w3.org/2000/svg", "rect"));
+        rect.SetAttribute("x", "10%");
+        rect.SetAttribute("y", "50%");
+
+        // A small stack: the sizes of the nested svg elements are not resolved with stack frames for each level of the tree
+        var x = 0f;
+        var y = 0f;
+        var thread = new Thread(() =>
+        {
+            x = rect.X.BaseVal.Value;
+            y = rect.Y.BaseVal.Value;
+        }, 256 * 1024);
+        thread.Start();
+        thread.Join();
+
+        // The innermost svg element is 200x50: 50% and 25% of the size of the outermost one, inherited by the other ones
+        Assert.Equal(20, x);
+        Assert.Equal(25, y);
+    }
+
+    [Fact]
     public void SvgLength_SubstitutionFunctionOfAPresentationAttribute()
     {
         var document = Parse("<style>:root { --w: 100px }</style><svg width=400 height=200><rect id=r width='var(--w)' height=50 /></svg>");

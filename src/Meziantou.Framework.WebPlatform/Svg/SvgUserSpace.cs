@@ -222,17 +222,67 @@ internal static class SvgUserSpace
     /// </summary>
     public static (double Width, double Height) GetViewportSize(Element element, SvgOutermostViewport? outermost = null)
     {
+        // The size of a nested svg element without viewBox depends on the viewport of its own nearest svg ancestor: the chain of
+        // these elements is collected from the innermost one, then their sizes are resolved from the outermost one down, so that
+        // deeply nested svg elements do not use one stack frame per level
+        List<SvgSvgElement>? nestedSvgElements = null;
+        (double Width, double Height) size;
+        var current = element;
+        while (!TryGetNearestViewportSize(current, outermost, out size, out var nestedSvg))
+        {
+            (nestedSvgElements ??= []).Add(nestedSvg);
+            current = nestedSvg;
+        }
+
+        if (nestedSvgElements is not null)
+        {
+            for (var i = nestedSvgElements.Count - 1; i >= 0; i--)
+            {
+                size = ResolveNestedSvgSize(nestedSvgElements[i], size);
+            }
+        }
+
+        return size;
+    }
+
+    /// <summary>
+    /// Returns the size of the SVG viewport of an element, or false with the nested svg element without viewBox that establishes
+    /// it, whose size depends on its own SVG viewport.
+    /// </summary>
+    private static bool TryGetNearestViewportSize(Element element, SvgOutermostViewport? outermost, out (double Width, double Height) size, [NotNullWhen(false)] out SvgSvgElement? nestedSvg)
+    {
+        nestedSvg = null;
         for (var ancestor = element.ParentNode; ancestor is SvgElement svgAncestor and not SvgForeignObjectElement; ancestor = ancestor.ParentNode)
         {
             // The svg or symbol element referenced by a use element whose width and height override its size
             if (outermost is { OverriddenViewportElement: { } overridden } && ReferenceEquals(svgAncestor, overridden))
-                return TryGetViewBox(svgAncestor, out var viewBox) ? (viewBox.Width, viewBox.Height) : outermost.Value.OverriddenViewportSize;
+            {
+                size = TryGetViewBox(svgAncestor, out var overriddenViewBox) ? (overriddenViewBox.Width, overriddenViewBox.Height) : outermost.Value.OverriddenViewportSize;
+                return true;
+            }
 
             if (svgAncestor is SvgSvgElement svg)
-                return GetViewportSizeEstablishedBy(svg, outermost);
+            {
+                if (TryGetViewBox(svg, out var viewBox))
+                {
+                    size = (viewBox.Width, viewBox.Height);
+                    return true;
+                }
+
+                if (IsOutermost(svg))
+                {
+                    size = GetSvgSize(svg, outermost);
+                    return true;
+                }
+
+                nestedSvg = svg;
+                size = default;
+                return false;
+            }
         }
 
-        return GetInitialViewportSize(element);
+        size = GetInitialViewportSize(element);
+        return true;
     }
 
     /// <summary>The size of the viewport established by an svg element for its children: its viewBox, else its size.</summary>
@@ -258,9 +308,12 @@ internal static class SvgUserSpace
 
         // The width and height attributes of a nested svg element are not presentation attributes, and the properties do not
         // apply to it (https://github.com/w3c/svgwg/issues/1057)
-        var (width, height) = GetViewportSize(svg, outermost);
-        return (ResolveLength(svg, svg.GetAnimatedAttributeValue("width"), width) ?? width, ResolveLength(svg, svg.GetAnimatedAttributeValue("height"), height) ?? height);
+        return ResolveNestedSvgSize(svg, GetViewportSize(svg, outermost));
     }
+
+    /// <summary>The size of the viewport of a nested svg element: its width and height, resolved in its own SVG viewport.</summary>
+    private static (double Width, double Height) ResolveNestedSvgSize(SvgSvgElement svg, (double Width, double Height) viewport)
+        => (ResolveLength(svg, svg.GetAnimatedAttributeValue("width"), viewport.Width) ?? viewport.Width, ResolveLength(svg, svg.GetAnimatedAttributeValue("height"), viewport.Height) ?? viewport.Height);
 
     private static (double Width, double Height) GetInitialViewportSize(Element element)
     {

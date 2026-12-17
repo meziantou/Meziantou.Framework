@@ -43,12 +43,18 @@ internal static class EcmaScriptRegex
     /// <remarks>
     /// ECMAScript regular expressions have no timeout: the default timeout of the application (REGEX_DEFAULT_MATCH_TIMEOUT) applies.
     /// </remarks>
-    public static Regex? Create(string pattern, bool ignoreCase) => Create(pattern, ignoreCase, Regex.InfiniteMatchTimeout);
+    public static Regex? Create(string pattern, bool ignoreCase) => Create(pattern, ignoreCase, Regex.InfiniteMatchTimeout, preferNonBacktracking: false);
 
     /// <summary>RegExpCreate(pattern, "v" or "vi") with a match timeout: returns the regular expression, or null if the pattern is not valid.</summary>
-    /// <remarks><see cref="Regex.InfiniteMatchTimeout"/> uses the default timeout of the application (REGEX_DEFAULT_MATCH_TIMEOUT).</remarks>
+    /// <remarks>
+    /// <see cref="Regex.InfiniteMatchTimeout"/> uses the default timeout of the application (REGEX_DEFAULT_MATCH_TIMEOUT). When
+    /// <paramref name="preferNonBacktracking"/> is set and the translated pattern has no construct that needs backtracking
+    /// (lookarounds, backreferences), the regular expression uses <see cref="RegexOptions.NonBacktracking"/>: it matches in linear
+    /// time, and only the callers that do not use the captures can use it, as the captures of this engine do not follow the
+    /// ECMAScript semantics.
+    /// </remarks>
     [SuppressMessage("Security", "MA0009:Regular expressions should not be vulnerable to Denial of Service attacks", Justification = "Without an explicit timeout, the application default timeout applies")]
-    public static Regex? Create(string pattern, bool ignoreCase, TimeSpan matchTimeout)
+    public static Regex? Create(string pattern, bool ignoreCase, TimeSpan matchTimeout, bool preferNonBacktracking)
     {
         var translated = Translate(pattern);
         if (translated is null)
@@ -58,6 +64,23 @@ internal static class EcmaScriptRegex
         if (ignoreCase)
         {
             options |= RegexOptions.IgnoreCase;
+        }
+
+        if (preferNonBacktracking)
+        {
+            try
+            {
+                var nonBacktrackingOptions = options | RegexOptions.NonBacktracking;
+                return matchTimeout == Regex.InfiniteMatchTimeout ? new Regex(translated, nonBacktrackingOptions) : new Regex(translated, nonBacktrackingOptions, matchTimeout);
+            }
+            catch (NotSupportedException)
+            {
+                // The pattern uses a construct that needs backtracking, or is too large for this engine
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
         }
 
         try

@@ -244,6 +244,13 @@ public partial class Document : Node
     internal bool ScriptingEnabled { get; set; }
 
     /// <summary>
+    /// The time the pattern attributes of the input elements of the document can still spend in backtracking regular expression
+    /// matches: each match is bounded by a timeout, and this bounds the total for the documents with many inputs. When it is
+    /// spent, the values that need such a match do not match the pattern, as when the timeout of a match expires.
+    /// </summary>
+    internal TimeSpan PatternMatchTimeBudget { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
     /// The allow declarative shadow roots flag (https://html.spec.whatwg.org/multipage/dom.html#concept-document-allow-declarative-shadow-roots),
     /// set for the documents parsed with declarative shadow roots and the documents of a browsing context.
     /// </summary>

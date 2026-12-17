@@ -459,7 +459,8 @@ var options = new BrowsingContextOptions { NetworkErrorLogging = networkErrorLog
   The `success_fraction` (0 by default) and `failure_fraction` (1 by default) members sample the reports.
 - A policy with `include_subdomains` also applies to the subdomains of its origin, for their DNS failures only (the URL of
   the report is then the origin of the request).
-- The reports are not visible to the `ReportingObserver`s. The cache can be shared by several browsing contexts.
+- The reports are not visible to the `ReportingObserver`s. The cache can be shared by several browsing contexts. It keeps
+  at most 1000 policies, as Chromium: a new policy evicts the expired policies, or else the least recently used one.
 
 ## Downloads
 

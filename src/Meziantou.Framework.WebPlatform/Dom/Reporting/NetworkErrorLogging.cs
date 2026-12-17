@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Urls;
@@ -21,12 +22,19 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// <c>unknown</c>. The reports are not visible to the <see cref="ReportingObserver"/> objects, and the requests that send
 /// them do not generate reports.
 /// </para>
-/// <para>The cache is thread-safe: it can be shared by several browsing contexts.</para>
+/// <para>
+/// The cache is thread-safe: it can be shared by several browsing contexts. It keeps at most 1000 policies, as Chromium: a
+/// new policy evicts the expired policies, or when none is expired, the least recently used one.
+/// </para>
 /// </remarks>
 public sealed class NetworkErrorLoggingCache
 {
+    /// <summary>The maximum number of policies (as in Chromium): the expired policies, then the least recently used ones, are evicted.</summary>
+    internal const int MaxPolicies = 1000;
+
     private readonly Lock _lock = new();
     private readonly Dictionary<string, NetworkErrorLoggingPolicy> _policies = new(StringComparer.Ordinal);
+    private long _lastUse;
 
     /// <summary>Gets the number of policies that are not expired.</summary>
     /// <param name="now">The current time.</param>
@@ -88,7 +96,37 @@ public sealed class NetworkErrorLoggingCache
         var policy = new NetworkErrorLoggingPolicy(origin, url.Host?.Serialized ?? "", url.Port, header, endpoint.Url, expires);
         lock (_lock)
         {
+            if (!_policies.ContainsKey(origin) && _policies.Count >= MaxPolicies)
+            {
+                EvictPolicies(now);
+            }
+
+            policy.LastUse = ++_lastUse;
             _policies[origin] = policy;
+        }
+    }
+
+    /// <summary>Removes the expired policies, or when none is expired, the least recently used policy.</summary>
+    private void EvictPolicies(DateTimeOffset now)
+    {
+        NetworkErrorLoggingPolicy? stalest = null;
+        var removed = false;
+        foreach (var policy in _policies.Values.ToArray())
+        {
+            if (policy.Expires <= now)
+            {
+                _policies.Remove(policy.Origin);
+                removed = true;
+            }
+            else if (stalest is null || policy.LastUse < stalest.LastUse)
+            {
+                stalest = policy;
+            }
+        }
+
+        if (!removed && stalest is not null)
+        {
+            _policies.Remove(stalest.Origin);
         }
     }
 
@@ -106,19 +144,24 @@ public sealed class NetworkErrorLoggingCache
             if (_policies.TryGetValue(OriginRecord.FromUrl(url).Serialize(), out var policy))
             {
                 if (policy.Expires > now)
+                {
+                    policy.LastUse = ++_lastUse;
                     return (policy, false);
+                }
 
                 _policies.Remove(policy.Origin);
             }
 
+            // The policy of a superdomain is the policy of the origin with the same scheme and port
+            var port = url.Port >= 0 ? ":" + url.Port.ToString(CultureInfo.InvariantCulture) : "";
             var domain = host.Serialized;
             while (domain.IndexOf('.', StringComparison.Ordinal) is var dot and >= 0)
             {
                 domain = domain[(dot + 1)..];
-                foreach (var candidate in _policies.Values)
+                if (_policies.TryGetValue(url.Scheme + "://" + domain + port, out var candidate) && candidate.Header.IncludeSubdomains && candidate.Host == domain && candidate.Port == url.Port && candidate.Expires > now)
                 {
-                    if (candidate.Header.IncludeSubdomains && candidate.Host == domain && candidate.Port == url.Port && candidate.Expires > now && candidate.Origin.StartsWith(url.Scheme + "://", StringComparison.Ordinal))
-                        return (candidate, true);
+                    candidate.LastUse = ++_lastUse;
+                    return (candidate, true);
                 }
             }
         }
@@ -128,7 +171,11 @@ public sealed class NetworkErrorLoggingCache
 }
 
 /// <summary>A NEL policy of an origin (https://w3c.github.io/network-error-logging/#dfn-nel-policy).</summary>
-internal sealed record NetworkErrorLoggingPolicy(string Origin, string Host, int? Port, NetworkErrorLoggingPolicyHeader Header, UrlRecord Endpoint, DateTimeOffset Expires);
+internal sealed record NetworkErrorLoggingPolicy(string Origin, string Host, int? Port, NetworkErrorLoggingPolicyHeader Header, UrlRecord Endpoint, DateTimeOffset Expires)
+{
+    /// <summary>The order of the last use of the policy in its cache, to evict the least recently used policy.</summary>
+    public long LastUse { get; set; }
+}
 
 /// <summary>
 /// The members of a <c>NEL</c> header (https://w3c.github.io/network-error-logging/#nel-response-header): a JSON object

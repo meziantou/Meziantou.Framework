@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Release notes</title>
+<style>
+  /* A reset as the CSS frameworks have (but the margin of the body), a root as tall as the page, and a cover that ends at the
+     end of the first page: the page break truncates its bottom margin, and the text after it starts the second page, which is
+     wider than the first one */
+  *, ::before, ::after { box-sizing: border-box; margin: 0; padding: 0 }
+  html, body { height: 100% }
+  body { margin: 8px; font-size: 14px; line-height: 20px }
+  @page { size: 600px 400px; margin: 0 40px }
+  @page :first { margin-right: 240px }
+  .cover { height: 392px; margin-bottom: 24px; padding: 24px; background: #1e3a5f; color: white }
+  .cover h1 { font-size: 28px; line-height: 36px }
+  h2 { font-size: 20px; line-height: 28px; margin-bottom: 8px }
+  p { margin-bottom: 12px }
+</style>
+</head>
+<body>
+<section class="cover">
+  <h1>Release notes</h1>
+  <p>Version 4.2 of the reporting service</p>
+</section>
+<h2>What changed</h2>
+<p>This release changes how the reports are printed. Each page lays out its text in the width of its own page area, so the lines of the paragraphs after a narrower cover page use the whole width of the pages that follow it.</p>
+<p>The margin after the cover is truncated by the page break, and the heading after it starts at the top of the second page.</p>
+<h2>Upgrade guide</h2>
+<p>Stop the service, replace the binaries, and start it again. The configuration files are compatible with the previous version, and the reports printed before the upgrade do not change.</p>
+</body>
+</html>

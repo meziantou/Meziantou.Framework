@@ -989,6 +989,52 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
+    public void HttpCache_EvictsTheLeastRecentlyUsedResponses()
+    {
+        // Each response counts its body and 1 KiB: the cache holds three responses of 1,000 bytes
+        var cache = new HttpCache { MaxSize = 3 * 2024 };
+        var now = DateTimeOffset.UtcNow;
+        var keys = Enumerable.Range(0, 4).Select(i => HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/" + i, baseUrl: null)!)!).ToArray();
+        for (var i = 0; i < 3; i++)
+        {
+            cache.Store(keys[i], new HttpCacheEntry(false, [], 200, "OK", [], new byte[1000], now, now));
+        }
+
+        Assert.Equal(3 * 2024, cache.Size);
+        Assert.NotNull(cache.Select(keys[0], includeCredentials: false, []));
+
+        // The response of the URL that was not used for the longest time is evicted
+        cache.Store(keys[3], new HttpCacheEntry(false, [], 200, "OK", [], new byte[1000], now, now));
+        Assert.Equal(3 * 2024, cache.Size);
+        Assert.Null(cache.Select(keys[1], includeCredentials: false, []));
+        Assert.All([keys[0], keys[2], keys[3]], key => Assert.NotNull(cache.Select(key, includeCredentials: false, [])));
+
+        // A response that replaces another one counts the difference of their sizes
+        cache.Store(keys[3], new HttpCacheEntry(false, [], 200, "OK", [], new byte[10], now, now));
+        Assert.Equal(2 * 2024 + 1034, cache.Size);
+        cache.Invalidate(keys[0]);
+        Assert.Equal(2024 + 1034, cache.Size);
+    }
+
+    [Fact]
+    public void HttpCache_EvictsTheOldestVariantsOfAUrl()
+    {
+        // The responses of one URL that vary on a request header are limited too
+        var cache = new HttpCache { MaxSize = 3 * 2024 };
+        var now = DateTimeOffset.UtcNow;
+        var key = HttpCache.GetKey("https://example.com", crossSite: false, WebPlatform.Urls.UrlParser.Parse("https://example.com/vary", baseUrl: null)!)!;
+        for (var i = 0; i < 5; i++)
+        {
+            cache.Store(key, new HttpCacheEntry(false, [new("X-Variant", i.ToString(CultureInfo.InvariantCulture))], 200, "OK", [new("Vary", "X-Variant")], new byte[1000], now, now));
+            Assert.True(cache.Size <= 3 * 2024);
+        }
+
+        Assert.Equal(3 * 2024, cache.Size);
+        Assert.Null(cache.Select(key, includeCredentials: false, [new("X-Variant", "1")]));
+        Assert.All(["2", "3", "4"], variant => Assert.NotNull(cache.Select(key, includeCredentials: false, [new("X-Variant", variant)])));
+    }
+
+    [Fact]
     public void HttpCache_RevalidatesAStaleResponseWithItsValidator()
     {
         _loader.Handler = request => HeaderList.Get(request.Headers, "If-None-Match") == "\"v1\""

@@ -315,7 +315,8 @@ Assert.Equal(bytes, script.ContentBytes?.ToArray());
   partial responses (`206`) of the range requests are stored too: a fresh stored response (complete or partial) answers
   the range requests whose range it contains, and a request without `Range` header completes a stored partial response
   that starts at the first byte with a request of the rest of the representation (`Range: bytes=<next byte>-`, with an
-  `If-Range` header when the partial response has a validator).
+  `If-Range` header when the partial response has a validator). The cache holds at most 256 MiB of responses: beyond it,
+  the responses of the least recently used URLs are evicted.
 - A `421 Misdirected Request` response is retried once, as the browsers retry it on a new connection: the loader gets
   the request again. A request whose body is a `ReadableStream` is not retried (its body cannot be sent again).
 - The opaque range responses (`206` or `416`) of the range requests (e.g. of a media element) are network errors for the

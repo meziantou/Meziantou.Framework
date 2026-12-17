@@ -222,6 +222,25 @@ public sealed class FetchTests : IDisposable
     }
 
     [Fact]
+    public void Fetch_ClearSiteDataCookies_ClearsTheAuthenticationEntries()
+    {
+        _loader.Handler = request => request.Url.EndsWith("/logout.js", StringComparison.Ordinal)
+            ? new DocumentResource("document.title += 'logout;'") { Headers = [new("Content-Type", "text/javascript"), new("Clear-Site-Data", "\"cookies\"")] }
+            : !request.Url.EndsWith("/secured.js", StringComparison.Ordinal) ? null
+            : HeaderList.Get(request.Headers, "Authorization") == "Basic dXNlcjpwYXNz"
+                ? new DocumentResource("document.title += 'ok;'") { Headers = [new("Content-Type", "text/javascript")] }
+                : new DocumentResource("") { StatusCode = 401, Headers = [new("WWW-Authenticate", "Basic")] };
+        var document = Load("""
+            <script src="https://user:pass@example.com/secured.js"></script>
+            <script src="https://example.com/logout.js"></script>
+            <script src="https://example.com/secured.js"></script>
+            """);
+
+        // The request after the logout has no credentials
+        Assert.Equal("ok;logout;", document.Title);
+    }
+
+    [Fact]
     public void Fetch_DataAndBlobUrls()
     {
         var document = Load("""

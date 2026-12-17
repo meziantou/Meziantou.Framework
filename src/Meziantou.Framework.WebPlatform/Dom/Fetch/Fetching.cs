@@ -2267,6 +2267,12 @@ internal static class Fetching
         return entry is not null && Document.IsSameOrigin(entry.Environment, client);
     }
 
+    /// <summary>
+    /// Removes the authentication entry of an origin from the caches of the browsing context group of a request: the
+    /// <c>cookies</c> type of <c>Clear-Site-Data</c> clears the HTTP authentication credentials too.
+    /// </summary>
+    internal static void ClearAuthenticationEntry(FetchRequest request, string serializedOrigin) => GetCaches(request)?.ClearAuthenticationEntry(serializedOrigin);
+
     private static FetchCaches? GetCaches(FetchRequest request)
     {
         // The workers use the caches of the browsing context group of their creator. A navigation uses the caches of the
@@ -2405,6 +2411,14 @@ internal static class Fetching
             lock (_lock)
             {
                 _authenticationEntries[url.SerializeOrigin()] = (username, password);
+            }
+        }
+
+        public void ClearAuthenticationEntry(string serializedOrigin)
+        {
+            lock (_lock)
+            {
+                _authenticationEntries.Remove(serializedOrigin);
             }
         }
     }

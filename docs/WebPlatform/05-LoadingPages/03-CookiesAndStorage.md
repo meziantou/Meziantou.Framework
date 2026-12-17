@@ -271,7 +271,7 @@ honored on the responses of the secure URLs (`https`, and `http://localhost`), w
 | Type | What is cleared for the origin of the response |
 | --- | --- |
 | `"cache"` | The responses of its URLs in the HTTP cache and its pages in the back/forward cache (for the tab's site only, as the browsers partition their caches), and its prefetched and prerendered pages |
-| `"cookies"` | The cookies of its registrable domain (`"cookies"` for `https://www.example.com` removes the cookies of `example.com` and of its subdomains) |
+| `"cookies"` | The cookies of its registrable domain (`"cookies"` for `https://www.example.com` removes the cookies of `example.com` and of its subdomains), and the HTTP authentication credentials of the origin |
 | `"storage"` | Its local storage, its session storage, its IndexedDB databases, its caches of the Cache API, its storage buckets, and its service worker registrations |
 | `"executionContexts"` | Its pages are reloaded |
 | `"clientHints"` | The client hints it opted into (also cleared by `"cache"` and `"cookies"`) |

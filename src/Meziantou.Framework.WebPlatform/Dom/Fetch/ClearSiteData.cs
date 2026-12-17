@@ -131,6 +131,13 @@ internal static class ClearSiteData
             }
         }
 
+        // https://w3c.github.io/webappsec-clear-site-data/#grammardef-cookies: the HTTP authentication credentials are cleared
+        // with the cookies
+        if (types.HasFlag(DataTypes.Cookies))
+        {
+            Fetching.ClearAuthenticationEntry(request, serializedOrigin);
+        }
+
         if (types.HasFlag(DataTypes.Cookies) && (request.CookieContext is null ? request.Client?.CookieJar : request.CookieContext.CookieJar) is { } cookieJar)
         {
             var domain = PublicSuffixList.GetRegistrableDomain(origin.Host) ?? origin.Host.Serialized;

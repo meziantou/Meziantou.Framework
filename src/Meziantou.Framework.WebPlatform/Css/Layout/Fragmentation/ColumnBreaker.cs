@@ -729,7 +729,10 @@ internal static partial class ColumnBreaker
             {
                 var candidate = candidates[i].ResolveRepeated();
                 // (the forced breaks between the tracks without block size at the end of the flow, at the start of the fragmentainer, are taken)
-                if (candidate.Position >= _end - Epsilon && !(candidate.Appeal == BreakAppeal.Forced && candidate.Position <= _position + Epsilon && IsTrackForcedBreak(candidate.Sequence)))
+                // (also, in the pages, the break in the margins before the empty boxes at the end of the contents of a box, after the
+                // page, when the content before it fits: the margins are truncated, and the empty boxes are in the next page)
+                if (candidate.Position >= _end - Epsilon && !(candidate.Appeal == BreakAppeal.Forced && candidate.Position <= _position + Epsilon && IsTrackForcedBreak(candidate.Sequence))
+                    && !IsBreakInMarginsAtTheEnd(candidate, blockSize))
                     break;
 
                 if ((candidate.IsBeforeFloat && !_flow.BreaksBeforeFloats) || candidate.IsAfterRepeatedHeader)
@@ -1285,6 +1288,16 @@ internal static partial class ColumnBreaker
 
         /// <summary>The smallest block size of the content of a fragment of a box whose repeated edges (<c>box-decoration-break: clone</c>) do not fit in a fragmentainer.</summary>
         private const double MinimumContentProgress = 1;
+
+        /// <summary>
+        /// Returns whether a break is between the block-end margin of the last content of the contents of a box in the pages (a
+        /// body of a fixed block size) and the empty boxes after it (whose margins collapse through them), after the end of the
+        /// page, when that content fits in it.
+        /// </summary>
+        private bool IsBreakInMarginsAtTheEnd(BreakCandidate candidate, double blockSize) =>
+            _flow.IsPaged && _flow.OwnerItem is not null
+            && candidate.IsBetweenMargins && candidate.Appeal != BreakAppeal.Forced && GetOffset(candidate.Position) > blockSize + Epsilon
+            && candidate.Position > _position + Epsilon && GetOffset(_flow.GetContentEndBefore(candidate)) + candidate.CloneEndEdges <= blockSize + Epsilon;
 
         /// <summary>
         /// Returns whether the content at the start of the current fragmentainer is shifted by the tracks of parallel flows that end

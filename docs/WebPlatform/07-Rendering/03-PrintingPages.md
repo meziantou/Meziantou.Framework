@@ -128,8 +128,9 @@ var pages = context.RenderPages();
   and also between the items of a column flex container (a body with `display: flex; flex-direction: column`).
   It also includes the margin of the last block of a body as tall as the page (`html, body { height: 100% }`) when the
   content overflows the body, also when that margin collapses with the margins of empty paragraphs after the block (unlike
-  Chromium, which prints these empty paragraphs on a blank last page). After a forced break, the top margin of the next
-  block is kept.
+  Chromium, which prints these empty paragraphs on a blank last page). As in Chromium, the page also ends in that margin
+  when the body ends with it, after the page: the lines before it stay on the page. After a forced break, the top margin of
+  the next block is kept.
 - As in Chromium, the items of a column flex container (a body with `display: flex; flex-direction: column`) follow each
   other across the pages: when a page break pushes the lines of an item to the next page, the items after it move down
   with them, also when the container has a fixed height (`height: 100%`) that the items overflow. Unlike Chromium, the

@@ -274,6 +274,26 @@ public sealed class TextTrackTests : IDisposable
         Assert.Null(cues[1].Region);
     }
 
+    // The regions are found by identifier, not by a scan of all the regions for each region setting
+    [Fact(DisableParallelization = true)]
+    public void Parser_ManyRegionsAndRegionSettings_InLinearTime()
+    {
+        const int Count = 200_000;
+        var text = new StringBuilder("WEBVTT\n\n");
+        for (var i = 0; i < Count; i++)
+        {
+            text.Append("REGION\nid:r").Append(i % 1000).Append("\n\n");
+        }
+
+        text.Append("00:00.000 --> 00:01.000").Insert(text.Length, " region:x", Count).Append(" region:r999\ncue\n");
+        var bytes = Encoding.UTF8.GetBytes(text.ToString());
+        var regions = new List<VttRegion>();
+        var cues = new List<VttCue>();
+        Assert.True(CpuTimeBudget.Run("Parsing many regions and region settings", TimeSpan.FromSeconds(30), () => WebVttParser.Parse(bytes, cues.Add, regions)));
+        Assert.Equal(Count, regions.Count);
+        Assert.Same(regions[^1], Assert.Single(cues).Region);
+    }
+
     [Fact]
     public void Parser_IsIncremental()
     {

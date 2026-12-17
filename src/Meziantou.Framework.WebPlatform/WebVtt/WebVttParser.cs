@@ -37,6 +37,9 @@ internal sealed class WebVttParser
     private readonly Action<VttCue> _onCue;
     private readonly Action<string>? _onStyleSheet;
     private readonly List<VttRegion> _regions;
+
+    /// <summary>The last region of each identifier (as in Chromium, the regions of the list when the parser was created and the regions of the file).</summary>
+    private readonly Dictionary<string, VttRegion> _regionsById = new(StringComparer.Ordinal);
     private readonly Decoder _decoder = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false).GetDecoder();
     private readonly StringBuilder _line = new();
     private readonly StringBuilder _buffer = new();
@@ -61,6 +64,11 @@ internal sealed class WebVttParser
     {
         _onCue = onCue;
         _regions = regions ?? [];
+        foreach (var region in _regions)
+        {
+            _regionsById[region.Id] = region;
+        }
+
         _onStyleSheet = onStyleSheet;
     }
 
@@ -212,7 +220,7 @@ internal sealed class WebVttParser
                 // Cue creation: the identifier of the cue is the line that precedes its timings, if any
                 var cue = new VttCue(0, 0, "");
                 cue.SetParsedId(_buffer.ToString());
-                if (CollectCueTimingsAndSettings(line, _regions, cue))
+                if (CollectCueTimingsAndSettings(line, _regionsById, cue))
                 {
                     _cue = cue;
                     _buffer.Clear();
@@ -311,6 +319,7 @@ internal sealed class WebVttParser
         {
             CollectRegionSettings(buffer, region);
             _regions.Add(region);
+            _regionsById[region.Id] = region;
         }
     }
 
@@ -415,7 +424,7 @@ internal sealed class WebVttParser
     // ----------------------------------------------------------------------------------------------------------------
 
     /// <summary>https://w3c.github.io/webvtt/#collect-webvtt-cue-timings-and-settings</summary>
-    private static bool CollectCueTimingsAndSettings(string input, List<VttRegion> regions, VttCue cue)
+    private static bool CollectCueTimingsAndSettings(string input, Dictionary<string, VttRegion> regions, VttCue cue)
     {
         var position = 0;
         SkipWhitespace(input, ref position);
@@ -445,7 +454,10 @@ internal sealed class WebVttParser
     }
 
     /// <summary>https://w3c.github.io/webvtt/#parse-the-webvtt-cue-settings</summary>
-    internal static void ParseCueSettings(string input, List<VttRegion> regions, VttCue cue)
+    /// <param name="input">The cue settings.</param>
+    /// <param name="regions">The last region of each identifier, or null when there is no region.</param>
+    /// <param name="cue">The cue whose settings are set.</param>
+    internal static void ParseCueSettings(string input, Dictionary<string, VttRegion>? regions, VttCue cue)
     {
         foreach (var setting in InfraString.SplitOnAsciiWhitespace(input))
         {
@@ -459,7 +471,7 @@ internal sealed class WebVttParser
             {
                 case "region":
                     // The last region of the file whose identifier is the value
-                    cue.SetParsedRegion(regions.FindLast(region => region.Id == value));
+                    cue.SetParsedRegion(regions?.GetValueOrDefault(value));
                     break;
 
                 case "vertical":

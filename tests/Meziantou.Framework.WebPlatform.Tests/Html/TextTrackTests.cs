@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Meziantou.Framework.WebPlatform.Css.Cascade;
 using Meziantou.Framework.WebPlatform.Css.Layout;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Media;
@@ -768,6 +769,17 @@ public sealed class TextTrackTests : IDisposable
 
         // The elements of the cues are not exposed: they are not hit
         Assert.Same(video, video.OwnerDocument.ElementFromPoint(160, 170));
+    }
+
+    // The user agent styles of the cues contain their positions: the cache of their parsed declarations is bounded
+    [Fact]
+    public void Rendering_ManyCuePositions_UserAgentStyleCacheIsBounded()
+    {
+        var region = new VttRegion { Id = "r" };
+        var cues = Enumerable.Range(0, StyleEngine.MaxCachedWebVttUserAgentDeclarationCount + 100).Select(i => new VttCue(0, 5, "x") { Region = region, Position = i / 64d }).ToArray();
+        var (video, _) = LoadVideoWithCues("", cues);
+        Assert.NotEmpty(GetCueRects(video));
+        Assert.InRange(StyleEngine.CachedWebVttUserAgentDeclarationCount, 0, StyleEngine.MaxCachedWebVttUserAgentDeclarationCount);
     }
 
     [Fact]

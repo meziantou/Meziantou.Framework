@@ -685,6 +685,26 @@ public sealed class PagedMediaTests : IDisposable
 
     [Theory]
     [InlineData("")]
+    [InlineData("body { height: 100vh }")]
+    [InlineData("body { min-height: 100vh }")]
+    [InlineData("html, body { height: 100% }")]
+    public void Pages_ParagraphsAfterSuccessiveForcedBreaksAreLaidOutInTheWidthOfTheirPage(string style)
+    {
+        // Each paragraph starts a page: the first page is 300px wide, the left pages 380px and the right pages 360px
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 20px 0 20px } @page :first { margin-right: 80px } @page :left { margin-right: 0 } body { margin: 8px } p { margin: 0 0 10px; height: 20px } {{style}}</style>
+            <p id=a></p><p id=b style='break-before: page'></p><p id=c style='break-before: page'></p><p id=d style='break-before: page'></p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(0, 284d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Width)));
+        Assert.Equal([(1, 364d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Width)));
+        Assert.Equal([(2, 344d)], GetPageRects(pages, document.GetElementById("c")!).Select(r => (r.Page, r.Rect.Width)));
+        Assert.Equal([(3, 364d)], GetPageRects(pages, document.GetElementById("d")!).Select(r => (r.Page, r.Rect.Width)));
+    }
+
+    [Theory]
+    [InlineData("")]
     [InlineData("body { min-height: 100vh }")]
     [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }")]
     [InlineData("html, body { height: 100% }")]

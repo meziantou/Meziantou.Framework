@@ -125,6 +125,24 @@ public sealed class WebStorageTests : IDisposable
     }
 
     [Fact]
+    public void LocalStorage_IframeOfAnOpaqueTopLevelDocument_IsPartitioned()
+    {
+        var shed = new StorageShed();
+        _loader.Resources["https://embed.example/frame.html"] = new DocumentResource("<script>parent.postMessage(String(localStorage.getItem('key')), '*'); localStorage.setItem('key', 'third-party');</script>") { Headers = [new("Content-Type", "text/html")] };
+        Load("<script>localStorage.setItem('key', 'first-party');</script>", shed, "https://embed.example/");
+
+        // The origin of a top-level data: URL document is opaque
+        var document = Load("""
+            <script>window.onmessage = e => document.title = e.data;</script>
+            <iframe src="https://embed.example/frame.html"></iframe>
+            """, shed, "data:text/html,top");
+
+        Assert.Equal("null", document.Title);
+        Assert.Equal([new KeyValuePair<string, string>("key", "first-party")], shed.GetItems("https://embed.example"));
+        Assert.Empty(_errors);
+    }
+
+    [Fact]
     public void SetItem_FiresStorageEventsAtTheOtherWindowsOfTheSameOrigin()
     {
         var document = Load("""

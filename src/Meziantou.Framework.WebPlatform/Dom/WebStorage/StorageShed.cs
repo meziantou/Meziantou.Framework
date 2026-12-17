@@ -363,13 +363,18 @@ internal readonly record struct StorageKey(string Origin, Guid? PartitionNonce, 
     /// <summary>
     /// The partition of an origin whose closest ancestor navigable is <paramref name="parent"/>: no top-level site for a
     /// first-party environment, else the site of the top-level document and whether one of the documents of the ancestors
-    /// is cross-site with it (only for an origin that is same site with it). The environments of a top-level document whose
-    /// origin is opaque are not partitioned.
+    /// is cross-site with it (only for an origin that is same site with it). The site of a top-level document whose origin is
+    /// opaque is the opaque origin (https://html.spec.whatwg.org/multipage/browsers.html#obtain-a-site): the frames it embeds
+    /// are partitioned by it, as in Chromium.
     /// </summary>
     private static (string? TopLevelSite, bool HasCrossSiteAncestor) GetPartition(OriginRecord origin, BrowsingContext? parent)
     {
-        if (parent is null || parent.Top.Document.Origin is not { IsOpaque: false } topLevelOrigin)
+        if (parent is null)
             return (null, false);
+
+        var topLevelOrigin = parent.Top.Document.Origin;
+        if (topLevelOrigin.IsOpaque)
+            return (OpaqueSites.GetValue(topLevelOrigin, static _ => "opaque:" + Guid.NewGuid().ToString("D")), false);
 
         var site = GetSite(topLevelOrigin);
         if (!OriginRecord.IsSameSite(origin, topLevelOrigin))
@@ -383,6 +388,9 @@ internal readonly record struct StorageKey(string Origin, Guid? PartitionNonce, 
 
         return (null, false);
     }
+
+    // The serialization of the sites of the opaque origins: an opaque origin is only same site with itself
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<OriginRecord, string> OpaqueSites = [];
 
     /// <summary>The site of a tuple origin (https://html.spec.whatwg.org/multipage/browsers.html#obtain-a-site), serialized: <c>scheme://registrable-domain</c>.</summary>
     private static string GetSite(OriginRecord origin) => origin.Scheme + "://" + (Urls.PublicSuffixList.GetRegistrableDomain(origin.Host) ?? origin.Host.Serialized);

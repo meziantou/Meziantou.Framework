@@ -190,7 +190,8 @@ As in the browsers, the storage of a page embedded by another site is partitione
 of `https://top.example` does not see the local storage, the session storage, the IndexedDB databases, the caches, the
 origin private file system, the `BroadcastChannel` messages and the service workers of `https://embed.example` when it is
 the top-level page, nor the ones of the frames of `https://embed.example` in the pages of another site. The storage of a
-frame of the top-level site whose parent frame is of another site is partitioned too.
+frame of the top-level site whose parent frame is of another site is partitioned too. The site of a top-level page whose
+origin is opaque (e.g. a `data:` URL) is its origin: the frames it embeds have the storage of a partition of their own.
 
 The blob URLs are partitioned the same way ([FileAPI](https://w3c.github.io/FileAPI/#check-for-same-partition-blob-url-usage)):
 a document or a worker of another partition cannot fetch nor revoke a URL created by `URL.createObjectURL()` (a frame

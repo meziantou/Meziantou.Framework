@@ -980,6 +980,10 @@ internal sealed partial class InlineLayoutAlgorithm
         var isRightToLeft = _writingDirection.IsRightToLeft;
         var lineLeft = LineLeftSide;
         var lineRight = Opposite(lineLeft);
+
+        // (the first in-flow content and the first edge of an inline box of the line, for the out-of-flow boxes, found once)
+        var firstInFlowLeaf = -1;
+        var firstInlineBoxEdge = -1;
         for (var i = nodes.Length - 1; i >= 0; i--)
         {
             ref var node = ref nodes[i];
@@ -1004,7 +1008,13 @@ internal sealed partial class InlineLayoutAlgorithm
                     case LineLeafKind.OutOfFlow:
                         node.BlockStart = 0;
                         node.BlockSize = 0;
-                        _outOfFlowPositions.Add((leaf.Item, node.InlineStart, HasInFlowContentBefore(node.Leaf) || HasInlineBoxEdgeBefore(i), leaf.Level));
+                        if (firstInFlowLeaf < 0)
+                        {
+                            firstInFlowLeaf = GetFirstInFlowLeaf();
+                            firstInlineBoxEdge = GetFirstInlineBoxEdge();
+                        }
+
+                        _outOfFlowPositions.Add((leaf.Item, node.InlineStart, firstInFlowLeaf < node.Leaf || firstInlineBoxEdge < i, leaf.Level));
                         fragment = null;
                         break;
 
@@ -1032,29 +1042,32 @@ internal sealed partial class InlineLayoutAlgorithm
         return children is null && isEmpty ? null : new LineBoxFragment(lineSize, baseline, children) { BlockEndAnnotationOverflow = blockEndAnnotationOverflow };
     }
 
-    /// <summary>Returns whether a leaf of the line is preceded (in logical order) by a text or an atomic inline.</summary>
-    private bool HasInFlowContentBefore(int leafIndex)
+    /// <summary>
+    /// Returns the index of the first leaf of the line (in logical order) that is a text or an atomic inline, or
+    /// <see cref="int.MaxValue"/>: an out-of-flow box after it is preceded by in-flow content.
+    /// </summary>
+    private int GetFirstInFlowLeaf()
     {
         var leaves = CollectionsMarshal.AsSpan(_leaves);
-        for (var i = 0; i < leafIndex; i++)
+        for (var i = 0; i < leaves.Length; i++)
         {
             if (leaves[i].Kind == LineLeafKind.Atomic || (leaves[i].Kind == LineLeafKind.Text && leaves[i].End > leaves[i].Start))
-                return true;
+                return i;
         }
 
-        return false;
+        return int.MaxValue;
     }
 
     /// <summary>
-    /// Returns whether an inline box that starts on the line before a node has a margin, a border or a padding on its start edge:
-    /// the line is then not a zero-height line box (https://drafts.csswg.org/css2/#inline-formatting: "line boxes that contain
-    /// no text, no preserved white space, no inline elements with non-zero margins, padding, or borders, and no other in-flow
-    /// content must be treated as zero-height").
+    /// Returns the index of the first node of an inline box that starts on the line with a margin, a border or a padding on its
+    /// start edge, or <see cref="int.MaxValue"/>: a line with such a node before an out-of-flow box is not a zero-height line box
+    /// (https://drafts.csswg.org/css2/#inline-formatting: "line boxes that contain no text, no preserved white space, no inline
+    /// elements with non-zero margins, padding, or borders, and no other in-flow content must be treated as zero-height").
     /// </summary>
-    private bool HasInlineBoxEdgeBefore(int nodeIndex)
+    private int GetFirstInlineBoxEdge()
     {
         var nodes = CollectionsMarshal.AsSpan(_nodes);
-        for (var i = 0; i < nodeIndex; i++)
+        for (var i = 0; i < nodes.Length; i++)
         {
             ref readonly var node = ref nodes[i];
             if (node.Leaf >= 0 || !node.HasStartEdge)
@@ -1062,10 +1075,10 @@ internal sealed partial class InlineLayoutAlgorithm
 
             var leftIsStart = node.Box!.Style.Layout.Direction != Direction.Rtl;
             if (leftIsStart ? node.MarginLeft != 0 || node.BorderPaddingLeft != 0 : node.MarginRight != 0 || node.BorderPaddingRight != 0)
-                return true;
+                return i;
         }
 
-        return false;
+        return int.MaxValue;
     }
 
     private TextFragment CreateTextFragment(ref LineNode node, in LineLeaf leaf, in InlineItem item, bool isFirstLine)

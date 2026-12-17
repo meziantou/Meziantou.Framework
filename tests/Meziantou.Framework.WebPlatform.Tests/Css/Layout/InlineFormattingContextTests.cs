@@ -1342,4 +1342,16 @@ public sealed class InlineFormattingContextTests : IDisposable
         var rect = CpuTimeBudget.Run("Laying out many inline boxes on a line", TimeSpan.FromSeconds(20), () => GetRect(Parse(html.ToString()), "last"));
         Assert.Equal(new PhysicalRect(Count * 10, 0, 13, 10), rect);
     }
+
+    [Fact(DisableParallelization = true)]
+    public void ManyOutOfFlowBoxesOnALine_AreLaidOutInLinearTime()
+    {
+        // Whether in-flow content or the edge of an inline box precedes an out-of-flow box of a line is found once for the line
+        const int Count = 60_000;
+        var html = new System.Text.StringBuilder("<div style='position: relative'><span>");
+        html.Insert(html.Length, "<span style='position: absolute'></span>", Count);
+        html.Append("<span id=last style='position: absolute'>X</span></span></div>");
+        var rect = CpuTimeBudget.Run("Laying out many out-of-flow boxes on a line", TimeSpan.FromSeconds(20), () => GetRect(Parse(html.ToString()), "last"));
+        Assert.Equal(new PhysicalRect(0, 0, 10, 10), rect);
+    }
 }

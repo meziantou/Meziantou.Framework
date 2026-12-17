@@ -6276,6 +6276,26 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void Sensor_RevokedPermission_DeactivatesTheSensor()
+    {
+        var provider = new DeviceSensorProvider();
+        var accelerometer = provider.AddSensor(DeviceSensorType.Accelerometer);
+        var permissions = GrantedSensorPermissions();
+        var document = Load("<script>" + SensorScript + "startSensor(new Accelerometer());</script>", new BrowsingContextOptions { Sensors = new DeviceSensorsOptions { Provider = provider }, Permissions = permissions });
+        Run(document);
+
+        permissions.SetState("gyroscope", PermissionState.Denied);
+        Run(document);
+        permissions.SetState("accelerometer", PermissionState.Denied);
+        Run(document);
+        accelerometer.Update(DeviceSensorReading.FromXyz(1, 2, 3));
+
+        Assert.Equal("activate|NotAllowedError", Run(document, "done()"));
+        Assert.Equal("false", Run(document, "document.title = sensor.activated"));
+        Assert.Equal(0, accelerometer.RequestedSamplingFrequency);
+    }
+
+    [Fact]
     public void Sensor_NotAllowedByPermissionsPolicy_ThrowsSecurityError()
     {
         var document = Load("""

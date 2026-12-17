@@ -214,6 +214,23 @@ public sealed class FocusTests : IDisposable
         Assert.True(document.ActiveElement.Matches(":focus-visible"));
     }
 
+    // The sandboxed automatic features flag is inherited by the nested documents of a sandboxed iframe
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("sandbox='allow-same-origin'", false)]
+    [InlineData("sandbox='allow-same-origin allow-scripts'", true)]
+    public void Autofocus_InANestedDocumentOfASandboxedIframe(string sandbox, bool focused)
+    {
+        var context = _contexts.Create(new BrowsingContextOptions { TimeProvider = _clock });
+        var document = context.Navigate("https://example.com/", _ => $"<iframe {sandbox} srcdoc=\"<iframe srcdoc='<input autofocus>'></iframe>\"></iframe>");
+        _contexts.EventLoop.RunUntilIdle();
+        RunRenderingOpportunity();
+        var outer = Get<HtmlIFrameElement>(document, "iframe").ContentDocument!;
+        var inner = Get<HtmlIFrameElement>(outer, "iframe").ContentDocument!;
+        var input = Get<HtmlElement>(inner, "input");
+        Assert.Equal(focused, ReferenceEquals(input, inner.ActiveElement));
+    }
+
     [Fact]
     public void ScrollContainer_IsFocusableByScript_AndByTheKeyboardWithoutFocusableDescendant()
     {

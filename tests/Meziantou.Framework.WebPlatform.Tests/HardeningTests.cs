@@ -273,6 +273,34 @@ public sealed class HardeningTests
         Assert.Equal("2", body.GetAttribute("d99999"));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task Html_FormattingElementsWithManyAttributes_AreComparedInLinearTime()
+    {
+        await Task.Yield();
+
+        // When a formatting element is pushed, the Noah's Ark clause compares it with the elements of the list of active
+        // formatting elements: comparing their attributes pairwise was quadratic in the number of attributes
+        const int Count = 600;
+        var attributes = string.Join(' ', Enumerable.Range(0, Count).Select(i => $"x{i}"));
+        var document = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Range(0, Count).Select(i => $"<b {attributes} y={i}>")));
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.Equal(Count, document.QuerySelectorAll("b").Count);
+
+        // Elements with the same attributes in another order are identical: only the last 3 are reconstructed
+        const int AttributeCount = 50_000;
+        var ordered = string.Join(' ', Enumerable.Range(0, AttributeCount).Select(i => $"x{i}={i}"));
+        var reversed = string.Join(' ', Enumerable.Range(0, AttributeCount).Reverse().Select(i => $"x{i}={i}"));
+        document = HtmlDocumentParser.ParseDocument($"<p><b {ordered}><b {reversed}><b {ordered}><b {reversed}></p><p>x");
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        var reconstructed = document.QuerySelectorAll("p + p b");
+        Assert.Equal(3, reconstructed.Count);
+        Assert.Equal(AttributeCount, ((Element)reconstructed[0]).AttributeCount);
+
+        // An element with a different attribute value is not identical
+        document = HtmlDocumentParser.ParseDocument($"<p><b {ordered}><b {reversed}><b {ordered}><b {reversed.Replace("x100=100", "x100=0", StringComparison.Ordinal)}></p><p>x");
+        Assert.Equal(4, document.QuerySelectorAll("p + p b").Count);
+    }
+
     [Fact]
     public void Html_ManyOptions_AreParsed()
     {

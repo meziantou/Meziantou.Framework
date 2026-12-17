@@ -76,6 +76,33 @@ public sealed class AsymmetricKeyTests
     }
 
     [Fact]
+    public void Rsa_GenerateChecksTheModulusLengthFirst()
+    {
+        // 2^modulusLength is not computed for an unsupported length
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => RsaKey.Generate(int.MaxValue, 65537)).Name);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 1024 * 1024);
+    }
+
+    [Fact]
+    public void Rsa_KeysLongerThanTheBrowserLimitsAreNotSupported()
+    {
+        // A modulus of 16392 bits, and a public exponent of 65 bits
+        var longModulus = (BigInteger.One << 16391) + 1;
+        Assert.Equal("DataError", Assert.Throws<WebCryptoException>(() => RsaKey.Create(longModulus, 65537, d: null, p: null, q: null, dp: null, dq: null, qi: null)).Name);
+
+        using var rsa = RSA.Create(1024);
+        var n = RsaKey.Os2Ip(rsa.ExportParameters(includePrivateParameters: false).Modulus!);
+        Assert.Equal("DataError", Assert.Throws<WebCryptoException>(() => RsaKey.Create(n, (BigInteger.One << 64) + 1, d: null, p: null, q: null, dp: null, dq: null, qi: null)).Name);
+        Assert.Equal(1024, RsaKey.Create(n, ulong.MaxValue, d: null, p: null, q: null, dp: null, dq: null, qi: null).Length);
+
+        // The generation rejects the public exponents that Create rejects, and the generated keys can be created again
+        Assert.Equal("OperationError", Assert.Throws<WebCryptoException>(() => RsaKey.Generate(512, (BigInteger.One << 64) + 1)).Name);
+        var generated = RsaKey.Generate(512, ulong.MaxValue);
+        Assert.Equal(512, RsaKey.Create(generated.N, generated.E, generated.D, generated.P, generated.Q, generated.DP, generated.DQ, generated.QI).Length);
+    }
+
+    [Fact]
     public void Rsa_KeyStructures()
     {
         using var rsa = RSA.Create(1024);

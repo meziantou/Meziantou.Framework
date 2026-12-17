@@ -14,6 +14,12 @@ namespace Meziantou.Framework.WebPlatform.Cryptography;
 /// <remarks>The modular exponentiation of <see cref="BigInteger"/> is not constant-time.</remarks>
 internal sealed class RsaKey
 {
+    // The longest modulus that the browsers support (BoringSSL and NSS: 16384 bits)
+    private const int MaxModulusLength = 16384;
+
+    // The longest public exponent that the browsers support (NSS: 64 bits, BoringSSL: 33 bits)
+    private const int MaxPublicExponentLength = 64;
+
     private static readonly BigInteger CommonPublicExponent = 65537;
 
     // The small primes used to sieve the candidates of the key generation
@@ -72,12 +78,18 @@ internal sealed class RsaKey
     /// </summary>
     public static RsaKey Generate(int modulusLength, BigInteger publicExponent)
     {
-        if (modulusLength < 4 || publicExponent < 3 || publicExponent.IsEven || publicExponent >= (BigInteger.One << modulusLength) - 1)
+        // As the browsers, only the moduli of 256 to 16384 bits, multiples of 8, are supported. It is checked first so that
+        // 2^modulusLength is only computed for a supported length.
+        if (modulusLength is < 256 or > MaxModulusLength || modulusLength % 8 != 0)
+            throw WebCryptoException.OperationError("The RSA modulus length is not supported");
+
+        if (publicExponent < 3 || publicExponent.IsEven || publicExponent >= (BigInteger.One << modulusLength) - 1)
             throw WebCryptoException.OperationError("The RSA key generation parameters are invalid");
 
-        // As the browsers, only the moduli of 256 to 16384 bits, multiples of 8, are supported
-        if (modulusLength is < 256 or > 16384 || modulusLength % 8 != 0)
-            throw WebCryptoException.OperationError("The RSA modulus length is not supported");
+        // The keys that Create would reject are not generated: as in the browsers, an unsupported public exponent is an
+        // OperationError
+        if (publicExponent.GetBitLength() > MaxPublicExponentLength)
+            throw WebCryptoException.OperationError("The RSA public exponent is not supported");
 
         if (publicExponent == CommonPublicExponent)
         {
@@ -211,6 +223,11 @@ internal sealed class RsaKey
     {
         if (N <= 1 || N.IsEven || E <= 1 || E.IsEven || E >= N)
             throw WebCryptoException.DataError("The RSA public key is invalid");
+
+        // As in the browsers, the moduli longer than 16384 bits and the public exponents longer than 64 bits (NSS) are not
+        // supported: the cost of the operations grows with their length
+        if (Length > MaxModulusLength || E.GetBitLength() > MaxPublicExponentLength)
+            throw WebCryptoException.DataError("The RSA key is not supported");
 
         if (D is not { } d)
             return;

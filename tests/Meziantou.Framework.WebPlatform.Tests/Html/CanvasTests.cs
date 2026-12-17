@@ -55,6 +55,21 @@ public sealed class CanvasTests : IDisposable
     }
 
     [Fact]
+    public void ToDataUrl_OfACanvasLargerThanTheBackendsHasNoPixels()
+    {
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var result = Run("""
+            const canvas = document.getElementById('c');
+            canvas.width = 20000;
+            canvas.height = 20000;
+            document.title = canvas.toDataURL();
+            """);
+
+        Assert.Equal("data:,", result);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 256 * 1024 * 1024);
+    }
+
+    [Fact]
     public void ContentDrawable_LaysOutTheChildren()
     {
         var context = _contexts.Create(new BrowsingContextOptions

@@ -1432,6 +1432,11 @@ public sealed class XPathTests
             AssertOperationError(copies, 12);
         }
 
+        // A single attribute value template whose parts are node-sets: each part is counted before it is appended
+        var manyParts = $"""<xsl:template match="/"><e a="{string.Concat(Enumerable.Repeat("{/root}", 2_000))}"/></xsl:template>""";
+        Transform(manyParts, 0, maxCharacters: 20_000_000);
+        AssertOperationError(manyParts, 0);
+
         Assert.True(XsltOptions.Default.MaxCharacters < long.MaxValue);
         Assert.Throws<ArgumentOutOfRangeException>(() => new XsltOptions { MaxCharacters = -1 });
     }

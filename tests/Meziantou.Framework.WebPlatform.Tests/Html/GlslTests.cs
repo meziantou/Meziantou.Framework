@@ -580,6 +580,20 @@ public sealed class GlslTests
     }
 
     [Fact]
+    public void Robustness_LargeStructuresAndUniformBlocks()
+    {
+        const string SizeError = "Size of declared variable exceeds implementation-defined limit";
+
+        // 32768 fields of 65536 slots: the total does not fit in an int
+        var fields = string.Concat(Enumerable.Range(0, 32_768).Select(i => $"float m{i}[65536]; "));
+        Assert.Contains(SizeError, CompileError("#version 300 es\nlayout(std140) uniform Block { " + fields + "} b; void main() { gl_Position = vec4(b.m1[0]); }", GlslShaderStage.Vertex, WebGL2), StringComparison.Ordinal);
+        Assert.Contains(SizeError, CompileError("struct S { " + fields + "}; S s; void main() { gl_Position = vec4(s.m1[0]); }", GlslShaderStage.Vertex), StringComparison.Ordinal);
+
+        Assert.Contains(SizeError, CompileError("#version 300 es\nlayout(std140) uniform Block { float a[65536]; float b[1]; } b; void main() { gl_Position = vec4(b.a[0]); }", GlslShaderStage.Vertex, WebGL2), StringComparison.Ordinal);
+        CompileOk("#version 300 es\nlayout(std140) uniform Block { float a[65535]; float b[1]; } b[2]; void main() { gl_Position = vec4(b[1].b[0]); }", GlslShaderStage.Vertex, WebGL2);
+    }
+
+    [Fact]
     public void Robustness_OutOfBoundsIndexing()
     {
         var program = LinkOk(SimpleVertex, "precision mediump float; uniform int i; uniform float a[2]; void main() { gl_FragColor = vec4(a[i], vec3(1)[i], 0, 1); }", new GlslCompileOptions { IsWebGL2 = true });

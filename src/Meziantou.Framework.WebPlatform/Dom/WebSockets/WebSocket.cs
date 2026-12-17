@@ -50,6 +50,11 @@ public sealed class WebSocket : EventTarget
 
     private const int ReceiveBufferSize = 16 * 1024;
 
+    // The received messages whose task has not run yet: beyond this size, the connection is not read until their tasks run
+    // (the server stops sending when the buffers of the connection are full), and the fixed size counted for each message
+    private const long MaxQueuedMessageBytes = 64 * 1024 * 1024;
+    private const int QueuedMessageOverhead = 256;
+
     /// <summary>The WebSockets of each global object that are not closed, for the unloading document cleanup steps.</summary>
     private static readonly ConditionalWeakTable<GlobalScope, List<WebSocket>> ActiveWebSockets = [];
 
@@ -84,6 +89,9 @@ public sealed class WebSocket : EventTarget
     private readonly SemaphoreSlim? _receivePermits;
     private volatile bool _receiveGateOpen;
     private IWebSocketReceiveFlowControl? _flowControl;
+    private readonly Lock _queuedMessagesLock = new();
+    private long _queuedMessageBytes;
+    private TaskCompletionSource? _queuedMessagesDrained;
     private OutgoingMessage? _inFlightMessage;
     private CancellationTokenSource? _fetchController;
     private FetchRequest? _request;
@@ -735,7 +743,29 @@ public sealed class WebSocket : EventTarget
                 var data = message.WrittenSpan.ToArray();
                 message.ResetWrittenCount();
                 var isText = result.MessageType == WebSocketMessageType.Text;
-                QueueWebSocketTask(() => OnMessageReceived(isText, data));
+                var size = data.Length + QueuedMessageOverhead;
+                Task? drained;
+                lock (_queuedMessagesLock)
+                {
+                    _queuedMessageBytes += size;
+                    drained = _queuedMessageBytes > MaxQueuedMessageBytes ? (_queuedMessagesDrained ??= new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)).Task : null;
+                }
+
+                QueueWebSocketTask(() =>
+                {
+                    OnMessageQueueProcessed(size);
+                    OnMessageReceived(isText, data);
+                });
+
+                // The event loop processes the messages more slowly than they arrive: the connection is read once it catches up
+                if (drained is not null)
+                {
+                    _flowControl?.SetReceivePaused(paused: true);
+                    await drained.ConfigureAwait(false);
+                    _flowControl?.SetReceivePaused(paused: false);
+                    if (_connection != webSocket)
+                        return;
+                }
             }
         }
 #pragma warning disable CA1031 // The errors of the connection close it
@@ -747,6 +777,23 @@ public sealed class WebSocket : EventTarget
             var abnormal = ex is WebSocketException { WebSocketErrorCode: System.Net.WebSockets.WebSocketError.ConnectionClosedPrematurely } || ex.InnerException is IOException || ex is IOException;
             _eventLoop!.QueueTask(() => OnConnectionError(webSocket, abnormal));
         }
+    }
+
+    /// <summary>The task of a received message runs: the connection is read again once half of the queued messages are processed.</summary>
+    private void OnMessageQueueProcessed(long size)
+    {
+        TaskCompletionSource? drained = null;
+        lock (_queuedMessagesLock)
+        {
+            _queuedMessageBytes -= size;
+            if (_queuedMessageBytes <= MaxQueuedMessageBytes / 2)
+            {
+                drained = _queuedMessagesDrained;
+                _queuedMessagesDrained = null;
+            }
+        }
+
+        drained?.TrySetResult();
     }
 
     /// <summary>https://websockets.spec.whatwg.org/#feedback-from-the-protocol: a WebSocket message has been received.</summary>
@@ -1027,6 +1074,16 @@ public sealed class WebSocket : EventTarget
         _connection = null;
         _rawConnection = null;
         _frameObserver = null;
+
+        // The receive loop that waits for the tasks of the queued messages ends
+        TaskCompletionSource? drained;
+        lock (_queuedMessagesLock)
+        {
+            drained = _queuedMessagesDrained;
+            _queuedMessagesDrained = null;
+        }
+
+        drained?.TrySetResult();
     }
 
     private void RemoveFromActiveWebSockets()

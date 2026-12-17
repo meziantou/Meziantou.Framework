@@ -511,7 +511,11 @@ Assert.Equal(["https://example.com/export.csv report.csv: id,name\n1,Ada\n", "ht
 
 The `WebSocket` connections of the scripts are opened by [DocumentLoader.ConnectWebSocketAsync](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader.ConnectWebSocketAsync): the loader of
 [DocumentLoader.Create()](cref:Meziantou.Framework.WebPlatform.Dom.DocumentLoader.Create) connects to the server, and a custom loader can filter the connections or return
-an in-memory connection. The scripts can also use `WebSocketStream`, the
+an in-memory connection. A received message is limited to 256 MiB once decompressed
+([WebSocket.MaxMessageLength](cref:Meziantou.Framework.WebPlatform.Dom.WebSocket.MaxMessageLength)): a longer message fails
+the connection. The connection is not read while 64 MiB of received messages wait for the event loop to fire their
+`message` event, so a server that sends faster than the page processes the messages is slowed down. The scripts can also
+use `WebSocketStream`, the
 [proposal](https://github.com/whatwg/websockets/pull/48) that Chromium ships, whose connection is opened the same way:
 
 - The `opened` promise gives a `ReadableStream` of the received messages (a string for a text message, a `Uint8Array` for

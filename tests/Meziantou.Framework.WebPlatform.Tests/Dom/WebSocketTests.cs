@@ -254,6 +254,59 @@ public sealed class WebSocketTests : IDisposable
     }
 
     [Fact]
+    public async Task Messages_AreNotReadWhileTheirTasksDoNotRun()
+    {
+        const int MessageCount = 200;
+        using var server = new LoopbackServer();
+        var context = CreateContext(DocumentLoader.Create());
+        var sent = 0;
+        var serverTask = Task.Run(async () =>
+        {
+            var (socket, _) = await server.AcceptAsync();
+            using (socket)
+            {
+                var message = new byte[1024 * 1024];
+#pragma warning disable CA5394 // The content of the messages is not secret
+                Random.Shared.NextBytes(message);
+#pragma warning restore CA5394
+                for (var i = 0; i < MessageCount; i++)
+                {
+                    await socket.SendAsync(message, WebSocketMessageType.Binary, endOfMessage: true, CancellationToken.None);
+                    Interlocked.Increment(ref sent);
+                }
+
+                await socket.ReceiveAsync(new byte[16], CancellationToken.None);
+            }
+        }, TestContext.Current.CancellationToken);
+
+        var document = Load(context, $$"""
+            <script>
+              const ws = new WebSocket('ws://127.0.0.1:{{server.Port}}/');
+              let count = 0;
+              ws.onmessage = () => { if (++count === {{MessageCount}}) { document.title = 'done ' + count; ws.close(); } };
+            </script>
+            """);
+
+        // The event loop does not run: the WebSocket stops reading the connection once 64 MiB of messages are queued, and the
+        // server cannot send the other ones. The count is checked until it stops changing, once the server has sent a message:
+        // on a slow machine, the connection may not be open after the first second
+        var previous = -1;
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while ((Volatile.Read(ref sent) is 0 || Volatile.Read(ref sent) != previous) && Volatile.Read(ref sent) < MessageCount && DateTime.UtcNow < deadline)
+        {
+            previous = Volatile.Read(ref sent);
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+
+        Assert.InRange(Volatile.Read(ref sent), 1, MessageCount / 2);
+
+        // The messages are received once their tasks run
+        await WaitUntilAsync(() => document.Title.StartsWith("done", StringComparison.Ordinal), () => document.Title);
+        Assert.Equal("done " + MessageCount, document.Title);
+        await serverTask;
+    }
+
+    [Fact]
     public void Constructor_ValidatesTheUrlAndTheProtocols()
     {
         var context = CreateContext(new StubLoader());

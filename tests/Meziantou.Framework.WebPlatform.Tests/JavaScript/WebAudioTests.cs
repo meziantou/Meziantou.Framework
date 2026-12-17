@@ -1050,6 +1050,67 @@ public sealed class WebAudioTests : IDisposable
         Assert.Equal("EncodingError", Assert.IsType<DomException>(task.Exception!.InnerException).Name);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void DecodeAudioData_CorruptedFlacFrames_AreSkippedAfterTheDataTheyRead()
+    {
+        // A valid frame, a frame whose header is corrupted, a valid frame, then 10,000 frame headers of 9 bytes whose verbatim
+        // subframe of 65,536 samples reaches the end of the data: the search for the next frame starts after the data that a
+        // corrupted frame read, so the headers inside that data are not decoded again
+        var writer = new FlacBitWriter();
+        void Write(long value, int count) => writer.Write(value, count);
+        void WriteFrame(int number, int value)
+        {
+            Write(0xFFF8, 16); // The frame header
+            Write(6, 4); // The block size in 8 bits
+            Write(0, 4); // The sample rate of STREAMINFO
+            Write(0, 4); // Mono
+            Write(4, 3); // 16 bits
+            Write(0, 1);
+            Write(number, 8);
+            Write(3, 8); // Block size - 1
+            Write(0, 8); // CRC-8
+            Write(0b0_000000_0, 8); // A constant subframe
+            Write(value, 16);
+            writer.AlignToByte();
+            Write(0, 16); // CRC-16
+        }
+
+        Write(0x664C6143, 32); // fLaC
+        Write(0x80, 8); // The last metadata block, STREAMINFO
+        Write(34, 24);
+        Write(4, 16);
+        Write(65535, 16);
+        Write(0, 48);
+        Write(8000, 20);
+        Write(0, 3); // 1 channel
+        Write(15, 5); // 16 bits
+        Write(0, 36); // The number of samples is unknown
+        Write(0, 128);
+
+        WriteFrame(0, 1000);
+        Write(0xFFF8, 16);
+        Write(0, 4); // A reserved block size
+        Write(0, 12);
+        WriteFrame(1, 2000);
+        for (var i = 0; i < 10_000; i++)
+        {
+            Write(0xFFF8, 16);
+            Write(7, 4); // The block size in 16 bits
+            Write(0, 4);
+            Write(0, 4);
+            Write(4, 3);
+            Write(0, 1);
+            Write(2, 8);
+            Write(65535, 16);
+            Write(0, 8);
+            Write(0b0_000001_0, 8); // A verbatim subframe
+        }
+
+        var data = writer.ToArray();
+        var buffer = CpuTimeBudget.Run("Decoding a FLAC stream with many corrupted frames", TimeSpan.FromSeconds(1), () => Decode(new OfflineAudioContext(1, 128, 8000), data));
+        Assert.Equal([1000 / 32768f, 1000 / 32768f, 1000 / 32768f, 1000 / 32768f, 2000 / 32768f, 2000 / 32768f, 2000 / 32768f, 2000 / 32768f], buffer.GetChannelData(0).ToArray());
+    }
+
     /// <summary>Writes the bits of a FLAC stream, most significant bit first.</summary>
     private sealed class FlacBitWriter
     {

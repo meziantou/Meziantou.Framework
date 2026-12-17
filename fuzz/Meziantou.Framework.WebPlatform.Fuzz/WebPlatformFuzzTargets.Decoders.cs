@@ -806,6 +806,13 @@ public static partial class WebPlatformFuzzTargets
         {
             yield return ($"wav-{format}-{bits}-{channels}", [(byte)(bits + channels), .. CreateWav(format, bits, channels, sampleRate: 22050, frames: 48)]);
         }
+
+        // A FLAC stream (8000 Hz, mono, 16 bits) of a frame of 4 constant samples, then frames whose verbatim subframe of 65,536
+        // samples is truncated
+        byte[] streamInfo = [0, 4, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0x01, 0xF4, 0x00, 0xF0, 0, 0, 0, 0, .. new byte[16]];
+        byte[] frame = [0xFF, 0xF8, 0x60, 0x08, 0x00, 0x03, 0x00, 0x00, 0x03, 0xE8, 0x00, 0x00];
+        byte[] truncatedFrame = [0xFF, 0xF8, 0x70, 0x08, 0x01, 0xFF, 0xFF, 0x00, 0x02];
+        yield return ("flac-truncated-frames", [2, .. "fLaC"u8, 0x80, 0, 0, 34, .. streamInfo, .. frame, .. truncatedFrame, .. truncatedFrame, .. truncatedFrame]);
     }
 
     private static byte[] CreateWav(int format, int bitsPerSample, int channels, int sampleRate, int frames)

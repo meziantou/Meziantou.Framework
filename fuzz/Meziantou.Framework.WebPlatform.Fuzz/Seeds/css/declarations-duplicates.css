@@ -1,0 +1,3 @@
+a { color: red; --p: 1; color: blue !important; --p: 2; color: green; --q: a; .b { color: red; } --p: 3; color: red !important; --q: b }
+@keyframes k { from { --p: 1; color: red; --p: 2; color: blue; --q: 3 } }
+b { --p0: 0; --p1: 1; --p2: 2; --p3: 3; --p4: 4; --p5: 5; --p6: 6; --p7: 7; --p8: 8; --p9: 9; --p10: 10; --p11: 11; --p12: 12; --p13: 13; --p14: 14; --p15: 15; --p16: 16; --p17: 17; --p18: 18; --p19: 19; color: red; --p3: x; .c { color: blue; } --p0: y; color: green !important; --p19: z; color: blue }

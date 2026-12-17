@@ -442,13 +442,15 @@ internal sealed partial class CssRuleParser
         var nodes = ListPool<CssSyntaxNode>.Rent();
         CssParser.ConsumeBlockContents(new CssComponentValueStream(block), nodes);
         List<CssDeclarationEntry>? nested = null;
+        var index = new DeclarationBlockIndex();
+        var nestedIndex = new DeclarationBlockIndex();
         foreach (var node in nodes)
         {
             if (node is CssDeclaration declaration)
             {
                 if (declarations is not null && parent.ChildRules.Count == 0)
                 {
-                    CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, atRule: null, _quirks);
+                    CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, atRule: null, _quirks, index);
                 }
                 else
                 {
@@ -458,7 +460,7 @@ internal sealed partial class CssRuleParser
                         parent.AddChildRule(new CssNestedDeclarations(nested));
                     }
 
-                    CssStyleDeclaration.AppendDeclaration(declaration, _source, nested, atRule: null, _quirks);
+                    CssStyleDeclaration.AppendDeclaration(declaration, _source, nested, atRule: null, _quirks, nestedIndex);
                 }
 
                 continue;
@@ -467,12 +469,26 @@ internal sealed partial class CssRuleParser
             if (ConvertRule(node, CssRuleContext.Nested) is { } child)
             {
                 // A CSSNestedDeclarations rule is created for the declarations after this rule
+                if (nested is not null)
+                {
+                    nestedIndex.Complete(nested);
+                }
+
                 nested = null;
                 parent.AddChildRule(child);
             }
         }
 
         ListPool<CssSyntaxNode>.Return(nodes);
+        if (declarations is not null)
+        {
+            index.Complete(declarations);
+        }
+
+        if (nested is not null)
+        {
+            nestedIndex.Complete(nested);
+        }
 
         // Remove the empty nested declarations (e.g. only invalid declarations)
         parent.ChildRules.RemoveAll(r => r is CssNestedDeclarations { Style.Length: 0 });
@@ -1553,14 +1569,17 @@ internal sealed partial class CssRuleParser
             return null;
 
         var declarations = new List<CssDeclarationEntry>();
+        var index = new DeclarationBlockIndex();
         foreach (var node in CssParser.ConsumeBlockContents(new CssComponentValueStream(rule.Block.Value)))
         {
             // !important declarations and the animation properties are ignored in keyframes (https://drafts.csswg.org/css-animations/#keyframes)
             if (node is CssDeclaration { Important: false } declaration && CssStyleDeclaration.IsAllowedInKeyframe(declaration.Name))
             {
-                CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, atRule: null, _quirks);
+                CssStyleDeclaration.AppendDeclaration(declaration, _source, declarations, atRule: null, _quirks, index);
             }
         }
+
+        index.Complete(declarations);
 
         return new CssKeyframeRule(keys, declarations);
     }

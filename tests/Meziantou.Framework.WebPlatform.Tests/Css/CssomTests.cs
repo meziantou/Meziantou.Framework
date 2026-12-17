@@ -292,6 +292,36 @@ public sealed class CssomTests
         Assert.IsType<CssLayerStatementRule>(rules[Count + 3]);
     }
 
+    // The declarations of a block are found by name while it is parsed: a block of many distinct properties is parsed in linear time
+    [Fact(DisableParallelization = true)]
+    public void DeclarationBlock_ManyDistinctCustomProperties_ParsedInLinearTime()
+    {
+        const int Count = 100_000;
+        var text = string.Concat(Enumerable.Range(0, Count).Select(i => $"--p{i}: {i};")) + "--p0: last; color: red !important; color: blue; --p1: x";
+        var blocks = CpuTimeBudget.Run("Parsing blocks of many distinct custom properties", TimeSpan.FromSeconds(10), () =>
+        {
+            var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><style>a { " + text + " } @keyframes k { from { " + text + " } }</style><p style='" + text + "'></p>");
+            var rule = (CssStyleRule)document.StyleSheets[0].CssRules[0];
+            var keyframe = (CssKeyframeRule)((CssKeyframesRule)document.StyleSheets[0].CssRules[1]).CssRules[0];
+            var element = (HtmlElement)document.QuerySelector("p")!;
+            rule.Style.CssText = text;
+            return new CssStyleDeclaration[] { rule.Style, element.Style, keyframe.Style }
+                .Select(style => (style.Length, Items: new[] { style.Item(0), style.Item(Count - 2), style.Item(Count - 1), style.Item(Count) }, P0: style.GetPropertyValue("--p0"), Color: style.GetPropertyValue("color")))
+                .ToArray();
+        });
+
+        foreach (var block in blocks)
+        {
+            // A declaration replaced by a later one is moved to the end of the block, unless the replaced one is important
+            Assert.Equal((uint)Count + 1, block.Length);
+            Assert.Equal(new[] { "--p2", "--p0", "color", "--p1" }, block.Items);
+            Assert.Equal("last", block.P0);
+        }
+
+        // (the important declarations are ignored in the keyframe, the last block)
+        Assert.Equal(new[] { "red", "red", "blue" }, blocks.Select(block => block.Color));
+    }
+
     [Theory]
     [InlineData("(width:100px)", "(width: 100px)", "", "(width: 100px)")]
     [InlineData("NAMe   (inline-sizE  < 1300px )", "NAMe (inline-size < 1300px)", "NAMe", "(inline-size < 1300px)")]

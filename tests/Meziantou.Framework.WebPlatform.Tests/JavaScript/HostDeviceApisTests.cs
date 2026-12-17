@@ -8011,6 +8011,43 @@ public sealed class HostDeviceApisTests : IDisposable
     // MediaStreamTrack Insertable Streams
 
     [Fact]
+    public void MediaStreamTrackGenerator_AudioBuffer_GrowsWithTheSamples()
+    {
+        static AudioData Create(float sampleRate, uint channels, float[] values)
+        {
+            var bytes = new byte[values.Length * 4];
+            for (var i = 0; i < values.Length; i++)
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(i * 4), values[i]);
+            }
+
+            return new AudioData(new AudioDataInit { Format = AudioSampleFormat.F32, SampleRate = sampleRate, NumberOfChannels = channels, NumberOfFrames = (uint)(values.Length / channels), Timestamp = 0, Data = bytes });
+        }
+
+        // One frame of 32 channels at 768 kHz does not allocate the buffer of 5 seconds
+        var source = new GeneratorTrackSource(MediaTrackKinds.Audio);
+        var data = Create(768_000, 32, new float[32]);
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        source.Write(data);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocated, 0, 1_000_000);
+
+        // The samples of another format replace the buffer, which grows, then wraps after 5 seconds
+        source.Write(Create(8000, 1, [1, 2, 3]));
+        source.Write(Create(8000, 1, [4, 5]));
+        var destination = new float[6];
+        source.ReadAudio(0, destination);
+        Assert.Equal([0, 1, 2, 3, 4, 5], destination);
+
+        source.Write(Create(8000, 1, [.. Enumerable.Repeat(7f, 39_998)]));
+        source.Write(Create(8000, 1, [8, 9]));
+        destination = new float[4];
+        source.ReadAudio(5, destination);
+        Assert.Equal([0, 7, 7, 7], destination);
+        source.ReadAudio(source.AudioPosition - 3, destination);
+        Assert.Equal([7, 8, 9, 0], destination);
+    }
+
+    [Fact]
     public async Task VideoTrackGenerator_FramesAreReadByAProcessor()
     {
         var document = Load("""

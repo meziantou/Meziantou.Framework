@@ -19,6 +19,9 @@ internal abstract class PushTrackSource : MediaStreamTrackSource
     private int _audioSampleRate = 48000;
     private long _audioWritten;
 
+    // The position of the first frame of the buffer: the frames of another format are not kept
+    private long _audioStart;
+
     protected PushTrackSource(MediaTrackKinds kind, string label)
         : base(kind, label)
     {
@@ -79,7 +82,10 @@ internal abstract class PushTrackSource : MediaStreamTrackSource
     /// <summary>The position of the audio is the number of frames received.</summary>
     public override long AudioPosition => _audioWritten;
 
-    /// <summary>Presents audio samples (the source takes them): the sinks receive them, and they are appended to the buffer.</summary>
+    /// <summary>
+    /// Presents audio samples (the source takes them): the sinks receive them, and they are appended to the buffer. The
+    /// buffer grows with the samples written, up to 5 seconds of the format of the samples.
+    /// </summary>
     protected void PresentAudioData(AudioData data)
     {
         if (IsStopped || data.NumberOfFrames == 0)
@@ -95,16 +101,27 @@ internal abstract class PushTrackSource : MediaStreamTrackSource
             // The first samples (or samples of another format) set the format of the buffer
             _audioChannels = channels;
             _audioSampleRate = sampleRate;
-            _audio = new float[(long)sampleRate * AudioBufferSeconds * channels];
+            _audio = [];
+            _audioStart = _audioWritten;
         }
 
         var samples = data.GetInterleavedFloats();
-        var capacity = _audio.Length / channels;
         var frames = samples.Length / channels;
+        var written = _audioWritten - _audioStart;
+        var capacity = _audio.Length / channels;
+        var maxCapacity = (long)sampleRate * AudioBufferSeconds;
+        if (capacity < maxCapacity && written + frames > capacity)
+        {
+            // The buffer has not wrapped yet: the samples keep their index
+            var newCapacity = Math.Min(maxCapacity, Math.Max(written + frames, capacity * 2L));
+            Array.Resize(ref _audio, (int)(newCapacity * channels));
+            capacity = (int)newCapacity;
+        }
+
         var first = Math.Max(0, frames - capacity);
         for (var frame = first; frame < frames; frame++)
         {
-            var index = (int)((_audioWritten + frame) % capacity);
+            var index = (int)((written + frame) % capacity);
             samples.AsSpan(frame * channels, channels).CopyTo(_audio.AsSpan(index * channels, channels));
         }
 
@@ -116,7 +133,7 @@ internal abstract class PushTrackSource : MediaStreamTrackSource
     public override void ReadAudio(long position, Span<float> destination)
     {
         destination.Clear();
-        if (_audio is not { } audio || IsStopped)
+        if (_audio is not { Length: > 0 } audio || IsStopped)
             return;
 
         var channels = _audioChannels;
@@ -125,10 +142,10 @@ internal abstract class PushTrackSource : MediaStreamTrackSource
         for (var frame = 0; frame < frames; frame++)
         {
             var current = position + frame;
-            if (current < 0 || current >= _audioWritten || current < _audioWritten - capacity)
+            if (current < _audioStart || current >= _audioWritten || current < _audioWritten - capacity)
                 continue;
 
-            audio.AsSpan((int)(current % capacity) * channels, channels).CopyTo(destination.Slice(frame * channels, channels));
+            audio.AsSpan((int)((current - _audioStart) % capacity) * channels, channels).CopyTo(destination.Slice(frame * channels, channels));
         }
     }
 

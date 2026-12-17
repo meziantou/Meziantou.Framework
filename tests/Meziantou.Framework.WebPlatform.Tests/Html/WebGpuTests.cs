@@ -1419,6 +1419,32 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Render_TheRasterizationIsCountedInTheBudget()
+    {
+        // A triangle that covers a 512x512 depth target, without fragment stage: its vertices run few statements, but each
+        // instance visits 65,536 quads
+        var result = Run(CreateDevice + Render + """
+            const module = await createModule(`
+                @vertex
+                fn vs(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
+                    return vec4f(select(-1.0, 3.0, index == 1u), select(-1.0, 3.0, index == 2u), 0.5, 1);
+                }`);
+            const pipeline = device.createRenderPipeline({ layout: 'auto', vertex: { module }, depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'always' } });
+            const depth = device.createTexture({ size: [512, 512], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT });
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'store', depthClearValue: 1 } });
+            pass.setPipeline(pipeline);
+            pass.draw(3, 4);
+            pass.end();
+            device.queue.submit([encoder.finish()]);
+            const info = await device.lost;
+            document.title = info.reason;
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 100_000 } });
+
+        Assert.Equal("unknown", result);
+    }
+
+    [Fact]
     public void Render_SamplesTheTextures()
     {
         var result = Run(CreateDevice + Render + """

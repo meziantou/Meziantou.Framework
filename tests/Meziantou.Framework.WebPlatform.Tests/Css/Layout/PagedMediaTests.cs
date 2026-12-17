@@ -778,6 +778,27 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("", "")]
+    [InlineData("html { display: flex; flex-direction: column }", "")]
+    [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", "")]
+    [InlineData("body { display: flex; flex-direction: column }", "div")]
+    public void Pages_ParagraphAfterAForcedBreakInAnItemOfAColumnFlexContainerIsLaidOutInTheWidthOfItsPage(string style, string wrapper)
+    {
+        // The first page is 360px wide, the next ones 300px: the item breaks at the forced break, before its end, and the flow of
+        // the container after the item
+        var open = wrapper.Length > 0 ? $"<{wrapper}>" : "";
+        var close = wrapper.Length > 0 ? $"</{wrapper}>" : "";
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 50px } @page :first { margin: 0 20px } body { margin: 8px } p { margin: 0 0 10px; font-size: 10px; line-height: 10px } {{style}}</style>
+            {{open}}<p id=a>a</p><p id=b style='break-before: page'>b<br>c</p>{{close}}
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(0, 344d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Width)));
+        Assert.Equal([(1, 284d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Width)));
+    }
+
+    [Theory]
     [InlineData("html, body { height: 100% }", "")]
     [InlineData("html, body { height: 100% }", "<p></p>")]
     [InlineData("html, body { height: 100% }", "<p></p><div></div>")]

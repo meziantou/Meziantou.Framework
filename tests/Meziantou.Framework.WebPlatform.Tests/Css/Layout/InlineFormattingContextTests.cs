@@ -1329,4 +1329,17 @@ public sealed class InlineFormattingContextTests : IDisposable
         var fragment = Assert.Single(GetFragments(document, "a"));
         Assert.Equal(new PhysicalRect(0, 0, 91, 10), fragment.GetRectInRoot());
     }
+
+    [Fact(DisableParallelization = true)]
+    public void ManyInlineBoxesOnALine_AreLaidOutInLinearTime()
+    {
+        // The fragments of the inline boxes of a line find whether their box starts, ends or already has a fragment on the line
+        // without scanning the other boxes of the line
+        const int Count = 60_000;
+        var html = new System.Text.StringBuilder("<div style='white-space: nowrap'>");
+        html.Insert(html.Length, "<b>a</b>", Count);
+        html.Append("<b id=last style='padding-left: 3px'>a</b></div>");
+        var rect = CpuTimeBudget.Run("Laying out many inline boxes on a line", TimeSpan.FromSeconds(20), () => GetRect(Parse(html.ToString()), "last"));
+        Assert.Equal(new PhysicalRect(Count * 10, 0, 13, 10), rect);
+    }
 }

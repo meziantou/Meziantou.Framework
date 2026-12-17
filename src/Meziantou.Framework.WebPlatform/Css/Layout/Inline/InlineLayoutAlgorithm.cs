@@ -431,6 +431,7 @@ internal sealed partial class InlineLayoutAlgorithm
         _nodes.Clear();
         _chain.Clear();
         _lineBoxes.Clear();
+        _boxesWithFragment.Clear();
         _fragmentCounts.Clear();
         _firstLineRoot = null;
         _outsideMarker = null;

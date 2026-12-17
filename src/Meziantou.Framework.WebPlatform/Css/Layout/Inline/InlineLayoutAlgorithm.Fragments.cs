@@ -28,7 +28,7 @@ internal sealed partial class InlineLayoutAlgorithm
     {
         _nodes.Clear();
         _openNodes.Clear();
-        _lineBoxes.Clear();
+        _boxesWithFragment.Clear();
         _rootFirstChild = -1;
         _rootLastChild = -1;
         _rootHasText = false;
@@ -239,12 +239,8 @@ internal sealed partial class InlineLayoutAlgorithm
     /// <summary>Opens a fragment of an inline box at the current position, with its line-left edges when they belong to it.</summary>
     private void OpenNode(ContainerBox box, bool reordered, bool isFirstLine, ref double x)
     {
-        // _lineBoxes lists the boxes that already have a fragment on the line (the line-left edges are on the first one)
-        var isFirst = !ContainsBox(_lineBoxes, box);
-        if (isFirst)
-        {
-            _lineBoxes.Add(box);
-        }
+        // (the line-left edges are on the first fragment of the box on the line)
+        var isFirst = _boxesWithFragment.Add(box);
 
         var isLast = true;
         if (reordered && _fragmentCounts.TryGetValue(box, out var remaining))
@@ -259,8 +255,8 @@ internal sealed partial class InlineLayoutAlgorithm
         var layout = box.Style.Layout;
         var leftIsStart = layout.Direction != Direction.Rtl;
         var clones = ClonesInlineEdges(box);
-        var startsHere = clones || (ContainsBox(_openTags, box) && box.PreviousContinuation is null);
-        var endsHere = clones || (ContainsBox(_closeTags, box) && box.Continuation is null);
+        var startsHere = clones || (_openTags.Contains(box) && box.PreviousContinuation is null);
+        var endsHere = clones || (_closeTags.Contains(box) && box.Continuation is null);
         var hasLeft = isFirst && (leftIsStart ? startsHere : endsHere);
         var hasRight = isLast && (leftIsStart ? endsHere : startsHere);
         var (leftMargin, leftBorderPadding) = hasLeft ? GetInlineEdgeParts(box, start: leftIsStart, isFirstLine) : default;
@@ -289,17 +285,6 @@ internal sealed partial class InlineLayoutAlgorithm
         };
         x += leftBorderPadding + rubyExtra;
         _openNodes.Add(AddNode(node));
-
-        static bool ContainsBox(List<ContainerBox> boxes, ContainerBox box)
-        {
-            foreach (var item in boxes)
-            {
-                if (ReferenceEquals(item, box))
-                    return true;
-            }
-
-            return false;
-        }
     }
 
     private void CloseNode(ref double x)

@@ -1122,6 +1122,34 @@ public sealed class BrowsingContextTests
     }
 
     [Fact]
+    public void Iframe_NumberOfNavigablesOfAPageIsLimited()
+    {
+        using var context = new BrowsingContext();
+        var document = Load(context, "<p>root</p>");
+
+        // As in Chrome, a page has at most 1000 frames: the frames of the nested documents count too
+        var outer = (HtmlIFrameElement)document.CreateElement("iframe");
+        document.DocumentElement!.AppendChild(outer);
+        var nestedDocument = outer.ContentDocument!;
+        var iframes = new List<HtmlIFrameElement>();
+        for (var i = 0; i < BrowsingContext.MaxDescendantNavigables + 10; i++)
+        {
+            var iframe = (HtmlIFrameElement)(i % 2 == 0 ? document : nestedDocument).CreateElement("iframe");
+            (i % 2 == 0 ? document : nestedDocument).DocumentElement!.AppendChild(iframe);
+            iframes.Add(iframe);
+        }
+
+        Assert.Equal(BrowsingContext.MaxDescendantNavigables - 1, iframes.Count(iframe => iframe.ContentWindow is not null));
+        Assert.Null(iframes[^1].ContentWindow);
+
+        // Removing a frame makes room for another one
+        iframes[0].Remove();
+        var last = (HtmlIFrameElement)document.CreateElement("iframe");
+        document.DocumentElement.AppendChild(last);
+        Assert.NotNull(last.ContentWindow);
+    }
+
+    [Fact]
     public void Iframe_Removal_DestroysTheBrowsingContext()
     {
         using var context = new BrowsingContext();

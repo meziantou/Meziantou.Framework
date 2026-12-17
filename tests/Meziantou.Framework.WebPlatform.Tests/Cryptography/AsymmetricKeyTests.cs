@@ -105,6 +105,12 @@ public sealed class AsymmetricKeyTests
         Assert.Equal(key.X, derived.X);
         Assert.Equal(key.Y, derived.Y);
 
+        // The extreme scalars 1 and n - 1 (the derivation blinds the scalar): G and -G
+        var one = EcKey.CreatePrivate(curve, RsaKey.I2Osp(BigInteger.One, curve.OrderLength), x: null, y: null);
+        Assert.Equal(curve.G.X, new BigInteger(one.X, isUnsigned: true, isBigEndian: true));
+        var minusOne = EcKey.CreatePrivate(curve, RsaKey.I2Osp(curve.N - 1, curve.OrderLength), x: null, y: null);
+        Assert.Equal(curve.P - curve.G.Y, new BigInteger(minusOne.Y, isUnsigned: true, isBigEndian: true));
+
         // The compressed form decodes to the same point
         var compressed = new byte[1 + curve.FieldLength];
         compressed[0] = (byte)(2 + (key.Y[^1] & 1));

@@ -34,6 +34,8 @@ Assert.Equal("News", document.QuerySelector("title")!.TextContent);
 
 The URL of the document resolves its relative URLs and gives its origin, which the cookies, the storage and the security
 checks use. The navigation adds an entry to the session history, and the loaded document becomes [BrowsingContext.Document](cref:Meziantou.Framework.WebPlatform.Dom.BrowsingContext.Document).
+As in the browsers, the session history of a page keeps its 50 most recent entries (the navigations of its frames and
+the `history.pushState()` calls included).
 Before the first navigation, a browsing context has an `about:blank` document.
 
 ## Run the event loop

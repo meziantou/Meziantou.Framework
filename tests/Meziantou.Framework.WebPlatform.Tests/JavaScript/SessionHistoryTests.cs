@@ -368,6 +368,66 @@ public sealed class SessionHistoryTests : IDisposable
     }
 
     [Fact]
+    public void PushState_TheOldestEntriesAreRemoved()
+    {
+        var document = Load("""
+            <script>
+              for (let i = 0; i < 100; i++) {
+                history.pushState(null, '', '#' + i);
+              }
+
+              const log = [history.length];
+              history.go(-49);
+              setTimeout(() => {
+                log.push(location.hash, history.length);
+                document.title = log.join();
+              }, 100);
+            </script>
+            """);
+
+        for (var i = 0; i < 20 && document.Title.Length == 0; i++)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            Thread.Sleep(10);
+        }
+
+        // As in the browsers, the session history keeps 50 entries: the oldest one is the entry of #50
+        Assert.Equal("50,#50,50", document.Title);
+    }
+
+    [Fact]
+    public void PushStateInAnIframe_TheOldestStepsAreRemoved()
+    {
+        _loader.Resources["https://example.com/a.html"] = new DocumentResource("a");
+        var document = Load("""
+            <iframe src="a.html"></iframe>
+            <script>
+              window.onload = () => {
+                for (let i = 0; i < 100; i++) {
+                  frames[0].history.pushState(null, '', '?' + i);
+                }
+
+                const log = [history.length];
+                history.go(-49);
+                setTimeout(() => {
+                  log.push(frames[0].location.search, history.length);
+                  document.title = log.join();
+                }, 100);
+              };
+            </script>
+            """);
+
+        for (var i = 0; i < 20 && document.Title.Length == 0; i++)
+        {
+            _contexts.EventLoop.RunUntilIdle();
+            Thread.Sleep(10);
+        }
+
+        Assert.Empty(_errors);
+        Assert.Equal("50,?50,50", document.Title);
+    }
+
+    [Fact]
     public void LocationHash_SettingTheEmptyStringWithoutFragmentDoesNotNavigate()
     {
         var document = Load("""

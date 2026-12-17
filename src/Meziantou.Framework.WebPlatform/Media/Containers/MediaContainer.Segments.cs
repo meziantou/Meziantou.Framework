@@ -217,12 +217,13 @@ internal static partial class MediaContainer
             }
 
             offset = 0;
+            var sampleBudget = (long)MaxSamples;
             while (TryReadBox(movie, ref offset, out var type, out var trak))
             {
                 if (!type.SequenceEqual("trak"u8) || fragmentTracks.Count >= MaxTracks)
                     continue;
 
-                var track = ParseMp4Track(file, trak);
+                var track = ParseMp4Track(file, trak, ref sampleBudget);
                 if (!track.IsVideo && !track.IsAudio)
                     continue;
 

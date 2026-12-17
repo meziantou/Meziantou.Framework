@@ -430,6 +430,9 @@ internal static partial class MediaContainer
         var defaultSampleDurations = new Dictionary<uint, uint>();
         var duration = double.NaN;
 
+        // The samples whose size is searched, shared by all the tracks
+        var sampleBudget = (long)MaxSamples;
+
         // First pass: the movie box (it may be after the media data). Only the first one is read: some files
         // concatenate several initialization segments
         var offset = 0;
@@ -463,7 +466,7 @@ internal static partial class MediaContainer
                 {
                     if (tracks.Count < MaxTracks)
                     {
-                        tracks.Add(ParseMp4Track(data, child));
+                        tracks.Add(ParseMp4Track(data, child, ref sampleBudget));
                     }
                 }
                 else if (childType.SequenceEqual("mvex"u8))
@@ -538,7 +541,7 @@ internal static partial class MediaContainer
         return value == (is64Bits ? ulong.MaxValue : uint.MaxValue) ? 0 : value;
     }
 
-    private static Mp4Track ParseMp4Track(ReadOnlySpan<byte> file, ReadOnlySpan<byte> trak)
+    private static Mp4Track ParseMp4Track(ReadOnlySpan<byte> file, ReadOnlySpan<byte> trak, ref long sampleBudget)
     {
         var track = new Mp4Track();
 
@@ -658,7 +661,7 @@ internal static partial class MediaContainer
             // H.264 and the key frames of VP8 and VP9
             if (entries.Count > 1 || entries[0].HasSizeInSamples)
             {
-                track.SizeChanges = ReadMp4VideoSizeChanges(file, stbl, track, entries);
+                track.SizeChanges = ReadMp4VideoSizeChanges(file, stbl, track, entries, ref sampleBudget);
             }
         }
 
@@ -697,7 +700,7 @@ internal static partial class MediaContainer
     /// Walks the samples of the track (stsc, stco/co64, stsz, stts) to find the changes of the size of the frames:
     /// a sample using another sample entry, or an H.264 sequence parameter set in a sample.
     /// </summary>
-    private static VideoSizeChanges ReadMp4VideoSizeChanges(ReadOnlySpan<byte> file, ReadOnlySpan<byte> stbl, Mp4Track track, List<Mp4SampleEntry> entries)
+    private static VideoSizeChanges ReadMp4VideoSizeChanges(ReadOnlySpan<byte> file, ReadOnlySpan<byte> stbl, Mp4Track track, List<Mp4SampleEntry> entries, ref long sampleBudget)
     {
         var changes = new VideoSizeChanges(track.Width, track.Height);
 
@@ -753,8 +756,33 @@ internal static partial class MediaContainer
             var samplesPerChunk = (long)ReadBigEndian(stsc, 12 + (chunkRun * 12L), 4);
             var descriptionIndex = (int)Math.Min(ReadBigEndian(stsc, 16 + (chunkRun * 12L), 4), int.MaxValue) - 1;
             var sampleOffset = (double)ReadBigEndian(chunkOffsets, 8 + ((long)chunk * chunkOffsetSize), chunkOffsetSize);
+            var entryHasSizeInSamples = descriptionIndex >= 0 && descriptionIndex < entries.Count && entries[descriptionIndex].HasSizeInSamples;
             for (var i = 0L; i < samplesPerChunk && sample < sampleCount; i++, sample++)
             {
+                if (i > 0 && (!entryHasSizeInSamples || sampleOffset >= file.Length || sampleBudget <= 0))
+                {
+                    // The other samples of the chunk cannot change the size (the first one sets the size of its sample
+                    // entry): only their durations are added
+                    var remaining = Math.Min(samplesPerChunk - i, sampleCount - sample);
+                    sample += remaining;
+                    while (remaining > 0)
+                    {
+                        while (timeRunRemaining == 0 && timeRun < timeRunCount)
+                        {
+                            timeRunRemaining = ReadBigEndian(stts, 8 + (timeRun * 8L), 4);
+                            sampleDelta = ReadBigEndian(stts, 12 + (timeRun * 8L), 4);
+                            timeRun++;
+                        }
+
+                        var count = timeRunRemaining == 0 ? remaining : (long)Math.Min(timeRunRemaining, (ulong)remaining);
+                        time += (double)count * sampleDelta;
+                        timeRunRemaining -= Math.Min((ulong)count, timeRunRemaining);
+                        remaining -= count;
+                    }
+
+                    break;
+                }
+
                 var sampleSize = constantSampleSize != 0 ? constantSampleSize : (long)ReadBigEndian(stsz, 12 + (sample * 4), 4);
                 while (timeRunRemaining == 0 && timeRun < timeRunCount)
                 {
@@ -773,8 +801,9 @@ internal static partial class MediaContainer
                         height = entry.Height;
                     }
 
-                    if (entry.HasSizeInSamples && sampleOffset < file.Length)
+                    if (entry.HasSizeInSamples && sampleOffset < file.Length && sampleBudget > 0)
                     {
+                        sampleBudget--;
                         var sampleData = Slice(file, (long)sampleOffset, sampleSize);
                         if (entry.IsVp8 ? TryReadVp8KeyFrameSize(sampleData, out var frameWidth, out var frameHeight)
                             : entry.IsVp9 ? TryReadVp9KeyFrameSize(sampleData, out frameWidth, out frameHeight)

@@ -201,6 +201,41 @@ public sealed class MediaSourceTests : IDisposable
         Assert.Equal("mp4", container);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void MediaContainer_SizesInSamples_AreSearchedInABudgetSharedByTheTracks()
+    {
+        // 64 H.264 tracks whose single chunk has the largest number of samples of one byte: the samples after the end of the
+        // file are not read, and the samples read by all the tracks are limited
+        byte[] visualEntry = [0, 0, 0, 0, 0, 0, 0, 1, .. new byte[16], 0, 64, 0, 48, 0, 0x48, 0, 0, 0, 0x48, 0, 0, 0, 0, 0, 0, 0, 1, .. new byte[32], 0, 0x18, 0xFF, 0xFF];
+        var stbl = Box("stbl"u8, [
+            .. FullBox("stsd"u8, 0, [0, 0, 0, 1, .. Box("avc1"u8, [.. visualEntry, .. Box("avcC"u8, [1, 0x42, 0xC0, 0x1E, 0xFF, 0xE0, 0])])]),
+            .. FullBox("stts"u8, 0, [0, 0, 0, 1, 0x7F, 0xFF, 0xFF, 0xFF, 0, 0, 0, 1]),
+            .. FullBox("stsc"u8, 0, [0, 0, 0, 1, 0, 0, 0, 1, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 1]),
+            .. FullBox("stsz"u8, 0, [0, 0, 0, 1, 0x7F, 0xFF, 0xFF, 0xFF]),
+            .. FullBox("stco"u8, 0, [0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]),
+        ]);
+        var trak = Box("trak"u8, [
+            .. FullBox("tkhd"u8, 3, [.. new byte[8], 0, 0, 0, 1, .. new byte[60], 0, 64, 0, 0, 0, 48, 0, 0]),
+            .. Box("mdia"u8, [
+                .. FullBox("mdhd"u8, 0, [.. new byte[8], 0, 0, 0x03, 0xE8, 0, 0, 0, 0, 0x55, 0xC4, 0, 0]),
+                .. FullBox("hdlr"u8, 0, [0, 0, 0, 0, .. "vide"u8, .. new byte[13]]),
+                .. Box("minf"u8, stbl),
+            ]),
+        ]);
+        var mvhd = FullBox("mvhd"u8, 0, [.. new byte[8], 0, 0, 0x03, 0xE8, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, .. new byte[70], 0, 0, 0, 2]);
+        byte[] data = [.. Box("moov"u8, [.. mvhd, .. Enumerable.Range(0, MediaContainer.MaxTracks).SelectMany(_ => trak)]), .. Box("mdat"u8, new byte[1024 * 1024])];
+
+        var info = CpuTimeBudget.Run("Reading the sample sizes of many tracks", TimeSpan.FromSeconds(1), () => MediaContainer.Parse(data));
+        Assert.NotNull(info);
+        Assert.Equal(MediaContainer.MaxTracks, info.Tracks.Count);
+
+        static byte[] BigEndian(int value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
+
+        static byte[] Box(ReadOnlySpan<byte> type, ReadOnlySpan<byte> payload) => [.. BigEndian(8 + payload.Length), .. type, .. payload];
+
+        static byte[] FullBox(ReadOnlySpan<byte> type, int versionAndFlags, ReadOnlySpan<byte> payload) => Box(type, [.. BigEndian(versionAndFlags), .. payload]);
+    }
+
     [Fact]
     public void WithoutSegmentParser_NoTypeIsSupported()
     {

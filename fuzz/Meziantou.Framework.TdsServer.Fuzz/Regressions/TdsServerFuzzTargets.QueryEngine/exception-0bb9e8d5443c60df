@@ -1,0 +1,3 @@
+SELECT Id
+FROM xml_docs
+WHERE DATEDIFF('[22026398794]', CAST('2024-01-01' AS datetime), TRY_CAST('ON-1-y' AS datetime)) = 2 AND Id = 0

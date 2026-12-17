@@ -130,8 +130,9 @@ var pages = context.RenderPages();
   and also between the items of a column flex container (a body with `display: flex; flex-direction: column`).
   It also includes the margin of the last block of a body as tall as the page (`html, body { height: 100% }`) when the
   content overflows the body, also when that margin collapses with the margins of empty paragraphs after the block (unlike
-  Chromium, which prints these empty paragraphs on a blank last page). After a forced break, the top margin of the next
-  block is kept.
+  Chromium, which prints these empty paragraphs on a blank last page). As in Chromium, the page also ends in that margin
+  when the body ends with it, after the page: the lines before it stay on the page. After a forced break, the top margin of
+  the next block is kept.
 - As in Chromium, the items of a column flex container (a body with `display: flex; flex-direction: column`) follow each
   other across the pages: when a page break pushes the lines of an item to the next page, the items after it move down
   with them, also when the container has a fixed height (`height: 100%`) that the items overflow. Unlike Chromium, the
@@ -141,7 +142,8 @@ var pages = context.RenderPages();
   next page has another width, its content is laid out again in that width and fills it, as in any other page. A forced
   break before the first block of the document is ignored.
 - As in Gecko, unlike Chromium, a forced break at the start of a page, after empty blocks that follow another forced
-  break, starts no new page: the content after it stays in that page, and breaks only when it does not fit there.
+  break, starts no new page: the empty blocks and the content after them stay in that page, laid out in its width (also in
+  a column flex container), and break only when they do not fit there.
 - The header (`thead`) and the footer (`tfoot`) of a table are repeated on each page where the table continues, as in
   Chromium, when they are not taller than a quarter of the page area (the page without its margins). A repeated header
   stays with the rows after it; a taller header is printed once, and the rows after it may start the next page (a row with

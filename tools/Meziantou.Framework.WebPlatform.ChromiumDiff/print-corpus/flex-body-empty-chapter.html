@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Report</title>
+<style>
+  /* A column flex body, a first page wider than the next ones, and an empty chapter between two forced breaks: the library
+     prints the empty chapter and the next one in the same page, in its width. Chromium prints a blank page for the empty
+     chapter, and lays out the next one in the width of the first page (print-known-differences.json) */
+  @page { size: 400px 200px; margin: 30px }
+  @page :first { size: 600px 200px }
+  body { display: flex; flex-direction: column; margin: 8px; font-size: 10px; line-height: 12px }
+  p { margin: 0 0 10px }
+  .chapter { break-before: page }
+</style>
+</head>
+<body>
+<p>Introduction</p>
+<p class="chapter"></p>
+<p class="chapter">The chapter after an empty chapter: its lines wrap at the width of its page, which is narrower than the first page of the document.</p>
+</body>
+</html>

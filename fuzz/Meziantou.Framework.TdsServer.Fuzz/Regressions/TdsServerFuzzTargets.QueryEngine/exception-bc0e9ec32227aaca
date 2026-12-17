@@ -1,0 +1,1 @@
+WITH ids (n) AS (SELECT Stock FROM products WHERE Id = 2 UNION ALL SELECT n + 1 FROM ids WHERE n < 2) DELETE FROM products WHERE Id IN (SELECT n FROM ids)

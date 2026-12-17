@@ -6,7 +6,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Shared/*.cs" LinkBase="Shared" Visible="false" />
     <!-- [FuzzTarget] and the other attributes of the targets -->
     <Using Include="Meziantou.FuzzTesting" />
-    <PackageReference Include="Meziantou.FuzzTesting.Xunit" Version="1.0.7" />
+    <PackageReference Include="Meziantou.FuzzTesting.Xunit" Version="1.0.8" />
     <!-- The string parameters of the targets can have unpaired surrogates, like the texts of FuzzText.Decode -->
     <AssemblyAttribute Include="Meziantou.FuzzTesting.LosslessStringsAttribute" />
   </ItemGroup>

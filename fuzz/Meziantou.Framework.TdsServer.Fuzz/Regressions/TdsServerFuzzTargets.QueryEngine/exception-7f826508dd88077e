@@ -1,0 +1,8 @@
+SELECT c.Id, o.Region
+FROM customers c
+RIGHT JOIN orders o ON c.Id = o.Id
+INNER JOIN nullable_customers n ON o.Amount = n.Score
+SELECT n.Id, n.Id AS NullableId
+FROM orders o
+INNER JOIN nullable_customers n ON o.Amount = n.Score
+ORDER BY o.Id

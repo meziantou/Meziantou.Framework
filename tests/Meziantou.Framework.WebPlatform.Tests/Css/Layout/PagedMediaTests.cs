@@ -799,6 +799,25 @@ public sealed class PagedMediaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("html, body { height: 100% }", "")]
+    [InlineData("html, body { height: 100% }", "<p></p>")]
+    [InlineData("html, body { height: 100% }", "<p></p><div></div>")]
+    [InlineData("body { height: 100px }", "<p></p>")]
+    [InlineData("", "<p></p>")]
+    public void Pages_LinesBeforeTheMarginOfEmptyBlocksAtTheEndOfABodyOfAFixedHeightStayInThePage(string style, string end)
+    {
+        // The last line ends 2px before the end of the page: the bottom margin of the paragraph and the empty blocks after it,
+        // at the end of the body, are after it
+        var document = Parse($$"""
+            <style>@page { size: 200px 100px; margin: 0 } body { margin: 8px; font-size: 10px; line-height: 10px } p { margin: 0 0 10px } {{style}}</style>
+            <p id=a>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9</p>{{end}}
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(0, 8d, 90d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Y, r.Rect.Height)));
+    }
+
+    [Theory]
     [InlineData("", "<div></div>")]
     [InlineData("", "<div><div></div></div>")]
     [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }", "<div></div>")]
@@ -856,6 +875,25 @@ public sealed class PagedMediaTests : IDisposable
         var pages = session.GetPages();
         Assert.Equal([(0, 5d, 95d), (1, 0d, 30d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Y, r.Rect.Height)));
         Assert.Equal([(1, 40d, 10d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Y, r.Rect.Height)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("body { display: flex; flex-direction: column }")]
+    [InlineData("html { height: 100% } body { display: flex; flex-direction: column; height: 100% }")]
+    public void Pages_ParagraphAfterTwoForcedBreaksAroundAnEmptyParagraphIsLaidOutInTheWidthOfItsPage(string style)
+    {
+        // The first page is 360px wide, the next ones 300px: the empty paragraph between the two forced breaks is in the second
+        // page, with the paragraph after it
+        var document = Parse($$"""
+            <style>@page { size: 400px 300px; margin: 0 50px } @page :first { margin: 0 20px } body { margin: 8px } p { margin: 0 0 10px; font-size: 10px; line-height: 10px } {{style}}</style>
+            <p id=a>a</p><p style='break-before: page'></p><p id=b style='break-before: page'>b<br>c</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal(2, pages.Count);
+        Assert.Equal([(0, 344d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Width)));
+        Assert.Equal([(1, 284d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Width)));
     }
 
     [Theory]

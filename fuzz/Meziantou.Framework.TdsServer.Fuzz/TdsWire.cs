@@ -81,6 +81,35 @@ internal static class TdsWire
         ];
     }
 
+    /// <summary>A PRELOGIN payload with the VERSION, ENCRYPTION and MARS options, which asks for MARS.</summary>
+    public static byte[] MarsPreLoginPayload(byte encryption)
+    {
+        return
+        [
+            0x00, 0x00, 0x10, 0x00, 0x06, // VERSION at 16, 6 bytes
+            0x01, 0x00, 0x16, 0x00, 0x01, // ENCRYPTION at 22, 1 byte
+            0x04, 0x00, 0x17, 0x00, 0x01, // MARS at 23, 1 byte
+            0xFF,
+            0x10, 0x00, 0x00, 0x00, 0x00, 0x00,
+            encryption,
+            0x01,
+        ];
+    }
+
+    /// <summary>An SMP packet of MARS ([MC-SMP]): SYN (0x01), ACK (0x02), FIN (0x04), or DATA (0x08) with a TDS packet as payload.</summary>
+    public static byte[] SmpPacket(byte flags, ushort sessionId, uint sequenceNumber, uint window, ReadOnlySpan<byte> payload = default)
+    {
+        var packet = new byte[16 + payload.Length];
+        packet[0] = 0x53;
+        packet[1] = flags;
+        BinaryPrimitives.WriteUInt16LittleEndian(packet.AsSpan(2), sessionId);
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(4), (uint)packet.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(8), sequenceNumber);
+        BinaryPrimitives.WriteUInt32LittleEndian(packet.AsSpan(12), window);
+        payload.CopyTo(packet.AsSpan(16));
+        return packet;
+    }
+
     /// <summary>
     /// A LOGIN7 payload: the fixed part (94 bytes, 86 before TDS 7.2), then the variable-length fields it points to. With
     /// <paramref name="featureExtension"/> (the features and their terminator), ibExtension points to the offset of the

@@ -970,7 +970,8 @@ internal static partial class MediaContainer
                 // bytes each), reserved (2), reference_count (2), then (reference_type and size, duration, SAP)
                 var timescale = ReadBigEndian(payload, 8, 4);
                 var position = payload.Length > 0 && payload[0] != 0 ? 30 : 22;
-                var count = (int)ReadBigEndian(payload, position, 2);
+                // Only the references whose type and duration are in the box are read
+                var count = Math.Min((int)ReadBigEndian(payload, position, 2), Math.Max(0, (payload.Length - position + 2) / 12));
                 var total = 0d;
                 for (var i = 0; i < count; i++)
                 {

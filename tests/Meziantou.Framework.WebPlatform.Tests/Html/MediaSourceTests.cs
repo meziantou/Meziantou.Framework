@@ -182,6 +182,25 @@ public sealed class MediaSourceTests : IDisposable
         static byte[] FullBox(ReadOnlySpan<byte> type, int versionAndFlags, ReadOnlySpan<byte> payload) => Box(type, [.. BigEndian(versionAndFlags), .. payload]);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void MediaContainer_SegmentIndexes_ReadOnlyTheReferencesOfTheBox()
+    {
+        // Each segment index declares 65,535 references and has none: the references outside of the box are not read
+        byte[] sidx = [0, 0, 0, 32, .. "sidx"u8, .. new byte[4], 0, 0, 0, 1, 0, 0, 0x03, 0xE8, .. new byte[10], 0xFF, 0xFF];
+        var data = new byte[sidx.Length * 50_000];
+        for (var offset = 0; offset < data.Length; offset += sidx.Length)
+        {
+            sidx.CopyTo(data, offset);
+        }
+
+        var container = CpuTimeBudget.Run("Reading many segment indexes", TimeSpan.FromSeconds(1), () =>
+        {
+            MediaContainer.Parse(data);
+            return MediaContainer.SniffContainer(data);
+        });
+        Assert.Equal("mp4", container);
+    }
+
     [Fact]
     public void WithoutSegmentParser_NoTypeIsSupported()
     {

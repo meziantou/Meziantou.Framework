@@ -239,6 +239,34 @@ public sealed class CssTransitionsTests : IDisposable
         Assert.Equal("rgb(128, 191, 0)", GetComputed(child, "border-top-color"));
     }
 
+    // The inheritance of a value from the transition of an ancestor is looked up once per style, not for each descendant
+    [Fact(DisableParallelization = true)]
+    public void InheritedValues_DeepTree_StartNoTransition_InLinearTime()
+    {
+        var document = Load("<style>* { transition: all 100s -50s linear }</style><div id=target style='color: rgb(0, 0, 0)'></div>");
+        var target = (HtmlElement)document.GetElementById("target")!;
+        Element parent = target;
+        for (var i = 0; i < 3000; i++)
+        {
+            var div = document.CreateElement("div");
+            parent.AppendChild(div);
+            parent = div;
+        }
+
+        var color = CpuTimeBudget.Run("Computing the color of a deep tree under a transition", TimeSpan.FromSeconds(10), () =>
+        {
+            GetComputed(parent, "color");
+            target.Style.SetProperty("color", "rgb(200, 0, 0)");
+            return GetComputed(parent, "color");
+        });
+
+        Assert.Equal("rgb(100, 0, 0)", color);
+
+        // The descendants inherit the value of the transition of the target: they have no transition of their own
+        var transition = Assert.IsType<CssTransition>(Assert.Single(document.GetAnimations()));
+        Assert.Equal("color", transition.TransitionProperty);
+    }
+
     [Fact]
     public void ImportantDeclarationsDoNotWinOverTransitions()
     {

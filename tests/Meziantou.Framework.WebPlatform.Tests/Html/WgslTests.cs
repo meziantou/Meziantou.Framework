@@ -158,6 +158,8 @@ public sealed class WgslTests
     [InlineData("const_assert array<f32, 2000000000>()[0] == 0.0;", "more than the 65536 of a const-expression")]
     [InlineData("const a = array<array<f32, 46000>, 46000>();", "more than the 65536 of a const-expression")]
     [InlineData("struct S { a: f32, b: array<f32, 65536> } fn f() { _ = S(); }", "more than the 65536 of a const-expression")]
+    [InlineData("struct S { a: array<u32, 2147483647>, b: u32 } const s = S();", "more than the 65536 of a const-expression")]
+    [InlineData("struct S { a: array<u32, 2147483647>, b: array<u32, 2147483647> } const s = S();", "too large")]
     [InlineData("fn f() { let a = false && array<u32, 100000>()[0] == 0u; }", "more than the 65536 of a const-expression")]
     [InlineData("enable f16; const v = length(vec2(-65504.0h, -63.96875h));", "cannot be represented")]
     [InlineData("const v = faceForward(vec2f(1), vec2f(-3e38), vec2f(-3e38));", "cannot be represented")]

@@ -246,7 +246,7 @@ internal sealed class WgslArrayType : WgslType
 
     public override string Name => Count is { } count ? $"array<{Element.Name}, {count}>" : OverrideCount is not null ? $"array<{Element.Name}, override>" : $"array<{Element.Name}>";
 
-    public override int ComponentCount => (Count ?? 0) * Element.ComponentCount;
+    public override int ComponentCount => (int)Math.Min((long)(Count ?? 0) * Element.ComponentCount, int.MaxValue);
 
     public override bool IsConstructible => Count is not null && Element.IsConstructible;
 
@@ -335,14 +335,16 @@ internal sealed class WgslStructType(string name, bool isBuiltin = false) : Wgsl
         {
             if (_componentCount < 0)
             {
-                var count = 0;
+                // The count saturates at int.MaxValue: the members can be arrays of up to int.MaxValue components each, and a
+                // structure that large is rejected by the limits that read the count (it must not wrap to a negative value)
+                var count = 0L;
                 foreach (var member in Members)
                 {
-                    member.ComponentOffset = count;
+                    member.ComponentOffset = (int)Math.Min(count, int.MaxValue);
                     count += member.Type.ComponentCount;
                 }
 
-                _componentCount = count;
+                _componentCount = (int)Math.Min(count, int.MaxValue);
             }
 
             return _componentCount;

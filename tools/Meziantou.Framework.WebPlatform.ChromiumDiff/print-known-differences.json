@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "fixture": "flex-body-empty-chapter.html",
+    "scenario": "*",
+    "reason": "Chromium prints a blank page for the empty paragraph between two forced breaks (the library, as Gecko, does not: WPT css/css-page/page-name-zero-height-001-print.html), and lays out the items of the column flex body after it in the width of the first page"
+  }
+]

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meeting minutes</title>
+<style>
+  /* A root as tall as the page, and an empty paragraph that a template leaves before the first section, which starts a page:
+     as in Chromium, the first page holds only the empty paragraph, and the section starts the second page, in its width */
+  html, body { height: 100% }
+  body { font-size: 14px; line-height: 20px }
+  @page { size: 600px 400px; margin: 30px 40px }
+  @page :first { margin-right: 240px }
+  section { break-before: page }
+  h1 { font-size: 24px; line-height: 32px; margin: 0 0 12px }
+  p { margin: 0 0 12px }
+</style>
+</head>
+<body>
+<p></p>
+<section>
+  <h1>Meeting minutes</h1>
+  <p>The team reviewed the printing of the reports. The pages of a report may have different widths: the first page leaves room for a binding margin, and the pages after it use the whole width of the sheet.</p>
+  <p>The next meeting reviews the templates of the invoices and of the delivery notes.</p>
+</section>
+</body>
+</html>

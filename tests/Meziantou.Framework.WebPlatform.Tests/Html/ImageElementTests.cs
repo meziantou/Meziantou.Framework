@@ -10,6 +10,8 @@ public sealed class ImageElementTests : IDisposable
     // A 2x3 PNG (only the header is read)
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 2, 0, 0, 0, 3, 8, 6, 0, 0, 0];
 
+    private static readonly byte[] RotatedJpeg = [0xFF, 0xD8, 0xFF, 0xE1, 0, 34, .. "Exif\0\0"u8, (byte)'I', (byte)'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xC0, 0, 17, 8, 0, 2, 0, 3, 3];
+
     private readonly BrowsingContextScope _contexts = new();
     private readonly List<ScriptError> _errors = [];
     private readonly List<string> _requests = [];
@@ -52,6 +54,14 @@ public sealed class ImageElementTests : IDisposable
                 test._slowRequestTokens.Add(cancellationToken);
                 return new ValueTask<DocumentResource?>(new TaskCompletionSource<DocumentResource?>().Task);
             }
+
+            // A JPEG of 3x2 pixels whose EXIF orientation rotates it to 2x3, served by both origins; redirect.jpg redirects to
+            // the one of its query string
+            if (request.Url.EndsWith("/rotated.jpg", StringComparison.Ordinal) && !request.Url.Contains('?', StringComparison.Ordinal))
+                return ValueTask.FromResult<DocumentResource?>(new DocumentResource(RotatedJpeg) { Headers = [new("Content-Type", "image/jpeg")] });
+
+            if (request.Url.Contains("/redirect.jpg?", StringComparison.Ordinal))
+                return ValueTask.FromResult<DocumentResource?>(new DocumentResource("") { StatusCode = 302, Headers = [new("Location", request.Url[(request.Url.IndexOf('?', StringComparison.Ordinal) + 1)..])] });
 
             var dpr = request.Url.IndexOf("?dpr=", StringComparison.Ordinal) is var index and >= 0 ? request.Url[(index + 5)..] : null;
             var resource = request.Url.Contains(".png", StringComparison.Ordinal)
@@ -146,6 +156,26 @@ public sealed class ImageElementTests : IDisposable
 
         // Not rendered: the natural size replaced by the attributes
         Assert.Equal((10u, 3u), Size("d"));
+
+        (uint, uint) Size(string id)
+        {
+            var image = (HtmlImageElement)document.GetElementById(id)!;
+            return (image.Width, image.Height);
+        }
+    }
+
+    [Fact]
+    public void ImageOrientationNone_DoesNotApplyToTheImagesRedirectedToAnotherOrigin()
+    {
+        // "image-orientation: none" applies to the CORS-same-origin images only: the response of a request redirected to
+        // another origin is opaque, whatever the URL of the request
+        var document = Load("""
+            <style>img { image-orientation: none }</style>
+            <img id=a src=rotated.jpg><img id=b src="redirect.jpg?https://example.com/rotated.jpg"><img id=c src="redirect.jpg?https://other.example/rotated.jpg">
+            """);
+        Assert.Equal((3u, 2u), Size("a"));
+        Assert.Equal((3u, 2u), Size("b"));
+        Assert.Equal((2u, 3u), Size("c"));
 
         (uint, uint) Size(string id)
         {

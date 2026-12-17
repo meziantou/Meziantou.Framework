@@ -199,7 +199,7 @@ public partial class HtmlInputElement
         request.Image = image;
         if (request.Key is { } key)
         {
-            (document.AvailableImages ??= [])[key] = new AvailableImage(naturalSize, image, bytes.Length);
+            (document.AvailableImages ??= [])[key] = new AvailableImage(naturalSize, image, bytes.Length, resource?.IsCorsSameOrigin ?? false);
         }
 
         // https://w3c.github.io/paint-timing/#sec-modifications-HTML: the image of the element finished loading (element timing)

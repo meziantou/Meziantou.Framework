@@ -847,6 +847,11 @@ public sealed class ToneAdjustmentTests
         Assert.Equal(-1e308, output.Evaluate(0));
         Assert.Equal(1e308, output.Evaluate(1));
 
+        // The difference of the outputs is rounded up: the output white is the largest value, not infinity
+        var largest = ToneCurve.CreateLevels(-1.2329129381389009e+141, 9.550163094306834e-171, outputBlack: 1.6874715152217375e+307, outputWhite: double.MaxValue);
+        Assert.Equal(double.MaxValue, largest.Evaluate(0));
+        Assert.Equal(double.MaxValue, largest.Evaluate(1));
+
         var table = ToneCurve.CreateFromTable(-1e308, 1e308, -1e308);
         Assert.Equal(-1e308, table.Evaluate(0));
         Assert.Equal(0, table.Evaluate(0.25));

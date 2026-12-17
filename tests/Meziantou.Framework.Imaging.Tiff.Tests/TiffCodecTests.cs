@@ -4206,6 +4206,16 @@ public sealed class TiffCodecTests
             Assert.Equal("Scaled decoding", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(data, new ImageDecodeOptions { ScaleDenominator = 2 })).Feature);
         }
 
+        // An image beyond the limits, which the page is within, is larger than the page: it is not a reduced resolution
+        var taller = CreatePyramid("chain", [CreatePyramidLevel(150, 400, 2)], bigTiff: false);
+        var limited = new ImageConfiguration { Limits = new ImageResourceLimits { MaxHeight = 300 } };
+        using (var decoded = Image.Load(taller, new ImageDecodeOptions { Configuration = limited, TargetSize = new Size(10, 10) }))
+        {
+            Assert.Equal(new Size(300, 200), decoded.Size);
+        }
+
+        Assert.Equal("Scaled decoding", Assert.Throws<UnsupportedImageFeatureException>(() => Image.Load(taller, new ImageDecodeOptions { Configuration = limited, ScaleDenominator = 2 })).Feature);
+
         // Every image of the file is still a page of the collection, decoded at full resolution
         var pyramid = CreatePyramid("chain", [CreatePyramidLevel(150, 100, 2)], bigTiff: false);
         var collection = ImageCollection.Load(pyramid);

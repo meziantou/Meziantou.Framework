@@ -31,7 +31,10 @@ internal static class StableMath
     public static double Lerp(double from, double to, double amount)
     {
         var difference = to - from;
-        return double.IsFinite(difference) ? from + (amount * difference) : ((1 - amount) * from) + (amount * to);
+        var result = double.IsFinite(difference) ? from + (amount * difference) : ((1 - amount) * from) + (amount * to);
+
+        // The rounding of the difference can take the result past the ends, up to infinity near double.MaxValue
+        return from <= to ? Math.Clamp(result, from, to) : Math.Clamp(result, to, from);
     }
 
     /// <summary>Gets the position of a value in a range, as a fraction of it: 0 at its start, 1 at its end.</summary>

@@ -33,6 +33,34 @@ public sealed class DocumentNamedItemTests
         Assert.Equal(["f", "e", "iid", "i", "oid", "o"], document.GetSupportedPropertyNames());
     }
 
+    // The first element with an ID is found by one walk of the tree, not by comparing the positions of the elements
+    [Fact(DisableParallelization = true)]
+    public void GetElementById_ManyElementsWithTheSameId_ReturnsTheFirstOneInTreeOrder()
+    {
+        var document = HtmlDocumentParser.ParseDocument("<!DOCTYPE html><body>" + string.Concat(Enumerable.Repeat("<p id=x></p>", 100_000)));
+        var body = document.Body!;
+        var paragraphs = body.Children.ToArray();
+
+        var (firstResult, resultAfterRemoval) = CpuTimeBudget.Run("Finding the first of many elements with the same ID", TimeSpan.FromSeconds(5), () =>
+        {
+            var beforeRemoval = document.GetElementById("x");
+            paragraphs[0].Remove();
+            return (beforeRemoval, document.GetElementById("x"));
+        });
+        Assert.Same(paragraphs[0], firstResult);
+        Assert.Same(paragraphs[1], resultAfterRemoval);
+
+        var first = document.CreateElement("span");
+        first.Id = "x";
+        body.Prepend(first);
+        Assert.Same(first, document.GetElementById("x"));
+
+        paragraphs[2].Id = "y";
+        first.Id = "y";
+        Assert.Same(first, document.GetElementById("y"));
+        Assert.Same(paragraphs[1], document.GetElementById("x"));
+    }
+
     [Fact]
     public void SeveralElements_ReturnsALiveCollectionInTreeOrder()
     {

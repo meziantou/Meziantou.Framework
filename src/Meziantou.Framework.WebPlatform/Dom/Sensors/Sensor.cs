@@ -652,14 +652,14 @@ internal sealed class WindowSensors : IPermissionObserver
     }
 
     /// <summary>
-    /// https://w3c.github.io/sensors/#can-expose-sensor-readings: the document is in a secure context, visible, and same
-    /// origin-domain with the document of the focused area of its top-level browsing context
-    /// (https://w3c.github.io/sensors/#focus-and-origin-check).
+    /// https://w3c.github.io/sensors/#can-expose-sensor-readings: the document is in a secure context, visible, its top-level
+    /// browsing context has the system focus, and it is same origin-domain with the document of the focused area of its
+    /// top-level browsing context (https://w3c.github.io/sensors/#focus-and-origin-check).
     /// </summary>
     public bool CanExposeSensorReadings()
     {
         var document = Window.Document;
-        if (!Window.IsSecureContext || document.Hidden || !document.IsFullyActive)
+        if (!Window.IsSecureContext || document.Hidden || !document.IsFullyActive || document.BrowsingContext is not { HasSystemFocus: true })
             return false;
 
         if (FocusModel.GetCurrentlyFocusedAreaOf(document) is not { } focusedArea)

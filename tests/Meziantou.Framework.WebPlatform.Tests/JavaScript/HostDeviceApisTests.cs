@@ -6296,6 +6296,25 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void Sensor_WithoutSystemFocus_GetsNoReading()
+    {
+        var provider = new DeviceSensorProvider();
+        var accelerometer = provider.AddSensor(DeviceSensorType.Accelerometer);
+        var document = Load("<script>" + SensorScript + "startSensor(new Accelerometer());</script>", new BrowsingContextOptions { Sensors = new DeviceSensorsOptions { Provider = provider }, Permissions = GrantedSensorPermissions() });
+        Run(document);
+
+        document.BrowsingContext!.HasSystemFocus = false;
+        accelerometer.Update(DeviceSensorReading.FromXyz(1, 2, 3));
+        Run(document);
+        Assert.Equal("activate", Run(document, "done()"));
+
+        document.BrowsingContext.HasSystemFocus = true;
+        accelerometer.Update(DeviceSensorReading.FromXyz(4, 5, 6));
+        Run(document);
+        Assert.Equal("activate|4,5,6", Run(document, "done()"));
+    }
+
+    [Fact]
     public void Sensor_NotAllowedByPermissionsPolicy_ThrowsSecurityError()
     {
         var document = Load("""

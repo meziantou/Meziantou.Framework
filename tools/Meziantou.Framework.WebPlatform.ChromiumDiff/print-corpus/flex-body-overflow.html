@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Checklist</title>
+<style>
+  /* A root as tall as the page and a column flex body as tall as the root, whose items overflow it: when a page break pushes
+     the last lines of the list to the next page, the paragraph after it moves down with them */
+  html { height: 100% }
+  body { display: flex; flex-direction: column; height: 100%; margin: 8px; font-size: 14px; line-height: 20px }
+  @page { size: 400px 160px; margin: 30px }
+  p { margin: 0 0 10px }
+</style>
+</head>
+<body>
+<p>Check the paper tray<br>Check the toner<br>Print a test page<br>Check the margins<br>Check the page size<br>Check the orientation<br>Print the cover page<br>Print the report<br>Check the page numbers<br>Check the headers<br>Check the footers<br>Staple the report<br>File the report</p>
+<p>Sign the checklist when every step is done.</p>
+</body>
+</html>

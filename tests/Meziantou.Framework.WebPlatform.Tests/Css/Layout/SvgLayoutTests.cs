@@ -716,6 +716,21 @@ public sealed class SvgLayoutTests : IDisposable
         Assert.Equal("t", document.ElementFromPoint(50, 50)!.Id);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void ClipPath_ReferencesWithDifferentTransforms_AreTestedAFiniteNumberOfTimes()
+    {
+        // Each level has 3 elements that reference the next level with different transforms, and the last level does not
+        // contain the point: 3^16 points to test without a limit
+        const int Count = 16;
+        var clips = string.Concat(Enumerable.Range(0, Count).Select(i => i + 1 < Count
+            ? string.Create(CultureInfo.InvariantCulture, $"<clipPath id=c{i}><rect width=200 height=200 transform='translate(1 0)' clip-path='url(#c{i + 1})' /><rect width=200 height=200 transform='rotate(1)' clip-path='url(#c{i + 1})' /><rect width=200 height=200 transform='scale(1.01)' clip-path='url(#c{i + 1})' /></clipPath>")
+            : string.Create(CultureInfo.InvariantCulture, $"<clipPath id=c{i}><rect x=1000 width=10 height=10 /></clipPath>")));
+        var document = Parse("<svg id=s width=200 height=200 style='display: block'>" + clips + "<rect id=t width=200 height=200 clip-path='url(#c0)' /></svg>");
+        var element = CpuTimeBudget.Run("Hit testing clip paths referenced with different transforms", TimeSpan.FromSeconds(3), () => document.ElementFromPoint(50, 50));
+
+        Assert.Equal("s", element!.Id);
+    }
+
     [Fact]
     public void ClipPath_TextIsHit()
     {

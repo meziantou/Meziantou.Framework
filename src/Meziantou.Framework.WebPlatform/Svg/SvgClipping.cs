@@ -24,7 +24,17 @@ internal static class SvgClipping
 
         /// <summary>The results of the clipPath elements: several elements of a clip path can reference the same one, at each level of a chain.</summary>
         public Dictionary<(Element Clip, SvgPoint Point), bool> Results { get; } = [];
+
+        /// <summary>The number of clipPath elements tested: the elements of a clip path that reference another one with different transforms test it at different points.</summary>
+        public int Evaluations { get; set; }
     }
+
+    /// <summary>
+    /// The maximum number of clipPath elements tested for a point: a chain of clip paths whose elements each reference the
+    /// previous level with a different transform would test an exponential number of points. Once it is reached, the point
+    /// is outside the clip paths that are not tested yet.
+    /// </summary>
+    internal const int MaxEvaluations = 10_000;
 
     // Not in Contains: the closure would be allocated by every call
     private static bool ContainsOnNewStack(Element element, SvgPoint point, SvgOutermostViewport? viewport, ClipState? state)
@@ -61,6 +71,9 @@ internal static class SvgClipping
         state ??= new ClipState();
         if (state.Results.TryGetValue((clip, local), out var result))
             return result;
+
+        if (++state.Evaluations > MaxEvaluations)
+            return false;
 
         if (!state.Active.Add(clip))
             return true;

@@ -79,24 +79,29 @@ internal static class HtmlElementStates
             if (!IsHtml(ancestor, "fieldset") || !ancestor.HasAttributeWithLocalName("disabled"))
                 continue;
 
-            // Is the element in the first legend child of the fieldset?
-            Element? firstLegend = null;
-            for (var c = ancestor.FirstChild; c is not null; c = c.NextSibling)
-            {
-                if (c is Element legend && IsHtml(legend, "legend"))
-                {
-                    firstLegend = legend;
-                    break;
-                }
-            }
-
-            if (firstLegend is not null && ReferenceEquals(child, firstLegend))
+            // Is the element in the first legend child of the fieldset? Only a legend can be the first one, and the first legend
+            // is cached by the fieldset: the children of the fieldset are not walked for each of its descendants.
+            if (child is Element childElement && IsHtml(childElement, "legend") && IsFirstLegendChild(ancestor, childElement))
                 continue;
 
             return true;
         }
 
         return false;
+    }
+
+    private static bool IsFirstLegendChild(Element fieldset, Element legend)
+    {
+        if (fieldset is HtmlFieldSetElement htmlFieldset)
+            return ReferenceEquals(htmlFieldset.GetFirstLegendChild(), legend);
+
+        for (var sibling = legend.PreviousSibling; sibling is not null; sibling = sibling.PreviousSibling)
+        {
+            if (sibling is Element element && IsHtml(element, "legend"))
+                return false;
+        }
+
+        return true;
     }
 
     public static bool IsEnabledCandidate(Element element) => element.IsHtmlNamespace && (element.LocalName is "button" or "input" or "select" or "textarea" or "optgroup" or "option" or "fieldset" || element is HtmlElement { IsCustomizedFormAssociatedCustomElement: true });

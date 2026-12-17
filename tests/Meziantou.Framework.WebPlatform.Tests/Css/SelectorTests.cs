@@ -578,6 +578,45 @@ public sealed class SelectorTests
         Assert.Equal(["d"], document.QuerySelectorAll(":checked").Select(n => ((Element)n).Id));
     }
 
+    // The children of the fieldset are not walked for each control
+    [Fact(DisableParallelization = true)]
+    public void Disabled_ManyControlsInADisabledFieldset_MatchedInLinearTime()
+    {
+        const int Count = 200_000;
+        var document = Parse("<!DOCTYPE html><fieldset disabled>" + string.Concat(Enumerable.Repeat("<input>", Count)) + "<legend><input id=a></legend><legend><input id=b></legend></fieldset>");
+        var (disabled, enabled) = CpuTimeBudget.Run("Matching :disabled and :enabled in a fieldset of many controls", TimeSpan.FromSeconds(5), () =>
+            (document.QuerySelectorAll("input:disabled").Count, document.QuerySelectorAll("input:enabled").Select(n => ((Element)n).Id).ToArray()));
+
+        Assert.Equal(Count + 1, disabled);
+        Assert.Equal(["a"], enabled);
+    }
+
+    // The children of the fieldset before its first legend are not walked for each control of the legend
+    [Fact(DisableParallelization = true)]
+    public void Disabled_ManyControlsInTheFirstLegendAfterManyChildren_MatchedInLinearTime()
+    {
+        const int Count = 100_000;
+        var document = Parse("<!DOCTYPE html><fieldset disabled>" + string.Concat(Enumerable.Repeat("<div></div>", Count)) + "<legend>" + string.Concat(Enumerable.Repeat("<input>", Count)) + "</legend><legend><input id=b></legend></fieldset>");
+        var fieldset = document.QuerySelector("fieldset")!;
+        var counts = CpuTimeBudget.Run("Matching :disabled and :enabled in the first legend after many children", TimeSpan.FromSeconds(5), () =>
+        {
+            var enabled = document.QuerySelectorAll("input:enabled").Count;
+            var disabled = document.QuerySelectorAll("input:disabled").Select(n => ((Element)n).Id).ToArray();
+
+            // The first legend changes when the children of the fieldset change
+            fieldset.InsertBefore(document.CreateElement("legend"), fieldset.FirstChild);
+            var disabledInNewFirstLegend = document.QuerySelectorAll("input:disabled").Count;
+            fieldset.RemoveChild(fieldset.FirstChild!);
+            var enabledAfterRemoval = document.QuerySelectorAll("input:enabled").Count;
+            return (Enabled: enabled, Disabled: disabled, DisabledInNewFirstLegend: disabledInNewFirstLegend, EnabledAfterRemoval: enabledAfterRemoval);
+        });
+
+        Assert.Equal(Count, counts.Enabled);
+        Assert.Equal(["b"], counts.Disabled);
+        Assert.Equal(Count + 1, counts.DisabledInNewFirstLegend);
+        Assert.Equal(Count, counts.EnabledAfterRemoval);
+    }
+
     [Fact]
     public void Checked_AttributeAddedAfterClick_DoesNotCheckTheRadio()
     {

@@ -759,7 +759,9 @@ internal static class SqlFunctions
 
     private static string? FormatCore(object? value, string? format)
     {
-        if (value is null)
+        // SQL Server formats with .NET Framework, where the precision of a standard numeric format is at most 99, and
+        // FORMAT returns NULL for an invalid format. .NET accepts up to 999,999,999 digits, which exhausts the memory.
+        if (value is null || HasTooLargePrecision(format))
         {
             return null;
         }
@@ -767,6 +769,22 @@ internal static class SqlFunctions
         return value is IFormattable formattable
             ? formattable.ToString(format, CultureInfo.InvariantCulture)
             : Convert.ToString(value, CultureInfo.InvariantCulture);
+    }
+
+    private static bool HasTooLargePrecision(string? format)
+    {
+        if (format is not { Length: > 1 } || !char.IsAsciiLetter(format[0]))
+        {
+            return false;
+        }
+
+        var precision = format.AsSpan(1);
+        if (precision.ContainsAnyExceptInRange('0', '9'))
+        {
+            return false;
+        }
+
+        return precision.TrimStart('0').Length > 2;
     }
 
     private static DateTime EoMonthCore(DateTime dateValue, int monthOffset)

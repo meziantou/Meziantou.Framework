@@ -117,8 +117,10 @@ internal readonly record struct UrlPatternMatchInput(string Protocol, string Use
 /// no surrogate (the inputs are URLs, which are ASCII): the regular expression of the specification backtracks polynomially, or
 /// exponentially for a repeated group with a prefix or a suffix, on an input that does not match (e.g. "/:a-:b-:c" or
 /// "/tags{-:tag}+"). This engine only rejects the inputs: the backtracking regular expression confirms the other ones (an
-/// input that matches is usually found quickly) and gives their groups. A match that takes more than
-/// <see cref="MatchTimeout"/> throws a <see cref="RegexMatchTimeoutException"/>, and the URL pattern does not match the input.
+/// input that matches is usually found quickly) and gives their groups. In the backtracking regular expression, a repeated
+/// segment wildcard whose separator can occur inside a segment is written without nested quantifiers, so that it tries each
+/// end of the group once, in the order of the specification (e.g. "/tags{-:tag}+-b*" on a URL that matches). A match that
+/// takes more than <see cref="MatchTimeout"/> throws a <see cref="RegexMatchTimeoutException"/>, and the URL pattern does not match the input.
 /// </remarks>
 internal sealed class UrlPatternComponent
 {
@@ -178,7 +180,8 @@ internal sealed class UrlPatternComponent
     {
         var partList = UrlPatternParser.ParsePatternString(input, options, encodingCallback);
         var (regularExpressionString, nameList) = UrlPatternParser.GenerateRegularExpressionAndNameList(partList, options);
-        var regularExpression = EcmaScriptRegex.Create(regularExpressionString, options.IgnoreCase, MatchTimeout, preferNonBacktracking: false)
+        var (backtrackingRegularExpressionString, _) = UrlPatternParser.GenerateRegularExpressionAndNameList(partList, options, forBacktrackingEngine: true);
+        var regularExpression = EcmaScriptRegex.Create(backtrackingRegularExpressionString, options.IgnoreCase, MatchTimeout, preferNonBacktracking: false)
             ?? throw new TypeErrorException($"Invalid URL pattern '{input}': the regular expression is not valid");
 
         var (matchKind, literal) = GetMatchKind(regularExpressionString, partList, options);

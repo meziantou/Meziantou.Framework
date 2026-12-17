@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Meziantou.Framework.WebPlatform.Dom;
 using Meziantou.Framework.WebPlatform.Infra;
 using Meziantou.Framework.WebPlatform.Urls;
@@ -202,6 +203,83 @@ public sealed class UrlPatternTests
         var result = pattern.Exec(new UrlPatternInit { Pathname = "/tags-a-b-c" });
         Assert.NotNull(result);
         Assert.Equal("a-b-c", result.Pathname.Groups["tag"]);
+    }
+
+    [Fact(Timeout = 60_000)]
+    public async Task Exec_RepeatedSegmentWildcardWithPrefix_MatchesInLinearTime()
+    {
+        await Task.Yield();
+
+        // The group must end before "-b": a backtracking match tries every way to split the rest of the input between the
+        // iterations of the group before it finds this end
+        var pattern = new UrlPattern(new UrlPatternInit { Pathname = "/tags{-:tag}+-b*" });
+        var tail = string.Concat(Enumerable.Repeat("-a", 1_000));
+        var result = pattern.Exec(new UrlPatternInit { Pathname = "/tags-x-b" + tail });
+        Assert.NotNull(result);
+        Assert.Equal("x", result.Pathname.Groups["tag"]);
+        Assert.Equal(tail, result.Pathname.Groups["0"]);
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+
+        pattern = new UrlPattern(new UrlPatternInit { Search = "{:pair&}+x=*" });
+        tail = string.Concat(Enumerable.Repeat("&a", 1_000));
+        result = pattern.Exec(new UrlPatternInit { Search = "a&x=" + tail });
+        Assert.NotNull(result);
+        Assert.Equal("a", result.Search.Groups["pair"]);
+        Assert.Equal(tail, result.Search.Groups["0"]);
+    }
+
+    [Theory]
+    [InlineData("/", "/", "/tags{-:tag}+", "-a/b")]
+    [InlineData("/", "/", "/tags{-:tag}*", "-a/b")]
+    [InlineData("/", "/", "{-:a}+-:b", "-a/b")]
+    [InlineData("/", "/", "{-:a}*-b*", "-a/b")]
+    [InlineData("/", "/", "{:a-}+{-:b}+-b*", "-a/b")]
+    [InlineData("/", "/", "{-:a-}+:b", "-a/b")]
+    [InlineData("/", "/", "{a:x}+A*", "aA-/")]
+    [InlineData("/", "/", "{-/:x}+-:y", "-a/b")]
+    [InlineData("/", "/", "{ab:x}*b:y", "ab-/")]
+    [InlineData(".", "", "{:sub-}+.:domain", "-a.b")]
+    [InlineData("", "", "{:pair&}+", "&a=b")]
+    [InlineData("", "", "{:pair&}*&*", "&a=b")]
+    [InlineData("", "", "{&&:pair}+(a.*)", "&a=b")]
+    public void Exec_RepeatedSegmentWildcardWithSeparatorInSegments_MatchesAsTheSpecification(string delimiter, string prefix, string pattern, string alphabet)
+    {
+        // The backtracking regular expression of a repeated segment wildcard is written without nested quantifiers: it must give
+        // the same results as the regular expression of the specification, on every input over a few code points
+        foreach (var ignoreCase in new[] { false, true })
+        {
+            var options = new UrlPatternCompileOptions(delimiter, prefix, ignoreCase);
+            var component = UrlPatternComponent.Compile(pattern, value => value, options);
+            var (specificationRegularExpressionString, _) = UrlPatternParser.GenerateRegularExpressionAndNameList(component.Parts, options);
+            var specificationRegularExpression = EcmaScriptRegex.Create(specificationRegularExpressionString, ignoreCase);
+            Assert.NotNull(specificationRegularExpression);
+
+            // Without the match timeout of the component: a test run that overloads the machine must not make a match time out
+            var regularExpression = new Regex(component.RegularExpression.ToString(), component.RegularExpression.Options);
+
+            var inputs = new List<string> { "" };
+            for (var length = 1; length <= 7; length++)
+            {
+                foreach (var input in inputs.Where(input => input.Length == length - 1).ToList())
+                {
+                    foreach (var c in alphabet)
+                    {
+                        inputs.Add(input + c);
+                    }
+                }
+            }
+
+            foreach (var input in inputs)
+            {
+                var expected = specificationRegularExpression.Match(input);
+                var actual = regularExpression.Match(input);
+                Assert.True(expected.Success == actual.Success, $"'{pattern}' (ignoreCase: {ignoreCase}) on '{input}'");
+                for (var group = 1; group <= component.GroupNameList.Length; group++)
+                {
+                    Assert.True(expected.Groups[group].Success == actual.Groups[group].Success && expected.Groups[group].Value == actual.Groups[group].Value, $"Group {group} of '{pattern}' (ignoreCase: {ignoreCase}) on '{input}'");
+                }
+            }
+        }
     }
 
     [Fact(Timeout = 60_000)]

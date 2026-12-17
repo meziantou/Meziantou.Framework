@@ -127,7 +127,7 @@ public static partial class WebPlatformFuzzTargets
     [
         ":id", ":name*", ":name+", ":name?", "*", "{", "}", "}?", "}*", "}+", "(", ")", "(\\d+)", "(.*)", "(?:", "(?=", "(?!", "(?<=", "(?<n>",
         "[", "]", "[^", "[a-z]", "\\", "|", "^", "$", "\\p{L}", "\\q{", "--", "&&", "?", "#", "https://", "*://", "https://*.example.com/",
-        "/:path*", "?q=:value", "#:hash",
+        "/:path*", "?q=:value", "#:hash", "{-:tag}+", "{:pair&}*",
     ];
 
     /// <summary>The tokens of the cookies target: the attributes of the Set-Cookie header.</summary>
@@ -1050,7 +1050,8 @@ public static partial class WebPlatformFuzzTargets
     /// Compiles a URL pattern (its regular expressions), and matches it. <c>test</c> agrees with <c>exec</c>, and a component
     /// decides as its regular expression does and returns the same groups: the trivial components (a lone wildcard, a fixed
     /// text) decide without their regular expression, and the other ones reject the inputs with the non-backtracking engine
-    /// when they can.
+    /// when they can. The regular expression matches as the one of the specification, which nests the quantifiers of the
+    /// repeated wildcards.
     /// </summary>
     [FuzzTarget("webplatform-urlpattern", MaxLength = 128 * 1024)]
     [FuzzSeedSource(nameof(GetUrlPatternSeeds))]
@@ -1110,12 +1111,22 @@ public static partial class WebPlatformFuzzTargets
         foreach (var name in components)
         {
             var component = pattern.GetComponent(name);
+
+            // The backtracking regular expression writes some repeated segment wildcards without nested quantifiers: it matches as
+            // the regular expression of the specification, whose matches can take exponential time (the component is not checked
+            // against it after a match times out)
+            var (specificationRegularExpressionString, _) = UrlPatternParser.GenerateRegularExpressionAndNameList(component.Parts, component.Options);
+            var specificationRegularExpression = EcmaScriptRegex.Create(specificationRegularExpressionString, component.Options.IgnoreCase, TimeSpan.FromMilliseconds(100), preferNonBacktracking: false);
+            FuzzAssert.True(specificationRegularExpression is not null, $"The regular expression of the specification of {FuzzAssert.Format(component.PatternString)} is not valid");
+            var checkSpecificationRegularExpression = true;
             foreach (var value in values)
             {
                 // The line terminators are the only code points "." does not match, and a fixed text matches neither a prefix nor another case
                 foreach (var candidate in new[] { value, value + "\n", "\r" + value, value + (char)0x2028, (char)0x2029 + value, value + "x", value.Length > 0 ? value[..^1] : "", value.ToUpperInvariant() })
                 {
                     var expected = component.RegularExpression.Match(candidate);
+                    checkSpecificationRegularExpression = checkSpecificationRegularExpression
+                        && CheckUrlPatternSpecificationRegularExpression(specificationRegularExpression, expected, candidate, component.PatternString, component.GroupNameList.Length);
                     FuzzAssert.Equal(expected.Success, component.IsMatch(candidate), $"The {name} {FuzzAssert.Format(candidate)} does not match {FuzzAssert.Format(component.PatternString)} as its regular expression does");
                     if (expected.Success)
                     {
@@ -1127,6 +1138,33 @@ public static partial class WebPlatformFuzzTargets
         }
 
         static string FormatGroups(UrlPatternComponentResult result) => string.Join(", ", result.Groups.Select(group => group.Key + "=" + FuzzAssert.Format(group.Value)));
+    }
+
+    /// <summary>Checks that a match of a component is the one of the regular expression of the specification, and returns false if its match times out.</summary>
+    private static bool CheckUrlPatternSpecificationRegularExpression(System.Text.RegularExpressions.Regex specificationRegularExpression, System.Text.RegularExpressions.Match actual, string input, string patternString, int groupCount)
+    {
+        System.Text.RegularExpressions.Match expected;
+        try
+        {
+            expected = specificationRegularExpression.Match(input);
+        }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            return false;
+        }
+
+        FuzzAssert.Equal(expected.Success, actual.Success, $"{FuzzAssert.Format(input)} does not match {FuzzAssert.Format(patternString)} as the regular expression of the specification does");
+        if (!expected.Success)
+            return true;
+
+        for (var group = 1; group <= groupCount; group++)
+        {
+            var expectedGroup = expected.Groups[group];
+            var actualGroup = actual.Groups[group];
+            FuzzAssert.Equal(expectedGroup.Success ? expectedGroup.Value : null, actualGroup.Success ? actualGroup.Value : null, $"The group {group} of {FuzzAssert.Format(input)} differs from the one of the regular expression of the specification of {FuzzAssert.Format(patternString)}");
+        }
+
+        return true;
     }
 
     /// <summary>

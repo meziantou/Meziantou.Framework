@@ -38,6 +38,15 @@ internal sealed partial class OpenTypeFont
     private readonly ConcurrentDictionary<(int CodePoint, bool IsVertical, string? Language), (ushort Glyph, double Offset, double Advance)> _halfWidthAdjustments = new();
 
     /// <summary>
+    /// The maximum number of cached adjustments of <see cref="GetHalfWidthAdjustment"/>: the key contains the language of the
+    /// content, and the fonts (the installed fonts) are shared by the documents.
+    /// </summary>
+    internal const int MaxCachedHalfWidthAdjustmentCount = 4096;
+
+    /// <summary>The number of cached adjustments of <see cref="GetHalfWidthAdjustment"/>.</summary>
+    internal int CachedHalfWidthAdjustmentCount => _halfWidthAdjustments.Count;
+
+    /// <summary>
     /// Whether the <c>vert</c> feature of the font (of any script) substitutes a glyph by a single substitution: a character
     /// whose Vertical_Orientation is Tr is upright with its vertical alternate when the font has one, else rotated
     /// (https://www.unicode.org/reports/tr50/#vo).
@@ -68,30 +77,44 @@ internal sealed partial class OpenTypeFont
     /// </summary>
     public (double Offset, double Advance)? GetHalfWidthAdjustment(int codePoint, ushort glyph, bool isVertical, string? language)
     {
-        var result = _halfWidthAdjustments.GetOrAdd((codePoint, isVertical, language), static (key, font) =>
+        var key = (codePoint, isVertical, language);
+        if (!_halfWidthAdjustments.TryGetValue(key, out var result))
         {
-            try
-            {
-                Span<char> text = stackalloc char[2];
-                var length = new Rune(key.CodePoint).EncodeToUtf16(text);
-                var feature = key.IsVertical ? OpenTypeTag.Vhal : OpenTypeTag.Halt;
-                var full = font.Shape(text[..length], UnicodeScript.Han, isVertical: key.IsVertical, language: key.Language);
-                var half = font.Shape(text[..length], UnicodeScript.Han, isVertical: key.IsVertical, language: key.Language, features: [new ShapingFeature(feature, 1)]);
-                if (full.Length != 1 || half.Length != 1 || full.Info[0].Glyph != half.Info[0].Glyph)
-                    return default;
+            result = ComputeHalfWidthAdjustment(codePoint, isVertical, language);
 
-                var (before, after) = (full.Positions[0], half.Positions[0]);
-                return key.IsVertical
-                    ? ((ushort)full.Info[0].Glyph, -(after.YOffset - before.YOffset), -(after.YAdvance - before.YAdvance))
-                    : ((ushort)full.Info[0].Glyph, after.XOffset - before.XOffset, after.XAdvance - before.XAdvance);
-            }
-            catch (FontException)
+            // The cache is bounded: it is cleared when it is full
+            if (_halfWidthAdjustments.Count >= MaxCachedHalfWidthAdjustmentCount)
             {
-                return default;
+                _halfWidthAdjustments.Clear();
             }
-        }, this);
+
+            _halfWidthAdjustments.TryAdd(key, result);
+        }
 
         return result.Glyph == glyph && glyph != 0 ? (result.Offset, result.Advance) : null;
+    }
+
+    private (ushort Glyph, double Offset, double Advance) ComputeHalfWidthAdjustment(int codePoint, bool isVertical, string? language)
+    {
+        try
+        {
+            Span<char> text = stackalloc char[2];
+            var length = new Rune(codePoint).EncodeToUtf16(text);
+            var feature = isVertical ? OpenTypeTag.Vhal : OpenTypeTag.Halt;
+            var full = Shape(text[..length], UnicodeScript.Han, isVertical: isVertical, language: language);
+            var half = Shape(text[..length], UnicodeScript.Han, isVertical: isVertical, language: language, features: [new ShapingFeature(feature, 1)]);
+            if (full.Length != 1 || half.Length != 1 || full.Info[0].Glyph != half.Info[0].Glyph)
+                return default;
+
+            var (before, after) = (full.Positions[0], half.Positions[0]);
+            return isVertical
+                ? ((ushort)full.Info[0].Glyph, -(after.YOffset - before.YOffset), -(after.YAdvance - before.YAdvance))
+                : ((ushort)full.Info[0].Glyph, after.XOffset - before.XOffset, after.XAdvance - before.XAdvance);
+        }
+        catch (FontException)
+        {
+            return default;
+        }
     }
 
     /// <summary>

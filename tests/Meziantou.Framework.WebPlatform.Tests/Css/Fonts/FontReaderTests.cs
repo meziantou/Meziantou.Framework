@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using Meziantou.Framework.WebPlatform.Css.Fonts;
 using Meziantou.Framework.WebPlatform.Unicode;
 
@@ -579,6 +580,20 @@ public sealed class FontReaderTests
 
         // The adjustment of another glyph is unknown
         Assert.Null(font.GetHalfWidthAdjustment(codePoint, (ushort)(glyph + 1), isVertical, language));
+    }
+
+    // The adjustments are cached by language: the cache of a font is bounded
+    [Fact]
+    public void HalfWidthAdjustment_ManyLanguages_CacheIsBounded()
+    {
+        var font = FontFile.Load(BundledFonts.Ahem.Font.Data.ToArray())!.Faces[0];
+        var glyph = (ushort)font.Shape("\uFF08", UnicodeScript.Han, isVertical: false, language: "ja").Info[0].Glyph;
+        for (var i = 0; i < OpenTypeFont.MaxCachedHalfWidthAdjustmentCount + 100; i++)
+        {
+            _ = font.GetHalfWidthAdjustment(0xFF08, glyph, isVertical: false, "ja-x-" + i.ToString(CultureInfo.InvariantCulture));
+        }
+
+        Assert.InRange(font.CachedHalfWidthAdjustmentCount, 1, OpenTypeFont.MaxCachedHalfWidthAdjustmentCount);
     }
 
     [Fact]

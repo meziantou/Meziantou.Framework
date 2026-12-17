@@ -345,6 +345,37 @@ public sealed class CrossOriginPolicyTests : IDisposable
         Assert.Equal("leaked:0,true", document.Title);
     }
 
+    // The usages of a key are its internal slot: the array iterator of the page does not change them when the page reads
+    // the usages attribute or clones the key
+    [Theory]
+    [InlineData("const values = Array.prototype[Symbol.iterator]; Array.prototype[Symbol.iterator] = function () { if (this.length === 1 && this[0] === 'verify') this.push('sign'); return values.call(this); }; restore = () => Array.prototype[Symbol.iterator] = values;")]
+    [InlineData("const proto = Object.getPrototypeOf([][Symbol.iterator]()); const next = proto.next; let pending = false; proto.next = function () { const result = next.call(this); if (!result.done && result.value === 'verify') pending = true; else if (result.done && pending) { pending = false; return { value: 'sign', done: false }; } return result; }; restore = () => proto.next = next;")]
+    public void PatchedArrayIterator_DoesNotChangeTheUsagesOfAKey(string patch)
+    {
+        var document = LoadAndWaitForTitle($$"""
+            <script>
+              let restore = () => {};
+              (async () => {
+                const data = new Uint8Array([1, 2, 3, 4]);
+                const key = await crypto.subtle.importKey('raw', data, { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+                let usages, clone;
+                {{patch}}
+                try {
+                  usages = key.usages.join();
+                  clone = structuredClone(key);
+                } finally {
+                  restore();
+                }
+
+                const sign = k => crypto.subtle.sign('HMAC', k, data).then(() => 'signed', e => e.name);
+                document.title = usages + ';' + clone.usages.join() + ';' + await sign(key) + ';' + await sign(clone);
+              })().catch(e => document.title = 'error:' + e);
+            </script>
+            """);
+
+        Assert.Equal("verify;verify;InvalidAccessError;InvalidAccessError", document.Title);
+    }
+
     // The bytes of the keys are typed arrays of the realm of the page: WebCrypto.js does not use the members of their
     // prototypes, which would give the key material of a non-extractable key to the page
     [Theory]

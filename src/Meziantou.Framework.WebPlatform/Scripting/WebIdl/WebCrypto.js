@@ -32,6 +32,16 @@
   const isSecureContext = hooks.isSecureContext;
   const isObject = (value) => (typeof value === 'object' && value !== null) || typeof value === 'function';
 
+  // A new array of this realm with the items of an array mapped by a function. The loop does not use the array iterator,
+  // and the items are defined as data properties (the setters of Array.prototype are not called): the page can replace
+  // them, and they would receive the internal arrays of a key (e.g. its usages) or change the items
+  function mapArray(array, map) {
+    const result = [];
+    const length = array.length;
+    for (let i = 0; i < length; i++) defineProperty(result, i, { __proto__: null, value: map(array[i]), writable: true, enumerable: true, configurable: true });
+    return result;
+  }
+
   // ------------------------------------------------------------------------------------------------------------------
   // Records and interfaces
   // ------------------------------------------------------------------------------------------------------------------
@@ -531,11 +541,7 @@
   // (https://webidl.spec.whatwg.org/#js-dictionary: the members are in the order of the dictionary)
   function toObject(value) {
     if (value instanceof Uint8Array_ || (isObject(value) && getTypedArrayName(value) === 'Uint8Array')) return new Uint8Array_(value);
-    if (Array_.isArray(value)) {
-      const array = [];
-      for (const item of value) apply(arrayPush, array, [toObject(item)]);
-      return array;
-    }
+    if (Array_.isArray(value)) return mapArray(value, toObject);
 
     if (isObject(value)) {
       const object = {};
@@ -559,15 +565,13 @@
       return record;
     }
 
-    if (Array_.isArray(value)) {
-      const array = [];
-      for (const item of value) apply(arrayPush, array, [serializeValue(item)]);
-      return array;
-    }
+    if (Array_.isArray(value)) return mapArray(value, serializeValue);
 
     if (isObject(value)) {
       const object = ObjectCreate(null);
-      for (const key of ownKeys(value)) {
+      const keys = ownKeys(value);
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
         if (typeof key === 'string') object[key] = serializeValue(value[key]);
       }
 
@@ -578,16 +582,14 @@
   }
 
   function deserializeValue(value) {
-    if (Array_.isArray(value)) {
-      const array = [];
-      for (const item of value) apply(arrayPush, array, [deserializeValue(item)]);
-      return array;
-    }
+    if (Array_.isArray(value)) return mapArray(value, deserializeValue);
 
     if (isObject(value)) {
       if (isArrayBuffer(value.bytes)) return copyBufferBytes(value.bytes, 0, apply(arrayBufferByteLength, value.bytes, []));
       const object = ObjectCreate(null);
-      for (const key of ownKeys(value)) {
+      const keys = ownKeys(value);
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i];
         if (typeof key === 'string') object[key] = deserializeValue(value[key]);
       }
 
@@ -679,7 +681,7 @@
   function newJwk(kty, key) {
     const jwk = ObjectCreate(null);
     jwk.kty = kty;
-    jwk.key_ops = [...key.usages];
+    jwk.key_ops = mapArray(key.usages, (usage) => usage);
     jwk.ext = key.extractable;
     return jwk;
   }

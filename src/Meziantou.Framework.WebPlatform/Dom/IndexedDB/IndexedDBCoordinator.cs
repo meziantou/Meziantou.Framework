@@ -3,7 +3,8 @@ namespace Meziantou.Framework.WebPlatform.Dom;
 /// <summary>
 /// The state of the databases of an <see cref="IndexedDBBackend"/> shared by the windows and the workers that use it (on
 /// several threads): the connections, the connection queues (https://w3c.github.io/IndexedDB/#connection-queue) and the
-/// transaction scheduling (https://w3c.github.io/IndexedDB/#transaction-scheduling).
+/// transaction scheduling (https://w3c.github.io/IndexedDB/#transaction-scheduling). The state of a database is removed
+/// once it has no request, no connection and no transaction.
 /// </summary>
 internal sealed class IndexedDBCoordinator(IndexedDBBackend backend)
 {
@@ -11,6 +12,18 @@ internal sealed class IndexedDBCoordinator(IndexedDBBackend backend)
     private readonly Dictionary<(string Origin, string Name), IndexedDBDatabaseState> _databases = [];
 
     public IndexedDBBackend Backend { get; } = backend;
+
+    /// <summary>The number of databases whose state is kept.</summary>
+    internal int DatabaseCount
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _databases.Count;
+            }
+        }
+    }
 
     /// <summary>The version of a database, or the version before its live upgrade transaction (the uncommitted version is not visible).</summary>
     public ulong GetCommittedVersion(string origin, string name, ulong version)
@@ -24,27 +37,47 @@ internal sealed class IndexedDBCoordinator(IndexedDBBackend backend)
         return state?.GetUpgradeOldVersion() ?? version;
     }
 
+    /// <summary>
+    /// Returns the state of a database, created if needed, for a request that the caller adds to its connection queue
+    /// (<see cref="IndexedDBDatabaseState.Enqueue"/>): the state is kept until then.
+    /// </summary>
     public IndexedDBDatabaseState GetDatabase(string origin, string name)
     {
         lock (_lock)
         {
             if (!_databases.TryGetValue((origin, name), out var state))
             {
-                state = new IndexedDBDatabaseState(Backend, origin, name);
+                state = new IndexedDBDatabaseState(this, origin, name);
                 _databases.Add((origin, name), state);
             }
 
+            state.Reserve();
             return state;
+        }
+    }
+
+    /// <summary>Removes the state of a database that has no request, no connection and no transaction.</summary>
+    public void ReleaseIfIdle(IndexedDBDatabaseState state)
+    {
+        lock (_lock)
+        {
+            if (state.IsIdle && _databases.TryGetValue((state.Origin, state.Name), out var current) && current == state)
+            {
+                _databases.Remove((state.Origin, state.Name));
+            }
         }
     }
 }
 
 /// <summary>The shared state of a database: its connections, its connection queue and its live transactions.</summary>
-internal sealed class IndexedDBDatabaseState(IndexedDBBackend backend, string origin, string name)
+internal sealed class IndexedDBDatabaseState(IndexedDBCoordinator coordinator, string origin, string name)
 {
     private readonly LinkedList<IndexedDBConnectionRequest> _queue = [];
     private readonly List<IdbDatabase> _connections = [];
     private readonly List<IdbTransaction> _transactions = [];
+
+    // The requests that got the state and are not in the queue yet (see IndexedDBCoordinator.GetDatabase)
+    private int _reservations;
 
     /// <summary>Guards the connections, the queue and the transactions.</summary>
     public Lock Lock { get; } = new();
@@ -52,7 +85,7 @@ internal sealed class IndexedDBDatabaseState(IndexedDBBackend backend, string or
     /// <summary>Serializes the calls to the backend for the database.</summary>
     public Lock BackendLock { get; } = new();
 
-    public IndexedDBBackend Backend { get; } = backend;
+    public IndexedDBBackend Backend { get; } = coordinator.Backend;
 
     public string Origin { get; } = origin;
 
@@ -65,6 +98,7 @@ internal sealed class IndexedDBDatabaseState(IndexedDBBackend backend, string or
         lock (Lock)
         {
             _queue.AddLast(request);
+            _reservations--;
             start = _queue.Count == 1;
         }
 
@@ -91,7 +125,33 @@ internal sealed class IndexedDBDatabaseState(IndexedDBBackend backend, string or
             }
         }
 
+        if (next is null)
+        {
+            coordinator.ReleaseIfIdle(this);
+        }
+
         next?.Start();
+    }
+
+    /// <summary>Called by <see cref="IndexedDBCoordinator.GetDatabase"/> (under its lock): a request is about to be added to the queue.</summary>
+    public void Reserve()
+    {
+        lock (Lock)
+        {
+            _reservations++;
+        }
+    }
+
+    /// <summary>Whether the database has no request, no connection and no transaction.</summary>
+    public bool IsIdle
+    {
+        get
+        {
+            lock (Lock)
+            {
+                return _reservations == 0 && _queue.Count == 0 && _connections.Count == 0 && _transactions.Count == 0;
+            }
+        }
     }
 
     public void AddConnection(IdbDatabase connection)
@@ -119,6 +179,11 @@ internal sealed class IndexedDBDatabaseState(IndexedDBBackend backend, string or
         {
             _connections.Remove(connection);
             current = _queue.First?.Value;
+        }
+
+        if (current is null)
+        {
+            coordinator.ReleaseIfIdle(this);
         }
 
         current?.OnConnectionClosed();
@@ -153,6 +218,7 @@ internal sealed class IndexedDBDatabaseState(IndexedDBBackend backend, string or
         }
 
         ScheduleTransactions();
+        coordinator.ReleaseIfIdle(this);
     }
 
     /// <summary>

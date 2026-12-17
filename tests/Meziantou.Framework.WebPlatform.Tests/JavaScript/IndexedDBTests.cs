@@ -267,6 +267,30 @@ public sealed class IndexedDBTests : IDisposable
         transaction.Commit();
     }
 
+    [Fact]
+    public void Coordinator_ForgetsTheDatabasesWithoutConnection()
+    {
+        var backend = new InMemoryIndexedDBBackend();
+        var document = Load("""
+            <script>
+              const done = request => new Promise(resolve => { request.onsuccess = () => resolve(request.result); request.onerror = () => resolve(); });
+              (async () => {
+                for (let i = 0; i < 100; i++)
+                  await done(indexedDB.deleteDatabase('missing-' + i));
+                const closed = await done(indexedDB.open('closed'));
+                closed.close();
+                window.kept = await done(indexedDB.open('kept'));
+                document.title = 'done';
+              })();
+            </script>
+            """, backend);
+
+        Assert.Equal("done", document.Title);
+
+        // Only the state of the database that has a connection is kept
+        Assert.Equal(1, backend.Coordinator.DatabaseCount);
+    }
+
     private sealed class FailingBackend : IndexedDBBackend
     {
         public override IReadOnlyList<IndexedDBDatabaseInfo> GetDatabases(string origin) => throw new IOException("C:\\Users\\name\\db is locked");

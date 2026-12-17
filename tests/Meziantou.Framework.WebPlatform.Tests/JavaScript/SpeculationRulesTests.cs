@@ -69,6 +69,23 @@ public sealed class SpeculationRulesTests : IDisposable
         Assert.Empty(_errors);
     }
 
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData(""", "requires": ["anonymous-client-ip-when-cross-origin"]""", 0)]
+    public async Task ListRule_RedirectToAnotherOrigin_RequiresTheAnonymousClientIp(string requires, int expectedRequests)
+    {
+        _loader.Resources["https://example.com/redirect"] = new DocumentResource("") { StatusCode = 302, Headers = [new("Location", "https://other.example/next.html")] };
+        _loader.Resources["https://other.example/next.html"] = new DocumentResource("<title>next</title>");
+        Load($$"""
+            <script type="speculationrules">{ "prefetch": [{ "urls": ["/redirect"], "referrer_policy": "no-referrer"{{requires}} }] }</script>
+            """);
+        await _contexts.EventLoop.RunUntilIdleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Single(RequestsOf("https://example.com/redirect"));
+        Assert.Equal(expectedRequests, RequestsOf("https://other.example/next.html").Count);
+        Assert.Empty(_errors);
+    }
+
     [Fact]
     public async Task Navigation_UsesThePrefetchedResponse()
     {

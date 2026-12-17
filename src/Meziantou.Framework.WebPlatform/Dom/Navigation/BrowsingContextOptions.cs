@@ -1843,7 +1843,7 @@ public sealed record SpeculativeLoadingOptions
     /// Gets or sets whether the <see cref="DocumentLoader"/> hides the IP address of the client (e.g. with a proxy) for the
     /// requests whose <c>Sec-Purpose</c> header is <c>prefetch;anonymous-client-ip</c>. When it is false (the default), the
     /// cross-origin candidates of the rules that require it (<c>"requires": ["anonymous-client-ip-when-cross-origin"]</c>)
-    /// are not prefetched.
+    /// are not prefetched, and their prefetches are canceled when they are redirected to another origin.
     /// </summary>
     public bool AnonymousClientIpSupported { get; init; }
 }

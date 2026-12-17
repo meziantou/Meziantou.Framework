@@ -509,15 +509,17 @@ internal static class PaintOrder
         if (!box.IsInlineBox || box.Continuation is null || box.PreviousContinuation is not null || !ReferenceEquals(box.FirstFragment, layer))
             return null;
 
-        // The blocks are the siblings of the anonymous block box of the first part of the inline box
-        var outermost = box;
-        while (outermost.Parent is { IsInlineBox: true } parent)
+        // The blocks are the siblings of the anonymous block box of the first part of the inline box, before the anonymous block
+        // box of its last part
+        var last = box;
+        while (last.Continuation is { } next)
         {
-            outermost = parent;
+            last = next;
         }
 
+        var end = GetOutermostInline(last).Parent;
         List<BoxFragment>? blocks = null;
-        for (var sibling = outermost.Parent?.NextSibling; sibling is not null; sibling = sibling.NextSibling)
+        for (var sibling = GetOutermostInline(box).Parent?.NextSibling; sibling is not null && !ReferenceEquals(sibling, end); sibling = sibling.NextSibling)
         {
             if (sibling is ContainerBox { SplitInlineParent: not null, FirstFragment: BoxFragment fragment } block && IsPaintedInInlineLayer(fragment) && ReferenceEquals(GetSplitInlineLayerBox(block), box))
             {
@@ -536,6 +538,16 @@ internal static class PaintOrder
         }
 
         return blocks;
+
+        static ContainerBox GetOutermostInline(ContainerBox inline)
+        {
+            while (inline.Parent is { IsInlineBox: true } parent)
+            {
+                inline = parent;
+            }
+
+            return inline;
+        }
     }
 
     /// <summary>Paints the blocks split out of an inline box in its layer, below its inline content: their backgrounds, their floats and their inline content.</summary>

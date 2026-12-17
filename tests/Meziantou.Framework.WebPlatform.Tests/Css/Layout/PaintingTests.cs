@@ -139,6 +139,19 @@ public sealed class PaintingTests : IDisposable
         Assert.Contains("last", ids);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void SplitPositionedInlines_ManyBoxes_ArePaintedInLinearTime()
+    {
+        // The blocks split out of a positioned inline box are found among the siblings between its first and its last part, not
+        // among all the next siblings
+        const int Count = 15_000;
+        var html = new System.Text.StringBuilder();
+        html.Insert(0, "<span style='position: relative'>a<div></div>b</span>", Count);
+        html.Append("<span style='position: relative; left: 5px'>a<div id=last style='background: rgb(255, 0, 0); height: 10px'></div>b</span>");
+        var dump = CpuTimeBudget.Run("Painting the blocks split out of positioned inline boxes", TimeSpan.FromSeconds(40), () => Dump(Parse(html.ToString())));
+        Assert.Contains("fill #ff0000  [div#last]", dump, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void FormControls_NativeFrame()
     {

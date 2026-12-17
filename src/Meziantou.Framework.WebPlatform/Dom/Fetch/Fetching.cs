@@ -622,8 +622,9 @@ internal static class Fetching
             // The file: URLs are left to the implementation: the loader gets the resources of the documents (but not the ones
             // of fetch() and XMLHttpRequest), without the HTTP semantics (no credentials, no redirect). As in the browsers, only
             // a local file can load the local files: the subresources of the other documents (of the web, of a data: URL...)
-            // are network errors (the navigations are checked by the navigation)
-            case "file" when request.Destination != RequestDestination.Empty && (request.Client is null || request.Mode == RequestMode.Navigate || BrowsingContext.IsLocalFileDocument(request.Client)):
+            // are network errors (the navigations are checked by the navigation). The resources of the embed and object
+            // elements have the "navigate" mode but are not navigations: they are checked as the subresources
+            case "file" when request.Destination != RequestDestination.Empty && (request.Client is null || (request.Mode == RequestMode.Navigate && request.Destination is not (RequestDestination.Embed or RequestDestination.Object)) || BrowsingContext.IsLocalFileDocument(request.Client)):
                 return await NetworkFetchAsync(request, [.. request.HeaderList], includeCredentials: false, dictionary: null, cancellationToken).ConfigureAwait(false);
 
             default:

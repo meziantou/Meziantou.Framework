@@ -360,14 +360,18 @@ public sealed class NavigationApiTests : IDisposable
     }
 
     [Theory]
-    [InlineData("https://example.com/", false)]
-    [InlineData("file:///index.html", true)]
-    public void Subresource_FileUrl_IsLoadedOnlyByAFile(string documentUrl, bool expected)
+    [InlineData("<link rel=stylesheet href='file:///file.css'>", "https://example.com/", false)]
+    [InlineData("<link rel=stylesheet href='file:///file.css'>", "file:///index.html", true)]
+    [InlineData("<embed src='file:///file.css'>", "https://example.com/", false)]
+    [InlineData("<embed src='file:///file.css'>", "file:///index.html", true)]
+    [InlineData("<object data='file:///file.css'></object>", "https://example.com/", false)]
+    [InlineData("<object data='file:///file.css'></object>", "file:///index.html", true)]
+    public void Subresource_FileUrl_IsLoadedOnlyByAFile(string html, string documentUrl, bool expected)
     {
-        Load("<link rel=stylesheet href='file:///style.css'>", documentUrl);
+        Load(html, documentUrl);
         lock (_loader.Requests)
         {
-            Assert.Equal(expected, _loader.Requests.Exists(request => request.Url == "file:///style.css"));
+            Assert.Equal(expected, _loader.Requests.Exists(request => request.Url == "file:///file.css"));
         }
     }
 

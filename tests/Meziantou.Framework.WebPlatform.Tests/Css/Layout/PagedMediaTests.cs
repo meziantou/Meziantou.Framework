@@ -745,6 +745,24 @@ public sealed class PagedMediaTests : IDisposable
 
     [Theory]
     [InlineData("")]
+    [InlineData("html { height: 100% } body { height: 100% }")]
+    [InlineData("body { height: 50px }")]
+    [InlineData("body { height: 300px }")]
+    public void Pages_ItemAfterAnItemPushedByABreakInAColumnFlexContainerFollowsIt(string style)
+    {
+        // The line of the first paragraph that the break crosses is pushed to the second page: the paragraph after it follows it
+        var document = Parse($$"""
+            <style>@page { size: 200px 100px; margin: 0 } body { margin: 5px; display: flex; flex-direction: column; font-size: 10px; line-height: 10px } p { margin: 0 0 10px } {{style}}</style>
+            <p id=a>1<br>2<br>3<br>4<br>5<br>6<br>7<br>8<br>9<br>10<br>11<br>12</p><p id=b>after</p>
+            """);
+        using var session = document.BeginPrint(Options);
+        var pages = session.GetPages();
+        Assert.Equal([(0, 5d, 95d), (1, 0d, 30d)], GetPageRects(pages, document.GetElementById("a")!).Select(r => (r.Page, r.Rect.Y, r.Rect.Height)));
+        Assert.Equal([(1, 40d, 10d)], GetPageRects(pages, document.GetElementById("b")!).Select(r => (r.Page, r.Rect.Y, r.Rect.Height)));
+    }
+
+    [Theory]
+    [InlineData("")]
     [InlineData("body { min-height: 100vh }")]
     [InlineData("html { display: flex; flex-direction: column } body { flex: 1 }")]
     [InlineData("html, body { height: 100% }")]

@@ -128,6 +128,10 @@ var pages = context.RenderPages();
   content overflows the body, also when that margin collapses with the margins of empty paragraphs after the block (unlike
   Chromium, which prints these empty paragraphs on a blank last page). After a forced break, the top margin of the next
   block is kept.
+- As in Chromium, the items of a column flex container (a body with `display: flex; flex-direction: column`) follow each
+  other across the pages: when a page break pushes the lines of an item to the next page, the items after it move down
+  with them, also when the container has a fixed height (`height: 100%`) that the items overflow. Unlike Chromium, the
+  `orphans` and `widows` of such an item do not push it whole to the next page.
 - As in Chromium, a forced break after empty blocks (an empty paragraph at the start of the body) starts a new page, also
   with a body as tall as the page (`html, body { height: 100% }`): the first page holds only the empty blocks. A forced
   break before the first block of the document is ignored.

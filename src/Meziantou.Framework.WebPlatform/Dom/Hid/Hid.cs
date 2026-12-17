@@ -927,7 +927,8 @@ internal sealed class GlobalHid
 
     private HidProvider? Provider => Global.Options.Hid?.Provider;
 
-    public string Origin => Global.OriginRecord.Serialize();
+    /// <summary>The key of the origin in the permission storage: each opaque origin has its own permissions.</summary>
+    public string Origin => Global.OriginRecord.GetPermissionKey();
 
     /// <summary>Returns whether the origin can use a device.</summary>
     public bool IsAllowed(HidHostDevice device) => Provider is { } provider && provider.IsAllowed(device, Origin);

@@ -86,7 +86,11 @@ public class HidProvider
     /// device was allowed with <see cref="Allow"/>, or chosen by the user with <see cref="RequestDevice"/>, and not forgotten since.
     /// </summary>
     /// <param name="device">The device.</param>
-    /// <param name="origin">The serialization of the origin of the window or the worker (e.g. <c>https://example.com</c>).</param>
+    /// <param name="origin">
+    /// The serialization of the origin of the window or the worker (e.g. <c>https://example.com</c>). Every opaque origin
+    /// serializes to <c>null</c>, so an opaque origin (e.g. a sandboxed frame) is identified by a string unique to it, which
+    /// starts with <c>null#</c>: it does not share the devices of the other opaque origins.
+    /// </param>
     public virtual bool IsAllowed(HidHostDevice device, string origin)
     {
         ArgumentNullException.ThrowIfNull(device);
@@ -99,7 +103,7 @@ public class HidProvider
 
     /// <summary>Allows an origin to use a device.</summary>
     /// <param name="device">The device.</param>
-    /// <param name="origin">The serialization of the origin.</param>
+    /// <param name="origin">The serialization of the origin, or the string that identifies an opaque origin (see <see cref="IsAllowed"/>).</param>
     public void Allow(HidHostDevice device, string origin)
     {
         ArgumentNullException.ThrowIfNull(device);
@@ -122,7 +126,7 @@ public class HidProvider
     /// its input reports, and cannot open it again.
     /// </summary>
     /// <param name="device">The device.</param>
-    /// <param name="origin">The serialization of the origin.</param>
+    /// <param name="origin">The serialization of the origin, or the string that identifies an opaque origin (see <see cref="IsAllowed"/>).</param>
     public void Revoke(HidHostDevice device, string origin)
     {
         ArgumentNullException.ThrowIfNull(device);

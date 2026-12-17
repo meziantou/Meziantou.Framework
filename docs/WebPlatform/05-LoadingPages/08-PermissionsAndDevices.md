@@ -1370,6 +1370,9 @@ var options = new BrowsingContextOptions
 ```
 <!-- endref -->
 
+- An origin is identified by its serialization (`https://example.com`). Every opaque origin (a sandboxed frame, a
+  `data:` URL) serializes to `null`, so each one is identified by its own string that starts with `null#`: an opaque
+  origin does not get the devices allowed to the other opaque origins.
 - `requestDevice()` needs a click of the user, and offers the connected devices that match the filters (their
   identifiers, and the usage of a top-level collection) and none of the exclusion filters. Override
   [RequestDevice](cref:Meziantou.Framework.WebPlatform.Dom.HidProvider.RequestDevice) to choose one; when the user cancels,

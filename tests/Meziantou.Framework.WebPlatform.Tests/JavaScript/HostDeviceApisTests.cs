@@ -2645,6 +2645,30 @@ public sealed class HostDeviceApisTests : IDisposable
         Assert.False(hid.IsAllowed(device, "https://example.com"));
     }
 
+    [Fact]
+    public async Task Hid_EachOpaqueOriginHasItsOwnDevices()
+    {
+        var hid = new FirstHidDeviceChooser();
+        var device = new EchoHidDevice();
+        hid.Connect(device);
+        var document = Load("""
+            <iframe sandbox="allow-scripts" allow="hid" srcdoc="<p>"></iframe>
+            <iframe sandbox="allow-scripts" allow="hid" srcdoc="<p>"></iframe>
+            """, new BrowsingContextOptions { Hid = new HidOptions { Provider = hid } });
+        Document[] frames = [document.BrowsingContext!.Children[0].Document, document.BrowsingContext.Children[1].Document];
+        foreach (var frame in frames)
+        {
+            Assert.Equal("null", frame.DefaultView!.Origin);
+        }
+
+        const string CountScript = "navigator.hid.getDevices().then(d => document.title = d.length)";
+        Activate(frames[0]);
+        Assert.Equal("Echo Device", await RunAsync(frames[0], "navigator.hid.requestDevice({ filters: [{ vendorId: 0x1234 }] }).then(d => document.title = d.map(d => d.productName).join())"));
+        Assert.Equal("1", await RunAsync(frames[0], CountScript));
+        Assert.Equal("0", await RunAsync(frames[1], CountScript));
+        Assert.False(hid.IsAllowed(device, "null"));
+    }
+
     private sealed class EchoHidDeviceWithDescriptor(byte[] descriptor) : HidHostDevice(0x1111, 0x2222, "Device", descriptor)
     {
         public override Task<HidDeviceSession> OpenAsync(CancellationToken cancellationToken) => Task.FromResult<HidDeviceSession>(new NullSession());

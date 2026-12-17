@@ -1162,6 +1162,27 @@ public sealed class WebGpuTests : IDisposable
         Assert.Equal("unknown,AbortError", result);
     }
 
+    [Theory]
+    [InlineData(100_000, "let a = out; out[0] = a[1];")]
+    [InlineData(60_000, "let a = out; let b = out; let c = out; let d = out; let e = out; out[0] = a[1] + b[1] + c[1] + d[1] + e[1];")]
+    public void Compute_ValuesLargerThanTheLimit_LoseTheDevice(int length, string body)
+    {
+        // The registers of the values are not allocated: a value has at most 65,536 components, and the values of an
+        // invocation 262,144
+        var result = Run(CreateDevice + RunCompute + $$"""
+            const code = `
+                @group(0) @binding(0) var<storage, read_write> out: array<u32, {{length}}>;
+
+                @compute @workgroup_size(1)
+                fn main() { {{body}} }`;
+            const lost = runCompute(code, {{length * 4}}, 1).then(() => 'mapped', e => e.name);
+            const info = await device.lost;
+            document.title = [info.reason, info.message.includes('components'), await lost].join();
+            """);
+
+        Assert.Equal("unknown,true,AbortError", result);
+    }
+
     [Fact]
     public void Compute_LosesTheDeviceWhenTheShaderRunsTooLong()
     {

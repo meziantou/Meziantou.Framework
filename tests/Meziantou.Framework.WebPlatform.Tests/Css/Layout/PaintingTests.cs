@@ -140,6 +140,28 @@ public sealed class PaintingTests : IDisposable
     }
 
     [Fact(DisableParallelization = true)]
+    public void NestedPositionedBoxes_ArePaintedInLinearTime()
+    {
+        // The nearest ancestor stacking context of each positioned box is found without walking all its ancestors
+        const int Depth = 4_000;
+        const int Count = 60_000;
+        var html = new System.Text.StringBuilder();
+        html.Insert(0, "<div style='position: relative'>", Depth);
+        html.Insert(html.Length, "<div style='position: relative'></div>", Count);
+        html.Append("<div id=last style='background: rgb(255, 0, 0); height: 10px'></div>");
+        html.Insert(html.Length, "</div>", Depth);
+        var document = Parse(html.ToString());
+        var root = document.GetLayoutEngine().EnsureLayout()!;
+        var order = CpuTimeBudget.Run("Collecting the paint order of nested positioned boxes", TimeSpan.FromSeconds(10), () =>
+        {
+            var order = new List<PaintItem>();
+            PaintOrder.Collect(root, order, markers: true);
+            return order;
+        });
+        Assert.Contains(order, item => item.Fragment is BoxFragment { Box.Element.Id: "last" });
+    }
+
+    [Fact(DisableParallelization = true)]
     public void SplitPositionedInlines_ManyBoxes_ArePaintedInLinearTime()
     {
         // The blocks split out of a positioned inline box are found among the siblings between its first and its last part, not

@@ -792,6 +792,32 @@ public sealed class HostDeviceApisTests : IDisposable
     }
 
     [Fact]
+    public void Notification_SameTag_DoesNotReplaceTheNotificationOfAnotherOpaqueOrigin()
+    {
+        var events = new List<string>();
+        var context = Load("", new BrowsingContextOptions
+        {
+            Permissions = GrantedPermissions("notifications"),
+            ShowNotification = (_, notification) => events.Add("show " + notification.Title),
+            CloseNotification = (_, notification) => events.Add("close " + notification.Title),
+        }).BrowsingContext!;
+
+        // Each document of a sandboxed response has its own opaque origin
+        foreach (var title in (string[])["first", "second"])
+        {
+            context.Navigate("https://example.com/" + title, _ => new DocumentResource($"<script>new Notification('{title}', {{ tag: 'tag' }});</script>")
+            {
+                Headers = [new("Content-Security-Policy", "sandbox allow-scripts")],
+            });
+            _contexts.EventLoop.RunUntilIdle();
+            Assert.True(context.Document.Origin.IsOpaque);
+        }
+
+        Assert.Empty(_errors);
+        Assert.Equal(["show first", "show second"], events);
+    }
+
+    [Fact]
     public void Notification_InvalidOptions_ThrowTypeError()
     {
         var document = Load("""

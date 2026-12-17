@@ -581,7 +581,7 @@ public sealed class Notification : EventTarget
     /// <summary>https://notifications.spec.whatwg.org/#dom-serviceworkerregistration-getnotifications</summary>
     internal static Task<IReadOnlyList<Notification>> GetPersistentNotifications(GlobalScope global, ServiceWorkerRegistrationRecord registration, string tag)
     {
-        var origin = global.EnvironmentDocument.Origin.Serialize();
+        var origin = global.EnvironmentDocument.Origin;
         var promise = new TaskCompletionSource<IReadOnlyList<Notification>>();
         global.QueueGlobalTask(() =>
         {
@@ -589,7 +589,7 @@ public sealed class Notification : EventTarget
             var list = global.Options.ShownNotifications;
             lock (list)
             {
-                records = [.. list.Where(record => record.Registration == registration && record.Origin == origin && (tag.Length == 0 || record.Tag == tag))];
+                records = [.. list.Where(record => record.Registration == registration && OriginRecord.IsSameOrigin(record.Origin, origin) && (tag.Length == 0 || record.Tag == tag))];
             }
 
             promise.TrySetResult([.. records.Select(record => new Notification(global, record))]);
@@ -656,7 +656,7 @@ public sealed class Notification : EventTarget
         {
             if (record.Tag.Length > 0)
             {
-                var index = list.FindIndex(notification => notification.Tag == record.Tag && notification.Origin == record.Origin);
+                var index = list.FindIndex(notification => notification.Tag == record.Tag && OriginRecord.IsSameOrigin(notification.Origin, record.Origin));
                 if (index >= 0)
                 {
                     oldRecord = list[index];
@@ -886,8 +886,8 @@ internal sealed class NotificationRecord
 
     public required IReadOnlyList<NotificationActionRecord> Actions { get; init; }
 
-    /// <summary>The serialized origin of the notification: a notification only replaces the notifications of its origin.</summary>
-    public required string Origin { get; init; }
+    /// <summary>The origin of the notification: a notification only replaces the notifications of the same origin (an opaque origin is the same origin only as itself).</summary>
+    public required OriginRecord Origin { get; init; }
 
     /// <summary>The service worker registration of a persistent notification, or null.</summary>
     public ServiceWorkerRegistrationRecord? Registration { get; init; }
@@ -930,7 +930,7 @@ internal sealed class NotificationRecord
             RequireInteraction = options.RequireInteraction,
             SerializedData = serializedData,
             Actions = actions,
-            Origin = global.EnvironmentDocument.Origin.Serialize(),
+            Origin = global.EnvironmentDocument.Origin,
             Registration = registration,
         };
     }

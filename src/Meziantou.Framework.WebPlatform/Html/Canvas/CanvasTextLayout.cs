@@ -51,6 +51,9 @@ internal sealed record CanvasTextLayout(
     /// <summary>The glyphs of each cluster, from left to right (built the first time it is needed).</summary>
     private List<CanvasTextGlyph>[]? _glyphsByCluster;
 
+    /// <summary>The index of the first cluster with an advance that starts at each UTF-16 index (built the first time it is needed).</summary>
+    private Dictionary<int, int>? _fragmentOwners;
+
     /// <summary>
     /// The caret positions inside the ligatures (a cluster of several typographic character units): the distance of the caret
     /// before the character at a UTF-16 index from the left of the text, at the caret values of the font, else at equal parts.
@@ -264,7 +267,27 @@ internal sealed record CanvasTextLayout(
     }
 
     /// <summary>Returns the index of the cluster whose fragment contains a cluster without advance (see <see cref="GetFragment"/>), or -1 when the cluster is in its own fragment.</summary>
-    public int GetFragmentOwner(CanvasTextCluster cluster) => cluster.Width == 0 ? Clusters.FindIndex(c => c.Start == cluster.End && c.Width != 0) : -1;
+    public int GetFragmentOwner(CanvasTextCluster cluster)
+    {
+        if (cluster.Width != 0)
+            return -1;
+
+        if (_fragmentOwners is null)
+        {
+            var owners = new Dictionary<int, int>();
+            for (var i = 0; i < Clusters.Count; i++)
+            {
+                if (Clusters[i].Width != 0)
+                {
+                    owners.TryAdd(Clusters[i].Start, i);
+                }
+            }
+
+            _fragmentOwners = owners;
+        }
+
+        return _fragmentOwners.TryGetValue(cluster.End, out var index) ? index : -1;
+    }
 
     /// <summary>
     /// Returns the caret position (a UTF-16 index) closest to a distance from the left of the text: in the cluster under the
@@ -460,6 +483,6 @@ internal sealed record CanvasTextLayout(
             carets[index] = caret - left;
         }
 
-        return this with { Glyphs = sliceGlyphs, Clusters = sliceClusters, Width = width, LigatureCarets = carets, _glyphsByCluster = null };
+        return this with { Glyphs = sliceGlyphs, Clusters = sliceClusters, Width = width, LigatureCarets = carets, _glyphsByCluster = null, _fragmentOwners = null };
     }
 }

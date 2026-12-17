@@ -100,6 +100,27 @@ public sealed class CanvasTests : IDisposable
         Assert.Equal(0, BitmapPixels.CreateTransparent(30000, 30000).Width);
     }
 
+    [Fact(DisableParallelization = true)]
+    public void TextLayout_SelectionOfManyClustersWithoutAdvance_IsComputedInLinearTime()
+    {
+        // 100,000 bidi controls and one letter: the cluster after each control is found in constant time
+        const int Count = 100_000;
+        var clusters = new List<CanvasTextCluster>(Count + 1);
+        for (var i = 0; i < Count; i++)
+        {
+            clusters.Add(new CanvasTextCluster(i, i + 1, Left: 0, Width: 0, IsRightToLeft: false, Run: 0));
+        }
+
+        clusters.Add(new CanvasTextCluster(Count, Count + 1, Left: 0, Width: 10, IsRightToLeft: false, Run: 0));
+        var layout = new CanvasTextLayout(new string('\u200E', Count) + "a", [], clusters, 10, IsRightToLeft: false, CanvasTextAlign.Start, CanvasTextBaseline.Alphabetic, 8, 2, 8, 2, 8, -2);
+
+        var rects = CpuTimeBudget.Run("Computing the selection of many clusters", TimeSpan.FromSeconds(5), () => layout.GetSelectionRects(0, Count + 1));
+        Assert.Equal((0d, 10d), (rects.Single().X, rects.Single().Width));
+        Assert.Equal(Count, layout.GetFragmentOwner(clusters[Count - 1]));
+        Assert.Equal(-1, layout.GetFragmentOwner(clusters[0]));
+        Assert.Equal(-1, layout.GetFragmentOwner(clusters[Count]));
+    }
+
     [Fact]
     public void Path2D_AddPathToItself_IsLimited()
     {

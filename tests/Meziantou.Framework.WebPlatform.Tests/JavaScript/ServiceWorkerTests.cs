@@ -1318,6 +1318,31 @@ public sealed class ServiceWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task Register_FailedFirstRegistration_KeepsTheRegistrationOfAnotherGroup()
+    {
+        AddScript("https://example.com/dir/sw.js", RespondToControlledPage);
+        AddScript("https://example.com/dir/broken.js", "throw new Error('boom');");
+        AddPage("https://example.com/dir/controlled.html", "<title>network</title>");
+        var backend = new InMemoryServiceWorkerBackend();
+
+        // This group loads the registrations of the origin before the other group registers the scope (its pages are outside of
+        // the scope, so that they are not controlled)
+        var context = CreateContext(backend);
+        context.Navigate("https://example.com/page1.html", _ => "<script>navigator.serviceWorker.getRegistrations().then(r => document.title = String(r.length));</script>");
+        Assert.Equal("0", await WaitForTitleAsync(context.Document));
+
+        var other = CreateContext(backend);
+        Assert.Equal("ready", await WaitForTitleAsync(Load(other, "<script>navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => document.title = 'ready');</script>")));
+
+        // The first registration of the scope in this group fails (its script throws): it is removed from this group only
+        var document = context.Navigate("https://example.com/page2.html", _ => "<script>navigator.serviceWorker.register('dir/broken.js').then(() => document.title = 'registered', e => document.title = e.name);</script>");
+        Assert.Equal("TypeError", await WaitForTitleAsync(document, context.EventLoop));
+
+        Assert.Equal("from sw", await LoadFrameAsync(other, "controlled.html"));
+        Assert.Single(backend.GetRegistrations("https://example.com"));
+    }
+
+    [Fact]
     public async Task ClearSiteData_ClearsTheRegistrationsOfTheGroupsThatShareTheBackend()
     {
         AddScript("https://example.com/dir/sw.js", RespondToControlledPage);

@@ -154,6 +154,7 @@ internal sealed partial class ServiceWorkerRegistry
                 if (ServiceWorkerRegistrationRecord.FromStored(this, storageKey, item) is not { } registration)
                     continue;
 
+                registration.IsStored = true;
                 foreach (var worker in (ReadOnlySpan<ServiceWorkerRecord?>)[registration.Waiting, registration.Active])
                 {
                     if (worker is not null && long.TryParse(worker.Id, System.Globalization.CultureInfo.InvariantCulture, out var id))
@@ -229,8 +230,11 @@ internal sealed partial class ServiceWorkerRegistry
                 MarkUnregisteredLocked(registration);
             }
 
-            if (IsPersisted(registration.StorageKey))
+            // A registration that the backend does not store (e.g. a first registration whose script could not be fetched) is
+            // only in the registration map of this group: the other groups and the backend keep the registration of the scope
+            if (registration.IsStored && IsPersisted(registration.StorageKey))
             {
+                registration.IsStored = false;
                 try
                 {
                     Backend.DeleteRegistration(registration.StorageKey.Origin, registration.Scope);
@@ -268,16 +272,19 @@ internal sealed partial class ServiceWorkerRegistry
     }
 
     /// <summary>
-    /// Removes the registration of a scope from the registration map of this group, when the registrations of the storage key
-    /// were loaded, and returns it: it is unregistered. Must be called while holding <see cref="_backendWriteLock"/>.
+    /// Removes the stored registration of a scope from the registration map of this group, when the registrations of the
+    /// storage key were loaded, and returns it: it is unregistered. A registration of the scope that the backend does not
+    /// store (being registered by this group) is kept. Must be called while holding <see cref="_backendWriteLock"/>.
     /// </summary>
     private ServiceWorkerRegistrationRecord? DetachRegistration(StorageKey storageKey, string scope)
     {
         lock (_lock)
         {
-            if (!_registrations.TryGetValue(storageKey, out var registrations) || !registrations.Remove(scope, out var registration))
+            if (!_registrations.TryGetValue(storageKey, out var registrations) || !registrations.TryGetValue(scope, out var registration) || !registration.IsStored)
                 return null;
 
+            registrations.Remove(scope);
+            registration.IsStored = false;
             MarkUnregisteredLocked(registration);
             return registration;
         }
@@ -341,6 +348,7 @@ internal sealed partial class ServiceWorkerRegistry
                 stored = registration.Waiting is null && registration.Active is null ? null : registration.ToStored();
             }
 
+            registration.IsStored = stored is not null;
             try
             {
                 if (stored is null)

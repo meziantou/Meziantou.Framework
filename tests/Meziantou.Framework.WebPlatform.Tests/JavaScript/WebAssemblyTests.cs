@@ -694,6 +694,32 @@ public sealed class WebAssemblyTests : IDisposable
         }
     }
 
+    [Fact(DisableParallelization = true)]
+    public void ModuleScripts_TheImportsOfAWebAssemblyModuleAreDeduplicatedInLinearTime()
+    {
+        // The imports of many modules, then an export whose name is reserved: the module is a LinkError once its imports are listed
+        const int ImportCount = 200_000;
+        var imports = new System.Text.StringBuilder();
+        for (var i = 0; i < ImportCount; i++)
+        {
+            imports.Append(System.Globalization.CultureInfo.InvariantCulture, $"(import \"./module{i}.js\" \"f\" (func))");
+        }
+
+        var result = CpuTimeBudget.Run("Loading a WebAssembly module with many imports", TimeSpan.FromSeconds(10), () => LoadModulesAsync(
+            """
+            <script>window.addEventListener('error', e => document.title = e.error.name);</script>
+            <script type=module src=main.wasm></script>
+            """,
+            [],
+            new() { ["main.wasm"] = "(module " + imports + " (export \"wasm:f\" (func 0)))" }).GetAwaiter().GetResult());
+
+        Assert.Equal("LinkError", result);
+        lock (_errors)
+        {
+            _errors.Clear();
+        }
+    }
+
     [Fact]
     public async Task ModuleScripts_WebAssemblyModuleWithAMissingImportIsASyntaxErrorBeforeAnyModuleRuns()
     {

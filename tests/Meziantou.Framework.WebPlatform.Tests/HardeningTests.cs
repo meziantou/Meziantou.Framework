@@ -114,6 +114,36 @@ public sealed class HardeningTests
         Assert.Equal(InvalidationScope.Self | InvalidationScope.Subtree, features.GetClassScope("a"));
     }
 
+    [Fact(Timeout = 60_000)]
+    public async Task Selectors_DeeplyNestedRulesWithSeveralNestingSelectors_AreMatchedInPolynomialTime()
+    {
+        await Task.Yield();
+
+        // Each "& &" matches the selector of the parent rule against the element and its ancestors: the results are
+        // remembered during a match, otherwise the work doubles at each level
+        const int NestingDepth = 40;
+        var sheet = new CssStyleSheet();
+        sheet.ReplaceSync("div {" + string.Concat(Enumerable.Repeat("& & {", NestingDepth)) + "color: red" + new string('}', NestingDepth + 1));
+
+        var collector = new CascadeRuleCollector(new MediaEnvironment(), CascadeOrigin.Author, treeRoot: null);
+        collector.AddStyleSheet(sheet, baseUrl: null);
+        collector.Complete();
+
+        var rule = (CssStyleRule)sheet.CssRules[0]!;
+        for (var i = 0; i < NestingDepth; i++)
+        {
+            rule = (CssStyleRule)rule.CssRules[0]!;
+        }
+
+        // The selector of the innermost rule matches the divs that have at least NestingDepth div ancestors
+        var document = HtmlDocumentParser.ParseDocument(string.Concat(Enumerable.Repeat("<div>", NestingDepth + 1)));
+        var divs = document.QuerySelectorAll<Element>("div");
+        var selector = rule.Selectors.Selectors[0];
+        Assert.True(SelectorMatcher.MatchesComplex(selector, divs[NestingDepth], document));
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        Assert.False(SelectorMatcher.MatchesComplex(selector, divs[NestingDepth - 1], document));
+    }
+
     [Fact]
     public void Selectors_LongChainOfCompounds_DoNotOverflowTheStack()
     {

@@ -469,8 +469,15 @@ public sealed class NestingSelector : SimpleSelector
             // The parent rules are bound before their nested rules, so the nesting selectors of the parent selector already
             // have their specificity: computing it once per binding keeps deeply nested rules linear
             _specificity = ComputeSpecificity(value);
+            ParentContainsNestingSelector = value is not null && ContainsBoundNestingSelector(value);
         }
     }
+
+    /// <summary>
+    /// Whether the parent selector list contains a nesting selector bound to a style rule: matching the parent then matches the
+    /// selector of the grandparent rule, whose results the matcher remembers (see <see cref="SelectorMatcher"/>).
+    /// </summary>
+    internal bool ParentContainsNestingSelector { get; private set; }
 
     /// <summary>
     /// Whether the nesting selector is implied by a relative selector of a nested or scoped style rule, or of a &lt;scope-end&gt;
@@ -500,6 +507,28 @@ public sealed class NestingSelector : SimpleSelector
         }
 
         return result;
+    }
+
+    private static bool ContainsBoundNestingSelector(SelectorList selectors)
+    {
+        foreach (var selector in selectors.Selectors)
+        {
+            foreach (var compound in selector.Compounds)
+            {
+                foreach (var simple in compound.Selectors)
+                {
+                    switch (simple)
+                    {
+                        case NestingSelector { Parent: not null }:
+                            return true;
+                        case PseudoClassSelector { Argument: { } argument } when ContainsBoundNestingSelector(argument):
+                            return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 }
 

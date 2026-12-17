@@ -269,9 +269,11 @@ internal sealed class ShaderExecution
     /// Counts the statements run by the lanes of a mask. The execution reserves the statements from the budget by chunks: the
     /// batches of a command run in parallel, and a shared counter per statement is contended.
     /// </summary>
-    public void Step(ulong[] mask)
+    public void Step(ulong[] mask) => Charge(ShaderMask.Count(mask));
+
+    /// <summary>Counts work that is not a statement (e.g. a copy of many components, the setup of a workgroup) as a number of statements.</summary>
+    public void Charge(long count)
     {
-        var count = ShaderMask.Count(mask);
         if (count > _reservedSteps)
         {
             _reservedSteps += Budget.Reserve(count - _reservedSteps);

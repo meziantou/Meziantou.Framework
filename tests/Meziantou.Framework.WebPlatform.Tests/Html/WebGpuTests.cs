@@ -1117,6 +1117,26 @@ public sealed class WebGpuTests : IDisposable
     }
 
     [Fact]
+    public void Compute_TheWorkgroupsOfAnEmptyShaderAreCountedInTheBudget()
+    {
+        // The shader runs no statement: each of its 1,000,000 invocations counts as one
+        var result = Run(CreateDevice + """
+            const module = device.createShaderModule({ code: '@compute @workgroup_size(1) fn main() { }' });
+            const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module } });
+            const encoder = device.createCommandEncoder();
+            const pass = encoder.beginComputePass();
+            pass.setPipeline(pipeline);
+            pass.dispatchWorkgroups(1000, 1000);
+            pass.end();
+            device.queue.submit([encoder.finish()]);
+            const info = await device.lost;
+            document.title = info.reason;
+            """, options => options with { WebGpuBackend = new WebGpu.SoftwareWebGpuBackend { ShaderStepBudget = 100_000 } });
+
+        Assert.Equal("unknown", result);
+    }
+
+    [Fact]
     public void Compute_LosesTheDeviceWhenTheShaderRunsTooLong()
     {
         var result = Run(CreateDevice + RunCompute + """

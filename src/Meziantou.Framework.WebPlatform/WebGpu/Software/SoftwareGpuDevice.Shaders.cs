@@ -189,6 +189,10 @@ internal sealed partial class SoftwareGpuDevice
                 }
             }
 
+            // Each invocation counts as a statement, so that the workgroups of a shader that runs few statements are bounded by
+            // the budget too
+            execution.Charge(lanes);
+
             // The workgroup variables are zero-initialized for each workgroup
             Array.Clear(execution.Roots[ShaderProgram.WorkgroupRoot].Data);
             program.Run(execution, ShaderMask.Create(lanes));
